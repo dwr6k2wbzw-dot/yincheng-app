@@ -260,7 +260,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (_owner)
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Text('總覽的人事（基底）沒手動填時，自動用${e.published ? '實際應發' : '這個數字'}。',
+            child: Text('總覽的人事薪資沒手動填時，自動用${e.published ? '實際應發' : '這個數字'}。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
         if (e.missingNames.isNotEmpty)
