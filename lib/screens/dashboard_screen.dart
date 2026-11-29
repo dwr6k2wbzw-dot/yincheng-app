@@ -50,10 +50,10 @@ class _DashboardData {
   /// 人事基底是自動帶入、但預估不完整時的提醒（Codex P2：缺薪資資料的人不能悄悄算 0）
   String? get payrollAutoNote => payrollAuto && !payrollEst!.published ? payrollEst!.incompleteNote : null;
   String get payrollBaseLabel => !payrollAuto
-      ? '人事（基底）'
+      ? '人事薪資'
       : payrollEst!.published
-          ? '人事（基底・已發布薪資）'
-          : '人事（基底・薪資預估）';
+          ? '人事薪資（已發布）'
+          : '人事薪資（預估）';
 
   /// 本月累計 vs 上月累計；較上月同期＝本月 1～N 日 ÷ 上月 1～N 日（N＝本月最後有資料的那天）
   _Trend trend() {
@@ -1272,7 +1272,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ),
       );
 
-  /// 人事（基底）：手動填的優先；沒填自動用薪資預估（發布了用實際應發）。點了可以手動填、或改回自動（老闆 2026-11-18）
+  /// 人事薪資：手動填的優先；沒填自動用薪資預估（發布了用實際應發）。點了可以手動填、或改回自動（老闆 2026-11-18）
   Widget _payrollBaseItem(_DashboardData d, double revenue) {
     final v = d.payrollBase, est = d.payrollEst;
     final sub = v == null
@@ -1291,7 +1291,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Text('人事（基底）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const Spacer(),
               Icon(d.payrollAuto ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
             ]),
@@ -1316,7 +1316,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final v = await showDialog<double>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('${DateFormat('M 月', 'zh_TW').format(d.month)}人事（基底）'),
+        title: Text('${DateFormat('M 月', 'zh_TW').format(d.month)}人事薪資'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (est != null) ...[
             Text(est.published ? '已發布薪資（實際應發）' : '薪資預估（照薪資和班表）',
@@ -1351,7 +1351,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (mounted) showMessage(context, '已改用自動（薪資預估）');
       } else {
         await repo.saveFixedCost(widget.membership.storeId, d.month, 'payroll', v);
-        if (mounted) showMessage(context, '已儲存人事（基底）');
+        if (mounted) showMessage(context, '已儲存人事薪資');
       }
       _reload();
     } catch (e) {
