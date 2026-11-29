@@ -81,6 +81,34 @@ void main() {
     expect(btn('建立 ${prev.month} 月薪資').onPressed, isNotNull);
   });
 
+  // 程式審查 2026-11-29（ops 0172）：預估卡上的「取消某某的不計薪」改的是員工跨月設定，切月載入中也要停用
+  testWidgets('切月載入中：預估提醒上的「取消不計薪」也停用', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = _SlowRepo();
+    final shown = DateTime(bizToday().year, bizToday().month - 1, 1); // 畫面預設上個月（還沒建立薪資）
+    await tester.runAsync(() async {
+      await repo.signIn('owner@x', 'x');
+      await repo.setPayrollExempt('yc', 'demo-no-rate', true);
+    });
+    repo.slowMonth = DateTime(shown.year, shown.month - 1, 1);
+    final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold), home: Scaffold(body: PayrollScreen(membership: m, attendanceEnabled: true)))));
+    await tester.pumpAndSettle();
+    final unexempt = find.widgetWithText(TextButton, '取消 新來的（示範） 的不計薪');
+    expect(tester.widget<TextButton>(unexempt).onPressed, isNotNull);
+
+    await tester.tap(find.byTooltip('上個月'));
+    await tester.pump();
+    expect(find.textContaining('載入'), findsWidgets);
+    expect(tester.widget<TextButton>(unexempt).onPressed, isNull);
+
+    repo.gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   group('行銷審閱修改（手機尺寸 360×780）', () {
     late DemoRepository repo;
     final month = DateTime(bizToday().year, bizToday().month - 1, 1);

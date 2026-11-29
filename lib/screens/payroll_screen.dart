@@ -232,7 +232,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 薪資預估（ops 0129）：薪率×班表；過完的月份草稿有填就用草稿的；發布後另外顯示實際應發
-  Widget _estimateCard(DateTime month, PayrollEstimate e) {
+  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false}) {
     final visible = e.counted;
     Widget part(String type, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -281,7 +281,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (_owner && e.exemptScheduled.isNotEmpty)
           Wrap(spacing: 8, children: [
             for (final r in e.exemptScheduled)
-              TextButton(onPressed: _busy ? null : () => _setExempt(r.personId, r.name, false), child: Text('取消 ${r.name} 的不計薪')),
+              TextButton(onPressed: locked ? null : () => _setExempt(r.personId, r.name, false), child: Text('取消 ${r.name} 的不計薪')),
           ]),
         if (e.untimed > 0)
           Padding(
@@ -294,9 +294,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text('不含你自己那一列', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
+        // 預估卡有底色：ExpansionTile 包一層透明 Material，點按效果才看得到（也避免 Flutter 的 ListTile 檢查報錯，畫面整個畫不出來）
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
+          child: Material(type: MaterialType.transparency, child: ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 8),
             title: Text('每個人怎麼算（${visible.length} 人）', style: const TextStyle(fontSize: AppType.small)),
@@ -322,7 +323,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   ]),
                 ),
             ],
-          ),
+          )),
         ),
       ]),
     );
@@ -545,7 +546,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ],
-              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!), const SizedBox(height: 8)],
+              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked), const SizedBox(height: 8)],
               if (d.report.status == null)
                 SectionCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
