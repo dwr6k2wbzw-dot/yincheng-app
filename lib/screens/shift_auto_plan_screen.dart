@@ -182,18 +182,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   /// 停用的班別：新的排班不能再用（Codex P2）
   Set<String> get _hidden => hiddenCodes(_cur?.options);
 
-  /// 上個月最常排的上班記號（沒設排班條件時用；停用的班別不算）
-  List<String> _usualMarks(ShiftPerson p) {
-    final c = <String, int>{};
-    final hidden = _hidden;
-    for (final sm in [_prev, _cur]) {
-      for (final m in (sm?.marks[p.id] ?? const <int, String>{}).values) {
-        if (_isWork(m) && !hidden.contains(m)) c[m] = (c[m] ?? 0) + 1;
-      }
-    }
-    final ms = c.keys.toList()..sort((a, b) => c[b]!.compareTo(c[a]!));
-    return ms.take(3).toList();
-  }
+  /// 上個月最常排的上班記號（沒設排班條件時用；停用的班別、隱城已刪掉的時段不算）
+  List<String> _usualMarks(ShiftPerson p) => usualWorkMarks(
+        [for (final sm in [_prev, _cur]) sm?.marks[p.id] ?? const <int, String>{}],
+        hidden: _hidden,
+        ranges: StoreFeatures.of(_storeName).shiftCodes ? null : storeRanges(_storeName, _cur?.options).toSet(),
+      );
 
   int _tailRun(ShiftMonth? sm, String id) {
     if (sm == null) return 0;

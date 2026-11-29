@@ -975,7 +975,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     if (ok != true) return;
     try {
       await _repo.saveShiftPartWeekdayMarks(_store, marks);
-      _load();
+      _load(keepEdits: true); // 還沒存的人力修改留著（程式審查 P3）
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

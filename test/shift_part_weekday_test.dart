@@ -30,4 +30,21 @@ void main() {
         {1: '18:00-01:30', 2: '18:00-01:30', 3: '18:00-01:30', 4: '18:00-01:30', 7: '18:00-01:30'}));
     test('正職不套用', () => expect(planWeekdayMarks(part: false, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pd.values.toSet()), isEmpty));
   });
+
+  group('歷史班表已有該時段，移除後再排', () {
+    // 上個月照預設排了 18:00-01:30，之後店長把它從時段清單刪掉
+    final hist = [
+      {for (var d = 1; d <= 10; d++) d: '18:00-01:30'},
+      {11: '19:00-01:00', 12: 'V'},
+    ];
+    test('隱城：刪掉的時段不從歷史帶回來', () => expect(usualWorkMarks(hist, ranges: const {'19:00-01:00'}), ['19:00-01:00', 'V']));
+    test('只剩刪掉的時段 → 平常班別空的，排班照預設或 V', () {
+      final usual = usualWorkMarks([{1: '18:00-01:30'}], ranges: const {'19:00-01:00'});
+      expect(usual, isEmpty);
+      expect(planWeekdayMarks(part: true, ruleMarks: usual, ruleWeekdayMarks: const {}, partDefault: pd, valid: const {'19:00-01:00', 'V'}), isEmpty);
+    });
+    test('還在清單上的照舊算', () => expect(usualWorkMarks(hist, ranges: const {'18:00-01:30', '19:00-01:00'}).first, '18:00-01:30'));
+    test('停用的不算', () => expect(usualWorkMarks(hist, hidden: const {'18:00-01:30'}, ranges: const {'18:00-01:30', '19:00-01:00'}), ['19:00-01:00', 'V']));
+    test('小城外（不給 ranges）照舊', () => expect(usualWorkMarks([{1: 'B', 2: 'B', 3: '17:00-00:30'}]), ['B', '17:00-00:30']));
+  });
 }
