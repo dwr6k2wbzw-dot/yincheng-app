@@ -246,8 +246,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               part: !p.isFull,
               ruleMarks: ruleMarks,
               ruleWeekdayMarks: r?.weekdayMarks ?? const {},
-              partDefault: s.partWeekdayMarks ?? const {},
+              // 只有看天數的店（沒開班別代碼，例隱城）用；只用還在時段清單上的時段
+              partDefault: StoreFeatures.of(_storeName).shiftCodes ? const {} : s.partWeekdayMarks ?? const {},
               hidden: hidden,
+              valid: {...storeRanges(_storeName, _cur!.options), 'V'},
             ),
             preferRun: s.preferRun,
             prevRun: _tailRun(_prev, p.id),

@@ -929,7 +929,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   Future<void> _editPartWeekdayMarks() async {
     final marks = {...?_setup!.partWeekdayMarks};
     // 下拉選單不能有兩個一樣的選項：用集合去掉重複，已經停用或不在清單上的目前值也留著
-    final choices = <String>{...storeRanges(_storeName, _options), ...marks.values}.toList();
+    final valid = storeRanges(_storeName, _options).toSet();
+    final choices = <String>{...valid, ...marks.values}.toList();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -946,7 +947,11 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                       value: marks[w] ?? '',
                       items: [
                         const DropdownMenuItem(value: '', child: Text('不設')),
-                        for (final m in choices) DropdownMenuItem(value: m, child: Text(m.replaceFirst('-', '~'))),
+                        for (final m in choices)
+                          DropdownMenuItem(
+                              value: m,
+                              child: Text(valid.contains(m) ? m.replaceFirst('-', '~') : '${m.replaceFirst('-', '~')}（已不在清單，請重選）',
+                                  style: valid.contains(m) ? null : TextStyle(color: AppColors.bad))),
                       ],
                       onChanged: (v) => set(() => (v == null || v.isEmpty) ? marks.remove(w) : marks[w] = v),
                     ),
@@ -1336,8 +1341,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                           ]),
                         ),
                       ),
-                      // ops 0174：資料庫還沒有這個設定時不顯示
-                      if (_setup!.partWeekdayMarks != null) ...[
+                      // ops 0174：只有看天數的店（沒開班別代碼，例隱城）；資料庫還沒有這個設定時不顯示
+                      if (_setup!.partWeekdayMarks != null && !StoreFeatures.of(_storeName).shiftCodes) ...[
                         const SizedBox(height: 10),
                         SectionCard(
                           child: InkWell(
@@ -1348,7 +1353,11 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                       style: TextStyle(
                                           fontWeight: FontWeight.w700))),
                               Flexible(
-                                child: Text(partWeekdaySummary(_setup!.partWeekdayMarks!),
+                                child: Text(
+                                    partWeekdaySummary(_setup!.partWeekdayMarks!) +
+                                        (_setup!.partWeekdayMarks!.values.any((m) => !storeRanges(_storeName, _options).contains(m))
+                                            ? '\n有時段已不在清單，自動排班不會用，請重選'
+                                            : ''),
                                     textAlign: TextAlign.end),
                               ),
                               const Icon(Icons.chevron_right),

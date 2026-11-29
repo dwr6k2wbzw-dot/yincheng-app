@@ -21,7 +21,13 @@ void main() {
   });
 
   group('自動排班用哪個', () {
-    test('兼職沒設＝預設', () => expect(planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd), pd));
-    test('正職不套用', () => expect(planWeekdayMarks(part: false, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd), isEmpty));
+    test('兼職沒設＝預設', () => expect(planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pd.values.toSet()), pd));
+    test('平常時段是個人的、某天指定 V → 那天換成預設', () => expect(
+        planWeekdayMarks(part: true, ruleMarks: const ['19:00-01:00'], ruleWeekdayMarks: const {6: 'V'}, partDefault: pd, valid: pd.values.toSet()),
+        {6: '18:00-02:30'}));
+    test('不在時段清單上的預設不用', () => expect(
+        planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: const {'18:00-01:30'}),
+        {1: '18:00-01:30', 2: '18:00-01:30', 3: '18:00-01:30', 4: '18:00-01:30', 7: '18:00-01:30'}));
+    test('正職不套用', () => expect(planWeekdayMarks(part: false, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pd.values.toSet()), isEmpty));
   });
 }

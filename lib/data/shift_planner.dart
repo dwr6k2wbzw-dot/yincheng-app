@@ -206,7 +206,8 @@ class PlanPerson {
   });
 }
 
-/// 排班設定那一列 → 兼職預設時段（0174）。沒有那一列＝沒設（空的）；有那一列卻沒有這一欄＝資料庫還沒更新（null）
+/// 排班設定那一列 → 兼職預設時段（0174）。有那一列卻沒有這一欄＝資料庫還沒更新（null）；
+/// 沒有那一列時這裡當作沒設（空的），連資料庫時由 repository 另外確認有沒有這一欄
 Map<int, String>? partWeekdayMarksFromRow(Map<String, dynamic>? r) {
   if (r == null) return const {};
   if (!r.containsKey('part_weekday_marks')) return null;
@@ -227,21 +228,29 @@ String partWeekdaySummary(Map<int, String> m) {
   return groups.entries.map((e) => '${e.value} ${e.key.replaceFirst('-', '~')}').join('・');
 }
 
-/// 自動排班時這個人依星期用的班別（0174）：
-/// 兼職的排班條件沒指定班別、或指定的是 V 時，照店家設定的兼職預設時段；個人指定了別的班別／時段照個人的。
-/// 正職（含「排班時當兼職」的正職）不套用。停用的班別不用。
+/// 自動排班時這個人依星期用的班別（0174），一天一天看：
+/// * 兼職個人指定了那天的班別／時段（不是 V）→ 照個人的。
+/// * 個人指定那天 V → 換成那天的兼職預設時段（沒設就照舊 V）。
+/// * 那天沒指定、平常班別也沒指定或是 V → 用那天的兼職預設時段。
+/// 正職（含「排班時當兼職」的正職）不套用。停用的班別不用；預設時段只用 valid 裡還在清單上的（停用、刪掉、改名的不用）。
 Map<int, String> planWeekdayMarks({
   required bool part,
   required List<String> ruleMarks,
   required Map<int, String> ruleWeekdayMarks,
   Map<int, String> partDefault = const {},
   Set<String> hidden = const {},
+  Set<String> valid = const {},
 }) {
-  final def = part ? {for (final e in partDefault.entries) if (!hidden.contains(e.value)) e.key: e.value} : const <int, String>{};
+  final def = part
+      ? {for (final e in partDefault.entries) if (!hidden.contains(e.value) && valid.contains(e.value)) e.key: e.value}
+      : const <int, String>{};
+  final baseV = ruleMarks.isEmpty || ruleMarks.first == 'V';
   return {
-    if (ruleMarks.isEmpty || ruleMarks.first == 'V') ...def,
-    for (final e in ruleWeekdayMarks.entries)
-      if (!hidden.contains(e.value) && !(e.value == 'V' && def.containsKey(e.key))) e.key: e.value,
+    for (var w = 1; w <= 7; w++)
+      if (ruleWeekdayMarks[w] case final own? when !hidden.contains(own))
+        w: own == 'V' ? (def[w] ?? own) : own
+      else if (baseV && def[w] != null)
+        w: def[w]!,
   };
 }
 
