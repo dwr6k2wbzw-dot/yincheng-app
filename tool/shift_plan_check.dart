@@ -131,9 +131,33 @@ void main() {
       planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {5: 'V'}, partDefault: pd, valid: {'18:00-01:30'})[5] == 'V');
   check('[0174] 沒設預設 → 照舊', planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {2: 'O'}).toString() == {2: 'O'}.toString());
   // 歷史班表已有該時段，移除後再排：沒設排班條件時從歷史帶平常班別，刪掉的時段不能帶回來（程式審查 P2）
-  check('[0174] 歷史有刪掉的時段 → 不帶回來',
-      usualWorkMarks([{1: '18:00-01:30', 2: '18:00-01:30', 3: '19:00-01:00'}], ranges: {'19:00-01:00'}).toString() == ['19:00-01:00'].toString());
+  check('[0174] 歷史有刪掉的預設時段 → 不帶回來',
+      usualWorkMarks([{1: '18:00-01:30', 2: '18:00-01:30', 3: '19:00-01:00'}], stale: stalePartDefaults(pd, {'18:00-02:30', '19:00-01:00'})).toString() == ['19:00-01:00'].toString());
+  check('[0174] 手動填的其他時段照舊沿用',
+      usualWorkMarks([{1: '20:30-01:00', 2: '20:30-01:00'}], stale: stalePartDefaults(pd, {'18:00-02:30'})).toString() == ['20:30-01:00'].toString());
   check('[0174] 小城外歷史照舊', usualWorkMarks([{1: 'B', 2: '17:00-00:30'}]).toString() == ['B', '17:00-00:30'].toString());
+  // 最後排出的班表（跟自動排班畫面一樣組：平常班別＝歷史常用、依星期＝兼職預設）
+  {
+    Map<int, String> planPart(List<Map<int, String>> hist, Map<int, String> def, Set<String> ranges) {
+      final p = PlanPerson(
+        id: 'q', name: 'q', full: false, minShifts: 8, maxShifts: 12,
+        marks: () {
+          final u = usualWorkMarks(hist, stale: stalePartDefaults(def, ranges));
+          return u.isNotEmpty ? u : const ['V'];
+        }(),
+        weekdayMarks: planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: def, valid: {...ranges, 'V'}),
+      );
+      final r = planShifts(year: y, month: mo, people: [p], needByDay: {for (var d = 1; d <= days; d++) d: 1}, minFullByDay: {for (var d = 1; d <= days; d++) d: 0});
+      return r.entries['q']!;
+    }
+    final manual = planPart([{1: '20:30-01:00', 2: '20:30-01:00'}], const {}, const {});
+    check('[0174] 結果：沒設預設、歷史只有手動時段 → 照舊排手動時段',
+        manual.values.where(isWork).isNotEmpty && manual.values.where(isWork).every((m) => m == '20:30-01:00'));
+    final removed = planPart([{1: '18:00-01:30', 2: '18:00-01:30'}], pd, const {'18:00-02:30'});
+    check('[0174] 結果：預設 18:00-01:30 刪掉後 → 五六 18:00-02:30、其他天 V，不排刪掉的',
+        removed.isNotEmpty &&
+            removed.entries.where((e) => isWork(e.value)).every((e) => e.value == (wd(e.key) >= 5 && wd(e.key) <= 6 ? '18:00-02:30' : 'V')));
+  }
   final yp = [
     for (final n in ['A', 'B', 'C'])
       PlanPerson(id: n, name: n, full: true, offTarget: 9, marks: const ['V']),

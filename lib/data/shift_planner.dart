@@ -255,18 +255,24 @@ Map<int, String> planWeekdayMarks({
 }
 
 /// 過去班表最常排的上班記號（最多 3 個，多的排前面），沒設排班條件時當平常班別。
-/// 停用的班別不算；給了 ranges（只看天數的店，例隱城）時，已經不在時段清單上的時段也不算，
-/// 不然套用過預設時段之後再把它刪掉，還會從歷史班表帶回來（程式審查 P2）。小城外不給 ranges，照舊。
-List<String> usualWorkMarks(Iterable<Map<int, String>> months, {Set<String> hidden = const {}, Set<String>? ranges}) {
+/// 停用的班別不算；stale（店家兼職預設時段裡、已經不在時段清單上的）也不算，
+/// 不然套用過預設時段之後再把它刪掉，還會從歷史班表帶回來（程式審查 P2）。
+/// 只排除這些：手動填在格子裡的「其他時段」本來就不在清單上，照舊算（程式審查第三輪 P2）。
+List<String> usualWorkMarks(Iterable<Map<int, String>> months, {Set<String> hidden = const {}, Set<String> stale = const {}}) {
   final c = <String, int>{};
   for (final row in months) {
     for (final m in row.values) {
-      if (ranges != null && m.contains(':') && m.contains('-') && !ranges.contains(m)) continue;
-      if (_isWork(m) && !hidden.contains(m)) c[m] = (c[m] ?? 0) + 1;
+      if (_isWork(m) && !hidden.contains(m) && !stale.contains(m)) c[m] = (c[m] ?? 0) + 1;
     }
   }
   final ms = c.keys.toList()..sort((a, b) => c[b]!.compareTo(c[a]!));
   return ms.take(3).toList();
+}
+
+/// 店家兼職預設時段裡已經失效（不在現行時段清單上）的時段；V 不算失效
+Set<String> stalePartDefaults(Map<int, String> partDefault, Iterable<String> ranges) {
+  final ok = ranges.toSet();
+  return {for (final m in partDefault.values) if (m != 'V' && !ok.contains(m)) m};
 }
 
 /// 檢查出來的一個問題。level：0＝一定不行（擋套用）、1＝違反排班條件、2＝缺人、3＝提醒

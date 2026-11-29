@@ -37,14 +37,23 @@ void main() {
       {for (var d = 1; d <= 10; d++) d: '18:00-01:30'},
       {11: '19:00-01:00', 12: 'V'},
     ];
-    test('隱城：刪掉的時段不從歷史帶回來', () => expect(usualWorkMarks(hist, ranges: const {'19:00-01:00'}), ['19:00-01:00', 'V']));
-    test('只剩刪掉的時段 → 平常班別空的，排班照預設或 V', () {
-      final usual = usualWorkMarks([{1: '18:00-01:30'}], ranges: const {'19:00-01:00'});
+    final stale = stalePartDefaults(pd, const ['18:00-02:30', '19:00-01:00']);
+    test('失效的預設時段＝不在清單上的那個', () => expect(stale, {'18:00-01:30'}));
+    test('隱城：刪掉的預設時段不從歷史帶回來', () => expect(usualWorkMarks(hist, stale: stale), ['19:00-01:00', 'V']));
+    test('只剩刪掉的預設時段 → 平常班別空的，排班照預設或 V', () {
+      final usual = usualWorkMarks([{1: '18:00-01:30'}], stale: stale);
       expect(usual, isEmpty);
-      expect(planWeekdayMarks(part: true, ruleMarks: usual, ruleWeekdayMarks: const {}, partDefault: pd, valid: const {'19:00-01:00', 'V'}), isEmpty);
+      expect(planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: const {'18:00-02:30', '19:00-01:00', 'V'}),
+          {5: '18:00-02:30', 6: '18:00-02:30'});
     });
-    test('還在清單上的照舊算', () => expect(usualWorkMarks(hist, ranges: const {'18:00-01:30', '19:00-01:00'}).first, '18:00-01:30'));
-    test('停用的不算', () => expect(usualWorkMarks(hist, hidden: const {'18:00-01:30'}, ranges: const {'18:00-01:30', '19:00-01:00'}), ['19:00-01:00', 'V']));
-    test('小城外（不給 ranges）照舊', () => expect(usualWorkMarks([{1: 'B', 2: 'B', 3: '17:00-00:30'}]), ['B', '17:00-00:30']));
+    test('還在清單上的照舊算', () => expect(usualWorkMarks(hist, stale: stalePartDefaults(pd, pd.values)).first, '18:00-01:30'));
+    test('手動填的其他時段（不在清單上、也不是預設）照舊算', () =>
+        expect(usualWorkMarks([{1: '20:30-01:00', 2: '20:30-01:00'}], stale: stale), ['20:30-01:00']));
+    test('店家沒設預設：沒有失效的，手動時段照舊', () {
+      expect(stalePartDefaults(const {}, const []), isEmpty);
+      expect(usualWorkMarks([{1: '20:30-01:00'}]), ['20:30-01:00']);
+    });
+    test('停用的不算', () => expect(usualWorkMarks(hist, hidden: const {'18:00-01:30'}), ['19:00-01:00', 'V']));
+    test('小城外（不給 stale）照舊', () => expect(usualWorkMarks([{1: 'B', 2: 'B', 3: '17:00-00:30'}]), ['B', '17:00-00:30']));
   });
 }
