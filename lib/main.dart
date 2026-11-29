@@ -12,6 +12,7 @@ import 'data/repository.dart';
 import 'data/row_cache.dart';
 import 'data/supabase_repository.dart';
 import 'screens/attendance_screen.dart';
+import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
@@ -164,6 +165,13 @@ class _AuthGateState extends State<AuthGate> {
         if (missed && mounted) showMissedPunch(context);
       });
     }
-    return (_signedIn ?? false) ? const HomeShell() : const LoginScreen();
+    if (!(_signedIn ?? false)) return const LoginScreen();
+    // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的
+    if (AppScope.of(context).repo.mustResetPassword) {
+      return ChangePasswordScreen(forced: true, onDone: () {
+        if (mounted) setState(() {});
+      });
+    }
+    return const HomeShell();
   }
 }

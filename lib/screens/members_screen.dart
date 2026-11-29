@@ -174,6 +174,82 @@ class _MembersScreenState extends State<MembersScreen> {
     }
   }
 
+  /// 老闆幫成員重設登入密碼（ops 0172）：產生臨時密碼、只顯示一次；他登入後會被要求設新密碼
+  Future<void> _resetPassword(MemberInfo m) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('重設登入密碼'),
+        content: Text('幫「${m.displayName}」重設登入密碼？\n\n'
+            '他現在的密碼會馬上不能用。系統會產生一組臨時密碼給你，只會顯示這一次；'
+            '他用臨時密碼登入後，要先設一組自己的新密碼。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('重設')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final repo = AppScope.of(context).repo;
+    final nav = Navigator.of(context, rootNavigator: true);
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const PopScope(canPop: false, child: Center(child: CircularProgressIndicator())),
+    );
+    String? pw;
+    String? err;
+    try {
+      pw = await repo.resetLoginPassword(widget.membership.storeId, m.userId);
+    } on PasswordResetError catch (e) {
+      err = e.message;
+    } catch (e) {
+      err = friendlyError(e);
+    } finally {
+      nav.pop();
+    }
+    if (!mounted) return;
+    if (pw == null) {
+      showMessage(context, err ?? '暫時重設不了，請稍後再試', error: true);
+      return;
+    }
+    final temp = pw;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: const Text('臨時密碼'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('請把這組臨時密碼交給「${m.displayName}」：'),
+          const SizedBox(height: 12),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
+            decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: SelectableText(temp,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w700, letterSpacing: 2, fontFamily: 'monospace')),
+          ),
+          const SizedBox(height: 12),
+          Text('登入帳號：${m.email}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 4),
+          Text('只會顯示這一次，關掉就看不到了。他登入後會被要求設新密碼。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ]),
+        actions: [
+          TextButton(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: temp));
+              if (c.mounted) showMessage(c, '已複製臨時密碼');
+            },
+            child: const Text('複製'),
+          ),
+          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('我記下了')),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editMember(MemberInfo m) async {
     final repo = AppScope.of(context).repo;
     final storeId = widget.membership.storeId;
@@ -205,6 +281,16 @@ class _MembersScreenState extends State<MembersScreen> {
                   FilledButton(
                     onPressed: role == m.role ? null : () => Navigator.pop(c, (role, null)),
                     child: const Text('儲存身分'),
+                  ),
+                  const SizedBox(height: 8),
+                  // 重設登入密碼（ops 0172）：只有老闆（這個面板本來就只有老闆、對象不是自己也不是老闆時才打得開）
+                  OutlinedButton.icon(
+                    icon: const Icon(Icons.lock_reset_outlined, size: 18),
+                    label: const Text('重設登入密碼（忘記密碼時用）'),
+                    onPressed: () {
+                      Navigator.pop(c);
+                      _resetPassword(m);
+                    },
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(

@@ -16,6 +16,7 @@ import 'store_ai_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
 import 'attendance_settings_screen.dart';
+import 'change_password_screen.dart';
 import 'create_store_screen.dart';
 import 'dashboard_screen.dart';
 import 'members_screen.dart';
@@ -213,6 +214,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceSettingsScreen(membership: m)));
                 return;
               }
+              if (v == 'pwd') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
+                return;
+              }
               if (v == 'code') {
                 enterInviteCode(context);
                 return;
@@ -270,6 +275,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 打卡開始使用（ops 0164）：公版那一份才有，老闆、店長一步一步把打卡設好
               if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                 const PopupMenuItem(value: 'asetup', child: ListTile(leading: Icon(Icons.checklist_rtl), title: Text('打卡開始使用'))),
+              // 修改自己的登入密碼（ops 0172）
+              const PopupMenuItem(value: 'pwd', child: ListTile(leading: Icon(Icons.lock_outline), title: Text('修改登入密碼'))),
               const PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.key_outlined), title: Text('輸入邀請碼'))),
               const PopupMenuItem(value: 'speed', child: ListTile(leading: Icon(Icons.speed), title: Text('載入速度'))),
               const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('登出'))),
