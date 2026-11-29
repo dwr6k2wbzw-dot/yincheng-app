@@ -128,9 +128,13 @@
     // 標題照語言（例：英文顯示英文店名，跟 Google、媒體一致）；沒填就用訂位設定的店名
     $('store').textContent = pick(P.title) || info.display_name;
     if (!document.documentElement.dataset.slug) document.title = info.display_name + ' ' + T('booking');
-    $('contact').textContent = info.contact_note || '';
+    // 大標下面那段＝訂位設定的「其他店家資訊」：英日文有填（ops 0173 contact_note_i18n）就照語言顯示，沒填照舊顯示中文
+    // 純空白的譯文當沒填（同確認信），顯示時保留原本的換行
+    const ni = YCI.lang !== 'zh' ? (info.contact_note_i18n || {})[YCI.lang] : '';
+    const note = (typeof ni === 'string' && ni.trim() ? ni : '') || info.contact_note || '';
+    $('contact').textContent = note;
     renderInfo();
-    if (!info.enabled) { $('contact').textContent = (info.contact_note ? info.contact_note + '\n\n' : '') + T('paused'); return; }
+    if (!info.enabled) { $('contact').textContent = (note ? note + '\n\n' : '') + T('paused'); return; }
     $('app').hidden = false;
     setupCaptcha(info.captcha);
     party = Math.max(1, Math.min(party, info.max_party));

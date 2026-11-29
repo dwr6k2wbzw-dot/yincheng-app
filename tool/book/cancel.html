@@ -37,7 +37,10 @@
     if (lf && lg.hidden) { lg.src = YC.asset(lf); lg.hidden = false; document.getElementById('fav').href = YC.asset(lf); }
     if (want == null) want = r.requested_party && r.party_request_status === 'pending' ? r.requested_party : r.party;
     const pending = r.party_request_status === 'pending';
-    let h = '<p class="big">' + YC.esc(r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
+    // 店名、地址照語言（同訂位頁：大標 title、外語地址 address_i18n；沒填用訂位設定的中文）
+    // 店名的回退順序跟訂位頁一樣：這個語言的大標 → 中文大標 → 訂位設定的店名
+    const pf = r.profile || {}, pk = (m) => (m && m[YCI.lang]) || '', pt = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
+    let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
       YC.esc(YCI.name(r.name)) + '<br>' + T('statusLabel') + (status[r.status] || r.status) + '</p>' + (msg ? '<p class="ok">' + msg + '</p>' : '');
     if (pending) h += '<p class="ok">' + T('pending', r.requested_party) + '</p>';
     else if (r.party_request_status === 'approved' && r.requested_party === r.party) h += '<p class="note">' + T('approved', r.party) + '</p>';
@@ -53,11 +56,16 @@
     const rows = [];
     if (r.address) {
       const q = encodeURIComponent(r.address.replace(/[（(].*?[）)]/g, '').trim());
-      rows.push('<div class="irow"><span class="ik">' + T('address') + '</span><span><a href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">' + YC.esc(r.address) + '</a></span></div>');
+      const la = YCI.lang !== 'zh' && pk(pf.address_i18n);
+      rows.push('<div class="irow"><span class="ik">' + T('address') + '</span><span><a href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">' + YC.esc(la || r.address) + '</a>' +
+        (la && pk(pf.directions_i18n) ? '<small>' + YC.esc(pk(pf.directions_i18n)) + '</small>' : '') + '</span></div>');
     }
     if (r.phone) rows.push('<div class="irow"><span class="ik">' + T('tel') + '</span><span><a href="tel:' + YC.esc(r.phone.replace(/[^0-9+]/g, '')) + '">' + YC.esc(r.phone) + '</a></span></div>');
     if (rows.length) h += '<div class="sep"></div>' + rows.join('');
-    if (r.contact_note) h += '<p class="note" style="white-space:pre-wrap">' + YC.esc(r.contact_note) + '</p>';
+    // 其他店家資訊照語言（ops 0173 contact_note_i18n，同訂位頁）；英日文沒填照舊顯示中文
+    const ni = YCI.lang !== 'zh' ? (r.contact_note_i18n || {})[YCI.lang] : '';
+    const note = (typeof ni === 'string' && ni.trim() ? ni : '') || r.contact_note;
+    if (note) h += '<p class="note" style="white-space:pre-wrap">' + YC.esc(note) + '</p>';
     box.innerHTML = h;
     const pm = document.getElementById('pm'), pp = document.getElementById('pp'), pgo = document.getElementById('pgo');
     if (pm) {

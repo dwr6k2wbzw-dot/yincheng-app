@@ -1334,6 +1334,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   late final _party = TextEditingController(text: '${widget.settings.maxParty}');
   late final _days = TextEditingController(text: '${widget.settings.daysAhead}');
   late final _contact = TextEditingController(text: widget.settings.contactNote ?? '');
+  // 其他店家資訊的英文、日文（ops 0173）；資料庫還沒有這一欄（null）就不顯示、存檔不送
+  late final _contactI18n = {
+    for (final l in contactNoteLangs) l: TextEditingController(text: widget.settings.contactNoteI18n?[l] ?? ''),
+  };
+  bool get _showContactI18n => widget.settings.contactNoteI18n != null;
   bool _saving = false;
 
   Future<void> _addSlot([List<String>? target]) async {
@@ -1451,6 +1456,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       showMessage(context, '週${_wdName[emptyWd.first - 1]}至少要有一個時段，或按「改回平常時段」', error: true);
       return;
     }
+    final longLang = _showContactI18n ? contactNoteI18nTooLong({for (final e in _contactI18n.entries) e.key: e.value.text}) : null;
+    if (longLang != null) {
+      showMessage(context, '其他店家資訊（${longLang == 'en' ? '英文' : '日文'}）超過 300 字，請刪短一點', error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       await AppScope.of(context).repo.saveReservationSettings(widget.membership.storeId, {
@@ -1471,6 +1481,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         'max_party': party,
         'days_ahead': days,
         'contact_note': _contact.text.trim().isEmpty ? null : _contact.text.trim(),
+        if (_showContactI18n) 'contact_note_i18n': contactNoteI18nRow({for (final e in _contactI18n.entries) e.key: e.value.text}),
       });
       if (mounted) {
         showMessage(context, '已儲存訂位設定');
@@ -1637,7 +1648,20 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               controller: _contact,
               maxLength: 300,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: '其他店家資訊（例如注意事項，會顯示在訂位頁和確認信）')),
+              decoration: InputDecoration(
+                  labelText: '其他店家資訊（例如注意事項，會顯示在訂位頁和確認信）',
+                  helperText: _showContactI18n ? '改了中文，記得一起改英文、日文' : null)),
+          if (_showContactI18n)
+            for (final (l, name) in [('en', '英文'), ('ja', '日文')]) ...[
+              const SizedBox(height: 12),
+              TextField(
+                  controller: _contactI18n[l],
+                  maxLength: 300,
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                      labelText: '其他店家資訊（$name）',
+                      helperText: '客人選$name時顯示；空白＝顯示中文')),
+            ],
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _saving ? null : _save,
