@@ -2675,6 +2675,10 @@ class DemoRepository implements Repository {
           'days_ahead': 7,
           'same_day_cutoff': '17:00',
           'web_burst_limit': 30,
+          'contact_note': '城市裡有千萬個故事，隱城收藏著那些尚未說出口的片刻\n以光影為幕、調酒為引\n讓每一次相遇，都成為值得回味的電影畫面。',
+          'contact_note_i18n': {
+            'en': 'A city holds a million stories; Hidden City keeps the moments yet to be told.\nWith light and shadow as our screen, and cocktails as our cue,\nevery encounter becomes a scene worth savoring.',
+          },
           ...?_demoResSettings[storeId],
         });
   @override

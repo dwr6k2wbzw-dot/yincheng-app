@@ -27,6 +27,8 @@ class ReservationSettings {
   final Map<int, List<String>> weekdaySlotTimes;
   // ops 0151：10 分鐘內最多幾筆網路訂位（防止被灌爆；資料庫還沒有這一欄時是 null，畫面不顯示、存檔不送）
   final int? webBurstLimit;
+  // ops 0173：「其他店家資訊」的英文、日文（沒填＝訂位頁、確認信顯示中文）；資料庫還沒有這一欄時是 null（畫面不顯示、存檔不送）
+  final Map<String, String>? contactNoteI18n;
   const ReservationSettings({
     required this.storeId,
     required this.slug,
@@ -51,6 +53,7 @@ class ReservationSettings {
     this.phone,
     this.weekdaySlotTimes = const {},
     this.webBurstLimit,
+    this.contactNoteI18n,
   });
   factory ReservationSettings.fromRow(Map<String, dynamic> r) => ReservationSettings(
         storeId: r['store_id'] as String,
@@ -80,6 +83,12 @@ class ReservationSettings {
               int.parse('${e.key}'): ([for (final x in e.value as List) hm(x)]..sort()),
         },
         webBurstLimit: (r['web_burst_limit'] as num?)?.toInt(),
+        contactNoteI18n: r.containsKey('contact_note_i18n')
+            ? {
+                for (final e in ((r['contact_note_i18n'] as Map?) ?? const {}).entries)
+                  if (contactNoteLangs.contains(e.key) && e.value is String && (e.value as String).isNotEmpty) e.key as String: e.value as String,
+              }
+            : null,
       );
 
   /// 這一天的時段：那個星期有另外設定就用它，否則照平常的時段（0063）
@@ -111,6 +120,15 @@ class ReservationSettings {
 
 /// 訂位設定要不要顯示「10 分鐘內最多幾筆網路訂位」（ops 0151）：只在公版（自助註冊那一份 App）顯示，
 /// 而且資料庫要已經有這一欄。不顯示時存檔也不送這個欄位。
+/// 「其他店家資訊」可以另外填的語言（ops 0173；中文就是 contact_note）
+const contactNoteLangs = ['en', 'ja'];
+
+/// 存進資料庫的英日文：去掉前後空白、空的不存（資料庫只收 en／ja，各 300 字以內）
+Map<String, String> contactNoteI18nRow(Map<String, String> texts) => {
+      for (final l in contactNoteLangs)
+        if ((texts[l] ?? '').trim().isNotEmpty) l: texts[l]!.trim(),
+    };
+
 bool showBurstLimitField(ReservationSettings s, {required bool selfSignup}) => selfSignup && s.webBurstLimit != null;
 
 class Reservation {
