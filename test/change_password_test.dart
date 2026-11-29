@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yincheng_ops/screens/change_password_screen.dart';
+import 'package:yincheng_ops/data/password_rules.dart';
 
 void main() {
   group('新密碼規則（ops 0172）', () {
