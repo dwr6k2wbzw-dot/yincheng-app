@@ -37,6 +37,14 @@ export 'shift_planner.dart';
 export 'store_ai.dart';
 export 'store_line.dart';
 
+/// 重設、修改登入密碼失敗的原因（已經是給人看的中文）
+class PasswordResetError implements Exception {
+  const PasswordResetError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 /// App 與資料來源之間的介面。正式使用 SupabaseRepository；示範模式使用 DemoRepository。
 abstract class Repository {
   // 帳號
@@ -49,6 +57,14 @@ abstract class Repository {
 
   /// 建立帳號。回傳 true：已直接登入；false：需要先到信箱點確認連結
   Future<bool> signUp(String email, String password);
+
+  // 登入密碼（ops 0172，老闆 2026-11-29）
+  /// 這個帳號被老闆重設過密碼、還沒自己設新的：登入後要先設新密碼
+  bool get mustResetPassword;
+  /// 改自己的登入密碼（同時清掉「要先設新密碼」）。失敗丟 PasswordResetError（中文原因）
+  Future<void> changeMyPassword(String password);
+  /// 老闆幫成員重設登入密碼：回一組臨時密碼，只顯示這一次。失敗丟 PasswordResetError（中文原因）
+  Future<String> resetLoginPassword(String storeId, String userId);
 
   // 店家
   Future<List<Membership>> myMemberships();

@@ -45,6 +45,41 @@ class SupabaseRepository implements Repository {
     await _db.auth.signOut();
   }
 
+  // ---------------- 登入密碼（ops 0172） ----------------
+  @override
+  bool get mustResetPassword => _db.auth.currentUser?.userMetadata?['must_reset_password'] == true;
+
+  @override
+  Future<void> changeMyPassword(String password) async {
+    try {
+      await _db.auth.updateUser(UserAttributes(password: password, data: {'must_reset_password': false}));
+    } on AuthException catch (e) {
+      throw PasswordResetError(switch (e.code) {
+        'same_password' => '新密碼不能跟原本的一樣',
+        'weak_password' => '密碼太簡單，請換一組（至少 8 碼）',
+        'reauthentication_needed' => '請先登出、重新登入後再改',
+        _ => '改不了，請稍後再試',
+      });
+    }
+  }
+
+  @override
+  Future<String> resetLoginPassword(String storeId, String userId) async {
+    try {
+      final r = await _db.functions.invoke('reset-login-password', body: {'store_id': storeId, 'user_id': userId});
+      final d = r.data;
+      if (d is Map && d['ok'] == true && d['password'] is String) return d['password'] as String;
+      throw PasswordResetError(d is Map && d['error'] is String ? d['error'] as String : '暫時重設不了，請稍後再試');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      throw PasswordResetError(d is Map && d['error'] is String
+          ? d['error'] as String
+          : e.status == 404
+              ? '重設功能還沒開通，請稍後再試'
+              : '暫時連不上，請稍後再試');
+    }
+  }
+
   // ---------------- 上次讀到的資料（打開先顯示，老闆 2026-10-16） ----------------
   String _ck(String what, List<Object?> args) => '${currentUserId ?? '-'}|$what|${args.join('|')}';
   T _remember<T>(String key, dynamic raw, T Function(dynamic) parse) {

@@ -1329,6 +1329,22 @@ class DemoRepository implements Repository {
     _auth.add(false);
   }
 
+  // 登入密碼（ops 0172）：示範帳號含 reset＝老闆剛幫他重設過（登入後要先設新密碼）
+  bool _pwChanged = false;
+  @override
+  bool get mustResetPassword => _signedIn && _email.contains('reset') && !_pwChanged;
+  @override
+  Future<void> changeMyPassword(String password) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    _pwChanged = true;
+  }
+
+  @override
+  Future<String> resetLoginPassword(String storeId, String userId) async {
+    await Future.delayed(const Duration(milliseconds: 500));
+    return 'Hk7m2QwX9p';
+  }
+
   // 示範模式不存上次資料
   @override
   List<Membership>? peekMemberships() => null;
