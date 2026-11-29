@@ -53,7 +53,13 @@ const booking = (extra) => ({ date: '2026-11-18', time: '19:00', party: 2, name:
     check('訂位頁：英文填了程式碼 → 照字面顯示', [await contact(p), await p.evaluate(() => !!window.__x || !!document.querySelector('#contact img'))], [evil, false]);
     await b.close();
   }
+  {
+    const { b, p } = await open('index.html?s=shop&anim=0&lang=en', 'en-US', { ...filled, contact_note_i18n: { en: '  \n ' } });
+    check('訂位頁 en：英文只有空白 → 顯示中文', await contact(p), zh);
+    await b.close();
+  }
   for (const [lang, locale, extra, want, name] of [
+    ['en', 'en-US', { contact_note_i18n: { en: ' \n ' } }, zh, '英文只有空白 → 中文'],
     ['en', 'en-US', { contact_note_i18n: i18n }, i18n.en, '英文有填 → 英文'],
     ['ja', 'ja-JP', { contact_note_i18n: { en: i18n.en } }, zh, '日文沒填 → 中文'],
     ['zh', 'zh-TW', { contact_note_i18n: i18n }, zh, '中文 → 中文'],
@@ -61,6 +67,16 @@ const booking = (extra) => ({ date: '2026-11-18', time: '19:00', party: 2, name:
   ]) {
     const { b, p } = await open('cancel.html?t=00000000-0000-4000-8000-000000000000&lang=' + lang, locale, filled, booking(extra));
     check('取消頁 ' + lang + '：' + name, await boxNote(p), want);
+    await b.close();
+  }
+  // 店名回退跟訂位頁一樣：這個語言的大標 → 中文大標 → 訂位設定的店名
+  for (const [title, want, name] of [
+    [{ zh: '中文大標', en: 'English Title' }, 'English Title', '英文大標'],
+    [{ zh: '中文大標' }, '中文大標', '沒英文大標 → 中文大標'],
+    [{}, '測試店', '都沒填 → 訂位設定的店名'],
+  ]) {
+    const { b, p } = await open('cancel.html?t=00000000-0000-4000-8000-000000000000&lang=en', 'en-US', filled, booking({ profile: { ...prof, title } }));
+    check('取消頁 en 店名：' + name, await p.evaluate(() => document.querySelector('#box .big').textContent), want);
     await b.close();
   }
   console.log(`\n${pass} PASS / ${fail} FAIL`);

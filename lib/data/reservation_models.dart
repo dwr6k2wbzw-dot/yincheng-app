@@ -129,6 +129,15 @@ Map<String, String> contactNoteI18nRow(Map<String, String> texts) => {
         if ((texts[l] ?? '').trim().isNotEmpty) l: texts[l]!.trim(),
     };
 
+/// 超過 300 字的語言（沒有就 null）。資料庫照 Unicode 碼位算字數（char_length），跟輸入框的計數不一定一樣
+/// （例：分開打的「か＋゛」畫面算 1 字、資料庫算 2 字），存檔前用同一套算法先擋
+String? contactNoteI18nTooLong(Map<String, String> texts) {
+  for (final e in contactNoteI18nRow(texts).entries) {
+    if (e.value.runes.length > 300) return e.key;
+  }
+  return null;
+}
+
 bool showBurstLimitField(ReservationSettings s, {required bool selfSignup}) => selfSignup && s.webBurstLimit != null;
 
 class Reservation {

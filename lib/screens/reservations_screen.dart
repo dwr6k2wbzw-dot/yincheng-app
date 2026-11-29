@@ -1456,6 +1456,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       showMessage(context, '週${_wdName[emptyWd.first - 1]}至少要有一個時段，或按「改回平常時段」', error: true);
       return;
     }
+    final longLang = _showContactI18n ? contactNoteI18nTooLong({for (final e in _contactI18n.entries) e.key: e.value.text}) : null;
+    if (longLang != null) {
+      showMessage(context, '其他店家資訊（${longLang == 'en' ? '英文' : '日文'}）超過 300 字，請刪短一點', error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       await AppScope.of(context).repo.saveReservationSettings(widget.membership.storeId, {

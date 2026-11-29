@@ -30,4 +30,12 @@ void main() {
     expect(contactNoteI18nRow({'en': '', 'ja': 'こんにちは'}), {'ja': 'こんにちは'});
     expect(contactNoteI18nRow({}), <String, String>{});
   });
+
+  test('字數照資料庫算（碼位）：分開打的濁音記號算 2 字', () {
+    const ga = 'か\u3099'; // 畫面上是一個「が」
+    expect(contactNoteI18nTooLong({'ja': ga * 150}), isNull);
+    expect(contactNoteI18nTooLong({'ja': ga * 151}), 'ja');
+    expect(contactNoteI18nTooLong({'en': '${'a' * 300}   ', 'ja': ''}), isNull);
+    expect(contactNoteI18nTooLong({'en': 'a' * 301}), 'en');
+  });
 }
