@@ -388,6 +388,22 @@ void main() {
       expect(PayrollEstimate([PayrollEstimateRow.fromRow(row('a', 'monthly', 40000))]).incompleteNote, isNull);
       expect(PayrollEstimate([PayrollEstimateRow.fromRow(row('c', 'hourly', 100, untimed: 2))]).incompleteNote, '2 班沒設時間，沒算進時數');
     });
+    test('標了不計薪但有排班：不算進合計、不列在每個人，另外提醒（ops 0172）', () {
+      final ex = {...row('x', 'hourly', 0), 'pay_type': null, 'rate': null, 'basis': 'exempt', 'estimate': null, 'sched_days': 5};
+      final e = PayrollEstimate([
+        PayrollEstimateRow.fromRow(row('a', 'monthly', 40000)),
+        PayrollEstimateRow.fromRow(ex),
+        PayrollEstimateRow.fromRow({...ex, 'person_id': 'me', 'hidden': true}),
+      ]);
+      expect(e.total, 40000);
+      expect(e.countOf('hourly'), 0);
+      expect(e.counted.map((r) => r.personId), ['a']);
+      expect(e.exemptScheduled.map((r) => r.name), ['示範x']);
+      expect(e.exemptScheduled.single.schedDays, 5);
+      expect(e.missingNames, isEmpty);
+      expect(e.incompleteNote, '1 人標了不計薪但有排班，沒算進來');
+      expect(PayrollEstimateRow.fromRow(ex).howLabel, '不計薪');
+    });
     test('怎麼算的說明', () {
       expect(PayrollEstimateRow.fromRow(row('c', 'hourly', 5900)).howLabel, '時薪 200 × 29.5 小時（班表）');
       expect(PayrollEstimateRow.fromRow(row('b', 'daily', 600)).howLabel, '日薪 200 × 3 天（班表）');
