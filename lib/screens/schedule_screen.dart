@@ -338,7 +338,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final hoursMode = _codeHours != null;
     String f(double? v) => v == null ? '' : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
     final s = TextEditingController(text: f(hoursMode ? st.compUnused : st.shouldOff));
-    // ops 0138：特休改成自動算，這裡只能「改成現在剩幾天」（空白＝不改）
+    // ops 0138：特休改成自動算，這裡只能「改成這個月月底剩幾天」（空白＝不改；0175 只動這個月和之後）
     final lv = _leave?[p.id];
     final auto = _leave != null && p.isFull;
     final u = TextEditingController(text: auto ? '' : f(hoursMode ? st.specialTotal : st.prevUnused));
@@ -366,8 +366,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: '改成剩幾天', errorText: errU,
-                      helperText: '空白＝不改；只有要更正時才填，會記下是誰改的', helperMaxLines: 2)),
+                  decoration: InputDecoration(labelText: '${_month.month} 月底改成剩幾天', errorText: errU,
+                      helperText: '空白＝不改；只改 ${_month.month} 月和之後，之前的月份不變；會記下是誰改的', helperMaxLines: 3)),
             ] else
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: hoursMode ? '累計特休（天）' : '原未休特休（天）', errorText: errU)),
@@ -412,7 +412,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ? ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: b)
                   : ShiftStats(shouldOff: a, prevUnused: b, compUnused: st.compUnused, specialTotal: st.specialTotal));
       if (auto && b != null && b != lv?.balance) {
-        await _repo.setSpecialLeave(p.id, b, note: '${_month.month} 月統計調整');
+        await _repo.setSpecialLeave(p.id, b, month: _month, note: '${_month.month} 月統計調整');
       }
       if (hire != p.hireDate) {
         await _repo.saveShiftPerson(_store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId));

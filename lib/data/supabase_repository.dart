@@ -1342,8 +1342,13 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setSpecialLeave(String personId, double balance, {String? note}) =>
-      _db.rpc('special_leave_set', params: {'p_person': personId, 'p_balance': balance, 'p_note': note});
+  Future<void> setSpecialLeave(String personId, double balance, {required DateTime month, String? note}) =>
+      _db.rpc('special_leave_set', params: {
+        'p_person': personId,
+        'p_balance': balance,
+        'p_note': note,
+        'p_month': _day.format(DateTime(month.year, month.month)),
+      });
 
   @override
   Future<void> setShiftRequest(String storeId, String personId, DateTime date, String? kind) async {
