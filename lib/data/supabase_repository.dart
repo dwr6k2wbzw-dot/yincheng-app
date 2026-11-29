@@ -592,11 +592,19 @@ class SupabaseRepository implements Repository {
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {
-    final r = await _db
-        .from('store_settings')
-        .select('rent_base_bar_rate, rent_base_bar_from')
-        .eq('store_id', storeId)
-        .maybeSingle();
+    final Map<String, dynamic>? r;
+    try {
+      r = await _db
+          .from('store_settings')
+          .select('rent_base_bar_rate, rent_base_bar_from')
+          .eq('store_id', storeId)
+          .maybeSingle();
+    } on PostgrestException catch (e) {
+      // 資料庫還沒有這兩欄（還沒套用 0173）＝沒設，也記進快取，離線時總覽照樣能先顯示
+      if (e.code != '42703') rethrow;
+      RowCache.put(_ck('rentbar', [storeId]), {'r': null, 'f': null});
+      return null;
+    }
     final rate = r?['rent_base_bar_rate'], from = r?['rent_base_bar_from'];
     RowCache.put(_ck('rentbar', [storeId]), {'r': rate, 'f': from});
     if (rate == null || from == null) return null;
