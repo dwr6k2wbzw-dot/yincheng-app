@@ -786,7 +786,18 @@ class DemoRepository implements Repository {
     String storeId,
     DateTime month,
   ) async => null; // App 自己算
-  final Map<String, double> _leaveAdj = {};
+  // 人 → 月份 → 那個月記的調整（同 ops 0175：記在那個月，之後的月份往後帶）
+  final Map<String, Map<DateTime, double>> _leaveAdj = {};
+  // 人 → 月份 → 那個月排了幾天特休（讀月份時記下，調整時拿來即時算月底餘額）
+  final Map<String, Map<DateTime, int>> _leaveUsed = {};
+  double _leaveEnd(String id, DateTime month) =>
+      _leaveBase(id, month) - (_leaveUsed[id]?[month] ?? 0);
+  double _leaveBase(String id, DateTime month) =>
+      7 +
+      (_leaveAdj[id]?.entries
+              .where((e) => !e.key.isAfter(month))
+              .fold<double>(0, (s, e) => s + e.value) ??
+          0);
   @override
   Future<Map<String, SpecialLeave>?> specialLeaveStatus(
     String storeId,
@@ -794,11 +805,15 @@ class DemoRepository implements Repository {
   ) async {
     final d = await shiftMonth(storeId, month);
     final now = DateTime.now();
+    final m = DateTime(month.year, month.month);
+    for (final p in d.people.where((p) => p.isFull)) {
+      _leaveUsed.putIfAbsent(p.id, () => {})[m] = d.leaveDays(p.id);
+    }
     return {
       for (final p in d.people.where((p) => p.isFull))
         p.id: SpecialLeave(
           start: DateTime(2026, 11, 1),
-          balance: (_leaveAdj[p.id] ?? 7) - d.leaveDays(p.id),
+          balance: _leaveEnd(p.id, m),
           usedInMonth: d.leaveDays(p.id),
           nextGrantDate: p.hireDate == null
               ? null
@@ -823,8 +838,13 @@ class DemoRepository implements Repository {
   Future<void> setSpecialLeave(
     String personId,
     double balance, {
+    required DateTime month,
     String? note,
-  }) async => _leaveAdj[personId] = balance;
+  }) async {
+    final m = DateTime(month.year, month.month);
+    final adj = _leaveAdj.putIfAbsent(personId, () => {});
+    adj[m] = (adj[m] ?? 0) + balance - _leaveEnd(personId, m);
+  }
   @override
   Future<void> setShiftRequest(
     String storeId,

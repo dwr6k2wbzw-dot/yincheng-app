@@ -265,8 +265,9 @@ abstract class Repository {
   Future<Map<String, SpecialLeave>?> specialLeaveStatus(String storeId, DateTime month);
   /// 我在這家店看不看得到薪資頁（ops 0139：小城外的店長看不到）。資料庫還沒更新回 true
   Future<bool> payrollAccess(String storeId);
-  /// 把某人「現在剩幾天」改成 balance（老闆；店長不能改自己的）
-  Future<void> setSpecialLeave(String personId, double balance, {String? note});
+  /// 把某人 month 那個月月底的特休改成剩 balance 天（老闆；店長不能改自己的）。
+  /// 只影響那個月和之後（餘額往後帶），之前的月份不變（ops 0175）
+  Future<void> setSpecialLeave(String personId, double balance, {required DateTime month, String? note});
   Future<void> saveShiftRule(String storeId, ShiftRule r);
   Future<void> saveShiftStaffing(String storeId, Map<int, StaffingNeed> staffing);
   /// need 為 null＝取消這天的特別人力
