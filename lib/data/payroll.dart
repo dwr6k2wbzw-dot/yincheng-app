@@ -466,7 +466,8 @@ class PayrollEstimateRow {
   final String name;
   final String? payType;
   final double? rate;
-  /// monthly 月薪／schedule 照班表／payroll 照薪資草稿（月份過完、草稿有填）／none 沒有薪率
+  /// monthly 月薪／schedule 照班表／payroll 照薪資草稿（月份過完、草稿有填）／none 沒有薪率／
+  /// exempt 標了不計薪但有排班（ops 0172，只是提醒，沒有金額）
   final String basis;
   final double? days;
   final double? hours;
@@ -525,6 +526,7 @@ class PayrollEstimateRow {
     final src = basis == 'payroll' ? '薪資草稿' : '班表';
     return switch (payType) {
       _ when basis == 'none' => '沒有薪資資料',
+      _ when basis == 'exempt' => '不計薪',
       'monthly' => '月薪$r',
       'daily' => '日薪$r × ${n(days ?? 0)} 天（$src）',
       'hourly' => '時薪$r × ${n(hours ?? 0)} 小時（$src）',
@@ -549,10 +551,16 @@ class PayrollEstimate {
   double get autoBase => actualTotal ?? total;
   /// 沒有薪資資料、預估算 0 的人（不含看不到的那一列）
   List<String> get missingNames => [for (final r in rows) if (!r.hidden && r.basis == 'none') r.name];
+  /// 標了不計薪、卻有排班的人（ops 0172；沒算進預估，只提醒）
+  List<PayrollEstimateRow> get exemptScheduled => [for (final r in rows) if (!r.hidden && r.basis == 'exempt') r];
+  /// 算進預估、列在「每個人怎麼算」的人
+  List<PayrollEstimateRow> get counted => [for (final r in rows) if (!r.hidden && r.basis != 'none' && r.basis != 'exempt') r];
   /// 預估不完整的提醒（沒有薪資資料的人、沒設時間的班）；沒有＝null
   String? get incompleteNote {
     final parts = [
       if (missingNames.isNotEmpty) '${missingNames.join('、')} 沒有薪資資料，算 0 元',
+      // 只寫人數：這段也會寫進損益表 Excel，名字留在薪資頁
+      if (exemptScheduled.isNotEmpty) '${exemptScheduled.length} 人標了不計薪但有排班，沒算進來',
       if (untimed > 0) '$untimed 班沒設時間，沒算進時數',
     ];
     return parts.isEmpty ? null : parts.join('；');

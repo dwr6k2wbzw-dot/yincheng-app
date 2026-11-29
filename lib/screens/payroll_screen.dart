@@ -123,9 +123,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 不計薪（只有老闆）：不領薪的人從應計薪名單拿掉，才能發布
-  Future<void> _setExempt(PayrollRow r, bool exempt) async {
+  Future<void> _setExempt(String personId, String name, bool exempt) async {
     final ok = await _confirm(
-        exempt ? '${r.name} 設為不計薪' : '${r.name} 取消不計薪',
+        exempt ? '$name 設為不計薪' : '$name 取消不計薪',
         exempt
             ? '「不計薪」是這個員工的設定，不只這個月：之後每個還沒發布的月份都不會帶入他的薪資，也不算缺人。'
                 '已經帶入的薪資列不會刪除，已發布的月份不受影響。\n\n'
@@ -134,7 +134,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             : '取消後這個人回到應計薪名單（之後每個還沒發布的月份都算），要有薪資、按「重新帶入」後才能發布。',
         exempt ? '設為不計薪' : '取消不計薪');
     if (!ok) return;
-    await _run(() => _repo.setPayrollExempt(_store, r.personId, exempt), exempt ? '已設為不計薪' : '已取消不計薪');
+    await _run(() => _repo.setPayrollExempt(_store, personId, exempt), exempt ? '已設為不計薪' : '已取消不計薪');
   }
 
   Future<void> _reopen(DateTime month) async {
@@ -232,8 +232,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 薪資預估（ops 0129）：薪率×班表；過完的月份草稿有填就用草稿的；發布後另外顯示實際應發
-  Widget _estimateCard(DateTime month, PayrollEstimate e) {
-    final visible = e.rows.where((r) => !r.hidden && r.basis != 'none').toList();
+  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false}) {
+    final visible = e.counted;
     Widget part(String type, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('$label・${e.countOf(type)} 人', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
@@ -269,6 +269,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: Text('${e.missingNames.join('、')} 沒有薪資資料，預估算 0 元。到「員工資料」新增薪資後會自動算進來。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
+        if (e.exemptScheduled.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+                '${[for (final r in e.exemptScheduled) '${r.name} 標了不計薪，但 ${month.month} 月有排 ${r.schedDays} 班'].join('；')}，沒算進預估。'
+                '${_owner ? '' : '要算進來請老闆取消不計薪。'}',
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+        // 老闆直接在提醒上取消（還沒建立薪資的月份，下面沒有清單可以點）
+        if (_owner && e.exemptScheduled.isNotEmpty)
+          Wrap(spacing: 8, children: [
+            for (final r in e.exemptScheduled)
+              TextButton(onPressed: locked ? null : () => _setExempt(r.personId, r.name, false), child: Text('取消 ${r.name} 的不計薪')),
+          ]),
         if (e.untimed > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -280,9 +294,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text('不含你自己那一列', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
+        // 預估卡有底色：ExpansionTile 包一層透明 Material，點按效果才看得到（也避免 Flutter 的 ListTile 檢查報錯，畫面整個畫不出來）
         Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-          child: ExpansionTile(
+          child: Material(type: MaterialType.transparency, child: ExpansionTile(
             tilePadding: EdgeInsets.zero,
             childrenPadding: const EdgeInsets.only(bottom: 8),
             title: Text('每個人怎麼算（${visible.length} 人）', style: const TextStyle(fontSize: AppType.small)),
@@ -308,7 +323,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   ]),
                 ),
             ],
-          ),
+          )),
         ),
       ]),
     );
@@ -487,7 +502,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ? null
           : r.missingRate || r.exempt
               // 還沒有這個月的薪資列：沒東西可改，老闆可以設／取消不計薪
-              ? (_owner && !published ? () => _setExempt(r, !r.exempt) : null)
+              ? (_owner && !published ? () => _setExempt(r.personId, r.name, !r.exempt) : null)
               : () async {
                   final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
                       builder: (_) => PayrollEditScreen(
@@ -531,7 +546,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ],
-              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!), const SizedBox(height: 8)],
+              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked), const SizedBox(height: 8)],
               if (d.report.status == null)
                 SectionCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

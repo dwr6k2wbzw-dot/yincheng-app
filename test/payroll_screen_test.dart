@@ -81,6 +81,34 @@ void main() {
     expect(btn('建立 ${prev.month} 月薪資').onPressed, isNotNull);
   });
 
+  // 程式審查 2026-11-29（ops 0172）：預估卡上的「取消某某的不計薪」改的是員工跨月設定，切月載入中也要停用
+  testWidgets('切月載入中：預估提醒上的「取消不計薪」也停用', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = _SlowRepo();
+    final shown = DateTime(bizToday().year, bizToday().month - 1, 1); // 畫面預設上個月（還沒建立薪資）
+    await tester.runAsync(() async {
+      await repo.signIn('owner@x', 'x');
+      await repo.setPayrollExempt('yc', 'demo-no-rate', true);
+    });
+    repo.slowMonth = DateTime(shown.year, shown.month - 1, 1);
+    final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold), home: Scaffold(body: PayrollScreen(membership: m, attendanceEnabled: true)))));
+    await tester.pumpAndSettle();
+    final unexempt = find.widgetWithText(TextButton, '取消 新來的（示範） 的不計薪');
+    expect(tester.widget<TextButton>(unexempt).onPressed, isNotNull);
+
+    await tester.tap(find.byTooltip('上個月'));
+    await tester.pump();
+    expect(find.textContaining('載入'), findsWidgets);
+    expect(tester.widget<TextButton>(unexempt).onPressed, isNull);
+
+    repo.gate.complete();
+    await tester.pumpAndSettle();
+  });
+
   group('行銷審閱修改（手機尺寸 360×780）', () {
     late DemoRepository repo;
     final month = DateTime(bizToday().year, bizToday().month - 1, 1);
@@ -398,6 +426,24 @@ void main() {
       expect(find.textContaining('列印'), findsNothing); // 老闆 2026-11-18 拿掉列印
     });
 
+    // 2026-11-29 程式審查：還沒建立薪資的月份，下面沒有清單可以點，老闆要能直接在預估的提醒上取消不計薪
+    testWidgets('老闆：預估提醒「標了不計薪但有排班」，月份還沒建立也能直接取消（ops 0172）', (tester) async {
+      await phone(tester);
+      await io(tester, () async {
+        await repo.signIn('owner@x', 'x');
+        await repo.setPayrollExempt('yc', 'demo-no-rate', true);
+      });
+      await pump(tester, PayrollScreen(membership: owner, attendanceEnabled: true));
+      expect(find.text('${month.month} 月薪資還沒建立'), findsOneWidget);
+      expect(find.text('新來的（示範） 標了不計薪，但 ${month.month} 月有排 3 班，沒算進預估。'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '取消 新來的（示範） 的不計薪'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('取消後這個人回到應計薪名單'), findsOneWidget);
+      await tester.tap(find.widgetWithText(FilledButton, '取消不計薪'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('標了不計薪'), findsNothing);
+      expect(find.textContaining('新來的（示範） 沒有薪資資料，預估算 0 元'), findsOneWidget);
+    });
     testWidgets('店長：看不到自己那一列與總額；發布彙總不顯示總額、不能設不計薪', (tester) async {
       await phone(tester);
       final self = await io(tester, () async {
@@ -411,6 +457,9 @@ void main() {
       await pump(tester, PayrollScreen(membership: mgr, attendanceEnabled: true));
       expect(find.textContaining('不含你自己那一列，看不到總計和成本率'), findsOneWidget);
       expect(find.text('待補齊薪資資料'), findsNothing);
+      // 店長看得到不計薪提醒，但不能取消
+      expect(find.text('新來的（示範） 標了不計薪，但 ${month.month} 月有排 3 班，沒算進預估。要算進來請老闆取消不計薪。'), findsOneWidget);
+      expect(find.textContaining('的不計薪'), findsNothing);
       final selfRow = find.widgetWithText(ListTile, self.name);
       expect(find.descendant(of: selfRow, matching: find.text('你自己的薪資由老闆處理，這裡看不到')), findsOneWidget);
       expect(tester.widget<ListTile>(selfRow).onTap, isNull);

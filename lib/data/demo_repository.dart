@@ -5995,7 +5995,7 @@ class DemoRepository implements Repository {
       <String, Map<String, PayrollRow>>{}; // 'store|yyyy-mm' → 人 → 列
   final _payStatus = <String, String>{};
   // 示範：一位還沒有薪率的在職人員（應計薪名單會缺他，老闆設成不計薪或補薪率後才能發布）
-  static const _payNoRateId = 'demo-no-rate', _payNoRateName = '新來的（示範）';
+  static const _payNoRateId = 'demo-no-rate', _payNoRateName = '新來的（示範）', _payNoRateShifts = 3;
   final _payExempt = <String>{};
   bool _payNoRateMissing(String storeId) =>
       storeId == 'yc' && !_payExempt.contains(_payNoRateId);
@@ -6226,7 +6226,13 @@ class DemoRepository implements Repository {
         self = _isManager && sm.people.isNotEmpty ? sm.people.first.id : null;
     return PayrollEstimate([
       for (final (i, p) in sm.people.indexed)
-        if (!_payExempt.contains(p.id))
+        // 標了不計薪、這個月還沒有薪資列（ops 0172）：已發布不列；有排班才列一列提醒，沒有金額
+        if (_payExempt.contains(p.id) && _payRows[k]?[p.id] == null)
+          ...[
+            if (!pub && sm.workDays(p.id) > 0)
+              PayrollEstimateRow(personId: p.id, name: p.label, basis: 'exempt', schedDays: sm.workDays(p.id), published: pub, hidden: p.id == self),
+          ]
+        else
           () {
             final type = i == 0
                 ? 'daily'
@@ -6272,6 +6278,15 @@ class DemoRepository implements Repository {
               hidden: hide,
             );
           }(),
+      // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
+      if (storeId == 'yc' && !pub && _payRows[k]?[_payNoRateId] == null)
+        PayrollEstimateRow(
+            personId: _payNoRateId,
+            name: _payNoRateName,
+            basis: _payExempt.contains(_payNoRateId) ? 'exempt' : 'none',
+            schedDays: _payNoRateShifts,
+            schedHours: _payNoRateShifts * 8.0,
+            published: pub),
     ]);
   }
 
