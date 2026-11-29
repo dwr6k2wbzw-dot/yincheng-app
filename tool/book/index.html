@@ -6,6 +6,29 @@
 <title>線上訂位</title>
 <meta name="theme-color" content="#0A0A09">
 <link rel="icon" id="fav" href="data:,">
+<script>
+// 客人從哪個網站點進來（訂位頁下面的 ref 規則用）：來源網址的網域 → 代號。barcitynorth.com 是官網
+// （官網的訂位連結本來就帶 ref=site，這條是保險）。
+window.YC_REF_HOSTS = [[/(^|\.)google\./, 'google'], [/instagram\.com$/, 'ig'], [/(facebook\.com|fb\.com|fb\.me)$/, 'fb'],
+  [/(line\.me|line-apps\.com)$/, 'line'], [/threads\.(net|com)$/, 'threads'], [/^(www\.)?barcitynorth\.com$/, 'site']];
+// 舊網址（GitHub Pages …/yincheng-app/book/…）轉到正式網址 booking.barcitynorth.com 的同一頁（老闆 2026-11-30）。
+// GitHub Pages 不能設伺服器轉址，只能在頁面最前面用程式轉，這時 GA4 和其他程式都還沒載入，舊網址不會記到 GA。
+// 網址參數（d、p、lang、ref…）和 # 後面照帶；舊的 book/?s=xcw 轉到那家店的專屬網址 /xcw/。
+// 轉過去之後來源網址會變成舊網址，所以網址沒帶 ref／utm_source 時，先在這裡照上面的規則認出來源、帶成 ref。
+(function () {
+  var pre = '/yincheng-app/book/';
+  if (location.hostname !== 'dwr6k2wbzw-dot.github.io' || location.pathname.indexOf(pre) !== 0) return;
+  var q = new URLSearchParams(location.search), path = location.pathname.slice(pre.length);
+  if ((path === '' || path === 'index.html') && /^(xcw|yincheng)$/.test(q.get('s') || '')) { path = q.get('s') + '/'; q.delete('s'); }
+  if (!q.get('ref') && !q.get('utm_source')) {
+    var host = '';
+    try { host = new URL(document.referrer).hostname; } catch (e) {}
+    if (host && host !== location.hostname) for (var i = 0; i < YC_REF_HOSTS.length; i++) if (YC_REF_HOSTS[i][0].test(host)) { q.set('ref', YC_REF_HOSTS[i][1]); break; }
+  }
+  var qs = q.toString();
+  location.replace('https://booking.barcitynorth.com/' + path + (qs ? '?' + qs : '') + location.hash);
+})();
+</script>
 <!--PRE-->
 <script>
 // 主圖優先下載（2026-11-13，Modern Web Guidance：optimize-image-priority）：
@@ -70,6 +93,8 @@
 (async function () {
   // 店家：網址 ?s=xxx，或各店專屬網址 book/xxx/（部署時產生，html 上有 data-slug）
   const slug = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
+  // GA4 的分店代號（跟官網 booking_click 的 store 一樣）
+  const GA_STORE = { xcw: 'citynorth', yincheng: 'hidden-city' };
   const $ = (id) => document.getElementById(id);
   const T = (k, ...a) => YCI.t(k, ...a);
   YCI.apply(); YCI.mountSwitcher();
@@ -80,7 +105,7 @@
   const qs = new URLSearchParams(location.search);
   const wantDay = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('d') || '') ? qs.get('d') : null;
   if (/^\d{1,2}$/.test(qs.get('p') || '') && +qs.get('p') >= 1) party = +qs.get('p');
-  // 客人從哪裡點進來（老闆 2026-11-06，0091）：網址 ?ref=google／ig／fb…；沒帶就看瀏覽器的來源網址；
+  // 客人從哪裡點進來（老闆 2026-11-06，0091）：網址 ?ref=google／ig／fb／site（官網）…；沒帶就看瀏覽器的來源網址（規則在 <head> 的 YC_REF_HOSTS）；
   // 記在這個分頁裡（切換語言重新整理也不會掉）。只是統計用，格式不對就不送。
   const ref = (function () {
     const ok = (v) => (/^[a-z0-9_-]{1,20}$/.test(v || '') ? v : null);
@@ -88,9 +113,7 @@
     if (!v) {
       let host = '';
       try { host = new URL(document.referrer).hostname; } catch (_) {}
-      const map = [[/(^|\.)google\./, 'google'], [/instagram\.com$/, 'ig'], [/(facebook\.com|fb\.com|fb\.me)$/, 'fb'],
-        [/(line\.me|line-apps\.com)$/, 'line'], [/threads\.(net|com)$/, 'threads']];
-      if (host && host !== location.hostname) for (const [re, name] of map) if (re.test(host)) { v = name; break; }
+      if (host && host !== location.hostname) for (const [re, name] of window.YC_REF_HOSTS) if (re.test(host)) { v = name; break; }
     }
     try {
       if (v) sessionStorage.setItem('yc_ref', v); else v = ok(sessionStorage.getItem('yc_ref'));
@@ -370,8 +393,9 @@
       const done = $('done'); done.hidden = false;
       done.innerHTML = '<p class="big ok">' + T('booked') + '</p><p class="big">' + YC.esc(r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' + YC.esc(YCI.name(r.name)) + '</p><p class="hold">' + T('hold') + '</p><p class="note" id="mailNote">' + T('mailing') + '</p>' +
         '<p class="note">' + T('manageHint', 'cancel.html?t=' + r.token + '&lang=' + YCI.lang) + '</p>';
-      // GA4（2026-11-24，見 ga.py）：訂位成功只送人數，姓名、電話、Email、日期時間等其他訂位內容都不送；部署時沒放 GA4 就沒有 gtag，什麼都不送
-      if (window.gtag) gtag('event', 'booking_complete', { party_size: r.party });
+      // GA4（2026-11-24，見 ga.py）：訂位成功只送人數、分店、來源，姓名、電話、Email、日期時間等其他訂位內容都不送；部署時沒放 GA4 就沒有 gtag，什麼都不送。
+      // 分店 store 跟官網 booking_click 同一套代號（GA4 已登記成自訂維度「分店」），來源 booking_ref 就是存進這筆訂位的 ref（老闆 2026-11-30）
+      if (window.gtag) gtag('event', 'booking_complete', { party_size: r.party, store: GA_STORE[slug] || slug, ...(ref ? { booking_ref: ref } : {}) });
       const sent = await YC.mail(r.token, 'confirm');
       $('mailNote').textContent = sent ? T('mailSent', $('email').value) : T('mailLate');
     } catch (ex) {

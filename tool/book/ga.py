@@ -5,7 +5,8 @@
 - 只放訂位頁（index.html，各店專屬網址也是從它產生），不放取消頁：取消頁網址帶取消碼，不能送到 Google。
 - 跨網域：官網 barcitynorth.com 和訂位頁用同一個 GA4 資料串流（「官網」）。linker 讓從官網點訂位按鈕過來的客人
   算同一個人、同一次造訪（官網的連結會帶 _gl）；GA4 後台「設定網域」也加了這兩個網域，兩邊一致。
-- 訂位成功時送 booking_complete，只帶人數（index.html 送出成功的地方）；其他訂位內容和個人資料都不送。
+- 訂位成功時送 booking_complete，只帶人數、分店 store（citynorth／hidden-city，跟官網 booking_click 一樣）和來源 booking_ref
+  （存進訂位的 ref，例如 site＝官網；2026-11-30）（index.html 送出成功的地方）；其他訂位內容和個人資料都不送。
 - 網址清理（程式審查 2026-11-24）：GA4 預設會把整個網址和來源網址送出去。訂位頁網址可能帶日期、人數（?d=、?p=）、
   從官網過來的 _gl，來源網址可能帶取消碼，所以 page_location 只留 keep 裡的參數和 utm_ 開頭的；
   來源網址同網站的也照樣清理，別的網站只留網域。要用 set 在 js 之前給（正式站實測，見下面）。

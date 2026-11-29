@@ -1,4 +1,4 @@
-// 訂位頁 GA4（2026-11-24，tool/book/ga.py）的檢查：沒填評估 ID 不載入；有填時訂位成功只送 booking_complete＋人數，不送個人資料。
+// 訂位頁 GA4（2026-11-24，tool/book/ga.py）的檢查：沒填評估 ID 不載入；有填時訂位成功只送 booking_complete＋人數、分店、來源（2026-11-30），不送個人資料。
 // 有填 ID 的那兩次用正式的評估 ID 載入 Google 真的 gtag.js（要能上網）：假的 ID 沒有後台設定，測不出 config 被略過的問題
 // （2026-11-24 正式站實測）。送往 GA 的請求全部攔下來檢查、不會真的送出；
 // 對資料庫的請求也攔下來，不會真的訂位。資料都是假的。
@@ -89,7 +89,8 @@ async function run(name, html, result, steps) {
     check('有填 ID：載入 gtag/js', s.google.some((u) => u.includes('/gtag/js?id=' + ID)), true);
     const config = s.layer.find((a) => a[0] === 'config');
     check('跨網域：官網和訂位頁', config && config[2].linker.domains, ['barcitynorth.com', 'booking.barcitynorth.com']);
-    check('訂位成功只送一次 booking_complete，只帶人數', s.layer.filter((a) => a[0] === 'event'), [['event', 'booking_complete', { party_size: 2 }]]);
+    // 網址 ?s=yincheng&utm_source=ig：分店是隱城（hidden-city，跟官網 booking_click 一樣），來源是 ig（跟存進訂位的 ref 一樣）
+    check('訂位成功只送一次 booking_complete，只帶人數、分店、來源', s.layer.filter((a) => a[0] === 'event'), [['event', 'booking_complete', { party_size: 2, store: 'hidden-city', booking_ref: 'ig' }]]);
     const pv = s.hits.find((h) => h.en === 'page_view');
     check('網址只留店別和來源（日期、人數、Email、取消碼、_gl 拿掉）', pv && pv.dl, 'http://localhost:8766/ga-test.html?s=yincheng&utm_source=ig');
     check('之後的事件也是清理過的網址', [...new Set(s.hits.map((h) => h.dl))], ['http://localhost:8766/ga-test.html?s=yincheng&utm_source=ig']);
@@ -98,6 +99,7 @@ async function run(name, html, result, steps) {
     check('來源網址（取消頁）拿掉取消碼', pv && pv.dr, 'http://localhost:8766/cancel.html');
     const bc = s.hits.filter((h) => h.en === 'booking_complete');
     check('GA 收到一次 booking_complete，人數 2', bc.map((h) => h['epn.party_size']), ['2']);
+    check('GA 收到的 booking_complete 帶分店和來源', bc.map((h) => [h['ep.store'], h['ep.booking_ref']]), [['hidden-city', 'ig']]);
     const sent = JSON.stringify(s.layer) + s.raw;
     check('沒有送出姓名、電話、Email、備註、日期、時間、取消碼', ['王', '0912345678', 'a@test.tw', 'b@test.tw', '靠窗', '2026-11-18', '20:00', 'tok123', 'URLSECRET', 'REFSECRET'].filter((v) => sent.includes(v)), []);
     check('有填 ID：客人照樣看到訂位成功', s.done, true);
