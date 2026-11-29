@@ -127,7 +127,10 @@ class ShiftPlanSetup {
   final Map<String, Set<int>> otherStoreDays; // 0098：人 → 這個月在另一家店有班的日子（只有老闆店長拿得到）
   final int? offPerDay; // 0150：同一天最多幾位正職指休（null＝不限）
   final int? offMonthMax; // 0150：一位正職每月最多指休幾天（null＝不限）
+  /// 0174：兼職的預設上班時段，星期（1～7）→ 時段；null＝資料庫還沒有這個設定（設定畫面不顯示）
+  final Map<int, String>? partWeekdayMarks;
   const ShiftPlanSetup({
+    this.partWeekdayMarks,
     this.offPerDay = 1,
     this.offMonthMax = 5,
     this.preferRun,
@@ -201,6 +204,75 @@ class PlanPerson {
     this.nextRun = 0,
     this.busy = const {},
   });
+}
+
+/// 排班設定那一列 → 兼職預設時段（0174）。有那一列卻沒有這一欄＝資料庫還沒更新（null）；
+/// 沒有那一列時這裡當作沒設（空的），連資料庫時由 repository 另外確認有沒有這一欄
+Map<int, String>? partWeekdayMarksFromRow(Map<String, dynamic>? r) {
+  if (r == null) return const {};
+  if (!r.containsKey('part_weekday_marks')) return null;
+  return {
+    for (final e in ((r['part_weekday_marks'] as Map?) ?? const {}).entries)
+      if (int.tryParse('${e.key}') case final w? when w >= 1 && w <= 7) w: '${e.value}',
+  };
+}
+
+/// 兼職預設時段的一行摘要：日一二三四 18:00~01:30・五六 18:00~02:30（同一個時段的星期放一起，從週日排起）
+String partWeekdaySummary(Map<int, String> m) {
+  if (m.isEmpty) return '沒設';
+  final groups = <String, String>{};
+  for (final w in const [7, 1, 2, 3, 4, 5, 6]) {
+    final v = m[w];
+    if (v != null) groups[v] = '${groups[v] ?? ''}${const ['一', '二', '三', '四', '五', '六', '日'][w - 1]}';
+  }
+  return groups.entries.map((e) => '${e.value} ${e.key.replaceFirst('-', '~')}').join('・');
+}
+
+/// 自動排班時這個人依星期用的班別（0174），一天一天看：
+/// * 兼職個人指定了那天的班別／時段（不是 V）→ 照個人的。
+/// * 個人指定那天 V → 換成那天的兼職預設時段（沒設就照舊 V）。
+/// * 那天沒指定、平常班別也沒指定或是 V → 用那天的兼職預設時段。
+/// 正職（含「排班時當兼職」的正職）不套用。停用的班別不用；預設時段只用 valid 裡還在清單上的（停用、刪掉、改名的不用）。
+Map<int, String> planWeekdayMarks({
+  required bool part,
+  required List<String> ruleMarks,
+  required Map<int, String> ruleWeekdayMarks,
+  Map<int, String> partDefault = const {},
+  Set<String> hidden = const {},
+  Set<String> valid = const {},
+}) {
+  final def = part
+      ? {for (final e in partDefault.entries) if (!hidden.contains(e.value) && valid.contains(e.value)) e.key: e.value}
+      : const <int, String>{};
+  final baseV = ruleMarks.isEmpty || ruleMarks.first == 'V';
+  return {
+    for (var w = 1; w <= 7; w++)
+      if (ruleWeekdayMarks[w] case final own? when !hidden.contains(own))
+        w: own == 'V' ? (def[w] ?? own) : own
+      else if (baseV && def[w] != null)
+        w: def[w]!,
+  };
+}
+
+/// 過去班表最常排的上班記號（最多 3 個，多的排前面），沒設排班條件時當平常班別。
+/// 停用的班別不算；stale（店家兼職預設時段裡、已經不在時段清單上的）也不算，
+/// 不然套用過預設時段之後再把它刪掉，還會從歷史班表帶回來（程式審查 P2）。
+/// 只排除這些：手動填在格子裡的「其他時段」本來就不在清單上，照舊算（程式審查第三輪 P2）。
+List<String> usualWorkMarks(Iterable<Map<int, String>> months, {Set<String> hidden = const {}, Set<String> stale = const {}}) {
+  final c = <String, int>{};
+  for (final row in months) {
+    for (final m in row.values) {
+      if (_isWork(m) && !hidden.contains(m) && !stale.contains(m)) c[m] = (c[m] ?? 0) + 1;
+    }
+  }
+  final ms = c.keys.toList()..sort((a, b) => c[b]!.compareTo(c[a]!));
+  return ms.take(3).toList();
+}
+
+/// 店家兼職預設時段裡已經失效（不在現行時段清單上）的時段；V 不算失效
+Set<String> stalePartDefaults(Map<int, String> partDefault, Iterable<String> ranges) {
+  final ok = ranges.toSet();
+  return {for (final m in partDefault.values) if (m != 'V' && !ok.contains(m)) m};
 }
 
 /// 檢查出來的一個問題。level：0＝一定不行（擋套用）、1＝違反排班條件、2＝缺人、3＝提醒

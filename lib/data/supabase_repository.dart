@@ -1262,8 +1262,20 @@ class SupabaseRepository implements Repository {
       preferRun: ((r[2] as Map?)?['prefer_run'] as num?)?.toInt(),
       offPerDay: offLimitsFromRow(r[2] as Map<String, dynamic>?).perDay,
       offMonthMax: offLimitsFromRow(r[2] as Map<String, dynamic>?).monthMax,
+      partWeekdayMarks: r[2] != null ? partWeekdayMarksFromRow(r[2] as Map<String, dynamic>) : await _partWeekdayMarksEmpty(),
       otherStoreDays: await _otherStoreDays(storeId, from),
     );
+  }
+
+  /// 這家店還沒有排班設定列時：資料庫有 0174 這一欄＝沒設（空的），還沒有＝null（設定畫面不顯示、存檔不送）
+  Future<Map<int, String>?> _partWeekdayMarksEmpty() async {
+    try {
+      await _db.from('shift_settings').select('part_weekday_marks').limit(0);
+      return const {};
+    } on PostgrestException catch (e) {
+      if (e.code == '42703' || e.code == 'PGRST204') return null;
+      rethrow;
+    }
   }
 
   /// 兩家店都有班的人，這個月在另一家店有班的日子（0098；只有老闆店長拿得到，沒有權限的人回空的）
@@ -1418,6 +1430,11 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> saveShiftPreferRun(String storeId, int? days) =>
       _db.from('shift_settings').upsert({'store_id': storeId, 'prefer_run': days}, onConflict: 'store_id');
+
+  @override
+  Future<void> saveShiftPartWeekdayMarks(String storeId, Map<int, String> marks) => _db.from('shift_settings').upsert(
+      {'store_id': storeId, 'part_weekday_marks': {for (final e in marks.entries) '${e.key}': e.value}},
+      onConflict: 'store_id');
 
   @override
   Future<void> saveShiftOffLimits(String storeId, int? perDay, int? monthMax) => _db

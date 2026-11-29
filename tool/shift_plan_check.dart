@@ -106,6 +106,72 @@ void main() {
   check('[小城外] 人力補足', [for (var d = 1; d <= days; d++) d].every((d) => r.staffed[d]! >= xneed[d]!),
       '${[for (var d = 1; d <= days; d++) if (r.staffed[d]! < xneed[d]!) d]}');
 
+  // ---- 兼職預設時段依星期（0174）：日～四 18:00-01:30、五六 18:00-02:30 ----
+  const pd = {1: '18:00-01:30', 2: '18:00-01:30', 3: '18:00-01:30', 4: '18:00-01:30', 5: '18:00-02:30', 6: '18:00-02:30', 7: '18:00-01:30'};
+  final pv = pd.values.toSet();
+  check('[0174] 兼職沒設班別 → 照預設時段',
+      planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pv).toString() == pd.toString());
+  check('[0174] 兼職設 V → 照預設時段', planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {6: 'V'}, partDefault: pd, valid: pv)[6] == '18:00-02:30');
+  check('[0174] 兼職指定別的時段 → 照個人的',
+      planWeekdayMarks(part: true, ruleMarks: const ['19:00-01:00'], ruleWeekdayMarks: const {}, partDefault: pd, valid: pv).isEmpty);
+  check('[0174] 兼職某天指定時段 → 那天照個人的、其他天照預設', () {
+    final m = planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {5: '20:00-02:30'}, partDefault: pd, valid: pv);
+    return m[5] == '20:00-02:30' && m[6] == '18:00-02:30' && m[1] == '18:00-01:30';
+  }());
+  check('[0174] 正職不套用', planWeekdayMarks(part: false, ruleMarks: const ['V'], ruleWeekdayMarks: const {}, partDefault: pd, valid: pv).isEmpty);
+  check('[0174] 停用的時段不用',
+      planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pv, hidden: {'18:00-02:30'})[5] == null);
+  check('[0174] 平常時段是個人的、某天指定 V → 那天換成預設時段（程式審查 P2）', () {
+    final m = planWeekdayMarks(part: true, ruleMarks: const ['19:00-01:00'], ruleWeekdayMarks: const {6: 'V'}, partDefault: pd, valid: pv);
+    return m[6] == '18:00-02:30' && m.length == 1;
+  }());
+  check('[0174] 刪掉或改名、不在時段清單上的預設時段不用（程式審查 P2）',
+      planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: {'18:00-01:30'})[5] == null);
+  check('[0174] 指定 V、那天預設不能用 → 照舊 V',
+      planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {5: 'V'}, partDefault: pd, valid: {'18:00-01:30'})[5] == 'V');
+  check('[0174] 沒設預設 → 照舊', planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {2: 'O'}).toString() == {2: 'O'}.toString());
+  // 歷史班表已有該時段，移除後再排：沒設排班條件時從歷史帶平常班別，刪掉的時段不能帶回來（程式審查 P2）
+  check('[0174] 歷史有刪掉的預設時段 → 不帶回來',
+      usualWorkMarks([{1: '18:00-01:30', 2: '18:00-01:30', 3: '19:00-01:00'}], stale: stalePartDefaults(pd, {'18:00-02:30', '19:00-01:00'})).toString() == ['19:00-01:00'].toString());
+  check('[0174] 手動填的其他時段照舊沿用',
+      usualWorkMarks([{1: '20:30-01:00', 2: '20:30-01:00'}], stale: stalePartDefaults(pd, {'18:00-02:30'})).toString() == ['20:30-01:00'].toString());
+  check('[0174] 小城外歷史照舊', usualWorkMarks([{1: 'B', 2: '17:00-00:30'}]).toString() == ['B', '17:00-00:30'].toString());
+  // 最後排出的班表（跟自動排班畫面一樣組：平常班別＝歷史常用、依星期＝兼職預設）
+  {
+    Map<int, String> planPart(List<Map<int, String>> hist, Map<int, String> def, Set<String> ranges) {
+      final p = PlanPerson(
+        id: 'q', name: 'q', full: false, minShifts: 8, maxShifts: 12,
+        marks: () {
+          final u = usualWorkMarks(hist, stale: stalePartDefaults(def, ranges));
+          return u.isNotEmpty ? u : const ['V'];
+        }(),
+        weekdayMarks: planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: def, valid: {...ranges, 'V'}),
+      );
+      final r = planShifts(year: y, month: mo, people: [p], needByDay: {for (var d = 1; d <= days; d++) d: 1}, minFullByDay: {for (var d = 1; d <= days; d++) d: 0});
+      return r.entries['q']!;
+    }
+    final manual = planPart([{1: '20:30-01:00', 2: '20:30-01:00'}], const {}, const {});
+    check('[0174] 結果：沒設預設、歷史只有手動時段 → 照舊排手動時段',
+        manual.values.where(isWork).isNotEmpty && manual.values.where(isWork).every((m) => m == '20:30-01:00'));
+    final removed = planPart([{1: '18:00-01:30', 2: '18:00-01:30'}], pd, const {'18:00-02:30'});
+    check('[0174] 結果：預設 18:00-01:30 刪掉後 → 五六 18:00-02:30、其他天 V，不排刪掉的',
+        removed.isNotEmpty &&
+            removed.entries.where((e) => isWork(e.value)).every((e) => e.value == (wd(e.key) >= 5 && wd(e.key) <= 6 ? '18:00-02:30' : 'V')));
+  }
+  final yp = [
+    for (final n in ['A', 'B', 'C'])
+      PlanPerson(id: n, name: n, full: true, offTarget: 9, marks: const ['V']),
+    for (final n in ['p1', 'p2'])
+      PlanPerson(id: n, name: n, full: false, marks: const ['V'],
+          weekdayMarks: planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, valid: pv)),
+  ];
+  final yr = planShifts(year: y, month: mo, people: yp,
+      needByDay: {for (var d = 1; d <= days; d++) d: 3}, minFullByDay: {for (var d = 1; d <= days; d++) d: 1});
+  check('[0174] 自動排班：兼職照星期排時段、沒有 V',
+      ['p1', 'p2'].every((n) => [for (var d = 1; d <= days; d++) d].every((d) => !isWork(yr.entries[n]![d]) || yr.entries[n]![d] == pd[wd(d)])) &&
+          ['p1', 'p2'].any((n) => yr.entries[n]!.values.any(isWork)));
+  check('[0174] 自動排班：正職照舊排 V', ['A', 'B', 'C'].every((n) => yr.entries[n]!.values.where(isWork).every((m) => m == 'V')));
+
   regressions();
   realSetups();
 

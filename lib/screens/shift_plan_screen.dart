@@ -925,6 +925,62 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     }
   }
 
+  /// 0174 兼職的預設上班時段（依星期）：自動排班時，兼職沒指定班別／時段（或指定 V）就排這裡的時段
+  Future<void> _editPartWeekdayMarks() async {
+    final marks = {...?_setup!.partWeekdayMarks};
+    // 下拉選單不能有兩個一樣的選項：用集合去掉重複，已經停用或不在清單上的目前值也留著
+    final valid = storeRanges(_storeName, _options).toSet();
+    final choices = <String>{...valid, ...marks.values}.toList();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('兼職預設時段'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final w in const [7, 1, 2, 3, 4, 5, 6])
+                Row(children: [
+                  SizedBox(width: 48, child: Text('週${_wdNames[w - 1]}')),
+                  Expanded(
+                    child: DropdownButton<String>(
+                      isExpanded: true,
+                      value: marks[w] ?? '',
+                      items: [
+                        const DropdownMenuItem(value: '', child: Text('不設')),
+                        for (final m in choices)
+                          DropdownMenuItem(
+                              value: m,
+                              child: Text(valid.contains(m) ? m.replaceFirst('-', '~') : '${m.replaceFirst('-', '~')}（已不在清單，請重選）',
+                                  style: valid.contains(m) ? null : TextStyle(color: AppColors.bad))),
+                      ],
+                      onChanged: (v) => set(() => (v == null || v.isEmpty) ? marks.remove(w) : marks[w] = v),
+                    ),
+                  ),
+                ]),
+              const SizedBox(height: 8),
+              Text(
+                  choices.isEmpty
+                      ? '時段清單還沒有時段，先到「班別／時段清單」新增。'
+                      : '自動排班排到兼職時，排這裡那天的時段；個人排班條件指定了時段的照個人的。排好後每一格還是可以點開改。',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('儲存')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await _repo.saveShiftPartWeekdayMarks(_store, marks);
+      _load(keepEdits: true); // 還沒存的人力修改留著（程式審查 P3）
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
   /// 0150 員工指休規則：同一天最多幾位正職、每人每月最多幾天（每家店自己設；不限＝空白）
   Future<void> _editOffLimits() async {
     int? perDay = _setup!.offPerDay, monthMax = _setup!.offMonthMax;
@@ -1285,6 +1341,30 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                           ]),
                         ),
                       ),
+                      // ops 0174：只有看天數的店（沒開班別代碼，例隱城）；資料庫還沒有這個設定時不顯示
+                      if (_setup!.partWeekdayMarks != null && !StoreFeatures.of(_storeName).shiftCodes) ...[
+                        const SizedBox(height: 10),
+                        SectionCard(
+                          child: InkWell(
+                            onTap: _editPartWeekdayMarks,
+                            child: Row(children: [
+                              const Expanded(
+                                  child: Text('兼職預設時段',
+                                      style: TextStyle(
+                                          fontWeight: FontWeight.w700))),
+                              Flexible(
+                                child: Text(
+                                    partWeekdaySummary(_setup!.partWeekdayMarks!) +
+                                        (_setup!.partWeekdayMarks!.values.any((m) => !storeRanges(_storeName, _options).contains(m))
+                                            ? '\n有時段已不在清單，自動排班不會用，請重選'
+                                            : ''),
+                                    textAlign: TextAlign.end),
+                              ),
+                              const Icon(Icons.chevron_right),
+                            ]),
+                          ),
+                        ),
+                      ],
                       // ops 0150：指休規則的設定入口只在公版出現（隱城／小城外這一份畫面不變）
                       if (offLimitsSettingVisible) ...[
                         const SizedBox(height: 10),
