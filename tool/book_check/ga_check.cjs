@@ -38,7 +38,7 @@ const PAGE = 'http://localhost:8766/ga-test.html?s=yincheng&intro=0&d=2026-11-18
 const ID = 'G-6G8JJPVC7B';
 const FROM = 'http://localhost:8766/cancel.html?t=REFSECRET';
 
-async function run(name, html, result, steps) {
+async function run(name, html, result, steps, page = PAGE) {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-TW', timezoneId: 'Asia/Taipei' });
   const google = [], hits = [], raw = [];
@@ -54,7 +54,7 @@ async function run(name, html, result, steps) {
     ? r.fulfill({ status: 200, contentType: 'application/json', body: ok })
     : r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: 'P0001', message: '這天的訂位已滿，請選別天或直接來電' }) }));
   await p.route('http://localhost:8766/ga-test.html*', (r) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: html }));
-  await p.goto(PAGE, { referer: FROM, waitUntil: 'networkidle' });
+  await p.goto(page, { referer: FROM, waitUntil: 'networkidle' });
   await p.waitForTimeout(800);
   await p.click('#cal button[data-d="2026-11-18"]');
   await p.click('#slots button[data-t="20:00"]');
@@ -104,6 +104,13 @@ async function run(name, html, result, steps) {
     check('沒有送出姓名、電話、Email、備註、日期、時間、取消碼', ['王', '0912345678', 'a@test.tw', 'b@test.tw', '靠窗', '2026-11-18', '20:00', 'tok123', 'URLSECRET', 'REFSECRET'].filter((v) => sent.includes(v)), []);
     check('有填 ID：客人照樣看到訂位成功', s.done, true);
   });
+  // 網址上的 ref、utm_ 誰都能改：格式對的電話號碼也不能原樣送到 GA（程式審查 2026-11-30）
+  await run('ref 是電話號碼', good.html, 'ok', async (s) => {
+    check('ref 不是認得的代號：booking_complete 的來源寫 other', s.layer.filter((a) => a[0] === 'event').map((a) => a[2].booking_ref), ['other']);
+    const pv = s.hits.find((h) => h.en === 'page_view');
+    check('網址拿掉不認得的 ref、帶電話的 utm_，留下正常的 utm_', pv && pv.dl, 'http://localhost:8766/ga-test.html?s=xcw&utm_medium=social');
+    check('電話號碼沒有送出', (JSON.stringify(s.layer) + s.raw).includes('0987654321'), false);
+  }, 'http://localhost:8766/ga-test.html?s=xcw&intro=0&ref=0987654321&utm_source=0987654321&utm_medium=social');
   await run('有填 ID 但訂位失敗', good.html, 'full', async (s) => {
     check('訂位沒成功：不送 booking_complete', [s.layer.filter((a) => a[0] === 'event'), s.hits.filter((h) => h.en === 'booking_complete').length], [[], 0]);
     check('訂位沒成功：沒有顯示成功', s.done, false);

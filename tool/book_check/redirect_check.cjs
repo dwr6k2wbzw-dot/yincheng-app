@@ -59,6 +59,12 @@ async function visit(url, referer) {
   r = await visit(OLD + 'xcw/?utm_source=line', 'https://www.google.com/');
   check('網址帶 utm_source：不另外加 ref', r.end, NEW + 'xcw/?utm_source=line');
 
+  r = await visit(OLD + 'xcw/?utm_source=' + 'x'.repeat(25), 'https://www.google.com/');
+  check('utm_source 格式不對（新頁不收）：照來源網址補 ref=google，utm_source 照帶', r.end, NEW + 'xcw/?utm_source=' + 'x'.repeat(25) + '&ref=google');
+
+  r = await visit(OLD + 'xcw/?ref=Bad%20Ref', 'https://www.google.com/');
+  check('ref 格式不對：照來源網址補成 ref=google', r.end, NEW + 'xcw/?ref=google');
+
   r = await visit(OLD + 'xcw/', 'https://inline.app/booking/abc');
   check('不認得的來源網站：不加 ref', r.end, NEW + 'xcw/');
 
