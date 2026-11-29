@@ -106,6 +106,35 @@ void main() {
   check('[小城外] 人力補足', [for (var d = 1; d <= days; d++) d].every((d) => r.staffed[d]! >= xneed[d]!),
       '${[for (var d = 1; d <= days; d++) if (r.staffed[d]! < xneed[d]!) d]}');
 
+  // ---- 兼職預設時段依星期（0174）：日～四 18:00-01:30、五六 18:00-02:30 ----
+  const pd = {1: '18:00-01:30', 2: '18:00-01:30', 3: '18:00-01:30', 4: '18:00-01:30', 5: '18:00-02:30', 6: '18:00-02:30', 7: '18:00-01:30'};
+  check('[0174] 兼職沒設班別 → 照預設時段',
+      planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd).toString() == pd.toString());
+  check('[0174] 兼職設 V → 照預設時段', planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {6: 'V'}, partDefault: pd)[6] == '18:00-02:30');
+  check('[0174] 兼職指定別的時段 → 照個人的',
+      planWeekdayMarks(part: true, ruleMarks: const ['19:00-01:00'], ruleWeekdayMarks: const {}, partDefault: pd).isEmpty);
+  check('[0174] 兼職某天指定時段 → 那天照個人的、其他天照預設', () {
+    final m = planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {5: '20:00-02:30'}, partDefault: pd);
+    return m[5] == '20:00-02:30' && m[6] == '18:00-02:30' && m[1] == '18:00-01:30';
+  }());
+  check('[0174] 正職不套用', planWeekdayMarks(part: false, ruleMarks: const ['V'], ruleWeekdayMarks: const {}, partDefault: pd).isEmpty);
+  check('[0174] 停用的時段不用',
+      planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd, hidden: {'18:00-02:30'})[5] == null);
+  check('[0174] 沒設預設 → 照舊', planWeekdayMarks(part: true, ruleMarks: const ['V'], ruleWeekdayMarks: const {2: 'O'}).toString() == {2: 'O'}.toString());
+  final yp = [
+    for (final n in ['A', 'B', 'C'])
+      PlanPerson(id: n, name: n, full: true, offTarget: 9, marks: const ['V']),
+    for (final n in ['p1', 'p2'])
+      PlanPerson(id: n, name: n, full: false, marks: const ['V'],
+          weekdayMarks: planWeekdayMarks(part: true, ruleMarks: const [], ruleWeekdayMarks: const {}, partDefault: pd)),
+  ];
+  final yr = planShifts(year: y, month: mo, people: yp,
+      needByDay: {for (var d = 1; d <= days; d++) d: 3}, minFullByDay: {for (var d = 1; d <= days; d++) d: 1});
+  check('[0174] 自動排班：兼職照星期排時段、沒有 V',
+      ['p1', 'p2'].every((n) => [for (var d = 1; d <= days; d++) d].every((d) => !isWork(yr.entries[n]![d]) || yr.entries[n]![d] == pd[wd(d)])) &&
+          ['p1', 'p2'].any((n) => yr.entries[n]!.values.any(isWork)));
+  check('[0174] 自動排班：正職照舊排 V', ['A', 'B', 'C'].every((n) => yr.entries[n]!.values.where(isWork).every((m) => m == 'V')));
+
   regressions();
   realSetups();
 

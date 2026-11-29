@@ -127,7 +127,10 @@ class ShiftPlanSetup {
   final Map<String, Set<int>> otherStoreDays; // 0098：人 → 這個月在另一家店有班的日子（只有老闆店長拿得到）
   final int? offPerDay; // 0150：同一天最多幾位正職指休（null＝不限）
   final int? offMonthMax; // 0150：一位正職每月最多指休幾天（null＝不限）
+  /// 0174：兼職的預設上班時段，星期（1～7）→ 時段；null＝資料庫還沒有這個設定（設定畫面不顯示）
+  final Map<int, String>? partWeekdayMarks;
   const ShiftPlanSetup({
+    this.partWeekdayMarks,
     this.offPerDay = 1,
     this.offMonthMax = 5,
     this.preferRun,
@@ -201,6 +204,45 @@ class PlanPerson {
     this.nextRun = 0,
     this.busy = const {},
   });
+}
+
+/// 排班設定那一列 → 兼職預設時段（0174）。沒有那一列＝沒設（空的）；有那一列卻沒有這一欄＝資料庫還沒更新（null）
+Map<int, String>? partWeekdayMarksFromRow(Map<String, dynamic>? r) {
+  if (r == null) return const {};
+  if (!r.containsKey('part_weekday_marks')) return null;
+  return {
+    for (final e in ((r['part_weekday_marks'] as Map?) ?? const {}).entries)
+      if (int.tryParse('${e.key}') case final w? when w >= 1 && w <= 7) w: '${e.value}',
+  };
+}
+
+/// 兼職預設時段的一行摘要：日一二三四 18:00~01:30・五六 18:00~02:30（同一個時段的星期放一起，從週日排起）
+String partWeekdaySummary(Map<int, String> m) {
+  if (m.isEmpty) return '沒設';
+  final groups = <String, String>{};
+  for (final w in const [7, 1, 2, 3, 4, 5, 6]) {
+    final v = m[w];
+    if (v != null) groups[v] = '${groups[v] ?? ''}${const ['一', '二', '三', '四', '五', '六', '日'][w - 1]}';
+  }
+  return groups.entries.map((e) => '${e.value} ${e.key.replaceFirst('-', '~')}').join('・');
+}
+
+/// 自動排班時這個人依星期用的班別（0174）：
+/// 兼職的排班條件沒指定班別、或指定的是 V 時，照店家設定的兼職預設時段；個人指定了別的班別／時段照個人的。
+/// 正職（含「排班時當兼職」的正職）不套用。停用的班別不用。
+Map<int, String> planWeekdayMarks({
+  required bool part,
+  required List<String> ruleMarks,
+  required Map<int, String> ruleWeekdayMarks,
+  Map<int, String> partDefault = const {},
+  Set<String> hidden = const {},
+}) {
+  final def = part ? {for (final e in partDefault.entries) if (!hidden.contains(e.value)) e.key: e.value} : const <int, String>{};
+  return {
+    if (ruleMarks.isEmpty || ruleMarks.first == 'V') ...def,
+    for (final e in ruleWeekdayMarks.entries)
+      if (!hidden.contains(e.value) && !(e.value == 'V' && def.containsKey(e.key))) e.key: e.value,
+  };
 }
 
 /// 檢查出來的一個問題。level：0＝一定不行（擋套用）、1＝違反排班條件、2＝缺人、3＝提醒

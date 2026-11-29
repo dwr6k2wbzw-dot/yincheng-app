@@ -285,6 +285,8 @@ abstract class Repository {
   Future<void> deleteShiftPlanDraft(String storeId, DateTime month);
   Future<void> saveShiftPreferRun(String storeId, int? days);
   /// 0150 指休規則：同一天最多幾位正職、每人每月最多幾天（null＝不限）；只有老闆店長
+  /// 兼職的預設上班時段（0174；星期 1～7 → 時段，空的＝不設）
+  Future<void> saveShiftPartWeekdayMarks(String storeId, Map<int, String> marks);
   Future<void> saveShiftOffLimits(String storeId, int? perDay, int? monthMax);
   Future<String> remindShiftRequests(String storeId, DateTime month);
 

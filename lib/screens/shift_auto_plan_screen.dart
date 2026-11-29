@@ -241,10 +241,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 : (usual.isNotEmpty
                     ? usual
                     : _defaultMarks(_storeName, full, _cur!.options)),
-            weekdayMarks: {
-              for (final e in (r?.weekdayMarks ?? const <int, String>{}).entries)
-                if (!hidden.contains(e.value)) e.key: e.value,
-            },
+            // 兼職沒指定班別／時段（或指定 V）的星期照店家的兼職預設時段（0174）
+            weekdayMarks: planWeekdayMarks(
+              part: !p.isFull,
+              ruleMarks: ruleMarks,
+              ruleWeekdayMarks: r?.weekdayMarks ?? const {},
+              partDefault: s.partWeekdayMarks ?? const {},
+              hidden: hidden,
+            ),
             preferRun: s.preferRun,
             prevRun: _tailRun(_prev, p.id),
             nextRun: _headRun(_next, p.id),

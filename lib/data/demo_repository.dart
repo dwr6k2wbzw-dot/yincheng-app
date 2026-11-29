@@ -443,7 +443,8 @@ class DemoRepository implements Repository {
           for (var d = 1; d <= days; d++)
             if (wds.contains(DateTime(m.year, m.month, d).weekday) &&
                 (d + i) % 3 != 0)
-              d: 'V',
+              // 兼職排時段（ops 0174 的預設：日～四 18:00-01:30、五六 18:00-02:30）
+              d: const {5, 6}.contains(DateTime(m.year, m.month, d).weekday) ? '18:00-02:30' : '18:00-01:30',
         };
       }
     }
@@ -497,6 +498,8 @@ class DemoRepository implements Repository {
   final _markOpts = <ShiftMarkOption>[
     const ShiftMarkOption(id: 'r1', kind: 'range', mark: '18:00-00:30'),
     const ShiftMarkOption(id: 'r2', kind: 'range', mark: '19:00-01:30'),
+    const ShiftMarkOption(id: 'r3', kind: 'range', mark: '18:00-01:30'),
+    const ShiftMarkOption(id: 'r4', kind: 'range', mark: '18:00-02:30'),
   ];
   @override
   Future<void> saveShiftMarkOption(String storeId, ShiftMarkOption o) async {
@@ -758,6 +761,7 @@ class DemoRepository implements Repository {
         preferRun: _preferRun,
         offPerDay: _offPerDay,
         offMonthMax: _offMonthMax,
+        partWeekdayMarks: _partWeekdayMarks,
       );
   final _pairRules = <PairRule>[];
   @override
@@ -906,6 +910,12 @@ class DemoRepository implements Repository {
   @override
   Future<void> saveShiftPreferRun(String storeId, int? days) async =>
       _preferRun = days;
+  Map<int, String> _partWeekdayMarks = {
+    for (var w = 1; w <= 7; w++) w: w == 5 || w == 6 ? '18:00-02:30' : '18:00-01:30',
+  };
+  @override
+  Future<void> saveShiftPartWeekdayMarks(String storeId, Map<int, String> marks) async =>
+      _partWeekdayMarks = {...marks};
   int? _offPerDay = shiftOffPerDayDefault;
   int? _offMonthMax = shiftOffMonthMaxDefault;
   @override

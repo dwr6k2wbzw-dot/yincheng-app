@@ -1262,6 +1262,7 @@ class SupabaseRepository implements Repository {
       preferRun: ((r[2] as Map?)?['prefer_run'] as num?)?.toInt(),
       offPerDay: offLimitsFromRow(r[2] as Map<String, dynamic>?).perDay,
       offMonthMax: offLimitsFromRow(r[2] as Map<String, dynamic>?).monthMax,
+      partWeekdayMarks: partWeekdayMarksFromRow(r[2] as Map<String, dynamic>?),
       otherStoreDays: await _otherStoreDays(storeId, from),
     );
   }
@@ -1418,6 +1419,11 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> saveShiftPreferRun(String storeId, int? days) =>
       _db.from('shift_settings').upsert({'store_id': storeId, 'prefer_run': days}, onConflict: 'store_id');
+
+  @override
+  Future<void> saveShiftPartWeekdayMarks(String storeId, Map<int, String> marks) => _db.from('shift_settings').upsert(
+      {'store_id': storeId, 'part_weekday_marks': {for (final e in marks.entries) '${e.key}': e.value}},
+      onConflict: 'store_id');
 
   @override
   Future<void> saveShiftOffLimits(String storeId, int? perDay, int? monthMax) => _db

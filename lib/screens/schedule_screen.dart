@@ -684,6 +684,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       '時數：${_codeHours!.entries.where((e) => _marks.contains(e.key)).map((e) => '${e.key} ${_num(e.value)}').join('、')}（小時）；兼職時段照實際時間算',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
+              if (_codeHours == null && _ranges.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text('兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 V／O 時改算班數',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+                ),
               const SizedBox(height: 16),
               if (_codeHours != null)
                 _hoursSummary(d, [...full, ...part])
@@ -913,8 +919,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             width: sumW,
             child: Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted)),
           );
+      // 看天數的店（隱城）：這週兼職的班全是時段時，兼職也照時段算時數（0174；跨夜算到隔天）；有 V／O 就照舊算班數
+      final partHours = _codeHours != null ||
+          (() {
+            final on = [
+              for (final p in part)
+                for (final day in cols.whereType<int>())
+                  if (ShiftMonth.isOn(d.mark(p.id, day))) d.mark(p.id, day)
+            ];
+            return on.isNotEmpty && on.every(ShiftMonth.isRange);
+          })();
       Widget personRow(ShiftPerson p) {
-        final ch = _codeHours;
+        final ch = _codeHours ?? (partHours ? const <String, double>{} : null);
         final String total;
         if (ch != null && !p.isFull) {
           total = _num(cols.whereType<int>().fold(0.0, (a, day) => a + ShiftMonth.hoursOf(d.mark(p.id, day), ch)));
@@ -996,7 +1012,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             const SizedBox(height: 6),
             SizedBox(
               width: nameW + sumW + (cellW + 2) * 7,
-              child: Row(children: [name('兼職', color: AppColors.muted), const Spacer(), sum(_codeHours != null ? '時' : '班', color: AppColors.muted)]),
+              child: Row(children: [name('兼職', color: AppColors.muted), const Spacer(), sum(partHours ? '時' : '班', color: AppColors.muted)]),
             ),
             for (final p in part) personRow(p),
           ],
