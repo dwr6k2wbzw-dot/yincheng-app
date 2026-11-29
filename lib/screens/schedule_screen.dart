@@ -117,7 +117,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return d;
   }
 
-  void _reload() => setState(() => _future = _load());
+  // 大括號：箭頭會把 Future 傳回給 setState，偵錯版會報錯（切月份時）
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   /// 本月各週的日期範圍（週日～週六）
   List<(int, int)> _weeks() {
@@ -334,6 +337,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   Future<void> _editStats(ShiftPerson p, ShiftMonth d) async {
+    // 開對話框時就固定月份：存檔途中切到別的月份，也要寫回這個月（程式審查 P1）
+    final month = _month, store = _store;
     final st = d.stats[p.id] ?? const ShiftStats();
     final hoursMode = _codeHours != null;
     String f(double? v) => v == null ? '' : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
@@ -348,7 +353,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: Text('${p.label}・${_month.month} 月'),
+          title: Text('${p.label}・${month.month} 月'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: hoursMode ? '未休／補休（天）' : '本月應休（天）', errorText: errS)),
@@ -358,7 +363,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 alignment: Alignment.centerLeft,
                 child: Text(
                     [
-                      '特休剩餘 ${lv?.balance == null ? '—' : _num(lv!.balance!)} 天（自動算，含 ${_month.month} 月劃的特休）',
+                      '特休剩餘 ${lv?.balance == null ? '—' : _num(lv!.balance!)} 天（自動算，含 ${month.month} 月劃的特休）',
                       if (lv?.nextGrantDate != null)
                         '下次 ${DateFormat('yyyy/M/d').format(lv!.nextGrantDate!)} 到職滿期，自動加 ${_num(lv.nextGrantDays ?? 0)} 天',
                       if (hire == null) '沒填報到日，不會自動加特休',
@@ -366,8 +371,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: '${_month.month} 月底改成剩幾天', errorText: errU,
-                      helperText: '空白＝不改；只改 ${_month.month} 月和之後，之前的月份不變；會記下是誰改的', helperMaxLines: 3)),
+                  decoration: InputDecoration(labelText: '${month.month} 月底改成剩幾天', errorText: errU,
+                      helperText: '空白＝不改；只改 ${month.month} 月和之後，之前的月份不變；會記下是誰改的', helperMaxLines: 3)),
             ] else
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: InputDecoration(labelText: hoursMode ? '累計特休（天）' : '原未休特休（天）', errorText: errU)),
@@ -390,6 +395,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 onPressed: () => set(() {
                       errS = parseDayNumber(s.text).ok ? null : '請只填數字（例：8 或 8.5）';
                       errU = parseDayNumber(u.text).ok ? null : '請只填數字（例：8 或 8.5）';
+                      // 起算日之前的月份資料庫會拒絕；先擋下來，免得應休先存進去了（程式審查 P2）
+                      final start = lv?.start;
+                      if (errU == null && auto && parseDayNumber(u.text).value != null && start != null &&
+                          DateTime(month.year, month.month + 1, 0).isBefore(start)) {
+                        errU = '特休從 ${DateFormat('yyyy/M/d').format(start)} 才開始算，${month.month} 月還不能改';
+                      }
                       if (errS == null && errU == null) Navigator.pop(c, true);
                     }),
                 child: const Text('儲存')),
@@ -401,9 +412,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       final a = parseDayNumber(s.text).value, b = parseDayNumber(u.text).value;
       await _repo.saveShiftStats(
-          _store,
+          store,
           p.id,
-          _month,
+          month,
           auto
               ? (hoursMode
                   ? ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: st.specialTotal)
@@ -412,10 +423,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ? ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: b)
                   : ShiftStats(shouldOff: a, prevUnused: b, compUnused: st.compUnused, specialTotal: st.specialTotal));
       if (auto && b != null && b != lv?.balance) {
-        await _repo.setSpecialLeave(p.id, b, month: _month, note: '${_month.month} 月統計調整');
+        await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
       }
       if (hire != p.hireDate) {
-        await _repo.saveShiftPerson(_store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId));
+        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId));
       }
       _reload();
     } catch (e) {

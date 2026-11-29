@@ -15,4 +15,14 @@ void main() {
     expect((await bal(nov))[id], before[id]);
     expect((await bal(dec))[id], decBefore + 1);
   });
+
+  test('沒有重新讀取就連續送出同一個數字，只算一次', () async {
+    final repo = DemoRepository();
+    final dec = DateTime(2026, 12);
+    final m = (await repo.specialLeaveStatus('yc', dec))!;
+    final id = m.keys.first, b = m[id]!.balance!;
+    await repo.setSpecialLeave(id, b + 1, month: dec);
+    await repo.setSpecialLeave(id, b + 1, month: dec);
+    expect((await repo.specialLeaveStatus('yc', dec))![id]!.balance, b + 1);
+  });
 }
