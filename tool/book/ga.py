@@ -27,8 +27,8 @@ if ga_id and not re.fullmatch(r'G-[A-Z0-9]{4,20}', ga_id):
 elif ga_id:
     # 官網的網域＋訂位頁的網域
     config = {'linker': {'domains': ['barcitynorth.com', urllib.parse.urlparse(site).hostname]}}
-    # 店別、語言、來源、廣告點擊編號。ref 只留 index.html 的 YC_REF_KNOWN 那幾個代號；utm_ 開頭的只留短的英數字、
-    # 而且不能有連續 6 個以上的數字（網址誰都能改，不讓電話、日期之類的原樣送出；程式審查 2026-11-30）
+    # 店別、語言、來源、廣告點擊編號。ref 只留 index.html 的 YC_REF_KNOWN 那幾個代號；utm_ 開頭的只留 40 字以內的英數字、
+    # 而且數字加起來最多 4 個（網址誰都能改，電話、日期不管有沒有分隔號都不會原樣送出；程式審查 2026-11-30）
     keep = ['s', 'lang', 'ref', 'gclid']
     # 網址和來源網址要用 set 在 js 之前給：正式的評估 ID（後台有設定）一收到 js 就自己送 page_view，config 裡的
     # page_location／page_referrer 會被略過，之後每個事件都帶沒清理的網址（2026-11-24 正式站實測；官網同一天也是這樣修）。
@@ -40,7 +40,7 @@ elif ga_id:
            'function clean(h){var u=new URL(h),o=new URL(u.origin+u.pathname);'
            'u.searchParams.forEach(function(v,n){'
            'if(n==="ref"&&(window.YC_REF_KNOWN||[]).indexOf(v)===-1)return;'
-           'if(/^utm_/.test(n)&&!(/^[A-Za-z0-9_.-]{1,40}$/.test(v)&&!/\\d{6}/.test(v)))return;'
+           'if(/^utm_/.test(n)&&!(/^[A-Za-z0-9_.-]{1,40}$/.test(v)&&(v.match(/\\d/g)||[]).length<=4))return;'
            'if(k.indexOf(n)!==-1||/^utm_/.test(n))o.searchParams.append(n,v);});return o.href;}'
            'var p={page_location:clean(location.href)};'
            'try{var r=new URL(document.referrer);p.page_referrer=r.origin===location.origin?clean(r.href):r.origin+"/";}catch(e){}'

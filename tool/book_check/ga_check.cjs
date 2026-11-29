@@ -108,9 +108,11 @@ async function run(name, html, result, steps, page = PAGE) {
   await run('ref 是電話號碼', good.html, 'ok', async (s) => {
     check('ref 不是認得的代號：booking_complete 的來源寫 other', s.layer.filter((a) => a[0] === 'event').map((a) => a[2].booking_ref), ['other']);
     const pv = s.hits.find((h) => h.en === 'page_view');
-    check('網址拿掉不認得的 ref、帶電話的 utm_，留下正常的 utm_', pv && pv.dl, 'http://localhost:8766/ga-test.html?s=xcw&utm_medium=social');
-    check('電話號碼沒有送出', (JSON.stringify(s.layer) + s.raw).includes('0987654321'), false);
-  }, 'http://localhost:8766/ga-test.html?s=xcw&intro=0&ref=0987654321&utm_source=0987654321&utm_medium=social');
+    check('網址拿掉不認得的 ref、帶電話或日期的 utm_，留下正常的 utm_', pv && pv.dl, 'http://localhost:8766/ga-test.html?s=xcw&utm_medium=social&utm_campaign=xmas2026');
+    const sent = JSON.stringify(s.layer) + s.raw;
+    check('電話（含分隔號）、日期都沒有送出', ['0987654321', '0987-654-321', '02-2559-5560', '2026-12-24'].filter((v) => sent.includes(v)), []);
+  }, 'http://localhost:8766/ga-test.html?s=xcw&intro=0&ref=0987654321&utm_source=0987654321&utm_medium=social'
+    + '&utm_term=0987-654-321&utm_content=02-2559-5560&utm_id=2026-12-24&utm_campaign=xmas2026');
   await run('有填 ID 但訂位失敗', good.html, 'full', async (s) => {
     check('訂位沒成功：不送 booking_complete', [s.layer.filter((a) => a[0] === 'event'), s.hits.filter((h) => h.en === 'booking_complete').length], [[], 0]);
     check('訂位沒成功：沒有顯示成功', s.done, false);
