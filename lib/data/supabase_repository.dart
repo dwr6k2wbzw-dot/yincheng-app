@@ -139,6 +139,11 @@ class SupabaseRepository implements Repository {
   double? peekCardFeeRate(String storeId) =>
       _peek(_ck('cardfee', [storeId]), (raw) => raw is Map && raw['v'] == null ? 0.02 : toDouble((raw as Map)['v']));
   @override
+  ((double, DateTime)?,)? peekRentBarRate(String storeId) => _peek(_ck('rentbar', [storeId]), (raw) {
+        final m = raw as Map;
+        return (m['r'] == null || m['f'] == null ? null : (toDouble(m['r']), DateTime.parse(m['f'] as String)),);
+      });
+  @override
   (double?,)? peekPettyCashBalance(String storeId) =>
       _peek(_ck('petty', [storeId]), (raw) => ((raw as Map)['v'] == null ? null : toDouble(raw['v']),));
   @override
@@ -582,6 +587,20 @@ class SupabaseRepository implements Repository {
     final rate = r == null ? 0.02 : toDouble(r['card_fee_rate']);
     RowCache.put(_ck('cardfee', [storeId]), {'v': rate});
     return rate;
+  }
+
+  // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
+  @override
+  Future<(double, DateTime)?> rentBarRate(String storeId) async {
+    final r = await _db
+        .from('store_settings')
+        .select('rent_base_bar_rate, rent_base_bar_from')
+        .eq('store_id', storeId)
+        .maybeSingle();
+    final rate = r?['rent_base_bar_rate'], from = r?['rent_base_bar_from'];
+    RowCache.put(_ck('rentbar', [storeId]), {'r': rate, 'f': from});
+    if (rate == null || from == null) return null;
+    return (toDouble(rate), DateTime.parse(from as String));
   }
 
   @override

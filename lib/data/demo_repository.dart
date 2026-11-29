@@ -1365,6 +1365,8 @@ class DemoRepository implements Repository {
   @override
   double? peekCardFeeRate(String storeId) => null;
   @override
+  ((double, DateTime)?,)? peekRentBarRate(String storeId) => null;
+  @override
   (double?,)? peekPettyCashBalance(String storeId) => null;
 
   @override
@@ -1834,6 +1836,12 @@ class DemoRepository implements Repository {
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;
+  // ops 0173 示範：小城外的世代營業提成＝酒吧營收 5%，從這個月起
+  @override
+  Future<(double, DateTime)?> rentBarRate(String storeId) async {
+    final now = DateTime.now();
+    return storeId == 'xc' ? (0.05, DateTime(now.year, now.month)) : null;
+  }
   // ops 0142 示範：隱城的科目（照老闆的損益表）；自己開的新店（demo-new）一開始沒有科目（ops 0169）
   final _plAccounts = <String, List<PlAccount>>{};
   List<PlAccount> _accountsOf(String storeId) => _plAccounts.putIfAbsent(storeId, () {

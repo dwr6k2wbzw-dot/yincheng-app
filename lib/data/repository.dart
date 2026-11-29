@@ -77,6 +77,8 @@ abstract class Repository {
   List<ExpenseItem>? peekExpenseItems(String storeId, DateTime month);
   List<RecurringExpenseItem>? peekRecurringExpenseItems(String storeId);
   double? peekCardFeeRate(String storeId);
+  /// 租金基底照酒吧營收自動算的設定（ops 0173）：外層 null＝沒存過；存過但沒設＝(null,)
+  ((double, DateTime)?,)? peekRentBarRate(String storeId);
   /// 零用金結餘：外層 null＝沒存過；存過但沒有資料＝(null)
   (double?,)? peekPettyCashBalance(String storeId);
 
@@ -133,6 +135,8 @@ abstract class Repository {
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);
+  /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
+  Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 損益表的會計科目（ops 0142，只有老闆）。資料庫還沒更新回空的（匯出用舊格式）
   Future<List<PlAccount>> plAccounts(String storeId);
   /// 損益表抬頭用的店名（ops 0142 store_settings.pl_title；沒設回 null＝用店名）
