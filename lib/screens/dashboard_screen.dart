@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../services/load_timing.dart';
+import '../data/rent_base.dart';
 import '../data/month_compare.dart';
 import '../data/models.dart';
 import '../data/pl_statement.dart';
@@ -43,6 +44,16 @@ class _DashboardData {
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
   PayrollEstimate? payrollEst;
+  /// 租金基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
+  (double, DateTime)? rentBar;
+  /// 這個月的租金基底是自動算的（設了比例、這個月在起算月以後）
+  bool get rentAuto => summary != null && rentBaseIsAuto(rentBar, month);
+  /// 酒吧營收＝酒水＋餐食＋專案（跟營收頁的「酒吧」同一個數字）
+  double get barRevenue => summary == null ? 0 : summary!.drinksRevenue + summary!.foodRevenue + summary!.projectAmount;
+  /// 租金基底：自動的照酒吧營收 × 比例（四捨五入到元）；其他照手填。起算月以後手填的留著不刪，只是不用
+  double? get rentBase => summary == null
+      ? fixed.rent
+      : rentBaseOf(rate: rentBar, month: month, barRevenue: barRevenue, manual: fixed.rent);
   /// 人事基底：手動填的優先，沒填就用薪資預估（老闆 2026-11-18）
   double? get payrollBase => fixed.payroll ?? payrollEst?.autoBase;
   /// 人事基底是自動帶入的（沒手動填）
@@ -132,7 +143,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final items = repo.peekExpenseItems(id, _month);
       final recurring = repo.peekRecurringExpenseItems(id);
       final rate = repo.peekCardFeeRate(id);
-      if (fixed == null || items == null || recurring == null || rate == null) return null;
+      final rentBar = repo.peekRentBarRate(id);
+      if (fixed == null || items == null || recurring == null || rate == null || rentBar == null) return null;
+      d.rentBar = rentBar.$1;
       d.fixed = fixed;
       d.items = items;
       d.recurring = recurring;
@@ -173,6 +186,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // 會計科目、損益表抬頭（ops 0142）：讀不到就用舊格式
           repo.plAccounts(id).then<List<PlAccount>>((v) => v, onError: (_) => const <PlAccount>[]),
           repo.plTitle(id).then<String?>((v) => v, onError: (_) => null),
+          // 租金基底照酒吧營收自動算（ops 0173）：讀不到（資料庫還沒更新）就照手填
+          repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
         ],
       ]);
       d.summary = r[0] as MonthlySummary;
@@ -186,6 +201,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.payrollEst = r[7] as PayrollEstimate?;
         d.accounts = r[8] as List<PlAccount>;
         d.plTitle = r[9] as String?;
+        d.rentBar = r[10] as (double, DateTime)?;
       }
     }
     markLoad('總覽資料');
@@ -701,7 +717,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 本月損益（與 _profitCard 同一算法）
   double _profitOf(_DashboardData d, MonthlySummary s) {
-    final rent = (d.fixed.rent ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
+    final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.cardFee(s);
     return s.revenue - s.purchaseCost - misc - rent - payroll;
@@ -720,11 +736,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rentItems = d.itemsOf('rent') + d.recurringOf('rent');
     final payrollItems = d.itemsOf('payroll') + d.recurringOf('payroll');
     final miscItems = d.itemsOf('misc') + d.recurringOf('misc') + d.cardFee(s);
-    final rent = (d.fixed.rent ?? 0) + rentItems;
+    final rent = (d.rentBase ?? 0) + rentItems;
     final payroll = (d.payrollBase ?? 0) + payrollItems;
     final misc = s.miscCost + miscItems;
     final profit = s.revenue - s.purchaseCost - misc - rent - payroll;
-    final missing = [if (d.fixed.rent == null) '租金', if (d.payrollBase == null) '人事'];
+    final missing = [if (d.rentBase == null) '租金', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
     String ofRevenue(double v) => pct(s.revenue > 0 ? v / s.revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
@@ -799,7 +815,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // 租金基底的名稱照科目（老闆 2026-11-23：小城外叫「世代營業提成」）
             _fixedItem(d, 'rent', d.accounts.isEmpty ? '租金（基底）' : baseLabel(d.accounts, 'rent_base', '租金（基底）'),
-                d.fixed.rent, s.revenue),
+                d.rentBase, s.revenue,
+                autoNote: d.rentAuto ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%' : null),
             const SizedBox(width: 12),
             _payrollBaseItem(d, s.revenue),
           ]),
@@ -828,7 +845,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           for (final it in d.items.where((e) => e.category == cat)) pl.PlLine(it.name, it.amount),
         ];
     final cardFee = d.cardFee(s);
-    final rent = (d.fixed.rent ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
+    final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + cardFee;
     final parts = revenueParts(widget.membership.storeName,
@@ -853,10 +870,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (cardFee != 0) pl.PlLine('刷卡手續費', cardFee, '刷卡 ${ntd(s.card)} × ${_ratePct(d.cardFeeRate)}%'),
         ...detail('misc', null, ''),
       ],
-      rentDetail: detail('rent', d.fixed.rent, '租金（基底）'),
+      rentDetail: detail('rent', d.rentBase, '租金（基底）'),
       payrollDetail: detail('payroll', d.payrollBase, d.payrollBaseLabel),
       warnings: [
-        if (d.fixed.rent == null) '尚未輸入租金',
+        if (d.rentBase == null) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -880,12 +897,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       summary: s,
       multiLineRevenue: StoreFeatures.of(widget.membership.storeName).multiLineRevenue,
       payrollBase: d.payrollBase,
-      rentBase: d.fixed.rent,
+      rentBase: d.rentBase,
       cardFee: d.cardFee(s),
       items: d.items,
       recurring: d.recurring,
       warnings: [
-        if (d.fixed.rent == null && d.itemsOf('rent') + d.recurringOf('rent') == 0) '尚未輸入租金',
+        if (d.rentBase == null && d.itemsOf('rent') + d.recurringOf('rent') == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -1247,10 +1264,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  Widget _fixedItem(_DashboardData d, String category, String label, double? v, double revenue) => Expanded(
+  Widget _fixedItem(_DashboardData d, String category, String label, double? v, double revenue, {String? autoNote}) => Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: () => _editFixed(d.month, category, label, v),
+          onTap: autoNote != null ? () => _explainRentAuto(d, label) : () => _editFixed(d.month, category, label, v),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
@@ -1258,7 +1275,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Row(children: [
                 Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 const Spacer(),
-                Icon(Icons.edit_outlined, size: 14, color: AppColors.muted),
+                Icon(autoNote != null ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
               ]),
               const SizedBox(height: 4),
               Text(v == null ? '尚未輸入' : ntd(v),
@@ -1267,8 +1284,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(height: 2),
               Text(v == null ? '' : '占營收 ${revenue > 0 ? pct(v / revenue) : '—'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (autoNote != null) Text(autoNote, style: TextStyle(color: AppColors.primary, fontSize: AppType.caption)),
             ]),
           ),
+        ),
+      );
+
+  /// 租金基底是照酒吧營收自動算的（ops 0173）：點了說明怎麼算，不能手填
+  Future<void> _explainRentAuto(_DashboardData d, String label) => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${DateFormat('M 月', 'zh_TW').format(d.month)}$label'),
+          content: Text('自動照酒吧營收算，不用手填：\n\n'
+              '酒吧營收 ${ntd(d.barRevenue)} × ${_ratePct(d.rentBar!.$1)}% ＝ ${ntd(d.rentBase ?? 0)}\n\n'
+              '營收更新後會自動帶入最新金額。'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
         ),
       );
 
