@@ -147,6 +147,13 @@ class _AuthGateState extends State<AuthGate> {
 
   @override
   Widget build(BuildContext context) {
+    // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的。
+    // 放在打卡連結前面：設好新密碼之前不打卡，連結留著，設好後才處理（Codex P2）
+    if ((_signedIn ?? false) && AppScope.of(context).repo.mustResetPassword) {
+      return ChangePasswordScreen(forced: true, onDone: () {
+        if (mounted) setState(() {});
+      });
+    }
     final link = pendingPunch;
     if ((_signedIn ?? false) && link != null) {
       pendingPunch = null;
@@ -165,13 +172,6 @@ class _AuthGateState extends State<AuthGate> {
         if (missed && mounted) showMissedPunch(context);
       });
     }
-    if (!(_signedIn ?? false)) return const LoginScreen();
-    // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的
-    if (AppScope.of(context).repo.mustResetPassword) {
-      return ChangePasswordScreen(forced: true, onDone: () {
-        if (mounted) setState(() {});
-      });
-    }
-    return const HomeShell();
+    return (_signedIn ?? false) ? const HomeShell() : const LoginScreen();
   }
 }
