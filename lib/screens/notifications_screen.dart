@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
 import 'platform_wishes_screen.dart';
+import 'store_docs_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
 
@@ -144,6 +145,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ChangeRequestsScreen(membership: widget.membership),
         ));
+      case 'document':
+        // 文件到期提醒（ops 0176）：打開資料庫（最上面「快到期」）
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => StoreDocsScreen(membership: widget.membership),
+        ));
       case 'platform_wish':
         // 許願單（ops 0149）：平台回覆了
         Navigator.of(context).push(MaterialPageRoute(
@@ -159,6 +165,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'reservation' => Icons.event_seat_outlined,
         'change_request' => Icons.auto_awesome,
         'platform_wish' => Icons.lightbulb_outline,
+        'document' => Icons.event_note_outlined,
         _ => Icons.notifications_outlined,
       };
 

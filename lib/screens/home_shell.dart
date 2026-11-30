@@ -15,6 +15,7 @@ import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
+import 'store_docs_screen.dart';
 import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
 import 'create_store_screen.dart';
@@ -178,6 +179,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           PopupMenuButton<String>(
             tooltip: '更多',
             onSelected: (v) async {
+              if (v == 'docs') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m)));
+                return;
+              }
               if (v == 'members') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersScreen(membership: m)));
                 return;
@@ -249,6 +254,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               if (ok == true) await state.repo.signOut();
             },
             itemBuilder: (_) => [
+              // 資料庫（ops 0176，老闆 2026-11-30）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
+              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text('資料庫'))),
               // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
               if (m.role == Role.owner || m.role == Role.manager)
                 const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),

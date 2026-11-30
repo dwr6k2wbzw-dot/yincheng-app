@@ -1,0 +1,166 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/store_docs.dart';
+
+StoreDoc doc(String id,
+        {String kind = 'quote', String? vendor, String vis = 'staff'}) =>
+    StoreDoc(
+        id: id,
+        storeId: 's',
+        title: '文件$id',
+        kind: kind,
+        visibility: vis,
+        storagePath: 's/$id.pdf',
+        status: 'ready',
+        vendorName: vendor,
+        createdAt: DateTime(2026, 11, 1));
+
+void main() {
+  group('文件庫（ops 0176）', () {
+    test('預設誰看得到：合約、保險只有老闆；店長選不到只有老闆', () {
+      expect(defaultDocVisibility('contract', isOwner: true), 'owner');
+      expect(defaultDocVisibility('contract', isOwner: false), 'manager');
+      expect(defaultDocVisibility('quote', isOwner: false), 'staff');
+      expect(defaultDocVisibility('warranty', isOwner: true), 'all');
+      expect(defaultDocVisibility('other', isOwner: true), 'manager');
+    });
+
+    test('副檔名：只收資料庫允許的', () {
+      expect(docExtOf('報價單.PDF'), 'pdf');
+      expect(docExtOf('a.jpeg'), 'jpeg');
+      expect(docExtOf('a.heic'), isNull);
+      expect(docExtOf('沒有副檔名'), isNull);
+      expect(docExtOf('a.'), isNull);
+    });
+
+    test('提醒日期：存檔格式、還有幾天', () {
+      final d = DocDate(
+          docId: 'a',
+          label: '續約',
+          dueDate: DateTime(2026, 12, 31),
+          remindDays: 30);
+      expect(d.toSave(), {
+        'label': '續約',
+        'due_date': '2026-12-31',
+        'remind_days': 30,
+        'done': false
+      });
+      expect(d.daysLeft(DateTime(2026, 12, 1, 23)), 30);
+      expect(daysLeftText(0), '今天');
+      expect(daysLeftText(-3), '已經過了 3 天');
+    });
+
+    test('快到期：60 天內或提醒範圍內，過期 30 天內，完成的不列', () {
+      final docs = [doc('a'), doc('b')];
+      final today = DateTime(2026, 11, 30);
+      final dates = [
+        DocDate(docId: 'a', label: '近', dueDate: DateTime(2026, 12, 10)),
+        DocDate(
+            docId: 'a',
+            label: '遠但提醒 120 天',
+            dueDate: DateTime(2027, 3, 1),
+            remindDays: 120),
+        DocDate(docId: 'a', label: '太遠', dueDate: DateTime(2027, 6, 1)),
+        DocDate(docId: 'b', label: '過期 10 天', dueDate: DateTime(2026, 11, 20)),
+        DocDate(docId: 'b', label: '過期太久', dueDate: DateTime(2026, 9, 1)),
+        DocDate(
+            docId: 'b',
+            label: '完成了',
+            dueDate: DateTime(2026, 12, 5),
+            done: true),
+        DocDate(docId: 'x', label: '看不到的文件', dueDate: DateTime(2026, 12, 5)),
+      ];
+      expect([for (final e in upcomingDocDates(dates, docs, today)) e.$1.label],
+          ['過期 10 天', '近', '遠但提醒 120 天']);
+    });
+
+    test('品名比對：容量、符號、大小寫不同也算同一樣；太短不亂配', () {
+      expect(sameItem("Hendrick's Gin 700ml", 'hendricks gin'), isTrue);
+      expect(sameItem('通寧水 330ml', '通寧水'), isTrue);
+      expect(sameItem('高登琴酒', '高登琴酒 750ML'), isTrue);
+      expect(sameItem('琴酒', '高登琴酒'), isFalse); // 兩個字太短
+      expect(sameItem('Campari', 'Bombay'), isFalse);
+    });
+
+    test('比價：同一家只留最便宜、對上最近一次進貨、進貨貴的排前面', () {
+      final docs = [doc('qa', vendor: '酒商A'), doc('qb', vendor: '酒商B')];
+      final items = [
+        DocQuoteItem(
+            docId: 'qa',
+            itemName: "Hendrick's Gin 700ml",
+            unit: '瓶',
+            unitPrice: 990),
+        DocQuoteItem(
+            docId: 'qb',
+            itemName: "Hendrick's Gin",
+            unit: '瓶',
+            unitPrice: 1030),
+        DocQuoteItem(
+            docId: 'qb',
+            itemName: "hendricks gin",
+            unit: '瓶',
+            unitPrice: 1010), // 同一家兩個價：留 1010
+        DocQuoteItem(docId: 'qa', itemName: 'Campari', unitPrice: 575),
+        DocQuoteItem(docId: 'qb', itemName: 'Campari', unitPrice: 555),
+        DocQuoteItem(docId: 'qa', itemName: '沒單價', unitPrice: null),
+      ];
+      QuoteLine l(String n, double p, int day) => QuoteLine(
+          name: n,
+          unitPrice: p,
+          qty: 1,
+          date: DateTime(2026, 11, day),
+          vendor: '酒商A',
+          categoryCode: 'yc_drink');
+      final purchases = [
+        l("Hendrick's Gin 700ml", 1050, 1),
+        l("Hendrick's Gin 700ml", 1080, 20),
+        l('Campari', 560, 5)
+      ];
+      final r = compareQuotes(items, docs, purchases);
+      expect(r.map((x) => x.name), ["Hendrick's Gin 700ml", 'Campari']);
+      final gin = r.first;
+      expect([for (final o in gin.offers) o.price], [990, 1010, 1080]);
+      expect(gin.offers.last.fromPurchase, isTrue);
+      expect(gin.overpay, 90);
+      final campari = r[1];
+      expect(campari.cheapest.price, 555);
+      expect(campari.overpay, 5);
+    });
+
+    test('比價：沒有進貨紀錄時只比報價單', () {
+      final r = compareQuotes(
+          [DocQuoteItem(docId: 'q', itemName: '通寧水', unitPrice: 460)],
+          [doc('q', vendor: 'A')],
+          const []);
+      expect(r.single.overpay, 0);
+      expect(r.single.offers.single.vendor, 'A');
+    });
+
+    test('讀資料庫的一列', () {
+      final d = StoreDoc.fromJson({
+        'id': 'x',
+        'store_id': 's',
+        'title': '租約',
+        'kind': 'contract',
+        'visibility': 'owner',
+        'storage_path': 's/x.pdf',
+        'file_name': '租約.pdf',
+        'mime': 'application/pdf',
+        'bytes': 2048,
+        'source': 'line',
+        'status': 'reading',
+        'key_points': ['押金 2 個月'],
+        'valid_until': '2027-03-31',
+        'created_at': '2026-11-30T02:00:00Z',
+      });
+      expect(d.reading, isTrue);
+      expect(d.kindLabel, '合約');
+      expect(d.visibilityLabel, '只有老闆');
+      expect(d.validUntil, DateTime(2027, 3, 31));
+      expect(fileSizeText(d.bytes), '2 KB');
+      final s = DocSource.fromJson(
+          {'kind': 'doc', 'doc_id': 'x', 'title': '租約', 'page': 4});
+      expect(s.label, '租約 第 4 頁');
+    });
+  });
+}

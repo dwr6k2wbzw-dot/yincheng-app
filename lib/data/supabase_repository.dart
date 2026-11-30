@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' hide toDouble;
+import 'package:uuid/uuid.dart';
 
 import '../config.dart';
 import 'attendance_setup.dart';
@@ -21,6 +22,7 @@ import 'vendor_rules.dart';
 import 'shift_links.dart';
 import 'staff_import.dart';
 import 'staff_order.dart';
+import 'store_docs.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
@@ -3287,4 +3289,121 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<PayrollSlip>> myPayslips(String storeId) async =>
       _rpcRows(await _db.rpc('payroll_my_slips', params: {'p_store': storeId})).map(PayrollSlip.fromRow).toList();
+
+  // ---------------- 文件庫（ops 0176）----------------
+  static const _docCols = 'id, store_id, title, kind, visibility, storage_path, file_name, mime, bytes, source, status, error, '
+      'summary, key_points, vendor_name, valid_until, page_count, uploaded_by, created_at';
+
+  @override
+  Future<List<StoreDoc>> storeDocs(String storeId) async {
+    final rows = await _db.from('store_documents').select(_docCols).eq('store_id', storeId).order('created_at', ascending: false);
+    return [for (final r in rows) StoreDoc.fromJson(r)];
+  }
+
+  @override
+  Future<List<DocDate>> storeDocDates(String storeId) async {
+    final rows = await _db.from('store_doc_dates').select('id, doc_id, label, due_date, remind_days, source, done_at')
+        .eq('store_id', storeId).order('due_date');
+    return [for (final r in rows) DocDate.fromJson(r)];
+  }
+
+  @override
+  Future<List<DocQuoteItem>> storeDocQuoteItems(String storeId) async {
+    final rows = await _db.from('store_doc_quote_items').select('doc_id, item_name, unit, unit_price, note')
+        .eq('store_id', storeId).order('line_no').limit(5000);
+    return [for (final r in rows) DocQuoteItem.fromJson(r)];
+  }
+
+  String _docFnError(Object e) {
+    if (e is FunctionException) {
+      final d = e.details;
+      if (d is Map && d['error'] is String) return d['error'] as String;
+      return e.status == 404 ? 'AI 讀文件還沒開通' : '暫時連不上 AI，請稍後按「重新讀」';
+    }
+    return '暫時連不上 AI，請稍後按「重新讀」';
+  }
+
+  @override
+  Future<(String, String?)> uploadStoreDoc(String storeId,
+      {required String fileName, required Uint8List bytes, String? title, required String kind, required String visibility}) async {
+    final ext = docExtOf(fileName);
+    if (ext == null) throw DocAskError('這種檔案不能上傳；可以傳 PDF、照片、Excel、Word、CSV、文字檔');
+    if (bytes.length > docMaxBytes) throw DocAskError('檔案超過 20MB，請分成幾份上傳');
+    final path = '$storeId/${const Uuid().v4()}.$ext';
+    await _db.storage.from('store-docs').uploadBinary(path, bytes,
+        fileOptions: FileOptions(contentType: docFileTypes[ext], upsert: false));
+    final String id;
+    try {
+      id = await _db.rpc('store_doc_create', params: {
+        'p_store': storeId, 'p_path': path, 'p_file_name': fileName, 'p_title': title ?? '',
+        'p_kind': kind, 'p_visibility': visibility,
+      }) as String;
+    } catch (e) {
+      // 建立失敗：剛傳上去的檔案清掉（還沒有文件在用，政策允許店裡的老闆店長刪）
+      try {
+        await _db.storage.from('store-docs').remove([path]);
+      } catch (_) {}
+      rethrow;
+    }
+    return (id, await readStoreDoc(id));
+  }
+
+  @override
+  Future<String?> readStoreDoc(String docId) async {
+    try {
+      final r = await _db.functions.invoke('doc-read', body: {'doc_id': docId});
+      final d = r.data;
+      if (d is Map && d['ok'] == true) return null;
+      return d is Map && d['error'] is String ? d['error'] as String : 'AI 暫時讀不了，請稍後按「重新讀」';
+    } catch (e) {
+      return _docFnError(e);
+    }
+  }
+
+  @override
+  Future<void> updateStoreDoc(String docId, Map<String, dynamic> patch) =>
+      _db.rpc('store_doc_update', params: {'p_doc': docId, 'p_patch': patch});
+
+  @override
+  Future<void> saveStoreDocDates(String docId, List<DocDate> dates) =>
+      _db.rpc('store_doc_save_dates', params: {'p_doc': docId, 'p_dates': [for (final d in dates) d.toSave()]});
+
+  @override
+  Future<void> saveStoreDocItems(String docId, List<DocQuoteItem> items) =>
+      _db.rpc('store_doc_save_items', params: {'p_doc': docId, 'p_items': [for (final i in items) i.toSave()]});
+
+  @override
+  Future<void> deleteStoreDoc(String docId) async {
+    final path = await _db.rpc('store_doc_delete', params: {'p_doc': docId}) as String?;
+    // 檔案晚一步刪（刪不掉也不影響：文件已經沒了）
+    if (path != null) {
+      try {
+        await _db.storage.from('store-docs').remove([path]);
+      } catch (_) {}
+    }
+  }
+
+  @override
+  Future<String> storeDocUrl(String storagePath) => _db.storage.from('store-docs').createSignedUrl(storagePath, 600);
+
+  @override
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history) async {
+    try {
+      final r = await _db.functions.invoke('doc-ask', body: {
+        'store_id': storeId,
+        'question': question,
+        'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
+      });
+      final d = r.data;
+      if (d is Map && d['ok'] == true) {
+        return DocAnswer(d['answer'] as String,
+            [for (final x in (d['sources'] as List? ?? const [])) DocSource.fromJson(Map<String, dynamic>.from(x as Map))]);
+      }
+      throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : '暫時無法回答，請再問一次');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : e.status == 404 ? '問文件還沒開通' : '暫時連不上，請稍後再試');
+    }
+  }
+
 }

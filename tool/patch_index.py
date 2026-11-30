@@ -254,7 +254,8 @@ window.ycPickBrandImage = function (kind) {
   });
 };
 // 選一個檔案（訂位搬家，ops 0148）：回 JSON 字串 {"name":檔名,"data":"data:…;base64,…"}；取消回 null。最多 5MB。
-window.ycPickFile = function (accept) {
+window.ycPickFile = function (accept, maxMb) {
+  var limit = (maxMb || 5) * 1024 * 1024;
   return new Promise(function (resolve, reject) {
     var input = document.createElement('input');
     input.type = 'file';
@@ -277,7 +278,7 @@ window.ycPickFile = function (accept) {
       clearTimeout(cancelTimer);
       var f = input.files && input.files[0];
       if (!f) { finish(null); return; }
-      if (f.size > 5 * 1024 * 1024) { finish(null, new Error('檔案太大了（最多 5MB）')); return; }
+      if (f.size > limit) { finish(null, new Error('檔案太大了（最多 ' + (maxMb || 5) + 'MB）')); return; }
       var rd = new FileReader();
       rd.onload = function () { finish(JSON.stringify({ name: f.name, data: rd.result })); };
       rd.onerror = function () { finish(null, new Error('檔案讀取失敗，請再選一次')); };
@@ -286,6 +287,46 @@ window.ycPickFile = function (accept) {
     input.click();
   });
 };
+// 語音（ops 0176 文件庫）：說話轉文字（瀏覽器的語音辨識，iPhone Safari 也有）、把回答唸出來（手機內建語音，免費）
+window.ycSpeechOk = function () { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); };
+window.ycListen = function (lang) {
+  return new Promise(function (resolve, reject) {
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) { reject(new Error('這支手機不支援語音輸入，請用鍵盤上的麥克風')); return; }
+    var r = new R();
+    r.lang = lang || 'zh-TW'; r.interimResults = false; r.maxAlternatives = 1; r.continuous = false;
+    var done = false, text = '';
+    r.onresult = function (e) {
+      for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) text += e.results[i][0].transcript; }
+    };
+    r.onerror = function (e) {
+      if (done) return; done = true;
+      reject(new Error(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '沒有麥克風權限，請到手機設定允許'
+        : e.error === 'no-speech' ? '沒有聽到聲音，請再說一次' : '語音辨識失敗，請再試一次'));
+    };
+    r.onend = function () { if (done) return; done = true; resolve(text.trim()); };
+    window.ycListenStop = function () { try { r.stop(); } catch (e) {} };
+    try { r.start(); } catch (e) { done = true; reject(new Error('語音辨識啟動失敗，請再試一次')); }
+  });
+};
+window.ycListenStop = function () {};
+window.ycSpeak = function (text) {
+  try {
+    var s = window.speechSynthesis;
+    if (!s || !window.SpeechSynthesisUtterance) return false;
+    s.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW'; u.rate = 1.05;
+    var vs = s.getVoices() || [], v = null;
+    for (var i = 0; i < vs.length; i++) { if (/zh[-_]TW/i.test(vs[i].lang)) { v = vs[i]; break; } }
+    if (!v) { for (var j = 0; j < vs.length; j++) { if (/^zh/i.test(vs[j].lang)) { v = vs[j]; break; } } }
+    if (v) u.voice = v;
+    s.speak(u);
+    return true;
+  } catch (e) { return false; }
+};
+window.ycSpeakStop = function () { try { window.speechSynthesis.cancel(); } catch (e) {} };
+window.ycIsSpeaking = function () { try { return !!window.speechSynthesis.speaking; } catch (e) { return false; } };
 // App 新版本檢查（小鈴鐺）：deploy.yml 會寫入 window.ycBuild 與 version.txt，兩者不同就代表有新版
 window.ycCheckUpdate = async function () {
   try {
