@@ -214,18 +214,21 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
         context: context,
         builder: (_) => _DateEditor(docId: widget.docId, old: old));
     if (r == null) return;
+    // 用 id 比對（背景重新讀取會換成新的物件，Codex P2）
     final next = [
       for (final x in _dates)
-        if (x != old) x,
+        if (old == null || !_sameDate(x, old)) x,
       if (r.date != null) r.date!,
     ];
     await _run(() => _repo.saveStoreDocDates(widget.docId, next),
         ok: r.date == null ? '刪掉了' : '存好了');
   }
 
-  Future<void> _toggleDone(DocDate x) => _run(() => _repo.saveStoreDocDates(
-      widget.docId,
-      [for (final y in _dates) y == x ? y.copyWith(done: !x.done) : y]));
+  static bool _sameDate(DocDate a, DocDate b) =>
+      a.id != null && b.id != null ? a.id == b.id : identical(a, b) || (a.label == b.label && a.dueDate == b.dueDate);
+
+  Future<void> _toggleDone(DocDate x) => _run(() =>
+      _repo.saveStoreDocDates(widget.docId, [for (final y in _dates) _sameDate(y, x) ? y.copyWith(done: !x.done) : y]));
 
   Future<void> _editItems() async {
     final items = await showModalBottomSheet<List<DocQuoteItem>>(

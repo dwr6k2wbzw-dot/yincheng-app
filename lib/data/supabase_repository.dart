@@ -3309,9 +3309,21 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<DocQuoteItem>> storeDocQuoteItems(String storeId) async {
-    final rows = await _db.from('store_doc_quote_items').select('doc_id, item_name, unit, unit_price, note')
-        .eq('store_id', storeId).order('line_no').limit(5000);
-    return [for (final r in rows) DocQuoteItem.fromJson(r)];
+    // 一次最多拿 1000 列：一頁一頁拿完（Codex P2：報價單多的店不能只拿前 5000 項）
+    final out = <DocQuoteItem>[];
+    const page = 1000;
+    for (var start = 0; start < page * 50; start += page) {
+      final rows = await _db
+          .from('store_doc_quote_items')
+          .select('doc_id, item_name, unit, unit_price, note')
+          .eq('store_id', storeId)
+          .order('doc_id')
+          .order('line_no')
+          .range(start, start + page - 1);
+      out.addAll([for (final r in rows) DocQuoteItem.fromJson(r)]);
+      if (rows.length < page) break;
+    }
+    return out;
   }
 
   String _docFnError(Object e) {
