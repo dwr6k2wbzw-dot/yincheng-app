@@ -30,6 +30,8 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
   List<DocDate> _dates = const [];
   List<DocQuoteItem> _items = const [];
   String? _url; // 原檔的暫時網址（先拿好，點了直接開：iPhone 擋非點擊當下開的視窗）
+  DateTime? _urlAt; // 網址 10 分鐘有效：8 分鐘就換新的（Codex P2）
+  Timer? _urlTimer;
   String? _error;
   bool _gone = false;
   bool _busy = false;
@@ -52,7 +54,21 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
   @override
   void dispose() {
     _poll?.cancel();
+    _urlTimer?.cancel();
     super.dispose();
+  }
+
+  bool get _urlFresh => _url != null && _urlAt != null && DateTime.now().difference(_urlAt!) < const Duration(minutes: 9);
+
+  void _refreshUrl(String path) {
+    _repo.storeDocUrl(path).then((u) {
+      if (mounted) {
+        setState(() {
+          _url = u;
+          _urlAt = DateTime.now();
+        });
+      }
+    }, onError: (_) {});
   }
 
   Future<void> _load() async {
@@ -82,11 +98,13 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
         ];
         _error = null;
       });
-      if (_url == null) {
-        _repo.storeDocUrl(doc.storagePath).then((u) {
-          if (mounted) setState(() => _url = u);
-        }, onError: (_) {});
+      if (_url == null || _urlAt == null || DateTime.now().difference(_urlAt!) > const Duration(minutes: 8)) {
+        _refreshUrl(doc.storagePath);
       }
+      _urlTimer ??= Timer.periodic(const Duration(minutes: 8), (_) {
+        final d = _doc;
+        if (d != null) _refreshUrl(d.storagePath);
+      });
       _poll?.cancel();
       if (doc.reading) _poll = Timer(const Duration(seconds: 4), _load);
     } catch (e) {
@@ -109,11 +127,9 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
 
   void _openFile() {
     final d = _doc!;
-    if (_url == null) {
+    if (!_urlFresh) {
       showMessage(context, '檔案還在準備，請再點一次');
-      _repo.storeDocUrl(d.storagePath).then((u) {
-        if (mounted) setState(() => _url = u);
-      }, onError: (_) {});
+      _refreshUrl(d.storagePath);
       return;
     }
     if (d.isImage) {

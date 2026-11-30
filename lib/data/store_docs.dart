@@ -310,20 +310,31 @@ class QuoteCompare {
   }
 }
 
-/// 只列「至少有一份報價單」的品項；每個品項：各報價單的價格＋最近一次進貨價（同一家廠商只留最便宜的報價）
+String _normUnit(String? u) => (u ?? '').trim().toLowerCase();
+
+/// 單位能不能比：一樣，或其中一邊沒寫（Codex P2：一瓶 40 跟一箱 460 不能比）
+bool sameUnit(String? a, String? b) {
+  final x = _normUnit(a), y = _normUnit(b);
+  return x.isEmpty || y.isEmpty || x == y;
+}
+
+/// 只列「至少有一份報價單」的品項；品名一樣、單位能比的才放一起；每個品項：各報價單的價格＋最近一次進貨價（同一家廠商只留最便宜的報價）
 List<QuoteCompare> compareQuotes(
     List<DocQuoteItem> items, List<StoreDoc> docs, List<QuoteLine> purchases) {
   final docById = {for (final d in docs) d.id: d};
   final groups = <String, List<QuoteOffer>>{};
   final names = <String, String>{};
+  final units = <String, String?>{};
+  var seq = 0;
   for (final it in items) {
     final price = it.unitPrice;
     final doc = docById[it.docId];
     if (price == null || price <= 0 || doc == null) continue;
-    final key = groups.keys.firstWhere((k) => sameItem(names[k]!, it.itemName),
-        orElse: () => normItemName(it.itemName));
-    if (key.isEmpty) continue;
+    if (normItemName(it.itemName).isEmpty) continue;
+    final key = groups.keys.firstWhere((k) => sameItem(names[k]!, it.itemName) && sameUnit(units[k], it.unit),
+        orElse: () => '${seq++}');
     names.putIfAbsent(key, () => it.itemName.trim());
+    if ((units[key] ?? '').isEmpty) units[key] = it.unit;
     groups.putIfAbsent(key, () => []).add(QuoteOffer(
         vendor: doc.vendorName ?? doc.title,
         price: price,
@@ -337,9 +348,13 @@ List<QuoteCompare> compareQuotes(
     final p = l.unitPrice;
     if (p == null || p <= 0 || l.qty <= 0) continue;
     for (final k in groups.keys) {
-      if (!sameItem(names[k]!, l.name)) continue;
+      if (!sameItem(names[k]!, l.name) || !sameUnit(units[k], l.unit)) continue;
       final cur = latest[k];
-      if (cur == null || l.date.isAfter(cur.date)) latest[k] = l;
+      // 同一天進兩次：看登記時間，後面那一筆才是最近的（Codex P2）
+      if (cur == null || l.date.isAfter(cur.date) ||
+          (l.date == cur.date && l.at != null && (cur.at == null || l.at!.isAfter(cur.at!)))) {
+        latest[k] = l;
+      }
     }
   }
   final out = <QuoteCompare>[];

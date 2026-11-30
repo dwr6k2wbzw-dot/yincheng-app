@@ -127,6 +127,29 @@ void main() {
       expect(campari.overpay, 5);
     });
 
+    test('比價：單位不一樣的不放一起比（一瓶跟一箱）', () {
+      final docs = [doc('qa', vendor: 'A'), doc('qb', vendor: 'B')];
+      final r = compareQuotes([
+        DocQuoteItem(docId: 'qa', itemName: '通寧水', unit: '瓶', unitPrice: 40),
+        DocQuoteItem(docId: 'qb', itemName: '通寧水', unit: '箱', unitPrice: 460),
+      ], docs, [
+        QuoteLine(name: '通寧水', unit: '箱', unitPrice: 480, qty: 1, date: DateTime(2026, 11, 3), vendor: 'B', categoryCode: 'yc_drink'),
+      ]);
+      expect(r.length, 2);
+      final box = r.firstWhere((x) => x.offers.any((o) => o.unit == '箱' && !o.fromPurchase));
+      expect([for (final o in box.offers) o.price], [460, 480]);
+      expect(box.overpay, 20);
+      final bottle = r.firstWhere((x) => x.offers.any((o) => o.unit == '瓶'));
+      expect(bottle.offers.length, 1); // 一箱的進貨不拿來跟一瓶的報價比
+    });
+
+    test('比價：同一天進兩次看登記時間', () {
+      QuoteLine l(double p, int h) => QuoteLine(
+          name: 'Campari', unitPrice: p, qty: 1, date: DateTime(2026, 11, 3), at: DateTime(2026, 11, 3, h), vendor: 'A', categoryCode: 'yc_drink');
+      final r = compareQuotes([DocQuoteItem(docId: 'q', itemName: 'Campari', unitPrice: 555)], [doc('q', vendor: 'A')], [l(600, 18), l(570, 10)]);
+      expect(r.single.offers.last.price, 600);
+    });
+
     test('比價：沒有進貨紀錄時只比報價單', () {
       final r = compareQuotes(
           [DocQuoteItem(docId: 'q', itemName: '通寧水', unitPrice: 460)],
