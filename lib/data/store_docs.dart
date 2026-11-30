@@ -264,8 +264,27 @@ String normItemName(String s) => s
         '')
     .replaceAll(RegExp(r"[\s\-_.·・()（）\[\]【】/，,'’]"), '');
 
+/// 品名裡寫的容量／重量，換成 ml 或 g（沒寫回 null）。700ml、0.7L、70cl 都是 700ml
+String? itemCapacity(String s) {
+  final m = RegExp(r'(\d+(?:\.\d+)?)\s*(ml|毫升|cl|l|公升|kg|公斤|g|公克|斤)(?![a-z])', caseSensitive: false).firstMatch(s);
+  if (m == null) return null;
+  final v = double.parse(m.group(1)!);
+  final (n, u) = switch (m.group(2)!.toLowerCase()) {
+    'ml' || '毫升' => (v, 'ml'),
+    'cl' => (v * 10, 'ml'),
+    'l' || '公升' => (v * 1000, 'ml'),
+    'kg' || '公斤' => (v * 1000, 'g'),
+    '斤' => (v * 600, 'g'),
+    _ => (v, 'g'),
+  };
+  return '${n.round()}$u';
+}
+
 /// 兩個品名算不算同一樣東西：去掉容量、符號後一樣，或短的那個（至少 3 個字）整個出現在長的裡面
 bool sameItem(String a, String b) {
+  // 兩邊都寫了容量、而且不一樣：不同的東西（700ml 跟 1000ml 不能比，Codex P2）
+  final ca = itemCapacity(a), cb = itemCapacity(b);
+  if (ca != null && cb != null && ca != cb) return false;
   final x = normItemName(a), y = normItemName(b);
   if (x.isEmpty || y.isEmpty) return false;
   if (x == y) return true;

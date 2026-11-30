@@ -80,6 +80,11 @@ void main() {
       expect(sameItem('高登琴酒', '高登琴酒 750ML'), isTrue);
       expect(sameItem('琴酒', '高登琴酒'), isFalse); // 兩個字太短
       expect(sameItem('Campari', 'Bombay'), isFalse);
+      expect(sameItem('Campari 700ml', 'Campari 1000ml'), isFalse); // 容量不同
+      expect(sameItem('Campari 700ml', 'campari 0.7L'), isTrue);
+      expect(sameItem('Campari 700ml', 'Campari'), isTrue); // 一邊沒寫容量
+      expect(itemCapacity('琴酒 70cl'), '700ml');
+      expect(itemCapacity('檸檬 2斤'), '1200g');
     });
 
     test('比價：同一家只留最便宜、對上最近一次進貨、進貨貴的排前面', () {
