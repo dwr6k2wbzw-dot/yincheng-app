@@ -164,18 +164,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (widget.membership.canSeeRevenue) {
       // 全部同時查（原本老闆要一個等一個查 5 次）
       final r = await Future.wait<dynamic>([
-        repo.monthlySummary(id, _month),
+        // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
+        repo.monthlySummaries(id, [for (var i = 0; i <= 3; i++) DateTime(_month.year, _month.month - i)]),
         // 趨勢線用；讀不到不影響總覽
         repo
             .dailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0))
             .then<List<DailyRevenue>>((v) => v, onError: (_) => const <DailyRevenue>[]),
-        // 上個月／近 3 個月平均用；讀不到不影響總覽
-        Future.wait([
-          for (var i = 1; i <= 3; i++)
-            repo
-                .monthlySummary(id, DateTime(_month.year, _month.month - i))
-                .then<MonthlySummary?>((v) => v, onError: (_) => null),
-        ]),
         if (_isOwner) ...[
           repo.fixedCosts(id, _month),
           repo.expenseItems(id, _month),
@@ -190,18 +184,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
         ],
       ]);
-      d.summary = r[0] as MonthlySummary;
+      final months = r[0] as List<MonthlySummary>;
+      d.summary = months.first;
       d.days = r[1] as List<DailyRevenue>;
-      d.prev = r[2] as List<MonthlySummary?>;
+      d.prev = months.sublist(1);
       if (_isOwner) {
-        d.fixed = r[3] as FixedCosts;
-        d.items = r[4] as List<ExpenseItem>;
-        d.recurring = r[5] as List<RecurringExpenseItem>;
-        d.cardFeeRate = r[6] as double;
-        d.payrollEst = r[7] as PayrollEstimate?;
-        d.accounts = r[8] as List<PlAccount>;
-        d.plTitle = r[9] as String?;
-        d.rentBar = r[10] as (double, DateTime)?;
+        d.fixed = r[2] as FixedCosts;
+        d.items = r[3] as List<ExpenseItem>;
+        d.recurring = r[4] as List<RecurringExpenseItem>;
+        d.cardFeeRate = r[5] as double;
+        d.payrollEst = r[6] as PayrollEstimate?;
+        d.accounts = r[7] as List<PlAccount>;
+        d.plTitle = r[8] as String?;
+        d.rentBar = r[9] as (double, DateTime)?;
       }
     }
     markLoad('總覽資料');

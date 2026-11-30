@@ -2025,6 +2025,10 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<List<MonthlySummary>> monthlySummaries(String storeId, List<DateTime> months) async =>
+      [for (final m in months) await monthlySummary(storeId, m)];
+
+  @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
     if (_isStaff || storeId != 'yc') {
       return MonthlySummary(

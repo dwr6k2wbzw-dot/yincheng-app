@@ -98,6 +98,9 @@ abstract class Repository {
 
   // 營運總覽（老闆／店長）
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month);
+  /// 一次查好幾個月（總覽要本月＋前 3 個月：原本每個月各查兩次、一共 8 個請求，改成 2 個；2026-11-30 健檢）。
+  /// 回傳的順序跟 [months] 一樣；那個月沒有資料也會有一筆（數字都是 0）
+  Future<List<MonthlySummary>> monthlySummaries(String storeId, List<DateTime> months);
   Future<List<DailyRevenue>> recentDailyRevenue(String storeId, int days);
   /// 指定期間的每日營收（kind=daily），總覽趨勢線用
   Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to);
