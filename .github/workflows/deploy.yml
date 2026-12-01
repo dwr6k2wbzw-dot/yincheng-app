@@ -190,6 +190,30 @@ jobs:
           grep -q "$SAAS_URL" "$out/book/common.js"
           rm -rf build/web/saas && cp -a "$out" build/web/saas
           ls build/web/saas build/web/saas/book
+      - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）
+        run: |
+          set +e
+          v=$(echo "${{ github.sha }}" | cut -c1-8)
+          out="$RUNNER_TEMP/demo"
+          flutter build web --release --pwa-strategy=none --base-href "/${{ github.event.repository.name }}/demo/" --output "$out" \
+            --dart-define=DEMO=true --dart-define=SELF_SIGNUP=true > build-demo.txt 2>&1
+          rc=$?
+          cat build-demo.txt
+          if [ $rc -ne 0 ]; then
+            msg=$(grep -iE "error" build-demo.txt | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=demo build::${msg}"
+            exit $rc
+          fi
+          set -e
+          name="營運管理（示範版）"
+          sed -i "s#<title>[^<]*</title>#<title>$name</title>#; s#content=\"小城外\"#content=\"$name\"#g; s#小城外・隱城 營運管理（內部使用）#$name#" "$out/index.html"
+          sed -i "s/\"name\": \"[^\"]*\"/\"name\": \"$name\"/; s/\"short_name\": \"[^\"]*\"/\"short_name\": \"示範版\"/" "$out/manifest.json"
+          sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#" "$out/index.html"
+          sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
+          echo "$v" > "$out/version.txt"
+          sed "s/__V__/$v/" tool/sw.js > "$out/sw.js"
+          sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
+          rm -rf build/web/demo && cp -a "$out" build/web/demo
       - name: 另存一份編譯結果到 web-build 分支（供除錯檢查）
         run: |
           cd build/web
