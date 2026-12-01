@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../data/assistant.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -117,8 +118,11 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
     _load();
   }
 
+  // 老闆、店長：問資料併進 AI 助理（老闆 2026-12-01）；其他成員照舊只問文件
   void _ask() => Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StoreDocAskScreen(membership: widget.membership)));
+      builder: (_) => StoreDocAskScreen(
+          membership: widget.membership,
+          assistant: canUseAssistant(widget.membership))));
 
   void _compare() => Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => StoreDocCompareScreen(membership: widget.membership)));

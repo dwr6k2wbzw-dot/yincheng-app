@@ -63,6 +63,7 @@ void main() {
     final repo = await _open(tester);
     await tester.enterText(
         find.byType(TextField).last, 'sk-proj-0000000000000000000000ABCD');
+    await tester.ensureVisible(find.text('測試並儲存'));
     await tester.tap(find.text('測試並儲存'));
     await tester.pumpAndSettle();
     expect(_saveButton(tester).onPressed, isNotNull, reason: '不能一直卡在處理中');
@@ -72,6 +73,25 @@ void main() {
     await tester.tap(find.text('測試並儲存'));
     await tester.pumpAndSettle();
     expect(find.textContaining('已經改用你自己的'), findsOneWidget);
+  });
+
+  testWidgets('三個步驟：選一家、打開網站拿金鑰、貼上；模型收在進階', (tester) async {
+    await _open(tester);
+    expect(find.text('選一家'), findsOneWidget);
+    expect(find.text('拿一把金鑰'), findsOneWidget);
+    expect(find.text('貼上，按測試'), findsOneWidget);
+    expect(find.text('打開 Claude 金鑰頁'), findsOneWidget);
+    expect(find.text('貼上'), findsOneWidget);
+    expect(find.widgetWithText(TextField, '模型'), findsNothing, reason: '模型收在進階，沒打開看不到');
+    await tester.tap(find.text('GPT'));
+    await tester.pumpAndSettle();
+    expect(find.text('打開 OpenAI 金鑰頁'), findsOneWidget);
+    expect(find.textContaining('ChatGPT Plus 的月費分開算'), findsOneWidget);
+    await tester.ensureVisible(find.text('進階：換模型（不用動也可以）'));
+    await tester.tap(find.text('進階：換模型（不用動也可以）'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(TextField, '模型'), findsOneWidget);
+    expect(find.text('gpt-5-mini'), findsWidgets);
   });
 
   testWidgets('測試連線、改回平台時斷線：按鈕放開、顯示原因', (tester) async {

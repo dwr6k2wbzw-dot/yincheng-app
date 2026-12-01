@@ -6720,4 +6720,37 @@ class DemoRepository implements Repository {
     return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到資料庫。', []);
   }
 
+  // AI 助理（示範：固定幾種問法；數字都是假的）
+  @override
+  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history) async {
+    await Future<void>.delayed(const Duration(milliseconds: 1100));
+    if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    final q = question.toLowerCase();
+    DocSource data(String t) => DocSource(kind: 'data', title: t);
+    if (q.contains('週三') || q.contains('星期三') || q.contains('禮拜三')) {
+      return DocAnswer('最近三個月的週三，平均一晚營業額 21,480 元，來客平均 24 人。\n'
+          '算法：9/3～11/26 一共 13 個週三，合計 279,240 元。最好的是 10/29（34,600 元），最差是 9/10（12,300 元）。\n'
+          '跟週五週六平均 48,900 元比，大概只有四成多。',
+          [data('營業額 9/1～11/30')]);
+    }
+    if (q.contains('成本率') || q.contains('進貨')) {
+      return DocAnswer('11 月酒水成本率 23.8%，比 10 月的 21.9% 高了快 2 個百分點；餐食 31.2%，總進貨成本率 25.6%。\n'
+          '酒水多出來的主要是大倉的琴酒和威士忌，11 月叫了 3 次、合計 48,200 元。',
+          [data('每月總表 2026-10～2026-11'), data('進貨 11/1～11/30')]);
+    }
+    if (q.contains('訂位') || q.contains('幾組')) {
+      return DocAnswer('明天（週四）目前有 6 組、18 位：19:00 兩組、19:30 三組、20:30 一組。最大的一組是 6 位的王先生，備註要靠窗。',
+          [data('訂位 12/3～12/3')]);
+    }
+    if (q.contains('上班') || q.contains('班表') || q.contains('誰')) {
+      return DocAnswer('這週（12/1～12/7）：\n・週五、週六每天 4 個人，正職都有排到\n・週二只有 2 個人（店長和一位兼職），要注意人力\n・特休：12/4 有一位',
+          [data('班表 12 月')]);
+    }
+    if (q.contains('合約') || q.contains('租') || q.contains('報價') || q.contains('琴酒')) {
+      final a = await askStoreDocs(storeId, question, history);
+      return DocAnswer(a.answer, a.sources);
+    }
+    return DocAnswer('可以呀！這是一個一般問題，不用查店裡的資料。（示範版只會回答固定幾種問法：週三營業額、成本率、明天訂位、這週誰上班、租約或報價。）', []);
+  }
+
 }

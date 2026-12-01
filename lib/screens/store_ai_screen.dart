@@ -1,14 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
+import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// AI 設定（ops 0157，公版；只有老闆）：接上自己的 Claude／OpenAI／Gemini。
+/// AI 設定（ops 0157；只有老闆；2026-12-01 起兩家店也有）：接上自己的 Claude／GPT／Gemini。
 /// 金鑰先實際測過才存，存進加密保管庫；之後畫面上只看得到末 4 碼。
 /// 接了之後，訂位助理、排班助理、送貨單辨識、班表照片辨識都改用店家的 AI，不受平台每天次數限制。
 class StoreAiScreen extends StatefulWidget {
@@ -33,6 +35,7 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
   bool _busy = false;
   String? _formError;
   String? _testNote; // 測試已存金鑰的結果
+  bool _advanced = false; // 進階：換模型
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -205,9 +208,48 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
     );
   }
 
+  Future<void> _paste() async {
+    final d = await Clipboard.getData(Clipboard.kTextPlain);
+    final t = (d?.text ?? '').trim();
+    if (!mounted) return;
+    if (t.isEmpty) {
+      showMessage(context, '剪貼簿是空的，請先到網站上按「複製」', error: true);
+      return;
+    }
+    setState(() {
+      _key.text = t;
+      _formError = null;
+    });
+  }
+
+  // 老闆 2026-12-01：「App 接 AI 要好接，不要太複雜」——選一家 → 一鍵打開網站拿金鑰 → 貼上測試；模型收在進階
   Widget _form() {
     final info = storeAiInfo(_provider);
     final replacing = _current != null;
+    Widget step(int n, String title) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: Row(children: [
+            Container(
+              width: 24,
+              height: 24,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.16),
+                  shape: BoxShape.circle),
+              child: Text('$n',
+                  style: TextStyle(
+                      color: AppColors.primary,
+                      fontSize: AppType.small,
+                      fontWeight: AppFont.heading)),
+            ),
+            const SizedBox(width: 10),
+            Text(title,
+                style: const TextStyle(
+                    fontSize: AppType.body, fontWeight: AppFont.heading)),
+          ]),
+        );
+    final note = TextStyle(
+        color: AppColors.muted, fontSize: AppType.caption, height: 1.5);
     return SectionCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -221,20 +263,16 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
           ),
           const SizedBox(height: 6),
           Text(
-            '接上之後，訂位助理、排班助理、送貨單辨識、班表照片辨識都改用你的 AI，'
-            '費用算在你自己的 AI 帳上；沒設定就用平台內建的 AI（有每天次數）。',
+            '接上之後，AI 助理、訂位助理、排班助理、送貨單辨識、文件都改用你的 AI，'
+            '費用算在你自己的 AI 帳上，不受每天次數限制。',
             style: TextStyle(
               color: AppColors.muted,
               fontSize: AppType.small,
               height: 1.5,
             ),
           ),
-          const SizedBox(height: 16),
-          Text(
-            '哪一家',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-          ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 20),
+          step(1, '選一家'),
           SizedBox(
             width: double.infinity,
             child: SegmentedButton<StoreAiProvider>(
@@ -247,39 +285,33 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
               onSelectionChanged: _busy ? null : (s) => _pickProvider(s.first),
             ),
           ),
-          const SizedBox(height: 18),
-          TextField(
-            controller: _model,
-            enabled: !_busy,
-            autocorrect: false,
-            decoration: const InputDecoration(labelText: '模型'),
-            onChanged: (_) => setState(() => _formError = null),
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final m in info.models)
-                SelectChip(
-                  label: Text(m),
-                  selected: _model.text.trim() == m,
-                  onSelected: _busy
-                      ? null
-                      : (_) => setState(() => _model.text = m),
-                ),
-            ],
-          ),
-          const SizedBox(height: 6),
-          Text(
-            '要選看得懂照片的模型（送貨單、班表照片辨識會傳照片）。',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: AppType.caption,
-              height: 1.5,
+          const SizedBox(height: 22),
+          step(2, '拿一把金鑰'),
+          for (final (i, t) in info.steps.indexed)
+            Padding(
+              padding: const EdgeInsets.only(left: 34, bottom: 4),
+              child: Text('${i + 1}. $t',
+                  style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+            ),
+          Padding(
+            padding: const EdgeInsets.only(left: 34, top: 8),
+            child: SizedBox(
+              height: 44,
+              child: OutlinedButton.icon(
+                onPressed: () => openExternal(info.url),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text('打開 ${info.site}'),
+              ),
             ),
           ),
-          const SizedBox(height: 18),
+          Padding(
+            padding: const EdgeInsets.only(left: 34, top: 8),
+            child: Text(
+                '${info.billing}ChatGPT、Claude 的月費訂閱沒辦法接進別的 App，要用這種金鑰。',
+                style: note),
+          ),
+          const SizedBox(height: 22),
+          step(3, '貼上，按測試'),
           TextField(
             controller: _key,
             enabled: !_busy,
@@ -291,27 +323,26 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
             decoration: InputDecoration(
               labelText: 'API 金鑰',
               hintText: info.keyHint,
-              suffixIcon: IconButton(
-                tooltip: _showKey ? '遮住金鑰' : '顯示金鑰',
-                icon: Icon(
-                  _showKey
-                      ? Icons.visibility_off_outlined
-                      : Icons.visibility_outlined,
+              suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+                TextButton(
+                  onPressed: _busy ? null : _paste,
+                  child: const Text('貼上'),
                 ),
-                onPressed: () => setState(() => _showKey = !_showKey),
-              ),
+                IconButton(
+                  tooltip: _showKey ? '遮住金鑰' : '顯示金鑰',
+                  icon: Icon(
+                    _showKey
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                  ),
+                  onPressed: () => setState(() => _showKey = !_showKey),
+                ),
+              ]),
             ),
             onChanged: (_) => setState(() => _formError = null),
           ),
           const SizedBox(height: 6),
-          Text(
-            '${info.whereToGet}。存好之後這裡只會顯示最後 4 碼，誰都看不到完整的金鑰。',
-            style: TextStyle(
-              color: AppColors.muted,
-              fontSize: AppType.caption,
-              height: 1.5,
-            ),
-          ),
+          Text('存好之後這裡只會顯示最後 4 碼，誰都看不到完整的金鑰。', style: note),
           if (_formError != null) ...[
             const SizedBox(height: 14),
             _ErrorLine(text: _formError!),
@@ -333,14 +364,51 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
           ),
           const SizedBox(height: 8),
           Center(
-            child: Text(
-              '會先用這把金鑰問 AI 一句話，成功才存。',
-              style: TextStyle(
-                color: AppColors.muted,
-                fontSize: AppType.caption,
-              ),
+            child: Text('會先用這把金鑰問 AI 一句話，成功才存。', style: note),
+          ),
+          const SizedBox(height: 8),
+          // 進階：換模型（收起來；不用動也可以）。不用 ExpansionTile：卡片有底色，ListTile 的點擊效果會被蓋住
+          InkWell(
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            onTap: () => setState(() => _advanced = !_advanced),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(children: [
+                Expanded(
+                  child: Text('進階：換模型（不用動也可以）',
+                      style: TextStyle(
+                          color: AppColors.muted, fontSize: AppType.small)),
+                ),
+                Icon(_advanced ? Icons.expand_less : Icons.expand_more,
+                    color: AppColors.muted),
+              ]),
             ),
           ),
+          if (_advanced) ...[
+            TextField(
+              controller: _model,
+              enabled: !_busy,
+              autocorrect: false,
+              decoration: const InputDecoration(labelText: '模型'),
+              onChanged: (_) => setState(() => _formError = null),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: [
+                for (final m in info.models)
+                  SelectChip(
+                    label: Text(m),
+                    selected: _model.text.trim() == m,
+                    onSelected:
+                        _busy ? null : (_) => setState(() => _model.text = m),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text('第一個是建議的。要選看得懂照片的模型（送貨單、班表照片辨識會傳照片）。', style: note),
+          ],
         ],
       ),
     );
@@ -375,7 +443,7 @@ class _StatusCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    '目前用平台內建的 AI',
+                    '目前用內建的 Claude',
                     style: TextStyle(
                       fontSize: AppType.title,
                       fontWeight: AppFont.heading,

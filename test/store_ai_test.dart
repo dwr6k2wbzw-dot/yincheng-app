@@ -6,7 +6,7 @@ void main() {
   group('店家自己的 AI（ops 0157）', () {
     test('三家都有建議模型、哪裡拿金鑰', () {
       expect(
-          storeAiProviders.map((p) => p.label), ['Claude', 'OpenAI', 'Gemini']);
+          storeAiProviders.map((p) => p.label), ['Claude', 'GPT', 'Gemini']);
       for (final p in storeAiProviders) {
         expect(p.models, isNotEmpty);
         expect(storeAiModelProblem(p.models.first), isNull);
@@ -61,7 +61,7 @@ void main() {
       final bad = await repo.saveStoreAi('yc', StoreAiProvider.openai,
           'gpt-5-mini', 'sk-bad-00000000000000000000000000');
       expect(bad.ok, isFalse);
-      expect(bad.error, contains('OpenAI 的金鑰無效'));
+      expect(bad.error, contains('GPT 的金鑰無效'));
       expect(await repo.storeAiSetting('yc'), isNull);
       final ok = await repo.saveStoreAi('yc', StoreAiProvider.gemini,
           'models/gemini-2.5-flash', 'AIza-demo-000000000000000000WXYZ');

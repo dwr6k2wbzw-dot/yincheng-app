@@ -3,6 +3,7 @@ import '../data/store_features.dart';
 
 import '../app_state.dart';
 import '../services/load_timing.dart';
+import '../data/assistant.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -17,6 +18,7 @@ import 'store_ai_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
 import 'store_docs_screen.dart';
+import 'store_doc_ask_screen.dart';
 import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
 import 'create_store_screen.dart';
@@ -171,6 +173,15 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       appBar: AppBar(
         title: _StoreSwitcher(state: state),
         actions: [
+          // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
+          if (canUseAssistant(m))
+            IconButton(
+              key: ValueKey('ai-${m.storeId}'),
+              tooltip: 'AI 助理',
+              icon: const Icon(Icons.auto_awesome_outlined),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
+            ),
           HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m),
           NotificationBell(
             key: ValueKey('bell-${m.storeId}'),
@@ -269,8 +280,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 客戶許願（平台）（ops 0159）：公版那一份、而且是平台管理者（後台加的）才有
               if (AppConfig.selfSignup && state.platformAdmin)
                 const PopupMenuItem(value: 'padmin', child: ListTile(leading: Icon(Icons.inbox_outlined), title: Text('客戶許願（平台）'))),
-              // AI 設定（ops 0157）：公版那一份才有，只有老闆；接上店家自己的 Claude／OpenAI／Gemini
-              if (AppConfig.selfSignup && m.role == Role.owner)
+              // AI 設定：老闆 2026-12-01 起兩家店也能接自己的 AI（AI 助理「預設店裡的 Claude，可改接自己的」）
+              if (m.role == Role.owner)
                 const PopupMenuItem(value: 'ai', child: ListTile(leading: Icon(Icons.memory_outlined), title: Text('AI 設定'))),
               // 進貨類別（ops 0165）：公版那一份才有，只有老闆；照日報表的店（隱城、小城外）不出現
               if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.of(m.storeName).excelSynced)

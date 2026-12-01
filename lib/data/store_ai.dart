@@ -12,6 +12,10 @@ class StoreAiProviderInfo {
     required this.models,
     required this.keyHint,
     required this.whereToGet,
+    required this.url,
+    required this.site,
+    required this.steps,
+    required this.billing,
   });
   final StoreAiProvider provider;
   final String label;
@@ -20,6 +24,16 @@ class StoreAiProviderInfo {
   final List<String> models;
   final String keyHint;
   final String whereToGet;
+
+  /// 拿金鑰的網頁（App 裡一鍵打開）
+  final String url;
+  final String site;
+
+  /// 一步一步怎麼拿（老闆 2026-12-01：「App 接 AI 要好接，不要太複雜」）
+  final List<String> steps;
+
+  /// 費用怎麼算（月費訂閱不能用，要另外儲值）
+  final String billing;
 }
 
 const storeAiProviders = <StoreAiProviderInfo>[
@@ -29,13 +43,21 @@ const storeAiProviders = <StoreAiProviderInfo>[
     models: ['claude-sonnet-5-5', 'claude-haiku-5-5', 'claude-opus-5-5'],
     keyHint: 'sk-ant-…',
     whereToGet: '到 console.anthropic.com 的 API Keys 建立一把',
+    url: 'https://console.anthropic.com/settings/keys',
+    site: 'Claude 金鑰頁',
+    steps: ['登入（沒有帳號就用 Email 註冊一個）', '按「Create Key」，名字隨便取，例如「店裡 App」', '按「Copy」複製那一串 sk-ant- 開頭的字'],
+    billing: '要先在同一個網站的 Billing 儲值（跟 Claude 的月費訂閱分開算）。',
   ),
   StoreAiProviderInfo(
     provider: StoreAiProvider.openai,
-    label: 'OpenAI',
+    label: 'GPT',
     models: ['gpt-5-mini', 'gpt-5', 'gpt-4.1-mini'],
     keyHint: 'sk-…',
     whereToGet: '到 platform.openai.com 的 API keys 建立一把',
+    url: 'https://platform.openai.com/api-keys',
+    site: 'OpenAI 金鑰頁',
+    steps: ['用 ChatGPT 的帳號登入', '按「Create new secret key」，名字隨便取，例如「店裡 App」', '按「Copy」複製那一串 sk- 開頭的字'],
+    billing: '要先在同一個網站的 Billing 儲值（跟 ChatGPT Plus 的月費分開算）。',
   ),
   StoreAiProviderInfo(
     provider: StoreAiProvider.gemini,
@@ -43,6 +65,10 @@ const storeAiProviders = <StoreAiProviderInfo>[
     models: ['gemini-2.5-flash', 'gemini-2.5-pro'],
     keyHint: 'AIza…',
     whereToGet: '到 aistudio.google.com 的 Get API key 建立一把',
+    url: 'https://aistudio.google.com/apikey',
+    site: 'Google AI Studio',
+    steps: ['用 Google 帳號登入', '按「Create API key」', '按複製，那一串 AIza 開頭的字'],
+    billing: '有免費額度；用超過才要綁信用卡。',
   ),
 ];
 

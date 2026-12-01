@@ -7,16 +7,26 @@ import '../data/store_docs.dart';
 import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'store_ai_screen.dart';
 import 'store_doc_detail_screen.dart';
 
 /// 問資料（ops 0176）：打字或說話問，AI 只用你看得到的文件（＋最近的進貨價格）回答，附上是哪份文件、第幾頁。
 /// 「唸出來」打開時，回答會用手機內建的語音唸出來（免費）。
+///
+/// AI 助理（ops 0180，老闆 2026-12-01）：同一個畫面，[assistant] 打開時改問 Edge Function assistant——
+/// 店裡的任何資料（營業額、訂位、班表、進貨、薪資、文件…，只查得到自己在 App 看得到的）或一般問題。
+/// 只有老闆、店長（data/assistant.dart 的 canUseAssistant）；其他成員在資料庫裡照舊只問文件。
 class StoreDocAskScreen extends StatefulWidget {
-  const StoreDocAskScreen({super.key, required this.membership, this.aboutDoc});
+  const StoreDocAskScreen(
+      {super.key, required this.membership, this.aboutDoc, this.assistant = false});
   final Membership membership;
 
   /// 從某份文件點「問這份」進來：建議的問題、送出時帶上文件名稱
   final StoreDoc? aboutDoc;
+
+  /// AI 助理模式（問任何資料＋一般問題）
+  final bool assistant;
+
   @override
   State<StoreDocAskScreen> createState() => _StoreDocAskScreenState();
 }
@@ -41,7 +51,35 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
 
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
-      : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
+      : widget.assistant
+          ? ['每週三平均營業額多少？', '這個月酒水成本率多少？', '明天有幾組訂位？', '這週誰上班？', '幫我寫一則今晚的 IG 限動文案']
+          : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
+
+  // AI 助理：目前用誰的 AI（只有老闆讀得到設定；店長不顯示）
+  StoreAiSetting? _ai;
+  bool _aiLoaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (widget.assistant && !_aiLoaded && widget.membership.role == Role.owner) {
+      _aiLoaded = true;
+      _loadAi();
+    }
+  }
+
+  Future<void> _loadAi() async {
+    try {
+      final s = await _repo.storeAiSetting(widget.membership.storeId);
+      if (mounted) setState(() => _ai = s);
+    } catch (_) {/* 讀不到就不顯示 */}
+  }
+
+  Future<void> _openAiSettings() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => StoreAiScreen(membership: widget.membership)));
+    if (mounted) _loadAi();
+  }
 
   @override
   void dispose() {
@@ -64,7 +102,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     if (q.isEmpty || _asking) return;
     voice.stopSpeaking();
     final history = [
-      for (final t in _turns.reversed.take(3).toList().reversed)
+      for (final t in _turns.reversed.take(widget.assistant ? 6 : 3).toList().reversed)
         if (t.answer != null) (t.q, t.answer!.answer),
     ];
     final turn = _Turn(q);
@@ -76,8 +114,10 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     _toBottom();
     final about = widget.aboutDoc;
     try {
-      final a = await _repo.askStoreDocs(widget.membership.storeId,
-          about == null ? q : '（關於「${about.title}」）$q', history);
+      final text = about == null ? q : '（關於「${about.title}」）$q';
+      final a = widget.assistant
+          ? await _repo.askAssistant(widget.membership.storeId, text, history)
+          : await _repo.askStoreDocs(widget.membership.storeId, text, history);
       if (!mounted) return;
       setState(() => turn.answer = a);
       if (_speak) voice.speak(a.answer);
@@ -124,7 +164,11 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-            widget.aboutDoc == null ? '問資料' : '問「${widget.aboutDoc!.title}」',
+            widget.aboutDoc != null
+                ? '問「${widget.aboutDoc!.title}」'
+                : widget.assistant
+                    ? 'AI 助理'
+                    : '問資料',
             overflow: TextOverflow.ellipsis),
         actions: [
           Padding(
@@ -150,13 +194,23 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
               ? _Intro(
                   suggestions: _suggestions,
                   onTap: _send,
-                  about: widget.aboutDoc)
+                  about: widget.aboutDoc,
+                  assistant: widget.assistant,
+                  aiLabel: widget.assistant &&
+                          widget.membership.role == Role.owner &&
+                          _aiLoaded
+                      ? (_ai == null
+                          ? '店裡的 Claude'
+                          : '你的 ${storeAiInfo(_ai!.provider).label}（${_ai!.model}）')
+                      : null,
+                  onAiSettings: _openAiSettings)
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
                   itemCount: _turns.length,
                   itemBuilder: (_, i) => _TurnView(
                     turn: _turns[i],
+                    assistant: widget.assistant,
                     onSource: _openSource,
                     onSpeak: (t) => voice.speak(t),
                   ),
@@ -176,27 +230,58 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
 }
 
 class _Intro extends StatelessWidget {
-  const _Intro({required this.suggestions, required this.onTap, this.about});
+  const _Intro(
+      {required this.suggestions,
+      required this.onTap,
+      this.about,
+      this.assistant = false,
+      this.aiLabel,
+      this.onAiSettings});
   final List<String> suggestions;
   final ValueChanged<String> onTap;
   final StoreDoc? about;
+  final bool assistant;
+
+  /// 老闆才有：目前用誰的 AI（點了到 AI 設定）
+  final String? aiLabel;
+  final VoidCallback? onAiSettings;
   @override
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
         children: [
-          Icon(Icons.forum_outlined, size: 36, color: AppColors.primary),
+          Icon(assistant ? Icons.auto_awesome_outlined : Icons.forum_outlined,
+              size: 36, color: AppColors.primary),
           const SizedBox(height: 12),
-          Text(about == null ? '想找什麼資料，直接問' : '問這份文件的內容',
+          Text(
+              about != null
+                  ? '問這份文件的內容'
+                  : assistant
+                      ? '店裡的事、一般問題，都可以問'
+                      : '想找什麼資料，直接問',
               textAlign: TextAlign.center,
               style: const TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('只會用你看得到的文件回答，並告訴你在哪份文件、第幾頁。',
+          Text(
+              assistant && about == null
+                  ? '營業額、訂位、班表、進貨、薪資、文件都查得到，只會用你在 App 看得到的資料回答；也可以請它寫文案、翻譯。'
+                  : '只會用你看得到的文件回答，並告訴你在哪份文件、第幾頁。',
               textAlign: TextAlign.center,
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
+          if (aiLabel != null) ...[
+            const SizedBox(height: 14),
+            Center(
+              child: TextButton.icon(
+                onPressed: onAiSettings,
+                icon: Icon(Icons.memory_outlined, size: 16, color: AppColors.muted),
+                label: Text('目前用：$aiLabel　·　換 AI',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           for (final s in suggestions)
             Padding(
@@ -216,8 +301,12 @@ class _Intro extends StatelessWidget {
 
 class _TurnView extends StatelessWidget {
   const _TurnView(
-      {required this.turn, required this.onSource, required this.onSpeak});
+      {required this.turn,
+      required this.onSource,
+      required this.onSpeak,
+      this.assistant = false});
   final _Turn turn;
+  final bool assistant;
   final ValueChanged<DocSource> onSource;
   final ValueChanged<String> onSpeak;
   @override
@@ -263,7 +352,7 @@ class _TurnView extends StatelessWidget {
                       child: CircularProgressIndicator(
                           strokeWidth: 2, color: AppColors.primary)),
                   const SizedBox(width: 10),
-                  Text('查文件中…',
+                  Text(assistant ? '想一下、查資料中…' : '查文件中…',
                       style: TextStyle(
                           color: AppColors.muted, fontSize: AppType.small)),
                 ])
@@ -315,7 +404,12 @@ class _SourceChip extends StatelessWidget {
           color: AppColors.cardHigh,
           borderRadius: BorderRadius.circular(AppRadius.sm)),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(isDoc ? Icons.description_outlined : Icons.receipt_long_outlined,
+        Icon(
+            isDoc
+                ? Icons.description_outlined
+                : source.kind == 'data'
+                    ? Icons.insights_outlined
+                    : Icons.receipt_long_outlined,
             size: 14, color: AppColors.primary),
         const SizedBox(width: 6),
         Flexible(

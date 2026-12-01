@@ -3444,4 +3444,24 @@ class SupabaseRepository implements Repository {
     }
   }
 
+  @override
+  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history) async {
+    try {
+      final r = await _db.functions.invoke('assistant', body: {
+        'store_id': storeId,
+        'question': question,
+        'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
+      });
+      final d = r.data;
+      if (d is Map && d['ok'] == true) {
+        return DocAnswer(d['answer'] as String,
+            [for (final x in (d['sources'] as List? ?? const [])) DocSource.fromJson(Map<String, dynamic>.from(x as Map))]);
+      }
+      throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : '暫時無法回答，請再問一次');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : e.status == 404 ? 'AI 助理還沒開通' : '暫時連不上，請稍後再試');
+    }
+  }
+
 }
