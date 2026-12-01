@@ -18,6 +18,12 @@ class AppConfig {
   /// 隱城／小城外這一份不開（資料庫那邊的開關也是關的，開了這個參數也建不了）。
   static const selfSignup = bool.fromEnvironment('SELF_SIGNUP', defaultValue: false);
 
+  /// 客人訂位頁放在哪裡：公版那一份放在 …/yincheng-app/saas/book/（連公版的資料庫；2026-12-02 公版測試環境），
+  /// 兩家店這一份照舊 …/yincheng-app/book/。
+  static const bookBase = selfSignup
+      ? 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/book/'
+      : 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/';
+
   // 每家店的功能開關（班表分頁、以日報表為準、營收四項、銷貨單…）改放資料庫（0116），見 data/store_features.dart
 
   // 班表的記號、班別時段與時數不寫在這裡：記號看功能開關 shiftCodes，班別／時段在資料庫 shift_mark_options（見 data/shift_marks.dart）

@@ -12,7 +12,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-const _bookBase = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/';
+const _bookBase = AppConfig.bookBase;
 
 /// 訂位頁的樣子（公版階段 2 第 3 步；資料在 ops 0135 booking_profiles，圖在 0145 booking-assets）：
 /// logo、封面照、大標、介紹、外語地址、低消、資訊卡、姊妹店。只有老闆能改。
