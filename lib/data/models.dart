@@ -1063,6 +1063,9 @@ class ShiftMonth {
 
   int get days => DateTime(month.year, month.month + 1, 0).day;
   String? mark(String personId, int day) => marks[personId]?[day];
+  /// 這個月的班表要不要列這個人：顯示中的人，或已隱藏但這個月有排班（2026-12-01：
+  /// 隱藏只是之後不再列，已經排好的月份照樣看得到、照樣算統計和時數）
+  bool shows(ShiftPerson p) => p.active || (marks[p.id]?.isNotEmpty ?? false);
   /// 月休（休＋指休）；特休另計、不算月休（老闆紙本班表的算法，0072）
   static bool isOff(String? m) => m == '休' || m == '指休';
   static bool isLeave(String? m) => m == '特休';

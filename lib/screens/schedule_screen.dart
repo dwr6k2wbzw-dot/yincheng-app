@@ -632,8 +632,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           final d = _data ?? snap.data!;
           final weeks = _weeks();
           final wk = weeks[_week.clamp(0, weeks.length - 1)];
-          final full = d.people.where((p) => p.active && p.isFull).toList();
-          final part = d.people.where((p) => p.active && !p.isFull).toList();
+          final full = d.people.where((p) => d.shows(p) && p.isFull).toList();
+          final part = d.people.where((p) => d.shows(p) && !p.isFull).toList();
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
@@ -869,11 +869,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final now = bizToday();
     if (now.year != _month.year || now.month != _month.month) return const SizedBox.shrink();
     // 有班別／時段的店，名字後面帶班別（V、O 不用寫）
-    final on = d.people.where((p) => p.active && ShiftMonth.isOn(d.mark(p.id, now.day))).map((p) {
+    final on = d.people.where((p) => d.shows(p) && ShiftMonth.isOn(d.mark(p.id, now.day))).map((p) {
       final m = d.mark(p.id, now.day)!;
       return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '$m ${_codeTimes[m]}'}）';
     }).toList();
-    final off = d.people.where((p) => p.active && p.isFull && ShiftMonth.isAway(d.mark(p.id, now.day))).map((p) => p.shortLabel).toList();
+    final off = d.people.where((p) => d.shows(p) && p.isFull && ShiftMonth.isAway(d.mark(p.id, now.day))).map((p) => p.shortLabel).toList();
     final note = d.notes[now.day];
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
