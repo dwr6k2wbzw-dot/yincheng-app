@@ -6,6 +6,7 @@ import '../services/load_timing.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/lazy_indexed_stack.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import 'attendance_setup_screen.dart';
@@ -293,7 +294,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       ),
       body: FadeTransition(
         opacity: _fadeCurve,
-        child: IndexedStack(index: tab, children: [for (final t in tabs) t.$1]),
+        // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
+        child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
       ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,

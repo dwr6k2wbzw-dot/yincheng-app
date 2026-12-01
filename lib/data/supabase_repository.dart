@@ -238,6 +238,28 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<MonthlySummary>> monthlySummaries(String storeId, List<DateTime> months) async {
+    final keys = [for (final m in months) _mk(m)];
+    final r = await Future.wait([
+      _db.from('v_monthly_revenue').select().eq('store_id', storeId).inFilter('period_month', keys),
+      _db.from('v_monthly_cost').select().eq('store_id', storeId).inFilter('period_month', keys),
+    ]);
+    Map<String, dynamic>? pick(List<dynamic> rows, String key) {
+      for (final x in rows) {
+        if ((x as Map)['period_month'] == key) return Map<String, dynamic>.from(x);
+      }
+      return null;
+    }
+
+    // 每個月照原本的格式各存一份快取（peekMonthlySummary、monthlySummary 讀的是同一份）
+    return [
+      for (var i = 0; i < months.length; i++)
+        _remember(_ck('summary', [storeId, keys[i]]), [pick(r[0], keys[i]), pick(r[1], keys[i])],
+            (raw) => summaryFromRows(_row((raw as List)[0]), _row(raw[1]), months[i])),
+    ];
+  }
+
+  @override
   Future<List<DailyRevenue>> recentDailyRevenue(String storeId, int days) async {
     final from = _day.format(DateTime.now().subtract(Duration(days: days)));
     final rows = await _db
@@ -1282,6 +1304,10 @@ class SupabaseRepository implements Repository {
 
   /// 兩家店都有班的人，這個月在另一家店有班的日子（0098；只有老闆店長拿得到，沒有權限的人回空的）
   Future<Map<String, Set<int>>> _otherStoreDays(String storeId, DateTime month) async {
+    // 已經知道自己在這家店不是老闆店長就不問了：問了也是被擋（一天 40 幾次白跑，2026-11-30 健檢）。
+    // 不知道身分（還沒讀過成員資格）時照舊去問，由資料庫決定
+    final mine = _peek(_ck('members', []), _parseMemberships);
+    if (mine != null && !mine.any((m) => m.storeId == storeId && m.isManager)) return const {};
     try {
       final rows = await _db.rpc('shift_other_store_days', params: {'p_store': storeId, 'p_month': _day.format(month)}) as List;
       final out = <String, Set<int>>{};
