@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../data/assistant.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -311,7 +312,9 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                                     MaterialPageRoute(
                                         builder: (_) => StoreDocAskScreen(
                                             membership: widget.membership,
-                                            aboutDoc: d))),
+                                            aboutDoc: d,
+                                            assistant: canUseAssistant(
+                                                    widget.membership)))),
                                 icon: const Icon(Icons.mic_none, size: 18),
                                 label: const Text('問這份'),
                               ),
