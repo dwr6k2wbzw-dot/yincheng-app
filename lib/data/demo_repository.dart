@@ -1,3 +1,4 @@
+import 'store_docs.dart';
 import 'shift_off_rules.dart';
 
 import 'dart:async';
@@ -6521,4 +6522,202 @@ class DemoRepository implements Repository {
       ),
     ];
   }
+
+  // ---------------- 文件庫（ops 0176，示範）----------------
+  Future<void> _delay() => Future<void>.delayed(const Duration(milliseconds: 250));
+  final Map<String, List<StoreDoc>> _docs = {};
+  final Map<String, List<DocDate>> _docDates = {};
+  final Map<String, List<DocQuoteItem>> _docItems = {};
+  int _docSeq = 100;
+
+  void _seedDocs(String storeId) {
+    if (_docs.containsKey(storeId)) return;
+    final now = DateTime.now();
+    DateTime inDays(int d) => DateTime(now.year, now.month, now.day + d);
+    StoreDoc d(String id, String title, String kind, String vis, {String? vendor, DateTime? until, String? summary, List<String> points = const [], String mime = 'application/pdf', int ago = 10}) =>
+        StoreDoc(
+          id: '$storeId-$id', storeId: storeId, title: title, kind: kind, visibility: vis,
+          storagePath: '$storeId/$id.pdf', fileName: '$title.pdf', mime: mime, bytes: 380000 + id.hashCode % 90000,
+          status: 'ready', summary: summary, keyPoints: points, vendorName: vendor, validUntil: until, pageCount: 3,
+          createdAt: now.subtract(Duration(days: ago)),
+        );
+    _docs[storeId] = [
+      d('lease', '店面租約', 'contract', 'owner', vendor: '示範房東', until: inDays(122),
+          summary: '店面租約，租期兩年，到期前三個月要書面通知是否續約。',
+          points: ['每月租金依合約第 3 條', '每年 4 月調漲 3%', '押金 2 個月', '續約要提前 3 個月書面通知'], ago: 40),
+      d('qa', '示範酒商A 2026 酒類報價單', 'quote', 'staff', vendor: '示範酒商A', until: inDays(31),
+          summary: '示範酒商A 2026 年度酒類報價，未稅，滿 5,000 免運。', points: ['報價到年底有效', '滿 5,000 免運', '月結 30 天'], ago: 12),
+      d('qb', '示範酒商B 酒類報價', 'quote', 'staff', vendor: '示範酒商B', summary: '示範酒商B 最新報價，含稅。', points: ['含稅價', '整箱另有折扣'], ago: 6),
+      d('ice', '製冰機保固卡', 'warranty', 'all', vendor: '示範廚具行', until: inDays(210),
+          summary: '製冰機原廠保固一年，壓縮機三年。', points: ['保固到期前可免費保養一次', '報修電話在背面'], mime: 'image/jpeg', ago: 90),
+      d('ins', '營業責任險保單', 'insurance', 'owner', vendor: '示範產險', until: inDays(95),
+          summary: '公共意外責任險，每年續保一次。', points: ['保額 500 萬', '每年續保'], ago: 60),
+    ];
+    _docDates[storeId] = [
+      DocDate(id: 1, docId: '$storeId-lease', label: '續約通知期限', dueDate: inDays(31), source: 'ai'),
+      DocDate(id: 2, docId: '$storeId-lease', label: '租約到期', dueDate: inDays(122), remindDays: 60, source: 'ai'),
+      DocDate(id: 3, docId: '$storeId-qa', label: '報價有效期限', dueDate: inDays(31), remindDays: 14, source: 'ai'),
+      DocDate(id: 4, docId: '$storeId-ice', label: '保固到期', dueDate: inDays(210), source: 'ai'),
+      DocDate(id: 5, docId: '$storeId-ins', label: '保險到期', dueDate: inDays(95), source: 'ai'),
+    ];
+    _docItems[storeId] = [
+      DocQuoteItem(docId: '$storeId-qa', itemName: "Hendrick's Gin 700ml", unit: '瓶', unitPrice: 990),
+      DocQuoteItem(docId: '$storeId-qa', itemName: 'Campari', unit: '瓶', unitPrice: 575),
+      DocQuoteItem(docId: '$storeId-qa', itemName: 'Bombay Sapphire', unit: '瓶', unitPrice: 600),
+      DocQuoteItem(docId: '$storeId-qa', itemName: '通寧水', unit: '箱', unitPrice: 460),
+      DocQuoteItem(docId: '$storeId-qb', itemName: "Hendrick's Gin", unit: '瓶', unitPrice: 1030),
+      DocQuoteItem(docId: '$storeId-qb', itemName: 'Campari', unit: '瓶', unitPrice: 555),
+      DocQuoteItem(docId: '$storeId-qb', itemName: '通寧水 330ml', unit: '箱', unitPrice: 480),
+    ];
+  }
+
+  bool _canSeeDoc(String storeId, StoreDoc d) {
+    final role = _isManager ? Role.manager : Role.owner;
+    return d.visibility != 'owner' || role == Role.owner;
+  }
+
+  @override
+  Future<List<StoreDoc>> storeDocs(String storeId) async {
+    await _delay();
+    _seedDocs(storeId);
+    return [for (final d in _docs[storeId]!) if (_canSeeDoc(storeId, d)) d]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<List<DocDate>> storeDocDates(String storeId) async {
+    _seedDocs(storeId);
+    final ids = {for (final d in await storeDocs(storeId)) d.id};
+    return [for (final x in _docDates[storeId]!) if (ids.contains(x.docId)) x];
+  }
+
+  @override
+  Future<List<DocQuoteItem>> storeDocQuoteItems(String storeId) async {
+    _seedDocs(storeId);
+    final ids = {for (final d in await storeDocs(storeId)) d.id};
+    return [for (final x in _docItems[storeId]!) if (ids.contains(x.docId)) x];
+  }
+
+  StoreDoc _docCopy(StoreDoc d, {String? title, String? kind, String? visibility, String? status, String? summary,
+          List<String>? keyPoints, String? vendorName, DateTime? validUntil, bool clearUntil = false}) =>
+      StoreDoc(
+        id: d.id, storeId: d.storeId, title: title ?? d.title, kind: kind ?? d.kind, visibility: visibility ?? d.visibility,
+        storagePath: d.storagePath, fileName: d.fileName, mime: d.mime, bytes: d.bytes, source: d.source, status: status ?? d.status,
+        summary: summary ?? d.summary, keyPoints: keyPoints ?? d.keyPoints, vendorName: vendorName ?? d.vendorName,
+        validUntil: clearUntil ? null : (validUntil ?? d.validUntil), pageCount: d.pageCount, createdAt: d.createdAt,
+      );
+
+  void _replaceDoc(StoreDoc n) {
+    final list = _docs[n.storeId]!;
+    final i = list.indexWhere((x) => x.id == n.id);
+    if (i >= 0) list[i] = n;
+  }
+
+  StoreDoc _findDoc(String docId) => _docs.values.expand((x) => x).firstWhere((x) => x.id == docId);
+
+  @override
+  Future<(String, String?)> uploadStoreDoc(String storeId,
+      {required String fileName, required Uint8List bytes, String? title, required String kind, required String visibility}) async {
+    await _delay();
+    _seedDocs(storeId);
+    final ext = docExtOf(fileName);
+    if (ext == null) throw DocAskError('這種檔案不能上傳；可以傳 PDF、照片、Excel、Word、CSV、文字檔');
+    final id = '$storeId-up${_docSeq++}';
+    final name = (title ?? '').trim().isEmpty ? fileName.replaceFirst(RegExp(r'\.[A-Za-z0-9]+$'), '') : title!.trim();
+    _docs[storeId]!.add(StoreDoc(
+      id: id, storeId: storeId, title: name, kind: kind, visibility: visibility, storagePath: '$storeId/$id.$ext',
+      fileName: fileName, mime: docFileTypes[ext], bytes: bytes.length, status: 'reading', createdAt: DateTime.now(),
+    ));
+    _demoRead(id);
+    return (id, null);
+  }
+
+  void _demoRead(String docId) {
+    Future<void>.delayed(const Duration(seconds: 4), () {
+      final d = _findDoc(docId);
+      _replaceDoc(_docCopy(d, status: 'ready', summary: '（示範）AI 讀完的摘要會出現在這裡：這份文件是什麼、跟店有什麼關係。',
+          keyPoints: ['（示範）重點一：金額', '（示範）重點二：期限']));
+    });
+  }
+
+  @override
+  Future<String?> readStoreDoc(String docId) async {
+    await _delay();
+    _replaceDoc(_docCopy(_findDoc(docId), status: 'reading'));
+    _demoRead(docId);
+    return null;
+  }
+
+  @override
+  Future<void> updateStoreDoc(String docId, Map<String, dynamic> patch) async {
+    await _delay();
+    final d = _findDoc(docId);
+    _replaceDoc(_docCopy(d,
+        title: patch['title'] as String?,
+        kind: patch['kind'] as String?,
+        visibility: patch['visibility'] as String?,
+        summary: patch['summary'] as String?,
+        keyPoints: patch['key_points'] == null ? null : [for (final x in patch['key_points'] as List) if ((x as String).trim().isNotEmpty) x.trim()],
+        vendorName: patch['vendor_name'] as String?,
+        validUntil: patch['valid_until'] == null || patch['valid_until'] == '' ? null : DateTime.parse(patch['valid_until'] as String),
+        clearUntil: patch.containsKey('valid_until') && (patch['valid_until'] == null || patch['valid_until'] == '')));
+  }
+
+  @override
+  Future<void> saveStoreDocDates(String docId, List<DocDate> dates) async {
+    await _delay();
+    final d = _findDoc(docId);
+    _docDates[d.storeId]!
+      ..removeWhere((x) => x.docId == docId)
+      ..addAll([for (final x in dates) DocDate(id: _docSeq++, docId: docId, label: x.label, dueDate: x.dueDate, remindDays: x.remindDays, done: x.done, source: x.source)]);
+  }
+
+  @override
+  Future<void> saveStoreDocItems(String docId, List<DocQuoteItem> items) async {
+    await _delay();
+    final d = _findDoc(docId);
+    _docItems[d.storeId]!
+      ..removeWhere((x) => x.docId == docId)
+      ..addAll(items);
+  }
+
+  @override
+  Future<void> deleteStoreDoc(String docId) async {
+    await _delay();
+    final d = _findDoc(docId);
+    _docs[d.storeId]!.removeWhere((x) => x.id == docId);
+    _docDates[d.storeId]!.removeWhere((x) => x.docId == docId);
+    _docItems[d.storeId]!.removeWhere((x) => x.docId == docId);
+  }
+
+  @override
+  Future<String> storeDocUrl(String storagePath) async => 'about:blank';
+
+  @override
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history) async {
+    await Future<void>.delayed(const Duration(milliseconds: 900));
+    _seedDocs(storeId);
+    final q = question.toLowerCase();
+    DocSource src(String id, String title, {int? page, String? quote}) =>
+        DocSource(kind: 'doc', docId: '$storeId-$id', title: title, page: page, quote: quote);
+    if (q.contains('gin') || q.contains('琴酒') || q.contains('hendrick')) {
+      return DocAnswer('示範酒商A 最便宜，Hendrick\'s 一瓶 990 元；示範酒商B 是 1,030 元。上次實際進貨是 1,080 元，比報價貴 90 元，下次可以跟示範酒商A 叫。',
+          [src('qa', '示範酒商A 2026 酒類報價單', page: 2, quote: "Hendrick's Gin 700ml 990"), src('qb', '示範酒商B 酒類報價'),
+           DocSource(kind: 'purchases', title: '進貨紀錄')]);
+    }
+    if (q.contains('租') || q.contains('續約') || q.contains('房東')) {
+      if (_isManager) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
+      final due = DateTime.now().add(const Duration(days: 31));
+      return DocAnswer('租約到期前三個月要書面通知房東，最晚是 ${due.month}/${due.day}，還有 31 天。每年 4 月租金調漲 3%。',
+          [src('lease', '店面租約', page: 4, quote: '應於租期屆滿三個月前以書面通知')]);
+    }
+    if (q.contains('保固') || q.contains('製冰')) {
+      return DocAnswer('製冰機原廠保固一年、壓縮機三年，保固到期前可以免費保養一次，報修電話在保固卡背面。', [src('ice', '製冰機保固卡')]);
+    }
+    if (q.contains('保險')) {
+      if (_isManager) return DocAnswer('文件裡找不到你看得到的保險資料。', []);
+      return DocAnswer('營業責任險保額 500 萬，三個月後到期，每年要續保一次。', [src('ins', '營業責任險保單', page: 1)]);
+    }
+    return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到資料庫。', []);
+  }
+
 }

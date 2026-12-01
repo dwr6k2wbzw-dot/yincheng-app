@@ -24,6 +24,7 @@ import 'shift_planner.dart';
 import 'staff_import.dart';
 import 'store_ai.dart';
 import 'store_line.dart';
+import 'store_docs.dart';
 export 'attendance_models.dart';
 export 'attendance_settings.dart';
 export 'booking_assist.dart';
@@ -606,6 +607,25 @@ abstract class Repository {
   Future<void> setPayrollExempt(String storeId, String personId, bool exempt);
   /// 我的薪資單（已發布、綁定經老闆確認）
   Future<List<PayrollSlip>> myPayslips(String storeId);
+
+  // ---------------- 文件庫（ops 0176）----------------
+  /// 我看得到的文件（新到舊）
+  Future<List<StoreDoc>> storeDocs(String storeId);
+  Future<List<DocDate>> storeDocDates(String storeId);
+  Future<List<DocQuoteItem>> storeDocQuoteItems(String storeId);
+  /// 上傳：傳檔案 → 建立文件 → 請 AI 讀（背景）。回 (文件 id, AI 沒能開始讀的原因)
+  Future<(String, String?)> uploadStoreDoc(String storeId,
+      {required String fileName, required Uint8List bytes, String? title, required String kind, required String visibility});
+  /// 重新讀一次；回 AI 沒能開始讀的原因（null＝開始讀了）
+  Future<String?> readStoreDoc(String docId);
+  Future<void> updateStoreDoc(String docId, Map<String, dynamic> patch);
+  Future<void> saveStoreDocDates(String docId, List<DocDate> dates);
+  Future<void> saveStoreDocItems(String docId, List<DocQuoteItem> items);
+  Future<void> deleteStoreDoc(String docId);
+  /// 原始檔案的暫時網址（10 分鐘）
+  Future<String> storeDocUrl(String storagePath);
+  /// 問文件（history：前幾題的問與答）
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history);
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
