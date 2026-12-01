@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../data/store_features.dart';
 
 import '../app_state.dart';
-import '../services/load_timing.dart';
 import '../data/assistant.dart';
 import '../data/models.dart';
 import '../theme.dart';
@@ -11,7 +10,6 @@ import '../widgets/lazy_indexed_stack.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import 'attendance_setup_screen.dart';
-import 'change_requests_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
@@ -199,10 +197,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersScreen(membership: m)));
                 return;
               }
-              if (v == 'wish') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChangeRequestsScreen(membership: m)));
-                return;
-              }
               if (v == 'pwish') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: m)));
                 return;
@@ -239,19 +233,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 enterInviteCode(context);
                 return;
               }
-              if (v == 'speed') {
-                showDialog<void>(
-                  context: context,
-                  builder: (c) => AlertDialog(
-                    title: const Text('載入速度'),
-                    content: SingleChildScrollView(
-                      child: SelectableText(loadReport(), style: const TextStyle(fontSize: AppType.small, height: 1.5)),
-                    ),
-                    actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
-                  ),
-                );
-                return;
-              }
               final ok = await showDialog<bool>(
                 context: context,
                 builder: (c) => AlertDialog(
@@ -266,14 +247,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               if (ok == true) await state.repo.signOut();
             },
             itemBuilder: (_) => [
-              // 資料庫（ops 0176，老闆 2026-11-30）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
-              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text('資料庫'))),
               // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
               if (m.role == Role.owner || m.role == Role.manager)
                 const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),
-              // 功能許願（0069）：老闆、店長請 Claude 修改 App（只有隱城、小城外這一份；公版的客戶不能改程式）
-              if (!AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
-                const PopupMenuItem(value: 'wish', child: ListTile(leading: Icon(Icons.auto_awesome), title: Text('功能許願'))),
+              // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
+              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text('資料庫'))),
               // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
               if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                 const PopupMenuItem(value: 'pwish', child: ListTile(leading: Icon(Icons.lightbulb_outline), title: Text('許願單'))),
@@ -297,7 +275,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               // 修改自己的登入密碼（ops 0172）
               const PopupMenuItem(value: 'pwd', child: ListTile(leading: Icon(Icons.lock_outline), title: Text('修改登入密碼'))),
               const PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.key_outlined), title: Text('輸入邀請碼'))),
-              const PopupMenuItem(value: 'speed', child: ListTile(leading: Icon(Icons.speed), title: Text('載入速度'))),
               const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('登出'))),
             ],
           ),

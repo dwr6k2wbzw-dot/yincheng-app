@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
-import '../data/assistant.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -14,7 +13,6 @@ import '../services/file_pick.dart';
 import '../services/slip_scan.dart' show pickSlipImage, dataUrlBytes;
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'store_doc_ask_screen.dart';
 import 'store_doc_compare_screen.dart';
 import 'store_doc_detail_screen.dart';
 
@@ -118,12 +116,6 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
     _load();
   }
 
-  // 老闆、店長：問資料併進 AI 助理（老闆 2026-12-01）；其他成員照舊只問文件
-  void _ask() => Navigator.of(context).push(MaterialPageRoute(
-      builder: (_) => StoreDocAskScreen(
-          membership: widget.membership,
-          assistant: canUseAssistant(widget.membership))));
-
   void _compare() => Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => StoreDocCompareScreen(membership: widget.membership)));
 
@@ -169,9 +161,8 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
                     physics: const AlwaysScrollableScrollPhysics(),
                     padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                     children: [
-                      _AskCard(onTap: _ask),
+                      // 問資料卡片拿掉（老闆 2026-12-01；改用標題列右上角的 AI 助理）
                       if (upcoming.isNotEmpty) ...[
-                        const SizedBox(height: 20),
                         _SectionTitle('快到期', trailing: '${upcoming.length} 件'),
                         const SizedBox(height: 8),
                         SectionCard(
@@ -192,7 +183,7 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
                           ]),
                         ),
                       ],
-                      const SizedBox(height: 20),
+                      if (upcoming.isNotEmpty) const SizedBox(height: 20),
                       _SectionTitle('文件',
                           trailing: docs.isEmpty ? null : '${docs.length} 份'),
                       if (kinds.length > 1) ...[
@@ -250,53 +241,6 @@ class _SectionTitle extends StatelessWidget {
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
-      );
-}
-
-class _AskCard extends StatelessWidget {
-  const _AskCard({required this.onTap});
-  final VoidCallback onTap;
-  @override
-  Widget build(BuildContext context) => Material(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              border:
-                  Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
-            ),
-            child: Row(children: [
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('問資料',
-                          style: TextStyle(
-                              fontSize: AppType.title,
-                              fontWeight: AppFont.heading)),
-                      const SizedBox(height: 4),
-                      Text('「琴酒哪家報價便宜？」「租約什麼時候要續約？」',
-                          style: TextStyle(
-                              color: AppColors.muted, fontSize: AppType.small)),
-                    ]),
-              ),
-              const SizedBox(width: 12),
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                    color: AppColors.primary, shape: BoxShape.circle),
-                child:
-                    Icon(Icons.mic_none, color: AppColors.onPrimary, size: 24),
-              ),
-            ]),
-          ),
-        ),
       );
 }
 
