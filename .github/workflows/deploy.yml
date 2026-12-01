@@ -148,6 +148,48 @@ jobs:
           grep -q "const V = '$v'" build/web/sw.js
           sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" build/web/index.html
           grep -q "window.ycBuild='$v'" build/web/index.html
+      - name: 公版那一份（…/saas/，連公版測試環境的資料庫 citynorth-saas；2026-12-02）
+        env:
+          # 公版專案的網址與公開金鑰（publishable，本來就放在網頁裡）
+          SAAS_URL: https://jturaszyuupfxtsehuxw.supabase.co
+          SAAS_KEY: sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t
+        run: |
+          set +e
+          v=$(echo "${{ github.sha }}" | cut -c1-8)
+          out="$RUNNER_TEMP/saas"
+          base="/${{ github.event.repository.name }}/saas/"
+          flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
+            --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY > build-saas.txt 2>&1
+          rc=$?
+          cat build-saas.txt
+          if [ $rc -ne 0 ]; then
+            msg=$(grep -iE "error" build-saas.txt | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=saas build::${msg}"
+            exit $rc
+          fi
+          set -e
+          # 名稱：公版的產品名稱還沒決定，先寫中性的「營運管理（公版測試）」
+          name="營運管理（公版測試）"
+          sed -i "s#<title>[^<]*</title>#<title>$name</title>#; s#content=\"小城外\"#content=\"$name\"#g; s#小城外・隱城 營運管理（內部使用）#$name#" "$out/index.html"
+          sed -i "s/\"name\": \"[^\"]*\"/\"name\": \"$name\"/; s/\"short_name\": \"[^\"]*\"/\"short_name\": \"營運管理\"/" "$out/manifest.json"
+          if grep -q '小城外' "$out/index.html"; then echo "::error::公版的 index.html 還有店名"; exit 1; fi
+          # 版本號（同上面正式版那一步）
+          sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#" "$out/index.html"
+          sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
+          grep -q "main.dart.js?v=$v" "$out/flutter_bootstrap.js"
+          echo "$v" > "$out/version.txt"
+          sed "s/__V__/$v/" tool/sw.js > "$out/sw.js"
+          sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
+          # 公版的客人訂位頁：saas/book/?s=<代號>，連公版的資料庫；沒有店家快照、沒有 GA、沒有分享預覽卡
+          mkdir -p "$out/book" && cp tool/book/* "$out/book/" && rm -f "$out/book/stores.json" "$out/book/"*.py "$out/book/i18n_dump.js"
+          sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#; s#sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y#$SAAS_KEY#" "$out/book/common.js"
+          sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#g" "$out/book/index.html"
+          sed -i -E "s#(href|src)=\"(style\.css|common\.js|i18n\.js|theme\.js|anim\.js)\"#\1=\"\2?v=$v\"#g" "$out/book/"*.html
+          sed -i "s#<!--PRE-->#<script>window.YC_V='$v';window.YC_PRE={};</script>#; s#<!--OG-->#<meta name=\"robots\" content=\"noindex\">#" "$out/book/"*.html
+          if grep -rq 'yfulcyeoqavqarpfnznw' "$out/book" "$out/main.dart.js"; then echo "::error::公版那一份還連到兩家店的資料庫"; exit 1; fi
+          grep -q "$SAAS_URL" "$out/book/common.js"
+          rm -rf build/web/saas && cp -a "$out" build/web/saas
+          ls build/web/saas build/web/saas/book
       - name: 另存一份編譯結果到 web-build 分支（供除錯檢查）
         run: |
           cd build/web

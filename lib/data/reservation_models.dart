@@ -1,3 +1,5 @@
+import '../config.dart';
+
 /// 訂位（0050）：客人在公開訂位頁訂、員工在 App 管理
 class ReservationSettings {
   final String storeId;
@@ -351,8 +353,8 @@ const reservationDedicatedSlugs = {'yincheng', 'xcw'};
 
 /// 公開訂位頁網址（訂位管理的分享連結、開店精靈共用這一個）
 String reservationPageUrl(String slug) => reservationDedicatedSlugs.contains(slug)
-    ? 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/$slug/'
-    : 'https://dwr6k2wbzw-dot.github.io/yincheng-app/book/?s=${Uri.encodeQueryComponent(slug)}';
+    ? '${AppConfig.bookBase}$slug/'
+    : '${AppConfig.bookBase}?s=${Uri.encodeQueryComponent(slug)}';
 
 
 /// 某一天的線上訂位上限（0052）
