@@ -90,7 +90,8 @@ class YinchengApp extends StatelessWidget {
           final palette = StorePalette.forStore(state.current?.storeName);
           AppColors.p = palette;
           return MaterialApp(
-          title: '小城外',
+          // 公版那一份不顯示店名（產品名稱還沒決定）
+          title: AppConfig.selfSignup ? '營運管理（公版測試）' : '小城外',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(palette),
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄
