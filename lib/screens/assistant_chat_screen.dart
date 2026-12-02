@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/demo_notice.dart';
 
 /// 用講的改設定（AI 設定助理）共用的畫面：訂位（ops 0147）、排班（ops 0154）。
 /// AI 只會「提出」要怎麼改（改前 → 改後一項一項列出來），按「確認套用」才會改；每一次套用都可以整筆改回去。
@@ -199,6 +201,11 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
+          // 示範版不連 AI，只認得固定幾種說法（試用報告 2026-12-02：要講明）
+          if (AppConfig.demo) ...[
+            const SizedBox(height: 12),
+            const DemoNote('示範版不會真的問 AI：只認得下面這幾種說法，其他的說法它看不懂。'),
+          ],
           const SizedBox(height: 16),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final e in _cfg.examples)

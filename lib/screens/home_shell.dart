@@ -6,6 +6,7 @@ import '../data/assistant.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/demo_notice.dart';
 import '../widgets/lazy_indexed_stack.dart';
 import '../data/repository.dart';
 import '../config.dart';
@@ -62,6 +63,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     super.didChangeDependencies();
     // 建立帳號時輸入的邀請碼自動使用後，顯示一次結果
     final state = AppScope.of(context);
+    // 公版示範版：一進來就講明資料不會留下（老闆 2026-12-02）
+    final cur = state.current;
+    if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
     final msg = state.inviteResult;
     if (msg != null && !state.loading) {
       state.inviteResult = null;
@@ -308,7 +312,14 @@ class _StoreSwitcher extends StatelessWidget {
         Image.asset(logo, height: 40, filterQuality: FilterQuality.medium),
         const SizedBox(width: 10),
       ],
-      Text(m.storeName, style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+      // 長店名在手機上會蓋住右上角的按鈕（試用報告 2026-12-02）：只占剩下的寬度，太長顯示「…」
+      Flexible(
+        child: Text(m.storeName,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+      ),
       if (state.memberships.length > 1) Icon(Icons.expand_more, size: 20, color: AppColors.muted),
       const SizedBox(width: 8),
       // 身分：細框小字，不像系統標籤（2026-10-29）
@@ -318,6 +329,16 @@ class _StoreSwitcher extends StatelessWidget {
             border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)), borderRadius: BorderRadius.circular(AppRadius.xs)),
         child: Text(roleLabel(m.role), style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label)),
       ),
+      // 示範版的範例店（資料是虛構的）：標「範例」，跟自己開的新店分得出來
+      if (state.repo.isSampleStore(m.storeId)) ...[
+        const SizedBox(width: 6),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+          decoration: BoxDecoration(
+              color: AppColors.primary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.xs)),
+          child: Text('範例', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label)),
+        ),
+      ],
     ]);
     if (state.memberships.length <= 1) return title;
     // 切換店家：從左上角店名正下方展開選單（老闆 2026-11-13，原本是從底部彈出）

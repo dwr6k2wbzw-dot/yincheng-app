@@ -1,12 +1,14 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
 import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/demo_notice.dart';
 import 'store_ai_screen.dart';
 import 'store_doc_detail_screen.dart';
 
@@ -271,6 +273,11 @@ class _Intro extends StatelessWidget {
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
+          // 示範版不連 AI（試用報告 2026-12-02：固定的答案要講明是示範）
+          if (AppConfig.demo) ...[
+            const SizedBox(height: 16),
+            const DemoNote('示範版不會真的問 AI：只認得下面這幾種問法，回答裡的數字、文件都是範例，不是你店裡的資料。'),
+          ],
           if (aiLabel != null) ...[
             const SizedBox(height: 14),
             Center(
@@ -363,6 +370,12 @@ class _TurnView extends StatelessWidget {
                   : Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                          // 示範版的回答是固定的範例：每一則都標出來
+                          if (AppConfig.demo) ...[
+                            Text('示範回答・數字是範例',
+                                style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: AppFont.label)),
+                            const SizedBox(height: 6),
+                          ],
                           SelectableText(a!.answer,
                               style: const TextStyle(
                                   fontSize: AppType.body, height: 1.6)),

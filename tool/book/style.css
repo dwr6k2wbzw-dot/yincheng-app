@@ -7,6 +7,8 @@ main { max-width:520px; margin:0 auto; padding:28px 16px 56px; }
 .brand { text-align:center; margin:4px 0 26px; }
 .brand img { height:104px; width:auto; display:block; margin:0 auto 18px; }
 .brand img[hidden] { display:none; }
+/* 沒有 logo 的店（公版新開的店、找不到店的頁面）：店名往下讓開右上角的語言切換（試用報告 2026-12-02）。有 logo 的店不受影響 */
+body:has(nav.langs:not([hidden])) .brand:has(#logo[hidden]) { padding-top:44px; }
 h1 { font-family:"Noto Serif TC", "Songti TC", serif; font-weight:600; font-size:26px; letter-spacing:.18em; margin:0; }
 .kicker { display:flex; align-items:center; justify-content:center; gap:12px; color:var(--gold); font-size:12px; letter-spacing:.42em; margin:10px 0 0; text-indent:.42em; }
 .kicker::before, .kicker::after { content:""; width:28px; height:1px; background:var(--gold); opacity:.6; }

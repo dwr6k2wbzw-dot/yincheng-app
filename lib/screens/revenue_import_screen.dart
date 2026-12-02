@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
 import '../data/booking_import.dart' show ImportIssue, decodeCsvBytes, parseCsv;
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
@@ -149,6 +150,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     });
     try {
       final r = await _repo.importRevenue(_store, _rows, _fileName, _requestId);
+      if (r.errors.isEmpty) markOverviewDataChanged();
       if (!mounted) return;
       if (r.errors.isNotEmpty) {
         // 預覽之後日期剛好過了午夜、或有人改了功能開關：照新的結果再給老闆看一次
@@ -195,6 +197,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     setState(() => _undoing = b.id);
     try {
       final (deleted, kept) = await _repo.undoRevenueImport(b.id);
+      markOverviewDataChanged();
       if (!mounted) return;
       _changed = true;
       showMessage(context,

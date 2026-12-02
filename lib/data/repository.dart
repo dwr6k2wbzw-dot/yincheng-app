@@ -48,6 +48,9 @@ class PasswordResetError implements Exception {
 
 /// App 與資料來源之間的介面。正式使用 SupabaseRepository；示範模式使用 DemoRepository。
 abstract class Repository {
+  /// 示範版內建虛構資料的範例店（畫面標「範例」）；正式版一律 false（公版試用報告 2026-12-02）
+  bool isSampleStore(String storeId);
+
   // 帳號
   Stream<bool> get signedInChanges;
   bool get isSignedIn;
@@ -62,6 +65,11 @@ abstract class Repository {
   // 登入密碼（ops 0172，老闆 2026-11-29）
   /// 這個帳號被老闆重設過密碼、還沒自己設新的：登入後要先設新密碼
   bool get mustResetPassword;
+  /// 從「忘記密碼」信裡的連結回來（公版）：登入後要先設新密碼（[mustResetPassword] 也會是 true）
+  bool get recoveringPassword;
+  /// 忘記密碼（公版，試用報告 2026-12-02）：寄一封重設密碼的信，點信裡的連結回到 App 設新密碼。
+  /// 帳號不存在也一樣回成功（不透露哪個 Email 有註冊）。失敗丟 PasswordResetError（中文原因）
+  Future<void> sendPasswordReset(String email, {String? captchaToken});
   /// 改自己的登入密碼（同時清掉「要先設新密碼」）。失敗丟 PasswordResetError（中文原因）
   Future<void> changeMyPassword(String password);
   /// 老闆幫成員重設登入密碼：回一組臨時密碼，只顯示這一次。失敗丟 PasswordResetError（中文原因）

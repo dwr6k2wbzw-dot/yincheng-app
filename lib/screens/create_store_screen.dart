@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../theme.dart';
+import '../widgets/demo_notice.dart';
 import 'shift_template_picker.dart';
 
 /// 自助註冊第二步（公版，ops 0119）：登入了、還沒有任何店 → 幫自己的店取名字。
@@ -25,6 +28,12 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   String? _storeErr, _meErr, _err;
 
   @override
+  void initState() {
+    super.initState();
+    maybeShowDemoWelcome(context, fresh: true); // 公版示範版：一進來就講明（自己開的店從空白開始）
+  }
+
+  @override
   void dispose() {
     _store.dispose();
     _me.dispose();
@@ -43,7 +52,11 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     final state = AppScope.of(context);
     setState(() => _busy = true);
     try {
-      await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
+      final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
+      // 開店設定照店型帶入訂位時段（資料庫沒有記店型，先記在這支手機）
+      try {
+        (await SharedPreferences.getInstance()).setString(storeKindPrefKey(id), _kind);
+      } catch (_) {}
       await state.loadMemberships();
     } catch (e) {
       final raw = e.toString();
@@ -85,9 +98,10 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 enabled: !_busy,
                 maxLength: 40,
                 textInputAction: TextInputAction.next,
-                onChanged: (_) => _storeErr == null ? null : setState(() => _storeErr = null),
+                // 字數上限要看得到（試用報告 2026-12-02）：右下角顯示「幾／40」
+                onChanged: (_) => setState(() => _storeErr = null),
                 decoration: InputDecoration(
-                    labelText: '店名', hintText: '例如：巷口小酒館', counterText: '',
+                    labelText: '店名', hintText: '例如：巷口小酒館', helperText: '最多 40 個字',
                     prefixIcon: const Icon(Icons.storefront_outlined), errorText: _storeErr, errorMaxLines: 3),
               ),
               const SizedBox(height: 12),

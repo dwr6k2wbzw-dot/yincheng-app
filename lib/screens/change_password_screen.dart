@@ -8,10 +8,12 @@ import '../widgets/common.dart';
 
 /// 設定／修改自己的登入密碼（ops 0172，老闆 2026-11-29）
 /// - forced：老闆幫他重設過密碼，用臨時密碼登入後一定要先設新的（不能返回，只能登出）
+///   recovery：從「忘記密碼」信裡的連結回來（公版），一樣要先設新密碼
 /// - 一般：選單「修改登入密碼」
 class ChangePasswordScreen extends StatefulWidget {
-  const ChangePasswordScreen({super.key, this.forced = false, this.onDone});
+  const ChangePasswordScreen({super.key, this.forced = false, this.recovery = false, this.onDone});
   final bool forced;
+  final bool recovery;
 
   /// forced 時設好了要通知外面（重新決定顯示哪個畫面）
   final VoidCallback? onDone;
@@ -112,13 +114,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           Icon(Icons.lock_reset_outlined,
                               color: AppColors.primary, size: 44),
                           const SizedBox(height: 16),
-                          const Text('老闆幫你重設了密碼',
+                          Text(widget.recovery ? '設定新的登入密碼' : '老闆幫你重設了密碼',
                               textAlign: TextAlign.center,
-                              style: TextStyle(
+                              style: const TextStyle(
                                   fontSize: AppType.heading,
                                   fontWeight: FontWeight.w600)),
                           const SizedBox(height: 6),
-                          Text('請先設一組只有你自己知道的新密碼，之後都用新密碼登入。',
+                          Text(
+                              widget.recovery
+                                  ? '設好之後，下次就用新密碼登入。'
+                                  : '請先設一組只有你自己知道的新密碼，之後都用新密碼登入。',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: AppColors.muted)),
                           const SizedBox(height: 24),

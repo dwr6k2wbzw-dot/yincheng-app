@@ -42,6 +42,18 @@ const defaultOnboardingSlots = [
   '21:00',
 ];
 
+/// 開店設定先帶入的訂位時段，照建店時選的店型（試用報告 2026-12-02：咖啡廳拿到晚上的時段）。
+/// 只是起點，老闆可以增刪；不知道店型時用午餐＋晚餐各幾個整點。
+List<String> onboardingSlotsFor(String? kind) => switch (kind) {
+      'bar' => const ['19:00', '19:30', '20:00', '20:30', '21:00', '21:30', '22:00'],
+      'cafe' => const ['10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00'],
+      'restaurant' => const ['11:30', '12:00', '12:30', '13:00', '17:30', '18:00', '18:30', '19:00', '19:30', '20:00'],
+      _ => const ['12:00', '13:00', '18:00', '19:00', '20:00'],
+    };
+
+/// 建店時選的店型存在這支手機（開店設定照它帶入時段；換手機就用預設）
+String storeKindPrefKey(String storeId) => 'store_kind_$storeId';
+
 /// 系統保留、不能當訂位網址代號的字（跟資料庫 app.booking_slug_reserved 同一份）
 const reservedBookingSlugs = {
   'admin',

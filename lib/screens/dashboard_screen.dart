@@ -7,6 +7,7 @@ import '../config.dart';
 import '../services/load_timing.dart';
 import '../data/rent_base.dart';
 import '../data/month_compare.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pl_statement.dart';
 import '../data/store_features.dart';
@@ -109,10 +110,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
 
   bool _started = false;
+  bool _visible = true;
+  bool _changed = false; // 不在畫面上的時候有人改了營收、進貨：回到總覽再重讀
+  _DashboardData? _last; // 畫面上正在顯示的資料（重讀時先照舊顯示，不閃轉圈）
+
+  @override
+  void initState() {
+    super.initState();
+    overviewDataChanged.addListener(_onDataChanged);
+  }
+
+  @override
+  void dispose() {
+    overviewDataChanged.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  // 營收、進貨存好之後（lib/data/data_changes.dart）：總覽在畫面上就馬上重讀，不在就等切回來
+  // （原本只有第一次打開、下拉、改月份才讀；試用報告 2026-12-02「自己登記的沒進總覽」）
+  void _onDataChanged() {
+    if (!mounted || !_started) return;
+    if (_visible) {
+      _reload(keep: true);
+    } else {
+      _changed = true;
+    }
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (_started && visible && !_visible && _changed) {
+      _changed = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload(keep: true);
+      });
+    }
+    _visible = visible;
     if (_started) return;
     _started = true;
     _initial = _peek();
@@ -204,9 +239,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   int _gen = 0; // 每次重新整理加 1，讓訂位卡片跟著重讀
-  void _reload() => setState(() {
+  /// [keep]：先照舊顯示畫面上的資料，讀好再換（切回總覽時用）
+  void _reload({bool keep = false}) => setState(() {
         _gen++;
-        _initial = _peek();
+        _initial = (keep ? _last : null) ?? _peek();
         _future = _load();
       });
 
@@ -257,6 +293,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (snap.hasError && !offline) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
           if (!snap.hasData && !offline) return const Center(child: CircularProgressIndicator());
           final d = offline ? _initial! : snap.data!;
+          _last = d;
           final updating = !offline && snap.connectionState != ConnectionState.done;
           return RefreshIndicator(
             onRefresh: () async => _reload(),

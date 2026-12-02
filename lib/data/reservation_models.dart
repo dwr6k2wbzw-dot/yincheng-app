@@ -228,11 +228,14 @@ class Reservation {
 
   /// 示範模式用：改幾個欄位
   Reservation copyWith({String? status, String? note, bool clearNote = false, List<String>? tableIds, DateTime? seatedAt,
-          bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false}) =>
+          bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false,
+          int? requestedParty, bool clearPartyRequest = false}) =>
       Reservation(
         id: id, date: date, time: time, party: party ?? this.party, name: name, phone: phone, email: email,
         note: clearNote ? null : (note ?? this.note), status: status ?? this.status, source: source, ref: ref, emailError: emailError,
-        createdAt: createdAt, requestedParty: requestedParty, partyRequestStatus: partyRequestStatus ?? this.partyRequestStatus,
+        createdAt: createdAt,
+        requestedParty: clearPartyRequest ? null : (requestedParty ?? this.requestedParty),
+        partyRequestStatus: clearPartyRequest ? null : (partyRequestStatus ?? this.partyRequestStatus),
         lang: lang, tableIds: tableIds ?? this.tableIds, seatedAt: clearSeated ? null : (seatedAt ?? this.seatedAt),
         clearedAt: clearCleared ? null : (clearedAt ?? this.clearedAt), walkIn: walkIn,
         hiddenAt: clearHidden ? null : (hiddenAt ?? this.hiddenAt),
@@ -352,9 +355,12 @@ int minutesOf(String hhmm) {
 const reservationDedicatedSlugs = {'yincheng', 'xcw'};
 
 /// 公開訂位頁網址（訂位管理的分享連結、開店精靈共用這一個）
-String reservationPageUrl(String slug) => reservationDedicatedSlugs.contains(slug)
-    ? '${AppConfig.bookBase}$slug/'
-    : '${AppConfig.bookBase}?s=${Uri.encodeQueryComponent(slug)}';
+String reservationPageUrl(String slug) => AppConfig.demo
+    // 示範版：同一個網址底下的示範訂位頁（book/，不連資料庫；tool/build_demo.sh）
+    ? '${Uri.base.resolve('book/')}?s=${Uri.encodeQueryComponent(slug)}'
+    : reservationDedicatedSlugs.contains(slug)
+        ? '${AppConfig.bookBase}$slug/'
+        : '${AppConfig.bookBase}?s=${Uri.encodeQueryComponent(slug)}';
 
 
 /// 某一天的線上訂位上限（0052）

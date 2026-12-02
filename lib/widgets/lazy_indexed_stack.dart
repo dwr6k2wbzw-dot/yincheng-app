@@ -40,8 +40,11 @@ class _LazyIndexedStackState extends State<LazyIndexedStack> {
     return IndexedStack(
       index: widget.index,
       children: [
+        // 看不到的分頁停掉動畫；分頁也能用 TickerMode.valuesOf 知道自己被切回來（總覽回來時重讀，試用報告 2026-12-02）
         for (var i = 0; i < widget.children.length; i++)
-          _seen.contains(widget.ids[i]) ? widget.children[i] : const SizedBox.shrink(),
+          _seen.contains(widget.ids[i])
+              ? TickerMode(enabled: i == widget.index, child: widget.children[i])
+              : const SizedBox.shrink(),
       ],
     );
   }

@@ -43,7 +43,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   );
   final _groups = TextEditingController();
   final _guests = TextEditingController();
-  List<String> _slots = [...defaultOnboardingSlots];
+  List<String> _slots = [...onboardingSlotsFor(null)];
   final Set<int> _closed = {};
   final Map<String, String?> _err = {};
 
@@ -52,7 +52,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     super.initState();
     // AppScope 要等第一個畫面掛上去才讀得到
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(jumpToFirstOpen: true));
+    // 訂位時段照建店時選的店型帶入（咖啡廳白天、酒吧晚上…）；還沒動過才換
+    SharedPreferences.getInstance().then((p) {
+      final kind = p.getString(storeKindPrefKey(widget.membership.storeId));
+      if (kind != null && mounted && _sameSlots(_slots, onboardingSlotsFor(null))) {
+        setState(() => _slots = [...onboardingSlotsFor(kind)]);
+      }
+    }).catchError((_) {});
   }
+
+  static bool _sameSlots(List<String> a, List<String> b) => a.length == b.length && a.every(b.contains);
 
   @override
   void dispose() {
@@ -131,6 +140,25 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() => _err['name'] = '請先填訂位頁要顯示的店名');
       return;
     }
+    // 訂位網址建好就不能改（試用報告 2026-12-02：原本一按就定案）：先確認一次
+    final url = reservationPageUrl(_slug.text.trim().toLowerCase());
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('確定用這個訂位網址？'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SelectableText(url, style: TextStyle(color: AppColors.primary, fontSize: AppType.body)),
+          const SizedBox(height: 12),
+          Text('建好之後代號就不能改了。時段、公休、名額之後都可以在「訂位設定」改。',
+              style: TextStyle(color: AppColors.muted, height: 1.5)),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('再想想')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('確定建立')),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
     setState(() => _busy = true);
     try {
       await AppScope.of(context).repo.setupOnlineBooking(
@@ -337,7 +365,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('取一個訂位網址代號，選好晚上開放訂位的時段。'),
+        _lead('取一個訂位網址代號，再選好開放訂位的時段。'),
         const SizedBox(height: 20),
         TextField(
           controller: _slug,

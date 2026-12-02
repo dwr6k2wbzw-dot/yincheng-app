@@ -51,6 +51,9 @@
       cancelBtn: '取消這筆訂位', cancelling: '取消中…', cancelConfirm: '確定要取消這筆訂位嗎？', cancelled: '已取消，名額已釋出。',
       badLink: '連結不完整，請從確認信重新點開', notFound: '找不到這筆訂位，請從確認信重新點開',
       netErr: '連線失敗，請稍後再試',
+      // 訂位頁打不開（網址錯了、店家換了網址；試用報告 2026-12-02）：照語言說明，給客人出路
+      notFoundTitle: '找不到這個訂位頁', notFoundBody: '網址可能少打了一段，或是店家換了網址。請確認網址，或直接聯絡店家訂位。',
+      goBack: '回上一頁', retry: '重新整理',
     },
     en: {
       htmlLang: 'en', booking: 'Reservation', loading: 'Loading…', myBooking: 'My Reservation',
@@ -91,6 +94,8 @@
       cancelBtn: 'Cancel this reservation', cancelling: 'Cancelling…', cancelConfirm: 'Cancel this reservation?', cancelled: 'Cancelled. Thank you for letting us know.',
       badLink: 'This link is incomplete. Please open it again from the confirmation email.', notFound: 'Reservation not found. Please open the link again from the confirmation email.',
       netErr: 'Connection failed. Please try again later.',
+      notFoundTitle: 'Booking page not found', notFoundBody: 'The link may be incomplete, or the venue may have changed it. Please check the link, or contact the venue directly to book.',
+      goBack: 'Go back', retry: 'Try again',
     },
     ja: {
       htmlLang: 'ja', booking: 'オンライン予約', loading: '読み込み中…', myBooking: 'ご予約内容',
@@ -131,6 +136,8 @@
       cancelBtn: 'この予約をキャンセル', cancelling: 'キャンセル中…', cancelConfirm: 'この予約をキャンセルしますか？', cancelled: 'キャンセルしました。',
       badLink: 'リンクが不完全です。確認メールからもう一度開いてください。', notFound: 'ご予約が見つかりません。確認メールからもう一度開いてください。',
       netErr: '接続に失敗しました。しばらくしてからもう一度お試しください。',
+      notFoundTitle: '予約ページが見つかりません', notFoundBody: 'URL が途中で切れているか、店舗が URL を変更した可能性があります。URL をご確認いただくか、店舗へ直接ご連絡ください。',
+      goBack: '前のページへ戻る', retry: '再読み込み',
     },
   };
   // 資料庫回來的錯誤（中文）→ 英文／日文（對不到就附原文）
@@ -157,6 +164,7 @@
     [/人數請選|人數和目前一樣/, { en: 'Please choose a different number of guests (1–30).', ja: '別の人数（1〜30名）をお選びください。' }],
     [/頁面的資料過期了|已經取消或處理過了/, { en: 'This page is out of date. Please refresh and book again.', ja: 'ページの情報が古くなっています。再読み込みして、もう一度ご予約ください。' }],
     [/連線失敗/, { en: D.en.netErr, ja: D.ja.netErr }],
+    [/找不到這家店的訂位頁/, { en: D.en.notFoundBody, ja: D.ja.notFoundBody }],
   ];
   window.YCI = {
     lang, langs: LANGS,

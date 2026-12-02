@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -282,7 +283,8 @@ class _RevenueTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${e.guests} 位${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
-                  '${ichef ? '・iCHEF' : e.source == 'import' ? '・Excel' : '・App'}'
+                  // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
+                  '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
                   '${mismatch ? '・明細不符' : ''}',
                   style: TextStyle(color: mismatch ? AppColors.warn : AppColors.muted, fontSize: AppType.small),
                 ),
@@ -409,7 +411,11 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                       textAlign: TextAlign.right,
                       style: cell.copyWith(fontWeight: top ? FontWeight.w700 : null, color: top ? AppColors.primary : null)),
                 ),
-                SizedBox(width: 64, child: Text('${(guests / r.length).toStringAsFixed(1)} 位', textAlign: TextAlign.right, style: cell)),
+                // 整數就不帶小數（試用報告 2026-12-02：「12.0 位」）
+                SizedBox(
+                    width: 64,
+                    child: Text('${(guests / r.length) % 1 == 0 ? (guests ~/ r.length) : (guests / r.length).toStringAsFixed(1)} 位',
+                        textAlign: TextAlign.right, style: cell)),
                 SizedBox(
                   width: 72,
                   child: Text(guests > 0 ? ntd((base / guests).round()) : '—', textAlign: TextAlign.right, style: cell),
@@ -651,6 +657,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       return;
     }
     if (_existing?.source == 'import' &&
+        StoreFeatures.of(widget.membership.storeName).excelSynced &&
         !await _confirm('修改 Excel 匯入的資料',
             '這天是從日報表 Excel 匯入的。在 App 修改後，之後重新匯入 Excel 時會先停下來，避免蓋掉你的修改。')) {
       return;
@@ -661,6 +668,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       final repo = AppScope.of(context).repo;
       await repo.saveRevenueEntry(widget.membership.storeId, d);
       _wrote = true;
+      markOverviewDataChanged();
       if (_stale(gen)) return;
       _newRowUnread = d.id == null;
       // 小城外：資料庫寫入時會依 iCHEF 重算現金、刷卡（0096），讀回來確認實際存進去的數字
@@ -813,10 +821,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           child: Row(children: [
             Icon(Icons.lock_outline, color: AppColors.muted, size: 20),
             SizedBox(width: 10),
-            Expanded(child: Text('這天是從日報表 Excel 匯入的，只有老闆／店長能修改。', style: TextStyle(fontSize: AppType.small))),
+            Expanded(
+                child: Text(
+                    StoreFeatures.of(widget.membership.storeName).excelSynced
+                        ? '這天是從日報表 Excel 匯入的，只有老闆／店長能修改。'
+                        : '這天是匯入的資料，只有老闆／店長能修改。',
+                    style: const TextStyle(fontSize: AppType.small))),
           ]),
         )
-      else if (!editing)
+      // 「暫記」只有接了日報表的店才有（公版以 App 登記為準，試用報告 2026-12-02）
+      else if (!editing && StoreFeatures.of(widget.membership.storeName).excelSynced)
         SectionCard(
           child: Row(children: [
             Icon(Icons.info_outline, color: AppColors.primary, size: 20),

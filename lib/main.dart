@@ -47,6 +47,8 @@ Future<void> main() async {
     if (AppConfig.demo) {
       repo = DemoRepository();
     } else {
+      // 忘記密碼信裡的連結（網址帶 reset=1）：Supabase 初始化會把網址上的登入資料用掉，先記下來
+      SupabaseRepository.recoveryLink = Uri.base.queryParameters['reset'] == '1';
       await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseKey)
           .timeout(const Duration(seconds: 20));
       repo = SupabaseRepository();
@@ -90,12 +92,14 @@ class YinchengApp extends StatelessWidget {
           final palette = StorePalette.forStore(state.current?.storeName);
           AppColors.p = palette;
           return MaterialApp(
-          // 公版那一份不顯示店名（產品名稱還沒決定）
-          title: AppConfig.selfSignup ? '營運管理（公版測試）' : '小城外',
+          // 公版那一份叫「掌櫃」（老闆 2026-12-02 定名；瀏覽器分頁的名字會被這裡蓋過去，要跟 index.html 一致）
+          title: AppConfig.selfSignup ? (AppConfig.demo ? '掌櫃（示範版）' : '掌櫃') : '小城外',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(palette),
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄
-          builder: (context, child) => state.kiosk != null ? child! : ContentWidthLimit(child: child!),
+          // 公版那一份在電腦上放寬一點（老闆 2026-12-02：手機優先，電腦先放寬；櫃台用電腦排班、對帳）
+          builder: (context, child) =>
+              state.kiosk != null ? child! : ContentWidthLimit(maxWidth: AppConfig.selfSignup ? 880 : 640, child: child!),
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
           localizationsDelegates: const [
@@ -151,7 +155,7 @@ class _AuthGateState extends State<AuthGate> {
     // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的。
     // 放在打卡連結前面：設好新密碼之前不打卡，連結留著，設好後才處理（Codex P2）
     if ((_signedIn ?? false) && AppScope.of(context).repo.mustResetPassword) {
-      return ChangePasswordScreen(forced: true, onDone: () {
+      return ChangePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
         if (mounted) setState(() {});
       });
     }
