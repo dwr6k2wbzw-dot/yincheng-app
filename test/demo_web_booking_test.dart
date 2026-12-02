@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/reservation_models.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -151,6 +152,18 @@ void main() {
     await repo.saveReservationSettings('yc', {'contact_note': '改過的說明'});
     conf = jsonDecode(prefs.getString('zg_demo_booking')!) as Map;
     expect(((conf['demo'] as Map)['settings'] as Map)['contact_note'], '改過的說明');
+  });
+
+  test('特殊日期（整天不開放、改名額）存了馬上寫給示範訂位頁，刪掉也是', () async {
+    final repo = await open();
+    final day = DateTime.now().add(const Duration(days: 2));
+    final key = DateTime(day.year, day.month, day.day).toIso8601String().substring(0, 10);
+    await repo.saveSpecialDay('yc', ReservationSpecialDay(day: DateTime(day.year, day.month, day.day), closed: true, note: '包場'));
+    final prefs = await SharedPreferences.getInstance();
+    Map special() => ((jsonDecode(prefs.getString('zg_demo_booking')!) as Map)['demo'] as Map)['special'] as Map;
+    expect((special()[key] as Map)['closed'], isTrue);
+    await repo.deleteSpecialDay('yc', DateTime(day.year, day.month, day.day));
+    expect(special().containsKey(key), isFalse);
   });
 }
 

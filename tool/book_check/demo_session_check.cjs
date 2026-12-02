@@ -1,5 +1,6 @@
-// 示範訂位頁（tool/book_demo/demo.js）的檢查：之前那次示範（重新整理以前）訂的不佔這一次的名額、
-// 送出的訂位帶著這一次的代號（Codex 審查）。不用瀏覽器：node tool/book_check/demo_session_check.cjs
+// 示範訂位頁（tool/book_demo/demo.js）的檢查（Codex 審查）：之前那次示範（重新整理以前）訂的不佔這一次的名額、
+// 送出的訂位帶著這一次的代號；送出時照最新資料再檢查名額、特殊日期、暫停、大桌、同一支電話最多 2 筆。
+// 不用瀏覽器：node tool/book_check/demo_session_check.cjs
 const fs = require('fs');
 const vm = require('vm');
 let pass = 0, fail = 0;
@@ -46,6 +47,51 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   store['flutter.zg_demo_booked'] = enc([{ ...old, session: 'S2', status: 'arrived' }]);
   a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
   check('已入座的也算', a.days[0].groups_left, 0);
+
+  // 送出時再檢查一次名額：兩個分頁都看到還有位子，後送出的那個要被擋（一天 1 組／2 位）
+  const book = async (extra = {}) => {
+    try {
+      return await ctx.YC.rpc('book_reservation', { p_slug: 'demo', p_date: tomorrow, p_time: '23:59', p_party: 2, p_name: '林 小姐',
+        p_phone: '0912' + Math.floor(Math.random() * 1e6), p_email: Math.random() + '@example.com', p_lang: 'zh', ...extra });
+    } catch (e) { return { error: e.message }; }
+  };
+  const setConf = (settings, special = {}) => {
+    store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, max_party: 8, ...settings }, profile: {}, session: 'S3', special } });
+    store['flutter.zg_demo_booked'] = enc([]);
+  };
+  setConf({ max_groups_per_day: 1, max_guests_per_day: 2 });
+  check('第一筆成功', typeof (await book()).token, 'string');
+  check('名額滿了，後送出的被擋', (await book()).error, '這天的訂位已滿，請選其他日期或來電');
+  setConf({ max_guests_per_day: 3 });
+  await book();
+  check('只剩 1 位時訂 2 位被擋', (await book()).error, '這天只剩 1 位');
+
+  setConf({}, { [tomorrow]: { closed: true } });
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('特殊日期整天不開放', [a.days[1].closed, a.days[1].slots.length], [true, 0]);
+  check('特殊日期不開放：送出被擋', (await book()).error, '這天不開放線上訂位');
+  setConf({ max_groups_per_day: 5 }, { [tomorrow]: { closed: false, max_groups: 1 } });
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('特殊日期改名額', [a.days[0].groups_left, a.days[1].groups_left], [5, 1]);
+
+  setConf({ enabled: false });
+  check('暫停線上訂位：送出被擋', (await book()).error, '目前暫停線上訂位');
+
+  setConf({ large_party_size: 4, max_large_groups_per_day: 1 });
+  await book({ p_party: 4 });
+  check('大桌名額滿了', (await book({ p_party: 5 })).error, '4 位以上的訂位已滿');
+  check('小桌照樣可以訂', typeof (await book({ p_party: 2 })).token, 'string');
+
+  setConf({});
+  const same = { p_phone: '0912-345-678', p_email: 'same@example.com' };
+  await book(same); await book({ ...same, p_email: 'other@example.com' });
+  check('同一支電話第 3 筆被擋', (await book({ ...same, p_email: 'third@example.com' })).error, '這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
+
+  // 錯誤訊息跟正式的一樣，訂位頁才翻譯得到（i18n.js 的 ERR）
+  const i18n = fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8');
+  for (const m of ['這天的訂位已滿', '這天只剩 (\\d+) 位', '(\\d+) 位以上的訂位已滿', '已有 2 筆訂位', '時段不開放', '只能訂 (\\d+) 天內', '一組最多 (\\d+) 位', '這天不開放線上訂位', '暫停線上訂位']) {
+    check('有翻譯：' + m, i18n.includes('[/' + m), true);
+  }
 
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail ? 1 : 0);

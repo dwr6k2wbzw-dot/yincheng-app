@@ -45,6 +45,8 @@ void main() {
     final again = (await repo.shiftMonth(store, month)).people.where((x) => x.id == p.id).toList();
     expect(again.length, 1);
     expect(again.single.userId, 'demo-user');
+    final me = (await repo.shiftAccountCandidates(store)).singleWhere((c) => c.userId == 'demo-user');
+    expect(me.personId, p.id);
   });
 
   test('自己新增的人，再匯入同名的名冊：略過，不會變兩個人', () async {
@@ -71,6 +73,18 @@ void main() {
     await repo.setPayrollExempt(store, p.id, true);
     await repo.preparePayroll(store, month);
     expect((await repo.payrollReport(store, month)).missingNames, isEmpty);
+  });
+
+  test('有薪率的人標了不計薪：不算進薪資預估（沒排班就不列）', () async {
+    final (repo, store) = await freshStoreWithImported();
+    final month = DateTime(DateTime.now().year, DateTime.now().month);
+    await repo.importStaff(
+        store, const [StaffImportRow(line: 2, name: '阿德', kind: '正職', hireDate: '2026-01-01', payType: '月薪', amount: '30000')], null, 'req-4');
+    final p = (await repo.shiftMonth(store, month)).people.singleWhere((x) => x.name == '阿德');
+    var row = (await repo.payrollEstimate(store, month)).rows.where((r) => r.personId == p.id).single;
+    expect(row.estimate, 30000);
+    await repo.setPayrollExempt(store, p.id, true);
+    expect((await repo.payrollEstimate(store, month)).rows.where((r) => r.personId == p.id), isEmpty);
   });
 }
 

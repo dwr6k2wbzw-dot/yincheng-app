@@ -32,7 +32,11 @@
     for (let i = 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7; // 1＝週一…7＝週日（同資料庫）
-      const closed = (s.closed_weekdays || []).includes(dow);
+      const sp = (c.special || {})[date] || {}; // App 設的特殊日期：整天不開放、改名額（Codex 審查）
+      const closed = (s.closed_weekdays || []).includes(dow) || sp.closed === true;
+      const cap = (k, base) => (sp[k] != null ? sp[k] : base);
+      const maxGroups = cap('max_groups', s.max_groups_per_day), maxGuests = cap('max_guests', s.max_guests_per_day);
+      const maxLarge = cap('max_large', s.max_large_groups_per_day), large = s.large_party_size || 4;
       const wk = (s.weekday_slot_times || {})[String(dow)];
       let slots = ((wk && wk.length) ? wk : (s.slot_times || [])).map((t) => String(t).slice(0, 5));
       if (date === today) {
@@ -43,9 +47,9 @@
       const guests = day.reduce((a, b) => a + b.party, 0);
       days.push({
         date, closed,
-        groups_left: s.max_groups_per_day == null ? null : Math.max(0, s.max_groups_per_day - day.length),
-        guests_left: s.max_guests_per_day == null ? null : Math.max(0, s.max_guests_per_day - guests),
-        large_left: null,
+        groups_left: maxGroups == null ? null : Math.max(0, maxGroups - day.length),
+        guests_left: maxGuests == null ? null : Math.max(0, maxGuests - guests),
+        large_left: maxLarge == null ? null : Math.max(0, maxLarge - day.filter((b) => b.party >= large).length),
         slots: closed ? [] : slots.map((t) => ({ time: t })),
       });
     }
@@ -77,11 +81,29 @@
   const calls = {
     reservation_availability: (a) => availability(a.p_slug),
     book_reservation: (a) => {
+      // 送出時照最新的資料再檢查一次（同正式的 book_reservation；訊息跟正式一樣，訂位頁才翻譯得到）
       const info = availability(a.p_slug);
       const session = conf(a.p_slug).session || null; // 哪一次打開的示範版 App 看得到這筆（重新整理就是新的一次）
+      if (!info.enabled) fail('目前暫停線上訂位');
       const day = info.days.find((d) => d.date === a.p_date);
-      if (!day || day.closed || !day.slots.some((x) => x.time === a.p_time)) fail('這個時段不能訂了，請選別的時間');
+      if (!day) fail('只能訂 ' + info.days.length + ' 天內的位子');
+      if (day.closed) fail('這天不開放線上訂位');
+      if (!day.slots.some((x) => x.time === a.p_time)) fail('這個時段不開放，請選別的時間');
       if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
+      if (day.groups_left != null && day.groups_left < 1) fail('這天的訂位已滿，請選其他日期或來電');
+      if (day.guests_left != null && day.guests_left < a.p_party) {
+        fail(day.guests_left < 1 ? '這天的訂位已滿，請選其他日期或來電' : '這天只剩 ' + day.guests_left + ' 位');
+      }
+      if (a.p_party >= info.large_party_size && day.large_left != null && day.large_left < 1) {
+        fail(info.large_party_size + ' 位以上的訂位已滿');
+      }
+      // 同一支電話或 Email 最多 2 筆還沒到的訂位（同正式）
+      const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
+      const digits = String(a.p_phone || '').replace(/\D/g, ''), email = String(a.p_email || '').trim().toLowerCase();
+      const mine = booked().filter((b) => b.slug === a.p_slug && (b.session || null) === session && b.status === 'confirmed' &&
+        (b.date > today || (b.date === today && b.time > hm)) &&
+        ((digits && String(b.phone || '').replace(/\D/g, '') === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
+      if (mine.length >= 2) fail('這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
       const list = booked();
       const r = {
         token: crypto.randomUUID(), slug: a.p_slug, session, date: a.p_date, time: a.p_time, party: a.p_party,

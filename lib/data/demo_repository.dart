@@ -809,7 +809,9 @@ class DemoRepository implements Repository {
   ) async => _fresh
       ? [
           () {
-            final me = _freshPeople.where((p) => p.userId == 'demo-user').firstOrNull;
+            final me = [..._freshPeople, ..._demoStaffPeople.map((x) => x.p)]
+                .where((p) => p.userId == 'demo-user')
+                .firstOrNull; // 名冊匯入的人也可能對應到自己
             return ShiftAccountCandidate(
               userId: 'demo-user',
               name: _myName,
@@ -3108,7 +3110,7 @@ class DemoRepository implements Repository {
         for (final k in const [
           'enabled', 'display_name', 'address', 'phone', 'contact_note', 'contact_note_i18n', 'slot_times',
           'weekday_slot_times', 'closed_weekdays', 'max_groups_per_day', 'max_guests_per_day', 'max_party',
-          'days_ahead', 'same_day_cutoff', 'large_party_size',
+          'days_ahead', 'same_day_cutoff', 'large_party_size', 'max_large_groups_per_day',
         ])
           if (row[k] != null) k: row[k],
       };
@@ -3125,7 +3127,17 @@ class DemoRepository implements Repository {
       final prefs = await SharedPreferences.getInstance();
       final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map);
       all.remove(slug);
-      all[slug] = {'settings': settings, 'profile': page, 'session': _session};
+      // 特殊日期（整天不開放、改名額）：訂位頁照它算（Codex 審查）
+      final special = {
+        for (final d in (_demoSpecial[storeId]?.values ?? const <ReservationSpecialDay>[]))
+          d.day.toIso8601String().substring(0, 10): {
+            'closed': d.closed,
+            'max_groups': d.maxGroups,
+            'max_guests': d.maxGuests,
+            'max_large': d.maxLarge,
+          },
+      };
+      all[slug] = {'settings': settings, 'profile': page, 'session': _session, 'special': special};
       while (all.length > 4) {
         all.remove(all.keys.first);
       }
@@ -3490,6 +3502,7 @@ class DemoRepository implements Repository {
     _demoAssistExec(storeId, (await bookingProfile(storeId))!, [
       for (final c in changes) c.raw,
     ]);
+    await _republishBooking(storeId);
     (_demoAssist[storeId] ??= []).insert(
       0,
       AssistRecord(
@@ -3517,6 +3530,7 @@ class DemoRepository implements Repository {
         for (final c in r.changes.reversed)
           {...c.raw, 'before': c.raw['after'], 'after': c.raw['before']},
       ]);
+      await _republishBooking(e.key);
       e.value[i] = AssistRecord(
         id: r.id,
         appliedAt: r.appliedAt,
@@ -4855,12 +4869,15 @@ class DemoRepository implements Repository {
           .toList()
         ..sort((a, b) => a.day.compareTo(b.day));
   @override
-  Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async =>
-      (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] =
-          d;
+  Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async {
+    (_demoSpecial[storeId] ??= {})[d.day.toIso8601String().substring(0, 10)] = d;
+    await _republishBooking(storeId);
+  }
   @override
-  Future<void> deleteSpecialDay(String storeId, DateTime day) async =>
-      _demoSpecial[storeId]?.remove(day.toIso8601String().substring(0, 10));
+  Future<void> deleteSpecialDay(String storeId, DateTime day) async {
+    _demoSpecial[storeId]?.remove(day.toIso8601String().substring(0, 10));
+    await _republishBooking(storeId);
+  }
   @override
   Future<Map<String, GuestStats>> guestStats(
     String storeId,
@@ -6915,7 +6932,9 @@ class DemoRepository implements Repository {
       final hours = hourList.fold<double>(0, (a, h) => a + h);
       final untimed = hourList.where((h) => h == 0).length;
       final rate = _rateFor(p.id, month);
-      if (rate == null) {
+      // 標了不計薪：不算進預估，有排班就列出來提醒（已經有薪資列的照常算，同 ops 0172；Codex 審查）
+      final exempt = _payExempt.contains(p.id) && (_payRows[k] ?? const <String, PayrollRow>{})[p.id] == null;
+      if (rate == null || exempt) {
         if (days > 0 && !pub) {
           rows.add(PayrollEstimateRow(
               personId: p.id, name: p.label, basis: _payExempt.contains(p.id) ? 'exempt' : 'none',
