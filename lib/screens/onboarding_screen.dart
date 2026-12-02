@@ -223,6 +223,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         builder: (_) => BookingPageScreen(
           membership: widget.membership,
           settings: settings,
+          returnAfterSave: true,
         ),
       ),
     );
@@ -494,7 +495,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('放上 logo、封面照和一句話介紹，客人打開訂位頁就知道是哪一家。'),
+        _lead('放上 logo 和封面照，客人打開訂位頁就知道是哪一家。'),
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,

@@ -22,9 +22,13 @@ class BookingPageScreen extends StatefulWidget {
       {super.key,
       required this.membership,
       required this.settings,
-      this.sisterChoices = const []});
+      this.sisterChoices = const [],
+      this.returnAfterSave = false});
   final Membership membership;
   final ReservationSettings settings;
+
+  /// 存好之後回上一頁（從開店設定進來的；試用報告 2026-12-02：存完還停在原頁，要自己按返回）
+  final bool returnAfterSave;
 
   /// 可以設成姊妹店的店（同一個人當老闆的其他店）
   final List<Membership> sisterChoices;
@@ -265,6 +269,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _saving = false;
       });
       showMessage(context, '已儲存訂位頁，客人重新整理就看得到');
+      if (widget.returnAfterSave) Navigator.of(context).pop(true);
     } catch (e) {
       for (final u in uploaded) {
         await repo.deleteBookingAsset(u); // 存檔失敗：剛傳的圖不要留著占名額
@@ -591,16 +596,20 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             hintText: zh ? widget.settings.displayName : null,
             helperText: zh ? '空白＝用訂位設定的店名' : null),
       ),
-      TextField(
-          controller: f.shortName,
-          maxLength: 40,
-          decoration: const InputDecoration(labelText: '簡稱（姊妹店卡片上用；空白＝大標）')),
-      TextField(
-          controller: f.intro,
-          maxLength: 80,
-          decoration: const InputDecoration(
-              labelText: '一句話介紹（姊妹店卡片上用）',
-              helperText: '顯示在另一家店訂位頁的「姊妹店」卡片上，這家店自己的訂位頁不顯示')),
+      // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
+      // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
+      if (widget.sisterChoices.isNotEmpty || _sister != null) ...[
+        TextField(
+            controller: f.shortName,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: '簡稱（姊妹店卡片上用；空白＝大標）')),
+        TextField(
+            controller: f.intro,
+            maxLength: 80,
+            decoration: const InputDecoration(
+                labelText: '一句話介紹（姊妹店卡片上用）',
+                helperText: '顯示在另一家店訂位頁的「姊妹店」卡片上，這家店自己的訂位頁不顯示')),
+      ],
       if (!zh) ...[
         TextField(
             controller: f.address,

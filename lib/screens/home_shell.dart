@@ -409,28 +409,69 @@ class _StoreSwitcher extends StatelessWidget {
 Future<void> enterInviteCode(BuildContext context) async {
   final state = AppScope.of(context);
   final c = TextEditingController();
-  final code = await showDialog<String>(
+  // 錯誤直接寫在對話框裡、對話框不關（試用報告 2026-12-02：空白按「加入」直接關掉沒有提示；
+  // 打錯的碼也是先關掉才從底部跳紅字，要重開重打）
+  final joined = await showDialog<int>(
     context: context,
-    builder: (d) => AlertDialog(
-      title: const Text('輸入邀請碼'),
-      content: TextField(
-        controller: c,
-        autofocus: true,
-        textCapitalization: TextCapitalization.characters,
-        decoration: const InputDecoration(hintText: 'XXXXX-XXXXX'),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('加入')),
-      ],
-    ),
+    builder: (d) {
+      String? err;
+      var busy = false;
+      return StatefulBuilder(builder: (d, setState) {
+        Future<void> join() async {
+          final code = c.text.trim();
+          if (code.isEmpty) {
+            setState(() => err = '請輸入邀請碼（老闆傳給你的那一串）');
+            return;
+          }
+          setState(() {
+            busy = true;
+            err = null;
+          });
+          try {
+            final n = await state.claimCode(code);
+            if (!d.mounted) return;
+            if (n < 0) {
+              setState(() {
+                busy = false;
+                err = '邀請碼無效、已用過或已過期，請確認有沒有打錯，或跟老闆要新的邀請碼。';
+              });
+              return;
+            }
+            Navigator.pop(d, n);
+          } catch (e) {
+            if (d.mounted) {
+              setState(() {
+                busy = false;
+                err = friendlyError(e);
+              });
+            }
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('輸入邀請碼'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            enabled: !busy,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => err == null ? null : setState(() => err = null),
+            onSubmitted: (_) => busy ? null : join(),
+            decoration: InputDecoration(hintText: 'XXXXX-XXXXX', errorText: err, errorMaxLines: 3),
+          ),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(d), child: const Text('取消')),
+            FilledButton(
+              onPressed: busy ? null : join,
+              child: busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('加入'),
+            ),
+          ],
+        );
+      });
+    },
   );
-  if (code == null || code.isEmpty) return;
-  try {
-    final n = await state.claimCode(code);
-    if (!context.mounted) return;
-    showMessage(context, n < 0 ? '邀請碼無效、已用過或已過期，請跟老闆要新的邀請碼。' : '已加入 $n 家店', error: n < 0);
-  } catch (e) {
-    if (context.mounted) showMessage(context, friendlyError(e), error: true);
-  }
+  c.dispose();
+  if (joined != null && context.mounted) showMessage(context, '已加入 $joined 家店');
 }
