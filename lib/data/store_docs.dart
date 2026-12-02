@@ -432,9 +432,11 @@ class DocSource {
 }
 
 class DocAnswer {
-  DocAnswer(this.answer, this.sources);
+  DocAnswer(this.answer, this.sources, {this.demoLabel});
   final String answer;
   final List<DocSource> sources;
+  /// 示範版回答上方的標示（沒給＝「示範回答・數字是範例」；照這家店自己的資料算的另外標）
+  final String? demoLabel;
 }
 
 class DocAskError implements Exception {

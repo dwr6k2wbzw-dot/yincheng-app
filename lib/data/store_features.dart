@@ -1,3 +1,4 @@
+import '../config.dart';
 /// 每家店的功能開關（資料庫 0116 `store_features`，一家店一列；只有後臺能改）。
 /// 以前是用店名寫死在 `lib/config.dart`；公版的店名是客戶自己取的，不能再靠店名判斷。
 class StoreFeatures {
@@ -41,7 +42,9 @@ class StoreFeatures {
   });
 
   /// 資料庫讀不到開關時（0116 還沒套用、示範資料）照以前寫死的內容；之後可以拿掉
-  factory StoreFeatures.legacy(String storeName) => switch (storeName) {
+  factory StoreFeatures.legacy(String storeName) => AppConfig.selfSignup
+      ? const StoreFeatures() // 公版：不認兩家店的名字（建置出來的程式裡也不留）
+      : switch (storeName) {
         '隱城' => const StoreFeatures(
             schedule: true,
             excelSynced: true,

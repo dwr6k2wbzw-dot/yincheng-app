@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'config.dart';
 import 'data/store_features.dart';
 
 /// 每家店一套配色（老闆 2026-10-14 選定）：
@@ -76,11 +77,13 @@ enum DashboardStyle { gold, brand }
 
 /// 店家 logo（老闆 2026-10-14 提供，去背成透明 PNG）
 /// 哪家店用哪個 logo 由資料庫的功能開關決定（0116 store_features.logo）
-String? storeLogo(String? storeName) => switch (StoreFeatures.of(storeName).logo) {
-      'yincheng' => 'assets/logos/yincheng.png',
-      'xcw' => 'assets/logos/xcw.png',
-      _ => null,
-    };
+String? storeLogo(String? storeName) => AppConfig.selfSignup
+    ? null // 公版那一份不帶兩家店的 logo（建置時也不打包，見 tool/build_demo.sh）
+    : switch (StoreFeatures.of(storeName).logo) {
+        'yincheng' => 'assets/logos/yincheng.png',
+        'xcw' => 'assets/logos/xcw.png',
+        _ => null,
+      };
 
 /// 全 App 的顏色；切換店家時由 main.dart 換成該店的配色
 class AppColors {

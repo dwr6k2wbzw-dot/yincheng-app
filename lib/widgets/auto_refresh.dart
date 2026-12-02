@@ -9,6 +9,9 @@ import 'package:flutter/widgets.dart';
 mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver {
   Duration get autoRefreshEvery => const Duration(minutes: 1);
 
+  /// 從別的 App（或瀏覽器別的分頁）切回來：距離上次更新超過這麼久才馬上重讀
+  Duration get resumeMinAge => const Duration(seconds: 20);
+
   /// 安靜重讀：成功才換掉畫面上的資料；失敗請丟出錯誤（會被忽略，下次再試）。
   Future<void> autoRefresh();
 
@@ -36,7 +39,7 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _arTick(const Duration(seconds: 20));
+    if (state == AppLifecycleState.resumed) _arTick(resumeMinAge);
   }
 
   Future<void> _arTick(Duration minAge) async {

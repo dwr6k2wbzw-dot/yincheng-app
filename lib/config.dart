@@ -2,13 +2,14 @@
 ///   flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_KEY=... --dart-define=DEMO=false
 /// publishable／anon key 本來就會放在 App 裡，屬於公開金鑰；service_role key 絕對不要放進 App。
 class AppConfig {
+  // 公版那一份（含示範版、預覽）沒給就是假的網址：建置出來的程式裡不留兩家店資料庫的網址、金鑰（試用報告 2026-12-02）
   static const supabaseUrl = String.fromEnvironment(
     'SUPABASE_URL',
-    defaultValue: 'https://yfulcyeoqavqarpfnznw.supabase.co', // Staging
+    defaultValue: selfSignup ? 'https://demo.invalid' : 'https://yfulcyeoqavqarpfnznw.supabase.co', // Staging
   );
   static const supabaseKey = String.fromEnvironment(
     'SUPABASE_KEY',
-    defaultValue: 'sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y', // Staging publishable key
+    defaultValue: selfSignup ? 'demo' : 'sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y', // Staging publishable key
   );
 
   /// true：使用內建示範資料（不連線），方便先看畫面

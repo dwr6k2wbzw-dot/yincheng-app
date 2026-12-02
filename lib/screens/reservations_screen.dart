@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
+import 'onboarding_screen.dart';
 import 'reservation_floor.dart';
 import 'reservation_timeline.dart';
 
@@ -256,7 +257,38 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     if (!snap.hasData) return const Center(child: CircularProgressIndicator());
     final (settings, list) = snap.data!;
     if (settings == null) {
-      return Center(child: Text('這家店還沒有訂位設定', style: TextStyle(color: AppColors.muted)));
+      // 還沒開線上訂位：說明＋直接帶去設定（試用報告 2026-12-02：整頁只有一句話，不知道下一步）
+      final owner = widget.membership.role == Role.owner;
+      return Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.event_seat_outlined, size: 40, color: AppColors.muted),
+            const SizedBox(height: 14),
+            Text('這家店還沒有開線上訂位', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            Text(
+                owner
+                    ? '設好訂位網址和開放的時段，客人就能自己上網訂位；\n電話訂位、現場客也會記在這裡。'
+                    : '請老闆到「開店設定」設定線上訂位。',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55)),
+            if (owner) ...[
+              const SizedBox(height: 18),
+              FilledButton.icon(
+                key: const Key('setup-booking'),
+                onPressed: () async {
+                  await Navigator.push<void>(
+                      context, MaterialPageRoute(builder: (_) => OnboardingScreen(membership: widget.membership, initialStep: 1)));
+                  if (mounted) _reload();
+                },
+                icon: const Icon(Icons.storefront_outlined),
+                label: const Text('設定線上訂位'),
+              ),
+            ],
+          ]),
+        ),
+      );
     }
     final active = list.where((r) => r.active).toList();
     final guests = active.fold<int>(0, (t, r) => t + r.party);
@@ -1764,6 +1796,13 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
     final d = _ReservationsScreenState._today();
     return AppScope.of(context).repo.reservations(widget.membership.storeId, d, d);
   }
+
+  // 示範版：客人在示範訂位頁（瀏覽器別的分頁）送出後，切回 App 馬上看得到；之後每 15 秒看一次
+  // （試用報告 2026-12-02：剛回到總覽時還是 0 組、「剛剛」也不會變）。正式版照舊每分鐘。
+  @override
+  Duration get autoRefreshEvery => AppConfig.demo ? const Duration(seconds: 10) : const Duration(minutes: 1);
+  @override
+  Duration get resumeMinAge => AppConfig.demo ? Duration.zero : const Duration(seconds: 20);
 
   // 首頁「今日訂位」卡片：每分鐘安靜重讀組數、位數和新動態
   @override

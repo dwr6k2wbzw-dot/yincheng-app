@@ -20,8 +20,10 @@ import 'reservations_screen.dart';
 /// ① 基本資料 ② 訂位網址與時段 ③ 訂位頁的樣子 ④ 邀請同事 ⑤ 完成。每一步都可以略過、之後從總覽再回來。
 /// 只有老闆會看到（訂位設定、訂位頁本來就只有老闆能改）；隱城、小城外那一份 App 沒有這個畫面。
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.membership});
+  const OnboardingScreen({super.key, required this.membership, this.initialStep = 0});
   final Membership membership;
+  /// 從哪一步開始（例：訂位頁沒有設定時，按「設定線上訂位」直接到第 2 步）
+  final int initialStep;
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
@@ -29,7 +31,7 @@ class OnboardingScreen extends StatefulWidget {
 const _stepTitles = ['店的基本資料', '訂位網址與時段', '訂位頁的樣子', '邀請同事', '完成'];
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0;
+  late int _step = widget.initialStep.clamp(0, _stepTitles.length - 1);
   OnboardingStatus? _status;
   bool _loading = true, _busy = false;
   String? _loadErr;
@@ -332,7 +334,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             labelText: '地址（選填）',
-            hintText: '例如：台北市大安區信義路三段 1 號',
+            hintText: '例如：台北市○○區○○路 1 號',
             counterText: '',
             prefixIcon: const Icon(Icons.place_outlined),
             errorText: _err['address'],

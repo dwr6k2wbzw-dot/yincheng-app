@@ -886,7 +886,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               TextField(
                 controller: title,
                 maxLength: 60,
-                decoration: const InputDecoration(labelText: '要做什麼', hintText: '例：跟大倉捷叫貨'),
+                decoration: const InputDecoration(labelText: '要做什麼', hintText: AppConfig.selfSignup ? '例：跟廠商叫貨' : '例：跟大倉捷叫貨'),
               ),
               TextField(
                 controller: detail,

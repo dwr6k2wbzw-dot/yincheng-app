@@ -404,7 +404,9 @@ class SlipReading {
   final String? category; // 酒水／餐食／雜項
   final List<PurchaseItem> items;
   final String? notes;
-  SlipReading({this.vendor, this.date, this.total, this.category, required this.items, this.notes});
+  /// 示範版沒有真的讀照片（只有說明，不是讀不出來）：畫面用一般的提示，不顯示「再讀一次」
+  final bool demoOnly;
+  SlipReading({this.vendor, this.date, this.total, this.category, required this.items, this.notes, this.demoOnly = false});
 
   factory SlipReading.fromJson(Map<String, dynamic> j) => SlipReading(
         vendor: j['vendor'] as String?,

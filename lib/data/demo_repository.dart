@@ -1922,20 +1922,35 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<ItemSale>> itemSales(String storeId, DateTime bizDate) async {
-    const base = [
-      ('Long Island Iced Tea', '調酒', true, 450.0),
-      ('first contact', '調酒', true, 400.0),
-      ('茶徑', '調酒', true, 365.0),
-      ("Bee's Knees", '調酒', true, 390.0),
-      ('lychee vesper', '調酒', true, 406.0),
-      ('鴨油薯條', '主廚餐點', false, 238.0),
-      ('煙波', '調酒', true, 380.0),
-      ('梅園', '調酒', true, 420.0),
-      ('Gin Fizz', '調酒', true, 385.0),
-      ('關東煮', '主廚餐點', false, 280.0),
-      ('Negroni', '調酒', true, 400.0),
-      ('瑞士修道院起司', '起司', false, 280.0),
-    ];
+    const base = AppConfig.selfSignup
+        ? [
+            ('Long Island Iced Tea', '調酒', true, 450.0),
+            ('Mojito', '調酒', true, 380.0),
+            ('Gin Tonic', '調酒', true, 350.0),
+            ("Bee's Knees", '調酒', true, 390.0),
+            ('Whisky Sour', '調酒', true, 400.0),
+            ('炸薯條', '餐點', false, 220.0),
+            ('Margarita', '調酒', true, 380.0),
+            ('Old Fashioned', '調酒', true, 420.0),
+            ('Highball', '調酒', true, 320.0),
+            ('炸雞', '餐點', false, 260.0),
+            ('Negroni', '調酒', true, 400.0),
+            ('起司拼盤', '餐點', false, 280.0),
+          ]
+        : [
+            ('Long Island Iced Tea', '調酒', true, 450.0),
+            ('first contact', '調酒', true, 400.0),
+            ('茶徑', '調酒', true, 365.0),
+            ("Bee's Knees", '調酒', true, 390.0),
+            ('lychee vesper', '調酒', true, 406.0),
+            ('鴨油薯條', '主廚餐點', false, 238.0),
+            ('煙波', '調酒', true, 380.0),
+            ('梅園', '調酒', true, 420.0),
+            ('Gin Fizz', '調酒', true, 385.0),
+            ('關東煮', '主廚餐點', false, 280.0),
+            ('Negroni', '調酒', true, 400.0),
+            ('瑞士修道院起司', '起司', false, 280.0),
+          ];
     final raw = [
       for (var i = 0; i < base.length; i++)
         (base[i], ((bizDate.day * 7 + i * 3) % 7 + 1).toDouble()),
@@ -2288,7 +2303,7 @@ class DemoRepository implements Repository {
     list.add(row);
   }
 
-  final _plTitles = <String, String?>{'yc': '$_ycName(二店)'};
+  final _plTitles = <String, String?>{if (!AppConfig.selfSignup) 'yc': '$_ycName(二店)'};
   @override
   Future<void> savePlTitle(String storeId, String? title) async {
     if (_isStaff) throw Exception('message: 沒有權限,');
@@ -2847,7 +2862,17 @@ class DemoRepository implements Repository {
 
   @override
   Future<SlipReading> readSlip(String storeId, String image) async {
-    // 示範：假裝讀到一張酒商送貨單（第二行對不到庫存品項、第三行沒把握）
+    // 自己開的新店：示範版不會真的讀照片，也不把範例的廠商、金額、品項填進去（試用報告 2026-12-02：
+    // 範例的通寧水、琴酒、檸檬跑進新店的進貨報價，示範酒商A 6,300 元也記進帳裡）
+    if (!isSampleStore(storeId) || _cafeDemo(storeId)) {
+      await Future<void>.delayed(const Duration(milliseconds: 900));
+      return SlipReading(
+        items: const [],
+        demoOnly: true,
+        notes: '示範版不會真的讀照片。正式版拍照後會帶入廠商、日期、金額，品項的單價會存進進貨報價；這裡請照單據自己填。',
+      );
+    }
+    // 範例酒吧：假裝讀到一張酒商送貨單（第二行對不到庫存品項、第三行沒把握）
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     final first = _products.where((p) => !_inactive.contains(p.id)).firstOrNull;
     return SlipReading(
@@ -7570,6 +7595,13 @@ class DemoRepository implements Repository {
 
   void _seedDocs(String storeId) {
     if (_docs.containsKey(storeId)) return;
+    if (!isSampleStore(storeId)) {
+      // 自己開的新店：資料庫是空的（範例的租約、報價、保單只在範例店；試用報告 2026-12-02）
+      _docs[storeId] = [];
+      _docDates[storeId] = [];
+      _docItems[storeId] = [];
+      return;
+    }
     final now = DateTime.now();
     DateTime inDays(int d) => DateTime(now.year, now.month, now.day + d);
     StoreDoc d(String id, String title, String kind, String vis, {String? vendor, DateTime? until, String? summary, List<String> points = const [], String mime = 'application/pdf', int ago = 10}) =>
@@ -7734,6 +7766,9 @@ class DemoRepository implements Repository {
   Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _seedDocs(storeId);
+    if (_docs[storeId]!.isEmpty) {
+      return DocAnswer('資料庫裡還沒有文件。把合約、報價單、保固卡上傳之後，就能問「租約什麼時候到期」「哪家報價比較便宜」。', []);
+    }
     final q = question.toLowerCase();
     DocSource src(String id, String title, {int? page, String? quote}) =>
         DocSource(kind: 'doc', docId: '$storeId-$id', title: title, page: page, quote: quote);
@@ -7758,12 +7793,99 @@ class DemoRepository implements Repository {
     return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到資料庫。', []);
   }
 
-  // AI 助理（示範：固定幾種問法；數字都是假的）
+  // AI 助理（示範：固定幾種問法）。範例酒吧用固定的示範回答；自己開的新店、範例咖啡館照這家店自己的資料算，
+  // 沒有資料就直接說還沒有，不編歷史數字（試用報告 2026-12-02）
+  static const _demoAiHelp = '示範版的 AI 不連網路，只會回答幾種固定的問題：星期幾的營業額、哪天生意最好、成本率、明天的訂位、'
+      '這週誰上班、合約或報價。正式版可以問店裡的任何資料，也能當一般的 AI 用（寫文案、翻譯）。';
+  static String _n0(num v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+  static String _pct(double? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(1)}%';
+
+  /// 照這家店自己的資料回答（不認得的問法回 null）
+  Future<DocAnswer?> _ownAssistant(String storeId, String q) async {
+    DocSource data(String t) => DocSource(kind: 'data', title: t);
+    final today = bizToday();
+    String md(DateTime d) => '${d.month}/${d.day}';
+    const wd = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
+    bool has(List<String> ws) => ws.any(q.contains);
+    if (has(['營業額', '營收', '生意', '賺', '星期', '週一', '週二', '週三', '週四', '週五', '週六', '週日', '禮拜'])) {
+      final rev = [for (final e in _revList(storeId)) if (e.received > 0) e]..sort((a, b) => a.bizDate.compareTo(b.bizDate));
+      if (rev.isEmpty) {
+        return DocAnswer('這家店還沒有登記營收，所以算不出來。登記幾天之後，就能問「星期幾生意最好」「這個月平均一天多少」。', [data('營業額')]);
+      }
+      final total = rev.fold<double>(0, (a, e) => a + e.received);
+      final best = rev.reduce((a, b) => b.received > a.received ? b : a);
+      final byWd = <int, List<double>>{};
+      for (final e in rev) {
+        byWd.putIfAbsent(e.bizDate.weekday, () => []).add(e.received);
+      }
+      final avg = {for (final x in byWd.entries) x.key: x.value.reduce((a, b) => a + b) / x.value.length};
+      final top = avg.entries.reduce((a, b) => b.value > a.value ? b : a);
+      final ask = [for (var w = 1; w <= 7; w++) if (q.contains(wd[w]) || q.contains('星期${'一二三四五六日'[w - 1]}')) w];
+      final lines = <String>[
+        '${md(rev.first.bizDate)}～${md(rev.last.bizDate)} 一共 ${rev.length} 天有營收，合計 ${_n0(total)} 元，平均一天 ${_n0(total / rev.length)} 元。',
+        for (final w in ask)
+          avg[w] == null ? '${wd[w]}還沒有營收紀錄。' : '${wd[w]}平均 ${_n0(avg[w]!)} 元（${byWd[w]!.length} 天）。',
+        '生意最好的是 ${md(best.bizDate)}（${wd[best.bizDate.weekday]}）${_n0(best.received)} 元；平均最高的是${wd[top.key]}，${_n0(top.value)} 元。',
+      ];
+      return DocAnswer(lines.join('\n'), [data('營業額 ${md(rev.first.bizDate)}～${md(rev.last.bizDate)}')]);
+    }
+    if (has(['成本率', '進貨', '成本'])) {
+      final m = DateTime(today.year, today.month);
+      final s = _ownSummary(storeId, m);
+      if (!s.hasCostRecords) {
+        return DocAnswer('${today.month} 月還沒有進貨紀錄，成本率算不出來。在「進貨」登記之後就能問。', [data('每月總表 ${today.year}-${today.month}')]);
+      }
+      final g = costGroupNames(_storeKinds[storeId]);
+      return DocAnswer(
+          '${today.month} 月到今天：${g.drink}成本率 ${_pct(s.drinkCostRate)}、${g.food}成本率 ${_pct(s.foodCostRate)}，'
+          '總進貨成本率 ${_pct(s.totalCostRate)}。\n進貨合計 ${_n0(s.totalCost)} 元，營收 ${_n0(s.revenue)} 元。',
+          [data('每月總表 ${today.year}-${today.month}')]);
+    }
+    if (has(['訂位', '幾組', '幾位客人'])) {
+      final day = today.add(const Duration(days: 1));
+      final list = [
+        for (final r in (_demoRes[storeId] ??= isSampleStore(storeId) ? _seedReservations(storeId) : []))
+          if (r.date.year == day.year && r.date.month == day.month && r.date.day == day.day && r.status == 'confirmed') r,
+      ]..sort((a, b) => a.time.compareTo(b.time));
+      if (list.isEmpty) return DocAnswer('明天（${md(day)}）還沒有訂位。', [data('訂位 ${md(day)}')]);
+      final guests = list.fold<int>(0, (a, r) => a + r.party);
+      return DocAnswer('明天（${md(day)}）目前 ${list.length} 組、$guests 位：${list.map((r) => '${r.time} ${r.party} 位').join('、')}。',
+          [data('訂位 ${md(day)}')]);
+    }
+    if (has(['班表', '上班', '誰', '排班', '人力'])) {
+      final month = await shiftMonth(storeId, today);
+      final mon = today.subtract(Duration(days: today.weekday - 1));
+      final days = [for (var i = 0; i < 7; i++) mon.add(Duration(days: i))];
+      String? who(DateTime d) {
+        if (d.month != month.month.month) return null;
+        final names = [
+          for (final p in month.people)
+            if (!const ['休', '指休', '特休', ''].contains(month.mark(p.id, d.day) ?? '')) p.fullName ?? p.name,
+        ];
+        return names.isEmpty ? null : '${md(d)}（${wd[d.weekday]}）${names.length} 人：${names.join('、')}';
+      }
+      final lines = [for (final d in days) who(d)].whereType<String>().toList();
+      if (lines.isEmpty) return DocAnswer('這週（${md(days.first)}～${md(days.last)}）還沒有排班。可以到「班表」排，或用自動排班。', [data('班表 ${today.month} 月')]);
+      return DocAnswer('這週（${md(days.first)}～${md(days.last)}）：\n${lines.join('\n')}', [data('班表 ${today.month} 月')]);
+    }
+    if (has(['合約', '租', '報價', '保固', '保險', '文件'])) {
+      final a = await askStoreDocs(storeId, q, const []);
+      return DocAnswer(a.answer, a.sources);
+    }
+    return null;
+  }
+
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history) async {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
     final q = question.toLowerCase();
+    if (!isSampleStore(storeId) || _cafeDemo(storeId)) {
+      final a = await _ownAssistant(storeId, q);
+      return a == null
+          ? DocAnswer(_demoAiHelp, [], demoLabel: '示範版')
+          : DocAnswer(a.answer, a.sources, demoLabel: '示範版・照這家店登記的資料算');
+    }
     DocSource data(String t) => DocSource(kind: 'data', title: t);
     if (q.contains('週三') || q.contains('星期三') || q.contains('禮拜三')) {
       return DocAnswer('最近三個月的週三，平均一晚營業額 21,480 元，來客平均 24 人。\n'
@@ -7788,7 +7910,7 @@ class DemoRepository implements Repository {
       final a = await askStoreDocs(storeId, question, history);
       return DocAnswer(a.answer, a.sources);
     }
-    return DocAnswer('可以呀！這是一個一般問題，不用查店裡的資料。（示範版只會回答固定幾種問法：週三營業額、成本率、明天訂位、這週誰上班、租約或報價。）', []);
+    return DocAnswer(_demoAiHelp, [], demoLabel: '示範版');
   }
 
 }
