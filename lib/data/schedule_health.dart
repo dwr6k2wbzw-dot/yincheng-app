@@ -13,8 +13,10 @@ import 'shift_planner.dart';
   for (var i = 0; i < 10; i++) {
     s = s.replaceAll(fw[i], '$i');
   }
-  s = s.replaceAll('．', '.').replaceAll(RegExp(r'[天人號日]$'), '');
+  s = s.replaceAll('．', '.');
   if (s.isEmpty) return (ok: true, value: null);
+  // 先判斷空白再拿掉單位：只打「天」不是空白，是打錯（Codex P2）
+  s = s.replaceAll(RegExp(r'[天人號日]$'), '');
   final v = double.tryParse(s);
   if (v == null || v < 0 || !v.isFinite) return (ok: false, value: null);
   if (integer && v != v.roundToDouble()) return (ok: false, value: null);
