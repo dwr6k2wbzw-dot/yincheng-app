@@ -349,21 +349,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 開對話框時就固定月份：存檔途中切到別的月份，也要寫回這個月（程式審查 P1）
     final month = _month, store = _store;
     final st = d.stats[p.id] ?? const ShiftStats();
-    // 兩家店統一填「未休／補休」與特休（老闆 2026-12-02：隱城改成跟小城外一樣；應休改在自動排班時確認）
+    // 兩家店統一填應休、未休／補休與特休（老闆 2026-12-02：隱城改成跟小城外一樣、卡片加上應休）
     String f(double? v) => v == null ? '' : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
+    final o = TextEditingController(text: f(st.shouldOff));
     final s = TextEditingController(text: f(st.compUnused));
     // ops 0138：特休改成自動算，這裡只能「改成這個月月底剩幾天」（空白＝不改；0175 只動這個月和之後）
     final lv = _leave?[p.id];
     final auto = _leave != null && p.isFull;
     final u = TextEditingController(text: auto ? '' : f(st.specialTotal));
     DateTime? hire = p.hireDate;
-    String? errS, errU;
+    String? errO, errS, errU;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
           title: Text('${p.label}・${month.month} 月'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: o, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(labelText: '本月應休（天）', errorText: errO)),
             TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: '未休／補休（天）', errorText: errS)),
             if (auto) ...[
@@ -402,6 +405,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             // 打錯的字不能當成空白存檔，會把原本的數字清掉（2026-11-16 健檢 C1）
             FilledButton(
                 onPressed: () => set(() {
+                      errO = parseDayNumber(o.text).ok ? null : '請只填數字（例：8 或 8.5）';
                       errS = parseDayNumber(s.text).ok ? null : '請只填數字（例：8 或 8.5）';
                       errU = parseDayNumber(u.text).ok ? null : '請只填數字（例：8 或 8.5）';
                       // 起算日之前的月份資料庫會拒絕；先擋下來，免得應休先存進去了（程式審查 P2）
@@ -410,7 +414,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           DateTime(month.year, month.month + 1, 0).isBefore(start)) {
                         errU = '特休從 ${DateFormat('yyyy/M/d').format(start)} 才開始算，${month.month} 月還不能改';
                       }
-                      if (errS == null && errU == null) Navigator.pop(c, true);
+                      if (errO == null && errS == null && errU == null) Navigator.pop(c, true);
                     }),
                 child: const Text('儲存')),
           ],
@@ -419,12 +423,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
     if (ok != true) return;
     try {
-      final a = parseDayNumber(s.text).value, b = parseDayNumber(u.text).value;
+      final off = parseDayNumber(o.text).value, a = parseDayNumber(s.text).value, b = parseDayNumber(u.text).value;
       await _repo.saveShiftStats(
           store,
           p.id,
           month,
-          ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: auto ? st.specialTotal : b));
+          ShiftStats(shouldOff: off, prevUnused: st.prevUnused, compUnused: a, specialTotal: auto ? st.specialTotal : b));
       if (auto && b != null && b != lv?.balance) {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
       }
@@ -796,7 +800,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     icon: Icons.touch_app_outlined,
                     padding: EdgeInsets.zero,
                     text: '點格子改班、點日期加備註',
-                    detail: '點格子改班（兼職可選時段）、點日期加備註、點下方統計填未休／補休與特休。',
+                    detail: '點格子改班（兼職可選時段）、點日期加備註、點下方統計填應休、未休／補休與特休。',
                   ),
                 ),
             ]),
@@ -1066,7 +1070,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   /// 月統計（兩家店同一張；老闆 2026-12-02 隱城改成跟小城外一樣）：
-  /// 總時數、上班天數、月休（自動算）、未休／補休（手動）、累計特休（自動算）
+  /// 總時數、上班天數、應休（手動）、已休（自動算）、未休／補休（手動）、累計特休（自動算）
   Widget _hoursSummary(ShiftMonth d, List<ShiftPerson> people) {
     final ch = _codeHours;
     String n(double? v) => v == null ? '—' : _num(v);
@@ -1114,7 +1118,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Table(
           columnWidths: const {0: FlexColumnWidth(1.3)},
           children: [
-            row(['', '總時數', '上班\n天數', '月休', '未休\n補休', '累計\n特休'], head: true),
+            row(['', '總時數', '上班\n天數', '應休', '已休', '未休\n補休', '累計\n特休'], head: true),
             for (final p in people)
               () {
                 final st = d.stats[p.id] ?? const ShiftStats();
@@ -1122,6 +1126,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   p.isFull ? p.shortLabel : '${p.shortLabel}（兼）',
                   _num(hours[p.id]!),
                   '${d.workDays(p.id)}',
+                  p.isFull ? n(st.shouldOff) : '—',
                   p.isFull ? '${d.offDays(p.id)}' : '—',
                   p.isFull ? n(st.compUnused) : '—',
                   p.isFull ? n(_leave != null ? _leave![p.id]?.balance : st.specialTotal) : '—',
@@ -1143,8 +1148,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           padding: EdgeInsets.zero,
           text: '怎麼算的',
           detail: _leave != null
-              ? '$how；月休＝休＋指休（特休另計、不算月休）；未休／補休由老闆或店長填。累計特休自動算：$_leaveRule'
-              : '$how；月休＝休＋指休（特休另計、不算月休）；未休／補休、累計特休由老闆或店長填。',
+              ? '$how；已休＝休＋指休（特休另計、不算已休）；應休、未休／補休由老闆或店長填。累計特休自動算：$_leaveRule'
+              : '$how；已休＝休＋指休（特休另計、不算已休）；應休、未休／補休、累計特休由老闆或店長填。',
         ),
       ]),
     );
