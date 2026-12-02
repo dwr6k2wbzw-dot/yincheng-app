@@ -96,10 +96,14 @@ class _LoginScreenState extends State<LoginScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // 公版：產品名稱和標誌還沒決定，先放中性的圖示；隱城／小城外這一份照舊
+                  // 公版：產品名稱「掌櫃」、logo 櫃檯（老闆 2026-12-02 選）；隱城／小城外這一份照舊
                   if (AppConfig.selfSignup) ...[
-                    Icon(Icons.storefront_outlined, color: AppColors.primary, size: 56),
-                    const SizedBox(height: 18),
+                    Image.asset('assets/logos/zhanggui.png', height: 120, filterQuality: FilterQuality.medium,
+                        semanticLabel: '掌櫃'),
+                    const SizedBox(height: 10),
+                    Text('一個人，也能把店顧好。', textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: AppType.body, color: AppColors.muted)),
+                    const SizedBox(height: 28),
                     Text(_signUp ? '建立帳號' : '登入', textAlign: TextAlign.center,
                         style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600)),
                   ] else ...[
