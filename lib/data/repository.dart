@@ -53,11 +53,11 @@ abstract class Repository {
   bool get isSignedIn;
   String? get currentUserId;
   String? get currentUserEmail;
-  Future<void> signIn(String email, String password);
+  Future<void> signIn(String email, String password, {String? captchaToken});
   Future<void> signOut();
 
   /// 建立帳號。回傳 true：已直接登入；false：需要先到信箱點確認連結
-  Future<bool> signUp(String email, String password);
+  Future<bool> signUp(String email, String password, {String? captchaToken});
 
   // 登入密碼（ops 0172，老闆 2026-11-29）
   /// 這個帳號被老闆重設過密碼、還沒自己設新的：登入後要先設新密碼
@@ -647,6 +647,8 @@ String friendlyError(Object e) {
   if (msg.contains('Email not confirmed')) return '這個 Email 還沒確認，請先到信箱點確認連結。';
   if (msg.contains('User already registered') || msg.contains('already been registered')) return '這個 Email 已經有帳號了，請直接登入。';
   if (msg.contains('rate limit')) return '操作太頻繁，請稍後再試。';
+  // 公版登入／註冊的機器人驗證（Supabase Auth 回 captcha protection／captcha verification…）
+  if (msg.toLowerCase().contains('captcha')) return '機器人驗證沒有通過，請再試一次。';
   if (msg.contains('Signups not allowed') || msg.contains('signups are disabled')) return '目前沒有開放建立帳號，請聯絡老闆。';
   if (msg.contains('Password should be')) return '密碼太短，請至少 8 個字。';
   if (msg.contains('change_requests_title_check')) return '第一行請寫個簡短的標題。';

@@ -336,7 +336,7 @@ class DemoRepository implements Repository {
   String? get currentUserEmail => _email;
 
   @override
-  Future<void> signIn(String email, String password) async {
+  Future<void> signIn(String email, String password, {String? captchaToken}) async {
     await Future.delayed(const Duration(milliseconds: 300));
     _email = email;
     _signedIn = true;
@@ -1233,7 +1233,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<bool> signUp(String email, String password) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
     await signIn(email, password);
     return true;
   }

@@ -153,13 +153,16 @@ jobs:
           # 公版專案的網址與公開金鑰（publishable，本來就放在網頁裡）
           SAAS_URL: https://jturaszyuupfxtsehuxw.supabase.co
           SAAS_KEY: sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t
+          # 登入／註冊的機器人驗證（Cloudflare Turnstile site key，公開值；repo 變數，沒設＝不驗證）
+          SAAS_TURNSTILE: ${{ vars.SAAS_TURNSTILE_SITE_KEY }}
         run: |
           set +e
           v=$(echo "${{ github.sha }}" | cut -c1-8)
           out="$RUNNER_TEMP/saas"
           base="/${{ github.event.repository.name }}/saas/"
           flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
-            --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY > build-saas.txt 2>&1
+            --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY \
+            --dart-define=TURNSTILE_SITE_KEY=$SAAS_TURNSTILE > build-saas.txt 2>&1
           rc=$?
           cat build-saas.txt
           if [ $rc -ne 0 ]; then
