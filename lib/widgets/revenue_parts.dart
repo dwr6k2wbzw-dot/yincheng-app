@@ -1,4 +1,4 @@
-// 營收的組成項目（名稱、金額、顏色）與「用自己分類的店」的營收組成（ops 0183，公版）。
+// 營收的組成項目（名稱、金額、顏色）與「用自己分類的店」的營收組成（ops 0184，公版）。
 // 只用到 flutter 的 Color，不連到畫面元件（revenue_mix.dart 會連到網頁專用的程式），
 // 所以 VM 上跑的單元測試也能直接 import 這個檔。
 import 'package:flutter/painting.dart';
@@ -13,7 +13,7 @@ class RevenuePart {
   const RevenuePart(this.label, this.amount, this.color);
 }
 
-/// 用自己分類的店（ops 0183）：營收組成照自己的營收分類（使用中的＋停用但有金額的），顏色照排序輪流
+/// 用自己分類的店（ops 0184）：營收組成照自己的營收分類（使用中的＋停用但有金額的），顏色照排序輪流
 List<RevenuePart> lineParts(RevenueLineSet set, Map<String, double> amounts, {bool onlyNonZero = false}) {
   final all = set.sale;
   return [

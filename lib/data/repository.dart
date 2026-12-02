@@ -184,7 +184,7 @@ abstract class Repository {
   /// 公版：一次帶入預設的 酒水／餐食／雜項（已經有類別就不動）。回傳新增幾個
   Future<int> seedCostCategories(String storeId);
 
-  // 營收分類與收款方式（ops 0183，公版）：每家店自己的；沒有（隱城、小城外、0183 之前的店）＝空的，用原本的固定欄位
+  // 營收分類與收款方式（ops 0184，公版）：每家店自己的；沒有（隱城、小城外、0184 之前的店）＝空的，用原本的固定欄位
   Future<RevenueLineSet> revenueLines(String storeId);
   /// 手機裡存的上次資料（總覽先顯示用）；沒有＝null
   RevenueLineSet? peekRevenueLines(String storeId);
@@ -195,7 +195,7 @@ abstract class Repository {
   Future<void> deleteRevenueLine(String id);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
   Future<void> reorderRevenueLines(String storeId, List<String> ids);
-  /// 0183 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
+  /// 0184 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
   Future<int> seedRevenueLines(String storeId, {String? kind});
   Future<List<Supplier>> suppliers(String storeId);
   /// 各進貨類別常用的廠商（依日報表匯入的近半年進貨統計，最多 4 家）

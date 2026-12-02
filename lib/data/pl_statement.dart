@@ -99,7 +99,7 @@ List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entrie
 
 /// 營業收入：小城外（營收分四項的店）＝調酒／咖啡／拉麵（＋訂金）；其他店＝調酒／餐食。
 /// 名稱照老闆的損益表（老闆 2026-11-23 附圖；App 畫面上小城外的「調酒」叫「酒吧」）。合計一律＝當月營收。
-/// 用自己分類的店（ops 0183）照自己的營收分類（「飲品收入」「甜點收入」…）
+/// 用自己分類的店（ops 0184）照自己的營收分類（「飲品收入」「甜點收入」…）
 List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine, RevenueLineSet lineSet = RevenueLineSet.empty}) {
   final amounts = s.lineAmounts;
   final lines = lineSet.inUse && amounts != null
@@ -121,7 +121,7 @@ List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine, RevenueL
 }
 
 /// 進貨成本：酒水、餐食（不含算進雜項的類別；雜項類進貨在「其他費用-雜項」）。
-/// 兩組的名稱照店型（ops 0183：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
+/// 兩組的名稱照店型（ops 0184：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
 List<PlDetail> purchaseLines(MonthlySummary s, {String? storeKind}) {
   final rest = s.purchaseCost - s.drinkCost - s.foodCost;
   final n = costGroupNames(storeKind);

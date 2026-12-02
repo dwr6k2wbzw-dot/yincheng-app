@@ -8,7 +8,7 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 營收分類與收款方式（ops 0183，公版；只有老闆）。
+/// 營收分類與收款方式（ops 0184，公版；只有老闆）。
 /// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
 /// 可以改名、新增、停用、拖曳排順序；已經有營收用到的不能刪（停用就好），也不能改算在哪一格（資料庫也會擋）。
 /// 隱城、小城外（照日報表）沒有入口。
@@ -168,7 +168,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
     return '${n.drink}成本率＝${n.drink}進貨 ÷ 算在${n.drink}的營收，${n.food}也一樣';
   }
 
-  /// 0183 之前建好的店：營收欄位是固定的；還沒有任何營收的話可以換成自己的分類
+  /// 0184 之前建好的店：營收欄位是固定的；還沒有任何營收的話可以換成自己的分類
   Widget _empty() {
     const kinds = ['bar', 'cafe', 'restaurant', 'other'];
     return ListView(
@@ -402,7 +402,7 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
     final n = _name.text.trim();
     if (n.isEmpty) return '請輸入名稱';
     if (n.length > 12) return '名稱最多 12 個字';
-    // 收款方式和營收分類也不能同名（匯入範本、損益表靠名稱分欄位；ops 0183）
+    // 收款方式和營收分類也不能同名（匯入範本、損益表靠名稱分欄位；ops 0184）
     final same = widget.existing.where((l) => l.name == n && l.id != widget.line?.id).firstOrNull;
     if (same != null) {
       return same.kind == widget.kind ? '已經有同名的$_what了' : '「$n」已經是${same.kind == 'pay' ? '收款方式' : '營收分類'}的名字，請換一個';

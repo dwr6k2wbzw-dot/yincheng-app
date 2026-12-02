@@ -1,4 +1,4 @@
-// 營收分類與收款方式（ops 0183，公版）：照「算在哪一格」加總、名稱照店型、範本跟資料庫同一份、
+// 營收分類與收款方式（ops 0184，公版）：照「算在哪一格」加總、名稱照店型、範本跟資料庫同一份、
 // 存檔只送 lines、匯入匯出照自己的分類、損益表照分類。數字都是測試用的假資料。
 import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +36,7 @@ const _cafe = RevenueLineSet([
 ]);
 
 void main() {
-  group('照「算在哪一格」加總（跟資料庫 0183 的觸發器同一套）', () {
+  group('照「算在哪一格」加總（跟資料庫 0184 的觸發器同一套）', () {
     test('一般收款、刷卡類、飲料組、餐點組、不算成本率', () {
       final b = _cafe.buckets({
         'p-cash': 1000,

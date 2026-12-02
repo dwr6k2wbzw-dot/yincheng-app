@@ -60,7 +60,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
     if (changed == true) _reload();
   }
 
-  /// 營收分類與收款方式（ops 0183）：只有老闆、只在公版、不是照日報表的店
+  /// 營收分類與收款方式（ops 0184）：只有老闆、只在公版、不是照日報表的店
   bool get _canEditLines => AppConfig.selfSignup && widget.membership.role == Role.owner && !_excelSynced;
 
   Future<void> _openLines() async {
@@ -113,7 +113,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
       // iCHEF 沒資料或讀不到（舊資料庫）不影響營收列表
       repo.ichefDays(id, from: month, to: monthEnd).catchError((_) => <DateTime>{}),
       repo.firstRevenueDate(id),
-      // 用自己分類的店（ops 0183）：每天的收款方式、營收分類照自己的
+      // 用自己分類的店（ops 0184）：每天的收款方式、營收分類照自己的
       repo.revenueLines(id),
     ).wait;
     return _RevenueData(month, list, week, last, ichef, first, lines);
@@ -266,7 +266,7 @@ class _RevenueData {
   final Set<DateTime> ichef;
   /// 最早一筆營收的營業日（月份最早切到哪）
   final DateTime? first;
-  /// 這家店的收款方式、營收分類（ops 0183；沒有＝空的，照原本的固定欄位）
+  /// 這家店的收款方式、營收分類（ops 0184；沒有＝空的，照原本的固定欄位）
   final RevenueLineSet lines;
 }
 
@@ -497,7 +497,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   static const _fields = ['cash', 'card', 'amex', 'deposit', 'guests', 'drinks', 'food', 'project', 'coffee', 'ramen'];
   final _c = {for (final f in _fields) f: TextEditingController()};
   final _note = TextEditingController();
-  /// 用自己分類的店（ops 0183）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
+  /// 用自己分類的店（ops 0184）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
   RevenueLineSet _lineSet = RevenueLineSet.empty;
   final _lc = <String, TextEditingController>{};
   bool get _useLines => _lineSet.inUse;
@@ -842,7 +842,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
       );
 
-  /// 用自己分類的店（ops 0183）：收款方式、來客數、營收分類（停用的只有這天有金額才列）
+  /// 用自己分類的店（ops 0184）：收款方式、來客數、營收分類（停用的只有這天有金額才列）
   List<Widget> _lineFields() {
     // 停用的分類：存過的金額、或現在格子裡打了字的才列（Codex P2：打了金額之後去停用，格子不能消失、金額卻還算進去）
     final amounts = <String, double>{
