@@ -74,6 +74,13 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
   check('特殊日期改名額', [a.days[0].groups_left, a.days[1].groups_left], [5, 1]);
 
+  // App 那邊的訂位（電話訂位）也佔名額
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, max_party: 8, max_groups_per_day: 1 }, profile: {}, session: 'S3', app: { [tomorrow]: [2] } } });
+  store['flutter.zg_demo_booked'] = enc([]);
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('App 的電話訂位佔名額', [a.days[0].groups_left, a.days[1].groups_left], [1, 0]);
+  check('App 的電話訂位佔滿了：送出被擋', (await book()).error, '這天的訂位已滿，請選其他日期或來電');
+
   setConf({ enabled: false });
   check('暫停線上訂位：送出被擋', (await book()).error, '目前暫停線上訂位');
 

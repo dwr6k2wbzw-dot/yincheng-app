@@ -3137,7 +3137,13 @@ class DemoRepository implements Repository {
             'max_large': d.maxLarge,
           },
       };
-      all[slug] = {'settings': settings, 'profile': page, 'session': _session, 'special': special};
+      // App 這邊的訂位（電話訂位、範例店的）也佔線上名額；現場客、匯入的不算，網路訂位訂位頁自己有（同資料庫 reservation_day_usage；Codex 審查）
+      final usage = <String, List<int>>{};
+      for (final r in _demoRes[storeId] ??= _fresh ? [] : _seedReservations(storeId)) {
+        if (r.walkIn || r.importBatchId != null || r.id.startsWith('web-') || !r.active) continue;
+        (usage[r.date.toIso8601String().substring(0, 10)] ??= []).add(r.party);
+      }
+      all[slug] = {'settings': settings, 'profile': page, 'session': _session, 'special': special, 'app': usage};
       while (all.length > 4) {
         all.remove(all.keys.first);
       }
@@ -4854,6 +4860,7 @@ class DemoRepository implements Repository {
         tableIds: tableIds,
       ),
     );
+    await _republishBooking(storeId);
   }
 
   final _demoSpecial = <String, Map<String, ReservationSpecialDay>>{};
@@ -4933,7 +4940,8 @@ class DemoRepository implements Repository {
     bool approve,
     int expectedParty,
   ) async {
-    for (final list in _demoRes.values) {
+    for (final e in _demoRes.entries) {
+      final list = e.value;
       final i = list.indexWhere((r) => r.id == id);
       if (i < 0) continue;
       final r = list[i];
@@ -4945,6 +4953,7 @@ class DemoRepository implements Repository {
         if (approve && r.requestedParty != null) b['party'] = r.requestedParty;
         b['party_request_status'] = approve ? 'approved' : 'rejected';
       });
+      await _republishBooking(e.key);
       return;
     }
   }
@@ -4966,7 +4975,8 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> updateReservation(String id, Map<String, dynamic> values) async {
-    for (final list in _demoRes.values) {
+    for (final e in _demoRes.entries) {
+      final list = e.value;
       final i = list.indexWhere((r) => r.id == id);
       if (i < 0) continue;
       final r = list[i];
@@ -4998,6 +5008,7 @@ class DemoRepository implements Repository {
             (values.containsKey('hidden_at') && values['hidden_at'] == null),
       );
       if (status != r.status) await _writeBackWeb(id, (b) => b['status'] = status);
+      await _republishBooking(e.key);
       return;
     }
   }

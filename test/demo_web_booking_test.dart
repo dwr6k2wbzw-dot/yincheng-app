@@ -165,5 +165,20 @@ void main() {
     await repo.deleteSpecialDay('yc', DateTime(day.year, day.month, day.day));
     expect(special().containsKey(key), isFalse);
   });
+
+  test('App 這邊的電話訂位也寫給示範訂位頁算名額，現場客不算', () async {
+    final repo = await open();
+    final d = DateTime.now().add(const Duration(days: 3));
+    final day = DateTime(d.year, d.month, d.day);
+    final key = day.toIso8601String().substring(0, 10);
+    await repo.addReservation('yc', date: day, time: '20:00', party: 3, name: '電話 先生', phone: '0911111111');
+    final prefs = await SharedPreferences.getInstance();
+    Map app() => ((jsonDecode(prefs.getString('zg_demo_booking')!) as Map)['demo'] as Map)['app'] as Map;
+    expect(app()[key], [3]);
+    // 店家取消那筆：不再佔名額
+    final id = (await repo.allReservations('yc')).firstWhere((r) => r.name == '電話 先生').id;
+    await repo.updateReservation(id, {'status': 'cancelled'});
+    expect(app().containsKey(key), isFalse);
+  });
 }
 

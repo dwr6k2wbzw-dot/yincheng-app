@@ -43,7 +43,8 @@
         const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
         slots = hm >= cut ? [] : slots.filter((t) => t > hm);
       }
-      const day = mine.filter((b) => b.date === date);
+      // 這天的訂位：訂位頁送出的＋App 那邊的（電話訂位、範例店的；現場客、匯入的不算，App 寫在 c.app）
+      const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
       const guests = day.reduce((a, b) => a + b.party, 0);
       days.push({
         date, closed,
