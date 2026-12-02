@@ -30,8 +30,17 @@ import '../services/clock.dart';
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
 class DemoRepository implements Repository {
   DemoRepository() {
+    if (AppConfig.selfSignup) {
+      // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
+      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true));
+      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true));
+    }
     if (_email.contains('new')) _startFresh();
   }
+  // 範例店的名字：公版的示範版用虛構的店（老闆 2026-12-02：看不出是哪兩家；logo、照片、廠商也不用兩家店的）。
+  // 兩家店自己的示範（測試、截圖）照舊
+  static const _ycName = AppConfig.selfSignup ? '示範酒吧' : '隱城';
+  static const _xcName = AppConfig.selfSignup ? '示範咖啡館' : '小城外';
   final _auth = StreamController<bool>.broadcast();
   // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入
   bool _signedIn = Uri.base.queryParameters.containsKey('auto');
@@ -82,7 +91,7 @@ class DemoRepository implements Repository {
     ),
     CostCategory.full(
       'fruit',
-      '酒水副材料-德哥',
+      '酒水副材料-水果',
       null,
       costGroup: 'drink',
       inMiscRate: false,
@@ -477,7 +486,7 @@ class DemoRepository implements Repository {
             ],
           )
           ..categoryCode = 'liquor_monthly'
-          ..filer = 'Eason',
+          ..filer = '阿明',
         VendorSlip(
           'v2',
           '示範食材行',
@@ -498,7 +507,7 @@ class DemoRepository implements Repository {
           )
           ..categoryCode = 'petty_misc'
           ..paidBy = 'petty_cash'
-          ..filer = '小郭',
+          ..filer = '阿凱',
       ];
   @override
   Future<List<String>> failedSlipFiles(String storeId) async => [];
@@ -741,7 +750,7 @@ class DemoRepository implements Repository {
     return [
       ShiftLinkStore(
         storeId: 'xc',
-        storeName: '小城外',
+        storeName: _xcName,
         people: [
           for (final (i, (id, nick, full, kind)) in _demoXcPeople.indexed)
             ShiftPerson(
@@ -1378,7 +1387,7 @@ class DemoRepository implements Repository {
         id: 2,
         kind: 'reminder',
         title: '新提醒',
-        body: '跟大倉捷叫貨',
+        body: '跟示範酒商A叫貨',
         actorName: '示範正職',
         createdAt: now.subtract(const Duration(hours: 3)),
       ),
@@ -1497,7 +1506,7 @@ class DemoRepository implements Repository {
   @override
   Future<String> signupCreateStore(String storeName, String displayName, {String? kind}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    if (const ['隱城', '小城外'].contains(storeName.trim())) {
+    if (const [_ycName, _xcName].contains(storeName.trim())) {
       throw Exception('message: SIGNUP_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
@@ -1635,13 +1644,13 @@ class DemoRepository implements Repository {
           _kioskXc
               ? Membership(
                   storeId: 'xc',
-                  storeName: '小城外',
+                  storeName: _xcName,
                   role: Role.parttime,
                   displayName: '示範公用帳號',
                 )
               : Membership(
                   storeId: 'yc',
-                  storeName: '隱城',
+                  storeName: _ycName,
                   role: Role.parttime,
                   displayName: '示範公用帳號',
                 ),
@@ -1649,7 +1658,7 @@ class DemoRepository implements Repository {
       : [
           Membership(
             storeId: 'yc',
-            storeName: '隱城',
+            storeName: _ycName,
             role: _isStaff
                 ? Role.staff
                 : (_isManager ? Role.manager : Role.owner),
@@ -1657,7 +1666,7 @@ class DemoRepository implements Repository {
           ),
           Membership(
             storeId: 'xc',
-            storeName: '小城外',
+            storeName: _xcName,
             role: Role.staff,
             displayName: '示範',
           ),
@@ -1790,7 +1799,7 @@ class DemoRepository implements Repository {
     DateTime? from,
     DateTime? to,
   }) async {
-    if (_fresh || storeId != 'yc') return {};
+    if (_fresh || storeId != 'yc' || AppConfig.selfSignup) return {}; // 公版的店沒有接 iCHEF
     final list = List.of(_revList(storeId))
       ..sort((a, b) => b.bizDate.compareTo(a.bizDate));
     return {
@@ -1820,11 +1829,11 @@ class DemoRepository implements Repository {
       ('茶徑', '調酒', true, 365.0),
       ("Bee's Knees", '調酒', true, 390.0),
       ('lychee vesper', '調酒', true, 406.0),
-      ('鴨油薯條', '小郭餐點', false, 238.0),
+      ('鴨油薯條', '主廚餐點', false, 238.0),
       ('煙波', '調酒', true, 380.0),
       ('梅園', '調酒', true, 420.0),
       ('Gin Fizz', '調酒', true, 385.0),
-      ('關東煮', '小郭餐點', false, 280.0),
+      ('關東煮', '主廚餐點', false, 280.0),
       ('Negroni', '調酒', true, 400.0),
       ('瑞士修道院起司', '起司', false, 280.0),
     ];
@@ -2000,17 +2009,19 @@ class DemoRepository implements Repository {
 
   // ---------------- 0166 廠商名稱設定（示範） ----------------
   late final Map<String, List<VendorRule>> _vendorRules = {
-    for (final e in const {'yc': '隱城', 'xc': '小城外'}.entries)
+    for (final e in const {'yc': _ycName, 'xc': _xcName}.entries)
       e.key: [
-        for (final (i, r) in VendorRules.legacySeed(e.value).indexed)
-          VendorRule(id: 'vr-${e.key}-$i', kind: r.kind, category: r.category, name: r.name, target: r.target, sortOrder: r.sortOrder)
+        // 公版的範例店不帶兩家店以前寫死的規則（裡面是兩家店真的廠商）
+        if (!AppConfig.selfSignup)
+          for (final (i, r) in VendorRules.legacySeed(e.value).indexed)
+            VendorRule(id: 'vr-${e.key}-$i', kind: r.kind, category: r.category, name: r.name, target: r.target, sortOrder: r.sortOrder)
       ],
     // 公版新開的店：示範幾條自己設的
     'demo-new': [
-      const VendorRule(id: 'vr-new-1', kind: 'alias', name: '欣力', target: '欣利實業', userMade: true),
-      const VendorRule(id: 'vr-new-2', kind: 'alias', name: '大倉', target: '大倉捷', userMade: true),
+      const VendorRule(id: 'vr-new-1', kind: 'alias', name: '酒商B', target: '示範酒商B', userMade: true),
+      const VendorRule(id: 'vr-new-2', kind: 'alias', name: '酒商A', target: '示範酒商A', userMade: true),
       const VendorRule(id: 'vr-new-3', kind: 'list_hide', name: '全聯', userMade: true),
-      const VendorRule(id: 'vr-new-4', kind: 'list_add', name: '花都', userMade: true),
+      const VendorRule(id: 'vr-new-4', kind: 'list_add', name: '示範花店', userMade: true),
       const VendorRule(id: 'vr-new-5', kind: 'hint_add', category: 'yc_drink', name: '示範酒商C', userMade: true),
     ],
   };
@@ -2178,7 +2189,7 @@ class DemoRepository implements Repository {
     list.add(row);
   }
 
-  final _plTitles = <String, String?>{'yc': '隱城(二店)'};
+  final _plTitles = <String, String?>{'yc': '$_ycName(二店)'};
   @override
   Future<void> savePlTitle(String storeId, String? title) async {
     if (_isStaff) throw Exception('message: 沒有權限,');
@@ -2534,11 +2545,11 @@ class DemoRepository implements Repository {
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     final first = _products.where((p) => !_inactive.contains(p.id)).firstOrNull;
     return SlipReading(
-      vendor: '大倉捷',
+      vendor: '示範酒商A',
       date: await businessDate(storeId),
       total: 6300,
       category: '酒水',
-      notes: '示範版不會真的讀照片：這是固定的範例內容（大倉捷 6,300 元），請改成你手上這張單據。',
+      notes: '示範版不會真的讀照片：這是固定的範例內容（示範酒商A 6,300 元），請改成你手上這張單據。',
       items: [
         PurchaseItem(
           name: first?.name ?? '琴酒 700ml',
@@ -2735,7 +2746,7 @@ class DemoRepository implements Repository {
       appDate: _daysAgo(3),
       amount: 290,
       paidBy: 'petty_cash',
-      appName: '小北 3M手套',
+      appName: '五金行 手套',
       appCategory: '雜項',
       createdName: '示範正職',
       importId: 'i1',
@@ -3056,9 +3067,13 @@ class DemoRepository implements Repository {
           'days_ahead': 7,
           'same_day_cutoff': '17:00',
           'web_burst_limit': 30,
-          'contact_note': '城市裡有千萬個故事，隱城收藏著那些尚未說出口的片刻\n以光影為幕、調酒為引\n讓每一次相遇，都成為值得回味的電影畫面。',
+          'contact_note': AppConfig.selfSignup
+              ? '巷弄裡的小酒吧，調酒和小點都有。\n座位保留 15 分鐘，晚到請先來電。'
+              : '城市裡有千萬個故事，隱城收藏著那些尚未說出口的片刻\n以光影為幕、調酒為引\n讓每一次相遇，都成為值得回味的電影畫面。',
           'contact_note_i18n': {
-            'en': 'A city holds a million stories; Hidden City keeps the moments yet to be told.\nWith light and shadow as our screen, and cocktails as our cue,\nevery encounter becomes a scene worth savoring.',
+            'en': AppConfig.selfSignup
+                ? 'A small bar tucked away in the lanes, with cocktails and small plates.\nTables are held for 15 minutes; please call if you are running late.'
+                : 'A city holds a million stories; Hidden City keeps the moments yet to be told.\nWith light and shadow as our screen, and cocktails as our cue,\nevery encounter becomes a scene worth savoring.',
           },
           ...?_demoResSettings[storeId],
           },
@@ -3173,8 +3188,10 @@ class DemoRepository implements Repository {
   static const _demoDefaultProfile = BookingProfile(
     langs: ['zh', 'en'],
     title: {'zh': '示範酒吧', 'en': 'Demo Bar'},
-    intro: {'zh': '老宅二樓的小酒吧', 'en': 'A small bar upstairs in an old house'},
-    address: {'en': '2F, No. 15, Demo Rd., Taipei'},
+    intro: AppConfig.selfSignup
+        ? {'zh': '巷弄裡的小酒吧', 'en': 'A small bar tucked away in the lanes'}
+        : {'zh': '老宅二樓的小酒吧', 'en': 'A small bar upstairs in an old house'},
+    address: {'en': AppConfig.selfSignup ? 'No. 8, Demo Rd., Taipei' : '2F, No. 15, Demo Rd., Taipei'},
     minSpend: 600,
     minSpendText: {
       'zh': '每人一杯飲品\n{amount}',
@@ -3186,9 +3203,9 @@ class DemoRepository implements Repository {
         text: {'zh': '每天 19:00～01:00', 'en': 'Daily 19:00–01:00'},
       ),
     ],
-    logoUrl: 'logo-xcw.png',
-    heroUrl: 'hero-xcw.jpg',
-    heroPos: '22% 45%',
+    logoUrl: AppConfig.selfSignup ? null : 'logo-xcw.png',
+    heroUrl: AppConfig.selfSignup ? null : 'hero-xcw.jpg',
+    heroPos: AppConfig.selfSignup ? null : '22% 45%',
   );
   @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async =>
@@ -3842,7 +3859,7 @@ class DemoRepository implements Repository {
           reply: '已經做好了：盤點畫面右上角多一個掃描按鈕。', repliedDaysAgo: 8),
     ];
   }();
-  static const _demoStoreNames = {'yc': '隱城', 'xc': '小城外'};
+  static const _demoStoreNames = {'yc': _ycName, 'xc': _xcName};
   List<PlatformAdminWish> _adminAll() => [
     ..._adminOthers,
     for (final e in _demoWishes.entries)
@@ -5441,7 +5458,7 @@ class DemoRepository implements Repository {
     final biz = DateTime(now.year, now.month, now.day - (now.hour < 6 ? 1 : 0));
     final r = PunchResult(
       punchId: 'pu${_seq++}',
-      storeName: '隱城',
+      storeName: _ycName,
       punchType: type,
       punchedAt: now,
       businessDate: biz,
@@ -5455,7 +5472,7 @@ class DemoRepository implements Repository {
         punchType: type,
         at: now,
         businessDate: biz,
-        storeName: '隱城',
+        storeName: _ycName,
         status: r.status,
         flags: r.flags,
       ),
@@ -5487,7 +5504,7 @@ class DemoRepository implements Repository {
         id: id,
         punchType: punchType,
         at: at,
-        storeName: '隱城',
+        storeName: _ycName,
         status: 'pending',
         note: reason,
       ),
@@ -5566,7 +5583,7 @@ class DemoRepository implements Repository {
       const AttendancePerson(
         personId: 'xc-demo',
         name: '阿傑',
-        homeStoreName: '小城外',
+        homeStoreName: _xcName,
         crossStore: true,
       ),
     ];
@@ -5998,7 +6015,7 @@ class DemoRepository implements Repository {
         personName: _dn('f0', '阿明'),
         punchType: 'in',
         punchedAt: DateTime(d.year, d.month, d.day, 18),
-        storeName: '隱城',
+        storeName: _ycName,
         source: 'qr',
         status: 'ok',
         flags: '',
@@ -6011,7 +6028,7 @@ class DemoRepository implements Repository {
         personName: _dn('p0', '小魚'),
         punchType: 'in',
         punchedAt: DateTime(d.year, d.month, d.day, 19, 2),
-        storeName: '隱城',
+        storeName: _ycName,
         source: 'qr',
         status: 'pending',
         flags: 'code_expired',
@@ -6025,7 +6042,7 @@ class DemoRepository implements Repository {
           personName: _dn('f0', '阿明'),
           punchType: r.punchType,
           punchedAt: r.at,
-          storeName: '隱城',
+          storeName: _ycName,
           source: 'qr',
           status: r.status,
           flags: r.flags.join(' '),
@@ -6163,14 +6180,14 @@ class DemoRepository implements Repository {
         ? const KioskMine(
             kioskId: 'demo-kiosk-xc',
             storeId: 'xc',
-            storeName: '小城外',
+            storeName: _xcName,
             kioskName: '示範公用帳號',
-            error: '小城外打卡尚未開啟',
+            error: '$_xcName打卡尚未開啟',
           )
         : const KioskMine(
             kioskId: 'demo-kiosk-yc',
             storeId: 'yc',
-            storeName: '隱城',
+            storeName: _ycName,
             kioskName: '示範公用帳號',
           );
   }
@@ -6178,7 +6195,7 @@ class DemoRepository implements Repository {
   @override
   Future<PinPunchResult> pinPunch(String pin) async {
     if (!_isKiosk) throw Exception('message: 只有店裡的打卡用帳號可以用密碼打卡,');
-    if (_kioskXc) throw Exception('message: 小城外打卡尚未開啟,');
+    if (_kioskXc) throw Exception('message: $_xcName打卡尚未開啟,');
     final now = DateTime.now();
     final lock = _pinLockedUntil;
     if (lock != null && lock.isAfter(now)) {
@@ -6225,7 +6242,7 @@ class DemoRepository implements Repository {
         personName: name,
         punchType: type,
         punchedAt: now,
-        storeName: '隱城',
+        storeName: _ycName,
         source: 'pin',
         status: 'ok',
         flags: '',
@@ -6311,7 +6328,7 @@ class DemoRepository implements Repository {
     final now = DateTime.now();
     final w = now.millisecondsSinceEpoch ~/ 30000;
     return KioskCode(
-      storeName: '隱城',
+      storeName: _ycName,
       kioskName: '示範打卡機',
       window: w,
       code: w.toRadixString(16).padLeft(16, '0'),
@@ -7016,7 +7033,7 @@ class DemoRepository implements Repository {
     return [
       PayrollSlip(
         month: m,
-        storeName: storeId == 'yc' ? '隱城' : '小城外',
+        storeName: storeId == 'yc' ? _ycName : _xcName,
         companyName: _payOt.companyName ?? '示範餐飲股份有限公司',
         personName: _demoFullNames['阿明'] ?? '阿明',
         payType: 'hourly',
@@ -7035,7 +7052,7 @@ class DemoRepository implements Repository {
             PayItem(income: false, label: '制服', amount: 300),
           ],
         ),
-        note: '11/3 支援小城外一天',
+        note: '11/3 支援$_xcName一天',
         gross: 17679,
         publishedAt: DateTime(m.year, m.month + 1, 5),
       ),
@@ -7254,7 +7271,7 @@ class DemoRepository implements Repository {
     }
     if (q.contains('成本率') || q.contains('進貨')) {
       return DocAnswer('11 月酒水成本率 23.8%，比 10 月的 21.9% 高了快 2 個百分點；餐食 31.2%，總進貨成本率 25.6%。\n'
-          '酒水多出來的主要是大倉的琴酒和威士忌，11 月叫了 3 次、合計 48,200 元。',
+          '酒水多出來的主要是示範酒商A的琴酒和威士忌，11 月叫了 3 次、合計 48,200 元。',
           [data('每月總表 2026-10～2026-11'), data('進貨 11/1～11/30')]);
     }
     if (q.contains('訂位') || q.contains('幾組')) {
