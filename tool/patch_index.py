@@ -361,7 +361,7 @@ window.ycSaveFile = async function (bytes, name, mime) {
   return 'downloaded';
 };
 // 登入／註冊前的機器人驗證（公版，Cloudflare Turnstile；2026-12-02）。只有公版那一份 App 建置時有給 site key，
-// Dart 才會呼叫；隱城／小城外那一份不會載入 Cloudflare 的程式。大部分人看不到任何畫面（自動通過），
+// Dart 才會呼叫；其他建置不會載入 Cloudflare 的程式。大部分人看不到任何畫面（自動通過），
 // 需要確認時才跳出 Cloudflare 的小框。回傳一次性 token；按取消、逾時、載入失敗都丟錯（訊息是中文）。
 window.ycCaptcha = function (siteKey) {
   return new Promise(function (ok, bad) {
