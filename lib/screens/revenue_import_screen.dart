@@ -42,6 +42,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   /// 用自己分類的店（ops 0183）：範本、讀檔、匯出照自己的收款方式、營收分類
   RevenueLineSet _lines = RevenueLineSet.empty;
   Future<void>? _linesLoad; // 讀好分類才產生範本、讀檔、匯出
+  bool _linesOk = false;
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -55,15 +56,34 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     super.didChangeDependencies();
     if (_batches == null) {
       _loadBatches();
-      _linesLoad = _loadLines();
+      _linesLoad = _loadLines()..catchError((Object _) {}); // 失敗的話用的時候再讀一次（_linesReady）
     }
   }
 
   Future<void> _loadLines() async {
+    final l = await _repo.revenueLines(_store);
+    if (!mounted) return;
+    setState(() {
+      _lines = l;
+      _linesOk = true;
+    });
+  }
+
+  /// 分類讀好了才產生範本、讀檔、匯出。一開始沒讀到（例如剛好斷線）就再讀一次，還是不行就說出來、不做
+  /// （Codex P2：不然會默默用舊的固定欄位，自己的收款方式、營收分類整個不見）
+  Future<bool> _linesReady() async {
     try {
-      final l = await _repo.revenueLines(_store);
-      if (mounted) setState(() => _lines = l);
+      await _linesLoad;
     } catch (_) {}
+    if (_linesOk) return true;
+    try {
+      _linesLoad = _loadLines();
+      await _linesLoad;
+      return _linesOk;
+    } catch (e) {
+      if (mounted) showMessage(context, '讀不到這家店的收款方式和營收分類，請稍後再試：${friendlyError(e)}', error: true);
+      return false;
+    }
   }
 
   Future<void> _loadBatches() async {
@@ -76,7 +96,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   }
 
   Future<void> _template() async {
-    await _linesLoad;
+    if (!await _linesReady()) return;
     try {
       const name = '營收匯入範本.xlsx';
       final r = await pl.saveFile(
@@ -100,8 +120,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       return;
     }
     if (f == null || !mounted) return;
-    await _linesLoad;
-    if (!mounted) return;
+    if (!await _linesReady() || !mounted) return;
     final name = f.name;
     setState(() {
       _busy = true;
@@ -228,8 +247,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   Future<void> _export() async {
     setState(() => _exporting = true);
-    await _linesLoad;
     try {
+      if (!await _linesReady()) return;
       final rows = await _repo.allRevenueEntries(_store);
       if (rows.isEmpty) {
         if (mounted) showMessage(context, '還沒有任何營收可以匯出');

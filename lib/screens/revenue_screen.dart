@@ -546,6 +546,13 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     for (final l in set.all) {
       _lc.putIfAbsent(l.id, () => TextEditingController()..addListener(() => setState(() {})));
     }
+    // 刪掉的分類：格子拿掉，打過的金額也不要送（Codex P2：不然存檔會被擋、畫面上又看不到是哪一格）
+    final ids = {for (final l in set.all) l.id};
+    for (final id in [..._lc.keys]) {
+      if (ids.contains(id)) continue;
+      final c = _lc.remove(id)!;
+      WidgetsBinding.instance.addPostFrameCallback((_) => c.dispose()); // 等這一格從畫面上拿掉再釋放
+    }
   }
 
   /// 老闆從表單去調整分類，回來重新讀（新增的分類多一格，打好的字留著）
@@ -667,7 +674,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ? RevenueEntry.withLines(
           id: _existing?.id,
           bizDate: _date!,
-          lines: {for (final id in _lc.keys) id: _lv(id)},
+          lines: {for (final id in _lc.keys) if (_lineSet.byId(id) != null) id: _lv(id)},
           set: _lineSet,
           guests: _v('guests').round(),
           note: _note.text,

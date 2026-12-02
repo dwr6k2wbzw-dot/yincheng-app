@@ -40,6 +40,8 @@ class DemoRepository implements Repository {
       _storeKinds['xc'] = 'cafe';
       _revLines['yc'] = _templateLines('bar');
       _revLines['xc'] = _templateLines('cafe');
+      // 範例酒吧月總表用到的分類：建好當下記住 id（老闆之後改名、刪掉也不會找不到；Codex P2）
+      _ycSampleIds = {for (final l in _revLines['yc']!) l.name: l.id};
       final set = RevenueLineSet(_revLines['yc']!);
       _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
@@ -2645,11 +2647,14 @@ class DemoRepository implements Repository {
     ];
   }
 
+  /// 範例酒吧月總表用到的分類 id（名稱 → id，建好當下記住）
+  Map<String, String> _ycSampleIds = const {};
+
   /// 範例店（示範酒吧）月總表的收款方式、營收分類：現金 32%、刷卡類（信用卡、行動支付）、酒水 84%、餐食
   Map<String, double>? _sampleLineAmounts(String storeId, double revenue) {
     final set = RevenueLineSet(_linesOf(storeId));
-    if (!set.inUse) return null;
-    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    if (!set.inUse || storeId != 'yc') return null;
+    String id(String name) => _ycSampleIds[name]!;
     final cash = (revenue * 0.32).roundToDouble(), card = revenue - cash;
     final mobile = (card * 0.18).roundToDouble(), drinks = (revenue * 0.84).roundToDouble();
     return {id('現金'): cash, id('信用卡'): card - mobile, id('行動支付'): mobile, id('酒水'): drinks, id('餐食'): revenue - drinks};
@@ -2684,7 +2689,11 @@ class DemoRepository implements Repository {
     if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
   }
 
-  bool _lineUsed(String storeId, String id) => _revList(storeId).any((e) => (e.lines?[id] ?? 0) != 0);
+  bool _lineUsed(String storeId, String id) =>
+      _revList(storeId).any((e) => (e.lines?[id] ?? 0) != 0) ||
+      // 範例酒吧的月總表是內建的數字（不是一天一天的紀錄），用到的分類也算用過：不能刪、不能改算在哪一格
+      (isSampleStore(storeId) && storeId == 'yc' && _ycSampleIds.containsValue(id) &&
+          const ['現金', '信用卡', '行動支付', '酒水', '餐食'].any((n) => _ycSampleIds[n] == id));
 
   @override
   Future<RevenueLineSet> revenueLines(String storeId) async => RevenueLineSet(List.of(_linesOf(storeId)));
