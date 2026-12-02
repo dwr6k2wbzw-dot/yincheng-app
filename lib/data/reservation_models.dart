@@ -228,11 +228,14 @@ class Reservation {
 
   /// 示範模式用：改幾個欄位
   Reservation copyWith({String? status, String? note, bool clearNote = false, List<String>? tableIds, DateTime? seatedAt,
-          bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false}) =>
+          bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false,
+          int? requestedParty, bool clearPartyRequest = false}) =>
       Reservation(
         id: id, date: date, time: time, party: party ?? this.party, name: name, phone: phone, email: email,
         note: clearNote ? null : (note ?? this.note), status: status ?? this.status, source: source, ref: ref, emailError: emailError,
-        createdAt: createdAt, requestedParty: requestedParty, partyRequestStatus: partyRequestStatus ?? this.partyRequestStatus,
+        createdAt: createdAt,
+        requestedParty: clearPartyRequest ? null : (requestedParty ?? this.requestedParty),
+        partyRequestStatus: clearPartyRequest ? null : (partyRequestStatus ?? this.partyRequestStatus),
         lang: lang, tableIds: tableIds ?? this.tableIds, seatedAt: clearSeated ? null : (seatedAt ?? this.seatedAt),
         clearedAt: clearCleared ? null : (clearedAt ?? this.clearedAt), walkIn: walkIn,
         hiddenAt: clearHidden ? null : (hiddenAt ?? this.hiddenAt),

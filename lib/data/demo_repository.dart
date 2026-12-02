@@ -3083,6 +3083,10 @@ class DemoRepository implements Repository {
   // 示範版沒有資料庫：把這家店的訂位設定、訂位頁資料寫在這個瀏覽器，訂位頁讀；客人送出的訂位訂位頁寫回來，這裡讀進訂位清單。
   // 同一個網站也開著兩家店的正式版，只留最近 4 家、不放上傳的圖片，不要占太多空間。
   static const _bookKey = 'zg_demo_booking', _bookedKey = 'zg_demo_booked';
+  // 這次打開示範版的代號：寫進訂位設定，訂位頁送出的訂位帶著它，App 只讀同一次的訂位
+  // （重新整理＝新的一次，之前訂的不會再跑出來；Codex 審查）
+  final String _session =
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}-${identityHashCode(Object()).toRadixString(36)}';
   Future<void> _publishBooking(String storeId, Map<String, dynamic> row) async {
     try {
       final slug = row['slug'] as String?;
@@ -3110,7 +3114,7 @@ class DemoRepository implements Repository {
       final prefs = await SharedPreferences.getInstance();
       final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map);
       all.remove(slug);
-      all[slug] = {'settings': settings, 'profile': page};
+      all[slug] = {'settings': settings, 'profile': page, 'session': _session};
       while (all.length > 4) {
         all.remove(all.keys.first);
       }
@@ -3120,6 +3124,9 @@ class DemoRepository implements Repository {
 
   /// 示範訂位頁送出的訂位（同一個瀏覽器）讀進這家店的訂位清單，新的那幾筆也進「今日訂位」的動態
   final _webEvents = <String, List<AppNotification>>{};
+  // 每筆網路訂位上次讀進來時客人那邊的樣子：一樣＝客人沒有新動作，不動 App 這邊（Codex 審查）
+  final _webSeen = <String, String>{};
+  static String _webSig(Map b) => '${b['status']}|${b['party']}|${b['requested_party']}|${b['party_request_status']}';
   Future<void> _pullWebBookings(String storeId) async {
     final slug = _resRow(storeId)?['slug'] as String?;
     if (slug == null) return;
@@ -3129,8 +3136,9 @@ class DemoRepository implements Repository {
       final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
       final res = _demoRes[storeId] ??= _fresh ? [] : _seedReservations(storeId);
       for (final b in list.whereType<Map>()) {
-        if (b['slug'] != slug) continue;
+        if (b['slug'] != slug || b['session'] != _session) continue;
         final id = 'web-${b['token']}';
+        final sig = _webSig(b);
         final date = DateTime.parse(b['date'] as String);
         final party = (b['party'] as num).toInt();
         final r = Reservation(
@@ -3152,12 +3160,20 @@ class DemoRepository implements Repository {
         );
         final i = res.indexWhere((x) => x.id == id);
         if (i >= 0) {
-          // 客人在「我的訂位」取消、申請改人數：照訂位頁的狀態（店家在 App 改過的不蓋回去）
-          if (res[i].status == 'confirmed' && r.status == 'cancelled' || r.partyRequestStatus != res[i].partyRequestStatus) {
-            res[i] = r;
+          if (_webSeen[id] == sig) continue; // 客人沒有新動作
+          _webSeen[id] = sig;
+          // 客人在「我的訂位」取消、申請或撤回改人數：只改那幾欄（店家在 App 排的桌、備註、處理結果都留著）
+          var cur = res[i];
+          if (r.status == 'cancelled' && cur.status == 'confirmed') cur = cur.copyWith(status: 'cancelled');
+          if (r.partyRequestStatus == 'pending' && r.requestedParty != null) {
+            cur = cur.copyWith(requestedParty: r.requestedParty, partyRequestStatus: 'pending');
+          } else if (r.partyRequestStatus == null && cur.partyRequestStatus == 'pending') {
+            cur = cur.copyWith(clearPartyRequest: true);
           }
+          res[i] = cur;
           continue;
         }
+        _webSeen[id] = sig;
         res.add(r);
         _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
           id: 950 + res.length,
@@ -4885,8 +4901,27 @@ class DemoRepository implements Repository {
         party: approve ? (r.requestedParty ?? r.party) : r.party,
         partyRequestStatus: approve ? 'approved' : 'rejected',
       );
+      await _writeBackWeb(id, (b) {
+        if (approve && r.requestedParty != null) b['party'] = r.requestedParty;
+        b['party_request_status'] = approve ? 'approved' : 'rejected';
+      });
       return;
     }
+  }
+
+  /// 示範訂位頁送出的那一筆（id 是 web-取消碼）：把店家在 App 的處理寫回去，並記成「看過了」
+  Future<void> _writeBackWeb(String id, void Function(Map<String, dynamic> b) change) async {
+    if (!id.startsWith('web-')) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final list = [for (final b in jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List) if (b is Map) Map<String, dynamic>.from(b)];
+      final i = list.indexWhere((b) => 'web-${b['token']}' == id);
+      if (i < 0) return;
+      change(list[i]);
+      _webSeen[id] = _webSig(list[i]);
+      await prefs.setString(_bookedKey, jsonEncode(list));
+    } catch (_) {}
   }
 
   @override
@@ -4922,6 +4957,7 @@ class DemoRepository implements Repository {
             status != 'cancelled' ||
             (values.containsKey('hidden_at') && values['hidden_at'] == null),
       );
+      if (status != r.status) await _writeBackWeb(id, (b) => b['status'] = status);
       return;
     }
   }

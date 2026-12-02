@@ -1,6 +1,6 @@
 // 掌櫃示範版的訂位頁（公版試用報告 2026-12-02：示範版「打開看看」要開得出訂位頁）。不連資料庫：
 //   * 店家的訂位設定、訂位頁資料：示範版 App 寫在這個瀏覽器（localStorage，跟 App 同一個網站）
-//   * 客人送出的訂位：只留在這個瀏覽器（最多 50 筆），示範版 App 的訂位清單讀得到；不寄信
+//   * 客人送出的訂位：只留在這個瀏覽器（最多 50 筆），同一次打開的示範版 App 的訂位清單讀得到；不寄信
 // 只有示範版（tool/build_demo.sh）會放這支，接在 common.js、i18n.js 後面，把 YC 的連線換掉。
 (function () {
   const KEY = 'flutter.zg_demo_booking'; // App 寫的：{ 代號: { settings, profile } }
@@ -25,7 +25,7 @@
   function availability(slug) {
     const c = conf(slug), s = c.settings || {};
     const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
-    const mine = booked().filter((b) => b.slug === slug && b.status === 'confirmed');
+    const mine = booked().filter((b) => b.slug === slug && (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
     for (let i = 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
@@ -76,12 +76,13 @@
     reservation_availability: (a) => availability(a.p_slug),
     book_reservation: (a) => {
       const info = availability(a.p_slug);
+      const session = conf(a.p_slug).session || null; // 哪一次打開的示範版 App 看得到這筆（重新整理就是新的一次）
       const day = info.days.find((d) => d.date === a.p_date);
       if (!day || day.closed || !day.slots.some((x) => x.time === a.p_time)) fail('這個時段不能訂了，請選別的時間');
       if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
       const list = booked();
       const r = {
-        token: crypto.randomUUID(), slug: a.p_slug, date: a.p_date, time: a.p_time, party: a.p_party,
+        token: crypto.randomUUID(), slug: a.p_slug, session, date: a.p_date, time: a.p_time, party: a.p_party,
         name: a.p_name, phone: a.p_phone || null, email: a.p_email || null, note: a.p_note || null, lang: a.p_lang || 'zh',
         ref: a.p_ref || null, at: new Date().toISOString(), status: 'confirmed', party_request_status: null, requested_party: null,
       };
