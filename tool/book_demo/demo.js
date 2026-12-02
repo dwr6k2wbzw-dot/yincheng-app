@@ -25,7 +25,9 @@
   function availability(slug) {
     const c = conf(slug), s = c.settings || {};
     const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
-    const mine = booked().filter((b) => b.slug === slug && (b.status === 'confirmed' || b.status === 'arrived'));
+    // 只算這一次示範的訂位（重新整理之前訂的不佔名額；Codex 審查）
+    const mine = booked().filter((b) => b.slug === slug && (b.session || null) === (c.session || null) &&
+      (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
     for (let i = 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
