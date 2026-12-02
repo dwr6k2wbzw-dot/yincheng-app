@@ -7,7 +7,7 @@ import 'package:yincheng_ops/data/pl_statement.dart';
 import 'package:yincheng_ops/data/purchase_items_math.dart';
 import 'package:yincheng_ops/data/revenue_import.dart';
 import 'package:yincheng_ops/services/revenue_xlsx.dart';
-import 'package:yincheng_ops/widgets/revenue_mix.dart';
+import 'package:yincheng_ops/widgets/revenue_parts.dart';
 
 const _cafe = RevenueLineSet([
   RevenueLine(
