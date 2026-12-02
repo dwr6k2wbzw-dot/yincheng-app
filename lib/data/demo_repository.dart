@@ -724,13 +724,17 @@ class DemoRepository implements Repository {
     ShiftPerson withUser(ShiftPerson p, String? u) => ShiftPerson(
         id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: p.hireDate,
         active: p.active, roleCode: p.roleCode, userId: u, userVerified: u != null);
+    ShiftPerson? next(ShiftPerson p) => p.id == personId
+        ? withUser(p, userId)
+        : (userId != null && p.userId == userId ? withUser(p, null) : null); // 同一個帳號原本對應別人：先解除
     for (var i = 0; i < _freshPeople.length; i++) {
-      final p = _freshPeople[i];
-      if (p.id == personId) {
-        _freshPeople[i] = withUser(p, userId);
-      } else if (userId != null && p.userId == userId) {
-        _freshPeople[i] = withUser(p, null); // 同一個帳號原本對應別人：先解除
-      }
+      final n = next(_freshPeople[i]);
+      if (n != null) _freshPeople[i] = n;
+    }
+    // 名冊匯入的人也一樣（Codex 審查）
+    for (var k = 0; k < _demoStaffPeople.length; k++) {
+      final n = next(_demoStaffPeople[k].p);
+      if (n != null) _demoStaffPeople[k] = (p: n, batch: _demoStaffPeople[k].batch);
     }
   }
 
@@ -875,7 +879,9 @@ class DemoRepository implements Repository {
     if (!_fresh) return;
     final name = p.name.trim();
     if (name.isEmpty) throw Exception('message: 請填名字,');
-    if (_freshPeople.any((x) => x.name == name && x.id != p.id)) {
+    // 名冊匯入的人（_demoStaffPeople）跟自己加的（_freshPeople）是同一份名單：同名一樣擋、改的時候改原本那筆（Codex 審查）
+    final everyone = [..._freshPeople, ..._demoStaffPeople.map((x) => x.p)];
+    if (everyone.any((x) => x.name == name && x.id != p.id)) {
       throw Exception('message: duplicate key value violates unique constraint "shift_people_store_id_name_key",');
     }
     final row = ShiftPerson(
@@ -884,12 +890,17 @@ class DemoRepository implements Repository {
       fullName: (p.fullName ?? '').trim().isEmpty ? null : p.fullName!.trim(),
       kind: p.kind,
       roleCode: p.roleCode,
-      sortOrder: isNew ? _freshPeople.length : p.sortOrder,
+      sortOrder: isNew ? everyone.length : p.sortOrder,
       active: p.active,
       hireDate: p.hireDate,
       userId: p.userId,
       userVerified: p.userVerified,
     );
+    final k = _demoStaffPeople.indexWhere((x) => x.p.id == row.id);
+    if (k >= 0) {
+      _demoStaffPeople[k] = (p: row, batch: _demoStaffPeople[k].batch);
+      return;
+    }
     final i = _freshPeople.indexWhere((x) => x.id == row.id);
     if (i < 0) {
       _freshPeople.add(row);
