@@ -29,3 +29,16 @@ sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#"
 echo "$v" > "$out/version.txt"
 sed "s/__V__/$v/" tool/sw.js > "$out/sw.js"
 sed -i "s#</head>#<script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
+# 示範訂位頁（公版試用報告 2026-12-02：「打開看看」要開得出訂位頁）：同一套訂位頁，連線換成 tool/book_demo/demo.js
+# （不連資料庫；店家設定由示範版 App 寫在這個瀏覽器）。不放 GA、分享卡、專屬網址、影片。
+mkdir -p "$out/book"
+cp tool/book/index.html tool/book/cancel.html tool/book/common.js tool/book/i18n.js tool/book/style.css \
+   tool/book/theme.js tool/book/anim.js tool/book/*.png tool/book/*.jpg tool/book_demo/demo.js "$out/book/"
+for f in index.html cancel.html; do
+  sed -i 's#<script src="i18n.js"></script>#<script src="i18n.js"></script>\n<script src="demo.js"></script>#; s#<!--PRE-->#<meta name="robots" content="noindex">#; s#<!--OG-->##; s#<!--GA-->##' "$out/book/$f"
+  grep -q 'src="demo.js"' "$out/book/$f" || { echo "::error::示範訂位頁 $f 沒有接上 demo.js"; exit 1; }
+done
+# 連線都由 demo.js 接手；保險起見把兩家店資料庫的網址、金鑰換掉，萬一有漏接的呼叫也連不到正式資料
+sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#https://demo.invalid#g; s#sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y#demo#g" "$out/book/common.js" "$out/book/index.html" "$out/book/cancel.html"
+if grep -rq 'yfulcyeoqavqarpfnznw\|sb_publishable_' "$out/book"; then echo "::error::示範訂位頁還連到兩家店的資料庫"; exit 1; fi
+sed -i -E "s#(href|src)=\"(style\.css|common\.js|i18n\.js|theme\.js|anim\.js|demo\.js)\"#\1=\"\2?v=$v\"#g" "$out/book/index.html" "$out/book/cancel.html"

@@ -124,4 +124,24 @@ void main() {
     expect(find.text('庫存 按了 0 次'), findsOneWidget);
     expect(t.takeException(), isNull);
   });
+
+  // 試用報告 2026-12-02：總覽靠 TickerMode.valuesOf 知道自己被切回來，回來時才補讀剛登記的營收、進貨
+  testWidgets('只有目前這一頁的 TickerMode 是開的；切回來會通知那一頁', (t) async {
+    final seen = <String, List<bool>>{};
+    Widget probe(String id) => Builder(builder: (c) {
+          (seen[id] ??= []).add(TickerMode.valuesOf(c).enabled);
+          return Text(id);
+        });
+    Widget at(int i) => MaterialApp(
+          home: LazyIndexedStack(index: i, ids: const ['總覽', '營收'], scope: 'yc', children: [probe('總覽'), probe('營收')]),
+        );
+    await t.pumpWidget(at(0));
+    expect(seen['總覽']!.last, isTrue);
+    await t.pumpWidget(at(1));
+    expect(seen['總覽']!.last, isFalse);
+    expect(seen['營收']!.last, isTrue);
+    await t.pumpWidget(at(0));
+    expect(seen['總覽']!.last, isTrue);
+    expect(seen['營收']!.last, isFalse);
+  });
 }

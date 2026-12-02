@@ -188,7 +188,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             appBar: AppBar(
               title: Text('訂位・${widget.membership.storeName}'),
               actions: [
-                if (settings != null && !AppConfig.demo) // 示範模式沒有可用的訂位頁（Codex 審查）
+                // 示範版：公版那一份有示範訂位頁（book/）；兩家店的示範版沒有
+                if (settings != null && (!AppConfig.demo || AppConfig.selfSignup))
                   IconButton(
                     tooltip: '訂位頁連結',
                     icon: const Icon(Icons.link),

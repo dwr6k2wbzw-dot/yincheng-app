@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -410,7 +411,11 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                       textAlign: TextAlign.right,
                       style: cell.copyWith(fontWeight: top ? FontWeight.w700 : null, color: top ? AppColors.primary : null)),
                 ),
-                SizedBox(width: 64, child: Text('${(guests / r.length).toStringAsFixed(1)} 位', textAlign: TextAlign.right, style: cell)),
+                // 整數就不帶小數（試用報告 2026-12-02：「12.0 位」）
+                SizedBox(
+                    width: 64,
+                    child: Text('${(guests / r.length) % 1 == 0 ? (guests ~/ r.length) : (guests / r.length).toStringAsFixed(1)} 位',
+                        textAlign: TextAlign.right, style: cell)),
                 SizedBox(
                   width: 72,
                   child: Text(guests > 0 ? ntd((base / guests).round()) : '—', textAlign: TextAlign.right, style: cell),
@@ -663,6 +668,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       final repo = AppScope.of(context).repo;
       await repo.saveRevenueEntry(widget.membership.storeId, d);
       _wrote = true;
+      markOverviewDataChanged();
       if (_stale(gen)) return;
       _newRowUnread = d.id == null;
       // 小城外：資料庫寫入時會依 iCHEF 重算現金、刷卡（0096），讀回來確認實際存進去的數字

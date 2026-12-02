@@ -143,6 +143,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   if (ok != true || !context.mounted) return null;
   try {
     await repo.deletePurchase(p.id);
+    markOverviewDataChanged();
     if (!context.mounted) return 'deleted';
     showMessage(context, '已刪除');
     return 'deleted';

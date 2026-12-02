@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
@@ -1272,6 +1273,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         items: itemsToSave,
         negate: isReturn,
       );
+      markOverviewDataChanged();
       if (itemsToSave != null) app.stockRevision.value++;
       if (mounted) {
         _saved = true;

@@ -408,7 +408,25 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site', 'from-xc
       try { await load(); } catch (_) {}
     }
   };
-  try { await load(); } catch (ex) { $('contact').textContent = YCI.err(ex.message); }
+  // 打不開：網址錯了（找不到這家店）或連線失敗。照語言說明，給客人出路：回上一頁、重新整理（試用報告 2026-12-02）
+  function loadFailed(ex) {
+    const msg = (ex && ex.message) || '';
+    const nf = /找不到這家店的訂位頁/.test(msg);
+    $('store').textContent = nf ? T('notFoundTitle') : T('booking');
+    if (nf) $('store').style.cssText = 'letter-spacing:.04em;font-size:clamp(22px,6.4vw,30px)';  // 店名用的大字距放在句子上太散
+    document.title = nf ? T('notFoundTitle') : T('booking');
+    $('contact').textContent = nf ? T('notFoundBody') : YCI.err(msg);
+    const acts = [];
+    if (!nf) acts.push('<button type="button" class="primary" id="retry">' + T('retry') + '</button>');
+    if (history.length > 1) acts.push('<button type="button" class="primary ghost" id="back">' + T('goBack') + '</button>');
+    if (!acts.length) return;
+    const box = $('done');
+    box.innerHTML = acts.join('<div style="height:10px"></div>');
+    box.hidden = false;
+    if ($('retry')) $('retry').onclick = () => location.reload();
+    if ($('back')) $('back').onclick = () => history.back();
+  }
+  try { await load(); } catch (ex) { loadFailed(ex); }
 })();
 </script>
 <script src="theme.js"></script>

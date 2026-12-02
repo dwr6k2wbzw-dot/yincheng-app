@@ -352,9 +352,12 @@ int minutesOf(String hhmm) {
 const reservationDedicatedSlugs = {'yincheng', 'xcw'};
 
 /// 公開訂位頁網址（訂位管理的分享連結、開店精靈共用這一個）
-String reservationPageUrl(String slug) => reservationDedicatedSlugs.contains(slug)
-    ? '${AppConfig.bookBase}$slug/'
-    : '${AppConfig.bookBase}?s=${Uri.encodeQueryComponent(slug)}';
+String reservationPageUrl(String slug) => AppConfig.demo
+    // 示範版：同一個網址底下的示範訂位頁（book/，不連資料庫；tool/build_demo.sh）
+    ? '${Uri.base.resolve('book/')}?s=${Uri.encodeQueryComponent(slug)}'
+    : reservationDedicatedSlugs.contains(slug)
+        ? '${AppConfig.bookBase}$slug/'
+        : '${AppConfig.bookBase}?s=${Uri.encodeQueryComponent(slug)}';
 
 
 /// 某一天的線上訂位上限（0052）

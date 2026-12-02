@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:shared_preferences/shared_preferences.dart';
+
 import '../config.dart';
 import 'attendance_setup.dart';
 import 'booking_import.dart';
@@ -3015,13 +3017,21 @@ class DemoRepository implements Repository {
   final Map<String, List<Reservation>> _demoRes = {}; // 依店家分開
   final Map<String, Map<String, dynamic>> _demoResSettings = {};
   @override
-  Future<ReservationSettings?> reservationSettings(String storeId) async =>
-      // 公版新店（示範）：開店精靈建好之前沒有訂位設定
+  Future<ReservationSettings?> reservationSettings(String storeId) async {
+    final row = _resRow(storeId);
+    if (row == null) return null;
+    _publishBooking(storeId, row);
+    return ReservationSettings.fromRow(row);
+  }
+
+  /// 訂位設定的原始一列（同資料庫 reservation_settings）；公版新店（示範）開店精靈建好之前沒有
+  Map<String, dynamic>? _resRow(String storeId) =>
       storeId == _demoNewStoreId && !_demoResSettings.containsKey(storeId)
       ? null
-      : ReservationSettings.fromRow({
+      : {
           'store_id': storeId,
-          'slug': 'demo',
+          // 兩家範例店各自一個代號（示範訂位頁靠代號分店）
+          'slug': storeId == 'xc' ? 'demo-xc' : 'demo',
           'enabled': true,
           'display_name': '示範店',
           if (storeId == _demoNewStoreId) ...{
@@ -3049,7 +3059,99 @@ class DemoRepository implements Repository {
           },
           ...?_demoResSettings[storeId],
           },
-        });
+        };
+
+  // ---------------- 示範訂位頁（book/，tool/book_demo/demo.js） ----------------
+  // 示範版沒有資料庫：把這家店的訂位設定、訂位頁資料寫在這個瀏覽器，訂位頁讀；客人送出的訂位訂位頁寫回來，這裡讀進訂位清單。
+  // 同一個網站也開著兩家店的正式版，只留最近 4 家、不放上傳的圖片，不要占太多空間。
+  static const _bookKey = 'zg_demo_booking', _bookedKey = 'zg_demo_booked';
+  Future<void> _publishBooking(String storeId, Map<String, dynamic> row) async {
+    try {
+      final slug = row['slug'] as String?;
+      if (slug == null) return;
+      final p = _demoProfiles[storeId] ?? (storeId == _demoNewStoreId ? null : _demoDefaultProfile);
+      String? builtIn(String? f) => f != null && !f.contains('/') ? f : null; // 上傳的圖只在 App 的記憶體裡
+      final settings = <String, dynamic>{
+        for (final k in const [
+          'enabled', 'display_name', 'address', 'phone', 'contact_note', 'contact_note_i18n', 'slot_times',
+          'weekday_slot_times', 'closed_weekdays', 'max_groups_per_day', 'max_guests_per_day', 'max_party',
+          'days_ahead', 'same_day_cutoff', 'large_party_size',
+        ])
+          if (row[k] != null) k: row[k],
+      };
+      if (settings['slot_times'] == null) {
+        // 範例店只有頭尾時段：照 30 分鐘一格展開
+        final f = minutesOf(hm(row['first_slot'])), l = minutesOf(hm(row['last_slot']));
+        settings['slot_times'] = [
+          for (var m = f; m <= l; m += 30) '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
+        ];
+      }
+      final page = p == null ? <String, dynamic>{} : (_profileRow(p)..remove('sister_store_id'));
+      page['logo_url'] = builtIn(page['logo_url'] as String?);
+      page['hero_url'] = builtIn(page['hero_url'] as String?);
+      final prefs = await SharedPreferences.getInstance();
+      final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map);
+      all.remove(slug);
+      all[slug] = {'settings': settings, 'profile': page};
+      while (all.length > 4) {
+        all.remove(all.keys.first);
+      }
+      await prefs.setString(_bookKey, jsonEncode(all));
+    } catch (_) {} // 測試環境、瀏覽器不讓寫：訂位頁就打不開，App 照常
+  }
+
+  /// 示範訂位頁送出的訂位（同一個瀏覽器）讀進這家店的訂位清單，新的那幾筆也進「今日訂位」的動態
+  final _webEvents = <String, List<AppNotification>>{};
+  Future<void> _pullWebBookings(String storeId) async {
+    final slug = _resRow(storeId)?['slug'] as String?;
+    if (slug == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
+      final res = _demoRes[storeId] ??= _fresh ? [] : _seedReservations(storeId);
+      for (final b in list.whereType<Map>()) {
+        if (b['slug'] != slug) continue;
+        final id = 'web-${b['token']}';
+        final date = DateTime.parse(b['date'] as String);
+        final party = (b['party'] as num).toInt();
+        final r = Reservation(
+          id: id,
+          date: DateTime(date.year, date.month, date.day),
+          time: b['time'] as String,
+          party: party,
+          name: b['name'] as String? ?? '',
+          phone: b['phone'] as String? ?? '',
+          email: b['email'] as String?,
+          note: b['note'] as String?,
+          status: b['status'] as String? ?? 'confirmed',
+          source: 'web',
+          ref: b['ref'] as String?,
+          lang: b['lang'] as String? ?? 'zh',
+          createdAt: DateTime.tryParse(b['at'] as String? ?? '')?.toLocal() ?? DateTime.now(),
+          requestedParty: (b['requested_party'] as num?)?.toInt(),
+          partyRequestStatus: b['party_request_status'] as String?,
+        );
+        final i = res.indexWhere((x) => x.id == id);
+        if (i >= 0) {
+          // 客人在「我的訂位」取消、申請改人數：照訂位頁的狀態（店家在 App 改過的不蓋回去）
+          if (res[i].status == 'confirmed' && r.status == 'cancelled' || r.partyRequestStatus != res[i].partyRequestStatus) {
+            res[i] = r;
+          }
+          continue;
+        }
+        res.add(r);
+        _webEvents.putIfAbsent(storeId, () => []).add(AppNotification(
+          id: 950 + res.length,
+          kind: 'reservation',
+          title: '新訂位',
+          body: '${r.name}・${r.date.month}/${r.date.day} ${r.time}・${r.party} 位',
+          actorName: '客人',
+          createdAt: r.createdAt,
+        ));
+      }
+    } catch (_) {}
+  }
   @override
   Future<void> saveReservationSettings(
     String storeId,
@@ -4575,18 +4677,22 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<Reservation>> allReservations(String storeId) async => [
-    ...(_demoRes[storeId] ??= _seedReservations(storeId)),
-  ];
+  Future<List<Reservation>> allReservations(String storeId) async {
+    await _pullWebBookings(storeId);
+    return [...(_demoRes[storeId] ??= _seedReservations(storeId))];
+  }
 
   @override
   Future<List<Reservation>> reservations(
     String storeId,
     DateTime from,
     DateTime to,
-  ) async => (_demoRes[storeId] ??= _seedReservations(
-    storeId,
-  )).where((r) => !r.date.isBefore(from) && !r.date.isAfter(to)).toList();
+  ) async {
+    await _pullWebBookings(storeId);
+    return (_demoRes[storeId] ??= _seedReservations(storeId))
+        .where((r) => !r.date.isBefore(from) && !r.date.isAfter(to))
+        .toList();
+  }
 
   /// 示範用的今天訂位（時間軸、座位圖看得到東西；2026-11-01）
   List<Reservation> _seedReservations(String storeId) {
@@ -5164,7 +5270,12 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<AppNotification>> reservationEvents(String storeId) async => _fresh ? [] : [
+  Future<List<AppNotification>> reservationEvents(String storeId) async {
+    await _pullWebBookings(storeId);
+    return [...?_webEvents[storeId]?.reversed, if (!_fresh) ..._sampleReservationEvents()];
+  }
+
+  List<AppNotification> _sampleReservationEvents() => [
     AppNotification(
       id: 901,
       kind: 'reservation',
