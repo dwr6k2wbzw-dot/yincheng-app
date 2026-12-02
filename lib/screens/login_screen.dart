@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_screen.dart' show pendingPunch;
+import '../services/auth_captcha.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -50,7 +51,7 @@ class _LoginScreenState extends State<LoginScreen> {
           (await SharedPreferences.getInstance()).setString(AppState.pendingCodeKey, code.toUpperCase());
         } catch (_) {}
       }
-      final signedIn = await repo.signUp(email, _password.text);
+      final signedIn = await repo.signUp(email, _password.text, captchaToken: await authCaptchaToken());
       if (!signedIn && mounted) {
         await showDialog<void>(
           context: context,
@@ -77,7 +78,8 @@ class _LoginScreenState extends State<LoginScreen> {
     }
     setState(() => _busy = true);
     try {
-      await AppScope.of(context).repo.signIn(_email.text, _password.text);
+      final repo = AppScope.of(context).repo;
+      await repo.signIn(_email.text, _password.text, captchaToken: await authCaptchaToken());
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {

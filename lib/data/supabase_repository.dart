@@ -39,8 +39,8 @@ class SupabaseRepository implements Repository {
   @override
   String? get currentUserEmail => _db.auth.currentUser?.email;
   @override
-  Future<void> signIn(String email, String password) =>
-      _db.auth.signInWithPassword(email: email.trim(), password: password);
+  Future<void> signIn(String email, String password, {String? captchaToken}) =>
+      _db.auth.signInWithPassword(email: email.trim(), password: password, captchaToken: captchaToken);
   @override
   Future<void> signOut() async {
     await RowCache.clear(); // 登出就清掉手機裡存的上次資料
@@ -149,10 +149,10 @@ class SupabaseRepository implements Repository {
   (double?,)? peekPettyCashBalance(String storeId) =>
       _peek(_ck('petty', [storeId]), (raw) => ((raw as Map)['v'] == null ? null : toDouble(raw['v']),));
   @override
-  Future<bool> signUp(String email, String password) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
     // 確認信的連結回到目前這個網址（GitHub Pages）
     final back = '${Uri.base.origin}${Uri.base.path}';
-    final r = await _db.auth.signUp(email: email.trim(), password: password, emailRedirectTo: back);
+    final r = await _db.auth.signUp(email: email.trim(), password: password, emailRedirectTo: back, captchaToken: captchaToken);
     return r.session != null;
   }
 

@@ -360,6 +360,47 @@ window.ycSaveFile = async function (bytes, name, mime) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
   return 'downloaded';
 };
+// 登入／註冊前的機器人驗證（公版，Cloudflare Turnstile；2026-12-02）。只有公版那一份 App 建置時有給 site key，
+// Dart 才會呼叫；隱城／小城外那一份不會載入 Cloudflare 的程式。大部分人看不到任何畫面（自動通過），
+// 需要確認時才跳出 Cloudflare 的小框。回傳一次性 token；按取消、逾時、載入失敗都丟錯（訊息是中文）。
+window.ycCaptcha = function (siteKey) {
+  return new Promise(function (ok, bad) {
+    var done = false, wid = null;
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(10,10,9,.72)';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#16150F;border:1px solid #3A3426;border-radius:14px;padding:18px 18px 12px;color:#E9E4D8;font:15px/1.5 system-ui,sans-serif;text-align:center;min-width:300px';
+    box.innerHTML = '<div style="margin-bottom:10px">確認你不是機器人…</div><div id="yc-cf"></div>';
+    var cancel = document.createElement('button');
+    cancel.textContent = '取消';
+    cancel.style.cssText = 'margin-top:8px;background:none;border:0;color:#B9B2A2;font:inherit;padding:10px 16px;cursor:pointer';
+    box.appendChild(cancel); wrap.appendChild(box); document.body.appendChild(wrap);
+    function end(err, token) {
+      if (done) return; done = true; clearTimeout(timer);
+      try { if (wid !== null && window.turnstile) window.turnstile.remove(wid); } catch (e) {}
+      wrap.remove();
+      if (err) bad(new Error(err)); else ok(token);
+    }
+    cancel.onclick = function () { end('已取消'); };
+    var timer = setTimeout(function () { end('驗證逾時，請再試一次'); }, 90000);
+    function render() {
+      if (done) return;
+      wid = window.turnstile.render('#yc-cf', {
+        sitekey: siteKey, action: 'auth', theme: 'dark', language: 'zh-tw',
+        callback: function (t) { end(null, t); },
+        'error-callback': function () { end('驗證沒有通過，請再試一次'); },
+        'expired-callback': function () { end('驗證逾時，請再試一次'); }
+      });
+    }
+    if (window.turnstile) { render(); return; }
+    window.ycCaptchaReady = render;
+    var sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ycCaptchaReady';
+    sc.async = true;
+    sc.onerror = function () { end('驗證程式下載失敗，請檢查網路'); };
+    document.head.appendChild(sc);
+  });
+};
 window.ycOcr = async function (dataUrl) {
   if (!window.Tesseract) {
     await new Promise(function (ok, bad) {

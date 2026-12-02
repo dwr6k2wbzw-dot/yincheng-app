@@ -18,6 +18,10 @@ class AppConfig {
   /// 隱城／小城外這一份不開（資料庫那邊的開關也是關的，開了這個參數也建不了）。
   static const selfSignup = bool.fromEnvironment('SELF_SIGNUP', defaultValue: false);
 
+  /// 公版登入／註冊的機器人驗證（Cloudflare Turnstile 的 site key，公開值）。只有公版那一份建置時給
+  /// （deploy.yml 讀 repo 變數 SAAS_TURNSTILE_SITE_KEY）；空的＝不驗證（隱城／小城外、示範版）。
+  static const authCaptchaKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
+
   /// 客人訂位頁放在哪裡：公版那一份放在 …/yincheng-app/saas/book/（連公版的資料庫；2026-12-02 公版測試環境），
   /// 兩家店這一份照舊 …/yincheng-app/book/。
   static const bookBase = selfSignup
