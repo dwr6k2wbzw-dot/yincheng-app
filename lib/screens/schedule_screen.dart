@@ -10,6 +10,7 @@ import '../data/shift_off_rules.dart';
 import '../data/shift_photo_upload.dart';
 import '../data/shift_links.dart';
 import '../data/shift_marks.dart';
+import '../data/store_features.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -62,6 +63,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   ShiftMonth? _data;
   ShiftPlanSetup? _setup; // 每天要幾人、指休等（讀不到就是 null，不影響看班表）
   Map<String, SpecialLeave>? _leave; // 特休自動算（ops 0138；null＝資料庫還沒更新，照舊手動填）
+  // V／O 的時間（ops 0127「班的時間」）：用 V／O 記號的店（隱城），月統計的總時數照它算（老闆 2026-12-02）
+  List<ShiftMarkTime> _markTimes = const [];
   bool _started = false;
   // 班表照片辨識的方式（ops 0153）：api＝公版的店，上傳完直接請後臺辨識；subscription＝每小時同步（隱城、小城外，畫面照舊）
   String _photoAi = 'subscription';
@@ -96,6 +99,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<ShiftMonth> _load() async {
     // 切月份時，上一個月份的資料比較晚回來也不能蓋掉現在看的月份（2026-11-13 健檢）
     final m = _month;
+    // 只有用 V／O 的店要讀；讀不到就當沒設時間（V、O 不算時數，畫面會提醒），不擋班表
+    final times = StoreFeatures.of(_storeName).shiftCodes
+        ? Future.value(const <ShiftMarkTime>[])
+        : _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]);
     final r = await Future.wait<Object?>([
       _repo.shiftMonth(_store, m),
       // 排班設定只拿來判斷「排好了沒」和標出缺人的日子；讀不到不擋班表（2026-11-16 健檢）
@@ -109,10 +116,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _photoAiLoaded = true;
     }
     final d = r[0] as ShiftMonth;
+    final t = await times;
     if (m == _month) {
       _data = d;
       _setup = r[1] as ShiftPlanSetup?;
       _leave = r[2] as Map<String, SpecialLeave>?;
+      _markTimes = t;
     }
     return d;
   }
@@ -340,13 +349,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 開對話框時就固定月份：存檔途中切到別的月份，也要寫回這個月（程式審查 P1）
     final month = _month, store = _store;
     final st = d.stats[p.id] ?? const ShiftStats();
-    final hoursMode = _codeHours != null;
+    // 兩家店統一填「未休／補休」與特休（老闆 2026-12-02：隱城改成跟小城外一樣；應休改在自動排班時確認）
     String f(double? v) => v == null ? '' : (v == v.roundToDouble() ? v.toInt().toString() : v.toString());
-    final s = TextEditingController(text: f(hoursMode ? st.compUnused : st.shouldOff));
+    final s = TextEditingController(text: f(st.compUnused));
     // ops 0138：特休改成自動算，這裡只能「改成這個月月底剩幾天」（空白＝不改；0175 只動這個月和之後）
     final lv = _leave?[p.id];
     final auto = _leave != null && p.isFull;
-    final u = TextEditingController(text: auto ? '' : f(hoursMode ? st.specialTotal : st.prevUnused));
+    final u = TextEditingController(text: auto ? '' : f(st.specialTotal));
     DateTime? hire = p.hireDate;
     String? errS, errU;
     final ok = await showDialog<bool>(
@@ -356,7 +365,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           title: Text('${p.label}・${month.month} 月'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(labelText: hoursMode ? '未休／補休（天）' : '本月應休（天）', errorText: errS)),
+                decoration: InputDecoration(labelText: '未休／補休（天）', errorText: errS)),
             if (auto) ...[
               const SizedBox(height: 12),
               Align(
@@ -375,7 +384,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       helperText: '空白＝不改；只改 ${month.month} 月和之後，之前的月份不變；會記下是誰改的', helperMaxLines: 3)),
             ] else
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: hoursMode ? '累計特休（天）' : '原未休特休（天）', errorText: errU)),
+                  decoration: InputDecoration(labelText: '累計特休（天）', errorText: errU)),
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -415,13 +424,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           store,
           p.id,
           month,
-          auto
-              ? (hoursMode
-                  ? ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: st.specialTotal)
-                  : ShiftStats(shouldOff: a, prevUnused: st.prevUnused, compUnused: st.compUnused, specialTotal: st.specialTotal))
-              : hoursMode
-                  ? ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: b)
-                  : ShiftStats(shouldOff: a, prevUnused: b, compUnused: st.compUnused, specialTotal: st.specialTotal));
+          ShiftStats(shouldOff: st.shouldOff, prevUnused: st.prevUnused, compUnused: a, specialTotal: auto ? st.specialTotal : b));
       if (auto && b != null && b != lv?.balance) {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
       }
@@ -702,10 +705,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
               const SizedBox(height: 16),
-              if (_codeHours != null)
-                _hoursSummary(d, [...full, ...part])
-              else if (full.isNotEmpty)
-                _monthSummary(d, full),
+              // 兩家店同一張月統計（老闆 2026-12-02：隱城改成跟小城外一樣）
+              if (full.isNotEmpty || part.isNotEmpty) _hoursSummary(d, [...full, ...part]),
               const SizedBox(height: 12),
               _photoRow(d),
               const SizedBox(height: 16),
@@ -789,15 +790,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
               ]),
               if (_canEdit)
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
+                const Padding(
+                  padding: EdgeInsets.only(top: 6),
                   child: InfoLine(
                     icon: Icons.touch_app_outlined,
                     padding: EdgeInsets.zero,
                     text: '點格子改班、點日期加備註',
-                    detail: _codeHours != null
-                        ? '點格子改班（兼職可選時段）、點日期加備註、點下方統計填未休／補休與特休。'
-                        : '點格子改班（兼職可選時段）、點日期加備註、點下方統計填應休與特休。',
+                    detail: '點格子改班（兼職可選時段）、點日期加備註、點下方統計填未休／補休與特休。',
                   ),
                 ),
             ]),
@@ -1057,76 +1056,42 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       '特休剩餘＝起算的天數 − 班表上劃「特休」的天數 ＋ 到職滿期自動加的天數（照報到日，勞基法：滿半年 3 天、1 年 7 天、2 年 10 天、3～4 年 14 天、5～9 年 15 天、10 年起每年多 1 天，最多 30 天）。'
       '加的天數到了那天才算進去；排在之後的特休，排上去就先扣。沒填報到日不會自動加。點名字可以看下次加幾天、調整天數。';
 
-  Widget _monthSummary(ShiftMonth d, List<ShiftPerson> full) {
-    String n(double? v) => v == null ? '—' : (v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1));
-    TableRow row(List<String> cells, {bool head = false, VoidCallback? onTap}) => TableRow(children: [
-          for (final (i, c) in cells.indexed)
-            InkWell(
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                child: Text(c,
-                    textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                    style: TextStyle(
-                        fontSize: head ? 11 : 13,
-                        color: head ? AppColors.muted : null,
-                        fontWeight: i == 0 && !head ? FontWeight.w600 : null)),
-              ),
-            ),
-        ]);
-    return SectionCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text('${_month.month} 月休假統計（正職）', style: TextStyle(color: AppColors.muted)),
-        const SizedBox(height: 6),
-        Table(
-          columnWidths: const {0: FlexColumnWidth(1.3)},
-          children: [
-            row(_leave != null ? ['', '應休', '已休', '特休\n剩餘', '報到日'] : ['', '應休', '已休', '原未休\n特休', '剩餘未休\n特休', '報到日'], head: true),
-            for (final p in full)
-              () {
-                final st = d.stats[p.id] ?? const ShiftStats();
-                if (_leave != null) {
-                  return row([
-                    p.shortLabel,
-                    n(st.shouldOff),
-                    n(d.offDays(p.id).toDouble()),
-                    n(_leave![p.id]?.balance),
-                    p.hireDate == null ? '—' : DateFormat('yy/M/d').format(p.hireDate!),
-                  ], onTap: _canEdit ? () => _editStats(p, d) : null);
-                }
-                final should = st.shouldOff, prev = st.prevUnused;
-                final taken = d.offDays(p.id).toDouble();
-                // 排「特休」的天數直接用掉特休（0072，老闆 2026-10-27 隱城也加特休）
-                final leave = d.leaveDays(p.id).toDouble();
-                final remain = (should != null && prev != null) ? prev - (taken - should) - leave : null;
-                return row([
-                  p.shortLabel,
-                  n(should),
-                  n(taken),
-                  n(prev),
-                  n(remain),
-                  p.hireDate == null ? '—' : DateFormat('yy/M/d').format(p.hireDate!),
-                ], onTap: _canEdit ? () => _editStats(p, d) : null);
-              }(),
-          ],
-        ),
-        const SizedBox(height: 4),
-        InfoLine(
-          icon: null,
-          padding: EdgeInsets.zero,
-          text: '怎麼算的',
-          detail: _leave != null
-              ? '已休＝休＋指休（特休不算）。$_leaveRule'
-              : '已休＝休＋指休；剩餘未休特休＝原未休特休 −（已休 − 應休）− 排特休的天數',
-        ),
-      ]),
-    );
+  /// 用 V／O 的店（隱城）一格幾小時：時段照實際時間；V、O 照「班的時間」（那天的星期另設的優先）。
+  /// null＝有上班但沒設時間，算不出時數。
+  double? _markHours(String? m, int day) {
+    if (!ShiftMonth.isOn(m)) return 0;
+    if (ShiftMonth.isRange(m)) return ShiftMonth.hoursOf(m, const {});
+    final t = (m == 'V' || m == 'O') ? markTimeOn(_markTimes, m!, DateTime(_month.year, _month.month, day)) : _codeTimes[m];
+    return t == null || t.isEmpty ? null : ShiftMonth.hoursOf(t, const {});
   }
 
-  /// 小城外：總時數（自動算）、月休（自動算）、未休／補休、累計特休（手動）
+  /// 月統計（兩家店同一張；老闆 2026-12-02 隱城改成跟小城外一樣）：
+  /// 總時數、上班天數、月休（自動算）、未休／補休（手動）、累計特休（自動算）
   Widget _hoursSummary(ShiftMonth d, List<ShiftPerson> people) {
-    final ch = _codeHours!;
+    final ch = _codeHours;
     String n(double? v) => v == null ? '—' : _num(v);
+    // 用 V／O 的店：沒設時間的班不算時數，列出來提醒（記號 → 幾格）
+    final untimed = <String, int>{};
+    double hoursOf(ShiftPerson p) {
+      if (ch != null) return d.hours(p.id, ch);
+      var sum = 0.0;
+      for (final e in (d.marks[p.id] ?? const <int, String>{}).entries) {
+        final h = _markHours(e.value, e.key);
+        if (h == null) {
+          untimed.update(e.value, (c) => c + 1, ifAbsent: () => 1);
+        } else {
+          sum += h;
+        }
+      }
+      return sum;
+    }
+    final hours = {for (final p in people) p.id: hoursOf(p)};
+    final times = ([..._markTimes]..sort((a, b) => a.mark != b.mark ? a.mark.compareTo(b.mark) : a.weekday.compareTo(b.weekday)))
+        .map((t) => '${t.mark}${t.weekday == 0 ? '' : '（${weekdayLabels[t.weekday]}）'} ${t.timeRange.replaceFirst('-', '~')}')
+        .join('、');
+    final how = ch != null
+        ? '總時數＝整個月（含月底最後一天）'
+        : '總時數＝整個月（含月底最後一天）；V、O 照出勤管理的「班的時間」算（${times.isEmpty ? '還沒設' : times}），兼職時段照實際時間（過午夜算到隔天）';
     TableRow row(List<String> cells, {bool head = false, VoidCallback? onTap}) => TableRow(children: [
           for (final (i, c) in cells.indexed)
             InkWell(
@@ -1155,7 +1120,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 final st = d.stats[p.id] ?? const ShiftStats();
                 return row([
                   p.isFull ? p.shortLabel : '${p.shortLabel}（兼）',
-                  _num(d.hours(p.id, ch)),
+                  _num(hours[p.id]!),
                   '${d.workDays(p.id)}',
                   p.isFull ? '${d.offDays(p.id)}' : '—',
                   p.isFull ? n(st.compUnused) : '—',
@@ -1164,14 +1129,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               }(),
           ],
         ),
+        if (untimed.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                '${untimed.entries.map((e) => '${e.key} ${e.value} 格').join('、')}沒設時間，沒算進總時數'
+                '${_canEdit ? '（到出勤管理的「班的時間」設定）' : ''}',
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
         const SizedBox(height: 4),
         InfoLine(
           icon: null,
           padding: EdgeInsets.zero,
           text: '怎麼算的',
           detail: _leave != null
-              ? '總時數＝整個月（含月底最後一天）；月休＝休＋指休（特休另計、不算月休）；未休／補休由老闆或店長填。累計特休自動算：$_leaveRule'
-              : '總時數＝整個月（含月底最後一天）；月休＝休＋指休（特休另計、不算月休）；未休／補休、累計特休由老闆或店長填。',
+              ? '$how；月休＝休＋指休（特休另計、不算月休）；未休／補休由老闆或店長填。累計特休自動算：$_leaveRule'
+              : '$how；月休＝休＋指休（特休另計、不算月休）；未休／補休、累計特休由老闆或店長填。',
         ),
       ]),
     );
