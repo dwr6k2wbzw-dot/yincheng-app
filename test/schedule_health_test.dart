@@ -41,6 +41,12 @@ void main() {
       expect(parseDayNumber('人').ok, false);
       expect(parseDayNumber('號').ok, false);
     });
+    test('未休／補休可以填負數，其他欄位不行（Codex P2）', () {
+      expect(parseDayNumber('-2', negative: true).value, -2);
+      expect(parseDayNumber('－1.5', negative: true).value, -1.5);
+      expect(parseDayNumber('-2').ok, false);
+      expect(parseDayNumber('-', negative: true).ok, false);
+    });
     test('只收整數的欄位', () {
       expect(parseDayNumber('5', integer: true).value, 5);
       expect(parseDayNumber('5.5', integer: true).ok, false);

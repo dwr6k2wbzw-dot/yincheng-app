@@ -7,8 +7,10 @@ import 'models.dart';
 import 'shift_planner.dart';
 
 /// 數字欄：空白＝null；「8」「8.5」「８」「8天」都可以；其他字＝錯（ok=false），不能當成空白存檔。
-({bool ok, double? value}) parseDayNumber(String raw, {bool integer = false}) {
+/// [negative]：可以填負數（未休／補休的月底結餘，多休了幾天；Codex P2）
+({bool ok, double? value}) parseDayNumber(String raw, {bool integer = false, bool negative = false}) {
   var s = raw.trim().replaceAll(RegExp(r'\s'), '');
+  if (negative) s = s.replaceAll(RegExp('[－−–—]'), '-');
   const fw = '０１２３４５６７８９';
   for (var i = 0; i < 10; i++) {
     s = s.replaceAll(fw[i], '$i');
@@ -18,7 +20,7 @@ import 'shift_planner.dart';
   // 先判斷空白再拿掉單位：只打「天」不是空白，是打錯（Codex P2）
   s = s.replaceAll(RegExp(r'[天人號日]$'), '');
   final v = double.tryParse(s);
-  if (v == null || v < 0 || !v.isFinite) return (ok: false, value: null);
+  if (v == null || (v < 0 && !negative) || !v.isFinite) return (ok: false, value: null);
   if (integer && v != v.roundToDouble()) return (ok: false, value: null);
   return (ok: true, value: v);
 }

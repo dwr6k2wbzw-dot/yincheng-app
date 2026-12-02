@@ -374,7 +374,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             TextField(controller: o, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: '本月應休（天）', errorText: errO)),
             if (_comp == null)
-              TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   decoration: InputDecoration(labelText: '未休／補休（天）', errorText: errS))
             else ...[
               // 未休／補休自動累計（老闆 2026-12-02）；手動填＝這個月月底改成這個數字
@@ -390,7 +390,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       : '未休／補休自動算：上個月底 ${_num(carry ?? 0)} ＋ 應休 ${_num(st.shouldOff!)} − 已休 $taken ＝ ${_num(end!)} 天';
                 }(), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
-              TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              TextField(controller: s, keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
                   decoration: InputDecoration(labelText: '未休／補休 ${month.month} 月底改成（天）', errorText: errS,
                       helperText: '空白＝照自動算；填了之後的月份從這個數字接著算', helperMaxLines: 3)),
             ],
@@ -431,7 +431,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             FilledButton(
                 onPressed: () => set(() {
                       errO = parseDayNumber(o.text).ok ? null : '請只填數字（例：8 或 8.5）';
-                      errS = parseDayNumber(s.text).ok ? null : '請只填數字（例：8 或 8.5）';
+                      errS = parseDayNumber(s.text, negative: true).ok ? null : '請只填數字（例：8、8.5 或 -2）';
                       errU = parseDayNumber(u.text).ok ? null : '請只填數字（例：8 或 8.5）';
                       // 起算日之前的月份資料庫會拒絕；先擋下來，免得應休先存進去了（程式審查 P2）
                       final start = lv?.start;
@@ -448,7 +448,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
     if (ok != true) return;
     try {
-      final off = parseDayNumber(o.text).value, a = parseDayNumber(s.text).value, b = parseDayNumber(u.text).value;
+      final off = parseDayNumber(o.text).value, a = parseDayNumber(s.text, negative: true).value, b = parseDayNumber(u.text).value;
       await _repo.saveShiftStats(
           store,
           p.id,
