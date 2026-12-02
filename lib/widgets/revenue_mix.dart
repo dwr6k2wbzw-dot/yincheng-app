@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/revenue_lines.dart';
 import '../data/store_features.dart';
 
 import '../theme.dart';
@@ -42,6 +43,16 @@ List<RevenuePart> revenueParts(
     RevenuePart('酒水', drinks, AppColors.primary),
     RevenuePart('餐食', food, ramenColor),
     if (project != 0) RevenuePart('專案', project, AppColors.muted),
+  ];
+}
+
+/// 用自己分類的店（ops 0183）：營收組成照自己的營收分類（使用中的＋停用但有金額的），顏色照排序輪流
+List<RevenuePart> lineParts(RevenueLineSet set, Map<String, double> amounts, {bool onlyNonZero = false}) {
+  final all = set.sale;
+  return [
+    for (final l in set.shown('sale', amounts))
+      if (!onlyNonZero || (amounts[l.id] ?? 0) != 0)
+        RevenuePart(l.name, amounts[l.id] ?? 0, revenueLineColor(all.indexOf(l))),
   ];
 }
 

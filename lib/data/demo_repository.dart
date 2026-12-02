@@ -33,8 +33,15 @@ class DemoRepository implements Repository {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
-      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true));
-      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true));
+      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
+      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
+      // ops 0183：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
+      _storeKinds['yc'] = 'bar';
+      _storeKinds['xc'] = 'cafe';
+      _revLines['yc'] = _templateLines('bar');
+      _revLines['xc'] = _templateLines('cafe');
+      final set = RevenueLineSet(_revLines['yc']!);
+      _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
     }
     if (_email.contains('new')) _startFresh();
   }
@@ -1523,6 +1530,13 @@ class DemoRepository implements Repository {
     final name = Uri.base.queryParameters['store']?.trim() ?? '';
     if (_newStore == null && name.isNotEmpty) {
       _newStore = Membership(storeId: 'demo-new', storeName: name, role: Role.owner, displayName: '示範老闆');
+      // ops 0183：&kind=cafe 之類的選店型（沒給＝酒吧）
+      final kind = Uri.base.queryParameters['kind'];
+      _storeKinds['demo-new'] = kind;
+      if (AppConfig.selfSignup) {
+        _revLines['demo-new'] = _templateLines(kind);
+        StoreFeatures.remember(name, StoreFeatures(storeKind: kind));
+      }
       _seedCats('demo-new');
       final c = _storeCats['demo-new']!;
       c.add(CostCategory.full('demo-c${++_catSeq}', '咖啡豆', name, costGroup: 'food', inMiscRate: false, storeId: 'demo-new'));
@@ -1538,7 +1552,11 @@ class DemoRepository implements Repository {
       throw Exception('message: SIGNUP_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
+    // ops 0183：記下店型；進貨類別、收款方式、營收分類照店型帶入
+    _storeKinds['demo-new'] = kind;
+    _storeCats.remove('demo-new');
     _seedCats('demo-new');
+    _revLines['demo-new'] = AppConfig.selfSignup ? _templateLines(kind) : [];
     if (_fresh) {
       _demoMembers
         ..clear()
@@ -1572,7 +1590,9 @@ class DemoRepository implements Repository {
     }
     _preferRun = kind == 'other' ? null : 5;
     final name = _newStore?.storeId == storeId ? _newStore!.storeName : null;
-    if (name != null) StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty));
+    if (name != null) {
+      StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
+    }
   }
   @override
   Future<String> createInvite(List<String> storeIds, Role role, String name) async {
@@ -1798,6 +1818,14 @@ class DemoRepository implements Repository {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    final lineSet = RevenueLineSet(_linesOf(storeId));
+    if (lineSet.inUse || e.lines != null) {
+      final saved = _withLines(storeId, e, lineSet);
+      final list = _revList(storeId);
+      list.removeWhere((x) => x.id == saved.id);
+      list.add(saved);
+      return;
+    }
     final saved = RevenueEntry(
       id: e.id ?? 'rev${++_seq}',
       bizDate: e.bizDate,
@@ -2328,6 +2356,8 @@ class DemoRepository implements Repository {
       card: revenue - (revenue * 0.32).roundToDouble(),
       targetAmount: 600000,
       targetRate: 0.8333,
+      // ops 0183（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
+      lineAmounts: _sampleLineAmounts(storeId, revenue),
       drinkCostRate: 0.2200,
       foodCostRate: 0.4000,
       totalCostRate: 0.2500,
@@ -2388,6 +2418,13 @@ class DemoRepository implements Repository {
       foodCost: foodCost,
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
+      // ops 0183：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
+      lineAmounts: _linesOf(storeId).isEmpty
+          ? null
+          : {
+              for (final e in rev)
+                for (final l in (e.lines ?? const <String, double>{}).entries) l.key: 0.0,
+            }.map((k, _) => MapEntry(k, rev.fold<double>(0, (a, e) => a + (e.lines?[k] ?? 0)))),
     );
   }
 
@@ -2490,11 +2527,163 @@ class DemoRepository implements Repository {
   int _seedCats(String storeId) {
     final list = _storeCats.putIfAbsent(storeId, () => []);
     if (list.isNotEmpty) return 0;
-    for (final (n, g, misc) in const [('酒水', 'drink', false), ('餐食', 'food', false), ('雜項', 'other', true)]) {
-      list.add(CostCategory.full('demo-c${++_catSeq}', n, _newStore?.storeName,
-          costGroup: g, inMiscRate: misc, storeId: storeId));
+    // ops 0183：照店型（沒有店型＝酒水、餐食、雜項，跟 0165 一樣）
+    for (final t in costCategoryTemplate(_storeKinds[storeId])) {
+      list.add(CostCategory.full('demo-c${++_catSeq}', t.name, _newStore?.storeName,
+          costGroup: t.group, inMiscRate: t.misc, storeId: storeId));
     }
-    return 3;
+    return list.length;
+  }
+
+  // ---------------- 營收分類與收款方式（ops 0183，公版） ----------------
+  final _revLines = <String, List<RevenueLine>>{};
+  final _storeKinds = <String, String?>{};
+  int _lineSeq = 0;
+
+  List<RevenueLine> _templateLines(String? kind) {
+    var n = 0;
+    return [
+      for (final t in revenueLineTemplate(kind))
+        RevenueLine(id: 'demo-line-${++_lineSeq}', kind: t.kind, name: t.name, bucket: t.bucket, sortOrder: (++n) * 10),
+    ];
+  }
+
+  /// 這家店的收款方式、營收分類（兩家店自己的示範沒有，畫面照原本）
+  List<RevenueLine> _linesOf(String storeId) => AppConfig.selfSignup ? (_revLines[storeId] ??= []) : const [];
+
+  /// 範例店內建的營收（固定欄位）換成照分類記（現金、信用卡、訂金；酒水＝酒水＋專案、餐食）
+  static RevenueEntry _sampleToLines(RevenueEntry e, RevenueLineSet set) {
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final lines = {
+      id('現金'): e.cash,
+      id('信用卡'): e.creditCard + e.amex,
+      id('訂金'): e.deposit,
+      id('酒水'): e.drinks + e.project,
+      id('餐食'): e.food,
+    };
+    return RevenueEntry.withLines(
+        id: e.id, bizDate: e.bizDate, lines: lines, set: set, guests: e.guests, note: e.note, source: e.source);
+  }
+
+  /// 範例店（示範酒吧）月總表的收款方式、營收分類：現金 32%、刷卡類（信用卡、行動支付）、酒水 84%、餐食
+  Map<String, double>? _sampleLineAmounts(String storeId, double revenue) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse) return null;
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final cash = (revenue * 0.32).roundToDouble(), card = revenue - cash;
+    final mobile = (card * 0.18).roundToDouble(), drinks = (revenue * 0.84).roundToDouble();
+    return {id('現金'): cash, id('信用卡'): card - mobile, id('行動支付'): mobile, id('酒水'): drinks, id('餐食'): revenue - drinks};
+  }
+
+  /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0183 的觸發器）
+  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set) {
+    if (!set.inUse) throw Exception('message: REVENUE_LINES_UNSET：這家店的營收沒有用自己的分類');
+    final lines = e.lines;
+    if (lines == null) throw Exception('message: REVENUE_LINES_REQUIRED：這家店的營收照自己的分類填，請重新整理 App 再存');
+    for (final x in lines.entries) {
+      final l = set.byId(x.key);
+      if (l == null) throw Exception('message: REVENUE_LINES_STORE：有一個收款方式或營收分類不是這家店的，請重新整理 App');
+      if (x.value < 0 || x.value > 100000000 || (x.value * 100).roundToDouble() != x.value * 100) {
+        throw Exception('message: REVENUE_LINES_AMOUNT：「${l.name}」要是 0～1 億、最多兩位小數');
+      }
+    }
+    return RevenueEntry.withLines(
+      id: e.id ?? 'rev${++_seq}',
+      bizDate: e.bizDate,
+      lines: lines,
+      set: set,
+      guests: e.guests,
+      note: (e.note?.trim().isEmpty ?? true) ? null : e.note!.trim(),
+      source: e.source,
+      fileImportId: e.fileImportId,
+    );
+  }
+
+  void _lineOwnerCheck(String storeId) {
+    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定營收分類與收款方式');
+    if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
+  }
+
+  bool _lineUsed(String storeId, String id) => _revList(storeId).any((e) => (e.lines?[id] ?? 0) != 0);
+
+  @override
+  Future<RevenueLineSet> revenueLines(String storeId) async => RevenueLineSet(List.of(_linesOf(storeId)));
+
+  @override
+  RevenueLineSet? peekRevenueLines(String storeId) => RevenueLineSet(List.of(_linesOf(storeId)));
+
+  @override
+  Future<String> saveRevenueLine(String storeId,
+      {String? id, required String kind, required String name, required String bucket, bool active = true}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    final n = name.trim();
+    if (n.isEmpty || n.length > 12) throw Exception('message: REVENUE_LINE_NAME：名稱要 1～12 個字');
+    final okBucket = kind == 'pay' ? const ['cash', 'card'].contains(bucket) : const ['drink', 'food', 'other'].contains(bucket);
+    if (!okBucket) throw Exception('message: REVENUE_LINE_BUCKET：請選算在哪一格');
+    if (list.isEmpty) throw Exception('message: REVENUE_LINES_UNSET：這家店還沒有換成自己的營收分類');
+    if (list.any((l) => l.kind == kind && l.name == n && l.id != id)) {
+      throw Exception('message: REVENUE_LINE_TAKEN：已經有同名的了，請換一個名字');
+    }
+    if (id == null) {
+      if (list.where((l) => l.kind == kind).length >= 20) {
+        throw Exception('message: REVENUE_LINE_LIMIT：收款方式、營收分類各最多 20 個');
+      }
+      final top = list.where((l) => l.kind == kind).fold<int>(0, (a, l) => l.sortOrder > a ? l.sortOrder : a);
+      final l = RevenueLine(id: 'demo-line-${++_lineSeq}', kind: kind, name: n, bucket: bucket, sortOrder: top + 10, active: active);
+      list.add(l);
+      return l.id;
+    }
+    final i = list.indexWhere((l) => l.id == id);
+    if (i < 0) throw Exception('message: 找不到這個收款方式或營收分類');
+    final old = list[i];
+    if (old.kind != kind) throw Exception('message: REVENUE_LINE_KIND：收款方式、營收分類不能互換');
+    if (bucket != old.bucket && _lineUsed(storeId, id)) {
+      throw Exception('message: REVENUE_LINE_BUCKET_USED：已經有營收用到，不能改算在哪一格（成本率會跟著變）；可以停用後新增一個');
+    }
+    if (old.active && !active && !list.any((l) => l.kind == kind && l.active && l.id != id)) {
+      throw Exception('message: REVENUE_LINE_LAST：使用中的收款方式、營收分類各至少要留一個');
+    }
+    list[i] = old.copyWith(name: n, bucket: bucket, active: active);
+    return id;
+  }
+
+  @override
+  Future<void> deleteRevenueLine(String id) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final storeId = _revLines.entries.firstWhere((e) => e.value.any((l) => l.id == id),
+        orElse: () => throw Exception('message: 找不到這個收款方式或營收分類，或你沒有權限')).key;
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    final l = list.firstWhere((x) => x.id == id);
+    if (_lineUsed(storeId, id)) throw Exception('message: REVENUE_LINE_USED：已經有營收用到，不能刪除；不用的話請停用');
+    if (l.active && !list.any((x) => x.kind == l.kind && x.active && x.id != id)) {
+      throw Exception('message: REVENUE_LINE_LAST：使用中的收款方式、營收分類各至少要留一個');
+    }
+    list.removeWhere((x) => x.id == id);
+  }
+
+  @override
+  Future<void> reorderRevenueLines(String storeId, List<String> ids) async {
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    for (var i = 0; i < list.length; i++) {
+      final p = ids.indexOf(list[i].id);
+      if (p >= 0) list[i] = list[i].copyWith(sortOrder: (p + 1) * 10);
+    }
+  }
+
+  @override
+  Future<int> seedRevenueLines(String storeId, {String? kind}) async {
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    if (list.isNotEmpty) return 0;
+    if (_revList(storeId).isNotEmpty) {
+      throw Exception('message: REVENUE_LINES_HAS_DATA：這家店已經有營收紀錄，營收欄位維持原本的樣子（不改舊帳）');
+    }
+    list.addAll(_templateLines(kind ?? _storeKinds[storeId]));
+    return list.length;
   }
 
   @override
@@ -4184,6 +4373,7 @@ class DemoRepository implements Repository {
 
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
+    final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(const Duration(hours: 6));
     final today = DateTime(n.year, n.month, n.day);
     final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day)};
@@ -4210,7 +4400,32 @@ class DemoRepository implements Repository {
       final g = r.v('guests').isEmpty ? 0 : int.tryParse(r.v('guests'));
       if (msg == null && (g == null || g < 0 || g > 99999)) msg = '來客數要是 0～99999 的整數';
       final amounts = <String, double>{};
-      if (msg == null) {
+      final lineAmounts = <String, double>{};
+      // ops 0183：用自己分類的店，金額在「pay:<id>」「sale:<id>」；固定欄位不收
+      if (msg == null && lineSet.inUse) {
+        if (labels.keys.any((k) => r.v(k).isNotEmpty && r.v(k) != '0')) {
+          msg = '這家店的營收照自己的分類填，請用 App 重新下載的範本';
+        }
+        for (final x in r.values.entries) {
+          if (msg != null || !(x.key.startsWith('pay:') || x.key.startsWith('sale:'))) continue;
+          final l = lineSet.byId(x.key.substring(x.key.indexOf(':') + 1));
+          if (l == null) {
+            msg = '有一欄不是這家店的收款方式或營收分類，請用 App 重新下載的範本';
+            break;
+          }
+          final v = x.value.isEmpty ? 0.0 : double.tryParse(x.value);
+          if (v == null) {
+            msg = '「${l.name}」看不懂（請填數字）';
+          } else if (v < 0 || v > 100000000 || (v * 100).roundToDouble() != v * 100) {
+            msg = '「${l.name}」要是 0～1 億、最多兩位小數';
+          } else if (v != 0) {
+            lineAmounts[l.id] = v;
+          }
+        }
+        for (final k in labels.keys) {
+          amounts[k] = 0;
+        }
+      } else if (msg == null) {
         for (final k in labels.keys) {
           final raw = r.v(k);
           final v = raw.isEmpty ? 0.0 : double.tryParse(raw);
@@ -4233,9 +4448,13 @@ class DemoRepository implements Repository {
         errors.add({'row': i + 1, 'message': msg});
         continue;
       }
-      final pay = ['cash', 'credit_card', 'amex', 'deposit'].fold<double>(0, (a, k) => a + amounts[k]!);
-      final lines = ['drinks_revenue', 'food_revenue', 'project_amount', 'coffee_revenue', 'ramen_revenue']
-          .fold<double>(0, (a, k) => a + amounts[k]!);
+      final pay = lineSet.inUse
+          ? lineSet.payTotal(lineAmounts)
+          : ['cash', 'credit_card', 'amex', 'deposit'].fold<double>(0, (a, k) => a + amounts[k]!);
+      final lines = lineSet.inUse
+          ? lineSet.saleTotal(lineAmounts)
+          : ['drinks_revenue', 'food_revenue', 'project_amount', 'coffee_revenue', 'ramen_revenue']
+              .fold<double>(0, (a, k) => a + amounts[k]!);
       if (pay == 0 && lines == 0 && g == 0) {
         skipped.add({'row': i + 1, 'reason': '這天全部是 0（公休不用匯入）'});
         continue;
@@ -4252,7 +4471,7 @@ class DemoRepository implements Repository {
       if (lines > 0 && lines != pay) {
         warnings.add({'row': i + 1, 'message': '營收分類合計 ${_fmtNum(lines)} 跟收款合計 ${_fmtNum(pay)} 不一樣（照樣匯入）'});
       }
-      ok.add((r, d, amounts, g!));
+      ok.add((r, d, lineSet.inUse ? lineAmounts : amounts, g!));
     }
     DateTime? from, to;
     for (final o in ok) {
@@ -4277,6 +4496,18 @@ class DemoRepository implements Repository {
     final list = _revList(storeId);
     for (final o in ok) {
       final a = o.$3;
+      if (lineSet.inUse) {
+        list.add(RevenueEntry.withLines(
+          id: 'rev${++_seq}',
+          bizDate: o.$2,
+          lines: a,
+          set: lineSet,
+          guests: o.$4,
+          note: o.$1.v('note').isEmpty ? null : o.$1.v('note'),
+          fileImportId: batchId,
+        ));
+        continue;
+      }
       list.add(RevenueEntry(
         id: 'rev${++_seq}',
         bizDate: o.$2,

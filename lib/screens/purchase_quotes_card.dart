@@ -11,6 +11,7 @@ import '../app_state.dart';
 import '../data/models.dart';
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
+import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -59,6 +60,9 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
 
   bool get _canEdit => widget.membership.isManager;
 
+  /// 公版照店型叫三類的名字（兩家店沒有店型，照舊）
+  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+
   Future<void> _run(Future<void> Function() act, String done) async {
     try {
       await act();
@@ -76,7 +80,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppColors.card,
-      builder: (_) => _QuoteEditSheet(quote: q),
+      builder: (_) => _QuoteEditSheet(quote: q, storeKind: _kind),
     );
     if (r == null || !mounted) return;
     final repo = AppScope.of(context).repo;
@@ -89,7 +93,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       case _Act.restore:
         await _run(() => repo.deletePurchaseQuoteEdit(id, q.key), '已還原成進貨資料');
       case _Act.move:
-        await _run(() => repo.savePurchaseQuoteEdit(id, r.edit!), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!)}');
+        await _run(() => repo.savePurchaseQuoteEdit(id, r.edit!), '已把「${q.name}」搬到${quoteGroupLabel(r.edit!.group!, _kind)}');
       case _Act.save:
         final e = r.edit!;
         // 進貨算出來的品項：什麼都沒改（也沒搬類別）就等於還原
@@ -108,7 +112,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
       isScrollControlled: true,
       showDragHandle: true,
       backgroundColor: AppColors.card,
-      builder: (_) => _QuoteEditSheet(group: _group),
+      builder: (_) => _QuoteEditSheet(group: _group, storeKind: _kind),
     );
     if (r == null || r.edit == null || !mounted) return;
     final repo = AppScope.of(context).repo;
@@ -181,7 +185,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
         if (live.isNotEmpty || hidden.isNotEmpty || _canEdit) ...[
           const SizedBox(height: 12),
           Wrap(runSpacing: 8, children: [
-            for (final g in quoteGroups)
+            for (final g in quoteGroupsFor(_kind))
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: SelectChip(
@@ -242,7 +246,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
               child: TextButton.icon(
                 onPressed: _add,
                 icon: const Icon(Icons.add, size: 18),
-                label: Text('新增${quoteGroupLabel(_group)}品項'),
+                label: Text('新增${quoteGroupLabel(_group, _kind)}品項'),
               ),
             ),
           if (_canEdit && hidden.isNotEmpty) ...[
@@ -370,9 +374,10 @@ class _SheetResult {
 
 /// 修改一項報價（品名、單位、單價、搬到別的類別；拿掉或還原），或手動新增一項（quote＝null）
 class _QuoteEditSheet extends StatefulWidget {
-  const _QuoteEditSheet({this.quote, this.group = 'drink'});
+  const _QuoteEditSheet({this.quote, this.group = 'drink', this.storeKind});
   final ItemQuote? quote;
   final String group; // 新增時預設的類別
+  final String? storeKind; // 三類的名字照店型叫
   @override
   State<_QuoteEditSheet> createState() => _QuoteEditSheetState();
 }
@@ -498,7 +503,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
               Text('類別', style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 6),
               Wrap(spacing: 8, children: [
-                for (final g in quoteGroups)
+                for (final g in quoteGroupsFor(widget.storeKind))
                   SelectChip(label: Text(g.$2), selected: _newGroup == g.$1, onSelected: (_) => setState(() => _newGroup = g.$1)),
               ]),
             ],
@@ -515,10 +520,10 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
             ),
             if (q != null) ...[
               const SizedBox(height: 18),
-              Text('搬到其他類別（現在在${quoteGroupLabel(q.group)}）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              Text('搬到其他類別（現在在${quoteGroupLabel(q.group, widget.storeKind)}）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 8),
               Row(children: [
-                for (final g in quoteGroups.where((g) => g.$1 != q.group)) ...[
+                for (final g in quoteGroupsFor(widget.storeKind).where((g) => g.$1 != q.group)) ...[
                   Expanded(
                     child: OutlinedButton.icon(
                       onPressed: () => _move(g.$1),
@@ -527,7 +532,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
                       style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
                     ),
                   ),
-                  if (g != quoteGroups.where((g) => g.$1 != q.group).last) const SizedBox(width: 10),
+                  if (g != quoteGroupsFor(widget.storeKind).where((g) => g.$1 != q.group).last) const SizedBox(width: 10),
                 ],
               ]),
               const SizedBox(height: 8),

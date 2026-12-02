@@ -25,6 +25,9 @@ class StoreFeatures {
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
+  /// 建店時選的店型（ops 0183）：bar 酒吧／cafe 咖啡廳／restaurant 餐廳／other 其他；兩家店、舊的店是 null
+  final String? storeKind;
+
   const StoreFeatures({
     this.schedule = false,
     this.excelSynced = false,
@@ -34,6 +37,7 @@ class StoreFeatures {
     this.paidByCategories = false,
     this.showPartUnavailable = false,
     this.logo,
+    this.storeKind,
   });
 
   /// 資料庫讀不到開關時（0116 還沒套用、示範資料）照以前寫死的內容；之後可以拿掉
@@ -63,6 +67,7 @@ class StoreFeatures {
       paidByCategories: raw['paid_by_categories'] == true,
       showPartUnavailable: raw['show_part_unavailable'] == true,
       logo: raw['logo'] as String?,
+      storeKind: raw['store_kind'] as String?,
     );
   }
 

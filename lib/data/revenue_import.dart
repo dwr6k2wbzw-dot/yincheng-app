@@ -5,9 +5,13 @@ library;
 
 import '../services/reservation_xlsx.dart' show columnLetter;
 import 'booking_import.dart' show ImportIssue, normDate;
+import 'revenue_lines.dart';
 
-/// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）
-List<String> revenueImportColumns({required bool multi}) => [
+/// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）。
+/// [lines]：用自己分類的店（ops 0183）照自己使用中的收款方式、營收分類
+List<String> revenueImportColumns({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) => lines.inUse
+    ? ['日期', '來客數', for (final l in lines.shown('pay')) l.name, for (final l in lines.shown('sale')) l.name, '備註']
+    : [
   '日期',
   '來客數',
   '現金',
@@ -70,6 +74,9 @@ String _norm(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 /// 欄名前加「#」或「略過」＝這一欄不要（例如舊系統的合計欄）
 bool _ignoredHeader(String h) => h.startsWith('#') || h.startsWith('＃') || h.startsWith('略過');
 
+/// 用自己分類的店（ops 0183）：values 的 key 是「pay:<id>」「sale:<id>」
+bool _isLineKey(String k) => k.startsWith('pay:') || k.startsWith('sale:');
+
 /// 檔案裡的一天（line＝在檔案裡是第幾列，給人看的）；values 的 key＝資料庫的欄位名稱（沒有這一欄就沒有 key）
 class RevenueImportRow {
   final int line;
@@ -86,9 +93,23 @@ class RevenueImportRow {
   /// 收款合計（預覽用；看不懂的格子當 0）
   double get received => [
     for (final k in ['cash', 'credit_card', 'amex', 'deposit']) _num(v(k)),
+    for (final e in values.entries)
+      if (e.key.startsWith('pay:')) _num(e.value),
   ].fold(0, (a, b) => a + b);
 
-  Map<String, dynamic> toJson() => {'date': date, ...values};
+  /// 用自己分類的店：收款方式、營收分類放進 lines {"<id>": "金額"}（資料庫 0183 的 revenue_import）
+  Map<String, dynamic> toJson() {
+    final lines = {
+      for (final e in values.entries)
+        if (_isLineKey(e.key)) e.key.substring(e.key.indexOf(':') + 1): e.value,
+    };
+    return {
+      'date': date,
+      for (final e in values.entries)
+        if (!_isLineKey(e.key)) e.key: e.value,
+      if (lines.isNotEmpty) 'lines': lines,
+    };
+  }
 }
 
 double _num(String s) => double.tryParse(s) ?? 0;
@@ -112,8 +133,18 @@ class RevenueImportTable {
 }
 
 /// 第一個有「日期」和至少一個營收欄位的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
-/// cells：每一列每一格的文字（Excel 的日期格已經換成 2026-10-24）
-RevenueImportTable readRevenueTable(List<List<String>> cells) {
+/// cells：每一列每一格的文字（Excel 的日期格已經換成 2026-10-24）。
+/// [lines]：用自己分類的店（ops 0183），欄名照自己的收款方式、營收分類（範本的寫法）
+RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet lines = RevenueLineSet.empty}) {
+  final aliases = lines.inUse
+      ? <String, List<String>>{
+          'date': _headerAliases['date']!,
+          'guests': _headerAliases['guests']!,
+          for (final l in [...lines.pay, ...lines.sale]) '${l.kind}:${l.id}': [l.name],
+          'note': _headerAliases['note']!,
+        }
+      : _headerAliases;
+  bool isMoney(String k) => _moneyKeys.contains(k) || _isLineKey(k);
   int? head;
   final col = <String, int>{};
   for (var i = 0; i < cells.length && i < 20; i++) {
@@ -121,7 +152,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells) {
     for (var c = 0; c < cells[i].length; c++) {
       final h = _norm(cells[i][c]);
       if (h.isEmpty) continue;
-      for (final e in _headerAliases.entries) {
+      for (final e in aliases.entries) {
         if (!found.containsKey(e.key) && e.value.any((a) => _norm(a) == h)) {
           found[e.key] = c;
           break;
@@ -129,16 +160,19 @@ RevenueImportTable readRevenueTable(List<List<String>> cells) {
       }
     }
     if (found.containsKey('date') &&
-        found.keys.any((k) => k == 'guests' || _moneyKeys.contains(k))) {
+        found.keys.any((k) => k == 'guests' || isMoney(k))) {
       head = i;
       col.addAll(found);
       break;
     }
   }
+  final names = lines.inUse ? revenueImportColumns(multi: false, lines: lines).join('、') : null;
   if (head == null) {
-    return const RevenueImportTable(
-      [],
-      '找不到「日期」和營收的欄位。請用範本，或把第一列改成：日期、來客數、現金、刷卡、訂金、酒水、餐食',
+    return RevenueImportTable(
+      const [],
+      names != null
+          ? '找不到「日期」和營收的欄位。請用 App 下載的範本，或把第一列改成：$names'
+          : '找不到「日期」和營收的欄位。請用範本，或把第一列改成：日期、來客數、現金、刷卡、訂金、酒水、餐食',
     );
   }
 
@@ -164,7 +198,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells) {
     return RevenueImportTable(
       const [],
       '這幾欄看不懂：${unknown.join('、')}。'
-      '請把欄名改成範本的寫法（日期、來客數、現金、刷卡、AE、訂金、酒水、餐食、專案…），'
+      '請把欄名改成範本的寫法（${names ?? '日期、來客數、現金、刷卡、AE、訂金、酒水、餐食、專案…'}），'
       '不要的欄位在欄名前加「#」或整欄刪掉，再選一次檔案',
     );
   }

@@ -92,7 +92,17 @@ class QuoteEdit {
 }
 
 const quoteGroups = [('drink', '酒類'), ('food', '餐食'), ('misc', '雜項')];
-String quoteGroupLabel(String g) => quoteGroups.firstWhere((x) => x.$1 == g, orElse: () => (g, g)).$2;
+
+/// 報價表的三類，照店型叫（公版：咖啡廳＝飲品、餐點；餐廳、其他＝飲料、餐點）；
+/// 兩家店（沒有店型）和酒吧照舊叫酒類、餐食。
+List<(String, String)> quoteGroupsFor(String? storeKind) {
+  if (storeKind == null || storeKind == 'bar') return quoteGroups;
+  final n = costGroupNames(storeKind);
+  return [('drink', n.drink), ('food', n.food), ('misc', '雜項')];
+}
+
+String quoteGroupLabel(String g, [String? storeKind]) =>
+    quoteGroupsFor(storeKind).firstWhere((x) => x.$1 == g, orElse: () => (g, g)).$2;
 
 /// 報價表的一列
 class ItemQuote {

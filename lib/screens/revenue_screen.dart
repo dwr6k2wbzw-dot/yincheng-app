@@ -14,6 +14,7 @@ import '../widgets/item_sections.dart';
 import '../widgets/month_switcher.dart';
 import '../widgets/revenue_mix.dart';
 import 'revenue_import_screen.dart';
+import 'revenue_lines_screen.dart';
 
 /// 每日營收：列表＋手動登記／修改。老闆／店長／正職可手動登記暫記（source=app）；
 /// 營收以 Dropbox 日報表為準，匯入同一天會自動覆蓋暫記。Excel 匯入的那筆只有老闆／店長能改。
@@ -59,16 +60,33 @@ class _RevenueScreenState extends State<RevenueScreen> {
     if (changed == true) _reload();
   }
 
+  /// 營收分類與收款方式（ops 0183）：只有老闆、只在公版、不是照日報表的店
+  bool get _canEditLines => AppConfig.selfSignup && widget.membership.role == Role.owner && !_excelSynced;
+
+  Future<void> _openLines() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => RevenueLinesScreen(membership: widget.membership)),
+    );
+    if (mounted) _reload();
+  }
+
+  Widget _toolRow(IconData icon, String text, Widget button) => Row(children: [
+        Icon(icon, size: 20, color: AppColors.muted),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+        button,
+      ]);
+
   Widget _importEntry() => SectionCard(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        child: Row(children: [
-          Icon(Icons.import_export, size: 20, color: AppColors.muted),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text('從舊系統搬營收過來、或匯出 Excel',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ),
-          TextButton(key: const Key('revenue-import'), onPressed: _openImport, child: const Text('匯入、匯出')),
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        child: Column(children: [
+          if (_canEditLines)
+            _toolRow(Icons.tune, '收款方式、營收分類照你的店調整',
+                TextButton(key: const Key('revenue-lines'), onPressed: _openLines, child: const Text('調整'))),
+          if (_canEditLines) Divider(height: 1, color: AppColors.line),
+          _toolRow(Icons.import_export, '從舊系統搬營收過來、或匯出 Excel',
+              TextButton(key: const Key('revenue-import'), onPressed: _openImport, child: const Text('匯入、匯出'))),
         ]),
       );
 
@@ -88,15 +106,17 @@ class _RevenueScreenState extends State<RevenueScreen> {
     final monthEnd = DateTime(month.year, month.month + 1, 0);
     // 星期平均（本月／近 4 週／近 12 週）以今天為準，不跟著切換的月份
     final weekFrom = today.subtract(const Duration(days: 84));
-    final (list, week, last, ichef, first) = await (
+    final (list, week, last, ichef, first, lines) = await (
       repo.revenueEntriesBetween(id, month, monthEnd),
       repo.revenueEntriesBetween(id, weekFrom, DateTime(today.year, today.month + 1, 0)),
       _excelSynced ? repo.lastExcelSync(id) : Future<DateTime?>.value(),
       // iCHEF 沒資料或讀不到（舊資料庫）不影響營收列表
       repo.ichefDays(id, from: month, to: monthEnd).catchError((_) => <DateTime>{}),
       repo.firstRevenueDate(id),
+      // 用自己分類的店（ops 0183）：每天的收款方式、營收分類照自己的
+      repo.revenueLines(id),
     ).wait;
-    return _RevenueData(month, list, week, last, ichef, first);
+    return _RevenueData(month, list, week, last, ichef, first, lines);
   }
 
   Future<List<ItemSale>> _itemsFor(DateTime d) =>
@@ -130,7 +150,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
   /// 日報表先打好、還沒營業的日子（例：隱城 11/8 員旅，全是 0）不顯示（老闆 2026-11-05）
   static List<RevenueEntry> _shown(List<RevenueEntry> all, DateTime today) => [
         for (final e in all)
-          if (!(e.bizDate.isAfter(today) && e.received == 0 && e.guests == 0 && e.drinks + e.food + e.project + e.coffee + e.ramen == 0)) e
+          if (!(e.bizDate.isAfter(today) && e.received == 0 && e.guests == 0 && e.detailTotal == 0)) e
       ];
 
   @override
@@ -219,6 +239,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     opacity: loading ? 0.5 : 1,
                     child: _RevenueTile(
                         e: e,
+                        lines: data.lines,
                         storeName: widget.membership.storeName,
                         ichef: fromIchef,
                         items: fromIchef ? _itemsFor(day) : null,
@@ -234,7 +255,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
 
 /// 營收頁一次載入的資料：[month] 是這批資料的月份（換月份載入中，畫面上的月份列可能已經是下一個月）
 class _RevenueData {
-  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first);
+  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines);
   final DateTime month;
   /// 這個月的每日營收（新到舊）
   final List<RevenueEntry> entries;
@@ -245,11 +266,15 @@ class _RevenueData {
   final Set<DateTime> ichef;
   /// 最早一筆營收的營業日（月份最早切到哪）
   final DateTime? first;
+  /// 這家店的收款方式、營收分類（ops 0183；沒有＝空的，照原本的固定欄位）
+  final RevenueLineSet lines;
 }
 
 class _RevenueTile extends StatelessWidget {
-  const _RevenueTile({required this.e, required this.onTap, required this.storeName, this.ichef = false, this.items});
+  const _RevenueTile(
+      {required this.e, required this.onTap, required this.storeName, this.lines = RevenueLineSet.empty, this.ichef = false, this.items});
   final RevenueEntry e;
+  final RevenueLineSet lines;
   final String storeName;
   final VoidCallback? onTap;
   /// 這天的來客、酒水、餐食、現金、刷卡由 iCHEF 帶入（0096）
@@ -262,8 +287,12 @@ class _RevenueTile extends StatelessWidget {
     // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
     final avg = e.guests > 0 ? (multi ? e.drinks + e.food + e.project : e.received) / e.guests : null;
     // 當日占比：分母＝各項合計，與總覽的占比條同一算法
-    final parts = revenueParts(storeName,
-        drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
+    final amounts = e.lines ?? const <String, double>{};
+    final useLines = lines.inUse && e.lines != null;
+    final parts = useLines
+        ? lineParts(lines, amounts, onlyNonZero: true)
+        : revenueParts(storeName,
+            drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
     final base = parts.fold<double>(0, (a, p) => a + p.amount);
     // 收款合計 vs 明細合計：小城外的明細含訂金，隱城不含（用各組成項加總，依店別）
     final mismatch = (e.received - base).abs() >= 1;
@@ -293,10 +322,16 @@ class _RevenueTile extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(ntd(e.received), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppType.title)),
               const SizedBox(height: 2),
-              Text('現金 ${ntd(e.cash)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              Text('刷卡 ${ntd(e.creditCard + e.amex)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              if (e.deposit != 0 && !multi)
-                Text('訂金 ${ntd(e.deposit)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (useLines) ...[
+                for (final l in lines.shown('pay', amounts))
+                  if ((amounts[l.id] ?? 0) != 0)
+                    Text('${l.name} ${ntd(amounts[l.id]!)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ] else ...[
+                Text('現金 ${ntd(e.cash)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text('刷卡 ${ntd(e.creditCard + e.amex)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                if (e.deposit != 0 && !multi)
+                  Text('訂金 ${ntd(e.deposit)}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
             ]),
             if (onTap != null) Icon(Icons.chevron_right, color: AppColors.muted),
           ]),
@@ -462,6 +497,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   static const _fields = ['cash', 'card', 'amex', 'deposit', 'guests', 'drinks', 'food', 'project', 'coffee', 'ramen'];
   final _c = {for (final f in _fields) f: TextEditingController()};
   final _note = TextEditingController();
+  /// 用自己分類的店（ops 0183）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
+  RevenueLineSet _lineSet = RevenueLineSet.empty;
+  final _lc = <String, TextEditingController>{};
+  bool get _useLines => _lineSet.inUse;
   RevenueEntry? _existing; // 這一天已有的紀錄（修改模式）
   double? _ichefCash; // 小城外這天的 iCHEF 現金（沒有 iCHEF 資料是 null），見 _cashAuto
   String? _ichefError; // 讀 iCHEF 現金失敗（跟「沒有 iCHEF 資料」不同）：不能儲存，要重試
@@ -492,12 +531,41 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     for (final c in _c.values) {
       c.dispose();
     }
+    for (final c in _lc.values) {
+      c.dispose();
+    }
     _note.dispose();
     super.dispose();
   }
 
+  /// 讀這家店的收款方式、營收分類，每一個一格（已經有的格子保留打好的字）
+  Future<void> _loadLines() async {
+    final set = await AppScope.of(context).repo.revenueLines(widget.membership.storeId);
+    if (!mounted) return;
+    _lineSet = set;
+    for (final l in set.all) {
+      _lc.putIfAbsent(l.id, () => TextEditingController()..addListener(() => setState(() {})));
+    }
+  }
+
+  /// 老闆從表單去調整分類，回來重新讀（新增的分類多一格，打好的字留著）
+  Future<void> _adjustLines() async {
+    await Navigator.push<void>(
+      context,
+      MaterialPageRoute(builder: (_) => RevenueLinesScreen(membership: widget.membership)),
+    );
+    if (!mounted) return;
+    try {
+      await _loadLines();
+      if (mounted) setState(() {});
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
   Future<void> _init() async {
     try {
+      await _loadLines();
       if (widget.entry != null) {
         _fill(widget.entry!);
         await _loadIchefCash(widget.entry!.bizDate);
@@ -527,7 +595,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     } else {
       _existing = null;
       _date = d;
-      for (final c in _c.values) {
+      for (final c in [..._c.values, ..._lc.values]) {
         c.text = '';
       }
       _note.text = '';
@@ -577,6 +645,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _c['project']!.text = t(e.project);
     _c['coffee']!.text = t(e.coffee);
     _c['ramen']!.text = t(e.ramen);
+    for (final x in _lc.entries) {
+      x.value.text = t(e.lines?[x.key] ?? 0);
+    }
     _note.text = e.note ?? '';
   }
 
@@ -590,8 +661,19 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool get _cashAuto => _ichefCash != null;
 
   double _v(String f) => double.tryParse(_c[f]!.text.replaceAll(',', '')) ?? 0;
+  double _lv(String id) => double.tryParse(_lc[id]!.text.replaceAll(',', '')) ?? 0;
 
-  RevenueEntry get _draft => RevenueEntry(
+  RevenueEntry get _draft => _useLines
+      ? RevenueEntry.withLines(
+          id: _existing?.id,
+          bizDate: _date!,
+          lines: {for (final id in _lc.keys) id: _lv(id)},
+          set: _lineSet,
+          guests: _v('guests').round(),
+          note: _note.text,
+          source: _existing?.source ?? 'app',
+        )
+      : RevenueEntry(
         id: _existing?.id,
         bizDate: _date!,
         cash: _cashAuto ? _ichefCash! + _v('coffee') + _v('ramen') : _v('cash'),
@@ -608,8 +690,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         source: _existing?.source ?? 'app',
       );
 
-  /// 明細合計（依店別；小城外含訂金，隱城不含）＝各組成項加總
-  double _detailOf(RevenueEntry d) => revenueParts(widget.membership.storeName,
+  /// 明細合計（依店別；小城外含訂金，隱城不含）＝各組成項加總；用自己分類的店＝營收分類加總
+  double _detailOf(RevenueEntry d) => _useLines
+      ? _lineSet.saleTotal(d.lines ?? const {})
+      : revenueParts(widget.membership.storeName,
           drinks: d.drinks, food: d.food, project: d.project, coffee: d.coffee, ramen: d.ramen, deposit: d.deposit)
       .fold<double>(0, (a, p) => a + p.amount);
 
@@ -741,6 +825,48 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         inputFormatters: [FilteringTextInputFormatter.allow(RegExp(money ? r'[0-9.,]' : r'[0-9]'))],
         decoration: InputDecoration(labelText: label, prefixText: money ? '\$ ' : null, suffixText: money ? null : '位'),
       );
+
+  Widget _lineNum(RevenueLine l) => TextField(
+        key: Key('line-${l.id}'),
+        controller: _lc[l.id],
+        enabled: !_readOnly,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+        decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
+      );
+
+  /// 用自己分類的店（ops 0183）：收款方式、來客數、營收分類（停用的只有這天有金額才列）
+  List<Widget> _lineFields() {
+    final amounts = _existing?.lines ?? const <String, double>{};
+    List<Widget> grid(List<RevenueLine> ls) => [
+          for (var i = 0; i < ls.length; i += 2) ...[
+            if (i > 0) const SizedBox(height: 12),
+            _pair(_lineNum(ls[i]), i + 1 < ls.length ? _lineNum(ls[i + 1]) : const SizedBox()),
+          ],
+        ];
+    final owner = AppConfig.selfSignup && widget.membership.role == Role.owner && !_readOnly;
+    return [
+      Row(children: [
+        const Expanded(child: _Label('收款方式')),
+        if (owner)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: TextButton.icon(
+              key: const Key('adjust-lines'),
+              onPressed: _saving ? null : _adjustLines,
+              icon: const Icon(Icons.tune, size: 18),
+              label: const Text('調整欄位'),
+            ),
+          ),
+      ]),
+      ...grid(_lineSet.shown('pay', amounts)),
+      const SizedBox(height: 12),
+      _pair(_num('guests', '來客數', money: false), const SizedBox()),
+      const SizedBox(height: 20),
+      const _Label('營業收入明細'),
+      ...grid(_lineSet.shown('sale', amounts)),
+    ];
+  }
 
   /// 自動算的現金：只顯示，不能改
   Widget _autoCash(double cash) => InputDecorator(
@@ -878,6 +1004,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         ),
       ],
       const SizedBox(height: 8),
+      if (_useLines) ..._lineFields()
+      else ...[
       const _Label('收款方式'),
       _pair(_cashAuto ? _autoCash(d.cash) : _num('cash', '現金'), _num('card', '信用卡')),
       const SizedBox(height: 12),
@@ -894,6 +1022,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         _pair(_num('drinks', '酒水'), _num('food', '餐食')),
         const SizedBox(height: 12),
         _pair(_num('project', '專案'), const SizedBox()),
+      ],
       ],
       const SizedBox(height: 16),
       SectionCard(

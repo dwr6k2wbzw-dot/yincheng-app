@@ -99,8 +99,12 @@ List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entrie
 
 /// 營業收入：小城外（營收分四項的店）＝調酒／咖啡／拉麵（＋訂金）；其他店＝調酒／餐食。
 /// 名稱照老闆的損益表（老闆 2026-11-23 附圖；App 畫面上小城外的「調酒」叫「酒吧」）。合計一律＝當月營收。
-List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine}) {
-  final lines = multiLine
+/// 用自己分類的店（ops 0183）照自己的營收分類（「飲品收入」「甜點收入」…）
+List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine, RevenueLineSet lineSet = RevenueLineSet.empty}) {
+  final amounts = s.lineAmounts;
+  final lines = lineSet.inUse && amounts != null
+      ? [for (final l in lineSet.shown('sale', amounts)) PlDetail('${l.name}收入', amounts[l.id] ?? 0)]
+      : multiLine
       ? [
           PlDetail('調酒收入', s.drinksRevenue + s.foodRevenue + s.projectAmount),
           PlDetail('咖啡收入', s.coffeeRevenue),
@@ -116,12 +120,14 @@ List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine}) {
   return [...lines, if (rest.round() != 0) PlDetail('其他收入', rest)];
 }
 
-/// 進貨成本：酒水、餐食（不含算進雜項的類別；雜項類進貨在「其他費用-雜項」）
-List<PlDetail> purchaseLines(MonthlySummary s) {
+/// 進貨成本：酒水、餐食（不含算進雜項的類別；雜項類進貨在「其他費用-雜項」）。
+/// 兩組的名稱照店型（ops 0183：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
+List<PlDetail> purchaseLines(MonthlySummary s, {String? storeKind}) {
   final rest = s.purchaseCost - s.drinkCost - s.foodCost;
+  final n = costGroupNames(storeKind);
   return [
-    PlDetail('酒水', s.drinkCost),
-    PlDetail('餐食', s.foodCost),
+    PlDetail(n.drink, s.drinkCost),
+    PlDetail(n.food, s.foodCost),
     if (rest.round() != 0) PlDetail('其他進貨', rest),
   ];
 }
@@ -151,6 +157,8 @@ AccountStatement accountStatementOf({
   required List<ExpenseItem> items,
   required List<RecurringExpenseItem> recurring,
   List<String> warnings = const [],
+  RevenueLineSet lineSet = RevenueLineSet.empty,
+  String? storeKind,
 }) {
   final misc = <PlEntry>[
     PlEntry(autoKind: 'purchase_misc', label: '進貨雜項', amount: summary.miscCost),
@@ -182,9 +190,9 @@ AccountStatement accountStatementOf({
     title: plTitle(storeLabel, month),
     sheetName: '損益表',
     fileName: '${storeName}_損益表_${month.year}-$m.xlsx',
-    revenue: revenueLines(summary, multiLine: multiLineRevenue),
+    revenue: revenueLines(summary, multiLine: multiLineRevenue, lineSet: lineSet),
     revenueTotal: summary.revenue,
-    purchase: purchaseLines(summary),
+    purchase: purchaseLines(summary, storeKind: storeKind),
     purchaseTotal: summary.purchaseCost,
     misc: groupByAccount(accounts, misc),
     miscTotal: sum(misc.map((e) => e.amount)),

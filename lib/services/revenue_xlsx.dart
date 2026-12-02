@@ -25,12 +25,13 @@ void _row(Sheet sh, int r, List<CellValue> values, {CellStyle? style}) {
 }
 
 /// 匯入範本：第一頁「每日營收」第一列是表頭、下面兩列範例（刪掉換成自己的）；第二頁「說明」。
-/// [multi]：這家店的營收有分咖啡、拉麵
-Uint8List buildRevenueTemplate({required bool multi, DateTime? today}) {
+/// [multi]：這家店的營收有分咖啡、拉麵；[lines]：用自己分類的店（ops 0183），欄位照自己的收款方式、營收分類
+Uint8List buildRevenueTemplate({required bool multi, DateTime? today, RevenueLineSet lines = RevenueLineSet.empty}) {
   final t = today ?? DateTime.now();
   final fmt = DateFormat('yyyy-MM-dd');
   final d1 = fmt.format(DateTime(t.year, t.month - 1, 1));
   final d2 = fmt.format(DateTime(t.year, t.month - 1, 2));
+  if (lines.inUse) return _lineTemplate(lines, d1, d2);
   final cols = revenueImportColumns(multi: multi);
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '每日營收');
@@ -57,7 +58,7 @@ Uint8List buildRevenueTemplate({required bool multi, DateTime? today}) {
   }
   final help = excel['說明'];
   help.setColumnWidth(0, 92);
-  final lines = [
+  final helpLines = [
     '怎麼填（第一頁「每日營收」，一天一列；兩列範例填完請刪掉）',
     '日期：2025-10-24 或 2025/10/24。只能匯入今天以前的日子；一次最多 $revenueImportMax 天、頭尾最多 2 年，再多請分成幾個檔案。',
     '來客數：整數，可以空白。',
@@ -71,10 +72,57 @@ Uint8List buildRevenueTemplate({required bool multi, DateTime? today}) {
     '有任何一列看不懂，整個檔案都不會匯入，改好再選一次就好。',
     '匯入後在 App「匯入、匯出營收」可以整批復原（匯入之後改過的那幾天會留著）。',
   ];
-  for (var i = 0; i < lines.length; i++) {
+  for (var i = 0; i < helpLines.length; i++) {
     help.updateCell(
       CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: i),
-      TextCellValue(lines[i]),
+      TextCellValue(helpLines[i]),
+      cellStyle: i == 0 ? CellStyle(bold: true) : null,
+    );
+  }
+  excel.setDefaultSheet('每日營收');
+  return Uint8List.fromList(excel.save()!);
+}
+
+/// 用自己分類的店的範本：日期、來客數、每個收款方式、每個營收分類、備註
+Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
+  final pay = lines.shown('pay'), sale = lines.shown('sale');
+  final cols = revenueImportColumns(multi: false, lines: lines);
+  final excel = Excel.createExcel();
+  excel.rename('Sheet1', '每日營收');
+  final sh = excel['每日營收'];
+  for (var c = 0; c < cols.length; c++) {
+    sh.setColumnWidth(c, cols[c] == '日期' ? 13 : (cols[c] == '備註' ? 24 : 11));
+  }
+  _row(sh, 0, [for (final c in cols) TextCellValue(c)], style: _head);
+  // 範例：營收分類加起來＝收款方式加起來（前兩個收款方式、前兩個營收分類有數字，其他空白）
+  List<CellValue> sample(String d, int guests, List<int> p, List<int> s, String note) => [
+    TextCellValue(d),
+    IntCellValue(guests),
+    for (var i = 0; i < pay.length; i++) i < p.length ? IntCellValue(p[i]) : TextCellValue(''),
+    for (var i = 0; i < sale.length; i++) i < s.length ? IntCellValue(s[i]) : TextCellValue(''),
+    TextCellValue(note),
+  ];
+  _row(sh, 1, sample(d1, 32, [9800, 14200], sale.length > 1 ? [17200, 6800] : [24000], ''));
+  _row(sh, 2, sample(d2, 18, [6400, 9600], sale.length > 1 ? [11600, 4400] : [16000], '颱風提早收'));
+  final help = excel['說明'];
+  help.setColumnWidth(0, 92);
+  final text = [
+    '怎麼填（第一頁「每日營收」，一天一列；兩列範例填完請刪掉）',
+    '日期：2025-10-24 或 2025/10/24。只能匯入今天以前的日子；一次最多 $revenueImportMax 天、頭尾最多 2 年，再多請分成幾個檔案。',
+    '來客數：整數，可以空白。',
+    '收款方式（${pay.map((l) => l.name).join('、')}）：收到的錢，收款合計＝這幾欄加起來。空白＝0；可以寫 12,345 或 NT\$12,345。',
+    '營收分類（${sale.map((l) => l.name).join('、')}）：賣了什麼（成本率用）。加起來跟收款合計對不上只會提醒，照樣匯入。',
+    '欄名要跟 App 裡「營收分類與收款方式」的名字一樣；改過名字請重新下載範本。',
+    '備註：最多 200 個字。',
+    '',
+    '已經有營收的日子（App 登記過、之前匯入過）會自動略過、不會蓋掉；全部是 0 的日子（公休）也會略過。',
+    '有任何一列看不懂，整個檔案都不會匯入，改好再選一次就好。',
+    '匯入後在 App「匯入、匯出營收」可以整批復原（匯入之後改過的那幾天會留著）。',
+  ];
+  for (var i = 0; i < text.length; i++) {
+    help.updateCell(
+      CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: i),
+      TextCellValue(text[i]),
       cellStyle: i == 0 ? CellStyle(bold: true) : null,
     );
   }
@@ -131,7 +179,9 @@ List<RevenueMonthSum> revenueByMonth(List<RevenueEntry> rows) {
 }
 
 /// 匯出：第一頁「每日營收」（舊到新，含來源）、第二頁「月份彙總」
-Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi}) {
+/// [lines]：用自己分類的店（ops 0183），每個收款方式、營收分類各一欄
+Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) {
+  if (lines.inUse) return _lineXlsx(rows, lines);
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '每日營收');
   final sh = excel['每日營收'];
@@ -220,6 +270,75 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi}) {
       _money(m.project),
       if (multi) ...[_money(m.coffee), _money(m.ramen)],
       _money(m.days == 0 ? 0 : (m.received / m.days).roundToDouble()),
+    ]);
+  }
+  excel.setDefaultSheet('每日營收');
+  return Uint8List.fromList(excel.save()!);
+}
+
+/// 用自己分類的店的匯出：每個收款方式、營收分類各一欄（停用的有金額才列）
+Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
+  final totals = <String, double>{};
+  for (final e in rows) {
+    for (final x in (e.lines ?? const <String, double>{}).entries) {
+      totals[x.key] = (totals[x.key] ?? 0) + x.value;
+    }
+  }
+  final pay = lines.shown('pay', totals), sale = lines.shown('sale', totals);
+  double amt(RevenueEntry e, RevenueLine l) => e.lines?[l.id] ?? 0;
+  final excel = Excel.createExcel();
+  excel.rename('Sheet1', '每日營收');
+  final sh = excel['每日營收'];
+  final cols = ['日期', '星期', '來客數', for (final l in pay) l.name, '收款合計', for (final l in sale) l.name, '備註', '來源'];
+  for (var c = 0; c < cols.length; c++) {
+    sh.setColumnWidth(c, switch (cols[c]) {
+      '日期' => 12,
+      '星期' => 6,
+      '備註' => 26,
+      _ => 11,
+    });
+  }
+  _row(sh, 0, [for (final c in cols) TextCellValue(c)], style: _head);
+  final sorted = [...rows]..sort((a, b) => a.bizDate.compareTo(b.bizDate));
+  final day = DateFormat('yyyy-MM-dd');
+  const wd = ['一', '二', '三', '四', '五', '六', '日'];
+  for (var i = 0; i < sorted.length; i++) {
+    final e = sorted[i];
+    _row(sh, i + 1, [
+      TextCellValue(day.format(e.bizDate)),
+      TextCellValue(wd[e.bizDate.weekday - 1]),
+      IntCellValue(e.guests),
+      for (final l in pay) _money(amt(e, l)),
+      _money(e.received),
+      for (final l in sale) _money(amt(e, l)),
+      TextCellValue(e.note ?? ''),
+      TextCellValue(_source(e)),
+    ]);
+  }
+  final ms = excel['月份彙總'];
+  final mcols = ['月份', '營業天數', '來客數', '收款合計', for (final l in pay) l.name, for (final l in sale) l.name, '平均每天'];
+  for (var c = 0; c < mcols.length; c++) {
+    ms.setColumnWidth(c, c == 0 ? 10 : 11);
+  }
+  _row(ms, 0, [for (final c in mcols) TextCellValue(c)], style: _head);
+  final byMonth = <DateTime, List<RevenueEntry>>{};
+  for (final e in sorted) {
+    (byMonth[DateTime(e.bizDate.year, e.bizDate.month)] ??= []).add(e);
+  }
+  var r = 1;
+  for (final m in byMonth.entries) {
+    final list = m.value;
+    final days = list.where((e) => e.received != 0 || e.detailTotal != 0 || e.guests != 0).length;
+    final received = list.fold<double>(0, (a, e) => a + e.received);
+    double sum(RevenueLine l) => list.fold<double>(0, (a, e) => a + amt(e, l));
+    _row(ms, r++, [
+      TextCellValue(DateFormat('yyyy-MM').format(m.key)),
+      IntCellValue(days),
+      IntCellValue(list.fold<int>(0, (a, e) => a + e.guests)),
+      _money(received),
+      for (final l in pay) _money(sum(l)),
+      for (final l in sale) _money(sum(l)),
+      _money(days == 0 ? 0 : (received / days).roundToDouble()),
     ]);
   }
   excel.setDefaultSheet('每日營收');

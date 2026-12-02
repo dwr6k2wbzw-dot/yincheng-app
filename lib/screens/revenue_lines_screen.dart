@@ -1,0 +1,597 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/data_changes.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../data/store_features.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+/// 營收分類與收款方式（ops 0183，公版；只有老闆）。
+/// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
+/// 可以改名、新增、停用、拖曳排順序；已經有營收用到的不能刪（停用就好），也不能改算在哪一格（資料庫也會擋）。
+/// 隱城、小城外（照日報表）沒有入口。
+class RevenueLinesScreen extends StatefulWidget {
+  const RevenueLinesScreen({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<RevenueLinesScreen> createState() => _RevenueLinesScreenState();
+}
+
+class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
+  RevenueLineSet? _set;
+  Object? _error;
+  bool _seeding = false;
+  bool _started = false;
+  late String? _seedKind = _kind;
+
+  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  Repository get _repo => AppScope.of(context).repo;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await _repo.revenueLines(widget.membership.storeId);
+      if (mounted) {
+        setState(() {
+          _set = s;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  void _changed() {
+    markOverviewDataChanged(); // 總覽的收款、營收組成跟著換名字
+    _load();
+  }
+
+  Future<void> _edit(String kind, RevenueLine? line) async {
+    final saved = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => RevenueLineSheet(
+        membership: widget.membership,
+        kind: kind,
+        line: line,
+        existing: _set?.all ?? const [],
+        storeKind: _kind,
+      ),
+    );
+    if (saved == true) _changed();
+  }
+
+  /// 拖曳排順序：畫面先換，再存；存不進去就照資料庫重讀（[to] 已經扣掉拿起來的那一個）
+  Future<void> _reorder(String kind, int from, int to) async {
+    final set = _set;
+    if (set == null) return;
+    final active = [
+      for (final l in kind == 'pay' ? set.pay : set.sale)
+        if (l.active) l
+    ];
+    final moved = active.removeAt(from);
+    active.insert(to, moved);
+    final order = {for (final (i, l) in active.indexed) l.id: (i + 1) * 10};
+    setState(() => _set = RevenueLineSet([
+          for (final l in set.all)
+            order.containsKey(l.id) ? l.copyWith(sortOrder: order[l.id]) : l,
+        ]));
+    try {
+      await _repo.reorderRevenueLines(
+          widget.membership.storeId, [for (final l in active) l.id]);
+      markOverviewDataChanged();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      _load();
+    }
+  }
+
+  Future<void> _seed() async {
+    setState(() => _seeding = true);
+    try {
+      await _repo.seedRevenueLines(widget.membership.storeId, kind: _seedKind);
+      if (mounted) showMessage(context, '已換成自己的收款方式、營收分類');
+      _changed();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _seeding = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('營收分類與收款方式')),
+        body: _error != null
+            ? ErrorView(message: friendlyError(_error!), onRetry: _load)
+            : _set == null
+                ? const Center(child: CircularProgressIndicator())
+                : !_set!.inUse
+                    ? _empty()
+                    : RefreshIndicator(
+                        onRefresh: _load,
+                        child: ListView(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
+                          children: [
+                            Text('登記營收時照這些欄位填。改名、新增、停用都不會動到已經記好的金額。',
+                                style: TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: AppType.small,
+                                    height: 1.5)),
+                            const SizedBox(height: 20),
+                            _LineSection(
+                              key: const Key('section-pay'),
+                              title: '收款方式',
+                              note: '收到的錢分成幾種，加起來就是當天營收',
+                              lines: _set!.pay,
+                              storeKind: _kind,
+                              onAdd: () => _edit('pay', null),
+                              onTap: (l) => _edit('pay', l),
+                              onReorder: (a, b) => _reorder('pay', a, b),
+                            ),
+                            const SizedBox(height: 28),
+                            _LineSection(
+                              key: const Key('section-sale'),
+                              title: '營收分類',
+                              note: '賣了什麼。成本率照這裡算：${_groupNote()}',
+                              lines: _set!.sale,
+                              storeKind: _kind,
+                              onAdd: () => _edit('sale', null),
+                              onTap: (l) => _edit('sale', l),
+                              onReorder: (a, b) => _reorder('sale', a, b),
+                            ),
+                            const SizedBox(height: 24),
+                            Text('拖曳右邊的把手排順序。已經有營收用到的不能刪除（可以停用），也不能改算在哪一格。',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: AppType.caption,
+                                    height: 1.5)),
+                          ],
+                        ),
+                      ),
+      );
+
+  String _groupNote() {
+    final n = costGroupNames(_kind);
+    return '${n.drink}成本率＝${n.drink}進貨 ÷ 算在${n.drink}的營收，${n.food}也一樣';
+  }
+
+  /// 0183 之前建好的店：營收欄位是固定的；還沒有任何營收的話可以換成自己的分類
+  Widget _empty() {
+    const kinds = ['bar', 'cafe', 'restaurant', 'other'];
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
+      children: [
+        Icon(Icons.tune, size: 40, color: AppColors.primary),
+        const SizedBox(height: 16),
+        const Text('這家店的營收欄位是固定的',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+                fontSize: AppType.title, fontWeight: AppFont.heading)),
+        const SizedBox(height: 8),
+        Text('收款：現金、刷卡、AE、訂金；營收：酒水、餐食、專案。\n還沒有登記任何營收的話，可以換成照你的店帶入、之後自己改的分類。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, height: 1.6)),
+        const SizedBox(height: 24),
+        Text('你的店比較像哪一種？',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final k in kinds)
+            SelectChip(
+              label: Text(storeKindLabel(k)),
+              selected: (_seedKind ?? 'bar') == k,
+              onSelected: (_) => setState(() => _seedKind = k),
+            ),
+        ]),
+        const SizedBox(height: 24),
+        FilledButton.icon(
+          key: const Key('seed-lines'),
+          onPressed: _seeding ? null : _seed,
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: _seeding
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2))
+              : const Icon(Icons.playlist_add),
+          label: const Text('換成自己的分類'),
+        ),
+      ],
+    );
+  }
+}
+
+/// 一區（收款方式或營收分類）：標題＋新增、使用中的可以拖曳排序、停用的列在下面
+class _LineSection extends StatelessWidget {
+  const _LineSection({
+    super.key,
+    required this.title,
+    required this.note,
+    required this.lines,
+    required this.storeKind,
+    required this.onAdd,
+    required this.onTap,
+    required this.onReorder,
+  });
+  final String title, note;
+  final List<RevenueLine> lines;
+  final String? storeKind;
+  final VoidCallback onAdd;
+  final void Function(RevenueLine) onTap;
+  final void Function(int from, int to) onReorder;
+
+  @override
+  Widget build(BuildContext context) {
+    final active = [
+      for (final l in lines)
+        if (l.active) l
+    ];
+    final off = [
+      for (final l in lines)
+        if (!l.active) l
+    ];
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+        Expanded(
+            child: Text(title,
+                style: const TextStyle(
+                    fontSize: AppType.heading, fontWeight: AppFont.heading))),
+        TextButton.icon(
+            onPressed: onAdd,
+            icon: const Icon(Icons.add, size: 20),
+            label: const Text('新增')),
+      ]),
+      Text(note,
+          style: TextStyle(
+              color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+      const SizedBox(height: 12),
+      ReorderableListView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        buildDefaultDragHandles: false,
+        itemCount: active.length,
+        onReorderItem: onReorder,
+        proxyDecorator: (child, _, __) =>
+            Material(color: Colors.transparent, elevation: 6, child: child),
+        itemBuilder: (_, i) => Padding(
+          key: ValueKey(active[i].id),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: _LineTile(
+            line: active[i],
+            storeKind: storeKind,
+            onTap: () => onTap(active[i]),
+            handle: active.length < 2
+                ? null
+                : ReorderableDragStartListener(
+                    index: i,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Icon(Icons.drag_handle, color: AppColors.muted),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+      if (off.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Text('已停用（登記營收時不出現，舊的金額照算）',
+            style: TextStyle(
+                color: AppColors.muted,
+                fontSize: AppType.caption,
+                fontWeight: AppFont.label)),
+        const SizedBox(height: 8),
+        for (final l in off) ...[
+          _LineTile(line: l, storeKind: storeKind, onTap: () => onTap(l)),
+          const SizedBox(height: 8),
+        ],
+      ],
+    ]);
+  }
+}
+
+class _LineTile extends StatelessWidget {
+  const _LineTile(
+      {required this.line,
+      required this.storeKind,
+      required this.onTap,
+      this.handle});
+  final RevenueLine line;
+  final String? storeKind;
+  final VoidCallback onTap;
+  final Widget? handle;
+
+  @override
+  Widget build(BuildContext context) {
+    final sub = line.isPay
+        ? payBucketLabel(line.bucket)
+        : saleBucketLabel(line.bucket, storeKind);
+    final card = line.isPay && line.bucket == 'card';
+    return Material(
+      color: AppColors.card,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: onTap,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(16, 12, handle == null ? 12 : 4, 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(line.name,
+                        style: TextStyle(
+                            fontSize: AppType.title,
+                            fontWeight: AppFont.heading,
+                            color: line.active ? null : AppColors.muted)),
+                    const SizedBox(height: 3),
+                    Row(children: [
+                      if (card) ...[
+                        Icon(Icons.credit_card,
+                            size: 14, color: AppColors.muted),
+                        const SizedBox(width: 4),
+                      ],
+                      Flexible(
+                          child: Text(sub,
+                              style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: AppType.small))),
+                    ]),
+                  ]),
+            ),
+            handle ?? Icon(Icons.chevron_right, color: AppColors.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// 新增／修改一個收款方式或營收分類（底部表單）
+class RevenueLineSheet extends StatefulWidget {
+  const RevenueLineSheet({
+    super.key,
+    required this.membership,
+    required this.kind,
+    this.line,
+    required this.existing,
+    required this.storeKind,
+  });
+  final Membership membership;
+  final String kind; // pay／sale
+  final RevenueLine? line;
+  final List<RevenueLine> existing;
+  final String? storeKind;
+  @override
+  State<RevenueLineSheet> createState() => _RevenueLineSheetState();
+}
+
+class _RevenueLineSheetState extends State<RevenueLineSheet> {
+  late final _name = TextEditingController(text: widget.line?.name ?? '');
+  late String _bucket =
+      widget.line?.bucket ?? (widget.kind == 'pay' ? 'cash' : 'food');
+  late bool _active = widget.line?.active ?? true;
+  bool _saving = false, _deleting = false;
+  String? _error;
+
+  bool get _isNew => widget.line == null;
+  bool get _pay => widget.kind == 'pay';
+  String get _what => _pay ? '收款方式' : '營收分類';
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  /// App 先檢查一次（資料庫也會擋）
+  String? _check() {
+    final n = _name.text.trim();
+    if (n.isEmpty) return '請輸入名稱';
+    if (n.length > 12) return '名稱最多 12 個字';
+    if (widget.existing.any((l) =>
+        l.kind == widget.kind && l.name == n && l.id != widget.line?.id)) {
+      return '已經有同名的$_what了';
+    }
+    return null;
+  }
+
+  Future<void> _save() async {
+    final err = _check();
+    if (err != null) {
+      setState(() => _error = err);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).repo.saveRevenueLine(
+            widget.membership.storeId,
+            id: widget.line?.id,
+            kind: widget.kind,
+            name: _name.text.trim(),
+            bucket: _bucket,
+            active: _active,
+          );
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _delete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('刪除「${widget.line!.name}」？'),
+        content: const Text('只有還沒有營收用到的才能刪；用過的請改成停用。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('取消')),
+          FilledButton(
+            style: FilledButton.styleFrom(
+                backgroundColor: AppColors.bad, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('刪除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    try {
+      await AppScope.of(context).repo.deleteRevenueLine(widget.line!.id);
+      if (mounted) Navigator.pop(context, true);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = TextStyle(
+        color: AppColors.muted, fontSize: AppType.small, height: 1.45);
+    final n = costGroupNames(widget.storeKind);
+    final busy = _saving || _deleting;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+          20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(_isNew ? '新增$_what' : '修改$_what',
+                  style: const TextStyle(
+                      fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              const SizedBox(height: 16),
+              if (_error != null) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(_error!,
+                      style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                          height: 1.45)),
+                ),
+                const SizedBox(height: 12),
+              ],
+              TextField(
+                key: const Key('line-name'),
+                controller: _name,
+                autofocus: _isNew,
+                maxLength: 12,
+                textInputAction: TextInputAction.done,
+                decoration: InputDecoration(
+                  labelText: '名稱',
+                  hintText: _pay ? '例如 LINE Pay、街口支付' : '例如 甜點、外帶、包場',
+                ),
+                onChanged: (_) {
+                  if (_error != null) setState(() => _error = null);
+                },
+              ),
+              const SizedBox(height: 4),
+              if (_pay)
+                SwitchListTile(
+                  key: const Key('line-card'),
+                  contentPadding: EdgeInsets.zero,
+                  value: _bucket == 'card',
+                  onChanged: busy
+                      ? null
+                      : (v) => setState(() => _bucket = v ? 'card' : 'cash'),
+                  title: const Text('算刷卡手續費'),
+                  subtitle: Text('信用卡、行動支付這類要付手續費的。損益表的刷卡手續費＝這些加起來 × 費率',
+                      style: muted),
+                )
+              else ...[
+                Text('成本率算在', style: muted),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (b, label) in [
+                    ('drink', n.drink),
+                    ('food', n.food),
+                    ('other', '不算成本率')
+                  ])
+                    SelectChip(
+                      key: Key('line-bucket-$b'),
+                      label: Text(label),
+                      selected: _bucket == b,
+                      onSelected:
+                          busy ? null : (_) => setState(() => _bucket = b),
+                    ),
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                    _bucket == 'other'
+                        ? '例如零售商品、包場服務費：算進營收，不跟進貨比成本率'
+                        : '${_bucket == 'drink' ? n.drink : n.food}成本率＝${_bucket == 'drink' ? n.drink : n.food}進貨 ÷ 算在${_bucket == 'drink' ? n.drink : n.food}的營收',
+                    style: muted),
+              ],
+              if (!_isNew)
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  value: !_active,
+                  onChanged: busy ? null : (v) => setState(() => _active = !v),
+                  title: const Text('停用'),
+                  subtitle: Text('登記營收時不再出現；已經記好的金額照算', style: muted),
+                ),
+              if (!_isNew) ...[
+                const SizedBox(height: 4),
+                Text('已經有營收用到的，只能改名字和停用。', style: muted),
+              ],
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const Key('line-save'),
+                onPressed: busy ? null : _save,
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(48)),
+                child: _saving
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('儲存'),
+              ),
+              if (!_isNew) ...[
+                const SizedBox(height: 8),
+                TextButton(
+                  key: const Key('line-delete'),
+                  onPressed: busy ? null : _delete,
+                  style: TextButton.styleFrom(
+                      foregroundColor: AppColors.bad,
+                      minimumSize: const Size.fromHeight(44)),
+                  child: _deleting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('刪除'),
+                ),
+              ],
+            ]),
+      ),
+    );
+  }
+}
