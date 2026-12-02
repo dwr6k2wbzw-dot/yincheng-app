@@ -2284,6 +2284,9 @@ class DemoRepository implements Repository {
       dailyAvgTicket: ticket,
       drinksRevenue: (revenue * 0.84).roundToDouble(),
       foodRevenue: revenue - (revenue * 0.84).roundToDouble(),
+      // 收款也要對得上營收（試用報告 2026-12-02：範例店現金、刷卡都是 0，營收卻有 72 萬）
+      cash: (revenue * 0.32).roundToDouble(),
+      card: revenue - (revenue * 0.32).roundToDouble(),
       targetAmount: 600000,
       targetRate: 0.8333,
       drinkCostRate: 0.2200,
