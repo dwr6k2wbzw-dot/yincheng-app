@@ -6924,6 +6924,8 @@ class DemoRepository implements Repository {
       for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
         if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
     };
+    final today = DateTime.now();
+    final ended = !DateTime(month.year, month.month + 1, 1).isAfter(DateTime(today.year, today.month, today.day)); // 月份過完了
     final rows = <PayrollEstimateRow>[];
     for (final p in sm.people) {
       final marks = (sm.marks[p.id] ?? const <int, String>{}).values.where(ShiftMonth.isOn).toList();
@@ -6931,36 +6933,62 @@ class DemoRepository implements Repository {
       final hourList = [for (final m in marks) ShiftMonth.hoursOf(m, codeHours)];
       final hours = hourList.fold<double>(0, (a, h) => a + h);
       final untimed = hourList.where((h) => h == 0).length;
+      // 同資料庫 payroll_estimate（ops 0129／0172）：還沒發布照目前的薪率、發布了照薪資列；
+      // 日薪、時薪在月份過完而且草稿填了天數／時數時改用草稿的；獎金、全勤、自訂收入、加班費都算進去（應發）（Codex 審查）
+      final draft = (_payRows[k] ?? const <String, PayrollRow>{})[p.id];
       final rate = _rateFor(p.id, month);
+      final typ = pub && draft != null ? draft.payType : (rate?.payType ?? draft?.payType ?? 'monthly');
+      final amt = pub && draft != null ? draft.baseAmount : (rate?.amount ?? draft?.baseAmount);
       // 標了不計薪：不算進預估，有排班就列出來提醒（已經有薪資列的照常算，同 ops 0172；Codex 審查）
-      final exempt = _payExempt.contains(p.id) && (_payRows[k] ?? const <String, PayrollRow>{})[p.id] == null;
-      if (rate == null || exempt) {
-        if (days > 0 && !pub) {
+      final exempt = _payExempt.contains(p.id) && draft == null;
+      if (amt == null || exempt) {
+        if ((days > 0 || draft != null) && !pub) {
           rows.add(PayrollEstimateRow(
-              personId: p.id, name: p.label, basis: _payExempt.contains(p.id) ? 'exempt' : 'none',
+              personId: p.id, name: p.label, basis: exempt ? 'exempt' : 'none',
               schedDays: days, schedHours: hours, untimed: untimed, published: pub));
         }
         continue;
       }
-      final est = switch (rate.payType) {
-        'daily' => rate.amount * days,
-        'hourly' => rate.amount * hours,
-        _ => rate.amount,
-      };
+      final peDays = draft == null ? null : draft.daysOverride ?? draft.autoDays;
+      final peHours = draft == null ? null : draft.hoursOverride ?? draft.autoHours;
+      final basis = typ == 'monthly'
+          ? 'monthly'
+          : (typ == 'daily' && (pub || (ended && (peDays ?? 0) > 0))) || (typ == 'hourly' && (pub || (ended && (peHours ?? 0) > 0)))
+              ? 'payroll'
+              : 'schedule';
+      final useDays = basis == 'payroll' ? (peDays ?? 0) : (typ == 'daily' ? days.toDouble() : null);
+      final useHours = basis == 'payroll' ? (peHours ?? 0) : (typ == 'hourly' ? hours : null);
+      // 應發：只算收入（勞健保、所得稅、扣項不扣）
+      final income = PayExtras(
+        attendanceBonus: draft?.extras.attendanceBonus ?? 0,
+        items: [for (final i in draft?.extras.items ?? const <PayItem>[]) if (i.income) i],
+      );
+      int? gross(double? d, double? h) => payrollTotal(
+            payType: typ,
+            base: amt,
+            days: d,
+            hours: h,
+            otHours: draft?.otHours ?? 0,
+            otHours2: draft?.otHours2 ?? 0,
+            otMode: draft?.otMode ?? _payOt.otMode,
+            otRate: draft?.otRate ?? _payOt.otRate,
+            bonus: draft?.bonus ?? 0,
+            extras: income,
+          );
       rows.add(PayrollEstimateRow(
         personId: p.id,
         name: p.label,
-        payType: rate.payType,
-        rate: rate.amount,
-        basis: rate.payType == 'monthly' ? 'monthly' : 'schedule',
-        days: rate.payType == 'daily' ? days.toDouble() : null,
-        hours: rate.payType == 'hourly' ? hours : null,
+        payType: typ,
+        rate: amt,
+        basis: basis,
+        days: useDays,
+        hours: useHours,
         schedDays: days,
         schedHours: hours,
         untimed: untimed,
-        extra: 0,
-        estimate: est,
-        actual: pub ? (_payRows[k] ?? const <String, PayrollRow>{})[p.id]?.gross : null,
+        extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt) : 0)).toDouble(),
+        estimate: gross(useDays, useHours)?.toDouble(),
+        actual: pub && draft != null ? gross(peDays, peHours)?.toDouble() : null,
         published: pub,
       ));
     }

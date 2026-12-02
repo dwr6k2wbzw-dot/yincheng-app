@@ -86,5 +86,25 @@ void main() {
     await repo.setPayrollExempt(store, p.id, true);
     expect((await repo.payrollEstimate(store, month)).rows.where((r) => r.personId == p.id), isEmpty);
   });
+
+  test('薪資預估照草稿：過完的月份用填的時數、獎金算進去（同正式 payroll_estimate）', () async {
+    final (repo, store) = await freshStoreWithImported();
+    await repo.importStaff(store, const [
+      StaffImportRow(line: 2, name: '阿德', kind: '正職', hireDate: '2026-01-01', payType: '月薪', amount: '30000'),
+      StaffImportRow(line: 3, name: '小芸', kind: '兼職', hireDate: '2026-01-01', payType: '時薪', amount: '200'),
+    ], null, 'req-5');
+    final now = DateTime.now();
+    final last = DateTime(now.year, now.month - 1); // 過完的月份
+    final people = (await repo.shiftMonth(store, last)).people;
+    final de = people.singleWhere((x) => x.name == '阿德'), yun = people.singleWhere((x) => x.name == '小芸');
+    await repo.preparePayroll(store, last);
+    await repo.savePayrollEntry(store, de.id, last, bonus: 1000);
+    await repo.savePayrollEntry(store, yun.id, last, hours: 10);
+    final rows = {for (final r in (await repo.payrollEstimate(store, last)).rows) r.personId: r};
+    expect(rows[de.id]!.estimate, 31000);
+    expect(rows[de.id]!.extra, 1000);
+    expect(rows[yun.id]!.basis, 'payroll');
+    expect(rows[yun.id]!.estimate, 2000);
+  });
 }
 
