@@ -10,6 +10,7 @@ import '../config.dart';
 import 'attendance_setup.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
+import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'pl_template.dart';
@@ -946,6 +947,66 @@ class SupabaseRepository implements Repository {
         'comp_unused': s.compUnused,
         'special_total': s.specialTotal,
       }, onConflict: 'person_id,period_month');
+
+  @override
+  Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month) async {
+    final start = _day.format(DateTime(month.year, month.month));
+    final stats = await _db
+        .from('shift_month_stats')
+        .select('person_id, period_month, should_off, comp_unused')
+        .eq('store_id', storeId)
+        .lt('period_month', start)
+        .order('period_month');
+    final byPerson = <String, List<Map<String, dynamic>>>{};
+    for (final s in stats) {
+      byPerson.putIfAbsent(s['person_id'] as String, () => []).add(s);
+    }
+    // 只有「最後一次手動填之後、有填應休」的月份要數已休（手動填的那個月以前都被蓋掉了）
+    final need = <String, Set<String>>{};
+    for (final e in byPerson.entries) {
+      final last = e.value.lastIndexWhere((s) => s['comp_unused'] != null);
+      for (final s in e.value.skip(last + 1)) {
+        if (s['should_off'] != null) need.putIfAbsent(e.key, () => {}).add(s['period_month'] as String);
+      }
+    }
+    final taken = <String, int>{}; // '人|月份1號' → 休＋指休
+    if (need.isNotEmpty) {
+      final from = need.values.expand((x) => x).reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
+      const page = 1000;
+      for (var i = 0;; i += page) {
+        final rows = await _db
+            .from('shift_entries')
+            .select('person_id, work_date')
+            .eq('store_id', storeId)
+            .inFilter('person_id', need.keys.toList())
+            .inFilter('mark', ['休', '指休'])
+            .gte('work_date', from)
+            .lt('work_date', start)
+            .order('work_date')
+            .order('person_id')
+            .range(i, i + page - 1);
+        for (final r in rows) {
+          final k = '${r['person_id']}|${(r['work_date'] as String).substring(0, 7)}-01';
+          taken[k] = (taken[k] ?? 0) + 1;
+        }
+        if (rows.length < page) break;
+      }
+    }
+    double? n(dynamic v) => v == null ? null : toDouble(v);
+    return {
+      for (final e in byPerson.entries)
+        if (compLeaveBalance([
+          for (final s in e.value)
+            (
+              manual: n(s['comp_unused']),
+              shouldOff: n(s['should_off']),
+              taken: taken['${e.key}|${s['period_month']}'] ?? 0,
+            ),
+        ])
+            case final b?)
+          e.key: b,
+    };
+  }
 
   @override
   Future<void> uploadShiftPhoto(String storeId, DateTime month, Uint8List jpeg) async {
