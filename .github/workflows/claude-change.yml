@@ -235,7 +235,7 @@ jobs:
           python3 tool/change_request/mark_preview.py build/web/index.html
       - name: 放到預覽分支
         run: |
-          live=$(git ls-remote --heads origin 'cr/*' | sed 's#.*refs/heads/cr/##')
+          live=$(bash tool/change_request/live_previews.sh)
           mkdir -p "$RUNNER_TEMP/pv" && cd "$RUNNER_TEMP/pv"
           git init -q -b previews
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"

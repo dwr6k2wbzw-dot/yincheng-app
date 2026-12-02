@@ -1,0 +1,98 @@
+# 公版預覽（2026-12-02）：把 ui/ 開頭的分支建成示範版（公版畫面＋內建假資料，不連任何資料庫），
+# 放到 …/yincheng-app/preview/ui-<名稱>/，讓老闆在手機上先點過再決定要不要上線。
+# 正式版不重建：網站＝最後一次正式發佈的結果（web-build 分支）＋還在的預覽（跟功能許願的預覽同一套，
+# tool/change_request/assemble_site.sh）。分支刪掉（上線或不要了），下一次發佈預覽就跟著消失。
+# 手動觸發：gh api -X POST repos/dwr6k2wbzw-dot/yincheng-app/actions/workflows/saas-preview.yml/dispatches \
+#   -f ref=main -f 'inputs[branch]=ui/<名稱>'
+name: 公版預覽（示範版，可以點，不動正式版）
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: 要預覽的分支（ui/ 開頭）
+        required: true
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      name: ${{ steps.name.outputs.name }}
+    steps:
+      - id: name
+        name: 檢查分支名稱
+        env:
+          BRANCH: ${{ inputs.branch }}
+        run: |
+          [[ "$BRANCH" =~ ^ui/[A-Za-z0-9._/-]+$ ]] || { echo "::error::只能預覽 ui/ 開頭的分支"; exit 1; }
+          echo "name=${BRANCH//\//-}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 建置示範版
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+        run: |
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . > /dev/null; fi
+          rm -f test/widget_test.dart
+          python3 tool/patch_index.py
+          flutter pub get > /dev/null
+          v=$(git rev-parse --short=8 HEAD)
+          bash tool/build_demo.sh "/${{ github.event.repository.name }}/preview/$NAME/" "$RUNNER_TEMP/pv-build" "$v"
+          python3 tool/change_request/mark_preview.py "$RUNNER_TEMP/pv-build/index.html" --demo
+      - name: 放到預覽分支
+        env:
+          NAME: ${{ steps.name.outputs.name }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          live=$(bash tool/change_request/live_previews.sh)
+          mkdir -p "$RUNNER_TEMP/pv" && cd "$RUNNER_TEMP/pv"
+          git init -q -b previews
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${{ github.repository }}"
+          if git fetch -q --depth 1 origin previews; then git checkout -q -B previews FETCH_HEAD; fi
+          # 清掉已經上線或取消的預覽
+          for d in */; do
+            [ -d "$d" ] || continue
+            name="${d%/}"
+            echo "$live" | grep -qx "$name" || rm -rf "$name"
+          done
+          rm -rf "$NAME" && cp -a "$RUNNER_TEMP/pv-build" "$NAME"
+          git add -A
+          git -c user.email=ci@noreply -c user.name=ci commit -qm "preview $NAME run $GITHUB_RUN_ID" || true
+          git push -q origin HEAD:previews
+
+  pages:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 1
+      - name: 組合正式版＋預覽
+        run: |
+          git fetch -q --depth 1 origin web-build
+          mkdir -p "$RUNNER_TEMP/main" && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/main"
+          bash tool/change_request/assemble_site.sh "$RUNNER_TEMP/main" "$RUNNER_TEMP/site"
+          test -f "$RUNNER_TEMP/site/preview/${{ needs.build.outputs.name }}/index.html" || { echo "::error::預覽沒有放進網站"; exit 1; }
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+      - uses: actions/deploy-pages@v5
+      - run: echo "::notice title=公版預覽::https://dwr6k2wbzw-dot.github.io/${{ github.event.repository.name }}/preview/${{ needs.build.outputs.name }}/?auto=1"
