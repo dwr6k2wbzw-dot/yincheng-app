@@ -23,7 +23,9 @@ void main() {
     expect([yc.schedule, yc.excelSynced, yc.vendorSlips, yc.paidByCategories], everyElement(isTrue));
     expect([yc.multiLineRevenue, yc.shiftCodes], everyElement(isFalse));
     expect(yc.logo, 'yincheng');
+    expect(yc.showPartUnavailable, isTrue);
     final xc = StoreFeatures.of('小城外');
+    expect(xc.showPartUnavailable, isFalse);
     expect([xc.schedule, xc.excelSynced, xc.vendorSlips, xc.multiLineRevenue, xc.shiftCodes], everyElement(isTrue));
     expect(xc.paidByCategories, isFalse);
     expect(xc.logo, 'xcw');
@@ -54,6 +56,13 @@ void main() {
     Membership.fromRow(_member('隱城', {'schedule': false, 'logo': null}));
     expect(StoreFeatures.of('隱城').schedule, isFalse);
     expect(storeLogo('隱城'), isNull);
+  });
+
+  test('班表顯示兼職不能上：照資料庫的開關（ops 0183），資料庫還沒有這一欄＝不顯示', () {
+    Membership.fromRow(_member('新客戶的店', {'schedule': true, 'show_part_unavailable': true}));
+    expect(StoreFeatures.of('新客戶的店').showPartUnavailable, isTrue);
+    Membership.fromRow(_member('隱城', {'schedule': true}));
+    expect(StoreFeatures.of('隱城').showPartUnavailable, isFalse);
   });
 
   test('PostgREST 回陣列也讀得到；空的、沒有這個欄位（資料庫還沒更新）照以前寫死的', () {

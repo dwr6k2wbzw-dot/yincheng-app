@@ -166,9 +166,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   // ---------------- 編輯 ----------------
-  /// 兼職（含排班時當兼職的正職）當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上）
+  /// 兼職（含排班時當兼職的正職）當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上；
+  /// 只開隱城＝功能開關 showPartUnavailable，ops 0183）
   bool _cantWork(ShiftPerson p, int day) =>
-      (!p.isFull || (_setup?.rules[p.id]?.planAsPart ?? false)) && _setup?.requests[p.id]?[day] == 'off';
+      StoreFeatures.of(_storeName).showPartUnavailable &&
+      (!p.isFull || (_setup?.rules[p.id]?.planAsPart ?? false)) &&
+      _setup?.requests[p.id]?[day] == 'off';
 
   Future<void> _editCell(ShiftPerson p, int day, String? current) async {
     final picked = await showModalBottomSheet<String>(
