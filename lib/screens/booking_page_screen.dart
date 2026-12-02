@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -620,6 +621,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         TextField(
           controller: _minSpend,
           keyboardType: TextInputType.number,
+          // 只收數字（試用報告 2026-12-02：可以打中文、英文字母）
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
           onChanged: touch,
           decoration: const InputDecoration(labelText: '低消金額（每人；空白＝不顯示低消）'),
         ),
@@ -630,22 +633,33 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         minLines: 2,
         maxLines: 4,
         onChanged: touch,
-        decoration: const InputDecoration(
+        // 試用報告 2026-12-02：照「換成金額」寫成「每人低消 {amount} 元」，客人看到「每人低消 每人 150 元 元」
+        decoration: InputDecoration(
           labelText: '低消說明',
-          helperText: '寫 {amount} 的地方會換成上面的金額',
-          helperMaxLines: 2,
+          helperText: '寫 {amount} 的地方會換成整句「${_amountText(l, int.tryParse(_minSpend.text.trim()) ?? 800)}」，前後不用再寫「每人」「元」',
+          helperMaxLines: 3,
         ),
       ),
       if (f.minText.text.trim().isNotEmpty) _minSample(l, f.minText.text.trim()),
     ];
   }
 
+  /// {amount} 換成的整句（同訂位頁 i18n.js 的 minAmount、確認信）
+  static String _amountText(String l, int n) =>
+      switch (l) { 'en' => 'NT\$$n per person.', 'ja' => 'お一人様 $n 元', _ => '每人 $n 元' };
+
+  /// 寫成「每人低消 {amount} 元」這種：{amount} 本來就有「每人」「元」，會重複
+  static final _dupAmount = {
+    'zh': RegExp(r'每人[^\n{]{0,8}\{amount\}|\{amount\}\s*元'),
+    'ja': RegExp(r'お一人様[^\n{]{0,8}\{amount\}|\{amount\}\s*(元|円)'),
+    'en': RegExp(r'(NT\$|\$)\s*\{amount\}|\{amount\}\s*(per person|/person)', caseSensitive: false),
+  };
+
   /// 客人在訂位頁上看到的低消說明（{amount} 換成金額，同訂位頁 i18n.js 的 minAmount）
   Widget _minSample(String l, String text) {
     final n = int.tryParse(_minSpend.text.trim());
-    final amount = n == null
-        ? '（沒填金額）'
-        : switch (l) { 'en' => 'NT\$$n per person.', 'ja' => 'お一人様 $n 元', _ => '每人 $n 元' };
+    final amount = n == null ? '（沒填金額）' : _amountText(l, n);
+    final dup = _dupAmount[l]?.hasMatch(text) ?? false;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 4),
@@ -655,6 +669,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         Text('客人看到', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 2),
         Text(text.replaceAll('{amount}', amount), style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+        if (dup) ...[
+          const SizedBox(height: 4),
+          Text('「每人」「元」重複了：{amount} 已經包含整句金額，把前後的「每人」「元」拿掉就好',
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.45)),
+        ],
       ]),
     );
   }
