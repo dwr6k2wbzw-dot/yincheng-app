@@ -10,8 +10,6 @@
 /// 隱城、小城外（照日報表）沒有這些，畫面照原本的固定欄位。
 library;
 
-import 'dart:ui' show Color;
-
 /// 一個收款方式（pay）或營收分類（sale）
 class RevenueLine {
   final String id;
@@ -232,17 +230,3 @@ List<({String name, String group, bool misc})> costCategoryTemplate(String? stor
     (name: '雜項', group: 'other', misc: true),
   ],
 };
-
-/// 營收分類在占比條上的顏色（照排序輪流；跟黑金底協調的低飽和色）
-const revenueLineColors = [
-  Color(0xFFC9A961), // 金（跟主色同一系）
-  Color(0xFFC57B6A), // 赤陶
-  Color(0xFF8DAE92), // 鼠尾草綠
-  Color(0xFF8FA3C4), // 霧藍
-  Color(0xFFB58DB0), // 灰紫
-  Color(0xFFD4B483), // 奶茶
-  Color(0xFF7FA9A3), // 青灰
-  Color(0xFF9C8F7A), // 卡其
-];
-
-Color revenueLineColor(int index) => revenueLineColors[index % revenueLineColors.length];
