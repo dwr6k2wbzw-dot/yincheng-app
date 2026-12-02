@@ -308,8 +308,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             Align(
               alignment: Alignment.centerLeft,
               child: TextButton.icon(
-                onPressed: () => openExternal(
-                    '$_bookBase?s=${Uri.encodeQueryComponent(widget.settings.slug)}'),
+                // 跟訂位管理的「訂位頁連結」同一個網址（示範版開示範訂位頁；Codex 審查）
+                onPressed: () => openExternal(reservationPageUrl(widget.settings.slug)),
                 icon: const Icon(Icons.open_in_new, size: 18),
                 label: const Text('打開客人看到的訂位頁（存檔後才會更新）'),
               ),

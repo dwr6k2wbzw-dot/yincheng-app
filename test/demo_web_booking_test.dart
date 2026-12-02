@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 
 void main() {
@@ -139,4 +140,17 @@ void main() {
     final fresh = await book('張 先生');
     expect((await again.allReservations('yc')).any((r) => r.id == fresh), isTrue);
   });
+
+  test('存了訂位頁的樣子、訂位設定，馬上寫給示範訂位頁（已經打開的那一頁重新整理就看得到）', () async {
+    final repo = await open();
+    await repo.saveBookingProfile('yc', const BookingProfile(title: {'zh': '改過的店名'}));
+    final prefs = await SharedPreferences.getInstance();
+    var conf = jsonDecode(prefs.getString('zg_demo_booking')!) as Map;
+    expect(((conf['demo'] as Map)['profile'] as Map)['title'], {'zh': '改過的店名'});
+
+    await repo.saveReservationSettings('yc', {'contact_note': '改過的說明'});
+    conf = jsonDecode(prefs.getString('zg_demo_booking')!) as Map;
+    expect(((conf['demo'] as Map)['settings'] as Map)['contact_note'], '改過的說明');
+  });
 }
+

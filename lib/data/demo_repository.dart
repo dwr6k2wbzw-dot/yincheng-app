@@ -3192,6 +3192,13 @@ class DemoRepository implements Repository {
     Map<String, dynamic> values,
   ) async {
     _demoResSettings.putIfAbsent(storeId, () => {}).addAll(values);
+    await _republishBooking(storeId);
+  }
+
+  /// 存了訂位設定、訂位頁的樣子：馬上寫給示範訂位頁，已經打開的那一頁重新整理就看得到（Codex 審查）
+  Future<void> _republishBooking(String storeId) async {
+    final row = _resRow(storeId);
+    if (row != null) await _publishBooking(storeId, row);
   }
 
   // 訂位頁的樣子（示範）：上傳的圖只留在這支手機的記憶體
@@ -3224,8 +3231,10 @@ class DemoRepository implements Repository {
     heroPos: AppConfig.selfSignup ? null : '22% 45%',
   );
   @override
-  Future<void> saveBookingProfile(String storeId, BookingProfile p) async =>
-      _demoProfiles[storeId] = p;
+  Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
+    _demoProfiles[storeId] = p;
+    await _republishBooking(storeId);
+  }
   // 開店精靈（示範）：照資料庫的規則走（只能建一次、代號格式、保留字、有人用了）
   static const _demoNewStoreId = 'demo-new';
   static const _demoTakenSlugs = {'lane-bar', 'xiaocheng'};
