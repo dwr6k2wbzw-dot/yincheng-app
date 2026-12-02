@@ -47,6 +47,8 @@ Future<void> main() async {
     if (AppConfig.demo) {
       repo = DemoRepository();
     } else {
+      // 忘記密碼信裡的連結（網址帶 reset=1）：Supabase 初始化會把網址上的登入資料用掉，先記下來
+      SupabaseRepository.recoveryLink = Uri.base.queryParameters['reset'] == '1';
       await Supabase.initialize(url: AppConfig.supabaseUrl, anonKey: AppConfig.supabaseKey)
           .timeout(const Duration(seconds: 20));
       repo = SupabaseRepository();
@@ -151,7 +153,7 @@ class _AuthGateState extends State<AuthGate> {
     // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的。
     // 放在打卡連結前面：設好新密碼之前不打卡，連結留著，設好後才處理（Codex P2）
     if ((_signedIn ?? false) && AppScope.of(context).repo.mustResetPassword) {
-      return ChangePasswordScreen(forced: true, onDone: () {
+      return ChangePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
         if (mounted) setState(() {});
       });
     }

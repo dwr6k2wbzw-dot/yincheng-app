@@ -27,6 +27,9 @@ import '../services/clock.dart';
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
 class DemoRepository implements Repository {
+  DemoRepository() {
+    if (_email.contains('new')) _startFresh();
+  }
   final _auth = StreamController<bool>.broadcast();
   // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入
   bool _signedIn = Uri.base.queryParameters.containsKey('auto');
@@ -318,11 +321,124 @@ class DemoRepository implements Repository {
   final _counts = <StockCount>[];
   final _lines = <String, Map<String, double>>{};
 
-  bool get _isStaff => _email.contains('staff');
+  bool get _isStaff => !_signedUpHere && _email.contains('staff');
   bool get _isManager =>
-      !_isStaff && _email.contains('manager'); // 示範店長：看不到自己那列（薪資第一列假裝是他）
+      !_isStaff && !_signedUpHere && _email.contains('manager'); // 示範店長：看不到自己那列（薪資第一列假裝是他）
   bool get _isKiosk =>
-      _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
+      !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
+
+  // ---------------- 自己開的新店：從空白開始（公版試用報告 2026-12-02） ----------------
+  // 新帳號（網址 as=new@demo，或在示範版的登入頁「建立帳號」）只有自己開的那一家店，
+  // 一開始就把內建的示範資料全部清掉，畫面上只有自己登記的東西。範例資料在老闆示範帳號的兩家店（標「範例」）。
+  // 資料一樣只放在這個分頁的記憶體裡，重新整理就回到一開始（老闆 12/2：一進來就講明）。
+  bool _fresh = false;
+  bool _signedUpHere = false;
+  @override
+  bool isSampleStore(String storeId) => !_fresh && storeId != _demoNewStoreId;
+  /// 現在登入的人在畫面上的名字（交接、處理人…）：新店用建店時填的名字
+  String get _myName {
+    final n = _newStore?.displayName.trim() ?? '';
+    return n.isEmpty ? '示範老闆' : n;
+  }
+
+  void _startFresh() {
+    if (_fresh) return;
+    _fresh = true;
+    // 進貨、廠商、品項、盤點
+    _categories.clear();
+    _suppliers.clear();
+    _products.clear();
+    _demoLast.clear();
+    _purchases.clear();
+    _counts.clear();
+    _lines.clear();
+    _requestIds.clear();
+    _purchaseMeta.clear();
+    _items.clear();
+    _itemNegate.clear();
+    _quoteEdits.clear();
+    _matches.clear();
+    _inactive.clear();
+    _countedAt.clear();
+    _stockRequests.clear();
+    _vendors.clear();
+    _vendorRules.clear();
+    _demoCosts.clear();
+    // 營收、損益
+    _revenue.clear();
+    _fixed.clear();
+    _expItems.clear();
+    _cardFeeRate.clear();
+    _recurring.clear();
+    _plAccounts.clear();
+    _plTitles.clear();
+    _demoRevImports.clear();
+    // 班表、排班（店型範本在建店時另外帶入）
+    _demoShifts.clear();
+    _demoOff.clear();
+    _markOpts.clear();
+    _staffing = {};
+    _demoLinks.clear();
+    _demoPhotos.clear();
+    _demoDrafts.clear();
+    _shiftReq.clear();
+    _shiftRules.clear();
+    _staffDays.clear();
+    _pairRules.clear();
+    _leaveAdj.clear();
+    _leaveUsed.clear();
+    _planDrafts.clear();
+    _partWeekdayMarks = {};
+    _demoStaffPeople.clear();
+    _demoStaffBatches.clear();
+    _demoStaffSeeded.add(_demoNewStoreId);
+    // 交接、提醒、通知、成員
+    _notes.clear();
+    _reminders.clear();
+    _done.clear();
+    _lineEvents.clear();
+    _demoMembers.clear();
+    _demoInvites.clear();
+    // 訂位（訂位設定、訂位頁要在開店設定建立）
+    _demoRes[_demoNewStoreId] = [];
+    _demoTables[_demoNewStoreId] = [];
+    _demoDaysOff.clear();
+    _demoResSettings.clear();
+    _demoProfiles.clear();
+    _demoSpecial.clear();
+    _demoGuests.clear();
+    _demoAssist.clear();
+    _demoShiftAssist.clear();
+    _demoImports.clear();
+    _demoProductImports.clear();
+    _demoWishes[_demoNewStoreId] = [];
+    _changes.clear();
+    _changeMsgs.clear();
+    // 打卡、員工資料、薪資
+    _att.clear();
+    _kiosks.clear();
+    _hr.clear();
+    _hire.clear();
+    _rates.clear();
+    _ident.clear();
+    _bound.clear();
+    _verified.clear();
+    _reviews.clear();
+    _markTimes.clear();
+    _ot.clear();
+    _attEnabled.clear();
+    _pins.clear();
+    _pinLast.clear();
+    _pinPunches.clear();
+    _punchExempt.clear();
+    _payRows.clear();
+    _payStatus.clear();
+    _payExempt.clear();
+    // 資料庫（文件）
+    _docs[_demoNewStoreId] = [];
+    _docDates[_demoNewStoreId] = [];
+    _docItems[_demoNewStoreId] = [];
+  }
   bool get _kioskXc => _isKiosk && _email.contains('xc');
 
   @override
@@ -345,7 +461,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<VendorSlip>> vendorSlips(String storeId, DateTime month) async =>
-      [
+      _fresh ? [] : [
         VendorSlip(
             'v1',
             '示範酒商',
@@ -391,19 +507,19 @@ class DemoRepository implements Repository {
   Future<void> deleteVendorSlip(String slipId) async {}
 
   @override
-  Future<List<String>> excelVendorNames(String storeId) async => [
+  Future<List<String>> excelVendorNames(String storeId) async => _fresh ? [] : [
     '示範酒商A',
     '示範酒商B',
     '示範水果行',
   ];
   @override
-  Future<List<String>> memberNames(String storeId) async => [
+  Future<List<String>> memberNames(String storeId) async => _fresh ? [_myName] : [
     '示範老闆',
     '示範店長',
     '示範正職',
   ];
   @override
-  Future<VendorHints> vendorHints(String storeId) async => (
+  Future<VendorHints> vendorHints(String storeId) async => _fresh ? (vendor: <String, List<String>>{}, petty: <String, List<String>>{}) : (
     vendor: {
       'yc_drink': ['示範酒商A', '示範酒商B'],
     },
@@ -414,6 +530,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month) async {
+    if (_fresh) return _freshShiftMonth(month);
     // 示範班表：這個月以前排好了；下個月以後是空的，可以試「自動排班」
     final m = DateTime(month.year, month.month, 1);
     final now = DateTime.now();
@@ -495,6 +612,28 @@ class DemoRepository implements Repository {
 
   final _demoShifts =
       <String, Map<String, Map<int, String>>>{}; // 示範：公布過的班表（只存在記憶體）
+  // 自己開的新店：自己加的班表人員、自己排的格子、每天的備註、統計（只存在記憶體）
+  final _freshPeople = <ShiftPerson>[];
+  final _freshNotes = <String, Map<int, String>>{};
+  final _freshStats = <String, Map<String, ShiftStats>>{};
+  ShiftMonth _freshShiftMonth(DateTime month) {
+    final m = DateTime(month.year, month.month, 1);
+    final key = '${m.year}-${m.month}';
+    return ShiftMonth(
+      m,
+      [..._freshPeople, ..._demoStaffPeople.map((x) => x.p)],
+      {for (final e in (_demoShifts[key] ?? const <String, Map<int, String>>{}).entries) e.key: {...e.value}},
+      {...?_freshNotes[key]},
+      {
+        for (final e in (_freshStats[key] ?? const <String, ShiftStats>{}).entries) e.key: e.value,
+        for (final e in (_demoOff[key] ?? const <String, double>{}).entries)
+          if (!(_freshStats[key]?.containsKey(e.key) ?? false)) e.key: ShiftStats(shouldOff: e.value),
+      },
+      [...?_demoPhotos[key]],
+      _demoDrafts[key],
+      ShiftOptions([..._markOpts]),
+    );
+  }
   final _demoOff = <String, Map<String, double>>{};
   final _markOpts = <ShiftMarkOption>[
     const ShiftMarkOption(id: 'r1', kind: 'range', mark: '18:00-00:30'),
@@ -539,6 +678,7 @@ class DemoRepository implements Repository {
     String storeId,
     DateTime month,
   ) async {
+    if (_fresh) return const [];
     final at = DateTime(month.year, month.month, 1, 13, 12);
     return [
       ShiftChange(
@@ -568,7 +708,20 @@ class DemoRepository implements Repository {
   @override
   Future<int> undoShiftChange(String storeId, String changeId) async => 1;
   @override
-  Future<void> assignShiftAccount(String personId, String? userId) async {}
+  Future<void> assignShiftAccount(String personId, String? userId) async {
+    if (!_fresh) return;
+    ShiftPerson withUser(ShiftPerson p, String? u) => ShiftPerson(
+        id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: p.hireDate,
+        active: p.active, roleCode: p.roleCode, userId: u, userVerified: u != null);
+    for (var i = 0; i < _freshPeople.length; i++) {
+      final p = _freshPeople[i];
+      if (p.id == personId) {
+        _freshPeople[i] = withUser(p, userId);
+      } else if (userId != null && p.userId == userId) {
+        _freshPeople[i] = withUser(p, null); // 同一個帳號原本對應別人：先解除
+      }
+    }
+  }
 
   // 0098 示範：兩家店同一個人。隱城的「小安」已經連到小城外的「陳怡安」，其他人可以試著連
   final _demoLinks = <String, String>{'f1': 'L1', 'xf1': 'L1'};
@@ -638,7 +791,21 @@ class DemoRepository implements Repository {
   @override
   Future<List<ShiftAccountCandidate>> shiftAccountCandidates(
     String storeId,
-  ) async => [
+  ) async => _fresh
+      ? [
+          () {
+            final me = _freshPeople.where((p) => p.userId == 'demo-user').firstOrNull;
+            return ShiftAccountCandidate(
+              userId: 'demo-user',
+              name: _myName,
+              role: 'owner',
+              personId: me?.id,
+              personName: me?.name,
+              verified: me != null,
+            );
+          }(),
+        ]
+      : [
     ShiftAccountCandidate(
       userId: 'demo-user',
       name: _isManager ? '示範店長' : '示範帳號',
@@ -665,19 +832,60 @@ class DemoRepository implements Repository {
     String personId,
     DateTime date,
     String? mark,
-  ) async {}
+  ) async {
+    if (!_fresh) return; // 範例店：格子只在畫面上改（示範班表是算出來的）
+    final cells = _demoShifts.putIfAbsent('${date.year}-${date.month}', () => {}).putIfAbsent(personId, () => {});
+    if (mark == null || mark.isEmpty) {
+      cells.remove(date.day);
+    } else {
+      cells[date.day] = mark;
+    }
+  }
   @override
   Future<void> setShiftNote(
     String storeId,
     DateTime date,
     String? note,
-  ) async {}
+  ) async {
+    if (!_fresh) return;
+    final notes = _freshNotes.putIfAbsent('${date.year}-${date.month}', () => {});
+    if (note == null || note.trim().isEmpty) {
+      notes.remove(date.day);
+    } else {
+      notes[date.day] = note.trim();
+    }
+  }
   @override
   Future<void> saveShiftPerson(
     String storeId,
     ShiftPerson p, {
     bool isNew = false,
-  }) async {}
+  }) async {
+    if (!_fresh) return;
+    final name = p.name.trim();
+    if (name.isEmpty) throw Exception('message: 請填名字,');
+    if (_freshPeople.any((x) => x.name == name && x.id != p.id)) {
+      throw Exception('message: duplicate key value violates unique constraint "shift_people_store_id_name_key",');
+    }
+    final row = ShiftPerson(
+      id: isNew || p.id.isEmpty ? 'fp${++_seq}' : p.id,
+      name: name,
+      fullName: (p.fullName ?? '').trim().isEmpty ? null : p.fullName!.trim(),
+      kind: p.kind,
+      roleCode: p.roleCode,
+      sortOrder: isNew ? _freshPeople.length : p.sortOrder,
+      active: p.active,
+      hireDate: p.hireDate,
+      userId: p.userId,
+      userVerified: p.userVerified,
+    );
+    final i = _freshPeople.indexWhere((x) => x.id == row.id);
+    if (i < 0) {
+      _freshPeople.add(row);
+    } else {
+      _freshPeople[i] = row;
+    }
+  }
   @override
   Future<void> saveShiftStats(
     String storeId,
@@ -685,6 +893,7 @@ class DemoRepository implements Repository {
     DateTime month,
     ShiftStats s,
   ) async {
+    if (_fresh) _freshStats.putIfAbsent('${month.year}-${month.month}', () => {})[personId] = s;
     if (s.shouldOff != null)
       _demoOff.putIfAbsent('${month.year}-${month.month}', () => {})[personId] =
           s.shouldOff!;
@@ -722,7 +931,7 @@ class DemoRepository implements Repository {
       photoCount: _demoPhotos[key]?.length ?? 1,
       people: const [ShiftDraftPerson('阿明', 'full'), ShiftDraftPerson('小安', 'full'), ShiftDraftPerson('小魚', 'part')],
       entries: entries,
-      warnings: const ['小魚 12 號看不清楚'],
+      warnings: const ['示範版不會真的讀照片：下面是固定的範例結果，跟你傳的照片無關', '小魚 12 號看不清楚'],
     );
     return entries.values.fold<int>(0, (a, e) => a + e.length);
   }
@@ -922,7 +1131,7 @@ class DemoRepository implements Repository {
         {
           for (final e in locked.entries) e.key: {...e.value},
         },
-        '示範老闆',
+        _myName,
         DateTime.now(),
       );
   @override
@@ -992,11 +1201,11 @@ class DemoRepository implements Repository {
     createdAt: n.createdAt,
     resolvedAt: setResolved ? resolvedAt : n.resolvedAt,
     resolvedName: setResolved
-        ? (resolvedAt == null ? null : '示範老闆')
+        ? (resolvedAt == null ? null : _myName)
         : n.resolvedName,
     readers: n.readers,
     editedAt: edited ? DateTime.now() : n.editedAt,
-    editedName: edited ? '示範老闆' : n.editedName,
+    editedName: edited ? _myName : n.editedName,
     items: items ?? n.items,
     important: important ?? n.important,
   );
@@ -1012,7 +1221,7 @@ class DemoRepository implements Repository {
       id: 'n${_seq++}',
       body: body,
       authorId: 'demo-user',
-      authorName: '示範老闆',
+      authorName: _myName,
       createdAt: DateTime.now(),
       important: important,
       items: [
@@ -1123,7 +1332,7 @@ class DemoRepository implements Repository {
                   position: x.position,
                   body: x.body,
                   doneAt: done ? DateTime.now() : null,
-                  doneName: done ? '示範老闆' : null,
+                  doneName: done ? _myName : null,
                 )
               : x,
       ],
@@ -1151,6 +1360,7 @@ class DemoRepository implements Repository {
   DateTime? _notifSeen;
   @override
   Future<NotificationFeed> notifications(String storeId) async {
+    if (_fresh) return NotificationFeed(const [], _notifSeen);
     final now = DateTime.now();
     return NotificationFeed([
       AppNotification(
@@ -1224,7 +1434,7 @@ class DemoRepository implements Repository {
         reminderId,
         occurrence,
         'demo-user',
-        '示範老闆',
+        _myName,
         DateTime.now(),
       );
     } else {
@@ -1234,6 +1444,8 @@ class DemoRepository implements Repository {
 
   @override
   Future<bool> signUp(String email, String password, {String? captchaToken}) async {
+    _signedUpHere = true;
+    _startFresh();
     await signIn(email, password);
     return true;
   }
@@ -1265,7 +1477,7 @@ class DemoRepository implements Repository {
   @override
   Future<int> claimInvite(String code) async => -1;
   // 示範自助註冊：帳號含 new＝還沒有任何店；建好之後這次登入就有一家店
-  bool get _isNew => _email.contains('new');
+  bool get _isNew => _signedUpHere || _email.contains('new');
   Membership? _newStore;
   // 畫面預覽：網址再加 &store=店名＝這個新帳號已經開好一家店（自助註冊的店，有預設的進貨類別）
   Membership? _demoNewStore() {
@@ -1288,6 +1500,11 @@ class DemoRepository implements Repository {
     }
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     _seedCats('demo-new');
+    if (_fresh) {
+      _demoMembers
+        ..clear()
+        ..add(MemberInfo(userId: 'demo-user', displayName: displayName.trim(), role: Role.owner, active: true, email: _email));
+    }
     if (kind != null) {
       // 示範：新店照範本帶入（同資料庫 0152：人力、班別／時段、設定，打開班表分頁）
       _staffing = {};
@@ -1364,6 +1581,14 @@ class DemoRepository implements Repository {
   bool _pwChanged = false;
   @override
   bool get mustResetPassword => _signedIn && _email.contains('reset') && !_pwChanged;
+  // 示範版不寄信：假裝寄出了（畫面跟正式版一樣）
+  @override
+  bool get recoveringPassword => false;
+  @override
+  Future<void> sendPasswordReset(String email, {String? captchaToken}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    if (!email.contains('@')) throw const PasswordResetError('請確認 Email 再試一次');
+  }
   @override
   Future<void> changeMyPassword(String password) async {
     await Future.delayed(const Duration(milliseconds: 300));
@@ -1484,7 +1709,8 @@ class DemoRepository implements Repository {
         source: 'import',
       ),
   ];
-  static final _noIchef = {'rc5'};
+  // 範例店（隱城）內建、有 iCHEF 品項的那幾天；手動登記的一律不算 iCHEF（試用報告 2026-12-02）
+  static const _ichefIds = {'rc1', 'rc2', 'rc3', 'rc4', 'r1', 'r2'};
   List<RevenueEntry> _revList(String storeId) => _revenue[storeId] ??= [];
 
   @override
@@ -1562,10 +1788,11 @@ class DemoRepository implements Repository {
     DateTime? from,
     DateTime? to,
   }) async {
+    if (_fresh || storeId != 'yc') return {};
     final list = List.of(_revList(storeId))
       ..sort((a, b) => b.bizDate.compareTo(a.bizDate));
     return {
-      for (final e in list.where((e) => !_noIchef.contains(e.id)).take(7))
+      for (final e in list.where((e) => _ichefIds.contains(e.id)))
         if ((from == null || !e.bizDate.isBefore(from)) &&
             (to == null || !e.bizDate.isAfter(to)))
           DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day),
@@ -2031,6 +2258,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
+    if (_fresh || !isSampleStore(storeId)) return _ownSummary(storeId, month);
     if (_isStaff || storeId != 'yc') {
       return MonthlySummary(
         month: month,
@@ -2066,11 +2294,77 @@ class DemoRepository implements Repository {
     );
   }
 
+  /// 自己開的新店：照自己登記的營收、進貨算（同資料庫 v_monthly_revenue、v_monthly_cost：
+  /// 營收＝現金＋刷卡＋AE＋訂金；被日報表取代、已涵蓋的進貨不算；成本率四捨五入到萬分位）
+  MonthlySummary _ownSummary(String storeId, DateTime month) {
+    bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
+    final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e];
+    double rs(double Function(RevenueEntry e) f) => rev.fold<double>(0, (a, e) => a + f(e));
+    final revenue = rs((e) => e.received);
+    final guests = rev.fold<int>(0, (a, e) => a + e.guests);
+    final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
+    final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
+    final ps = [
+      for (final p in _purchases)
+        if (inMonth(p.purchaseDate) && p.supersededBy == null && !p.excelCovered) p,
+    ];
+    double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
+          final c = cats[p.categoryCode];
+          return c != null && f(c) ? a + p.amount : a;
+        });
+    final drinkCost = cs((c) => c.costGroup == 'drink'),
+        foodCost = cs((c) => c.costGroup == 'food'),
+        coffeeCost = cs((c) => c.costGroup == 'coffee'),
+        ramenCost = cs((c) => c.costGroup == 'ramen'),
+        miscCost = cs((c) => c.inMiscRate),
+        exclMisc = cs((c) => const ['drink', 'food', 'coffee', 'ramen'].contains(c.costGroup) && !c.inMiscRate);
+    double? rate(double a, double b) => b == 0 ? null : (a / b * 10000).roundToDouble() / 10000;
+    final ticket = guests == 0 ? null : (revenue / guests).roundToDouble();
+    return MonthlySummary(
+      month: month,
+      revenue: revenue,
+      guests: guests,
+      avgTicket: ticket,
+      dailyAvgTicket: ticket,
+      drinksRevenue: drinks,
+      foodRevenue: food,
+      projectAmount: project,
+      cash: rs((e) => e.cash),
+      card: rs((e) => e.creditCard + e.amex),
+      deposit: rs((e) => e.deposit),
+      coffeeRevenue: rs((e) => e.coffee),
+      ramenRevenue: rs((e) => e.ramen),
+      drinkCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost, drinks + project),
+      foodCostRate: ps.isEmpty && rev.isEmpty ? null : rate(foodCost, food),
+      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, revenue),
+      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, revenue),
+      purchaseCost: exclMisc,
+      miscCost: miscCost,
+      drinkCost: drinkCost,
+      foodCost: foodCost,
+      totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
+      hasCostRecords: ps.isNotEmpty,
+    );
+  }
+
+  /// 自己開的新店：每天的營收照自己登記的
+  List<DailyRevenue> _ownDaily(String storeId, DateTime from, DateTime to) {
+    final f = DateTime(from.year, from.month, from.day), t = DateTime(to.year, to.month, to.day);
+    return [
+      for (final e in _revList(storeId))
+        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t)) DailyRevenue(e.bizDate, e.received, e.guests),
+    ]..sort((a, b) => a.date.compareTo(b.date));
+  }
+
   @override
   Future<List<DailyRevenue>> recentDailyRevenue(
     String storeId,
     int days,
   ) async {
+    if (_fresh || !isSampleStore(storeId)) {
+      final today = bizToday();
+      return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
+    }
     if (_isStaff || storeId != 'yc') return [];
     const v = [
       20000,
@@ -2104,6 +2398,7 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async {
+    if (_fresh || !isSampleStore(storeId)) return _ownDaily(storeId, from, to);
     if (_isStaff) return [];
     // 示範資料：每天 1.2～2.8 萬
     final out = <DailyRevenue>[];
@@ -2123,6 +2418,7 @@ class DemoRepository implements Repository {
   @override
   Future<List<Issue>> consistencyIssues(String storeId) async {
     if (_isStaff) throw Exception('message: 只有老闆或店長可以執行一致性檢查,');
+    if (_fresh) return [];
     return [
       Issue('月結請款對帳', 'error', '示範食材行：金額不符（進貨 5,000／請款 4,000）'),
       Issue('月結進貨未對應廠商', 'warning', '示範：一筆進貨未對應廠商'),
@@ -2237,7 +2533,7 @@ class DemoRepository implements Repository {
       date: await businessDate(storeId),
       total: 6300,
       category: '酒水',
-      notes: '第三行數量有點模糊，請核對',
+      notes: '示範版不會真的讀照片：這是固定的範例內容（大倉捷 6,300 元），請改成你手上這張單據。',
       items: [
         PurchaseItem(
           name: first?.name ?? '琴酒 700ml',
@@ -2286,6 +2582,7 @@ class DemoRepository implements Repository {
       categoryCode: cat,
     );
     return [
+      if (!_fresh) ...[
       q("Hendrick's Gin 700ml", '瓶', 1050, 20, '示範酒商A', 'yc_drink'),
       q("Hendrick's Gin 700ml", '瓶', 1080, 3, '示範酒商A', 'yc_drink'),
       q('Bombay Sapphire', '瓶', 620, 9, '示範酒商B', 'yc_drink'),
@@ -2296,6 +2593,7 @@ class DemoRepository implements Repository {
       q('檸檬', '斤', 72, 1, '示範水果行', 'yc_food'),
       q('薯條', '包', 135, 4, '示範冷凍食品', 'yc_food'),
       q('垃圾袋', '包', 89, 4, '示範雜貨', 'yc_misc'),
+      ],
       // 新增進貨時照片讀到的（示範）
       for (final e in _items.entries)
         if (_purchaseMeta[e.key] case final m?)
@@ -2726,6 +3024,17 @@ class DemoRepository implements Repository {
           'slug': 'demo',
           'enabled': true,
           'display_name': '示範店',
+          if (storeId == _demoNewStoreId) ...{
+            'first_slot': '18:00',
+            'last_slot': '21:00',
+            'max_party': 6,
+            'days_ahead': 14,
+            'same_day_cutoff': null,
+            'web_burst_limit': 30,
+            'contact_note': null,
+            'contact_note_i18n': null,
+            ...?_demoResSettings[storeId],
+          } else ...{
           'first_slot': '19:00',
           'last_slot': '23:00',
           'slot_minutes': 30,
@@ -2739,6 +3048,7 @@ class DemoRepository implements Repository {
             'en': 'A city holds a million stories; Hidden City keeps the moments yet to be told.\nWith light and shadow as our screen, and cocktails as our cue,\nevery encounter becomes a scene worth savoring.',
           },
           ...?_demoResSettings[storeId],
+          },
         });
   @override
   Future<void> saveReservationSettings(
@@ -2797,7 +3107,7 @@ class DemoRepository implements Repository {
               p.heroUrl != null ||
               (p.intro['zh'] ?? '').isNotEmpty),
       members: !isNew || _onboardInvites > 0,
-      staffing: !isNew,
+      staffing: !isNew || _staffing.isNotEmpty,
     );
   }
 
@@ -3388,7 +3698,7 @@ class DemoRepository implements Repository {
         id: id,
         title: title.trim(),
         body: body.trim(),
-        authorName: '示範老闆',
+        authorName: _myName,
         status: PlatformWishStatus.received,
         createdAt: DateTime.now(),
       ),
@@ -4854,7 +5164,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<AppNotification>> reservationEvents(String storeId) async => [
+  Future<List<AppNotification>> reservationEvents(String storeId) async => _fresh ? [] : [
     AppNotification(
       id: 901,
       kind: 'reservation',
@@ -5138,6 +5448,7 @@ class DemoRepository implements Repository {
     return [
       for (final p in m.people)
         if (p.active) AttendancePerson(personId: p.id, name: p.label),
+      if (!_fresh)
       const AttendancePerson(
         personId: 'xc-demo',
         name: '阿傑',
@@ -5152,7 +5463,7 @@ class DemoRepository implements Repository {
     String storeId,
     DateTime from,
     DateTime to,
-  ) async => [
+  ) async => _fresh ? [] : [
     AttendanceAnomaly(
       kind: 'missing_out',
       businessDate: _daysAgo(1),
@@ -5195,6 +5506,7 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async {
+    if (_fresh) return const [];
     final d = _daysAgo(1);
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
     final demo2 = _lastReview('demo2') == 'confirmed';
@@ -5282,6 +5594,7 @@ class DemoRepository implements Repository {
     DateTime to,
   ) async {
     if (_isStaff) throw Exception('message: 只有老闆或店長能看打卡比對,');
+    if (_fresh) return const [];
     double? approved(String person, DateTime d) {
       final v = _ot
           .where(
@@ -5562,6 +5875,7 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async {
+    if (_fresh) return [..._pinPunches];
     final d = _daysAgo(1);
     final demo2 = _lastReview('demo2');
     return [
@@ -5646,7 +5960,7 @@ class DemoRepository implements Repository {
   @override
   Future<List<KioskAccountCandidate>> kioskAccountCandidates(
     String storeId,
-  ) async => [
+  ) async => _fresh ? [] : [
     KioskAccountCandidate(
       userId: 'demo-kiosk',
       displayName: '示範公用帳號',
@@ -5917,7 +6231,7 @@ class DemoRepository implements Repository {
       active: false,
     );
     return [
-      for (final p in [...m.people, left])
+      for (final p in [...m.people, if (!_fresh) left])
         if (!_isStaff || p.id == 'f0')
           StaffEntry(
             personId: p.id,
@@ -6150,6 +6464,39 @@ class DemoRepository implements Repository {
       throw Exception('message: 這個月已經發布，要先由老闆重新開啟,');
     final people = (await shiftMonth(storeId, month)).people;
     final rows = _payRows.putIfAbsent(k, () => {});
+    if (_fresh) {
+      // 自己開的新店：照自己填的薪率帶入（沒有薪率的人＝缺薪率，要補了才能發布）；時數、天數自己填
+      for (final p in people) {
+        final old = rows[p.id];
+        if (old == null && _payExempt.contains(p.id)) continue;
+        final rate = _rateFor(p.id, month);
+        rows[p.id] = _payCalc(
+          PayrollRow(
+            personId: p.id,
+            name: p.label,
+            slipName: p.shortLabel,
+            kind: p.kind,
+            payType: rate?.payType ?? (p.kind == 'part' ? 'hourly' : 'monthly'),
+            baseAmount: rate?.amount,
+            extras: old?.extras ?? const PayExtras(),
+            daysOverride: old?.daysOverride,
+            hoursOverride: old?.hoursOverride,
+            otManual: old?.otManual ?? false,
+            otHours: old?.otHours ?? 0,
+            otHours2: old?.otHours2 ?? 0,
+            otMode: _payOt.otMode,
+            otRate: _payOt.otRate,
+            bonus: old?.bonus ?? 0,
+            insurance: old?.insurance ?? 0,
+            deduction: old?.deduction ?? 0,
+            note: old?.note,
+          ),
+          status: 'draft',
+        );
+      }
+      _payStatus[k] = 'draft';
+      return rows.length;
+    }
     for (final (i, p) in people.indexed) {
       final old = rows[p.id];
       if (old == null && _payExempt.contains(p.id))
@@ -6284,6 +6631,7 @@ class DemoRepository implements Repository {
     DateTime month,
   ) async {
     _payNeedManager();
+    if (_fresh) return _freshPayrollEstimate(storeId, month);
     final k = _payKey(storeId, month), sm = await shiftMonth(storeId, month);
     final pub = _payStatus[k] == 'published',
         self = _isManager && sm.people.isNotEmpty ? sm.people.first.id : null;
@@ -6351,6 +6699,63 @@ class DemoRepository implements Repository {
             schedHours: _payNoRateShifts * 8.0,
             published: pub),
     ]);
+  }
+
+  /// 自己開的新店：這個月適用的薪率（生效日在月底以前最近的一筆）
+  PayRate? _rateFor(String personId, DateTime month) {
+    final end = DateTime(month.year, month.month + 1, 0);
+    return (_rates[personId] ?? const <PayRate>[]).where((r) => !r.effectiveFrom.isAfter(end)).firstOrNull;
+  }
+
+  /// 自己開的新店的人事預估：照自己填的薪率和班表（同 ops 0129／0172：
+  /// 月薪＝月薪；日薪＝日薪×上班天數；時薪＝時薪×班表時數；沒有薪率但有排班的列出來提醒，沒有金額）
+  Future<PayrollEstimate> _freshPayrollEstimate(String storeId, DateTime month) async {
+    final sm = await shiftMonth(storeId, month);
+    final k = _payKey(storeId, month);
+    final pub = _payStatus[k] == 'published';
+    final codeHours = {
+      for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
+        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+    };
+    final rows = <PayrollEstimateRow>[];
+    for (final p in sm.people) {
+      final marks = (sm.marks[p.id] ?? const <int, String>{}).values.where(ShiftMonth.isOn).toList();
+      final days = marks.length;
+      final hourList = [for (final m in marks) ShiftMonth.hoursOf(m, codeHours)];
+      final hours = hourList.fold<double>(0, (a, h) => a + h);
+      final untimed = hourList.where((h) => h == 0).length;
+      final rate = _rateFor(p.id, month);
+      if (rate == null) {
+        if (days > 0 && !pub) {
+          rows.add(PayrollEstimateRow(
+              personId: p.id, name: p.label, basis: _payExempt.contains(p.id) ? 'exempt' : 'none',
+              schedDays: days, schedHours: hours, untimed: untimed, published: pub));
+        }
+        continue;
+      }
+      final est = switch (rate.payType) {
+        'daily' => rate.amount * days,
+        'hourly' => rate.amount * hours,
+        _ => rate.amount,
+      };
+      rows.add(PayrollEstimateRow(
+        personId: p.id,
+        name: p.label,
+        payType: rate.payType,
+        rate: rate.amount,
+        basis: rate.payType == 'monthly' ? 'monthly' : 'schedule',
+        days: rate.payType == 'daily' ? days.toDouble() : null,
+        hours: rate.payType == 'hourly' ? hours : null,
+        schedDays: days,
+        schedHours: hours,
+        untimed: untimed,
+        extra: 0,
+        estimate: est,
+        actual: pub ? (_payRows[k] ?? const <String, PayrollRow>{})[p.id]?.gross : null,
+        published: pub,
+      ));
+    }
+    return PayrollEstimate(rows);
   }
 
   @override
@@ -6492,7 +6897,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<PayrollSlip>> myPayslips(String storeId) async {
-    if (_bindingPending) return const [];
+    if (_bindingPending || _fresh) return const [];
     final m = DateTime(DateTime.now().year, DateTime.now().month - 1, 1);
     return [
       PayrollSlip(

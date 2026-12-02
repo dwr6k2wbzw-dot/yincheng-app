@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart' hide toDouble;
 import 'package:uuid/uuid.dart';
 
 import '../config.dart';
+import '../services/url_clean.dart';
 import 'attendance_setup.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
@@ -26,6 +27,39 @@ import 'store_docs.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
+  SupabaseRepository() {
+    // 忘記密碼：信裡的連結回到 App 時網址帶 reset=1（main 一開始先記下來，Supabase 會把網址上的登入資料用掉）
+    _recovering = recoveryLink && _db.auth.currentSession != null;
+    _db.auth.onAuthStateChange.listen((e) {
+      if (e.event == AuthChangeEvent.passwordRecovery) _recovering = true;
+      if (e.event == AuthChangeEvent.signedOut) _recovering = false;
+    });
+  }
+
+  /// main 一開始照網址設定：這次是從「忘記密碼」信裡的連結打開的
+  static bool recoveryLink = false;
+  bool _recovering = false;
+  @override
+  bool get recoveringPassword => _recovering;
+
+  @override
+  Future<void> sendPasswordReset(String email, {String? captchaToken}) async {
+    // 回到現在這個網址（公版 …/saas/），多帶 reset=1；Supabase 只放行 site_url 底下的網址（migrate-saas.yml）
+    final back = Uri.base.replace(queryParameters: {'reset': '1'}, fragment: '').toString().replaceAll(RegExp(r'#$'), '');
+    try {
+      await _db.auth.resetPasswordForEmail(email.trim(), redirectTo: back, captchaToken: captchaToken);
+    } on AuthException catch (e) {
+      final m = e.message.toLowerCase();
+      throw PasswordResetError(m.contains('rate') || m.contains('seconds') || e.statusCode == '429'
+          ? '寄太多次了，請過幾分鐘再試'
+          : m.contains('captcha')
+              ? '機器人驗證沒有通過，請再試一次'
+              : '寄不出去，請確認 Email 再試一次');
+    }
+  }
+
+  @override
+  bool isSampleStore(String storeId) => false;
   SupabaseClient get _db => Supabase.instance.client;
   static final _day = DateFormat('yyyy-MM-dd');
 
@@ -49,12 +83,15 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 登入密碼（ops 0172） ----------------
   @override
-  bool get mustResetPassword => _db.auth.currentUser?.userMetadata?['must_reset_password'] == true;
+  bool get mustResetPassword =>
+      _recovering || _db.auth.currentUser?.userMetadata?['must_reset_password'] == true;
 
   @override
   Future<void> changeMyPassword(String password) async {
     try {
       await _db.auth.updateUser(UserAttributes(password: password, data: {'must_reset_password': false}));
+      if (_recovering) dropResetParam();
+      _recovering = false;
     } on AuthException catch (e) {
       throw PasswordResetError(switch (e.code) {
         'same_password' => '新密碼不能跟原本的一樣',

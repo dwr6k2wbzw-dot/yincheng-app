@@ -5,7 +5,6 @@ import '../config.dart';
 import '../data/repository.dart';
 import '../app_state.dart';
 import '../theme.dart';
-import '../widgets/common.dart';
 import 'attendance_screen.dart' show pendingPunch;
 import '../services/auth_captcha.dart';
 
@@ -23,26 +22,28 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _busy = false;
   bool _signUp = false; // true：第一次使用，建立帳號
   bool _own = AppConfig.selfSignup; // 公版：自己開店（不用邀請碼）；false＝用邀請碼加入別人的店
+  bool _showPw = false;
+  // 欄位下方的紅字（試用報告 2026-12-02：原本只跳底部提示條，看不到哪一欄錯）；_formErr＝伺服器回的錯
+  String? _emailErr, _pwErr, _pw2Err, _codeErr, _formErr;
+
+  static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static String? _checkEmail(String v) =>
+      v.isEmpty ? '請輸入 Email' : (_emailRe.hasMatch(v) ? null : 'Email 格式不對，例如 name@gmail.com');
+
+  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
 
   Future<void> _submitSignUp() async {
     final email = _email.text.trim();
     final code = _code.text.trim();
-    if (email.isEmpty || !email.contains('@')) {
-      showMessage(context, '請輸入 Email', error: true);
-      return;
-    }
-    if (_password.text.length < 8) {
-      showMessage(context, '密碼至少 8 個字', error: true);
-      return;
-    }
-    if (_password.text != _password2.text) {
-      showMessage(context, '兩次輸入的密碼不一樣', error: true);
-      return;
-    }
-    if (!_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10) {
-      showMessage(context, '請輸入老闆給你的 10 碼邀請碼', error: true);
-      return;
-    }
+    // 一次列出所有問題，不要改一個才跳下一個
+    setState(() {
+      _clearErrs();
+      _emailErr = _checkEmail(email);
+      _pwErr = _password.text.length < 8 ? '密碼至少 8 個字' : null;
+      _pw2Err = _pwErr == null && _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
+      _codeErr = !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10 ? '請輸入老闆給你的 10 碼邀請碼' : null;
+    });
+    if ([_emailErr, _pwErr, _pw2Err, _codeErr].any((e) => e != null)) return;
     final repo = AppScope.of(context).repo;
     setState(() => _busy = true);
     try {
@@ -65,27 +66,118 @@ class _LoginScreenState extends State<LoginScreen> {
         if (mounted) setState(() => _signUp = false);
       }
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) setState(() => _formErr = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
   Future<void> _submit() async {
-    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
-      showMessage(context, '請輸入帳號與密碼', error: true);
-      return;
-    }
+    setState(() {
+      _clearErrs();
+      _emailErr = _email.text.trim().isEmpty ? '請輸入 Email' : null;
+      _pwErr = _password.text.isEmpty ? '請輸入密碼' : null;
+    });
+    if (_emailErr != null || _pwErr != null) return;
     setState(() => _busy = true);
     try {
       final repo = AppScope.of(context).repo;
       await repo.signIn(_email.text, _password.text, captchaToken: await authCaptchaToken());
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) setState(() => _formErr = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
+
+  // 忘記密碼（公版，試用報告 2026-12-02）：寄重設密碼的信，點信裡的連結回到 App 設新密碼
+  Future<void> _forgot() async {
+    final repo = AppScope.of(context).repo;
+    final c = TextEditingController(text: _email.text.trim());
+    String? err;
+    var sending = false;
+    final sent = await showDialog<String>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) {
+          Future<void> send() async {
+            final e = c.text.trim();
+            final bad = _checkEmail(e);
+            if (bad != null) {
+              set(() => err = bad);
+              return;
+            }
+            set(() => sending = true);
+            try {
+              await repo.sendPasswordReset(e, captchaToken: await authCaptchaToken());
+              if (d.mounted) Navigator.pop(d, e);
+            } on PasswordResetError catch (x) {
+              set(() {
+                err = x.message;
+                sending = false;
+              });
+            } catch (x) {
+              set(() {
+                err = friendlyError(x);
+                sending = false;
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('重設密碼'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('輸入註冊時用的 Email，我們會寄一封重設密碼的信給你。', style: TextStyle(color: AppColors.muted, height: 1.5)),
+              const SizedBox(height: 16),
+              TextField(
+                controller: c,
+                autofocus: c.text.isEmpty,
+                keyboardType: TextInputType.emailAddress,
+                autofillHints: const [AutofillHints.email],
+                onChanged: (_) {
+                  if (err != null) set(() => err = null);
+                },
+                onSubmitted: (_) => sending ? null : send(),
+                decoration: InputDecoration(labelText: 'Email', prefixIcon: const Icon(Icons.mail_outline), errorText: err),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: sending ? null : () => Navigator.pop(d), child: const Text('取消')),
+              FilledButton(
+                onPressed: sending ? null : send,
+                child: sending
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('寄出'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    c.dispose();
+    if (sent == null || !mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('信已寄出'),
+        content: Text(AppConfig.demo
+            ? '示範版不會真的寄信。正式版會寄一封重設密碼的信到 $sent，點信裡的連結就能設新密碼。'
+            : '重設密碼的信已寄到 $sent。\n請用這支手機（同一個瀏覽器）打開信裡的連結，設一組新密碼。\n\n沒收到的話，看一下垃圾郵件；過幾分鐘還沒收到，可以再寄一次。'),
+        actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('知道了'))],
+      ),
+    );
+  }
+
+  InputDecoration _pwDeco(String label, String? err) => InputDecoration(
+        labelText: label,
+        errorText: err,
+        prefixIcon: const Icon(Icons.lock_outline),
+        suffixIcon: IconButton(
+          tooltip: _showPw ? '隱藏密碼' : '顯示密碼',
+          icon: Icon(_showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+          onPressed: () => setState(() => _showPw = !_showPw),
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -154,35 +246,61 @@ class _LoginScreenState extends State<LoginScreen> {
                     controller: _email,
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(labelText: 'Email', prefixIcon: Icon(Icons.mail_outline)),
+                    onChanged: (_) {
+                      if (_emailErr != null || _formErr != null) setState(() => _emailErr = _formErr = null);
+                    },
+                    decoration: InputDecoration(labelText: 'Email', prefixIcon: const Icon(Icons.mail_outline), errorText: _emailErr),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: _password,
-                    obscureText: true,
-                    autofillHints: const [AutofillHints.password],
+                    obscureText: !_showPw,
+                    autofillHints: [_signUp ? AutofillHints.newPassword : AutofillHints.password],
+                    onChanged: (_) {
+                      if (_pwErr != null || _formErr != null) setState(() => _pwErr = _formErr = null);
+                    },
                     onSubmitted: (_) => _signUp ? null : _submit(),
-                    decoration: InputDecoration(
-                        labelText: _signUp ? '設定密碼（至少 8 個字）' : '密碼', prefixIcon: const Icon(Icons.lock_outline)),
+                    decoration: _pwDeco(_signUp ? '設定密碼（至少 8 個字）' : '密碼', _pwErr),
                   ),
+                  // 忘記密碼：公版才有（兩家店由老闆幫員工重設，ops 0172）
+                  if (!_signUp && AppConfig.selfSignup)
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(onPressed: _busy ? null : _forgot, child: const Text('忘記密碼？')),
+                    ),
                   if (_signUp) ...[
                     const SizedBox(height: 12),
                     TextField(
                       controller: _password2,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: '再輸入一次密碼', prefixIcon: Icon(Icons.lock_outline)),
+                      obscureText: !_showPw,
+                      autofillHints: const [AutofillHints.newPassword],
+                      onChanged: (_) {
+                        if (_pw2Err != null) setState(() => _pw2Err = null);
+                      },
+                      decoration: _pwDeco('再輸入一次密碼', _pw2Err),
                     ),
                     if (!_own) ...[
                       const SizedBox(height: 12),
                       TextField(
                         controller: _code,
                         textCapitalization: TextCapitalization.characters,
-                        decoration: const InputDecoration(
-                            labelText: '邀請碼', hintText: 'XXXXX-XXXXX', prefixIcon: Icon(Icons.key_outlined)),
+                        onChanged: (_) {
+                          if (_codeErr != null) setState(() => _codeErr = null);
+                        },
+                        decoration: InputDecoration(
+                            labelText: '邀請碼', hintText: 'XXXXX-XXXXX', prefixIcon: const Icon(Icons.key_outlined), errorText: _codeErr),
                       ),
                     ],
                   ],
-                  const SizedBox(height: 24),
+                  if (_formErr != null) ...[
+                    const SizedBox(height: 16),
+                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(Icons.error_outline, size: 18, color: AppColors.bad),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text(_formErr!, style: TextStyle(color: AppColors.bad, height: 1.4))),
+                    ]),
+                  ],
+                  SizedBox(height: !_signUp && AppConfig.selfSignup ? 12 : 24),
                   FilledButton(
                     onPressed: _busy ? null : (_signUp ? _submitSignUp : _submit),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
@@ -193,7 +311,12 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (!AppConfig.demo || AppConfig.selfSignup) ...[
                     const SizedBox(height: 12),
                     TextButton(
-                      onPressed: _busy ? null : () => setState(() => _signUp = !_signUp),
+                      onPressed: _busy
+                          ? null
+                          : () => setState(() {
+                                _signUp = !_signUp;
+                                _clearErrs();
+                              }),
                       child: Text(_signUp
                           ? '已經有帳號？回到登入'
                           : (AppConfig.selfSignup ? '第一次使用？建立帳號' : '第一次使用？用邀請碼建立帳號')),
