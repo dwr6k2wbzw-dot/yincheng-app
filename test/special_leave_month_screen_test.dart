@@ -1,5 +1,5 @@
 // ops 0175（老闆 2026-11-29）：統計表改特休只動畫面上那個月。
-// 存檔途中切到別的月份，也要寫回原本那個月；起算日之前的月份先擋下來，應休也不先存。
+// 存檔途中切到別的月份，也要寫回原本那個月；起算日之前的月份先擋下來，未休／補休也不先存。
 // 人名都是示範資料（虛構）。畫面會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/special_leave_month_screen_test.dart
 @TestOn('browser')
@@ -95,11 +95,11 @@ void main() {
     expect(repo.leaveMonths, [next]);
   });
 
-  testWidgets('起算日之前的月份：先擋下來，應休、特休都不存', (tester) async {
+  testWidgets('起算日之前的月份：先擋下來，未休／補休、特休都不存', (tester) async {
     final repo = _Repo()..startOverride = DateTime(2099, 1, 1);
     final name = await pump(tester, repo);
     await openStats(tester, name);
-    await tester.enterText(find.widgetWithText(TextField, '本月應休（天）'), '8');
+    await tester.enterText(find.widgetWithText(TextField, '未休／補休（天）'), '8');
     await tester.enterText(find.widgetWithText(TextField, '${next.month} 月底改成剩幾天'), '3');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
