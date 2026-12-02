@@ -951,15 +951,21 @@ class SupabaseRepository implements Repository {
   @override
   Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month) async {
     final start = _day.format(DateTime(month.year, month.month));
-    final stats = await _db
-        .from('shift_month_stats')
-        .select('person_id, period_month, should_off, comp_unused')
-        .eq('store_id', storeId)
-        .lt('period_month', start)
-        .order('period_month');
+    const page = 1000; // API 一次最多回 1,000 筆，兩張表都分頁讀（Codex P2）
     final byPerson = <String, List<Map<String, dynamic>>>{};
-    for (final s in stats) {
-      byPerson.putIfAbsent(s['person_id'] as String, () => []).add(s);
+    for (var i = 0;; i += page) {
+      final stats = await _db
+          .from('shift_month_stats')
+          .select('person_id, period_month, should_off, comp_unused')
+          .eq('store_id', storeId)
+          .lt('period_month', start)
+          .order('period_month')
+          .order('person_id')
+          .range(i, i + page - 1);
+      for (final s in stats) {
+        byPerson.putIfAbsent(s['person_id'] as String, () => []).add(s);
+      }
+      if (stats.length < page) break;
     }
     // 只有「最後一次手動填之後、有填應休」的月份要數已休（手動填的那個月以前都被蓋掉了）
     final need = <String, Set<String>>{};
@@ -972,7 +978,6 @@ class SupabaseRepository implements Repository {
     final taken = <String, int>{}; // '人|月份1號' → 休＋指休
     if (need.isNotEmpty) {
       final from = need.values.expand((x) => x).reduce((a, b) => a.compareTo(b) <= 0 ? a : b);
-      const page = 1000;
       for (var i = 0;; i += page) {
         final rows = await _db
             .from('shift_entries')
