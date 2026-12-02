@@ -844,7 +844,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
 
   /// 用自己分類的店（ops 0183）：收款方式、來客數、營收分類（停用的只有這天有金額才列）
   List<Widget> _lineFields() {
-    final amounts = _existing?.lines ?? const <String, double>{};
+    // 停用的分類：存過的金額、或現在格子裡打了字的才列（Codex P2：打了金額之後去停用，格子不能消失、金額卻還算進去）
+    final amounts = <String, double>{
+      ...?_existing?.lines,
+      for (final e in _lc.entries)
+        if (_lv(e.key) != 0) e.key: _lv(e.key),
+    };
     List<Widget> grid(List<RevenueLine> ls) => [
           for (var i = 0; i < ls.length; i += 2) ...[
             if (i > 0) const SizedBox(height: 12),

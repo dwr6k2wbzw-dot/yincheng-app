@@ -310,6 +310,18 @@ void main() {
       expect(t.problem, contains('「酒水」'));
       expect(t.problem, contains('現金、信用卡、行動支付、外送平台、飲品、甜點、輕食、零售'));
     });
+    test('讀檔：收款方式和營收分類同名（舊資料）就不讀，請先改名', () {
+      const dup = RevenueLineSet([
+        RevenueLine(id: 'p-out', kind: 'pay', name: '外送', bucket: 'cash', sortOrder: 10),
+        RevenueLine(id: 's-out', kind: 'sale', name: '外送', bucket: 'food', sortOrder: 10),
+      ]);
+      final t = readRevenueTable([
+        ['日期', '外送'],
+        ['2025/10/01', '100'],
+      ], lines: dup);
+      expect(t.rows, isEmpty);
+      expect(t.problem, contains('同時對到兩個地方'));
+    });
     test('隱城、小城外照原本的欄位', () {
       final t = readRevenueTable([
         ['日期', '現金', '酒水'],

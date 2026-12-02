@@ -2712,8 +2712,8 @@ class DemoRepository implements Repository {
     final okBucket = kind == 'pay' ? const ['cash', 'card'].contains(bucket) : const ['drink', 'food', 'other'].contains(bucket);
     if (!okBucket) throw Exception('message: REVENUE_LINE_BUCKET：請選算在哪一格');
     if (list.isEmpty) throw Exception('message: REVENUE_LINES_UNSET：這家店還沒有換成自己的營收分類');
-    if (list.any((l) => l.kind == kind && l.name == n && l.id != id)) {
-      throw Exception('message: REVENUE_LINE_TAKEN：已經有同名的了，請換一個名字');
+    if (list.any((l) => l.name == n && l.id != id)) {
+      throw Exception('message: REVENUE_LINE_TAKEN：已經有同名的收款方式或營收分類，請換一個名字');
     }
     if (id == null) {
       if (list.where((l) => l.kind == kind).length >= 20) {

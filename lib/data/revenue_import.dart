@@ -144,6 +144,20 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
           'note': _headerAliases['note']!,
         }
       : _headerAliases;
+  // 兩個欄位同名（例如收款方式和營收分類、或分類叫「備註」）就分不清楚該填哪一個：不讀，請先改名（Codex P2）
+  if (lines.inUse) {
+    final seen = <String, String>{};
+    for (final e in aliases.entries) {
+      for (final a in e.value) {
+        final n = _norm(a);
+        if (seen.containsKey(n) && seen[n] != e.key) {
+          return RevenueImportTable(const [],
+              '欄位「$a」同時對到兩個地方（收款方式、營收分類，或日期、來客數、備註同名）。請先到「收款方式、營收分類」改名，再重新下載範本。');
+        }
+        seen[n] = e.key;
+      }
+    }
+  }
   bool isMoney(String k) => _moneyKeys.contains(k) || _isLineKey(k);
   int? head;
   final col = <String, int>{};

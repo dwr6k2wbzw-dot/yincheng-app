@@ -402,9 +402,10 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
     final n = _name.text.trim();
     if (n.isEmpty) return '請輸入名稱';
     if (n.length > 12) return '名稱最多 12 個字';
-    if (widget.existing.any((l) =>
-        l.kind == widget.kind && l.name == n && l.id != widget.line?.id)) {
-      return '已經有同名的$_what了';
+    // 收款方式和營收分類也不能同名（匯入範本、損益表靠名稱分欄位；ops 0183）
+    final same = widget.existing.where((l) => l.name == n && l.id != widget.line?.id).firstOrNull;
+    if (same != null) {
+      return same.kind == widget.kind ? '已經有同名的$_what了' : '「$n」已經是${same.kind == 'pay' ? '收款方式' : '營收分類'}的名字，請換一個';
     }
     return null;
   }
