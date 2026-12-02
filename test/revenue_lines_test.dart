@@ -407,10 +407,10 @@ void main() {
   });
 
   group('進貨報價三類的名字照店型', () {
-    test('兩家店（沒有店型）和酒吧照舊叫酒類、餐食', () {
+    test('兩家店（沒有店型）照舊叫酒類、餐食；公版的酒吧跟其他地方一樣叫酒水', () {
       expect(quoteGroupsFor(null), quoteGroups);
-      expect(quoteGroupsFor('bar'), quoteGroups);
       expect(quoteGroupLabel('drink'), '酒類');
+      expect([for (final g in quoteGroupsFor('bar')) g.$2], ['酒水', '餐食', '雜項']);
     });
     test('咖啡廳叫飲品、餐點；餐廳叫飲料、餐點；雜項都一樣', () {
       expect([for (final g in quoteGroupsFor('cafe')) g.$2], ['飲品', '餐點', '雜項']);

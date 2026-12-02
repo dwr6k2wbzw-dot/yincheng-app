@@ -853,7 +853,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             padding: const EdgeInsets.only(top: 4),
             child: InkWell(
               onTap: _openPlSettings,
-              child: Text('還沒有會計科目：到「損益設定」選業態，一鍵帶入常用科目 ›',
+              child: Text('還沒有會計科目：到「損益設定」選店型，一鍵帶入常用科目 ›',
                   style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
             ),
           ),
