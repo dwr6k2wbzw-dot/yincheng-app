@@ -92,12 +92,14 @@ class YinchengApp extends StatelessWidget {
           final palette = StorePalette.forStore(state.current?.storeName);
           AppColors.p = palette;
           return MaterialApp(
-          // 公版那一份不顯示店名（產品名稱還沒決定）
-          title: AppConfig.selfSignup ? '營運管理（公版測試）' : '小城外',
+          // 公版那一份叫「掌櫃」（老闆 2026-12-02 定名；瀏覽器分頁的名字會被這裡蓋過去，要跟 index.html 一致）
+          title: AppConfig.selfSignup ? (AppConfig.demo ? '掌櫃（示範版）' : '掌櫃') : '小城外',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(palette),
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄
-          builder: (context, child) => state.kiosk != null ? child! : ContentWidthLimit(child: child!),
+          // 公版那一份在電腦上放寬一點（老闆 2026-12-02：手機優先，電腦先放寬；櫃台用電腦排班、對帳）
+          builder: (context, child) =>
+              state.kiosk != null ? child! : ContentWidthLimit(maxWidth: AppConfig.selfSignup ? 880 : 640, child: child!),
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
           localizationsDelegates: const [

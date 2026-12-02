@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -12,7 +13,10 @@ import '../widgets/common.dart';
 const _roleHints = {
   Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金、人事與損益',
   Role.bartender: '進貨、盤點、訂位；看不到營收與成本',
-  Role.staff: '看得到營收與進貨成本率、可手動登記每日營收（暫記，以日報表為準）、進貨、盤點；看不到租金、人事與損益',
+  // 公版以 App 登記為準（沒有日報表），不寫「暫記」（試用報告 2026-12-02）
+  Role.staff: AppConfig.selfSignup
+      ? '看得到營收與進貨成本率、可以登記每日營收、進貨、盤點；看不到租金、人事與損益'
+      : '看得到營收與進貨成本率、可手動登記每日營收（暫記，以日報表為準）、進貨、盤點；看不到租金、人事與損益',
   Role.parttime: '看得到訂位（可登記、修改）、庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
 };
 const _invitableRoles = [Role.manager, Role.staff, Role.parttime];

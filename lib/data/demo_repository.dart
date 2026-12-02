@@ -3029,7 +3029,7 @@ class DemoRepository implements Repository {
             'last_slot': '21:00',
             'max_party': 6,
             'days_ahead': 14,
-            'same_day_cutoff': null,
+            'same_day_cutoff': '17:00',
             'web_burst_limit': 30,
             'contact_note': null,
             'contact_note_i18n': null,

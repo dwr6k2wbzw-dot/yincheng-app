@@ -51,7 +51,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   Future<List<PurchaseMatch>> _loadQueue() async {
-    if (!widget.membership.isManager) return const [];
+    if (!widget.membership.isManager || !_synced) return const []; // 待確認是 App 跟日報表的配對，沒接日報表的店沒有
+
     try {
       return await AppScope.of(context).repo.purchaseMatchQueue(widget.membership.storeId);
     } catch (_) {
@@ -535,6 +536,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
               isToday: widget.today != null && isSameDay(p.purchaseDate, widget.today!),
               categoryName: widget.categoryNames[p.categoryCode] ?? p.categoryCode,
               canReconcile: widget.canReconcile,
+              synced: StoreFeatures.of(widget.membership.storeName).excelSynced,
               onToggle: () => _toggle(p),
               onTap: () => _actions(p),
             ),
@@ -553,8 +555,11 @@ class _PurchaseTile extends StatelessWidget {
       required this.canReconcile,
       required this.onToggle,
       required this.onTap,
+      this.synced = true,
       this.isToday = false});
   final Purchase p;
+  /// 這家店的進貨以日報表為準：才標「日報表／App」（公版以 App 登記為準，試用報告 2026-12-02）
+  final bool synced;
   final bool isToday; // 當日新增：廠商／品項與金額用橘色
   final String categoryName;
   final bool canReconcile;
@@ -579,7 +584,8 @@ class _PurchaseTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
-                '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・缺憑' : ''}${p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
+                '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・缺憑' : ''}'
+                '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
               ),
             ]),
