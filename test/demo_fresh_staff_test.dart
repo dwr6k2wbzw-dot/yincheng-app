@@ -46,4 +46,31 @@ void main() {
     expect(again.length, 1);
     expect(again.single.userId, 'demo-user');
   });
+
+  test('自己新增的人，再匯入同名的名冊：略過，不會變兩個人', () async {
+    final (repo, store) = await freshStoreWithImported();
+    await repo.saveShiftPerson(store, ShiftPerson(id: '', name: '小華', kind: 'part'), isNew: true);
+    final r = await repo.importStaff(store, const [StaffImportRow(line: 2, name: '小華', kind: '兼職')], null, 'req-2');
+    expect(r.inserted, 0);
+    final month = DateTime(DateTime.now().year, DateTime.now().month);
+    expect((await repo.shiftMonth(store, month)).people.where((x) => x.name == '小華').length, 1);
+  });
+
+  test('範例店的人名不會擋自己新店的匯入', () async {
+    final (repo, store) = await freshStoreWithImported();
+    final r = await repo.importStaff(store, const [StaffImportRow(line: 2, name: '阿明', kind: '正職')], null, 'req-3');
+    expect(r.inserted, 1);
+  });
+
+  test('沒有薪率的人標了不計薪：不再算缺，可以發布', () async {
+    final (repo, store) = await freshStoreWithImported();
+    final month = DateTime(DateTime.now().year, DateTime.now().month);
+    await repo.preparePayroll(store, month);
+    expect((await repo.payrollReport(store, month)).missingNames, ['林小美']);
+    final p = (await repo.shiftMonth(store, month)).people.singleWhere((x) => x.name == '小美');
+    await repo.setPayrollExempt(store, p.id, true);
+    await repo.preparePayroll(store, month);
+    expect((await repo.payrollReport(store, month)).missingNames, isEmpty);
+  });
 }
+

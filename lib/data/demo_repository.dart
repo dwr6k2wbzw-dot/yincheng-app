@@ -4560,7 +4560,10 @@ class DemoRepository implements Repository {
     var ready = 0, readyPay = 0;
     final seen = <String, int>{};
     final existing = <String, bool>{
-      for (final x in ['阿明', '小安', '阿哲', '小魚', '阿凱', '芳芳', '小白', '阿樂']) x: true,
+      // 範例店的人（自己開的新店沒有這些人）；自己加的、之前匯入的都算已經有（Codex 審查）
+      if (!_fresh)
+        for (final x in ['阿明', '小安', '阿哲', '小魚', '阿凱', '芳芳', '小白', '阿樂']) x: true,
+      for (final x in _freshPeople) x.name: x.active,
       for (final x in _demoStaffPeople) x.p.name: x.p.active,
     };
     DateTime? date(String v) =>
@@ -6953,7 +6956,7 @@ class DemoRepository implements Repository {
     if (_payStatus[k] == null) return const PayrollReport();
     final names = [
       for (final r in rows)
-        if (r.gross == null) r.name,
+        if (r.gross == null && !_payExempt.contains(r.personId)) r.name, // 標了不計薪的不算缺（同資料庫 app.payroll_missing；Codex 審查）
       if (_payNoRateShown(k, storeId) && _payNoRateMissing(storeId))
         _payNoRateName,
     ];
