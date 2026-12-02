@@ -166,12 +166,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   // ---------------- 編輯 ----------------
-  /// 兼職（含排班時當兼職的正職）當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上；
+  /// 兼職當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上；只看兼職、正職不顯示；
   /// 只開隱城＝功能開關 showPartUnavailable，ops 0183）
   bool _cantWork(ShiftPerson p, int day) =>
-      StoreFeatures.of(_storeName).showPartUnavailable &&
-      (!p.isFull || (_setup?.rules[p.id]?.planAsPart ?? false)) &&
-      _setup?.requests[p.id]?[day] == 'off';
+      StoreFeatures.of(_storeName).showPartUnavailable && !p.isFull && _setup?.requests[p.id]?[day] == 'off';
+
+  /// 不能上的紅點
+  static Widget _cantDot() => Container(
+        width: 6,
+        height: 6,
+        decoration: BoxDecoration(color: AppColors.bad, shape: BoxShape.circle),
+      );
 
   Future<void> _editCell(ShiftPerson p, int day, String? current) async {
     final picked = await showModalBottomSheet<String>(
@@ -729,17 +734,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 if (_ranges.isNotEmpty) _legend('時段', _markBg('18:00-00:30'), '兼職時段'),
                 if (d.people.any((p) => _setup?.requests[p.id]?.keys.any((day) => _cantWork(p, day)) ?? false))
                   Row(mainAxisSize: MainAxisSize.min, children: [
-                    Container(
-                      constraints: const BoxConstraints(minWidth: 30),
-                      height: 20,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                          border: Border.all(color: AppColors.warn), borderRadius: BorderRadius.circular(AppRadius.xs)),
-                      child: Text('不能上', style: TextStyle(fontSize: AppType.micro, color: AppColors.warn)),
-                    ),
+                    _cantDot(),
                     const SizedBox(width: 4),
-                    Text('兼職當初填不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                    Text('兼職填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   ]),
                 if (_setup != null) _legend('人力', AppColors.bad.withValues(alpha: 0.25), '紅色＝比需要的人少'),
               ]),
@@ -1010,21 +1007,21 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             else
               () {
                 final m = d.mark(p.id, day);
-                // 兼職填了不能上（老闆 2026-12-02，調班時看得到）：空格寫「不能上」，排了班就框起來
+                // 兼職填了不能上（老闆 2026-12-02，調班時看得到）：格子右上角一個紅點
                 final cant = _cantWork(p, day);
+                final text = Text(_cellText(m),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(fontSize: ShiftMonth.isRange(m) ? 9 : 12, height: 1.1, fontWeight: FontWeight.w600));
                 return cell(
-                  m == null && cant
-                      ? Text('不能上', style: TextStyle(fontSize: 9, height: 1.1, color: AppColors.warn, fontWeight: FontWeight.w600))
-                      : Text(_cellText(m),
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: ShiftMonth.isRange(m) ? 9 : 12, height: 1.1, fontWeight: FontWeight.w600)),
+                  cant
+                      ? Stack(fit: StackFit.expand, children: [
+                          Center(child: text),
+                          Positioned(top: 2, right: 2, child: _cantDot()),
+                        ])
+                      : text,
                   h: _codeHours != null || _ranges.isNotEmpty ? 34 : 30,
                   bg: _markBg(m),
-                  border: cant
-                      ? Border.all(color: AppColors.warn, width: m == null ? 1 : 1.5)
-                      : _markBg(m) == null
-                          ? Border.all(color: AppColors.cardHigh)
-                          : null,
+                  border: _markBg(m) == null ? Border.all(color: AppColors.cardHigh) : null,
                   onTap: _canEdit ? () => _editCell(p, day, m) : null,
                 );
               }(),
