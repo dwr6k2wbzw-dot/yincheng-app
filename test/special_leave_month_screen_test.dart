@@ -99,7 +99,7 @@ void main() {
     final repo = _Repo()..startOverride = DateTime(2099, 1, 1);
     final name = await pump(tester, repo);
     await openStats(tester, name);
-    await tester.enterText(find.widgetWithText(TextField, '未休／補休（天）'), '8');
+    await tester.enterText(find.widgetWithText(TextField, '未休／補休 ${next.month} 月底改成（天）'), '8');
     await tester.enterText(find.widgetWithText(TextField, '${next.month} 月底改成剩幾天'), '3');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();

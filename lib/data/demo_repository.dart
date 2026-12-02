@@ -9,6 +9,7 @@ import '../config.dart';
 import 'attendance_setup.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
+import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'pl_template.dart';
@@ -688,6 +689,20 @@ class DemoRepository implements Repository {
     if (s.shouldOff != null)
       _demoOff.putIfAbsent('${month.year}-${month.month}', () => {})[personId] =
           s.shouldOff!;
+  }
+  // 示範：未休／補休只往回算上個月（應休 − 已休），更早的當 0
+  @override
+  Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month) async {
+    final prev = await shiftMonth(storeId, DateTime(month.year, month.month - 1));
+    return {
+      for (final p in prev.people.where((p) => p.isFull))
+        if (compLeaveEnd(null,
+                manual: prev.stats[p.id]?.compUnused,
+                shouldOff: prev.stats[p.id]?.shouldOff,
+                taken: prev.offDays(p.id))
+            case final b?)
+          p.id: b,
+    };
   }
   // 示範：上傳的班表照片與辨識草稿（只存在記憶體）。公版那一份（SELF_SIGNUP）示範 api 模式：上傳完直接辨識
   final _demoPhotos = <String, List<ShiftPhoto>>{};

@@ -229,6 +229,8 @@ abstract class Repository {
   Future<void> setShiftNote(String storeId, DateTime date, String? note);
   Future<void> saveShiftPerson(String storeId, ShiftPerson p, {bool isNew = false});
   Future<void> saveShiftStats(String storeId, String personId, DateTime month, ShiftStats s);
+  /// 上個月底每個人的未休／補休（老闆 2026-12-02 自動累計，算法見 comp_leave.dart）。沒有任何資料的人不在裡面
+  Future<Map<String, double>> compLeaveCarry(String storeId, DateTime month);
   Future<void> uploadShiftPhoto(String storeId, DateTime month, Uint8List jpeg);
   /// 班表照片辨識的方式（ops 0153）：subscription＝每小時同步（隱城、小城外）／api＝上傳完直接辨識（公版）。
   /// 只有老闆、店長讀得到；讀不到（舊資料庫、沒權限）一律當 subscription
