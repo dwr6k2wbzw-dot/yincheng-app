@@ -307,39 +307,57 @@ class _StoreSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = state.current!;
     final logo = storeLogo(m.storeName);
-    final title = Row(mainAxisSize: MainAxisSize.min, children: [
-      if (logo != null) ...[
-        Image.asset(logo, height: 40, filterQuality: FilterQuality.medium),
-        const SizedBox(width: 10),
-      ],
-      // 長店名在手機上會蓋住右上角的按鈕（試用報告 2026-12-02）：只占剩下的寬度，太長顯示「…」
-      Flexible(
-        child: Text(m.storeName,
-            maxLines: 1,
-            softWrap: false,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
-      ),
-      if (state.memberships.length > 1) Icon(Icons.expand_more, size: 20, color: AppColors.muted),
-      const SizedBox(width: 8),
-      // 身分：細框小字，不像系統標籤（2026-10-29）
-      Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-        decoration: BoxDecoration(
-            border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)), borderRadius: BorderRadius.circular(AppRadius.xs)),
-        child: Text(roleLabel(m.role), style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label)),
-      ),
-      // 示範版的範例店（資料是虛構的）：標「範例」，跟自己開的新店分得出來
-      if (state.repo.isSampleStore(m.storeId)) ...[
-        const SizedBox(width: 6),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
-          decoration: BoxDecoration(
-              color: AppColors.primary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.xs)),
-          child: Text('範例', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label)),
+    final multi = state.memberships.length > 1;
+    final sample = state.repo.isSampleStore(m.storeId);
+    const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
+    final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);
+    final title = LayoutBuilder(builder: (context, box) {
+      // 店名優先（老闆 2026-12-02：手機上店名被擠成「小…」）：放不下時先拿掉身分、範例小標，
+      // 還是放不下店名才顯示「…」（長店名不能蓋住右上角的按鈕，試用報告 2026-12-02）
+      final base = DefaultTextStyle.of(context).style;
+      final scaler = MediaQuery.textScalerOf(context);
+      double textW(String s, TextStyle st) => (TextPainter(
+              text: TextSpan(text: s, style: base.merge(st)),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+              textScaler: scaler)
+            ..layout())
+          .width;
+      final need = (logo != null ? 50 : 0) + textW(m.storeName, nameStyle) + (multi ? 20 : 0);
+      final tags = 8 + textW(roleLabel(m.role), tagStyle) + 16 + (sample ? 6 + textW('範例', tagStyle) + 14 : 0);
+      final showTags = need + tags <= box.maxWidth;
+      return Row(mainAxisSize: MainAxisSize.min, children: [
+        if (logo != null) ...[
+          Image.asset(logo, height: 40, filterQuality: FilterQuality.medium),
+          const SizedBox(width: 10),
+        ],
+        Flexible(
+          child: Text(m.storeName, maxLines: 1, softWrap: false, overflow: TextOverflow.ellipsis, style: nameStyle),
         ),
-      ],
-    ]);
+        if (multi) Icon(Icons.expand_more, size: 20, color: AppColors.muted),
+        if (showTags) ...[
+          const SizedBox(width: 8),
+          // 身分：細框小字，不像系統標籤（2026-10-29）；放不下時藏起來，點店名的選單裡看得到
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+            decoration: BoxDecoration(
+                border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
+                borderRadius: BorderRadius.circular(AppRadius.xs)),
+            child: Text(roleLabel(m.role), style: tagStyle),
+          ),
+          // 示範版的範例店（資料是虛構的）：標「範例」，跟自己開的新店分得出來
+          if (sample) ...[
+            const SizedBox(width: 6),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
+              decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.xs)),
+              child: Text('範例', style: tagStyle),
+            ),
+          ],
+        ],
+      ]);
+    });
     if (state.memberships.length <= 1) return title;
     // 切換店家：從左上角店名正下方展開選單（老闆 2026-11-13，原本是從底部彈出）
     return PopupMenuButton<String>(
