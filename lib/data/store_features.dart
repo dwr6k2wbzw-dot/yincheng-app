@@ -19,6 +19,9 @@ class StoreFeatures {
   /// 新增進貨時，依付款方式隱藏不適用的舊類別
   final bool paidByCategories;
 
+  /// 班表週格顯示兼職當初填「不能上」的日子（ops 0183，老闆 2026-12-02 只開隱城）
+  final bool showPartUnavailable;
+
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
@@ -29,13 +32,19 @@ class StoreFeatures {
     this.vendorSlips = false,
     this.shiftCodes = false,
     this.paidByCategories = false,
+    this.showPartUnavailable = false,
     this.logo,
   });
 
   /// 資料庫讀不到開關時（0116 還沒套用、示範資料）照以前寫死的內容；之後可以拿掉
   factory StoreFeatures.legacy(String storeName) => switch (storeName) {
         '隱城' => const StoreFeatures(
-            schedule: true, excelSynced: true, vendorSlips: true, paidByCategories: true, logo: 'yincheng'),
+            schedule: true,
+            excelSynced: true,
+            vendorSlips: true,
+            paidByCategories: true,
+            showPartUnavailable: true,
+            logo: 'yincheng'),
         '小城外' => const StoreFeatures(
             schedule: true, excelSynced: true, vendorSlips: true, multiLineRevenue: true, shiftCodes: true, logo: 'xcw'),
         _ => const StoreFeatures(),
@@ -52,6 +61,7 @@ class StoreFeatures {
       vendorSlips: raw['vendor_slips'] == true,
       shiftCodes: raw['shift_codes'] == true,
       paidByCategories: raw['paid_by_categories'] == true,
+      showPartUnavailable: raw['show_part_unavailable'] == true,
       logo: raw['logo'] as String?,
     );
   }
