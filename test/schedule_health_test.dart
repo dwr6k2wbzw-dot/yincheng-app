@@ -35,6 +35,12 @@ void main() {
       expect(parseDayNumber('8天半').ok, false);
       expect(parseDayNumber('-1').ok, false);
     });
+    test('只有單位、沒有數字也是錯（不能清掉原本的數字；Codex P2）', () {
+      expect(parseDayNumber('天').ok, false);
+      expect(parseDayNumber(' 日 ').ok, false);
+      expect(parseDayNumber('人').ok, false);
+      expect(parseDayNumber('號').ok, false);
+    });
     test('只收整數的欄位', () {
       expect(parseDayNumber('5', integer: true).value, 5);
       expect(parseDayNumber('5.5', integer: true).ok, false);
