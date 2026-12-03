@@ -7,8 +7,8 @@ import '../data/repository.dart';
 import '../data/staff_order.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import '../services/payroll_export.dart' deferred as px;
-import '../services/pl_export.dart' deferred as pl;
+import '../services/payroll_export.dart' as px;
+import '../services/pl_export.dart' as pl;
 
 /// 薪資（老闆、店長；ops 0110）：每月帶入薪率與打卡時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
 /// 店長看不到、改不到自己的那一列，月報也不給總計（避免反推）。發布後不能改，老闆寫原因才能重新開啟。
@@ -331,12 +331,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   /// 匯出這個月的薪資表（Excel；老闆 2026-11-18）。數字跟薪資單同一套算法
   Future<void> _export(_MonthData d) async {
-    try {
-      await Future.wait([px.loadLibrary(), pl.loadLibrary()]);
-    } catch (e) {
-      if (mounted) showMessage(context, '匯出工具下載失敗，請檢查網路後再試', error: true);
-      return;
-    }
     final e = px.PayrollExport(
         storeName: widget.membership.storeName,
         companyName: d.settings.companyName,

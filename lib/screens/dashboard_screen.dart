@@ -15,7 +15,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
-import '../services/pl_export.dart' deferred as pl;
+import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
 import 'onboarding_screen.dart';
 import 'pl_settings_screen.dart';
@@ -864,12 +864,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 一鍵匯出當月損益表（Excel），數字與上面卡片同一算法（老闆 2026-10-12）
   Future<void> _exportPl(_DashboardData d, MonthlySummary s) async {
-    try {
-      await pl.loadLibrary();
-    } catch (e) {
-      if (mounted) showMessage(context, '匯出工具下載失敗，請檢查網路後再試', error: true);
-      return;
-    }
     if (d.accounts.isNotEmpty) return _exportAccountPl(d, s);
     detail(String cat, double? base, String baseLabel) => [
           if (base != null) pl.PlLine(baseLabel, base),

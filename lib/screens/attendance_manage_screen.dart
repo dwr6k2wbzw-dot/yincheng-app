@@ -9,7 +9,7 @@ import '../data/repository.dart';
 import '../data/staff_order.dart';
 import '../services/attendance_csv.dart';
 import '../services/clock.dart';
-import '../services/pl_export.dart' deferred as pl;
+import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_check_screen.dart';
@@ -99,8 +99,8 @@ mixin _ReloadOnChange<T extends StatefulWidget> on AutomaticKeepAliveClientMixin
 final _md = DateFormat('M/d（E）', 'zh_TW');
 String _mdHm(DateTime t) => DateFormat('M/d HH:mm').format(toTaipei(t));
 
-/// 期間：今天／近 7 天／本月（營業日）
-enum _Range { today, week, month }
+/// 期間：今天／近 7 天／本月／上個月（營業日；上個月：老闆 2026-12-03）
+enum _Range { today, week, month, lastMonth }
 
 ({DateTime from, DateTime to}) _rangeDates(_Range r) {
   final t = bizToday();
@@ -108,11 +108,12 @@ enum _Range { today, week, month }
     _Range.today => (from: t, to: t),
     _Range.week => (from: t.subtract(const Duration(days: 6)), to: t),
     _Range.month => (from: DateTime(t.year, t.month, 1), to: t),
+    _Range.lastMonth => (from: DateTime(t.year, t.month - 1, 1), to: DateTime(t.year, t.month, 0)),
   };
 }
 
 Widget _rangeChips(_Range value, ValueChanged<_Range> onChanged) => Wrap(spacing: 8, children: [
-      for (final (r, label) in [(_Range.today, '今天'), (_Range.week, '近 7 天'), (_Range.month, '本月')])
+      for (final (r, label) in [(_Range.today, '今天'), (_Range.week, '近 7 天'), (_Range.month, '本月'), (_Range.lastMonth, '上個月')])
         SelectChip(label: Text(label), selected: value == r, onSelected: (_) => onChanged(r)),
     ]);
 
@@ -407,7 +408,6 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
     try {
       final d = _rangeDates(_range);
       final rows = await _repo.attendanceExport(widget.membership.storeId, d.from, d.to);
-      await pl.loadLibrary();
       final name = attendanceCsvName(widget.membership.storeName, d.from, d.to);
       final r = await pl.saveFile(attendanceCsvBytes(rows), name, csvMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');

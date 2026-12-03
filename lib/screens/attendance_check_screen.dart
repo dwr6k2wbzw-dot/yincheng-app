@@ -8,7 +8,7 @@ import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../services/attendance_csv.dart';
 import '../services/clock.dart';
-import '../services/pl_export.dart' deferred as pl;
+import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -141,7 +141,6 @@ class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepA
     setState(() => _exporting = true);
     try {
       final d = _spanDates(_span);
-      await pl.loadLibrary();
       final name = scheduleCheckCsvName(widget.membership.storeName, d.from, d.to);
       final r = await pl.saveFile(scheduleCheckCsvBytes(rows), name, csvMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
