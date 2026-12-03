@@ -380,7 +380,7 @@ class _TurnView extends StatelessWidget {
                       children: [
                           // 示範版的回答是固定的範例：每一則都標出來
                           if (AppConfig.demo) ...[
-                            Text('示範回答・數字是範例',
+                            Text(a!.demoLabel ?? '示範回答・數字是範例',
                                 style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: AppFont.label)),
                             const SizedBox(height: 6),
                           ],

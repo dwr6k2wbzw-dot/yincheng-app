@@ -15,6 +15,7 @@ import '../data/stock_math.dart';
 import 'product_import_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/scroll_hides_fab.dart';
 
 /// 盤點（老闆 2026-10-16 重新設計）：
 /// - 目的：只看庫存、低於安全量就提醒（不算成本）
@@ -135,8 +136,9 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
         future: _future,
         builder: (context, snap) {
           final data = snap.data;
-          return Scaffold(
-            floatingActionButton: data == null || data.$1.isEmpty
+          // 往下捲時「開始盤點」收起來，不蓋住右邊的數量（試用報告 2026-12-02）
+          return ScrollHidesFab(builder: (_, showFab) => Scaffold(
+            floatingActionButton: !showFab || data == null || data.$1.isEmpty
                 ? null
                 : FloatingActionButton.extended(
                     onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2)),
@@ -148,7 +150,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                 : data == null
                     ? const Center(child: CircularProgressIndicator())
                     : RefreshIndicator(onRefresh: () async => _reload(), child: _body(data.$1, data.$2)),
-          );
+          ));
         },
       );
 

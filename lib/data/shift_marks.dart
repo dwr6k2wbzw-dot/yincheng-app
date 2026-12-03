@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'store_features.dart';
 import 'models.dart';
 
@@ -6,7 +7,8 @@ import 'models.dart';
 ///   * 班別／時段清單 shift_mark_options（0075）：每家店自己的班別代碼＋時段、兼職時段
 /// 清單還沒讀到（[o] 是 null）時先不列班別，讀到就有。
 
-const _workMarks = ['V', 'O'];
+// 「O」是兩家店班表上自己的記號（意思只有店裡知道）；公版只用 V（試用報告 2026-12-02：圖例的 O 沒有說明）
+const _workMarks = AppConfig.selfSignup ? ['V'] : ['V', 'O'];
 const _awayMarks = ['休', '指休', '特休'];
 
 /// 點格子時可選的記號：上班類（V、O、班別）在前，休假類在後

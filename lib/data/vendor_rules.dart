@@ -1,3 +1,4 @@
+import '../config.dart';
 import 'models.dart';
 import 'repository.dart';
 
@@ -175,6 +176,8 @@ class VendorRules {
       VendorRules(legacySeed(storeName));
 
   static List<VendorRule> legacySeed(String storeName) {
+    // 公版那一份：讀不到資料庫就是沒有規則（不帶兩家店的廠商名字；試用報告 2026-12-02）
+    if (AppConfig.selfSignup) return const [];
     // config.dart 的全域設定（不分店）：vendorGroupAlias、vendorHintHidden、pettyCashHintHidden、
     // vendorHintRemove、vendorHintRename、vendorHintAdd
     const global = [

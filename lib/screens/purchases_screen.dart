@@ -15,6 +15,8 @@ import '../theme.dart';
 import '../services/slip_scan.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_thumb.dart';
+import '../widgets/number_field.dart';
+import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
@@ -140,8 +142,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
+  // 往下捲時浮動按鈕收起來，不蓋住報價的單價、進貨的金額（試用報告 2026-12-02）
+  Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
+        floatingActionButton: !showFab ? null : FloatingActionButton.extended(
                 onPressed: () async {
                   final saved = await Navigator.push<bool>(
                     context,
@@ -262,7 +265,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             );
           },
         ),
-      );
+      ));
 
   /// 這些進貨裡，進貨日期是今天（營業日）的合計
   double _todayAmount(List<Purchase> items) =>
@@ -705,6 +708,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   String? _readMsg; // 辨識結果說明（帶入了什麼、要注意什麼）
   bool _readFailed = false;
   bool _dateTouched = false; // 自己選過日期：辨識結果不蓋掉（Codex 審查）
+  // 照片帶入的欄位（移除照片時，之後沒改過的一起清掉；試用報告 2026-12-02）
+  String? _photoVendor, _photoAmount, _photoCategory;
+  DateTime? _photoDate, _dateBeforePhoto;
   late Future<(List<CostCategory>, List<Supplier>)> _future;
   bool _started = false;
 
@@ -827,6 +833,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _readSeq++;
       _reading = false;
       _readMsg = null;
+      _photoVendor = _photoAmount = _photoCategory = null;
+      _photoDate = _dateBeforePhoto = null;
       _date = bizToday(); // 日期回到今天的營業日
     });
   }
@@ -1028,10 +1036,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (r.items.isNotEmpty) _items = r.items; // 換照片就換成新照片讀到的
       if (r.vendor != null && _vendor.text.trim().isEmpty) {
         _vendor.text = _matchVendor(r.vendor!);
+        _photoVendor = _vendor.text;
         filled.add('廠商');
       }
       if (r.total != null && r.total! > 0 && _amount.text.trim().isEmpty) {
         _amount.text = r.total! == r.total!.roundToDouble() ? r.total!.toInt().toString() : r.total!.toStringAsFixed(2);
+        _photoAmount = _amount.text;
         filled.add('金額');
       }
       final d = r.date;
@@ -1042,7 +1052,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         final today = DateTime.now();
         final ok = !d.isBefore(DateTime(today.year, today.month - 2, 1)) && !d.isAfter(DateTime(today.year, today.month + 2, 0));
         if (ok && !isSameDay(d, _date!)) {
+          _dateBeforePhoto ??= _date;
           _date = DateTime(d.year, d.month, d.day);
+          _photoDate = _date;
           filled.add('日期');
         }
       }
@@ -1050,20 +1062,37 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         final c = _categoryFor(r.category!);
         if (c != null) {
           _category = c;
+          _photoCategory = c;
           filled.add('類別');
           final match = _autoSuppliers(_sups, c, _paidBy);
-          if (_vendor.text.trim().isEmpty && match.length == 1) _vendor.text = match.first;
+          if (_vendor.text.trim().isEmpty && match.length == 1) {
+            _vendor.text = match.first;
+            _photoVendor = match.first;
+          }
         }
       }
-      _readFailed = r.items.isEmpty && filled.isEmpty;
+      _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty;
       _readMsg = [
-        if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed) '欄位都已經填了，沒有更動。',
+        if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed && !r.demoOnly) '欄位都已經填了，沒有更動。',
         if (r.items.isNotEmpty) '讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。',
         if (dateNote != null) dateNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),
         if (_readFailed && (r.notes == null || r.notes!.trim().isEmpty)) '這張照片讀不出內容，請手動輸入或重拍。',
       ].join('\n');
     });
+  }
+
+  /// 移除照片：照片帶入、之後沒改過的欄位一起清掉（試用報告 2026-12-02：移除照片後，讀到的廠商、金額
+  /// 還留在表單裡，存檔就記進帳了）。自己改過的欄位不動。
+  void _undoPhotoFill() {
+    if (_photoVendor != null && _vendor.text == _photoVendor) _vendor.clear();
+    if (_photoAmount != null && _amount.text == _photoAmount) _amount.clear();
+    if (_photoCategory != null && _category == _photoCategory) _category = null;
+    if (_photoDate != null && _date != null && isSameDay(_date!, _photoDate!) && _dateBeforePhoto != null) {
+      _date = _dateBeforePhoto;
+    }
+    _photoVendor = _photoAmount = _photoCategory = null;
+    _photoDate = _dateBeforePhoto = null;
   }
 
   /// 讀到的廠商名稱對回月結廠商清單（例：「大倉捷股份有限公司」→「大倉捷」）
@@ -1169,6 +1198,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 _readSeq++; // 丟掉還在讀的結果
                 _reading = false;
                 _readMsg = null;
+                _undoPhotoFill();
               }),
               child: const Text('移除照片'),
             ),
@@ -1458,11 +1488,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
+              NumberField(
                 controller: _amount,
                 enabled: widget.editing == null || _itemsLoaded,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                // 退貨不是打負號（試用報告 2026-12-02：負號會被默默吃掉）
+                negative: '退貨請打開下面的「這是退貨／退單」，金額照樣填正數',
                 decoration: InputDecoration(
                   labelText: '金額（元）',
                   prefixText: '\$ ',

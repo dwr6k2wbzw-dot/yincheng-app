@@ -11,6 +11,7 @@ import '../data/store_features.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import 'booking_page_screen.dart';
 import 'members_screen.dart';
 import 'onboarding_action_bar.dart';
@@ -20,8 +21,10 @@ import 'reservations_screen.dart';
 /// ① 基本資料 ② 訂位網址與時段 ③ 訂位頁的樣子 ④ 邀請同事 ⑤ 完成。每一步都可以略過、之後從總覽再回來。
 /// 只有老闆會看到（訂位設定、訂位頁本來就只有老闆能改）；隱城、小城外那一份 App 沒有這個畫面。
 class OnboardingScreen extends StatefulWidget {
-  const OnboardingScreen({super.key, required this.membership});
+  const OnboardingScreen({super.key, required this.membership, this.initialStep = 0});
   final Membership membership;
+  /// 從哪一步開始（例：訂位頁沒有設定時，按「設定線上訂位」直接到第 2 步）
+  final int initialStep;
   @override
   State<OnboardingScreen> createState() => _OnboardingScreenState();
 }
@@ -29,7 +32,8 @@ class OnboardingScreen extends StatefulWidget {
 const _stepTitles = ['店的基本資料', '訂位網址與時段', '訂位頁的樣子', '邀請同事', '完成'];
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
-  int _step = 0;
+  final _barKey = GlobalKey();
+  late int _step = widget.initialStep.clamp(0, _stepTitles.length - 1);
   OnboardingStatus? _status;
   bool _loading = true, _busy = false;
   String? _loadErr;
@@ -177,7 +181,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
       await _refresh();
       if (!mounted) return;
-      showMessage(context, '線上訂位建好了');
+      showMessage(context, '線上訂位建好了', above: _barKey);
       _go(2);
     } catch (e) {
       final field = onboardingErrorField(e.toString());
@@ -216,15 +220,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.membership.storeId,
     );
     if (!mounted || settings == null) return;
-    await Navigator.of(context).push(
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => BookingPageScreen(
           membership: widget.membership,
           settings: settings,
+          returnAfterSave: true,
         ),
       ),
     );
     await _refresh();
+    if (saved == true && mounted) {
+      showMessage(context, '已儲存訂位頁，客人重新整理就看得到', above: _barKey);
+    }
   }
 
   Future<void> _openBookingSettings() async {
@@ -288,7 +296,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ),
                   ),
-                  _actions(),
+                  // 提示條浮在這一列上面（showMessage 的 above）
+                  KeyedSubtree(key: _barKey, child: _actions()),
                 ],
               ),
             ),
@@ -332,7 +341,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           textInputAction: TextInputAction.next,
           decoration: InputDecoration(
             labelText: '地址（選填）',
-            hintText: '例如：台北市大安區信義路三段 1 號',
+            hintText: '例如：台北市○○區○○路 1 號',
             counterText: '',
             prefixIcon: const Icon(Icons.place_outlined),
             errorText: _err['address'],
@@ -452,10 +461,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: TextField(
+              child: NumberField(
                 controller: _groups,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                grouping: false,
+                negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾組',
                   errorText: _err['groups'],
@@ -465,10 +474,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
+              child: NumberField(
                 controller: _guests,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                grouping: false,
+                negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾位',
                   errorText: _err['guests'],
@@ -492,11 +501,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('放上 logo、封面照和一句話介紹，客人打開訂位頁就知道是哪一家。'),
+        _lead('放上 logo 和封面照，客人打開訂位頁就知道是哪一家。'),
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,
-          text: s.page ? '訂位頁已經有圖片或介紹了' : '還沒放 logo、封面照或介紹',
+          // 一句話介紹只出現在姊妹店卡片上，只有一家店時看不到，這裡只講圖（試用報告 2026-12-02：說明跟欄位不一致）
+          text: s.page ? '訂位頁已經設定好了' : '還沒放 logo 或封面照',
         ),
         const SizedBox(height: 20),
         if (!s.booking)
@@ -587,7 +597,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: url));
-                          showMessage(context, '已複製訂位頁網址');
+                          showMessage(context, '已複製訂位頁網址', above: _barKey);
                         },
                         icon: const Icon(Icons.copy, size: 18),
                         label: const Text('複製網址'),

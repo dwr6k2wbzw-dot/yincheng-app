@@ -26,6 +26,17 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   bool _busy = false;
   String _kind = defaultShiftTemplate;
   String? _storeErr, _meErr, _err;
+  // 有錯的那一格在畫面外時捲過去、游標放進去（試用報告 2026-12-02：手機寬度按了「建立我的店」，紅字在上面看不到）
+  final _storeKey = GlobalKey(), _meKey = GlobalKey();
+  final _storeFocus = FocusNode(), _meFocus = FocusNode();
+
+  void _showField(GlobalKey key, FocusNode focus) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = key.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 300), alignment: 0.15);
+      focus.requestFocus();
+    });
+  }
 
   @override
   void initState() {
@@ -37,6 +48,8 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   void dispose() {
     _store.dispose();
     _me.dispose();
+    _storeFocus.dispose();
+    _meFocus.dispose();
     super.dispose();
   }
 
@@ -48,7 +61,10 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       _meErr = me;
       _err = null;
     });
-    if (se != null || me != null) return;
+    if (se != null || me != null) {
+      se != null ? _showField(_storeKey, _storeFocus) : _showField(_meKey, _meFocus);
+      return;
+    }
     final state = AppScope.of(context);
     setState(() => _busy = true);
     try {
@@ -66,6 +82,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
         // 店名的問題標在店名那一格，其他的放在按鈕上面
         if (raw.contains('SIGNUP_TAKEN')) {
           _storeErr = msg;
+          _showField(_storeKey, _storeFocus);
         } else {
           _err = msg;
         }
@@ -93,6 +110,8 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               Text('建好之後你就是這家店的老闆，可以再邀同事進來。', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 28),
               TextField(
+                key: _storeKey,
+                focusNode: _storeFocus,
                 controller: _store,
                 autofocus: true,
                 enabled: !_busy,
@@ -106,6 +125,8 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               ),
               const SizedBox(height: 12),
               TextField(
+                key: _meKey,
+                focusNode: _meFocus,
                 controller: _me,
                 enabled: !_busy,
                 maxLength: 40,

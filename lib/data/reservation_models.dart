@@ -221,7 +221,9 @@ class Reservation {
     if (ref == null) return null;
     const names = {
       'google': 'Google', 'ig': 'IG', 'fb': 'FB', 'line': 'LINE', 'threads': 'Threads',
-      'site': '官網', 'from-xcw': '小城外訂位頁', 'from-yc': '隱城訂位頁',
+      'site': '官網',
+      // 兩家店互推的來源（公版沒有；公版建置出來的程式裡也不留這兩個名字）
+      if (!AppConfig.selfSignup) ...{'from-xcw': '小城外訂位頁', 'from-yc': '隱城訂位頁'},
     };
     return names[ref] ?? ref;
   }

@@ -197,12 +197,27 @@ class ErrorView extends StatelessWidget {
       );
 }
 
-void showMessage(BuildContext context, String msg, {bool error = false}) {
+/// [above]：畫面最下面自己的按鈕列（例如開店設定的「下一步」、訂位頁樣子的「儲存」）。
+/// 有給的話提示條浮在它上面，不蓋住按鈕（公版試用報告 2026-12-02）。
+void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
     backgroundColor: error ? AppColors.bad : null,
     behavior: SnackBarBehavior.floating,
+    margin: above == null ? null : snackBarMarginAbove(context, above),
   ));
+}
+
+/// 提示條要往上抬多少，才會在 [key] 那一塊的上面；那一塊不在畫面下半部（捲走了、還沒畫出來）就照預設位置（null）。
+/// 提示條的底是從畫面最下面算（鍵盤打開時從鍵盤上緣算），跟 Scaffold 放浮動提示條的方式一樣。
+EdgeInsets? snackBarMarginAbove(BuildContext context, GlobalKey key) {
+  final box = key.currentContext?.findRenderObject();
+  if (box is! RenderBox || !box.attached || !box.hasSize) return null;
+  final mq = MediaQuery.of(context);
+  final base = mq.size.height - (mq.viewInsets.bottom > mq.viewPadding.bottom ? mq.viewInsets.bottom : mq.viewPadding.bottom);
+  final gap = base - box.localToGlobal(Offset.zero).dy;
+  if (gap <= 0 || gap > mq.size.height / 2) return null;
+  return EdgeInsets.fromLTRB(15, 5, 15, gap + 8);
 }
 
 

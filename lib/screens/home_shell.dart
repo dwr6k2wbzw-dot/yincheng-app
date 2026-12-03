@@ -171,7 +171,16 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     final labels = [for (final t in tabs) t.$2.label];
     final tab = labels.indexOf(_tabLabel ?? '').clamp(0, tabs.length - 1);
-    return Scaffold(
+    // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
+    // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
+    final theme = Theme.of(context);
+    final fabTab = const {'營收', '進貨', '庫存'}.contains(labels[tab]);
+    return Theme(
+      data: fabTab
+          ? theme.copyWith(
+              snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
+          : theme,
+      child: Scaffold(
       appBar: AppBar(
         title: _StoreSwitcher(state: state),
         actions: [
@@ -294,7 +303,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         onDestinationSelected: (i) => _go(labels[i]),
         destinations: [for (final t in tabs) t.$2],
       ),
-    );
+    ));
   }
 }
 
@@ -409,28 +418,69 @@ class _StoreSwitcher extends StatelessWidget {
 Future<void> enterInviteCode(BuildContext context) async {
   final state = AppScope.of(context);
   final c = TextEditingController();
-  final code = await showDialog<String>(
+  // 錯誤直接寫在對話框裡、對話框不關（試用報告 2026-12-02：空白按「加入」直接關掉沒有提示；
+  // 打錯的碼也是先關掉才從底部跳紅字，要重開重打）
+  final joined = await showDialog<int>(
     context: context,
-    builder: (d) => AlertDialog(
-      title: const Text('輸入邀請碼'),
-      content: TextField(
-        controller: c,
-        autofocus: true,
-        textCapitalization: TextCapitalization.characters,
-        decoration: const InputDecoration(hintText: 'XXXXX-XXXXX'),
-      ),
-      actions: [
-        TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-        FilledButton(onPressed: () => Navigator.pop(d, c.text.trim()), child: const Text('加入')),
-      ],
-    ),
+    builder: (d) {
+      String? err;
+      var busy = false;
+      return StatefulBuilder(builder: (d, setState) {
+        Future<void> join() async {
+          final code = c.text.trim();
+          if (code.isEmpty) {
+            setState(() => err = '請輸入老闆給你的邀請碼');
+            return;
+          }
+          setState(() {
+            busy = true;
+            err = null;
+          });
+          try {
+            final n = await state.claimCode(code);
+            if (!d.mounted) return;
+            if (n < 0) {
+              setState(() {
+                busy = false;
+                err = '這組邀請碼不能用（打錯、用過或過期），請再確認一次，或跟老闆要新的。';
+              });
+              return;
+            }
+            Navigator.pop(d, n);
+          } catch (e) {
+            if (d.mounted) {
+              setState(() {
+                busy = false;
+                err = friendlyError(e);
+              });
+            }
+          }
+        }
+
+        return AlertDialog(
+          title: const Text('輸入邀請碼'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            enabled: !busy,
+            textCapitalization: TextCapitalization.characters,
+            onChanged: (_) => err == null ? null : setState(() => err = null),
+            onSubmitted: (_) => busy ? null : join(),
+            decoration: InputDecoration(hintText: 'XXXXX-XXXXX', errorText: err, errorMaxLines: 3),
+          ),
+          actions: [
+            TextButton(onPressed: busy ? null : () => Navigator.pop(d), child: const Text('取消')),
+            FilledButton(
+              onPressed: busy ? null : join,
+              child: busy
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('加入'),
+            ),
+          ],
+        );
+      });
+    },
   );
-  if (code == null || code.isEmpty) return;
-  try {
-    final n = await state.claimCode(code);
-    if (!context.mounted) return;
-    showMessage(context, n < 0 ? '邀請碼無效、已用過或已過期，請跟老闆要新的邀請碼。' : '已加入 $n 家店', error: n < 0);
-  } catch (e) {
-    if (context.mounted) showMessage(context, friendlyError(e), error: true);
-  }
+  c.dispose();
+  if (joined != null && context.mounted) showMessage(context, '已加入 $joined 家店');
 }

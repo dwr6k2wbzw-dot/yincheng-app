@@ -116,7 +116,7 @@ class _VendorRulesScreenState extends State<VendorRulesScreen> {
                     const SizedBox(height: 12),
                     _section(
                       title: '同一家廠商的不同寫法',
-                      note: '例：「德哥」「阿德」都算「阿德水果」',
+                      note: '例：「大華」「大華行」都算「大華食品行」',
                       rules: of({'alias'}),
                       addLabel: '新增寫法',
                       onAdd: () => _edit(null, 'alias', cats),

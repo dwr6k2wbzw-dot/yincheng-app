@@ -348,7 +348,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       context: context,
       builder: (d) => AlertDialog(
         title: Text('${_month.month}/$day 備註'),
-        content: TextField(controller: c, autofocus: true, maxLength: 20, decoration: const InputDecoration(hintText: '例：月會日、國慶日')),
+        content: TextField(controller: c, autofocus: true, maxLength: 20, decoration: const InputDecoration(hintText: AppConfig.selfSignup ? '例：盤點日、國慶日' : '例：月會日、國慶日')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
           if (current != null) TextButton(onPressed: () => Navigator.pop(d, ''), child: const Text('刪除')),

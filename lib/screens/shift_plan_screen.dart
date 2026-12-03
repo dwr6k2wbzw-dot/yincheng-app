@@ -3,6 +3,7 @@ import '../data/store_features.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
@@ -850,7 +851,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                 const SizedBox(height: 8),
                 Text(
                     kind == 'apart'
-                        ? '例：Perry 跟 Eason 不能同一天上班'
+                        ? (AppConfig.selfSignup ? '例：阿明跟小安不能同一天上班' : '例：Perry 跟 Eason 不能同一天上班')
                         : '例：新人上班的日子，老手也要上班（反過來不一定）',
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),

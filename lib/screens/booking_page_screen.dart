@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -11,6 +12,7 @@ import '../services/brand_image.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 
 const _bookBase = AppConfig.bookBase;
 
@@ -21,9 +23,13 @@ class BookingPageScreen extends StatefulWidget {
       {super.key,
       required this.membership,
       required this.settings,
-      this.sisterChoices = const []});
+      this.sisterChoices = const [],
+      this.returnAfterSave = false});
   final Membership membership;
   final ReservationSettings settings;
+
+  /// 存好之後回上一頁（從開店設定進來的；試用報告 2026-12-02：存完還停在原頁，要自己按返回）
+  final bool returnAfterSave;
 
   /// 可以設成姊妹店的店（同一個人當老闆的其他店）
   final List<Membership> sisterChoices;
@@ -60,6 +66,7 @@ class _RowFields {
 }
 
 class _BookingPageScreenState extends State<BookingPageScreen> {
+  final _saveKey = GlobalKey();
   bool _loading = true;
   bool _started = false;
   String? _loadError;
@@ -263,7 +270,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _removeLogo = _removeHero = false;
         _saving = false;
       });
-      showMessage(context, '已儲存訂位頁，客人重新整理就看得到');
+      // 從開店設定進來的：直接回去，由開店設定說存好了（提示條才會在它的按鈕列上面）
+      if (widget.returnAfterSave) {
+        Navigator.of(context).pop(true);
+        return;
+      }
+      showMessage(context, '已儲存訂位頁，客人重新整理就看得到', above: _saveKey);
     } catch (e) {
       for (final u in uploaded) {
         await repo.deleteBookingAsset(u); // 存檔失敗：剛傳的圖不要留著占名額
@@ -386,6 +398,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                         color: AppColors.bad, fontSize: AppType.body)),
               ),
             FilledButton(
+              key: _saveKey, // 提示條浮在「儲存」上面（showMessage 的 above）
               onPressed: _saving ? null : _save,
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52)),
@@ -590,16 +603,20 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             hintText: zh ? widget.settings.displayName : null,
             helperText: zh ? '空白＝用訂位設定的店名' : null),
       ),
-      TextField(
-          controller: f.shortName,
-          maxLength: 40,
-          decoration: const InputDecoration(labelText: '簡稱（姊妹店卡片上用；空白＝大標）')),
-      TextField(
-          controller: f.intro,
-          maxLength: 80,
-          decoration: const InputDecoration(
-              labelText: '一句話介紹（姊妹店卡片上用）',
-              helperText: '顯示在另一家店訂位頁的「姊妹店」卡片上，這家店自己的訂位頁不顯示')),
+      // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
+      // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
+      if (widget.sisterChoices.isNotEmpty || _sister != null) ...[
+        TextField(
+            controller: f.shortName,
+            maxLength: 40,
+            decoration: const InputDecoration(labelText: '簡稱（姊妹店卡片上用；空白＝大標）')),
+        TextField(
+            controller: f.intro,
+            maxLength: 80,
+            decoration: const InputDecoration(
+                labelText: '一句話介紹（姊妹店卡片上用）',
+                helperText: '顯示在另一家店訂位頁的「姊妹店」卡片上，這家店自己的訂位頁不顯示')),
+      ],
       if (!zh) ...[
         TextField(
             controller: f.address,
@@ -617,9 +634,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                   TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),
       if (zh)
-        TextField(
+        NumberField(
           controller: _minSpend,
-          keyboardType: TextInputType.number,
+          // 只收數字，打了字母、小數點會說為什麼（試用報告 2026-12-02：可以打中文、英文字母）
+          maxDigits: 6,
+          grouping: false,
+          negative: '低消不能是負數',
           onChanged: touch,
           decoration: const InputDecoration(labelText: '低消金額（每人；空白＝不顯示低消）'),
         ),
@@ -630,22 +650,33 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         minLines: 2,
         maxLines: 4,
         onChanged: touch,
-        decoration: const InputDecoration(
+        // 試用報告 2026-12-02：照「換成金額」寫成「每人低消 {amount} 元」，客人看到「每人低消 每人 150 元 元」
+        decoration: InputDecoration(
           labelText: '低消說明',
-          helperText: '寫 {amount} 的地方會換成上面的金額',
-          helperMaxLines: 2,
+          helperText: '寫 {amount} 的地方會換成整句「${_amountText(l, int.tryParse(_minSpend.text.trim()) ?? 800)}」，前後不用再寫「每人」「元」',
+          helperMaxLines: 3,
         ),
       ),
       if (f.minText.text.trim().isNotEmpty) _minSample(l, f.minText.text.trim()),
     ];
   }
 
+  /// {amount} 換成的整句（同訂位頁 i18n.js 的 minAmount、確認信）
+  static String _amountText(String l, int n) =>
+      switch (l) { 'en' => 'NT\$$n per person.', 'ja' => 'お一人様 $n 元', _ => '每人 $n 元' };
+
+  /// 寫成「每人低消 {amount} 元」這種：{amount} 本來就有「每人」「元」，會重複
+  static final _dupAmount = {
+    'zh': RegExp(r'每人[^\n{]{0,8}\{amount\}|\{amount\}\s*元'),
+    'ja': RegExp(r'お一人様[^\n{]{0,8}\{amount\}|\{amount\}\s*(元|円)'),
+    'en': RegExp(r'(NT\$|\$)\s*\{amount\}|\{amount\}\s*(per person|/person)', caseSensitive: false),
+  };
+
   /// 客人在訂位頁上看到的低消說明（{amount} 換成金額，同訂位頁 i18n.js 的 minAmount）
   Widget _minSample(String l, String text) {
     final n = int.tryParse(_minSpend.text.trim());
-    final amount = n == null
-        ? '（沒填金額）'
-        : switch (l) { 'en' => 'NT\$$n per person.', 'ja' => 'お一人様 $n 元', _ => '每人 $n 元' };
+    final amount = n == null ? '（沒填金額）' : _amountText(l, n);
+    final dup = _dupAmount[l]?.hasMatch(text) ?? false;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 4),
@@ -655,6 +686,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         Text('客人看到', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 2),
         Text(text.replaceAll('{amount}', amount), style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+        if (dup) ...[
+          const SizedBox(height: 4),
+          Text('「每人」「元」重複了：{amount} 已經包含整句金額，把前後的「每人」「元」拿掉就好',
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.45)),
+        ],
       ]),
     );
   }
