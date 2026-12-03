@@ -8,13 +8,14 @@ import 'attendance_setup_screen.dart';
 
 export '../data/start_actions.dart';
 
-/// 點了：分頁的事切過去；打卡開「打卡開始使用」。[closeFirst]＝先關掉目前這一頁（開店設定的完成頁）
+/// 點了：分頁的事回到主畫面再切過去；打卡開「打卡開始使用」。[closeFirst]＝打卡那件先關掉目前這一頁（開店設定的完成頁）
 Future<void> openStartAction(BuildContext context, Membership m, StartAction a,
     {bool closeFirst = false}) async {
   final state = AppScope.of(context);
   final nav = Navigator.of(context);
   if (a.tab != null) {
-    if (closeFirst) nav.pop();
+    // 開店設定可能是從店家資料、訂位頁打開的：一路關回主畫面，分頁才不會換在別的畫面後面（Codex 審查）
+    nav.popUntil((r) => r.isFirst);
     state.tabRequest.value = a.tab;
     return;
   }
