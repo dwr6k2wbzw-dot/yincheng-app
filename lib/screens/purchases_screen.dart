@@ -44,9 +44,41 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   /// 今天的營業日（早上 6 點前算前一天）；用來標出「當日新增」（老闆 2026-10-12）
   DateTime? _today;
 
+  AppState? _app;
+
+  /// 「開始使用」的記進貨：切到這一頁就直接打開新增進貨（第四批驗收 2026-12-03）
+  void _onAction() {
+    final app = _app;
+    if (app == null || app.actionRequest.value != 'purchases.new') return;
+    app.actionRequest.value = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _add();
+    });
+  }
+
+  Future<void> _add() async {
+    final saved = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => PurchaseFormScreen(membership: widget.membership)),
+    );
+    if (saved == true) _reload();
+  }
+
+  @override
+  void dispose() {
+    _app?.actionRequest.removeListener(_onAction);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    if (!identical(app, _app)) {
+      _app?.actionRequest.removeListener(_onAction);
+      _app = app..actionRequest.addListener(_onAction);
+      _onAction();
+    }
     if (_started) return;
     _started = true;
     _future = _load();
@@ -145,13 +177,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   // 往下捲時浮動按鈕收起來，不蓋住報價的單價、進貨的金額（試用報告 2026-12-02）
   Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
         floatingActionButton: !showFab ? null : FloatingActionButton.extended(
-                onPressed: () async {
-                  final saved = await Navigator.push<bool>(
-                    context,
-                    MaterialPageRoute(builder: (_) => PurchaseFormScreen(membership: widget.membership)),
-                  );
-                  if (saved == true) _reload();
-                },
+                onPressed: _add,
                 icon: const Icon(Icons.add),
                 label: const Text('新增進貨'),
               ),

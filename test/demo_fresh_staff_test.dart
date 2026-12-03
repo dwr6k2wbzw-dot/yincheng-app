@@ -19,6 +19,27 @@ void main() {
     return (repo, store);
   }
 
+  test('自己新增的正職，特休從 0 天開始（範例店的人才有 7 天）', () async {
+    final repo = DemoRepository();
+    await repo.signUp('new@demo', 'password123');
+    final store = await repo.signupCreateStore('晨光咖啡', '阿光');
+    await repo.saveShiftPerson(store, ShiftPerson(id: '', name: '小王', kind: 'full'), isNew: true);
+    final month = DateTime(DateTime.now().year, DateTime.now().month);
+    final p = (await repo.shiftMonth(store, month)).people.singleWhere((x) => x.name == '小王');
+    final leave = await repo.specialLeaveStatus(store, month);
+    expect(leave![p.id]!.balance, 0);
+  });
+
+  test('酒吧範本開的店：打卡設定照班別看時間，不要求設 V（同正式 attendance_setup_status）', () async {
+    final repo = DemoRepository();
+    await repo.signUp('new@demo', 'password123');
+    final store = await repo.signupCreateStore('巷口小酒館', '阿光', kind: 'bar');
+    final s = await repo.attendanceSetupStatus(store);
+    expect(s.shiftCodes, isTrue);
+    expect(s.hasTime, isTrue);
+    expect(s.untimed, isEmpty);
+  });
+
   test('名冊匯入的人在班表人員改全名：還是一個人，改的是原本那筆', () async {
     final (repo, store) = await freshStoreWithImported();
     final month = DateTime(DateTime.now().year, DateTime.now().month);

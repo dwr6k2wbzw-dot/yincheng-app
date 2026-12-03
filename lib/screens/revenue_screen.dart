@@ -92,9 +92,34 @@ class _RevenueScreenState extends State<RevenueScreen> {
         ]),
       );
 
+  AppState? _app;
+
+  /// 「開始使用」的登記營收：切到這一頁就直接打開今天的表單（登記過就是修改，不會重複；第四批驗收 2026-12-03）
+  void _onAction() {
+    final app = _app;
+    if (app == null || app.actionRequest.value != 'revenue.new') return;
+    app.actionRequest.value = null;
+    if (!_canWrite) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _open();
+    });
+  }
+
+  @override
+  void dispose() {
+    _app?.actionRequest.removeListener(_onAction);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    if (!identical(app, _app)) {
+      _app?.actionRequest.removeListener(_onAction);
+      _app = app..actionRequest.addListener(_onAction);
+      _onAction();
+    }
     if (_started) return;
     _started = true;
     _future = _load();
@@ -155,15 +180,29 @@ class _RevenueScreenState extends State<RevenueScreen> {
           if (!(e.bizDate.isAfter(today) && e.received == 0 && e.guests == 0 && e.detailTotal == 0)) e
       ];
 
+  /// 今天已經登記過了沒（公版：按鈕寫「修改今天的營收」，試用報告 2026-12-02 B）；重新載入中先用上一次的
+  bool _hasToday = false;
+
   @override
   // 往下捲時浮動按鈕收起來，不蓋住清單右邊的金額（試用報告 2026-12-02）
   Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
         floatingActionButton: !showFab || !_canWrite
             ? null
-            : FloatingActionButton.extended(
-                onPressed: () => _open(),
-                icon: const Icon(Icons.add),
-                label: const Text('登記營收'),
+            : FutureBuilder<_RevenueData>(
+                future: _future,
+                builder: (context, snap) {
+                  final data = snap.data;
+                  if (AppConfig.selfSignup && data != null) {
+                    final t = bizToday();
+                    _hasToday = data.week.any((e) => DateUtils.isSameDay(e.bizDate, t));
+                  }
+                  final edit = AppConfig.selfSignup && _hasToday;
+                  return FloatingActionButton.extended(
+                    onPressed: () => _open(),
+                    icon: Icon(edit ? Icons.edit_outlined : Icons.add),
+                    label: Text(edit ? '修改今天的營收' : '登記營收'),
+                  );
+                },
               ),
         body: FutureBuilder<_RevenueData>(
           future: _future,
@@ -430,9 +469,13 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
             child: () {
               final r = rows[i];
               if (r.isEmpty) {
+                // 每一欄各放一個「—」，跟上面的數字對齊（第四批驗收 2026-12-03：只有營業額那欄有，看起來像漏了）
+                final none = cell.copyWith(color: AppColors.muted);
                 return Row(children: [
                   SizedBox(width: 44, child: Text('週${_names[i]}', style: cell)),
-                  Expanded(child: Text('—', textAlign: TextAlign.right, style: TextStyle(color: AppColors.muted))),
+                  Expanded(child: Text('—', textAlign: TextAlign.right, style: none)),
+                  SizedBox(width: 64, child: Text('—', textAlign: TextAlign.right, style: none)),
+                  SizedBox(width: 72, child: Text('—', textAlign: TextAlign.right, style: none)),
                 ]);
               }
               final guests = r.fold<int>(0, (a, e) => a + e.guests);
@@ -717,9 +760,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         builder: (c) => AlertDialog(
           title: Text(title),
           content: Text(body),
+          // 比較安全的「回去修改」當主要按鈕（第四批驗收 2026-12-03：順手一按就存進去了）
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去修改')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
+            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去修改')),
           ],
         ),
       ) ??
@@ -832,7 +876,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   Widget _num(String f, String label, {bool money = true}) => NumberField(
         controller: _c[f],
         enabled: !_readOnly,
-        negative: money ? '金額不能是負數' : '人數不能是負數',
+        negative: money ? '金額不能打負號' : '人數不能打負號',
         decoration: InputDecoration(labelText: label, prefixText: money ? '\$ ' : null, suffixText: money ? null : '位'),
       );
 
@@ -840,7 +884,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         key: Key('line-${l.id}'),
         controller: _lc[l.id],
         enabled: !_readOnly,
-        negative: '金額不能是負數',
+        negative: '金額不能打負號',
         decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
       );
 
@@ -932,7 +976,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         leading: const Icon(Icons.event),
         title: const Text('營業日'),
         subtitle: Text(
-          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），儲存會更新' : '凌晨 6 點前算前一個營業日',
+          // 跟下面的按鈕叫同一個名字（第四批驗收 2026-12-03：上面寫儲存、按鈕寫更新）
+          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '凌晨 6 點前算前一個營業日',
           style: TextStyle(fontSize: AppType.small, color: editing ? AppColors.warn : null),
         ),
         trailing: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(_date!), style: const TextStyle(fontSize: AppType.title)),
@@ -1061,7 +1106,62 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
               : Text(editing ? '更新' : '儲存', style: const TextStyle(fontSize: AppType.title)),
         ),
+      if (_canDelete) ...[
+        const SizedBox(height: 12),
+        TextButton.icon(
+          onPressed: _saving ? null : _delete,
+          style: TextButton.styleFrom(foregroundColor: AppColors.bad, minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.delete_outline, size: 20),
+          label: const Text('刪除這天的營收'),
+        ),
+      ],
     ]);
+  }
+
+  /// 公版：記錯了可以整天刪掉（試用報告 2026-12-02 B：營收沒有刪除鈕）。以日報表為準的店不給刪。
+  /// 權限同資料庫：老闆、店長都能刪；正職只能刪 App 手動登記的（搬家匯入的不行）
+  bool get _canDelete {
+    final e = _existing;
+    if (!AppConfig.selfSignup || e?.id == null || _readOnly || _wrote) return false;
+    if (StoreFeatures.of(widget.membership.storeName).excelSynced) return false;
+    final boss = widget.membership.role == Role.owner || widget.membership.role == Role.manager;
+    return boss || (e!.source == 'app' && e.fileImportId == null);
+  }
+
+  Future<void> _delete() async {
+    final e = _existing;
+    final id = e?.id;
+    if (e == null || id == null) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('刪除這天的營收'),
+        content: Text('刪除 ${DateFormat('M/d（E）', 'zh_TW').format(e.bizDate)} 的營收？刪掉就不會算進總覽和報表，不能復原。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('刪除'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _saving = true);
+    try {
+      await AppScope.of(context).repo.deleteRevenueEntry(widget.membership.storeId, id);
+      _wrote = true;
+      markOverviewDataChanged();
+      if (mounted) {
+        showMessage(context, '已刪除');
+        Navigator.pop(context, true);
+      }
+    } catch (err) {
+      if (mounted) showMessage(context, friendlyError(err), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Widget _sumRow(String k, String v, {bool bold = false, Color? color}) => Padding(

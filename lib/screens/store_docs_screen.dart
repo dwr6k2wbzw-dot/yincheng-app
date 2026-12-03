@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -139,7 +140,8 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
         : upcomingDocDates(_dates, docs, taipeiNow());
     return Scaffold(
       appBar: AppBar(
-        title: const Text('資料庫'),
+        // 公版的 ⋯ 選單叫「文件庫」（第四批驗收 2026-12-03），頁首跟著一樣；隱城／小城外照舊
+        title: const Text(AppConfig.selfSignup ? '文件庫' : '資料庫'),
         actions: [
           if (_items.isNotEmpty)
             TextButton.icon(onPressed: _compare, icon: const Icon(Icons.compare_arrows, size: 20), label: const Text('比價')),

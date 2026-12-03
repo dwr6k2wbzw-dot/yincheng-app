@@ -419,8 +419,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     [
                       '特休剩餘 ${lv?.balance == null ? '—' : _num(lv!.balance!)} 天（自動算，含 ${month.month} 月劃的特休）',
                       if (lv?.nextGrantDate != null)
-                        '下次 ${DateFormat('yyyy/M/d').format(lv!.nextGrantDate!)} 到職滿期，自動加 ${_num(lv.nextGrantDays ?? 0)} 天',
-                      if (hire == null) '沒填報到日，不會自動加特休',
+                        '下次 ${DateFormat('yyyy/M/d').format(lv!.nextGrantDate!)} 照到職日自動加 ${_num(lv.nextGrantDays ?? 0)} 天',
+                      if (hire == null) '沒填到職日，不會自動加特休',
                     ].join('\n'),
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
@@ -433,7 +433,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             const SizedBox(height: 8),
             ListTile(
               contentPadding: EdgeInsets.zero,
-              title: const Text('報到日'),
+              title: const Text('到職日'),
               trailing: Text(hire == null ? '未填' : DateFormat('yyyy/M/d').format(hire!)),
               onTap: () async {
                 final x = await showDatePicker(
@@ -698,7 +698,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
               if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
                 AttendanceCard(
-                    membership: widget.membership, data: d, codeTimes: _codeTimes),
+                    membership: widget.membership,
+                    data: d,
+                    codeTimes: _codeTimes,
+                    // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）
+                    onPeopleChanged: AppConfig.selfSignup ? _reload : null),
               _draftCard(d),
               if (d.people.any((p) => p.active))
                 ShiftPlanCard(
@@ -725,9 +729,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ),
               const SizedBox(height: 8),
               if (d.people.isEmpty)
+                // 新店還沒有人：先加人才能排班（第四批驗收 2026-12-03：「自動排班」要先有人才會出現，畫面沒說）
                 Padding(
-                  padding: EdgeInsets.all(24),
-                  child: Text('這個月還沒有班表', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 20),
+                  child: Column(children: [
+                    Text(_canEdit ? '還沒有班表人員' : '這個月還沒有班表',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+                    if (_canEdit) ...[
+                      const SizedBox(height: 6),
+                      Text('先新增要排班的人，就能自動排班。',
+                          textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
+                      const SizedBox(height: 14),
+                      FilledButton.icon(
+                        onPressed: () => _managePeople(d),
+                        icon: const Icon(Icons.person_add_alt_1),
+                        label: const Text('新增班表人員'),
+                      ),
+                    ],
+                  ]),
                 )
               else
                 SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, wk, full, part)),
@@ -1113,11 +1133,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   static const _compRule =
-      '未休／補休自動累計：上個月底＋（應休 − 已休），沒休完的加進去、多休的扣掉（可以是負數）；沒填應休的月份不加不扣；老闆或店長可以手動改某個月底的數字，之後的月份從它接著算。';
+      '每個月底自動累計＝上個月底＋（應休 − 已休）：沒休完的加進去、多休的扣掉（可以是負數）。'
+      '沒填應休的月份不加不扣；老闆或店長改了某個月底的數字，之後的月份從它接著算。';
 
   static const _leaveRule =
-      '特休剩餘＝起算的天數 − 班表上劃「特休」的天數 ＋ 到職滿期自動加的天數（照報到日，勞基法：滿半年 3 天、1 年 7 天、2 年 10 天、3～4 年 14 天、5～9 年 15 天、10 年起每年多 1 天，最多 30 天）。'
-      '加的天數到了那天才算進去；排在之後的特休，排上去就先扣。沒填報到日不會自動加。點名字可以看下次加幾天、調整天數。';
+      '剩餘＝起算的天數 − 班表上劃「特休」的天數 ＋ 照到職日自動加的天數。起算的天數點名字可以改。\n'
+      '自動加照勞基法：滿半年 3 天、1 年 7 天、2 年 10 天、3～4 年 14 天、5～9 年 15 天，10 年起每年多 1 天，最多 30 天；'
+      '加的天數到那天才算，之後排的特休排上去就先扣。沒填到職日不會自動加。';
 
   /// 用 V／O 的店（隱城）一格幾小時：時段照實際時間；V、O 照「班的時間」（那天的星期另設的優先）。
   /// null＝有上班但沒設時間，算不出時數。
@@ -1154,7 +1176,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         .join('、');
     final how = ch != null
         ? '總時數＝整個月（含月底最後一天）'
-        : '總時數＝整個月（含月底最後一天）；V、O 照出勤管理的「班的時間」算（${times.isEmpty ? '還沒設' : times}），兼職時段照實際時間（過午夜算到隔天）';
+        : '總時數＝整個月（含月底最後一天）；${AppConfig.selfSignup ? 'V' : 'V、O'} 照出勤管理的「班的時間」算（${times.isEmpty ? '還沒設' : times}），兼職時段照實際時間（過午夜算到隔天）';
     TableRow row(List<String> cells, {bool head = false, VoidCallback? onTap}) => TableRow(children: [
           for (final (i, c) in cells.indexed)
             InkWell(
@@ -1211,9 +1233,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           icon: null,
           padding: EdgeInsets.zero,
           text: '怎麼算的',
+          // 分成幾小段（第四批驗收 2026-12-03：一整段 12 行看不完）
           detail: _leave != null
-              ? '$how；已休＝休＋指休（特休另計、不算已休）；應休由老闆或店長填。$_compRule累計特休自動算：$_leaveRule'
-              : '$how；已休＝休＋指休（特休另計、不算已休）；應休、累計特休由老闆或店長填。$_compRule',
+              ? '$how。\n已休＝休＋指休（特休另計）；應休由老闆或店長填。\n\n未休／補休：$_compRule\n\n特休：$_leaveRule'
+              : '$how。\n已休＝休＋指休（特休另計）；應休、累計特休由老闆或店長填。\n\n未休／補休：$_compRule',
         ),
       ]),
     );
@@ -1518,7 +1541,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: Text(p == null ? '新增人員' : '修改 ${p.label}'),
+          title: Text(p == null ? (AppConfig.selfSignup ? '新增員工' : '新增人員') : '修改 ${p.label}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               TextField(
@@ -1528,14 +1551,21 @@ class _PeopleScreenState extends State<_PeopleScreen> {
               TextField(
                   controller: name,
                   maxLength: 20,
-                  decoration: const InputDecoration(labelText: '暱稱', helperText: '班表照片辨識、排班用；畫面上一律顯示全名')),
+                  decoration: const InputDecoration(
+                      labelText: '暱稱', helperText: '班表照片辨識、排班用；畫面上一律顯示全名', helperMaxLines: 3)),
               SegmentedButton<String>(
                 segments: const [ButtonSegment(value: 'full', label: Text('正職')), ButtonSegment(value: 'part', label: Text('兼職'))],
                 selected: {kind},
                 onSelectionChanged: (v) => set(() => kind = v.first),
               ),
-              TextField(controller: role, maxLength: 10, decoration: const InputDecoration(labelText: '職務／班別（選填，例 B/R）')),
-              TextField(controller: order, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '排序（數字小的在上面）')),
+              TextField(
+                  controller: role,
+                  maxLength: 10,
+                  decoration: const InputDecoration(labelText: '職務／班別（選填）', helperText: '例：B、R', helperMaxLines: 2)),
+              TextField(
+                  controller: order,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: '排在第幾個', helperText: '數字小的排在班表上面', helperMaxLines: 2)),
               if (p != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1632,9 +1662,18 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _edit(null),
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('新增人員'),
+        // 公版跟員工資料的新增按鈕叫一樣的名字（第四批驗收 2026-12-03：同一份名單兩個叫法）
+        label: Text(AppConfig.selfSignup ? '新增員工' : '新增人員'),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+        // 三份名單各是什麼（公版試用報告 2026-12-02：成員、員工、班表人員分不清）
+        if (AppConfig.selfSignup)
+          const InfoLine(
+            icon: Icons.info_outline,
+            text: '班表人員＝排班、打卡、薪資用的名單',
+            detail: '不用 App 的兼職也可以放進來，店裡的平板照樣能用密碼打卡。要讓他用自己的手機看出勤、薪資單，'
+                '點他「對應 App 帳號」；帳號在「⋯ → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
+          ),
         if (noAccount > 0 || noFull > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
@@ -1645,7 +1684,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                 Expanded(
                   child: Text(
                       [
-                        if (noAccount > 0) '$noAccount 位還沒對應 App 帳號（登入後 App 不知道他是誰，不能打卡、看不到自己的薪資單）',
+                        if (noAccount > 0) '$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應之後，他的手機才看得到自己的出勤、薪資單）',
                         if (noFull > 0) '$noFull 位還沒填全名',
                       ].join('\n'),
                       style: const TextStyle(fontSize: AppType.small)),
@@ -1660,7 +1699,6 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                 [
                   p.isFull ? '正職' : '兼職',
                   if (p.roleCode != null) p.roleCode!,
-                  '排序 ${p.sortOrder}',
                   if (!p.active) '已隱藏',
                   if (linkSummary(p, _linkStores) case final l?) l,
                   if (p.fullName == null) '沒填全名',

@@ -869,7 +869,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
           if (!didPop) Navigator.of(context).pop(_changed);
         },
         child: Scaffold(
-          appBar: AppBar(title: Text('桌位設定・${widget.storeName}')),
+          appBar: AppBar(title: Text(pageTitle('桌位設定', widget.storeName))),
           body: FutureBuilder<(List<ReservationTable>, List<TableDayOff>)>(
             future: _future,
             builder: (context, snap) {

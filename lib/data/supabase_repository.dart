@@ -231,7 +231,7 @@ class SupabaseRepository implements Repository {
   Future<List<MemberInvite>> openInvites(String storeId) async {
     final rows = await _db
         .from('member_invites')
-        .select('id, display_name, role, created_at, expires_at, invited_by')
+        .select('id, display_name, role, created_at, expires_at, invited_by, kiosk')
         .eq('store_id', storeId)
         .isFilter('claimed_at', null)
         .isFilter('revoked_at', null)
@@ -411,6 +411,12 @@ class SupabaseRepository implements Repository {
         .eq('biz_date', _day.format(bizDate))
         .maybeSingle();
     return r == null ? null : RevenueEntry.fromRow(r);
+  }
+
+  @override
+  Future<void> deleteRevenueEntry(String storeId, String id) async {
+    final rows = await _db.from('daily_revenue').delete().eq('store_id', storeId).eq('id', id).select('id');
+    if (rows.isEmpty) throw Exception('message: 沒有權限刪除這一天的營收（匯入的只有老闆、店長能刪）,');
   }
 
   @override

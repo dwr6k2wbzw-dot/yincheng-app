@@ -83,10 +83,13 @@ Future<void> punchAndShow(BuildContext context, PunchLink link) async {
 
 /// 班表頁的打卡卡片：這家店沒開放打卡（或資料庫還沒更新）就不顯示
 class AttendanceCard extends StatefulWidget {
-  const AttendanceCard({super.key, required this.membership, required this.data, required this.codeTimes});
+  const AttendanceCard(
+      {super.key, required this.membership, required this.data, required this.codeTimes, this.onPeopleChanged});
   final Membership membership;
   final ShiftMonth data; // 補登「從班表帶入」用
   final Map<String, String> codeTimes;
+  /// 從員工資料、出勤管理回來時（公版可以在員工資料新增人）：讓班表重新讀名單
+  final VoidCallback? onPeopleChanged;
   @override
   State<AttendanceCard> createState() => _AttendanceCardState();
 }
@@ -240,9 +243,14 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (me.canManage)
                 OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => AttendanceManageScreen(
-                          membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes, staffOnly: true))),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(
+                          builder: (_) => AttendanceManageScreen(
+                              membership: widget.membership,
+                              data: widget.data,
+                              codeTimes: widget.codeTimes,
+                              staffOnly: true)))
+                      .then((_) => widget.onPeopleChanged?.call()),
                   child: const Text('員工資料'),
                 ),
               ..._payrollButtons(me),
@@ -292,12 +300,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   Text('這是店裡的打卡用帳號：打卡請用第一頁「打卡」，輸入自己的 4 位數密碼',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
                 else if (me.bindingPending)
-                  Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次，之後才能打卡、看自己的出勤',
+                  Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次，之後就能自己設打卡密碼、看自己的出勤',
                       style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                 else if (!mine)
                   // 老闆、店長自己沒排班就不用提示（老闆 2026-11-18）；老闆帳號不放自己的打卡狀態
                   if (!me.canManage)
-                    Text('你的帳號還沒對應到員工資料：請店長或老闆在「班表人員」替你對應一次，之後就能打卡、看自己的出勤',
+                    Text('你的帳號還沒對應到員工資料：請店長或老闆在「班表人員」替你對應一次，之後就能自己設打卡密碼、看自己的出勤',
                         style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                   else
                     const SizedBox.shrink()
@@ -354,10 +362,25 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     ),
                   if (me.canManage)
                     OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => AttendanceManageScreen(
-                              membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes))),
+                      onPressed: () => Navigator.of(context)
+                          .push(MaterialPageRoute(
+                              builder: (_) => AttendanceManageScreen(
+                                  membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes)))
+                          .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('出勤管理'),
+                    ),
+                  // 員工資料原本只在出勤管理的第 7 個分頁，手機上看不到（第四批驗收 2026-12-03）：打卡卡片上直接放一顆，跟沒開打卡時一樣
+                  if (me.canManage)
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context)
+                          .push(MaterialPageRoute(
+                              builder: (_) => AttendanceManageScreen(
+                                  membership: widget.membership,
+                                  data: widget.data,
+                                  codeTimes: widget.codeTimes,
+                                  staffOnly: true)))
+                          .then((_) => widget.onPeopleChanged?.call()),
+                      child: const Text('員工資料'),
                     ),
                   ..._payrollButtons(me),
                 ]),

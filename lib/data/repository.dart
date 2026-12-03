@@ -124,6 +124,8 @@ abstract class Repository {
   Future<DateTime?> firstRevenueDate(String storeId);
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate);
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e);
+  /// 刪掉一天的營收（公版，試用報告 2026-12-02）。權限照資料庫：老闆、店長都能刪；正職只能刪自己手動登記的
+  Future<void> deleteRevenueEntry(String storeId, String id);
   Future<DateTime?> lastExcelSync(String storeId);
   /// 有 iCHEF 資料的營業日（0096）：這些天的來客、酒水、餐食、現金、刷卡以 iCHEF 為準
   /// 給 [from]／[to] 只查那段期間（不限筆數）

@@ -29,7 +29,18 @@ class OnboardingStatus {
   int get done => [booking, page, members].where((x) => x).length;
   static const total = 3;
   bool get complete => done == total;
+
+  /// 三件事各自做完了沒（順序同 [onboardingTasks]）
+  List<bool> get taskDone => [booking, page, members];
 }
+
+/// 開店設定的三件事：精靈上面的「1／3」、完成頁的清單、總覽卡片的「x／3」都講這三件
+/// （試用報告 2026-12-02：原本精靈 5 步、清單 4 項、總覽 x／3，三套數字對不起來）
+const onboardingTasks = ['線上訂位', '訂位頁的樣子', '邀請同事'];
+
+/// 精靈的第幾頁（0 起算：基本資料、訂位網址、訂位頁、邀請同事、完成）是第幾件事；完成頁＝3（不屬於任何一件）。
+/// 第 1、2 頁都是「線上訂位」
+int onboardingTaskOfStep(int step) => const [0, 0, 1, 2, 3][step.clamp(0, 4)];
 
 /// 新店常見的訂位時段（晚上 18:00～21:00 每 30 分鐘），老闆可以增刪
 const defaultOnboardingSlots = [

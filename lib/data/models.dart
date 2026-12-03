@@ -750,7 +750,15 @@ class MemberInvite {
   final DateTime createdAt;
   final DateTime expiresAt;
   final String? invitedBy; // 誰發的（0068：店長只能取消自己發的）
-  MemberInvite({required this.id, required this.displayName, required this.role, required this.createdAt, required this.expiresAt, this.invitedBy});
+  final bool kiosk; // 打卡用帳號的邀請碼（0164）：在「打卡開始使用」重新產生，不從成員管理重發
+  MemberInvite(
+      {required this.id,
+      required this.displayName,
+      required this.role,
+      required this.createdAt,
+      required this.expiresAt,
+      this.invitedBy,
+      this.kiosk = false});
   bool get expired => expiresAt.isBefore(DateTime.now());
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
@@ -759,6 +767,7 @@ class MemberInvite {
         createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
         expiresAt: DateTime.parse(r['expires_at'] as String).toLocal(),
         invitedBy: r['invited_by'] as String?,
+        kiosk: r['kiosk'] == true,
       );
 }
 

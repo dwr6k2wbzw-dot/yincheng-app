@@ -90,7 +90,8 @@ void main() {
     expect(find.text('已接上：示範小館通知'), findsOneWidget);
     expect(find.text('•••• WXYZ'), findsOneWidget);
     expect(find.textContaining('/functions/v1/line-notify?k='), findsOneWidget);
-    expect(find.text('產生群組綁定代碼'), findsOneWidget);
+    // 最上面的狀態卡片一顆；「怎麼接」第 7 步展開著的話裡面也有一顆（第四批驗收：第 7 步寫「按下面」卻沒有按鈕）
+    expect(find.text('產生群組綁定代碼'), findsWidgets);
   });
 
   testWidgets('secret 不對：存了但提醒還差一步，狀態標紅', (tester) async {

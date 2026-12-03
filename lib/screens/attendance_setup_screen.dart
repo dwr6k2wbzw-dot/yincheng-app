@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_button.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'members_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
@@ -278,16 +279,8 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                   ),
                   _step(
                     s,
-                    SetupStep.accounts,
-                    3,
-                    '員工對應 App 帳號（建議）',
-                    '對應好之後，員工用自己的手機就看得到自己的出勤、薪資單。不對應也能打卡。',
-                    _accountsBody(s),
-                  ),
-                  _step(
-                    s,
                     SetupStep.pins,
-                    4,
+                    3,
                     '打卡密碼',
                     '每個人一組 4 位數密碼，打卡時在平板輸入。',
                     _pinsBody(s),
@@ -295,7 +288,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                   _step(
                     s,
                     SetupStep.times,
-                    5,
+                    4,
                     '班的時間',
                     '設好每種班幾點到幾點，才能跟打卡比對遲到、早退、加班。',
                     _timesBody(s),
@@ -303,10 +296,24 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                   _step(
                     s,
                     SetupStep.test,
-                    6,
+                    5,
                     '試打一次卡',
                     '在平板輸入一位員工的密碼，確認打得進來。',
                     _testBody(s),
+                  ),
+                  // 建議做、不算在 5 項裡：放最後、不編號（第四批驗收 2026-12-03：編到 6 卻寫「5 項」看起來對不上）
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 4, 10),
+                    child: Text('建議做（不算在 5 項裡）',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+                  ),
+                  _step(
+                    s,
+                    SetupStep.accounts,
+                    0,
+                    '員工對應 App 帳號',
+                    '對應好之後，員工用自己的手機看得到自己的出勤、薪資單，也能申請補登和加班。不對應也能在平板用密碼打卡。',
+                    _accountsBody(s),
                   ),
                 ],
               ),
@@ -359,7 +366,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           Text(
             s.ready
                 ? '員工可以在店裡的平板輸入密碼打卡了。遲到、早退、漏打會列在出勤管理的「異常」。'
-                : '照順序做，每一步點進去就能完成；第 3 步是建議，不做也能打卡。',
+                : '照順序做完 5 項就能打卡；最下面的「員工對應 App 帳號」是建議做，不算在 5 項裡。',
             style: TextStyle(
               color: AppColors.muted,
               fontSize: AppType.small,
@@ -438,11 +445,13 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           ),
           child: done
               ? Icon(Icons.check, size: 18, color: AppColors.bg)
-              : Text(
-                  '$no',
-                  style: TextStyle(
-                      color: AppColors.muted, fontSize: AppType.small),
-                ),
+              : optional
+                  ? Icon(Icons.lightbulb_outline, size: 16, color: AppColors.muted)
+                  : Text(
+                      '$no',
+                      style: TextStyle(
+                          color: AppColors.muted, fontSize: AppType.small),
+                    ),
         ),
       );
 
@@ -554,7 +563,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
     } else if (s.untimed.isNotEmpty) {
       parts.add(_note('班表上排了「${s.untimed.join('、')}」，還不知道是幾點到幾點。', warn: true));
     } else if (!s.hasTime) {
-      parts.add(_note(s.shiftCodes ? '還沒有任何班別。' : '還沒設「V」（上班）是幾點到幾點。'));
+      parts.add(_note(s.shiftCodes ? '還沒有任何班別。' : '還沒設「上班（V）」是幾點到幾點。'));
     }
     if (s.shiftCodes) {
       if (!s.done(SetupStep.times)) {
@@ -671,14 +680,7 @@ class _KioskInviteDialog extends StatelessWidget {
         ),
       ),
       actions: [
-        TextButton.icon(
-          onPressed: () {
-            Clipboard.setData(ClipboardData(text: code));
-            showMessage(context, '邀請碼已複製');
-          },
-          icon: const Icon(Icons.copy, size: 18),
-          label: const Text('複製'),
-        ),
+        CopyButton(text: code, label: '複製'),
         FilledButton(
           onPressed: () => Navigator.pop(context),
           child: const Text('好了'),

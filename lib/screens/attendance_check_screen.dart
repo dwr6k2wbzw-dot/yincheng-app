@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
@@ -948,6 +949,8 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
     }
   }
 
+  String _markName(String mark) => AppConfig.selfSignup && mark == 'V' ? '上班' : ' $mark ';
+
   Future<void> _addWeekday(String mark, List<ShiftMarkTime> times) async {
     final used = {
       for (final t in times)
@@ -958,7 +961,7 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
       builder: (c) => SafeArea(
         child: Wrap(
           children: [
-            ListTile(title: Text('哪一天的 $mark 時間不一樣？')),
+            ListTile(title: Text('哪一天的${_markName(mark)}時間不一樣？')),
             for (var i = 1; i <= 7; i++)
               if (!used.contains(i)) ListTile(title: Text(weekdayLabels[i]), onTap: () => Navigator.pop(c, i)),
           ],
@@ -981,7 +984,11 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              desc.isEmpty ? mark : '$mark・$desc',
+              desc.isEmpty
+                  ? mark
+                  : AppConfig.selfSignup
+                      ? '$desc（$mark）'
+                      : '$mark・$desc',
               style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading),
             ),
             ListTile(
@@ -1039,7 +1046,9 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
               ),
               const SizedBox(height: 4),
               Text(
-                '打卡比對用：班表上的 V、O 本身沒有時間，在這裡設。班別代碼和兼職時段本來就有時間，不用設。',
+                AppConfig.selfSignup
+                    ? '打卡比對用：班表上的「上班（V）」沒有時間，在這裡設幾點到幾點。班別和兼職時段本來就有時間，不用設。'
+                    : '打卡比對用：班表上的 V、O 本身沒有時間，在這裡設。班別代碼和兼職時段本來就有時間，不用設。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
               ),
               const SizedBox(height: 12),
@@ -1056,7 +1065,11 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
                     ],
                   ),
                 ),
-              if (snap.hasData) ...[_markBlock('V', '上班', snap.data!), _markBlock('O', '', snap.data!)],
+              if (snap.hasData) ...[
+                _markBlock('V', '上班', snap.data!),
+                // 公版的班表沒有 O（第三批拿掉了）：設過才顯示（第四批驗收 2026-12-03：看不懂 O 是什麼）
+                if (!AppConfig.selfSignup || snap.data!.any((t) => t.mark == 'O')) _markBlock('O', '', snap.data!),
+              ],
               Align(
                 alignment: Alignment.centerRight,
                 child: FilledButton(onPressed: () => Navigator.pop(context, _changed), child: const Text('完成')),

@@ -124,7 +124,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
           f.intro.text = p.intro[l] ?? '';
           f.address.text = p.address[l] ?? '';
           f.directions.text = p.directions[l] ?? '';
-          f.minText.text = p.minSpendText[l] ?? '';
+          // 編輯時顯示成〔金額〕，存檔再換回 {amount}（第四批驗收 2026-12-03：看不懂 {amount}）
+          f.minText.text = minTextForEdit(p.minSpendText[l] ?? '');
         }
         _minSpend.text = p.minSpend?.toString() ?? '';
         for (final row in p.infoRows) {
@@ -241,7 +242,9 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         address: _collect((f) => f.address),
         directions: _collect((f) => f.directions),
         minSpend: int.tryParse(_minSpend.text.trim()),
-        minSpendText: _collect((f) => f.minText),
+        minSpendText: {
+          for (final e in _collect((f) => f.minText).entries) e.key: minTextForSave(e.value),
+        },
         infoRows: [
           for (final r in _rows)
             BookingInfoRow(
@@ -639,7 +642,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
           // 只收數字，打了字母、小數點會說為什麼（試用報告 2026-12-02：可以打中文、英文字母）
           maxDigits: 6,
           grouping: false,
-          negative: '低消不能是負數',
+          negative: '低消不能打負號',
           onChanged: touch,
           decoration: const InputDecoration(labelText: '低消金額（每人；空白＝不顯示低消）'),
         ),
@@ -653,12 +656,40 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         // 試用報告 2026-12-02：照「換成金額」寫成「每人低消 {amount} 元」，客人看到「每人低消 每人 150 元 元」
         decoration: InputDecoration(
           labelText: '低消說明',
-          helperText: '寫 {amount} 的地方會換成整句「${_amountText(l, int.tryParse(_minSpend.text.trim()) ?? 800)}」，前後不用再寫「每人」「元」',
+          helperText: '寫$_amountMark的地方會換成整句「${_amountText(l, int.tryParse(_minSpend.text.trim()) ?? 800)}」，前後不用再寫「每人」「元」',
           helperMaxLines: 3,
+        ),
+      ),
+      // 手機鍵盤打不出〔〕：按一下放到游標的位置（不搶走欄位的游標，放完可以接著打）
+      Align(
+        alignment: Alignment.centerLeft,
+        child: ExcludeFocus(
+          child: TextButton.icon(
+            onPressed: () {
+              _insertAtCursor(f.minText, _amountMark, max: 200);
+              touch('');
+            },
+            icon: const Icon(Icons.add, size: 18),
+            label: const Text('放入$_amountMark'),
+          ),
         ),
       ),
       if (f.minText.text.trim().isNotEmpty) _minSample(l, f.minText.text.trim()),
     ];
+  }
+
+  /// 編輯畫面上 {amount} 的寫法
+  static const _amountMark = minAmountMark;
+
+  /// 在游標的位置放入文字（沒有游標就放最後；放了會超過字數就不放）
+  static void _insertAtCursor(TextEditingController c, String text, {required int max}) {
+    final v = c.value;
+    final sel = v.selection;
+    final start = sel.isValid ? sel.start : v.text.length;
+    final end = sel.isValid ? sel.end : v.text.length;
+    final t = v.text.replaceRange(start, end, text);
+    if (t.length > max) return;
+    c.value = TextEditingValue(text: t, selection: TextSelection.collapsed(offset: start + text.length));
   }
 
   /// {amount} 換成的整句（同訂位頁 i18n.js 的 minAmount、確認信）
@@ -667,9 +698,9 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
 
   /// 寫成「每人低消 {amount} 元」這種：{amount} 本來就有「每人」「元」，會重複
   static final _dupAmount = {
-    'zh': RegExp(r'每人[^\n{]{0,8}\{amount\}|\{amount\}\s*元'),
-    'ja': RegExp(r'お一人様[^\n{]{0,8}\{amount\}|\{amount\}\s*(元|円)'),
-    'en': RegExp(r'(NT\$|\$)\s*\{amount\}|\{amount\}\s*(per person|/person)', caseSensitive: false),
+    'zh': RegExp(r'每人[^\n{〔]{0,8}(\{amount\}|〔金額〕)|(\{amount\}|〔金額〕)\s*元'),
+    'ja': RegExp(r'お一人様[^\n{〔]{0,8}(\{amount\}|〔金額〕)|(\{amount\}|〔金額〕)\s*(元|円)'),
+    'en': RegExp(r'(NT\$|\$)\s*(\{amount\}|〔金額〕)|(\{amount\}|〔金額〕)\s*(per person|/person)', caseSensitive: false),
   };
 
   /// 客人在訂位頁上看到的低消說明（{amount} 換成金額，同訂位頁 i18n.js 的 minAmount）
@@ -685,10 +716,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('客人看到', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 2),
-        Text(text.replaceAll('{amount}', amount), style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+        Text(text.replaceAll('{amount}', amount).replaceAll(_amountMark, amount),
+            style: const TextStyle(fontSize: AppType.small, height: 1.5)),
         if (dup) ...[
           const SizedBox(height: 4),
-          Text('「每人」「元」重複了：{amount} 已經包含整句金額，把前後的「每人」「元」拿掉就好',
+          Text('「每人」「元」重複了：$_amountMark已經包含整句金額，把前後的「每人」「元」拿掉就好',
               style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.45)),
         ],
       ]),
