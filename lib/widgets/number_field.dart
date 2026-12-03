@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -71,8 +73,9 @@ class NumberInputGuard extends TextInputFormatter {
 }
 
 /// 金額、人數、名額這類只收數字的欄位（公版試用報告 2026-12-02：-500 變 500、12.5 變 125、
-/// 低消打 abc300 都沒有提示）：打了不收的字時，那一下不進欄位、欄位下面直接寫為什麼；
-/// 下一次打對了提示就消失。其他跟一般 TextField 一樣。
+/// 低消打 abc300 都沒有提示）：打了不收的字時，那一下不進欄位、欄位下面直接寫為什麼。
+/// 提示留 4 秒（接著打下一個字也不會馬上消失：打 12.5 時「.」不收、「5」照收，要讓人看得到為什麼變 125）。
+/// 其他跟一般 TextField 一樣。
 class NumberField extends StatefulWidget {
   const NumberField({
     super.key,
@@ -107,6 +110,7 @@ class NumberField extends StatefulWidget {
 
 class _NumberFieldState extends State<NumberField> {
   String? _problem;
+  Timer? _clear;
   late NumberInputGuard _guard = _makeGuard();
 
   NumberInputGuard _makeGuard() => NumberInputGuard(
@@ -114,9 +118,20 @@ class _NumberFieldState extends State<NumberField> {
         negative: widget.negative,
         maxDigits: widget.maxDigits,
         onProblem: (why) {
-          if (mounted && why != _problem) setState(() => _problem = why);
+          if (!mounted) return;
+          if (why != _problem) setState(() => _problem = why);
+          _clear?.cancel();
+          _clear = Timer(const Duration(seconds: 4), () {
+            if (mounted) setState(() => _problem = null);
+          });
         },
       );
+
+  @override
+  void dispose() {
+    _clear?.cancel();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(NumberField old) {
@@ -140,10 +155,7 @@ class _NumberFieldState extends State<NumberField> {
           errorText: _problem ?? widget.decoration.errorText,
           errorMaxLines: 2,
         ),
-        onChanged: (v) {
-          if (_problem != null) setState(() => _problem = null);
-          widget.onChanged?.call(v);
-        },
+        onChanged: widget.onChanged,
         onSubmitted: widget.onSubmitted,
       );
 }

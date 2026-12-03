@@ -34,7 +34,7 @@ void main() {
     });
   });
 
-  testWidgets('打了不收的字：欄位不變、下面寫原因；下一次打對提示就不見', (tester) async {
+  testWidgets('打了不收的字：欄位不變、下面寫原因；提示留 4 秒', (tester) async {
     final c = TextEditingController(text: '500');
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -52,9 +52,13 @@ void main() {
     expect(c.text, '500');
     expect(find.text('只能填整數，不能有小數點'), findsOneWidget);
 
+    // 接著打對了，提示照樣留著（打 12.5 時「5」照收，要讓人看得到為什麼變 125）
     await tester.enterText(find.byType(TextField), '１２００');
     await tester.pump();
     expect(c.text, '1200');
+    expect(find.text('只能填整數，不能有小數點'), findsOneWidget);
+
+    await tester.pump(const Duration(seconds: 5));
     expect(find.text('只能填整數，不能有小數點'), findsNothing);
   });
 }

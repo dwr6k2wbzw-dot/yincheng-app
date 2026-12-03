@@ -429,7 +429,7 @@ Future<void> enterInviteCode(BuildContext context) async {
         Future<void> join() async {
           final code = c.text.trim();
           if (code.isEmpty) {
-            setState(() => err = '請輸入邀請碼（老闆傳給你的那一串）');
+            setState(() => err = '請輸入老闆給你的邀請碼');
             return;
           }
           setState(() {
@@ -442,7 +442,7 @@ Future<void> enterInviteCode(BuildContext context) async {
             if (n < 0) {
               setState(() {
                 busy = false;
-                err = '邀請碼無效、已用過或已過期，請確認有沒有打錯，或跟老闆要新的邀請碼。';
+                err = '這組邀請碼不能用（打錯、用過或過期），請再確認一次，或跟老闆要新的。';
               });
               return;
             }
