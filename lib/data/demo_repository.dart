@@ -1000,10 +1000,16 @@ class DemoRepository implements Repository {
     if (old == null || !old.isPending) throw Exception('message: 這個月沒有待辨識的照片,');
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     final days = DateTime(month.year, month.month + 1, 0).day;
+    // 用班別的店讀成這家店的班別（不然格子裡出現圖例沒有的 V，試用報告 2026-12-02）
+    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
+    final codes = StoreFeatures.of(name).shiftCodes
+        ? [for (final o in _optsOf(storeId)) if (o.isCode && !o.hidden) o.mark]
+        : const <String>[];
+    final w = codes.isEmpty ? 'V' : codes.first;
     final entries = <String, Map<int, String>>{
-      '阿明': {for (var d = 1; d <= days; d++) d: d % 7 < 2 ? '休' : 'V'},
-      '小安': {for (var d = 1; d <= days; d++) d: (d + 3) % 7 < 2 ? '休' : 'V'},
-      '小魚': {for (var d = 1; d <= days; d++) if (d % 3 == 0) d: 'V'},
+      '阿明': {for (var d = 1; d <= days; d++) d: d % 7 < 2 ? '休' : w},
+      '小安': {for (var d = 1; d <= days; d++) d: (d + 3) % 7 < 2 ? '休' : w},
+      '小魚': {for (var d = 1; d <= days; d++) if (d % 3 == 0) d: w},
     };
     _demoDrafts[key] = ShiftDraft(
       id: old.id,
@@ -7819,7 +7825,7 @@ class DemoRepository implements Repository {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _seedDocs(storeId);
     if (_docs[storeId]!.isEmpty) {
-      return DocAnswer('資料庫裡還沒有文件。把合約、報價單、保固卡上傳之後，就能問「租約什麼時候到期」「哪家報價比較便宜」。', []);
+      return DocAnswer('${AppConfig.selfSignup ? '文件庫' : '資料庫'}裡還沒有文件。把合約、報價單、保固卡上傳之後，就能問「租約什麼時候到期」「哪家報價比較便宜」。', []);
     }
     final q = question.toLowerCase();
     DocSource src(String id, String title, {int? page, String? quote}) =>
@@ -7842,7 +7848,7 @@ class DemoRepository implements Repository {
       if (_isManager) return DocAnswer('文件裡找不到你看得到的保險資料。', []);
       return DocAnswer('營業責任險保額 500 萬，三個月後到期，每年要續保一次。', [src('ins', '營業責任險保單', page: 1)]);
     }
-    return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到資料庫。', []);
+    return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到${AppConfig.selfSignup ? '文件庫' : '資料庫'}。', []);
   }
 
   // AI 助理（示範：固定幾種問法）。範例酒吧用固定的示範回答；自己開的新店、範例咖啡館照這家店自己的資料算，

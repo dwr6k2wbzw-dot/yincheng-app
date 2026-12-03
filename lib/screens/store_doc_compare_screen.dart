@@ -143,24 +143,22 @@ class _CompareCard extends StatelessWidget {
     return SectionCard(
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(
-              child: Text(row.name,
-                  style: const TextStyle(
-                      fontSize: AppType.title, fontWeight: AppFont.heading))),
-          if (row.overpay > 0)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                  color: AppColors.warn.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(AppRadius.xs)),
-              child: Text('進貨貴 ${money.format(row.overpay)}',
-                  style: TextStyle(
-                      color: AppColors.warn,
-                      fontSize: AppType.caption,
-                      fontWeight: AppFont.label)),
-            ),
-        ]),
+        Text(row.name,
+            style: const TextStyle(
+                fontSize: AppType.title, fontWeight: AppFont.heading)),
+        if (row.overpay > 0)
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+                color: AppColors.warn.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(AppRadius.xs)),
+            child: Text(row.overpayText((v) => '\$${money.format(v)}'),
+                style: TextStyle(
+                    color: AppColors.warn,
+                    fontSize: AppType.caption,
+                    fontWeight: AppFont.label)),
+          ),
         const SizedBox(height: 6),
         for (final o in row.offers)
           InkWell(
@@ -187,7 +185,7 @@ class _CompareCard extends StatelessWidget {
                                     : FontWeight.w400)),
                         Text(
                           o.fromPurchase
-                              ? '最近進貨・${DateFormat('M/d').format(o.date!)}'
+                              ? '最近進貨・${dateText(o.date!)}'
                               : (o.docTitle ?? '報價單'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
@@ -207,7 +205,7 @@ class _CompareCard extends StatelessWidget {
                   const SizedBox(width: 8),
                 ],
                 Text(
-                    '${money.format(o.price)}${o.unit == null ? '' : ' / ${o.unit}'}',
+                    '\$${money.format(o.price)}${o.unit == null ? '' : '／${o.unit}'}',
                     style: TextStyle(
                         fontSize: AppType.body,
                         fontWeight: AppFont.figure,

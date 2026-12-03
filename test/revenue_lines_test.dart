@@ -424,6 +424,9 @@ void main() {
       expect(quoteGroupLabel('drink'), '酒類');
       expect([for (final g in quoteGroupsFor('bar')) g.$2], ['酒水', '餐食', '雜項']);
     });
+    test('公版還沒選店型的店也叫酒水（試用報告 2026-12-02：進貨類別叫酒水、報價卻寫酒類）', () {
+      expect([for (final g in quoteGroupsFor(null, saas: true)) g.$2], ['酒水', '餐食', '雜項']);
+    });
     test('咖啡廳叫飲品、餐點；餐廳叫飲料、餐點；雜項都一樣', () {
       expect([for (final g in quoteGroupsFor('cafe')) g.$2], ['飲品', '餐點', '雜項']);
       expect(quoteGroupLabel('drink', 'restaurant'), '飲料');

@@ -26,6 +26,21 @@ class SectionCard extends StatelessWidget {
       );
 }
 
+/// 欄位下面的紅字提示（必填沒填、填錯）：跟輸入框的錯誤字同一種樣子，用在不是輸入框的地方（選項、照片、一組欄位）。
+/// 公版試用報告 2026-12-02：提示一律寫在那一欄下面、一次列出全部，不用底部提示條。
+class FieldNote extends StatelessWidget {
+  const FieldNote(this.message, {super.key});
+  final String message;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 6, left: 4),
+        child: Semantics(
+          liveRegion: true,
+          child: Text(message, style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.4)),
+        ),
+      );
+}
+
 /// 一行狀態＋ⓘ（老闆 2026-10-29：說明文字不要每次佔半個畫面）。
 /// 平常只顯示一行（例：「每小時從日報表同步・最後 10/29 11:25」），點 ⓘ 才展開完整說明。
 class InfoLine extends StatefulWidget {

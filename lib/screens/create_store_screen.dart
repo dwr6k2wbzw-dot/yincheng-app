@@ -53,6 +53,23 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     super.dispose();
   }
 
+  Future<void> _confirmSignOut(AppState state) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('要登出嗎？'),
+        content: Text(_store.text.trim().isEmpty && _me.text.trim().isEmpty
+            ? '登出後要重新輸入 Email 和密碼才能回來。'
+            : '剛填的店名、名字還沒存，登出後要重新填。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('登出')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('留在這裡')),
+        ],
+      ),
+    );
+    if (ok == true) await state.repo.signOut();
+  }
+
   Future<void> _submit() async {
     final se = signupNameError(_store.text, '店名');
     final me = signupNameError(_me.text, '你的名字');
@@ -170,8 +187,10 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
                 child: const Text('我是員工，老闆有給我邀請碼'),
               ),
+              // 登出放在最下面、先問一次（試用報告 2026-12-02：緊貼「建立我的店」，誤按就登出了）
+              const SizedBox(height: 28),
               TextButton(
-                onPressed: _busy ? null : state.repo.signOut,
+                onPressed: _busy ? null : () => _confirmSignOut(state),
                 style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
                 child: const Text('登出'),
               ),

@@ -122,7 +122,7 @@ Uint8List buildStaffImportTemplate({DateTime? today}) {
     );
   }
   excel.setDefaultSheet('員工');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 String _payType(String? t) => switch (t) {
@@ -179,7 +179,7 @@ Uint8List buildStaffRosterXlsx(
       );
     }
   }
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 String staffRosterXlsxName(String store, {DateTime? now}) =>

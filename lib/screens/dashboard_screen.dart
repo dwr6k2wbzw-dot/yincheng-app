@@ -309,7 +309,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (offline)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 8),
-                  child: Text('連不上資料庫，先顯示上次的資料（下拉可重試）', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                  child: Text('連不上${AppConfig.selfSignup ? '伺服器' : '資料庫'}，先顯示上次的資料（下拉可重試）', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
                 ),
               if (updating)
                 Padding(
@@ -418,7 +418,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-                Text('NT\$ ', style: TextStyle(fontSize: AppType.title, color: AppColors.primary)),
+                // 公版跟其他金額一樣只寫錢字號（試用報告 2026-12-02：NT$、$、沒有符號三種寫法並存）；兩家店照舊
+                Text(AppConfig.selfSignup ? '\$ ' : 'NT\$ ', style: TextStyle(fontSize: AppType.title, color: AppColors.primary)),
                 Text(money.format(s.revenue),
                     style: const TextStyle(fontSize: AppType.hero, fontWeight: AppFont.hero, letterSpacing: -1.5, fontFeatures: tabular)),
               ]),
@@ -651,10 +652,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(money.format(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+            child: Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
           ),
         ]),
       );
+
+  /// 租金那一格的名字：「基底」是兩家店的說法，公版寫白話（試用報告 2026-12-02）
+  static const _rentBaseLabel = AppConfig.selfSignup ? '租金（每月金額）' : '租金（基底）';
+
+  /// 總覽小格子裡的金額：公版一律帶錢字號（跟營收組成、損益同一種寫法）；兩家店照舊只寫數字
+  String _cash(num v) => AppConfig.selfSignup ? ntd(v) : money.format(v);
 
   Widget _target(MonthlySummary s, {Color? track, Color? muted}) {
     if (s.targetAmount == null) {
@@ -662,7 +669,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     return Column(children: [
       Row(children: [
-        Expanded(child: Text('目標 ${money.format(s.targetAmount!)}', style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
+        Expanded(child: Text('目標 ${_cash(s.targetAmount!)}', style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
         Text('達成 ${pct(s.targetRate)}', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontFeatures: tabular)),
       ]),
       const SizedBox(height: 6),
@@ -759,7 +766,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Row(children: [
           if (dot != null) ...[Icon(Icons.circle, size: 8, color: dot), const SizedBox(width: 8)],
           Expanded(child: Text(k, style: const TextStyle(fontSize: AppType.body))),
-          Text(money.format(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+          Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
         ]),
       );
 
@@ -815,7 +822,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
             Expanded(child: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-            Text('${minus ? '−' : ''}${ntd(v)}', style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
+            Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
             SizedBox(
               width: 58,
               child: Text(ofRevenue(v),
@@ -882,7 +889,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // 租金基底的名稱照科目（老闆 2026-11-23：小城外叫「世代營業提成」）
-            _fixedItem(d, 'rent', d.accounts.isEmpty ? '租金（基底）' : baseLabel(d.accounts, 'rent_base', '租金（基底）'),
+            _fixedItem(d, 'rent', d.accounts.isEmpty ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
                 d.rentBase, s.revenue,
                 autoNote: d.rentAuto ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%' : null),
             const SizedBox(width: 12),
@@ -890,7 +897,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ]),
         ),
         const SizedBox(height: 4),
-        Text('租金、人事的單一金額當基底；下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
+        Text(
+            AppConfig.selfSignup
+                ? '租金、人事先各填一個每月金額，下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
+                : '租金、人事的單一金額當基底；下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 12),
         _expenseItemsSection(d, s),
@@ -936,7 +946,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (cardFee != 0) pl.PlLine('刷卡手續費', cardFee, '刷卡 ${ntd(s.card)} × ${_ratePct(d.cardFeeRate)}%'),
         ...detail('misc', null, ''),
       ],
-      rentDetail: detail('rent', d.rentBase, '租金（基底）'),
+      rentDetail: detail('rent', d.rentBase, _rentBaseLabel),
       payrollDetail: detail('payroll', d.payrollBase, d.payrollBaseLabel),
       warnings: [
         if (d.rentBase == null) '尚未輸入租金',

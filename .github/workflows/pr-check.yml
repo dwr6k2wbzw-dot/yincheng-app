@@ -41,6 +41,10 @@ jobs:
         run: dart run tool/month_compare_check.dart
       - name: 功能許願網址白名單檢查
         run: python3 tool/change_request/check_patch_test.py
+      - name: 內建中文字型有沒有少字（只提醒，不擋；少字剛打開會先變方框）
+        run: |
+          python3 -m pip install --quiet --break-system-packages fonttools || exit 0
+          python3 tool/subset_cjk_font.py --check || true
       - name: 單元測試（訂位名額、台北時間；健檢 2026-11-01 起）
         # 手機在台北時，時間換算錯兩次會剛好抵銷而測不出來，所以另外用 UTC、紐約時區各跑一次
         run: |

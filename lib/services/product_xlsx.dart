@@ -80,7 +80,7 @@ Uint8List buildProductTemplate({bool withCost = false}) {
     );
   }
   excel.setDefaultSheet('品項');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 /// 匯出：第一頁「品項」（目前啟用中的品項＋最後盤點量；costs 有給才多一欄成本價），
@@ -149,7 +149,7 @@ Uint8List buildProductsXlsx({
     ]);
   }
   excel.setDefaultSheet('品項');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 String productsXlsxName(String store, {DateTime? now}) =>

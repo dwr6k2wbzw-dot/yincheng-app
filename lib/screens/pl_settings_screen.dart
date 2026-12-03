@@ -875,8 +875,8 @@ class _AutoTag extends StatelessWidget {
   const _AutoTag({required this.kind});
   final String kind;
   static const _short = {
-    'payroll_base': '人事基底',
-    'rent_base': '租金基底',
+    'payroll_base': '人事每月金額',
+    'rent_base': '租金每月金額',
     'card_fee': '手續費自動',
     'purchase_misc': '進貨雜項'
   };

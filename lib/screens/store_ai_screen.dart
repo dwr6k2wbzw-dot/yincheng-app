@@ -451,7 +451,8 @@ class _StatusCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '每個 AI 功能每天有次數限制。',
+                    // 寫出大概幾次（試用報告 2026-12-02：只寫「有次數限制」不知道夠不夠用）
+                    '每家店每天有次數上限，例如 AI 助理 60 次、拍單據辨識 80 次；接自己的 AI 就不受這個限制。',
                     style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,

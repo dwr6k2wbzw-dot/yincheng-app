@@ -416,16 +416,26 @@ class _InviteScreenState extends State<_InviteScreen> {
   Role _role = Role.parttime;
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
+  // 公版：沒填好的寫在那一欄下面、一次列出來（試用報告 2026-12-02：底部提示條一次只講一項）
+  String? _nameErr, _storesErr;
 
   Future<void> _create() async {
     final name = _name.text.trim();
-    if (name.isEmpty) {
-      showMessage(context, '請輸入名字', error: true);
-      return;
-    }
-    if (_stores.isEmpty) {
-      showMessage(context, '請至少選一家店', error: true);
-      return;
+    if (AppConfig.selfSignup) {
+      setState(() {
+        _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
+        _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
+      });
+      if (_nameErr != null || _storesErr != null) return;
+    } else {
+      if (name.isEmpty) {
+        showMessage(context, '請輸入名字', error: true);
+        return;
+      }
+      if (_stores.isEmpty) {
+        showMessage(context, '請至少選一家店', error: true);
+        return;
+      }
     }
     final repo = AppScope.of(context).repo;
     setState(() => _busy = true);
@@ -449,7 +459,11 @@ class _InviteScreenState extends State<_InviteScreen> {
           TextField(
             controller: _name,
             maxLength: 40,
-            decoration: const InputDecoration(labelText: '名字（App 裡顯示的名字）', prefixIcon: Icon(Icons.badge_outlined)),
+            onChanged: (_) {
+              if (_nameErr != null) setState(() => _nameErr = null);
+            },
+            decoration: InputDecoration(
+                labelText: '名字（App 裡顯示的名字）', prefixIcon: const Icon(Icons.badge_outlined), errorText: _nameErr),
           ),
           const SizedBox(height: 8),
           Text('身分', style: TextStyle(color: AppColors.muted)),
@@ -468,11 +482,15 @@ class _InviteScreenState extends State<_InviteScreen> {
             for (final s in widget.ownerStores)
               CheckboxListTile(
                 value: _stores.contains(s.storeId),
-                onChanged: (v) => setState(() => v == true ? _stores.add(s.storeId) : _stores.remove(s.storeId)),
+                onChanged: (v) => setState(() {
+                  v == true ? _stores.add(s.storeId) : _stores.remove(s.storeId);
+                  if (_stores.isNotEmpty) _storesErr = null;
+                }),
                 title: Text(s.storeName),
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
               ),
+            if (_storesErr != null) FieldNote(_storesErr!),
           ],
           const SizedBox(height: 16),
           FilledButton(

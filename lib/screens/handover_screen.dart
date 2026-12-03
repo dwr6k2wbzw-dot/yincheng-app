@@ -904,6 +904,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     // 指派：'' 不指定、'shift' 當天上班的人、其他＝班表人員 id
     var assign = r == null ? '' : (r.assignOnShift ? 'shift' : (r.assignPersonId ?? ''));
     var active = r?.active ?? true;
+    // 沒寫要做什麼就按儲存：寫在那一欄下面（試用報告 2026-12-02：按了沒反應）
+    String? titleErr;
     final people = b.people.where((p) => p.active || p.id == r?.assignPersonId).toList();
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -919,7 +921,13 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               TextField(
                 controller: title,
                 maxLength: 60,
-                decoration: const InputDecoration(labelText: '要做什麼', hintText: AppConfig.selfSignup ? '例：跟廠商叫貨' : '例：跟大倉捷叫貨'),
+                onChanged: (_) {
+                  if (titleErr != null) set(() => titleErr = null);
+                },
+                decoration: InputDecoration(
+                    labelText: '要做什麼',
+                    hintText: AppConfig.selfSignup ? '例：跟廠商叫貨' : '例：跟大倉捷叫貨',
+                    errorText: titleErr),
               ),
               TextField(
                 controller: detail,
@@ -1003,7 +1011,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () {
-                    if (title.text.trim().isEmpty) return;
+                    if (title.text.trim().isEmpty) {
+                      set(() => titleErr = '請寫要做什麼');
+                      return;
+                    }
                     Navigator.pop(c, 'save');
                   },
                   child: const Text('儲存'),

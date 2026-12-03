@@ -26,7 +26,8 @@ class ShiftTemplate {
     this.ranges = const [],
   });
 
-  /// 一句話摘要：「平日 2 人・週五六 4 人・班別 B、BL」
+  /// 一句話摘要：「平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00」
+  /// （試用報告 2026-12-02：寫「班別 B、BL」「用 V／休 記號」新店家看不懂代號，改寫成幾點到幾點）
   String get summary {
     final needs = [for (final s in staffing) s.$1];
     final parts = <String>[];
@@ -43,10 +44,15 @@ class ShiftTemplate {
       parts.add('${_days(busy)} $hi 人');
     }
     parts.add(
-      codes.isEmpty ? '用 V／休 記號' : '班別 ${codes.map((c) => c.$1).join('、')}',
+      codes.isEmpty
+          ? '不分班別，只記上班、休假'
+          // 時間中間的「–」前後放不斷行的記號，換行時不會把「18:00–01:00」拆成兩半
+          : '${_count(codes.length)}種班 ${codes.map((c) => c.$2.replaceAll('-', '\u2060–\u2060')).join('、')}',
     );
     return parts.join('・');
   }
+
+  static String _count(int n) => const ['', '一', '兩', '三', '四', '五', '六'][n.clamp(0, 6)];
 
   static String _days(List<int> idx) {
     const n = ['一', '二', '三', '四', '五', '六', '日'];

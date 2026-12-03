@@ -39,7 +39,48 @@ class _LoginScreenState extends State<LoginScreen> {
       _signUp = true;
       _own = false;
       _code.text = code;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _signUp) _rememberSignUp();
+      });
     }
+  }
+
+  /// 建立帳號那一頁記成一個「上一頁」：按瀏覽器或手機的返回會回到登入，不會直接離開 App
+  /// （試用報告 2026-12-02：在建立帳號頁按返回，整個 App 不見了）
+  LocalHistoryEntry? _signUpEntry;
+  void _rememberSignUp() {
+    if (_signUpEntry != null) return;
+    final route = ModalRoute.of(context);
+    if (route == null) return;
+    final e = LocalHistoryEntry(onRemove: () {
+      _signUpEntry = null;
+      if (mounted && _signUp) {
+        setState(() {
+          _signUp = false;
+          _clearErrs();
+        });
+      }
+    });
+    _signUpEntry = e;
+    route.addLocalHistoryEntry(e);
+  }
+
+  void _forgetSignUp() {
+    final e = _signUpEntry;
+    _signUpEntry = null;
+    e?.remove();
+  }
+
+  @override
+  void dispose() {
+    // 登入後這頁換成主畫面：把「上一頁」一起拿掉，不然主畫面第一次按返回會沒反應
+    _signUp = false;
+    _forgetSignUp();
+    _email.dispose();
+    _password.dispose();
+    _password2.dispose();
+    _code.dispose();
+    super.dispose();
   }
 
   static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
@@ -49,11 +90,14 @@ class _LoginScreenState extends State<LoginScreen> {
   void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
 
   /// 公版登入頁的「我要開店」「我有邀請碼」：直接到建立帳號、選好那一邊
-  void _startSignUp({required bool own}) => setState(() {
-        _signUp = true;
-        _own = own;
-        _clearErrs();
-      });
+  void _startSignUp({required bool own}) {
+    setState(() {
+      _signUp = true;
+      _own = own;
+      _clearErrs();
+    });
+    _rememberSignUp();
+  }
 
   Future<void> _submitSignUp() async {
     final email = _email.text.trim();
@@ -88,7 +132,10 @@ class _LoginScreenState extends State<LoginScreen> {
             actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
           ),
         );
-        if (mounted) setState(() => _signUp = false);
+        if (mounted) {
+          setState(() => _signUp = false);
+          _forgetSignUp();
+        }
       }
     } catch (e) {
       if (mounted) setState(() => _formErr = friendlyError(e));
@@ -381,10 +428,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     TextButton(
                       onPressed: _busy
                           ? null
-                          : () => setState(() {
+                          : () {
+                              setState(() {
                                 _signUp = !_signUp;
                                 _clearErrs();
-                              }),
+                              });
+                              _signUp ? _rememberSignUp() : _forgetSignUp();
+                            },
                       child: Text(_signUp ? '已經有帳號？回到登入' : '第一次使用？用邀請碼建立帳號'),
                     ),
                   ],
