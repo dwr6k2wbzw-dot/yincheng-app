@@ -220,7 +220,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       widget.membership.storeId,
     );
     if (!mounted || settings == null) return;
-    await Navigator.of(context).push(
+    final saved = await Navigator.of(context).push<bool>(
       MaterialPageRoute(
         builder: (_) => BookingPageScreen(
           membership: widget.membership,
@@ -230,6 +230,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ),
     );
     await _refresh();
+    if (saved == true && mounted) {
+      showMessage(context, '已儲存訂位頁，客人重新整理就看得到', above: _barKey);
+    }
   }
 
   Future<void> _openBookingSettings() async {
@@ -500,7 +503,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,
-          text: s.page ? '訂位頁已經有圖片或介紹了' : '還沒放 logo、封面照或介紹',
+          // 一句話介紹只出現在姊妹店卡片上，只有一家店時看不到，這裡只講圖（試用報告 2026-12-02：說明跟欄位不一致）
+          text: s.page ? '訂位頁已經設定好了' : '還沒放 logo 或封面照',
         ),
         const SizedBox(height: 20),
         if (!s.booking)

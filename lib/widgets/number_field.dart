@@ -36,7 +36,7 @@ String? numberEditProblem(String oldText, String newText,
   if (RegExp(r'[^0-9.,]').hasMatch(t)) return '只能填數字';
   if (t.contains('.')) {
     if (!decimals && !halfWidthNumber(oldText).contains('.')) {
-      return '只能填整數，不能有小數點';
+      return '只能填整數';
     }
     if ('.'.allMatches(t).length > 1) return '小數點只能有一個';
   }

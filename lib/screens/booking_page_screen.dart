@@ -270,8 +270,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _removeLogo = _removeHero = false;
         _saving = false;
       });
+      // 從開店設定進來的：直接回去，由開店設定說存好了（提示條才會在它的按鈕列上面）
+      if (widget.returnAfterSave) {
+        Navigator.of(context).pop(true);
+        return;
+      }
       showMessage(context, '已儲存訂位頁，客人重新整理就看得到', above: _saveKey);
-      if (widget.returnAfterSave) Navigator.of(context).pop(true);
     } catch (e) {
       for (final u in uploaded) {
         await repo.deleteBookingAsset(u); // 存檔失敗：剛傳的圖不要留著占名額

@@ -889,7 +889,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         child: Text(NumberFormat('#,##0.##').format(cash)),
       );
 
-  Widget _pair(Widget a, Widget b) => Row(children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
+  // 上緣對齊：一格下面出現提示字時，旁邊那格不會被擠到中間（試用報告 2026-12-02 數字欄提示）
+  Widget _pair(Widget a, Widget b) => Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [Expanded(child: a), const SizedBox(width: 12), Expanded(child: b)]);
 
   @override
   Widget build(BuildContext context) {

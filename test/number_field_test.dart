@@ -13,7 +13,7 @@ void main() {
     });
 
     test('新打小數點不收；原本就有小數的舊資料照樣可以改', () {
-      expect(numberEditProblem('12', '12.5'), '只能填整數，不能有小數點');
+      expect(numberEditProblem('12', '12.5'), '只能填整數');
       expect(numberEditProblem('12.5', '12.'), isNull);
       expect(numberEditProblem('12.5', '12.55'), isNull);
       expect(numberEditProblem('1.5', '1.5.'), '小數點只能有一個');
@@ -24,7 +24,7 @@ void main() {
       expect(halfWidthNumber('１２３４'), '1234');
       expect(halfWidthNumber('１，２００'), '1,200');
       expect(numberEditProblem('', '１２００'), isNull);
-      expect(numberEditProblem('', '１２．５'), '只能填整數，不能有小數點');
+      expect(numberEditProblem('', '１２．５'), '只能填整數');
     });
 
     test('逗號可以；位數上限不算逗號', () {
@@ -50,15 +50,15 @@ void main() {
     await tester.enterText(find.byType(TextField), '12.5');
     await tester.pump();
     expect(c.text, '500');
-    expect(find.text('只能填整數，不能有小數點'), findsOneWidget);
+    expect(find.text('只能填整數'), findsOneWidget);
 
     // 接著打對了，提示照樣留著（打 12.5 時「5」照收，要讓人看得到為什麼變 125）
     await tester.enterText(find.byType(TextField), '１２００');
     await tester.pump();
     expect(c.text, '1200');
-    expect(find.text('只能填整數，不能有小數點'), findsOneWidget);
+    expect(find.text('只能填整數'), findsOneWidget);
 
     await tester.pump(const Duration(seconds: 5));
-    expect(find.text('只能填整數，不能有小數點'), findsNothing);
+    expect(find.text('只能填整數'), findsNothing);
   });
 }
