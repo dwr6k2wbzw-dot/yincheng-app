@@ -208,6 +208,10 @@ abstract class Repository {
   Future<List<String>> memberNames(String storeId);
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30});
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
+  /// 這筆進貨的成本算到下個月／改回原本的月份（ops 0187）
+  Future<void> setPurchaseNextMonth(String purchaseId, bool on);
+  /// 上個月進貨、成本算到這個月的合計（ops 0187；讀不到算 0）
+  Future<double> purchasesShiftedIn(String storeId, DateTime month);
   /// 拍照辨識送貨單（0087，Claude 讀圖；每店每天有次數上限）。image＝JPEG data URL
   Future<SlipReading> readSlip(String storeId, String image);
   /// 進貨報價用：最近一年進貨的品項明細，帶進貨日期、廠商、類別（退貨的數量是負數）

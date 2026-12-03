@@ -101,6 +101,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   /// 顯示時合併的類別（0047）：例 咖啡吧-餐食、布布拉麵-餐食 → 餐食；只影響進貨頁分組，不改資料
   Map<String, String> _displayAs = {};
 
+  /// 上個月進貨、成本算到這個月的合計（ops 0187）
+  double _shiftedIn = 0;
+
   Future<(List<Purchase>, Map<String, String>, DateTime?)> _load() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
@@ -116,6 +119,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       for (final c in r[1] as List<CostCategory>)
         if (c.displayAs != null) c.code: c.displayAs!
     };
+    _shiftedIn = await repo.purchasesShiftedIn(id, _month); // 0187：上個月算到這個月成本的
     DateTime? last;
     if (_synced && widget.membership.canSeeRevenue) last = await repo.lastExcelSync(id);
     return (r[0] as List<Purchase>, cats, last);
@@ -257,6 +261,21 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 const SizedBox(height: 12),
                 Text('本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
                     textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                // 成本算到下個月（ops 0187）：進貨照日報表的月份列，成本率照算在哪個月
+                if (list.any((p) => p.nextMonth) || _shiftedIn != 0)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      [
+                        if (list.any((p) => p.nextMonth))
+                          '其中 ${ntd(list.where((p) => p.nextMonth).fold<double>(0, (t, p) => t + p.amount))} 算到 ${DateTime(_month.year, _month.month + 1).month} 月成本',
+                        if (_shiftedIn != 0)
+                          '${DateTime(_month.year, _month.month - 1).month} 月進貨有 ${ntd(_shiftedIn)} 算進本月成本',
+                      ].join('；'),
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small),
+                    ),
+                  ),
                 if (all.isNotEmpty)
                   Center(
                     child: TextButton.icon(
@@ -615,6 +634,7 @@ class _PurchaseTile extends StatelessWidget {
               Text(
                 '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
                 '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・缺憑' : ''}'
+                '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
                 '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
               ),

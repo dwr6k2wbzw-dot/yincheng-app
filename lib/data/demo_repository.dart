@@ -2879,6 +2879,18 @@ class DemoRepository implements Repository {
           .toList()
         ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
 
+  @override
+  Future<void> setPurchaseNextMonth(String purchaseId, bool on) async {
+    for (final p in _purchases) {
+      if (p.id == purchaseId) p.nextMonth = on;
+    }
+  }
+
+  @override
+  Future<double> purchasesShiftedIn(String storeId, DateTime month) async => _purchases
+      .where((p) => p.counted && p.nextMonth && p.costMonth.year == month.year && p.costMonth.month == month.month)
+      .fold<double>(0, (t, p) => t + p.amount);
+
   final _requestIds =
       <String, String>{}; // clientRequestId → 已建立的進貨 id（新增重送時接續用同一筆，0089 修復）
   final _purchaseMeta = <String, (DateTime, DateTime)>{}; // 進貨日、登記時間（算庫存用）

@@ -1784,16 +1784,43 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
-    final rows = await _db
+    Future<List<Map<String, dynamic>>> load(String extra) => _db
         .from('purchases')
         .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, '
-            'suppliers!purchases_supplier_same_store(name)')
+            'suppliers!purchases_supplier_same_store(name)$extra')
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('purchase_date', ascending: false)
         .order('created_at', ascending: false)
         .limit(2000);
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await load(', period_month, purchase_cost_shifts(purchase_id)'); // 0187
+    } on PostgrestException {
+      rows = await load(''); // 資料庫還沒有 0187：照舊
+    }
     return _withPhotos(rows.map(Purchase.fromRow).toList());
+  }
+
+  @override
+  Future<void> setPurchaseNextMonth(String purchaseId, bool on) async =>
+      _db.rpc('purchase_set_next_month', params: {'p_purchase': purchaseId, 'p_on': on});
+
+  @override
+  Future<double> purchasesShiftedIn(String storeId, DateTime month) async {
+    try {
+      final rows = await _db
+          .from('purchases')
+          .select('amount, purchase_cost_shifts!inner(purchase_id)')
+          .eq('store_id', storeId)
+          .eq('period_month', _day.format(DateTime(month.year, month.month - 1, 1)))
+          .isFilter('superseded_by', null)
+          .isFilter('excel_covered_at', null)
+          .limit(2000);
+      return rows.fold<double>(0, (t, r) => t + ((r['amount'] as num?)?.toDouble() ?? 0));
+    } on PostgrestException {
+      return 0; // 資料庫還沒有 0187
+    }
   }
 
   @override
