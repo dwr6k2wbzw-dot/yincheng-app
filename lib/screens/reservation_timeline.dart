@@ -218,7 +218,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line, width: 0.6))),
           child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(a, style: TextStyle(fontWeight: FontWeight.w700, color: color), overflow: TextOverflow.ellipsis),
-            if (b.isNotEmpty) Text(b, style: TextStyle(fontSize: AppType.micro, color: AppColors.muted), overflow: TextOverflow.ellipsis),
+            if (b.isNotEmpty)
+              Text(b, maxLines: 2, style: TextStyle(fontSize: AppType.micro, color: AppColors.muted, height: 1.2), overflow: TextOverflow.ellipsis),
           ]),
         );
 
@@ -250,7 +251,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     final spans = [for (final m in mergedRows) _Span(m.$3, lanes.length + m.$1, m.$2)];
     final rows = <(Widget, Widget)>[
       for (var i = 0; i < lanes.length; i++)
-        (label(i == 0 ? '未排桌' : '', i == 0 ? '點一下排桌' : '', color: AppColors.warn), row(lanes[i], null)),
+        // 說明拆兩行（試用報告 2026-12-02：欄寬只放得下四個字，「點一下排桌」被截成「點一下…」）
+        (label(i == 0 ? '未排桌' : '', i == 0 ? '點一下\n排桌' : '', color: AppColors.warn), row(lanes[i], null)),
       for (final t in tables)
         (label(t.name, '${t.seats} 人${t.combinable ? '・可併' : ''}${t.deleted ? '・已刪除' : t.dayOff ? '・這天不開' : t.active ? '' : '・停用'}${t.onlyDate != null ? '・加開' : ''}'), row(byTable[t.id] ?? const [], t)),
     ];

@@ -881,7 +881,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           if (i.income == income)
             Row(children: [
               Expanded(child: Text(i.label)),
-              Text('${income ? '' : '−'}${ntd(i.amount)}'),
+              Text(income ? ntd(i.amount) : ntdLess(i.amount)),
               IconButton(
                   tooltip: '拿掉「${i.label}」',
                   onPressed: () => setState(() => _items.remove(i)),
@@ -1053,7 +1053,7 @@ class PayslipTable extends StatelessWidget {
   const PayslipTable({super.key, required this.slip});
   final PayrollSlip slip;
 
-  static String _m(double v) => v < 0 ? '−${ntd(-v.round())}' : ntd(v.round());
+  static String _m(double v) => ntd(v.round());
 
   Widget _column(String head, List<SlipLine> lines, String totalLabel, double total) => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,

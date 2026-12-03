@@ -495,7 +495,7 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                 // 整數就不帶小數（試用報告 2026-12-02：「12.0 位」）
                 SizedBox(
                     width: 64,
-                    child: Text('${(guests / r.length) % 1 == 0 ? (guests ~/ r.length) : (guests / r.length).toStringAsFixed(1)} 位',
+                    child: Text('${countText(guests / r.length)} 位',
                         textAlign: TextAlign.right, style: cell)),
                 SizedBox(
                   width: 72,
@@ -552,6 +552,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   String? _ichefError; // 讀 iCHEF 現金失敗（跟「沒有 iCHEF 資料」不同）：不能儲存，要重試
   bool _ichefRetrying = false;
   String? _savedCheck; // 存檔後讀回來，資料庫算出的數字跟畫面不同時的說明
+  // 公版：收款一個都沒填時寫在收款那一欄下面（[_save]）
+  String? _payErr;
+  final _payKey = GlobalKey();
   bool _wrote = false; // 已經寫進資料庫（留在這頁時，離開要通知列表重新載入）
   bool _newRowUnread = false; // 新增成功但沒讀回那筆（不知道 id）：再存前要先讀回，免得再新增一筆撞同日唯一索引
   DateTime? _date;
@@ -783,16 +786,37 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (!mounted || _stale(gen)) return;
     final d = _draft;
     if (d.received <= 0) {
-      showMessage(context, '請至少填一種收款金額', error: true);
+      if (AppConfig.selfSignup) {
+        // 公版：寫在收款那一欄下面、捲過去（試用報告 2026-12-02：底部提示條看不到是哪一欄）
+        setState(() => _payErr = '至少填一種收款金額');
+        final ctx = _payKey.currentContext;
+        if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast, alignment: 0.1);
+      } else {
+        showMessage(context, '請至少填一種收款金額', error: true);
+      }
       return;
     }
-    if (d.guests <= 0 && !await _confirm('來客數是 0', '客單價會無法計算。確定這天沒有來客嗎？')) return;
     final detail = _detailOf(d);
     final diff = d.received - detail;
-    if (diff.abs() >= 1 &&
-        !await _confirm('收款與明細不符',
-            '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}。\n成本率是用營業收入明細計算，建議先核對。')) {
-      return;
+    if (AppConfig.selfSignup) {
+      // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
+      final warns = [
+        if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
+        if (diff.abs() >= 1)
+          '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}；成本率是用營業收入明細算的，建議先核對。',
+      ];
+      if (warns.isNotEmpty &&
+          !await _confirm(warns.length == 1 ? '儲存前請確認' : '儲存前請確認這 ${warns.length} 件事',
+              warns.length == 1 ? warns.single : [for (final w in warns) '・$w'].join('\n\n'))) {
+        return;
+      }
+    } else {
+      if (d.guests <= 0 && !await _confirm('來客數是 0', '客單價會無法計算。確定這天沒有來客嗎？')) return;
+      if (diff.abs() >= 1 &&
+          !await _confirm('收款與明細不符',
+              '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}。\n成本率是用營業收入明細計算，建議先核對。')) {
+        return;
+      }
     }
     if (_existing?.source == 'import' &&
         StoreFeatures.of(widget.membership.storeName).excelSynced &&
@@ -904,7 +928,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         ];
     final owner = AppConfig.selfSignup && widget.membership.role == Role.owner && !_readOnly;
     return [
-      Row(children: [
+      Row(key: _payKey, children: [
         const Expanded(child: _Label('收款方式')),
         if (owner)
           Padding(
@@ -918,6 +942,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           ),
       ]),
       ...grid(_lineSet.shown('pay', amounts)),
+      if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
       const SizedBox(height: 12),
       _pair(_num('guests', '來客數', money: false), const SizedBox()),
       const SizedBox(height: 20),
@@ -1068,10 +1093,11 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       const SizedBox(height: 8),
       if (_useLines) ..._lineFields()
       else ...[
-      const _Label('收款方式'),
+      _Label('收款方式', key: _payKey),
       _pair(_cashAuto ? _autoCash(d.cash) : _num('cash', '現金'), _num('card', '信用卡')),
       const SizedBox(height: 12),
       _pair(_num('amex', 'AMEX'), _num('deposit', '訂金')),
+      if (_payErr != null && d.received <= 0) FieldNote(_payErr!),
       const SizedBox(height: 12),
       _pair(_num('guests', '來客數', money: false), const SizedBox()),
       const SizedBox(height: 20),
@@ -1175,7 +1201,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
 }
 
 class _Label extends StatelessWidget {
-  const _Label(this.text);
+  const _Label(this.text, {super.key});
   final String text;
   @override
   Widget build(BuildContext context) => Padding(

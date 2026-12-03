@@ -307,7 +307,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               if (m.role == Role.owner || m.role == Role.manager)
                 const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),
               // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
-              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text('資料庫'))),
+              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
               // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
               if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                 const PopupMenuItem(value: 'pwish', child: ListTile(leading: Icon(Icons.lightbulb_outline), title: Text('許願單'))),

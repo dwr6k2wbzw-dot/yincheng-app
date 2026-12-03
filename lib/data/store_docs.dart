@@ -327,6 +327,19 @@ class QuoteCompare {
     final d = p.first.price - q.first.price;
     return d > 0 ? d : 0;
   }
+
+  /// 這個品項的單位（「瓶」「700ml」），各家都沒寫就是 null
+  String? get unit {
+    for (final o in offers) {
+      final u = o.unit?.trim();
+      if (u != null && u.isNotEmpty) return u;
+    }
+    return null;
+  }
+
+  /// 「最近一次進貨比最便宜的報價貴 $90／瓶」（試用報告 2026-12-02：只寫「進貨貴 90」看不懂跟誰比、單位是什麼）
+  String overpayText(String Function(double) money) =>
+      '最近一次進貨比最便宜的報價貴 ${money(overpay)}${unit == null ? '' : '／$unit'}';
 }
 
 String _normUnit(String? u) => (u ?? '').trim().toLowerCase();

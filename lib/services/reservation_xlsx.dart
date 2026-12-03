@@ -72,7 +72,7 @@ Uint8List buildImportTemplate({DateTime? today}) {
         cellStyle: i == 0 ? CellStyle(bold: true) : null);
   }
   excel.setDefaultSheet('訂位');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 /// 一格的文字：日期格 → 2026-12-24、時間格 → 19:30、數字去掉 .0。
@@ -275,7 +275,7 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
           values[c]);
     }
   }
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 String reservationsXlsxName(String store, {DateTime? now}) =>

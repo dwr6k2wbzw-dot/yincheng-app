@@ -2,6 +2,7 @@
 // 老闆 2026-11-13：新增進貨的畫面不再顯示品項明細，照片讀到的品項在背後存起來，用來更新「進貨報價」。
 // 純函式，方便測試（不依賴畫面）
 import 'models.dart';
+import '../config.dart';
 
 double round2(double v) => (v * 100).round() / 100;
 
@@ -94,9 +95,10 @@ class QuoteEdit {
 const quoteGroups = [('drink', '酒類'), ('food', '餐食'), ('misc', '雜項')];
 
 /// 報價表的三類，照店型叫，跟 App 其他地方同一套（公版：酒吧＝酒水、餐食；咖啡廳＝飲品、餐點；餐廳、其他＝飲料、餐點）；
-/// 兩家店（沒有店型）照老闆 2026-11-13 定的叫法：酒類、餐食。
-List<(String, String)> quoteGroupsFor(String? storeKind) {
-  if (storeKind == null) return quoteGroups;
+/// 兩家店（沒有店型）照老闆 2026-11-13 定的叫法：酒類、餐食；公版沒選店型的店跟其他地方一樣叫酒水、餐食
+/// （試用報告 2026-12-02：進貨類別叫「酒水」、報價卻寫「酒類」）。
+List<(String, String)> quoteGroupsFor(String? storeKind, {bool saas = AppConfig.selfSignup}) {
+  if (storeKind == null && !saas) return quoteGroups;
   final n = costGroupNames(storeKind);
   return [('drink', n.drink), ('food', n.food), ('misc', '雜項')];
 }

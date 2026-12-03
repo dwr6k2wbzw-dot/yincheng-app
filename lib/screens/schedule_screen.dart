@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/comp_leave.dart';
 import '../data/models.dart';
+import '../data/next_shift.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
 import '../data/shift_off_rules.dart';
@@ -96,6 +97,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _started = true;
       _week = _weekOf(bizToday());
       _future = _load();
+      if (AppConfig.selfSignup) _next = _loadNext();
     }
   }
 
@@ -135,7 +137,97 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   // 大括號：箭頭會把 Future 傳回給 setState，偵錯版會報錯（切月份時）
   void _reload() => setState(() {
         _future = _load();
+        if (AppConfig.selfSignup) _next = _loadNext();
       });
+
+  // 公版：我的下一班（試用報告 2026-12-02：員工打開班表要自己找哪一格是自己）；兩家店要先問老闆，先不放
+  Future<NextShift?>? _next;
+
+  /// 跟上面看哪個月無關：永遠從今天往後找（這個月沒有了才讀下個月）
+  Future<NextShift?> _loadNext() async {
+    try {
+      final today = bizToday();
+      final uid = _repo.currentUserId;
+      if (uid == null) return null;
+      final times = StoreFeatures.of(_storeName).shiftCodes
+          ? const <ShiftMarkTime>[]
+          : await _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]);
+      final now = await _repo.shiftMonth(_store, DateTime(today.year, today.month));
+      final first = findNextShift(months: [now], userId: uid, today: today, markTimes: times);
+      if (first == null || !first.none) return first;
+      final later = await _repo.shiftMonth(_store, DateTime(today.year, today.month + 1));
+      return findNextShift(months: [now, later], userId: uid, today: today, markTimes: times);
+    } catch (_) {
+      return null; // 讀不到就不顯示，不影響看班表
+    }
+  }
+
+  Widget _nextShiftCard() => FutureBuilder<NextShift?>(
+        future: _next,
+        builder: (context, snap) {
+          final n = snap.data;
+          if (n == null) return const SizedBox.shrink();
+          final today = bizToday();
+          final date = n.date;
+          final time = n.timeRange?.replaceFirst('-', '\u2060–\u2060'); // 不把「18:00–01:00」拆成兩行
+          final codeName = n.mark == null || ShiftMonth.isRange(n.mark) || n.mark == 'V' ? null : n.mark;
+          return Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Semantics(
+              button: date != null,
+              label: date == null ? '我的下一班：還沒排到' : '我的下一班：${nextShiftDayText(date, today)}${time == null ? '' : ' $time'}',
+              excludeSemantics: true,
+              child: Material(
+                color: AppColors.card,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.lg), side: BorderSide(color: AppColors.primary.withValues(alpha: 0.55))),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  // 點了跳到那一週（下個月的班就先換到下個月）
+                  onTap: date == null
+                      ? null
+                      : () {
+                          if (date.year != _month.year || date.month != _month.month) {
+                            _month = DateTime(date.year, date.month);
+                            _data = null;
+                            _setup = null;
+                            _reload();
+                          }
+                          setState(() => _week = _weekOf(date));
+                        },
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+                    child: Row(children: [
+                      Icon(Icons.event_available_outlined, color: AppColors.primary),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('我的下一班', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                          const SizedBox(height: 2),
+                          Text(
+                              date == null
+                                  ? '這個月和下個月還沒排到你的班'
+                                  : '${nextShiftDayText(date, today)}${time == null ? '' : '  $time'}',
+                              style: TextStyle(
+                                  fontSize: date == null ? AppType.body : AppType.title,
+                                  fontWeight: date == null ? FontWeight.w400 : AppFont.heading,
+                                  fontFeatures: const [FontFeature.tabularFigures()])),
+                          if (codeName != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text('班別 $codeName', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                            ),
+                        ]),
+                      ),
+                      if (date != null) Icon(Icons.chevron_right, color: AppColors.muted),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
+      );
 
   /// 本月各週的日期範圍（週日～週六）
   List<(int, int)> _weeks() {
@@ -694,6 +786,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
                 IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
               ]),
+              if (AppConfig.selfSignup) _nextShiftCard(),
               _todayCard(d),
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
               if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
@@ -1032,9 +1125,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 final m = d.mark(p.id, day);
                 // 兼職填了不能上（老闆 2026-12-02，調班時看得到）：格子右上角一個紅點
                 final cant = _cantWork(p, day);
-                final text = Text(_cellText(m),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: ShiftMonth.isRange(m) ? 9 : 12, height: 1.1, fontWeight: FontWeight.w600));
+                // 公版格子加高到 44、時段的字放大（試用報告 2026-12-02：格子約 34px、兼職時段兩行字很小）；兩家店照舊
+                // 窄的手機放不下時整個縮小，不要把「18:00」拆成兩半
+                final text = FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 1),
+                    child: Text(_cellText(m),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                            fontSize: ShiftMonth.isRange(m) ? (AppConfig.selfSignup ? 11 : 9) : (AppConfig.selfSignup ? 13 : 12),
+                            height: 1.1,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                );
                 return cell(
                   cant
                       ? Stack(fit: StackFit.expand, children: [
@@ -1042,7 +1146,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           Positioned(top: 2, right: 2, child: _cantDot()),
                         ])
                       : text,
-                  h: _codeHours != null || _ranges.isNotEmpty ? 34 : 30,
+                  h: AppConfig.selfSignup ? 44 : (_codeHours != null || _ranges.isNotEmpty ? 34 : 30),
                   bg: _markBg(m),
                   border: _markBg(m) == null ? Border.all(color: AppColors.cardHigh) : null,
                   onTap: _canEdit ? () => _editCell(p, day, m) : null,

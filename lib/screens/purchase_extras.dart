@@ -75,7 +75,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           _kv('付款', p.paidBy == 'petty_cash' ? '零用金' : '月結廠商'),
           if (!p.fromExcel && (p.memo ?? '').trim().isNotEmpty) _kv('填表人', p.memo!.trim()),
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
-          _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? '缺憑（沒有單據）' : '沒有照片'),
+          _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
           _kv('核銷', p.reconciled ? '已核銷' : '未核銷'),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),
@@ -451,7 +451,12 @@ class _PurchaseListScreenState extends State<PurchaseListScreen> {
   late List<Purchase> _items = List.of(widget.items);
   String _filter = 'all';
 
-  static const _filters = [('all', '全部'), ('app', 'App 登記'), ('noreceipt', '缺憑'), ('uncounted', '不計入')];
+  static const _filters = [('all', '全部'), ('app', 'App 登記'), ('noreceipt', _noReceiptWord), ('uncounted', '不計入')];
+
+  /// 「App 登記」「不計入」只有接日報表的店才有意義（公版以 App 登記為準，每一筆都是 App 登記、都計入）
+  List<(String, String)> get _filtersShown => StoreFeatures.of(widget.membership.storeName).excelSynced
+      ? _filters
+      : [for (final f in _filters) if (f.$1 == 'all' || f.$1 == 'noreceipt') f];
 
   bool _match(Purchase p) => switch (_filter) {
         'app' => !p.fromExcel && p.counted,
@@ -495,7 +500,7 @@ class _PurchaseListScreenState extends State<PurchaseListScreen> {
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           child: Row(children: [
-            for (final f in _filters)
+            for (final f in _filtersShown)
               Padding(
                 padding: const EdgeInsets.only(right: 8),
                 child: SelectChip(

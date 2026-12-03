@@ -43,5 +43,26 @@ def main(src: str) -> None:
     print(f'{len(text)} 個字')
 
 
+# 這幾個字思源黑體（繁中）本身沒有（日文的「様」），只能由瀏覽器補下載
+NOT_IN_SOURCE = set('様')
+
+
+def check() -> None:
+    """PR 檢查用：App 介面的字有沒有都在內建字型裡（沒有的字剛打開會先變方框，等瀏覽器補下載；
+    公版試用報告 2026-12-02）。只提醒、不擋：少字時照上面的說明重新產生一次。"""
+    missing = []
+    for name in ['Regular', 'Medium', 'Bold']:
+        cmap = TTFont(f'assets/fonts/NotoSansTC-{name}.ttf').getBestCmap()
+        missing += [c for c in ui_chars() if ord(c) not in cmap and c not in NOT_IN_SOURCE]
+    if missing:
+        chars = ''.join(sorted(set(missing)))
+        print(f'::warning title=內建中文字型少了 {len(set(missing))} 個字::{chars}（照 tool/subset_cjk_font.py 的說明重新產生，不然剛打開會先出現方框）')
+    else:
+        print('內建中文字型：介面用到的字都有')
+
+
 if __name__ == '__main__':
-    main(sys.argv[1])
+    if sys.argv[1:] == ['--check']:
+        check()
+    else:
+        main(sys.argv[1])

@@ -23,6 +23,9 @@ import 'vendor_rules_screen.dart';
 
 part 'purchase_extras.dart';
 
+/// 「缺憑」是兩家店老闆用的說法；公版寫白話（試用報告 2026-12-02：看不懂「缺憑」）
+const _noReceiptWord = AppConfig.selfSignup ? '沒單據' : '缺憑';
+
 /// 進貨管理：本月進貨分成「月結廠商」與「零用金支出」兩大類，
 /// 點大類展開各進貨類別的小計，點類別看該類別依廠商分組的明細（老闆／店長可在明細核銷）
 class PurchasesScreen extends StatefulWidget {
@@ -614,7 +617,7 @@ class _PurchaseTile extends StatelessWidget {
               const SizedBox(height: 4),
               Text(
                 '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
-                '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・缺憑' : ''}'
+                '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
                 '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
               ),
@@ -1234,10 +1237,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               contentPadding: EdgeInsets.zero,
               controlAffinity: ListTileControlAffinity.leading,
               value: _noReceipt,
-              onChanged: (v) => setState(() => _noReceipt = v ?? false),
-              title: const Text('缺憑（沒有單據可拍）'),
+              onChanged: (v) => setState(() {
+                _noReceipt = v ?? false;
+                if (_noReceipt) _photoErr = null;
+              }),
+              title: const Text(AppConfig.selfSignup ? '沒有單據可以拍' : '缺憑（沒有單據可拍）'),
               subtitle: const Text('沒有照片時一定要勾選才能儲存', style: TextStyle(fontSize: AppType.small)),
             ),
+          if (_photoErr != null && _photo == null && !_noReceipt) FieldNote(_photoErr!),
         ]),
       );
 
@@ -1253,21 +1260,49 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
   }
 
+  // 公版的欄位提示（[_checkInline]）：沒填好的寫在那一欄下面
+  String? _catErr, _amountErr, _photoErr;
+  final _catKey = GlobalKey(), _amountKey = GlobalKey(), _photoKey = GlobalKey();
+
+  /// 公版：照片（新增時）、類別、金額一次檢查完，全部寫在各自那一欄下面，捲到最上面那個；都沒問題回傳 true
+  bool _checkInline(double? raw) {
+    setState(() {
+      _photoErr = widget.editing == null && _photo == null && !_noReceipt
+          ? '請拍照或選照片附上單據；沒有單據請勾「沒有單據可以拍」'
+          : null;
+      _catErr = _category == null ? '請選進貨類別' : null;
+      _amountErr = raw == null || raw <= 0 ? '請填大於 0 的金額' : null;
+    });
+    final first = [(_photoErr, _photoKey), (_catErr, _catKey), (_amountErr, _amountKey)]
+        .where((x) => x.$1 != null)
+        .map((x) => x.$2)
+        .firstOrNull;
+    final ctx = first?.currentContext;
+    if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast, alignment: 0.15);
+    return first == null;
+  }
+
   Future<void> _save() async {
     final raw = double.tryParse(_amount.text.replaceAll(',', ''));
-    if (_category == null) {
-      showMessage(context, '請選擇進貨類別', error: true);
-      return;
+    if (AppConfig.selfSignup) {
+      // 公版：每一個沒填好的寫在那一欄下面、一次列出來，捲到第一個（試用報告 2026-12-02：底部提示條一次只講一項）
+      if (!_checkInline(raw)) return;
+    } else {
+      if (_category == null) {
+        showMessage(context, '請選擇進貨類別', error: true);
+        return;
+      }
+      if (raw == null || raw <= 0) {
+        showMessage(context, '請輸入大於 0 的金額', error: true);
+        return;
+      }
+      // 新增進貨一定要附照片；沒有照片要勾「缺憑」（老闆 2026-10-12；修改舊資料不檢查）
+      if (widget.editing == null && _photo == null && !_noReceipt) {
+        showMessage(context, '請拍照或選照片附上單據；沒有單據請勾選「缺憑」', error: true);
+        return;
+      }
     }
-    if (raw == null || raw <= 0) {
-      showMessage(context, '請輸入大於 0 的金額', error: true);
-      return;
-    }
-    // 新增進貨一定要附照片；沒有照片要勾「缺憑」（老闆 2026-10-12；修改舊資料不檢查）
-    if (widget.editing == null && _photo == null && !_noReceipt) {
-      showMessage(context, '請拍照或選照片附上單據；沒有單據請勾選「缺憑」', error: true);
-      return;
-    }
+    if (raw == null || raw <= 0) return; // 上面已經擋過（公版寫在欄位下面），這行讓金額確定有值
     if (_reading) {
       showMessage(context, '照片還在讀取中，請稍等', error: true);
       return;
@@ -1392,7 +1427,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   ]),
                 ),
               // 照片放最上面（2026-11-13）：先拍照，下面的欄位會自動帶入，只要核對
-              if (widget.editing == null) ...[_scanCard(sups), const SizedBox(height: 16)],
+              if (widget.editing == null) ...[KeyedSubtree(key: _photoKey, child: _scanCard(sups)), const SizedBox(height: 16)],
               // 付款方式：先選月結廠商／零用金，下面的類別選項才會對（老闆 2026-10-12）
               SegmentedButton<String>(
                 segments: const [
@@ -1448,9 +1483,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
+                key: _catKey,
                 value: _category,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: '進貨類別'),
+                // 拍照自動帶入類別後就不再顯示提示
+                decoration: InputDecoration(labelText: '進貨類別', errorText: _category == null ? _catErr : null),
                 items: [
                   for (final c in cats.where((c) =>
                       c.belongsTo(widget.membership.storeId, widget.membership.storeName) &&
@@ -1473,6 +1510,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ],
                 onChanged: (v) => setState(() {
                   _category = v;
+                  _catErr = null;
                   // 只有一家預設廠商、而且還沒填廠商時自動帶入（例：水果＝德哥）
                   // 依合併後類別比對；零用金時排除「零用金不帶廠商」來源類別的廠商（與提示一致）
                   final match = v == null ? const <String>[] : _autoSuppliers(sups, v, _paidBy);
@@ -1515,6 +1553,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               ),
               const SizedBox(height: 12),
               NumberField(
+                key: _amountKey,
                 controller: _amount,
                 enabled: widget.editing == null || _itemsLoaded,
                 // 退貨不是打負號（試用報告 2026-12-02：負號會被默默吃掉）
@@ -1523,8 +1562,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   labelText: '金額（元）',
                   prefixText: '\$ ',
                   helperText: widget.editing != null && !_itemsLoaded ? '品項明細讀不到，金額先鎖住' : null,
+                  // 拍照自動帶入金額後就不再顯示提示
+                  errorText: (double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) > 0 ? null : _amountErr,
                 ),
-                onChanged: (_) => setState(() {}), // 品項明細的差額跟著變
+                onChanged: (_) => setState(() => _amountErr = null), // 品項明細的差額跟著變
               ),
               const SizedBox(height: 8),
               SwitchListTile(

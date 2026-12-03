@@ -34,12 +34,17 @@ void main() {
     });
 
     test('一句話摘要', () {
+      // 時間中間有不斷行的記號（U+2060），比對時拿掉
       String s(String k) =>
-          shiftTemplates.firstWhere((t) => t.kind == k).summary;
-      expect(s('bar'), '平日 2 人・週五六 4 人・班別 B、BL');
-      expect(s('cafe'), '平日 2 人・週六日 3 人・班別 AM、PM');
-      expect(s('restaurant'), '平日 4 人・週五六日 5 人・班別 L、D、F');
-      expect(s('other'), '每天 2 人・用 V／休 記號');
+          shiftTemplates.firstWhere((t) => t.kind == k).summary.replaceAll('\u2060', '');
+      // 寫幾點到幾點，不寫 B、BL、V 這些代號（試用報告 2026-12-02）
+      expect(s('bar'), '平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00');
+      expect(s('cafe'), '平日 2 人・週六日 3 人・兩種班 08:00–16:00、12:00–20:00');
+      expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 10:30–15:00、16:30–22:00、11:00–21:00');
+      expect(s('other'), '每天 2 人・不分班別，只記上班、休假');
+      for (final t in shiftTemplates) {
+        expect(t.summary, isNot(matches(RegExp(r'\b(B|BL|AM|PM|L|D|F|V)\b'))));
+      }
     });
 
     test('隱城／小城外這一份（沒有 SELF_SIGNUP）看不到套用範本', () {

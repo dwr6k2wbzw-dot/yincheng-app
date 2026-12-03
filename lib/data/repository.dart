@@ -682,6 +682,6 @@ String friendlyError(Object e) {
   // ops 0169 損益設定：科目名稱重複、自動帶入指定兩次、自動帶入跟大項對不上
   if (msg.contains('pl_accounts_store_id_name_key')) return '這個科目名稱已經有了，請換一個名字。';
   if (msg.contains('pl_accounts_store_auto')) return '這種自動帶入已經指定給別的科目了，請先把那個科目改成「不自動帶入」。';
-  if (msg.contains('pl_accounts_auto_category')) return '自動帶入跟大項對不上（人事基底放人事、租金基底放租金、刷卡手續費和進貨雜項放雜項）。';
+  if (msg.contains('pl_accounts_auto_category')) return '自動帶入跟大項對不上（人事每月金額放人事、租金每月金額放租金、刷卡手續費和進貨雜項放雜項）。';
   return msg.replaceAll('薪率', '薪資'); // 畫面上一律叫「薪資」（2026-11-15 老闆）；資料庫守衛的訊息還寫「薪率」（ops 0109、0110）
 }

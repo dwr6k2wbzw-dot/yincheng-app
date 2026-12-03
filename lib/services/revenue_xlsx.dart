@@ -80,7 +80,7 @@ Uint8List buildRevenueTemplate({required bool multi, DateTime? today, RevenueLin
     );
   }
   excel.setDefaultSheet('每日營收');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 /// 用自己分類的店的範本：日期、來客數、每個收款方式、每個營收分類、備註
@@ -127,7 +127,7 @@ Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
     );
   }
   excel.setDefaultSheet('每日營收');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 CellValue _money(double v) =>
@@ -273,7 +273,7 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
     ]);
   }
   excel.setDefaultSheet('每日營收');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 /// 用自己分類的店的匯出：每個收款方式、營收分類各一欄（停用的有金額才列）
@@ -342,7 +342,7 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
     ]);
   }
   excel.setDefaultSheet('每日營收');
-  return Uint8List.fromList(excel.save()!);
+  return Uint8List.fromList(excel.encode()!);
 }
 
 String revenueXlsxName(String store, {DateTime? now}) =>

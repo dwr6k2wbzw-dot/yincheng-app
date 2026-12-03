@@ -210,7 +210,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                           widget.membership.role == Role.owner &&
                           _aiLoaded
                       ? (_ai == null
-                          ? '店裡的 Claude'
+                          ? '內建的 Claude' // 跟 AI 設定同一種說法（試用報告 2026-12-02）
                           : '你的 ${storeAiInfo(_ai!.provider).label}（${_ai!.model}）')
                       : null,
                   onAiSettings: _openAiSettings)

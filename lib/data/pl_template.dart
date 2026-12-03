@@ -56,8 +56,9 @@ class PlTemplate {
 
 /// 自動帶入的那幾筆（照 ops 0142 的 auto_kind）：畫面上的名稱、要放在哪一大項
 const plAutoKinds = <String, (String, String)>{
-  'payroll_base': ('人事基底（總覽填的人事金額）', 'payroll'),
-  'rent_base': ('租金基底（總覽填的租金金額）', 'rent'),
+  // 「基底」是兩家店的說法；這個設定只在公版，寫白話（試用報告 2026-12-02）
+  'payroll_base': ('人事每月金額（總覽填的、或薪資預估）', 'payroll'),
+  'rent_base': ('租金每月金額（總覽填的）', 'rent'),
   'card_fee': ('刷卡手續費（自動算）', 'misc'),
   'purchase_misc': ('進貨的雜項類', 'misc'),
 };

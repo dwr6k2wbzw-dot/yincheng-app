@@ -1637,174 +1637,207 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     }
   }
 
+  /// 一個區塊：卡片＋圖示＋標題（試用報告 2026-12-02：訂位設定一長頁沒有分區，找不到東西）
+  Widget _section({required IconData icon, required String title, required List<Widget> children}) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SectionCard(
+          // SwitchListTile、ListTile 要自己的一層 Material，不然被卡片底色蓋住
+          child: Material(
+            type: MaterialType.transparency,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                Icon(icon, color: AppColors.primary, size: 20),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+              ]),
+              const SizedBox(height: 8),
+              ...children,
+            ]),
+          ),
+        ),
+      );
+
+  Widget _hint(String t) => Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small));
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('訂位設定')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('開放線上訂位'),
-            subtitle: const Text('關閉後訂位頁會顯示「暫停線上訂位」', style: TextStyle(fontSize: AppType.small)),
-            value: _enabled,
-            onChanged: (v) => setState(() => _enabled = v),
-          ),
-          TextField(controller: _name, maxLength: 40, decoration: const InputDecoration(labelText: '訂位頁顯示的店名', counterText: '')),
-          const SizedBox(height: 8),
-          TextField(controller: _address, maxLength: 200, maxLines: 2, minLines: 1,
-              decoration: const InputDecoration(labelText: '地址（訂位頁、確認信顯示，可點開地圖）', counterText: '')),
-          const SizedBox(height: 8),
-          TextField(controller: _phone, maxLength: 30, keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: '電話（訂位頁可直接撥打）', counterText: '')),
-          const SizedBox(height: 16),
-          Row(children: [
-            Expanded(
-                child: Text(_wdSlots.isEmpty ? '訂位時段（點 ✕ 刪除）' : '平常的訂位時段（點 ✕ 刪除）',
-                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-            TextButton.icon(onPressed: _addSlot, icon: const Icon(Icons.add, size: 18), label: const Text('新增時段')),
-          ]),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final t in _slots)
-              InputChip(
-                label: Text(t),
-                onDeleted: () => setState(() => _slots.remove(t)),
-                deleteButtonTooltipMessage: '刪除 $t',
-              ),
-          ]),
-          if (_slots.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('至少要有一個時段', style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+          _section(icon: Icons.storefront_outlined, title: '線上訂位', children: [
+            SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: const Text('開放線上訂位'),
+              subtitle: const Text('關閉後訂位頁會顯示「暫停線上訂位」', style: TextStyle(fontSize: AppType.small)),
+              value: _enabled,
+              onChanged: (v) => setState(() => _enabled = v),
             ),
-          // 0063 依星期另設時段：有設的那天用自己的時段，改這裡不影響平常的時段
-          for (final i in (_wdSlots.keys.toList()..sort())) ...[
-            const SizedBox(height: 12),
+            TextField(controller: _name, maxLength: 40, decoration: const InputDecoration(labelText: '訂位頁顯示的店名', counterText: '')),
+            const SizedBox(height: 8),
+            TextField(controller: _address, maxLength: 200, maxLines: 2, minLines: 1,
+                decoration: const InputDecoration(labelText: '地址（訂位頁、確認信顯示，可點開地圖）', counterText: '')),
+            const SizedBox(height: 8),
+            TextField(controller: _phone, maxLength: 30, keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: '電話（訂位頁可直接撥打）', counterText: '')),
+          ]),
+          _section(icon: Icons.schedule, title: '訂位時段', children: [
             Row(children: [
-              Expanded(
-                  child: Text('週${_wdName[i - 1]}的時段', style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: FontWeight.w600))),
-              TextButton(onPressed: () => _addSlot(_wdSlots[i]), child: const Text('新增')),
-              TextButton(
-                  onPressed: () => setState(() => _wdSlots.remove(i)),
-                  child: Text('改回平常時段', style: TextStyle(color: AppColors.muted))),
+              Expanded(child: _hint(_wdSlots.isEmpty ? '客人可以選的時間（點 ✕ 刪除）' : '平常的時段（點 ✕ 刪除）')),
+              TextButton.icon(onPressed: _addSlot, icon: const Icon(Icons.add, size: 18), label: const Text('新增時段')),
             ]),
             Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final t in _wdSlots[i]!)
+              for (final t in _slots)
                 InputChip(
                   label: Text(t),
-                  onDeleted: () => setState(() => _wdSlots[i]!.remove(t)),
+                  onDeleted: () => setState(() => _slots.remove(t)),
                   deleteButtonTooltipMessage: '刪除 $t',
                 ),
             ]),
-          ],
-          if (_wdSlots.length < 7)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                onPressed: _addWeekday,
-                icon: const Icon(Icons.event_repeat, size: 18),
-                label: const Text('依星期另設時段（例如週五、週六晚一點開始）'),
+            if (_slots.isEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('至少要有一個時段', style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
               ),
-            ),
-          const SizedBox(height: 8),
-          ListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('當天訂位截止'),
-              subtitle: const Text('這個時間以後不接受當天的線上訂位', style: TextStyle(fontSize: AppType.small)),
-              trailing: Text(_cutoff, style: const TextStyle(fontSize: AppType.title)),
-              onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
-          const SizedBox(height: 8),
-          Text('每天名額（不限用餐時間；空白＝不限；電話訂位可超收）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          const SizedBox(height: 8),
-          Row(children: [
-            Expanded(child: TextField(controller: _groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾組'))),
-            const SizedBox(width: 12),
-            Expanded(child: TextField(controller: _guestsDay, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾位'))),
-          ]),
-          const SizedBox(height: 12),
-          Row(children: [
-            Expanded(child: TextField(controller: _largeSize, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '幾位以上算大桌'))),
-            const SizedBox(width: 12),
-            Expanded(child: TextField(controller: _largeMax, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '大桌每天最多幾組'))),
-          ]),
-          const SizedBox(height: 16),
-          Text('每週固定公休（不開放線上訂位）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          const SizedBox(height: 6),
-          Wrap(spacing: 6, runSpacing: 6, children: [
-            for (var i = 1; i <= 7; i++)
-              SelectChip(
-                label: Text('週${const ['一', '二', '三', '四', '五', '六', '日'][i - 1]}'),
-                selected: _closedDays.contains(i),
-                onSelected: (v) => setState(() => v ? _closedDays.add(i) : _closedDays.remove(i)),
-              ),
-          ]),
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
-            icon: const Icon(Icons.event_busy_outlined),
-            label: const Text('特殊日期（公休、包場、改名額）'),
-          ),
-          const SizedBox(height: 8),
-          // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（只有老闆，跟這個畫面一樣）
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => BookingPageScreen(
-                      membership: widget.membership,
-                      settings: widget.settings,
-                      sisterChoices: [
-                        for (final m in AppScope.of(context).memberships)
-                          if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
-                      ],
-                    ))),
-            icon: const Icon(Icons.palette_outlined),
-            label: const Text('訂位頁的樣子（logo、封面照、介紹、低消）'),
-          ),
-          const SizedBox(height: 8),
-          // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改
-          OutlinedButton.icon(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => BookingAssistantScreen(membership: widget.membership))),
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: const Text('用講的改訂位設定（AI）'),
-          ),
-          const SizedBox(height: 16),
-          TextField(
-              controller: _noshow,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: '同一支電話未到幾次就不能線上訂位（0＝不擋）')),
-          if (_showBurst) ...[
-            const SizedBox(height: 12),
-            // ops 0151：每家店自己的流量上限（原本寫死 30）
-            TextField(
-                controller: _burst,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                    labelText: '10 分鐘內最多幾筆網路訂位（防止被灌爆）',
-                    helperText: '超過時客人會看到「目前訂位的人很多，請稍後再試」。建議 30，可以填 5～300',
-                    helperMaxLines: 2)),
-          ],
-          const SizedBox(height: 12),
-          TextField(controller: _party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '線上訂位一組最多幾位')),
-          const SizedBox(height: 12),
-          TextField(controller: _days, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '可以訂幾天內（含今天）')),
-          const SizedBox(height: 12),
-          TextField(
-              controller: _contact,
-              maxLength: 300,
-              maxLines: 3,
-              decoration: InputDecoration(
-                  labelText: '其他店家資訊（例如注意事項，會顯示在訂位頁和確認信）',
-                  helperText: _showContactI18n ? '改了中文，記得一起改英文、日文' : null)),
-          if (_showContactI18n)
-            for (final (l, name) in [('en', '英文'), ('ja', '日文')]) ...[
+            // 0063 依星期另設時段：有設的那天用自己的時段，改這裡不影響平常的時段
+            for (final i in (_wdSlots.keys.toList()..sort())) ...[
               const SizedBox(height: 12),
-              TextField(
-                  controller: _contactI18n[l],
-                  maxLength: 300,
-                  maxLines: 3,
-                  decoration: InputDecoration(
-                      labelText: '其他店家資訊（$name）',
-                      helperText: '客人選$name時顯示；空白＝顯示中文')),
+              Row(children: [
+                Expanded(
+                    child: Text('週${_wdName[i - 1]}的時段', style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: FontWeight.w600))),
+                TextButton(onPressed: () => _addSlot(_wdSlots[i]), child: const Text('新增')),
+                TextButton(
+                    onPressed: () => setState(() => _wdSlots.remove(i)),
+                    child: Text('改回平常時段', style: TextStyle(color: AppColors.muted))),
+              ]),
+              Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final t in _wdSlots[i]!)
+                  InputChip(
+                    label: Text(t),
+                    onDeleted: () => setState(() => _wdSlots[i]!.remove(t)),
+                    deleteButtonTooltipMessage: '刪除 $t',
+                  ),
+              ]),
             ],
-          const SizedBox(height: 24),
+            if (_wdSlots.length < 7)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton.icon(
+                  onPressed: _addWeekday,
+                  icon: const Icon(Icons.event_repeat, size: 18),
+                  label: const Text('依星期另設時段（例如週五、週六晚一點開始）'),
+                ),
+              ),
+            ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('當天訂位截止'),
+                subtitle: const Text('這個時間以後不接受當天的線上訂位', style: TextStyle(fontSize: AppType.small)),
+                trailing: Text(_cutoff, style: const TextStyle(fontSize: AppType.title)),
+                onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
+          ]),
+          _section(icon: Icons.groups_outlined, title: '名額與限制', children: [
+            _hint('每天名額不限用餐時間；空白＝不限；電話訂位可超收'),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: TextField(controller: _groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾組'))),
+              const SizedBox(width: 12),
+              Expanded(child: TextField(controller: _guestsDay, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾位'))),
+            ]),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: TextField(controller: _largeSize, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '幾位以上算大桌'))),
+              const SizedBox(width: 12),
+              // 半寬放不下「大桌每天最多幾組」，手機上會被截成「大桌每天最多…」
+              Expanded(child: TextField(controller: _largeMax, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '大桌每天幾組'))),
+            ]),
+            const SizedBox(height: 12),
+            TextField(controller: _party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '線上訂位一組最多幾位')),
+            const SizedBox(height: 12),
+            TextField(controller: _days, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '可以訂幾天內（含今天）')),
+            const SizedBox(height: 12),
+            TextField(
+                controller: _noshow,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: '同一支電話未到幾次就不能線上訂位（0＝不擋）')),
+            if (_showBurst) ...[
+              const SizedBox(height: 12),
+              // ops 0151：每家店自己的流量上限（原本寫死 30）
+              TextField(
+                  controller: _burst,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: '10 分鐘內最多幾筆網路訂位（防止被灌爆）',
+                      helperText: '超過時客人會看到「目前訂位的人很多，請稍後再試」。建議 30，可以填 5～300',
+                      helperMaxLines: 2)),
+            ],
+          ]),
+          _section(icon: Icons.event_busy_outlined, title: '公休與特殊日期', children: [
+            _hint('每週固定公休（不開放線上訂位）'),
+            const SizedBox(height: 6),
+            Wrap(spacing: 6, runSpacing: 6, children: [
+              for (var i = 1; i <= 7; i++)
+                SelectChip(
+                  label: Text('週${const ['一', '二', '三', '四', '五', '六', '日'][i - 1]}'),
+                  selected: _closedDays.contains(i),
+                  onSelected: (v) => setState(() => v ? _closedDays.add(i) : _closedDays.remove(i)),
+                ),
+            ]),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
+              icon: const Icon(Icons.event_busy_outlined),
+              label: const Text('特殊日期（公休、包場、改名額）'),
+            ),
+          ]),
+          _section(icon: Icons.web_outlined, title: '訂位頁與確認信', children: [
+            TextField(
+                controller: _contact,
+                maxLength: 300,
+                maxLines: 3,
+                // 說明放下面（標題縮小浮到上面時，長的會被截成「…訂位頁和…」）
+                decoration: InputDecoration(
+                    labelText: '其他店家資訊',
+                    helperText: _showContactI18n
+                        ? '例如注意事項，會顯示在訂位頁和確認信；改了中文，記得一起改英文、日文'
+                        : '例如注意事項，會顯示在訂位頁和確認信',
+                    helperMaxLines: 2)),
+            if (_showContactI18n)
+              for (final (l, name) in [('en', '英文'), ('ja', '日文')]) ...[
+                const SizedBox(height: 12),
+                TextField(
+                    controller: _contactI18n[l],
+                    maxLength: 300,
+                    maxLines: 3,
+                    decoration: InputDecoration(
+                        labelText: '其他店家資訊（$name）',
+                        helperText: '客人選$name時顯示；空白＝顯示中文')),
+              ],
+            const SizedBox(height: 8),
+            // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（只有老闆，跟這個畫面一樣）
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => BookingPageScreen(
+                        membership: widget.membership,
+                        settings: widget.settings,
+                        sisterChoices: [
+                          for (final m in AppScope.of(context).memberships)
+                            if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
+                        ],
+                      ))),
+              icon: const Icon(Icons.palette_outlined),
+              label: const Text('訂位頁的樣子（logo、封面照、介紹、低消）'),
+            ),
+          ]),
+          // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改
+          _section(icon: Icons.auto_awesome_outlined, title: '用講的改設定', children: [
+            _hint('例如「這週六包場不開放」「低消改 700」；AI 先列出要改什麼，你確認了才會改。'),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => BookingAssistantScreen(membership: widget.membership))),
+              icon: const Icon(Icons.auto_awesome_outlined),
+              label: const Text('用講的改訂位設定（AI）'),
+            ),
+          ]),
+          const SizedBox(height: 12),
           FilledButton(
             onPressed: _saving ? null : _save,
             style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),

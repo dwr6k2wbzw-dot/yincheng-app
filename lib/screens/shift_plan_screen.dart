@@ -617,7 +617,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              const Text('套用業態範本', style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              const Text('套用店型範本', style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
               Text('帶入這類店常見的每天人數、班別和時段，套完可以再改。只能套一次。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -1987,7 +1987,7 @@ class _ApplyTemplateCard extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                const Text('還沒設排班？先套用業態範本', style: TextStyle(fontWeight: FontWeight.w700)),
+                const Text('還沒設排班？先套用店型範本', style: TextStyle(fontWeight: FontWeight.w700)),
                 const SizedBox(height: 2),
                 Text('酒吧、咖啡廳、餐廳的常見人數和班別，一次帶入',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

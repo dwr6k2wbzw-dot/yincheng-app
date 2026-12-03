@@ -281,7 +281,7 @@ class _UpcomingRow extends StatelessWidget {
           ),
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(DateFormat('M/d').format(date.dueDate),
+            Text(dateText(date.dueDate, now: taipeiNow()),
                 style: const TextStyle(fontSize: AppType.body)),
             const SizedBox(height: 2),
             Text(daysLeftText(left),
