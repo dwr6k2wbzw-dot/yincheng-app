@@ -3055,6 +3055,7 @@ class DemoRepository implements Repository {
         reconciled: o.reconciled,
         source: o.source,
         createdBy: o.createdBy,
+        nextMonth: o.nextMonth, // 改金額、備註不會把「算到下個月」拿掉（0187，Codex P2）
       );
       id = purchaseId;
     } else {
