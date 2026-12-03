@@ -166,10 +166,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   // ---------------- 編輯 ----------------
-  /// 兼職當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上；只看兼職、正職不顯示；
-  /// 只開隱城＝功能開關 showPartUnavailable，ops 0183）
+  /// 兼職當初填「不能上」的日子（老闆 2026-12-02：調班時方便看哪幾天不能上；只開隱城＝功能開關
+  /// showPartUnavailable，ops 0183）。正職只有排班條件打開「班表標出不能上的日子」的才標（0186，
+  /// 老闆 2026-12-03：張國偉、杜龍豪）；一般員工只讀得到自己的排班條件，所以只看得到自己的。
   bool _cantWork(ShiftPerson p, int day) =>
-      StoreFeatures.of(_storeName).showPartUnavailable && !p.isFull && _setup?.requests[p.id]?[day] == 'off';
+      StoreFeatures.of(_storeName).showPartUnavailable &&
+      (!p.isFull || (_setup?.rules[p.id]?.markCantWork ?? false)) &&
+      _setup?.requests[p.id]?[day] == 'off';
 
   /// 不能上的紅點
   static Widget _cantDot() => Container(
@@ -736,7 +739,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   Row(mainAxisSize: MainAxisSize.min, children: [
                     _cantDot(),
                     const SizedBox(width: 4),
-                    Text('兼職填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                    Text('填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   ]),
                 if (_setup != null) _legend('人力', AppColors.bad.withValues(alpha: 0.25), '紅色＝比需要的人少'),
               ]),

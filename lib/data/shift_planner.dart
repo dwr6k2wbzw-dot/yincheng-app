@@ -28,9 +28,11 @@ class ShiftRule {
   final String? note;
   final bool planAsPart; // 0074：班表上是正職，但排班時跟兼職一樣（不照應休、沒上班留空白）
   final Map<int, String> weekdayMarks; // 0098：依星期的班別／時段（1＝週一…7＝週日），沒設的星期用 marks 第一個
+  final bool markCantWork; // 0186：正職也在班表標出填了「不能上」的日子（兼職一律標）
   const ShiftRule({
     required this.personId,
     this.planAsPart = false,
+    this.markCantWork = false,
     this.monthOff,
     this.minShifts,
     this.maxShifts,
@@ -51,6 +53,7 @@ class ShiftRule {
         marks: [for (final x in (r['marks'] as List?) ?? const []) '$x'],
         note: r['note'] as String?,
         planAsPart: r['plan_as_part'] == true,
+        markCantWork: r['mark_cant_work'] == true,
         weekdayMarks: {
           for (final e in ((r['weekday_marks'] as Map?) ?? const {}).entries)
             if (_int(e.key) != null && '${e.value}'.trim().isNotEmpty) _int(e.key)!: '${e.value}'.trim()
@@ -68,6 +71,7 @@ class ShiftRule {
         'marks': marks,
         'note': (note == null || note!.trim().isEmpty) ? null : note!.trim(),
         'plan_as_part': planAsPart,
+        'mark_cant_work': markCantWork,
         'weekday_marks': {for (final e in weekdayMarks.entries) '${e.key}': e.value},
       };
 
@@ -80,6 +84,7 @@ class ShiftRule {
       marks.isEmpty &&
       weekdayMarks.isEmpty &&
       !planAsPart &&
+      !markCantWork &&
       (note == null || note!.isEmpty);
 }
 
