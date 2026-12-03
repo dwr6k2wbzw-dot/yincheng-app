@@ -164,11 +164,13 @@
     if (k === 'email') return d.email;
     if (k === 'manageHint') return d.manage(...a);
     if (k === 'pending') return d.pending(...a);
+    if (k === 'demoBar') return d.bar;
     return t0(k, ...a);
   };
   const bar = document.createElement('div');
   bar.className = 'demo-bar';
   bar.setAttribute('role', 'note');
+  bar.dataset.i18n = 'demoBar';
   bar.textContent = tx().bar;
   bar.style.cssText = 'margin:0 auto 14px;max-width:560px;padding:8px 14px;border-radius:12px;border:1px solid rgba(211,177,110,.55);' +
     'color:#D3B16E;font-size:13px;line-height:1.5;text-align:center;letter-spacing:.02em;';
