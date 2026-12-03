@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -75,6 +76,14 @@ class _MembersScreenState extends State<MembersScreen> {
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+              // 三份名單各是什麼（公版試用報告 2026-12-02：成員、員工、班表人員分不清）
+              if (AppConfig.selfSignup)
+                const InfoLine(
+                  icon: Icons.info_outline,
+                  text: '成員＝能登入這家店 App 的帳號',
+                  detail: '排班、打卡、薪資用的是「班表人員」名單（班表分頁），電話、薪資、身分資料在「員工資料」，那兩份是同一份名單。'
+                      '同一個人要在班表人員裡對應他的 App 帳號，打卡、薪資單才會連到他。',
+                ),
               _header('成員（${active.length}）'),
               for (final m in active) _memberTile(m, isMe: m.userId == me),
               if (invites.isNotEmpty) ...[
@@ -88,10 +97,14 @@ class _MembersScreenState extends State<MembersScreen> {
                 for (final m in inactive) _memberTile(m, isMe: false),
               ],
               const SizedBox(height: 16),
-              const InfoLine(
+              InfoLine(
                 icon: null,
                 text: '邀請方式：產生邀請碼，用 LINE 傳給對方',
-                detail: '按「邀請成員」產生邀請碼，用 LINE 傳給對方。對方打開 App 網址 → 「第一次使用？用邀請碼建立帳號」→ 輸入 Email、密碼和邀請碼就能加入。邀請碼 14 天內有效、只能用一次。',
+                detail: AppConfig.selfSignup
+                    ? '按「邀請成員」產生邀請碼，再按「複製邀請訊息」用 LINE 傳給對方。對方點訊息裡的連結（邀請碼已經帶在裡面），'
+                        '輸入 Email、設定密碼，按「建立帳號並加入」就會加入。邀請碼 14 天內有效、只能用一次；'
+                        '忘了或過期，在「等待加入」按「重發」產生新的一組，舊的會作廢。'
+                    : '按「邀請成員」產生邀請碼，用 LINE 傳給對方。對方打開 App 網址 → 「第一次使用？用邀請碼建立帳號」→ 輸入 Email、密碼和邀請碼就能加入。邀請碼 14 天內有效、只能用一次。',
               ),
             ]),
           );
@@ -137,24 +150,68 @@ class _MembersScreenState extends State<MembersScreen> {
             style: TextStyle(fontSize: AppType.small, color: muted ? AppColors.muted : (r == Role.owner ? AppColors.warn : null))),
       );
 
-  Widget _inviteTile(MemberInvite i, {required bool canRevoke}) => Padding(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: SectionCard(
-          padding: EdgeInsets.zero,
-          child: ListTile(
-            leading: CircleAvatar(backgroundColor: AppColors.cardHigh, child: Icon(Icons.key_outlined, size: 20)),
-            title: Text(i.displayName),
-            subtitle: Text(
-              i.expired ? '已過期' : '${DateFormat('M/d').format(i.expiresAt)} 前有效',
-              style: TextStyle(color: i.expired ? AppColors.bad : AppColors.muted, fontSize: AppType.small),
-            ),
-            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-              _roleChip(i.role),
-              if (canRevoke) IconButton(tooltip: '取消邀請', icon: const Icon(Icons.close), onPressed: () => _revoke(i)),
-            ]),
+  Widget _inviteTile(MemberInvite i, {required bool canRevoke}) {
+    // 公版：邀請碼不能重看，忘了或過期就重發一組（老闆 2026-12-03 選）；打卡用帳號的碼在「打卡開始使用」重新產生
+    final reissue = AppConfig.selfSignup && canRevoke && !i.kiosk;
+    final when = i.expired ? '已過期' : '${DateFormat('M/d').format(i.expiresAt)} 前有效';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SectionCard(
+        padding: EdgeInsets.zero,
+        child: ListTile(
+          leading: CircleAvatar(backgroundColor: AppColors.cardHigh, child: Icon(Icons.key_outlined, size: 20)),
+          title: Text(i.displayName),
+          subtitle: Text(
+            AppConfig.selfSignup && i.kiosk ? '$when・到「打卡開始使用」重新產生' : when,
+            style: TextStyle(color: i.expired ? AppColors.bad : AppColors.muted, fontSize: AppType.small),
           ),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            _roleChip(i.role),
+            if (reissue) TextButton(onPressed: () => _reissue(i), child: const Text('重發')),
+            if (canRevoke) IconButton(tooltip: '取消邀請', icon: const Icon(Icons.close), onPressed: () => _revoke(i)),
+          ]),
         ),
-      );
+      ),
+    );
+  }
+
+  /// 重發：產生一組新的邀請碼（同一個名字、身分、這家店），舊的那組作廢
+  Future<void> _reissue(MemberInvite i) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('重發邀請碼'),
+        content: Text('給「${i.displayName}」產生一組新的邀請碼？舊的那組會馬上不能用。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('重發')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final repo = AppScope.of(context).repo;
+    final String code;
+    try {
+      code = await repo.createInvite([widget.membership.storeId], i.role, i.displayName);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
+    }
+    // 先有新的再作廢舊的：作廢失敗時，對方手上的舊碼還能用，不會兩組都不能用
+    String? revokeErr;
+    try {
+      await repo.revokeInvite(i.id);
+    } catch (e) {
+      revokeErr = friendlyError(e);
+    }
+    if (!mounted) return;
+    _reload();
+    await showInviteCodeDialog(context,
+        code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role);
+    if (revokeErr != null && mounted) {
+      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按 ✕ 取消舊的', error: true);
+    }
+  }
 
   Future<void> _revoke(MemberInvite i) async {
     final ok = await showDialog<bool>(
@@ -380,48 +437,13 @@ class _InviteScreenState extends State<_InviteScreen> {
       final code = await repo.createInvite(_stores.toList(), _role, name);
       if (!mounted) return;
       final storeNames = widget.ownerStores.where((s) => _stores.contains(s.storeId)).map((s) => s.storeName).join('、');
-      await _showCode(code, name, storeNames);
+      await showInviteCodeDialog(context, code: code, name: name, storeNames: storeNames, role: _role);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
-  }
-
-  Future<void> _showCode(String code, String name, String storeNames) {
-    final url = '${Uri.base.origin}${Uri.base.path}';
-    final text = '$name 你好，邀請你使用$storeNames的營運管理 App（${roleLabel(_role)}）：\n'
-        '1. 用手機打開 $url\n'
-        '2. 按「第一次使用？用邀請碼建立帳號」\n'
-        '3. 輸入你的 Email、設定密碼，邀請碼填 $code\n'
-        '邀請碼 14 天內有效，只能用一次。';
-    return showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        title: const Text('邀請碼已產生'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          SelectableText(code,
-              textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 2)),
-          const SizedBox(height: 12),
-          Text('這組邀請碼只會顯示這一次。按下面的按鈕複製邀請訊息，貼到 LINE 傳給對方。',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('完成')),
-          FilledButton.icon(
-            icon: const Icon(Icons.copy),
-            label: const Text('複製邀請訊息'),
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: text));
-              if (c.mounted) showMessage(c, '已複製，貼到 LINE 傳給對方');
-            },
-          ),
-        ],
-      ),
-    );
   }
 
   @override
@@ -468,4 +490,41 @@ class _InviteScreenState extends State<_InviteScreen> {
           Text('不能用邀請碼給「老闆」身分。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
       );
+}
+
+/// 邀請碼產生了：大字顯示一次、複製邀請訊息（公版的訊息帶邀請連結）
+Future<void> showInviteCodeDialog(BuildContext context,
+    {required String code, required String name, required String storeNames, required Role role}) {
+  final text = inviteMessage(
+      name: name, storeNames: storeNames, role: roleLabel(role), code: code, base: Uri.base, saas: AppConfig.selfSignup);
+  return showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (c) => AlertDialog(
+      title: const Text('邀請碼已產生'),
+      content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SelectableText(code,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 2)),
+        const SizedBox(height: 12),
+        Text(
+            AppConfig.selfSignup
+                ? '這組只會顯示這一次。複製邀請訊息貼到 LINE 傳給對方，連結裡已經帶了邀請碼；忘了可以按「重發」。'
+                : '這組邀請碼只會顯示這一次。按下面的按鈕複製邀請訊息，貼到 LINE 傳給對方。',
+            // 隱城／小城外這一份照原本的樣子
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: AppConfig.selfSignup ? 1.5 : null)),
+      ]),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: const Text('完成')),
+        FilledButton.icon(
+          icon: const Icon(Icons.copy),
+          label: const Text('複製邀請訊息'),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: text));
+            if (c.mounted) showMessage(c, '已複製，貼到 LINE 傳給對方');
+          },
+        ),
+      ],
+    ),
+  );
 }

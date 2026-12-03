@@ -586,7 +586,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         }
       }
     }
-    final on = _lineOn ?? true;
+    // 還沒綁群組：什麼都不會發，開關不亮、不能切（公版試用報告 2026-12-02 B：開關亮著卻沒有群組）。
+    // 開關原本的設定不動，綁好群組就照原本的
+    final unbound = _lineGroupBound == false;
+    final on = !unbound && (_lineOn ?? true);
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: SectionCard(
@@ -595,7 +598,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: on,
-              onChanged: _lineOn == null
+              onChanged: _lineOn == null || unbound
                   ? null
                   : (v) async {
                       setState(() => _lineOn = v);
@@ -617,9 +620,13 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     },
               title: const Text('LINE 群組通知', style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
-                  on
-                      ? (AppConfig.selfSignup ? '下面勾選的通知會發到這家店的 LINE 群組' : '勾「重要」的交接會發到這家店的 LINE 群組')
-                      : (AppConfig.selfSignup ? '已關掉，通知只在 App 裡看' : '已關掉，交接只在 App 裡看'),
+                  unbound
+                      ? (AppConfig.selfSignup
+                          ? '還沒綁 LINE 群組，綁好才會發（先接上 LINE 官方帳號，再產生群組綁定代碼）'
+                          : '還沒綁 LINE 群組，綁好才會發')
+                      : on
+                          ? (AppConfig.selfSignup ? '下面勾選的通知會發到這家店的 LINE 群組' : '勾「重要」的交接會發到這家店的 LINE 群組')
+                          : (AppConfig.selfSignup ? '已關掉，通知只在 App 裡看' : '已關掉，交接只在 App 裡看'),
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
             ),
             // 0162：公版的店自己選哪些通知發到群組（只有老闆；隱城／小城外這一份不顯示）

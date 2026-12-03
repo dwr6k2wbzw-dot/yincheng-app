@@ -83,10 +83,13 @@ Future<void> punchAndShow(BuildContext context, PunchLink link) async {
 
 /// 班表頁的打卡卡片：這家店沒開放打卡（或資料庫還沒更新）就不顯示
 class AttendanceCard extends StatefulWidget {
-  const AttendanceCard({super.key, required this.membership, required this.data, required this.codeTimes});
+  const AttendanceCard(
+      {super.key, required this.membership, required this.data, required this.codeTimes, this.onPeopleChanged});
   final Membership membership;
   final ShiftMonth data; // 補登「從班表帶入」用
   final Map<String, String> codeTimes;
+  /// 從員工資料、出勤管理回來時（公版可以在員工資料新增人）：讓班表重新讀名單
+  final VoidCallback? onPeopleChanged;
   @override
   State<AttendanceCard> createState() => _AttendanceCardState();
 }
@@ -240,9 +243,14 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Wrap(spacing: 8, runSpacing: 8, children: [
               if (me.canManage)
                 OutlinedButton(
-                  onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => AttendanceManageScreen(
-                          membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes, staffOnly: true))),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(
+                          builder: (_) => AttendanceManageScreen(
+                              membership: widget.membership,
+                              data: widget.data,
+                              codeTimes: widget.codeTimes,
+                              staffOnly: true)))
+                      .then((_) => widget.onPeopleChanged?.call()),
                   child: const Text('員工資料'),
                 ),
               ..._payrollButtons(me),
@@ -354,9 +362,11 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     ),
                   if (me.canManage)
                     OutlinedButton(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => AttendanceManageScreen(
-                              membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes))),
+                      onPressed: () => Navigator.of(context)
+                          .push(MaterialPageRoute(
+                              builder: (_) => AttendanceManageScreen(
+                                  membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes)))
+                          .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('出勤管理'),
                     ),
                   ..._payrollButtons(me),

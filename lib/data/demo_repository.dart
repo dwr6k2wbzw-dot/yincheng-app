@@ -1650,9 +1650,11 @@ class DemoRepository implements Repository {
   @override
   Future<String> createInvite(List<String> storeIds, Role role, String name) async {
     _onboardInvites++;
-    _demoInvites.insert(0, MemberInvite(id: 'i${_demoInvites.length}', displayName: name, role: role,
+    // 每次一組新的（重發邀請碼時看得出換了；id 不重複，取消舊的才不會連新的一起拿掉）
+    final n = ++_seq;
+    _demoInvites.insert(0, MemberInvite(id: 'i$n', displayName: name, role: role,
         createdAt: DateTime.now(), expiresAt: DateTime.now().add(const Duration(days: 14))));
-    return 'DEMO2-CODE9';
+    return 'DEMO${n % 10}-CODE${(n * 7 + 2) % 10}';
   }
 
   @override
@@ -1863,6 +1865,18 @@ class DemoRepository implements Repository {
         return e;
     }
     return null;
+  }
+
+  @override
+  Future<void> deleteRevenueEntry(String storeId, String id) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    final list = _revList(storeId);
+    final e = list.where((x) => x.id == id).firstOrNull;
+    // 同資料庫：正職只能刪自己手動登記的
+    if (e == null || (_isStaff && e.source != 'app')) {
+      throw Exception('message: 沒有權限刪除這一天的營收（匯入的只有老闆、店長能刪）,');
+    }
+    list.remove(e);
   }
 
   @override

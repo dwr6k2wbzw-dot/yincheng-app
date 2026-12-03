@@ -695,7 +695,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
               if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
                 AttendanceCard(
-                    membership: widget.membership, data: d, codeTimes: _codeTimes),
+                    membership: widget.membership,
+                    data: d,
+                    codeTimes: _codeTimes,
+                    // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）
+                    onPeopleChanged: AppConfig.selfSignup ? _reload : null),
               _draftCard(d),
               if (d.people.any((p) => p.active))
                 ShiftPlanCard(
@@ -1632,6 +1636,14 @@ class _PeopleScreenState extends State<_PeopleScreen> {
         label: const Text('新增人員'),
       ),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+        // 三份名單各是什麼（公版試用報告 2026-12-02：成員、員工、班表人員分不清）
+        if (AppConfig.selfSignup)
+          const InfoLine(
+            icon: Icons.info_outline,
+            text: '班表人員＝排班、打卡、薪資用的名單',
+            detail: '不用 App 的兼職也可以放進來。要讓他自己看班表、打卡、收薪資單，點他「對應 App 帳號」；'
+                '帳號在「⋯ → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
+          ),
         if (noAccount > 0 || noFull > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),

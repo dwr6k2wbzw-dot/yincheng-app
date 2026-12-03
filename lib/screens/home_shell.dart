@@ -3,6 +3,7 @@ import '../data/store_features.dart';
 
 import '../app_state.dart';
 import '../data/assistant.dart';
+import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -14,6 +15,8 @@ import 'attendance_setup_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
+import 'help_screen.dart';
+import 'store_info_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
 import 'store_docs_screen.dart';
@@ -52,8 +55,18 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     _fade.forward(from: 0);
   }
 
+  // 別的畫面要求切分頁（開店設定、總覽「開始使用」）
+  AppState? _state;
+  void _onTabRequest() {
+    final label = _state?.tabRequest.value;
+    if (label == null) return;
+    _state!.tabRequest.value = null;
+    if (mounted) _go(label);
+  }
+
   @override
   void dispose() {
+    _state?.tabRequest.removeListener(_onTabRequest);
     _fade.dispose();
     super.dispose();
   }
@@ -63,6 +76,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     super.didChangeDependencies();
     // 建立帳號時輸入的邀請碼自動使用後，顯示一次結果
     final state = AppScope.of(context);
+    if (!identical(_state, state)) {
+      _state?.tabRequest.removeListener(_onTabRequest);
+      _state = state..tabRequest.addListener(_onTabRequest);
+    }
     // 公版示範版：一進來就講明資料不會留下（老闆 2026-12-02）
     final cur = state.current;
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
@@ -71,6 +88,15 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       state.inviteResult = null;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) showMessage(context, msg, error: msg.contains('無效') || msg.contains('錯誤'));
+      });
+    }
+    // 公版：用帶邀請碼的連結打開、而且已經登入（或登入了）→ 問一次要不要用這個帳號加入（不自動加入，
+    // 老闆自己點開連結檢查時，不能把員工的碼用掉）
+    final link = inviteLinkCode;
+    if (link != null && !state.loading && state.error == null) {
+      consumeInviteLinkCode();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) enterInviteCode(context, prefill: link);
       });
     }
   }
@@ -210,6 +236,14 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersScreen(membership: m)));
                 return;
               }
+              if (v == 'store') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreInfoScreen(membership: m)));
+                return;
+              }
+              if (v == 'help') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => HelpScreen(membership: m)));
+                return;
+              }
               if (v == 'pwish') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: m)));
                 return;
@@ -259,7 +293,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               );
               if (ok == true) await state.repo.signOut();
             },
-            itemBuilder: (_) => [
+            // 公版：分組、多「店家資料」「說明」（試用報告 2026-12-02：11 項沒分組）；隱城／小城外這一份照舊
+            itemBuilder: (_) => AppConfig.selfSignup ? _saasMenu(m, state) : [
               // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
               if (m.role == Role.owner || m.role == Role.manager)
                 const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),
@@ -304,6 +339,53 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         destinations: [for (final t in tabs) t.$2],
       ),
     ));
+  }
+
+  /// 公版的「⋯」選單：這家店／設定／幫助／帳號四組，每組有小標題、組跟組之間一條線
+  List<PopupMenuEntry<String>> _saasMenu(Membership m, AppState state) {
+    final owner = m.role == Role.owner;
+    final mgr = owner || m.role == Role.manager;
+    PopupMenuItem<String> item(String v, IconData icon, String t) =>
+        PopupMenuItem(value: v, child: ListTile(leading: Icon(icon), title: Text(t)));
+    final groups = <(String, List<PopupMenuEntry<String>>)>[
+      ('這家店', [
+        if (mgr) item('members', Icons.group_outlined, '成員管理'),
+        if (mgr) item('store', Icons.storefront_outlined, '店家資料'),
+        item('docs', Icons.folder_copy_outlined, '資料庫'),
+      ]),
+      ('設定', [
+        if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
+        if (owner) item('attset', Icons.fingerprint, '打卡設定'),
+        if (mgr) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
+        if (owner) item('line', Icons.forum_outlined, 'LINE 官方帳號'),
+        if (owner) item('ai', Icons.memory_outlined, 'AI 設定'),
+      ]),
+      ('幫助', [
+        item('help', Icons.help_outline, '說明'),
+        if (mgr) item('pwish', Icons.lightbulb_outline, '許願單'),
+        if (state.platformAdmin) item('padmin', Icons.inbox_outlined, '客戶許願（平台）'),
+      ]),
+      ('帳號', [
+        item('pwd', Icons.lock_outline, '修改登入密碼'),
+        item('code', Icons.key_outlined, '輸入邀請碼'),
+        item('logout', Icons.logout, '登出'),
+      ]),
+    ];
+    final out = <PopupMenuEntry<String>>[];
+    for (final (title, items) in groups) {
+      if (items.isEmpty) continue;
+      if (out.isNotEmpty) out.add(const PopupMenuDivider());
+      out.add(PopupMenuItem<String>(
+        enabled: false,
+        height: 32,
+        child: Semantics(
+          header: true,
+          child: Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontWeight: AppFont.label)),
+        ),
+      ));
+      out.addAll(items);
+    }
+    return out;
   }
 }
 
@@ -414,10 +496,10 @@ class _StoreSwitcher extends StatelessWidget {
   }
 }
 
-/// 已登入後輸入邀請碼（加入新店家）
-Future<void> enterInviteCode(BuildContext context) async {
+/// 已登入後輸入邀請碼（加入新店家）。[prefill]：邀請連結帶來的碼（先問要不要用這個帳號加入）
+Future<void> enterInviteCode(BuildContext context, {String? prefill}) async {
   final state = AppScope.of(context);
-  final c = TextEditingController();
+  final c = TextEditingController(text: prefill ?? '');
   // 錯誤直接寫在對話框裡、對話框不關（試用報告 2026-12-02：空白按「加入」直接關掉沒有提示；
   // 打錯的碼也是先關掉才從底部跳紅字，要重開重打）
   final joined = await showDialog<int>(
@@ -457,17 +539,25 @@ Future<void> enterInviteCode(BuildContext context) async {
           }
         }
 
+        final field = TextField(
+          controller: c,
+          autofocus: prefill == null,
+          enabled: !busy,
+          textCapitalization: TextCapitalization.characters,
+          onChanged: (_) => err == null ? null : setState(() => err = null),
+          onSubmitted: (_) => busy ? null : join(),
+          decoration: InputDecoration(hintText: 'XXXXX-XXXXX', errorText: err, errorMaxLines: 3),
+        );
         return AlertDialog(
-          title: const Text('輸入邀請碼'),
-          content: TextField(
-            controller: c,
-            autofocus: true,
-            enabled: !busy,
-            textCapitalization: TextCapitalization.characters,
-            onChanged: (_) => err == null ? null : setState(() => err = null),
-            onSubmitted: (_) => busy ? null : join(),
-            decoration: InputDecoration(hintText: 'XXXXX-XXXXX', errorText: err, errorMaxLines: 3),
-          ),
+          title: Text(prefill == null ? '輸入邀請碼' : '用邀請碼加入店家'),
+          content: prefill == null
+              ? field
+              : Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('這個連結帶了一組邀請碼。要用 ${state.repo.currentUserEmail ?? '這個帳號'} 加入嗎？',
+                      style: TextStyle(color: AppColors.muted, height: 1.5)),
+                  const SizedBox(height: 12),
+                  field,
+                ]),
           actions: [
             TextButton(onPressed: busy ? null : () => Navigator.pop(d), child: const Text('取消')),
             FilledButton(

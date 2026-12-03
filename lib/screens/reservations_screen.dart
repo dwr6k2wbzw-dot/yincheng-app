@@ -1096,6 +1096,33 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   bool get _editing => widget.existing != null;
   bool _saving = false;
 
+  // 公版：漏填的寫在那一欄下面、捲到那一欄（試用報告 2026-12-02 B：送出才在底部說必填）；隱城／小城外照舊用提示條
+  static const _inline = AppConfig.selfSignup;
+  String? _timeErr, _nameErr, _phoneErr;
+  final _timeKey = GlobalKey(), _nameKey = GlobalKey(), _phoneKey = GlobalKey();
+
+  /// 公版的檢查：一次列出全部問題（電話、Email 至少要有一個，老闆 2026-12-03 選只在公版要求；現場客不用）
+  bool _checkInline({required String? time, required String raw, required String? title, required String name,
+      required String phone, required String email}) {
+    final walkIn = raw == _walkInName;
+    setState(() {
+      _timeErr = time == null ? '請選時段' : null;
+      _nameErr = raw.isNotEmpty && !walkIn && title == null && !hasTitle(raw)
+          ? '請選先生或小姐'
+          : (name.isEmpty ? '請填姓名' : null);
+      _phoneErr = phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8
+          ? '電話看起來不完整'
+          : (phone.isEmpty && email.isEmpty && !walkIn ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
+    });
+    final first = [(_timeErr, _timeKey), (_nameErr, _nameKey), (_phoneErr, _phoneKey)]
+        .where((x) => x.$1 != null)
+        .map((x) => x.$2)
+        .firstOrNull;
+    final ctx = first?.currentContext;
+    if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast, alignment: 0.15);
+    return first == null;
+  }
+
   Future<void> _pickCustomTime() async {
     TimeOfDay initial = const TimeOfDay(hour: 19, minute: 0);
     final cur = _time;
@@ -1125,6 +1152,10 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     final email = _email.text.trim();
     final note = _note.text.trim();
     final tableIds = [..._tableIds];
+    if (_inline &&
+        !_checkInline(time: time, raw: raw, title: title, name: name, phone: phone, email: email)) {
+      return;
+    }
     if (time == null) {
       showMessage(context, '請選時段', error: true);
       return;
@@ -1200,6 +1231,47 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     }
   }
 
+  /// 公版的姓名：先生／小姐、現場客放在欄位下面、一般大小（試用報告 2026-12-02 B：擠在欄位裡點不準）
+  List<Widget> _nameFieldInline() => [
+        TextField(
+          key: _nameKey,
+          controller: _name,
+          maxLength: 36,
+          onChanged: (_) => setState(() => _nameErr = null), // 也讓「現場客」的勾選狀態跟著變
+          decoration: InputDecoration(labelText: '姓名', counterText: '', errorText: _nameErr),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 10, runSpacing: 8, children: [
+          for (final t in reservationTitles)
+            SelectChip(
+              label: Text(t),
+              selected: _title == t,
+              showCheckmark: false,
+              onSelected: (v) => setState(() {
+                _title = v ? t : null;
+                _nameErr = null;
+                if (v && _name.text.trim() == _walkInName) _name.clear();
+              }),
+            ),
+          SelectChip(
+            label: const Text(_walkInName),
+            selected: _name.text.trim() == _walkInName,
+            showCheckmark: false,
+            onSelected: (v) => setState(() {
+              _title = null;
+              _nameErr = null;
+              _phoneErr = null;
+              _name.text = v ? _walkInName : '';
+            }),
+          ),
+        ]),
+      ];
+
+  Widget _fieldError(String msg) => Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text(msg, style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+      );
+
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: Text(_editing ? '修改訂位' : '電話訂位')),
@@ -1220,11 +1292,17 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             },
           ),
           const SizedBox(height: 8),
-          Text('時段', style: TextStyle(color: AppColors.muted)),
+          Text('時段', key: _timeKey, style: TextStyle(color: AppColors.muted)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final t in widget.settings.slotsFor(_date))
-              SelectChip(label: Text(t), selected: _time == t, onSelected: (_) => setState(() => _time = t)),
+              SelectChip(
+                  label: Text(t),
+                  selected: _time == t,
+                  onSelected: (_) => setState(() {
+                        _time = t;
+                        _timeErr = null;
+                      })),
             // 自己選的時間（不在固定時段裡）
             if (_time != null && !widget.settings.slotsFor(_date).contains(_time))
               SelectChip(label: Text(_time!), selected: true, onSelected: (_) => _pickCustomTime()),
@@ -1235,6 +1313,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               onPressed: _pickCustomTime,
             ),
           ]),
+          if (_timeErr != null) _fieldError(_timeErr!),
           const SizedBox(height: 16),
           Row(children: [
             Text('人數', style: TextStyle(color: AppColors.muted)),
@@ -1251,6 +1330,13 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             ),
             IconButton(tooltip: '增加', onPressed: _party < _maxParty ? () => setState(() => _party++) : null, icon: const Icon(Icons.add_circle_outline)),
           ]),
+          // 公版：講清楚電話訂位會不會佔線上名額（試用報告 2026-12-02 B：測試的人不確定）
+          if (_inline && !_editing)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text('電話訂位也佔這天的名額；超過會先問你，可以超收',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ),
           // 位置（選填）：跟排桌同一個選桌畫面，可併桌、可自動選桌
           if (_hasTables) ...[
             ListTile(
@@ -1266,7 +1352,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             ),
             const SizedBox(height: 4),
           ],
-          TextField(
+          if (_inline) ..._nameFieldInline() else TextField(
             controller: _name,
             maxLength: 36,
             onChanged: (_) => setState(() {}), // 讓「現場客」快選的勾選狀態跟著變
@@ -1311,17 +1397,29 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           ),
           const SizedBox(height: 12),
           TextField(
+              key: _phoneKey,
               controller: _phone,
               maxLength: 20,
               keyboardType: TextInputType.phone,
-              decoration: const InputDecoration(labelText: '電話（選填）', counterText: '')),
+              onChanged: _inline ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
+              decoration: _inline
+                  ? InputDecoration(
+                      labelText: '電話', helperText: '電話和 Email 至少留一個', counterText: '', errorText: _phoneErr, errorMaxLines: 2)
+                  : const InputDecoration(labelText: '電話（選填）', counterText: '')),
           const SizedBox(height: 12),
           TextField(
               controller: _email,
               maxLength: 120,
               keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(
-                  labelText: _editing ? 'Email（選填；修改不會另外寄信）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）', counterText: '')),
+              onChanged: _inline ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
+              decoration: _inline
+                  ? InputDecoration(
+                      labelText: 'Email',
+                      helperText: _editing ? '修改不會另外寄信' : '不寄確認信，會寄當天下午的提醒信',
+                      counterText: '')
+                  : InputDecoration(
+                      labelText: _editing ? 'Email（選填；修改不會另外寄信）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）',
+                      counterText: '')),
           const SizedBox(height: 12),
           TextField(controller: _note, maxLength: 200, maxLines: 2, decoration: const InputDecoration(labelText: '備註（選填）')),
           const SizedBox(height: 24),

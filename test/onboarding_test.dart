@@ -6,6 +6,22 @@ import 'package:yincheng_ops/data/repository.dart';
 import 'package:yincheng_ops/data/reservation_models.dart';
 
 void main() {
+  group('開店設定的進度：三件事', () {
+    test('精靈每一頁算第幾件事（第 1、2 頁都是線上訂位，完成頁不算）', () {
+      expect([for (var i = 0; i < 5; i++) onboardingTaskOfStep(i)], [0, 0, 1, 2, 3]);
+      expect(onboardingTaskOfStep(-1), 0);
+      expect(onboardingTaskOfStep(9), 3);
+    });
+    test('清單、進度數字講的是同樣三件事', () {
+      const s = OnboardingStatus(booking: true, members: true, staffing: true);
+      expect(onboardingTasks.length, OnboardingStatus.total);
+      expect(s.taskDone, [true, false, true]);
+      expect(s.done, 2); // 排班人力只當參考
+      expect(s.complete, isFalse);
+      expect(const OnboardingStatus(booking: true, page: true, members: true).complete, isTrue);
+    });
+  });
+
   group('訂位網址代號', () {
     test('合格的代號', () {
       expect(slugError('lane-bar'), isNull);

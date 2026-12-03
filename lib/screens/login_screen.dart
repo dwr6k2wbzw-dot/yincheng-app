@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import '../data/invite_link.dart';
 import '../data/repository.dart';
 import '../app_state.dart';
 import '../theme.dart';
@@ -25,6 +26,21 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _showPw = false;
   // 欄位下方的紅字（試用報告 2026-12-02：原本只跳底部提示條，看不到哪一欄錯）；_formErr＝伺服器回的錯
   String? _emailErr, _pwErr, _pw2Err, _codeErr, _formErr;
+
+  /// 從邀請連結打開（公版 ?invite=）：直接到「建立帳號・我有邀請碼」、邀請碼填好
+  bool _fromLink = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final code = inviteLinkCode;
+    if (code != null) {
+      _fromLink = true;
+      _signUp = true;
+      _own = false;
+      _code.text = code;
+    }
+  }
 
   static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
   static String? _checkEmail(String v) =>
@@ -51,6 +67,8 @@ class _LoginScreenState extends State<LoginScreen> {
         try {
           (await SharedPreferences.getInstance()).setString(AppState.pendingCodeKey, code.toUpperCase());
         } catch (_) {}
+        // 建好帳號登入後會自動用這組碼加入，主畫面就不用再問一次
+        if (normalizeInviteCode(code) == inviteLinkCode) consumeInviteLinkCode();
       }
       final signedIn = await repo.signUp(email, _password.text, captchaToken: await authCaptchaToken());
       if (!signedIn && mounted) {
@@ -238,7 +256,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         foregroundColor: WidgetStateProperty.resolveWith(
                             (st) => st.contains(WidgetState.selected) ? AppColors.primary : AppColors.muted),
                       ),
-                      onSelectionChanged: _busy ? null : (s) => setState(() => _own = s.first),
+                      onSelectionChanged: _busy
+                          ? null
+                          : (s) => setState(() {
+                                _own = s.first;
+                                // 自己開店：不要登入後又問要不要用連結的邀請碼加入
+                                if (_own) consumeInviteLinkCode();
+                              }),
                     ),
                     const SizedBox(height: 16),
                   ],
@@ -288,7 +312,13 @@ class _LoginScreenState extends State<LoginScreen> {
                           if (_codeErr != null) setState(() => _codeErr = null);
                         },
                         decoration: InputDecoration(
-                            labelText: '邀請碼', hintText: 'XXXXX-XXXXX', prefixIcon: const Icon(Icons.key_outlined), errorText: _codeErr),
+                            labelText: '邀請碼',
+                            hintText: 'XXXXX-XXXXX',
+                            prefixIcon: const Icon(Icons.key_outlined),
+                            errorText: _codeErr,
+                            // 從邀請連結打開：碼已經填好；已經有帳號的人回到登入，登入後主畫面會問要不要加入
+                            helperText: _fromLink ? '已經從邀請連結帶入。已經有帳號？按下面「回到登入」，登入後會問你要不要加入' : null,
+                            helperMaxLines: 3),
                       ),
                     ],
                   ],

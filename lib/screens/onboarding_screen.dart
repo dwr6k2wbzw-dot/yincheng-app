@@ -16,9 +16,11 @@ import 'booking_page_screen.dart';
 import 'members_screen.dart';
 import 'onboarding_action_bar.dart';
 import 'reservations_screen.dart';
+import 'start_actions.dart';
 
 /// 開店精靈（公版，ops 0155）：新店建好之後，一步一步把線上訂位設好。
-/// ① 基本資料 ② 訂位網址與時段 ③ 訂位頁的樣子 ④ 邀請同事 ⑤ 完成。每一步都可以略過、之後從總覽再回來。
+/// 三件事（[onboardingTasks]）：線上訂位（基本資料、訂位網址與時段兩頁）、訂位頁的樣子、邀請同事，最後一頁完成。
+/// 每一步都可以略過、之後從總覽再回來。
 /// 只有老闆會看到（訂位設定、訂位頁本來就只有老闆能改）；隱城、小城外那一份 App 沒有這個畫面。
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, required this.membership, this.initialStep = 0});
@@ -102,10 +104,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
-  void _go(int step) => setState(() {
-    _step = step.clamp(0, _stepTitles.length - 1);
-    _err.clear();
-  });
+  void _go(int step) {
+    setState(() {
+      _step = step.clamp(0, _stepTitles.length - 1);
+      _err.clear();
+    });
+    // 走到完成頁＝開店設定走過一遍：總覽改顯示「開始使用」（每天要用的幾件事）
+    if (_step == _stepTitles.length - 1) markOnboardingFinished(widget.membership.storeId);
+  }
 
   // ① → ②：店名一定要有，電話有填就要像電話
   void _nextFromBasics() {
@@ -565,10 +571,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               : '還有幾項沒做，之後可以從總覽的「開店設定」回來。',
         ),
         const SizedBox(height: 20),
-        _StatusRow(done: s.booking, text: '線上訂位'),
-        _StatusRow(done: s.page, text: '訂位頁的樣子'),
-        _StatusRow(done: s.members, text: '邀請同事'),
-        _StatusRow(done: s.staffing, text: '排班人力（在班表頁設定，選做）', optional: true),
+        for (final (i, t) in onboardingTasks.indexed) _StatusRow(done: s.taskDone[i], text: t),
         if (url != null) ...[
           const SizedBox(height: 24),
           SectionCard(
@@ -617,6 +620,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
         ],
+        // 接下來：每天會用到的幾件事（試用報告 2026-12-02：開店設定走完不知道下一步）
+        const SizedBox(height: 28),
+        const Text('接下來', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 2),
+        Text('每天會用到的，點了直接過去', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 8),
+        for (final a in startActionsFor(widget.membership))
+          StartActionTile(
+            action: a,
+            onTap: () => openStartAction(context, widget.membership, a, closeFirst: true),
+          ),
       ],
     );
   }
@@ -719,20 +733,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-/// 最上面：第幾步、步驟名稱、五格進度
+/// 最上面：第幾件事（1／3）、這一頁的名稱、三格進度（跟完成頁的清單、總覽的 x／3 同一套）
 class _StepHeader extends StatelessWidget {
   const _StepHeader({required this.step, required this.status});
   final int step;
   final OnboardingStatus status;
   @override
   Widget build(BuildContext context) {
-    final done = [
-      status.booking,
-      status.booking,
-      status.page,
-      status.members,
-      status.complete,
-    ];
+    final task = onboardingTaskOfStep(step);
+    final done = status.taskDone;
+    final total = onboardingTasks.length;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
       child: Center(
@@ -742,7 +752,7 @@ class _StepHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '第 ${step + 1} 步，共 ${_stepTitles.length} 步',
+                task < total ? '開店設定 ${task + 1}／$total' : '開店設定',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -760,26 +770,29 @@ class _StepHeader extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  for (var i = 0; i < _stepTitles.length; i++) ...[
-                    if (i > 0) const SizedBox(width: 6),
-                    Expanded(
-                      child: AnimatedContainer(
-                        duration: AppMotion.fast,
-                        height: 4,
-                        decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(2),
-                          color: i == step
-                              ? AppColors.primary
-                              : done[i]
-                              ? AppColors.primary.withValues(alpha: 0.45)
-                              : AppColors.line,
+              Semantics(
+                label: '開店設定 $total 件事，做好 ${status.done} 件',
+                child: Row(
+                  children: [
+                    for (var i = 0; i < total; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Expanded(
+                        child: AnimatedContainer(
+                          duration: AppMotion.fast,
+                          height: 4,
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(2),
+                            color: i == task
+                                ? AppColors.primary
+                                : done[i]
+                                ? AppColors.primary.withValues(alpha: 0.45)
+                                : AppColors.line,
+                          ),
                         ),
                       ),
-                    ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ],
           ),
@@ -790,12 +803,8 @@ class _StepHeader extends StatelessWidget {
 }
 
 class _StatusRow extends StatelessWidget {
-  const _StatusRow({
-    required this.done,
-    required this.text,
-    this.optional = false,
-  });
-  final bool done, optional;
+  const _StatusRow({required this.done, required this.text});
+  final bool done;
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
@@ -805,18 +814,13 @@ class _StatusRow extends StatelessWidget {
         Icon(
           done ? Icons.check_circle : Icons.radio_button_unchecked,
           size: 22,
-          color: done
-              ? AppColors.good
-              : (optional ? AppColors.line : AppColors.muted),
+          color: done ? AppColors.good : AppColors.muted,
         ),
         const SizedBox(width: 10),
         Expanded(
           child: Text(
             text,
-            style: TextStyle(
-              fontSize: AppType.body,
-              color: done || !optional ? AppColors.text : AppColors.muted,
-            ),
+            style: TextStyle(fontSize: AppType.body, color: AppColors.text),
           ),
         ),
       ],
@@ -824,7 +828,17 @@ class _StatusRow extends StatelessWidget {
   );
 }
 
-/// 總覽最上面的「開店設定」卡片（公版、老闆）：還沒做完才出現；新店第一次進總覽自動打開精靈一次
+/// 開店設定走到完成頁了（記在這支手機）：總覽改顯示「開始使用」
+String _finishedKey(String store) => 'onboard_finished_$store';
+Future<void> markOnboardingFinished(String store) async {
+  try {
+    await (await SharedPreferences.getInstance()).setBool(_finishedKey(store), true);
+  } catch (_) {}
+}
+
+/// 總覽最上面的開店卡片（公版、老闆）。新店第一次進總覽自動打開精靈一次。
+/// 開店設定還沒走完：「開店設定還沒完成 x／3」；走完（或三件都做好）：「開始使用」，列每天會用到的幾件事，
+/// 按「知道了」就不再顯示（試用報告 2026-12-02 A：開店設定走完，不知道接著要做什麼）
 class OnboardingCard extends StatefulWidget {
   const OnboardingCard({super.key, required this.membership});
   final Membership membership;
@@ -835,7 +849,9 @@ class OnboardingCard extends StatefulWidget {
 class _OnboardingCardState extends State<OnboardingCard> {
   static final Set<String> _hiddenThisSession = {};
   OnboardingStatus? _s;
-  bool _hidden = false;
+  bool _hidden = false; // 「開店設定還沒完成」按了先不要提醒
+  bool _finished = false; // 開店設定走到完成頁過
+  bool _startHidden = false; // 「開始使用」按了知道了
 
   String get _store => widget.membership.storeId;
 
@@ -856,6 +872,8 @@ class _OnboardingCardState extends State<OnboardingCard> {
         _hidden =
             _hiddenThisSession.contains(_store) ||
             (prefs.getBool('onboard_hidden_$_store') ?? false);
+        _finished = prefs.getBool(_finishedKey(_store)) ?? false;
+        _startHidden = prefs.getBool('start_hidden_$_store') ?? false;
       });
       // 新店第一次進總覽（還沒設線上訂位、也還沒打開過精靈）→ 自動打開一次
       if (autoOpen &&
@@ -893,10 +911,21 @@ class _OnboardingCardState extends State<OnboardingCard> {
     } catch (_) {}
   }
 
+  Future<void> _hideStart() async {
+    setState(() => _startHidden = true);
+    try {
+      (await SharedPreferences.getInstance()).setBool('start_hidden_$_store', true);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    if (s == null || s.complete || _hidden) return const SizedBox.shrink();
+    if (s == null) return const SizedBox.shrink();
+    if (s.complete || _finished) {
+      return _startHidden ? const SizedBox.shrink() : _startCard(s);
+    }
+    if (_hidden) return const SizedBox.shrink();
     final next = !s.booking
         ? '下一步：設定線上訂位'
         : (!s.page ? '下一步：訂位頁的樣子' : '下一步：邀請同事');
@@ -949,6 +978,60 @@ class _OnboardingCardState extends State<OnboardingCard> {
                 FilledButton(onPressed: _open, child: const Text('繼續設定')),
                 const SizedBox(width: 8),
                 TextButton(onPressed: _hide, child: const Text('先不要提醒')),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 開始使用：每天會用到的幾件事；開店設定還沒做完的那幾件也提一下
+  Widget _startCard(OnboardingStatus s) {
+    final m = widget.membership;
+    final left = [
+      for (final (i, t) in onboardingTasks.indexed)
+        if (!s.taskDone[i]) t,
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SectionCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.wb_sunny_outlined, color: AppColors.primary, size: 22),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text(
+                    '開始使用',
+                    style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '每天會用到的幾件事，點了直接過去',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+            ),
+            const SizedBox(height: 6),
+            for (final a in startActionsFor(m))
+              StartActionTile(action: a, onTap: () => openStartAction(context, m, a)),
+            if (left.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(
+                '開店設定還差：${left.join('、')}',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5),
+              ),
+            ],
+            const SizedBox(height: 4),
+            Wrap(
+              spacing: 4,
+              children: [
+                if (left.isNotEmpty) TextButton(onPressed: _open, child: const Text('繼續設定')),
+                TextButton(onPressed: _hideStart, child: const Text('知道了，不用再顯示')),
               ],
             ),
           ],

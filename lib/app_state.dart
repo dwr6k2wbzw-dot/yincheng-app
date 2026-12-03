@@ -13,6 +13,10 @@ class AppState extends ChangeNotifier {
   /// 庫存有變動（進貨明細加進庫存，0087）：庫存分頁收到就重新讀
   final stockRevision = ValueNotifier<int>(0);
 
+  /// 要切到哪個分頁（分頁名稱，例「營收」）：開店設定、總覽的「開始使用」用（公版試用報告 2026-12-02）。
+  /// 主畫面收到就切過去、清成 null
+  final tabRequest = ValueNotifier<String?>(null);
+
   List<Membership> memberships = [];
   Membership? current;
   bool loading = false;

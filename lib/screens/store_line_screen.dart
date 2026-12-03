@@ -7,6 +7,7 @@ import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
+import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
@@ -484,6 +485,20 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                             color: AppColors.muted,
                             fontSize: AppType.small,
                             height: 1.5)),
+                    if (storeLineStepLinks[i] case final links?)
+                      Wrap(spacing: 4, children: [
+                        for (final (label, url) in links)
+                          TextButton.icon(
+                            // 圖示跟上面的說明文字對齊；高度照樣 44 好點
+                            style: TextButton.styleFrom(
+                                padding: const EdgeInsets.only(right: 8),
+                                minimumSize: const Size(44, 44),
+                                alignment: Alignment.centerLeft),
+                            onPressed: () => openExternal(url),
+                            icon: const Icon(Icons.open_in_new, size: 16),
+                            label: Text(label),
+                          ),
+                      ]),
                   ]),
             ),
           ]),

@@ -135,3 +135,22 @@ const storeLineSteps = <(String, String)>[
   ),
   ('拉進群組、綁定', '把官方帳號拉進店裡的工作群組，按下面「產生群組綁定代碼」，在群組打「綁定 店名 代碼」。'),
 ];
+
+const storeLineOaManagerUrl = 'https://manager.line.biz/';
+const storeLineConsoleUrl = 'https://developers.line.biz/console/';
+
+/// 每一步可以直接點過去的網頁（照 [storeLineSteps] 的順序；公版試用報告 2026-12-02 B：不知道要去哪裡按）。
+/// LINE 的官方說明只有英文、日文，所以主要放後台的入口
+const storeLineStepLinks = <int, List<(String, String)>>{
+  0: [('打開 LINE Official Account Manager', storeLineOaManagerUrl)],
+  1: [
+    ('打開 LINE Official Account Manager', storeLineOaManagerUrl),
+    ('LINE 官方說明（英文）', 'https://developers.line.biz/en/docs/messaging-api/getting-started/'),
+  ],
+  2: [('打開 LINE Developers', storeLineConsoleUrl)],
+  3: [('打開 LINE Developers', storeLineConsoleUrl)],
+  5: [
+    ('打開 LINE Developers', storeLineConsoleUrl),
+    ('打開 LINE Official Account Manager', storeLineOaManagerUrl),
+  ],
+};
