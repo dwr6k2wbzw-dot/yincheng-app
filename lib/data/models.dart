@@ -178,6 +178,12 @@ class Purchase {
   final bool noReceipt; // 新增時沒附照片、選了「缺憑」（0043）
   /// 送貨單／發票照片（老闆 2026-10-16：銷貨單照片併進進貨）。日報表那筆會帶上被它取代的 App 暫記的照片
   String? photoPath;
+  /// 歸屬月份（日報表的月份；進貨頁、對帳照這個月）。沒讀到就用進貨日的月份
+  final DateTime? periodMonth;
+  /// 成本算到下個月（ops 0187，老闆 2026-12-03）：只影響成本率、損益，進貨頁照原本的月份
+  bool nextMonth;
+  DateTime get bookMonth => periodMonth ?? DateTime(purchaseDate.year, purchaseDate.month);
+  DateTime get costMonth => nextMonth ? DateTime(bookMonth.year, bookMonth.month + 1) : bookMonth;
   bool get superseded => supersededBy != null;
   /// 有沒有計入成本、零用金（被 Excel 取代或以日報表為準的 App 暫記不計入）
   bool get counted => supersededBy == null && !excelCovered;
@@ -197,6 +203,8 @@ class Purchase {
     this.createdBy,
     this.noReceipt = false,
     this.photoPath,
+    this.periodMonth,
+    this.nextMonth = false,
   });
 
   factory Purchase.fromRow(Map<String, dynamic> r) => Purchase(
@@ -214,6 +222,9 @@ class Purchase {
         createdBy: r['created_by'] as String?,
         noReceipt: r['no_receipt'] as bool? ?? false,
         photoPath: r['photo_path'] as String?,
+        periodMonth: _date(r['period_month']),
+        // 0187：一對一的關聯，PostgREST 回物件或陣列都接
+        nextMonth: switch (r['purchase_cost_shifts']) { final List l => l.isNotEmpty, final Map _ => true, _ => false },
       );
 }
 
