@@ -111,6 +111,14 @@ void main() {
         isNull);
   });
 
+  test('已隱藏但還有排班的人照樣看得到下一班；沒有班了就不顯示（同班表的 shows）', () {
+    final hidden = [ShiftPerson(id: 'a', name: '阿明', kind: 'full', userId: 'u1', userVerified: true, active: false)];
+    final withShift = month(2026, 12, {'a': {9: 'V'}}, people: hidden);
+    expect(findNextShift(months: [withShift], userId: 'u1', today: DateTime(2026, 12, 3))!.date, DateTime(2026, 12, 9));
+    final noShift = month(2026, 12, {}, people: hidden);
+    expect(findNextShift(months: [noShift], userId: 'u1', today: DateTime(2026, 12, 3)), isNull);
+  });
+
   test('日子的寫法', () {
     final today = DateTime(2026, 12, 3); // 週四
     expect(nextShiftDayText(DateTime(2026, 12, 3), today), '今天（四）');

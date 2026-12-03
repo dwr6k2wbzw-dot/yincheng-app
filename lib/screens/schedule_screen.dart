@@ -135,9 +135,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
 
   // 大括號：箭頭會把 Future 傳回給 setState，偵錯版會報錯（切月份時）
-  void _reload() => setState(() {
+  /// [next]：要不要重讀「我的下一班」（只換看的月份時不用，它永遠從今天往後找）
+  void _reload({bool next = true}) => setState(() {
         _future = _load();
-        if (AppConfig.selfSignup) _next = _loadNext();
+        if (AppConfig.selfSignup && next) _next = _loadNext();
       });
 
   // 公版：我的下一班（試用報告 2026-12-02：員工打開班表要自己找哪一格是自己）；兩家店要先問老闆，先不放
@@ -191,7 +192,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             _month = DateTime(date.year, date.month);
                             _data = null;
                             _setup = null;
-                            _reload();
+                            _reload(next: false);
                           }
                           setState(() => _week = _weekOf(date));
                         },
@@ -254,7 +255,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     _data = null; // 新月份的資料回來以前先轉圈，不拿舊月份的資料配新月份的日期
     _setup = null;
     _week = _weekOf(bizToday());
-    _reload();
+    _reload(next: false);
   }
 
   // ---------------- 編輯 ----------------

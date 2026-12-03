@@ -29,10 +29,11 @@ NextShift? findNextShift({
   List<ShiftMarkTime> markTimes = const [],
 }) {
   if (userId == null || months.isEmpty) return null;
+  // 已隱藏但還有排班的人照樣算（同班表的 ShiftMonth.shows：隱藏只是之後不再列，已經排好的班照樣看得到；Codex P2）
   ShiftPerson? me;
   for (final m in months) {
     me ??= m.people
-        .where((p) => p.userId == userId && p.userVerified && p.active)
+        .where((p) => p.userId == userId && p.userVerified && months.any((x) => x.shows(p)))
         .firstOrNull;
   }
   if (me == null) return null;
