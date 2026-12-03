@@ -6,6 +6,7 @@ import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/shift_templates.dart';
 import '../data/signup.dart';
+import '../data/subscription.dart';
 import '../theme.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/terms_consent.dart';
@@ -100,9 +101,22 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     final state = AppScope.of(context);
     setState(() => _busy = true);
     try {
-      // 先記下同意（環境沒設定條款版本時沒有要同意的，直接建店）
-      final pending = await state.repo.termsPending();
-      if (pending.isNotEmpty) await state.acceptTerms(pending);
+      // 先記下同意：只送他畫面上看到的那幾份。問的這段時間條款剛好改版 → 換成新的、請他重新勾（Codex P2）。
+      // 環境沒設定條款版本時兩邊都是空的，直接建店
+      final shown = state.termsPending;
+      final latest = await state.repo.termsPending();
+      String key(List<TermsDoc> l) => [for (final d in l) '${d.doc}@${d.version}'].join(',');
+      if (key(shown) != key(latest)) {
+        await state.loadTerms();
+        if (!mounted) return;
+        setState(() {
+          _agreed = false;
+          _termsErr = '條款剛更新，請再看一次並重新勾選。';
+        });
+        _scrollTo(_termsKey);
+        return;
+      }
+      if (shown.isNotEmpty) await state.acceptTerms(shown);
       final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
       // 開店設定照店型帶入訂位時段（ops 0185 起資料庫也記；這支手機另外記一份，資料庫還沒更新時用）
       try {
