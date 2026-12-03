@@ -2712,7 +2712,7 @@ class SupabaseRepository implements Repository {
       await _db.rpc('platform_wish_create', params: {'p_store': storeId, 'p_title': title, 'p_body': body}) as String;
 
   // ops 0188：試用與帳號狀態、條款
-  static bool _missingFn(Object e) {
+  static bool _noSubscriptionFn(Object e) {
     final t = e.toString();
     return t.contains('PGRST202') || t.contains('Could not find the function');
   }
@@ -2723,7 +2723,7 @@ class SupabaseRepository implements Repository {
       final r = await _db.rpc('subscription_status', params: {'p_store': storeId});
       return r is Map ? SubscriptionStatus.fromJson(Map<String, dynamic>.from(r)) : SubscriptionStatus.none;
     } catch (e) {
-      if (_missingFn(e)) return SubscriptionStatus.none; // 資料庫還沒有 0188
+      if (_noSubscriptionFn(e)) return SubscriptionStatus.none; // 資料庫還沒有 0188
       rethrow;
     }
   }
@@ -2734,7 +2734,7 @@ class SupabaseRepository implements Repository {
       final r = await _db.rpc('terms_pending');
       return [for (final x in (r as List? ?? const [])) TermsDoc.fromJson(Map<String, dynamic>.from(x as Map))];
     } catch (e) {
-      if (_missingFn(e)) return const [];
+      if (_noSubscriptionFn(e)) return const [];
       rethrow;
     }
   }
