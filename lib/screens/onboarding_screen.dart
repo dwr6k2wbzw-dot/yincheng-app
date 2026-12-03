@@ -463,6 +463,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Expanded(
               child: NumberField(
                 controller: _groups,
+                grouping: false,
                 negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾組',
@@ -475,6 +476,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             Expanded(
               child: NumberField(
                 controller: _guests,
+                grouping: false,
                 negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾位',

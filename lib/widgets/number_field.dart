@@ -29,11 +29,13 @@ String halfWidthNumber(String s) {
 /// - 字母、符號不收（逗號可以，貼上「1,200」用）
 /// - [decimals] 是 false：不能新打小數點；原本就有小數點的舊資料照樣可以改（舊帳可能有小數，不能卡住）
 /// - 小數點只能一個；[maxDigits] 限制數字的位數（不算逗號、小數點）
+/// - [grouping] 是 false：不收逗號（存檔時不會把逗號拿掉的欄位，例如低消、每天名額）
 String? numberEditProblem(String oldText, String newText,
-    {bool decimals = false, String negative = '不能填負數', int? maxDigits}) {
+    {bool decimals = false, String negative = '不能填負數', int? maxDigits, bool grouping = true}) {
   final t = halfWidthNumber(newText);
   if (t.contains('-')) return negative;
   if (RegExp(r'[^0-9.,]').hasMatch(t)) return '只能填數字';
+  if (!grouping && t.contains(',')) return '只能填數字，不用逗號';
   if (t.contains('.')) {
     if (!decimals && !halfWidthNumber(oldText).contains('.')) {
       return '只能填整數';
@@ -52,17 +54,19 @@ class NumberInputGuard extends TextInputFormatter {
       {required this.onProblem,
       this.decimals = false,
       this.negative = '不能填負數',
-      this.maxDigits});
+      this.maxDigits,
+      this.grouping = true});
   final void Function(String problem) onProblem;
   final bool decimals;
   final String negative;
   final int? maxDigits;
+  final bool grouping;
 
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
     final why = numberEditProblem(oldValue.text, newValue.text,
-        decimals: decimals, negative: negative, maxDigits: maxDigits);
+        decimals: decimals, negative: negative, maxDigits: maxDigits, grouping: grouping);
     if (why != null) {
       onProblem(why);
       return oldValue;
@@ -85,6 +89,7 @@ class NumberField extends StatefulWidget {
     this.decimals = false,
     this.negative = '不能填負數',
     this.maxDigits,
+    this.grouping = true,
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
@@ -100,6 +105,9 @@ class NumberField extends StatefulWidget {
   /// 打了負號時說的話
   final String negative;
   final int? maxDigits;
+
+  /// 可以打逗號（1,200）：存檔時會把逗號拿掉的欄位才開（營收、進貨金額）
+  final bool grouping;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -117,6 +125,7 @@ class _NumberFieldState extends State<NumberField> {
         decimals: widget.decimals,
         negative: widget.negative,
         maxDigits: widget.maxDigits,
+        grouping: widget.grouping,
         onProblem: (why) {
           if (!mounted) return;
           if (why != _problem) setState(() => _problem = why);
@@ -138,7 +147,8 @@ class _NumberFieldState extends State<NumberField> {
     super.didUpdateWidget(old);
     if (old.decimals != widget.decimals ||
         old.negative != widget.negative ||
-        old.maxDigits != widget.maxDigits) {
+        old.maxDigits != widget.maxDigits ||
+        old.grouping != widget.grouping) {
       _guard = _makeGuard();
     }
   }

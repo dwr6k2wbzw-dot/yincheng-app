@@ -27,8 +27,9 @@ void main() {
       expect(numberEditProblem('', '１２．５'), '只能填整數');
     });
 
-    test('逗號可以；位數上限不算逗號', () {
+    test('逗號可以；位數上限不算逗號；不收逗號的欄位會說', () {
       expect(numberEditProblem('', '1,200'), isNull);
+      expect(numberEditProblem('', '1,200', grouping: false), '只能填數字，不用逗號');
       expect(numberEditProblem('', '123456', maxDigits: 6), isNull);
       expect(numberEditProblem('', '1234567', maxDigits: 6), '最多 6 位數');
     });

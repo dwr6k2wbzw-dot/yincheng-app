@@ -638,6 +638,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
           controller: _minSpend,
           // 只收數字，打了字母、小數點會說為什麼（試用報告 2026-12-02：可以打中文、英文字母）
           maxDigits: 6,
+          grouping: false,
           negative: '低消不能是負數',
           onChanged: touch,
           decoration: const InputDecoration(labelText: '低消金額（每人；空白＝不顯示低消）'),
