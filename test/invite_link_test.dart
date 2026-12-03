@@ -40,7 +40,7 @@ void main() {
       final m = msg(saas: true);
       expect(m, contains('https://example.com/app/?invite=ABCDE-12345'));
       expect(m, contains('「建立帳號並加入」'));
-      expect(m, contains('「甲店」的掌櫃（正職）'));
+      expect(m, contains('邀請你用「掌櫃」App 加入「甲店」，身分是正職'));
       expect(m, contains('14 天內有效、只能用一次'));
       expect(m, isNot(contains('第一次使用')));
     });

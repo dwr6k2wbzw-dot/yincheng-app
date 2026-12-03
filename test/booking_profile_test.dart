@@ -5,6 +5,13 @@ import 'package:yincheng_ops/data/booking_profile.dart';
 const sid = '11111111-2222-4333-8444-555555555555';
 
 void main() {
+  test('低消說明：編輯時顯示〔金額〕，存檔換回 {amount}（自己打 {amount} 也照收）', () {
+    expect(minTextForEdit('每人一杯飲品\n{amount}'), '每人一杯飲品\n〔金額〕');
+    expect(minTextForSave('低消〔金額〕，不含服務費'), '低消{amount}，不含服務費');
+    expect(minTextForSave('低消 {amount}'), '低消 {amount}');
+    expect(minTextForSave(minTextForEdit('{amount}／{amount}')), '{amount}／{amount}');
+  });
+
   test('讀資料庫的列：空字串當成沒填、info_rows 照順序', () {
     final p = BookingProfile.fromRow({
       'langs': ['zh', 'en'],

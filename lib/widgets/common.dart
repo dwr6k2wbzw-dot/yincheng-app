@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/repository.dart';
 
 import '../theme.dart';
@@ -254,3 +255,8 @@ Future<void> showStoragePhoto(BuildContext context, String path) async {
     showMessage(context, missing ? photoExpiredMessage : friendlyError(e), error: !missing);
   }
 }
+
+/// 頁首標題：公版只寫頁名（店名在主畫面最上面）；隱城／小城外照舊帶店名
+/// （第四批驗收 2026-12-03：有的店名在前、有的在後、有的沒有）
+String pageTitle(String page, String store, {bool storeFirst = false}) =>
+    AppConfig.selfSignup ? page : (storeFirst ? '$store・$page' : '$page・$store');

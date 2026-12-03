@@ -137,7 +137,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
             Divider(height: 1, color: AppColors.line),
             _link(Icons.tune, '訂位設定', '改地址、電話、時段、名額',
                 () => _push(ReservationSettingsScreen(membership: m, settings: rs))),
-            _link(Icons.palette_outlined, '訂位頁的樣子', '改 logo、封面照、介紹',
+            _link(Icons.palette_outlined, '訂位頁的樣子', '改 logo、封面照、大標、低消',
                 () => _push(BookingPageScreen(membership: m, settings: rs))),
           ] else
             Text('地址、電話由老闆在訂位設定修改',

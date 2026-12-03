@@ -10,6 +10,7 @@ import '../config.dart';
 import '../data/line_notify_events.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/store_line.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -492,6 +493,29 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   int? _lineLinks; // 0081：我綁了 LINE 私訊沒
   bool? _lineGroupBound; // 0156：這家店綁了 LINE 群組沒（只有老闆）
   Set<String>? _lineEvents; // 0162：哪些通知發到 LINE 群組（公版、只有老闆）
+  StoreLineStatus? _lineStatus; // 0160：公版的店接上自己的 LINE 官方帳號沒（只有老闆）
+
+  /// 公版的群組要透過店家自己的官方帳號綁（平台沒有公用的機器人）；隱城／小城外用店裡的機器人
+  bool get _lineNeedsOwnAccount => AppConfig.selfSignup && _lineStatus?.connected != true;
+
+  void _loadLineStatus() {
+    if (!AppConfig.selfSignup || !_isOwner) return;
+    _repo.storeLineStatus(_store).then((v) {
+      if (mounted) setState(() => _lineStatus = v);
+    }).catchError((_) {});
+  }
+
+  /// LINE 卡片的一列：名稱（右邊放按鈕）＋一整行說明（第四批驗收 2026-12-03：說明被按鈕擠成三行）
+  Widget _lineItem(String title, String desc, Widget? action) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(title, style: const TextStyle(fontWeight: FontWeight.w600))),
+            if (action != null) action,
+          ]),
+          Text(desc, style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
+        ]),
+      );
 
   // 0156：產生群組綁定代碼（只有老闆）。群組裡要打「綁定 店名 代碼」才綁得上
   Future<void> _lineBindCode() async {
@@ -509,6 +533,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         storeName: widget.membership.storeName,
         first: first!,
         regenerate: () => _repo.createLineGroupBindCode(_store),
+        botLabel: AppConfig.selfSignup
+            ? '你的 LINE 官方帳號${_lineStatus?.botName == null ? '' : '「${_lineStatus!.botName}」'}'
+            : null,
       ),
     );
     _repo.lineGroupBound(_store).then((v) {
@@ -583,6 +610,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           _repo.lineNotifyEvents(_store).then((v) {
             if (mounted) setState(() => _lineEvents = v);
           }).catchError((_) {});
+          _loadLineStatus();
         }
       }
     }
@@ -595,6 +623,41 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       child: SectionCard(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           if (_isOwner) ...[
+            // 順序照設定的順序：官方帳號（公版）→ 群組 → 通知開關（第四批驗收 2026-12-03：寫「先接官方帳號」卻排在最下面）
+            if (AppConfig.selfSignup)
+              _lineItem(
+                'LINE 官方帳號',
+                _lineStatus == null
+                    ? '讀取中…'
+                    : _lineStatus!.connected
+                        ? '已接上「${_lineStatus!.botName ?? _lineStatus!.basicId ?? 'LINE 官方帳號'}」，通知從這個帳號發出'
+                        : '還沒接上。通知會從你自己的官方帳號發出；免費方案每個月能發的訊息有限，發到群組照群組人數算',
+                TextButton(
+                  onPressed: () async {
+                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: widget.membership)));
+                    _loadLineStatus();
+                    _repo.lineGroupBound(_store).then((v) {
+                      if (mounted) setState(() => _lineGroupBound = v);
+                    }).catchError((_) {});
+                  },
+                  child: Text(_lineStatus?.connected == true ? '查看' : '設定'),
+                ),
+              ),
+            // 0156：群組要用老闆產生的代碼才綁得上；公版要先接上官方帳號（群組裡才有機器人）
+            _lineItem(
+              'LINE 群組',
+              _lineGroupBound == null
+                  ? '讀取中…'
+                  : _lineGroupBound!
+                      ? '已綁定。要換群組，先在原群組打「解除綁定」，再產生代碼'
+                      : _lineNeedsOwnAccount
+                          ? '先接上 LINE 官方帳號，才能綁群組'
+                          : '還沒綁定。把${AppConfig.selfSignup ? '官方帳號' : '店裡的 LINE 機器人'}拉進群組，再產生代碼',
+              TextButton(
+                onPressed: _lineNeedsOwnAccount ? null : _lineBindCode,
+                child: const Text('產生代碼'),
+              ),
+            ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: on,
@@ -621,9 +684,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               title: const Text('LINE 群組通知', style: TextStyle(fontWeight: FontWeight.w700)),
               subtitle: Text(
                   unbound
-                      ? (AppConfig.selfSignup
-                          ? '還沒綁 LINE 群組，綁好才會發（先接上 LINE 官方帳號，再產生群組綁定代碼）'
-                          : '還沒綁 LINE 群組，綁好才會發')
+                      ? '綁好上面的 LINE 群組才會發'
                       : on
                           ? (AppConfig.selfSignup ? '下面勾選的通知會發到這家店的 LINE 群組' : '勾「重要」的交接會發到這家店的 LINE 群組')
                           : (AppConfig.selfSignup ? '已關掉，通知只在 App 裡看' : '已關掉，交接只在 App 裡看'),
@@ -631,11 +692,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
             ),
             // 0162：公版的店自己選哪些通知發到群組（只有老闆；隱城／小城外這一份不顯示）
             if (AppConfig.selfSignup)
-              Row(children: [
-                Expanded(
-                  child: Text(_lineEvents == null ? '要發到群組的通知：讀取中…' : lineNotifySummary(_lineEvents!),
-                      style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
-                ),
+              _lineItem(
+                '要發到群組的通知',
+                _lineEvents == null ? '讀取中…' : lineNotifySummary(_lineEvents!),
                 TextButton(
                   onPressed: () async {
                     await Navigator.of(context)
@@ -646,52 +705,19 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   },
                   child: const Text('選擇'),
                 ),
-              ]),
-            // 0156：群組要用老闆產生的代碼才綁得上
-            Row(children: [
-              Expanded(
-                child: Text(
-                    _lineGroupBound == null
-                        ? 'LINE 群組：讀取中…'
-                        : _lineGroupBound!
-                            ? 'LINE 群組：已綁定。要換群組，先在原群組打「解除綁定」，再產生代碼'
-                            : 'LINE 群組：還沒綁定。產生代碼後，在群組打「綁定 店名 代碼」',
-                    style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               ),
-              TextButton(onPressed: _lineBindCode, child: const Text('產生群組綁定代碼')),
-            ]),
-            // 0160：公版的店可以接自己的 LINE 官方帳號（只有老闆；隱城／小城外這一份不顯示）
-            if (AppConfig.selfSignup)
-              Row(children: [
-                Expanded(
-                  child: Text('LINE 官方帳號：用你自己的帳號發通知，訊息則數算你的',
-                      style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
-                ),
-                TextButton(
-                  onPressed: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: widget.membership)));
-                    _repo.lineGroupBound(_store).then((v) {
-                      if (mounted) setState(() => _lineGroupBound = v);
-                    }).catchError((_) {});
-                  },
-                  child: const Text('設定'),
-                ),
-              ]),
             const Divider(height: 1),
           ],
           // 0081／0084：老闆、店長私訊 AI 助理（也能許願改 App）；公版沒有許願改 App（0161）
-          Row(children: [
-            Expanded(
-              child: Text(
-                  AppConfig.selfSignup
-                      ? ((_lineLinks ?? 0) > 0 ? 'LINE 私訊助理：已綁定，私訊機器人不用 @ 就能問店裡的事' : 'LINE 私訊助理：綁定後可以私訊機器人問店裡的事')
-                      : ((_lineLinks ?? 0) > 0 ? 'LINE 私訊助理：已綁定，私訊機器人不用 @ 就能問店裡的事、許願改 App' : 'LINE 私訊助理：綁定後可以私訊機器人問店裡的事、在 LINE 許願改 App'),
-                  style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
-            ),
+          _lineItem(
+            'LINE 私訊助理',
+            AppConfig.selfSignup
+                ? ((_lineLinks ?? 0) > 0 ? '已綁定，私訊機器人不用 @ 就能問店裡的事' : '綁定後可以私訊機器人問店裡的事')
+                : ((_lineLinks ?? 0) > 0 ? '已綁定，私訊機器人不用 @ 就能問店裡的事、許願改 App' : '綁定後可以私訊機器人問店裡的事、在 LINE 許願改 App'),
             (_lineLinks ?? 0) > 0
                 ? TextButton(onPressed: _unlinkLine, child: const Text('解除'))
-                : TextButton(onPressed: _linkLine, child: const Text('綁定我的 LINE 私訊')),
-          ]),
+                : TextButton(onPressed: _linkLine, child: const Text('綁定')),
+          ),
         ]),
       ),
     );
@@ -1028,7 +1054,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final onReminders = _tabs.index == 1;
     return Scaffold(
       appBar: AppBar(
-        title: Text('${widget.membership.storeName}・交接・提醒'),
+        title: Text(pageTitle('交接・提醒', widget.membership.storeName, storeFirst: true)),
         bottom: TabBar(controller: _tabs, tabs: [
           Tab(text: b == null || b.unreadCount(_me) == 0 ? '交接' : '交接（${b.unreadCount(_me)}）'),
           Tab(text: b == null || b.pendingCount(bizToday()) == 0 ? '提醒' : '提醒（${b.pendingCount(bizToday())}）'),

@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_button.dart';
 
 /// 各身分能看到什麼（顯示在邀請與修改身分的選項下方）
 const _roleHints = {
@@ -59,7 +60,7 @@ class _MembersScreenState extends State<MembersScreen> {
     final state = AppScope.of(context);
     final me = state.repo.currentUserId;
     return Scaffold(
-      appBar: AppBar(title: Text('成員管理・${widget.membership.storeName}')),
+      appBar: AppBar(title: Text(pageTitle('成員管理', widget.membership.storeName))),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _invite,
         icon: const Icon(Icons.person_add_alt_1),
@@ -82,7 +83,7 @@ class _MembersScreenState extends State<MembersScreen> {
                   icon: Icons.info_outline,
                   text: '成員＝能登入這家店 App 的帳號',
                   detail: '排班、打卡、薪資用的是「班表人員」名單（班表分頁），電話、薪資、身分資料在「員工資料」，那兩份是同一份名單。'
-                      '同一個人要在班表人員裡對應他的 App 帳號，打卡、薪資單才會連到他。',
+                      '同一個人要在班表人員裡對應他的 App 帳號，他的手機才看得到自己的出勤、薪資單（店裡的平板打卡不用帳號）。',
                 ),
               _header('成員（${active.length}）'),
               for (final m in active) _memberTile(m, isMe: m.userId == me),
@@ -298,13 +299,7 @@ class _MembersScreenState extends State<MembersScreen> {
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
         actions: [
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: temp));
-              if (c.mounted) showMessage(c, '已複製臨時密碼');
-            },
-            child: const Text('複製'),
-          ),
+          CopyButton(text: temp, label: '複製'),
           FilledButton(onPressed: () => Navigator.pop(c), child: const Text('我記下了')),
         ],
       ),
@@ -417,7 +412,8 @@ class _InviteScreen extends StatefulWidget {
 
 class _InviteScreenState extends State<_InviteScreen> {
   final _name = TextEditingController();
-  Role _role = Role.staff;
+  // 預設看得最少的兼職，要給更多再選（第四批驗收 2026-12-03：預設正職，沒注意就多給了營收、進貨）
+  Role _role = Role.parttime;
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
 
@@ -516,14 +512,8 @@ Future<void> showInviteCodeDialog(BuildContext context,
       ]),
       actions: [
         TextButton(onPressed: () => Navigator.pop(c), child: const Text('完成')),
-        FilledButton.icon(
-          icon: const Icon(Icons.copy),
-          label: const Text('複製邀請訊息'),
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: text));
-            if (c.mounted) showMessage(c, '已複製，貼到 LINE 傳給對方');
-          },
-        ),
+        // 按鈕自己寫「已複製」：對話框裡的提示條會被遮罩蓋住、看不清楚（第四批驗收 2026-12-03）
+        CopyButton(text: text, label: '複製邀請訊息', copied: '已複製，貼到 LINE', filled: true),
       ],
     ),
   );

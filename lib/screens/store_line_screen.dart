@@ -235,6 +235,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
         storeName: widget.membership.storeName,
         first: first,
         regenerate: () => _repo.createLineGroupBindCode(_store),
+        botLabel: '你的 LINE 官方帳號${_status?.botName == null ? '' : '「${_status!.botName}」'}',
       ),
     );
     await _load();
@@ -284,7 +285,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                   style: TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              Text('接上之後，重要交接用你的官方帳號發到工作群組，訊息則數算你自己的；在群組 @機器人 也能問店裡的事。',
+              Text('接上之後，通知會用你自己的官方帳號發到工作群組（免費方案每個月能發的訊息有限，發到群組照群組人數算）；在群組 @機器人 也能問店裡的事。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,
@@ -429,7 +430,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
         const InfoLine(
           icon: null,
           text: '訂位異常通知會用這個帳號私訊老闆',
-          detail: '接上自己的帳號之後，私訊也走這個帳號：訂位頁或線上訂位出問題時，私訊透過這個帳號綁定的老闆（訊息則數算你的，平台的帳號不會再私訊你）。'
+          detail: '接上自己的帳號之後，私訊也走這個帳號：訂位頁或線上訂位出問題時，私訊透過這個帳號綁定的老闆（用的是你這個帳號的訊息則數，平台的帳號不會再私訊你）。'
               '老闆、店長私訊這個帳號也能問店裡的事，只回答這家店；要用 AI 回答，這家店要接自己的 Claude（AI 設定）。'
               '解除這個官方帳號時，私訊綁定會一起解除。',
         ),
@@ -485,6 +486,22 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                             color: AppColors.muted,
                             fontSize: AppType.small,
                             height: 1.5)),
+                    // 最後一步：接上之後，產生代碼的按鈕就放在這裡；還沒接上先說清楚
+                    if (i == storeLineSteps.length - 1)
+                      s.connected
+                          ? Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: FilledButton.tonalIcon(
+                                onPressed: _busy ? null : _bindCode,
+                                icon: const Icon(Icons.group_add_outlined, size: 20),
+                                label: const Text('產生群組綁定代碼'),
+                              ),
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 6),
+                              child: Text('接上官方帳號（第 5 步）之後，「產生群組綁定代碼」會出現在這裡。',
+                                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
+                            ),
                     if (storeLineStepLinks[i] case final links?)
                       Wrap(spacing: 4, children: [
                         for (final (label, url) in links)

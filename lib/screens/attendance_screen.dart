@@ -300,12 +300,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   Text('這是店裡的打卡用帳號：打卡請用第一頁「打卡」，輸入自己的 4 位數密碼',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
                 else if (me.bindingPending)
-                  Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次，之後才能打卡、看自己的出勤',
+                  Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次，之後就能自己設打卡密碼、看自己的出勤',
                       style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                 else if (!mine)
                   // 老闆、店長自己沒排班就不用提示（老闆 2026-11-18）；老闆帳號不放自己的打卡狀態
                   if (!me.canManage)
-                    Text('你的帳號還沒對應到員工資料：請店長或老闆在「班表人員」替你對應一次，之後就能打卡、看自己的出勤',
+                    Text('你的帳號還沒對應到員工資料：請店長或老闆在「班表人員」替你對應一次，之後就能自己設打卡密碼、看自己的出勤',
                         style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                   else
                     const SizedBox.shrink()
@@ -368,6 +368,19 @@ class _AttendanceCardState extends State<AttendanceCard> {
                                   membership: widget.membership, data: widget.data, codeTimes: widget.codeTimes)))
                           .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('出勤管理'),
+                    ),
+                  // 員工資料原本只在出勤管理的第 7 個分頁，手機上看不到（第四批驗收 2026-12-03）：打卡卡片上直接放一顆，跟沒開打卡時一樣
+                  if (me.canManage)
+                    OutlinedButton(
+                      onPressed: () => Navigator.of(context)
+                          .push(MaterialPageRoute(
+                              builder: (_) => AttendanceManageScreen(
+                                  membership: widget.membership,
+                                  data: widget.data,
+                                  codeTimes: widget.codeTimes,
+                                  staffOnly: true)))
+                          .then((_) => widget.onPeopleChanged?.call()),
+                      child: const Text('員工資料'),
                     ),
                   ..._payrollButtons(me),
                 ]),

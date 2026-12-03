@@ -145,8 +145,9 @@ class _PlatformWishesScreenState extends State<PlatformWishesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            // 客服管道還沒定，遇到問題、要改店名也先寫這裡（第四批驗收 2026-12-03：說明頁叫人寫許願單，這裡只寫「少了什麼功能」）
                             const Text(
-                              'App 少了什麼功能？寫下來送給平台。',
+                              'App 少了什麼功能？有問題、要改店名，也寫在這裡。',
                               style: TextStyle(
                                 fontSize: AppType.title,
                                 fontWeight: AppFont.heading,
@@ -422,7 +423,7 @@ class _WishComposerState extends State<_WishComposer> {
               ),
               const SizedBox(height: 4),
               Text(
-                '寫清楚在哪個畫面、想做到什麼，平台比較好判斷。',
+                '寫清楚在哪個畫面、想做到什麼（或遇到什麼問題），平台比較好判斷。',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,

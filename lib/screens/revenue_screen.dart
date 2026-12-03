@@ -92,9 +92,34 @@ class _RevenueScreenState extends State<RevenueScreen> {
         ]),
       );
 
+  AppState? _app;
+
+  /// 「開始使用」的登記營收：切到這一頁就直接打開今天的表單（登記過就是修改，不會重複；第四批驗收 2026-12-03）
+  void _onAction() {
+    final app = _app;
+    if (app == null || app.actionRequest.value != 'revenue.new') return;
+    app.actionRequest.value = null;
+    if (!_canWrite) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _open();
+    });
+  }
+
+  @override
+  void dispose() {
+    _app?.actionRequest.removeListener(_onAction);
+    super.dispose();
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    if (!identical(app, _app)) {
+      _app?.actionRequest.removeListener(_onAction);
+      _app = app..actionRequest.addListener(_onAction);
+      _onAction();
+    }
     if (_started) return;
     _started = true;
     _future = _load();
@@ -444,9 +469,13 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
             child: () {
               final r = rows[i];
               if (r.isEmpty) {
+                // 每一欄各放一個「—」，跟上面的數字對齊（第四批驗收 2026-12-03：只有營業額那欄有，看起來像漏了）
+                final none = cell.copyWith(color: AppColors.muted);
                 return Row(children: [
                   SizedBox(width: 44, child: Text('週${_names[i]}', style: cell)),
-                  Expanded(child: Text('—', textAlign: TextAlign.right, style: TextStyle(color: AppColors.muted))),
+                  Expanded(child: Text('—', textAlign: TextAlign.right, style: none)),
+                  SizedBox(width: 64, child: Text('—', textAlign: TextAlign.right, style: none)),
+                  SizedBox(width: 72, child: Text('—', textAlign: TextAlign.right, style: none)),
                 ]);
               }
               final guests = r.fold<int>(0, (a, e) => a + e.guests);
@@ -731,9 +760,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         builder: (c) => AlertDialog(
           title: Text(title),
           content: Text(body),
+          // 比較安全的「回去修改」當主要按鈕（第四批驗收 2026-12-03：順手一按就存進去了）
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去修改')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
+            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去修改')),
           ],
         ),
       ) ??
@@ -846,7 +876,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   Widget _num(String f, String label, {bool money = true}) => NumberField(
         controller: _c[f],
         enabled: !_readOnly,
-        negative: money ? '金額不能是負數' : '人數不能是負數',
+        negative: money ? '金額不能打負號' : '人數不能打負號',
         decoration: InputDecoration(labelText: label, prefixText: money ? '\$ ' : null, suffixText: money ? null : '位'),
       );
 
@@ -854,7 +884,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         key: Key('line-${l.id}'),
         controller: _lc[l.id],
         enabled: !_readOnly,
-        negative: '金額不能是負數',
+        negative: '金額不能打負號',
         decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
       );
 
@@ -946,7 +976,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         leading: const Icon(Icons.event),
         title: const Text('營業日'),
         subtitle: Text(
-          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），儲存會更新' : '凌晨 6 點前算前一個營業日',
+          // 跟下面的按鈕叫同一個名字（第四批驗收 2026-12-03：上面寫儲存、按鈕寫更新）
+          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '凌晨 6 點前算前一個營業日',
           style: TextStyle(fontSize: AppType.small, color: editing ? AppColors.warn : null),
         ),
         trailing: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(_date!), style: const TextStyle(fontSize: AppType.title)),

@@ -48,6 +48,13 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
 
+  /// 公版登入頁的「我要開店」「我有邀請碼」：直接到建立帳號、選好那一邊
+  void _startSignUp({required bool own}) => setState(() {
+        _signUp = true;
+        _own = own;
+        _clearErrs();
+      });
+
   Future<void> _submitSignUp() async {
     final email = _email.text.trim();
     final code = _code.text.trim();
@@ -338,7 +345,38 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : Text(_signUp ? (_own ? '建立帳號' : '建立帳號並加入') : '登入', style: const TextStyle(fontSize: AppType.title)),
                   ),
-                  if (!AppConfig.demo || AppConfig.selfSignup) ...[
+                  // 公版的登入頁直接放「我要開店」「我有邀請碼」（第四批驗收 2026-12-03：要先點「第一次使用」才看得到）
+                  if (AppConfig.selfSignup && !_signUp) ...[
+                    const SizedBox(height: 20),
+                    Row(children: [
+                      Expanded(child: Divider(color: AppColors.line)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text('第一次使用', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ),
+                      Expanded(child: Divider(color: AppColors.line)),
+                    ]),
+                    const SizedBox(height: 14),
+                    Row(children: [
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _startSignUp(own: true),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          icon: const Icon(Icons.storefront_outlined),
+                          label: const Text('我要開店'),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          onPressed: _busy ? null : () => _startSignUp(own: false),
+                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          icon: const Icon(Icons.key_outlined),
+                          label: const Text('我有邀請碼'),
+                        ),
+                      ),
+                    ]),
+                  ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[
                     const SizedBox(height: 12),
                     TextButton(
                       onPressed: _busy
@@ -347,9 +385,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                 _signUp = !_signUp;
                                 _clearErrs();
                               }),
-                      child: Text(_signUp
-                          ? '已經有帳號？回到登入'
-                          : (AppConfig.selfSignup ? '第一次使用？建立帳號' : '第一次使用？用邀請碼建立帳號')),
+                      child: Text(_signUp ? '已經有帳號？回到登入' : '第一次使用？用邀請碼建立帳號'),
                     ),
                   ],
                 ]),

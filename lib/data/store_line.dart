@@ -111,7 +111,7 @@ String? storeLineTokenProblem(String token) {
 const storeLineSteps = <(String, String)>[
   (
     '申請 LINE 官方帳號',
-    '到 LINE Official Account Manager 用店的名字開一個官方帳號（免費方案就可以，訊息則數算你自己的）。',
+    '到 LINE Official Account Manager 用店的名字開一個官方帳號。免費方案就可以：每個月能發的訊息有限，發到群組照群組人數算。',
   ),
   (
     '打開 Messaging API',
@@ -133,7 +133,8 @@ const storeLineSteps = <(String, String)>[
     '打開 Use webhook、允許加入群組',
     'Messaging API 分頁打開「Use webhook」；官方帳號的回應設定關掉「自動回應訊息」，帳號設定打開「允許被加入群組」。',
   ),
-  ('拉進群組、綁定', '把官方帳號拉進店裡的工作群組，按下面「產生群組綁定代碼」，在群組打「綁定 店名 代碼」。'),
+  // 第四批驗收 2026-12-03：寫「按下面」，下面卻沒有按鈕。按鈕放在這一步裡（接上之後才出現）
+  ('拉進群組、綁定', '把官方帳號拉進店裡的工作群組，按「產生群組綁定代碼」，在群組打「綁定 店名 代碼」。'),
 ];
 
 const storeLineOaManagerUrl = 'https://manager.line.biz/';

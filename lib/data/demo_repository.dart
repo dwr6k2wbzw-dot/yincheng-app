@@ -1084,8 +1084,9 @@ class DemoRepository implements Repository {
   final Map<String, Map<DateTime, int>> _leaveUsed = {};
   double _leaveEnd(String id, DateTime month) =>
       _leaveBase(id, month) - (_leaveUsed[id]?[month] ?? 0);
+  // 範例店的人起算 7 天；自己新增、名冊匯入的人從 0 開始（第四批驗收 2026-12-03：剛加的人就有 7 天特休，看起來像算錯）
   double _leaveBase(String id, DateTime month) =>
-      7 +
+      (_freshPeople.any((x) => x.id == id) || _demoStaffPeople.any((x) => x.p.id == id) ? 0 : 7) +
       (_leaveAdj[id]?.entries
               .where((e) => !e.key.isAfter(month))
               .fold<double>(0, (s, e) => s + e.value) ??
@@ -6657,6 +6658,15 @@ class DemoRepository implements Repository {
     final people = [for (final p in m.people) if (p.active) p];
     final timed = {for (final t in await shiftMarkTimes(storeId)) t.mark};
     final used = {for (final d in m.marks.values) ...d.values};
+    // 照這家店的功能開關（同 ops 0164）：用班別的店看有沒有班別，用 V 的店看 V 有沒有設時間
+    // （第四批驗收 2026-12-03：示範版寫死成 V，酒吧範本的店一直顯示「設定 V 的時間」）
+    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
+    final codes = StoreFeatures.of(name).shiftCodes;
+    final opts = _optsOf(storeId);
+    bool hasRange(String mk) =>
+        RegExp(r'^\d{2}:\d{2}-\d{2}:\d{2}$').hasMatch(mk) ||
+        opts.any((o) => o.isCode && o.mark == mk && o.timeRange != null) ||
+        timed.contains(mk);
     final kiosk = _kiosks.where((k) => k.active && k.accountUserId != null).firstOrNull;
     final invite = _kioskInviteUntil;
     return AttendanceSetupStatus(
@@ -6667,9 +6677,12 @@ class DemoRepository implements Repository {
       people: people.length,
       unbound: [for (final p in people) if (p.userId == null || !p.userVerified) SetupPerson(p.id, p.label)],
       noPin: [for (final p in people) if (!_pins.containsKey(p.id)) SetupPerson(p.id, p.label)],
-      shiftCodes: false,
-      hasTime: timed.contains('V'),
-      untimed: [for (final mk in const ['V', 'O']) if (used.contains(mk) && !timed.contains(mk)) mk],
+      shiftCodes: codes,
+      hasTime: codes ? opts.any((o) => o.isCode && !o.hidden) : timed.contains('V'),
+      untimed: [
+        for (final mk in used)
+          if (!const {'休', '指休', '特休'}.contains(mk) && !hasRange(mk)) mk,
+      ],
       lastPinPunch: _pinPunches.isEmpty ? null : _pinPunches.map((r) => r.punchedAt).reduce((a, b) => a.isAfter(b) ? a : b),
     );
   }

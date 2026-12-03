@@ -1,22 +1,26 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../data/repository.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'copy_button.dart';
 
 /// 0156：顯示群組綁定代碼（倒數 10 分鐘、可複製整句、過期可重新產生）
 class LineBindDialog extends StatefulWidget {
   final String storeName;
   final LineBindCode first;
   final Future<LineBindCode> Function() regenerate;
+
+  /// 要拉進群組的是誰（公版：店家自己接上的官方帳號名稱）；null＝店裡的 LINE 機器人
+  final String? botLabel;
   const LineBindDialog(
       {super.key,
       required this.storeName,
       required this.first,
-      required this.regenerate});
+      required this.regenerate,
+      this.botLabel});
 
   @override
   State<LineBindDialog> createState() => _LineBindDialogState();
@@ -86,7 +90,7 @@ class _LineBindDialogState extends State<LineBindDialog> {
                       color: expired ? AppColors.bad : AppColors.muted)),
             ),
             const SizedBox(height: 16),
-            Text('1. 把店裡的 LINE 機器人拉進工作群組\n2. 在群組打下面這一句（10 分鐘內、用一次就失效）',
+            Text('1. 把${widget.botLabel ?? '店裡的 LINE 機器人'}拉進工作群組\n2. 在群組打下面這一句（10 分鐘內、用一次就失效）',
                 style: small),
             const SizedBox(height: 8),
             Container(
@@ -107,13 +111,8 @@ class _LineBindDialogState extends State<LineBindDialog> {
           TextButton(
               onPressed: _busy ? null : _again, child: const Text('重新產生'))
         else
-          TextButton(
-            onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: command));
-              if (context.mounted) showMessage(context, '已複製，貼到 LINE 群組送出');
-            },
-            child: const Text('複製這一句'),
-          ),
+          // 按鈕自己寫「已複製」：對話框裡的提示條會被遮罩蓋住（第四批驗收 2026-12-03）
+          CopyButton(text: command, label: '複製這一句', copied: '已複製，貼到群組'),
         FilledButton(
             onPressed: () => Navigator.pop(context), child: const Text('好了')),
       ],

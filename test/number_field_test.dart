@@ -6,7 +6,7 @@ import 'package:yincheng_ops/widgets/number_field.dart';
 void main() {
   group('哪些修改不收、為什麼', () {
     test('負號、字母不收', () {
-      expect(numberEditProblem('', '-500'), '不能填負數');
+      expect(numberEditProblem('', '-500'), '不能打負號');
       expect(numberEditProblem('', '－500', negative: '退貨請打開開關'), '退貨請打開開關');
       expect(numberEditProblem('', 'abc300'), '只能填數字');
       expect(numberEditProblem('300', '300元'), '只能填數字');
@@ -35,6 +35,62 @@ void main() {
     });
   });
 
+  // 第四批驗收 2026-12-03：打 600.5 變成 6005（客人看到錯的低消；營收、進貨金額也一樣）
+  group('整數欄打了小數點，接著打的數字也不收', () {
+    TextEditingValue at(String t, [int? caret]) =>
+        TextEditingValue(text: t, selection: TextSelection.collapsed(offset: caret ?? t.length));
+    late List<String> problems;
+    late DateTime now;
+    late NumberInputGuard g;
+    setUp(() {
+      problems = [];
+      now = DateTime(2026, 12, 3, 12);
+      g = NumberInputGuard(onProblem: problems.add, now: () => now);
+    });
+    TextEditingValue type(TextEditingValue cur, String chars) {
+      for (final ch in chars.split('')) {
+        final o = cur.selection.baseOffset;
+        cur = g.formatEditUpdate(cur, at(cur.text.substring(0, o) + ch + cur.text.substring(o), o + 1));
+      }
+      return cur;
+    }
+
+    test('一個字一個字打 600.5 → 600，不會變 6005', () {
+      expect(type(at(''), '600.5').text, '600');
+      expect(problems, [numberIntegerOnly, numberFractionDropped]);
+    });
+
+    test('12.00 → 12，不會變 1200；全形數字也一樣', () {
+      expect(type(at(''), '12.00').text, '12');
+      expect(type(at(''), '３．５').text, '3');
+    });
+
+    test('刪掉一個字、或游標移到別的地方，就照常打', () {
+      var cur = type(at(''), '60.');
+      cur = g.formatEditUpdate(cur, at('6')); // 刪掉 0
+      expect(type(cur, '5').text, '65');
+
+      cur = type(at(''), '600.');
+      cur = g.formatEditUpdate(cur, at('600', 0)); // 只移游標（打字時才會叫到這裡，這裡模擬移完的狀態）
+      expect(type(at('600', 0), '1').text, '1600');
+    });
+
+    test('過了 4 秒就照常打（提示也已經收掉了）', () {
+      var cur = type(at(''), '600.');
+      now = now.add(const Duration(seconds: 5));
+      expect(type(cur, '5').text, '6005');
+    });
+
+    test('可以有小數的欄位照常', () {
+      final d = NumberInputGuard(onProblem: problems.add, decimals: true);
+      var cur = at('');
+      for (final ch in '0.5'.split('')) {
+        cur = d.formatEditUpdate(cur, at(cur.text + ch));
+      }
+      expect(cur.text, '0.5');
+    });
+  });
+
   testWidgets('打了不收的字：欄位不變、下面寫原因；提示留 4 秒', (tester) async {
     final c = TextEditingController(text: '500');
     await tester.pumpWidget(MaterialApp(
@@ -46,14 +102,14 @@ void main() {
     await tester.enterText(find.byType(TextField), '-500');
     await tester.pump();
     expect(c.text, '500');
-    expect(find.text('不能填負數'), findsOneWidget);
+    expect(find.text('不能打負號'), findsOneWidget);
 
     await tester.enterText(find.byType(TextField), '12.5');
     await tester.pump();
     expect(c.text, '500');
     expect(find.text('只能填整數'), findsOneWidget);
 
-    // 接著打對了，提示照樣留著（打 12.5 時「5」照收，要讓人看得到為什麼變 125）
+    // 接著整個換成對的，提示照樣留著
     await tester.enterText(find.byType(TextField), '１２００');
     await tester.pump();
     expect(c.text, '1200');

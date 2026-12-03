@@ -189,7 +189,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           // 往下捲時浮動按鈕收起來，不蓋住清單右邊的狀態、時間軸（試用報告 2026-12-02）
           return ScrollHidesFab(builder: (_, showFab) => Scaffold(
             appBar: AppBar(
-              title: Text('訂位・${widget.membership.storeName}'),
+              title: Text(pageTitle('訂位', widget.membership.storeName)),
               actions: [
                 // 示範版：公版那一份有示範訂位頁（book/）；兩家店的示範版沒有
                 if (settings != null && (!AppConfig.demo || AppConfig.selfSignup))
@@ -267,12 +267,13 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.event_seat_outlined, size: 40, color: AppColors.muted),
             const SizedBox(height: 14),
-            Text('這家店還沒有開線上訂位', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+            // 第四批驗收 2026-12-03：寫「電話訂位也會記在這裡」卻沒有按鈕。設好訂位（時段）才能記，不想對客人開放可以暫停
+            Text('這家店還沒有設訂位', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
             const SizedBox(height: 8),
             Text(
                 owner
-                    ? '設好訂位網址和開放的時段，客人就能自己上網訂位；\n電話訂位、現場客也會記在這裡。'
-                    : '請老闆到「開店設定」設定線上訂位。',
+                    ? '設好訂位時段，就能在這裡記電話訂位、現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。'
+                    : '請老闆到「開店設定」設好訂位，之後就能在這裡記電話訂位。',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55)),
             if (owner) ...[
@@ -285,7 +286,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                   if (mounted) _reload();
                 },
                 icon: const Icon(Icons.storefront_outlined),
-                label: const Text('設定線上訂位'),
+                label: const Text('設定訂位'),
               ),
             ],
           ]),
@@ -562,7 +563,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           [
             if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}',
             r.phone.isEmpty ? '沒留電話' : r.phone,
-            r.walkIn ? '現場客' : (r.source == 'web' ? '網路訂位${r.refLabel == null ? '' : '（${r.refLabel}）'}' : '電話訂位'),
+            // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
+            r.walkIn || (r.source == 'app' && r.name == _walkInName)
+                ? '現場客'
+                : (r.source == 'web' ? '網路訂位${r.refLabel == null ? '' : '（${r.refLabel}）'}' : '電話訂位'),
             if (r.clearedAt != null) '已清桌',
             if (r.lang == 'en') '英文客人',
             if (r.lang == 'ja') '日文客人',
@@ -1404,7 +1408,12 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               onChanged: _inline ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
               decoration: _inline
                   ? InputDecoration(
-                      labelText: '電話', helperText: '電話和 Email 至少留一個', counterText: '', errorText: _phoneErr, errorMaxLines: 2)
+                      labelText: '電話',
+                      // 選了「現場客」就不用留（第四批驗收 2026-12-03：提示還寫至少留一個）
+                      helperText: _name.text.trim() == _walkInName ? '現場客可以不留電話' : '電話和 Email 至少留一個',
+                      counterText: '',
+                      errorText: _phoneErr,
+                      errorMaxLines: 2)
                   : const InputDecoration(labelText: '電話（選填）', counterText: '')),
           const SizedBox(height: 12),
           TextField(

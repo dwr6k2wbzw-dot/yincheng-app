@@ -508,7 +508,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text('薪資・${widget.membership.storeName}')),
+        appBar: AppBar(title: Text(pageTitle('薪資', widget.membership.storeName))),
         body: FutureBuilder(
           future: _future,
           builder: (context, snap) {

@@ -3,6 +3,7 @@ import '../data/store_features.dart';
 
 import '../app_state.dart';
 import '../data/assistant.dart';
+import '../data/data_changes.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../theme.dart';
@@ -12,6 +13,7 @@ import '../widgets/lazy_indexed_stack.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import 'attendance_setup_screen.dart';
+import 'onboarding_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
@@ -240,6 +242,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreInfoScreen(membership: m)));
                 return;
               }
+              if (v == 'onboard') {
+                // 總覽的開店設定卡片收起來之後，從這裡回來（第四批驗收 2026-12-03）；回來時總覽的卡片重讀進度
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OnboardingScreen(membership: m)));
+                markOverviewDataChanged();
+                return;
+              }
               if (v == 'help') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => HelpScreen(membership: m)));
                 return;
@@ -345,15 +353,25 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   List<PopupMenuEntry<String>> _saasMenu(Membership m, AppState state) {
     final owner = m.role == Role.owner;
     final mgr = owner || m.role == Role.manager;
-    PopupMenuItem<String> item(String v, IconData icon, String t) =>
-        PopupMenuItem(value: v, child: ListTile(leading: Icon(icon), title: Text(t)));
+    // 一項 44 高（第四批驗收 2026-12-03：選單比畫面長，「登出」只露出一半）
+    PopupMenuItem<String> item(String v, IconData icon, String t) => PopupMenuItem(
+          value: v,
+          height: 44,
+          child: Row(children: [
+            Icon(icon, size: 22, color: AppColors.muted),
+            const SizedBox(width: 14),
+            Expanded(child: Text(t, overflow: TextOverflow.ellipsis)),
+          ]),
+        );
     final groups = <(String, List<PopupMenuEntry<String>>)>[
       ('這家店', [
         if (mgr) item('members', Icons.group_outlined, '成員管理'),
         if (mgr) item('store', Icons.storefront_outlined, '店家資料'),
-        item('docs', Icons.folder_copy_outlined, '資料庫'),
+        // 「資料庫」看不出是什麼（第四批驗收）：公版叫文件庫，隱城／小城外那一份照舊
+        item('docs', Icons.folder_copy_outlined, '文件庫（合約、報價單）'),
       ]),
       ('設定', [
+        if (owner) item('onboard', Icons.flag_outlined, '開店設定'),
         if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
         if (owner) item('attset', Icons.fingerprint, '打卡設定'),
         if (mgr) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
@@ -374,10 +392,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final out = <PopupMenuEntry<String>>[];
     for (final (title, items) in groups) {
       if (items.isEmpty) continue;
-      if (out.isNotEmpty) out.add(const PopupMenuDivider());
+      if (out.isNotEmpty) out.add(const PopupMenuDivider(height: 9));
       out.add(PopupMenuItem<String>(
         enabled: false,
-        height: 32,
+        height: 26,
         child: Semantics(
           header: true,
           child: Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontWeight: AppFont.label)),

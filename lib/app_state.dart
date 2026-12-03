@@ -17,6 +17,10 @@ class AppState extends ChangeNotifier {
   /// 主畫面收到就切過去、清成 null
   final tabRequest = ValueNotifier<String?>(null);
 
+  /// 切過去之後直接打開的畫面（'revenue.new' 登記營收、'purchases.new' 新增進貨；第四批驗收 2026-12-03：
+  /// 按「登記營收」只切到分頁，還要再按一次）。那個分頁收到就打開、清成 null
+  final actionRequest = ValueNotifier<String?>(null);
+
   List<Membership> memberships = [];
   Membership? current;
   bool loading = false;

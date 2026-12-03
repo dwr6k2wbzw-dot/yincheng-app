@@ -27,6 +27,14 @@ void main() {
     expect(ids(Role.owner), ['revenue', 'purchases', 'attendance']);
   });
 
+  test('登記營收、記進貨切過去直接打開表單；排班只切分頁', () {
+    final byId = {for (final a in startActionsFor(as(Role.owner))) a.id: a};
+    expect(byId['revenue']!.open, 'revenue.new');
+    expect(byId['purchases']!.open, 'purchases.new');
+    expect(byId['schedule']!.open, isNull);
+    expect(byId['schedule']!.desc, isNot(contains('一鍵')));
+  });
+
   test('切分頁用的名稱跟主畫面的分頁一樣', () {
     for (final a in startActionsFor(as(Role.owner))) {
       if (a.tab != null) expect(const ['營收', '進貨', '班表'], contains(a.tab), reason: a.id);

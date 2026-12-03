@@ -46,13 +46,13 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
   Widget build(BuildContext context) {
     final m = widget.membership;
     if (widget.staffOnly) {
-      return Scaffold(appBar: AppBar(title: Text('員工資料・${m.storeName}')), body: _StaffTab(membership: m));
+      return Scaffold(appBar: AppBar(title: Text(pageTitle('員工資料', m.storeName))), body: _StaffTab(membership: m));
     }
     return DefaultTabController(
       length: 7,
       child: Scaffold(
         appBar: AppBar(
-          title: Text('出勤管理・${m.storeName}'),
+          title: Text(pageTitle('出勤管理', m.storeName)),
           bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: '異常'), Tab(text: '比對班表'), Tab(text: '加班'), Tab(text: '出勤'), Tab(text: '原始紀錄'), Tab(text: '打卡機'), Tab(text: '員工資料')
           ]),
@@ -940,24 +940,15 @@ class _StaffTabState extends State<_StaffTab> {
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
           final owner = widget.membership.role == Role.owner;
           final (staff, pins) = snap.data!;
-          return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+          final list = ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, AppConfig.selfSignup ? 96 : 32), children: [
             // 三份名單各是什麼、在這裡也能新增人（公版試用報告 2026-12-02；隱城／小城外這一份照舊）
             if (AppConfig.selfSignup) ...[
               const InfoLine(
                 icon: Icons.info_outline,
                 text: '員工資料＝班表人員的電話、薪資、身分資料',
-                detail: '名單跟「班表人員」是同一份：在這裡新增的人，班表上也會出現。要讓他用 App 打卡、看薪資單，'
-                    '到「⋯ → 成員管理」邀請，再到班表人員替他對應帳號。',
+                detail: '名單跟「班表人員」是同一份：在這裡新增的人，班表上也會出現。店裡的平板用密碼打卡，不用帳號；'
+                    '要讓他用自己的手機看出勤、薪資單，到「⋯ → 成員管理」邀請，再到班表人員替他對應帳號。',
               ),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: () => _addStaff(staff),
-                  icon: const Icon(Icons.person_add_alt_1, size: 18),
-                  label: const Text('新增員工'),
-                ),
-              ),
-              const SizedBox(height: 8),
             ],
             InfoLine(
                 text: owner ? '老闆看得到全部（含薪資、身分證、帳號）' : '身分證、帳號只顯示遮罩；薪資看得到、改得了別人的，自己的只能看',
@@ -995,6 +986,17 @@ class _StaffTabState extends State<_StaffTab> {
                 },
               ),
           ]);
+          if (!AppConfig.selfSignup) return list;
+          // 新增按鈕跟「班表人員」一樣叫「新增員工」、一樣放右下角（第四批驗收 2026-12-03：同一份名單，兩邊按鈕不一樣）
+          return Scaffold(
+            backgroundColor: Colors.transparent,
+            floatingActionButton: FloatingActionButton.extended(
+              onPressed: () => _addStaff(staff),
+              icon: const Icon(Icons.person_add_alt_1),
+              label: const Text('新增員工'),
+            ),
+            body: list,
+          );
         },
       );
 }
@@ -1092,13 +1094,13 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           text: '還沒對應 App 帳號',
           icon: Icons.link_off,
           detail: '到「班表 → 班表人員」點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
-              '沒對應的人登入後 App 不知道他是誰：不能打卡、看不到自己的出勤和薪資單。');
+              '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       InfoLine(
           text: 'App 帳號 ${e.userName ?? '—'}・${_verified ? '已對應' : '還沒生效'}',
           icon: _verified ? Icons.verified_user_outlined : Icons.hourglass_empty,
-          detail: '還沒生效的是以前員工自己選的：這個帳號還看不到這個人的個資和薪資，也不能打卡。'
+          detail: '還沒生效的是以前員工自己選的：這個帳號還看不到這個人的個資和薪資（平板照樣能用密碼打卡）。'
               '老闆在這裡確認，或店長到「班表人員」重新指定一次同一個帳號，就生效。已經對應好的要改，請找老闆。'),
       if (_owner)
         Align(

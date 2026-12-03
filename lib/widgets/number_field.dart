@@ -24,6 +24,12 @@ String halfWidthNumber(String s) {
   return b.toString();
 }
 
+/// 整數欄打了小數點時的提示
+const numberIntegerOnly = '只能填整數';
+
+/// 小數點被擋下之後，接著打的數字也不收時的提示
+const numberFractionDropped = '只能填整數，小數點後面的數字沒有打進去';
+
 /// 數字欄這一次的修改收不收：不收回傳原因（顯示在欄位下面），收回傳 null。
 /// - 負號一律不收（[negative] 是原因，例如進貨要說「退貨請打開下面的開關」）
 /// - 字母、符號不收（逗號可以，貼上「1,200」用）
@@ -31,14 +37,14 @@ String halfWidthNumber(String s) {
 /// - 小數點只能一個；[maxDigits] 限制數字的位數（不算逗號、小數點）
 /// - [grouping] 是 false：不收逗號（存檔時不會把逗號拿掉的欄位，例如低消、每天名額）
 String? numberEditProblem(String oldText, String newText,
-    {bool decimals = false, String negative = '不能填負數', int? maxDigits, bool grouping = true}) {
+    {bool decimals = false, String negative = '不能打負號', int? maxDigits, bool grouping = true}) {
   final t = halfWidthNumber(newText);
   if (t.contains('-')) return negative;
   if (RegExp(r'[^0-9.,]').hasMatch(t)) return '只能填數字';
   if (!grouping && t.contains(',')) return '只能填數字，不用逗號';
   if (t.contains('.')) {
     if (!decimals && !halfWidthNumber(oldText).contains('.')) {
-      return '只能填整數';
+      return numberIntegerOnly;
     }
     if ('.'.allMatches(t).length > 1) return '小數點只能有一個';
   }
@@ -48,26 +54,61 @@ String? numberEditProblem(String oldText, String newText,
   return null;
 }
 
-/// 套在 TextField 上：不收的修改照舊不進欄位，但會呼叫 [onProblem] 說原因；全形字換成半形
+/// 套在 TextField 上：不收的修改照舊不進欄位，但會呼叫 [onProblem] 說原因；全形字換成半形。
+///
+/// 整數欄打了小數點：小數點不收，**接著在同一個位置打的數字也不收**（4 秒內、中間沒有刪字或移游標）。
+/// 不然打 600.5 會變成 6005、打 12.00 會變成 1200，金額默默變十倍、百倍（第四批驗收 2026-12-03）。
 class NumberInputGuard extends TextInputFormatter {
   NumberInputGuard(
       {required this.onProblem,
       this.decimals = false,
-      this.negative = '不能填負數',
+      this.negative = '不能打負號',
       this.maxDigits,
-      this.grouping = true});
+      this.grouping = true,
+      DateTime Function()? now})
+      : _now = now ?? DateTime.now;
   final void Function(String problem) onProblem;
   final bool decimals;
   final String negative;
   final int? maxDigits;
   final bool grouping;
+  final DateTime Function() _now;
+
+  /// 小數點被擋下的位置；接著在這裡打的數字也不收，到 [_cutUntil] 為止
+  int? _cutAt;
+  DateTime? _cutUntil;
+
+  static const _cutFor = Duration(seconds: 4);
+
+  /// 這次的修改是不是「在 [at] 這個位置只插進了數字」（游標本來就停在那裡、沒有選取）
+  static bool _digitsInsertedAt(TextEditingValue oldValue, TextEditingValue newValue, int at) {
+    final o = oldValue.text, n = halfWidthNumber(newValue.text);
+    if (!oldValue.selection.isCollapsed || oldValue.selection.baseOffset != at) return false;
+    if (n.length <= o.length || at > o.length) return false;
+    if (!n.startsWith(o.substring(0, at)) || !n.endsWith(o.substring(at))) return false;
+    return RegExp(r'^[0-9]+$').hasMatch(n.substring(at, n.length - (o.length - at)));
+  }
 
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
+    final cut = _cutAt;
+    if (cut != null) {
+      final until = _cutUntil;
+      if (until != null && _now().isBefore(until) && _digitsInsertedAt(oldValue, newValue, cut)) {
+        _cutUntil = _now().add(_cutFor); // 還在打小數點後面：繼續擋
+        onProblem(numberFractionDropped);
+        return oldValue;
+      }
+      _cutAt = null; // 刪了字、移了游標、打了別的，或過了 4 秒：照常
+    }
     final why = numberEditProblem(oldValue.text, newValue.text,
         decimals: decimals, negative: negative, maxDigits: maxDigits, grouping: grouping);
     if (why != null) {
+      if (why == numberIntegerOnly && oldValue.selection.isCollapsed) {
+        _cutAt = oldValue.selection.baseOffset;
+        _cutUntil = _now().add(_cutFor);
+      }
       onProblem(why);
       return oldValue;
     }
@@ -78,8 +119,8 @@ class NumberInputGuard extends TextInputFormatter {
 
 /// 金額、人數、名額這類只收數字的欄位（公版試用報告 2026-12-02：-500 變 500、12.5 變 125、
 /// 低消打 abc300 都沒有提示）：打了不收的字時，那一下不進欄位、欄位下面直接寫為什麼。
-/// 提示留 4 秒（接著打下一個字也不會馬上消失：打 12.5 時「.」不收、「5」照收，要讓人看得到為什麼變 125）。
-/// 其他跟一般 TextField 一樣。
+/// 提示留 4 秒（接著打下一個字也不會馬上消失）。整數欄打 12.5 會變 12（小數點後面的數字也不收），
+/// 不會變成 125。其他跟一般 TextField 一樣。
 class NumberField extends StatefulWidget {
   const NumberField({
     super.key,
@@ -87,7 +128,7 @@ class NumberField extends StatefulWidget {
     required this.decoration,
     this.enabled = true,
     this.decimals = false,
-    this.negative = '不能填負數',
+    this.negative = '不能打負號',
     this.maxDigits,
     this.grouping = true,
     this.textInputAction,

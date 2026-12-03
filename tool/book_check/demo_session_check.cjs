@@ -10,7 +10,8 @@ const store = {};
 const localStorage = { getItem: (k) => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); } };
 const enc = (v) => JSON.stringify(JSON.stringify(v)); // App 用 shared_preferences 存：字串外面再包一層 JSON
 const dec = (k) => JSON.parse(JSON.parse(store[k]));
-const el = () => ({ style: {}, setAttribute() {}, after() {}, prepend() {} });
+const made = [];
+const el = () => { const e = { style: {}, dataset: {}, setAttribute() {}, after() {}, prepend() {} }; made.push(e); return e; };
 const ctx = {
   localStorage, console, setTimeout,
   crypto: { randomUUID: () => 'tok-' + Math.random().toString(36).slice(2) },
@@ -93,6 +94,14 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   const same = { p_phone: '0912-345-678', p_email: 'same@example.com' };
   await book(same); await book({ ...same, p_email: 'other@example.com' });
   check('同一支電話第 3 筆被擋', (await book({ ...same, p_email: 'third@example.com' })).error, '這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
+
+  // 最上面那一條跟著頁面換語言（第四批驗收 2026-12-03：頁面改回中文了，這一條還是英文）
+  const bar = made.find((e) => e.className === 'demo-bar');
+  check('示範說明條有 data-i18n（換語言時一起換）', bar && bar.dataset.i18n, 'demoBar');
+  ctx.YCI.lang = 'en';
+  check('英文頁：示範說明條是英文', ctx.YCI.t('demoBar'), 'Demo booking page · nothing is actually booked or emailed');
+  ctx.YCI.lang = 'zh';
+  check('換回中文：示範說明條是中文', ctx.YCI.t('demoBar'), '示範訂位頁・送出不會真的訂位，也不會寄信');
 
   // 錯誤訊息跟正式的一樣，訂位頁才翻譯得到（i18n.js 的 ERR）
   const i18n = fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8');

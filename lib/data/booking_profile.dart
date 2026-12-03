@@ -1,3 +1,8 @@
+/// 低消說明在編輯畫面上的寫法：存的是 {amount}，老闆看到、打的是〔金額〕（第四批驗收 2026-12-03：看不懂 {amount}）
+const minAmountMark = '〔金額〕';
+String minTextForEdit(String stored) => stored.replaceAll('{amount}', minAmountMark);
+String minTextForSave(String edited) => edited.replaceAll(minAmountMark, '{amount}');
+
 /// 訂位頁上每家店自己的樣子（ops 0135 booking_profiles；0145 起 logo、封面照可以自己上傳）。
 /// 只有老闆能改；客人看到的是訂位頁讀資料庫的這一份。
 class BookingProfile {

@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
@@ -470,7 +471,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: NumberField(
                 controller: _groups,
                 grouping: false,
-                negative: '不能是負數',
+                negative: '不能打負號',
                 decoration: InputDecoration(
                   labelText: '最多幾組',
                   errorText: _err['groups'],
@@ -483,7 +484,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               child: NumberField(
                 controller: _guests,
                 grouping: false,
-                negative: '不能是負數',
+                negative: '不能打負號',
                 decoration: InputDecoration(
                   labelText: '最多幾位',
                   errorText: _err['guests'],
@@ -507,7 +508,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('放上 logo 和封面照，客人打開訂位頁就知道是哪一家。'),
+        _lead('放上 logo 或封面照，客人打開訂位頁就知道是哪一家；放好一張，這一項就會打勾。'),
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,
@@ -568,10 +569,16 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _lead(
           s.complete
               ? '都設好了。把訂位網址放上 IG、Google 商家、LINE，客人就能直接訂位。'
-              : '還有幾項沒做，之後可以從總覽的「開店設定」回來。',
+              : '還差「${[for (final (i, t) in onboardingTasks.indexed) if (!s.taskDone[i]) t].join('」「')}」，'
+                  '之後可以從「⋯ → 開店設定」回來繼續。',
         ),
         const SizedBox(height: 20),
-        for (final (i, t) in onboardingTasks.indexed) _StatusRow(done: s.taskDone[i], text: t),
+        for (final (i, t) in onboardingTasks.indexed)
+          _StatusRow(
+            done: s.taskDone[i],
+            // 訂位頁的樣子要放 logo 或封面照才算（第四批驗收：按了儲存卻沒打勾、沒說原因）
+            text: i == 1 && !s.taskDone[i] ? '$t（還沒放 logo 或封面照）' : t,
+          ),
         if (url != null) ...[
           const SizedBox(height: 24),
           SectionCard(
@@ -728,7 +735,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       showBack: _step > 0,
       onBack: () => _go(_step - 1),
       showSkip: !last && !(_step <= 1 && s.booking),
-      onSkip: () => _go(_step + 1),
+      // 線上訂位有兩頁：先略過就跳過整件事，不用按兩次（第四批驗收 2026-12-03）
+      onSkip: () => _go(_step <= 1 ? 2 : _step + 1),
     );
   }
 }
@@ -752,7 +760,12 @@ class _StepHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                task < total ? '開店設定 ${task + 1}／$total' : '開店設定',
+                // 線上訂位有兩頁：寫清楚還在第 1 件事、這是第幾頁（第四批驗收 2026-12-03：兩頁都寫 1／3，按下一步不會動）
+                task >= total
+                    ? '開店設定'
+                    : step <= 1
+                        ? '開店設定 1／$total・${onboardingTasks[0]}（第 ${step + 1}／2 頁）'
+                        : '開店設定 ${task + 1}／$total',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -762,7 +775,7 @@ class _StepHeader extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  _stepTitles[step],
+                  task >= total && !status.complete ? '還差 ${total - status.done} 件' : _stepTitles[step],
                   style: const TextStyle(
                     fontSize: AppType.heading,
                     fontWeight: FontWeight.w600,
@@ -777,16 +790,22 @@ class _StepHeader extends StatelessWidget {
                     for (var i = 0; i < total; i++) ...[
                       if (i > 0) const SizedBox(width: 6),
                       Expanded(
-                        child: AnimatedContainer(
-                          duration: AppMotion.fast,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(2),
-                            color: i == task
-                                ? AppColors.primary
-                                : done[i]
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(2),
+                          child: Container(
+                            height: 4,
+                            color: i != task && done[i]
                                 ? AppColors.primary.withValues(alpha: 0.45)
                                 : AppColors.line,
+                            alignment: Alignment.centerLeft,
+                            // 現在這件事：線上訂位第 1 頁走一半、第 2 頁走滿
+                            child: i == task
+                                ? AnimatedFractionallySizedBox(
+                                    duration: AppMotion.fast,
+                                    widthFactor: i == 0 && step == 0 ? 0.5 : 1,
+                                    child: Container(color: AppColors.primary),
+                                  )
+                                : null,
                           ),
                         ),
                       ),
@@ -859,6 +878,17 @@ class _OnboardingCardState extends State<OnboardingCard> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load(autoOpen: true));
+    overviewDataChanged.addListener(_reload); // 從「⋯ → 開店設定」回來
+  }
+
+  @override
+  void dispose() {
+    overviewDataChanged.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() {
+    if (mounted) _load();
   }
 
   Future<void> _load({bool autoOpen = false}) async {
@@ -923,7 +953,13 @@ class _OnboardingCardState extends State<OnboardingCard> {
     final s = _s;
     if (s == null) return const SizedBox.shrink();
     if (s.complete || _finished) {
-      return _startHidden ? const SizedBox.shrink() : _startCard(s);
+      if (!_startHidden) return _startCard(s);
+      // 「收起捷徑」只收起捷徑：開店設定還沒做完就留一行提醒，按「先不要提醒」才整張收起（第四批驗收 2026-12-03）
+      final left = [
+        for (final (i, t) in onboardingTasks.indexed)
+          if (!s.taskDone[i]) t,
+      ];
+      return left.isEmpty || _hidden ? const SizedBox.shrink() : _leftCard(left);
     }
     if (_hidden) return const SizedBox.shrink();
     final next = !s.booking
@@ -1031,7 +1067,9 @@ class _OnboardingCardState extends State<OnboardingCard> {
               spacing: 4,
               children: [
                 if (left.isNotEmpty) TextButton(onPressed: _open, child: const Text('繼續設定')),
-                TextButton(onPressed: _hideStart, child: const Text('知道了，不用再顯示')),
+                TextButton(
+                    onPressed: _hideStart,
+                    child: Text(left.isEmpty ? '知道了，不用再顯示' : '收起捷徑')),
               ],
             ),
           ],
@@ -1039,4 +1077,26 @@ class _OnboardingCardState extends State<OnboardingCard> {
       ),
     );
   }
+
+  /// 捷徑收起來之後，開店設定還沒做完的提醒（一行＋繼續設定）
+  Widget _leftCard(List<String> left) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: SectionCard(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.flag_outlined, color: AppColors.primary, size: 20),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text('開店設定還差：${left.join('、')}',
+                    style: const TextStyle(fontSize: AppType.body, height: 1.4)),
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Wrap(spacing: 4, children: [
+              TextButton(onPressed: _open, child: const Text('繼續設定')),
+              TextButton(onPressed: _hide, child: const Text('先不要提醒')),
+            ]),
+          ]),
+        ),
+      );
 }
