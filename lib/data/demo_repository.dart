@@ -5,6 +5,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
@@ -7809,10 +7811,14 @@ class DemoRepository implements Repository {
   static String _n0(num v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
   static String _pct(double? v) => v == null ? '—' : '${(v * 100).toStringAsFixed(1)}%';
 
+  /// AI 助理（示範）算「今天」用的；測試換成固定的日子
+  @visibleForTesting
+  DateTime Function() assistantToday = bizToday;
+
   /// 照這家店自己的資料回答（不認得的問法回 null）
   Future<DocAnswer?> _ownAssistant(String storeId, String q) async {
     DocSource data(String t) => DocSource(kind: 'data', title: t);
-    final today = bizToday();
+    final today = assistantToday();
     String md(DateTime d) => '${d.month}/${d.day}';
     const wd = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
     bool has(List<String> ws) => ws.any(q.contains);
@@ -7851,7 +7857,8 @@ class DemoRepository implements Repository {
           [data('每月總表 ${today.year}-${today.month}')]);
     }
     if (has(['訂位', '幾組', '幾位客人'])) {
-      final day = today.add(const Duration(days: 1));
+      final day = DateTime(today.year, today.month, today.day + 1);
+      await _pullWebBookings(storeId); // 訂位頁剛新增、取消的先讀進來（Codex 審查）
       final list = [
         for (final r in (_demoRes[storeId] ??= isSampleStore(storeId) ? _seedReservations(storeId) : []))
           if (r.date.year == day.year && r.date.month == day.month && r.date.day == day.day && r.status == 'confirmed') r,
@@ -7862,11 +7869,16 @@ class DemoRepository implements Repository {
           [data('訂位 ${md(day)}')]);
     }
     if (has(['班表', '上班', '誰', '排班', '人力'])) {
-      final month = await shiftMonth(storeId, today);
-      final mon = today.subtract(Duration(days: today.weekday - 1));
-      final days = [for (var i = 0; i < 7; i++) mon.add(Duration(days: i))];
+      final mon = DateTime(today.year, today.month, today.day - (today.weekday - 1));
+      final days = [for (var i = 0; i < 7; i++) DateTime(mon.year, mon.month, mon.day + i)];
+      // 這週跨月時，兩個月的班表都要讀（只讀這個月，月底、月初那幾天會不見；Codex 審查）
+      final months = <int, ShiftMonth>{};
+      for (final d in days) {
+        months[d.year * 12 + d.month] ??= await shiftMonth(storeId, DateTime(d.year, d.month));
+      }
+      final src = data('班表 ${months.values.map((m) => '${m.month.month} 月').join('、')}');
       String? who(DateTime d) {
-        if (d.month != month.month.month) return null;
+        final month = months[d.year * 12 + d.month]!;
         final names = [
           for (final p in month.people)
             if (!const ['休', '指休', '特休', ''].contains(month.mark(p.id, d.day) ?? '')) p.fullName ?? p.name,
@@ -7874,8 +7886,8 @@ class DemoRepository implements Repository {
         return names.isEmpty ? null : '${md(d)}（${wd[d.weekday]}）${names.length} 人：${names.join('、')}';
       }
       final lines = [for (final d in days) who(d)].whereType<String>().toList();
-      if (lines.isEmpty) return DocAnswer('這週（${md(days.first)}～${md(days.last)}）還沒有排班。可以到「班表」排，或用自動排班。', [data('班表 ${today.month} 月')]);
-      return DocAnswer('這週（${md(days.first)}～${md(days.last)}）：\n${lines.join('\n')}', [data('班表 ${today.month} 月')]);
+      if (lines.isEmpty) return DocAnswer('這週（${md(days.first)}～${md(days.last)}）還沒有排班。可以到「班表」排，或用自動排班。', [src]);
+      return DocAnswer('這週（${md(days.first)}～${md(days.last)}）：\n${lines.join('\n')}', [src]);
     }
     if (has(['合約', '租', '報價', '保固', '保險', '文件'])) {
       final a = await askStoreDocs(storeId, q, const []);
