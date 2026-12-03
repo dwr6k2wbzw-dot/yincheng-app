@@ -135,10 +135,11 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   if (!context.mounted || act == null) return null;
   if (act == 'shift') {
     try {
-      await repo.setPurchaseNextMonth(p.id, !p.nextMonth);
+      final on = !p.nextMonth; // 先記下方向（示範版會直接改到同一筆，Codex P3）
+      await repo.setPurchaseNextMonth(p.id, on);
       markOverviewDataChanged(); // 總覽的成本率跟著變
       if (context.mounted) {
-        showMessage(context, p.nextMonth ? '已改回算在 ${book.month} 月' : '已改成算到 ${next.month} 月的成本');
+        showMessage(context, on ? '已改成算到 ${next.month} 月的成本' : '已改回算在 ${book.month} 月');
       }
       return 'edited';
     } catch (e) {
