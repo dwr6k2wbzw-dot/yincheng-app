@@ -10,11 +10,14 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/lazy_indexed_stack.dart';
+import '../widgets/terms_consent.dart';
+import '../data/subscription.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import 'attendance_setup_screen.dart';
 import 'onboarding_screen.dart';
 import 'platform_admin_wishes_screen.dart';
+import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
 import 'help_screen.dart';
@@ -140,6 +143,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         floatingActionButton: TextButton(onPressed: state.repo.signOut, child: const Text('登出')),
       );
     }
+    // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
+    if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {
+      return Scaffold(body: TermsGateView(docs: state.termsPending));
+    }
     // 以店家 id 當 key：切換店家時各分頁重新載入
     // 營收分頁只給老闆／店長（資料庫也只允許這兩種角色讀寫營收）
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
@@ -248,6 +255,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 markOverviewDataChanged();
                 return;
               }
+              if (v == 'plan') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
+                return;
+              }
               if (v == 'help') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => HelpScreen(membership: m)));
                 return;
@@ -336,11 +347,17 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ),
         ],
       ),
-      body: FadeTransition(
-        opacity: _fadeCurve,
-        // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
-        child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
-      ),
+      body: Column(children: [
+        // 公版：試用剩幾天、只能看（ops 0188）。兩家店沒有訂閱紀錄，不會出現
+        _SubscriptionBanner(membership: m, sub: state.sub),
+        Expanded(
+          child: FadeTransition(
+            opacity: _fadeCurve,
+            // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
+            child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
+          ),
+        ),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: tab,
         onDestinationSelected: (i) => _go(labels[i]),
@@ -367,6 +384,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       ('這家店', [
         if (mgr) item('members', Icons.group_outlined, '成員管理'),
         if (mgr) item('store', Icons.storefront_outlined, '店家資料'),
+        if (owner) item('plan', Icons.credit_card_outlined, '方案與付款'),
         // 「資料庫」看不出是什麼（第四批驗收）：公版叫文件庫，隱城／小城外那一份照舊
         item('docs', Icons.folder_copy_outlined, '文件庫（合約、報價單）'),
       ]),
@@ -404,6 +422,48 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       out.addAll(items);
     }
     return out;
+  }
+}
+
+/// 標題列下面一條：試用剩幾天、只能看（公版，ops 0188）。老闆點了到「方案與付款」
+class _SubscriptionBanner extends StatelessWidget {
+  const _SubscriptionBanner({required this.membership, required this.sub});
+  final Membership membership;
+  final SubscriptionStatus sub;
+
+  @override
+  Widget build(BuildContext context) {
+    final owner = membership.role == Role.owner;
+    final b = subscriptionBanner(sub, owner: owner);
+    if (b == null) return const SizedBox.shrink();
+    final color = b.warn ? AppColors.warn : AppColors.primary;
+    return Material(
+      color: color.withValues(alpha: 0.14),
+      child: InkWell(
+        onTap: owner
+            ? () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: membership)))
+            : null,
+        child: Semantics(
+          liveRegion: true,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+              child: Row(children: [
+                Icon(b.warn ? Icons.lock_outline : Icons.schedule, size: 18, color: color),
+                const SizedBox(width: 10),
+                Expanded(child: Text(b.text, style: TextStyle(fontSize: AppType.small, height: 1.4, color: AppColors.text))),
+                if (owner) ...[
+                  const SizedBox(width: 8),
+                  Text('方案', style: TextStyle(fontSize: AppType.small, color: color, fontWeight: AppFont.label)),
+                  Icon(Icons.chevron_right, size: 18, color: color),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

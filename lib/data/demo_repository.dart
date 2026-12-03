@@ -27,6 +27,7 @@ import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
 import 'store_features.dart';
+import 'subscription.dart';
 import '../services/clock.dart';
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
@@ -4325,6 +4326,65 @@ class DemoRepository implements Repository {
 
   @override
   Future<bool> platformAdminMe() async => _isPlatformAdmin;
+
+  // 試用與帳號狀態、條款（ops 0188，示範）：只有公版那一份才有。
+  // 網址 ?trial=ended 試用已經結束（只能看）、?trial=3 試用剩 3 天、?terms=1 已經有店的人也要重新同意條款。
+  // 示範版不會真的擋寫入，只顯示畫面
+  List<TermsDoc>? _termsLeft;
+
+  @override
+  Future<SubscriptionStatus> subscriptionStatus(String storeId) async {
+    if (!AppConfig.selfSignup) return SubscriptionStatus.none;
+    final mine = await myMemberships();
+    final m = mine.where((x) => x.storeId == storeId).firstOrNull;
+    if (m == null) throw Exception('message: 你不是這家店的成員,');
+    final q = Uri.base.queryParameters['trial'];
+    final ended = q == 'ended';
+    final days = ended ? 0 : (int.tryParse(q ?? '') ?? (storeId == 'demo-new' ? 30 : 23)).clamp(0, 30);
+    final owners = mine.where((x) => x.role == Role.owner).length;
+    final owner = m.role == Role.owner;
+    return SubscriptionStatus(
+      managed: true,
+      status: 'trial',
+      access: ended ? 'readonly' : 'full',
+      trialEndsAt: DateTime.now().add(Duration(days: ended ? -1 : days)),
+      daysLeft: days,
+      storeCount: owners < 1 ? 1 : owners,
+      priceFirst: owner ? 990 : null,
+      priceExtra: owner ? 690 : null,
+      monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+    );
+  }
+
+  List<TermsDoc> _demoTermsFor({required bool ownerSide}) => [
+        for (final (i, (title, url)) in termsLinks.indexed)
+          if (ownerSide || i == 1) TermsDoc(doc: const ['terms', 'privacy', 'dpa'][i], version: 'demo', title: title, url: url),
+      ];
+
+  @override
+  Future<List<TermsDoc>> termsPending() async {
+    if (!AppConfig.selfSignup) return const [];
+    if (_termsLeft == null) {
+      final mine = await myMemberships();
+      final ownerSide = mine.isEmpty || mine.any((x) => x.role == Role.owner);
+      // 還沒有店（要開店）一定要同意；已經有店的人只在 ?terms=1 時示範「條款改版要重新同意」
+      _termsLeft = mine.isEmpty || Uri.base.queryParameters.containsKey('terms') ? _demoTermsFor(ownerSide: ownerSide) : [];
+    }
+    return List.of(_termsLeft!);
+  }
+
+  @override
+  Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs) async {
+    final left = await termsPending();
+    for (final d in docs) {
+      if (!left.any((x) => x.doc == d.doc && x.version == d.version) &&
+          left.any((x) => x.doc == d.doc)) {
+        throw Exception('message: TERMS_STALE：條款剛更新，請重新整理再看一次,');
+      }
+    }
+    _termsLeft = [for (final x in left) if (!docs.any((d) => d.doc == x.doc && d.version == x.version)) x];
+    return List.of(_termsLeft!);
+  }
 
   @override
   Future<List<PlatformAdminWish>> platformAdminWishes() async {

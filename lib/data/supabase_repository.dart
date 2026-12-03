@@ -14,6 +14,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'subscription.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
@@ -2709,6 +2710,40 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> createPlatformWish(String storeId, String title, String body) async =>
       await _db.rpc('platform_wish_create', params: {'p_store': storeId, 'p_title': title, 'p_body': body}) as String;
+
+  // ops 0188：試用與帳號狀態、條款
+  static bool _missingFn(Object e) {
+    final t = e.toString();
+    return t.contains('PGRST202') || t.contains('Could not find the function');
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionStatus(String storeId) async {
+    try {
+      final r = await _db.rpc('subscription_status', params: {'p_store': storeId});
+      return r is Map ? SubscriptionStatus.fromJson(Map<String, dynamic>.from(r)) : SubscriptionStatus.none;
+    } catch (e) {
+      if (_missingFn(e)) return SubscriptionStatus.none; // 資料庫還沒有 0188
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<TermsDoc>> termsPending() async {
+    try {
+      final r = await _db.rpc('terms_pending');
+      return [for (final x in (r as List? ?? const [])) TermsDoc.fromJson(Map<String, dynamic>.from(x as Map))];
+    } catch (e) {
+      if (_missingFn(e)) return const [];
+      rethrow;
+    }
+  }
+
+  @override
+  Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs) async {
+    final r = await _db.rpc('terms_accept', params: {'p_items': [for (final d in docs) d.toAccept()]});
+    return [for (final x in (r as List? ?? const [])) TermsDoc.fromJson(Map<String, dynamic>.from(x as Map))];
+  }
 
   @override
   Future<bool> platformAdminMe() async {

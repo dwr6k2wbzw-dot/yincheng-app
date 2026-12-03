@@ -59,3 +59,6 @@ sed -i -E "s#(href|src)=\"(style\.css|common\.js|i18n\.js|demo\.js)\"#\1=\"\2?v=
 # 拿掉訂位頁裡兩家店專用的程式和註解，再檢查 App 和訂位頁都沒有兩家店的痕跡（店名、地址、品名、員工、網域、圖檔）
 python3 tool/saas_check.py book "$out/book"
 python3 tool/saas_check.py bundle "$out"
+# 條款頁：示範版的同意畫面也連得到（跟公版同一份）
+rm -rf "$out/legal" && cp -r tool/legal "$out/legal"
+python3 tool/saas_check.py legal "$out/legal"

@@ -8,6 +8,7 @@ import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../theme.dart';
 import '../widgets/demo_notice.dart';
+import '../widgets/terms_consent.dart';
 import 'shift_template_picker.dart';
 
 /// 自助註冊第二步（公版，ops 0119）：登入了、還沒有任何店 → 幫自己的店取名字。
@@ -25,7 +26,9 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   final _me = TextEditingController();
   bool _busy = false;
   String _kind = defaultShiftTemplate;
-  String? _storeErr, _meErr, _err;
+  String? _storeErr, _meErr, _err, _termsErr;
+  bool _agreed = false; // 條款（ops 0188）：一定要勾
+  final _termsKey = GlobalKey();
   // 有錯的那一格在畫面外時捲過去、游標放進去（試用報告 2026-12-02：手機寬度按了「建立我的店」，紅字在上面看不到）
   final _storeKey = GlobalKey(), _meKey = GlobalKey();
   final _storeFocus = FocusNode(), _meFocus = FocusNode();
@@ -35,6 +38,13 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       final c = key.currentContext;
       if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 300), alignment: 0.15);
       focus.requestFocus();
+    });
+  }
+
+  void _scrollTo(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final c = key.currentContext;
+      if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 300), alignment: 0.3);
     });
   }
 
@@ -82,9 +92,17 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       se != null ? _showField(_storeKey, _storeFocus) : _showField(_meKey, _meFocus);
       return;
     }
+    if (!_agreed) {
+      setState(() => _termsErr = '請先勾選同意條款。');
+      _scrollTo(_termsKey);
+      return;
+    }
     final state = AppScope.of(context);
     setState(() => _busy = true);
     try {
+      // 先記下同意（環境沒設定條款版本時沒有要同意的，直接建店）
+      final pending = await state.repo.termsPending();
+      if (pending.isNotEmpty) await state.acceptTerms(pending);
       final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
       // 開店設定照店型帶入訂位時段（ops 0185 起資料庫也記；這支手機另外記一份，資料庫還沒更新時用）
       try {
@@ -100,6 +118,11 @@ class _CreateStoreViewState extends State<CreateStoreView> {
         if (raw.contains('SIGNUP_TAKEN')) {
           _storeErr = msg;
           _showField(_storeKey, _storeFocus);
+        } else if (raw.contains('TERMS_') || raw.contains('SIGNUP_TERMS')) {
+          // 條款剛好改版：請他重新勾一次（重新勾時用最新版本）
+          _agreed = false;
+          _termsErr = msg;
+          _scrollTo(_termsKey);
         } else {
           _err = msg;
         }
@@ -162,6 +185,18 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
               ShiftTemplatePicker(selected: _kind, enabled: !_busy, onChanged: (k) => setState(() => _kind = k)),
+              const SizedBox(height: 20),
+              TermsConsentRow(
+                key: _termsKey,
+                checked: _agreed,
+                enabled: !_busy,
+                docs: state.termsPending,
+                error: _termsErr,
+                onChanged: (v) => setState(() {
+                  _agreed = v;
+                  _termsErr = null;
+                }),
+              ),
               if (_err != null) ...[
                 const SizedBox(height: 16),
                 Semantics(

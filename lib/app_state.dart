@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
 import 'data/models.dart';
 import 'data/repository.dart';
+import 'data/subscription.dart';
 import 'services/load_timing.dart';
 
 /// 全 App 共用狀態：目前登入者的店家清單與目前選擇的店家
@@ -68,9 +69,55 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
+  SubscriptionStatus sub = SubscriptionStatus.none;
+  int _subSeq = 0;
+
+  Future<void> loadSubscription() async {
+    final m = current;
+    if (!AppConfig.selfSignup || m == null) return;
+    final seq = ++_subSeq;
+    SubscriptionStatus v;
+    try {
+      v = await repo.subscriptionStatus(m.storeId);
+    } catch (_) {
+      return; // 連不上：維持原狀，主畫面照常
+    }
+    if (seq != _subSeq || current?.storeId != m.storeId) return;
+    sub = v;
+    notifyListeners();
+  }
+
+  /// 公版：我還沒同意的條款（ops 0188）。有的話主畫面先請他看過、同意（條款改版）
+  List<TermsDoc> termsPending = const [];
+  int _termsSeq = 0;
+
+  Future<void> loadTerms() async {
+    if (!AppConfig.selfSignup) return;
+    final seq = ++_termsSeq;
+    final uid = repo.currentUserId;
+    List<TermsDoc> v;
+    try {
+      v = await repo.termsPending();
+    } catch (_) {
+      return; // 連不上：不擋主畫面，下次打開再問
+    }
+    if (seq != _termsSeq || uid == null || repo.currentUserId != uid) return;
+    termsPending = v;
+    notifyListeners();
+  }
+
+  /// 同意之後重讀（成功才把畫面放行）
+  Future<void> acceptTerms(List<TermsDoc> docs) async {
+    termsPending = await repo.termsAccept(docs);
+    _termsSeq++;
+    notifyListeners();
+  }
+
   Future<void> loadMemberships() async {
     _loadKiosk();
     _loadPlatformAdmin();
+    loadTerms();
     // 先用手機裡存的上次店家清單直接進主畫面，背景再向資料庫確認（老闆 2026-10-16：打開太慢）
     final cached = repo.peekMemberships();
     if (cached != null && cached.isNotEmpty && memberships.isEmpty) {
@@ -94,6 +141,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {
         // 沒網路：先用上次的
       }
+      loadSubscription();
       return;
     }
     loading = true;
@@ -115,6 +163,7 @@ class AppState extends ChangeNotifier {
       loading = false;
       notifyListeners();
     }
+    loadSubscription();
   }
 
   Future<void> _claimPendingCode() async {
@@ -144,7 +193,9 @@ class AppState extends ChangeNotifier {
 
   Future<void> switchStore(Membership m) async {
     current = m;
+    sub = SubscriptionStatus.none;
     notifyListeners();
+    loadSubscription();
     try {
       (await SharedPreferences.getInstance()).setString('last_store_id', m.storeId);
     } catch (_) {}
@@ -157,6 +208,10 @@ class AppState extends ChangeNotifier {
     _kioskSeq++;
     platformAdmin = false;
     _adminSeq++;
+    sub = SubscriptionStatus.none;
+    _subSeq++;
+    termsPending = const [];
+    _termsSeq++;
     notifyListeners();
   }
 }

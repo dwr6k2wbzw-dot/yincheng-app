@@ -1,0 +1,162 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/repository.dart';
+import '../data/subscription.dart';
+import '../services/open_external.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// 條款名稱點了另開那一頁（ops 0188）。docs 空的（資料庫還沒設定版本）就用 App 旁邊的 legal/
+List<InlineSpan> termsLinkSpans(List<TermsDoc> docs, {TextStyle? style}) {
+  final items = docs.isNotEmpty ? [for (final d in docs) (d.title, d.url)] : termsLinks;
+  final link = (style ?? const TextStyle()).copyWith(
+      color: AppColors.primary, decoration: TextDecoration.underline, decorationColor: AppColors.primary);
+  final out = <InlineSpan>[];
+  for (final (i, (title, url)) in items.indexed) {
+    if (i > 0) out.add(TextSpan(text: i == items.length - 1 ? '和' : '、'));
+    out.add(TextSpan(
+      text: '《$title》',
+      style: link,
+      recognizer: TapGestureRecognizer()..onTap = () => openExternal(termsUrl(url)),
+    ));
+  }
+  return out;
+}
+
+/// 建店頁的「我已閱讀並同意…」：一定要勾才能建店
+class TermsConsentRow extends StatelessWidget {
+  const TermsConsentRow({super.key, required this.checked, required this.onChanged, this.docs = const [],
+      this.enabled = true, this.error});
+  final bool checked;
+  final ValueChanged<bool> onChanged;
+  final List<TermsDoc> docs;
+  final bool enabled;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = TextStyle(fontSize: AppType.small, height: 1.55, color: AppColors.text);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        // 勾選框本身 48×48，好按
+        SizedBox(
+          width: 48,
+          height: 48,
+          child: Checkbox(
+            value: checked,
+            onChanged: enabled ? (v) => onChanged(v ?? false) : null,
+            semanticLabel: '我已閱讀並同意服務條款、隱私權政策和資料處理約定',
+          ),
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 13),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: enabled ? () => onChanged(!checked) : null,
+              child: Text.rich(TextSpan(style: style, children: [
+                const TextSpan(text: '我已閱讀並同意'),
+                ...termsLinkSpans(docs, style: style),
+                const TextSpan(text: '。試用 30 天免費，不用先綁信用卡。'),
+              ])),
+            ),
+          ),
+        ),
+      ]),
+      if (error != null) FieldNote(error!),
+    ]);
+  }
+}
+
+/// 條款改版：已經在用的人下一次打開時先看過、同意才進主畫面（ops 0188）
+class TermsGateView extends StatefulWidget {
+  const TermsGateView({super.key, required this.docs});
+  final List<TermsDoc> docs;
+  @override
+  State<TermsGateView> createState() => _TermsGateViewState();
+}
+
+class _TermsGateViewState extends State<TermsGateView> {
+  bool _checked = false, _busy = false;
+  String? _err;
+
+  Future<void> _accept() async {
+    if (!_checked) {
+      setState(() => _err = '請先勾選同意。');
+      return;
+    }
+    final state = AppScope.of(context);
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    try {
+      await state.acceptTerms(widget.docs);
+    } catch (e) {
+      if (!mounted) return;
+      if (e.toString().contains('TERMS_STALE')) await state.loadTerms(); // 剛好又改版：換成最新的再看一次
+      if (mounted) setState(() => _err = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final style = TextStyle(fontSize: AppType.body, height: 1.6, color: AppColors.text);
+    return SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Icon(Icons.description_outlined, color: AppColors.primary, size: 44),
+              const SizedBox(height: 16),
+              const Text('條款有更新', textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              const SizedBox(height: 10),
+              Text.rich(
+                TextSpan(style: style, children: [
+                  const TextSpan(text: '請先看過更新後的'),
+                  ...termsLinkSpans(widget.docs, style: style),
+                  const TextSpan(text: '，同意之後就可以繼續使用。'),
+                ]),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 24),
+              CheckboxListTile(
+                value: _checked,
+                onChanged: _busy ? null : (v) => setState(() {
+                  _checked = v ?? false;
+                  _err = null;
+                }),
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+                title: const Text('我已閱讀並同意'),
+              ),
+              if (_err != null) FieldNote(_err!),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _busy ? null : _accept,
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                child: _busy
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('同意並繼續', style: TextStyle(fontSize: AppType.title)),
+              ),
+              const SizedBox(height: 20),
+              TextButton(
+                onPressed: _busy ? null : state.repo.signOut,
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
+                child: const Text('先登出'),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
