@@ -110,7 +110,8 @@ def bundle(folder: str) -> int:
         f = os.path.join(folder, name)
         if not os.path.exists(f):
             continue
-        s = open(f, encoding='utf-8', errors='replace').read()
+        # 網址路徑裡的 GitHub 專案名稱（<base href="/yincheng-app/saas/">）不算：換自有網域之前一定在
+        s = open(f, encoding='utf-8', errors='replace').read().replace('/yincheng-app/', '/')
         for w, n, ctx in hits(s, FORBIDDEN + BOOK_EXTRA):
             print(f'::error::公版的 {name} 還有「{w}」{n} 處：…{ctx}…')
             bad += 1
