@@ -23,8 +23,23 @@ if [ $rc -ne 0 ]; then
 fi
 set -e
 name="掌櫃（示範版）"
-sed -i "s#<title>[^<]*</title>#<title>$name</title>#; s#content=\"小城外\"#content=\"$name\"#g; s#小城外・隱城 營運管理（內部使用）#$name#" "$out/index.html"
-sed -i "s/\"name\": \"[^\"]*\"/\"name\": \"$name\"/; s/\"short_name\": \"[^\"]*\"/\"short_name\": \"掌櫃示範\"/" "$out/manifest.json"
+# 網頁說明、安裝成 App 時的說明與底色（試用報告 2026-12-02：說明只是名稱、安裝的說明還是 Flutter 預設的英文、底色是 Flutter 藍）
+desc="掌櫃示範版：一個人，也能把店顧好。不用註冊，資料是虛構的範例，重新整理就重來。"
+sed -i "s#<title>[^<]*</title>#<title>$name</title>#; s#content=\"小城外\"#content=\"$name\"#g; s#小城外・隱城 營運管理（內部使用）#$desc#" "$out/index.html"
+# 啟動失敗的訊息：公版的店家不知道 Claude 是誰
+sed -i "s#啟動失敗（請截圖給 Claude）#啟動失敗：請重新整理再試一次；還是不行，請把這個畫面截圖給我們#" "$out/index.html"
+# 載入畫面的 logo 換成掌櫃（原本是兩家店的 logo，公版沒有打包這兩張圖、網址也會露出兩家店的代號）
+python3 - "$out/index.html" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p, encoding='utf-8').read()
+s, n = re.subn(r'<div style="display:flex;align-items:flex-end;gap:26px">.*?</div>',
+               '<div><img src="assets/assets/logos/zhanggui.png" alt="" style="height:72px"></div>', s, count=1, flags=re.S)
+if n != 1:
+    sys.exit('::error::載入畫面的 logo 換不到（tool/patch_index.py 的 boot 改過了？）')
+open(p, 'w', encoding='utf-8').write(s)
+PY
+sed -i "s/\"name\": \"[^\"]*\"/\"name\": \"$name\"/; s/\"short_name\": \"[^\"]*\"/\"short_name\": \"掌櫃示範\"/; s/\"description\": \"[^\"]*\"/\"description\": \"$desc\"/; s/\"background_color\": \"[^\"]*\"/\"background_color\": \"#0A0A09\"/; s/\"theme_color\": \"[^\"]*\"/\"theme_color\": \"#0A0A09\"/" "$out/manifest.json"
 # 公版的圖示（掌櫃 logo，tool/icons/saas；原始向量檔 tool/brand）：換掉小城外的圖示
 cp tool/icons/saas/Icon-*.png "$out/icons/" && cp tool/icons/saas/favicon.png "$out/favicon.png"
 cp tool/icons/saas/apple-touch-icon.png "$out/icons/zg-touch-180.png" && cp tool/icons/saas/favicon.png "$out/icons/zg-favicon.png"

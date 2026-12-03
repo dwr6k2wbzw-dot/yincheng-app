@@ -105,6 +105,15 @@ def bundle(folder: str) -> int:
         for w, n, ctx in hits(s, FORBIDDEN):
             print(f'::error::公版的程式 {os.path.basename(f)} 還有「{w}」{n} 處：…{ctx}…')
             bad += 1
+    # 網頁本身、安裝成 App 的說明（載入畫面的 logo、說明文字都在這兩個檔；試用報告 2026-12-02）
+    for name in ('index.html', 'manifest.json'):
+        f = os.path.join(folder, name)
+        if not os.path.exists(f):
+            continue
+        s = open(f, encoding='utf-8', errors='replace').read()
+        for w, n, ctx in hits(s, FORBIDDEN + BOOK_EXTRA):
+            print(f'::error::公版的 {name} 還有「{w}」{n} 處：…{ctx}…')
+            bad += 1
     for name in ('xcw.png', 'yincheng.png'):
         p = os.path.join(folder, 'assets', 'assets', 'logos', name)
         if os.path.exists(p):
