@@ -1585,6 +1585,14 @@ class DemoRepository implements Repository {
     if (const [_ycName, _xcName].contains(storeName.trim())) {
       throw Exception('message: SIGNUP_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
+    // 這個瀏覽器之前試過的那家新店留下的記號（開店設定打開過、卡片收起來、看過的訂位…）清掉：
+    // 重新整理後再建一次要跟第一次一樣（試用報告 2026-12-02：第二次建店沒有自動進開店設定）
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in prefs.getKeys().where((k) => k.contains('demo-new')).toList()) {
+        await prefs.remove(k);
+      }
+    } catch (_) {}
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
@@ -7002,11 +7010,12 @@ class DemoRepository implements Repository {
   // 示範：一位還沒有薪率的在職人員（應計薪名單會缺他，老闆設成不計薪或補薪率後才能發布）
   static const _payNoRateId = 'demo-no-rate', _payNoRateName = '新來的（示範）', _payNoRateShifts = 3;
   final _payExempt = <String>{};
+  // 公版的範例店沒有這個人（試用報告 2026-12-02：薪資、損益提到他，員工資料卻找不到）；兩家店自己的示範照舊
   bool _payNoRateMissing(String storeId) =>
-      storeId == 'yc' && !_payExempt.contains(_payNoRateId);
+      !AppConfig.selfSignup && storeId == 'yc' && !_payExempt.contains(_payNoRateId);
   // 已發布的月份用發布當時的名單：之後才出現的人不算缺漏、也不列出
   bool _payNoRateShown(String k, String storeId) =>
-      storeId == 'yc' && _payStatus[k] == 'draft';
+      !AppConfig.selfSignup && storeId == 'yc' && _payStatus[k] == 'draft';
   String _payKey(String storeId, DateTime m) => '$storeId|${m.year}-${m.month}';
   String? _paySelf(String k) =>
       _isManager ? _payRows[k]?.keys.firstOrNull : null;
@@ -7318,7 +7327,7 @@ class DemoRepository implements Repository {
             );
           }(),
       // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
-      if (storeId == 'yc' && !pub && _payRows[k]?[_payNoRateId] == null)
+      if (!AppConfig.selfSignup && storeId == 'yc' && !pub && _payRows[k]?[_payNoRateId] == null)
         PayrollEstimateRow(
             personId: _payNoRateId,
             name: _payNoRateName,
