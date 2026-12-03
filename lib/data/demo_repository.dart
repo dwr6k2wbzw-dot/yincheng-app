@@ -2465,7 +2465,7 @@ class DemoRepository implements Repository {
     final ps = [
       if (!_cafeDemo(storeId))
         for (final p in _purchases)
-          if (inMonth(p.purchaseDate) && p.supersededBy == null && !p.excelCovered) p,
+          if (inMonth(p.costMonth) && p.supersededBy == null && !p.excelCovered) p, // 成本照算在哪個月（0187）
     ];
     double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
           final c = cats[p.categoryCode];

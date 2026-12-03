@@ -519,6 +519,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
           memo: p.memo, amount: p.amount, paidBy: p.paidBy, reconciled: !p.reconciled, source: p.source,
           supersededBy: p.supersededBy, excelCovered: p.excelCovered, createdBy: p.createdBy,
           noReceipt: p.noReceipt, photoPath: p.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
+          periodMonth: p.periodMonth, nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
         );
       });
     } catch (e) {
