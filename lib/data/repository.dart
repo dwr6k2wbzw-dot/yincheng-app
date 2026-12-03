@@ -183,6 +183,20 @@ abstract class Repository {
       {String? code, required String name, required String costGroup, required bool inMiscRate, bool selectable = true});
   /// 公版：一次帶入預設的 酒水／餐食／雜項（已經有類別就不動）。回傳新增幾個
   Future<int> seedCostCategories(String storeId);
+
+  // 營收分類與收款方式（ops 0185，公版）：每家店自己的；沒有（隱城、小城外、0185 之前的店）＝空的，用原本的固定欄位
+  Future<RevenueLineSet> revenueLines(String storeId);
+  /// 手機裡存的上次資料（總覽先顯示用）；沒有＝null
+  RevenueLineSet? peekRevenueLines(String storeId);
+  /// 新增（[id] 空白）或修改一個；回傳 id。只有老闆；已經有營收用到的不能改算在哪一格
+  Future<String> saveRevenueLine(String storeId,
+      {String? id, required String kind, required String name, required String bucket, bool active = true});
+  /// 刪掉一個（只有沒有營收用到的；用到的請停用）
+  Future<void> deleteRevenueLine(String id);
+  /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
+  Future<void> reorderRevenueLines(String storeId, List<String> ids);
+  /// 0185 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
+  Future<int> seedRevenueLines(String storeId, {String? kind});
   Future<List<Supplier>> suppliers(String storeId);
   /// 各進貨類別常用的廠商（依日報表匯入的近半年進貨統計，最多 4 家）
   Future<VendorHints> vendorHints(String storeId);
@@ -647,7 +661,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

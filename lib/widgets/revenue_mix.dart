@@ -4,16 +4,11 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import 'common.dart';
 import 'revenue_colors.dart';
+import 'revenue_parts.dart';
 
 export 'revenue_colors.dart';
+export 'revenue_parts.dart';
 
-/// 營收的一個組成項目（金額＋顏色）
-class RevenuePart {
-  final String label;
-  final double amount;
-  final Color color;
-  const RevenuePart(this.label, this.amount, this.color);
-}
 
 
 bool isMultiLineStore(String storeName) => StoreFeatures.of(storeName).multiLineRevenue;

@@ -162,8 +162,15 @@ class SupabaseRepository implements Repository {
   @override
   List<Membership>? peekMemberships() => _peek(_ck('members', []), _parseMemberships);
   @override
-  MonthlySummary? peekMonthlySummary(String storeId, DateTime month) => _peek(_ck('summary', [storeId, _mk(month)]),
-      (raw) => summaryFromRows(_row((raw as List)[0]), _row(raw[1]), month));
+  MonthlySummary? peekMonthlySummary(String storeId, DateTime month) =>
+      _peek(_ck('summary', [storeId, _mk(month)]), (raw) => _summaryOf(raw as List, month));
+
+  /// 快取的格式：[營收, 成本] 或 [營收, 成本, 分類月合計]（ops 0185；公版那一份才有第三個）
+  static MonthlySummary _summaryOf(List raw, DateTime month) =>
+      summaryFromRows(_row(raw[0]), _row(raw[1]), month, lines: raw.length > 2 ? _row(raw[2]) ?? const {} : null);
+
+  /// 公版那一份才讀分類月合計（隱城、小城外那一份沒有，不多送請求）
+  static bool get _linesBuild => AppConfig.selfSignup;
   @override
   List<DailyRevenue>? peekDailyRevenueBetween(String storeId, DateTime from, DateTime to) =>
       _peek(_ck('daily', [storeId, _day.format(from), _day.format(to)]), (raw) => _rows(raw).map(dailyFromRow).toList());
@@ -270,9 +277,10 @@ class SupabaseRepository implements Repository {
     final r = await Future.wait([
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
+      if (_linesBuild)
+        _db.from('v_monthly_revenue_lines').select('lines').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
     ]);
-    return _remember(_ck('summary', [storeId, _mk(month)]), [r[0], r[1]],
-        (raw) => summaryFromRows(_row((raw as List)[0]), _row(raw[1]), month));
+    return _remember(_ck('summary', [storeId, _mk(month)]), r, (raw) => _summaryOf(raw as List, month));
   }
 
   @override
@@ -281,6 +289,8 @@ class SupabaseRepository implements Repository {
     final r = await Future.wait([
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).inFilter('period_month', keys),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).inFilter('period_month', keys),
+      if (_linesBuild)
+        _db.from('v_monthly_revenue_lines').select('period_month, lines').eq('store_id', storeId).inFilter('period_month', keys),
     ]);
     Map<String, dynamic>? pick(List<dynamic> rows, String key) {
       for (final x in rows) {
@@ -292,8 +302,9 @@ class SupabaseRepository implements Repository {
     // 每個月照原本的格式各存一份快取（peekMonthlySummary、monthlySummary 讀的是同一份）
     return [
       for (var i = 0; i < months.length; i++)
-        _remember(_ck('summary', [storeId, keys[i]]), [pick(r[0], keys[i]), pick(r[1], keys[i])],
-            (raw) => summaryFromRows(_row((raw as List)[0]), _row(raw[1]), months[i])),
+        _remember(_ck('summary', [storeId, keys[i]]),
+            [pick(r[0], keys[i]), pick(r[1], keys[i]), if (_linesBuild) pick(r[2], keys[i])],
+            (raw) => _summaryOf(raw as List, months[i])),
     ];
   }
 
@@ -348,7 +359,9 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 每日營收 ----------------
   static const _revCols = 'id, biz_date, cash, credit_card, amex, deposit, guests, '
-      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source';
+      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
+      // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
+      '${AppConfig.selfSignup ? ', lines, other_revenue' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {
@@ -847,6 +860,48 @@ class SupabaseRepository implements Repository {
   @override
   Future<int> seedCostCategories(String storeId) async {
     final r = await _db.rpc('cost_category_seed', params: {'p_store': storeId});
+    return (r as num?)?.toInt() ?? 0;
+  }
+
+  // ---------------- 營收分類與收款方式（ops 0185，公版） ----------------
+  static RevenueLineSet _parseLines(dynamic raw) => RevenueLineSet(_rows(raw).map(RevenueLine.fromRow).toList());
+
+  @override
+  Future<RevenueLineSet> revenueLines(String storeId) async {
+    // 隱城、小城外那一份沒有這個功能（資料庫也不會有它們的分類），不多送請求
+    if (!_linesBuild) return RevenueLineSet.empty;
+    final rows = await _db.from('revenue_lines').select('id, kind, name, bucket, sort_order, active').eq('store_id', storeId);
+    return _remember(_ck('rlines', [storeId]), rows, _parseLines);
+  }
+
+  @override
+  RevenueLineSet? peekRevenueLines(String storeId) =>
+      _linesBuild ? _peek(_ck('rlines', [storeId]), _parseLines) : RevenueLineSet.empty;
+
+  @override
+  Future<String> saveRevenueLine(String storeId,
+      {String? id, required String kind, required String name, required String bucket, bool active = true}) async {
+    final r = await _db.rpc('revenue_line_save', params: {
+      'p_store': storeId,
+      'p_id': id,
+      'p_kind': kind,
+      'p_name': name,
+      'p_bucket': bucket,
+      'p_active': active,
+    });
+    return r as String;
+  }
+
+  @override
+  Future<void> deleteRevenueLine(String id) => _db.rpc('revenue_line_delete', params: {'p_id': id});
+
+  @override
+  Future<void> reorderRevenueLines(String storeId, List<String> ids) =>
+      _db.rpc('revenue_lines_reorder', params: {'p_store': storeId, 'p_ids': ids});
+
+  @override
+  Future<int> seedRevenueLines(String storeId, {String? kind}) async {
+    final r = await _db.rpc('revenue_lines_seed', params: {'p_store': storeId, 'p_kind': kind});
     return (r as num?)?.toInt() ?? 0;
   }
 

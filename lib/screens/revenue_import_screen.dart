@@ -39,6 +39,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   String? _error;
   List<RevenueImportBatch>? _batches;
   String? _undoing;
+  /// 用自己分類的店（ops 0185）：範本、讀檔、匯出照自己的收款方式、營收分類
+  RevenueLineSet _lines = RevenueLineSet.empty;
+  Future<void>? _linesLoad; // 讀好分類才產生範本、讀檔、匯出
+  bool _linesOk = false;
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -50,7 +54,36 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_batches == null) _loadBatches();
+    if (_batches == null) {
+      _loadBatches();
+      _linesLoad = _loadLines()..catchError((Object _) {}); // 失敗的話用的時候再讀一次（_linesReady）
+    }
+  }
+
+  Future<void> _loadLines() async {
+    final l = await _repo.revenueLines(_store);
+    if (!mounted) return;
+    setState(() {
+      _lines = l;
+      _linesOk = true;
+    });
+  }
+
+  /// 分類讀好了才產生範本、讀檔、匯出。一開始沒讀到（例如剛好斷線）就再讀一次，還是不行就說出來、不做
+  /// （Codex P2：不然會默默用舊的固定欄位，自己的收款方式、營收分類整個不見）
+  Future<bool> _linesReady() async {
+    try {
+      await _linesLoad;
+    } catch (_) {}
+    if (_linesOk) return true;
+    try {
+      _linesLoad = _loadLines();
+      await _linesLoad;
+      return _linesOk;
+    } catch (e) {
+      if (mounted) showMessage(context, '讀不到這家店的收款方式和營收分類，請稍後再試：${friendlyError(e)}', error: true);
+      return false;
+    }
   }
 
   Future<void> _loadBatches() async {
@@ -63,10 +96,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   }
 
   Future<void> _template() async {
+    if (!await _linesReady()) return;
     try {
       const name = '營收匯入範本.xlsx';
       final r = await pl.saveFile(
-          buildRevenueTemplate(multi: _multi), name, reservationXlsxMime);
+          buildRevenueTemplate(multi: _multi, lines: _lines), name, reservationXlsxMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
     } catch (e) {
       if (mounted) {
@@ -86,6 +120,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       return;
     }
     if (f == null || !mounted) return;
+    if (!await _linesReady() || !mounted) return;
     final name = f.name;
     setState(() {
       _busy = true;
@@ -103,7 +138,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         cells = parseCsv(decodeCsvBytes(f.bytes));
       } else if (lower.endsWith('.xlsx')) {
         final x = readXlsxCells(f.bytes,
-            accept: (c) => readRevenueTable(c).problem == null);
+            accept: (c) => readRevenueTable(c, lines: _lines).problem == null);
         if (x.problem != null) {
           setState(() => _fileProblem = x.problem);
           return;
@@ -113,7 +148,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         throw const FormatException(
             '只看得懂 Excel（.xlsx）或 CSV 檔；舊的 .xls 請先另存成 .xlsx');
       }
-      final t = readRevenueTable(cells);
+      final t = readRevenueTable(cells, lines: _lines);
       if (t.problem != null) {
         setState(() => _fileProblem = t.problem);
         return;
@@ -213,6 +248,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   Future<void> _export() async {
     setState(() => _exporting = true);
     try {
+      if (!await _linesReady()) return;
       final rows = await _repo.allRevenueEntries(_store);
       if (rows.isEmpty) {
         if (mounted) showMessage(context, '還沒有任何營收可以匯出');
@@ -220,7 +256,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       }
       final name = revenueXlsxName(widget.membership.storeName);
       final r = await pl.saveFile(
-          buildRevenueXlsx(rows, multi: _multi), name, reservationXlsxMime);
+          buildRevenueXlsx(rows, multi: _multi, lines: _lines), name, reservationXlsxMime);
       if (mounted && r == 'downloaded') {
         showMessage(context, '已下載 $name（${rows.length} 天）');
       }
@@ -280,7 +316,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
                   fontSize: AppType.small,
                   height: 1.5)),
           const SizedBox(height: 14),
-          _step('1', '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期，加上現金、刷卡、酒水、餐食這些欄）'),
+          _step('1', _lines.inUse
+              ? '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期，加上這家店的收款方式和營收分類：'
+                  '${[for (final l in [..._lines.shown('pay'), ..._lines.shown('sale')]) l.name].join('、')}）'
+              : '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期，加上現金、刷卡、酒水、餐食這些欄）'),
           _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
           _step('3', '沒問題就確認匯入；匯錯了可以整批復原（一次最多 $revenueImportMax 天、2 年）'),
           const SizedBox(height: 14),

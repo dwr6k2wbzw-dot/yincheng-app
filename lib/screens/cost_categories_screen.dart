@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -19,6 +20,9 @@ class CostCategoriesScreen extends StatefulWidget {
 class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
   Future<List<CostCategory>>? _future;
   bool _seeding = false;
+
+  /// 「算在哪一類」的名稱照店型（ops 0185：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
+  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
 
   @override
   void didChangeDependencies() {
@@ -45,7 +49,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
     try {
       final n = await AppScope.of(context).repo
           .seedCostCategories(widget.membership.storeId);
-      if (mounted) showMessage(context, n > 0 ? '已帶入酒水、餐食、雜項' : '這家店已經有類別了');
+      if (mounted) showMessage(context, n > 0 ? '已帶入 $n 個常用的進貨類別' : '這家店已經有類別了');
       _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -63,6 +67,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
         membership: widget.membership,
         category: c,
         existing: all,
+        labels: costGroupLabelsFor(_kind),
       ),
     );
     if (saved == true) _reload();
@@ -110,7 +115,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
               Text('新增進貨時選這些類別；成本率照每個類別「算在哪一類」加總。', style: note),
               const SizedBox(height: 12),
               for (final c in active) ...[
-                _CategoryTile(c: c, onTap: () => _edit(c, all)),
+                _CategoryTile(c: c, labels: costGroupLabelsFor(_kind), onTap: () => _edit(c, all)),
                 const SizedBox(height: 8),
               ],
               if (off.isNotEmpty) ...[
@@ -125,7 +130,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
                 ),
                 const SizedBox(height: 8),
                 for (final c in off) ...[
-                  _CategoryTile(c: c, onTap: () => _edit(c, all)),
+                  _CategoryTile(c: c, labels: costGroupLabelsFor(_kind), onTap: () => _edit(c, all)),
                   const SizedBox(height: 8),
                 ],
               ],
@@ -155,7 +160,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
       ),
       const SizedBox(height: 8),
       Text(
-        '先帶入最常用的三類，之後可以再新增、改名。',
+        '先帶入${storeKindLabel(_kind).isEmpty ? '' : storeKindLabel(_kind)}最常用的幾類，之後可以再新增、改名。',
         textAlign: TextAlign.center,
         style: TextStyle(color: AppColors.muted, height: 1.5),
       ),
@@ -169,20 +174,23 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
                 child: CircularProgressIndicator(strokeWidth: 2),
               )
             : const Icon(Icons.playlist_add),
-        label: const Text('帶入酒水、餐食、雜項'),
+        label: Text(
+          '帶入${[for (final t in costCategoryTemplate(_kind)) t.name].join('、')}',
+        ),
       ),
     ],
   );
 }
 
 class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({required this.c, required this.onTap});
+  const _CategoryTile({required this.c, required this.labels, required this.onTap});
   final CostCategory c;
+  final Map<String, String> labels;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final group = CostCategory.groupLabels[c.costGroup] ?? c.costGroup;
+    final group = labels[c.costGroup] ?? c.costGroup;
     final sub = ['算在$group', if (c.inMiscRate) '算雜項成本率'].join('・');
     return Material(
       color: Colors.transparent,
@@ -231,18 +239,20 @@ class CostCategorySheet extends StatefulWidget {
     required this.membership,
     this.category,
     required this.existing,
+    this.labels = CostCategory.groupLabels,
   });
   final Membership membership;
   final CostCategory? category;
   final List<CostCategory> existing;
+  /// 「算在哪一類」的名稱（照店型，ops 0185）
+  final Map<String, String> labels;
   @override
   State<CostCategorySheet> createState() => _CostCategorySheetState();
 }
 
 class _CostCategorySheetState extends State<CostCategorySheet> {
   late final _name = TextEditingController(text: widget.category?.name ?? '');
-  late String _group =
-      CostCategory.groupLabels.containsKey(widget.category?.costGroup)
+  late String _group = widget.labels.containsKey(widget.category?.costGroup)
       ? widget.category!.costGroup
       : 'food';
   late bool _misc = widget.category?.inMiscRate ?? false;
@@ -355,7 +365,7 @@ class _CostCategorySheetState extends State<CostCategorySheet> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                for (final e in CostCategory.groupLabels.entries)
+                for (final e in widget.labels.entries)
                   SelectChip(
                     label: Text(e.value),
                     selected: _group == e.key,

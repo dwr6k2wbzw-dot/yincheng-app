@@ -33,6 +33,11 @@ class ProfitStatement {
   final List<PlLine> rentDetail;
   final List<PlLine> payrollDetail;
   final List<String> warnings; // 例：尚未輸入租金
+  /// 進貨兩類的名字（公版照店型叫，例如咖啡廳＝飲品、餐點；兩家店照舊）
+  final String drinkLabel;
+  final String foodLabel;
+  /// 營收、進貨是不是以日報表為準（公版的店是 App 內登記的，不寫日報表）
+  final bool fromDailyReport;
   const ProfitStatement({
     required this.storeName,
     required this.month,
@@ -51,6 +56,9 @@ class ProfitStatement {
     required this.rentDetail,
     required this.payrollDetail,
     this.warnings = const [],
+    this.drinkLabel = '酒水',
+    this.foodLabel = '餐食',
+    this.fromDailyReport = true,
   });
   double get profit => revenue - purchaseCost - misc - rent - payroll;
   String get fileName => '${storeName}_損益表_${DateFormat('yyyy-MM').format(month)}.xlsx';
@@ -95,7 +103,7 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   put(0, TextCellValue('${p.storeName}　${DateFormat('yyyy 年 M 月').format(p.month)} 損益表'),
       style: CellStyle(bold: true, fontSize: 14));
   r++;
-  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(DateTime.now())}（App 匯出，營收、進貨以日報表為準）'));
+  put(0, TextCellValue('產生時間：${DateFormat('yyyy/M/d HH:mm').format(DateTime.now())}（App 匯出${p.fromDailyReport ? '，營收、進貨以日報表為準' : ''}）'));
   r += 2;
   put(0, TextCellValue('項目'), style: bold);
   put(1, TextCellValue('金額'), style: bold);
@@ -111,8 +119,8 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   r++;
 
   header('二、進貨（不含雜項類）');
-  row('酒水進貨', p.drinkCost, indent: true);
-  row('餐食進貨', p.foodCost, indent: true);
+  row('${p.drinkLabel}進貨', p.drinkCost, indent: true);
+  row('${p.foodLabel}進貨', p.foodCost, indent: true);
   row('進貨合計（損益用）', p.purchaseCost, strong: true, note: '不含算進雜項的類別');
   r++;
 

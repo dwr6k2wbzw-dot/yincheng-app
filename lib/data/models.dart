@@ -1,6 +1,8 @@
 import '../services/clock.dart';
 import 'person_names.dart';
 import 'store_features.dart';
+import 'revenue_lines.dart';
+export 'revenue_lines.dart';
 import 'dart:typed_data';
 
 /// 資料模型（欄位名稱對應資料庫）
@@ -75,6 +77,8 @@ class MonthlySummary {
   final double foodCost; // 餐食進貨金額
   final double totalCost; // 總進貨金額（酒水＋餐食＋咖啡＋拉麵，與總進貨成本率同一算法）
   final bool hasCostRecords;
+  /// 用自己分類的店（ops 0185）：這個月每個收款方式、營收分類的合計 {id: 金額}；其他店 null
+  final Map<String, double>? lineAmounts;
   MonthlySummary({
     required this.month,
     required this.revenue,
@@ -101,6 +105,7 @@ class MonthlySummary {
     this.foodCost = 0,
     this.totalCost = 0,
     this.hasCostRecords = false,
+    this.lineAmounts,
   });
 }
 
@@ -469,7 +474,9 @@ class CountLine {
   CountLine(this.productId, this.productName, this.unit, this.qty);
 }
 
-MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? cost, DateTime month) => MonthlySummary(
+MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? cost, DateTime month,
+        {Map<String, dynamic>? lines}) =>
+    MonthlySummary(
       month: month,
       revenue: _d(rev?['revenue']),
       guests: (_d(rev?['guests'])).round(),
@@ -495,6 +502,7 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       foodCost: _d(cost?['food_cost']),
       totalCost: _d(cost?['drink_cost']) + _d(cost?['food_cost']) + _d(cost?['coffee_cost']) + _d(cost?['ramen_cost']),
       hasCostRecords: cost?['has_cost_records'] as bool? ?? false,
+      lineAmounts: lines == null ? null : linesFromJson(lines['lines']) ?? const {},
     );
 
 DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
@@ -517,6 +525,11 @@ class RevenueEntry {
   final double project; // 專案（成本率計算時併入酒水，與 Excel 相同）
   final double coffee; // 小城外：咖啡
   final double ramen; // 小城外：拉麵
+  /// 不算成本率的營收分類合計（ops 0185；只有用自己分類的店，資料庫照 lines 算）
+  final double other;
+  /// 用自己分類的店（ops 0185）：這一天每個收款方式、營收分類的金額 {id: 金額}；其他店 null。
+  /// 有 lines 時，上面的固定欄位是資料庫照「算在哪一格」加總出來的（App 送出時只送 lines）
+  final Map<String, double>? lines;
   final String? note;
   final String source; // app / import
   /// 搬家匯入的是哪一批（ops 0168；只有匯出時讀，其他地方是 null）
@@ -534,16 +547,46 @@ class RevenueEntry {
     this.project = 0,
     this.coffee = 0,
     this.ramen = 0,
+    this.other = 0,
+    this.lines,
     this.note,
     this.source = 'app',
     this.fileImportId,
   });
 
+  /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0185 的觸發器同一套）
+  factory RevenueEntry.withLines({
+    String? id,
+    required DateTime bizDate,
+    required Map<String, double> lines,
+    required RevenueLineSet set,
+    int guests = 0,
+    String? note,
+    String source = 'app',
+    String? fileImportId,
+  }) {
+    final b = set.buckets(lines);
+    return RevenueEntry(
+      id: id,
+      bizDate: bizDate,
+      cash: b.cash,
+      creditCard: b.card,
+      drinks: b.drink,
+      food: b.food,
+      other: b.other,
+      lines: linesToJson(lines),
+      guests: guests,
+      note: note,
+      source: source,
+      fileImportId: fileImportId,
+    );
+  }
+
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
 
   /// 營業收入明細合計
-  double get detailTotal => drinks + food + project + coffee + ramen;
+  double get detailTotal => drinks + food + project + coffee + ramen + other;
 
   factory RevenueEntry.fromRow(Map<String, dynamic> r) => RevenueEntry(
         id: r['id'] as String,
@@ -558,12 +601,21 @@ class RevenueEntry {
         project: _d(r['project_amount']),
         coffee: _d(r['coffee_revenue']),
         ramen: _d(r['ramen_revenue']),
+        other: _d(r['other_revenue']),
+        lines: linesFromJson(r['lines']),
         note: r['note'] as String?,
         source: r['source'] as String? ?? 'app',
         fileImportId: r['file_import_id'] as String?,
       );
 
-  Map<String, dynamic> toValues() => {
+  /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）
+  Map<String, dynamic> toValues() => lines != null
+      ? {
+          'lines': linesToJson(lines!),
+          'guests': guests,
+          'note': (note?.trim().isEmpty ?? true) ? null : note!.trim(),
+        }
+      : {
         'cash': cash,
         'credit_card': creditCard,
         'amex': amex,

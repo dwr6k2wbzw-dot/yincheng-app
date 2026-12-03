@@ -33,8 +33,18 @@ class DemoRepository implements Repository {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
-      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true));
-      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true));
+      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
+      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
+      // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
+      _storeKinds['yc'] = 'bar';
+      _storeKinds['xc'] = 'cafe';
+      _revLines['yc'] = _templateLines('bar');
+      _revLines['xc'] = _templateLines('cafe');
+      // 範例酒吧月總表用到的分類：建好當下記住 id（老闆之後改名、刪掉也不會找不到；Codex P2）
+      _ycSampleIds = {for (final l in _revLines['yc']!) l.name: l.id};
+      final set = RevenueLineSet(_revLines['yc']!);
+      _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
+      _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
     }
     if (_email.contains('new')) _startFresh();
   }
@@ -42,6 +52,9 @@ class DemoRepository implements Repository {
   // 兩家店自己的示範（測試、截圖）照舊
   static const _ycName = AppConfig.selfSignup ? '示範酒吧' : '隱城';
   static const _xcName = AppConfig.selfSignup ? '示範咖啡館' : '小城外';
+
+  /// 公版的範例店「示範咖啡館」：班表、訂位都照咖啡廳（白天）；兩家店的示範照舊
+  static bool _cafeDemo(String storeId) => AppConfig.selfSignup && storeId == 'xc';
   final _auth = StreamController<bool>.broadcast();
   // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入
   bool _signedIn = Uri.base.queryParameters.containsKey('auto');
@@ -562,6 +575,20 @@ class DemoRepository implements Repository {
       marks.addAll({
         for (final e in _demoShifts[key]!.entries) e.key: {...e.value},
       });
+    } else if (!future && _cafeDemo(storeId)) {
+      // 公版「示範咖啡館」：白天的早班（AM）、晚班（PM），兼職排白天的時段
+      for (final (i, _) in fulls.indexed) {
+        marks['f$i'] = {
+          for (var d = 1; d <= days; d++) d: ((d + i * 2) % 7) < 2 ? '休' : ((d + i) % 2 == 0 ? 'AM' : 'PM'),
+        };
+      }
+      const ranges = ['08:00-12:00', '12:00-16:00', '16:00-20:00'];
+      for (final (i, wds) in parts.values.indexed) {
+        marks['p$i'] = {
+          for (var d = 1; d <= days; d++)
+            if (wds.contains(DateTime(m.year, m.month, d).weekday) && (d + i) % 3 != 0) d: ranges[(d + i) % ranges.length],
+        };
+      }
     } else if (!future) {
       for (final (i, _) in fulls.indexed) {
         marks['f$i'] = {
@@ -607,7 +634,8 @@ class DemoRepository implements Repository {
         if (AppConfig.selfSignup) ...[for (final x in _demoStaffPeople) x.p],
       ],
       marks,
-      future ? const {} : const {3: '月會日'},
+      // 「月會日」是隱城自己的；公版的範例店用一般的說法
+      future ? const {} : const {3: AppConfig.selfSignup ? '盤點日' : '月會日'},
       {
         if (!future || _demoOff.containsKey(key))
           for (final (i, _) in fulls.indexed)
@@ -618,7 +646,7 @@ class DemoRepository implements Repository {
       },
       [...?_demoPhotos[key]],
       _demoDrafts[key],
-      ShiftOptions([..._markOpts]),
+      ShiftOptions([..._optsOf(storeId)]),
     );
   }
 
@@ -647,6 +675,17 @@ class DemoRepository implements Repository {
     );
   }
   final _demoOff = <String, Map<String, double>>{};
+  // 公版「示範咖啡館」的班別與時段（同開店時咖啡廳的範本）
+  final _cafeMarkOpts = <ShiftMarkOption>[
+    const ShiftMarkOption(id: 'c1', kind: 'code', mark: 'AM', timeRange: '08:00-16:00', sortOrder: 1),
+    const ShiftMarkOption(id: 'c2', kind: 'code', mark: 'PM', timeRange: '12:00-20:00', sortOrder: 2),
+    const ShiftMarkOption(id: 'c3', kind: 'range', mark: '08:00-12:00', sortOrder: 3),
+    const ShiftMarkOption(id: 'c4', kind: 'range', mark: '12:00-16:00', sortOrder: 4),
+    const ShiftMarkOption(id: 'c5', kind: 'range', mark: '16:00-20:00', sortOrder: 5),
+  ];
+  List<ShiftMarkOption> _optsOf(String storeId) => _cafeDemo(storeId) ? _cafeMarkOpts : _markOpts;
+  // 刪除、停用只帶代號：兩份都找
+  List<ShiftMarkOption> _optsHaving(String id) => _cafeMarkOpts.any((x) => x.id == id) ? _cafeMarkOpts : _markOpts;
   final _markOpts = <ShiftMarkOption>[
     const ShiftMarkOption(id: 'r1', kind: 'range', mark: '18:00-00:30'),
     const ShiftMarkOption(id: 'r2', kind: 'range', mark: '19:00-01:30'),
@@ -655,8 +694,9 @@ class DemoRepository implements Repository {
   ];
   @override
   Future<void> saveShiftMarkOption(String storeId, ShiftMarkOption o) async {
-    _markOpts.removeWhere((x) => x.id == o.id && o.id.isNotEmpty);
-    _markOpts.add(
+    final opts = _optsOf(storeId);
+    opts.removeWhere((x) => x.id == o.id && o.id.isNotEmpty);
+    opts.add(
       ShiftMarkOption(
         id: o.id.isEmpty ? '${DateTime.now().microsecondsSinceEpoch}' : o.id,
         kind: o.kind,
@@ -668,13 +708,14 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> deleteShiftMarkOption(String id) async =>
-      _markOpts.removeWhere((x) => x.id == id);
+      _optsHaving(id).removeWhere((x) => x.id == id);
   @override
   Future<void> setShiftMarkOptionHidden(String id, bool hidden) async {
-    final i = _markOpts.indexWhere((x) => x.id == id);
+    final opts = _optsHaving(id);
+    final i = opts.indexWhere((x) => x.id == id);
     if (i < 0) return;
-    final o = _markOpts[i];
-    _markOpts[i] = ShiftMarkOption(
+    final o = opts[i];
+    opts[i] = ShiftMarkOption(
       id: o.id,
       kind: o.kind,
       mark: o.mark,
@@ -1523,6 +1564,13 @@ class DemoRepository implements Repository {
     final name = Uri.base.queryParameters['store']?.trim() ?? '';
     if (_newStore == null && name.isNotEmpty) {
       _newStore = Membership(storeId: 'demo-new', storeName: name, role: Role.owner, displayName: '示範老闆');
+      // ops 0185：&kind=cafe 之類的選店型（沒給＝酒吧）
+      final kind = Uri.base.queryParameters['kind'];
+      _storeKinds['demo-new'] = kind;
+      if (AppConfig.selfSignup) {
+        _revLines['demo-new'] = _templateLines(kind);
+        StoreFeatures.remember(name, StoreFeatures(storeKind: kind));
+      }
       _seedCats('demo-new');
       final c = _storeCats['demo-new']!;
       c.add(CostCategory.full('demo-c${++_catSeq}', '咖啡豆', name, costGroup: 'food', inMiscRate: false, storeId: 'demo-new'));
@@ -1538,7 +1586,20 @@ class DemoRepository implements Repository {
       throw Exception('message: SIGNUP_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
+    // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
+    _storeKinds['demo-new'] = kind;
+    _storeCats.remove('demo-new');
     _seedCats('demo-new');
+    _revLines['demo-new'] = AppConfig.selfSignup ? _templateLines(kind) : [];
+    // 損益的會計科目也照店型帶入（同資料庫 0185：用 0169 的範本，不用再到損益設定選一次）
+    _plAccounts.remove('demo-new');
+    final plt = kind == null ? null : demoPlTemplates.where((x) => x.kind == kind).firstOrNull;
+    if (plt != null) {
+      _plAccounts['demo-new'] = [
+        for (final (i, a) in plt.accounts.indexed)
+          PlAccount(id: 'pla${_seq++}', name: a.name, category: a.category, autoKind: a.autoKind, sortOrder: i + 1),
+      ];
+    }
     if (_fresh) {
       _demoMembers
         ..clear()
@@ -1572,7 +1633,9 @@ class DemoRepository implements Repository {
     }
     _preferRun = kind == 'other' ? null : 5;
     final name = _newStore?.storeId == storeId ? _newStore!.storeName : null;
-    if (name != null) StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty));
+    if (name != null) {
+      StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
+    }
   }
   @override
   Future<String> createInvite(List<String> storeIds, Role role, String name) async {
@@ -1798,6 +1861,14 @@ class DemoRepository implements Repository {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    final lineSet = RevenueLineSet(_linesOf(storeId));
+    if (lineSet.inUse || e.lines != null) {
+      final saved = _withLines(storeId, e, lineSet);
+      final list = _revList(storeId);
+      list.removeWhere((x) => x.id == saved.id);
+      list.add(saved);
+      return;
+    }
     final saved = RevenueEntry(
       id: e.id ?? 'rev${++_seq}',
       bizDate: e.bizDate,
@@ -2299,7 +2370,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
-    if (_fresh || !isSampleStore(storeId)) return _ownSummary(storeId, month);
+    if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownSummary(storeId, month);
     if (_isStaff || storeId != 'yc') {
       return MonthlySummary(
         month: month,
@@ -2328,6 +2399,8 @@ class DemoRepository implements Repository {
       card: revenue - (revenue * 0.32).roundToDouble(),
       targetAmount: 600000,
       targetRate: 0.8333,
+      // ops 0185（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
+      lineAmounts: _sampleLineAmounts(storeId, revenue),
       drinkCostRate: 0.2200,
       foodCostRate: 0.4000,
       totalCostRate: 0.2500,
@@ -2348,9 +2421,11 @@ class DemoRepository implements Repository {
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
     final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
+    // 示範的進貨只有一份（範例酒吧的）；範例咖啡館的成本率不拿它算
     final ps = [
-      for (final p in _purchases)
-        if (inMonth(p.purchaseDate) && p.supersededBy == null && !p.excelCovered) p,
+      if (!_cafeDemo(storeId))
+        for (final p in _purchases)
+          if (inMonth(p.purchaseDate) && p.supersededBy == null && !p.excelCovered) p,
     ];
     double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
           final c = cats[p.categoryCode];
@@ -2388,6 +2463,13 @@ class DemoRepository implements Repository {
       foodCost: foodCost,
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
+      // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
+      lineAmounts: _linesOf(storeId).isEmpty
+          ? null
+          : {
+              for (final e in rev)
+                for (final l in (e.lines ?? const <String, double>{}).entries) l.key: 0.0,
+            }.map((k, _) => MapEntry(k, rev.fold<double>(0, (a, e) => a + (e.lines?[k] ?? 0)))),
     );
   }
 
@@ -2405,7 +2487,7 @@ class DemoRepository implements Repository {
     String storeId,
     int days,
   ) async {
-    if (_fresh || !isSampleStore(storeId)) {
+    if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) {
       final today = bizToday();
       return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
     }
@@ -2442,7 +2524,7 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async {
-    if (_fresh || !isSampleStore(storeId)) return _ownDaily(storeId, from, to);
+    if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownDaily(storeId, from, to);
     if (_isStaff) return [];
     // 示範資料：每天 1.2～2.8 萬
     final out = <DailyRevenue>[];
@@ -2490,11 +2572,207 @@ class DemoRepository implements Repository {
   int _seedCats(String storeId) {
     final list = _storeCats.putIfAbsent(storeId, () => []);
     if (list.isNotEmpty) return 0;
-    for (final (n, g, misc) in const [('酒水', 'drink', false), ('餐食', 'food', false), ('雜項', 'other', true)]) {
-      list.add(CostCategory.full('demo-c${++_catSeq}', n, _newStore?.storeName,
-          costGroup: g, inMiscRate: misc, storeId: storeId));
+    // ops 0185：照店型（沒有店型＝酒水、餐食、雜項，跟 0165 一樣）
+    for (final t in costCategoryTemplate(_storeKinds[storeId])) {
+      list.add(CostCategory.full('demo-c${++_catSeq}', t.name, _newStore?.storeName,
+          costGroup: t.group, inMiscRate: t.misc, storeId: storeId));
     }
-    return 3;
+    return list.length;
+  }
+
+  // ---------------- 營收分類與收款方式（ops 0185，公版） ----------------
+  final _revLines = <String, List<RevenueLine>>{};
+  final _storeKinds = <String, String?>{};
+  int _lineSeq = 0;
+
+  List<RevenueLine> _templateLines(String? kind) {
+    var n = 0;
+    return [
+      for (final t in revenueLineTemplate(kind))
+        RevenueLine(id: 'demo-line-${++_lineSeq}', kind: t.kind, name: t.name, bucket: t.bucket, sortOrder: (++n) * 10),
+    ];
+  }
+
+  /// 這家店的收款方式、營收分類（兩家店自己的示範沒有，畫面照原本）
+  List<RevenueLine> _linesOf(String storeId) => AppConfig.selfSignup ? (_revLines[storeId] ??= []) : const [];
+
+  /// 範例店內建的營收（固定欄位）換成照分類記（現金、信用卡、訂金；酒水＝酒水＋專案、餐食）
+  static RevenueEntry _sampleToLines(RevenueEntry e, RevenueLineSet set) {
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final lines = {
+      id('現金'): e.cash,
+      id('信用卡'): e.creditCard + e.amex,
+      id('訂金'): e.deposit,
+      id('酒水'): e.drinks + e.project,
+      id('餐食'): e.food,
+    };
+    return RevenueEntry.withLines(
+        id: e.id, bizDate: e.bizDate, lines: lines, set: set, guests: e.guests, note: e.note, source: e.source);
+  }
+
+  /// 公版範例店「示範咖啡館」的營收：昨天往回 21 天，照咖啡廳自己的收款方式、營收分類記（每週一公休）。
+  /// 總覽、營收頁、損益都從這些算（跟自己開的店一樣），數字前後對得上。
+  static List<RevenueEntry> _cafeSampleRevenue(RevenueLineSet set) {
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final today = bizToday();
+    return [
+      for (var i = 1; i <= 21; i++)
+        if (today.subtract(Duration(days: i)).weekday != DateTime.monday)
+          () {
+            final day = today.subtract(Duration(days: i));
+            final weekend = day.weekday >= DateTime.saturday;
+            final guests = (weekend ? 58 : 34) + (i * 7) % 11;
+            final total = (guests * (weekend ? 265 : 240) / 10).round() * 10.0;
+            final cash = (total * 0.3 / 10).round() * 10.0, card = (total * 0.42 / 10).round() * 10.0;
+            final delivery = i % 3 == 0 ? (total * 0.06 / 10).round() * 10.0 : 0.0;
+            final drinks = (total * 0.58 / 10).round() * 10.0, dessert = (total * 0.24 / 10).round() * 10.0;
+            final retail = i % 4 == 0 ? (total * 0.04 / 10).round() * 10.0 : 0.0;
+            return RevenueEntry.withLines(
+              id: 'cafe-r$i',
+              bizDate: day,
+              lines: {
+                id('現金'): cash,
+                id('信用卡'): card,
+                id('行動支付'): total - cash - card - delivery,
+                id('外送平台'): delivery,
+                id('飲品'): drinks,
+                id('甜點'): dessert,
+                id('輕食'): total - drinks - dessert - retail,
+                id('零售'): retail,
+              },
+              set: set,
+              guests: guests,
+            );
+          }(),
+    ];
+  }
+
+  /// 範例酒吧月總表用到的分類 id（名稱 → id，建好當下記住）
+  Map<String, String> _ycSampleIds = const {};
+
+  /// 範例店（示範酒吧）月總表的收款方式、營收分類：現金 32%、刷卡類（信用卡、行動支付）、酒水 84%、餐食
+  Map<String, double>? _sampleLineAmounts(String storeId, double revenue) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse || storeId != 'yc') return null;
+    String id(String name) => _ycSampleIds[name]!;
+    final cash = (revenue * 0.32).roundToDouble(), card = revenue - cash;
+    final mobile = (card * 0.18).roundToDouble(), drinks = (revenue * 0.84).roundToDouble();
+    return {id('現金'): cash, id('信用卡'): card - mobile, id('行動支付'): mobile, id('酒水'): drinks, id('餐食'): revenue - drinks};
+  }
+
+  /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0185 的觸發器）
+  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set) {
+    if (!set.inUse) throw Exception('message: REVENUE_LINES_UNSET：這家店的營收沒有用自己的分類');
+    final lines = e.lines;
+    if (lines == null) throw Exception('message: REVENUE_LINES_REQUIRED：這家店的營收照自己的分類填，請重新整理 App 再存');
+    for (final x in lines.entries) {
+      final l = set.byId(x.key);
+      if (l == null) throw Exception('message: REVENUE_LINES_STORE：有一個收款方式或營收分類不是這家店的，請重新整理 App');
+      if (x.value < 0 || x.value > 100000000 || (x.value * 100).roundToDouble() != x.value * 100) {
+        throw Exception('message: REVENUE_LINES_AMOUNT：「${l.name}」要是 0～1 億、最多兩位小數');
+      }
+    }
+    return RevenueEntry.withLines(
+      id: e.id ?? 'rev${++_seq}',
+      bizDate: e.bizDate,
+      lines: lines,
+      set: set,
+      guests: e.guests,
+      note: (e.note?.trim().isEmpty ?? true) ? null : e.note!.trim(),
+      source: e.source,
+      fileImportId: e.fileImportId,
+    );
+  }
+
+  void _lineOwnerCheck(String storeId) {
+    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定營收分類與收款方式');
+    if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
+  }
+
+  bool _lineUsed(String storeId, String id) =>
+      _revList(storeId).any((e) => (e.lines?[id] ?? 0) != 0) ||
+      // 範例酒吧的月總表是內建的數字（不是一天一天的紀錄），用到的分類也算用過：不能刪、不能改算在哪一格
+      (isSampleStore(storeId) && storeId == 'yc' && _ycSampleIds.containsValue(id) &&
+          const ['現金', '信用卡', '行動支付', '酒水', '餐食'].any((n) => _ycSampleIds[n] == id));
+
+  @override
+  Future<RevenueLineSet> revenueLines(String storeId) async => RevenueLineSet(List.of(_linesOf(storeId)));
+
+  @override
+  RevenueLineSet? peekRevenueLines(String storeId) => RevenueLineSet(List.of(_linesOf(storeId)));
+
+  @override
+  Future<String> saveRevenueLine(String storeId,
+      {String? id, required String kind, required String name, required String bucket, bool active = true}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    final n = name.trim();
+    if (n.isEmpty || n.length > 12) throw Exception('message: REVENUE_LINE_NAME：名稱要 1～12 個字');
+    final okBucket = kind == 'pay' ? const ['cash', 'card'].contains(bucket) : const ['drink', 'food', 'other'].contains(bucket);
+    if (!okBucket) throw Exception('message: REVENUE_LINE_BUCKET：請選算在哪一格');
+    if (list.isEmpty) throw Exception('message: REVENUE_LINES_UNSET：這家店還沒有換成自己的營收分類');
+    if (list.any((l) => l.name == n && l.id != id)) {
+      throw Exception('message: REVENUE_LINE_TAKEN：已經有同名的收款方式或營收分類，請換一個名字');
+    }
+    if (id == null) {
+      if (list.where((l) => l.kind == kind).length >= 20) {
+        throw Exception('message: REVENUE_LINE_LIMIT：收款方式、營收分類各最多 20 個');
+      }
+      final top = list.where((l) => l.kind == kind).fold<int>(0, (a, l) => l.sortOrder > a ? l.sortOrder : a);
+      final l = RevenueLine(id: 'demo-line-${++_lineSeq}', kind: kind, name: n, bucket: bucket, sortOrder: top + 10, active: active);
+      list.add(l);
+      return l.id;
+    }
+    final i = list.indexWhere((l) => l.id == id);
+    if (i < 0) throw Exception('message: 找不到這個收款方式或營收分類');
+    final old = list[i];
+    if (old.kind != kind) throw Exception('message: REVENUE_LINE_KIND：收款方式、營收分類不能互換');
+    if (bucket != old.bucket && _lineUsed(storeId, id)) {
+      throw Exception('message: REVENUE_LINE_BUCKET_USED：已經有營收用到，不能改算在哪一格（成本率會跟著變）；可以停用後新增一個');
+    }
+    if (old.active && !active && !list.any((l) => l.kind == kind && l.active && l.id != id)) {
+      throw Exception('message: REVENUE_LINE_LAST：使用中的收款方式、營收分類各至少要留一個');
+    }
+    list[i] = old.copyWith(name: n, bucket: bucket, active: active);
+    return id;
+  }
+
+  @override
+  Future<void> deleteRevenueLine(String id) async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final storeId = _revLines.entries.firstWhere((e) => e.value.any((l) => l.id == id),
+        orElse: () => throw Exception('message: 找不到這個收款方式或營收分類，或你沒有權限')).key;
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    final l = list.firstWhere((x) => x.id == id);
+    if (_lineUsed(storeId, id)) throw Exception('message: REVENUE_LINE_USED：已經有營收用到，不能刪除；不用的話請停用');
+    if (l.active && !list.any((x) => x.kind == l.kind && x.active && x.id != id)) {
+      throw Exception('message: REVENUE_LINE_LAST：使用中的收款方式、營收分類各至少要留一個');
+    }
+    list.removeWhere((x) => x.id == id);
+  }
+
+  @override
+  Future<void> reorderRevenueLines(String storeId, List<String> ids) async {
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    for (var i = 0; i < list.length; i++) {
+      final p = ids.indexOf(list[i].id);
+      if (p >= 0) list[i] = list[i].copyWith(sortOrder: (p + 1) * 10);
+    }
+  }
+
+  @override
+  Future<int> seedRevenueLines(String storeId, {String? kind}) async {
+    _lineOwnerCheck(storeId);
+    final list = _linesOf(storeId);
+    if (list.isNotEmpty) return 0;
+    if (_revList(storeId).isNotEmpty) {
+      throw Exception('message: REVENUE_LINES_HAS_DATA：這家店已經有營收紀錄，營收欄位維持原本的樣子（不改舊帳）');
+    }
+    list.addAll(_templateLines(kind ?? _storeKinds[storeId]));
+    return list.length;
   }
 
   @override
@@ -3075,7 +3353,8 @@ class DemoRepository implements Repository {
           // 兩家範例店各自一個代號（示範訂位頁靠代號分店）
           'slug': storeId == 'xc' ? 'demo-xc' : 'demo',
           'enabled': true,
-          'display_name': '示範店',
+          // 公版：訂位頁分頁標題跟 App 一樣叫範例店的名字（兩家店的示範照舊）
+          'display_name': AppConfig.selfSignup ? (storeId == 'xc' ? _xcName : _ycName) : '示範店',
           if (storeId == _demoNewStoreId) ...{
             'first_slot': '18:00',
             'last_slot': '21:00',
@@ -3086,6 +3365,21 @@ class DemoRepository implements Repository {
             'contact_note': null,
             'contact_note_i18n': null,
             ...?_demoResSettings[storeId],
+          } else if (_cafeDemo(storeId)) ...{
+          // 公版的「示範咖啡館」：白天營業，訂位時段照咖啡廳（同開店設定的咖啡廳預設）
+          'first_slot': '10:00',
+          'last_slot': '16:00',
+          'slot_minutes': 30,
+          'max_guests_per_slot': 20,
+          'max_party': 6,
+          'days_ahead': 7,
+          'same_day_cutoff': '12:00',
+          'web_burst_limit': 30,
+          'contact_note': '轉角的小咖啡館，手沖和甜點都有。\n座位保留 15 分鐘，晚到請先來電。',
+          'contact_note_i18n': {
+            'en': 'A small café on the corner, with pour-overs and desserts.\nTables are held for 15 minutes; please call if you are running late.',
+          },
+          ...?_demoResSettings[storeId],
           } else ...{
           'first_slot': '19:00',
           'last_slot': '23:00',
@@ -3119,7 +3413,7 @@ class DemoRepository implements Repository {
     try {
       final slug = row['slug'] as String?;
       if (slug == null) return;
-      final p = _demoProfiles[storeId] ?? (storeId == _demoNewStoreId ? null : _demoDefaultProfile);
+      final p = _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
       String? builtIn(String? f) => f != null && !f.contains('/') ? f : null; // 上傳的圖只在 App 的記憶體裡
       final settings = <String, dynamic>{
         for (final k in const [
@@ -3250,8 +3544,28 @@ class DemoRepository implements Repository {
   final Map<String, Uint8List> demoBookingAssets = {};
   @override
   Future<BookingProfile?> bookingProfile(String storeId) async =>
-      _demoProfiles[storeId] ??
-      (storeId == _demoNewStoreId ? null : _demoDefaultProfile);
+      _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
+  /// 範例店一開始的訂位頁樣子；公版的「示範咖啡館」有自己的一份（抬頭、白天的營業時間），新店沒有
+  static BookingProfile? _defaultProfileOf(String storeId) => storeId == _demoNewStoreId
+      ? null
+      : (AppConfig.selfSignup && storeId == 'xc' ? _demoCafeProfile : _demoDefaultProfile);
+  static const _demoCafeProfile = BookingProfile(
+    langs: ['zh', 'en'],
+    title: {'zh': _xcName, 'en': 'Demo Café'},
+    intro: {'zh': '轉角的小咖啡館', 'en': 'A small café on the corner'},
+    address: {'en': 'No. 21, Demo Rd., Taipei'},
+    minSpend: 150,
+    minSpendText: {
+      'zh': '每人一份飲品\n{amount}',
+      'en': 'One drink per person.\n{amount}',
+    },
+    infoRows: [
+      BookingInfoRow(
+        label: {'zh': '營業時間', 'en': 'Hours'},
+        text: {'zh': '每天 08:00～18:00', 'en': 'Daily 08:00–18:00'},
+      ),
+    ],
+  );
   static const _demoDefaultProfile = BookingProfile(
     langs: ['zh', 'en'],
     title: {'zh': '示範酒吧', 'en': 'Demo Bar'},
@@ -4184,6 +4498,7 @@ class DemoRepository implements Repository {
 
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
+    final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(const Duration(hours: 6));
     final today = DateTime(n.year, n.month, n.day);
     final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day)};
@@ -4210,7 +4525,32 @@ class DemoRepository implements Repository {
       final g = r.v('guests').isEmpty ? 0 : int.tryParse(r.v('guests'));
       if (msg == null && (g == null || g < 0 || g > 99999)) msg = '來客數要是 0～99999 的整數';
       final amounts = <String, double>{};
-      if (msg == null) {
+      final lineAmounts = <String, double>{};
+      // ops 0185：用自己分類的店，金額在「pay:<id>」「sale:<id>」；固定欄位不收
+      if (msg == null && lineSet.inUse) {
+        if (labels.keys.any((k) => r.v(k).isNotEmpty && r.v(k) != '0')) {
+          msg = '這家店的營收照自己的分類填，請用 App 重新下載的範本';
+        }
+        for (final x in r.values.entries) {
+          if (msg != null || !(x.key.startsWith('pay:') || x.key.startsWith('sale:'))) continue;
+          final l = lineSet.byId(x.key.substring(x.key.indexOf(':') + 1));
+          if (l == null) {
+            msg = '有一欄不是這家店的收款方式或營收分類，請用 App 重新下載的範本';
+            break;
+          }
+          final v = x.value.isEmpty ? 0.0 : double.tryParse(x.value);
+          if (v == null) {
+            msg = '「${l.name}」看不懂（請填數字）';
+          } else if (v < 0 || v > 100000000 || (v * 100).roundToDouble() != v * 100) {
+            msg = '「${l.name}」要是 0～1 億、最多兩位小數';
+          } else if (v != 0) {
+            lineAmounts[l.id] = v;
+          }
+        }
+        for (final k in labels.keys) {
+          amounts[k] = 0;
+        }
+      } else if (msg == null) {
         for (final k in labels.keys) {
           final raw = r.v(k);
           final v = raw.isEmpty ? 0.0 : double.tryParse(raw);
@@ -4233,9 +4573,13 @@ class DemoRepository implements Repository {
         errors.add({'row': i + 1, 'message': msg});
         continue;
       }
-      final pay = ['cash', 'credit_card', 'amex', 'deposit'].fold<double>(0, (a, k) => a + amounts[k]!);
-      final lines = ['drinks_revenue', 'food_revenue', 'project_amount', 'coffee_revenue', 'ramen_revenue']
-          .fold<double>(0, (a, k) => a + amounts[k]!);
+      final pay = lineSet.inUse
+          ? lineSet.payTotal(lineAmounts)
+          : ['cash', 'credit_card', 'amex', 'deposit'].fold<double>(0, (a, k) => a + amounts[k]!);
+      final lines = lineSet.inUse
+          ? lineSet.saleTotal(lineAmounts)
+          : ['drinks_revenue', 'food_revenue', 'project_amount', 'coffee_revenue', 'ramen_revenue']
+              .fold<double>(0, (a, k) => a + amounts[k]!);
       if (pay == 0 && lines == 0 && g == 0) {
         skipped.add({'row': i + 1, 'reason': '這天全部是 0（公休不用匯入）'});
         continue;
@@ -4252,7 +4596,7 @@ class DemoRepository implements Repository {
       if (lines > 0 && lines != pay) {
         warnings.add({'row': i + 1, 'message': '營收分類合計 ${_fmtNum(lines)} 跟收款合計 ${_fmtNum(pay)} 不一樣（照樣匯入）'});
       }
-      ok.add((r, d, amounts, g!));
+      ok.add((r, d, lineSet.inUse ? lineAmounts : amounts, g!));
     }
     DateTime? from, to;
     for (final o in ok) {
@@ -4277,6 +4621,18 @@ class DemoRepository implements Repository {
     final list = _revList(storeId);
     for (final o in ok) {
       final a = o.$3;
+      if (lineSet.inUse) {
+        list.add(RevenueEntry.withLines(
+          id: 'rev${++_seq}',
+          bizDate: o.$2,
+          lines: a,
+          set: lineSet,
+          guests: o.$4,
+          note: o.$1.v('note').isEmpty ? null : o.$1.v('note'),
+          fileImportId: batchId,
+        ));
+        continue;
+      }
       list.add(RevenueEntry(
         id: 'rev${++_seq}',
         bizDate: o.$2,
@@ -4800,6 +5156,7 @@ class DemoRepository implements Repository {
       String name,
       List<String> tables, {
       DateTime? seated,
+      DateTime? cleared,
       bool walkIn = false,
       String? note,
       String? ref,
@@ -4815,34 +5172,47 @@ class DemoRepository implements Repository {
       createdAt: now,
       tableIds: tables,
       seatedAt: seated,
+      clearedAt: cleared,
       walkIn: walkIn,
       note: note,
       ref: ref,
     );
+    // 公版「示範咖啡館」白天營業：時段照咖啡廳往前挪（10:00 起），其他一樣
+    final cafe = _cafeDemo(storeId);
+    String t(String night) => cafe ? const {'19:00': '10:00', '19:30': '10:30', '20:00': '12:00', '20:30': '13:30', '21:00': '14:00', '21:30': '15:00'}[night]! : night;
+    // 咖啡館在營業時間外打開示範：前兩組當作早上準時入座、已經清桌（不要畫成從早上坐到現在）
+    final cafeClosed = cafe && (now.hour < 10 || now.hour >= 17);
+    DateTime at(String hhmm, int plus) => day.add(Duration(hours: int.parse(hhmm.substring(0, 2)), minutes: int.parse(hhmm.substring(3)) + plus));
     return [
       mk(
         1,
-        '19:00',
+        t('19:00'),
         2,
         '林小姐',
         ['A1', 'A2'],
-        seated: now.subtract(const Duration(minutes: 40)),
+        seated: cafeClosed ? at(t('19:00'), 5) : now.subtract(const Duration(minutes: 40)),
+        cleared: cafeClosed ? at(t('19:00'), 70) : null,
         ref: 'google',
       ),
       mk(
         2,
-        '19:30',
+        t('19:30'),
         4,
         '陳先生',
         ['S1'],
-        seated: now.subtract(const Duration(minutes: 15)),
+        seated: cafeClosed ? at(t('19:30'), 3) : now.subtract(const Duration(minutes: 15)),
+        cleared: cafeClosed ? at(t('19:30'), 95) : null,
         note: '慶生，要蛋糕盤',
         ref: 'ig',
       ),
-      mk(3, '20:00', 2, '王先生', ['A5'], ref: 'google'),
-      mk(4, '20:30', 3, 'Kenji', ['S3']),
-      mk(5, '21:00', 1, '現場', ['A8'], walkIn: true),
-      mk(6, '21:30', 2, '張小姐', const []),
+      // 咖啡館打烊後看：中午這幾組也已經來過、清桌了
+      mk(3, t('20:00'), 2, '王先生', ['A5'], ref: 'google',
+          seated: cafeClosed ? at(t('20:00'), 2) : null, cleared: cafeClosed ? at(t('20:00'), 60) : null),
+      mk(4, t('20:30'), 3, 'Kenji', ['S3'],
+          seated: cafeClosed ? at(t('20:30'), 6) : null, cleared: cafeClosed ? at(t('20:30'), 80) : null),
+      mk(5, t('21:00'), 1, '現場', ['A8'], walkIn: true,
+          seated: cafeClosed ? at(t('21:00'), 0) : null, cleared: cafeClosed ? at(t('21:00'), 45) : null),
+      mk(6, t('21:30'), 2, '張小姐', const []),
     ];
   }
 

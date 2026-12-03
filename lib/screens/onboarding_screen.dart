@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
+import '../data/store_features.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -43,7 +44,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   );
   final _groups = TextEditingController();
   final _guests = TextEditingController();
-  List<String> _slots = [...onboardingSlotsFor(null)];
+  // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
+  late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
   final Set<int> _closed = {};
   final Map<String, String?> _err = {};
 
@@ -53,6 +55,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // AppScope 要等第一個畫面掛上去才讀得到
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(jumpToFirstOpen: true));
     // 訂位時段照建店時選的店型帶入（咖啡廳白天、酒吧晚上…）；還沒動過才換
+    if (StoreFeatures.of(widget.membership.storeName).storeKind != null) return;
     SharedPreferences.getInstance().then((p) {
       final kind = p.getString(storeKindPrefKey(widget.membership.storeId));
       if (kind != null && mounted && _sameSlots(_slots, onboardingSlotsFor(null))) {

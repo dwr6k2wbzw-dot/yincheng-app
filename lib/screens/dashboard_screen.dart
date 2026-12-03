@@ -37,6 +37,8 @@ class _DashboardData {
   List<RecurringExpenseItem> recurring = const []; // 每月固定支出（0039）
   double cardFeeRate = 0.02; // 刷卡手續費率（0039）
   List<PlAccount> accounts = const []; // 損益表的會計科目（ops 0142）；空的＝資料庫還沒更新，匯出用舊格式
+  /// 這家店的收款方式、營收分類（ops 0185，公版）；空的＝照原本的固定欄位
+  RevenueLineSet lineSet = RevenueLineSet.empty;
   String? plTitle; // 損益表抬頭的店名（例「小城外(一店)」）
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
@@ -168,8 +170,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return d;
     }
     final s = repo.peekMonthlySummary(id, _month);
-    if (s == null) return null;
+    final lines = repo.peekRevenueLines(id);
+    if (s == null || lines == null) return null;
     d.summary = s;
+    d.lineSet = lines;
     d.days = repo.peekDailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0)) ??
         const <DailyRevenue>[];
     d.prev = [for (var i = 1; i <= 3; i++) repo.peekMonthlySummary(id, DateTime(_month.year, _month.month - i))];
@@ -205,6 +209,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         repo
             .dailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0))
             .then<List<DailyRevenue>>((v) => v, onError: (_) => const <DailyRevenue>[]),
+        // 收款方式、營收分類（ops 0185，公版；隱城、小城外那一份是空的、不送請求）
+        repo.revenueLines(id),
         if (_isOwner) ...[
           repo.fixedCosts(id, _month),
           repo.expenseItems(id, _month),
@@ -222,16 +228,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final months = r[0] as List<MonthlySummary>;
       d.summary = months.first;
       d.days = r[1] as List<DailyRevenue>;
+      d.lineSet = r[2] as RevenueLineSet;
       d.prev = months.sublist(1);
       if (_isOwner) {
-        d.fixed = r[2] as FixedCosts;
-        d.items = r[3] as List<ExpenseItem>;
-        d.recurring = r[4] as List<RecurringExpenseItem>;
-        d.cardFeeRate = r[5] as double;
-        d.payrollEst = r[6] as PayrollEstimate?;
-        d.accounts = r[7] as List<PlAccount>;
-        d.plTitle = r[8] as String?;
-        d.rentBar = r[9] as (double, DateTime)?;
+        d.fixed = r[3] as FixedCosts;
+        d.items = r[4] as List<ExpenseItem>;
+        d.recurring = r[5] as List<RecurringExpenseItem>;
+        d.cardFeeRate = r[6] as double;
+        d.payrollEst = r[7] as PayrollEstimate?;
+        d.accounts = r[8] as List<PlAccount>;
+        d.plTitle = r[9] as String?;
+        d.rentBar = r[10] as (double, DateTime)?;
       }
     }
     markLoad('總覽資料');
@@ -344,9 +351,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   List<Widget> _managerView(_DashboardData d) {
     final s = d.summary!;
     final multi = isMultiLineStore(widget.membership.storeName);
-    final parts = revenueParts(widget.membership.storeName,
-        drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
-        coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
+    final lineAmounts = s.lineAmounts ?? const <String, double>{};
+    final useLines = d.lineSet.inUse && s.lineAmounts != null;
+    final parts = useLines
+        ? lineParts(d.lineSet, lineAmounts)
+        : revenueParts(widget.membership.storeName,
+            drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
+            coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
+    // 收款：用自己分類的店照自己的收款方式（這個月有金額的，最多一列三個）
+    final payFigures = useLines
+        ? [
+            for (final l in d.lineSet.shown('pay', lineAmounts))
+              if ((lineAmounts[l.id] ?? 0) != 0) (l.name, lineAmounts[l.id]!),
+          ]
+        : [('現金', s.cash), ('刷卡', s.card), if (!multi) ('訂金', s.deposit)];
+    // 成本率兩組的名字照店型（試用報告 2026-12-02：咖啡廳看到「酒水」很怪）；隱城、小城外照舊叫酒水、餐食
+    final groups = costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind);
     // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
     final cocktail = s.drinksRevenue + s.foodRevenue + s.projectAmount;
     final avgTicket = multi ? (s.guests > 0 ? cocktail / s.guests : null) : s.avgTicket;
@@ -357,7 +377,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final noCost = !s.hasCostRecords && s.revenue > 0 && !(_isOwner && d.ownerMiscAdd(s) != 0);
     final costNote = (multi
             ? '餐食含咖啡吧、拉麵食材（10 月起）；總進貨含咖啡吧與拉麵；雜項 ÷ 營業收入，不計入總進貨'
-            : '雜項＝雜項類進貨（含以前的零用金-其他雜支、酒水副材料-雜項）÷ 營業收入；不計入總進貨') +
+            : AppConfig.selfSignup
+                ? '${groups.drink}＝${groups.drink}類進貨 ÷ 算在${groups.drink}的營收；${groups.food}也一樣；'
+                    '雜項＝雜項類進貨 ÷ 營業收入，不計入總進貨'
+                : '雜項＝雜項類進貨（含以前的零用金-其他雜支、酒水副材料-雜項）÷ 營業收入；不計入總進貨') +
         (_isOwner ? '；老闆另含手動支出、每月固定與刷卡手續費' : '');
     final reservation =
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
@@ -421,12 +444,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 14),
             Divider(height: 1, color: AppColors.line),
             const SizedBox(height: 14),
-            Row(children: [
-              _figure('現金', s.cash),
-              _figure('刷卡', s.card),
-              if (!multi) _figure('訂金', s.deposit),
-            ]),
+            for (final (i, row) in _chunks(payFigures, 3).indexed) ...[
+              if (i > 0) const SizedBox(height: 12),
+              Row(children: [
+                for (final f in row) _figure(f.$1, f.$2),
+                for (var k = row.length; k < 3; k++) const Spacer(),
+              ]),
+            ],
+            if (payFigures.isEmpty) Text('這個月還沒有收款紀錄', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 14),
+            if (useLines) ...[
+              // 用自己分類的店：只列這個月有金額的營收分類，一列三個（分類可能有好幾個）
+              for (final (i, row) in _chunks([for (final p in parts) if (p.amount != 0) p], 3).indexed) ...[
+                if (i > 0) const SizedBox(height: 12),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (final p in row) _amount(p.label, p.amount, p.color),
+                  for (var k = row.length; k < 3; k++) const Spacer(),
+                ]),
+              ],
+            ] else
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (final p in parts)
                 _amount(p.label, p.amount, p.color,
@@ -462,8 +498,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             if (noCost)
               Text('本月尚無進貨資料', style: TextStyle(color: AppColors.warn))
             else ...[
-              _rateBar('酒水', s.drinkCostRate, s.drinkCost, AppColors.primary),
-              _rateBar('餐食', s.foodCostRate, s.foodCost, ramenColor),
+              _rateBar(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),
+              _rateBar(groups.food, s.foodCostRate, s.foodCost, ramenColor),
               _rateBar('雜項', miscRate, miscAmt, coffeeColor),
             ],
             const SizedBox(height: 4),
@@ -537,8 +573,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Text('本月尚無進貨資料', style: TextStyle(color: AppColors.warn))
           else
             Row(children: [
-              _ring('酒水', s.drinkCostRate, s.drinkCost, AppColors.primary),
-              _ring('餐食', s.foodCostRate, s.foodCost, AppColors.warn),
+              _ring(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),
+              _ring(groups.food, s.foodCostRate, s.foodCost, AppColors.warn),
               _ring('雜項', miscRate, miscAmt, AppColors.muted),
             ]),
           const SizedBox(height: 12),
@@ -817,7 +853,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             padding: const EdgeInsets.only(top: 4),
             child: InkWell(
               onTap: _openPlSettings,
-              child: Text('還沒有會計科目：到「損益設定」選業態，一鍵帶入常用科目 ›',
+              child: Text('還沒有會計科目：到「損益設定」選店型，一鍵帶入常用科目 ›',
                   style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
             ),
           ),
@@ -874,9 +910,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + cardFee;
-    final parts = revenueParts(widget.membership.storeName,
-        drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
-        coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
+    final parts = d.lineSet.inUse && s.lineAmounts != null
+        ? lineParts(d.lineSet, s.lineAmounts!)
+        : revenueParts(widget.membership.storeName,
+            drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
+            coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
+    final features = StoreFeatures.of(widget.membership.storeName);
+    final groups = costGroupNames(features.storeKind); // 進貨兩類照店型叫（兩家店照舊：酒水、餐食）
     final p = pl.ProfitStatement(
       storeName: widget.membership.storeName,
       month: d.month,
@@ -903,6 +943,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
+      drinkLabel: groups.drink,
+      foodLabel: groups.food,
+      fromDailyReport: features.excelSynced,
     );
     try {
       final r = await pl.saveFile(pl.buildProfitXlsx(p), p.fileName, pl.xlsxMime);
@@ -927,6 +970,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       cardFee: d.cardFee(s),
       items: d.items,
       recurring: d.recurring,
+      lineSet: d.lineSet,
+      storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,
       warnings: [
         if (d.rentBase == null && d.itemsOf('rent') + d.recurringOf('rent') == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
@@ -1415,12 +1460,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// 每 [n] 個一組（總覽的收款、營收組成一列放幾個）
+  static List<List<T>> _chunks<T>(List<T> list, int n) => [
+        for (var i = 0; i < list.length; i += n) list.sublist(i, i + n > list.length ? list.length : i + n),
+      ];
+
   Widget _amount(String label, double v, Color dot, {String? sub}) => Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
             Icon(Icons.circle, size: 8, color: dot),
             const SizedBox(width: 6),
-            Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            // 名稱太長（公版的營收分類最多 12 個字）時截掉，不要撐破那一欄
+            Flexible(
+              child: Text(label,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ),
           ]),
           const SizedBox(height: 2),
           FittedBox(

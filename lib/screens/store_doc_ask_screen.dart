@@ -5,6 +5,7 @@ import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
+import '../data/store_features.dart';
 import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -54,7 +55,14 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
       : widget.assistant
-          ? ['每週三平均營業額多少？', '這個月酒水成本率多少？', '明天有幾組訂位？', '這週誰上班？', '幫我寫一則今晚的 IG 限動文案']
+          ? [
+              '每週三平均營業額多少？',
+              // 成本率的名字照店型叫（公版咖啡廳＝飲品；兩家店照舊＝酒水）
+              '這個月${costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind).drink}成本率多少？',
+              '明天有幾組訂位？',
+              '這週誰上班？',
+              '幫我寫一則今晚的 IG 限動文案'
+            ]
           : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
 
   // AI 助理：目前用誰的 AI（只有老闆讀得到設定；店長不顯示）
