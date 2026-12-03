@@ -12,6 +12,7 @@ import '../services/brand_image.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 
 const _bookBase = AppConfig.bookBase;
 
@@ -65,6 +66,7 @@ class _RowFields {
 }
 
 class _BookingPageScreenState extends State<BookingPageScreen> {
+  final _saveKey = GlobalKey();
   bool _loading = true;
   bool _started = false;
   String? _loadError;
@@ -268,7 +270,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _removeLogo = _removeHero = false;
         _saving = false;
       });
-      showMessage(context, '已儲存訂位頁，客人重新整理就看得到');
+      showMessage(context, '已儲存訂位頁，客人重新整理就看得到', above: _saveKey);
       if (widget.returnAfterSave) Navigator.of(context).pop(true);
     } catch (e) {
       for (final u in uploaded) {
@@ -392,6 +394,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                         color: AppColors.bad, fontSize: AppType.body)),
               ),
             FilledButton(
+              key: _saveKey, // 提示條浮在「儲存」上面（showMessage 的 above）
               onPressed: _saving ? null : _save,
               style: FilledButton.styleFrom(
                   minimumSize: const Size.fromHeight(52)),
@@ -627,11 +630,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                   TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),
       if (zh)
-        TextField(
+        NumberField(
           controller: _minSpend,
-          keyboardType: TextInputType.number,
-          // 只收數字（試用報告 2026-12-02：可以打中文、英文字母）
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+          // 只收數字，打了字母、小數點會說為什麼（試用報告 2026-12-02：可以打中文、英文字母）
+          maxDigits: 6,
+          negative: '低消不能是負數',
           onChanged: touch,
           decoration: const InputDecoration(labelText: '低消金額（每人；空白＝不顯示低消）'),
         ),

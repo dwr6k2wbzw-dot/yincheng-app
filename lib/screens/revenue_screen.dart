@@ -13,6 +13,8 @@ import '../widgets/common.dart';
 import '../widgets/item_sections.dart';
 import '../widgets/month_switcher.dart';
 import '../widgets/revenue_mix.dart';
+import '../widgets/number_field.dart';
+import '../widgets/scroll_hides_fab.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
 
@@ -154,8 +156,9 @@ class _RevenueScreenState extends State<RevenueScreen> {
       ];
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: !_canWrite
+  // 往下捲時浮動按鈕收起來，不蓋住清單右邊的金額（試用報告 2026-12-02）
+  Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
+        floatingActionButton: !showFab || !_canWrite
             ? null
             : FloatingActionButton.extended(
                 onPressed: () => _open(),
@@ -250,7 +253,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
             );
           },
         ),
-      );
+      ));
 }
 
 /// 營收頁一次載入的資料：[month] 是這批資料的月份（換月份載入中，畫面上的月份列可能已經是下一個月）
@@ -825,20 +828,19 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
   }
 
-  Widget _num(String f, String label, {bool money = true}) => TextField(
+  // 打了負號、小數點、字母時那一下不收，欄位下面說為什麼（試用報告 2026-12-02：-500 變 500、12.5 變 125 都沒有提示）
+  Widget _num(String f, String label, {bool money = true}) => NumberField(
         controller: _c[f],
         enabled: !_readOnly,
-        keyboardType: TextInputType.numberWithOptions(decimal: money),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(money ? r'[0-9.,]' : r'[0-9]'))],
+        negative: money ? '金額不能是負數' : '人數不能是負數',
         decoration: InputDecoration(labelText: label, prefixText: money ? '\$ ' : null, suffixText: money ? null : '位'),
       );
 
-  Widget _lineNum(RevenueLine l) => TextField(
+  Widget _lineNum(RevenueLine l) => NumberField(
         key: Key('line-${l.id}'),
         controller: _lc[l.id],
         enabled: !_readOnly,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+        negative: '金額不能是負數',
         decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
       );
 

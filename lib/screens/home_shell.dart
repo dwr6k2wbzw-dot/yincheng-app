@@ -171,7 +171,16 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     final labels = [for (final t in tabs) t.$2.label];
     final tab = labels.indexOf(_tabLabel ?? '').clamp(0, tabs.length - 1);
-    return Scaffold(
+    // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
+    // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
+    final theme = Theme.of(context);
+    final fabTab = const {'營收', '進貨', '庫存'}.contains(labels[tab]);
+    return Theme(
+      data: fabTab
+          ? theme.copyWith(
+              snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
+          : theme,
+      child: Scaffold(
       appBar: AppBar(
         title: _StoreSwitcher(state: state),
         actions: [
@@ -294,7 +303,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         onDestinationSelected: (i) => _go(labels[i]),
         destinations: [for (final t in tabs) t.$2],
       ),
-    );
+    ));
   }
 }
 

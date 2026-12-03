@@ -14,6 +14,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
+import '../widgets/scroll_hides_fab.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
@@ -185,7 +186,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         future: _future,
         builder: (context, snap) {
           final settings = snap.data?.$1;
-          return Scaffold(
+          // 往下捲時浮動按鈕收起來，不蓋住清單右邊的狀態、時間軸（試用報告 2026-12-02）
+          return ScrollHidesFab(builder: (_, showFab) => Scaffold(
             appBar: AppBar(
               title: Text('訂位・${widget.membership.storeName}'),
               actions: [
@@ -233,7 +235,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                   ),
               ],
             ),
-            floatingActionButton: settings == null
+            floatingActionButton: !showFab || settings == null
                 ? null
                 : _useTimeline || _useFloor
                     ? FloatingActionButton.extended(
@@ -248,7 +250,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                         label: const Text('電話訂位'),
                       ),
             body: _body(snap),
-          );
+          ));
         },
       );
 

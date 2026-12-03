@@ -11,6 +11,7 @@ import '../data/store_features.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import 'booking_page_screen.dart';
 import 'members_screen.dart';
 import 'onboarding_action_bar.dart';
@@ -31,6 +32,7 @@ class OnboardingScreen extends StatefulWidget {
 const _stepTitles = ['店的基本資料', '訂位網址與時段', '訂位頁的樣子', '邀請同事', '完成'];
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
+  final _barKey = GlobalKey();
   late int _step = widget.initialStep.clamp(0, _stepTitles.length - 1);
   OnboardingStatus? _status;
   bool _loading = true, _busy = false;
@@ -179,7 +181,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       );
       await _refresh();
       if (!mounted) return;
-      showMessage(context, '線上訂位建好了');
+      showMessage(context, '線上訂位建好了', above: _barKey);
       _go(2);
     } catch (e) {
       final field = onboardingErrorField(e.toString());
@@ -291,7 +293,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       ),
                     ),
                   ),
-                  _actions(),
+                  // 提示條浮在這一列上面（showMessage 的 above）
+                  KeyedSubtree(key: _barKey, child: _actions()),
                 ],
               ),
             ),
@@ -455,10 +458,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(
-              child: TextField(
+              child: NumberField(
                 controller: _groups,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾組',
                   errorText: _err['groups'],
@@ -468,10 +470,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
             const SizedBox(width: 12),
             Expanded(
-              child: TextField(
+              child: NumberField(
                 controller: _guests,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                negative: '不能是負數',
                 decoration: InputDecoration(
                   labelText: '最多幾位',
                   errorText: _err['guests'],
@@ -590,7 +591,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                       child: OutlinedButton.icon(
                         onPressed: () {
                           Clipboard.setData(ClipboardData(text: url));
-                          showMessage(context, '已複製訂位頁網址');
+                          showMessage(context, '已複製訂位頁網址', above: _barKey);
                         },
                         icon: const Icon(Icons.copy, size: 18),
                         label: const Text('複製網址'),

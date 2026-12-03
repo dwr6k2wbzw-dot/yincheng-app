@@ -15,6 +15,8 @@ import '../theme.dart';
 import '../services/slip_scan.dart';
 import '../widgets/common.dart';
 import '../widgets/photo_thumb.dart';
+import '../widgets/number_field.dart';
+import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
@@ -140,8 +142,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        floatingActionButton: FloatingActionButton.extended(
+  // 往下捲時浮動按鈕收起來，不蓋住報價的單價、進貨的金額（試用報告 2026-12-02）
+  Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
+        floatingActionButton: !showFab ? null : FloatingActionButton.extended(
                 onPressed: () async {
                   final saved = await Navigator.push<bool>(
                     context,
@@ -262,7 +265,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             );
           },
         ),
-      );
+      ));
 
   /// 這些進貨裡，進貨日期是今天（營業日）的合計
   double _todayAmount(List<Purchase> items) =>
@@ -1485,11 +1488,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextField(
+              NumberField(
                 controller: _amount,
                 enabled: widget.editing == null || _itemsLoaded,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
+                // 退貨不是打負號（試用報告 2026-12-02：負號會被默默吃掉）
+                negative: '退貨請打開下面的「這是退貨／退單」，金額照樣填正數',
                 decoration: InputDecoration(
                   labelText: '金額（元）',
                   prefixText: '\$ ',
