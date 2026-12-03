@@ -2471,7 +2471,7 @@ class DemoRepository implements Repository {
     final ps = [
       if (!_cafeDemo(storeId))
         for (final p in _purchases)
-          if (inMonth(p.purchaseDate) && p.supersededBy == null && !p.excelCovered) p,
+          if (inMonth(p.costMonth) && p.supersededBy == null && !p.excelCovered) p, // 成本照算在哪個月（0187）
     ];
     double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
           final c = cats[p.categoryCode];
@@ -2885,6 +2885,18 @@ class DemoRepository implements Repository {
           .toList()
         ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
 
+  @override
+  Future<void> setPurchaseNextMonth(String purchaseId, bool on) async {
+    for (final p in _purchases) {
+      if (p.id == purchaseId) p.nextMonth = on;
+    }
+  }
+
+  @override
+  Future<double> purchasesShiftedIn(String storeId, DateTime month) async => _purchases
+      .where((p) => p.counted && p.nextMonth && p.costMonth.year == month.year && p.costMonth.month == month.month)
+      .fold<double>(0, (t, p) => t + p.amount);
+
   final _requestIds =
       <String, String>{}; // clientRequestId → 已建立的進貨 id（新增重送時接續用同一筆，0089 修復）
   final _purchaseMeta = <String, (DateTime, DateTime)>{}; // 進貨日、登記時間（算庫存用）
@@ -3049,6 +3061,7 @@ class DemoRepository implements Repository {
         reconciled: o.reconciled,
         source: o.source,
         createdBy: o.createdBy,
+        nextMonth: o.nextMonth, // 改金額、備註不會把「算到下個月」拿掉（0187，Codex P2）
       );
       id = purchaseId;
     } else {

@@ -23,6 +23,10 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   final mine = p.createdBy != null && p.createdBy == repo.currentUserId;
   final allowed = !p.fromExcel && (membership.isManager || mine) && !p.reconciled;
   final locked = !p.counted; // 已被取代或以日報表為準：只能刪
+  // 成本算到下個月（ops 0187）：老闆、店長任何一筆；其他人只有自己新增、還沒核銷的 App 那筆
+  final canShift = p.counted && (membership.isManager || (mine && !p.fromExcel && !p.reconciled));
+  final book = p.bookMonth;
+  final next = DateTime(book.year, book.month + 1);
   final name = p.fromExcel ? (p.supplierName ?? p.memo ?? categoryName) : (p.supplierName ?? categoryName);
   final status = p.fromExcel
       ? '日報表帶入（要改請改日報表）'
@@ -78,6 +82,8 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
           _kv('核銷', p.reconciled ? '已核銷' : '未核銷'),
+          _kv('成本算在', p.nextMonth ? '${next.month} 月（${book.month} 月進貨，算到下個月）' : '${book.month} 月',
+              color: p.nextMonth ? AppColors.warn : null),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),
           if (why != null)
             Padding(
@@ -85,6 +91,17 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
               child: Text(why, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
             ),
           const SizedBox(height: 12),
+          // 月底先買、下個月才用（例如高湯）：成本算到下個月，進貨頁、日報表對帳照原本的月份（老闆 2026-12-03）
+          if (canShift)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.pop(c, 'shift'),
+                icon: Icon(p.nextMonth ? Icons.undo : Icons.east, size: 18),
+                label: Text(p.nextMonth ? '成本改回算在 ${book.month} 月' : '成本算到 ${next.month} 月（下個月才用）'),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              ),
+            ),
           // 還沒進日報表的 App 進貨：一鍵複製成日報表那一列，不用再打一次
           if (!p.fromExcel && !p.superseded)
             OutlinedButton.icon(
@@ -116,6 +133,20 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
     ),
   );
   if (!context.mounted || act == null) return null;
+  if (act == 'shift') {
+    try {
+      final on = !p.nextMonth; // 先記下方向（示範版會直接改到同一筆，Codex P3）
+      await repo.setPurchaseNextMonth(p.id, on);
+      markOverviewDataChanged(); // 總覽的成本率跟著變
+      if (context.mounted) {
+        showMessage(context, on ? '已改成算到 ${next.month} 月的成本' : '已改回算在 ${book.month} 月');
+      }
+      return 'edited';
+    } catch (e) {
+      if (context.mounted) showMessage(context, friendlyError(e), error: true);
+      return null;
+    }
+  }
   if (act == 'copy') {
     await copyDailyReportRow(context, p.purchaseDate, categoryName, p.supplierName ?? '', p.amount);
     return null;
