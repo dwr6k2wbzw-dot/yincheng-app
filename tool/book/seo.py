@@ -89,7 +89,7 @@ def json_ld(slug, s, url, en=None):
             for h in s['hours']
         ],
         'servesCuisine': s['servesCuisine'],
-        'priceRange': '低消每人一杯飲品；%s每人 NT$%d' % (s['minSpendWhen'], s['minSpend']),
+        'priceRange': '低消每人一杯飲品；%s每人 NT$%d%s' % (s['minSpendWhen'], s['minSpend'], s.get('minSpendNote', '')),
         'acceptsReservations': url,
         'brand': {'@type': 'Brand', 'name': '小城外 CityNorth'},
         'sameAs': s['sameAs'],

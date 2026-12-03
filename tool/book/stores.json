@@ -56,7 +56,8 @@
       }
     ],
     "phoneDisplay": "02-25595560",
-    "minSpendWhen": "國定假日前夕",
+    "minSpendWhen": "週五、週六及國定假日前夕",
+    "minSpendNote": "；週六、週日午後咖啡時段每人一杯飲品",
     "sister": {
       "slug": "yincheng",
       "label": "二店",
@@ -74,7 +75,7 @@
         "Coffee cocktails",
         "Coffee"
       ],
-      "priceRange": "Minimum one drink per person; NT$600 per person on the eve of national holidays",
+      "priceRange": "Minimum one drink per person; NT$600 per person on Fridays, Saturdays and the eve of national holidays; one drink per person during Saturday and Sunday afternoon café hours",
       "sisterLabel": "Second bar"
     },
     "profile": {
@@ -104,9 +105,9 @@
       },
       "min_spend": 600,
       "min_spend_text": {
-        "en": "One drink per person. Eve of national holidays: {amount}\n(No time limit)",
-        "ja": "お一人様1ドリンク、祝日の前日は{amount}\n（時間制限なし）",
-        "zh": "每人一杯飲品，國定假日前夕{amount}\n（無限時）"
+        "en": "One drink per person. Fri, Sat & eve of national holidays: {amount}\nSat–Sun afternoon café hours: one drink per person\n(No time limit)",
+        "ja": "お一人様1ドリンク\n金・土・祝日の前日は{amount}\n土・日午後のカフェタイムはお一人様1ドリンク\n（時間制限なし）",
+        "zh": "每人一杯飲品\n週五、週六及國定假日前夕{amount}\n週六、週日午後咖啡時段每人一杯飲品\n（無限時）"
       },
       "info_rows": [
         {
