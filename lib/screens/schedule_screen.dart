@@ -1174,7 +1174,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Table(
           columnWidths: const {0: FlexColumnWidth(1.3)},
           children: [
-            row(['', '總時數', '上班\n天數', '應休', '已休', '未休\n補休', '累計\n特休'], head: true),
+            row(['', '總時數', '上班\n天數', '本月\n應休', '本月\n已休', '未休\n補休', '累計\n特休'], head: true),
             for (final p in people)
               () {
                 final st = d.stats[p.id] ?? const ShiftStats();
