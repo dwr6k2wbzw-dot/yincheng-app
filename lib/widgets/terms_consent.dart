@@ -82,6 +82,15 @@ class _TermsGateViewState extends State<TermsGateView> {
   bool _checked = false, _busy = false;
   String? _err;
 
+  static String _key(List<TermsDoc> l) => [for (final d in l) '${d.doc}@${d.version}'].join(',');
+
+  @override
+  void didUpdateWidget(TermsGateView old) {
+    super.didUpdateWidget(old);
+    // 條款換了版本：之前的勾選不算，要他對新的再勾一次（Codex P2）
+    if (_key(old.docs) != _key(widget.docs)) _checked = false;
+  }
+
   Future<void> _accept() async {
     if (!_checked) {
       setState(() => _err = '請先勾選同意。');
@@ -96,8 +105,14 @@ class _TermsGateViewState extends State<TermsGateView> {
       await state.acceptTerms(widget.docs);
     } catch (e) {
       if (!mounted) return;
-      if (e.toString().contains('TERMS_STALE')) await state.loadTerms(); // 剛好又改版：換成最新的再看一次
-      if (mounted) setState(() => _err = friendlyError(e));
+      final stale = e.toString().contains('TERMS_STALE');
+      if (stale) await state.loadTerms(); // 剛好又改版：換成最新的再看一次、重新勾
+      if (mounted) {
+        setState(() {
+          if (stale) _checked = false;
+          _err = stale ? '條款剛更新，請再看一次並重新勾選。' : friendlyError(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
