@@ -37,7 +37,7 @@ class _DashboardData {
   List<RecurringExpenseItem> recurring = const []; // 每月固定支出（0039）
   double cardFeeRate = 0.02; // 刷卡手續費率（0039）
   List<PlAccount> accounts = const []; // 損益表的會計科目（ops 0142）；空的＝資料庫還沒更新，匯出用舊格式
-  /// 這家店的收款方式、營收分類（ops 0184，公版）；空的＝照原本的固定欄位
+  /// 這家店的收款方式、營收分類（ops 0185，公版）；空的＝照原本的固定欄位
   RevenueLineSet lineSet = RevenueLineSet.empty;
   String? plTitle; // 損益表抬頭的店名（例「小城外(一店)」）
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
@@ -209,7 +209,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         repo
             .dailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0))
             .then<List<DailyRevenue>>((v) => v, onError: (_) => const <DailyRevenue>[]),
-        // 收款方式、營收分類（ops 0184，公版；隱城、小城外那一份是空的、不送請求）
+        // 收款方式、營收分類（ops 0185，公版；隱城、小城外那一份是空的、不送請求）
         repo.revenueLines(id),
         if (_isOwner) ...[
           repo.fixedCosts(id, _month),

@@ -165,7 +165,7 @@ class SupabaseRepository implements Repository {
   MonthlySummary? peekMonthlySummary(String storeId, DateTime month) =>
       _peek(_ck('summary', [storeId, _mk(month)]), (raw) => _summaryOf(raw as List, month));
 
-  /// 快取的格式：[營收, 成本] 或 [營收, 成本, 分類月合計]（ops 0184；公版那一份才有第三個）
+  /// 快取的格式：[營收, 成本] 或 [營收, 成本, 分類月合計]（ops 0185；公版那一份才有第三個）
   static MonthlySummary _summaryOf(List raw, DateTime month) =>
       summaryFromRows(_row(raw[0]), _row(raw[1]), month, lines: raw.length > 2 ? _row(raw[2]) ?? const {} : null);
 
@@ -360,7 +360,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 每日營收 ----------------
   static const _revCols = 'id, biz_date, cash, credit_card, amex, deposit, guests, '
       'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
-      // ops 0184：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
+      // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       '${AppConfig.selfSignup ? ', lines, other_revenue' : ''}';
 
   @override
@@ -863,7 +863,7 @@ class SupabaseRepository implements Repository {
     return (r as num?)?.toInt() ?? 0;
   }
 
-  // ---------------- 營收分類與收款方式（ops 0184，公版） ----------------
+  // ---------------- 營收分類與收款方式（ops 0185，公版） ----------------
   static RevenueLineSet _parseLines(dynamic raw) => RevenueLineSet(_rows(raw).map(RevenueLine.fromRow).toList());
 
   @override

@@ -21,7 +21,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
   Future<List<CostCategory>>? _future;
   bool _seeding = false;
 
-  /// 「算在哪一類」的名稱照店型（ops 0184：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
+  /// 「算在哪一類」的名稱照店型（ops 0185：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
   String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
 
   @override
@@ -244,7 +244,7 @@ class CostCategorySheet extends StatefulWidget {
   final Membership membership;
   final CostCategory? category;
   final List<CostCategory> existing;
-  /// 「算在哪一類」的名稱（照店型，ops 0184）
+  /// 「算在哪一類」的名稱（照店型，ops 0185）
   final Map<String, String> labels;
   @override
   State<CostCategorySheet> createState() => _CostCategorySheetState();

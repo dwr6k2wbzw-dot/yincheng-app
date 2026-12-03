@@ -39,7 +39,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   String? _error;
   List<RevenueImportBatch>? _batches;
   String? _undoing;
-  /// 用自己分類的店（ops 0184）：範本、讀檔、匯出照自己的收款方式、營收分類
+  /// 用自己分類的店（ops 0185）：範本、讀檔、匯出照自己的收款方式、營收分類
   RevenueLineSet _lines = RevenueLineSet.empty;
   Future<void>? _linesLoad; // 讀好分類才產生範本、讀檔、匯出
   bool _linesOk = false;

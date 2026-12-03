@@ -35,7 +35,7 @@ class DemoRepository implements Repository {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
       StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
       StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
-      // ops 0184：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
+      // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
       _revLines['yc'] = _templateLines('bar');
@@ -1564,7 +1564,7 @@ class DemoRepository implements Repository {
     final name = Uri.base.queryParameters['store']?.trim() ?? '';
     if (_newStore == null && name.isNotEmpty) {
       _newStore = Membership(storeId: 'demo-new', storeName: name, role: Role.owner, displayName: '示範老闆');
-      // ops 0184：&kind=cafe 之類的選店型（沒給＝酒吧）
+      // ops 0185：&kind=cafe 之類的選店型（沒給＝酒吧）
       final kind = Uri.base.queryParameters['kind'];
       _storeKinds['demo-new'] = kind;
       if (AppConfig.selfSignup) {
@@ -1586,12 +1586,12 @@ class DemoRepository implements Repository {
       throw Exception('message: SIGNUP_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
-    // ops 0184：記下店型；進貨類別、收款方式、營收分類照店型帶入
+    // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
     _storeCats.remove('demo-new');
     _seedCats('demo-new');
     _revLines['demo-new'] = AppConfig.selfSignup ? _templateLines(kind) : [];
-    // 損益的會計科目也照店型帶入（同資料庫 0184：用 0169 的範本，不用再到損益設定選一次）
+    // 損益的會計科目也照店型帶入（同資料庫 0185：用 0169 的範本，不用再到損益設定選一次）
     _plAccounts.remove('demo-new');
     final plt = kind == null ? null : demoPlTemplates.where((x) => x.kind == kind).firstOrNull;
     if (plt != null) {
@@ -2399,7 +2399,7 @@ class DemoRepository implements Repository {
       card: revenue - (revenue * 0.32).roundToDouble(),
       targetAmount: 600000,
       targetRate: 0.8333,
-      // ops 0184（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
+      // ops 0185（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
       lineAmounts: _sampleLineAmounts(storeId, revenue),
       drinkCostRate: 0.2200,
       foodCostRate: 0.4000,
@@ -2463,7 +2463,7 @@ class DemoRepository implements Repository {
       foodCost: foodCost,
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
-      // ops 0184：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
+      // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
       lineAmounts: _linesOf(storeId).isEmpty
           ? null
           : {
@@ -2572,7 +2572,7 @@ class DemoRepository implements Repository {
   int _seedCats(String storeId) {
     final list = _storeCats.putIfAbsent(storeId, () => []);
     if (list.isNotEmpty) return 0;
-    // ops 0184：照店型（沒有店型＝酒水、餐食、雜項，跟 0165 一樣）
+    // ops 0185：照店型（沒有店型＝酒水、餐食、雜項，跟 0165 一樣）
     for (final t in costCategoryTemplate(_storeKinds[storeId])) {
       list.add(CostCategory.full('demo-c${++_catSeq}', t.name, _newStore?.storeName,
           costGroup: t.group, inMiscRate: t.misc, storeId: storeId));
@@ -2580,7 +2580,7 @@ class DemoRepository implements Repository {
     return list.length;
   }
 
-  // ---------------- 營收分類與收款方式（ops 0184，公版） ----------------
+  // ---------------- 營收分類與收款方式（ops 0185，公版） ----------------
   final _revLines = <String, List<RevenueLine>>{};
   final _storeKinds = <String, String?>{};
   int _lineSeq = 0;
@@ -2660,7 +2660,7 @@ class DemoRepository implements Repository {
     return {id('現金'): cash, id('信用卡'): card - mobile, id('行動支付'): mobile, id('酒水'): drinks, id('餐食'): revenue - drinks};
   }
 
-  /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0184 的觸發器）
+  /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0185 的觸發器）
   RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set) {
     if (!set.inUse) throw Exception('message: REVENUE_LINES_UNSET：這家店的營收沒有用自己的分類');
     final lines = e.lines;
@@ -4526,7 +4526,7 @@ class DemoRepository implements Repository {
       if (msg == null && (g == null || g < 0 || g > 99999)) msg = '來客數要是 0～99999 的整數';
       final amounts = <String, double>{};
       final lineAmounts = <String, double>{};
-      // ops 0184：用自己分類的店，金額在「pay:<id>」「sale:<id>」；固定欄位不收
+      // ops 0185：用自己分類的店，金額在「pay:<id>」「sale:<id>」；固定欄位不收
       if (msg == null && lineSet.inUse) {
         if (labels.keys.any((k) => r.v(k).isNotEmpty && r.v(k) != '0')) {
           msg = '這家店的營收照自己的分類填，請用 App 重新下載的範本';

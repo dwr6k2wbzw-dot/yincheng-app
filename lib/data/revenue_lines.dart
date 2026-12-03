@@ -1,4 +1,4 @@
-/// 每家店自己的收款方式、營收分類（ops 0184，公版試用報告第二批）。
+/// 每家店自己的收款方式、營收分類（ops 0185，公版試用報告第二批）。
 ///
 /// 公版的店建店時照店型帶入（酒吧：現金、信用卡、行動支付、訂金／酒水、餐食；咖啡廳：…／飲品、甜點、輕食、零售），
 /// 老闆可以改名、新增、停用、排順序。每一個都要說算在哪一格：
@@ -59,7 +59,7 @@ class RevenueLine {
   );
 }
 
-/// 照「算在哪一格」加總（跟資料庫 0184 的觸發器同一套）
+/// 照「算在哪一格」加總（跟資料庫 0185 的觸發器同一套）
 class RevenueBuckets {
   final double cash, card, drink, food, other;
   const RevenueBuckets({this.cash = 0, this.card = 0, this.drink = 0, this.food = 0, this.other = 0});
@@ -150,7 +150,7 @@ Map<String, double> linesToJson(Map<String, double> a) => {
     if (e.value != 0) e.key: e.value,
 };
 
-/// 店型（ops 0184 store_features.store_kind）的中文
+/// 店型（ops 0185 store_features.store_kind）的中文
 String storeKindLabel(String? kind) => switch (kind) {
   'bar' => '酒吧',
   'cafe' => '咖啡廳',
@@ -160,7 +160,7 @@ String storeKindLabel(String? kind) => switch (kind) {
 };
 
 /// 成本率的兩組（飲料那一組、餐點那一組）照店型叫（試用報告 2026-12-02：咖啡廳看到「酒水」很怪）。
-/// 沒有店型（隱城、小城外、0184 之前的店）＝酒水／餐食，跟原本一樣
+/// 沒有店型（隱城、小城外、0185 之前的店）＝酒水／餐食，跟原本一樣
 ({String drink, String food}) costGroupNames(String? storeKind) => switch (storeKind) {
   'cafe' => (drink: '飲品', food: '餐點'),
   'restaurant' || 'other' => (drink: '飲料', food: '餐點'),

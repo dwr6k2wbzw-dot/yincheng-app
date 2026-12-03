@@ -8,7 +8,7 @@ import 'booking_import.dart' show ImportIssue, normDate;
 import 'revenue_lines.dart';
 
 /// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）。
-/// [lines]：用自己分類的店（ops 0184）照自己使用中的收款方式、營收分類
+/// [lines]：用自己分類的店（ops 0185）照自己使用中的收款方式、營收分類
 List<String> revenueImportColumns({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) => lines.inUse
     ? ['日期', '來客數', for (final l in lines.shown('pay')) l.name, for (final l in lines.shown('sale')) l.name, '備註']
     : [
@@ -74,7 +74,7 @@ String _norm(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 /// 欄名前加「#」或「略過」＝這一欄不要（例如舊系統的合計欄）
 bool _ignoredHeader(String h) => h.startsWith('#') || h.startsWith('＃') || h.startsWith('略過');
 
-/// 用自己分類的店（ops 0184）：values 的 key 是「pay:<id>」「sale:<id>」
+/// 用自己分類的店（ops 0185）：values 的 key 是「pay:<id>」「sale:<id>」
 bool _isLineKey(String k) => k.startsWith('pay:') || k.startsWith('sale:');
 
 /// 檔案裡的一天（line＝在檔案裡是第幾列，給人看的）；values 的 key＝資料庫的欄位名稱（沒有這一欄就沒有 key）
@@ -97,7 +97,7 @@ class RevenueImportRow {
       if (e.key.startsWith('pay:')) _num(e.value),
   ].fold(0, (a, b) => a + b);
 
-  /// 用自己分類的店：收款方式、營收分類放進 lines {"<id>": "金額"}（資料庫 0184 的 revenue_import）
+  /// 用自己分類的店：收款方式、營收分類放進 lines {"<id>": "金額"}（資料庫 0185 的 revenue_import）
   Map<String, dynamic> toJson() {
     final lines = {
       for (final e in values.entries)
@@ -134,7 +134,7 @@ class RevenueImportTable {
 
 /// 第一個有「日期」和至少一個營收欄位的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
 /// cells：每一列每一格的文字（Excel 的日期格已經換成 2026-10-24）。
-/// [lines]：用自己分類的店（ops 0184），欄名照自己的收款方式、營收分類（範本的寫法）
+/// [lines]：用自己分類的店（ops 0185），欄名照自己的收款方式、營收分類（範本的寫法）
 RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet lines = RevenueLineSet.empty}) {
   final aliases = lines.inUse
       ? <String, List<String>>{

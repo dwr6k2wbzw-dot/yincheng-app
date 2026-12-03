@@ -44,7 +44,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   );
   final _groups = TextEditingController();
   final _guests = TextEditingController();
-  // 訂位時段照建店時選的店型（ops 0184 記在資料庫；舊的店記在這支手機，見 initState）
+  // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
   late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
   final Set<int> _closed = {};
   final Map<String, String?> _err = {};

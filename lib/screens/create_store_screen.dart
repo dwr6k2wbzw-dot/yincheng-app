@@ -53,7 +53,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     setState(() => _busy = true);
     try {
       final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
-      // 開店設定照店型帶入訂位時段（ops 0184 起資料庫也記；這支手機另外記一份，資料庫還沒更新時用）
+      // 開店設定照店型帶入訂位時段（ops 0185 起資料庫也記；這支手機另外記一份，資料庫還沒更新時用）
       try {
         (await SharedPreferences.getInstance()).setString(storeKindPrefKey(id), _kind);
       } catch (_) {}
@@ -119,7 +119,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               const SizedBox(height: 28),
               const Text('你的店比較像哪一種？', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              // ops 0184：店型也帶入進貨類別、收款方式、營收分類（試用報告 2026-12-02：咖啡廳拿到酒吧的分類）
+              // ops 0185：店型也帶入進貨類別、收款方式、營收分類（試用報告 2026-12-02：咖啡廳拿到酒吧的分類）
               Text('排班、進貨類別、收款方式和營收分類會先照這類店帶入，之後隨時可以改。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),

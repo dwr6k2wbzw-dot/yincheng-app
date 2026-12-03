@@ -25,7 +25,7 @@ void _row(Sheet sh, int r, List<CellValue> values, {CellStyle? style}) {
 }
 
 /// 匯入範本：第一頁「每日營收」第一列是表頭、下面兩列範例（刪掉換成自己的）；第二頁「說明」。
-/// [multi]：這家店的營收有分咖啡、拉麵；[lines]：用自己分類的店（ops 0184），欄位照自己的收款方式、營收分類
+/// [multi]：這家店的營收有分咖啡、拉麵；[lines]：用自己分類的店（ops 0185），欄位照自己的收款方式、營收分類
 Uint8List buildRevenueTemplate({required bool multi, DateTime? today, RevenueLineSet lines = RevenueLineSet.empty}) {
   final t = today ?? DateTime.now();
   final fmt = DateFormat('yyyy-MM-dd');
@@ -179,7 +179,7 @@ List<RevenueMonthSum> revenueByMonth(List<RevenueEntry> rows) {
 }
 
 /// 匯出：第一頁「每日營收」（舊到新，含來源）、第二頁「月份彙總」
-/// [lines]：用自己分類的店（ops 0184），每個收款方式、營收分類各一欄
+/// [lines]：用自己分類的店（ops 0185），每個收款方式、營收分類各一欄
 Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) {
   if (lines.inUse) return _lineXlsx(rows, lines);
   final excel = Excel.createExcel();

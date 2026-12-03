@@ -77,7 +77,7 @@ class MonthlySummary {
   final double foodCost; // 餐食進貨金額
   final double totalCost; // 總進貨金額（酒水＋餐食＋咖啡＋拉麵，與總進貨成本率同一算法）
   final bool hasCostRecords;
-  /// 用自己分類的店（ops 0184）：這個月每個收款方式、營收分類的合計 {id: 金額}；其他店 null
+  /// 用自己分類的店（ops 0185）：這個月每個收款方式、營收分類的合計 {id: 金額}；其他店 null
   final Map<String, double>? lineAmounts;
   MonthlySummary({
     required this.month,
@@ -525,9 +525,9 @@ class RevenueEntry {
   final double project; // 專案（成本率計算時併入酒水，與 Excel 相同）
   final double coffee; // 小城外：咖啡
   final double ramen; // 小城外：拉麵
-  /// 不算成本率的營收分類合計（ops 0184；只有用自己分類的店，資料庫照 lines 算）
+  /// 不算成本率的營收分類合計（ops 0185；只有用自己分類的店，資料庫照 lines 算）
   final double other;
-  /// 用自己分類的店（ops 0184）：這一天每個收款方式、營收分類的金額 {id: 金額}；其他店 null。
+  /// 用自己分類的店（ops 0185）：這一天每個收款方式、營收分類的金額 {id: 金額}；其他店 null。
   /// 有 lines 時，上面的固定欄位是資料庫照「算在哪一格」加總出來的（App 送出時只送 lines）
   final Map<String, double>? lines;
   final String? note;
@@ -554,7 +554,7 @@ class RevenueEntry {
     this.fileImportId,
   });
 
-  /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0184 的觸發器同一套）
+  /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0185 的觸發器同一套）
   factory RevenueEntry.withLines({
     String? id,
     required DateTime bizDate,
@@ -608,7 +608,7 @@ class RevenueEntry {
         fileImportId: r['file_import_id'] as String?,
       );
 
-  /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0184）
+  /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）
   Map<String, dynamic> toValues() => lines != null
       ? {
           'lines': linesToJson(lines!),
