@@ -10,6 +10,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'subscription.dart';
 import 'vendor_rules.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
@@ -657,6 +658,14 @@ abstract class Repository {
   /// 問文件（history：前幾題的問與答）
   Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history);
 
+  // 公版的試用與帳號狀態、條款（ops 0188）
+  /// 這家店的訂閱狀態（兩家店、資料庫還沒更新 → SubscriptionStatus.none）
+  Future<SubscriptionStatus> subscriptionStatus(String storeId);
+  /// 我還沒同意的條款（環境沒設定版本、資料庫還沒更新 → 空的）
+  Future<List<TermsDoc>> termsPending();
+  /// 同意這幾份，回傳同意之後還剩哪些沒同意。條款剛改版 → 丟 TERMS_STALE
+  Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs);
+
   /// AI 助理（ops 0180）：老闆、店長問店裡的任何資料（用自己的身分查，只看得到自己在 App 看得到的），
   /// 或當一般 AI 用。來源 kind：data（查了哪些資料）、doc（用到哪份文件）
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history);
@@ -667,7 +676,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

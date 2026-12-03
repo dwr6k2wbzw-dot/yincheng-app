@@ -7,6 +7,7 @@
 用法（deploy.yml 的公版那一步、tool/build_demo.sh 都會跑）：
   python3 tool/saas_check.py book <訂位頁資料夾>     # 拿掉「兩家店專用」區塊和註解，再檢查
   python3 tool/saas_check.py bundle <網頁輸出資料夾>  # 檢查 App 編譯出來的程式（main.dart.js 與分割檔）
+  python3 tool/saas_check.py legal <條款頁資料夾>    # 條款頁（tool/legal/）：只准出現收款公司的名稱
 
 訂位頁（tool/book/）兩家店和公版共用同一份：兩家店才用得到的程式用標記包起來，公版建置時整段拿掉：
   JS／CSS：/* 兩家店專用 ↓ */ … /* 兩家店專用 ↑ */
@@ -32,6 +33,9 @@ FORBIDDEN = [
 ]
 # 訂位頁另外查代號（App 的程式裡有 repo 名稱 yincheng-app 的網址，不查這兩個）
 BOOK_EXTRA = ['xcw', 'yincheng']
+
+# 條款頁要寫明提供服務、收款的公司（老闆 2026-12-03 決定用這家公司收款），只有這裡准出現
+LEGAL_ALLOWED = ['無欵不歡', '無镹不歡']
 
 JS_REGION = re.compile(r'/\*\s*兩家店專用\s*↓\s*\*/.*?/\*\s*兩家店專用\s*↑\s*\*/', re.S)
 HTML_REGION = re.compile(r'<!--\s*兩家店專用\s*↓\s*-->.*?<!--\s*兩家店專用\s*↑\s*-->', re.S)
@@ -88,6 +92,21 @@ def book(folder: str) -> int:
     return bad
 
 
+def legal(folder: str) -> int:
+    bad = 0
+    words = [w for w in FORBIDDEN if w not in LEGAL_ALLOWED] + BOOK_EXTRA
+    files = sorted(glob.glob(os.path.join(folder, '*')))
+    if not any(f.endswith('.html') for f in files):
+        print(f'::error::條款頁資料夾沒有 html：{folder}')
+        return 1
+    for f in files:
+        s = open(f, encoding='utf-8').read()
+        for w, n, ctx in hits(s, words):
+            print(f'::error::公版條款頁 {os.path.basename(f)} 還有「{w}」{n} 處：…{ctx}…')
+            bad += 1
+    return bad
+
+
 def decode_js(s: str) -> str:
     # dart2js 把中文寫成 \\uXXXX：先換回字才找得到
     s = re.sub(r'\\u([0-9a-fA-F]{4})', lambda m: chr(int(m.group(1), 16)), s)
@@ -129,10 +148,10 @@ def bundle(folder: str) -> int:
 
 
 def main() -> int:
-    if len(sys.argv) != 3 or sys.argv[1] not in ('book', 'bundle'):
+    if len(sys.argv) != 3 or sys.argv[1] not in ('book', 'bundle', 'legal'):
         print(__doc__)
         return 2
-    bad = book(sys.argv[2]) if sys.argv[1] == 'book' else bundle(sys.argv[2])
+    bad = {'book': book, 'bundle': bundle, 'legal': legal}[sys.argv[1]](sys.argv[2])
     if bad:
         print(f'公版還有 {bad} 處兩家店的痕跡（見上面）')
         return 1

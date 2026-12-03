@@ -212,6 +212,9 @@ jobs:
           # 拿掉訂位頁裡兩家店專用的程式和註解，再檢查 App 和訂位頁都沒有兩家店的痕跡（tool/saas_check.py）
           python3 tool/saas_check.py book "$out/book"
           python3 tool/saas_check.py bundle "$out"
+          # 條款頁（服務條款、隱私權政策、資料處理約定；0188 的同意畫面連到這裡）
+          rm -rf "$out/legal" && cp -r tool/legal "$out/legal"
+          python3 tool/saas_check.py legal "$out/legal"
           rm -rf build/web/saas && cp -a "$out" build/web/saas
           ls build/web/saas build/web/saas/book
       - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）
