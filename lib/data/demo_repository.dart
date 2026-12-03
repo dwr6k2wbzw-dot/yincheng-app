@@ -4048,6 +4048,7 @@ class DemoRepository implements Repository {
           _shiftRules[id] = ShiftRule(
               personId: id,
               planAsPart: r.planAsPart,
+              markCantWork: r.markCantWork,
               monthOff: r.monthOff,
               minShifts: r.minShifts,
               maxShifts: a as int?,

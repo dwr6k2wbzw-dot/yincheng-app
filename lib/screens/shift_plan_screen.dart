@@ -1142,6 +1142,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
             ShiftRule(
               personId: p.id,
               planAsPart: old.planAsPart,
+              markCantWork: old.markCantWork,
               monthOff: old.monthOff,
               minShifts: full ? old.minShifts : s.minShifts,
               maxShifts: full ? old.maxShifts : s.maxShifts,
@@ -1495,6 +1496,7 @@ class _RuleEditorState extends State<_RuleEditor> {
   late final Set<int> _noWd = {...widget.rule.noWeekdays};
   late final List<String> _marks = [...widget.rule.marks];
   late bool _asPart = widget.rule.planAsPart;
+  late bool _markCant = widget.rule.markCantWork;
   late final Map<int, String> _wdMarks = {...widget.rule.weekdayMarks};
   bool _busy = false;
 
@@ -1528,6 +1530,7 @@ class _RuleEditorState extends State<_RuleEditor> {
           ? parseDayNumber(_off.text).value
           : null,
       planAsPart: widget.person.isFull && _asPart,
+      markCantWork: widget.person.isFull && _markCant,
       minShifts: i(_min),
       maxShifts: i(_max),
       maxConsecutive: i(_consec),
@@ -1575,6 +1578,16 @@ class _RuleEditorState extends State<_RuleEditor> {
                     style: TextStyle(fontSize: AppType.small)),
                 value: _asPart,
                 onChanged: (v) => setState(() => _asPart = v),
+              ),
+            // 0186：正職也在班表標出填了「不能上」的日子（只在有開這個功能的店）
+            if (p.isFull && StoreFeatures.of(widget.storeName).showPartUnavailable)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('班表標出不能上的日子'),
+                subtitle: const Text('填了「不能上」的那天，班表格子右上角標一個紅點（兼職一律會標）',
+                    style: TextStyle(fontSize: AppType.small)),
+                value: _markCant,
+                onChanged: (v) => setState(() => _markCant = v),
               ),
             if (p.isFull && !_asPart)
               TextField(
