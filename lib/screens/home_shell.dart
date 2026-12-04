@@ -31,6 +31,7 @@ import 'store_doc_ask_screen.dart';
 import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
 import 'create_store_screen.dart';
+import 'delete_account_screen.dart';
 import 'dashboard_screen.dart';
 import 'members_screen.dart';
 import 'handover_screen.dart';
@@ -301,6 +302,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
                 return;
               }
+              if (v == 'delacct') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeleteAccountScreen(membership: m)));
+                return;
+              }
               if (v == 'code') {
                 enterInviteCode(context);
                 return;
@@ -412,6 +417,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         item('pwd', Icons.lock_outline, '修改登入密碼'),
         item('code', Icons.key_outlined, '輸入邀請碼'),
         item('logout', Icons.logout, '登出'),
+        // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
+        if (state.kiosk == null) item('delacct', Icons.person_remove_outlined, '刪除帳號'),
       ]),
     ];
     final out = <PopupMenuEntry<String>>[];
@@ -488,7 +495,9 @@ class _StoreSwitcher extends StatelessWidget {
     final logo = storeLogo(m.storeName);
     final sample = state.repo.isSampleStore(m.storeId);
     // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
-    final canBranch = AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null;
+    // 只能看（試用結束、申請刪除，ops 0190）的時候不能加
+    final canBranch =
+        AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null && !state.sub.readOnly;
     final multi = state.memberships.length > 1 || canBranch; // 店名旁邊有箭頭＝點了有選單
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);

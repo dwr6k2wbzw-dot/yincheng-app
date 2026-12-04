@@ -67,4 +67,39 @@ void main() {
       expect(termsLinks.map((e) => e.$2), ['legal/terms.html', 'legal/privacy.html', 'legal/dpa.html']);
     });
   });
+
+  group('申請刪除店家（ops 0190）', () {
+    test('讀資料庫回的格式：刪除中、哪天刪', () {
+      final s = SubscriptionStatus.fromJson({
+        'managed': true, 'status': 'cancelled', 'access': 'readonly', 'closing': true,
+        'delete_after': '2027-03-04T02:00:00Z', 'store_count': 2,
+      });
+      expect(s.closing, isTrue);
+      expect(s.readOnly, isTrue);
+      expect(s.deleteAfter, isNotNull);
+    });
+
+    test('還沒更新的資料庫（沒有這兩欄）＝沒有申請刪除', () {
+      final s = SubscriptionStatus.fromJson({'managed': true, 'status': 'trial', 'access': 'full'});
+      expect(s.closing, isFalse);
+      expect(s.deleteAfter, isNull);
+    });
+
+    test('提示條：老闆看到可以恢復、員工只知道只能看，兩個都寫哪天刪', () {
+      final s = SubscriptionStatus(
+          managed: true, status: 'cancelled', access: 'readonly', closing: true, deleteAfter: DateTime(2099, 3, 4));
+      final o = subscriptionBanner(s, owner: true)!;
+      final e = subscriptionBanner(s, owner: false)!;
+      expect(o.warn, isTrue);
+      expect(o.text, contains('2099 年 3 月 4 日'));
+      expect(o.text, contains('恢復'));
+      expect(e.text, contains('只能看'));
+      expect(e.text, isNot(contains('恢復')));
+    });
+
+    test('刪除日期：今年不寫年份', () {
+      expect(closeDayText(DateTime(2026, 3, 4), now: DateTime(2026, 1, 1)), '3 月 4 日');
+      expect(closeDayText(DateTime(2027, 3, 4), now: DateTime(2026, 12, 4)), '2027 年 3 月 4 日');
+    });
+  });
 }

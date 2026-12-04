@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../data/repository.dart';
 import '../data/subscription.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
-import '../widgets/format.dart';
+import '../widgets/common.dart';
 import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
 
@@ -66,6 +67,11 @@ class _PlanScreenState extends State<PlanScreen> {
               ),
           ]),
         ),
+        // 刪除店家（ops 0190，#13）：放在最下面；申請了之後這裡變成「恢復」
+        if (s.managed) ...[
+          const SizedBox(height: 24),
+          _CloseCard(s: s, membership: widget.membership),
+        ],
       ]),
     );
   }
@@ -77,7 +83,14 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (String title, String body, Color color) = switch ((s.status, s.access)) {
+    final (String title, String body, Color color) = s.closing
+        ? (
+            '已經申請刪除',
+            '${s.deleteAfter == null ? '保留期限到了以後' : '${dateText(s.deleteAfter!)}以後'}會刪除這個帳號底下所有店的資料（含分店），'
+                '刪了就救不回來。在那之前只能看、可以匯出，也可以按最下面的「恢復」繼續用。',
+            AppColors.bad
+          )
+        : switch ((s.status, s.access)) {
       (_, 'suspended') => ('帳號已停用', '資料都還在，只能看、不能新增或修改。付款後馬上恢復。', AppColors.bad),
       ('trial', 'readonly') => ('試用已經結束', '資料都還在，現在只能看、不能新增或修改。付款後馬上恢復。', AppColors.warn),
       ('trial', _) => (
@@ -236,4 +249,166 @@ class _AiQuotaCard extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// 刪除店家／恢復（ops 0190，#13；只有老闆進得來這一頁）
+class _CloseCard extends StatefulWidget {
+  const _CloseCard({required this.s, required this.membership});
+  final SubscriptionStatus s;
+  final Membership membership;
+  @override
+  State<_CloseCard> createState() => _CloseCardState();
+}
+
+class _CloseCardState extends State<_CloseCard> {
+  bool _busy = false;
+
+  Future<void> _undo() async {
+    final state = AppScope.of(context);
+    setState(() => _busy = true);
+    try {
+      await state.repo.undoCloseOrg(widget.membership.storeId);
+      await state.loadSubscription();
+      if (mounted) showMessage(context, '已經恢復，照原本的方式繼續用。');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _close() async {
+    final state = AppScope.of(context);
+    final until = await showDialog<DateTime>(
+      context: context,
+      builder: (_) => _CloseDialog(membership: widget.membership, storeCount: widget.s.storeCount),
+    );
+    if (until == null || !mounted) return;
+    await state.loadSubscription();
+    if (mounted) showMessage(context, '已經申請刪除。${dateText(until)}以前都可以回來這裡恢復。');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.s;
+    final title = s.closing ? '恢復這家店' : '刪除店家';
+    final body = s.closing
+        ? '${s.deleteAfter == null ? '保留期限到以前' : '${dateText(s.deleteAfter!)}以前'}都可以恢復，'
+            '恢復後回到申請前的狀態（試用照原本的到期日算）。'
+        : '刪除這個帳號底下${s.storeCount > 1 ? '全部 ${s.storeCount} 家店' : '的店'}和所有資料（營收、進貨、班表、薪資、訂位…）。'
+            '按下去之後馬上變成只能看、線上訂位停止；資料保留 90 天，這段期間可以匯出、也可以恢復，之後就刪掉、救不回來。';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(title, style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          Text(body, style: TextStyle(color: AppColors.muted, height: 1.5)),
+          const SizedBox(height: 12),
+          if (s.closing)
+            FilledButton(
+              onPressed: _busy ? null : _undo,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('恢復，繼續使用'),
+            )
+          else
+            OutlinedButton(
+              onPressed: _busy ? null : _close,
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size.fromHeight(48),
+                foregroundColor: AppColors.bad,
+                side: BorderSide(color: AppColors.bad.withValues(alpha: 0.6)),
+              ),
+              child: const Text('刪除店家…'),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 確認刪除：一定要打完整的店名（打錯、沒打都按不下去），錯誤寫在對話框裡（提示條會被遮罩蓋住）
+class _CloseDialog extends StatefulWidget {
+  const _CloseDialog({required this.membership, required this.storeCount});
+  final Membership membership;
+  final int storeCount;
+  @override
+  State<_CloseDialog> createState() => _CloseDialogState();
+}
+
+class _CloseDialogState extends State<_CloseDialog> {
+  final _name = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  bool get _match => _name.text.trim() == widget.membership.storeName;
+
+  Future<void> _submit() async {
+    if (!_match || _busy) return;
+    final nav = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final until = await AppScope.of(context).repo.closeOrg(widget.membership.storeId, _name.text.trim());
+      nav.pop(until);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = friendlyError(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final name = widget.membership.storeName;
+    return AlertDialog(
+      title: const Text('刪除店家'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(
+            '${widget.storeCount > 1 ? '這個帳號底下的 ${widget.storeCount} 家店（含分店）' : '「$name」'}會一起刪除：'
+            '\n・馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）'
+            '\n・資料保留 90 天，可以匯出、也可以回來恢復'
+            '\n・90 天後全部刪掉，救不回來',
+            style: const TextStyle(height: 1.6),
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _name,
+            enabled: !_busy,
+            onChanged: (_) => setState(() => _error = null),
+            onSubmitted: (_) => _submit(),
+            decoration: InputDecoration(
+              labelText: '輸入店名「$name」確認',
+              errorText: _error,
+              errorMaxLines: 4,
+            ),
+          ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('不刪了')),
+        FilledButton(
+          onPressed: _match && !_busy ? _submit : null,
+          style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+          child: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('刪除'),
+        ),
+      ],
+    );
+  }
 }

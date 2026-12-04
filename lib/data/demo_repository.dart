@@ -27,6 +27,7 @@ import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
 import 'store_features.dart';
+import 'account_delete.dart';
 import 'subscription.dart';
 import '../services/clock.dart';
 
@@ -4461,10 +4462,13 @@ class DemoRepository implements Repository {
     final days = ended ? 0 : (int.tryParse(q ?? '') ?? (storeId == 'demo-new' ? 30 : 23)).clamp(0, 30);
     final owners = mine.where((x) => x.role == Role.owner).length;
     final owner = m.role == Role.owner;
+    final closing = _demoCloseUntil != null;
     return SubscriptionStatus(
       managed: true,
-      status: 'trial',
-      access: ended ? 'readonly' : 'full',
+      status: closing ? 'cancelled' : 'trial',
+      access: ended || closing ? 'readonly' : 'full',
+      closing: closing,
+      deleteAfter: _demoCloseUntil,
       trialEndsAt: DateTime.now().add(Duration(days: ended ? -1 : days)),
       daysLeft: days,
       storeCount: owners < 1 ? 1 : owners,
@@ -4472,6 +4476,46 @@ class DemoRepository implements Repository {
       priceExtra: owner ? 690 : null,
       monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
     );
+  }
+
+  // 刪除店家、刪除帳號（ops 0190，示範）：只改畫面上的狀態（變成只能看、標出哪天刪），不會真的刪
+  DateTime? _demoCloseUntil;
+
+  @override
+  Future<DateTime> closeOrg(String storeId, String confirmName) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final m = (await myMemberships()).where((x) => x.storeId == storeId).firstOrNull;
+    if (m == null || m.role != Role.owner) throw Exception('message: CLOSE_OWNER：只有老闆能刪除店家');
+    if (_demoCloseUntil != null) throw Exception('message: CLOSE_ALREADY：這家店已經申請刪除了');
+    if (confirmName.trim() != m.storeName) {
+      throw Exception('message: CLOSE_CONFIRM：請輸入完整的店名「${m.storeName}」，確認要刪除');
+    }
+    return _demoCloseUntil = DateTime.now().add(const Duration(days: 90));
+  }
+
+  @override
+  Future<void> undoCloseOrg(String storeId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_demoCloseUntil == null) throw Exception('message: CLOSE_NOT：這家店沒有申請刪除');
+    _demoCloseUntil = null;
+  }
+
+  @override
+  Future<AccountDeleteCheck> accountDeleteCheck() async {
+    if (!AppConfig.selfSignup) return const AccountDeleteCheck(allowed: false);
+    final owners = [for (final m in await myMemberships()) if (m.role == Role.owner) m];
+    final closing = _demoCloseUntil != null;
+    return AccountDeleteCheck(
+      allowed: true,
+      blockers: [if (!closing) for (final m in owners) (storeId: m.storeId, storeName: m.storeName, reason: 'owner')],
+      closingStores: [if (closing) for (final m in owners) m.storeName],
+    );
+  }
+
+  @override
+  Future<void> deleteMyAccount() async {
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+    throw const AccountDeleteError('示範版不會真的刪除帳號。正式版按下去，帳號馬上刪掉、自動登出。');
   }
 
   List<TermsDoc> _demoTermsFor({required bool ownerSide}) => [
