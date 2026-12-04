@@ -415,6 +415,8 @@ class DemoRepository implements Repository {
       source: 'app',
       excelCovered: true,
     ),
+    // 範例酒吧每週的進貨（跟每日營收同一份資料算，總覽的成本率、損益從這裡加總）
+    ..._sampleBarInvoices(),
   ];
   final _counts = <StockCount>[];
   final _lines = <String, Map<String, double>>{};
@@ -439,7 +441,12 @@ class DemoRepository implements Repository {
   /// 現在登入的人在畫面上的名字（交接、處理人…）：新店用建店時填的名字
   String get _myName {
     final n = _newStore?.displayName.trim() ?? '';
-    return n.isEmpty ? '示範老闆' : n;
+    if (n.isNotEmpty) return n;
+    // 署名跟著登入的身分（三份報告 2026-12-04：用店長登入寫交接、盤點，都署名「示範老闆」）
+    if (_isKiosk) return '打卡平板';
+    if (_isStaff) return '示範員工';
+    if (_isManager) return '示範店長';
+    return '示範老闆';
   }
 
   void _startFresh() {
@@ -681,6 +688,17 @@ class DemoRepository implements Repository {
         };
       }
     }
+    // 範例店改過的格子（三份報告 2026-12-04：改了班表、看完修改紀錄回來就不見）
+    for (final e in (_sampleShiftEdits['$storeId|$key'] ?? const <String, Map<int, String?>>{}).entries) {
+      final cells = marks.putIfAbsent(e.key, () => {});
+      for (final d in e.value.entries) {
+        if (d.value == null) {
+          cells.remove(d.key);
+        } else {
+          cells[d.key] = d.value!;
+        }
+      }
+    }
     return ShiftMonth(
       m,
       [
@@ -708,6 +726,8 @@ class DemoRepository implements Repository {
           ),
         // 公版示範：名冊匯入的人（ops 0170）
         if (AppConfig.selfSignup) ...[for (final x in _demoStaffPeople) x.p],
+        // 範例店自己加的人（三份報告 2026-12-04：在範例店新增員工，清單找不到）
+        ...?_samplePeople[storeId],
       ],
       marks,
       // 「月會日」是隱城自己的；公版的範例店用一般的說法
@@ -728,6 +748,10 @@ class DemoRepository implements Repository {
 
   final _demoShifts =
       <String, Map<String, Map<int, String>>>{}; // 示範：公布過的班表（只存在記憶體）
+  // 範例店在畫面上改的格子（'店|年-月' → 人 → 日 → 記號，null＝清掉）、加的人、修改紀錄（只存在記憶體）
+  final _sampleShiftEdits = <String, Map<String, Map<int, String?>>>{};
+  final _samplePeople = <String, List<ShiftPerson>>{};
+  final _sampleShiftLog = <String, List<ShiftChange>>{};
   // 自己開的新店：自己加的班表人員、自己排的格子、每天的備註、統計（只存在記憶體）
   final _freshPeople = <ShiftPerson>[];
   final _freshNotes = <String, Map<int, String>>{};
@@ -810,6 +834,7 @@ class DemoRepository implements Repository {
     if (_fresh) return const [];
     final at = DateTime(month.year, month.month, 1, 13, 12);
     return [
+      ...?_sampleShiftLog['$storeId|${month.year}-${month.month}']?.reversed,
       ShiftChange(
         changeId: 'c2',
         at: at.add(const Duration(days: 6, hours: 3)),
@@ -968,7 +993,25 @@ class DemoRepository implements Repository {
     DateTime date,
     String? mark,
   ) async {
-    if (!_fresh) return; // 範例店：格子只在畫面上改（示範班表是算出來的）
+    if (!_fresh) {
+      // 範例店：班表是算出來的，改過的格子另外記，讀的時候蓋上去；修改紀錄照實記一筆
+      final key = '${date.year}-${date.month}';
+      final before = (await shiftMonth(storeId, date)).mark(personId, date.day);
+      final after = (mark == null || mark.isEmpty) ? null : mark;
+      if ((before ?? '') == (after ?? '')) return;
+      _sampleShiftEdits.putIfAbsent('$storeId|$key', () => {}).putIfAbsent(personId, () => {})[date.day] = after;
+      _sampleShiftLog.putIfAbsent('$storeId|$key', () => []).add(ShiftChange(
+            changeId: 's${_seq++}',
+            at: DateTime.now(),
+            actorName: _myName,
+            source: 'manual',
+            personId: personId,
+            workDate: DateTime(date.year, date.month, date.day),
+            before: before,
+            after: after,
+          ));
+      return;
+    }
     final cells = _demoShifts.putIfAbsent('${date.year}-${date.month}', () => {}).putIfAbsent(personId, () => {});
     if (mark == null || mark.isEmpty) {
       cells.remove(date.day);
@@ -996,7 +1039,30 @@ class DemoRepository implements Repository {
     ShiftPerson p, {
     bool isNew = false,
   }) async {
-    if (!_fresh) return;
+    if (!_fresh) {
+      // 範例店也存得進去（三份報告 2026-12-04：新增員工後清單找不到）；範例店原本的人照舊不能改
+      final name = p.name.trim();
+      if (name.isEmpty) throw Exception('message: 請填名字,');
+      final list = _samplePeople.putIfAbsent(storeId, () => []);
+      final i = list.indexWhere((x) => x.id == p.id);
+      if (i < 0 && !isNew) return;
+      final row = ShiftPerson(
+        id: i < 0 ? 'sp${++_seq}' : p.id,
+        name: name,
+        fullName: (p.fullName ?? '').trim().isEmpty ? null : p.fullName!.trim(),
+        kind: p.kind,
+        roleCode: p.roleCode,
+        sortOrder: i < 0 ? 100 + list.length : p.sortOrder,
+        active: p.active,
+        hireDate: p.hireDate,
+      );
+      if (i < 0) {
+        list.add(row);
+      } else {
+        list[i] = row;
+      }
+      return;
+    }
     final name = p.name.trim();
     if (name.isEmpty) throw Exception('message: 請填名字,');
     // 名冊匯入的人（_demoStaffPeople）跟自己加的（_freshPeople）是同一份名單：同名一樣擋、改的時候改原本那筆（Codex 審查）
@@ -1329,6 +1395,9 @@ class DemoRepository implements Repository {
   final _notes = <HandoverNote>[];
   final _reminders = <WorkReminder>[];
   final _done = <String, ReminderDone>{};
+  // 交接、提醒是哪家店的（三份報告 2026-12-04：在範例酒吧寫的交接，切到範例咖啡館也看得到）
+  final _noteStore = <String, String>{};
+  final _reminderStore = <String, String>{};
   @override
   Future<HandoverBoard> handoverBoard(
     String storeId, {
@@ -1336,8 +1405,8 @@ class DemoRepository implements Repository {
   }) async {
     final sm = withSchedule ? await shiftMonth(storeId, bizToday()) : null;
     return HandoverBoard(
-      [..._notes.reversed],
-      [..._reminders],
+      [for (final n in _notes.reversed) if ((_noteStore[n.id] ?? storeId) == storeId) n],
+      [for (final r in _reminders) if ((_reminderStore[r.id] ?? storeId) == storeId) r],
       {..._done},
       sm?.people ?? const [],
       {
@@ -1379,9 +1448,12 @@ class DemoRepository implements Repository {
     List<String> items,
     Uint8List? jpeg, {
     bool important = false,
-  }) async => _notes.add(
+  }) async {
+    final id = 'n${_seq++}';
+    _noteStore[id] = storeId;
+    _notes.add(
     HandoverNote(
-      id: 'n${_seq++}',
+      id: id,
       body: body,
       authorId: 'demo-user',
       authorName: _myName,
@@ -1393,6 +1465,7 @@ class DemoRepository implements Repository {
       ],
     ),
   );
+  }
   final _lineOn = <String, bool>{};
   var _lineLinks = 0;
   @override
@@ -1520,10 +1593,12 @@ class DemoRepository implements Repository {
   @override
   Future<void> deleteHandover(String noteId) async =>
       _notes.removeWhere((n) => n.id == noteId);
-  DateTime? _notifSeen;
+  // 每家店各自的已讀（三份報告 2026-12-04：在範例咖啡館看過，範例酒吧的未讀也跟著清掉）
+  final _notifSeen = <String, DateTime>{};
   @override
   Future<NotificationFeed> notifications(String storeId) async {
-    if (_fresh) return NotificationFeed(const [], _notifSeen);
+    if (_fresh) return NotificationFeed(const [], _notifSeen[storeId]);
+    final cafe = _cafeDemo(storeId);
     final now = DateTime.now();
     return NotificationFeed([
       AppNotification(
@@ -1539,7 +1614,7 @@ class DemoRepository implements Repository {
         id: 2,
         kind: 'reminder',
         title: '新提醒',
-        body: '跟示範酒商A叫貨',
+        body: cafe ? '跟示範烘豆坊叫咖啡豆' : '跟示範酒商A叫貨',
         actorName: '示範正職',
         createdAt: now.subtract(const Duration(hours: 3)),
       ),
@@ -1547,16 +1622,16 @@ class DemoRepository implements Repository {
         id: 1,
         kind: 'handover',
         title: '新交接',
-        body: '冰塊機漏水，已叫修',
+        body: cafe ? '磨豆機刀盤要換，已跟廠商約' : '冰塊機漏水，已叫修',
         actorName: '示範正職',
         createdAt: now.subtract(const Duration(days: 1)),
       ),
-    ], _notifSeen);
+    ], _notifSeen[storeId]);
   }
 
   @override
   Future<void> markNotificationsSeen(String storeId) async =>
-      _notifSeen = DateTime.now();
+      _notifSeen[storeId] = DateTime.now();
   @override
   Future<void> saveReminder(
     String storeId,
@@ -1579,6 +1654,7 @@ class DemoRepository implements Repository {
     );
     _reminders.removeWhere((e) => e.id == x.id);
     _reminders.add(x);
+    _reminderStore[x.id] ??= storeId;
   }
 
   @override
@@ -1870,54 +1946,93 @@ class DemoRepository implements Repository {
           ),
         ];
 
-  // 依店別分開存（示範用）：yc 有兩筆 Excel 匯入；xc 一開始沒有
+  // 依店別分開存（示範用）：範例酒吧（yc）前三個月 1 號到昨天每天都有；xc 一開始沒有
   final _revenue = <String, List<RevenueEntry>>{
-    'yc': [
-      ..._recent,
-      RevenueEntry(
-        id: 'r1',
-        bizDate: DateTime(2026, 9, 30),
-        cash: 8000,
-        creditCard: 20000,
-        guests: 28,
-        drinks: 24000,
-        food: 4000,
-        source: 'import',
-      ),
-      RevenueEntry(
-        id: 'r2',
-        bizDate: DateTime(2026, 9, 29),
-        cash: 5000,
-        creditCard: 16000,
-        amex: 1000,
-        guests: 21,
-        drinks: 18000,
-        food: 4000,
-        source: 'import',
-      ),
-    ],
+    'yc': [..._sampleBar],
     'xc': [],
   };
-  // 當月示範（2026-11-13，讓「當月銷售品項累計」有東西看）：昨天往回 5 天，前 4 天有 iCHEF、最早那天沒有（顯示「未計入」）
-  static final _recent = [
-    for (final (i, cash, card, guests, drinks, food) in const [
-      (1, 3655.0, 11402.0, 17, 13746.0, 1311.0),
-      (2, 4200.0, 15800.0, 22, 17300.0, 2700.0),
-      (3, 3100.0, 12900.0, 18, 13900.0, 2100.0),
-      (4, 2800.0, 9200.0, 13, 10400.0, 1600.0),
-      (5, 3000.0, 10000.0, 15, 11500.0, 1500.0),
-    ])
-      RevenueEntry(
+
+  /// 範例酒吧的每日營收（三份報告 2026-12-04：總覽寫本月營收 $723,000，清單加起來只有 5 萬）。
+  /// 前三個月的 1 號到昨天，每天一筆；數字照星期幾、日期算出來（每次打開都一樣），
+  /// 總覽、清單、損益、成本率、AI 助理都從這一份加總，不再另外寫死月合計。
+  /// id 是 rc＋幾天前（rc1＝昨天）：最近 4 天有 iCHEF 品項（[_ichefIds]）。
+  static final _sampleBar = _sampleBarDays();
+  static List<RevenueEntry> _sampleBarDays() {
+    final today = bizToday();
+    final start = DateTime(today.year, today.month - 3, 1);
+    const wf = {1: 0.6, 2: 0.65, 3: 0.75, 4: 0.9, 5: 1.45, 6: 1.55, 7: 0.95}; // 週一～週日
+    final out = <RevenueEntry>[];
+    for (var i = 1;; i++) {
+      final d = DateTime(today.year, today.month, today.day - i);
+      if (d.isBefore(start)) break;
+      // 不用位元運算：網頁版的整數是 JS 數字，位元運算只看 32 位元，跟測試算出來的會不一樣
+      final h = ((d.year * 372 + d.month * 31 + d.day) * 7919) % 100003;
+      final r1 = (h % 1000) / 1000, r2 = ((h * 31) % 997) / 997;
+      final guests = (22 * wf[d.weekday]! * (0.85 + 0.3 * r1)).round().clamp(6, 80);
+      final ticket = (90 + (r2 * 20).round()) * 10.0;
+      final revenue = guests * ticket;
+      final drinks = (revenue * 0.84 / 10).round() * 10.0;
+      final cash = (revenue * 0.32 / 10).round() * 10.0;
+      out.add(RevenueEntry(
         id: 'rc$i',
-        bizDate: bizToday().subtract(Duration(days: i)),
+        bizDate: d,
         cash: cash,
-        creditCard: card,
+        creditCard: revenue - cash,
         guests: guests,
         drinks: drinks,
-        food: food,
+        food: revenue - drinks,
         source: 'import',
-      ),
-  ];
+      ));
+    }
+    return out;
+  }
+
+  /// 範例酒吧的進貨：每週一張酒水、一張餐食、一張雜項，照那週營收的 22%、40%、2%（跟營收同一份資料算）
+  static List<Purchase> _sampleBarInvoices() {
+    final weeks = <DateTime, List<RevenueEntry>>{};
+    for (final e in _sampleBar) {
+      final mon = DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day - (e.bizDate.weekday - 1));
+      // 跨月的那一週拆成兩張（成本才算在對的月份）
+      final key = mon.month == e.bizDate.month ? mon : DateTime(e.bizDate.year, e.bizDate.month, 1);
+      weeks.putIfAbsent(key, () => []).add(e);
+    }
+    double r10(double v) => (v / 10).round() * 10.0;
+    final old = bizToday().subtract(const Duration(days: 14));
+    return [
+      for (final (k, w) in weeks.entries.indexed) ...[
+        Purchase(
+          id: 'yw$k-d',
+          purchaseDate: w.key,
+          categoryCode: 'yc_drink',
+          supplierName: '示範酒商A',
+          amount: r10(w.value.fold<double>(0, (a, e) => a + e.drinks) * 0.22),
+          paidBy: 'vendor',
+          reconciled: w.key.isBefore(old),
+          source: 'import',
+        ),
+        Purchase(
+          id: 'yw$k-f',
+          purchaseDate: w.key,
+          categoryCode: 'yc_food',
+          supplierName: '示範食材行',
+          amount: r10(w.value.fold<double>(0, (a, e) => a + e.food) * 0.40),
+          paidBy: 'vendor',
+          reconciled: w.key.isBefore(old),
+          source: 'import',
+        ),
+        Purchase(
+          id: 'yw$k-m',
+          purchaseDate: w.key,
+          categoryCode: 'yc_misc',
+          supplierName: '示範五金行',
+          amount: r10(w.value.fold<double>(0, (a, e) => a + e.received) * 0.02),
+          paidBy: 'petty_cash',
+          reconciled: w.key.isBefore(old),
+          source: 'import',
+        ),
+      ],
+    ];
+  }
   // 範例店（隱城）內建、有 iCHEF 品項的那幾天；手動登記的一律不算 iCHEF（試用報告 2026-12-02）
   static const _ichefIds = {'rc1', 'rc2', 'rc3', 'rc4', 'r1', 'r2'};
   List<RevenueEntry> _revList(String storeId) => _revenue[storeId] ??= [];
@@ -2514,50 +2629,13 @@ class DemoRepository implements Repository {
         foodRevenue: 0,
       );
     }
-    // 示範：每個月來客、客單略有不同，總覽「上個月／近 3 個月平均」才看得出差異
-    final now = DateTime.now();
-    final cur = month.year == now.year && month.month == now.month;
-    final guests = cur ? 723 : 640 + (month.month * 47) % 150;
-    final ticket = cur ? 1000.0 : 930.0 + (month.month * 53) % 130;
-    final revenue = (guests * ticket).roundToDouble();
-    // 數字彼此要對得上（試用報告 2026-12-04：營收 72.3 萬、目標 60 萬卻寫達成 83.3%；
-    // 進貨成本率卡「總進貨 $0」，損益卻扣了進貨 $125,000）：達成率＝營收÷目標，進貨＝營收×成本率
-    const target = 600000.0;
-    final drinks = (revenue * 0.84).roundToDouble(), food = revenue - drinks;
-    final drinkCost = (drinks * 0.22).roundToDouble(), foodCost = (food * 0.40).roundToDouble();
-    final totalCost = drinkCost + foodCost, miscCost = (revenue * 0.02).roundToDouble();
-    double r4(double v) => (v * 10000).round() / 10000;
-    return MonthlySummary(
-      month: month,
-      revenue: revenue,
-      guests: guests,
-      avgTicket: ticket,
-      dailyAvgTicket: ticket,
-      drinksRevenue: drinks,
-      foodRevenue: food,
-      // 收款也要對得上營收（試用報告 2026-12-02：範例店現金、刷卡都是 0，營收卻有 72 萬）
-      cash: (revenue * 0.32).roundToDouble(),
-      card: revenue - (revenue * 0.32).roundToDouble(),
-      targetAmount: target,
-      targetRate: r4(revenue / target),
-      // ops 0185（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
-      lineAmounts: _sampleLineAmounts(storeId, revenue),
-      drinkCostRate: r4(drinkCost / drinks),
-      foodCostRate: r4(foodCost / food),
-      totalCostRate: r4(totalCost / revenue),
-      miscCostRate: r4(miscCost / revenue),
-      purchaseCost: totalCost,
-      miscCost: miscCost,
-      drinkCost: drinkCost,
-      foodCost: foodCost,
-      totalCost: totalCost,
-      hasCostRecords: true,
-    );
+    // 範例酒吧：照範例的每日營收、進貨加總（三份報告 2026-12-04：月合計原本是寫死的算式，跟清單對不上）
+    return _ownSummary(storeId, month, target: 600000);
   }
 
   /// 自己開的新店：照自己登記的營收、進貨算（同資料庫 v_monthly_revenue、v_monthly_cost：
   /// 營收＝現金＋刷卡＋AE＋訂金；被日報表取代、已涵蓋的進貨不算；成本率四捨五入到萬分位）
-  MonthlySummary _ownSummary(String storeId, DateTime month) {
+  MonthlySummary _ownSummary(String storeId, DateTime month, {double? target}) {
     bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
     final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e];
     double rs(double Function(RevenueEntry e) f) => rev.fold<double>(0, (a, e) => a + f(e));
@@ -2606,8 +2684,12 @@ class DemoRepository implements Repository {
       foodCost: foodCost,
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
+      targetAmount: target,
+      targetRate: target == null || target == 0 ? null : rate(revenue, target),
       // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
-      lineAmounts: _linesOf(storeId).isEmpty
+      lineAmounts: target != null && _linesOf(storeId).isNotEmpty
+          ? _sampleLineAmounts(storeId, revenue)
+          : _linesOf(storeId).isEmpty
           ? null
           : {
               for (final e in rev)
@@ -2635,30 +2717,9 @@ class DemoRepository implements Repository {
       return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
     }
     if (_isStaff || storeId != 'yc') return [];
-    const v = [
-      20000,
-      10000,
-      25000,
-      40000,
-      50000,
-      20000,
-      15000,
-      22000,
-      24000,
-      45000,
-      38000,
-      42000,
-      21000,
-      30000,
-    ];
-    return [
-      for (var i = 0; i < v.length; i++)
-        DailyRevenue(
-          DateTime(2026, 9, 17).add(Duration(days: i)),
-          v[i].toDouble(),
-          20 + i,
-        ),
-    ];
+    // 範例酒吧：照範例的每日營收（原本是寫死的 9 月數字）
+    final today = bizToday();
+    return _ownDaily(storeId, today.subtract(Duration(days: days)), today);
   }
 
   @override
@@ -2669,19 +2730,8 @@ class DemoRepository implements Repository {
   ) async {
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownDaily(storeId, from, to);
     if (_isStaff) return [];
-    // 示範資料：每天 1.2～2.8 萬
-    final out = <DailyRevenue>[];
-    final today = DateTime.now();
-    for (
-      var d = from;
-      !d.isAfter(to) && !d.isAfter(today);
-      d = d.add(const Duration(days: 1))
-    ) {
-      out.add(
-        DailyRevenue(d, 12000.0 + (d.day * 3700 % 16000), 20 + d.day % 15),
-      );
-    }
-    return out;
+    // 範例酒吧：照範例的每日營收（原本每天另外算一個數字，跟清單、總覽對不上）
+    return _ownDaily(storeId, from, to);
   }
 
   @override
@@ -6390,6 +6440,8 @@ class DemoRepository implements Repository {
       punchType: 'in',
       detail: '上班後 14 小時內沒有下班',
     ),
+    // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
+    if (_lastReview('demo2') == null)
     AttendanceAnomaly(
       kind: 'pending',
       businessDate: _daysAgo(0),
@@ -7944,9 +7996,25 @@ class DemoRepository implements Repository {
     ];
   }
 
+  /// 這家店的身分（同 myMemberships）：打卡帳號＝兼職、範例咖啡館與 staff 帳號＝正職、manager 帳號＝店長、其他＝老闆
+  Role _roleAt(String storeId) => _isKiosk
+      ? Role.parttime
+      : _staffAt(storeId)
+          ? Role.staff
+          : _isManager
+              ? Role.manager
+              : Role.owner;
+
+  /// 誰看得到這份文件：照正式版資料庫的規則（ops 0176 app.doc_roles）。
+  /// 三份報告 2026-12-04：範例咖啡館的正職打得開「只有老闆」的店面租約（原本只分店長／其他，正職被當成老闆）
   bool _canSeeDoc(String storeId, StoreDoc d) {
-    final role = _isManager ? Role.manager : Role.owner;
-    return d.visibility != 'owner' || role == Role.owner;
+    final role = _roleAt(storeId);
+    return switch (d.visibility) {
+      'owner' => role == Role.owner,
+      'manager' => role == Role.owner || role == Role.manager,
+      'staff' => role != Role.parttime,
+      _ => true,
+    };
   }
 
   @override
@@ -8081,7 +8149,7 @@ class DemoRepository implements Repository {
            DocSource(kind: 'purchases', title: '進貨紀錄')]);
     }
     if (q.contains('租') || q.contains('續約') || q.contains('房東')) {
-      if (_isManager) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
+      if (_roleAt(storeId) != Role.owner) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
       final due = DateTime.now().add(const Duration(days: 31));
       return DocAnswer('租約到期前三個月要書面通知房東，最晚是 ${due.month}/${due.day}，還有 31 天。每年 4 月租金調漲 3%。',
           [src('lease', '店面租約', page: 4, quote: '應於租期屆滿三個月前以書面通知')]);
@@ -8090,7 +8158,7 @@ class DemoRepository implements Repository {
       return DocAnswer('製冰機原廠保固一年、壓縮機三年，保固到期前可以免費保養一次，報修電話在保固卡背面。', [src('ice', '製冰機保固卡')]);
     }
     if (q.contains('保險')) {
-      if (_isManager) return DocAnswer('文件裡找不到你看得到的保險資料。', []);
+      if (_roleAt(storeId) != Role.owner) return DocAnswer('文件裡找不到你看得到的保險資料。', []);
       return DocAnswer('營業責任險保額 500 萬，三個月後到期，每年要續保一次。', [src('ins', '營業責任險保單', page: 1)]);
     }
     return DocAnswer('文件裡找不到這個問題的答案。可以換個說法，或先把相關的文件上傳到${AppConfig.selfSignup ? '文件庫' : '資料庫'}。', []);
@@ -8193,33 +8261,13 @@ class DemoRepository implements Repository {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
     final q = question.toLowerCase();
-    if (!isSampleStore(storeId) || _cafeDemo(storeId)) {
-      final a = await _ownAssistant(storeId, q);
-      return a == null
-          ? DocAnswer(_demoAiHelp, [], demoLabel: '示範版')
-          : DocAnswer(a.answer, a.sources, demoLabel: '示範版・照這家店登記的資料算');
+    // 範例酒吧也照範例資料算（三份報告 2026-12-04：12 月問「這個月」卻回 11 月的固定答案）
+    final own = await _ownAssistant(storeId, q);
+    if (own != null) {
+      return DocAnswer(own.answer, own.sources,
+          demoLabel: isSampleStore(storeId) ? '示範版・照範例資料算' : '示範版・照這家店登記的資料算');
     }
-    DocSource data(String t) => DocSource(kind: 'data', title: t);
-    if (q.contains('週三') || q.contains('星期三') || q.contains('禮拜三')) {
-      return DocAnswer('最近三個月的週三，平均一晚營業額 21,480 元，來客平均 24 人。\n'
-          '算法：9/3～11/26 一共 13 個週三，合計 279,240 元。最好的是 10/29（34,600 元），最差是 9/10（12,300 元）。\n'
-          '跟週五週六平均 48,900 元比，大概只有四成多。',
-          [data('營業額 9/1～11/30')]);
-    }
-    if (q.contains('成本率') || q.contains('進貨')) {
-      return DocAnswer('11 月酒水成本率 23.8%，比 10 月的 21.9% 高了快 2 個百分點；餐食 31.2%，總進貨成本率 25.6%。\n'
-          '酒水多出來的主要是示範酒商A的琴酒和威士忌，11 月叫了 3 次、合計 48,200 元。',
-          [data('每月總表 2026-10～2026-11'), data('進貨 11/1～11/30')]);
-    }
-    if (q.contains('訂位') || q.contains('幾組')) {
-      return DocAnswer('明天（週四）目前有 6 組、18 位：19:00 兩組、19:30 三組、20:30 一組。最大的一組是 6 位的王先生，備註要靠窗。',
-          [data('訂位 12/3～12/3')]);
-    }
-    if (q.contains('上班') || q.contains('班表') || q.contains('誰')) {
-      return DocAnswer('這週（12/1～12/7）：\n・週五、週六每天 4 個人，正職都有排到\n・週二只有 2 個人（店長和一位兼職），要注意人力\n・特休：12/4 有一位',
-          [data('班表 12 月')]);
-    }
-    if (q.contains('合約') || q.contains('租') || q.contains('報價') || q.contains('琴酒')) {
+    if (isSampleStore(storeId) && (q.contains('合約') || q.contains('租') || q.contains('報價') || q.contains('琴酒'))) {
       final a = await askStoreDocs(storeId, question, history);
       return DocAnswer(a.answer, a.sources);
     }

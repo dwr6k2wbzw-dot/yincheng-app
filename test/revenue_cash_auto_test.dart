@@ -392,6 +392,22 @@ void main() {
     _expectNoCrossDay(repo);
   });
 
+  testWidgets('連按兩下「更新」只存一次、只問一次、只關一次頁面（三份報告 2026-12-04：一次留下黑畫面）', (tester) async {
+    final (repo, results) = await _openFromList(tester, _Repo(3000));
+    // 刷卡改大：收款跟明細對不上，存檔前會先問（確認視窗是在下一格畫面才出來）
+    await tester.enterText(_field('信用卡'), '9000');
+    await tester.tap(find.text('更新'));
+    await tester.tap(find.text('更新'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('仍要儲存'), findsOneWidget, reason: '第二下不能再開一個確認視窗（兩層灰底＝黑畫面）');
+    await tester.tap(find.text('仍要儲存'));
+    await tester.pumpAndSettle();
+    expect(repo.saves.length, 1);
+    expect(results, [true]);
+    expect(find.byType(RevenueFormScreen), findsNothing);
+    expect(find.text('打開'), findsOneWidget, reason: '只關表單那一頁，底下那頁還在');
+  });
+
   testWidgets('重試 iCHEF 中不能換日', (tester) async {
     final repo = await _open(tester, store: '小城外', ichef: 3000, fails: true);
     repo

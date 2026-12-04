@@ -13,6 +13,7 @@ import '../data/pl_statement.dart';
 import '../data/store_features.dart';
 import '../data/repository.dart';
 import '../theme.dart';
+import '../widgets/number_field.dart';
 import '../widgets/common.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
@@ -264,11 +265,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
           title: Text('${DateFormat('M 月', 'zh_TW').format(month)}$label'),
-          content: TextField(
+          content: NumberField.money(
             controller: ctrl,
             autofocus: true,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
+            grouping: false,
             onChanged: (_) => err == null ? null : set(() => err = null),
             decoration: InputDecoration(prefixText: '\$ ', labelText: '金額（元）', errorText: err),
           ),
@@ -1057,6 +1057,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return [
       const SizedBox(height: 12),
       DropdownButtonFormField<String?>(
+        // 點常用項目會換科目：換了 key 才會照新的值重畫（value 只在一開始讀）
+        key: ValueKey('acct-$accountId'),
         value: options.any((a) => a.id == accountId) ? accountId : null,
         isExpanded: true,
         decoration: const InputDecoration(labelText: '會計科目（匯出損益表照這個加總）'),
@@ -1129,6 +1131,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     var recurring = false; // 每月固定（只在新增時可選）
     String? accountId = item?.accountId; // 會計科目（ops 0142）
     final note = TextEditingController(text: item?.note ?? '');
+    // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
+    String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1140,17 +1144,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(item == null ? '新增支出' : '修改支出', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
             const SizedBox(height: 12),
-            TextField(controller: name, maxLength: 40, decoration: const InputDecoration(labelText: '項目（例：勞保、電費、營業稅）')),
+            TextField(
+              controller: name,
+              maxLength: 40,
+              onChanged: (_) => nameErr == null ? null : setSheet(() => nameErr = null),
+              decoration: InputDecoration(labelText: '項目（例：勞保、電費、營業稅）', errorText: nameErr),
+            ),
             Wrap(spacing: 8, children: [
               for (final n in ExpenseItem.commonNames)
-                ActionChip(label: Text(n), onPressed: () => setSheet(() => name.text = n)),
+                ActionChip(
+                  label: Text(n),
+                  onPressed: () => setSheet(() {
+                    name.text = n;
+                    nameErr = null;
+                    // 常用項目一起帶入對得上的會計科目（找不到就不動）
+                    final a = suggestPlAccount(n, d.accounts);
+                    if (a != null) {
+                      accountId = a.id;
+                      category = a.category;
+                    }
+                  }),
+                ),
             ]),
             const SizedBox(height: 12),
-            TextField(
+            NumberField.money(
               controller: amount,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
-              decoration: const InputDecoration(prefixText: '\$ ', labelText: '金額'),
+              grouping: false,
+              onChanged: (_) => amountErr == null ? null : setSheet(() => amountErr = null),
+              decoration: InputDecoration(prefixText: '\$ ', labelText: '金額', errorText: amountErr),
             ),
             ..._accountFields(d, accountId, note, (a) => setSheet(() {
                   accountId = a?.id;
@@ -1185,7 +1206,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: () {
-                  if (name.text.trim().isEmpty || (double.tryParse(amount.text) ?? 0) <= 0) return;
+                  final n = name.text.trim().isEmpty ? '請填項目，或點上面的常用項目' : null;
+                  final a = (double.tryParse(amount.text) ?? 0) <= 0 ? '請填大於 0 的金額' : null;
+                  if (n != null || a != null) return setSheet(() => (nameErr, amountErr) = (n, a));
                   Navigator.pop(c, 'save');
                 },
                 child: const Text('儲存'),
@@ -1234,6 +1257,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     var category = item.category;
     String? accountId = item.accountId; // 會計科目（ops 0142）
     final note = TextEditingController(text: item.note ?? '');
+    String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1248,13 +1272,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Text('改金額從 ${d.month.month} 月起生效，之前的月份不變；不要了就刪除。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
-              TextField(controller: name, maxLength: 40, decoration: const InputDecoration(labelText: '項目')),
-              const SizedBox(height: 12),
               TextField(
+                controller: name,
+                maxLength: 40,
+                onChanged: (_) => nameErr == null ? null : setSheet(() => nameErr = null),
+                decoration: InputDecoration(labelText: '項目', errorText: nameErr),
+              ),
+              const SizedBox(height: 12),
+              NumberField.money(
                 controller: amount,
-                keyboardType: TextInputType.number,
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
-                decoration: const InputDecoration(prefixText: '\$ ', labelText: '金額'),
+                grouping: false,
+                onChanged: (_) => amountErr == null ? null : setSheet(() => amountErr = null),
+                decoration: InputDecoration(prefixText: '\$ ', labelText: '金額', errorText: amountErr),
               ),
               ..._accountFields(d, accountId, note, (a) => setSheet(() {
                     accountId = a?.id;
@@ -1280,7 +1309,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const SizedBox(width: 8),
                 FilledButton(
                   onPressed: () {
-                    if (name.text.trim().isEmpty || (double.tryParse(amount.text) ?? 0) <= 0) return;
+                    final n = name.text.trim().isEmpty ? '請填項目' : null;
+                    final a = (double.tryParse(amount.text) ?? 0) <= 0 ? '請填大於 0 的金額；不要了請按刪除' : null;
+                    if (n != null || a != null) return setSheet(() => (nameErr, amountErr) = (n, a));
                     Navigator.pop(c, 'save');
                   },
                   child: const Text('儲存'),
@@ -1435,9 +1466,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final est = d.payrollEst, manual = d.fixed.payroll;
     final ctrl = TextEditingController(text: manual == null ? '' : manual.round().toString());
     // 回傳：數字＝手動填；-1＝改用自動；null＝取消
+    String? err; // 沒填就按儲存：留在視窗裡說（三份報告 2026-12-04：按了像沒反應）
     final v = await showDialog<double>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
         title: Text('${DateFormat('M 月', 'zh_TW').format(d.month)}人事薪資'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (est != null) ...[
@@ -1449,20 +1482,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 12),
           ],
-          TextField(
+          NumberField.money(
             controller: ctrl,
             autofocus: est == null,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
-            decoration: const InputDecoration(prefixText: '\$ ', labelText: '手動填金額（元）'),
+            grouping: false,
+            onChanged: (_) => err == null ? null : set(() => err = null),
+            decoration: InputDecoration(prefixText: '\$ ', labelText: '手動填金額（元）', errorText: err),
           ),
         ]),
         actions: [
           if (manual != null && est != null)
             TextButton(onPressed: () => Navigator.pop(c, -1.0), child: const Text('改用自動')),
           TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(c, double.tryParse(ctrl.text)), child: const Text('儲存')),
+          FilledButton(
+              onPressed: () {
+                final n = double.tryParse(ctrl.text.trim());
+                if (n == null) return set(() => err = est == null ? '請填金額（沒有就填 0）' : '請填金額；要用上面的數字就按取消');
+                Navigator.pop(c, n);
+              },
+              child: const Text('儲存')),
         ],
+      ),
       ),
     );
     if (v == null || !mounted) return;
