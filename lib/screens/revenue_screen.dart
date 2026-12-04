@@ -328,6 +328,15 @@ class _RevenueData {
   final RevenueLineSet lines;
 }
 
+/// 列表上的差額標記：兩家店照舊「明細不符」；公版寫了原因就寫原因、標了待核對就寫待核對（ops 0197，修改清單 #33）
+String _gapMark(RevenueEntry e) {
+  if (!AppConfig.selfSignup) return '・明細不符';
+  if (e.gapPending) return '・差額待核對';
+  final r = e.gapReason;
+  if (r == null) return '・明細不符';
+  return '・差額：${r.characters.length > 14 ? '${r.characters.take(14)}…' : r}';
+}
+
 class _RevenueTile extends StatelessWidget {
   const _RevenueTile(
       {required this.e, required this.onTap, required this.storeName, this.lines = RevenueLineSet.empty, this.ichef = false, this.items});
@@ -372,8 +381,10 @@ class _RevenueTile extends StatelessWidget {
                   '${e.guests} 位${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
-                  '${mismatch ? '・明細不符' : ''}',
-                  style: TextStyle(color: mismatch ? AppColors.warn : AppColors.muted, fontSize: AppType.small),
+                  '${mismatch ? _gapMark(e) : ''}',
+                  style: TextStyle(
+                      color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
+                      fontSize: AppType.small),
                 ),
               ]),
             ),
@@ -578,6 +589,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   static const _fields = ['cash', 'card', 'amex', 'deposit', 'guests', 'drinks', 'food', 'project', 'coffee', 'ramen'];
   final _c = {for (final f in _fields) f: TextEditingController()};
   final _note = TextEditingController();
+  // 日結差額（ops 0197，修改清單 #33；只有公版）：差額原因、先標待核對
+  final _gapReason = TextEditingController();
+  bool _gapPending = false;
   /// 用自己分類的店（ops 0185）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
   RevenueLineSet _lineSet = RevenueLineSet.empty;
   final _lc = <String, TextEditingController>{};
@@ -619,6 +633,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       c.dispose();
     }
     _note.dispose();
+    _gapReason.dispose();
     super.dispose();
   }
 
@@ -690,6 +705,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         c.text = '';
       }
       _note.text = '';
+      _gapReason.text = '';
+      _gapPending = false;
     }
     await _loadIchefCash(d);
     if (mounted) setState(() {});
@@ -740,6 +757,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       x.value.text = t(e.lines?[x.key] ?? 0);
     }
     _note.text = e.note ?? '';
+    _gapReason.text = e.gapReason ?? '';
+    _gapPending = e.gapPending;
   }
 
   bool get _multi => isMultiLineStore(widget.membership.storeName);
@@ -858,11 +877,14 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     final detail = _detailOf(d);
     final diff = d.received - detail;
+    // 公版：有差額時寫了原因或標了待核對＝已經知道了，存檔前不再問差額（列表照樣標出來）
+    final hasGap = diff.abs() >= 1 && detail > 0;
+    final explained = hasGap && (_gapReason.text.trim().isNotEmpty || _gapPending);
     if (AppConfig.selfSignup) {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
         if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
-        if (diff.abs() >= 1)
+        if (diff.abs() >= 1 && !explained)
           '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}；成本率是用營業收入明細算的，建議先核對。',
       ];
       if (warns.isNotEmpty &&
@@ -888,7 +910,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     setState(() => _saving = true);
     try {
       final repo = AppScope.of(context).repo;
-      await repo.saveRevenueEntry(widget.membership.storeId, d);
+      // 沒有差額了就把原因、待核對清掉
+      await repo.saveRevenueEntry(widget.membership.storeId,
+          AppConfig.selfSignup ? d.withGap(reason: hasGap ? _gapReason.text : null, pending: hasGap && _gapPending) : d);
       _wrote = true;
       markOverviewDataChanged();
       if (_stale(gen)) return;
@@ -1188,6 +1212,22 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           if (mismatch) _sumRow('差額', ntd(diff), color: AppColors.warn),
         ]),
       ),
+      // 日結差額（修改清單 #33，公版）：寫原因或先標待核對，提醒照樣留著
+      if (AppConfig.selfSignup && mismatch && !_readOnly) ...[
+        const SizedBox(height: 12),
+        TextField(
+          controller: _gapReason,
+          maxLength: 60,
+          decoration: InputDecoration(labelText: '差額 ${ntd(diff)} 的原因（選填）', hintText: '例：找零少收、招待、發票還沒對'),
+        ),
+        CheckboxListTile(
+          value: _gapPending,
+          onChanged: (v) => setState(() => _gapPending = v ?? false),
+          controlAffinity: ListTileControlAffinity.leading,
+          contentPadding: EdgeInsets.zero,
+          title: const Text('先標「待核對」，之後再查'),
+        ),
+      ],
       const SizedBox(height: 12),
       TextField(controller: _note, maxLines: 2, decoration: const InputDecoration(labelText: '備註（選填）')),
       const SizedBox(height: 24),

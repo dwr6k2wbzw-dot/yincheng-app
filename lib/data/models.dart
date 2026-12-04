@@ -547,6 +547,9 @@ class RevenueEntry {
   final String source; // app / import
   /// 搬家匯入的是哪一批（ops 0168；只有匯出時讀，其他地方是 null）
   final String? fileImportId;
+  /// 收款合計跟明細對不上時的差額原因、待核對（ops 0197，修改清單 #33；只有公版讀寫）
+  final String? gapReason;
+  final bool gapPending;
   RevenueEntry({
     this.id,
     required this.bizDate,
@@ -565,6 +568,8 @@ class RevenueEntry {
     this.note,
     this.source = 'app',
     this.fileImportId,
+    this.gapReason,
+    this.gapPending = false,
   });
 
   /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0185 的觸發器同一套）
@@ -577,6 +582,8 @@ class RevenueEntry {
     String? note,
     String source = 'app',
     String? fileImportId,
+    String? gapReason,
+    bool gapPending = false,
   }) {
     final b = set.buckets(lines);
     return RevenueEntry(
@@ -592,8 +599,36 @@ class RevenueEntry {
       note: note,
       source: source,
       fileImportId: fileImportId,
+      gapReason: gapReason,
+      gapPending: gapPending,
     );
   }
+
+  /// 換掉差額原因、待核對（其他照舊；存檔時沒有差額就清掉）
+  RevenueEntry withGap({String? reason, bool pending = false}) => RevenueEntry(
+        id: id,
+        bizDate: bizDate,
+        cash: cash,
+        creditCard: creditCard,
+        amex: amex,
+        deposit: deposit,
+        guests: guests,
+        drinks: drinks,
+        food: food,
+        project: project,
+        coffee: coffee,
+        ramen: ramen,
+        other: other,
+        lines: lines,
+        note: note,
+        source: source,
+        fileImportId: fileImportId,
+        gapReason: (reason?.trim().isEmpty ?? true) ? null : reason!.trim(),
+        gapPending: pending,
+      );
+
+  /// 差額標記要送的欄位（ops 0197；只有公版送）
+  Map<String, dynamic> gapValues() => {'gap_reason': gapReason, 'gap_pending': gapPending};
 
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
@@ -619,6 +654,8 @@ class RevenueEntry {
         note: r['note'] as String?,
         source: r['source'] as String? ?? 'app',
         fileImportId: r['file_import_id'] as String?,
+        gapReason: r['gap_reason'] as String?,
+        gapPending: r['gap_pending'] == true,
       );
 
   /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）
