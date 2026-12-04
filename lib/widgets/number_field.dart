@@ -27,6 +27,13 @@ String halfWidthNumber(String s) {
 /// 整數欄打了小數點時的提示
 const numberIntegerOnly = '只能填整數';
 
+/// 金額欄最多幾位數（9,999 萬）。小店一筆營收、進貨、支出不會到 1 億；
+/// 多打一個 0、掃到 13 碼條碼時擋下來（三份報告 2026-12-04：進貨 9 億、15 位數照收，損益率變成負好幾億 %）
+const moneyMaxDigits = 8;
+
+/// 金額超過 [moneyMaxDigits] 時說的話
+const moneyTooLong = '金額最多 8 位數（9,999 萬），請確認有沒有多打';
+
 /// 小數點被擋下之後，接著打的數字也不收時的提示
 const numberFractionDropped = '只能填整數，小數點後面的數字沒有打進去';
 
@@ -36,8 +43,9 @@ const numberFractionDropped = '只能填整數，小數點後面的數字沒有�
 /// - [decimals] 是 false：不能新打小數點；原本就有小數點的舊資料照樣可以改（舊帳可能有小數，不能卡住）
 /// - 小數點只能一個；[maxDigits] 限制數字的位數（不算逗號、小數點）
 /// - [grouping] 是 false：不收逗號（存檔時不會把逗號拿掉的欄位，例如低消、每天名額）
+/// - [tooLong]：超過 [maxDigits] 時說的話（沒給就說「最多 N 位數」）
 String? numberEditProblem(String oldText, String newText,
-    {bool decimals = false, String negative = '不能打負號', int? maxDigits, bool grouping = true}) {
+    {bool decimals = false, String negative = '不能打負號', int? maxDigits, bool grouping = true, String? tooLong}) {
   final t = halfWidthNumber(newText);
   if (t.contains('-')) return negative;
   if (RegExp(r'[^0-9.,]').hasMatch(t)) return '只能填數字';
@@ -49,7 +57,7 @@ String? numberEditProblem(String oldText, String newText,
     if ('.'.allMatches(t).length > 1) return '小數點只能有一個';
   }
   if (maxDigits != null && RegExp(r'[0-9]').allMatches(t).length > maxDigits) {
-    return '最多 $maxDigits 位數';
+    return tooLong ?? '最多 $maxDigits 位數';
   }
   return null;
 }
@@ -65,6 +73,7 @@ class NumberInputGuard extends TextInputFormatter {
       this.negative = '不能打負號',
       this.maxDigits,
       this.grouping = true,
+      this.tooLong,
       DateTime Function()? now})
       : _now = now ?? DateTime.now;
   final void Function(String problem) onProblem;
@@ -72,6 +81,7 @@ class NumberInputGuard extends TextInputFormatter {
   final String negative;
   final int? maxDigits;
   final bool grouping;
+  final String? tooLong;
   final DateTime Function() _now;
 
   /// 小數點被擋下的位置；接著在這裡打的數字也不收，到 [_cutUntil] 為止
@@ -103,7 +113,7 @@ class NumberInputGuard extends TextInputFormatter {
       _cutAt = null; // 刪了字、移了游標、打了別的，或過了 4 秒：照常
     }
     final why = numberEditProblem(oldValue.text, newValue.text,
-        decimals: decimals, negative: negative, maxDigits: maxDigits, grouping: grouping);
+        decimals: decimals, negative: negative, maxDigits: maxDigits, grouping: grouping, tooLong: tooLong);
     if (why != null) {
       if (why == numberIntegerOnly && oldValue.selection.isCollapsed) {
         _cutAt = oldValue.selection.baseOffset;
@@ -131,10 +141,28 @@ class NumberField extends StatefulWidget {
     this.negative = '不能打負號',
     this.maxDigits,
     this.grouping = true,
+    this.tooLong,
+    this.autofocus = false,
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
   });
+
+  /// 金額欄：不收小數、負號，最多 [moneyMaxDigits] 位數（[grouping] 照存檔會不會拿掉逗號決定）
+  const NumberField.money({
+    super.key,
+    required this.controller,
+    required this.decoration,
+    this.enabled = true,
+    this.negative = '金額不能打負號',
+    this.grouping = true,
+    this.autofocus = false,
+    this.textInputAction,
+    this.onChanged,
+    this.onSubmitted,
+  })  : decimals = false,
+        maxDigits = moneyMaxDigits,
+        tooLong = moneyTooLong;
 
   final TextEditingController? controller;
   final InputDecoration decoration;
@@ -149,6 +177,10 @@ class NumberField extends StatefulWidget {
 
   /// 可以打逗號（1,200）：存檔時會把逗號拿掉的欄位才開（營收、進貨金額）
   final bool grouping;
+
+  /// 超過 [maxDigits] 時說的話
+  final String? tooLong;
+  final bool autofocus;
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
@@ -167,6 +199,7 @@ class _NumberFieldState extends State<NumberField> {
         negative: widget.negative,
         maxDigits: widget.maxDigits,
         grouping: widget.grouping,
+        tooLong: widget.tooLong,
         onProblem: (why) {
           if (!mounted) return;
           if (why != _problem) setState(() => _problem = why);
@@ -189,7 +222,8 @@ class _NumberFieldState extends State<NumberField> {
     if (old.decimals != widget.decimals ||
         old.negative != widget.negative ||
         old.maxDigits != widget.maxDigits ||
-        old.grouping != widget.grouping) {
+        old.grouping != widget.grouping ||
+        old.tooLong != widget.tooLong) {
       _guard = _makeGuard();
     }
   }
@@ -198,6 +232,7 @@ class _NumberFieldState extends State<NumberField> {
   Widget build(BuildContext context) => TextField(
         controller: widget.controller,
         enabled: widget.enabled,
+        autofocus: widget.autofocus,
         keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),
         textInputAction: widget.textInputAction,
         inputFormatters: [_guard],

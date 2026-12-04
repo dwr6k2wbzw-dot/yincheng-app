@@ -694,6 +694,29 @@ class PlAccount {
       );
 }
 
+/// 新增支出時點了常用項目（勞保、電費…）要帶入的會計科目：照科目名稱找第一個對得上的（停用的不算）。
+/// 找不到回傳 null（不動原本選的）。三份報告 2026-12-04：點「電費」只帶名稱，科目變「未選」。
+PlAccount? suggestPlAccount(String item, List<PlAccount> accounts) {
+  const keys = {
+    '勞保': ['勞健保', '勞保'],
+    '健保': ['勞健保', '健保'],
+    '勞退': ['退休金', '勞退', '勞健保'],
+    '電費': ['水電', '電費'],
+    '水費': ['水電', '水費'],
+    '電信費': ['郵電', '電信'],
+    '營業稅': ['營業稅'],
+    '會計費': ['會計'],
+    '租賃稅': ['租賃稅'],
+    '其他': ['雜項'],
+  };
+  for (final k in keys[item.trim()] ?? const <String>[]) {
+    for (final a in accounts) {
+      if (a.active && a.name.contains(k)) return a;
+    }
+  }
+  return null;
+}
+
 /// 每月固定支出（0039，老闆專屬）：設一次每個月自動帶入損益明細。category 同 ExpenseItem
 class RecurringExpenseItem {
   final String id;
