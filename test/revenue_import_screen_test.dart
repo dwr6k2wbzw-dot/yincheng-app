@@ -36,9 +36,9 @@ class _Repo extends DemoRepository {
       ];
 
   @override
-  Future<(int, int)> undoRevenueImport(String batchId) async {
+  Future<(int, int, int)> undoRevenueImport(String batchId) async {
     undone = true;
-    return (116, 2);
+    return (116, 2, 0);
   }
 }
 

@@ -467,12 +467,15 @@ abstract class Repository {
   /// 成本價（v_product_costs，只有老闆、店長讀得到；App 只在老闆匯出時用）：品項 id → 成本價
   Future<Map<String, double?>> productCosts(String storeId);
   // 營收搬家（ops 0168，公版；老闆、店長）：過去的每日營收先預覽（資料庫檢查每一列、不寫入），沒問題再匯入；每一批可以整批復原
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows);
+  /// [replace]（ops 0193）：同一天已經有 App 手記的營收，用檔案取代（整批復原時放回去）
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false});
   /// [requestId]：同一個檔案按兩次只匯一次
-  Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId);
+  Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
+      {bool replace = false});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
   /// 回（刪掉幾天、留下幾天）：匯入之後改過的、鎖帳月份的留著
-  Future<(int, int)> undoRevenueImport(String batchId);
+  /// 回（刪掉幾天、留著幾天、放回原本手記的幾天）
+  Future<(int, int, int)> undoRevenueImport(String batchId);
   /// 匯出用：這家店全部的每日營收（舊到新）
   Future<List<RevenueEntry>> allRevenueEntries(String storeId);
   // 員工名冊搬家（ops 0170；老闆、店長；只有公版有入口）：先預覽（資料庫檢查每一列、不寫入），沒問題再匯入；每一批可以整批復原
