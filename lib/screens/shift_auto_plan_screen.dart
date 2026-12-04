@@ -43,6 +43,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _busy = false;
   bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
   final _hScroll = ScrollController();
+  final _vScroll = ScrollController(); // 結果頁整頁：點問題清單時捲回草稿
   final _gridKey = GlobalKey(); // 草稿那一格：點問題清單時捲回來
 
   static const double _cellW = 40, _nameW = 68;
@@ -65,6 +66,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   @override
   void dispose() {
     _hScroll.dispose();
+    _vScroll.dispose();
     super.dispose();
   }
 
@@ -814,11 +816,20 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
   }
 
-  void _jumpTo(int d) {
-    if (!_hScroll.hasClients) return;
-    // 問題清單在草稿下面：先把草稿捲回畫面上，再左右捲到那一天
+  Future<void> _jumpTo(int d) async {
+    // 問題清單在草稿下面：先把草稿捲回畫面上，再左右捲到那一天。
+    // 往下捲很遠時，草稿已經離開清單的快取、還沒建立（Codex P2）：先捲回最上面，等它出現再捲。
+    if (_gridKey.currentContext == null && _vScroll.hasClients) {
+      await _vScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
     final grid = _gridKey.currentContext;
-    if (grid != null) {
+    if (grid != null && grid.mounted) {
       Scrollable.ensureVisible(
         grid,
         duration: const Duration(milliseconds: 250),
@@ -826,6 +837,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
       );
     }
+    if (!_hScroll.hasClients) return;
     _hScroll.animateTo(
       ((d - 2) * (_cellW + 2)).clamp(0.0, _hScroll.position.maxScrollExtent),
       duration: const Duration(milliseconds: 250),
@@ -1455,6 +1467,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ],
     ];
     return ListView(
+      controller: _vScroll,
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
         if (_saved != null)
