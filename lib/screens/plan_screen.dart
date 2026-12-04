@@ -6,6 +6,7 @@ import '../data/subscription.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/format.dart';
+import 'export_center_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
 /// 付款（綠界信用卡定期定額）下一批才接，先講清楚什麼時候會開放。
@@ -34,6 +35,11 @@ class _PlanScreenState extends State<PlanScreen> {
         _StatusCard(s: s),
         const SizedBox(height: 16),
         _PriceCard(s: s),
+        const SizedBox(height: 16),
+        // 訂閱管理（交辦任務 BILLING-01，2026-12-04）：第一次扣款、之後每月多少、怎麼取消、到期後能做什麼、匯出
+        _ManageCard(s: s, membership: widget.membership),
+        const SizedBox(height: 16),
+        const _AiQuotaCard(),
         const SizedBox(height: 16),
         Card(
           child: Padding(
@@ -141,5 +147,81 @@ class _PriceCard extends StatelessWidget {
           Text(v, style: TextStyle(fontWeight: strong ? AppFont.heading : AppFont.label,
               fontSize: strong ? AppType.title : AppType.body)),
         ]),
+      );
+}
+
+/// 一列「名稱：內容」（訂閱管理、AI 次數）
+class _KV extends StatelessWidget {
+  const _KV(this.k, this.v);
+  final String k, v;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          SizedBox(width: 96, child: Text(k, style: TextStyle(color: AppColors.muted))),
+          Expanded(child: Text(v, style: const TextStyle(height: 1.45))),
+        ]),
+      );
+}
+
+class _ManageCard extends StatelessWidget {
+  const _ManageCard({required this.s, required this.membership});
+  final SubscriptionStatus s;
+  final Membership membership;
+
+  @override
+  Widget build(BuildContext context) {
+    final monthly = s.monthlyTotal ?? s.priceFirst ?? 990;
+    final first = switch (s.status) {
+      'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。付款功能開放後綁好信用卡才會扣，沒綁不會扣',
+      'active' => '已經開始，每月自動扣款',
+      _ => '付款功能開放後，綁好信用卡那天',
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('訂閱管理', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          _KV('第一次扣款', first),
+          _KV('之後每月', '${ntd(monthly)}（含稅），每次扣款後開電子發票'),
+          _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '付款功能開放後，在這一頁隨時取消；已付的那個月用到月底'),
+          const _KV('到期沒付款', '資料都留著；只能看、不能新增或修改，照樣可以匯出。付款後馬上恢復'),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => ExportCenterScreen(membership: membership))),
+            icon: const Icon(Icons.download_outlined),
+            label: const Text('匯出資料'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 內建 AI 每天的次數（試用報告 2026-12-04：只寫在 AI 設定裡，方案頁沒講，怕店家以為沒有上限）
+class _AiQuotaCard extends StatelessWidget {
+  const _AiQuotaCard();
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('內建 AI 的次數', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text('包含在月費裡，每家店每天（預設）：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 4),
+            const _KV('AI 助理', '60 次'),
+            const _KV('拍單據辨識', '80 張'),
+            const _KV('文件庫', '讀重點 40 份、問答 150 次'),
+            const _KV('班表照片', '10 次'),
+            const _KV('用講的改設定', '訂位 30 次、排班 30 次'),
+            const SizedBox(height: 4),
+            Text('用完隔天恢復。在「AI 設定」接自己的 AI 就不受這個限制，費用直接付給那家公司。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          ]),
+        ),
       );
 }

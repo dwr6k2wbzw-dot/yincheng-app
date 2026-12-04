@@ -17,6 +17,7 @@ import '../config.dart';
 import 'attendance_setup_screen.dart';
 import 'onboarding_screen.dart';
 import 'platform_admin_wishes_screen.dart';
+import 'export_center_screen.dart';
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
@@ -259,6 +260,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
                 return;
               }
+              if (v == 'export') {
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExportCenterScreen(membership: m)));
+                return;
+              }
               if (v == 'help') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => HelpScreen(membership: m)));
                 return;
@@ -385,6 +390,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         if (mgr) item('members', Icons.group_outlined, '成員管理'),
         if (mgr) item('store', Icons.storefront_outlined, '店家資料'),
         if (owner) item('plan', Icons.credit_card_outlined, '方案與付款'),
+        if (mgr) item('export', Icons.download_outlined, '匯出資料'),
         // 「資料庫」看不出是什麼（第四批驗收）：公版叫文件庫，隱城／小城外那一份照舊
         item('docs', Icons.folder_copy_outlined, '文件庫（合約、報價單）'),
       ]),
