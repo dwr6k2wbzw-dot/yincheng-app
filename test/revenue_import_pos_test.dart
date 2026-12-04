@@ -1,8 +1,12 @@
 // #32 POS 營收匯入（三份報告 2026-12-04）：iCHEF「小結／關帳」報表、自己對應欄位
 // 數字都是測試用的假資料
+import 'dart:typed_data';
+
+import 'package:excel/excel.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/revenue_import.dart';
 import 'package:yincheng_ops/data/revenue_lines.dart';
+import 'package:yincheng_ops/services/reservation_xlsx.dart';
 
 const _head = [
   '類型',
@@ -148,6 +152,33 @@ void main() {
       expect([for (final r in t.rows) r.date], ['2026-11-10']);
       expect(t.rows.single.values['drinks_revenue'], '2000');
       expect(t.skipped, hasLength(3));
+    });
+
+    test('Excel 序號算到秒：05:59:40 關帳還是前一天（Codex P2）', () {
+      // 46338.2497685185 ＝ 2026/11/12 05:59:40
+      final t = readIchefCloseReport([
+        _head,
+        ['關帳', '46338.2497685185', '5000', '0', '4', '5000', '0', '0', '0'],
+      ], saleKey: 'drinks_revenue');
+      expect(t.rows.single.date, '2026-11-11');
+    });
+
+    test('Excel 日期時間格：半夜 00:00:00、05:59:59 關帳都算前一天（讀到秒，Codex P2）', () {
+      final x = Excel.createExcel();
+      final sh = x[x.getDefaultSheet()!];
+      sh.appendRow([for (final h in _head) TextCellValue(h)]);
+      for (final (hh, mm, ss, net) in [(0, 0, 0, '1000'), (5, 59, 59, '2000'), (6, 0, 0, '4000')]) {
+        sh.appendRow([
+          TextCellValue('關帳'),
+          DateTimeCellValue(year: 2026, month: 11, day: 12, hour: hh, minute: mm, second: ss),
+          TextCellValue(net), TextCellValue('0'), TextCellValue('1'), TextCellValue(net),
+          TextCellValue('0'), TextCellValue('0'), TextCellValue('0'),
+        ]);
+      }
+      final bytes = Uint8List.fromList(x.encode()!);
+      final cells = readXlsxCells(bytes, accept: isIchefCloseReport, fullTime: true).cells;
+      final t = readIchefCloseReport(cells, saleKey: 'drinks_revenue');
+      expect({for (final r in t.rows) r.date: r.values['drinks_revenue']}, {'2026-11-11': '3000', '2026-11-12': '4000'});
     });
 
     test('只有小結：說沒有關帳紀錄', () {

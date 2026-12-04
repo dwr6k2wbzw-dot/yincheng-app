@@ -342,8 +342,9 @@ DateTime? _closeTime(String s) {
   }
   final serial = RegExp(r'^\d{5}(?:\.\d+)?$').hasMatch(v) ? double.parse(v) : null;
   if (serial != null && serial >= 36526 && serial < 73051) {
-    final base = DateTime(1899, 12, 30);
-    return base.add(Duration(minutes: (serial * 24 * 60).round()));
+    // 算到秒（算到分鐘會把 05:59:30 以後進位成 06:00，跑到下一個營業日；Codex P2）；用 UTC 算、不受時區日光節約影響
+    final u = DateTime.utc(1899, 12, 30).add(Duration(seconds: (serial * 86400).round()));
+    return DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second);
   }
   return null;
 }

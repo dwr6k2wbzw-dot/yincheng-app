@@ -77,8 +77,13 @@ Uint8List buildImportTemplate({DateTime? today}) {
 
 /// 一格的文字：日期格 → 2026-12-24、時間格 → 19:30、數字去掉 .0。
 /// 公式格不在這裡處理（讀檔時另外查 Excel 存下來的計算結果，見 [readXlsxCells]）
-String cellText(CellValue? v) => switch (v) {
+/// [fullTime]：日期時間一律寫到秒（iCHEF 關帳時間：半夜 00:00:00 不能變成只有日期、05:59:59 不能變成 05:59；Codex P2）。
+/// excel 套件把整數的日期序號（＝剛好半夜 00:00:00）讀成 DateCellValue，所以這時也寫成 00:00:00
+String cellText(CellValue? v, {bool fullTime = false}) => switch (v) {
       null => '',
+      DateTimeCellValue() when fullTime =>
+        '${v.year}-${_two(v.month)}-${_two(v.day)} ${_two(v.hour)}:${_two(v.minute)}:${_two(v.second)}',
+      DateCellValue() when fullTime => '${v.year}-${_two(v.month)}-${_two(v.day)} 00:00:00',
       TextCellValue() => v.value.toString().trim(),
       IntCellValue() => '${v.value}',
       DoubleCellValue() => _num(v.value),
@@ -170,7 +175,7 @@ Map<String, Map<String, String>> _formulaCache(Uint8List bytes) {
 
 /// 讀 .xlsx：[accept] 認得的第一個工作表（預設＝訂位搬家看得懂的，範本是「訂位」）；都不認得就讀第一個。
 /// 公式格用檔案裡存的計算結果；沒有結果的公式格不默默當成空白，回 problem 請人先「貼上值」。
-XlsxCells readXlsxCells(Uint8List bytes, {bool Function(List<List<String>> cells)? accept}) {
+XlsxCells readXlsxCells(Uint8List bytes, {bool Function(List<List<String>> cells)? accept, bool fullTime = false}) {
   final ok = accept ?? (c) => readImportTable(c).problem == null;
   final excel = Excel.decodeBytes(bytes);
   Map<String, Map<String, String>>? cache;
@@ -188,7 +193,7 @@ XlsxCells readXlsxCells(Uint8List bytes, {bool Function(List<List<String>> cells
           if (hit == null) problem ??= '第 ${r + 1} 列 ${columnLetter(c)} 欄是公式，請先複製後「貼上值」再匯入';
           out.add(hit ?? '');
         } else {
-          out.add(cellText(v));
+          out.add(cellText(v, fullTime: fullTime));
         }
       }
       rows.add(out);

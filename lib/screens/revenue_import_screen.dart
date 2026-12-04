@@ -144,8 +144,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       if (lower.endsWith('.csv') || lower.endsWith('.txt')) {
         cells = parseCsv(decodeCsvBytes(f.bytes));
       } else if (lower.endsWith('.xlsx')) {
-        final x = readXlsxCells(f.bytes,
-            accept: (c) => isIchefCloseReport(c) || readRevenueTable(c, lines: _lines).problem == null);
+        bool accept(List<List<String>> c) => isIchefCloseReport(c) || readRevenueTable(c, lines: _lines).problem == null;
+        var x = readXlsxCells(f.bytes, accept: accept);
+        // iCHEF 關帳報表：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
+        if (isIchefCloseReport(x.cells)) x = readXlsxCells(f.bytes, accept: accept, fullTime: true);
         if (x.problem != null) {
           setState(() => _fileProblem = x.problem);
           return;
