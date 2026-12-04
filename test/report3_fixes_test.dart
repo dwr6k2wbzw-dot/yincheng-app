@@ -151,6 +151,18 @@ void main() {
           (await repo.shiftMonth('yc', day)).mark('f0', 4), anyOf(isNull, ''));
     });
 
+    test('範例店手動改過的格子，公布班表時跟著換掉（Codex P2）', () async {
+      final repo = await signIn('owner@demo');
+      final now = DateTime.now();
+      final month = DateTime(now.year, now.month);
+      final day = DateTime(now.year, now.month, 4);
+      await repo.setShift('yc', 'f0', day, '指休');
+      await repo.applyShiftPlan('yc', month, {
+        'f0': {4: 'V'},
+      });
+      expect((await repo.shiftMonth('yc', day)).mark('f0', 4), 'V');
+    });
+
     test('範例店新增員工會出現在班表人員和員工資料', () async {
       final repo = await signIn('owner@demo');
       await repo.saveShiftPerson('yc',

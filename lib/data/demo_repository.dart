@@ -1334,6 +1334,13 @@ class DemoRepository implements Repository {
     _demoShifts['${month.year}-${month.month}'] = {
       for (final e in plan.entries) e.key: {...e.value},
     };
+    // 公布＝列出的人整個月換掉：範例店之前手動改的格子也一起換掉，不然會蓋回公布的班表（Codex P2）
+    final edits = _sampleShiftEdits['$storeId|${month.year}-${month.month}'];
+    if (edits != null) {
+      for (final id in plan.keys) {
+        edits.remove(id);
+      }
+    }
     return plan.values.fold<int>(0, (a, m) => a + m.length);
   }
 
