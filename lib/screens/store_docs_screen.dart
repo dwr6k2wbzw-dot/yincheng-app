@@ -147,7 +147,8 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
             TextButton.icon(onPressed: _compare, icon: const Icon(Icons.compare_arrows, size: 20), label: const Text('比價')),
         ],
       ),
-      floatingActionButton: _canUpload && docs != null
+      // 一份都沒有時空白頁已經有「上傳第一份」，不要兩顆上傳（修改清單 #39）
+      floatingActionButton: _canUpload && docs != null && docs.isNotEmpty
           ? FloatingActionButton.extended(
               onPressed: _upload,
               icon: const Icon(Icons.upload_file),

@@ -1010,11 +1010,15 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   }
 
   Future<void> _add(ReservationSettings s, {String? time, List<String> tableIds = const [], DateTime? day}) async {
-    final added = await Navigator.of(context).push<bool>(MaterialPageRoute(
+    final added = await Navigator.of(context).push<Object>(MaterialPageRoute(
       builder: (_) => _AddReservationScreen(
           membership: widget.membership, settings: s, day: day ?? _day, tables: _tables, initialTime: time, initialTableIds: tableIds),
     ));
-    if (added == true) _reload();
+    if (added == null || !mounted) return;
+    if (added is DateTime && !DateUtils.isSameDay(added, _day)) {
+      setState(() => _day = DateTime(added.year, added.month, added.day));
+    }
+    _reload();
   }
 
   /// 座位圖／時間軸點空桌：看的是「現在」就登記現場客；看的是別的時段（或別天）就開電話訂位、帶入時段與桌號
@@ -1230,7 +1234,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       }
       if (mounted) {
         showMessage(context, _editing ? '已儲存修改' : '已新增訂位');
-        Navigator.pop(context, true);
+        // 新增的回訂位那天，列表跳過去（修改清單 #39：新增別天的訂位，存完看不到）
+        Navigator.pop(context, _editing ? true : date);
       }
     } catch (e) {
       if (mounted) {

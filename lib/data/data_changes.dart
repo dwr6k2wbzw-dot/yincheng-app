@@ -7,3 +7,6 @@ final ValueNotifier<int> overviewDataChanged = ValueNotifier<int>(0);
 
 /// 營收、進貨存好、刪掉、匯入之後呼叫。
 void markOverviewDataChanged() => overviewDataChanged.value++;
+
+/// 公版：切回總覽時捲回最上面（修改清單 #39：切回來停在下面，看不到今天的數字）。兩家店照舊留在原本的位置。
+final ValueNotifier<int> overviewScrollTop = ValueNotifier<int>(0);

@@ -61,6 +61,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (label == _tabLabel) return;
     setState(() => _tabLabel = label);
     _fade.forward(from: 0);
+    if (AppConfig.selfSignup && label == '總覽') overviewScrollTop.value++;
   }
 
   // 別的畫面要求切分頁（開店設定、總覽「開始使用」）
