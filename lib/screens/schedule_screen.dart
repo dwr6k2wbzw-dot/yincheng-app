@@ -20,6 +20,7 @@ import 'attendance_screen.dart';
 import 'shift_history_screen.dart';
 import 'shift_plan_screen.dart';
 import 'staff_import_screen.dart';
+import '../data/saas_words.dart';
 
 /// 班表（隱城、小城外）：一週一張表；最下面是每天人力。
 /// 隱城：記號 V／休／指休／O，正職看「本週休」、兼職看「本週上班」。
@@ -855,7 +856,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     const SizedBox(width: 4),
                     Text('填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   ]),
-                if (_setup != null) _legend('人力', AppColors.bad.withValues(alpha: 0.25), '紅色＝比需要的人少'),
+                if (_setup != null) _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25), '紅色＝比需要的人少'),
               ]),
               if (_codeHours != null)
                 Padding(
@@ -1045,7 +1046,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Row(children: [
           Text('今天 ${DateFormat('M/d（E）', 'zh_TW').format(now)}', style: const TextStyle(fontWeight: FontWeight.w700)),
           const Spacer(),
-          Text('人力 ${on.length}', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
+          Text(sw('人力 ${on.length}'), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
         ]),
         if (note != null) Text(note, style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
         const SizedBox(height: 6),
@@ -1213,7 +1214,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           ],
           const SizedBox(height: 4),
           Row(children: [
-            name('人力', bold: true, color: AppColors.primary),
+            name(sw('人力'), bold: true, color: AppColors.primary),
             for (final day in cols)
               () {
                 // 比需要的人少就標紅（2026-11-16 健檢 B2；讀不到排班設定就不標；還沒開始排的日子不標，整片紅只會干擾）
@@ -1666,7 +1667,8 @@ class _PeopleScreenState extends State<_PeopleScreen> {
               TextField(
                   controller: role,
                   maxLength: 10,
-                  decoration: const InputDecoration(labelText: '職務／班別（選填）', helperText: '例：B、R', helperMaxLines: 2)),
+                  decoration: InputDecoration(
+                      labelText: '職務／班別（選填）', helperText: AppConfig.selfSignup ? '例：吧台、外場' : '例：B、R', helperMaxLines: 2)),
               TextField(
                   controller: order,
                   keyboardType: TextInputType.number,
@@ -1684,7 +1686,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                   child: TextButton.icon(
                     icon: const Icon(Icons.how_to_reg_outlined, size: 18),
                     label: Text(p.userId == null
-                        ? '對應 App 帳號'
+                        ? sw('對應 App 帳號')
                         : 'App 帳號：${_accountName(p)}${p.userVerified ? '（改指定）' : '（還沒生效，點這裡確認）'}'),
                     onPressed: () {
                       Navigator.pop(c, false);
@@ -1777,7 +1779,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
             icon: Icons.info_outline,
             text: '班表人員＝排班、打卡、薪資用的名單',
             detail: '不用 App 的兼職也可以放進來，店裡的平板照樣能用密碼打卡。要讓他用自己的手機看出勤、薪資單，'
-                '點他「對應 App 帳號」；帳號在「⋯ → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
+                '點他「連結手機帳號」；帳號在「⋯ → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
           ),
         if (noAccount > 0 || noFull > 0)
           Padding(
@@ -1789,7 +1791,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                 Expanded(
                   child: Text(
                       [
-                        if (noAccount > 0) '$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應之後，他的手機才看得到自己的出勤、薪資單）',
+                        if (noAccount > 0) sw('$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應之後，他的手機才看得到自己的出勤、薪資單）'),
                         if (noFull > 0) '$noFull 位還沒填全名',
                       ].join('\n'),
                       style: const TextStyle(fontSize: AppType.small)),
@@ -1808,7 +1810,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                   if (linkSummary(p, _linkStores) case final l?) l,
                   if (p.fullName == null) '沒填全名',
                   p.userId == null
-                      ? '還沒對應 App 帳號'
+                      ? sw('還沒對應 App 帳號')
                       : p.userVerified
                           ? 'App 帳號：${_accountName(p)}'
                           : 'App 帳號：${_accountName(p)}（還沒生效）',

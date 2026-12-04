@@ -356,7 +356,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
                   if (_done!.withPay > 0) '其中 ${_done!.withPay} 位已設好起薪。',
                   if (_done!.skipped.isNotEmpty)
                     '另外略過 ${_done!.skipped.length} 位（班表上已經有）。',
-                  '回到班表人員就看得到；記得替每個人對應 App 帳號。',
+                  '回到班表人員就看得到；記得替每個人連結手機帳號。',
                 ].join('')),
           ],
           if (_preview != null && !_busy) ..._previewBlock(_preview!),

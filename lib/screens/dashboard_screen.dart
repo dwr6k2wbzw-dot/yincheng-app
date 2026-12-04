@@ -929,14 +929,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         line('租金${rentItems != 0 ? '（含明細 ${ntd(rentItems)}）' : ''}', rent),
         line('人事${d.payrollAuto && !d.payrollEst!.published ? '（預估）' : ''}${payrollItems != 0 ? '（含明細 ${ntd(payrollItems)}）' : ''}', payroll),
         line('進貨（不含雜項類）', s.purchaseCost),
-        line('雜項${miscItems != 0 ? '（含明細 ${ntd(miscItems)}）' : ''}', misc),
+        // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
+        if (AppConfig.selfSignup && d.cardFee(s) != 0) ...[
+          line('雜項${miscItems - d.cardFee(s) != 0 ? '（含明細 ${ntd(miscItems - d.cardFee(s))}）' : ''}', misc - d.cardFee(s)),
+          line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+        ] else
+          line('雜項${miscItems != 0 ? '（含明細 ${ntd(miscItems)}）' : ''}', misc),
         const SizedBox(height: 2),
         Text('百分比＝占本月營業收入', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const Divider(height: 20),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             // 租金基底的名稱照科目（老闆 2026-11-23：小城外叫「世代營業提成」）
-            _fixedItem(d, 'rent', d.accounts.isEmpty ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
+            // 公版一律叫「租金」（修改清單 #27：科目名稱、卡片、說明各叫各的）
+            _fixedItem(d, 'rent', d.accounts.isEmpty || AppConfig.selfSignup ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
                 d.rentBase, s.revenue,
                 autoNote: d.rentAuto ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%' : null),
             const SizedBox(width: 12),

@@ -247,7 +247,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                     : FloatingActionButton.extended(
                         onPressed: () => _add(settings),
                         icon: const Icon(Icons.add),
-                        label: const Text('電話訂位'),
+                        label: Text(AppConfig.selfSignup ? '新增訂位' : '電話訂位'),
                       ),
             body: _body(snap),
           ));
@@ -272,8 +272,12 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             const SizedBox(height: 8),
             Text(
                 owner
-                    ? '設好訂位時段，就能在這裡記電話訂位、現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。'
-                    : '請老闆到「開店設定」設好訂位，之後就能在這裡記電話訂位。',
+                    ? (AppConfig.selfSignup
+                        ? '設好訂位時段，就能在這裡自己新增訂位、記現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。'
+                        : '設好訂位時段，就能在這裡記電話訂位、現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。')
+                    : (AppConfig.selfSignup
+                        ? '請老闆到「開店設定」設好訂位，之後就能在這裡自己新增訂位。'
+                        : '請老闆到「開店設定」設好訂位，之後就能在這裡記電話訂位。'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55)),
             if (owner) ...[
@@ -432,7 +436,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           if (_useTimeline || _useFloor)
             // 三個分頁後放不下文字按鈕，改成圖示（長按有說明）；列表模式的右下角大按鈕才是電話訂位
             IconButton.outlined(
-              tooltip: '電話訂位',
+              tooltip: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
               onPressed: () => _add(settings),
               icon: const Icon(Icons.add_call, size: 20),
             ),
@@ -566,7 +570,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
             r.walkIn || (r.source == 'app' && r.name == _walkInName)
                 ? '現場客'
-                : (r.source == 'web' ? '網路訂位${r.refLabel == null ? '' : '（${r.refLabel}）'}' : '電話訂位'),
+                : (r.source == 'web' ? '網路訂位${r.refLabel == null ? '' : '（${r.refLabel}）'}' : (AppConfig.selfSignup ? '店家新增' : '電話訂位')),
             if (r.clearedAt != null) '已清桌',
             if (r.lang == 'en') '英文客人',
             if (r.lang == 'ja') '日文客人',
@@ -927,7 +931,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Future<void> _walkIn(ReservationTable? table, int? minute) async {
     // 現場客只能登記今天（入座時間由資料庫記現在時間；Codex 審查）
     if (_day != _today()) {
-      showMessage(context, '現場客只能登記今天；其他天請用「電話訂位」', error: true);
+      showMessage(context, '現場客只能登記今天；其他天請用「${AppConfig.selfSignup ? '新增訂位' : '電話訂位'}」', error: true);
       return;
     }
     final now = taipeiNow();
@@ -1195,7 +1199,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('超過這天的名額'),
-            content: Text('${over.join('\n')}\n電話訂位可以超收，還是要${_editing ? '儲存' : '新增'}嗎？'),
+            content: Text('${over.join('\n')}\n${AppConfig.selfSignup ? '店家新增的訂位' : '電話訂位'}可以超收，還是要${_editing ? '儲存' : '新增'}嗎？'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
               FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(_editing ? '還是儲存' : '還是新增')),
@@ -1279,7 +1283,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(_editing ? '修改訂位' : '電話訂位')),
+        appBar: AppBar(title: Text(_editing ? '修改訂位' : (AppConfig.selfSignup ? '新增訂位' : '電話訂位'))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -1339,7 +1343,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           if (_inline && !_editing)
             Padding(
               padding: const EdgeInsets.only(bottom: 12),
-              child: Text('電話訂位也佔這天的名額；超過會先問你，可以超收',
+              child: Text('${AppConfig.selfSignup ? '自己新增的訂位' : '電話訂位'}也佔這天的名額；超過會先問你，可以超收',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ),
           // 位置（選填）：跟排桌同一個選桌畫面，可併桌、可自動選桌
@@ -1736,7 +1740,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
           ]),
           _section(icon: Icons.groups_outlined, title: '名額與限制', children: [
-            _hint('每天名額不限用餐時間；空白＝不限；電話訂位可超收'),
+            _hint('每天名額不限用餐時間；空白＝不限；${AppConfig.selfSignup ? '店家自己新增的' : '電話訂位'}可超收'),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: TextField(controller: _groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾組'))),
