@@ -147,3 +147,25 @@ const termsLinks = [('服務條款', 'legal/terms.html'), ('隱私權政策', 'l
 
 /// 相對網址換成這一份 App 底下的網址
 String termsUrl(String path) => path.startsWith('http') ? path : Uri.base.resolve(path).toString();
+
+/// 公版內建 AI 這個月用了幾次（ops 0194，三份報告 #89：每家店每月共用 600 次，接自己的 AI 不算）
+class AiMonthUsage {
+  const AiMonthUsage({required this.limit, required this.used, required this.resetsOn});
+  final int limit, used;
+  final DateTime resetsOn; // 哪一天重算（台北時間每月 1 號）
+
+  int get left => (limit - used).clamp(0, limit);
+
+  /// 資料庫回的；兩家店（沒有每月額度）回 null
+  static AiMonthUsage? fromJson(Map<String, dynamic> j) {
+    if (j['managed'] != true) return null;
+    final limit = (j['limit'] as num?)?.toInt(), used = (j['used'] as num?)?.toInt();
+    final resets = DateTime.tryParse('${j['resets_on']}');
+    if (limit == null || used == null || resets == null) return null;
+    return AiMonthUsage(limit: limit, used: used, resetsOn: resets);
+  }
+}
+
+/// 公版內建 AI 的每月次數（資料庫還沒更新時用這個數字說明）
+const aiMonthLimitDefault = 600;
+

@@ -75,6 +75,13 @@ void main() {
       expect(subscriptionBanner(ended, owner: false)!.text, allOf(contains('線上訂位頁'), contains('請找老闆')));
     });
 
+    test('內建 AI 每月用量（ops 0194）：兩家店沒有、剩幾次不會變負的', () {
+      expect(AiMonthUsage.fromJson({'managed': false}), isNull);
+      final u = AiMonthUsage.fromJson({'managed': true, 'limit': 600, 'used': 37, 'resets_on': '2027-01-01'})!;
+      expect((u.limit, u.used, u.left, u.resetsOn), (600, 37, 563, DateTime(2027, 1, 1)));
+      expect(AiMonthUsage.fromJson({'managed': true, 'limit': 600, 'used': 650, 'resets_on': '2027-01-01'})!.left, 0);
+    });
+
     test('條款', () {
       final d = TermsDoc.fromJson({'doc': 'terms', 'version': '2026-12-03', 'title': '服務條款', 'url': 'https://x.test/t'});
       expect(d.toAccept(), {'doc': 'terms', 'version': '2026-12-03'});
