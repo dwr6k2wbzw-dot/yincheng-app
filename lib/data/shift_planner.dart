@@ -107,7 +107,235 @@ const defaultMaxConsecutive = 6;
 class StaffingNeed {
   final int need;
   final int minFull; // 其中至少幾個正職
-  const StaffingNeed(this.need, [this.minFull = 0]);
+  /// 照班別設人數（公版試用報告 #19，ops 0191）：班別代碼 → 要幾人；null＝只設每天總人數。有設時 need＝加總
+  final Map<String, int>? marks;
+  const StaffingNeed(this.need, [this.minFull = 0, this.marks]);
+  StaffingNeed.byMarks(Map<String, int> m, [this.minFull = 0])
+      : marks = Map.unmodifiable(m),
+        need = m.values.fold(0, (a, b) => a + b);
+}
+
+/// 資料庫 shift_staffing 一列 → 人力（mark_need 有值＝照班別設人數，ops 0191）
+StaffingNeed staffingNeedFromRow(Map<String, dynamic> r) {
+  final need = (r['need'] as num).toInt(), full = (r['min_full'] as num?)?.toInt() ?? 0;
+  final m = r['mark_need'];
+  if (m is! Map || m.isEmpty) return StaffingNeed(need, full);
+  return StaffingNeed.byMarks({for (final e in m.entries) if (_int(e.value) != null) '${e.key}': _int(e.value)!}, full);
+}
+
+/// "HH:MM-HH:MM" → (開始, 結束) 的分鐘；結束比開始早＝過午夜（+24 小時）。看不懂回 null
+(int, int)? _rangeMin(String? s) {
+  if (s == null) return null;
+  final m = RegExp(r'^\s*(\d{1,2}):(\d{2})\s*[-~–]\s*(\d{1,2}):(\d{2})\s*$').firstMatch(s);
+  if (m == null) return null;
+  final a = int.parse(m[1]!) * 60 + int.parse(m[2]!);
+  var b = int.parse(m[3]!) * 60 + int.parse(m[4]!);
+  if (a > 1440 || b > 1440) return null;
+  if (b <= a) b += 1440;
+  return (a, b);
+}
+
+/// 兩段時間重疊幾分鐘（過午夜的也算得到）
+int _overlapMin((int, int) x, (int, int) y) {
+  var best = 0;
+  for (final k in const [-1440, 0, 1440]) {
+    final lo = x.$1 > y.$1 + k ? x.$1 : y.$1 + k;
+    final hi = x.$2 < y.$2 + k ? x.$2 : y.$2 + k;
+    if (hi - lo > best) best = hi - lo;
+  }
+  return best;
+}
+
+/// 一個上班記號算哪一個班別（照班別設人數用；codeTimes：班別代碼 → 時段，照班別順序）：
+/// 本身就是班別代碼 → 那個班別；時段（兼職）→ 跟它最像的班別（重疊的時間÷兩段合起來的時間，至少 0.3；
+/// 一樣像的照班別順序）；其他（V、看不懂的）→ null，不算任何班別
+String? markSlotOf(String mark, Map<String, String?> codeTimes) {
+  if (codeTimes.containsKey(mark)) return mark;
+  final r = _rangeMin(mark);
+  if (r == null) return null;
+  String? best;
+  var bestJ = 0.0;
+  for (final e in codeTimes.entries) {
+    final c = _rangeMin(e.value);
+    if (c == null) continue;
+    final o = _overlapMin(r, c);
+    if (o <= 0) continue;
+    final j = o / ((r.$2 - r.$1) + (c.$2 - c.$1) - o);
+    if (j >= 0.3 && (best == null || j > bestJ + 1e-9)) {
+      best = e.key;
+      bestJ = j;
+    }
+  }
+  return best;
+}
+
+/// 總人數照各班別的比例分（特別日子只設了總人數時用；資料庫 0191 改總人數時也是這樣分）：
+/// 先照比例取整數，剩下的給小數部分大的（一樣大照班別順序）；原本都是 0 就平均分
+Map<String, int> scaleMarkNeed(Map<String, int> base, int total) {
+  if (base.isEmpty) return const {};
+  final keys = base.keys.toList();
+  if (total <= 0) return {for (final k in keys) k: 0};
+  final sum = base.values.fold(0, (a, b) => a + b);
+  if (sum == total) return Map.of(base);
+  final w = {for (final k in keys) k: sum == 0 ? 1 : base[k]!};
+  final ws = w.values.fold(0, (a, b) => a + b);
+  final out = <String, int>{};
+  final frac = <String, double>{};
+  var used = 0;
+  for (final k in keys) {
+    final x = total * w[k]! / ws;
+    out[k] = x.floor();
+    frac[k] = x - x.floor();
+    used += out[k]!;
+  }
+  final order = [...keys]..sort((a, b) {
+      final c = frac[b]!.compareTo(frac[a]!);
+      return c != 0 ? c : keys.indexOf(a).compareTo(keys.indexOf(b));
+    });
+  for (var i = 0; used < total; i++, used++) {
+    final k = order[i % order.length];
+    out[k] = out[k]! + 1;
+  }
+  return out;
+}
+
+/// 還沒照班別設人數的店（公版）：每天的總人數先分給前兩個班別（第一個多一個），其他班別 0
+Map<String, int> defaultMarkNeed(List<String> codes, int total) {
+  if (codes.isEmpty) return const {};
+  if (codes.length == 1) return {codes.first: total};
+  final a = (total + 1) ~/ 2;
+  return {for (var i = 0; i < codes.length; i++) codes[i]: i == 0 ? a : (i == 1 ? total - a : 0)};
+}
+
+/// 照班別設人數的日子（至少一個班別要人）→ 要人的班別（照原本順序）；其他日子不在裡面
+Map<int, Map<String, int>> _markDays(int days, Map<int, Map<String, int>> m) => {
+      for (final e in m.entries)
+        if (e.key >= 1 && e.key <= days && e.value.values.any((x) => x > 0))
+          e.key: {for (final c in e.value.entries) if (c.value > 0) c.key: c.value}
+    };
+
+/// 每天要幾人：照班別設的日子＝各班別加總
+Map<int, int> _effNeed(int days, Map<int, int> needByDay, Map<int, Map<String, int>> mk) => {
+      for (var d = 1; d <= days; d++) d: mk[d]?.values.fold<int>(0, (a, b) => a + b) ?? (needByDay[d] ?? 0)
+    };
+
+/// 排記號用的班別分配：補滿最多缺，而且缺的分散在各班別（缺人的平方加總最小：午班、晚班各少一人比晚班少兩人好），
+/// 一樣時照每個人的偏好順序（第一個最好）。人、班別都很少，用最小成本流（Bellman-Ford 找最短路）。
+Map<int, String> _balancedAssign(List<List<String>> prefs, Map<String, int> need) {
+  final codes = [for (final e in need.entries) if (e.value > 0) e.key];
+  final w = prefs.length, cn = codes.length;
+  final n = w + cn + 2, src = 0, snk = n - 1;
+  final to = <int>[], cap = <int>[], cost = <int>[], nxt = <int>[];
+  final head = List<int>.filled(n, -1);
+  void edge(int u, int v, int c) {
+    to.add(v);
+    cap.add(1);
+    cost.add(c);
+    nxt.add(head[u]);
+    head[u] = to.length - 1;
+    to.add(u);
+    cap.add(0);
+    cost.add(-c);
+    nxt.add(head[v]);
+    head[v] = to.length - 1;
+  }
+
+  for (var i = 0; i < w; i++) {
+    edge(src, 1 + i, 0);
+    for (var r = 0; r < prefs[i].length; r++) {
+      final ci = codes.indexOf(prefs[i][r]);
+      if (ci >= 0) edge(1 + i, 1 + w + ci, r);
+    }
+  }
+  // 第 k 個人補到的缺值多少：(要 − k + 1)² − (要 − k)²，乘 100 讓它一定比偏好重要
+  for (var ci = 0; ci < cn; ci++) {
+    final nd = need[codes[ci]]!;
+    for (var k = 1; k <= nd; k++) {
+      edge(1 + w + ci, snk, -100 * (2 * (nd - k) + 1));
+    }
+  }
+  const inf = 1 << 30;
+  while (true) {
+    final dist = List<int>.filled(n, inf), prevE = List<int>.filled(n, -1);
+    dist[src] = 0;
+    for (var it = 0; it < n; it++) {
+      var changed = false;
+      for (var u = 0; u < n; u++) {
+        if (dist[u] == inf) continue;
+        for (var e = head[u]; e != -1; e = nxt[e]) {
+          if (cap[e] > 0 && dist[u] + cost[e] < dist[to[e]]) {
+            dist[to[e]] = dist[u] + cost[e];
+            prevE[to[e]] = e;
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
+    if (dist[snk] >= 0) break;
+    for (var v = snk; v != src; v = to[prevE[v] ^ 1]) {
+      cap[prevE[v]] -= 1;
+      cap[prevE[v] ^ 1] += 1;
+    }
+  }
+  final out = <int, String>{};
+  for (var i = 0; i < w; i++) {
+    for (var e = head[1 + i]; e != -1; e = nxt[e]) {
+      final v = to[e];
+      if (e.isEven && v > w && v <= w + cn && cap[e] == 0) out[i] = codes[v - w - 1];
+    }
+  }
+  return out;
+}
+
+/// 一天的班別分配（照班別設人數）：每個上班的人能排的班別（照偏好順序）→ 最多補滿幾個缺
+class _Match {
+  final Map<int, String> assign; // 第幾個人 → 分到的班別
+  final Set<String> reach; // 再多一個能上這些班別的人，就能多補一個缺
+  final int flow; // 補到幾個缺
+  final int deficit; // 還缺幾個
+  const _Match(this.assign, this.reach, this.flow, this.deficit);
+}
+
+_Match _matchDay(List<List<String>> slots, Map<String, int> need) {
+  final cap = {for (final e in need.entries) if (e.value > 0) e.key: e.value};
+  final mem = {for (final c in cap.keys) c: <int>[]};
+  final assign = <int, String>{};
+  bool aug(int w, Set<String> seen) {
+    for (final c in slots[w]) {
+      final m = mem[c];
+      if (m == null || !seen.add(c)) continue;
+      if (m.length < cap[c]!) {
+        m.add(w);
+        assign[w] = c;
+        return true;
+      }
+      for (final u in List.of(m)) {
+        if (aug(u, seen)) {
+          m.remove(u);
+          m.add(w);
+          assign[w] = c;
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  for (var w = 0; w < slots.length; w++) {
+    aug(w, <String>{});
+  }
+  final reach = {for (final c in cap.keys) if (mem[c]!.length < cap[c]!) c};
+  for (var changed = true; changed;) {
+    changed = false;
+    for (final e in assign.entries) {
+      if (!reach.contains(e.value) && slots[e.key].any((x) => x != e.value && reach.contains(x))) {
+        reach.add(e.value);
+        changed = true;
+      }
+    }
+  }
+  return _Match(assign, reach, assign.length, cap.values.fold(0, (a, b) => a + b) - assign.length);
 }
 
 /// 排班條件頁的每日人力：剛讀到的已存設定為主，[edited] 那幾天（還沒存的修改）保留 [local] 的值。
@@ -299,7 +527,10 @@ class PlanCheck {
   final Map<String, int> restDays; // 人 → 休＋指休天數
   final Map<String, int> targets; // 正職 → 該上幾天
   final List<int> score; // 字典序，越小越好
-  const PlanCheck(this.issues, this.staffed, this.fulls, this.workDays, this.restDays, this.targets, this.score);
+  /// 照班別設人數的日子：日 → 班別 → 排到幾人（0191）
+  final Map<int, Map<String, int>> markStaffed;
+  const PlanCheck(this.issues, this.staffed, this.fulls, this.workDays, this.restDays, this.targets, this.score,
+      {this.markStaffed = const {}});
 
   int count(int level) => issues.where((i) => i.level == level).length;
 
@@ -373,10 +604,16 @@ PlanCheck validateSchedule({
   required Map<String, Map<int, String>> entries,
   Map<String, Map<int, String>> requests = const {},
   List<PairRule> pairRules = const [],
+  Map<int, Map<String, int>> markNeedByDay = const {},
+  Map<String, String?> codeTimes = const {},
 }) {
   final days = DateTime(year, month + 1, 0).day;
   int wd(int d) => DateTime(year, month, d).weekday;
   String dl(int d) => '$month/$d（${_wdName[wd(d) - 1]}）';
+  final markNeed = _markDays(days, markNeedByDay);
+  needByDay = _effNeed(days, needByDay, markNeed);
+  final slotMemo = <String, String?>{};
+  String? slotOf(String m) => slotMemo.containsKey(m) ? slotMemo[m] : (slotMemo[m] = markSlotOf(m, codeTimes));
   final issues = <PlanIssue>[];
   final work = <String, Set<int>>{
     for (final p in people)
@@ -487,20 +724,54 @@ PlanCheck validateSchedule({
         personId: r.a, days: bad));
   }
 
+  // 缺人、缺正職用平方算分數：同樣少幾個人，分散在幾天比集中在同一天好（例：兩位正職不要同一天休）
+  final markStaffed = <int, Map<String, int>>{};
   for (var d = 1; d <= days; d++) {
     final need = needByDay[d] ?? 0;
     final mf = min(minFullByDay[d] ?? 0, need);
     final s = staffed[d]!;
-    if (s < need) {
-      short += need - s;
-      final off = [for (final p in people) if (requests[p.id]?[d] == 'off') p.name];
-      issues.add(PlanIssue('short', 2, '${dl(d)}少 ${need - s} 人${off.isEmpty ? '' : '（指休：${off.join('、')}）'}', days: [d]));
-    } else if (s > need) {
-      over += s - need;
-      issues.add(PlanIssue('over', 3, need == 0 ? '${dl(d)}不用排人卻排了 $s 人' : '${dl(d)}多排 ${s - need} 人（要 $need 人）', days: [d]));
+    final off = [for (final p in people) if (requests[p.id]?[d] == 'off') p.name];
+    final offNote = off.isEmpty ? '' : '（指休：${off.join('、')}）';
+    final mn = markNeed[d];
+    if (mn == null) {
+      if (s < need) {
+        short += (need - s) * (need - s);
+        issues.add(PlanIssue('short', 2, '${dl(d)}少 ${need - s} 人$offNote', days: [d]));
+      } else if (s > need) {
+        over += s - need;
+        issues.add(PlanIssue('over', 3, need == 0 ? '${dl(d)}不用排人卻排了 $s 人' : '${dl(d)}多排 ${s - need} 人（要 $need 人）', days: [d]));
+      }
+    } else {
+      // 照班別設人數：每個班別各自算（兼職的時段算進最像的班別）
+      final cov = {for (final c in mn.keys) c: 0};
+      var other = 0;
+      for (final p in people) {
+        if (!work[p.id]!.contains(d)) continue;
+        final c = slotOf(entries[p.id]![d]!);
+        if (c != null && cov.containsKey(c)) {
+          cov[c] = cov[c]! + 1;
+        } else {
+          other++;
+        }
+      }
+      markStaffed[d] = cov;
+      final lack = [for (final c in mn.keys) if (cov[c]! < mn[c]!) c];
+      if (lack.isNotEmpty) {
+        for (final c in lack) {
+          short += (mn[c]! - cov[c]!) * (mn[c]! - cov[c]!);
+        }
+        issues.add(PlanIssue('short', 2, '${dl(d)}${lack.map((c) => '$c 少 ${mn[c]! - cov[c]!} 人').join('、')}$offNote', days: [d]));
+      }
+      final extra = [for (final c in mn.keys) if (cov[c]! > mn[c]!) c];
+      final ov = extra.fold<int>(0, (a, c) => a + cov[c]! - mn[c]!) + other;
+      if (ov > 0) {
+        over += ov;
+        issues.add(PlanIssue('over', 3,
+            '${dl(d)}多排：${[for (final c in extra) '$c ${cov[c]! - mn[c]!} 人', if (other > 0) '不在要排的班別 $other 人'].join('、')}', days: [d]));
+      }
     }
     if (fulls[d]! < mf) {
-      fullShort += mf - fulls[d]!;
+      fullShort += (mf - fulls[d]!) * (mf - fulls[d]!);
       issues.add(PlanIssue('noFull', 2, '${dl(d)}正職只有 ${fulls[d]} 人（至少要 $mf 人）', days: [d]));
     }
   }
@@ -511,7 +782,8 @@ PlanCheck validateSchedule({
 
   issues.sort((a, b) => a.level.compareTo(b.level));
   return PlanCheck(issues, staffed, fulls, {for (final p in people) p.id: work[p.id]!.length}, restDays, targets,
-      [hard, rule, fullShort, short, dev, over, soft]);
+      [hard, rule, fullShort, short, dev, over, soft],
+      markStaffed: markStaffed);
 }
 
 bool _better(List<int> a, List<int> b) {
@@ -547,10 +819,14 @@ List<PlanIssue> precheckPlan({
   Map<String, Map<int, String>> fixed = const {},
   Map<String, Map<int, String>> requests = const {},
   List<PairRule> pairRules = const [],
+  Map<int, Map<String, int>> markNeedByDay = const {},
+  Map<String, String?> codeTimes = const {},
 }) {
   fixed = withSpecialLeave(fixed, requests);
   final days = DateTime(year, month + 1, 0).day;
   int wd(int d) => DateTime(year, month, d).weekday;
+  final markNeed = _markDays(days, markNeedByDay);
+  needByDay = _effNeed(days, needByDay, markNeed);
   final out = <PlanIssue>[];
   final ids = {for (final p in people) p.id};
   bool free(PlanPerson p, int d) {
@@ -607,6 +883,26 @@ List<PlanIssue> precheckPlan({
   }
   if (thin.isNotEmpty) out.add(PlanIssue('thin', 3, '${_dayList(month, thin)} 能上班的人不夠，這幾天一定排不滿', days: thin));
   if (noFull.isNotEmpty) out.add(PlanIssue('thinFull', 3, '${_dayList(month, noFull)} 沒有正職能上班', days: noFull));
+  // 照班別設人數：能上那個班別的人不夠（例：兼職都只能上午班，晚班只剩正職）
+  if (markNeed.isNotEmpty) {
+    List<String?> can(PlanPerson p, int d) {
+      final f = fixed[p.id]?[d];
+      final pin = p.weekdayMarks[wd(d)];
+      final ms = (f != null && f.isNotEmpty) ? [f] : (pin != null ? [pin] : (p.marks.isEmpty ? const ['V'] : p.marks));
+      return [for (final m in ms) markSlotOf(m, codeTimes)];
+    }
+
+    final thinBy = <String, List<int>>{};
+    for (final e in markNeed.entries) {
+      for (final c in e.value.entries) {
+        final n = people.where((p) => free(p, e.key) && can(p, e.key).contains(c.key)).length;
+        if (n < c.value) (thinBy[c.key] ??= []).add(e.key);
+      }
+    }
+    for (final e in thinBy.entries) {
+      out.add(PlanIssue('thinMark', 3, '${_dayList(month, e.value)} 能上 ${e.key} 的人不夠，這幾天 ${e.key} 一定排不滿', days: e.value));
+    }
+  }
   if (supply < total) {
     out.add(PlanIssue('supply', 3, '整個月要 $total 人次，照現在的條件最多只排得到 $supply 人次（兼職沒設最多天數的不算上限）'));
   }
@@ -624,10 +920,15 @@ PlanResult planShifts({
   Map<String, Map<int, String>> fixed = const {},
   Map<String, Map<int, String>> requests = const {},
   List<PairRule> pairRules = const [],
+  Map<int, Map<String, int>> markNeedByDay = const {},
+  Map<String, String?> codeTimes = const {},
   int seed = 0,
   int tries = 40,
 }) {
   fixed = withSpecialLeave(fixed, requests);
+  final mDays = DateTime(year, month + 1, 0).day;
+  final markNeed = _markDays(mDays, markNeedByDay);
+  needByDay = _effNeed(mDays, needByDay, markNeed);
   Map<String, Map<int, String>>? best;
   PlanCheck? bestCheck;
   final n = max(1, tries);
@@ -643,6 +944,8 @@ PlanResult planShifts({
         fixed: fixed,
         requests: requests,
         pairRules: pairRules,
+        markNeed: markNeed,
+        codeTimes: codeTimes,
         seed: seed * 7919 + i);
     final c = validateSchedule(
         year: year,
@@ -652,7 +955,9 @@ PlanResult planShifts({
         minFullByDay: minFullByDay,
         entries: e,
         requests: requests,
-        pairRules: pairRules);
+        pairRules: pairRules,
+        markNeedByDay: markNeed,
+        codeTimes: codeTimes);
     if (bestCheck == null || _better(c.score, bestCheck.score)) {
       best = e;
       bestCheck = c;
@@ -676,6 +981,8 @@ Map<String, Map<int, String>> _planOnce({
   required Map<String, Map<int, String>> fixed,
   required Map<String, Map<int, String>> requests,
   required List<PairRule> pairRules,
+  required Map<int, Map<String, int>> markNeed,
+  required Map<String, String?> codeTimes,
   required int seed,
 }) {
   final rnd = Random(seed);
@@ -703,10 +1010,13 @@ Map<String, Map<int, String>> _planOnce({
       if (p.full) fcnt[d]++;
     }
   }
+  // 照班別設人數的日子：每天的班別分配（上班的人變了才重算）
+  final covCache = List<_Match?>.filled(days + 2, null);
   void addW(String id, int d) {
     if (work[id]!.add(d)) {
       cnt[d]++;
       if (byId[id]!.full) fcnt[d]++;
+      covCache[d] = null;
     }
   }
 
@@ -714,12 +1024,43 @@ Map<String, Map<int, String>> _planOnce({
     if (work[id]!.remove(d)) {
       cnt[d]--;
       if (byId[id]!.full) fcnt[d]--;
+      covCache[d] = null;
     }
   }
 
   int staffedOn(int d) => cnt[d];
   int fullsOn(int d) => fcnt[d];
   int room(int d) => needOf(d) - staffedOn(d);
+
+  final slotMemo = <String, String?>{};
+  String? slotOf(String m) => slotMemo.containsKey(m) ? slotMemo[m] : (slotMemo[m] = markSlotOf(m, codeTimes));
+  bool isMark(int d) => markNeed.containsKey(d);
+  final slotTab = <String, List<List<String>?>>{for (final p in people) p.id: List<List<String>?>.filled(days + 2, null)};
+
+  /// 這個人這天能排的班別（保留的格子、依星期的班別只有那一個；其他照他的班別順序）
+  List<String> slotsOf(PlanPerson p, int d) => slotTab[p.id]![d] ??= () {
+        final f = out[p.id]![d];
+        final pin = p.weekdayMarks[wd(d)];
+        final ms = (f != null && f.isNotEmpty) ? [f] : (pin != null ? [pin] : (p.marks.isEmpty ? const ['V'] : p.marks));
+        final r = <String>[];
+        for (final m in ms) {
+          final c = slotOf(m);
+          if (c != null && !r.contains(c)) r.add(c);
+        }
+        return r;
+      }();
+  _Match cov(int d) =>
+      covCache[d] ??= _matchDay([for (final p in people) if (work[p.id]!.contains(d)) slotsOf(p, d)], markNeed[d]!);
+
+  /// 排 p 那天能多補一個缺（照班別設人數的日子才看班別；其他日子＝那天還有空位）
+  bool hasGain(PlanPerson p, int d) => isMark(d) ? slotsOf(p, d).any(cov(d).reach.contains) : room(d) > 0;
+
+  /// 那天還要人（照班別的日子：還有缺、總人數也還沒滿）
+  bool needsMore(int d) => room(d) > 0 && (!isMark(d) || cov(d).deficit > 0);
+  int open(int d) => isMark(d) ? min(room(d), cov(d).deficit) : room(d);
+
+  /// 那天補到幾個（拿掉一個人之後少了＝那個人是需要的）
+  int cover(int d) => isMark(d) ? cov(d).flow : min(staffedOn(d), needOf(d));
 
   /// p 在 d 上班的話，這一段連上幾天（接上個月、下個月）
   int runWith(PlanPerson p, int d) {
@@ -820,7 +1161,8 @@ Map<String, Map<int, String>> _planOnce({
         dead.add(d);
         continue;
       }
-      final key = c.length + rnd.nextDouble() * 0.9;
+      // 正職少的日子先補（每天先有 1 位再補第 2 位，兩位正職才不會同一天休），一樣時最少人能上的先
+      final key = fullsOn(d) * 100.0 + c.length + rnd.nextDouble() * 0.9;
       if (pick == null || key < pickKey) {
         pick = d;
         pickC = c;
@@ -834,7 +1176,7 @@ Map<String, Map<int, String>> _planOnce({
     for (final c in pickC) {
       final p = c.$1;
       final left = (cap(p) ?? days) - work[p.id]!.length;
-      final s = left / max(1, cap(p) ?? days) - runPenalty(p, d) + rnd.nextDouble() * 0.25;
+      final s = left / max(1, cap(p) ?? days) - runPenalty(p, d) + rnd.nextDouble() * 0.25 + (isMark(d) && hasGain(p, d) ? 0.3 : 0);
       if (s > bestS) {
         bestS = s;
         bestC = c;
@@ -865,8 +1207,10 @@ Map<String, Map<int, String>> _planOnce({
     for (var d = 1; d <= days; d++) {
       final g = groupFor(p, d);
       if (g == null) continue;
-      // 還缺人的日子優先；都不缺了才排到人已經夠的日子（正職要上滿該上的天數）
-      final s = (room(d) - g.length + 1) * 2.0 - runPenalty(p, d) + rnd.nextDouble() * 0.9;
+      // 還缺人的日子優先；都不缺了才排到人已經夠的日子（正職要上滿該上的天數）。
+      // 照班別的日子：他補得到缺才算還有空位
+      final r = !isMark(d) ? room(d) : (room(d) > 0 && hasGain(p, d) ? open(d) : min(room(d), 0));
+      final s = (r - g.length + 1) * 2.0 - runPenalty(p, d) + rnd.nextDouble() * 0.9;
       if (s > bs) {
         bs = s;
         bd = d;
@@ -924,6 +1268,7 @@ Map<String, Map<int, String>> _planOnce({
     for (final p in people) {
       final g = groupFor(p, d);
       if (g == null || g.length > room(d)) continue;
+      if (isMark(d) && (g.length > open(d) || !hasGain(p, d))) continue;
       final s = want(p, d);
       if (s > bs) {
         bs = s;
@@ -940,17 +1285,17 @@ Map<String, Map<int, String>> _planOnce({
     int? pick;
     double pickKey = 0;
     for (var d = 1; d <= days; d++) {
-      if (stuck.contains(d) || room(d) <= 0) continue;
+      if (stuck.contains(d) || !needsMore(d)) continue;
       var c = 0;
       for (final p in people) {
         final g = groupFor(p, d);
-        if (g != null && g.length <= room(d)) c++;
+        if (g != null && g.length <= open(d) && (!isMark(d) || hasGain(p, d))) c++;
       }
       if (c == 0) {
         stuck.add(d);
         continue;
       }
-      final key = (c - room(d)) + rnd.nextDouble() * 0.9;
+      final key = (c - open(d)) + rnd.nextDouble() * 0.9;
       if (pick == null || key < pickKey) {
         pick = d;
         pickKey = key;
@@ -979,23 +1324,29 @@ Map<String, Map<int, String>> _planOnce({
               continue;
             }
             addW(p.id, d);
-            // d 那天人太多 → 挪一位兼職去頂 e；e 還缺就再找人補
+            // d 那天人太多 → 挪一位兼職去頂 e；e 還缺就再找人補（照班別的日子：只挪那天多出來的人）
             if (room(d) < 0) {
               final qs = [for (final q in people) if (!q.full && work[q.id]!.contains(d) && removable(q, d)) q]..shuffle(rnd);
-              PlanPerson? moved;
+              PlanPerson? moved, spare;
               for (final q in qs) {
+                final cd = cover(d);
                 remW(q.id, d);
+                if (cover(d) < cd) {
+                  addW(q.id, d);
+                  continue;
+                }
+                spare ??= q;
                 final gq = groupFor(q, e, ignoreCap: true);
-                if (gq != null && gq.length == 1) {
+                if (gq != null && gq.length == 1 && (!isMark(e) || hasGain(q, e))) {
                   addW(q.id, e);
                   moved = q;
                   break;
                 }
                 addW(q.id, d);
               }
-              if (moved == null && qs.isNotEmpty) remW(qs.first.id, d);
+              if (moved == null && spare != null) remW(spare.id, d);
             }
-            while (room(e) > 0 && fillOne(e)) {}
+            while (needsMore(e) && fillOne(e)) {}
             done = true;
             break;
           }
@@ -1009,29 +1360,31 @@ Map<String, Map<int, String>> _planOnce({
   for (var round = 0; round < 3; round++) {
     for (var d = 1; d <= days; d++) {
       var guard = 0;
-      while (room(d) > 0 && guard++ < 12) {
+      while (needsMore(d) && guard++ < 12) {
         if (fillOne(d)) continue;
         var done = false;
         final order = [...people]..shuffle(rnd);
         for (final p in order) {
           if (done) break;
           if (work[p.id]!.contains(d) || out[p.id]!.containsKey(d)) continue;
+          if (isMark(d) && !hasGain(p, d)) continue; // 照班別的日子：要補得到那天缺的班別
           final es = [for (final e in work[p.id]!) if (removable(p, e)) e]..shuffle(rnd);
           for (final e in es) {
             if (p.full && fullsOn(e) <= mfOf(e)) continue; // 不把那天唯一的正職挪走
+            final ce = cover(e);
             remW(p.id, e);
             final g = groupFor(p, d, ignoreCap: true);
             if (g == null || g.length != 1) {
               addW(p.id, e);
               continue;
             }
-            // e 那天少一個人了 → 要有人頂（不能是 p 自己）
-            if (room(e) > 0) {
+            // e 那天少補一個缺了 → 要有人頂（不能是 p 自己）
+            if (cover(e) < ce) {
               List<PlanPerson>? sub;
               for (final x in people) {
                 if (x.id == p.id) continue;
                 final gx = groupFor(x, e);
-                if (gx != null && gx.length == 1) {
+                if (gx != null && gx.length == 1 && hasGain(x, e)) {
                   sub = gx;
                   break;
                 }
@@ -1067,12 +1420,16 @@ Map<String, Map<int, String>> _planOnce({
             if (!q.full && q.id != p.id && work[q.id]!.contains(d) && removable(q, d) && work[q.id]!.length > (q.minShifts ?? 0) + 1) q
         ]..sort((a, b) => work[b.id]!.length.compareTo(work[a.id]!.length));
         for (final q in qs) {
+          final cd = cover(d);
           remW(q.id, d);
           final g = groupFor(p, d);
           if (g != null && g.length == 1) {
             addW(p.id, d);
-            done = true;
-            break;
+            if (cover(d) >= cd) {
+              done = true;
+              break;
+            }
+            remW(p.id, d);
           }
           addW(q.id, d);
         }
@@ -1081,8 +1438,117 @@ Map<String, Map<int, String>> _planOnce({
     }
   }
 
+  // ---- 3d. 照班別設人數的日子：人數夠了但班別不對（例：上班的人都只能上午班）→ 跟沒上班、補得到缺的人換 ----
+  if (markNeed.isNotEmpty) {
+    /// w 少了一天：正職沒上滿、兼職沒到最少天數，就排到別天還缺、他補得到的日子
+    void refill(PlanPerson w, int skip) {
+      final c = cap(w);
+      final under = w.full ? (c != null && work[w.id]!.length < c) : (w.minShifts != null && work[w.id]!.length < w.minShifts!);
+      if (!under) return;
+      final ds = [for (var e = 1; e <= days; e++) if (e != skip) e]..shuffle(rnd);
+      for (final e in ds) {
+        if (!needsMore(e) || !hasGain(w, e)) continue;
+        final g = groupFor(w, e);
+        if (g != null && g.length == 1) {
+          addW(w.id, e);
+          return;
+        }
+      }
+    }
+
+    bool swapIn(int d) {
+      final cands = [for (final q in people) if (!work[q.id]!.contains(d) && !out[q.id]!.containsKey(d) && hasGain(q, d)) q]..shuffle(rnd);
+      if (cands.isEmpty) return false;
+      final ws = [for (final w in people) if (work[w.id]!.contains(d) && removable(w, d)) w]..shuffle(rnd);
+      for (final w in ws) {
+        final cd = cover(d);
+        remW(w.id, d);
+        if (cover(d) < cd) {
+          addW(w.id, d); // w 是補缺需要的人
+          continue;
+        }
+        for (final q in cands) {
+          if (w.full && !q.full && fullsOn(d) < mfOf(d)) continue; // 不把那天需要的正職換成兼職
+          final g = groupFor(q, d, ignoreCap: true);
+          if (g == null || g.length != 1) continue;
+          if (capOk(q)) {
+            addW(q.id, d);
+            if (cover(d) > cd) {
+              refill(w, d);
+              return true;
+            }
+            remW(q.id, d);
+            continue;
+          }
+          // q 的天數滿了：兩個人換一天（q 別天的班給 w）
+          for (final e in [...work[q.id]!]..shuffle(rnd)) {
+            if (e == d || !removable(q, e)) continue;
+            if (q.full && !w.full && fullsOn(e) <= mfOf(e)) continue;
+            final ce = cover(e);
+            remW(q.id, e);
+            final gw = groupFor(w, e, ignoreCap: true);
+            if (gw != null && gw.length == 1) {
+              addW(w.id, e);
+              if (cover(e) >= ce) {
+                addW(q.id, d);
+                if (cover(d) > cd) return true;
+                remW(q.id, d);
+              }
+              remW(w.id, e);
+            }
+            addW(q.id, e);
+          }
+        }
+        addW(w.id, d);
+      }
+      return false;
+    }
+
+    for (var round = 0; round < 2; round++) {
+      for (final d in markNeed.keys) {
+        var guard = 0;
+        while (cov(d).deficit > 0 && guard++ < 6) {
+          if (needsMore(d) && fillOne(d)) continue;
+          if (!swapIn(d)) break;
+        }
+      }
+    }
+  }
+
   // ---- 記號 ----
+  /// 照班別設人數的日子：照分到的班別給記號；昨天排的班別優先（天天換班不好記），
+  /// 保留的格子、依星期的班別照原本
+  void markDay(int d) {
+    final ws = [for (final p in people) if (work[p.id]!.contains(d)) p];
+    int rank(PlanPerson p) => (out[p.id]![d]?.isNotEmpty ?? false) ? 0 : (p.weekdayMarks[wd(d)] != null ? 1 : 2);
+    final idx = [for (var i = 0; i < ws.length; i++) i]..sort((a, b) {
+        final c = rank(ws[a]).compareTo(rank(ws[b]));
+        return c != 0 ? c : a.compareTo(b);
+      });
+    final order = [for (final i in idx) ws[i]];
+    String? yest(PlanPerson p) => d > 1 ? out[p.id]![d - 1] : null;
+    final prefs = <List<String>>[];
+    for (final p in order) {
+      final base = slotsOf(p, d);
+      final y = yest(p);
+      final ys = (rank(p) == 2 && y != null && p.marks.contains(y)) ? slotOf(y) : null;
+      prefs.add(ys != null && base.contains(ys) ? [ys, ...base.where((c) => c != ys)] : base);
+    }
+    final m = _balancedAssign(prefs, markNeed[d]!);
+    for (var i = 0; i < order.length; i++) {
+      final p = order[i];
+      if (rank(p) < 2) continue;
+      final c = m[i];
+      final ms = p.marks.isEmpty ? const ['V'] : p.marks;
+      final y = yest(p);
+      out[p.id]![d] = c == null
+          ? ((y != null && ms.contains(y)) ? y : ms.first)
+          : ((y != null && ms.contains(y) && slotOf(y) == c) ? y : ms.firstWhere((x) => slotOf(x) == c, orElse: () => ms.first));
+    }
+  }
+
   for (var d = 1; d <= days; d++) {
+    if (isMark(d)) markDay(d);
     for (final p in people) {
       if (out[p.id]!.containsKey(d)) continue;
       if (work[p.id]!.contains(d)) {

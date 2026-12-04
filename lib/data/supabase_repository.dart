@@ -1426,7 +1426,8 @@ class SupabaseRepository implements Repository {
     final from = DateTime(month.year, month.month, 1);
     final to = DateTime(month.year, month.month + 1, 1);
     final r = await Future.wait<dynamic>([
-      _db.from('shift_staffing').select('weekday, need, min_full').eq('store_id', storeId),
+      // select()：資料庫還沒有 mark_need（ops 0191）時照樣讀得到
+      _db.from('shift_staffing').select().eq('store_id', storeId),
       _db.from('shift_staffing_days').select('day, need').eq('store_id', storeId).gte('day', _day.format(from)).lt('day', _day.format(to)),
       _db.from('shift_settings').select().eq('store_id', storeId).maybeSingle(),
       _db.from('shift_rules').select().eq('store_id', storeId),
@@ -1446,7 +1447,7 @@ class SupabaseRepository implements Repository {
     return ShiftPlanSetup(
       staffing: {
         for (final x in r[0] as List)
-          (x['weekday'] as num).toInt(): StaffingNeed((x['need'] as num).toInt(), (x['min_full'] as num?)?.toInt() ?? 0)
+          (x['weekday'] as num).toInt(): staffingNeedFromRow(x as Map<String, dynamic>)
       },
       specialDays: {for (final x in r[1] as List) DateTime.parse(x['day'] as String).day: (x['need'] as num).toInt()},
       deadline: ((r[2] as Map?)?['request_deadline'] as num?)?.toInt() ?? 20,
@@ -1571,7 +1572,15 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveShiftStaffing(String storeId, Map<int, StaffingNeed> staffing) => _db.from('shift_staffing').upsert([
-        for (final e in staffing.entries) {'store_id': storeId, 'weekday': e.key, 'need': e.value.need, 'min_full': e.value.minFull}
+        for (final e in staffing.entries)
+          {
+            'store_id': storeId,
+            'weekday': e.key,
+            'need': e.value.need,
+            'min_full': e.value.minFull,
+            // 照班別設人數（ops 0191）才送；兩家店不送這一欄。一次寫多列時每一列的欄位要一樣（PostgREST）
+            if (staffing.values.any((x) => x.marks != null)) 'mark_need': e.value.marks,
+          }
       ], onConflict: 'store_id,weekday');
 
   @override
