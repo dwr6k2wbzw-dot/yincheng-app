@@ -13,6 +13,7 @@ import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart'
     show readXlsxCells, reservationXlsxMime;
 import '../services/revenue_xlsx.dart';
+import 'revenue_column_map_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -34,6 +35,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   RevenueImportResult? _preview;
   List<ImportIssue> _localSkipped = const [];
   String? _fileProblem;
+  /// 讀到的檔案內容（看不懂時「自己對應欄位」用）
+  List<List<String>>? _cells;
+  /// 這次讀的是 iCHEF 關帳報表（預覽上方提醒要補來客數）
+  bool _ichef = false;
   RevenueImportResult? _done;
   bool _busy = false, _exporting = false, _changed = false;
   String? _error;
@@ -128,6 +133,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _preview = null;
       _done = null;
       _fileProblem = null;
+      _cells = null;
+      _ichef = false;
       _rows = const [];
       _requestId = const Uuid().v4(); // 新的檔案＝新的一批
     });
@@ -137,8 +144,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       if (lower.endsWith('.csv') || lower.endsWith('.txt')) {
         cells = parseCsv(decodeCsvBytes(f.bytes));
       } else if (lower.endsWith('.xlsx')) {
-        final x = readXlsxCells(f.bytes,
-            accept: (c) => readRevenueTable(c, lines: _lines).problem == null);
+        bool accept(List<List<String>> c) => isIchefCloseReport(c) || readRevenueTable(c, lines: _lines).problem == null;
+        var x = readXlsxCells(f.bytes, accept: accept);
+        // iCHEF 關帳報表：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
+        if (isIchefCloseReport(x.cells)) x = readXlsxCells(f.bytes, accept: accept, fullTime: true);
         if (x.problem != null) {
           setState(() => _fileProblem = x.problem);
           return;
@@ -148,27 +157,122 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         throw const FormatException(
             '只看得懂 Excel（.xlsx）或 CSV 檔；舊的 .xls 請先另存成 .xlsx');
       }
-      final t = readRevenueTable(cells, lines: _lines);
-      if (t.problem != null) {
-        setState(() => _fileProblem = t.problem);
+      setState(() => _cells = cells);
+      if (isIchefCloseReport(cells)) {
+        // iCHEF 的小結／關帳報表：營業淨額要記在哪一類由使用者選（報表沒有分酒水、餐食）
+        final sale = await _askIchefSale();
+        if (sale == null || !mounted) return;
+        _ichef = true;
+        await _previewTable(readIchefCloseReport(cells, lines: _lines, saleKey: sale));
         return;
       }
-      if (t.rows.length > revenueImportMax) {
-        setState(() => _fileProblem =
-            '這個檔案有 ${t.rows.length} 天，一次最多 $revenueImportMax 天，請分成幾個檔案');
-        return;
-      }
-      final p = t.rows.isEmpty
-          ? const RevenueImportResult()
-          : await _repo.previewRevenueImport(_store, t.rows);
-      if (!mounted) return;
-      setState(() {
-        _rows = t.rows;
-        _localSkipped = t.skipped;
-        _preview = p.withLocal(t.skipped);
-      });
+      await _previewTable(readRevenueTable(cells, lines: _lines));
     } on FormatException catch (e) {
       if (mounted) setState(() => _fileProblem = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 讀好的表交給資料庫預覽（看不懂就說原因）
+  Future<void> _previewTable(RevenueImportTable t) async {
+    if (t.problem != null) {
+      setState(() => _fileProblem = t.problem);
+      return;
+    }
+    if (t.rows.length > revenueImportMax) {
+      setState(() => _fileProblem = '這個檔案有 ${t.rows.length} 天，一次最多 $revenueImportMax 天，請分成幾個檔案');
+      return;
+    }
+    final p = t.rows.isEmpty ? const RevenueImportResult() : await _repo.previewRevenueImport(_store, t.rows);
+    if (!mounted) return;
+    setState(() {
+      _fileProblem = null;
+      _rows = t.rows;
+      _localSkipped = t.skipped;
+      _preview = p.withLocal(t.skipped);
+    });
+  }
+
+  /// iCHEF 的營業淨額要記在哪一類：固定欄位的店選酒水／餐食…，用自己分類的店選自己的營收分類
+  Future<String?> _askIchefSale() async {
+    final opts = <(String, String)>[
+      for (final t in revenueImportTargets(multi: _multi, lines: _lines))
+        if (t.$1.startsWith('sale:') || const ['drinks_revenue', 'food_revenue', 'coffee_revenue', 'ramen_revenue', 'project_amount'].contains(t.$1))
+          t,
+    ];
+    if (opts.isEmpty) return null;
+    var pick = opts.first.$1;
+    return showDialog<String>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('這是 iCHEF 的關帳報表'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('每天的現金、刷卡會照報表帶進來（凌晨 6 點前關帳算前一天）。報表沒有分類，也沒有來客數：'
+                  '營業淨額先整筆記在下面選的那一類，來客數匯入後到營收頁補。',
+                  style: TextStyle(fontSize: AppType.small, height: 1.5)),
+              const SizedBox(height: 12),
+              Text('營業淨額記在', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              RadioGroup<String>(
+                groupValue: pick,
+                onChanged: (v) => set(() => pick = v ?? pick),
+                child: Column(children: [
+                  for (final o in opts)
+                    RadioListTile<String>(contentPadding: EdgeInsets.zero, dense: true, value: o.$1, title: Text(o.$2)),
+                ]),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(c, pick), child: const Text('讀這個檔案')),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 看不懂的檔案：自己選每一欄是什麼（#32）
+  Future<void> _mapColumns() async {
+    final cells = _cells;
+    if (cells == null || cells.isEmpty) return;
+    final m = await Navigator.of(context).push<RevenueColumnMap>(MaterialPageRoute(
+        builder: (_) => RevenueColumnMapScreen(cells: cells, targets: revenueImportTargets(multi: _multi, lines: _lines))));
+    if (m == null || !mounted) return;
+    setState(() {
+      _busy = true;
+      _ichef = false;
+      _requestId = const Uuid().v4();
+    });
+    try {
+      await _previewTable(readRevenueTable(cells, lines: _lines, mapping: m));
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 有問題的列先不匯入，其他照樣匯（#32：只匯入沒問題的列）
+  Future<void> _dropErrors() async {
+    final p = _preview;
+    if (p == null || p.errors.isEmpty) return;
+    if (p.errors.any((e) => e.line == 0)) return; // 整個檔案的問題（例如超過 2 年）不能只拿掉幾列
+    final bad = {for (final e in p.errors) e.line};
+    final keep = [for (final r in _rows) if (!bad.contains(r.line)) r];
+    setState(() {
+      _busy = true;
+      _requestId = const Uuid().v4(); // 送出的列不一樣了＝新的一批
+    });
+    try {
+      await _previewTable(RevenueImportTable(keep, null, [
+        ..._localSkipped,
+        for (final e in p.errors) ImportIssue(e.line, '先不匯入：${e.text}'),
+      ]));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -320,7 +424,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
               ? '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期，加上這家店的收款方式和營收分類：'
                   '${[for (final l in [..._lines.shown('pay'), ..._lines.shown('sale')]) l.name].join('、')}）'
               : '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期，加上現金、刷卡、酒水、餐食這些欄）'),
-          _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
+          _step('2', '選檔案，先看預覽，這時候還不會寫進去。看得懂 iCHEF「小結／關帳」下載的報表；欄名不一樣的可以自己對應'),
           _step('3', '沒問題就確認匯入；匯錯了可以整批復原（一次最多 $revenueImportMax 天、2 年）'),
           const SizedBox(height: 14),
           Row(children: [
@@ -358,6 +462,14 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
             const SizedBox(height: 16),
             _notice(Icons.error_outline, AppColors.bad,
                 '${_fileName ?? ''} 看不懂', _fileProblem!),
+            if (_cells != null && _cells!.isNotEmpty && !_ichef) ...[
+              const SizedBox(height: 10),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _mapColumns,
+                icon: const Icon(Icons.table_chart_outlined, size: 20),
+                label: const Text('自己對應欄位'),
+              ),
+            ],
           ],
           if (_error != null) ...[
             const SizedBox(height: 16),
@@ -465,9 +577,14 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
             style: const TextStyle(
                 fontSize: AppType.small, fontFeatures: tabular)),
       ],
+      if (_ichef && p.ready > 0) ...[
+        const SizedBox(height: 10),
+        Text('iCHEF 的報表沒有來客數：匯入後到營收頁補，客單價才算得出來。',
+            style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+      ],
       if (hasErrors) ...[
         const SizedBox(height: 14),
-        Text('有問題的列：改好檔案後再選一次（整個檔案都還沒匯入）',
+        Text('有問題的列：改好檔案後再選一次，或先匯入沒問題的（整個檔案都還沒匯入）',
             style: TextStyle(
                 color: AppColors.bad,
                 fontSize: AppType.small,
@@ -494,6 +611,13 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 6),
         for (final r in ok.take(_previewMax)) _okRow(r),
+      ],
+      if (hasErrors && !p.errors.any((e) => e.line == 0) && _rows.length > p.errors.length) ...[
+        const SizedBox(height: 12),
+        OutlinedButton(
+          onPressed: _busy ? null : _dropErrors,
+          child: Text('有問題的 ${p.errors.length} 列先不匯入，看其他的'),
+        ),
       ],
       const SizedBox(height: 16),
       SizedBox(
