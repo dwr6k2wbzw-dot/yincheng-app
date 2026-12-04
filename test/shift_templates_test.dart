@@ -38,12 +38,24 @@ void main() {
       String s(String k) =>
           shiftTemplates.firstWhere((t) => t.kind == k).summary.replaceAll('\u2060', '');
       // 寫幾點到幾點，不寫 B、BL、V 這些代號（試用報告 2026-12-02）
-      expect(s('bar'), '平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00');
-      expect(s('cafe'), '平日 2 人・週六日 3 人・兩種班 08:00–16:00、12:00–20:00');
-      expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 10:30–15:00、16:30–22:00、11:00–21:00');
+      // 班別有中文名稱（ops 0196，修改清單 #26）就寫在時間前面
+      expect(s('bar'), '平日 2 人・週五六 4 人・兩種班 晚班 18:00–01:00、晚班到收 19:00–02:00');
+      expect(s('cafe'), '平日 2 人・週六日 3 人・兩種班 早班 08:00–16:00、午班 12:00–20:00');
+      expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 午班 10:30–15:00、晚班 16:30–22:00、全天 11:00–21:00');
       expect(s('other'), '每天 2 人・不分班別，只記上班、休假');
       for (final t in shiftTemplates) {
         expect(t.summary, isNot(matches(RegExp(r'\b(B|BL|AM|PM|L|D|F|V)\b'))));
+      }
+    });
+
+    test('每一個範本班別都有中文名稱，1～8 個字（同 ops 0196）', () {
+      for (final t in shiftTemplates) {
+        for (final c in t.codes) {
+          final l = t.labels[c.$1];
+          expect(l, isNotNull, reason: '${t.kind} ${c.$1}');
+          expect(l!.length, inInclusiveRange(1, 8));
+        }
+        expect(t.labels.keys.toSet(), t.codes.map((c) => c.$1).toSet());
       }
     });
 
@@ -61,6 +73,8 @@ void main() {
       expect([for (var w = 1; w <= 7; w++) setup.staffing[w]!.need],
           [2, 2, 2, 3, 4, 4, 3]);
       expect(setup.preferRun, 5);
+      final m = await repo.shiftMonth('demo-new', DateTime(2027, 1));
+      expect({for (final x in m.options!.codes) x.mark: x.label}, {'B': '晚班', 'BL': '晚班到收'});
       await expectLater(repo.applyShiftTemplate('demo-new', 'cafe'),
           throwsA(predicate((e) => '$e'.contains('SHIFT_TEMPLATE_USED'))));
       await expectLater(repo.applyShiftTemplate('demo-new', 'zzz'),

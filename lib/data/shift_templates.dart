@@ -15,6 +15,8 @@ class ShiftTemplate {
 
   /// 班別代碼＋時間（空＝用 V／休 記號）
   final List<(String, String)> codes;
+  /// 班別的中文名稱（ops 0196 `app.shift_template_labels`，兩邊要一起改）
+  final Map<String, String> labels;
   final List<String> ranges;
 
   /// 週一～週日每個班別要幾人（ops 0191 照班別設人數；加起來＝staffing 的人數）
@@ -26,6 +28,7 @@ class ShiftTemplate {
     required this.icon,
     required this.staffing,
     this.codes = const [],
+    this.labels = const {},
     this.ranges = const [],
     this.marks = const [],
   });
@@ -51,7 +54,7 @@ class ShiftTemplate {
       codes.isEmpty
           ? '不分班別，只記上班、休假'
           // 時間中間的「–」前後放不斷行的記號，換行時不會把「18:00–01:00」拆成兩半
-          : '${_count(codes.length)}種班 ${codes.map((c) => c.$2.replaceAll('-', '\u2060–\u2060')).join('、')}',
+          : '${_count(codes.length)}種班 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${c.$2.replaceAll('-', '\u2060–\u2060')}').join('、')}',
     );
     return parts.join('・');
   }
@@ -72,6 +75,7 @@ const shiftTemplates = <ShiftTemplate>[
     icon: Icons.local_bar_outlined,
     staffing: [(2, 1), (2, 1), (2, 1), (3, 1), (4, 1), (4, 1), (3, 1)],
     codes: [('B', '18:00-01:00'), ('BL', '19:00-02:00')],
+    labels: {'B': '晚班', 'BL': '晚班到收'},
     ranges: ['18:00-23:00', '20:00-02:00'],
     marks: [
       {'B': 1, 'BL': 1},
@@ -90,6 +94,7 @@ const shiftTemplates = <ShiftTemplate>[
     icon: Icons.local_cafe_outlined,
     staffing: [(2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (3, 1), (3, 1)],
     codes: [('AM', '08:00-16:00'), ('PM', '12:00-20:00')],
+    labels: {'AM': '早班', 'PM': '午班'},
     ranges: ['08:00-12:00', '12:00-16:00', '16:00-20:00'],
     marks: [
       {'AM': 1, 'PM': 1},
@@ -108,6 +113,7 @@ const shiftTemplates = <ShiftTemplate>[
     icon: Icons.restaurant_outlined,
     staffing: [(4, 2), (4, 2), (4, 2), (4, 2), (5, 2), (5, 2), (5, 2)],
     codes: [('L', '10:30-15:00'), ('D', '16:30-22:00'), ('F', '11:00-21:00')],
+    labels: {'L': '午班', 'D': '晚班', 'F': '全天'},
     ranges: ['11:00-15:00', '17:00-21:00'],
     marks: [
       {'L': 2, 'D': 2},

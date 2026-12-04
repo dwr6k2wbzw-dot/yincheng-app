@@ -1196,6 +1196,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   /// 照班別設人數：一天一列（L 2・D 2・正職至少 2），點了用下面的窗改
   Widget _markStaffCard(List<ShiftMarkOption> codes) {
     final names = [for (final c in codes) c.mark];
+    // 班別的中文名稱（ops 0196；這張卡只在公版）
+    final lab = {for (final c in codes) c.mark: c.label ?? c.mark};
     final unsaved = [for (var w = 1; w <= 7; w++) if (_staff[w]?.marks == null) w].isNotEmpty;
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1205,13 +1207,13 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
         if (codes.any((c) => c.timeRange != null))
           Text(
-            [for (final c in codes) if (c.timeRange != null) '${c.mark} ${c.timeRange!.replaceAll('-', '\u2060–\u2060')}'].join('・'),
+            [for (final c in codes) if (c.timeRange != null) '${lab[c.mark]} ${c.timeRange!.replaceAll('-', '\u2060–\u2060')}'].join('・'),
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
           ),
         if (unsaved)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('還沒照班別存過：先把每天的人數分給${names.take(2).join('、')}，改好按儲存。',
+            child: Text('還沒照班別存過：先把每天的人數分給${names.take(2).map((m) => lab[m]).join('、')}，改好按儲存。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         const SizedBox(height: 6),
@@ -1219,7 +1221,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
           () {
             final m = _markNeedOf(_staff[w], names);
             final total = m.values.fold(0, (a, b) => a + b);
-            final parts = [for (final e in m.entries) if (e.value > 0) '${e.key} ${e.value}'];
+            final parts = [for (final e in m.entries) if (e.value > 0) '${lab[e.key]} ${e.value}'];
             return InkWell(
               onTap: () => _editMarkDay(w, codes),
               child: ConstrainedBox(
@@ -1263,7 +1265,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                   child: Row(children: [
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        Text(o.label ?? o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
                         if (o.timeRange != null)
                           Text(o.timeRange!.replaceAll('-', '–'),
                               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -1904,7 +1906,8 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
   Future<void> _edit({required bool code, ShiftMarkOption? cur}) async {
     final m = TextEditingController(text: cur?.mark ?? '');
     final t = TextEditingController(text: cur?.timeRange ?? '');
-    String? errM, errT;
+    final lb = TextEditingController(text: cur?.label ?? ''); // ops 0196：中文名稱（只在公版）
+    String? errM, errT, errL;
     final saved = await showDialog<ShiftMarkOption>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -1929,6 +1932,16 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                   hintText: '例：18:00-00:30（過午夜照寫）',
                   errorText: errT),
             ),
+            if (code && AppConfig.selfSignup)
+              TextField(
+                controller: lb,
+                maxLength: 8,
+                decoration: InputDecoration(
+                    labelText: '名稱（選填）',
+                    hintText: '例：午班、晚班',
+                    helperText: '班表上顯示名稱；代碼照樣用在排班和照片辨識',
+                    errorText: errL),
+              ),
           ]),
           actions: [
             TextButton(
@@ -1939,11 +1952,14 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 final tr = code ? _norm(t.text) : null;
                 errM = null;
                 errT = null;
+                errL = null;
+                final label = lb.text.trim();
+                if (label.length > 8) errL = '名稱最多 8 個字';
                 if (code && (!_codeRe.hasMatch(mk) || mk == 'V' || mk == 'O'))
                   errM = '大寫英文開頭、最多 4 碼（可加 + 或 -），不能用 V、O';
                 if (code ? !_rangeRe.hasMatch(tr!) : !_rangeRe.hasMatch(mk))
                   errT = '格式：開始-結束，例 18:00-00:30';
-                if (errM != null || errT != null) {
+                if (errM != null || errT != null || errL != null) {
                   set(() {});
                   return;
                 }
@@ -1954,6 +1970,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                         kind: code ? 'code' : 'range',
                         mark: mk,
                         timeRange: tr,
+                        label: code && label.isNotEmpty ? label : null,
                         sortOrder: cur?.sortOrder ??
                             ((_o?.items.length ?? 0) + 1) * 10));
               },
@@ -2060,7 +2077,8 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               ),
               title: Text(
                   code
-                      ? (x.timeRange ?? '').replaceFirst('-', '～')
+                      // 公版：有中文名稱寫在時段前面（ops 0196）
+                      ? '${AppConfig.selfSignup && x.label != null ? '${x.label}　' : ''}${(x.timeRange ?? '').replaceFirst('-', '～')}'
                       : x.mark.replaceFirst('-', '～'),
                   style: TextStyle(color: x.hidden ? AppColors.muted : null)),
               subtitle: Text(

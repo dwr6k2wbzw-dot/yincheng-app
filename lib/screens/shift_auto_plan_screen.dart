@@ -490,7 +490,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                     ...?_setup!.rules[p.id]?.weekdayMarks.values,
                   }.where((m) => m == cur || !_hidden.contains(m)))
                     SelectChip(
-                      label: Text(m),
+                      label: Text(storeCodeLabels(_cur!.options)[m] ?? m),
                       selected: m == cur,
                       selectedColor: widget.markBg(m) ?? AppColors.cardHigh,
                       onSelected: (_) => Navigator.pop(c, m),
@@ -1131,6 +1131,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     double gapOf(int d) => (d > 1 && _wd(d) == 1) ? 5 : 0; // 週一前面留一點空，一週一週看得出來
     // 照班別設人數：每個班別一列「排到/要」；缺人最多的班別寫進結論
     final markNeed = _markNeed;
+    final labels = storeCodeLabels(_cur!.options); // 公版：班別的中文名稱（ops 0196）
     final markRows = [for (final code in _markCodes) if (markNeed.values.any((m) => (m[code] ?? 0) > 0)) code];
     String? mostShort;
     {
@@ -1142,7 +1143,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         }
         if (n > top) {
           top = n;
-          mostShort = '$code 班';
+          mostShort = labels[code] ?? '$code 班';
         }
       }
     }
@@ -1167,7 +1168,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         children: [
           for (var d = 1; d <= _days; d++)
             _cell(
-              row[d]?.replaceFirst('-', '\n'),
+              (labels[row[d]] ?? row[d])?.replaceFirst('-', '\n'),
               gap: gapOf(d),
               bg: widget.markBg(row[d]),
               frame: bad.containsKey('${p.id}|$d')
@@ -1262,7 +1263,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   for (final p in parts) nameCell(p),
                   const SizedBox(height: 4),
                   _cell(sw('人力／要'), w: _nameW),
-                  for (final code in markRows) _cell('$code 班', w: _nameW),
+                  for (final code in markRows) _cell(labels[code] ?? '$code 班', w: _nameW),
                   _cell('正職', w: _nameW),
                 ],
               ),

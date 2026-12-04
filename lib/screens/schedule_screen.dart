@@ -88,6 +88,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// 以時數統計（小城外）：null 表示看天數（隱城）
   Map<String, double>? get _codeHours => storeCodeHours(_storeName, _opts);
   Map<String, String> get _codeTimes => storeCodeTimes(_storeName, _opts);
+  /// 公版：班別的中文名稱（ops 0196；兩家店是空的，照舊顯示代碼）
+  Map<String, String> get _labels => storeCodeLabels(_opts);
   /// 班別說明：B → 17:00~00:30（沒有時段的記號用中文說明）
   String _markDesc(String m) => _codeTimes[m]?.replaceFirst('-', '~') ?? _markLabel[m] ?? m;
 
@@ -294,7 +296,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   label: Text(m == 'V'
                       ? 'V 上班'
                       : _codeTimes.containsKey(m)
-                          ? '$m  ${_markDesc(m)}'
+                          ? '${_labels[m] ?? m}  ${_markDesc(m)}'
                           : m),
                   selected: m == current,
                   selectedColor: _markBg(m) ?? AppColors.cardHigh,
@@ -848,7 +850,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, wk, full, part)),
               const SizedBox(height: 8),
               Wrap(spacing: 12, runSpacing: 4, children: [
-                for (final m in _marks) _legend(m, _markBg(m), _markDesc(m)),
+                for (final m in _marks) _legend(_labels[m] ?? m, _markBg(m), _markDesc(m)),
                 if (_ranges.isNotEmpty) _legend('時段', _markBg('18:00-00:30'), '兼職時段'),
                 if (d.people.any((p) => _setup?.requests[p.id]?.keys.any((day) => _cantWork(p, day)) ?? false))
                   Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1037,7 +1039,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 有班別／時段的店，名字後面帶班別（V、O 不用寫）
     final on = d.people.where((p) => d.shows(p) && ShiftMonth.isOn(d.mark(p.id, now.day))).map((p) {
       final m = d.mark(p.id, now.day)!;
-      return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '$m ${_codeTimes[m]}'}）';
+      return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '${_labels[m] ?? m} ${_codeTimes[m]}'}）';
     }).toList();
     final off = d.people.where((p) => d.shows(p) && p.isFull && ShiftMonth.isAway(d.mark(p.id, now.day))).map((p) => p.shortLabel).toList();
     final note = d.notes[now.day];
@@ -1133,7 +1135,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   fit: BoxFit.scaleDown,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: Text(_cellText(m),
+                    child: Text(_cellText(_labels[m] ?? m),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: ShiftMonth.isRange(m) ? (AppConfig.selfSignup ? 11 : 9) : (AppConfig.selfSignup ? 13 : 12),

@@ -40,3 +40,9 @@ Set<String> hiddenCodes(ShiftOptions? o) =>
 
 /// 兼職時段選項
 List<String> storeRanges(String store, ShiftOptions? o) => o != null ? o.ranges : const [];
+
+/// 公版：班別的中文名稱（ops 0196，例 L → 午班）；兩家店、沒取名字的不列
+Map<String, String> storeCodeLabels(ShiftOptions? o) => !AppConfig.selfSignup || o == null
+    ? const {}
+    : {for (final x in o.items) if (x.isCode && x.label != null) x.mark: x.label!};
+

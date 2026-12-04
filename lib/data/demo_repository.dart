@@ -778,8 +778,8 @@ class DemoRepository implements Repository {
   final _demoOff = <String, Map<String, double>>{};
   // 公版「示範咖啡館」的班別與時段（同開店時咖啡廳的範本）
   final _cafeMarkOpts = <ShiftMarkOption>[
-    const ShiftMarkOption(id: 'c1', kind: 'code', mark: 'AM', timeRange: '08:00-16:00', sortOrder: 1),
-    const ShiftMarkOption(id: 'c2', kind: 'code', mark: 'PM', timeRange: '12:00-20:00', sortOrder: 2),
+    const ShiftMarkOption(id: 'c1', kind: 'code', mark: 'AM', timeRange: '08:00-16:00', sortOrder: 1, label: '早班'),
+    const ShiftMarkOption(id: 'c2', kind: 'code', mark: 'PM', timeRange: '12:00-20:00', sortOrder: 2, label: '午班'),
     const ShiftMarkOption(id: 'c3', kind: 'range', mark: '08:00-12:00', sortOrder: 3),
     const ShiftMarkOption(id: 'c4', kind: 'range', mark: '12:00-16:00', sortOrder: 4),
     const ShiftMarkOption(id: 'c5', kind: 'range', mark: '16:00-20:00', sortOrder: 5),
@@ -803,6 +803,7 @@ class DemoRepository implements Repository {
         kind: o.kind,
         mark: o.mark,
         timeRange: o.timeRange,
+        label: o.label,
       ),
     );
   }
@@ -1830,7 +1831,7 @@ class DemoRepository implements Repository {
     var n = 0;
     for (final c in t.codes) {
       n++;
-      _markOpts.add(ShiftMarkOption(id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: c.$2, sortOrder: n));
+      _markOpts.add(ShiftMarkOption(id: 'tpl$n', kind: 'code', mark: c.$1, timeRange: c.$2, sortOrder: n, label: t.labels[c.$1]));
     }
     for (final r in t.ranges) {
       n++;
