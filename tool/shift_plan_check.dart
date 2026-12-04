@@ -174,6 +174,7 @@ void main() {
 
   regressions();
   realSetups();
+  markSetups();
 
   stdout.writeln(_fail == 0 ? '✓ 自動排班檢查全部通過' : '✗ $_fail 項沒過');
   exit(_fail == 0 ? 0 : 1);
@@ -386,5 +387,159 @@ void realSetups() {
       check('[$store $y/$mo] $seeds 組：班別都照星期', markBad == 0, '$markBad 格');
       stdout.writeln('     （$store $y/$mo 連上超過偏好天數的段數：平均每份 ${(pref / seeds).toStringAsFixed(1)} 段）');
     }
+  }
+}
+
+/// 照班別設人數（公版試用報告 #19，ops 0191）：餐廳範本 2 正職＋1 兼職排出「晚班沒人、兩位正職同一天休」的回歸測試
+void markSetups() {
+  // --- 時段算哪一個班別 ---
+  const rest = {'L': '10:30-15:00', 'D': '16:30-22:00', 'F': '11:00-21:00'};
+  check('[班別] 午餐時段算 L、晚餐時段算 D（不算全天的 F）',
+      markSlotOf('11:00-15:00', rest) == 'L' && markSlotOf('17:00-21:00', rest) == 'D' && markSlotOf('L', rest) == 'L',
+      '${markSlotOf('11:00-15:00', rest)}／${markSlotOf('17:00-21:00', rest)}');
+  const bar = {'B': '18:00-01:00', 'BL': '19:00-02:00'};
+  check('[班別] 過午夜的時段也對得到', markSlotOf('20:00-02:00', bar) == 'BL' && markSlotOf('18:00-23:00', bar) == 'B',
+      '${markSlotOf('20:00-02:00', bar)}／${markSlotOf('18:00-23:00', bar)}');
+  check('[班別] 一樣像的照班別順序、V 不算任何班別、差太多的不算',
+      markSlotOf('12:00-16:00', const {'AM': '08:00-16:00', 'PM': '12:00-20:00'}) == 'AM' &&
+          markSlotOf('V', rest) == null &&
+          markSlotOf('06:00-07:00', rest) == null);
+  // --- 特別日子只設總人數：照比例分 ---
+  check('[班別] 總人數照比例分給各班別',
+      scaleMarkNeed({'L': 2, 'D': 2}, 6).toString() == {'L': 3, 'D': 3}.toString() &&
+          scaleMarkNeed({'L': 2, 'D': 2}, 5).toString() == {'L': 3, 'D': 2}.toString() &&
+          scaleMarkNeed({'L': 2, 'D': 3}, 4).toString() == {'L': 2, 'D': 2}.toString() &&
+          scaleMarkNeed({'L': 1, 'D': 1, 'F': 0}, 3)['F'] == 0 &&
+          scaleMarkNeed({'L': 0, 'D': 0}, 3).toString() == {'L': 2, 'D': 1}.toString() &&
+          scaleMarkNeed({'L': 2, 'D': 2}, 0).values.every((x) => x == 0),
+      '${scaleMarkNeed({'L': 2, 'D': 2}, 5)}');
+  // --- 資料庫讀進來（ops 0191 shift_staffing.mark_need）---
+  {
+    final a = staffingNeedFromRow({'need': 4, 'min_full': 2, 'mark_need': {'D': 2, 'L': 2}});
+    final b = staffingNeedFromRow({'need': 3, 'min_full': 1, 'mark_need': null});
+    final c = staffingNeedFromRow({'need': 3, 'min_full': 0, 'mark_need': <String, dynamic>{}});
+    final d = staffingNeedFromRow({'need': 2, 'weekday': 1});
+    check('[班別] 資料庫的人力讀進來：有班別才照班別、沒有欄位也讀得到',
+        a.need == 4 && a.minFull == 2 && a.marks?['L'] == 2 && a.marks?['D'] == 2 &&
+            b.need == 3 && b.minFull == 1 && b.marks == null &&
+            c.marks == null && c.need == 3 &&
+            d.need == 2 && d.minFull == 0 && d.marks == null,
+        '${a.marks}／${b.marks}／${c.marks}');
+  }
+  check('[班別] 還沒照班別設：總人數先分給前兩個班別',
+      defaultMarkNeed(const ['L', 'D', 'F'], 5).toString() == {'L': 3, 'D': 2, 'F': 0}.toString() &&
+          defaultMarkNeed(const ['B'], 4).toString() == {'B': 4}.toString());
+
+  const months = [(2026, 12), (2027, 1), (2027, 2)];
+  final seeds = int.tryParse(Platform.environment['PLAN_SEEDS'] ?? '') ?? 25;
+  for (final (y, mo) in months) {
+    final days = DateTime(y, mo + 1, 0).day;
+    int wd(int d) => DateTime(y, mo, d).weekday;
+    // 餐廳範本：平日 L2 D2、週五六日 L2 D3，正職至少 2；兩位正職（沒設條件＝前兩個班別 L、D）、一位只能上午餐時段的兼職
+    final mk = {for (var d = 1; d <= days; d++) d: wd(d) >= 5 ? {'L': 2, 'D': 3} : {'L': 2, 'D': 2}};
+    final need = {for (var d = 1; d <= days; d++) d: mk[d]!.values.fold(0, (a, b) => a + b)};
+    final mf = {for (var d = 1; d <= days; d++) d: 2};
+    final people = [
+      const PlanPerson(id: 'f1', name: 'f1', full: true, offTarget: 9, marks: ['L', 'D'], preferRun: 5),
+      const PlanPerson(id: 'f2', name: 'f2', full: true, offTarget: 9, marks: ['L', 'D'], preferRun: 5),
+      const PlanPerson(id: 'p1', name: 'p1', full: false, marks: ['11:00-15:00']),
+    ];
+    var noD = 0, noFullDay = 0, sameOff = 0, ptMark = 0, offBad = 0, worse = 0;
+    for (var seed = 0; seed < seeds; seed++) {
+      final r = planShifts(
+          year: y, month: mo, people: people, needByDay: need, minFullByDay: mf, markNeedByDay: mk, codeTimes: rest, seed: seed);
+      final e = r.entries;
+      for (var d = 1; d <= days; d++) {
+        final ws = [for (final p in people) if (isWork(e[p.id]![d])) p.id];
+        // 兩個以上的人上班時，晚班一定有人（只有一個人時排午班、晚班一樣缺）
+        if (ws.length >= 2 && !ws.any((id) => markSlotOf(e[id]![d]!, rest) == 'D')) noD++;
+        if (!ws.contains('f1') && !ws.contains('f2')) noFullDay++;
+        if (!isWork(e['f1']![d]) && !isWork(e['f2']![d])) sameOff++;
+        if (isWork(e['p1']![d]) && e['p1']![d] != '11:00-15:00') ptMark++;
+      }
+      for (final id in ['f1', 'f2']) {
+        if (e[id]!.values.where((m) => m == '休' || m == '指休').length != 9) offBad++;
+      }
+      // 缺人照班別寫出來（不是只寫少幾人）
+      if (r.check!.issues.any((i) => i.code == 'short' && !RegExp(r'[LD] 少').hasMatch(i.text))) worse++;
+    }
+    check('[餐廳 $y/$mo] $seeds 組：兩個人以上上班的日子晚班都有人', noD == 0, '$noD 天沒有晚班');
+    check('[餐廳 $y/$mo] $seeds 組：兩位正職不會同一天休（每天至少 1 位正職）', noFullDay == 0 && sameOff == 0, '$sameOff 天兩位都休');
+    check('[餐廳 $y/$mo] $seeds 組：兼職只排午餐時段', ptMark == 0, '$ptMark 格');
+    check('[餐廳 $y/$mo] $seeds 組：正職休假＝應休', offBad == 0, '$offBad 人次');
+    check('[餐廳 $y/$mo] $seeds 組：缺人寫出是哪一班', worse == 0, '$worse 組');
+
+    // 兼職只能上某一班：午班兩位（a、b）、晚班一位（c），每天 L1 D1 → 每天都是一位午班＋c，不會兩位午班同一天、晚班沒人
+    final mk2 = {for (var d = 1; d <= days; d++) d: {'L': 1, 'D': 1}};
+    final need2 = {for (var d = 1; d <= days; d++) d: 2};
+    final pt = [
+      const PlanPerson(id: 'a', name: 'a', full: false, marks: ['11:00-15:00']),
+      const PlanPerson(id: 'b', name: 'b', full: false, marks: ['11:00-15:00']),
+      const PlanPerson(id: 'c', name: 'c', full: false, marks: ['17:00-21:00'], maxConsecutive: 31),
+    ];
+    var bad2 = 0;
+    for (var seed = 0; seed < 10; seed++) {
+      final r = planShifts(
+          year: y, month: mo, people: pt, needByDay: need2, minFullByDay: const {}, markNeedByDay: mk2, codeTimes: rest, seed: seed);
+      if (r.check!.score[3] > 0 || r.check!.score[5] > 0) bad2++;
+      for (var d = 1; d <= days; d++) {
+        if (isWork(r.entries['a']![d]) && isWork(r.entries['b']![d])) bad2++;
+      }
+    }
+    check('[兼職分班 $y/$mo] 每天一位午班、一位晚班，沒有缺人也沒有多排', bad2 == 0, '$bad2');
+  }
+
+  // --- 檢查器：兩位正職同一天休 比 錯開休 分數差 ---
+  {
+    const y = 2026, mo = 12, days = 31;
+    final need = {for (var d = 1; d <= days; d++) d: 2};
+    final mf = {for (var d = 1; d <= days; d++) d: 2};
+    final ppl = [
+      const PlanPerson(id: 'f1', name: 'f1', full: true, offTarget: 9, marks: ['V']),
+      const PlanPerson(id: 'f2', name: 'f2', full: true, offTarget: 9, marks: ['V']),
+    ];
+    Map<int, String> row(Set<int> off) => {for (var d = 1; d <= days; d++) d: off.contains(d) ? '休' : 'V'};
+    final same = {for (var d = 1; d <= 9; d++) d};
+    final stagger = {for (var d = 10; d <= 18; d++) d};
+    final a = validateSchedule(year: y, month: mo, people: ppl, needByDay: need, minFullByDay: mf, entries: {'f1': row(same), 'f2': row(same)});
+    final b = validateSchedule(year: y, month: mo, people: ppl, needByDay: need, minFullByDay: mf, entries: {'f1': row(same), 'f2': row(stagger)});
+    check('[檢查器] 錯開休的分數比同一天休好', b.score[2] < a.score[2], '${a.score} vs ${b.score}');
+  }
+
+  // --- 檢查器：照班別算缺人、多排 ---
+  {
+    const y = 2026, mo = 12;
+    final c = validateSchedule(
+        year: y,
+        month: mo,
+        people: const [
+          PlanPerson(id: 'x', name: 'x', full: false, marks: ['L']),
+          PlanPerson(id: 'y', name: 'y', full: false, marks: ['L']),
+          PlanPerson(id: 'z', name: 'z', full: false, marks: ['L']),
+        ],
+        needByDay: const {1: 3},
+        minFullByDay: const {},
+        markNeedByDay: const {1: {'L': 2, 'D': 1}},
+        codeTimes: rest,
+        entries: const {
+          'x': {1: 'L'},
+          'y': {1: 'L'},
+          'z': {1: '11:00-15:00'},
+        });
+    check('[檢查器] 人數夠但班別不對：D 少 1 人、L 多 1 人',
+        c.issues.any((i) => i.code == 'short' && i.text.contains('D 少 1 人')) &&
+            c.issues.any((i) => i.code == 'over' && i.text.contains('L 1 人')) &&
+            c.markStaffed[1]?['L'] == 3 && c.markStaffed[1]?['D'] == 0,
+        c.issues.map((i) => i.text).join('｜'));
+    final pre = precheckPlan(
+        year: y,
+        month: mo,
+        people: const [PlanPerson(id: 'x', name: 'x', full: false, marks: ['11:00-15:00'])],
+        needByDay: const {},
+        minFullByDay: const {},
+        markNeedByDay: const {1: {'L': 1, 'D': 1}},
+        codeTimes: rest);
+    check('[排前] 沒有人能上 D：先提醒', pre.any((i) => i.code == 'thinMark' && i.text.contains('能上 D 的人不夠')),
+        pre.map((i) => i.text).join('｜'));
   }
 }

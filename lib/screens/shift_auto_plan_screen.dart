@@ -41,7 +41,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _offAsk = false;
   bool _dirty = false;
   bool _busy = false;
+  bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
   final _hScroll = ScrollController();
+  final _vScroll = ScrollController(); // 結果頁整頁：點問題清單時捲回草稿
+  final _gridKey = GlobalKey(); // 草稿那一格：點問題清單時捲回來
 
   static const double _cellW = 40, _nameW = 68;
 
@@ -63,6 +66,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   @override
   void dispose() {
     _hScroll.dispose();
+    _vScroll.dispose();
     super.dispose();
   }
 
@@ -256,10 +260,33 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     ];
   }
 
-  Map<int, int> get _need => {
-        for (var d = 1; d <= _days; d++)
-          d: _setup!.specialDays[d] ?? _setup!.staffing[_wd(d)]?.need ?? 3,
-      };
+  /// 照班別設人數的班別（只在公版、用班別代碼的店；ops 0191）
+  List<String> get _markCodes => [for (final c in _markStaffCodes(_storeName, _cur?.options)) c.mark];
+
+  /// 日 → 每個班別要幾人（特別日子只設總人數：照那個星期的比例分）；空＝照每天總人數
+  Map<int, Map<String, int>> get _markNeed {
+    final codes = _markCodes;
+    if (codes.isEmpty) return const {};
+    return {
+      for (var d = 1; d <= _days; d++)
+        d: () {
+          final base = _markNeedOf(_setup!.staffing[_wd(d)], codes);
+          final sp = _setup!.specialDays[d];
+          return sp == null ? base : scaleMarkNeed(base, sp);
+        }(),
+    };
+  }
+
+  /// 班別代碼 → 時段（兼職的時段算進最像的班別；停用的班別也放，舊格子照樣算得出來）
+  Map<String, String?> get _codeTimes => {for (final c in _cur?.options?.allCodes ?? const <ShiftMarkOption>[]) c.mark: c.timeRange};
+
+  Map<int, int> get _need {
+    final mk = _markNeed;
+    return {
+      for (var d = 1; d <= _days; d++)
+        d: mk[d]?.values.fold<int>(0, (a, b) => a + b) ?? _setup!.specialDays[d] ?? _setup!.staffing[_wd(d)]?.need ?? 3,
+    };
+  }
   Map<int, int> get _minFull {
     final need = _need;
     return {
@@ -302,6 +329,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         fixed: _fixed(),
         requests: _setup!.requests,
         pairRules: _setup!.pairRules,
+        markNeedByDay: _markNeed,
+        codeTimes: _codeTimes,
       );
 
   void _start() {
@@ -356,6 +385,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       fixed: _fixed(),
       requests: _setup!.requests,
       pairRules: _setup!.pairRules,
+      markNeedByDay: _markNeed,
+      codeTimes: _codeTimes,
       seed: _seed,
     );
     setState(() {
@@ -379,6 +410,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       entries: _entries ?? const {},
       requests: _setup!.requests,
       pairRules: _setup!.pairRules,
+      markNeedByDay: _markNeed,
+      codeTimes: _codeTimes,
     );
   }
 
@@ -783,7 +816,27 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
   }
 
-  void _jumpTo(int d) {
+  Future<void> _jumpTo(int d) async {
+    // 問題清單在草稿下面：先把草稿捲回畫面上，再左右捲到那一天。
+    // 往下捲很遠時，草稿已經離開清單的快取、還沒建立（Codex P2）：先捲回最上面，等它出現再捲。
+    if (_gridKey.currentContext == null && _vScroll.hasClients) {
+      await _vScroll.animateTo(
+        0,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+      );
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+    }
+    final grid = _gridKey.currentContext;
+    if (grid != null && grid.mounted) {
+      Scrollable.ensureVisible(
+        grid,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    }
     if (!_hScroll.hasClients) return;
     _hScroll.animateTo(
       ((d - 2) * (_cellW + 2)).clamp(0.0, _hScroll.position.maxScrollExtent),
@@ -1076,6 +1129,24 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           p.shortLabel,
     ];
     double gapOf(int d) => (d > 1 && _wd(d) == 1) ? 5 : 0; // 週一前面留一點空，一週一週看得出來
+    // 照班別設人數：每個班別一列「排到/要」；缺人最多的班別寫進結論
+    final markNeed = _markNeed;
+    final markRows = [for (final code in _markCodes) if (markNeed.values.any((m) => (m[code] ?? 0) > 0)) code];
+    String? mostShort;
+    {
+      var top = 0;
+      for (final code in markRows) {
+        var n = 0;
+        for (final e in markNeed.entries) {
+          if ((c.markStaffed[e.key]?[code] ?? 0) < (e.value[code] ?? 0)) n++;
+        }
+        if (n > top) {
+          top = n;
+          mostShort = '$code 班';
+        }
+      }
+    }
+    final issuesOpen = _issuesOpen ?? (hard.isNotEmpty || rule.isNotEmpty);
 
     Widget nameCell(ShiftPerson p) => _cell(
           _planFull(p, _setup)
@@ -1136,32 +1207,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
     final fulls = people.where((p) => p.isFull).toList(),
         parts = people.where((p) => !p.isFull).toList();
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-      children: [
-        if (_saved != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 8),
-            child: Row(
-              children: [
-                Icon(Icons.save_outlined, size: 18, color: AppColors.primary),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    '存起來的草稿${_saved!.updatedName == null ? '' : '（${_saved!.updatedName}'
-                        '${_saved!.updatedAt == null ? '' : '・${DateFormat('M/d HH:mm').format(_saved!.updatedAt!)}'}）'}'
-                    '${_dirty ? '，有新的修改還沒存' : ''}・還沒公布',
-                    style: const TextStyle(fontSize: AppType.small),
-                  ),
-                ),
-                TextButton(
-                  onPressed: _busy ? null : _discardDraft,
-                  child: const Text('丟掉重排'),
-                ),
-              ],
-            ),
-          ),
-        // 結論：有沒有排好，照實講
+    final summaryPart = <Widget>[
+        // 結論：有沒有排好，照實講；缺人收成一句，清單放在草稿下面
         SectionCard(
           child: Row(
             children: [
@@ -1176,109 +1223,23 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 child: Text(
                   c.clean
                       ? '這份草稿沒有問題${_tries > 1 ? '（算了 $_tries 份挑最好的）' : ''}。還沒公布，員工看不到。'
-                      : [
+                      : '${[
                             if (hard.isNotEmpty) '${hard.length} 個一定要改',
                             if (rule.isNotEmpty) '${rule.length} 個違反排班條件',
                             if (c.score[2] > 0)
                               '缺正職 ${short.where((i) => i.code == 'noFull').length} 天',
                             if (c.score[3] > 0)
-                              '缺人 ${short.where((i) => i.code == 'short').length} 天',
-                          ].join('、') +
-                          '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，下面列出原因。' : '下面列出來，點一下會跳到那一天。'}',
+                              '缺人 ${short.where((i) => i.code == 'short').length} 天${mostShort == null ? '' : '（多半是 $mostShort）'}',
+                          ].join('、')}'
+                          '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
             ],
           ),
         ),
-        if (hasData)
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('保留已經排好的格子'),
-            subtitle: Text(
-              _keep ? '只補空白的格子（藍框＝跟目前班表不同）' : '整個月重新排（藍框＝跟目前班表不同）',
-              style: const TextStyle(fontSize: AppType.small),
-            ),
-            value: _keep,
-            onChanged: _busy
-                ? null
-                : (v) {
-                    _keep = v;
-                    _start();
-                  },
-          ),
-        if (hard.isNotEmpty ||
-            rule.isNotEmpty ||
-            short.isNotEmpty ||
-            info.isNotEmpty ||
-            loose.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          SectionCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (hard.isNotEmpty) ...[
-                  Text(
-                    '一定要改（改好才能公布）',
-                    style: TextStyle(
-                      color: AppColors.bad,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final i in hard) _issueLine(i),
-                ],
-                if (rule.isNotEmpty) ...[
-                  Text(
-                    '違反排班條件',
-                    style: TextStyle(
-                      color: AppColors.bad,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final i in rule) _issueLine(i),
-                ],
-                if (short.isNotEmpty) ...[
-                  Text(
-                    '缺人',
-                    style: TextStyle(
-                      color: AppColors.warn,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final i in short) _issueLine(i),
-                ],
-                if (info.isNotEmpty || loose.isNotEmpty) ...[
-                  Text(
-                    '提醒',
-                    style: TextStyle(
-                      color: AppColors.muted,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  for (final i in info) _issueLine(i),
-                  if (loose.isNotEmpty) ...[
-                    Text(
-                      '・${loose.join('、')} 沒設條件、也沒填可以上：先當作每天都可以，大家平均分。',
-                      style: const TextStyle(fontSize: AppType.small),
-                    ),
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: TextButton.icon(
-                        onPressed: _busy ? null : _openRules,
-                        icon: const Icon(Icons.history, size: 18),
-                        label: const Text('到排班條件，照過去的班表帶入'),
-                      ),
-                    ),
-                  ],
-                ],
-              ],
-            ),
-          ),
-        ],
+    ];
+    final gridPart = <Widget>[
         const SizedBox(height: 10),
         Text(
           '點格子可以改。小圓點：橘＝指休／不能上，綠＝可以上，紅＝另一家店有班。紅框＝有問題。',
@@ -1286,6 +1247,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 6),
         SectionCard(
+          key: _gridKey,
           padding: const EdgeInsets.all(6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1300,6 +1262,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   for (final p in parts) nameCell(p),
                   const SizedBox(height: 4),
                   _cell('人力／要', w: _nameW),
+                  for (final code in markRows) _cell('$code 班', w: _nameW),
                   _cell('正職', w: _nameW),
                 ],
               ),
@@ -1352,6 +1315,24 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                             ),
                         ],
                       ),
+                      for (final code in markRows)
+                        Row(
+                          children: [
+                            for (var d = 1; d <= _days; d++)
+                              () {
+                                final n = markNeed[d]?[code] ?? 0;
+                                final got = c.markStaffed[d]?[code] ?? 0;
+                                return _cell(
+                                  markNeed[d] == null ? '' : '$got/$n',
+                                  gap: gapOf(d),
+                                  color: got < n
+                                      ? AppColors.bad
+                                      : (got > n ? AppColors.warn : AppColors.muted),
+                                  bg: got < n ? AppColors.bad.withValues(alpha: 0.15) : null,
+                                );
+                              }(),
+                          ],
+                        ),
                       Row(
                         children: [
                           for (var d = 1; d <= _days; d++)
@@ -1374,6 +1355,148 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             ],
           ),
         ),
+    ];
+    final keepPart = <Widget>[
+        const SizedBox(height: 8),
+        if (hasData)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('保留已經排好的格子'),
+            subtitle: Text(
+              _keep ? '只補空白的格子（藍框＝跟目前班表不同）' : '整個月重新排（藍框＝跟目前班表不同）',
+              style: const TextStyle(fontSize: AppType.small),
+            ),
+            value: _keep,
+            onChanged: _busy
+                ? null
+                : (v) {
+                    _keep = v;
+                    _start();
+                  },
+          ),
+    ];
+    final issuesPart = <Widget>[
+        if (hard.isNotEmpty ||
+            rule.isNotEmpty ||
+            short.isNotEmpty ||
+            info.isNotEmpty ||
+            loose.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          SectionCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                InkWell(
+                  onTap: () => setState(() => _issuesOpen = !issuesOpen),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '問題清單（${hard.length + rule.length + short.length + info.length + (loose.isEmpty ? 0 : 1)}）',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                        ),
+                        Icon(issuesOpen ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                      ],
+                    ),
+                  ),
+                ),
+                if (issuesOpen && hard.isNotEmpty) ...[
+                  Text(
+                    '一定要改（改好才能公布）',
+                    style: TextStyle(
+                      color: AppColors.bad,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final i in hard) _issueLine(i),
+                ],
+                if (issuesOpen && rule.isNotEmpty) ...[
+                  Text(
+                    '違反排班條件',
+                    style: TextStyle(
+                      color: AppColors.bad,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final i in rule) _issueLine(i),
+                ],
+                if (issuesOpen && short.isNotEmpty) ...[
+                  Text(
+                    '缺人',
+                    style: TextStyle(
+                      color: AppColors.warn,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final i in short) _issueLine(i),
+                ],
+                if (issuesOpen && (info.isNotEmpty || loose.isNotEmpty)) ...[
+                  Text(
+                    '提醒',
+                    style: TextStyle(
+                      color: AppColors.muted,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  for (final i in info) _issueLine(i),
+                  if (loose.isNotEmpty) ...[
+                    Text(
+                      '・${loose.join('、')} 沒設條件、也沒填可以上：先當作每天都可以，大家平均分。',
+                      style: const TextStyle(fontSize: AppType.small),
+                    ),
+                    Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _busy ? null : _openRules,
+                        icon: const Icon(Icons.history, size: 18),
+                        label: const Text('到排班條件，照過去的班表帶入'),
+                      ),
+                    ),
+                  ],
+                ],
+              ],
+            ),
+          ),
+        ],
+    ];
+    return ListView(
+      controller: _vScroll,
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+      children: [
+        if (_saved != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Icon(Icons.save_outlined, size: 18, color: AppColors.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '存起來的草稿${_saved!.updatedName == null ? '' : '（${_saved!.updatedName}'
+                        '${_saved!.updatedAt == null ? '' : '・${DateFormat('M/d HH:mm').format(_saved!.updatedAt!)}'}）'}'
+                    '${_dirty ? '，有新的修改還沒存' : ''}・還沒公布',
+                    style: const TextStyle(fontSize: AppType.small),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _busy ? null : _discardDraft,
+                  child: const Text('丟掉重排'),
+                ),
+              ],
+            ),
+          ),
+        // 草稿放最上面、問題清單收在下面（公版試用報告 #19；老闆 12/4：兩家店也換）
+        ...summaryPart,
+        ...gridPart,
+        ...keepPart,
+        ...issuesPart,
         const SizedBox(height: 20),
         Row(
           children: [

@@ -1723,7 +1723,10 @@ class DemoRepository implements Repository {
     if (_staffing.isNotEmpty || _markOpts.isNotEmpty) {
       throw Exception('message: SHIFT_TEMPLATE_USED：這家店已經有班表或排班設定了，範本只能套在全新的店（請直接在排班條件裡改）');
     }
-    _staffing = {for (var w = 1; w <= 7; w++) w: StaffingNeed(t.staffing[w - 1].$1, t.staffing[w - 1].$2)};
+    _staffing = {
+      for (var w = 1; w <= 7; w++)
+        w: t.marks.isEmpty ? StaffingNeed(t.staffing[w - 1].$1, t.staffing[w - 1].$2) : StaffingNeed.byMarks(t.marks[w - 1], t.staffing[w - 1].$2),
+    };
     var n = 0;
     for (final c in t.codes) {
       n++;
@@ -4166,7 +4169,16 @@ class DemoRepository implements Repository {
       switch (c['op']) {
         case 'staffing':
           final w = c['weekday'] as int;
-          a == null ? _staffing.remove(w) : _staffing = {..._staffing, w: StaffingNeed((a as Map)['need'] as int, a['min_full'] as int? ?? 0)};
+          // 照班別設人數的店只改總人數：照原本各班別的比例分（同資料庫 0191）
+          final old = _staffing[w]?.marks;
+          a == null
+              ? _staffing.remove(w)
+              : _staffing = {
+                  ..._staffing,
+                  w: old == null
+                      ? StaffingNeed((a as Map)['need'] as int, a['min_full'] as int? ?? 0)
+                      : StaffingNeed.byMarks(scaleMarkNeed(old, (a as Map)['need'] as int), a['min_full'] as int? ?? 0),
+                };
         case 'staffing_day':
           final d = DateTime.parse(c['date'] as String).day;
           a == null ? _staffDays.remove(d) : _staffDays[d] = (a as Map)['need'] as int;

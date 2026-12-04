@@ -33,6 +33,21 @@ List<String> _storeMarks(String storeName, ShiftOptions? o) =>
     storeMarks(storeName, o);
 bool _isWork(String? m) => ShiftMonth.isOn(m);
 
+/// 照班別設人數（公版試用報告 #19，ops 0191）：只在公版、用班別代碼的店；回傳要設人數的班別（停用的不算）。
+/// 空的＝照每天總人數（兩家店照舊）
+List<ShiftMarkOption> _markStaffCodes(String storeName, ShiftOptions? o) =>
+    AppConfig.selfSignup && StoreFeatures.of(storeName).shiftCodes ? (o?.codes ?? const []) : const [];
+
+/// 一個星期幾每個班別要幾人：存過就照存的（停用的班別拿掉），沒存過先把總人數分給前兩個班別
+Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) {
+  final saved = s?.marks;
+  if (saved != null) {
+    final m = {for (final c in codes) c: saved[c] ?? 0};
+    if (m.values.any((x) => x > 0) || saved.values.every((x) => x == 0)) return m;
+  }
+  return defaultMarkNeed(codes, s?.need ?? 3);
+}
+
 /// 排班時算正職嗎（排班條件設「排班時當兼職」的正職，排班時跟兼職一樣；0074）
 bool _planFull(ShiftPerson p, ShiftPlanSetup? s) =>
     p.isFull && !(s?.rules[p.id]?.planAsPart ?? false);
@@ -659,9 +674,24 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     } catch (_) {}
   }
 
+  /// 照班別設人數的班別（只在公版、用班別代碼的店）
+  List<ShiftMarkOption> get _markCodes => _markStaffCodes(_storeName, _options);
+
   Future<void> _saveStaff() async {
     try {
-      await _repo.saveShiftStaffing(_store, _staff);
+      final codes = [for (final c in _markCodes) c.mark];
+      // 照班別：七天都照畫面上的數字存（沒改過的那幾天也一起存，之後排班跟畫面一樣）
+      final staff = codes.isEmpty
+          ? _staff
+          : {
+              for (var w = 1; w <= 7; w++)
+                w: () {
+                  final m = _markNeedOf(_staff[w], codes);
+                  final total = m.values.fold(0, (a, b) => a + b);
+                  return StaffingNeed.byMarks(m, (_staff[w]?.minFull ?? 0).clamp(0, total));
+                }(),
+            };
+      await _repo.saveShiftStaffing(_store, staff);
       if (mounted) showMessage(context, '已儲存每天需要的人數');
       _load();
     } catch (e) {
@@ -1162,6 +1192,123 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     }
   }
 
+  /// 照班別設人數：一天一列（L 2・D 2・正職至少 2），點了用下面的窗改
+  Widget _markStaffCard(List<ShiftMarkOption> codes) {
+    final names = [for (final c in codes) c.mark];
+    final unsaved = [for (var w = 1; w <= 7; w++) if (_staff[w]?.marks == null) w].isNotEmpty;
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('每天需要幾個人（照班別）', style: TextStyle(fontWeight: FontWeight.w700)),
+        Text('每個班別要幾人，點一天改。「正職至少」＝這天至少要有幾個正職。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
+        if (codes.any((c) => c.timeRange != null))
+          Text(
+            [for (final c in codes) if (c.timeRange != null) '${c.mark} ${c.timeRange!.replaceAll('-', '\u2060–\u2060')}'].join('・'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+          ),
+        if (unsaved)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('還沒照班別存過：先把每天的人數分給${names.take(2).join('、')}，改好按儲存。',
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+        const SizedBox(height: 6),
+        for (var w = 1; w <= 7; w++)
+          () {
+            final m = _markNeedOf(_staff[w], names);
+            final total = m.values.fold(0, (a, b) => a + b);
+            final parts = [for (final e in m.entries) if (e.value > 0) '${e.key} ${e.value}'];
+            return InkWell(
+              onTap: () => _editMarkDay(w, codes),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  SizedBox(width: 44, child: Text(_wdName(w))),
+                  Expanded(child: Text(total == 0 ? '不用排人' : '${parts.join('・')}（共 $total 人）')),
+                  if (total > 0)
+                    Text('正職至少 ${(_staff[w]?.minFull ?? 0).clamp(0, total)}',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  Icon(Icons.chevron_right, color: AppColors.muted),
+                ]),
+              ),
+            );
+          }(),
+        if (_staffDirty)
+          Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: _saveStaff, child: const Text('儲存'))),
+      ]),
+    );
+  }
+
+  Future<void> _editMarkDay(int w, List<ShiftMarkOption> codes) async {
+    final m = _markNeedOf(_staff[w], [for (final c in codes) c.mark]);
+    var full = _staff[w]?.minFull ?? 0;
+    final also = <int>{};
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        final total = m.values.fold(0, (a, b) => a + b);
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text('${_wdName(w)}要幾個人', style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              const SizedBox(height: 8),
+              for (final o in codes)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if (o.timeRange != null)
+                          Text(o.timeRange!.replaceAll('-', '–'),
+                              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ]),
+                    ),
+                    _Stepper(value: m[o.mark] ?? 0, min: 0, max: 50, suffix: ' 人', onChanged: (x) => set(() => m[o.mark] = x)),
+                  ]),
+                ),
+              const Divider(),
+              Row(children: [
+                const Expanded(child: Text('正職至少')),
+                _Stepper(value: full.clamp(0, total), min: 0, max: total, suffix: ' 人', onChanged: (x) => set(() => full = x)),
+              ]),
+              Text('共 $total 人', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              const SizedBox(height: 12),
+              Text('也改成一樣', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              Wrap(spacing: 6, children: [
+                for (var o = 1; o <= 7; o++)
+                  if (o != w)
+                    FilterChip(
+                      label: Text(_wdNames[o - 1]),
+                      selected: also.contains(o),
+                      onSelected: (v) => set(() => v ? also.add(o) : also.remove(o)),
+                    ),
+              ]),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: () => Navigator.pop(c, true),
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                child: const Text('好'),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (ok != true || !mounted) return;
+    final total = m.values.fold(0, (a, b) => a + b);
+    setState(() {
+      for (final x in {w, ...also}) {
+        _staff[x] = StaffingNeed.byMarks({...m}, full.clamp(0, total));
+        _staffEdited.add(x);
+      }
+    });
+  }
+
   String _ruleSummary(ShiftPerson p) {
     final r = _setup!.rules[p.id];
     if (r == null || r.isEmpty) return '沒設（照預設排）';
@@ -1213,6 +1360,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                         _ApplyTemplateCard(onTap: _applyTemplate),
                         const SizedBox(height: 10),
                       ],
+                      if (_markCodes.isNotEmpty)
+                        _markStaffCard(_markCodes)
+                      else
                       SectionCard(
                         child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
