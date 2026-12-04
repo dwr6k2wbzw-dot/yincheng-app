@@ -2451,6 +2451,16 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<({bool revenue, bool purchases})> startProgress(String storeId) async {
+    // 只問有沒有一筆（看不到營收的人照 RLS 拿到空的＝沒有）
+    final r = await Future.wait([
+      _db.from('daily_revenue').select('store_id').eq('store_id', storeId).limit(1),
+      _db.from('purchases').select('store_id').eq('store_id', storeId).limit(1),
+    ]);
+    return (revenue: r[0].isNotEmpty, purchases: r[1].isNotEmpty);
+  }
+
+  @override
   Future<String> setupOnlineBooking(String storeId,
       {required String slug,
       required String displayName,

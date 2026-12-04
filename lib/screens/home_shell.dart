@@ -16,7 +16,7 @@ import '../data/repository.dart';
 import '../config.dart';
 import 'add_branch_screen.dart';
 import 'attendance_setup_screen.dart';
-import 'onboarding_screen.dart';
+import 'start_todo.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'export_center_screen.dart';
 import 'plan_screen.dart';
@@ -253,9 +253,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreInfoScreen(membership: m)));
                 return;
               }
-              if (v == 'onboard') {
-                // 總覽的開店設定卡片收起來之後，從這裡回來（第四批驗收 2026-12-03）；回來時總覽的卡片重讀進度
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => OnboardingScreen(membership: m)));
+              if (v == 'todo') {
+                // 新手待辦（修改清單 #29）：總覽的卡片收起來之後，從這裡回來；回來時總覽的卡片重讀進度
+                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StartTodoScreen(membership: m)));
                 markOverviewDataChanged();
                 return;
               }
@@ -402,10 +402,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         item('docs', Icons.folder_copy_outlined, '文件庫（合約、報價單）'),
       ]),
       ('設定', [
-        if (owner) item('onboard', Icons.flag_outlined, '開店設定'),
+        // 新手待辦（修改清單 #29）：老闆的開店設定、打卡開始使用都在裡面；店長照舊直接開打卡開始使用
+        if (owner) item('todo', Icons.checklist_rtl, '新手待辦'),
         if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
         if (owner) item('attset', Icons.fingerprint, '打卡設定'),
-        if (mgr) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
+        if (mgr && !owner) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
         if (owner) item('line', Icons.forum_outlined, 'LINE 官方帳號'),
         if (owner) item('ai', Icons.memory_outlined, 'AI 設定'),
       ]),

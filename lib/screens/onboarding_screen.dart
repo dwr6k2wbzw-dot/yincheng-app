@@ -17,7 +17,6 @@ import 'booking_page_screen.dart';
 import 'members_screen.dart';
 import 'onboarding_action_bar.dart';
 import 'reservations_screen.dart';
-import 'start_actions.dart';
 
 /// 開店精靈（公版，ops 0155）：新店建好之後，一步一步把線上訂位設好。
 /// 三件事（[onboardingTasks]）：線上訂位（基本資料、訂位網址與時段兩頁）、訂位頁的樣子、邀請同事，最後一頁完成。
@@ -94,7 +93,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _loading = false;
         _loadErr = null;
         // 已經設好訂位的店，直接從還沒做的那一步開始
-        if (jumpToFirstOpen && s.booking) {
+        // 從新手待辦點「訂位頁的樣子」帶著第幾頁進來的，就停在那一頁（修改清單 #29）
+        if (jumpToFirstOpen && s.booking && widget.initialStep == 0) {
           _step = !s.page ? 2 : (!s.members ? 3 : 4);
         }
       });
@@ -113,8 +113,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _step = step.clamp(0, _stepTitles.length - 1);
       _err.clear();
     });
-    // 走到完成頁＝開店設定走過一遍：總覽改顯示「開始使用」（每天要用的幾件事）
-    if (_step == _stepTitles.length - 1) markOnboardingFinished(widget.membership.storeId);
   }
 
   // ① → ②：店名一定要有，電話有填就要像電話
@@ -627,7 +625,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           s.complete
               ? '都設好了。把訂位網址放上 IG、Google 商家、LINE，客人就能直接訂位。'
               : '還差「${[for (final (i, t) in onboardingTasks.indexed) if (!s.taskDone[i]) t].join('」「')}」，'
-                  '之後可以從「⋯ → 開店設定」回來繼續。',
+                  '之後可以從總覽的「新手待辦」回來繼續。',
         ),
         const SizedBox(height: 20),
         for (final (i, t) in onboardingTasks.indexed)
@@ -684,17 +682,21 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             ),
           ),
         ],
-        // 接下來：每天會用到的幾件事（試用報告 2026-12-02：開店設定走完不知道下一步）
+        // 接下來：記營收、進貨、排班、打卡都在總覽的「新手待辦」（修改清單 #29：三份清單合成一份）
         const SizedBox(height: 28),
-        const Text('接下來', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
-        const SizedBox(height: 2),
-        Text('每天會用到的，點了直接過去', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Text('接下來要做的（記營收、進貨、排班、打卡），都在總覽的「新手待辦」。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         const SizedBox(height: 8),
-        for (final a in startActionsFor(widget.membership))
-          StartActionTile(
-            action: a,
-            onTap: () => openStartAction(context, widget.membership, a, closeFirst: true),
-          ),
+        OutlinedButton.icon(
+          onPressed: () {
+            final st = AppScope.of(context);
+            Navigator.of(context).popUntil((r) => r.isFirst);
+            st.tabRequest.value = '總覽';
+          },
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          icon: const Icon(Icons.checklist_rtl),
+          label: const Text('回總覽看新手待辦'),
+        ),
       ],
     );
   }
@@ -905,259 +907,4 @@ class _StatusRow extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// 開店設定走到完成頁了（記在這支手機）：總覽改顯示「開始使用」
-String _finishedKey(String store) => 'onboard_finished_$store';
-Future<void> markOnboardingFinished(String store) async {
-  try {
-    await (await SharedPreferences.getInstance()).setBool(_finishedKey(store), true);
-  } catch (_) {}
-}
-
-/// 總覽最上面的開店卡片（公版、老闆）。新店第一次進總覽自動打開精靈一次。
-/// 開店設定還沒走完：「開店設定還沒完成 x／3」；走完（或三件都做好）：「開始使用」，列每天會用到的幾件事，
-/// 按「知道了」就不再顯示（試用報告 2026-12-02 A：開店設定走完，不知道接著要做什麼）
-class OnboardingCard extends StatefulWidget {
-  const OnboardingCard({super.key, required this.membership});
-  final Membership membership;
-  @override
-  State<OnboardingCard> createState() => _OnboardingCardState();
-}
-
-class _OnboardingCardState extends State<OnboardingCard> {
-  static final Set<String> _hiddenThisSession = {};
-  OnboardingStatus? _s;
-  bool _hidden = false; // 「開店設定還沒完成」按了先不要提醒
-  bool _finished = false; // 開店設定走到完成頁過
-  bool _startHidden = false; // 「開始使用」按了知道了
-
-  String get _store => widget.membership.storeId;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load(autoOpen: true));
-    overviewDataChanged.addListener(_reload); // 從「⋯ → 開店設定」回來
-  }
-
-  @override
-  void dispose() {
-    overviewDataChanged.removeListener(_reload);
-    super.dispose();
-  }
-
-  void _reload() {
-    if (mounted) _load();
-  }
-
-  Future<void> _load({bool autoOpen = false}) async {
-    try {
-      final repo = AppScope.of(context).repo;
-      var s = await repo.onboardingStatus(_store);
-      final prefs = await SharedPreferences.getInstance();
-      if (!s.page && prefs.getBool(onboardingPageOkKey(_store)) == true) s = s.withPageDone();
-      if (!mounted) return;
-      setState(() {
-        _s = s;
-        _hidden =
-            _hiddenThisSession.contains(_store) ||
-            (prefs.getBool('onboard_hidden_$_store') ?? false);
-        _finished = prefs.getBool(_finishedKey(_store)) ?? false;
-        _startHidden = prefs.getBool('start_hidden_$_store') ?? false;
-      });
-      // 新店第一次進總覽（還沒設線上訂位、也還沒打開過精靈）→ 自動打開一次
-      if (autoOpen &&
-          !s.booking &&
-          !(prefs.getBool('onboard_opened_$_store') ?? false)) {
-        await prefs.setBool('onboard_opened_$_store', true);
-        if (mounted) {
-          WidgetsBinding.instance.addPostFrameCallback((_) => _open());
-        }
-      }
-    } catch (e) {
-      // 資料庫還沒更新到 0155（或沒權限）：不顯示卡片
-      debugPrint('開店設定卡片讀不到進度：$e');
-    }
-  }
-
-  Future<void> _open() async {
-    if (!mounted) return;
-    await Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (_) => OnboardingScreen(membership: widget.membership),
-      ),
-    );
-    if (mounted) _load();
-  }
-
-  Future<void> _hide() async {
-    _hiddenThisSession.add(_store);
-    setState(() => _hidden = true);
-    try {
-      (await SharedPreferences.getInstance()).setBool(
-        'onboard_hidden_$_store',
-        true,
-      );
-    } catch (_) {}
-  }
-
-  Future<void> _hideStart() async {
-    setState(() => _startHidden = true);
-    try {
-      (await SharedPreferences.getInstance()).setBool('start_hidden_$_store', true);
-    } catch (_) {}
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final s = _s;
-    if (s == null) return const SizedBox.shrink();
-    if (s.complete || _finished) {
-      if (!_startHidden) return _startCard(s);
-      // 「收起捷徑」只收起捷徑：開店設定還沒做完就留一行提醒，按「先不要提醒」才整張收起（第四批驗收 2026-12-03）
-      final left = [
-        for (final (i, t) in onboardingTasks.indexed)
-          if (!s.taskDone[i]) i == 1 ? '$t（放 logo 或封面照）' : t,
-      ];
-      return left.isEmpty || _hidden ? const SizedBox.shrink() : _leftCard(left);
-    }
-    if (_hidden) return const SizedBox.shrink();
-    final next = !s.booking
-        ? '下一步：設定線上訂位'
-        : (!s.page ? '下一步：訂位頁的樣子' : '下一步：邀請同事');
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.flag_outlined, color: AppColors.primary, size: 22),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    '開店設定還沒完成',
-                    style: TextStyle(
-                      fontSize: AppType.title,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                Text(
-                  '${s.done}／${OnboardingStatus.total}',
-                  style: TextStyle(
-                    color: AppColors.muted,
-                    fontSize: AppType.small,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(AppRadius.xs),
-              child: LinearProgressIndicator(
-                value: s.done / OnboardingStatus.total,
-                minHeight: 4,
-                color: AppColors.primary,
-                backgroundColor: AppColors.line,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              next,
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                FilledButton(onPressed: _open, child: const Text('繼續設定')),
-                const SizedBox(width: 8),
-                TextButton(onPressed: _hide, child: const Text('先不要提醒')),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 開始使用：每天會用到的幾件事；開店設定還沒做完的那幾件也提一下
-  Widget _startCard(OnboardingStatus s) {
-    final m = widget.membership;
-    final left = [
-      for (final (i, t) in onboardingTasks.indexed)
-        if (!s.taskDone[i]) i == 1 ? '$t（放 logo 或封面照）' : t,
-    ];
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SectionCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.wb_sunny_outlined, color: AppColors.primary, size: 22),
-                const SizedBox(width: 8),
-                const Expanded(
-                  child: Text(
-                    '開始使用',
-                    style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            Text(
-              '每天會用到的幾件事，點了直接過去',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-            ),
-            const SizedBox(height: 6),
-            for (final a in startActionsFor(m))
-              StartActionTile(action: a, onTap: () => openStartAction(context, m, a)),
-            if (left.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                '開店設定還差：${left.join('、')}',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5),
-              ),
-            ],
-            const SizedBox(height: 4),
-            Wrap(
-              spacing: 4,
-              children: [
-                if (left.isNotEmpty) TextButton(onPressed: _open, child: const Text('繼續設定')),
-                TextButton(
-                    onPressed: _hideStart,
-                    child: Text(left.isEmpty ? '知道了，不用再顯示' : '收起捷徑')),
-              ],
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  /// 捷徑收起來之後，開店設定還沒做完的提醒（一行＋繼續設定）
-  Widget _leftCard(List<String> left) => Padding(
-        padding: const EdgeInsets.only(bottom: 12),
-        child: SectionCard(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Icon(Icons.flag_outlined, color: AppColors.primary, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text('開店設定還差：${left.join('、')}',
-                    style: const TextStyle(fontSize: AppType.body, height: 1.4)),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Wrap(spacing: 4, children: [
-              TextButton(onPressed: _open, child: const Text('繼續設定')),
-              TextButton(onPressed: _hide, child: const Text('先不要提醒')),
-            ]),
-          ]),
-        ),
-      );
 }
