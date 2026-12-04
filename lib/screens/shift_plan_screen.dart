@@ -1201,6 +1201,12 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         const Text('每天需要幾個人（照班別）', style: TextStyle(fontWeight: FontWeight.w700)),
         Text('每個班別要幾人，點一天改。「正職至少」＝這天至少要有幾個正職。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
+        if (codes.any((c) => c.timeRange != null))
+          Text(
+            [for (final c in codes) if (c.timeRange != null) '${c.mark} ${c.timeRange!.replaceAll('-', '\u2060–\u2060')}'].join('・'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+          ),
         if (unsaved)
           Padding(
             padding: const EdgeInsets.only(top: 4),
@@ -1251,17 +1257,20 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               Text('${_wdName(w)}要幾個人', style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 8),
               for (final o in codes)
-                Row(children: [
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
-                      if (o.timeRange != null)
-                        Text(o.timeRange!.replaceAll('-', '–'),
-                            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                    ]),
-                  ),
-                  _Stepper(value: m[o.mark] ?? 0, min: 0, max: 50, suffix: ' 人', onChanged: (x) => set(() => m[o.mark] = x)),
-                ]),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Row(children: [
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if (o.timeRange != null)
+                          Text(o.timeRange!.replaceAll('-', '–'),
+                              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ]),
+                    ),
+                    _Stepper(value: m[o.mark] ?? 0, min: 0, max: 50, suffix: ' 人', onChanged: (x) => set(() => m[o.mark] = x)),
+                  ]),
+                ),
               const Divider(),
               Row(children: [
                 const Expanded(child: Text('正職至少')),
