@@ -378,13 +378,17 @@ class _CloseDialogState extends State<_CloseDialog> {
       title: const Text('刪除店家'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(
-            '${widget.storeCount > 1 ? '這個帳號底下的 ${widget.storeCount} 家店（含分店）' : '「$name」'}會一起刪除：'
-            '\n・馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）'
-            '\n・資料保留 90 天，可以匯出、也可以回來恢復'
-            '\n・90 天後全部刪掉，救不回來',
-            style: const TextStyle(height: 1.6),
-          ),
+          Text('${widget.storeCount > 1 ? '這個帳號底下的 ${widget.storeCount} 家店（含分店）' : '「$name」'}會一起刪除：',
+              style: const TextStyle(height: 1.6)),
+          const SizedBox(height: 4),
+          for (final t in const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '資料保留 90 天，可以匯出、也可以回來恢復', '90 天後全部刪掉，救不回來'])
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('・', style: TextStyle(height: 1.6)),
+                Expanded(child: Text(t, style: const TextStyle(height: 1.6))),
+              ]),
+            ),
           const SizedBox(height: 16),
           TextField(
             controller: _name,

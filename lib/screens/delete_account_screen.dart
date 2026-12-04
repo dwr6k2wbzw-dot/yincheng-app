@@ -105,8 +105,10 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
                     ),
             )
           : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-              Text('帳號：${state.repo.currentUserEmail ?? ''}', style: TextStyle(color: AppColors.muted)),
-              const SizedBox(height: 12),
+              if ((state.repo.currentUserEmail ?? '').isNotEmpty) ...[
+                Text('帳號：${state.repo.currentUserEmail}', style: TextStyle(color: AppColors.muted)),
+                const SizedBox(height: 12),
+              ],
               ..._body(c, state),
             ]),
     );
