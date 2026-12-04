@@ -1193,8 +1193,11 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     final amount = TextEditingController(text: old == null ? '' : num0(old.amount)),
         insured = TextEditingController(text: old?.insuredSalary == null ? '' : num0(old!.insuredSalary!)),
         pension = TextEditingController(text: old == null ? '0' : num0(old.pensionSelfRate));
-    var type = old?.payType ?? _payType ?? 'hourly';
+    // 新增正職預設月薪、兼職預設時薪（試用報告 2026-12-04：新增正職後計薪方式還是時薪）
+    var type = old?.payType ?? _payType ?? (widget.entry.kind == 'full' ? 'monthly' : 'hourly');
     var from = old?.effectiveFrom ?? bizToday();
+    // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
+    String? amountErr, insuredErr, pensionErr;
     final r = await showDialog<PayRate>(
       context: context,
       builder: (d) => StatefulBuilder(
@@ -1220,9 +1223,21 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                   if (x != null) set(() => from = x);
                 },
               ),
-              TextField(controller: amount, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '金額')),
-              TextField(controller: insured, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '投保薪資級距（可空白）')),
-              TextField(controller: pension, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '勞退自提 %（0～6）')),
+              TextField(
+                  controller: amount,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => amountErr == null ? null : set(() => amountErr = null),
+                  decoration: InputDecoration(labelText: '金額', errorText: amountErr)),
+              TextField(
+                  controller: insured,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => insuredErr == null ? null : set(() => insuredErr = null),
+                  decoration: InputDecoration(labelText: '投保薪資級距（可空白）', errorText: insuredErr)),
+              TextField(
+                  controller: pension,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) => pensionErr == null ? null : set(() => pensionErr = null),
+                  decoration: InputDecoration(labelText: '勞退自提 %（0～6）', errorText: pensionErr)),
             ]),
           ),
           actions: [
@@ -1230,17 +1245,26 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
             FilledButton(
               onPressed: () {
                 final a = double.tryParse(amount.text.trim());
-                final pr = double.tryParse(pension.text.trim()) ?? 0;
-                if (a == null || a <= 0 || pr < 0 || pr > 6) return;
+                final insText = insured.text.trim();
+                final penText = pension.text.trim();
+                final pr = penText.isEmpty ? 0.0 : double.tryParse(penText);
+                set(() {
+                  amountErr = amount.text.trim().isEmpty
+                      ? '請填金額'
+                      : (a == null || a <= 0 ? '金額要是大於 0 的數字' : null);
+                  insuredErr = insText.isNotEmpty && double.tryParse(insText) == null ? '要是數字，或留空白' : null;
+                  pensionErr = pr == null || pr < 0 || pr > 6 ? '要在 0 到 6 之間' : null;
+                });
+                if (amountErr != null || insuredErr != null || pensionErr != null) return;
                 Navigator.pop(
                     d,
                     PayRate(
                         id: old?.id ?? '',
                         effectiveFrom: from,
                         payType: type,
-                        amount: a,
-                        insuredSalary: double.tryParse(insured.text.trim()),
-                        pensionSelfRate: pr));
+                        amount: a!,
+                        insuredSalary: double.tryParse(insText),
+                        pensionSelfRate: pr!));
               },
               child: Text(old == null ? '新增' : '儲存'),
             ),

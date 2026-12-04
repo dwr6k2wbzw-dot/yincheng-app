@@ -257,21 +257,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _editFixed(DateTime month, String category, String label, double? current) async {
     final ctrl = TextEditingController(text: current == null ? '' : current.round().toString());
+    // 沒填就按儲存：留在視窗裡說原因（試用報告 2026-12-04：按了像沒反應）
+    String? err;
     final v = await showDialog<double>(
       context: context,
-      builder: (c) => AlertDialog(
-        title: Text('${DateFormat('M 月', 'zh_TW').format(month)}$label'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
-          decoration: const InputDecoration(prefixText: '\$ ', labelText: '金額（元）'),
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('${DateFormat('M 月', 'zh_TW').format(month)}$label'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9]'))],
+            onChanged: (_) => err == null ? null : set(() => err = null),
+            decoration: InputDecoration(prefixText: '\$ ', labelText: '金額（元）', errorText: err),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            FilledButton(
+                onPressed: () {
+                  final n = double.tryParse(ctrl.text.trim());
+                  if (n == null) return set(() => err = '請填金額（沒有就填 0）');
+                  Navigator.pop(c, n);
+                },
+                child: const Text('儲存')),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(c, double.tryParse(ctrl.text)), child: const Text('儲存')),
-        ],
       ),
     );
     if (v == null || !mounted) return;
