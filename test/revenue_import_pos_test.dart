@@ -125,6 +125,31 @@ void main() {
       expect(t.rows.single.date, '2026-11-11');
     });
 
+    test('金額看不懂：那一天整天先不匯入、列出原因，其他天照讀（Codex P2）', () {
+      final t = readIchefCloseReport([
+        _head,
+        ['關帳', '2026/11/10 23:00:00', '22384', '0', '20', '6000', '14000', '1384', '1000'],
+        ['關帳', '2026/11/11 22:00:00', '1000', '0', '1', '1000', '0', '0', '0'],
+        ['關帳', '2026/11/11 23:30:00', '兩千', '0', '1', '2000', '0', '0', '0'],
+        ['關帳', '2026/11/12 23:00:00', '3000', '0', '1', '2000', '1000', 'abc', '0'],
+      ], saleKey: 'drinks_revenue');
+      expect([for (final r in t.rows) r.date], ['2026-11-10']);
+      expect(t.skipped.map((e) => e.text).join('\n'), allOf(contains('營業淨額「兩千」'), contains('2026-11-11'), contains('「abc」')));
+    });
+
+    test('不存在的日期、時間或後面多了字：不收，不會跑到別天（Codex P2）', () {
+      final t = readIchefCloseReport([
+        _head,
+        ['關帳', '2026/11/31 23:00:00', '1000', '0', '1', '1000', '0', '0', '0'],
+        ['關帳', '2026/11/10 25:00:00', '1000', '0', '1', '1000', '0', '0', '0'],
+        ['關帳', '2026/11/10 23:00:00 x', '1000', '0', '1', '1000', '0', '0', '0'],
+        ['關帳', '2026/11/10 23:00:00', '2000', '0', '1', '2000', '0', '0', '0'],
+      ], saleKey: 'drinks_revenue');
+      expect([for (final r in t.rows) r.date], ['2026-11-10']);
+      expect(t.rows.single.values['drinks_revenue'], '2000');
+      expect(t.skipped, hasLength(3));
+    });
+
     test('只有小結：說沒有關帳紀錄', () {
       final t = readIchefCloseReport([
         _head,

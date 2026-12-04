@@ -12,18 +12,18 @@ import 'revenue_lines.dart';
 List<String> revenueImportColumns({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) => lines.inUse
     ? ['日期', '來客數', for (final l in lines.shown('pay')) l.name, for (final l in lines.shown('sale')) l.name, '備註']
     : [
-  '日期',
-  '來客數',
-  '現金',
-  '刷卡',
-  'AE',
-  '訂金',
-  '酒水',
-  '餐食',
-  '專案',
-  if (multi) ...['咖啡', '拉麵'],
-  '備註',
-];
+        '日期',
+        '來客數',
+        '現金',
+        '刷卡',
+        'AE',
+        '訂金',
+        '酒水',
+        '餐食',
+        '專案',
+        if (multi) ...['咖啡', '拉麵'],
+        '備註',
+      ];
 
 /// 一次最多幾天（資料庫也擋）
 const revenueImportMax = 800;
@@ -92,10 +92,10 @@ class RevenueImportRow {
 
   /// 收款合計（預覽用；看不懂的格子當 0）
   double get received => [
-    for (final k in ['cash', 'credit_card', 'amex', 'deposit']) _num(v(k)),
-    for (final e in values.entries)
-      if (e.key.startsWith('pay:')) _num(e.value),
-  ].fold(0, (a, b) => a + b);
+        for (final k in ['cash', 'credit_card', 'amex', 'deposit']) _num(v(k)),
+        for (final e in values.entries)
+          if (e.key.startsWith('pay:')) _num(e.value),
+      ].fold(0, (a, b) => a + b);
 
   /// 用自己分類的店：收款方式、營收分類放進 lines {"<id>": "金額"}（資料庫 0185 的 revenue_import）
   Map<String, dynamic> toJson() {
@@ -142,27 +142,28 @@ class RevenueColumnMap {
 }
 
 /// 自己對應欄位時可以選的（key, 名稱）；順序照範本
-List<(String, String)> revenueImportTargets({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) => lines.inUse
-    ? [
-        ('date', '日期'),
-        ('guests', '來客數'),
-        for (final l in lines.shown('pay')) ('pay:${l.id}', l.name),
-        for (final l in lines.shown('sale')) ('sale:${l.id}', l.name),
-        ('note', '備註'),
-      ]
-    : [
-        ('date', '日期'),
-        ('guests', '來客數'),
-        ('cash', '現金'),
-        ('credit_card', '刷卡'),
-        ('amex', 'AE'),
-        ('deposit', '訂金'),
-        ('drinks_revenue', '酒水'),
-        ('food_revenue', '餐食'),
-        ('project_amount', '專案'),
-        if (multi) ...[('coffee_revenue', '咖啡'), ('ramen_revenue', '拉麵')],
-        ('note', '備註'),
-      ];
+List<(String, String)> revenueImportTargets({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) =>
+    lines.inUse
+        ? [
+            ('date', '日期'),
+            ('guests', '來客數'),
+            for (final l in lines.shown('pay')) ('pay:${l.id}', l.name),
+            for (final l in lines.shown('sale')) ('sale:${l.id}', l.name),
+            ('note', '備註'),
+          ]
+        : [
+            ('date', '日期'),
+            ('guests', '來客數'),
+            ('cash', '現金'),
+            ('credit_card', '刷卡'),
+            ('amex', 'AE'),
+            ('deposit', '訂金'),
+            ('drinks_revenue', '酒水'),
+            ('food_revenue', '餐食'),
+            ('project_amount', '專案'),
+            if (multi) ...[('coffee_revenue', '咖啡'), ('ramen_revenue', '拉麵')],
+            ('note', '備註'),
+          ];
 
 /// 自己對應欄位時，猜表頭在哪一列：前 20 列裡第一個「有字的格子最多」的列
 int guessHeaderRow(List<List<String>> cells) {
@@ -198,8 +199,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
       for (final a in e.value) {
         final n = _norm(a);
         if (seen.containsKey(n) && seen[n] != e.key) {
-          return RevenueImportTable(const [],
-              '欄位「$a」同時對到兩個地方（收款方式、營收分類，或日期、來客數、備註同名）。請先到「收款方式、營收分類」改名，再重新下載範本。');
+          return RevenueImportTable(const [], '欄位「$a」同時對到兩個地方（收款方式、營收分類，或日期、來客數、備註同名）。請先到「收款方式、營收分類」改名，再重新下載範本。');
         }
         seen[n] = e.key;
       }
@@ -233,8 +233,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
         }
       }
     }
-    if (found.containsKey('date') &&
-        found.keys.any((k) => k == 'guests' || isMoney(k))) {
+    if (found.containsKey('date') && found.keys.any((k) => k == 'guests' || isMoney(k))) {
       head = i;
       col.addAll(found);
       break;
@@ -331,10 +330,15 @@ bool isIchefCloseReport(List<List<String>> cells) => ichefCloseHeader(cells) != 
 /// 「2026/11/10 23:58:01」「2026-11-10 23:58」「2026-11-10」、Excel 的日期時間序號 → 時間（看不懂回 null）
 DateTime? _closeTime(String s) {
   final v = _ascii(s.trim());
-  final m = RegExp(r'^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?').firstMatch(v);
+  // 整格都要是日期（時間）；11/31、25 點這種不存在的不收（DateTime 會自己進位成別天，Codex P2）
+  final m = RegExp(r'^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?$').firstMatch(v);
   if (m != null) {
-    return DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), int.parse(m[4] ?? '12'),
-        int.parse(m[5] ?? '0'), int.parse(m[6] ?? '0'));
+    final y = int.parse(m[1]!), mo = int.parse(m[2]!), d = int.parse(m[3]!);
+    final hh = int.parse(m[4] ?? '12'), mi = int.parse(m[5] ?? '0'), ss = int.parse(m[6] ?? '0');
+    if (hh > 23 || mi > 59 || ss > 59) return null;
+    final t = DateTime(y, mo, d, hh, mi, ss);
+    if (t.year != y || t.month != mo || t.day != d) return null;
+    return t;
   }
   final serial = RegExp(r'^\d{5}(?:\.\d+)?$').hasMatch(v) ? double.parse(v) : null;
   if (serial != null && serial >= 36526 && serial < 73051) {
@@ -381,7 +385,8 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
       if (h[c].trim().endsWith('期間系統營收')) (c, _ichefPayKind(_ichefPayName(h[c]))),
   ];
   String at(List<String> r, int c) => c < r.length ? r[c].trim() : '';
-  double money(String s) => double.tryParse(normMoney(s)) ?? 0;
+  // 空白＝0；有字卻不是數字＝看不懂（回 null），那一天整天先不匯入，不當成 0（Codex P2）
+  double? money(String s) => s.trim().isEmpty ? 0 : double.tryParse(normMoney(s));
 
   RevenueLine? payLine(String bucket) {
     for (final l in lines.shown('pay')) {
@@ -397,6 +402,7 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
 
   final days = <String, ({int line, double cash, double card, double amex, double net, int closes})>{};
   final skipped = <ImportIssue>[];
+  final badDays = <String>{};
   for (var i = head + 1; i < cells.length; i++) {
     final r = cells[i];
     if (r.every((v) => v.trim().isEmpty)) continue;
@@ -409,9 +415,15 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
     }
     final biz = t.hour < cutoffHour ? DateTime(t.year, t.month, t.day - 1) : DateTime(t.year, t.month, t.day);
     final date = '${biz.year}-${biz.month.toString().padLeft(2, '0')}-${biz.day.toString().padLeft(2, '0')}';
+    final net = money(at(r, netCol));
+    String? bad = net == null ? '營業淨額「${at(r, netCol)}」' : null;
     var cash = 0.0, card = 0.0, amex = 0.0;
     for (final (c, kind) in pays) {
       final v = money(at(r, c));
+      if (v == null) {
+        bad ??= '${_ichefPayName(h[c])}「${at(r, c)}」';
+        continue;
+      }
       if (kind == 'card') {
         card += v;
       } else if (kind == 'amex') {
@@ -420,19 +432,25 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
         cash += v;
       }
     }
+    if (bad != null) {
+      skipped.add(ImportIssue(i + 1, '$bad 不是金額，$date 這天先不匯入'));
+      badDays.add(date);
+      continue;
+    }
     final prev = days[date];
     days[date] = (
       line: prev?.line ?? i + 1,
       cash: (prev?.cash ?? 0) + cash,
       card: (prev?.card ?? 0) + card,
       amex: (prev?.amex ?? 0) + amex,
-      net: (prev?.net ?? 0) + money(at(r, netCol)),
+      net: (prev?.net ?? 0) + net!,
       closes: (prev?.closes ?? 0) + 1,
     );
   }
+  // 同一天有一筆看不懂，整天都不匯入（只加總看得懂的會少算）
+  days.removeWhere((k, _) => badDays.contains(k));
   if (days.isEmpty) {
-    return RevenueImportTable(const [], skipped.isEmpty ? '報表裡沒有「關帳」的紀錄（只有小結，或日期區間沒有營業）' : skipped.first.text,
-        skipped);
+    return RevenueImportTable(const [], skipped.isEmpty ? '報表裡沒有「關帳」的紀錄（只有小結，或日期區間沒有營業）' : skipped.first.text, skipped);
   }
   String fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
   final keys = days.keys.toList()..sort();
@@ -466,11 +484,11 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
 
 /// 全形數字換成半形
 String _ascii(String s) => s.replaceAllMapped(RegExp('[０-９．，]'), (m) {
-  final c = m[0]!;
-  if (c == '．') return '.';
-  if (c == '，') return ',';
-  return String.fromCharCode(c.codeUnitAt(0) - 0xFF10 + 0x30);
-});
+      final c = m[0]!;
+      if (c == '．') return '.';
+      if (c == '，') return ',';
+      return String.fromCharCode(c.codeUnitAt(0) - 0xFF10 + 0x30);
+    });
 
 /// 「NT$ 12,345」「$12,345.0」「12,345 元」「－」→ 12345（「-」「－」「—」單獨一格＝0 元，報表常這樣寫）；其他照原樣交給資料庫（會說看不懂）
 String normMoney(String s) {
@@ -515,14 +533,12 @@ class RevenueImportResult {
   });
 
   /// 加上 App 讀檔時就略過的列（合計列），照列號排好
-  RevenueImportResult withLocal(List<ImportIssue> localSkipped) =>
-      RevenueImportResult(
+  RevenueImportResult withLocal(List<ImportIssue> localSkipped) => RevenueImportResult(
         batchId: batchId,
         inserted: inserted,
         ready: ready,
         errors: errors,
-        skipped: [...localSkipped, ...skipped]
-          ..sort((a, b) => a.line.compareTo(b.line)),
+        skipped: [...localSkipped, ...skipped]..sort((a, b) => a.line.compareTo(b.line)),
         warnings: warnings,
         dateFrom: dateFrom,
         dateTo: dateTo,
@@ -541,9 +557,9 @@ class RevenueImportResult {
     }
 
     List<ImportIssue> list(String k, String field) => [
-      for (final e in (j[k] is List ? j[k] as List : const []))
-        ImportIssue(line((e as Map)['row']), '${e[field] ?? ''}'),
-    ];
+          for (final e in (j[k] is List ? j[k] as List : const []))
+            ImportIssue(line((e as Map)['row']), '${e[field] ?? ''}'),
+        ];
     DateTime? day(dynamic v) => v == null ? null : DateTime.tryParse('$v');
     return RevenueImportResult(
       batchId: j['batch'] as String?,
@@ -584,8 +600,7 @@ class RevenueImportBatch {
     this.undoneKept,
   });
 
-  factory RevenueImportBatch.fromRow(Map<String, dynamic> r) =>
-      RevenueImportBatch(
+  factory RevenueImportBatch.fromRow(Map<String, dynamic> r) => RevenueImportBatch(
         id: r['id'] as String,
         createdAt: DateTime.parse(r['created_at'] as String),
         fileName: r['file_name'] as String?,
@@ -594,9 +609,7 @@ class RevenueImportBatch {
         skipped: (r['skipped'] as num).toInt(),
         dateFrom: DateTime.parse(r['date_from'] as String),
         dateTo: DateTime.parse(r['date_to'] as String),
-        undoneAt: r['undone_at'] == null
-            ? null
-            : DateTime.parse(r['undone_at'] as String),
+        undoneAt: r['undone_at'] == null ? null : DateTime.parse(r['undone_at'] as String),
         undoneCount: (r['undone_count'] as num?)?.toInt(),
         undoneKept: (r['undone_kept'] as num?)?.toInt(),
       );
