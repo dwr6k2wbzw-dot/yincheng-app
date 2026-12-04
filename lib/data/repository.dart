@@ -359,6 +359,8 @@ abstract class Repository {
   /// 0161：輸入私訊給的代碼綁定；回傳綁好之後是不是透過這家店的官方帳號（代碼是平台機器人給的就會是 false）
   Future<bool> linkLineOwnerVia(String storeId, String code);
   Future<bool> lineGroupBound(String storeId); // 0156：這家店綁了 LINE 群組沒（只有老闆讀得到）
+  /// ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（同店成員都能問；資料庫還沒更新回 null）
+  Future<bool?> handoverLineOn(String storeId);
   Future<LineBindCode> createLineGroupBindCode(String storeId); // 0156：老闆產生群組綁定代碼（10 分鐘、一次性）
   Future<void> setHandoverItemDone(String itemId, bool done); // 0060：清單打勾
   Future<void> saveReminder(String storeId, WorkReminder r, {bool isNew = false});

@@ -1167,13 +1167,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   /// 公版：記錯了可以整天刪掉（試用報告 2026-12-02 B：營收沒有刪除鈕）。以日報表為準的店不給刪。
-  /// 權限同資料庫：老闆、店長都能刪；正職只能刪 App 手動登記的（搬家匯入的不行）
+  /// 權限同資料庫（0192，老闆 12/4）：只有老闆、店長能刪；正職登錯找店長改
   bool get _canDelete {
     final e = _existing;
     if (!AppConfig.selfSignup || e?.id == null || _readOnly || _wrote) return false;
     if (StoreFeatures.of(widget.membership.storeName).excelSynced) return false;
-    final boss = widget.membership.role == Role.owner || widget.membership.role == Role.manager;
-    return boss || (e!.source == 'app' && e.fileImportId == null);
+    return widget.membership.isManager;
   }
 
   Future<void> _delete() async {
