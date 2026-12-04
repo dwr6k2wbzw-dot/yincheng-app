@@ -1230,9 +1230,13 @@ class DemoRepository implements Repository {
   final Map<String, Map<DateTime, int>> _leaveUsed = {};
   double _leaveEnd(String id, DateTime month) =>
       _leaveBase(id, month) - (_leaveUsed[id]?[month] ?? 0);
-  // 範例店的人起算 7 天；自己新增、名冊匯入的人從 0 開始（第四批驗收 2026-12-03：剛加的人就有 7 天特休，看起來像算錯）
+  // 範例店的人起算 7 天；自己新增（含在範例店新增的）、名冊匯入的人從 0 開始（第四批驗收 2026-12-03：剛加的人就有 7 天特休，看起來像算錯）
+  bool _addedByUser(String id) =>
+      _freshPeople.any((x) => x.id == id) ||
+      _demoStaffPeople.any((x) => x.p.id == id) ||
+      _samplePeople.values.any((l) => l.any((x) => x.id == id));
   double _leaveBase(String id, DateTime month) =>
-      (_freshPeople.any((x) => x.id == id) || _demoStaffPeople.any((x) => x.p.id == id) ? 0 : 7) +
+      (_addedByUser(id) ? 0 : 7) +
       (_leaveAdj[id]?.entries
               .where((e) => !e.key.isAfter(month))
               .fold<double>(0, (s, e) => s + e.value) ??

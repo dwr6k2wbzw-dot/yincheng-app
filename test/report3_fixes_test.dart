@@ -179,6 +179,17 @@ void main() {
           isEmpty);
     });
 
+    test('範例店新增的正職：特休從 0 天開始（同自己開的店；Codex P2）', () async {
+      final repo = await signIn('owner@demo');
+      final month = DateTime(DateTime.now().year, DateTime.now().month);
+      await repo.saveShiftPerson('yc', ShiftPerson(id: '', name: '新正職', kind: 'full'), isNew: true);
+      final p = (await repo.shiftMonth('yc', month)).people.singleWhere((x) => x.name == '新正職');
+      final leave = await repo.specialLeaveStatus('yc', month);
+      expect(leave![p.id]!.balance, 0);
+      final old = (await repo.shiftMonth('yc', month)).people.firstWhere((x) => x.isFull && x.name != '新正職');
+      expect(leave[old.id]!.balance, greaterThan(0), reason: '範例店原本的人照舊有特休');
+    });
+
     test('範例酒吧的月合計＝每日營收加總；進貨成本率照進貨算', () async {
       final repo = await signIn('owner@demo');
       final now = DateTime.now();
