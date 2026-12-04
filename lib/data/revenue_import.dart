@@ -132,10 +132,57 @@ class RevenueImportTable {
   ]);
 }
 
+/// 自己對應欄位（#32，三份報告 2026-12-04：舊系統匯出的欄名不一樣就整個看不懂）：
+/// [headerRow]＝表頭在第幾列（0 起算），[columns]＝哪一欄是什麼（資料庫的欄位名稱，跟 [revenueImportTargets] 同一套）。
+/// 沒有對應的欄位一律不要（不會說看不懂）。
+class RevenueColumnMap {
+  final int headerRow;
+  final Map<int, String> columns;
+  const RevenueColumnMap(this.headerRow, this.columns);
+}
+
+/// 自己對應欄位時可以選的（key, 名稱）；順序照範本
+List<(String, String)> revenueImportTargets({required bool multi, RevenueLineSet lines = RevenueLineSet.empty}) => lines.inUse
+    ? [
+        ('date', '日期'),
+        ('guests', '來客數'),
+        for (final l in lines.shown('pay')) ('pay:${l.id}', l.name),
+        for (final l in lines.shown('sale')) ('sale:${l.id}', l.name),
+        ('note', '備註'),
+      ]
+    : [
+        ('date', '日期'),
+        ('guests', '來客數'),
+        ('cash', '現金'),
+        ('credit_card', '刷卡'),
+        ('amex', 'AE'),
+        ('deposit', '訂金'),
+        ('drinks_revenue', '酒水'),
+        ('food_revenue', '餐食'),
+        ('project_amount', '專案'),
+        if (multi) ...[('coffee_revenue', '咖啡'), ('ramen_revenue', '拉麵')],
+        ('note', '備註'),
+      ];
+
+/// 自己對應欄位時，猜表頭在哪一列：前 20 列裡第一個「有字的格子最多」的列
+int guessHeaderRow(List<List<String>> cells) {
+  var best = 0, bestN = -1;
+  for (var i = 0; i < cells.length && i < 20; i++) {
+    final n = cells[i].where((c) => c.trim().isNotEmpty).length;
+    if (n > bestN) {
+      best = i;
+      bestN = n;
+    }
+  }
+  return best;
+}
+
 /// 第一個有「日期」和至少一個營收欄位的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
 /// cells：每一列每一格的文字（Excel 的日期格已經換成 2026-10-24）。
 /// [lines]：用自己分類的店（ops 0185），欄名照自己的收款方式、營收分類（範本的寫法）
-RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet lines = RevenueLineSet.empty}) {
+/// [mapping]：自己對應的欄位（不看表頭寫什麼）
+RevenueImportTable readRevenueTable(List<List<String>> cells,
+    {RevenueLineSet lines = RevenueLineSet.empty, RevenueColumnMap? mapping}) {
   final aliases = lines.inUse
       ? <String, List<String>>{
           'date': _headerAliases['date']!,
@@ -161,7 +208,20 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
   bool isMoney(String k) => _moneyKeys.contains(k) || _isLineKey(k);
   int? head;
   final col = <String, int>{};
-  for (var i = 0; i < cells.length && i < 20; i++) {
+  if (mapping != null) {
+    for (final e in mapping.columns.entries) {
+      if (col.containsKey(e.value)) {
+        return const RevenueImportTable([], '同一個項目對到兩欄，請每個項目只選一欄');
+      }
+      col[e.value] = e.key;
+    }
+    if (!col.containsKey('date')) return const RevenueImportTable([], '請選哪一欄是日期');
+    if (!col.keys.any((k) => k == 'guests' || isMoney(k))) {
+      return const RevenueImportTable([], '請至少選一欄金額（現金、刷卡或營收分類）');
+    }
+    head = mapping.headerRow;
+  }
+  for (var i = 0; mapping == null && i < cells.length && i < 20; i++) {
     final found = <String, int>{};
     for (var c = 0; c < cells[i].length; c++) {
       final h = _norm(cells[i][c]);
@@ -185,8 +245,8 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
     return RevenueImportTable(
       const [],
       names != null
-          ? '找不到「日期」和營收的欄位。請用 App 下載的範本，或把第一列改成：$names'
-          : '找不到「日期」和營收的欄位。請用範本，或把第一列改成：日期、來客數、現金、刷卡、訂金、酒水、餐食',
+          ? '找不到「日期」和營收的欄位。可以按「自己對應欄位」選每一欄是什麼，或用 App 下載的範本、把第一列改成：$names'
+          : '找不到「日期」和營收的欄位。可以按「自己對應欄位」選每一欄是什麼，或用範本、把第一列改成：日期、來客數、現金、刷卡、訂金、酒水、餐食',
     );
   }
 
@@ -200,7 +260,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
   final mapped = col.values.toSet();
   final width = cells.skip(head).fold<int>(0, (w, r) => r.length > w ? r.length : w);
   final unknown = <String>[];
-  for (var c = 0; c < width; c++) {
+  for (var c = 0; mapping == null && c < width; c++) {
     if (mapped.contains(c)) continue;
     final h = c < cells[head].length ? cells[head][c].trim() : '';
     if (_ignoredHeader(h)) continue;
@@ -212,7 +272,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
     return RevenueImportTable(
       const [],
       '這幾欄看不懂：${unknown.join('、')}。'
-      '請把欄名改成範本的寫法（${names ?? '日期、來客數、現金、刷卡、AE、訂金、酒水、餐食、專案…'}），'
+      '可以按「自己對應欄位」選每一欄是什麼；或把欄名改成範本的寫法（${names ?? '日期、來客數、現金、刷卡、AE、訂金、酒水、餐食、專案…'}），'
       '不要的欄位在欄名前加「#」或整欄刪掉，再選一次檔案',
     );
   }
@@ -247,6 +307,161 @@ RevenueImportTable readRevenueTable(List<List<String>> cells, {RevenueLineSet li
     return const RevenueImportTable([], '表頭下面沒有任何一天的營收');
   }
   return RevenueImportTable(rows, null, skipped, [for (final k in col.keys) k]);
+}
+
+// ---------- iCHEF「小結／關帳」報表（#32，三份報告 2026-12-04：已經用 POS 的店每天要重打一次營收） ----------
+// iCHEF 後台 → 小結／關帳 → 選日期區間 → 下載報表。第一列是表頭：
+//   類型（小結／關帳）、操作完成時間（2026/11/10 23:58:01）、營業淨額、…、
+//   「現金(現金支付模組)期間系統營收」「信用卡(信用卡支付模組)期間系統營收」…（每種付款方式一欄）
+// 同 ops sync/ichef_payload.py：只算「關帳」列；營業日照早上 6 點切（凌晨 1 點關帳算前一天）；
+// 信用卡＝刷卡、AE／美國運通＝AE、其他付款方式一律算現金（同日報表的算法）。
+// 報表沒有來客數，也沒有分酒水、餐食：營業淨額整筆記在使用者選的那一類，來客數匯入後再補。
+
+/// 表頭在第幾列（前 5 列裡有「操作完成時間」和「營業淨額」）；不是 iCHEF 關帳報表回傳 null
+int? ichefCloseHeader(List<List<String>> cells) {
+  for (var i = 0; i < cells.length && i < 5; i++) {
+    final h = [for (final c in cells[i]) _norm(c)];
+    if (h.contains('操作完成時間') && h.contains('營業淨額')) return i;
+  }
+  return null;
+}
+
+bool isIchefCloseReport(List<List<String>> cells) => ichefCloseHeader(cells) != null;
+
+/// 「2026/11/10 23:58:01」「2026-11-10 23:58」「2026-11-10」、Excel 的日期時間序號 → 時間（看不懂回 null）
+DateTime? _closeTime(String s) {
+  final v = _ascii(s.trim());
+  final m = RegExp(r'^(\d{4})[/\-.](\d{1,2})[/\-.](\d{1,2})(?:[\sT]+(\d{1,2}):(\d{2})(?::(\d{2}))?)?').firstMatch(v);
+  if (m != null) {
+    return DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), int.parse(m[4] ?? '12'),
+        int.parse(m[5] ?? '0'), int.parse(m[6] ?? '0'));
+  }
+  final serial = RegExp(r'^\d{5}(?:\.\d+)?$').hasMatch(v) ? double.parse(v) : null;
+  if (serial != null && serial >= 36526 && serial < 73051) {
+    final base = DateTime(1899, 12, 30);
+    return base.add(Duration(minutes: (serial * 24 * 60).round()));
+  }
+  return null;
+}
+
+/// iCHEF 的付款方式欄名「信用卡(信用卡支付模組)期間系統營收」→ 「信用卡」
+String _ichefPayName(String header) {
+  final h = header.trim();
+  final m = RegExp(r'^(.+?)\((.+?)支付模組\)').firstMatch(h);
+  return (m?[1] ?? h.replaceAll('期間系統營收', '')).trim();
+}
+
+/// 付款方式算哪一種：card 刷卡、amex、其他（現金）
+String _ichefPayKind(String name) {
+  if (RegExp(r'(AE|AMEX|美國運通|American\s*Express)', caseSensitive: false).hasMatch(name)) return 'amex';
+  if (name.contains('信用卡') || name.contains('刷卡')) return 'card';
+  return 'cash';
+}
+
+/// 讀 iCHEF 關帳報表：一個營業日一列。
+/// [saleKey]：營業淨額記在哪一欄（固定欄位的店：drinks_revenue／food_revenue…；用自己分類的店：sale:<id>）。
+/// 用自己分類的店：刷卡、AE 記在第一個「算刷卡手續費」的收款方式，其他記在第一個一般收款方式。
+RevenueImportTable readIchefCloseReport(List<List<String>> cells,
+    {RevenueLineSet lines = RevenueLineSet.empty, required String saleKey, int cutoffHour = 6}) {
+  final head = ichefCloseHeader(cells);
+  if (head == null) return const RevenueImportTable([], '不是 iCHEF 的關帳報表');
+  final h = cells[head];
+  int? find(bool Function(String) f) {
+    for (var c = 0; c < h.length; c++) {
+      if (f(_norm(h[c]))) return c;
+    }
+    return null;
+  }
+
+  final timeCol = find((x) => x == '操作完成時間')!;
+  final netCol = find((x) => x == '營業淨額')!;
+  final typeCol = find((x) => x == '類型' || x == '種類' || x == '小結/關帳' || x == '小結／關帳') ?? 0;
+  final pays = <(int, String)>[
+    for (var c = 0; c < h.length; c++)
+      if (h[c].trim().endsWith('期間系統營收')) (c, _ichefPayKind(_ichefPayName(h[c]))),
+  ];
+  String at(List<String> r, int c) => c < r.length ? r[c].trim() : '';
+  double money(String s) => double.tryParse(normMoney(s)) ?? 0;
+
+  RevenueLine? payLine(String bucket) {
+    for (final l in lines.shown('pay')) {
+      if (l.active && l.bucket == bucket) return l;
+    }
+    return null;
+  }
+
+  final cashLine = payLine('cash'), cardLine = payLine('card');
+  if (lines.inUse && (cashLine == null || cardLine == null)) {
+    return const RevenueImportTable([], '這家店的收款方式要至少有一個一般收款（例如現金）和一個刷卡類，才能讀 iCHEF 的報表');
+  }
+
+  final days = <String, ({int line, double cash, double card, double amex, double net, int closes})>{};
+  final skipped = <ImportIssue>[];
+  for (var i = head + 1; i < cells.length; i++) {
+    final r = cells[i];
+    if (r.every((v) => v.trim().isEmpty)) continue;
+    final type = at(r, typeCol);
+    if (type != '關帳') continue; // 「小結」是中途結算，不算
+    final t = _closeTime(at(r, timeCol));
+    if (t == null) {
+      skipped.add(ImportIssue(i + 1, '操作完成時間看不懂：${at(r, timeCol)}'));
+      continue;
+    }
+    final biz = t.hour < cutoffHour ? DateTime(t.year, t.month, t.day - 1) : DateTime(t.year, t.month, t.day);
+    final date = '${biz.year}-${biz.month.toString().padLeft(2, '0')}-${biz.day.toString().padLeft(2, '0')}';
+    var cash = 0.0, card = 0.0, amex = 0.0;
+    for (final (c, kind) in pays) {
+      final v = money(at(r, c));
+      if (kind == 'card') {
+        card += v;
+      } else if (kind == 'amex') {
+        amex += v;
+      } else {
+        cash += v;
+      }
+    }
+    final prev = days[date];
+    days[date] = (
+      line: prev?.line ?? i + 1,
+      cash: (prev?.cash ?? 0) + cash,
+      card: (prev?.card ?? 0) + card,
+      amex: (prev?.amex ?? 0) + amex,
+      net: (prev?.net ?? 0) + money(at(r, netCol)),
+      closes: (prev?.closes ?? 0) + 1,
+    );
+  }
+  if (days.isEmpty) {
+    return RevenueImportTable(const [], skipped.isEmpty ? '報表裡沒有「關帳」的紀錄（只有小結，或日期區間沒有營業）' : skipped.first.text,
+        skipped);
+  }
+  String fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
+  final keys = days.keys.toList()..sort();
+  final rows = <RevenueImportRow>[
+    for (final k in keys)
+      RevenueImportRow(
+        line: days[k]!.line,
+        date: k,
+        values: lines.inUse
+            ? {
+                'pay:${cashLine!.id}': fmt(days[k]!.cash),
+                // AE 也算刷卡類（同樣要算手續費）
+                'pay:${cardLine!.id}': fmt(days[k]!.card + days[k]!.amex),
+                saleKey: fmt(days[k]!.net),
+                if (days[k]!.closes > 1) 'note': 'iCHEF 這天關帳 ${days[k]!.closes} 次，已加總',
+              }
+            : {
+                'cash': fmt(days[k]!.cash),
+                'credit_card': fmt(days[k]!.card),
+                'amex': fmt(days[k]!.amex),
+                saleKey: fmt(days[k]!.net),
+                if (days[k]!.closes > 1) 'note': 'iCHEF 這天關帳 ${days[k]!.closes} 次，已加總',
+              },
+      ),
+  ];
+  return RevenueImportTable(rows, null, skipped, [
+    'date',
+    ...rows.first.values.keys,
+  ]);
 }
 
 /// 全形數字換成半形
