@@ -167644,7 +167644,7 @@ var $async$N4=A.k(function(a,b){if(a===1)return A.f(b,r)
 for(;;)switch(s){case 0:l=p.gu7()
 k=A.iC(l,A.R(l).c)
 l=A.a([],t.s)
-for(o=360;o<1440;o+=30)l.push(B.c.cd(B.j.l(B.j.bN(o,60)),2,"0")+":"+B.c.cd(B.j.l(B.j.a1(o,60)),2,"0"))
+for(o=360;o<1800;o+=30)l.push(B.c.cd(B.j.l(B.j.a1(B.j.bN(o,60),24)),2,"0")+":"+B.c.cd(B.j.l(B.j.a1(o,60)),2,"0"))
 n=p.c
 n.toString
 s=3
