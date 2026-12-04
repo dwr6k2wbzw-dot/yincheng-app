@@ -4868,12 +4868,13 @@ class DemoRepository implements Repository {
   };
   final _demoRevImportReq = <String, String>{};
 
-  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId}) {
+  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId, bool replace = false}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(const Duration(hours: 6));
     final today = DateTime(n.year, n.month, n.day);
-    final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day)};
+    final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day): e};
+    final replaceDays = <DateTime>{}; // ops 0193：要取代的那幾天（App 手記的）
     const labels = {
       'cash': '現金', 'credit_card': '刷卡', 'amex': 'AE', 'deposit': '訂金', 'drinks_revenue': '酒水',
       'food_revenue': '餐食', 'project_amount': '專案', 'coffee_revenue': '咖啡', 'ramen_revenue': '拉麵',
@@ -4961,9 +4962,21 @@ class DemoRepository implements Repository {
         continue;
       }
       seen.add(d!);
-      if (have.contains(d)) {
-        skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）'});
-        continue;
+      final old = have[d];
+      if (old != null) {
+        if (!replace) {
+          skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）', 'exists': true});
+          continue;
+        }
+        if (old.source != 'app') {
+          skipped.add({'row': i + 1, 'reason': '這天的營收以日報表為準（不會蓋掉）'});
+          continue;
+        }
+        if (old.fileImportId != null) {
+          skipped.add({'row': i + 1, 'reason': '這天是之前匯入的（要換請先復原那一批）'});
+          continue;
+        }
+        replaceDays.add(d);
       }
       if (lines > 0 && lines != pay) {
         warnings.add({'row': i + 1, 'message': '營收分類合計 ${_fmtNum(lines)} 跟收款合計 ${_fmtNum(pay)} 不一樣（照樣匯入）'});
@@ -4988,9 +5001,17 @@ class DemoRepository implements Repository {
         'warnings': warnings,
         'date_from': day(from),
         'date_to': day(to),
+        'replace': ok.where((o) => replaceDays.contains(o.$2)).length,
       }, rows);
     }
     final list = _revList(storeId);
+    final gone = <RevenueEntry>[];
+    list.removeWhere((x) {
+      final hit = x.fileImportId == null && replaceDays.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
+      if (hit) gone.add(x);
+      return hit;
+    });
+    if (gone.isNotEmpty) _demoRevReplaced[batchId] = gone;
     for (final o in ok) {
       final a = o.$3;
       if (lineSet.inUse) {
@@ -5025,6 +5046,7 @@ class DemoRepository implements Repository {
     return RevenueImportResult.fromJson({
       'batch': batchId,
       'inserted': ok.length,
+      if (gone.isNotEmpty) 'replaced': gone.length,
       'skipped': skipped,
       'warnings': warnings,
       'date_from': day(from),
@@ -5037,15 +5059,17 @@ class DemoRepository implements Repository {
   static String _fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows) async {
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > revenueImportMax) throw Exception('一次最多匯入 $revenueImportMax 天，請分成幾個檔案');
-    return _demoRevCheck(storeId, rows);
+    return _demoRevCheck(storeId, rows, replace: replace);
   }
+
+  final _demoRevReplaced = <String, List<RevenueEntry>>{}; // ops 0193：每一批取代掉的手記（復原時放回去）
 
   @override
   Future<RevenueImportResult> importRevenue(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final prev = _demoRevImportReq[requestId];
     if (prev != null) {
@@ -5053,7 +5077,7 @@ class DemoRepository implements Repository {
       return RevenueImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
     final id = 'demo-rev-batch-${DateTime.now().microsecondsSinceEpoch}';
-    final res = _demoRevCheck(storeId, rows, batchId: id);
+    final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace);
     if (res.batchId == null) return res;
     _demoRevImportReq[requestId] = id;
     (_demoRevImports[storeId] ??= []).insert(
@@ -5076,16 +5100,27 @@ class DemoRepository implements Repository {
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async => [...?_demoRevImports[storeId]];
 
   @override
-  Future<(int, int)> undoRevenueImport(String batchId) async {
+  Future<(int, int, int)> undoRevenueImport(String batchId) async {
     for (final e in _demoRevImports.entries) {
       final i = e.value.indexWhere((b) => b.id == batchId);
       if (i < 0) continue;
       final b = e.value[i];
       if (b.undoneAt != null) throw Exception('這一批已經復原過了');
       final list = _revList(e.key);
-      final before = list.length;
-      list.removeWhere((x) => x.fileImportId == batchId);
-      final deleted = before - list.length;
+      final deletedDays = <DateTime>{};
+      list.removeWhere((x) {
+        if (x.fileImportId != batchId) return false;
+        deletedDays.add(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
+        return true;
+      });
+      final deleted = deletedDays.length;
+      var restored = 0;
+      for (final o in _demoRevReplaced.remove(batchId) ?? const <RevenueEntry>[]) {
+        final day = DateTime(o.bizDate.year, o.bizDate.month, o.bizDate.day);
+        if (!deletedDays.contains(day) || list.any((x) => x.bizDate.year == day.year && x.bizDate.month == day.month && x.bizDate.day == day.day)) continue;
+        list.add(o);
+        restored++;
+      }
       final kept = (b.inserted - deleted).clamp(0, b.inserted);
       e.value[i] = RevenueImportBatch(
         id: b.id,
@@ -5100,7 +5135,7 @@ class DemoRepository implements Repository {
         undoneCount: deleted,
         undoneKept: kept,
       );
-      return (deleted, kept);
+      return (deleted, kept, restored);
     }
     throw Exception('找不到這一批匯入，或你沒有權限');
   }

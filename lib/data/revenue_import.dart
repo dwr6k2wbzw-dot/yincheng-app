@@ -521,6 +521,9 @@ class RevenueImportResult {
   final List<ImportIssue> warnings;
   final DateTime? dateFrom, dateTo;
   final bool repeat;
+
+  /// ops 0193：同一天已經有營收的有幾天（沒選取代時略過的）；選了取代時預覽會取代幾天、真的取代了幾天
+  final int existing, replace, replaced;
   const RevenueImportResult({
     this.batchId,
     this.inserted = 0,
@@ -531,6 +534,9 @@ class RevenueImportResult {
     this.dateFrom,
     this.dateTo,
     this.repeat = false,
+    this.existing = 0,
+    this.replace = 0,
+    this.replaced = 0,
   });
 
   /// 加上 App 讀檔時就略過的列（合計列），照列號排好
@@ -544,6 +550,9 @@ class RevenueImportResult {
         dateFrom: dateFrom,
         dateTo: dateTo,
         repeat: repeat,
+        existing: existing,
+        replace: replace,
+        replaced: replaced,
       );
 
   /// rows：送出去的那些列（資料庫回的 row 是第幾個，從 1 開始；換成檔案裡的列號；0＝整個檔案）
@@ -572,6 +581,9 @@ class RevenueImportResult {
       dateFrom: day(j['date_from']),
       dateTo: day(j['date_to']),
       repeat: j['repeat'] == true,
+      existing: [for (final e in (j['skipped'] is List ? j['skipped'] as List : const [])) if ((e as Map)['exists'] == true) e].length,
+      replace: (j['replace'] as num?)?.toInt() ?? 0,
+      replaced: (j['replaced'] as num?)?.toInt() ?? 0,
     );
   }
 }
