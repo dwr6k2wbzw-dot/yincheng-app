@@ -20,6 +20,7 @@ import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
+import '../data/saas_words.dart';
 
 part 'purchase_extras.dart';
 
@@ -482,7 +483,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${l.length} 筆${open > 0 ? '・未核銷 $open' : ''}',
+                '${l.length} 筆${open > 0 ? sw('・未核銷 $open') : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),
@@ -650,7 +651,7 @@ class _PurchaseTile extends StatelessWidget {
                   color: isToday ? AppColors.warn : (p.amount < 0 ? AppColors.good : null))),
           const SizedBox(width: 4),
           IconButton(
-            tooltip: p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷'),
+            tooltip: sw(p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷')),
             onPressed: canReconcile ? onToggle : null,
             icon: Icon(p.reconciled ? Icons.verified : Icons.radio_button_unchecked,
                 color: p.reconciled ? AppColors.good : AppColors.muted),
@@ -1135,7 +1136,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty;
       _readMsg = [
         if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed && !r.demoOnly) '欄位都已經填了，沒有更動。',
-        if (r.items.isNotEmpty) '讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。',
+        if (r.items.isNotEmpty) sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
         if (dateNote != null) dateNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),
         if (_readFailed && (r.notes == null || r.notes!.trim().isEmpty)) '這張照片讀不出內容，請手動輸入或重拍。',

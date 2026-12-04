@@ -15,6 +15,7 @@ import '../widgets/common.dart';
 import 'shift_assistant_screen.dart';
 
 import 'shift_template_picker.dart';
+import '../data/saas_words.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -1802,7 +1803,7 @@ class _RuleEditorState extends State<_RuleEditor> {
               const SizedBox(height: 16),
               const Text('依星期排不同的班別／時段',
                   style: TextStyle(fontWeight: FontWeight.w600)),
-              Text('例如週五六排 BH、其他天排 B。沒設的星期用上面的第一個。',
+              Text(AppConfig.selfSignup ? '例如週五六排晚班、其他天排早班。沒設的星期用上面的第一個。' : '例如週五六排 BH、其他天排 B。沒設的星期用上面的第一個。',
                   style: TextStyle(
                       color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 6),
@@ -1918,7 +1919,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 autofocus: cur == null,
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
-                    labelText: '班別代碼', hintText: '例：B、BH、RBK', errorText: errM),
+                    labelText: '班別代碼', hintText: AppConfig.selfSignup ? '例：AM、PM、D' : '例：B、BH、RBK', errorText: errM),
               ),
             TextField(
               controller: code ? t : m,

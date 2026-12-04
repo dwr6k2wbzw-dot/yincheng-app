@@ -1261,7 +1261,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   if (parts.isNotEmpty) const SizedBox(height: 6),
                   for (final p in parts) nameCell(p),
                   const SizedBox(height: 4),
-                  _cell('人力／要', w: _nameW),
+                  _cell(sw('人力／要'), w: _nameW),
                   for (final code in markRows) _cell('$code 班', w: _nameW),
                   _cell('正職', w: _nameW),
                 ],

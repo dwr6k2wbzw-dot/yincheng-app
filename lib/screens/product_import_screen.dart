@@ -622,8 +622,8 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
               const SizedBox(height: 4),
               Text(
                   _owner
-                      ? 'Excel 檔：目前的品項（含成本價）、最後盤點量，和進貨報價。第一頁可以直接拿去另一家店匯入。'
-                      : 'Excel 檔：目前的品項、最後盤點量，和進貨報價（不含成本價）。第一頁可以直接拿去另一家店匯入。',
+                      ? 'Excel 檔：目前的品項（含成本價）、最後盤點量，和進貨單價表。第一頁可以直接拿去另一家店匯入。'
+                      : 'Excel 檔：目前的品項、最後盤點量，和進貨單價表（不含成本價）。第一頁可以直接拿去另一家店匯入。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,

@@ -34,11 +34,11 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           ? 'App 登記・日報表已經有同一筆，以日報表為準'
           : p.excelCovered
               ? 'App 登記・日報表沒有這一筆，目前不計入'
-              : 'App 登記・先計入，等日報表帶入';
+              : sw('App 登記・先計入，等日報表帶入');
   final why = p.fromExcel
       ? null
       : p.reconciled
-          ? '已核銷的進貨不能修改或刪除，請先由老闆或店長取消核銷'
+          ? sw('已核銷的進貨不能修改或刪除，請先由老闆或店長取消核銷')
           : !(membership.isManager || mine)
               ? '只有建立這筆的人或老闆、店長可以修改、刪除'
               : null;
@@ -81,7 +81,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
-          _kv('核銷', p.reconciled ? '已核銷' : '未核銷'),
+          _kv(AppConfig.selfSignup ? '付款' : '核銷', sw(p.reconciled ? '已核銷' : '未核銷')),
           _kv('成本算在', p.nextMonth ? '${next.month} 月（${book.month} 月進貨，算到下個月）' : '${book.month} 月',
               color: p.nextMonth ? AppColors.warn : null),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),

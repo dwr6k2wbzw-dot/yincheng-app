@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import 'attendance_check_screen.dart';
 import 'kiosk_screen.dart' show kioskIdPref;
 import 'pin_punch_screen.dart' show editPunchPin;
+import '../data/saas_words.dart';
 
 /// 出勤管理（老闆、店長）：每天看異常清單、確認待確認的打卡、審補登、看出勤、匯出 CSV、設打卡機；
 /// 員工資料：老闆全部可改（含薪率、身分證、帳號）；店長看得到遮罩的身分證、帳號，薪率看得到、可改別人的（ops 0110），自己的只能看。
@@ -957,7 +958,7 @@ class _StaffTabState extends State<_StaffTab> {
                 icon: Icons.info_outline,
                 text: '員工資料＝班表人員的電話、薪資、身分資料',
                 detail: '名單跟「班表人員」是同一份：在這裡新增的人，班表上也會出現。店裡的平板用密碼打卡，不用帳號；'
-                    '要讓他用自己的手機看出勤、薪資單，到「⋯ → 成員管理」邀請，再到班表人員替他對應帳號。',
+                    '要讓他用自己的手機看出勤、薪資單，到「⋯ → 成員管理」邀請，再到班表人員替他連結手機帳號。',
               ),
             ],
             InfoLine(
@@ -1017,7 +1018,7 @@ class _StaffTabState extends State<_StaffTab> {
 }
 
 String bindingLabel(StaffEntry s) => s.userId == null
-    ? '還沒對應 App 帳號'
+    ? sw('還沒對應 App 帳號')
     : '帳號 ${s.userName ?? '—'}${s.userVerified ? '' : '（還沒生效）'}';
 
 class StaffEditScreen extends StatefulWidget {
@@ -1105,11 +1106,14 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   Widget _binding() {
     final e = widget.entry;
     if (e.userId == null) {
-      return const InfoLine(
-          text: '還沒對應 App 帳號',
+      return InfoLine(
+          text: sw('還沒對應 App 帳號'),
           icon: Icons.link_off,
-          detail: '到「班表 → 班表人員」點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
-              '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
+          detail: AppConfig.selfSignup
+              ? '到「班表 → 班表人員」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
+                  '沒連結的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。'
+              : '到「班表 → 班表人員」點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
+                  '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       InfoLine(

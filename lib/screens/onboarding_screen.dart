@@ -384,7 +384,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('取一個訂位網址代號，再選好開放訂位的時段。'),
+        _lead('取一個訂位網址結尾，再選好開放訂位的時段。'),
         const SizedBox(height: 20),
         TextField(
           controller: _slug,
@@ -396,7 +396,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
           onChanged: (_) => setState(() => _err['slug'] = null),
           decoration: InputDecoration(
-            labelText: '訂位網址代號',
+            labelText: '訂位網址結尾',
             hintText: '例如：lane-bar',
             counterText: '',
             prefixIcon: const Icon(Icons.link),
@@ -462,7 +462,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         if (_err['weekdays'] != null) _fieldError(_err['weekdays']!),
         const SizedBox(height: 24),
-        _label('每天名額', '空白＝不限；電話訂位不受限制'),
+        _label('每天名額', '空白＝不限；店家自己新增的訂位不受限制'),
         const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,

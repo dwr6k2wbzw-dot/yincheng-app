@@ -14,6 +14,7 @@ import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../data/saas_words.dart';
 
 class PurchaseQuotesCard extends StatefulWidget {
   const PurchaseQuotesCard({super.key, required this.membership});
@@ -163,8 +164,8 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
         Row(children: [
           Icon(Icons.sell_outlined, color: AppColors.primary),
           const SizedBox(width: 12),
-          const Expanded(
-              child: Text('進貨報價',
+          Expanded(
+              child: Text(sw('進貨報價'),
                   style: TextStyle(
                       fontWeight: FontWeight.w600, fontSize: AppType.title))),
           if (live.isNotEmpty)
@@ -175,7 +176,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
         const SizedBox(height: 4),
         Text(
           error
-              ? '進貨報價暫時讀不到，下拉可以重新整理'
+              ? sw('進貨報價暫時讀不到，下拉可以重新整理')
               : live.isEmpty && hidden.isEmpty
                   ? '還沒有資料。新增進貨時拍送貨單，讀到的品項和單價會自動列在這裡${_canEdit ? '；也可以自己新增' : ''}。'
                   : '每個品項最近一次的進貨單價，來自拍照讀到的送貨單${_canEdit ? '；點一項可以修改、搬到別的類別或拿掉' : ''}',

@@ -311,7 +311,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     s,
                     SetupStep.accounts,
                     0,
-                    '員工對應 App 帳號',
+                    '員工連結手機帳號',
                     '對應好之後，員工用自己的手機看得到自己的出勤、薪資單，也能申請補登和加班。不對應也能在平板用密碼打卡。',
                     _accountsBody(s),
                   ),
@@ -366,7 +366,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           Text(
             s.ready
                 ? '員工可以在店裡的平板輸入密碼打卡了。遲到、早退、漏打會列在出勤管理的「異常」。'
-                : '照順序做完 5 項就能打卡；最下面的「員工對應 App 帳號」是建議做，不算在 5 項裡。',
+                : '照順序做完 5 項就能打卡；最下面的「員工連結手機帳號」是建議做，不算在 5 項裡。',
             style: TextStyle(
               color: AppColors.muted,
               fontSize: AppType.small,
