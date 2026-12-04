@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../services/load_timing.dart';
 import '../data/rent_base.dart';
+import '../data/sales_tax.dart';
 import '../data/month_compare.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -41,6 +42,7 @@ class _DashboardData {
   /// 這家店的收款方式、營收分類（ops 0185，公版）；空的＝照原本的固定欄位
   RevenueLineSet lineSet = RevenueLineSet.empty;
   String? plTitle; // 損益表抬頭的店名（例「小城外(一店)」）
+  SalesTaxMode? taxMode; // 營業稅怎麼課（ops 0195，公版；沒設定＝不顯示）
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
   List<DailyRevenue> days = const []; // 本月與上個月每日營收（趨勢線、較上月同期）
@@ -224,6 +226,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.plTitle(id).then<String?>((v) => v, onError: (_) => null),
           // 租金基底照酒吧營收自動算（ops 0173）：讀不到（資料庫還沒更新）就照手填
           repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
+          // 營業稅預估（ops 0195，只在公版）
+          if (AppConfig.selfSignup) repo.salesTaxMode(id).then<SalesTaxMode?>((v) => v, onError: (_) => null),
         ],
       ]);
       final months = r[0] as List<MonthlySummary>;
@@ -240,6 +244,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.accounts = r[8] as List<PlAccount>;
         d.plTitle = r[9] as String?;
         d.rentBar = r[10] as (double, DateTime)?;
+        if (AppConfig.selfSignup) d.taxMode = r[11] as SalesTaxMode?;
       }
     }
     markLoad('總覽資料');
@@ -562,7 +567,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           reservation,
           if (profit != null)
             _tile('本月損益', _short(profit), color: profit >= 0 ? AppColors.good : AppColors.bad,
-                sub: s.revenue > 0 ? '占營收 ${pct(profit / s.revenue)}' : null)
+                // 未稅時分母也用未稅營收（跟下面的損益卡片一致；Codex P2）
+                sub: s.revenue > 0 ? '占營收 ${pct(profit / _plRevenue(d, s))}' : null)
           else
             _tile('目標達成', s.targetRate == null ? '—' : pct(s.targetRate), sub: s.targetAmount == null ? '尚未設定目標' : null),
           _tile('來客數', money.format(s.guests), unit: '人', trailing: cmp.guests),
@@ -801,12 +807,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return '$sign${money.format(a.round())}';
   }
 
+  /// 營業稅：損益看含稅還是未稅（ops 0195，公版；只是畫面上的切換，不存）
+  bool _netOfTax = false;
+  /// 這個月的預估營業稅（沒設定、免稅＝0）
+  double _taxOf(_DashboardData d, MonthlySummary s) => d.taxMode?.taxIn(s.revenue) ?? 0;
+  /// 損益用的營業收入：切到未稅就扣掉預估營業稅
+  double _plRevenue(_DashboardData d, MonthlySummary s) => _netOfTax ? s.revenue - _taxOf(d, s) : s.revenue;
+
   /// 本月損益（與 _profitCard 同一算法）
   double _profitOf(_DashboardData d, MonthlySummary s) {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.cardFee(s);
-    return s.revenue - s.purchaseCost - misc - rent - payroll;
+    return _plRevenue(d, s) - s.purchaseCost - misc - rent - payroll;
   }
 
   /// 損益設定（ops 0169）：只有公版、只有老闆
@@ -825,10 +838,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rent = (d.rentBase ?? 0) + rentItems;
     final payroll = (d.payrollBase ?? 0) + payrollItems;
     final misc = s.miscCost + miscItems;
-    final profit = s.revenue - s.purchaseCost - misc - rent - payroll;
+    final tax = _taxOf(d, s);
+    final revenue = _plRevenue(d, s);
+    final profit = revenue - s.purchaseCost - misc - rent - payroll;
     final missing = [if (d.rentBase == null) '租金', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
-    String ofRevenue(double v) => pct(s.revenue > 0 ? v / s.revenue : null);
+    String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
           child: Row(children: [
@@ -887,9 +902,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text('人事預估不完整：${d.payrollAutoNote}',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
+        if (d.taxMode != null && d.taxMode!.rate > 0) ...[
+          const SizedBox(height: 10),
+          // 營業稅預估（ops 0195，三份報告 #86）：切換含稅／未稅
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('含稅')),
+              ButtonSegment(value: true, label: Text('未稅')),
+            ],
+            selected: {_netOfTax},
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            onSelectionChanged: (v) => setState(() => _netOfTax = v.first),
+          ),
+        ],
         const SizedBox(height: 10),
         // 排序：租金、人事、進貨、雜項（老闆 2026-10-29）
-        line('營業收入', s.revenue, minus: false),
+        line(_netOfTax && tax > 0 ? '營業收入（未稅）' : '營業收入', revenue, minus: false),
+        if (tax > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text(
+                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}（${d.taxMode!.title}，營收 ÷ ${1 + d.taxMode!.rate} 拆出來，沒扣進項）',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
         line('租金${rentItems != 0 ? '（含明細 ${ntd(rentItems)}）' : ''}', rent),
         line('人事${d.payrollAuto && !d.payrollEst!.published ? '（預估）' : ''}${payrollItems != 0 ? '（含明細 ${ntd(payrollItems)}）' : ''}', payroll),
         line('進貨（不含雜項類）', s.purchaseCost),

@@ -11,6 +11,7 @@ import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
 import 'account_delete.dart';
+import 'sales_tax.dart';
 import 'subscription.dart';
 import 'vendor_rules.dart';
 import 'pl_template.dart';
@@ -162,6 +163,9 @@ abstract class Repository {
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);
+  /// ops 0195：營業稅怎麼課（公版；沒設定、資料庫還沒更新回 null）
+  Future<SalesTaxMode?> salesTaxMode(String storeId);
+  Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 損益表的會計科目（ops 0142，只有老闆）。資料庫還沒更新回空的（匯出用舊格式）

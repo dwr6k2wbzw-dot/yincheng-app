@@ -28,6 +28,7 @@ import 'shift_templates.dart';
 import 'staff_import.dart';
 import 'store_features.dart';
 import 'account_delete.dart';
+import 'sales_tax.dart';
 import 'subscription.dart';
 import '../services/clock.dart';
 
@@ -2475,6 +2476,11 @@ class DemoRepository implements Repository {
   // 0039 刷卡手續費率（預設 0.02）＋每月固定支出（示範用，依店別）
   final _cardFeeRate = <String, double>{};
   final _recurring = <String, List<RecurringExpenseItem>>{};
+  @override
+  Future<SalesTaxMode?> salesTaxMode(String storeId) async => _taxModes[storeId];
+  @override
+  Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async => _taxModes[storeId] = mode;
+  final _taxModes = <String, SalesTaxMode?>{}; // ops 0195（示範版只存在這一次）
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;

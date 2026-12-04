@@ -15,6 +15,7 @@ import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'account_delete.dart';
+import 'sales_tax.dart';
 import 'subscription.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
@@ -674,6 +675,22 @@ class SupabaseRepository implements Repository {
     final rate = r == null ? 0.02 : toDouble(r['card_fee_rate']);
     RowCache.put(_ck('cardfee', [storeId]), {'v': rate});
     return rate;
+  }
+
+  // ---------------- 0195 營業稅預估 ----------------
+  @override
+  Future<SalesTaxMode?> salesTaxMode(String storeId) async {
+    try {
+      final r = await _db.from('store_settings').select('sales_tax_mode').eq('store_id', storeId).maybeSingle();
+      return SalesTaxMode.of(r?['sales_tax_mode'] as String?);
+    } catch (_) {
+      return null; // 資料庫還沒有 0195
+    }
+  }
+
+  @override
+  Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async {
+    await _db.from('store_settings').upsert({'store_id': storeId, 'sales_tax_mode': mode?.key}, onConflict: 'store_id');
   }
 
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
