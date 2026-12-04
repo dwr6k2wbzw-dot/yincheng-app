@@ -1512,6 +1512,11 @@ class DemoRepository implements Repository {
   @override
   Future<bool> lineGroupBound(String storeId) async => storeId == 'xc';
   @override
+  Future<bool?> handoverLineOn(String storeId) async =>
+      await lineGroupBound(storeId) &&
+      await lineNotifyEnabled(storeId) &&
+      (await lineNotifyEvents(storeId)).contains('handover_important');
+  @override
   Future<LineBindCode> createLineGroupBindCode(String storeId) async =>
       LineBindCode((DateTime.now().millisecondsSinceEpoch % 100000000).toString().padLeft(8, '0'),
           DateTime.now().add(const Duration(minutes: 10)));
@@ -4536,14 +4541,16 @@ class DemoRepository implements Repository {
     final owners = mine.where((x) => x.role == Role.owner).length;
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
+    final trialEnds = DateTime.now().add(Duration(days: ended ? -1 : days));
     return SubscriptionStatus(
       managed: true,
       status: closing ? 'cancelled' : 'trial',
       access: ended || closing ? 'readonly' : 'full',
       closing: closing,
       deleteAfter: _demoCloseUntil,
-      trialEndsAt: DateTime.now().add(Duration(days: ended ? -1 : days)),
+      trialEndsAt: trialEnds,
       daysLeft: days,
+      bookingPauseAt: closing ? null : trialEnds.add(const Duration(days: 14)), // ops 0192
       storeCount: owners < 1 ? 1 : owners,
       priceFirst: owner ? 990 : null,
       priceExtra: owner ? 690 : null,

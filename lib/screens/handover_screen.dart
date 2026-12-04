@@ -107,6 +107,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   HandoverBoard? _board;
   bool _started = false;
   final _seen = <String>{};
+  // ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（三份報告 #69：沒接 LINE 也說會發）；null＝不知道
+  bool? _handoverToLine;
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -139,7 +141,14 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     super.dispose();
   }
 
+  void _refreshHandoverLine() {
+    _repo.handoverLineOn(_store).then((v) {
+      if (mounted) setState(() => _handoverToLine = v);
+    }).catchError((_) {});
+  }
+
   Future<HandoverBoard> _load() async {
+    _refreshHandoverLine();
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
     if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
     // 打開就算讀過（只標一次；失敗不影響畫面）
@@ -260,9 +269,16 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     title: Row(children: [
                       Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.bad),
                       const SizedBox(width: 6),
-                      const Flexible(child: Text('重要，發到 LINE 群組', style: TextStyle(fontWeight: FontWeight.w700))),
+                      Flexible(
+                          child: Text(_handoverToLine == false ? '重要' : '重要，發到 LINE 群組',
+                              style: const TextStyle(fontWeight: FontWeight.w700))),
                     ]),
-                    subtitle: Text(editing && (n.important) ? '已經發過；取消勾選不會收回 LINE 訊息' : '一般交接只在 App 裡看；真的要大家馬上知道的才勾',
+                    subtitle: Text(
+                        _handoverToLine == false
+                            ? '這家店的 LINE 群組沒接（或沒打開重要交接），只會在 App 裡標成紅色「重要」'
+                            : editing && (n.important)
+                                ? '已經發過；取消勾選不會收回 LINE 訊息'
+                                : '一般交接只在 App 裡看；真的要大家馬上知道的才勾',
                         style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   ),
                 ),
@@ -313,7 +329,11 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final d = await _handoverSheet();
     if (d == null) return;
     await _run(() => _repo.addHandover(_store, d.body, d.items, d.photo == null ? null : dataUrlBytes(d.photo!), important: d.important),
-        ok: d.important ? '已送出，也會發到 LINE 群組' : '已送出交接');
+        ok: !d.important
+            ? '已送出交接'
+            : _handoverToLine == false
+                ? '已送出，標成重要（LINE 群組沒接，只在 App 裡）'
+                : '已送出，也會發到 LINE 群組');
   }
 
   Future<void> _showPhoto(String path) => showStoragePhoto(context, path);
@@ -343,7 +363,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     if (d.body == n.body.trim() && listEquals(d.items, [for (final i in n.items) i.body]) && d.important == n.important) return;
     final nowImportant = d.important && !n.important;
     await _run(() => _repo.updateHandover(n.id, d.body, d.items, important: d.important == n.important ? null : d.important),
-        ok: nowImportant ? '已修改，並發到 LINE 群組' : '已修改');
+        ok: nowImportant && _handoverToLine != false ? '已修改，並發到 LINE 群組' : '已修改');
   }
 
   static String _when(DateTime t) {
@@ -540,6 +560,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     );
     _repo.lineGroupBound(_store).then((v) {
       if (mounted) setState(() => _lineGroupBound = v);
+      _refreshHandoverLine();
     }).catchError((_) {});
   }
 
@@ -600,6 +621,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       if (_isOwner) {
         _repo.lineGroupBound(_store).then((v) {
           if (mounted) setState(() => _lineGroupBound = v);
+      _refreshHandoverLine();
         }).catchError((_) {});
         _repo.lineNotifyEnabled(_store).then((v) {
           if (mounted) setState(() => _lineOn = v);
@@ -638,6 +660,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     _loadLineStatus();
                     _repo.lineGroupBound(_store).then((v) {
                       if (mounted) setState(() => _lineGroupBound = v);
+      _refreshHandoverLine();
                     }).catchError((_) {});
                   },
                   child: Text(_lineStatus?.connected == true ? '查看' : '設定'),
@@ -667,6 +690,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                       setState(() => _lineOn = v);
                       try {
                         await _repo.saveLineNotifyEnabled(_store, v);
+                        _refreshHandoverLine();
                         if (mounted) {
                           showMessage(
                               context,

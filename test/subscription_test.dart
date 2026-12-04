@@ -60,6 +60,21 @@ void main() {
       expect(subscriptionBanner(off, owner: true)!.text, contains('已停用'));
     });
 
+    test('客人訂位頁暫停（ops 0192）：還沒到寫哪天、到了寫已經暫停、付了錢沒有', () {
+      final now = DateTime(2026, 12, 20, 12);
+      final pause = DateTime(2026, 12, 28, 10);
+      final running = SubscriptionStatus(managed: true, status: 'trial', access: 'full', daysLeft: 3, bookingPauseAt: pause);
+      final ended = SubscriptionStatus(managed: true, status: 'trial', access: 'readonly', daysLeft: 0, bookingPauseAt: pause);
+      expect(bookingPauseText(running, now: now), '試用結束 14 天後（12 月 28 日）客人的線上訂位頁會暫停，付款後恢復。');
+      expect(bookingPauseText(ended, now: now), '客人的線上訂位頁 12 月 28 日起暫停。');
+      expect(bookingPauseText(ended, now: DateTime(2026, 12, 28, 10)), contains('已經暫停'));
+      expect(bookingPauseText(const SubscriptionStatus(managed: true, status: 'active')), isNull);
+      expect(bookingPauseText(SubscriptionStatus(managed: true, status: 'cancelled', closing: true, bookingPauseAt: pause)), isNull,
+          reason: '申請刪除的店另外講（訂位頁已經停了）');
+      expect(subscriptionBanner(ended, owner: true)!.text, allOf(contains('只能看'), contains('線上訂位頁'), contains('付款後馬上恢復')));
+      expect(subscriptionBanner(ended, owner: false)!.text, allOf(contains('線上訂位頁'), contains('請找老闆')));
+    });
+
     test('條款', () {
       final d = TermsDoc.fromJson({'doc': 'terms', 'version': '2026-12-03', 'title': '服務條款', 'url': 'https://x.test/t'});
       expect(d.toAccept(), {'doc': 'terms', 'version': '2026-12-03'});

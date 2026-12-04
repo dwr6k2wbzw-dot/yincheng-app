@@ -16,6 +16,7 @@ class SubscriptionStatus {
     this.monthlyTotal,
     this.closing = false,
     this.deleteAfter,
+    this.bookingPauseAt,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -38,6 +39,9 @@ class SubscriptionStatus {
   final bool closing;
   final DateTime? deleteAfter;
 
+  /// 客人線上訂位頁哪一刻起暫停（ops 0192：試用到期 14 天後、扣款失敗 21 天後、停權馬上；null＝不會暫停）
+  final DateTime? bookingPauseAt;
+
   static const none = SubscriptionStatus(managed: false);
 
   bool get readOnly => managed && access != 'full';
@@ -59,6 +63,7 @@ class SubscriptionStatus {
       monthlyTotal: i(j['monthly_total']),
       closing: j['closing'] == true,
       deleteAfter: d(j['delete_after']),
+      bookingPauseAt: d(j['booking_pause_at']),
     );
   }
 }
@@ -74,8 +79,9 @@ class SubscriptionStatus {
       warn: true
     );
   }
+  final b = bookingPauseText(s) ?? '';
   if (s.access == 'suspended') {
-    return (text: owner ? '帳號已停用，資料只能看。付款後馬上恢復。' : '這家店的帳號已停用，資料只能看。', warn: true);
+    return (text: owner ? '帳號已停用，資料只能看。$b付款後馬上恢復。' : '這家店的帳號已停用，資料只能看。$b', warn: true);
   }
   if (s.readOnly) {
     final why = switch (s.status) {
@@ -84,7 +90,10 @@ class SubscriptionStatus {
       'cancelled' => '方案已取消',
       _ => '還沒付款',
     };
-    return (text: owner ? '$why，現在只能看、不能新增或修改。付款後馬上恢復。' : '$why，現在只能看、不能新增或修改。請找老闆處理。', warn: true);
+    return (
+      text: owner ? '$why，現在只能看、不能新增或修改。$b付款後馬上恢復。' : '$why，現在只能看、不能新增或修改。$b請找老闆處理。',
+      warn: true
+    );
   }
   if (s.status == 'past_due') {
     return (text: owner ? '這個月扣款沒有成功，請更新付款方式，以免變成只能看。' : '這家店這個月扣款沒有成功，請提醒老闆。', warn: true);
@@ -95,6 +104,16 @@ class SubscriptionStatus {
     return (text: n <= 0 ? '今天是試用最後一天。' : '試用還剩 $n 天。', warn: false);
   }
   return null;
+}
+
+/// 客人線上訂位頁暫停的那一句（ops 0192，老闆 12/4：試用到期 14 天後暫停）。不會暫停、申請刪除中回 null
+String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
+  final at = s.bookingPauseAt;
+  if (!s.managed || s.closing || at == null) return null;
+  final t = now ?? DateTime.now();
+  if (!t.isBefore(at)) return '客人的線上訂位頁已經暫停（客人會看到「請直接聯絡店家」）。';
+  if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，付款後恢復。';
+  return '客人的線上訂位頁 ${closeDayText(at, now: t)}起暫停。';
 }
 
 /// 刪除日期的寫法（跟 dateText 一樣：今年不寫年份；資料層不 import 畫面那邊的工具）
