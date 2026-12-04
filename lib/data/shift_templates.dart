@@ -16,6 +16,9 @@ class ShiftTemplate {
   /// 班別代碼＋時間（空＝用 V／休 記號）
   final List<(String, String)> codes;
   final List<String> ranges;
+
+  /// 週一～週日每個班別要幾人（ops 0191 照班別設人數；加起來＝staffing 的人數）
+  final List<Map<String, int>> marks;
   const ShiftTemplate({
     required this.kind,
     required this.label,
@@ -24,6 +27,7 @@ class ShiftTemplate {
     required this.staffing,
     this.codes = const [],
     this.ranges = const [],
+    this.marks = const [],
   });
 
   /// 一句話摘要：「平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00」
@@ -69,6 +73,15 @@ const shiftTemplates = <ShiftTemplate>[
     staffing: [(2, 1), (2, 1), (2, 1), (3, 1), (4, 1), (4, 1), (3, 1)],
     codes: [('B', '18:00-01:00'), ('BL', '19:00-02:00')],
     ranges: ['18:00-23:00', '20:00-02:00'],
+    marks: [
+      {'B': 1, 'BL': 1},
+      {'B': 1, 'BL': 1},
+      {'B': 1, 'BL': 1},
+      {'B': 2, 'BL': 1},
+      {'B': 2, 'BL': 2},
+      {'B': 2, 'BL': 2},
+      {'B': 2, 'BL': 1},
+    ],
   ),
   ShiftTemplate(
     kind: 'cafe',
@@ -78,6 +91,15 @@ const shiftTemplates = <ShiftTemplate>[
     staffing: [(2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (3, 1), (3, 1)],
     codes: [('AM', '08:00-16:00'), ('PM', '12:00-20:00')],
     ranges: ['08:00-12:00', '12:00-16:00', '16:00-20:00'],
+    marks: [
+      {'AM': 1, 'PM': 1},
+      {'AM': 1, 'PM': 1},
+      {'AM': 1, 'PM': 1},
+      {'AM': 1, 'PM': 1},
+      {'AM': 1, 'PM': 1},
+      {'AM': 2, 'PM': 1},
+      {'AM': 2, 'PM': 1},
+    ],
   ),
   ShiftTemplate(
     kind: 'restaurant',
@@ -87,6 +109,15 @@ const shiftTemplates = <ShiftTemplate>[
     staffing: [(4, 2), (4, 2), (4, 2), (4, 2), (5, 2), (5, 2), (5, 2)],
     codes: [('L', '10:30-15:00'), ('D', '16:30-22:00'), ('F', '11:00-21:00')],
     ranges: ['11:00-15:00', '17:00-21:00'],
+    marks: [
+      {'L': 2, 'D': 2},
+      {'L': 2, 'D': 2},
+      {'L': 2, 'D': 2},
+      {'L': 2, 'D': 2},
+      {'L': 2, 'D': 3},
+      {'L': 2, 'D': 3},
+      {'L': 2, 'D': 3},
+    ],
   ),
   ShiftTemplate(
     kind: 'other',
