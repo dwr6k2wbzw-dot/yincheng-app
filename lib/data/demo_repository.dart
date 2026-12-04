@@ -824,6 +824,7 @@ class DemoRepository implements Repository {
       timeRange: o.timeRange,
       sortOrder: o.sortOrder,
       hidden: hidden,
+      label: o.label,
     );
   }
 
