@@ -83,7 +83,7 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final (String title, String body, Color color) = s.closing
+    var (String title, String body, Color color) = s.closing
         ? (
             '已經申請刪除',
             '${s.deleteAfter == null ? '保留期限到了以後' : '${dateText(s.deleteAfter!)}以後'}會刪除這個帳號底下所有店的資料（含分店），'
@@ -105,6 +105,8 @@ class _StatusCard extends StatelessWidget {
       ('cancelled', _) => ('方案已取消', '資料還在，只能看。重新付款就恢復。', AppColors.muted),
       _ => ('照常使用', '', AppColors.good),
     };
+    final booking = bookingPauseText(s);
+    if (booking != null) body = body.isEmpty ? booking : '$body$booking';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

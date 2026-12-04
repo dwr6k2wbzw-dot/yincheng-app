@@ -1302,6 +1302,15 @@ class SupabaseRepository implements Repository {
       (await _db.from('line_groups').select('store_id').eq('store_id', storeId)).isNotEmpty;
 
   @override
+  Future<bool?> handoverLineOn(String storeId) async {
+    try {
+      return await _db.rpc('handover_line_on', params: {'p_store': storeId}) == true;
+    } catch (_) {
+      return null; // 資料庫還沒有 0192：照舊的說法
+    }
+  }
+
+  @override
   Future<LineBindCode> createLineGroupBindCode(String storeId) async {
     final r = await _db.rpc('line_group_bind_code', params: {'p_store': storeId});
     return LineBindCode.fromJson(Map<String, dynamic>.from(r as Map));
