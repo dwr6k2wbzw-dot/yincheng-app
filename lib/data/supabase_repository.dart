@@ -14,6 +14,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'account_delete.dart';
 import 'subscription.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
@@ -2768,6 +2769,44 @@ class SupabaseRepository implements Repository {
   Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs) async {
     final r = await _db.rpc('terms_accept', params: {'p_items': [for (final d in docs) d.toAccept()]});
     return [for (final x in (r as List? ?? const [])) TermsDoc.fromJson(Map<String, dynamic>.from(x as Map))];
+  }
+
+  // ---------------- 刪除店家、刪除帳號（ops 0190，公版） ----------------
+  @override
+  Future<DateTime> closeOrg(String storeId, String confirmName) async {
+    final r = await _db.rpc('org_close', params: {'p_store': storeId, 'p_confirm': confirmName});
+    return DateTime.parse(r as String).toLocal();
+  }
+
+  @override
+  Future<void> undoCloseOrg(String storeId) async => await _db.rpc('org_close_undo', params: {'p_store': storeId});
+
+  @override
+  Future<AccountDeleteCheck> accountDeleteCheck() async {
+    try {
+      final r = await _db.rpc('account_delete_check');
+      return r is Map ? AccountDeleteCheck.fromJson(Map<String, dynamic>.from(r)) : const AccountDeleteCheck(allowed: false);
+    } catch (e) {
+      if (_noSubscriptionFn(e)) return const AccountDeleteCheck(allowed: false); // 資料庫還沒有 0190
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> deleteMyAccount() async {
+    try {
+      final r = await _db.functions.invoke('delete-account', body: const <String, dynamic>{});
+      final d = r.data;
+      if (d is Map && d['ok'] == true) return;
+      throw AccountDeleteError(d is Map && d['error'] is String ? d['error'] as String : '暫時刪不了，請稍後再試');
+    } on FunctionException catch (e) {
+      final d = e.details;
+      throw AccountDeleteError(d is Map && d['error'] is String
+          ? d['error'] as String
+          : e.status == 404
+              ? '刪除帳號的功能還沒開通，請稍後再試'
+              : '暫時連不上，請稍後再試');
+    }
   }
 
   @override

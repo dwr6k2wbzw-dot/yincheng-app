@@ -14,6 +14,8 @@ class SubscriptionStatus {
     this.priceFirst,
     this.priceExtra,
     this.monthlyTotal,
+    this.closing = false,
+    this.deleteAfter,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -31,6 +33,10 @@ class SubscriptionStatus {
 
   /// 價格只有老闆拿得到（其他人是 null）
   final int? priceFirst, priceExtra, monthlyTotal;
+
+  /// 老闆申請刪除店家了（ops 0190）：整個帳號底下的店只能看，deleteAfter 那天以後真的刪掉、不能恢復
+  final bool closing;
+  final DateTime? deleteAfter;
 
   static const none = SubscriptionStatus(managed: false);
 
@@ -51,6 +57,8 @@ class SubscriptionStatus {
       priceFirst: i(j['price_first']),
       priceExtra: i(j['price_extra']),
       monthlyTotal: i(j['monthly_total']),
+      closing: j['closing'] == true,
+      deleteAfter: d(j['delete_after']),
     );
   }
 }
@@ -58,6 +66,14 @@ class SubscriptionStatus {
 /// 標題列下面那一條：要不要顯示、寫什麼、是不是警告色。不用顯示回 null
 ({String text, bool warn})? subscriptionBanner(SubscriptionStatus s, {required bool owner}) {
   if (!s.managed) return null;
+  // 申請刪除（ops 0190）：大家都看得到哪天刪；老闆可以在「方案與付款」恢復
+  if (s.closing) {
+    final when = s.deleteAfter == null ? '' : '，${closeDayText(s.deleteAfter!)}會刪除所有資料';
+    return (
+      text: owner ? '這家店已經申請刪除$when。要繼續用，到「方案與付款」恢復。' : '這家店已經申請刪除$when，現在只能看。',
+      warn: true
+    );
+  }
   if (s.access == 'suspended') {
     return (text: owner ? '帳號已停用，資料只能看。付款後馬上恢復。' : '這家店的帳號已停用，資料只能看。', warn: true);
   }
@@ -79,6 +95,12 @@ class SubscriptionStatus {
     return (text: n <= 0 ? '今天是試用最後一天。' : '試用還剩 $n 天。', warn: false);
   }
   return null;
+}
+
+/// 刪除日期的寫法（跟 dateText 一樣：今年不寫年份；資料層不 import 畫面那邊的工具）
+String closeDayText(DateTime d, {DateTime? now}) {
+  final y = (now ?? DateTime.now()).year;
+  return d.year == y ? '${d.month} 月 ${d.day} 日' : '${d.year} 年 ${d.month} 月 ${d.day} 日';
 }
 
 /// 每月費用的算式（只有老闆看得到價格）：「990 ＋ 690 × 1 ＝ 1,680」

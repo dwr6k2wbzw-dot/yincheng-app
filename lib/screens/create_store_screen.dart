@@ -10,6 +10,7 @@ import '../data/subscription.dart';
 import '../theme.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/terms_consent.dart';
+import 'delete_account_screen.dart';
 import 'shift_template_picker.dart';
 
 /// 自助註冊第二步（公版，ops 0119）：登入了、還沒有任何店 → 幫自己的店取名字。
@@ -242,6 +243,14 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 onPressed: _busy ? null : () => _confirmSignOut(state),
                 style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
                 child: const Text('登出'),
+              ),
+              // 還沒有店的人也要刪得了帳號（ops 0190，#13；例如員工離職後被移出所有的店）
+              TextButton(
+                onPressed: _busy
+                    ? null
+                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeleteAccountScreen())),
+                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.muted),
+                child: const Text('刪除帳號'),
               ),
             ]),
           ),
