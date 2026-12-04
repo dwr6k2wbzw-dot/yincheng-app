@@ -210,9 +210,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// 加時段：從清單點選（修改清單 #28：轉盤選時間不好按），每 30 分鐘一格，可以一次選好幾個
   Future<void> _addSlot() async {
     final have = _slots.toSet();
+    // 早上 6 點排到隔天凌晨 5:30（過午夜接單的酒吧也選得到；Codex P2）
     final all = [
-      for (var m = 6 * 60; m < 24 * 60; m += 30)
-        '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
+      for (var m = 6 * 60; m < 30 * 60; m += 30)
+        '${((m ~/ 60) % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
     ];
     final picked = await showModalBottomSheet<Set<String>>(
       context: context,
