@@ -83,8 +83,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   Future<void> _refresh({bool jumpToFirstOpen = false}) async {
     try {
-      final s = await AppScope.of(context).repo
+      var s = await AppScope.of(context).repo
           .onboardingStatus(widget.membership.storeId);
+      if (!s.page && (await SharedPreferences.getInstance()).getBool(onboardingPageOkKey(widget.membership.storeId)) == true) {
+        s = s.withPageDone();
+      }
       if (!mounted) return;
       setState(() {
         _status = s;
@@ -204,19 +207,57 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     }
   }
 
+  /// 加時段：從清單點選（修改清單 #28：轉盤選時間不好按），每 30 分鐘一格，可以一次選好幾個
   Future<void> _addSlot() async {
-    final t = await showTimePicker(
+    final have = _slots.toSet();
+    final all = [
+      for (var m = 6 * 60; m < 24 * 60; m += 30)
+        '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
+    ];
+    final picked = await showModalBottomSheet<Set<String>>(
       context: context,
-      initialTime: const TimeOfDay(hour: 19, minute: 0),
-      helpText: '加一個訂位時段',
-      builder: (c, child) => MediaQuery(
-        data: MediaQuery.of(c).copyWith(alwaysUse24HourFormat: true),
-        child: child!,
-      ),
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) {
+        final sel = <String>{};
+        return StatefulBuilder(
+          builder: (c, set) => SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const Text('加訂位時段', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+                const SizedBox(height: 4),
+                Text('點要加的時間，可以選好幾個；已經有的不會出現。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                const SizedBox(height: 12),
+                Flexible(
+                  child: SingleChildScrollView(
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final t in all)
+                        if (!have.contains(t))
+                          FilterChip(
+                            label: Text(t, style: const TextStyle(fontFeatures: tabular)),
+                            selected: sel.contains(t),
+                            onSelected: (v) => set(() => v ? sel.add(t) : sel.remove(t)),
+                          ),
+                    ]),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                FilledButton(
+                  onPressed: sel.isEmpty ? null : () => Navigator.pop(c, sel),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  child: Text(sel.isEmpty ? '先點要加的時間' : '加進去（${sel.length} 個）'),
+                ),
+              ]),
+            ),
+          ),
+        );
+      },
     );
-    if (t == null) return;
+    if (picked == null || picked.isEmpty || !mounted) return;
     setState(() {
-      _slots = normalizeSlots([..._slots, '${t.hour}:${t.minute}']);
+      _slots = normalizeSlots([..._slots, ...picked]);
       _err['slots'] = _slots.length > 48 ? '訂位時段最多 48 個' : null;
     });
   }
@@ -508,7 +549,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('放上 logo 或封面照，客人打開訂位頁就知道是哪一家；放好一張，這一項就會打勾。'),
+        _lead('放上 logo 或封面照，客人打開訂位頁就知道是哪一家；放好一張，這一項就會打勾。沒有 logo 也沒關係，訂位頁會顯示店名。'),
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,
@@ -530,8 +571,23 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             icon: const Icon(Icons.palette_outlined),
             label: Text(s.page ? '再改一下訂位頁' : '設定訂位頁的樣子'),
           ),
+        if (s.booking && !s.page) ...[
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: _busy ? null : _pageWithoutLogo,
+            child: const Text('沒有 logo，先用店名就好'),
+          ),
+        ],
       ],
     );
+  }
+
+  /// 沒有 logo 也能完成這一項（修改清單 #28）：記在這支手機，之後放了圖照樣算
+  Future<void> _pageWithoutLogo() async {
+    await (await SharedPreferences.getInstance()).setBool(onboardingPageOkKey(widget.membership.storeId), true);
+    if (!mounted) return;
+    setState(() => _status = _status?.withPageDone());
+    _go(_step + 1);
   }
 
   // ---------------------------------------------------------------- ④
@@ -577,7 +633,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           _StatusRow(
             done: s.taskDone[i],
             // 訂位頁的樣子要放 logo 或封面照才算（第四批驗收：按了儲存卻沒打勾、沒說原因）
-            text: i == 1 && !s.taskDone[i] ? '$t（還沒放 logo 或封面照）' : t,
+            text: i == 1 && !s.taskDone[i] ? '$t（還沒放 logo、封面照；沒有 logo 可以按「先用店名」）' : t,
           ),
         if (url != null) ...[
           const SizedBox(height: 24),
@@ -726,6 +782,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         s.booking ? () => _go(2) : _createBooking,
       ),
       _ when last => ('完成', () => Navigator.of(context).pop()),
+      // 最後一件事（邀請同事）的按鈕寫「完成」（修改清單 #28）
+      _ when _step == _stepTitles.length - 2 => ('完成', () => _go(_step + 1)),
       _ => ('下一步', () => _go(_step + 1)),
     };
     return OnboardingActionBar(
@@ -802,7 +860,8 @@ class _StepHeader extends StatelessWidget {
                             child: i == task
                                 ? AnimatedFractionallySizedBox(
                                     duration: AppMotion.fast,
-                                    widthFactor: i == 0 && step == 0 ? 0.5 : 1,
+                                    // 第 1 頁走一半看起來像 4 段（修改清單 #28）：一律走滿，第幾頁寫在上面那行
+                                    widthFactor: 1,
                                     child: Container(color: AppColors.primary),
                                   )
                                 : null,
@@ -894,8 +953,9 @@ class _OnboardingCardState extends State<OnboardingCard> {
   Future<void> _load({bool autoOpen = false}) async {
     try {
       final repo = AppScope.of(context).repo;
-      final s = await repo.onboardingStatus(_store);
+      var s = await repo.onboardingStatus(_store);
       final prefs = await SharedPreferences.getInstance();
+      if (!s.page && prefs.getBool(onboardingPageOkKey(_store)) == true) s = s.withPageDone();
       if (!mounted) return;
       setState(() {
         _s = s;
@@ -957,7 +1017,7 @@ class _OnboardingCardState extends State<OnboardingCard> {
       // 「收起捷徑」只收起捷徑：開店設定還沒做完就留一行提醒，按「先不要提醒」才整張收起（第四批驗收 2026-12-03）
       final left = [
         for (final (i, t) in onboardingTasks.indexed)
-          if (!s.taskDone[i]) t,
+          if (!s.taskDone[i]) i == 1 ? '$t（放 logo 或封面照）' : t,
       ];
       return left.isEmpty || _hidden ? const SizedBox.shrink() : _leftCard(left);
     }
@@ -1027,7 +1087,7 @@ class _OnboardingCardState extends State<OnboardingCard> {
     final m = widget.membership;
     final left = [
       for (final (i, t) in onboardingTasks.indexed)
-        if (!s.taskDone[i]) t,
+        if (!s.taskDone[i]) i == 1 ? '$t（放 logo 或封面照）' : t,
     ];
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),

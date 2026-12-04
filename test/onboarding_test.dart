@@ -163,4 +163,13 @@ void main() {
       expect(st.members, isTrue);
     });
   });
+
+  test('沒有 logo 先用店名：訂位頁這一項算做完（修改清單 #28）', () {
+    const s = OnboardingStatus(booking: true, slug: 'abc', members: false);
+    expect(s.taskDone, [true, false, false]);
+    final t = s.withPageDone();
+    expect(t.taskDone, [true, true, false]);
+    expect((t.slug, t.done), ('abc', 2));
+    expect(onboardingPageOkKey('s1'), 'onboard_page_ok_s1');
+  });
 }
