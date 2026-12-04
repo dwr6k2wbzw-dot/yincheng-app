@@ -3888,12 +3888,6 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<({bool revenue, bool purchases})> startProgress(String storeId) async => (
-        revenue: (await recentDailyRevenue(storeId, 3660)).isNotEmpty,
-        purchases: (await recentPurchases(storeId, limit: 1)).isNotEmpty,
-      );
-
-  @override
   Future<String> setupOnlineBooking(
     String storeId, {
     required String slug,

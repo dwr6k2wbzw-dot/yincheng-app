@@ -424,9 +424,6 @@ abstract class Repository {
   Future<BookingProfile?> bookingProfile(String storeId);
   // 開店精靈（ops 0155，公版）：新店建第一份訂位設定、看開店設定做到哪
   Future<OnboardingStatus> onboardingStatus(String storeId);
-
-  /// 新手待辦（修改清單 #29）：這家店記過營收、進貨了沒（各看有沒有任何一筆）
-  Future<({bool revenue, bool purchases})> startProgress(String storeId);
   /// 建好回訂位網址代號；這家店已經有訂位設定、代號有人用了、格式不對都會丟錯（訊息開頭 ONBOARD_…）
   Future<String> setupOnlineBooking(String storeId,
       {required String slug,

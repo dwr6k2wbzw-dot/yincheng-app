@@ -30,20 +30,21 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
   final prefs = await SharedPreferences.getInstance();
   final r = await Future.wait<Object?>([
     repo.onboardingStatus(store),
-    repo.startProgress(store),
+    // 記過營收、進貨了沒：各看有沒有任何一筆（看不到營收的人拿到空的＝沒有）
+    repo.firstRevenueDate(store).then((d) => d != null),
+    repo.recentPurchases(store, limit: 1).then((l) => l.isNotEmpty),
     // 打卡進度讀不到（資料庫還沒更新、沒權限）就當作還沒開始，不擋整張清單
     repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
   ]);
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
-  final p = r[1] as ({bool revenue, bool purchases});
   final focus = prefs.getString(startFocusKey(store));
   final list = buildStartTodos(
     m: m,
     s: s,
-    att: r[2] as AttendanceSetupStatus?,
-    revenue: p.revenue,
-    purchases: p.purchases,
+    att: r[3] as AttendanceSetupStatus?,
+    revenue: r[1] as bool,
+    purchases: r[2] as bool,
     focus: focus,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
   );
@@ -184,13 +185,19 @@ class StartTodoScreen extends StatefulWidget {
 }
 
 class _StartTodoScreenState extends State<StartTodoScreen> {
-  late Future<_Data> _future;
+  Future<_Data>? _future;
   String get _store => widget.membership.storeId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 要用 AppScope，不能在 initState 讀（Codex P2）
+    _future ??= _loadTodos(context, widget.membership);
+  }
 
   @override
   void initState() {
     super.initState();
-    _future = _loadTodos(context, widget.membership);
     overviewDataChanged.addListener(_reload);
     // 從 ⋯ 打開＝想再看到：總覽的卡片也放回來（收起來之後「可以再打開」）
     SharedPreferences.getInstance().then((p) => p.remove(startHiddenKey(_store)), onError: (_) => false);
