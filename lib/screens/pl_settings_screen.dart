@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../data/sales_tax.dart';
 import '../data/pl_template.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -31,6 +32,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   double _rate = 0.02;
   String? _title;
   List<RecurringExpenseItem> _recurring = const [];
+  SalesTaxMode? _tax; // ops 0195
+  bool _taxSaving = false;
 
   final _rateCtl = TextEditingController();
   final _titleCtl = TextEditingController();
@@ -72,6 +75,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _repo.plTitle(_store),
         _repo.recurringExpenseItems(_store),
       ]);
+      final tax = await _repo.salesTaxMode(_store);
       final accounts = (r[0] as List<PlAccount>).toList()
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       var templates = _templates;
@@ -89,6 +93,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _rate = r[1] as double;
         _title = r[2] as String?;
         _recurring = r[3] as List<RecurringExpenseItem>;
+        _tax = tax;
         _templates = templates;
         _templateError = tErr;
         _rateCtl.text = _pct(_rate);
@@ -624,6 +629,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                   const SizedBox(height: 12),
                   _basicsCard(),
                   const SizedBox(height: 12),
+                  _taxCard(),
+                  const SizedBox(height: 12),
                   _recurringCard(),
                 ],
               ),
@@ -760,6 +767,55 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           ),
         ),
       );
+
+  /// 營業稅（ops 0195，三份報告 #86）：選了之後總覽的本月損益多一行預估營業稅、可以切換含稅／未稅
+  Widget _taxCard() => SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('營業稅',
+              style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 4),
+          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算，不扣進項，只是預估。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+          const SizedBox(height: 8),
+          RadioGroup<String>(
+            groupValue: _tax?.key ?? '',
+            onChanged: (v) => _saveTax(SalesTaxMode.of(v)),
+            child: Column(children: [
+              for (final m in [null, ...SalesTaxMode.values])
+                RadioListTile<String>(
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  enabled: !_taxSaving,
+                  value: m?.key ?? '',
+                  title: Text(m == null ? '不顯示' : m.title),
+                  subtitle: m == null ? null : Text(m.note, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+                ),
+            ]),
+          ),
+          Text('不確定是哪一種：看國稅局寄來的設立登記核准函，或問記帳士。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+        ]),
+      );
+
+  Future<void> _saveTax(SalesTaxMode? m) async {
+    if (m == _tax || _taxSaving) return;
+    final before = _tax;
+    setState(() {
+      _tax = m;
+      _taxSaving = true;
+    });
+    try {
+      await _repo.saveSalesTaxMode(_store, m);
+      if (mounted) showMessage(context, m == null ? '已關掉營業稅預估' : '已儲存：${m.title}');
+    } catch (e) {
+      if (mounted) {
+        setState(() => _tax = before);
+        showMessage(context, friendlyError(e), error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _taxSaving = false);
+    }
+  }
 
   Widget _basicsCard() => SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
