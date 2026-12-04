@@ -43,6 +43,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _busy = false;
   bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
   final _hScroll = ScrollController();
+  final _gridKey = GlobalKey(); // 草稿那一格：點問題清單時捲回來
 
   static const double _cellW = 40, _nameW = 68;
 
@@ -815,6 +816,16 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
   void _jumpTo(int d) {
     if (!_hScroll.hasClients) return;
+    // 問題清單在草稿下面：先把草稿捲回畫面上，再左右捲到那一天
+    final grid = _gridKey.currentContext;
+    if (grid != null) {
+      Scrollable.ensureVisible(
+        grid,
+        duration: const Duration(milliseconds: 250),
+        curve: Curves.easeOut,
+        alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart,
+      );
+    }
     _hScroll.animateTo(
       ((d - 2) * (_cellW + 2)).clamp(0.0, _hScroll.position.maxScrollExtent),
       duration: const Duration(milliseconds: 250),
@@ -1123,7 +1134,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         }
       }
     }
-    final issuesOpen = !AppConfig.selfSignup || (_issuesOpen ?? (hard.isNotEmpty || rule.isNotEmpty));
+    final issuesOpen = _issuesOpen ?? (hard.isNotEmpty || rule.isNotEmpty);
 
     Widget nameCell(ShiftPerson p) => _cell(
           _planFull(p, _setup)
@@ -1200,15 +1211,15 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 child: Text(
                   c.clean
                       ? '這份草稿沒有問題${_tries > 1 ? '（算了 $_tries 份挑最好的）' : ''}。還沒公布，員工看不到。'
-                      : [
+                      : '${[
                             if (hard.isNotEmpty) '${hard.length} 個一定要改',
                             if (rule.isNotEmpty) '${rule.length} 個違反排班條件',
                             if (c.score[2] > 0)
                               '缺正職 ${short.where((i) => i.code == 'noFull').length} 天',
                             if (c.score[3] > 0)
                               '缺人 ${short.where((i) => i.code == 'short').length} 天${mostShort == null ? '' : '（多半是 $mostShort）'}',
-                          ].join('、') +
-                          (AppConfig.selfSignup ? '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。' : '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，下面列出原因。' : '下面列出來，點一下會跳到那一天。'}'),
+                          ].join('、')}'
+                          '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
               ),
@@ -1224,6 +1235,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 6),
         SectionCard(
+          key: _gridKey,
           padding: const EdgeInsets.all(6),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -1333,7 +1345,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
     ];
     final keepPart = <Widget>[
-        if (AppConfig.selfSignup) const SizedBox(height: 8),
+        const SizedBox(height: 8),
         if (hasData)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
@@ -1362,7 +1374,6 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (AppConfig.selfSignup)
                 InkWell(
                   onTap: () => setState(() => _issuesOpen = !issuesOpen),
                   child: ConstrainedBox(
@@ -1468,9 +1479,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               ],
             ),
           ),
-        // 公版：草稿放最上面、問題清單收在下面（公版試用報告 #19）；兩家店照原本的順序
+        // 草稿放最上面、問題清單收在下面（公版試用報告 #19；老闆 12/4：兩家店也換）
         ...summaryPart,
-        if (AppConfig.selfSignup) ...[...gridPart, ...keepPart, ...issuesPart] else ...[...keepPart, ...issuesPart, ...gridPart],
+        ...gridPart,
+        ...keepPart,
+        ...issuesPart,
         const SizedBox(height: 20),
         Row(
           children: [
