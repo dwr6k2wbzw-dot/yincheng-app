@@ -283,9 +283,9 @@ class _CloseCardState extends State<_CloseCard> {
       context: context,
       builder: (_) => _CloseDialog(membership: widget.membership, storeCount: widget.s.storeCount),
     );
-    if (until == null || !mounted) return;
+    // 不管對話框怎麼關的都重讀一次狀態（送出中不能關，但重讀不吃虧；Codex P2）
     await state.loadSubscription();
-    if (mounted) showMessage(context, '已經申請刪除。${dateText(until)}以前都可以回來這裡恢復。');
+    if (until != null && mounted) showMessage(context, '已經申請刪除。${dateText(until)}以前都可以回來這裡恢復。');
   }
 
   @override
@@ -360,7 +360,8 @@ class _CloseDialogState extends State<_CloseDialog> {
     });
     try {
       final until = await AppScope.of(context).repo.closeOrg(widget.membership.storeId, _name.text.trim());
-      nav.pop(until);
+      // 只關這個對話框：它已經不在了就不要 pop（會把下面那一頁關掉）
+      if (mounted) nav.pop(until);
     } catch (e) {
       if (mounted) {
         setState(() {
@@ -374,7 +375,10 @@ class _CloseDialogState extends State<_CloseDialog> {
   @override
   Widget build(BuildContext context) {
     final name = widget.membership.storeName;
-    return AlertDialog(
+    // 送出中不能按旁邊、返回關掉（關掉了就不知道刪成功沒有；Codex P2）
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
       title: const Text('刪除店家'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -413,6 +417,7 @@ class _CloseDialogState extends State<_CloseDialog> {
               : const Text('刪除'),
         ),
       ],
+      ),
     );
   }
 }

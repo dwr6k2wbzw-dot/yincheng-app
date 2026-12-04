@@ -68,28 +68,32 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
       }
       return;
     }
-    if (!mounted) return;
-    await showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      builder: (c) => AlertDialog(
-        title: const Text('帳號已刪除'),
-        content: const Text('謝謝你用過掌櫃。'),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('好'))],
-      ),
-    );
-    // 帳號已經不在了：登出那一步跟伺服器說不上話也沒關係，手機這邊照樣清掉
+    if (mounted) {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          title: const Text('帳號已刪除'),
+          content: const Text('謝謝你用過掌櫃。'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('好'))],
+        ),
+      );
+    }
+    // 帳號已經不在了：一定登出（這一頁不在了也一樣）；跟伺服器說不上話也沒關係，手機這邊照樣清掉
+    nav.popUntil((r) => r.isFirst);
     try {
       await state.repo.signOut();
     } catch (_) {}
-    nav.popUntil((r) => r.isFirst);
   }
 
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final c = _check;
-    return Scaffold(
+    // 刪除中不能返回（返回了就不知道刪成功沒有）
+    return PopScope(
+      canPop: !_busy,
+      child: Scaffold(
       appBar: AppBar(title: const Text('刪除帳號')),
       body: c == null
           ? Center(
@@ -111,6 +115,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
               ],
               ..._body(c, state),
             ]),
+      ),
     );
   }
 
@@ -124,7 +129,11 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         if (ownerHere) ...[
           const SizedBox(height: 12),
           OutlinedButton(
-            onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m))),
+            // 從方案與付款回來重新檢查（可能已經申請刪除店家了；Codex P2）
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
+              if (mounted) await _load();
+            },
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
             child: const Text('前往方案與付款'),
           ),
