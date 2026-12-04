@@ -1302,6 +1302,16 @@ class SupabaseRepository implements Repository {
       (await _db.from('line_groups').select('store_id').eq('store_id', storeId)).isNotEmpty;
 
   @override
+  Future<AiMonthUsage?> aiMonthUsage(String storeId) async {
+    try {
+      return AiMonthUsage.fromJson(
+          Map<String, dynamic>.from(await _db.rpc('ai_month_usage', params: {'p_store': storeId}) as Map));
+    } catch (_) {
+      return null; // 資料庫還沒有 0194
+    }
+  }
+
+  @override
   Future<bool?> handoverLineOn(String storeId) async {
     try {
       return await _db.rpc('handover_line_on', params: {'p_store': storeId}) == true;

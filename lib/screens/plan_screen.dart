@@ -41,7 +41,7 @@ class _PlanScreenState extends State<PlanScreen> {
         // 訂閱管理（交辦任務 BILLING-01，2026-12-04）：第一次扣款、之後每月多少、怎麼取消、到期後能做什麼、匯出
         _ManageCard(s: s, membership: widget.membership),
         const SizedBox(height: 16),
-        const _AiQuotaCard(),
+        _AiQuotaCard(storeId: widget.membership.storeId),
         const SizedBox(height: 16),
         Card(
           child: Padding(
@@ -228,29 +228,72 @@ class _ManageCard extends StatelessWidget {
   }
 }
 
-/// 內建 AI 每天的次數（試用報告 2026-12-04：只寫在 AI 設定裡，方案頁沒講，怕店家以為沒有上限）
-class _AiQuotaCard extends StatelessWidget {
-  const _AiQuotaCard();
+/// 內建 AI 的次數（試用報告 2026-12-04：方案頁要講清楚有上限）。
+/// ops 0194（三份報告 #89，老闆 12/4）：改成每家店每月共用 600 次，所有 AI 功能一起算；接自己的 AI 不算
+class _AiQuotaCard extends StatefulWidget {
+  const _AiQuotaCard({required this.storeId});
+  final String storeId;
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            const Text('內建 AI 的次數', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
-            const SizedBox(height: 4),
-            Text('包含在月費裡，每家店每天（預設）：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            const SizedBox(height: 4),
-            const _KV('AI 助理', '60 次'),
-            const _KV('拍單據辨識', '80 張'),
-            const _KV('文件庫', '讀重點 40 份、問答 150 次'),
-            const _KV('班表照片', '10 次'),
-            const _KV('用講的改設定', '訂位 30 次、排班 30 次'),
-            const SizedBox(height: 4),
-            Text('用完隔天恢復。在「AI 設定」接自己的 AI 就不受這個限制，費用直接付給那家公司。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-          ]),
-        ),
-      );
+  State<_AiQuotaCard> createState() => _AiQuotaCardState();
+}
+
+class _AiQuotaCardState extends State<_AiQuotaCard> {
+  AiMonthUsage? _u;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      AppScope.of(context).repo.aiMonthUsage(widget.storeId).then((u) {
+        if (mounted) setState(() => _u = u);
+      }).catchError((_) {});
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = _u;
+    final limit = u?.limit ?? aiMonthLimitDefault;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('內建 AI 的次數', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 4),
+          Text('包含在月費裡：每家店每月 $limit 次，所有 AI 功能一起算',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 4),
+          Text('AI 助理、拍單據辨識、文件庫讀重點與問答、班表照片、用講的改設定，用一次算一次。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          if (u != null) ...[
+            const SizedBox(height: 12),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: LinearProgressIndicator(
+                value: u.limit == 0 ? 1 : (u.used / u.limit).clamp(0, 1).toDouble(),
+                minHeight: 6,
+                color: u.left == 0 ? AppColors.bad : AppColors.primary,
+                backgroundColor: AppColors.line,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+                u.left == 0
+                    ? '這個月用完了，${u.resetsOn.month} 月 ${u.resetsOn.day} 日重算'
+                    : '這個月用了 ${u.used} 次、還剩 ${u.left} 次，${u.resetsOn.month} 月 ${u.resetsOn.day} 日重算',
+                style: TextStyle(
+                    fontSize: AppType.small,
+                    fontWeight: AppFont.label,
+                    color: u.left == 0 ? AppColors.bad : null)),
+          ],
+          const SizedBox(height: 8),
+          Text('在「AI 設定」接自己的 AI 就不算次數，費用直接付給那家公司。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        ]),
+      ),
+    );
+  }
 }
 
 /// 刪除店家／恢復（ops 0190，#13；只有老闆進得來這一頁）

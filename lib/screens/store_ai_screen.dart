@@ -3,8 +3,10 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/subscription.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
@@ -151,7 +153,9 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('改回平台內建的 AI？'),
-        content: const Text('存著的金鑰會刪掉。之後 AI 功能改用平台的，每天有次數限制。'),
+        content: Text(AppConfig.selfSignup
+            ? '存著的金鑰會刪掉。之後 AI 功能改用平台的，每家店每月 $aiMonthLimitDefault 次。'
+            : '存著的金鑰會刪掉。之後 AI 功能改用平台的，每天有次數限制。'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(c, false),
@@ -264,7 +268,7 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
           const SizedBox(height: 6),
           Text(
             '接上之後，AI 助理、訂位助理、排班助理、送貨單辨識、文件都改用你的 AI，'
-            '費用算在你自己的 AI 帳上，不受每天次數限制。',
+            '費用算在你自己的 AI 帳上，${AppConfig.selfSignup ? '不算內建的每月次數' : '不受每天次數限制'}。',
             style: TextStyle(
               color: AppColors.muted,
               fontSize: AppType.small,
@@ -452,7 +456,9 @@ class _StatusCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text(
                     // 寫出大概幾次（試用報告 2026-12-02：只寫「有次數限制」不知道夠不夠用）
-                    '每家店每天有次數上限，例如 AI 助理 60 次、拍單據辨識 80 次；接自己的 AI 就不受這個限制。',
+                    AppConfig.selfSignup
+                        ? '每家店每月 $aiMonthLimitDefault 次，所有 AI 功能一起算（詳細在「方案與付款」）；接自己的 AI 就不算次數。'
+                        : '每家店每天有次數上限，例如 AI 助理 60 次、拍單據辨識 80 次；接自己的 AI 就不受這個限制。',
                     style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,
@@ -500,7 +506,7 @@ class _StatusCard extends StatelessWidget {
                 ? '還沒驗證'
                 : DateFormat('M/d HH:mm').format(toTaipei(c.verifiedAt!)),
           ),
-          _kv('每天次數', '不限（費用算在你的 ${info.label} 帳上）'),
+          _kv(AppConfig.selfSignup ? '次數' : '每天次數', '不限（費用算在你的 ${info.label} 帳上）'),
           if (error != null) ...[
             const SizedBox(height: 10),
             _ErrorLine(text: error),
