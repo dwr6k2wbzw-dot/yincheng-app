@@ -3455,7 +3455,8 @@ class DemoRepository implements Repository {
   Future<List<CountLine>> countLines(String countId) async => [
     for (final e in (_lines[countId] ?? {}).entries)
       () {
-        final p = _products.firstWhere((p) => p.id == e.key);
+        // 範例咖啡館的品項在另一份（Codex 審查：盤點明細找不到咖啡館的品項）
+        final p = [..._products, ..._cafeProducts].firstWhere((p) => p.id == e.key);
         return CountLine(p.id, p.name, p.unit, e.value);
       }(),
   ];
@@ -5011,7 +5012,7 @@ class DemoRepository implements Repository {
 
   String _productKey(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
-  ImportResult _demoProductCheck(List<ProductImportRow> rows, {String? batchId}) {
+  ImportResult _demoProductCheck(String storeId, List<ProductImportRow> rows, {String? batchId}) {
     final errors = <Map<String, dynamic>>[], skipped = <Map<String, dynamic>>[];
     final ok = <ProductImportRow>[];
     final seen = <String>{};
@@ -5047,7 +5048,7 @@ class DemoRepository implements Repository {
         skipped.add({'row': i + 1, 'reason': '檔案裡前面已經有同名的品項'});
         continue;
       }
-      final same = _products.where((p) => _productKey(p.name) == key).firstOrNull;
+      final same = _productsOf(storeId).where((p) => _productKey(p.name) == key).firstOrNull;
       if (same != null) {
         skipped.add({
           'row': i + 1,
@@ -5068,7 +5069,7 @@ class DemoRepository implements Repository {
     for (final r in ok) {
       final id = 'pimp${_seq++}';
       ids.add(id);
-      _products.add(Product(
+      _productsOf(storeId).add(Product(
         id,
         r.name.trim().replaceAll(RegExp(r'\s+'), ' '),
         r.category.trim(),
@@ -5086,7 +5087,7 @@ class DemoRepository implements Repository {
   Future<ImportResult> previewProductImport(String storeId, List<ProductImportRow> rows) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > 2000) throw Exception('一次最多匯入 2000 筆，請分成幾個檔案');
-    return _demoProductCheck(rows);
+    return _demoProductCheck(storeId, rows);
   }
 
   @override
@@ -5099,7 +5100,7 @@ class DemoRepository implements Repository {
       return ImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
     final id = 'demo-pbatch-${DateTime.now().microsecondsSinceEpoch}';
-    final res = _demoProductCheck(rows, batchId: id);
+    final res = _demoProductCheck(storeId, rows, batchId: id);
     if (res.batchId == null) return res;
     _demoProductImportReq[requestId] = id;
     (_demoProductImports[storeId] ??= []).insert(
@@ -5144,7 +5145,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<Map<String, double?>> productCosts(String storeId) async => {
-        for (final p in _products)
+        for (final p in _productsOf(storeId))
           if (!_inactive.contains(p.id)) p.id: _demoCosts[p.id],
       };
 
