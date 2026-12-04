@@ -174,7 +174,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           final today = bizToday();
           final date = n.date;
           final time = n.timeRange?.replaceFirst('-', '\u2060–\u2060'); // 不把「18:00–01:00」拆成兩行
+          // 班別有中文名稱（ops 0196）就寫名稱：「早班」，不寫「班別 AM」
           final codeName = n.mark == null || ShiftMonth.isRange(n.mark) || n.mark == 'V' ? null : n.mark;
+          final codeLabel = codeName == null ? null : _labels[codeName];
           return Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: Semantics(
@@ -219,7 +221,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           if (codeName != null)
                             Padding(
                               padding: const EdgeInsets.only(top: 2),
-                              child: Text('班別 $codeName', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                              child: Text(codeLabel ?? '班別 $codeName', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                             ),
                         ]),
                       ),
