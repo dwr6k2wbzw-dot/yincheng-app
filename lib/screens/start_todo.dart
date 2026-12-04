@@ -244,7 +244,7 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
             ];
             void go(StartTodo t) => _openTodo(context, widget.membership, t, d.status);
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
-              _TodoHeader(done: done, total: total, showProgress: true),
+              _TodoHeader(done: done, total: total, showProgress: true, showTitle: false),
               const SizedBox(height: 16),
               const Text('最想先解決什麼', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
@@ -273,16 +273,26 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
 }
 
 class _TodoHeader extends StatelessWidget {
-  const _TodoHeader({required this.done, required this.total, required this.showProgress});
+  const _TodoHeader({required this.done, required this.total, required this.showProgress, this.showTitle = true});
   final int done;
   final int total;
   final bool showProgress;
+
+  /// 整頁上面已經有標題，不再寫一次
+  final bool showTitle;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          Icon(Icons.checklist_rtl, color: AppColors.primary, size: 22),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('新手待辦', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600))),
+          if (showTitle) ...[
+            Icon(Icons.flag_outlined, color: AppColors.primary, size: 22),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(showTitle ? '新手待辦' : '做好了',
+                style: showTitle
+                    ? const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)
+                    : TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
           if (showProgress && total > 0) Text('$done／$total', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
         if (showProgress && total > 0) ...[

@@ -403,7 +403,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       ]),
       ('設定', [
         // 新手待辦（修改清單 #29）：老闆的開店設定、打卡開始使用都在裡面；店長照舊直接開打卡開始使用
-        if (owner) item('todo', Icons.checklist_rtl, '新手待辦'),
+        if (owner) item('todo', Icons.flag_outlined, '新手待辦'),
         if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
         if (owner) item('attset', Icons.fingerprint, '打卡設定'),
         if (mgr && !owner) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
