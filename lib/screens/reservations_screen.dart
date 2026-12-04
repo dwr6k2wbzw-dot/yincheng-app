@@ -1145,6 +1145,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
     // 先把表單內容固定下來，檢查名額期間就算有人改欄位，也不會混用新舊值（Codex 審查）
     final date = _date;
     final time = _time;
@@ -1550,6 +1551,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return; // 防連按
     int? opt(TextEditingController c) => c.text.trim().isEmpty ? null : int.tryParse(c.text.trim());
     bool bad(TextEditingController c, int lo, int hi) {
       if (c.text.trim().isEmpty) return false;

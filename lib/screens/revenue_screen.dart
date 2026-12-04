@@ -772,7 +772,22 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ) ??
       false;
 
+  /// 防連按（三份報告 2026-12-04：快速連按兩下「更新」，一次留下黑畫面）：
+  /// 一進來就鎖，整個流程（含確認視窗、讀回）跑完才放；第二下直接不理。
+  /// 只看按鈕變灰不夠：按鈕要等下一個畫面才變灰，同一格畫面裡的兩下都會進來，存完各關一次頁面。
+  bool _submitting = false;
+
   Future<void> _save() async {
+    if (_submitting) return;
+    _submitting = true;
+    try {
+      await _saveOnce();
+    } finally {
+      _submitting = false;
+    }
+  }
+
+  Future<void> _saveOnce() async {
     if (_ichefRetrying) {
       showMessage(context, '正在重新讀取 iCHEF 現金，請稍候', error: true);
       return;
@@ -897,18 +912,25 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   // 打了負號、小數點、字母時那一下不收，欄位下面說為什麼（試用報告 2026-12-02：-500 變 500、12.5 變 125 都沒有提示）
-  Widget _num(String f, String label, {bool money = true}) => NumberField(
-        controller: _c[f],
-        enabled: !_readOnly,
-        negative: money ? '金額不能打負號' : '人數不能打負號',
-        decoration: InputDecoration(labelText: label, prefixText: money ? '\$ ' : null, suffixText: money ? null : '位'),
-      );
+  // 金額最多 8 位數（三份報告 2026-12-04：15 位數照收）；來客數最多 5 位數
+  Widget _num(String f, String label, {bool money = true}) => money
+      ? NumberField.money(
+          controller: _c[f],
+          enabled: !_readOnly,
+          decoration: InputDecoration(labelText: label, prefixText: '\$ '),
+        )
+      : NumberField(
+          controller: _c[f],
+          enabled: !_readOnly,
+          negative: '人數不能打負號',
+          maxDigits: 5,
+          decoration: InputDecoration(labelText: label, suffixText: '位'),
+        );
 
-  Widget _lineNum(RevenueLine l) => NumberField(
+  Widget _lineNum(RevenueLine l) => NumberField.money(
         key: Key('line-${l.id}'),
         controller: _lc[l.id],
         enabled: !_readOnly,
-        negative: '金額不能打負號',
         decoration: InputDecoration(labelText: l.active ? l.name : '${l.name}（已停用）', prefixText: '\$ '),
       );
 
@@ -1155,6 +1177,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   Future<void> _delete() async {
+    if (_submitting) return;
+    _submitting = true;
+    try {
+      await _deleteOnce();
+    } finally {
+      _submitting = false;
+    }
+  }
+
+  Future<void> _deleteOnce() async {
     final e = _existing;
     final id = e?.id;
     if (e == null || id == null) return;

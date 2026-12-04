@@ -1315,6 +1315,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   Future<void> _save() async {
+    if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
     final raw = double.tryParse(_amount.text.replaceAll(',', ''));
     if (AppConfig.selfSignup) {
       // 公版：每一個沒填好的寫在那一欄下面、一次列出來，捲到第一個（試用報告 2026-12-02：底部提示條一次只講一項）
@@ -1584,7 +1585,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              NumberField(
+              NumberField.money(
                 key: _amountKey,
                 controller: _amount,
                 enabled: widget.editing == null || _itemsLoaded,
