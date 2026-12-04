@@ -14,6 +14,7 @@ import '../widgets/terms_consent.dart';
 import '../data/subscription.dart';
 import '../data/repository.dart';
 import '../config.dart';
+import 'add_branch_screen.dart';
 import 'attendance_setup_screen.dart';
 import 'onboarding_screen.dart';
 import 'platform_admin_wishes_screen.dart';
@@ -474,6 +475,9 @@ class _SubscriptionBanner extends StatelessWidget {
 }
 
 /// 標題列的店家切換（PRD 畫面左上角「隱城 ▾」）
+/// 店家選單裡「新增分店」那一項的值（店的 id 都是 uuid，不會撞到）
+const _addBranch = '+branch';
+
 class _StoreSwitcher extends StatelessWidget {
   const _StoreSwitcher({required this.state});
   final AppState state;
@@ -482,8 +486,10 @@ class _StoreSwitcher extends StatelessWidget {
   Widget build(BuildContext context) {
     final m = state.current!;
     final logo = storeLogo(m.storeName);
-    final multi = state.memberships.length > 1;
     final sample = state.repo.isSampleStore(m.storeId);
+    // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
+    final canBranch = AppConfig.selfSignup && m.role == Role.owner && !sample && state.kiosk == null;
+    final multi = state.memberships.length > 1 || canBranch; // 店名旁邊有箭頭＝點了有選單
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);
     final title = LayoutBuilder(builder: (context, box) {
@@ -533,10 +539,10 @@ class _StoreSwitcher extends StatelessWidget {
         ],
       ]);
     });
-    if (state.memberships.length <= 1) return title;
+    if (!multi) return title;
     // 切換店家：從左上角店名正下方展開選單（老闆 2026-11-13，原本是從底部彈出）
     return PopupMenuButton<String>(
-      tooltip: '切換店家',
+      tooltip: state.memberships.length > 1 ? '切換店家' : '新增分店',
       position: PopupMenuPosition.under,
       offset: const Offset(0, 6),
       color: AppColors.card,
@@ -547,6 +553,10 @@ class _StoreSwitcher extends StatelessWidget {
         side: BorderSide(color: AppColors.line),
       ),
       onSelected: (id) {
+        if (id == _addBranch) {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AddBranchScreen(membership: m)));
+          return;
+        }
         final x = state.memberships.where((x) => x.storeId == id).firstOrNull;
         if (x != null && x.storeId != m.storeId) state.switchStore(x);
       },
@@ -574,6 +584,18 @@ class _StoreSwitcher extends StatelessWidget {
               if (x.storeId == m.storeId) Icon(Icons.check, size: 20, color: AppColors.primary),
             ]),
           ),
+        if (canBranch) ...[
+          const PopupMenuDivider(),
+          PopupMenuItem<String>(
+            value: _addBranch,
+            height: 52,
+            child: Row(children: [
+              Icon(Icons.add_business_outlined, color: AppColors.primary),
+              const SizedBox(width: 14),
+              const Expanded(child: Text('新增分店')),
+            ]),
+          ),
+        ],
       ],
       child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: title),
     );

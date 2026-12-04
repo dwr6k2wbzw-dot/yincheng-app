@@ -98,6 +98,9 @@ abstract class Repository {
   /// 自助註冊（ops 0119，只有公版環境開放）：建立「組織＋第一家店」，自己是老闆。回傳店的 id
   /// [kind]：店的類型（ops 0152 排班範本 bar／cafe／restaurant／other），給了就照範本帶入排班的起手設定
   Future<String> signupCreateStore(String storeName, String displayName, {String? kind});
+  /// 新增分店（ops 0189，只有公版、只有那家店的老闆）：同一個組織再開一家，自己是老闆。回傳新店的 id。
+  /// [kind] 沒給就跟原本那家店一樣
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind});
   /// 排班的業態範本（ops 0152，只有老闆、只有全新的店）：帶入每天要幾人、班別／時段、排班設定
   Future<void> applyShiftTemplate(String storeId, String kind);
   Future<String> createInvite(List<String> storeIds, Role role, String name);
@@ -678,7 +681,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

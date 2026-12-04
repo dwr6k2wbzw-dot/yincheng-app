@@ -1662,6 +1662,17 @@ class DemoRepository implements Repository {
     return _newStore;
   }
   @override
+  /// 示範版只模擬一家自己開的店（各種資料都照「demo-new」這家算），分店不真的建：畫面看得到、按下去說明正式版會怎樣
+  @override
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (const [_ycName, _xcName].contains(storeName.trim()) || storeName.trim() == _newStore?.storeName) {
+      throw Exception('message: BRANCH_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
+    }
+    throw Exception('message: BRANCH_DEMO：示範版只能開一家店，分店不會真的建立。正式試用時按「建立分店」就會多一家，店名旁邊可以切換。');
+  }
+
+  @override
   Future<String> signupCreateStore(String storeName, String displayName, {String? kind}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
     if (const [_ycName, _xcName].contains(storeName.trim())) {
@@ -7228,7 +7239,8 @@ class DemoRepository implements Repository {
   }
 
   // ---------------- 薪資（示範：人名、金額都是虛構的） ----------------
-  var _payOt = const PayrollSettings();
+  // 公版新店的加班費預設依勞基法（ops 0189，#18）；兩家店照舊固定時薪 200
+  var _payOt = PayrollSettings(otMode: AppConfig.selfSignup ? 'lsa' : 'fixed');
   final _payRows =
       <String, Map<String, PayrollRow>>{}; // 'store|yyyy-mm' → 人 → 列
   final _payStatus = <String, String>{};

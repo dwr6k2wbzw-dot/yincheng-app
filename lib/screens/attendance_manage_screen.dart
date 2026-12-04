@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
@@ -832,6 +833,15 @@ class _StaffTabState extends State<_StaffTab> {
   late Future<(List<StaffEntry>, Map<String, PinStatus>?)> _future = _load();
   Set<String>? _exempt; // 不用打卡的人（ops 0134）；null＝資料庫還沒更新，不顯示
 
+  /// 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）。看不到薪資、已離職、停用的不提醒
+  String? _wageNote(StaffEntry s) {
+    if (!AppConfig.selfSignup || !s.canSeePay || !s.active || s.leaveDate != null) return null;
+    final a = s.rateAmount, t = s.ratePayType;
+    if (a == null || t == null) return null;
+    final today = bizToday();
+    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full');
+  }
+
   /// 員工資料＋打卡密碼設了沒（ops 0112；資料庫還沒更新就不顯示密碼）
   Future<(List<StaffEntry>, Map<String, PinStatus>?)> _load() async {
     final repo = AppScope.of(context).repo, store = widget.membership.storeId;
@@ -959,16 +969,21 @@ class _StaffTabState extends State<_StaffTab> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text('${s.name}${s.active ? '' : '（停用）'}${s.leaveDate != null ? '・已離職' : ''}'),
-                subtitle: Text([
-                  s.kind == 'full' ? '正職' : '兼職',
-                  if (s.phone != null) s.phone!,
-                  if (s.canSeePay && s.rateAmount != null) '${payTypeLabel(s.ratePayType)} ${ntd(s.rateAmount!)}',
-                  bindingLabel(s),
-                  if (_exempt?.contains(s.personId) ?? false)
-                    '不用打卡'
-                  else if (pins?[s.personId] case final p?)
-                    p.hasPin ? '打卡密碼已設定' : '打卡密碼未設定',
-                ].join('・')),
+                subtitle: Text.rich(TextSpan(children: [
+                  TextSpan(
+                      text: [
+                    s.kind == 'full' ? '正職' : '兼職',
+                    if (s.phone != null) s.phone!,
+                    if (s.canSeePay && s.rateAmount != null) '${payTypeLabel(s.ratePayType)} ${ntd(s.rateAmount!)}',
+                    bindingLabel(s),
+                    if (_exempt?.contains(s.personId) ?? false)
+                      '不用打卡'
+                    else if (pins?[s.personId] case final p?)
+                      p.hasPin ? '打卡密碼已設定' : '打卡密碼未設定',
+                  ].join('・')),
+                  // 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）
+                  if (_wageNote(s) case final w?) TextSpan(text: '\n$w', style: TextStyle(color: AppColors.warn)),
+                ])),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () async {
                   await Navigator.of(context).push(MaterialPageRoute(
@@ -1198,6 +1213,22 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     var from = old?.effectiveFrom ?? bizToday();
     // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
     String? amountErr, insuredErr, pensionErr;
+    // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
+    var others = const <PayRate>[];
+    if (AppConfig.selfSignup) {
+      try {
+        others = await (_rates ?? Future.value(const <PayRate>[]));
+      } catch (_) {}
+      if (!mounted) return;
+    }
+    String? wageNote() {
+      final a = double.tryParse(amount.text.trim());
+      if (!AppConfig.selfSignup || a == null || a <= 0) return null;
+      return minWageNote(type, a, from,
+          today: bizToday(),
+          fullTime: widget.entry.kind == 'full',
+          latest: !others.any((x) => x.id != old?.id && x.effectiveFrom.isAfter(from)));
+    }
     final r = await showDialog<PayRate>(
       context: context,
       builder: (d) => StatefulBuilder(
@@ -1226,8 +1257,13 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               TextField(
                   controller: amount,
                   keyboardType: TextInputType.number,
-                  onChanged: (_) => amountErr == null ? null : set(() => amountErr = null),
-                  decoration: InputDecoration(labelText: '金額', errorText: amountErr)),
+                  onChanged: (_) => set(() => amountErr = null),
+                  decoration: InputDecoration(
+                      labelText: '金額',
+                      errorText: amountErr,
+                      helperText: wageNote(),
+                      helperMaxLines: 3,
+                      helperStyle: TextStyle(color: AppColors.warn))),
               TextField(
                   controller: insured,
                   keyboardType: TextInputType.number,
