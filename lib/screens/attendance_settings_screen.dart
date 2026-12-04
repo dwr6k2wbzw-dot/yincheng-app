@@ -271,21 +271,13 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                       ),
                   ],
                 ),
+                // 「店長看得到薪資」移到成員管理（試用報告 2026-12-04：權限開關藏在打卡設定裡、跟邀請時的說明打架）
                 _section(
                   icon: Icons.payments_outlined,
                   title: '薪資',
                   children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: d.managerPayroll,
-                      onChanged: _canEdit && !_busy
-                          ? (v) => setState(
-                              () => _draft = d.copyWith(managerPayroll: v))
-                          : null,
-                      title: const Text('店長看得到薪資'),
-                      subtitle: const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆',
-                          style: TextStyle(fontSize: AppType.small)),
-                    ),
+                    Text('店長看不看得到薪資，在「⋯ → 成員管理」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
+                        style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   ],
                 ),
                 if (_formError != null)

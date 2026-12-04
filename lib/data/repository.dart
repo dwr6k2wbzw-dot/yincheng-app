@@ -209,6 +209,8 @@ abstract class Repository {
   Future<List<String>> memberNames(String storeId);
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30});
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
+  /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
+  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
   /// 這筆進貨的成本算到下個月／改回原本的月份（ops 0187）
   Future<void> setPurchaseNextMonth(String purchaseId, bool on);
   /// 上個月進貨、成本算到這個月的合計（ops 0187；讀不到算 0）

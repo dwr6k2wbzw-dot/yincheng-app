@@ -986,22 +986,33 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   Future<String?> _askVendorName(String initial) async {
     final ctrl = TextEditingController(text: initial);
+    // 沒填就按確定：留在視窗裡說原因（試用報告 2026-12-04）
+    String? err;
     final r = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('手動新增廠商'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          maxLength: 60,
-          decoration: const InputDecoration(labelText: '廠商名稱'),
-          onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(ctx, ctrl.text.trim()), child: const Text('確定')),
-        ],
-      ),
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        void done() {
+          final v = ctrl.text.trim();
+          if (v.isEmpty) return set(() => err = '請填廠商名稱');
+          Navigator.pop(ctx, v);
+        }
+
+        return AlertDialog(
+          title: const Text('手動新增廠商'),
+          content: TextField(
+            controller: ctrl,
+            autofocus: true,
+            maxLength: 60,
+            onChanged: (_) => err == null ? null : set(() => err = null),
+            decoration: InputDecoration(labelText: '廠商名稱', errorText: err),
+            onSubmitted: (_) => done(),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(onPressed: done, child: const Text('確定')),
+          ],
+        );
+      }),
     );
     return (r == null || r.isEmpty) ? null : r;
   }

@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/attendance_settings.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -13,7 +14,10 @@ import '../widgets/copy_button.dart';
 
 /// 各身分能看到什麼（顯示在邀請與修改身分的選項下方）
 const _roleHints = {
-  Role.manager: '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金、人事與損益',
+  // 店長看不看得到薪資是每家店的設定（ops 0139／0163），不能寫死「看不到人事」（試用報告 2026-12-04：說明跟設定打架）
+  Role.manager: AppConfig.selfSignup
+      ? '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益。別人的薪資要老闆在這一頁打開「店長看得到薪資」才看得到（自己的看不到）'
+      : '營收、進貨、成本率都看得到，可核銷、核准盤點；看不到租金與損益',
   Role.bartender: '進貨、盤點、訂位；看不到營收與成本',
   // 公版以 App 登記為準（沒有日報表），不寫「暫記」（試用報告 2026-12-02）
   Role.staff: AppConfig.selfSignup
@@ -32,7 +36,8 @@ class MembersScreen extends StatefulWidget {
 }
 
 class _MembersScreenState extends State<MembersScreen> {
-  late Future<(List<MemberInfo>, List<MemberInvite>)> _future;
+  late Future<(List<MemberInfo>, List<MemberInvite>, AttendanceSettings?)> _future;
+  bool _savingPayroll = false;
   bool _started = false;
 
   @override
@@ -44,11 +49,34 @@ class _MembersScreenState extends State<MembersScreen> {
     }
   }
 
-  Future<(List<MemberInfo>, List<MemberInvite>)> _load() async {
+  Future<(List<MemberInfo>, List<MemberInvite>, AttendanceSettings?)> _load() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final r = await Future.wait([repo.storeMembers(id), repo.openInvites(id)]);
-    return (r[0] as List<MemberInfo>, r[1] as List<MemberInvite>);
+    // 公版：「店長看得到薪資」放在成員管理（試用報告 2026-12-04：原本藏在打卡設定裡）；讀不到就不顯示開關
+    AttendanceSettings? settings;
+    if (AppConfig.selfSignup && _isOwner) {
+      try {
+        settings = await repo.attendanceSettings(id);
+      } catch (_) {}
+    }
+    return (r[0] as List<MemberInfo>, r[1] as List<MemberInvite>, settings);
+  }
+
+  Future<void> _setManagerPayroll(AttendanceSettings before, bool on) async {
+    setState(() => _savingPayroll = true);
+    try {
+      await AppScope.of(context)
+          .repo
+          .saveAttendanceSettings(widget.membership.storeId, before.copyWith(managerPayroll: on).changesFrom(before));
+      if (!mounted) return;
+      showMessage(context, on ? '店長看得到別人的薪資了' : '薪資改成只有老闆看得到');
+      _reload();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _savingPayroll = false);
+    }
   }
 
   void _reload() => setState(() => _future = _load());
@@ -71,7 +99,7 @@ class _MembersScreenState extends State<MembersScreen> {
         builder: (context, snap) {
           if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
           if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final (members, invites) = snap.data!;
+          final (members, invites, settings) = snap.data!;
           final active = members.where((m) => m.active).toList();
           final inactive = members.where((m) => !m.active).toList();
           return RefreshIndicator(
@@ -87,6 +115,18 @@ class _MembersScreenState extends State<MembersScreen> {
                 ),
               _header('成員（${active.length}）'),
               for (final m in active) _memberTile(m, isMe: m.userId == me),
+              if (settings != null && settings.canEdit) ...[
+                const SizedBox(height: 16),
+                _header('店長的權限'),
+                SwitchListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                  value: settings.managerPayroll,
+                  onChanged: _savingPayroll ? null : (v) => _setManagerPayroll(settings, v),
+                  title: const Text('店長看得到薪資'),
+                  subtitle: const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆',
+                      style: TextStyle(fontSize: AppType.small)),
+                ),
+              ],
               if (invites.isNotEmpty) ...[
                 const SizedBox(height: 16),
                 _header('等待加入（邀請碼還沒被使用）'),

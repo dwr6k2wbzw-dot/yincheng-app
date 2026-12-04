@@ -1,4 +1,3 @@
-import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -16,10 +15,20 @@ List<InlineSpan> termsLinkSpans(List<TermsDoc> docs, {TextStyle? style}) {
   final out = <InlineSpan>[];
   for (final (i, (title, url)) in items.indexed) {
     if (i > 0) out.add(TextSpan(text: i == items.length - 1 ? '和' : '、'));
-    out.add(TextSpan(
-      text: '《$title》',
-      style: link,
-      recognizer: TapGestureRecognizer()..onTap = () => openExternal(termsUrl(url)),
+    // 每個連結是一整塊、不會在中間換行：讀屏模式下每個連結的範圍只框住自己。
+    // 原本是文字裡的連結，換行的那個連結範圍會框住兩行、蓋到隔壁，點《服務條款》開成隱私權政策（健檢 2026-12-04，已重現）
+    out.add(WidgetSpan(
+      alignment: PlaceholderAlignment.baseline,
+      baseline: TextBaseline.alphabetic,
+      child: Semantics(
+        container: true,
+        link: true,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => openExternal(termsUrl(url)),
+          child: MouseRegion(cursor: SystemMouseCursors.click, child: Text('《$title》', style: link)),
+        ),
+      ),
     ));
   }
   return out;

@@ -48,6 +48,7 @@ class DemoRepository implements Repository {
       final set = RevenueLineSet(_revLines['yc']!);
       _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
+      _seedCafe();
     }
     if (_email.contains('new')) _startFresh();
   }
@@ -58,6 +59,74 @@ class DemoRepository implements Repository {
 
   /// 公版的範例店「示範咖啡館」：班表、訂位都照咖啡廳（白天）；兩家店的示範照舊
   static bool _cafeDemo(String storeId) => AppConfig.selfSignup && storeId == 'xc';
+
+  // ---------------- 範例咖啡館自己的進貨、廠商、品項、盤點（試用報告 2026-12-04） ----------------
+  // 之前範例咖啡館跟範例酒吧共用一份，咖啡館裡出現琴酒、Campari、示範酒商。只有公版的示範版分開；
+  // 兩家店自己的示範（測試、截圖）照舊共用。
+  static const _cafeCats = [
+    ('demo-cafe-beans', '咖啡豆', 'drink', false),
+    ('demo-cafe-milk', '乳品', 'drink', false),
+    ('demo-cafe-drink', '飲品原料', 'drink', false),
+    ('demo-cafe-food', '甜點輕食', 'food', false),
+    ('demo-cafe-misc', '包材耗材', 'other', true),
+  ];
+  final _cafeSuppliers = [
+    Supplier('cs1', '示範咖啡豆商', 'demo-cafe-beans'),
+    Supplier('cs2', '示範乳品行', 'demo-cafe-milk'),
+    Supplier('cs3', '示範烘焙坊', 'demo-cafe-food'),
+  ];
+  final _cafeProducts = [
+    Product('cp1', '配方咖啡豆', '咖啡豆', '包', parLevel: 4, countCycle: 'daily'),
+    Product('cp2', '單品咖啡豆', '咖啡豆', '包', parLevel: 2, countCycle: 'weekly'),
+    Product('cp3', '鮮奶', '乳品', '瓶', parLevel: 6, countCycle: 'daily'),
+    Product('cp4', '燕麥奶', '乳品', '瓶', parLevel: 3),
+    Product('cp5', '可頌', '甜點輕食', '個', parLevel: 10, countCycle: 'daily'),
+    Product('cp6', '外帶紙杯', '包材耗材', '條', parLevel: 2),
+  ];
+  /// 範例咖啡館的進貨、盤點（id）；其他店看不到，範例咖啡館也只看得到這些
+  final _cafePurchaseIds = <String>{};
+  final _cafeCountIds = <String>{};
+  bool _purchaseIn(Purchase p, String storeId) => _cafeDemo(storeId) == _cafePurchaseIds.contains(p.id);
+  List<Product> _productsOf(String storeId) => _cafeDemo(storeId) ? _cafeProducts : _products;
+
+  void _seedCafe() {
+    // 範例酒吧的類別只給範例酒吧（照店名），範例咖啡館用咖啡廳的類別（同資料庫 0185 照店型帶入）
+    for (var i = 0; i < _categories.length; i++) {
+      final c = _categories[i];
+      _categories[i] = CostCategory.full(c.code, c.name, _ycName,
+          costGroup: c.costGroup, inMiscRate: c.inMiscRate, selectable: c.selectable, displayAs: c.displayAs);
+    }
+    for (final (code, name, group, misc) in _cafeCats) {
+      _categories.add(CostCategory.full(code, name, null, costGroup: group, inMiscRate: misc, storeId: 'xc'));
+    }
+    Purchase p(String id, int daysAgo, String cat, String? vendor, double amount,
+            {String? memo, String paidBy = 'vendor', bool reconciled = false}) =>
+        Purchase(
+          id: id,
+          purchaseDate: _daysAgo(daysAgo),
+          categoryCode: cat,
+          supplierName: vendor,
+          memo: memo,
+          amount: amount,
+          paidBy: paidBy,
+          reconciled: reconciled,
+          source: 'app',
+        );
+    final seeds = [
+      p('cx1', 1, 'demo-cafe-beans', '示範咖啡豆商', 4800),
+      p('cx2', 2, 'demo-cafe-milk', '示範乳品行', 1680),
+      p('cx3', 3, 'demo-cafe-food', '示範烘焙坊', 2250),
+      p('cx4', 5, 'demo-cafe-misc', null, 980, memo: '外帶杯、杯蓋', paidBy: 'petty_cash'),
+      p('cx5', 8, 'demo-cafe-beans', '示範咖啡豆商', 5200, reconciled: true),
+    ];
+    _purchases.addAll(seeds);
+    _cafePurchaseIds.addAll(seeds.map((s) => s.id));
+    _demoLast.addAll({
+      'cp1': LastCount(3, _daysAgo(0), at: DateTime.now().subtract(const Duration(hours: 3)), by: '示範正職'),
+      'cp3': LastCount(4, _daysAgo(0), at: DateTime.now().subtract(const Duration(hours: 3)), by: '示範正職'),
+      'cp5': LastCount(12, _daysAgo(1), at: DateTime.now().subtract(const Duration(days: 1)), by: '示範店長'),
+    });
+  }
   final _auth = StreamController<bool>.broadcast();
   // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入
   bool _signedIn = Uri.base.queryParameters.containsKey('auto');
@@ -352,6 +421,9 @@ class DemoRepository implements Repository {
   bool get _isStaff => !_signedUpHere && _email.contains('staff');
   bool get _isManager =>
       !_isStaff && !_signedUpHere && _email.contains('manager'); // 示範店長：看不到自己那列（薪資第一列假裝是他）
+  /// 照「這家店的身分」判斷（同 myMemberships）：範例咖啡館（xc）裡示範帳號一律是正職、打卡用帳號是兼職。
+  /// 試用報告 2026-12-04：在範例咖啡館當正職，班表頁卻有「員工資料」「薪資」、看得到全店名冊（正式版看的是那家店的身分）
+  bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew);
   bool get _isKiosk =>
       !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
 
@@ -1133,7 +1205,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<bool> payrollAccess(String storeId) async => true;
+  Future<bool> payrollAccess(String storeId) async => !_staffAt(storeId);
   @override
   Future<void> setSpecialLeave(
     String personId,
@@ -2433,27 +2505,37 @@ class DemoRepository implements Repository {
     final guests = cur ? 723 : 640 + (month.month * 47) % 150;
     final ticket = cur ? 1000.0 : 930.0 + (month.month * 53) % 130;
     final revenue = (guests * ticket).roundToDouble();
+    // 數字彼此要對得上（試用報告 2026-12-04：營收 72.3 萬、目標 60 萬卻寫達成 83.3%；
+    // 進貨成本率卡「總進貨 $0」，損益卻扣了進貨 $125,000）：達成率＝營收÷目標，進貨＝營收×成本率
+    const target = 600000.0;
+    final drinks = (revenue * 0.84).roundToDouble(), food = revenue - drinks;
+    final drinkCost = (drinks * 0.22).roundToDouble(), foodCost = (food * 0.40).roundToDouble();
+    final totalCost = drinkCost + foodCost, miscCost = (revenue * 0.02).roundToDouble();
+    double r4(double v) => (v * 10000).round() / 10000;
     return MonthlySummary(
       month: month,
       revenue: revenue,
       guests: guests,
       avgTicket: ticket,
       dailyAvgTicket: ticket,
-      drinksRevenue: (revenue * 0.84).roundToDouble(),
-      foodRevenue: revenue - (revenue * 0.84).roundToDouble(),
+      drinksRevenue: drinks,
+      foodRevenue: food,
       // 收款也要對得上營收（試用報告 2026-12-02：範例店現金、刷卡都是 0，營收卻有 72 萬）
       cash: (revenue * 0.32).roundToDouble(),
       card: revenue - (revenue * 0.32).roundToDouble(),
-      targetAmount: 600000,
-      targetRate: 0.8333,
+      targetAmount: target,
+      targetRate: r4(revenue / target),
       // ops 0185（公版）：範例店的收款方式、營收分類月合計，跟上面的現金、刷卡、酒水、餐食對得上
       lineAmounts: _sampleLineAmounts(storeId, revenue),
-      drinkCostRate: 0.2200,
-      foodCostRate: 0.4000,
-      totalCostRate: 0.2500,
-      miscCostRate: 0.0200,
-      purchaseCost: 125000,
-      miscCost: 10000,
+      drinkCostRate: r4(drinkCost / drinks),
+      foodCostRate: r4(foodCost / food),
+      totalCostRate: r4(totalCost / revenue),
+      miscCostRate: r4(miscCost / revenue),
+      purchaseCost: totalCost,
+      miscCost: miscCost,
+      drinkCost: drinkCost,
+      foodCost: foodCost,
+      totalCost: totalCost,
       hasCostRecords: true,
     );
   }
@@ -2468,11 +2550,10 @@ class DemoRepository implements Repository {
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
     final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
-    // 示範的進貨只有一份（範例酒吧的）；範例咖啡館的成本率不拿它算
+    // 範例咖啡館有自己的進貨（試用報告 2026-12-04）；照這家店的進貨算
     final ps = [
-      if (!_cafeDemo(storeId))
-        for (final p in _purchases)
-          if (inMonth(p.costMonth) && p.supersededBy == null && !p.excelCovered) p, // 成本照算在哪個月（0187）
+      for (final p in _purchases)
+        if (_purchaseIn(p, storeId) && inMonth(p.costMonth) && p.supersededBy == null && !p.excelCovered) p, // 成本照算在哪個月（0187）
     ];
     double cs(bool Function(CostCategory c) f) => ps.fold<double>(0, (a, p) {
           final c = cats[p.categoryCode];
@@ -2864,22 +2945,33 @@ class DemoRepository implements Repository {
     return code;
   }
   @override
-  Future<List<Supplier>> suppliers(String storeId) async => _suppliers;
+  Future<List<Supplier>> suppliers(String storeId) async => _cafeDemo(storeId) ? _cafeSuppliers : _suppliers;
   @override
   Future<List<Purchase>> recentPurchases(
     String storeId, {
     int limit = 30,
   }) async =>
-      (List.of(_purchases)
+      (_purchases.where((p) => _purchaseIn(p, storeId)).toList()
             ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate)))
           .take(limit)
           .toList();
+
+  @override
+  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
+    final now = DateTime.now();
+    final out = <Purchase>[];
+    for (var m = DateTime(fromMonth.year, fromMonth.month); !m.isAfter(DateTime(now.year, now.month)); m = DateTime(m.year, m.month + 1)) {
+      out.addAll(await monthPurchases(storeId, m));
+    }
+    return out;
+  }
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async =>
       _purchases
           .where(
             (p) =>
+                _purchaseIn(p, storeId) &&
                 p.purchaseDate.year == month.year &&
                 p.purchaseDate.month == month.month,
           )
@@ -2895,7 +2987,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<double> purchasesShiftedIn(String storeId, DateTime month) async => _purchases
-      .where((p) => p.counted && p.nextMonth && p.costMonth.year == month.year && p.costMonth.month == month.month)
+      .where((p) => _purchaseIn(p, storeId) && p.counted && p.nextMonth && p.costMonth.year == month.year && p.costMonth.month == month.month)
       .fold<double>(0, (t, p) => t + p.amount);
 
   final _requestIds =
@@ -2973,7 +3065,15 @@ class DemoRepository implements Repository {
       categoryCode: cat,
     );
     return [
-      if (!_fresh) ...[
+      // 範例咖啡館有自己的報價（試用報告 2026-12-04：咖啡館的進貨報價是琴酒、Campari）
+      if (!_fresh && _cafeDemo(storeId)) ...[
+        q('配方咖啡豆 1kg', '包', 1200, 8, '示範咖啡豆商', 'demo-cafe-beans'),
+        q('配方咖啡豆 1kg', '包', 1250, 1, '示範咖啡豆商', 'demo-cafe-beans'),
+        q('鮮奶 1.86L', '瓶', 168, 2, '示範乳品行', 'demo-cafe-milk'),
+        q('燕麥奶 1L', '瓶', 145, 6, '示範乳品行', 'demo-cafe-milk'),
+        q('可頌', '個', 45, 3, '示範烘焙坊', 'demo-cafe-food'),
+        q('外帶紙杯 12oz', '條', 210, 5, '示範包材行', 'demo-cafe-misc'),
+      ] else if (!_fresh) ...[
       q("Hendrick's Gin 700ml", '瓶', 1050, 20, '示範酒商A', 'yc_drink'),
       q("Hendrick's Gin 700ml", '瓶', 1080, 3, '示範酒商A', 'yc_drink'),
       q('Bombay Sapphire', '瓶', 620, 9, '示範酒商B', 'yc_drink'),
@@ -2988,6 +3088,7 @@ class DemoRepository implements Repository {
       // 新增進貨時照片讀到的（示範）
       for (final e in _items.entries)
         if (_purchaseMeta[e.key] case final m?)
+          if (_cafeDemo(storeId) == _cafePurchaseIds.contains(e.key))
           for (final it in e.value)
             QuoteLine(
               name: it.name,
@@ -3078,10 +3179,12 @@ class DemoRepository implements Repository {
             id: id,
             purchaseDate: p.purchaseDate,
             categoryCode: p.categoryCode,
-            supplierName: _suppliers
-                .where((s) => s.id == p.supplierId)
-                .map((s) => s.name)
-                .firstOrNull,
+            // 手動打的廠商名稱也要留（試用報告 2026-12-04：示範版存完廠商名稱不見；正式版存在 vendor_name）
+            supplierName: [..._suppliers, ..._cafeSuppliers]
+                    .where((s) => s.id == p.supplierId)
+                    .map((s) => s.name)
+                    .firstOrNull ??
+                p.vendorName,
             memo: p.memo,
             amount: p.amount,
             paidBy: p.paidBy,
@@ -3090,6 +3193,7 @@ class DemoRepository implements Repository {
           ),
         );
         _requestIds[p.clientRequestId] = id;
+        if (_cafeDemo(p.storeId)) _cafePurchaseIds.add(id);
       }
     }
     if (items != null) {
@@ -3210,12 +3314,12 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<Product>> products(String storeId) async =>
-      _products.where((p) => !_inactive.contains(p.id)).toList();
+      _productsOf(storeId).where((p) => !_inactive.contains(p.id)).toList();
   final _inactive = <String>{}; // 停用的品項（歷史盤點照常顯示名稱）
 
   @override
   Future<List<StockCount>> stockCounts(String storeId) async =>
-      List.of(_counts.reversed);
+      [for (final c in _counts.reversed) if (_cafeDemo(storeId) == _cafeCountIds.contains(c.id)) c];
 
   @override
   Future<Map<String, StockLevel>> latestStock(String storeId) async {
@@ -3270,7 +3374,7 @@ class DemoRepository implements Repository {
           e.value,
           c.bizDate,
           at: _countedAt[c.id],
-          by: '示範使用者',
+          by: _myName, // 建店時填的名字（試用報告 2026-12-04：盤點人寫「示範使用者」）
         );
       }
     }
@@ -3300,8 +3404,9 @@ class DemoRepository implements Repository {
     bool setCycle = false,
   }) async {
     // 同名的停用品項：恢復那一個（與正式資料庫一致）
+    final list = _productsOf(storeId); // 範例咖啡館有自己的品項
     final old = p.id.isEmpty
-        ? _products
+        ? list
               .where((x) => x.name == p.name.trim() && _inactive.contains(x.id))
               .firstOrNull
         : null;
@@ -3316,19 +3421,19 @@ class DemoRepository implements Repository {
         countCycle: p.countCycle,
       );
     }
-    final i = _products.indexWhere((x) => x.id == p.id);
+    final i = list.indexWhere((x) => x.id == p.id);
     final np = Product(
       p.id.isEmpty ? 'p${_seq++}' : p.id,
       p.name,
       p.category,
       p.unit,
       parLevel: p.parLevel,
-      countCycle: setCycle || i < 0 ? p.countCycle : _products[i].countCycle,
+      countCycle: setCycle || i < 0 ? p.countCycle : list[i].countCycle,
     );
     if (i < 0) {
-      _products.add(np);
+      list.add(np);
     } else {
-      _products[i] = np;
+      list[i] = np;
     }
     return np.id;
   }
@@ -3341,6 +3446,7 @@ class DemoRepository implements Repository {
   @override
   Future<String> createStockCount(String storeId, String? note) async {
     final id = 'c${_seq++}';
+    if (_cafeDemo(storeId)) _cafeCountIds.add(id);
     _counts.add(
       StockCount(
         id: id,
@@ -3359,7 +3465,8 @@ class DemoRepository implements Repository {
   Future<List<CountLine>> countLines(String countId) async => [
     for (final e in (_lines[countId] ?? {}).entries)
       () {
-        final p = _products.firstWhere((p) => p.id == e.key);
+        // 範例咖啡館的品項在另一份（Codex 審查：盤點明細找不到咖啡館的品項）
+        final p = [..._products, ..._cafeProducts].firstWhere((p) => p.id == e.key);
         return CountLine(p.id, p.name, p.unit, e.value);
       }(),
   ];
@@ -4915,7 +5022,7 @@ class DemoRepository implements Repository {
 
   String _productKey(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
 
-  ImportResult _demoProductCheck(List<ProductImportRow> rows, {String? batchId}) {
+  ImportResult _demoProductCheck(String storeId, List<ProductImportRow> rows, {String? batchId}) {
     final errors = <Map<String, dynamic>>[], skipped = <Map<String, dynamic>>[];
     final ok = <ProductImportRow>[];
     final seen = <String>{};
@@ -4951,7 +5058,7 @@ class DemoRepository implements Repository {
         skipped.add({'row': i + 1, 'reason': '檔案裡前面已經有同名的品項'});
         continue;
       }
-      final same = _products.where((p) => _productKey(p.name) == key).firstOrNull;
+      final same = _productsOf(storeId).where((p) => _productKey(p.name) == key).firstOrNull;
       if (same != null) {
         skipped.add({
           'row': i + 1,
@@ -4972,7 +5079,7 @@ class DemoRepository implements Repository {
     for (final r in ok) {
       final id = 'pimp${_seq++}';
       ids.add(id);
-      _products.add(Product(
+      _productsOf(storeId).add(Product(
         id,
         r.name.trim().replaceAll(RegExp(r'\s+'), ' '),
         r.category.trim(),
@@ -4990,7 +5097,7 @@ class DemoRepository implements Repository {
   Future<ImportResult> previewProductImport(String storeId, List<ProductImportRow> rows) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > 2000) throw Exception('一次最多匯入 2000 筆，請分成幾個檔案');
-    return _demoProductCheck(rows);
+    return _demoProductCheck(storeId, rows);
   }
 
   @override
@@ -5003,7 +5110,7 @@ class DemoRepository implements Repository {
       return ImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
     final id = 'demo-pbatch-${DateTime.now().microsecondsSinceEpoch}';
-    final res = _demoProductCheck(rows, batchId: id);
+    final res = _demoProductCheck(storeId, rows, batchId: id);
     if (res.batchId == null) return res;
     _demoProductImportReq[requestId] = id;
     (_demoProductImports[storeId] ??= []).insert(
@@ -5048,7 +5155,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<Map<String, double?>> productCosts(String storeId) async => {
-        for (final p in _products)
+        for (final p in _productsOf(storeId))
           if (!_inactive.contains(p.id)) p.id: _demoCosts[p.id],
       };
 
@@ -5497,7 +5604,16 @@ class DemoRepository implements Repository {
       final r = list[i];
       final status = values['status'] as String? ?? r.status;
       final seated = status == 'arrived';
+      // 改日期、時間、人數、姓名、電話、Email 也要存（試用報告 2026-12-04：示範版改了時間、人數，畫面說已儲存卻沒變）
+      final slotDate = values['slot_date'] as String?;
       list[i] = r.copyWith(
+        date: slotDate == null ? null : DateTime.parse(slotDate),
+        time: values['slot_time'] as String?,
+        party: values['party_size'] as int?,
+        name: values['guest_name'] as String?,
+        phone: values.containsKey('phone') ? (values['phone'] as String? ?? '') : null,
+        email: values['email'] as String?,
+        clearEmail: values.containsKey('email') && values['email'] == null,
         status: status,
         note: values['note'] as String?,
         clearNote: values.containsKey('note') && values['note'] == null,
@@ -6037,7 +6153,7 @@ class DemoRepository implements Repository {
     final last = _att.where((r) => r.isPunch).lastOrNull;
     return AttendanceMe(
       enabled: _attSettings[storeId]?.enabled ?? storeId == 'yc',
-      canManage: !_isStaff, // 小城外沒開打卡，老闆照樣管員工資料
+      canManage: !_staffAt(storeId), // 沒開打卡的店，老闆、店長照樣管員工資料；正職、兼職不行（照這家店的身分）
       personId: _bindingPending ? null : 'f0',
       personName: _bindingPending ? null : _dn('f0', '阿明'),
       lastPunchType: last?.punchType,
@@ -6977,7 +7093,7 @@ class DemoRepository implements Repository {
     );
     return [
       for (final p in [...m.people, if (!_fresh) left])
-        if (!_isStaff || p.id == 'f0')
+        if (!_staffAt(storeId) || p.id == 'f0')
           StaffEntry(
             personId: p.id,
             name: p.label,
@@ -7552,14 +7668,15 @@ class DemoRepository implements Repository {
       0,
       (a, r) => a + (r.personId == self ? 0 : r.gross ?? 0),
     );
-    const revenue = 600000.0;
+    // 營業額用這家店那個月的營收（試用報告 2026-12-04：自己開的店只登記 $21,000，薪資頁卻寫營業額 $600,000）
+    final revenue = (await monthlySummary(storeId, month)).revenue;
     final show = missing == 0 && self == null; // 店長少了自己那一列：不給總計、成本率
     return PayrollReport(
       status: _payStatus[k],
       people: rows.length,
       total: show ? total : null,
       revenue: revenue,
-      costRate: show ? (total / revenue * 10000).round() / 10000 : null,
+      costRate: show && revenue > 0 ? (total / revenue * 10000).round() / 10000 : null,
       complete: true,
       missingRate: missing,
       visibleTotal: visible,

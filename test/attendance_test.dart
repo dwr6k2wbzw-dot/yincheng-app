@@ -197,9 +197,14 @@ void main() {
 
     test('第二輪：沒開打卡的店，老闆仍可管理員工資料（員工沒有入口）', () async {
       final owner = DemoRepository();
-      await owner.signIn('owner@x', 'x');
-      final me = await owner.attendanceMe('xc');
+      await owner.signUp('new@demo', 'password123');
+      final store = await owner.signupCreateStore('晨光咖啡', '阿光');
+      final me = await owner.attendanceMe(store);
       expect((me?.enabled, me?.canManage), (false, true));
+      // 示範帳號在第二家店（xc）的身分是正職：照那家店的身分，不能管（試用報告 2026-12-04）
+      final demo = DemoRepository();
+      await demo.signIn('owner@x', 'x');
+      expect((await demo.attendanceMe('xc'))?.canManage, isFalse);
       final staff = DemoRepository();
       await staff.signIn('staff@x', 'x');
       expect((await staff.attendanceMe('xc'))?.canManage, isFalse);

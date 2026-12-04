@@ -231,9 +231,11 @@ class Reservation {
   /// 示範模式用：改幾個欄位
   Reservation copyWith({String? status, String? note, bool clearNote = false, List<String>? tableIds, DateTime? seatedAt,
           bool clearSeated = false, DateTime? clearedAt, bool clearCleared = false, int? party, String? partyRequestStatus, DateTime? hiddenAt, bool clearHidden = false,
-          int? requestedParty, bool clearPartyRequest = false}) =>
+          int? requestedParty, bool clearPartyRequest = false,
+          DateTime? date, String? time, String? name, String? phone, String? email, bool clearEmail = false}) =>
       Reservation(
-        id: id, date: date, time: time, party: party ?? this.party, name: name, phone: phone, email: email,
+        id: id, date: date ?? this.date, time: time ?? this.time, party: party ?? this.party, name: name ?? this.name,
+        phone: phone ?? this.phone, email: clearEmail ? null : (email ?? this.email),
         note: clearNote ? null : (note ?? this.note), status: status ?? this.status, source: source, ref: ref, emailError: emailError,
         createdAt: createdAt,
         requestedParty: clearPartyRequest ? null : (requestedParty ?? this.requestedParty),
