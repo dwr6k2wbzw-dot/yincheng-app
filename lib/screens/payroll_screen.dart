@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../config.dart';
+import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
@@ -354,6 +356,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final hidden = rows.any((x) => x.hidden);
     final missing = r.missingNames.isNotEmpty || r.missingRate > 0;
     final missingCount = r.missingNames.isNotEmpty ? r.missingNames.length : r.missingRate;
+    // 公版：這個月的薪資低於最低工資的人（#17；兼職的月薪、日薪不比）
+    final wage = AppConfig.selfSignup ? minWageOn(month) : null;
+    final low = wage == null
+        ? const <PayrollRow>[]
+        : [
+            for (final x in rows)
+              if (!x.hidden &&
+                  x.baseAmount != null &&
+                  belowMinWage(x.payType, x.baseAmount!, month, fullTime: x.kind == 'full') != null)
+                x
+          ];
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -386,6 +399,30 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   '沒有薪資的先到「員工資料」新增，薪資是之後才加的按「重新帶入」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (widget.onOpenStaff != null)
+                TextButton.icon(
+                    onPressed: locked
+                        ? null
+                        : () async {
+                            await widget.onOpenStaff!();
+                            if (mounted) _reload();
+                          },
+                    icon: const Icon(Icons.badge_outlined, size: 18),
+                    label: const Text('前往員工資料')),
+            ]),
+          ),
+        if (low.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${low.length} 人的薪資低於 ${wage!.from.year} 年的最低工資',
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
+              Text([for (final x in low) '${x.name} ${payTypeLabel(x.payType)} ${_n(x.baseAmount!)}'].join('、'),
+                  style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+              Text(
+                  '${wage.from.year} 年最低工資：時薪 ${_n(wage.hourly.toDouble())} 元、正職月薪 ${_n(wage.monthly.toDouble())} 元。'
+                  '${r.published ? '' : '到「員工資料」新增一筆 ${month.month} 月 1 日起的薪資，再按「重新帶入」。'}',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (widget.onOpenStaff != null && !r.published && !missing)
                 TextButton.icon(
                     onPressed: locked
                         ? null

@@ -218,6 +218,10 @@ class SupabaseRepository implements Repository {
     }
   }
   @override
+  Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind}) async =>
+      await _db.rpc('store_add_branch',
+          params: {'p_from_store': fromStoreId, 'p_store_name': storeName, if (kind != null) 'p_kind': kind}) as String;
+  @override
   Future<void> applyShiftTemplate(String storeId, String kind) async =>
       await _db.rpc('shift_apply_template', params: {'p_store': storeId, 'p_kind': kind});
   @override

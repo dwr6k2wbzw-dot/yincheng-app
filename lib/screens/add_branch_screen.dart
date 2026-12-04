@@ -1,0 +1,219 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_state.dart';
+import '../config.dart';
+import '../data/models.dart';
+import '../data/onboarding.dart';
+import '../data/repository.dart';
+import '../data/shift_templates.dart';
+import '../data/signup.dart';
+import '../data/store_features.dart';
+import '../services/open_external.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'shift_template_picker.dart';
+
+/// 新增分店（公版，ops 0189；只有老闆）：同一個帳號、同一個方案再開一家店（試用報告統整 #48，老闆 2026-12-04）。
+/// 分店從空白開始：排班、進貨類別、收款方式、營收分類照店型帶入；員工、訂位要另外設定。
+/// 店名旁邊可以切換；月費照方案自動算（第一家 990，每多一家 690）。
+class AddBranchScreen extends StatefulWidget {
+  const AddBranchScreen({super.key, required this.membership});
+
+  /// 從哪一家店加（分店跟它同一個帳號、同一個方案）
+  final Membership membership;
+  @override
+  State<AddBranchScreen> createState() => _AddBranchScreenState();
+}
+
+class _AddBranchScreenState extends State<AddBranchScreen> {
+  final _name = TextEditingController();
+  final _nameFocus = FocusNode();
+  late String _kind = StoreFeatures.of(widget.membership.storeName).storeKind ??
+      defaultShiftTemplate;
+  String? _nameErr, _err;
+  bool _busy = false, _demo = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _nameFocus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final e = signupNameError(_name.text, '分店名稱');
+    setState(() {
+      _nameErr = e;
+      _err = null;
+    });
+    if (e != null) {
+      _nameFocus.requestFocus();
+      return;
+    }
+    final state = AppScope.of(context);
+    // 建好之後這一頁會關掉：提示條、返回先拿好（提示條顯示在主畫面）
+    final messenger = ScaffoldMessenger.of(context), nav = Navigator.of(context);
+    final name = _name.text.trim();
+    setState(() => _busy = true);
+    try {
+      final id = await state.repo
+          .addBranchStore(widget.membership.storeId, name, kind: _kind);
+      // 開店設定照店型帶入訂位時段（同建店頁：這支手機另外記一份，資料庫還沒更新時用）
+      try {
+        (await SharedPreferences.getInstance())
+            .setString(storeKindPrefKey(id), _kind);
+      } catch (_) {}
+      // 分店已經建好了：先記住它，之後不管哪一次讀到店家清單（包括主畫面的「再試一次」、重新整理）
+      // 都會停在新分店；這一頁不能讓老闆再送一次（會變成店名有人用了）。Codex P2
+      try {
+        (await SharedPreferences.getInstance())
+            .setString('last_store_id', id);
+      } catch (_) {}
+      Membership? branch;
+      for (var i = 0; i < 3 && branch == null; i++) {
+        if (i > 0) await Future<void>.delayed(Duration(milliseconds: 700 * i));
+        await state.loadMemberships();
+        branch = state.memberships.where((x) => x.storeId == id).firstOrNull;
+      }
+      if (!mounted) return;
+      if (branch != null) await state.switchStore(branch);
+      if (!mounted) return;
+      nav.popUntil((r) => r.isFirst);
+      messenger.showSnackBar(SnackBar(
+          content: Text(branch != null
+              ? '已建立「$name」，現在在這家店。照「開店設定」一步一步來'
+              : '已建立「$name」，但店家清單暫時讀不到；重新整理後就會在這家店'),
+          behavior: SnackBarBehavior.floating));
+    } catch (err) {
+      final raw = err.toString();
+      final msg = friendlyError(err);
+      if (!mounted) return;
+      setState(() {
+        if (raw.contains('BRANCH_TAKEN') || raw.contains('BRANCH_NAME')) {
+          _nameErr = msg;
+          _nameFocus.requestFocus();
+        } else {
+          _demo = raw.contains('BRANCH_DEMO');
+          _err = msg;
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final s = state.sub;
+    final first = s.priceFirst ?? 990, extra = s.priceExtra ?? 690;
+    final n = s.storeCount < 1 ? 1 : s.storeCount; // 現在幾家
+    final after = first + extra * n; // 加了之後每月
+    return Scaffold(
+      appBar:
+          AppBar(title: Text(pageTitle('新增分店', widget.membership.storeName))),
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+          children: [
+            Text('同一個帳號、同一個方案，再開一家店。兩家的帳分開記，店名旁邊可以切換。',
+                style: TextStyle(color: AppColors.muted, height: 1.5)),
+            const SizedBox(height: 16),
+            SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('加了之後每月 ${ntd(after)}',
+                        style: const TextStyle(
+                            fontSize: AppType.title,
+                            fontWeight: AppFont.heading)),
+                    const SizedBox(height: 4),
+                    Text(
+                        '第一家 ${ntd(first)}＋分店 ${ntd(extra)}×$n'
+                        '${s.status == 'trial' ? '。試用期間不收費，試用結束後才開始算' : ''}',
+                        style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: AppType.small,
+                            height: 1.5)),
+                  ]),
+            ),
+            const SizedBox(height: 20),
+            TextField(
+              controller: _name,
+              focusNode: _nameFocus,
+              enabled: !_busy,
+              maxLength: 40,
+              textInputAction: TextInputAction.done,
+              onChanged: (_) => setState(() => _nameErr = null),
+              onSubmitted: (_) => _busy ? null : _submit(),
+              decoration: InputDecoration(
+                  labelText: '分店名稱',
+                  hintText: '例如：${widget.membership.storeName} 大安店',
+                  helperText: '最多 40 個字；不能跟別家店同名',
+                  prefixIcon: const Icon(Icons.storefront_outlined),
+                  errorText: _nameErr,
+                  errorMaxLines: 3),
+            ),
+            const SizedBox(height: 20),
+            const Text('分店比較像哪一種店？',
+                style: TextStyle(
+                    fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text('排班、進貨類別、收款方式和營收分類先照這類店帶入，之後隨時可以改。',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 12),
+            ShiftTemplatePicker(
+                selected: _kind,
+                enabled: !_busy,
+                onChanged: (k) => setState(() => _kind = k)),
+            const SizedBox(height: 16),
+            Text('員工、班表、訂位都從空白開始：建好後照「開店設定」一步一步來。同一個人兩家都要上班，在分店再邀請他一次。',
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    height: 1.5)),
+            if (_err != null) ...[
+              const SizedBox(height: 16),
+              Semantics(
+                liveRegion: true,
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(_demo ? Icons.info_outline : Icons.error_outline,
+                          color: _demo ? AppColors.warn : AppColors.bad,
+                          size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(_err!,
+                              style: TextStyle(
+                                  color: _demo ? AppColors.text : AppColors.bad,
+                                  height: 1.5))),
+                    ]),
+              ),
+              if (_demo) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => openExternal(AppConfig.saasAppUrl),
+                  icon: const Icon(Icons.open_in_new, size: 18),
+                  label: const Text('正式試用（另開分頁）'),
+                ),
+              ],
+            ],
+            const SizedBox(height: 24),
+            FilledButton(
+              onPressed: _busy ? null : _submit,
+              style: FilledButton.styleFrom(
+                  minimumSize: const Size.fromHeight(52)),
+              child: _busy
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('建立分店',
+                      style: TextStyle(fontSize: AppType.title)),
+            ),
+          ]),
+    );
+  }
+}
