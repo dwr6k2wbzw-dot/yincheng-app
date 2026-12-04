@@ -684,7 +684,13 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     try {
       await _previewTable(RevenueImportTable(_rows, null, _localSkipped));
     } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+      // 新的預覽沒拿到：選法改回去，畫面上的預覽才跟送出去的一致（Codex P2）
+      if (mounted) {
+        setState(() {
+          _replace = !v;
+          _error = friendlyError(e);
+        });
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
