@@ -6,6 +6,7 @@ import '../data/subscription.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/format.dart';
+import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
@@ -34,7 +35,7 @@ class _PlanScreenState extends State<PlanScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         _StatusCard(s: s),
         const SizedBox(height: 16),
-        _PriceCard(s: s),
+        _PriceCard(s: s, membership: widget.membership),
         const SizedBox(height: 16),
         // 訂閱管理（交辦任務 BILLING-01，2026-12-04）：第一次扣款、之後每月多少、怎麼取消、到期後能做什麼、匯出
         _ManageCard(s: s, membership: widget.membership),
@@ -113,8 +114,9 @@ class _StatusCard extends StatelessWidget {
 }
 
 class _PriceCard extends StatelessWidget {
-  const _PriceCard({required this.s});
+  const _PriceCard({required this.s, required this.membership});
   final SubscriptionStatus s;
+  final Membership membership;
 
   @override
   Widget build(BuildContext context) {
@@ -135,6 +137,16 @@ class _PriceCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text('都已含營業稅；所有功能都包含在內。自己接的 AI、LINE 官方帳號，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          // 新增分店（ops 0189，#48）：只能看的時候不能加
+          if (s.access == 'full') ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => AddBranchScreen(membership: membership))),
+              icon: const Icon(Icons.add_business_outlined, size: 18),
+              label: Text('新增分店（每月 +${ntd(extra)}）'),
+            ),
+          ],
         ]),
       ),
     );
