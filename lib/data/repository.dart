@@ -10,6 +10,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'account_delete.dart';
 import 'subscription.dart';
 import 'vendor_rules.dart';
 import 'pl_template.dart';
@@ -40,6 +41,14 @@ export 'store_ai.dart';
 export 'store_line.dart';
 
 /// 重設、修改登入密碼失敗的原因（已經是給人看的中文）
+/// 刪除帳號失敗（ops 0190）：訊息直接給使用者看（雲端程式、資料庫回的中文）
+class AccountDeleteError implements Exception {
+  const AccountDeleteError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 class PasswordResetError implements Exception {
   const PasswordResetError(this.message);
   final String message;
@@ -671,6 +680,16 @@ abstract class Repository {
   /// 同意這幾份，回傳同意之後還剩哪些沒同意。條款剛改版 → 丟 TERMS_STALE
   Future<List<TermsDoc>> termsAccept(List<TermsDoc> docs);
 
+  // 公版：刪除店家、刪除帳號（ops 0190）
+  /// 申請刪除整個帳號底下的店（含分店；要打完整店名確認），回傳哪天以後真的刪
+  Future<DateTime> closeOrg(String storeId, String confirmName);
+  /// 保留期間內恢復成申請前的狀態
+  Future<void> undoCloseOrg(String storeId);
+  /// 能不能刪除自己的帳號、擋在哪裡（兩家店那一份、資料庫還沒更新 → allowed＝false）
+  Future<AccountDeleteCheck> accountDeleteCheck();
+  /// 刪除自己的帳號（雲端程式 delete-account）；成功之後要登出。失敗丟 AccountDeleteError
+  Future<void> deleteMyAccount();
+
   /// AI 助理（ops 0180）：老闆、店長問店裡的任何資料（用自己的身分查，只看得到自己在 App 看得到的），
   /// 或當一般 AI 用。來源 kind：data（查了哪些資料）、doc（用到哪份文件）
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history);
@@ -681,7 +700,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';
