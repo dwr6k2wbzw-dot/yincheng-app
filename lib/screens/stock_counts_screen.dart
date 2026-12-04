@@ -26,18 +26,18 @@ import '../widgets/scroll_hides_fab.dart';
 /// - 這裡的數字是「最後盤點量」：不加之後的進貨、不扣銷售，盤了才會更新；每一項標出幾天前盤的、誰盤的
 /// - 重點品項（老闆、店長設定每天／每週盤）：該盤的列在最上面
 /// - 盤點可以直接打數字、只盤一項、盤到一半離開會留著；送出一次存完（0104）
-const stockCategories = ['酒水', '餐食', '雜項'];
+const stockCategories = barStockCategories;
 
 String fmtQty(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toStringAsFixed(1);
 
-int _catOrder(String c) {
-  final i = stockCategories.indexOf(c);
-  return i < 0 ? stockCategories.length : i;
+int _catOrder(String c, List<String> base) {
+  final i = base.indexOf(c);
+  return i < 0 ? base.length : i;
 }
 
-List<Product> _sorted(List<Product> list) => [...list]
+List<Product> _sorted(List<Product> list, List<String> base) => [...list]
   ..sort((a, b) {
-    final c = _catOrder(a.category).compareTo(_catOrder(b.category));
+    final c = _catOrder(a.category, base).compareTo(_catOrder(b.category, base));
     return c != 0 ? c : a.name.compareTo(b.name);
   });
 
@@ -81,7 +81,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final repo = AppScope.of(context).repo;
     final r = await Future.wait<dynamic>(
         [repo.products(widget.membership.storeId), repo.stockLastCounts(widget.membership.storeId)]);
-    return (_sorted(r[0] as List<Product>), r[1] as Map<String, LastCount>);
+    return (_sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership)), r[1] as Map<String, LastCount>);
   }
 
   // 只盤一項送出失敗時記下（送出編號, 數量），同樣數量再送就沿用
@@ -160,7 +160,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final low = products.where((p) => _isLow(p, last[p.id])).toList();
     final key = products.where((p) => p.countCycle != null).toList();
     final due = key.where((p) => isCountDue(p, last[p.id])).toList();
-    final cats = ['全部', ...stockCategories, ...{for (final p in products) p.category}.where((c) => !stockCategories.contains(c))];
+    final base = stockCategoriesOf(widget.membership);
+    final cats = ['全部', ...base, ...{for (final p in products) p.category}.where((c) => !base.contains(c))];
     final shown = products.where((p) => _cat == '全部' || p.category == _cat).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
       Row(children: [
@@ -664,7 +665,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
         .toList();
     // 類別：照品項管理的順序，再接店裡自己加的類別
     final present = {for (final p in widget.products) p.category};
-    final cats = ['全部', ...stockCategories.where(present.contains), ...present.where((c) => !stockCategories.contains(c))];
+    final base = stockCategoriesOf(widget.membership);
+    final cats = ['全部', ...base.where(present.contains), ...present.where((c) => !base.contains(c))];
     String chipLabel(String c) {
       final items = c == '全部' ? widget.products : widget.products.where((p) => p.category == c);
       final done = items.where((p) => _done.contains(p.id)).length;
@@ -823,7 +825,8 @@ class CategoryDeleteResult {
 Future<CategoryDeleteResult?> deleteStockCategory(
     BuildContext context, Membership membership, String cat, List<String> cats,
     {List<Product>? items}) async {
-  if (stockCategories.contains(cat)) return null;
+  final base = stockCategoriesOf(membership);
+  if (base.contains(cat)) return null;
   final repo = AppScope.of(context).repo;
   try {
     items ??= (await repo.products(membership.storeId)).where((p) => p.category == cat).toList();
@@ -833,7 +836,7 @@ Future<CategoryDeleteResult?> deleteStockCategory(
   }
   if (!context.mounted) return null;
   final list = items;
-  final others = [...{...stockCategories, ...cats}].where((c) => c != cat).toList();
+  final others = [...{...base, ...cats}].where((c) => c != cat).toList();
   String target = others.first;
   final action = await showDialog<String>(
     context: context,
@@ -915,9 +918,10 @@ class _ProductsScreenState extends State<ProductsScreen> {
     _future = _load();
   }
 
-  Future<List<Product>> _load() async => _sorted(await AppScope.of(context).repo.products(widget.membership.storeId));
+  Future<List<Product>> _load() async =>
+      _sorted(await AppScope.of(context).repo.products(widget.membership.storeId), stockCategoriesOf(widget.membership));
 
-  List<String> _cats = stockCategories;
+  late List<String> _cats = stockCategoriesOf(widget.membership);
 
   Future<void> _deleteCategory(String cat, List<Product> items) async {
     final r = await deleteStockCategory(context, widget.membership, cat, _cats, items: items);
@@ -972,7 +976,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
               if (!snap.hasData) return const Center(child: CircularProgressIndicator());
               final list = snap.data!;
               // 依類別分組（老闆 2026-10-16）：酒水、餐食、雜項一定出現，加上店裡已有的其他類別（例如副材料、水果）
-              final groups = <String, List<Product>>{for (final c in stockCategories) c: []};
+              final base = stockCategoriesOf(widget.membership);
+              final groups = <String, List<Product>>{for (final c in base) c: []};
               for (final p in list) {
                 groups.putIfAbsent(p.category, () => []).add(p);
               }
@@ -991,7 +996,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                       label: Text('新增$cat'),
                     ),
                     // 刪除類別（老闆 2026-10-16）：酒水／餐食／雜項是固定的，其他可以刪
-                    if (!stockCategories.contains(cat))
+                    if (!base.contains(cat))
                       IconButton(
                         tooltip: '刪除類別',
                         onPressed: () => _deleteCategory(cat, groups[cat]!),
@@ -1042,14 +1047,16 @@ class ProductFormScreen extends StatefulWidget {
 
 class _ProductFormScreenState extends State<ProductFormScreen> {
   late final _name = TextEditingController(text: widget.product?.name ?? '');
-  late final _unit = TextEditingController(text: widget.product?.unit ?? '瓶');
+  late final _units = stockUnitsOf(widget.membership);
+  late final _base = stockCategoriesOf(widget.membership);
+  late final _unit = TextEditingController(text: widget.product?.unit ?? _units.first);
   late final _par = TextEditingController(text: widget.product?.parLevel == null ? '' : fmtQty(widget.product!.parLevel!));
   // 舊類別（例如「水果」）保留原本的，除非使用者自己改（Codex 審查）
-  late String _cat = widget.product?.category ?? widget.category ?? '酒水';
+  late String _cat = widget.product?.category ?? widget.category ?? _base.first;
   // 重點品項多久盤一次（0104）：只有老闆、店長能設
   late String? _cycle = widget.product?.countCycle;
   late final List<String> _cats = [
-    ...{...widget.categories, ...stockCategories, _cat}
+    ...{..._base, ...widget.categories, _cat}
   ];
 
   // 新增類別（老闆 2026-10-16）：輸入名稱，存了這個品項後就會出現在清單裡
@@ -1171,7 +1178,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final c in _cats)
               // 酒水／餐食／雜項固定；其他類別都可以按 × 刪除（老闆 2026-10-26）
-              if (!stockCategories.contains(c))
+              if (!_base.contains(c))
                 InputChip(
                   label: Text(c),
                   selected: _cat == c,
@@ -1184,11 +1191,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
             ActionChip(avatar: Icon(Icons.add, size: 18, color: AppColors.primary), label: const Text('新增類別'), onPressed: _newCategory),
           ]),
           const SizedBox(height: 14),
-          TextField(controller: _unit, maxLength: 10, decoration: const InputDecoration(labelText: '單位', counterText: '')),
+          TextField(
+              controller: _unit,
+              maxLength: 10,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: '單位', counterText: '')),
           const SizedBox(height: 6),
           Wrap(spacing: 8, children: [
-            for (final u in const ['瓶', '罐', '包', '盒', '顆', '公斤', '箱'])
-              ActionChip(label: Text(u), onPressed: () => setState(() => _unit.text = u)),
+            // 選了哪個看得出來（試用報告 2026-12-04：選「包」後來顯示成「盒」，點到隔壁看不出來）
+            for (final u in _units)
+              SelectChip(
+                  label: Text(u), selected: _unit.text.trim() == u, onSelected: (_) => setState(() => _unit.text = u)),
           ]),
           const SizedBox(height: 14),
           TextField(

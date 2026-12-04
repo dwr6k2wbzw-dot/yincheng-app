@@ -1,5 +1,7 @@
 // 盤點的純計算（不碰畫面，可以直接單元測試；老闆 2026-11-13 進貨與庫存改善第一版）
 import 'models.dart';
+import 'revenue_lines.dart';
+import 'store_features.dart';
 
 int _daysSince(DateTime d) => bizToday().difference(DateTime(d.year, d.month, d.day)).inDays;
 
@@ -29,3 +31,21 @@ double? parseQty(String text) {
   if (v == null || v < 0 || v > 9999) return null;
   return (v * 10).round() / 10;
 }
+
+/// 兩家店（沒有店型）與酒吧的庫存固定類別
+const barStockCategories = ['酒水', '餐食', '雜項'];
+
+/// 庫存的固定類別照店型（試用報告 2026-12-04：咖啡廳的品項管理還是「酒水・0 項」，鮮奶被歸在酒水）。
+/// 兩家店沒有店型、酒吧：酒水、餐食、雜項（照舊）；公版的其他店型用建店時帶入的進貨類別名稱（ops 0185 範本）
+List<String> stockCategoriesOf(Membership m) {
+  final kind = StoreFeatures.of(m.storeName).storeKind;
+  return kind == null || kind == 'bar' ? barStockCategories : [for (final t in costCategoryTemplate(kind)) t.name];
+}
+
+/// 新增品項的單位按鈕（第一個是預設）：照店型
+List<String> stockUnitsOf(Membership m) => switch (StoreFeatures.of(m.storeName).storeKind) {
+      'cafe' => const ['包', '瓶', '罐', '盒', '個', '條', '箱'],
+      'restaurant' => const ['公斤', '台斤', '包', '盒', '罐', '顆', '箱'],
+      'other' => const ['個', '包', '瓶', '盒', '罐', '公斤', '箱'],
+      _ => const ['瓶', '罐', '包', '盒', '顆', '公斤', '箱'],
+    };
