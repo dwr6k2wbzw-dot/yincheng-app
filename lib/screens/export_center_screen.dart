@@ -46,12 +46,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
   Future<String> _exportPurchases() async {
     final repo = AppScope.of(context).repo;
     final now = DateTime.now();
-    final months = [
-      for (var i = 23; i >= 0; i--) DateTime(now.year, now.month - i)
-    ];
-    final lists = await Future.wait(
-        [for (final m in months) repo.monthPurchases(_m.storeId, m)]);
-    final rows = [for (final l in lists) ...l];
+    // 一頁一頁讀到完：每個月不管幾筆都會全部匯出（Codex P2：原本每個月最多 2,000 筆，多的會默默不見）
+    final rows = await repo.purchasesForExport(_m.storeId, DateTime(now.year, now.month - 23));
     if (rows.isEmpty) return '最近兩年還沒有進貨可以匯出';
     final cats = await repo.costCategories();
     final names = {

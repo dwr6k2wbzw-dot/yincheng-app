@@ -1804,6 +1804,27 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
+    // 一次最多拿到資料庫設定的上限（Supabase 預設 1000 筆）：照日期、id 排好，一頁一頁讀到沒有為止
+    final out = <Map<String, dynamic>>[];
+    for (var offset = 0;;) {
+      final rows = await _db
+          .from('purchases')
+          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, '
+              'suppliers!purchases_supplier_same_store(name)')
+          .eq('store_id', storeId)
+          .gte('period_month', _day.format(DateTime(fromMonth.year, fromMonth.month, 1)))
+          .order('purchase_date', ascending: false)
+          .order('id')
+          .range(offset, offset + 499);
+      if (rows.isEmpty) break;
+      out.addAll(rows);
+      offset += rows.length;
+    }
+    return out.map(Purchase.fromRow).toList();
+  }
+
+  @override
   Future<void> setPurchaseNextMonth(String purchaseId, bool on) async =>
       _db.rpc('purchase_set_next_month', params: {'p_purchase': purchaseId, 'p_on': on});
 

@@ -2957,6 +2957,16 @@ class DemoRepository implements Repository {
           .toList();
 
   @override
+  Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth) async {
+    final now = DateTime.now();
+    final out = <Purchase>[];
+    for (var m = DateTime(fromMonth.year, fromMonth.month); !m.isAfter(DateTime(now.year, now.month)); m = DateTime(m.year, m.month + 1)) {
+      out.addAll(await monthPurchases(storeId, m));
+    }
+    return out;
+  }
+
+  @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async =>
       _purchases
           .where(
