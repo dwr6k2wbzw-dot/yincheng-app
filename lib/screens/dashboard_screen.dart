@@ -123,12 +123,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     overviewDataChanged.addListener(_onDataChanged);
+    overviewScrollTop.addListener(_scrollToTop);
   }
 
   @override
   void dispose() {
     overviewDataChanged.removeListener(_onDataChanged);
+    overviewScrollTop.removeListener(_scrollToTop);
+    _scroll.dispose();
     super.dispose();
+  }
+
+  final _scroll = ScrollController();
+  void _scrollToTop() {
+    if (_scroll.hasClients && _scroll.offset > 0) {
+      _scroll.animateTo(0, duration: AppMotion.fast, curve: AppMotion.curve);
+    }
   }
 
   // 營收、進貨存好之後（lib/data/data_changes.dart）：總覽在畫面上就馬上重讀，不在就等切回來
@@ -320,7 +330,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           final updating = !offline && snap.connectionState != ConnectionState.done;
           return RefreshIndicator(
             onRefresh: () async => _reload(),
-            child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
+            child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
               // 先顯示上次的資料時，最上面一條細線表示正在更新
               if (offline)
                 Padding(

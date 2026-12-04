@@ -166,10 +166,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
     });
   }
 
-  Future<void> _open({RevenueEntry? entry}) async {
+  Future<void> _open({RevenueEntry? entry, DateTime? startDate}) async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => RevenueFormScreen(membership: widget.membership, entry: entry)),
+      MaterialPageRoute(builder: (_) => RevenueFormScreen(membership: widget.membership, entry: entry, startDate: startDate)),
     );
     if (saved == true) _reload();
   }
@@ -197,11 +197,27 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     _hasToday = data.week.any((e) => DateUtils.isSameDay(e.bizDate, t));
                   }
                   final edit = AppConfig.selfSignup && _hasToday;
-                  return FloatingActionButton.extended(
+                  final main = FloatingActionButton.extended(
+                    heroTag: 'rev-main',
                     onPressed: () => _open(),
                     icon: Icon(edit ? Icons.edit_outlined : Icons.add),
                     label: Text(edit ? '修改今天的營收' : '登記營收'),
                   );
+                  if (!AppConfig.selfSignup) return main;
+                  // 公版：補登前幾天的入口（修改清單 #39：按鈕只寫今天，不知道可以補登）；從昨天開始，表單裡點日期可以換
+                  final t = bizToday();
+                  return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    FloatingActionButton.extended(
+                      heroTag: 'rev-past',
+                      onPressed: () => _open(startDate: DateTime(t.year, t.month, t.day - 1)),
+                      icon: const Icon(Icons.history, size: 20),
+                      label: const Text('補登前幾天'),
+                      backgroundColor: AppColors.cardHigh,
+                      foregroundColor: AppColors.text,
+                    ),
+                    const SizedBox(height: 10),
+                    main,
+                  ]);
                 },
               ),
         body: FutureBuilder<_RevenueData>(
@@ -429,6 +445,23 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
 
   @override
   Widget build(BuildContext context) {
+    // 公版：登記不到兩週，每個星期只有一天，平均沒有意義（修改清單 #43）；先說還差幾天
+    if (AppConfig.selfSignup) {
+      final today = bizToday();
+      final n = widget.entries.where((e) => !e.bizDate.isAfter(today)).length;
+      if (n < 14) {
+        return SectionCard(
+          child: Row(children: [
+            Icon(Icons.insights_outlined, size: 20, color: AppColors.muted),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text('星期平均：登記滿兩週（14 天）的營收後出現，現在 $n 天',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ),
+          ]),
+        );
+      }
+    }
     final rows = List.generate(7, (_) => <RevenueEntry>[]);
     for (final e in _pick()) {
       rows[e.bizDate.weekday - 1].add(e);
@@ -532,9 +565,11 @@ class _SyncBanner extends StatelessWidget {
 
 /// 新增／修改一天的營收
 class RevenueFormScreen extends StatefulWidget {
-  const RevenueFormScreen({super.key, required this.membership, this.entry});
+  const RevenueFormScreen({super.key, required this.membership, this.entry, this.startDate});
   final Membership membership;
   final RevenueEntry? entry;
+  /// 新增時先開哪一天（沒給＝今天的營業日）；公版「補登前幾天的營收」從昨天開始
+  final DateTime? startDate;
   @override
   State<RevenueFormScreen> createState() => _RevenueFormScreenState();
 }
@@ -626,7 +661,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         _fill(widget.entry!);
         await _loadIchefCash(widget.entry!.bizDate);
       } else {
-        final d = await AppScope.of(context).repo.businessDate(widget.membership.storeId);
+        final d = widget.startDate ?? await AppScope.of(context).repo.businessDate(widget.membership.storeId);
         await _loadDate(d);
       }
     } catch (e) {
@@ -752,6 +787,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       : revenueParts(widget.membership.storeName,
           drinks: d.drinks, food: d.food, project: d.project, coffee: d.coffee, ramen: d.ramen, deposit: d.deposit)
       .fold<double>(0, (a, p) => a + p.amount);
+
+  /// 公版：來客數旁邊直接顯示客單（修改清單 #39：客單在最下面，填來客時看不到）；兩家店照舊空著
+  Widget _guestAvgBox() {
+    if (!AppConfig.selfSignup) return const SizedBox();
+    final avg = _avgOf(_draft);
+    return InputDecorator(
+      decoration: const InputDecoration(labelText: '客單價', border: InputBorder.none),
+      child: Text(avg == null ? '—' : ntd(avg), style: const TextStyle(fontSize: AppType.title, fontFeatures: tabular)),
+    );
+  }
 
   /// 客單價（小城外＝調酒收入÷來客數；其他＝收款合計÷來客數，與列表、總覽一致）
   int? _avgOf(RevenueEntry d) =>
@@ -966,7 +1011,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ...grid(_lineSet.shown('pay', amounts)),
       if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
       const SizedBox(height: 12),
-      _pair(_num('guests', '來客數', money: false), const SizedBox()),
+      _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
       const _Label('營業收入明細'),
       ...grid(_lineSet.shown('sale', amounts)),
@@ -1121,7 +1166,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _pair(_num('amex', 'AMEX'), _num('deposit', '訂金')),
       if (_payErr != null && d.received <= 0) FieldNote(_payErr!),
       const SizedBox(height: 12),
-      _pair(_num('guests', '來客數', money: false), const SizedBox()),
+      _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
       const _Label('營業收入明細'),
       if (_multi) ...[
