@@ -621,7 +621,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       if (_isOwner) {
         _repo.lineGroupBound(_store).then((v) {
           if (mounted) setState(() => _lineGroupBound = v);
-      _refreshHandoverLine();
+          _refreshHandoverLine();
         }).catchError((_) {});
         _repo.lineNotifyEnabled(_store).then((v) {
           if (mounted) setState(() => _lineOn = v);
@@ -660,7 +660,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     _loadLineStatus();
                     _repo.lineGroupBound(_store).then((v) {
                       if (mounted) setState(() => _lineGroupBound = v);
-      _refreshHandoverLine();
+                      _refreshHandoverLine();
                     }).catchError((_) {});
                   },
                   child: Text(_lineStatus?.connected == true ? '查看' : '設定'),
@@ -726,6 +726,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     _repo.lineNotifyEvents(_store).then((v) {
                       if (mounted) setState(() => _lineEvents = v);
                     }).catchError((_) {});
+                    _refreshHandoverLine(); // 重要交接有沒有勾，交接的說法跟著變（Codex P2）
                   },
                   child: const Text('選擇'),
                 ),
