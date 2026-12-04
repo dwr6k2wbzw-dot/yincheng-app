@@ -341,8 +341,9 @@ void main() {
       final dup = await repo.previewRevenueImport('yc', rows);
       expect(dup.ready, 0);
       expect(dup.skipped.length, 2);
-      final (deleted, kept) = await repo.undoRevenueImport(r.batchId!);
-      expect((deleted, kept), (2, 0));
+      final (deleted, kept, restored) = await repo.undoRevenueImport(r.batchId!);
+      expect((deleted, kept, restored), (2, 0, 0));
+      expect(dup.existing, 2, reason: '同一天已經有的標出來，App 才問要不要取代');
       expect(
           (await repo.allRevenueEntries('yc'))
               .where((e) => e.fileImportId == r.batchId),
@@ -350,6 +351,38 @@ void main() {
       expect(() => repo.undoRevenueImport(r.batchId!), throwsException);
       final batches = await repo.revenueImports('yc');
       expect(batches.first.undoneCount, 2);
+    });
+
+    test('同一天選「用檔案取代」：只換 App 手記的，整批復原放回去（ops 0193）', () async {
+      final rows = [
+        const RevenueImportRow(line: 2, date: '2020-04-01', values: {'cash': '1000'}),
+      ];
+      final first = await repo.importRevenue('yc', rows, 'a.csv', 'req-r0');
+      // 之前匯入的那天：選取代也不蓋
+      final p0 = await repo.previewRevenueImport('yc', [
+        const RevenueImportRow(line: 2, date: '2020-04-01', values: {'cash': '9'}),
+      ], replace: true);
+      expect(p0.ready, 0);
+      expect(p0.skipped.single.text, contains('之前匯入的'));
+      await repo.undoRevenueImport(first.batchId!);
+      // 換成 App 手記的一天
+      await repo.saveRevenueEntry('yc',
+          RevenueEntry(id: null, bizDate: DateTime(2020, 4, 1), cash: 1000, creditCard: 0, guests: 0, drinks: 1000, food: 0, note: '手記'));
+      final next = [
+        const RevenueImportRow(line: 2, date: '2020-04-01', values: {'cash': '5000'}),
+      ];
+      final p1 = await repo.previewRevenueImport('yc', next);
+      expect((p1.ready, p1.existing), (0, 1));
+      final p2 = await repo.previewRevenueImport('yc', next, replace: true);
+      expect((p2.ready, p2.replace), (1, 1));
+      final r = await repo.importRevenue('yc', next, 'b.csv', 'req-r1', replace: true);
+      expect((r.inserted, r.replaced), (1, 1));
+      var day = (await repo.allRevenueEntries('yc')).singleWhere((e) => e.bizDate == DateTime(2020, 4, 1));
+      expect((day.cash, day.fileImportId), (5000, r.batchId));
+      final (deleted, kept, restored) = await repo.undoRevenueImport(r.batchId!);
+      expect((deleted, kept, restored), (1, 0, 1));
+      day = (await repo.allRevenueEntries('yc')).singleWhere((e) => e.bizDate == DateTime(2020, 4, 1));
+      expect((day.cash, day.note, day.fileImportId), (1000, '手記', null));
     });
 
     test('超過 2 年整個檔案擋下', () async {

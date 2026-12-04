@@ -2558,25 +2558,26 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 營收搬家（ops 0168） ----------------
   Future<RevenueImportResult> _revenueImport(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry, bool replace) async {
     final r = await _db.rpc('revenue_import', params: {
       'p_store': storeId,
       'p_rows': [for (final x in rows) x.toJson()],
       'p_file': fileName,
       'p_request': requestId,
       'p_dry_run': dry,
+      if (replace) 'p_replace': true, // 沒選取代不帶：資料庫還沒有 0193 也照舊能匯
     });
     return RevenueImportResult.fromJson(Map<String, dynamic>.from(r as Map), rows);
   }
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows) =>
-      _revenueImport(storeId, rows, null, null, true);
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) =>
+      _revenueImport(storeId, rows, null, null, true, replace);
 
   @override
   Future<RevenueImportResult> importRevenue(
-          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId) =>
-      _revenueImport(storeId, rows, fileName, requestId, false);
+          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) =>
+      _revenueImport(storeId, rows, fileName, requestId, false, replace);
 
   @override
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async {
@@ -2590,9 +2591,13 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<(int, int)> undoRevenueImport(String batchId) async {
+  Future<(int, int, int)> undoRevenueImport(String batchId) async {
     final r = Map<String, dynamic>.from(await _db.rpc('revenue_import_undo', params: {'p_batch': batchId}) as Map);
-    return ((r['deleted'] as num?)?.toInt() ?? 0, (r['kept'] as num?)?.toInt() ?? 0);
+    return (
+      (r['deleted'] as num?)?.toInt() ?? 0,
+      (r['kept'] as num?)?.toInt() ?? 0,
+      (r['restored'] as num?)?.toInt() ?? 0
+    );
   }
 
   @override
