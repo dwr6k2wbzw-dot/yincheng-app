@@ -567,7 +567,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           reservation,
           if (profit != null)
             _tile('本月損益', _short(profit), color: profit >= 0 ? AppColors.good : AppColors.bad,
-                sub: s.revenue > 0 ? '占營收 ${pct(profit / s.revenue)}' : null)
+                // 未稅時分母也用未稅營收（跟下面的損益卡片一致；Codex P2）
+                sub: s.revenue > 0 ? '占營收 ${pct(profit / _plRevenue(d, s))}' : null)
           else
             _tile('目標達成', s.targetRate == null ? '—' : pct(s.targetRate), sub: s.targetAmount == null ? '尚未設定目標' : null),
           _tile('來客數', money.format(s.guests), unit: '人', trailing: cmp.guests),
