@@ -64,15 +64,26 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
         (await SharedPreferences.getInstance())
             .setString(storeKindPrefKey(id), _kind);
       } catch (_) {}
-      await state.loadMemberships();
-      final branch =
-          state.memberships.where((x) => x.storeId == id).firstOrNull;
+      // 分店已經建好了：先記住它，之後不管哪一次讀到店家清單（包括主畫面的「再試一次」、重新整理）
+      // 都會停在新分店；這一頁不能讓老闆再送一次（會變成店名有人用了）。Codex P2
+      try {
+        (await SharedPreferences.getInstance())
+            .setString('last_store_id', id);
+      } catch (_) {}
+      Membership? branch;
+      for (var i = 0; i < 3 && branch == null; i++) {
+        if (i > 0) await Future<void>.delayed(Duration(milliseconds: 700 * i));
+        await state.loadMemberships();
+        branch = state.memberships.where((x) => x.storeId == id).firstOrNull;
+      }
       if (!mounted) return;
       if (branch != null) await state.switchStore(branch);
       if (!mounted) return;
       nav.popUntil((r) => r.isFirst);
       messenger.showSnackBar(SnackBar(
-          content: Text('已建立「$name」，現在在這家店。照「開店設定」一步一步來'),
+          content: Text(branch != null
+              ? '已建立「$name」，現在在這家店。照「開店設定」一步一步來'
+              : '已建立「$name」，但店家清單暫時讀不到；重新整理後就會在這家店'),
           behavior: SnackBarBehavior.floating));
     } catch (err) {
       final raw = err.toString();
