@@ -25,6 +25,9 @@ class PayrollScreen extends StatefulWidget {
 
 String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(v * 10 % 1 == 0 ? 1 : 2);
 
+/// 一小段字整段不斷行：字跟字中間放 U+2060（不斷行）、空白換成不斷行空白
+String _noBreak(String s) => s.replaceAll(' ', '\u00A0').runes.map(String.fromCharCode).join('\u2060');
+
 /// 載入的結果和它是哪個月份綁在一起：切月時畫面上還是舊月份的資料，所有操作都用這個 month，不用 [_PayrollScreenState._month]
 /// estimate：薪資預估（ops 0129）；讀不到（例如資料庫還沒更新）＝null，不影響其他部分
 typedef _MonthData = ({DateTime month, PayrollSettings settings, PayrollReport report, List<PayrollRow> rows, PayrollEstimate? estimate});
@@ -535,10 +538,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : [
                   payrollTypeLabel(r.payType) + (r.baseAmount != null ? ' ${ntd(r.baseAmount!)}' : ''),
                   if (_qty(r).isNotEmpty) _qty(r),
-                  // 正負號跟金額中間放 U+2060：換行時不會只剩一個「−」留在上一行
-                  if (r.bonus + r.extras.income != 0) '獎金等 ＋\u2060${ntd(r.bonus + r.extras.income)}',
+                  // 「支出 −$2,052」整段不斷行：放不下就整段到下一行，不會只剩一個「−」留在上一行
+                  if (r.bonus + r.extras.income != 0) _noBreak('獎金等 ＋${ntd(r.bonus + r.extras.income)}'),
                   if (r.insurance + r.deduction + r.extras.deduction != 0)
-                    '支出 −\u2060${ntd(r.insurance + r.deduction + r.extras.deduction)}',
+                    _noBreak('支出 −${ntd(r.insurance + r.deduction + r.extras.deduction)}'),
                 ].join('・'));
     return ListTile(
       contentPadding: EdgeInsets.zero,

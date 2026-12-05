@@ -137,14 +137,21 @@ void main() {
   group('薪資頁', () {
     final month = DateTime(bizToday().year, bizToday().month - 1, 1); // 畫面預設上個月
 
-    testWidgets('清單上的「支出 −\$…」：負號跟金額中間不能斷行', (tester) async {
+    testWidgets('清單上的「支出 −\$…」整段不斷行（不會只剩一個負號留在上一行）', (tester) async {
       final repo = await signIn(tester);
       await tester.runAsync(() => repo.preparePayroll('yc', month));
       await pump(tester, repo, PayrollScreen(membership: _owner, attendanceEnabled: true), size: const Size(390, 3000));
-      final texts = tester.widgetList<Text>(find.textContaining('支出 −')).map((t) => t.data ?? '').toList();
+      // 字跟字中間都是 U+2060、空白是不斷行空白：拿掉之後還是原本那段字
+      final texts = tester
+          .widgetList<Text>(find.byWidgetPredicate((w) => w is Text && (w.data ?? '').contains('支\u2060出')))
+          .map((t) => t.data!)
+          .toList();
       expect(texts, isNotEmpty, reason: '示範資料有人有勞健保支出');
       for (final t in texts) {
-        expect(t, contains('支出 −\u2060\$'), reason: '「−」跟「\$」中間要有 U+2060，換行時才不會只剩一個負號留在上一行');
+        final chunk = RegExp('支\u2060出[^・]*').firstMatch(t)!.group(0)!;
+        expect(chunk.replaceAll('\u2060', '').replaceAll('\u00A0', ' '), matches(RegExp(r'^支出 −\$[\d,]+$')));
+        expect(chunk.contains(' '), isFalse, reason: '中間不能有可以斷行的空白');
+        expect(chunk.replaceAll('\u2060', '').length * 2 - 1, chunk.length, reason: '每兩個字中間都有 U+2060');
       }
     });
 
