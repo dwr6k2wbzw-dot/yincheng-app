@@ -1805,7 +1805,9 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                 hireDate: p.hireDate,
                 active: p.active,
                 roleCode: p.roleCode,
-                userId: p.userId));
+                userId: p.userId,
+                userVerified: p.userVerified, // 示範版會照這個存：不帶的話拖一下帳號就變成還沒生效（Codex P2）
+                linkId: p.linkId));
       }
       final d = await repo.shiftMonth(widget.storeId, DateTime.now());
       if (mounted) setState(() => _people = d.people);
