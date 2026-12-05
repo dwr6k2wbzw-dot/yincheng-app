@@ -38,6 +38,8 @@ textarea { resize:vertical; min-height:72px; }
 .err { color:var(--bad); font-size:14px; margin:10px 0 0; white-space:pre-wrap; }
 .ok { color:var(--gold); }
 .note { color:var(--muted); font-size:12px; margin-top:12px; }
+/* 修改清單 #58：公版的訂位頁最下面「由掌櫃提供」（兩家店不顯示） */
+.powered { color:var(--muted); font-size:11px; text-align:center; margin:28px 0 8px; opacity:.7; letter-spacing:.04em; }
 .big { font-size:20px; font-weight:700; }
 a { color:var(--gold); }
 .brand.hero { position:relative; margin:-28px -16px 26px; padding:44px 16px 36px; background-size:cover; background-position:center 45%; overflow:hidden; }

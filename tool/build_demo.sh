@@ -49,7 +49,7 @@ rm -rf "$out/book" && mkdir -p "$out/book"
 cp tool/book/index.html tool/book/cancel.html tool/book/common.js tool/book/i18n.js tool/book/style.css \
    tool/book_demo/demo.js "$out/book/"
 for f in index.html cancel.html; do
-  sed -i 's#<script src="i18n.js"></script>#<script src="i18n.js"></script>\n<script src="demo.js"></script>#; s#<!--PRE-->#<meta name="robots" content="noindex">#; s#<!--OG-->##; s#<!--GA-->##' "$out/book/$f"
+  sed -i 's#<script src="i18n.js"></script>#<script src="i18n.js"></script>\n<script src="demo.js"></script>#; s#<!--PRE-->#<meta name="robots" content="noindex"><script>window.YC_SAAS=1;</script>#; s#<!--OG-->##; s#<!--GA-->##' "$out/book/$f"
   grep -q 'src="demo.js"' "$out/book/$f" || { echo "::error::示範訂位頁 $f 沒有接上 demo.js"; exit 1; }
 done
 # 連線都由 demo.js 接手；保險起見把兩家店資料庫的網址、金鑰換掉，萬一有漏接的呼叫也連不到正式資料

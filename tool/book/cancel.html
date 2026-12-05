@@ -30,6 +30,8 @@
     <h1 data-i18n="myBooking">我的訂位</h1>
   </header>
   <div class="card" id="box"><p data-i18n="loading">載入中…</p></div>
+  <p class="powered" id="powered" hidden></p>
+  <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
 </main>
 <script src="common.js"></script>
 <script src="i18n.js"></script>
