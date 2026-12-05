@@ -1,0 +1,383 @@
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app_state.dart';
+import '../data/attendance_setup.dart';
+import '../data/data_changes.dart';
+import '../data/models.dart';
+import '../data/onboarding.dart';
+import '../data/repository.dart';
+import '../data/start_todo.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'attendance_setup_screen.dart';
+import 'members_screen.dart';
+import 'onboarding_screen.dart';
+import 'start_actions.dart';
+
+/// 新手待辦（修改清單 #29，公版、老闆）：總覽「開始使用」、開店設定、打卡開始使用合成一份清單。
+/// 總覽上是一張卡片（先問最想先解決什麼 → 接下來的三件 → 看全部）；⋯「新手待辦」打開整頁，收起來之後也從那裡回來。
+class _Data {
+  const _Data(this.status, this.list, this.focus);
+  final OnboardingStatus status;
+  final List<StartTodo> list;
+  final String? focus;
+}
+
+Future<_Data> _loadTodos(BuildContext context, Membership m) async {
+  final repo = AppScope.of(context).repo;
+  final store = m.storeId;
+  final prefs = await SharedPreferences.getInstance();
+  final r = await Future.wait<Object?>([
+    repo.onboardingStatus(store),
+    // 記過營收、進貨了沒：各看有沒有任何一筆（看不到營收的人拿到空的＝沒有）
+    repo.firstRevenueDate(store).then((d) => d != null),
+    repo.recentPurchases(store, limit: 1).then((l) => l.isNotEmpty),
+    // 打卡進度讀不到（資料庫還沒更新、沒權限）就當作還沒開始，不擋整張清單
+    repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
+  ]);
+  var s = r[0] as OnboardingStatus;
+  if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
+  final focus = prefs.getString(startFocusKey(store));
+  final list = buildStartTodos(
+    m: m,
+    s: s,
+    att: r[3] as AttendanceSetupStatus?,
+    revenue: r[1] as bool,
+    purchases: r[2] as bool,
+    focus: focus,
+    skipped: {...?prefs.getStringList(startSkipKey(store))},
+  );
+  return _Data(s, list, focus);
+}
+
+/// 點一件：訂位那兩件開開店設定、邀請同事開成員管理、打卡開打卡開始使用；營收、進貨、排班回主畫面切分頁
+Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, OnboardingStatus s) async {
+  final nav = Navigator.of(context);
+  Widget? page = switch (t.id) {
+    'booking' => OnboardingScreen(membership: m),
+    'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
+    'members' => MembersScreen(membership: m),
+    'attendance' => AttendanceSetupScreen(membership: m),
+    _ => null,
+  };
+  if (page == null) {
+    if (t.action != null) await openStartAction(context, m, t.action!);
+    return;
+  }
+  await nav.push(MaterialPageRoute<void>(builder: (_) => page));
+  markOverviewDataChanged(); // 回來時總覽的卡片、整頁清單重讀進度
+}
+
+Future<void> _setSkip(String store, String id, bool skip) async {
+  final prefs = await SharedPreferences.getInstance();
+  final cur = {...?prefs.getStringList(startSkipKey(store))};
+  skip ? cur.add(id) : cur.remove(id);
+  await prefs.setStringList(startSkipKey(store), cur.toList());
+}
+
+/// 總覽最上面的卡片（公版、老闆）
+class StartTodoCard extends StatefulWidget {
+  const StartTodoCard({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<StartTodoCard> createState() => _StartTodoCardState();
+}
+
+class _StartTodoCardState extends State<StartTodoCard> {
+  _Data? _d;
+  bool _hidden = true; // 讀完才知道；先不畫，免得收起來的卡片閃一下
+
+  String get _store => widget.membership.storeId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    overviewDataChanged.addListener(_load); // 記了營收、進貨，或從別的畫面回來
+  }
+
+  @override
+  void dispose() {
+    overviewDataChanged.removeListener(_load);
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (!mounted) return;
+    try {
+      final d = await _loadTodos(context, widget.membership);
+      final hidden = (await SharedPreferences.getInstance()).getBool(startHiddenKey(_store)) ?? false;
+      if (mounted) {
+        setState(() {
+          _d = d;
+          _hidden = hidden;
+        });
+      }
+    } catch (e) {
+      // 資料庫還沒更新到 0155（或沒權限）：不顯示卡片
+      debugPrint('新手待辦讀不到進度：$e');
+    }
+  }
+
+  Future<void> _hide() async {
+    setState(() => _hidden = true);
+    try {
+      await (await SharedPreferences.getInstance()).setBool(startHiddenKey(_store), true);
+    } catch (_) {}
+    if (mounted) showMessage(context, '收起來了，之後從右上角「⋯ → 新手待辦」打開');
+  }
+
+  Future<void> _pick(String focus) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(startFocusKey(_store), focus);
+    } catch (_) {}
+    await _load();
+  }
+
+  Future<void> _openAll() async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StartTodoScreen(membership: widget.membership)));
+    await _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _d;
+    if (d == null || _hidden) return const SizedBox.shrink();
+    final open = startTodoOpen(d.list);
+    final (done, total) = startTodoProgress(d.list);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _TodoHeader(done: done, total: total, showProgress: d.focus != null),
+          if (d.focus == null) ...[
+            // 第一次：先問最想先解決什麼，照答案排順序（不再一進來就跳開店設定）
+            const SizedBox(height: 4),
+            Text('先選你最想先解決的事，清單照這個順序排；之後隨時可以改。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            const SizedBox(height: 10),
+            _FocusChips(selected: null, onPick: _pick),
+          ] else if (open.isEmpty) ...[
+            const SizedBox(height: 6),
+            Text(total == 0 ? '都略過了，需要時從「看全部」放回來。' : '都做完了。每天要做的事在下面的分頁。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          ] else ...[
+            const SizedBox(height: 4),
+            for (final t in open.take(3)) _TodoTile(todo: t, onTap: () => _openTodo(context, widget.membership, t, d.status)),
+          ],
+          const SizedBox(height: 4),
+          Wrap(spacing: 4, children: [
+            if (d.focus != null) TextButton(onPressed: _openAll, child: Text('看全部 ${d.list.length} 項')),
+            TextButton(onPressed: _hide, child: Text(d.focus != null && open.isEmpty ? '知道了，收起來' : '收起來')),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 整頁（⋯「新手待辦」，或卡片的「看全部」）：可以改最想先解決的事、略過、放回來
+class StartTodoScreen extends StatefulWidget {
+  const StartTodoScreen({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<StartTodoScreen> createState() => _StartTodoScreenState();
+}
+
+class _StartTodoScreenState extends State<StartTodoScreen> {
+  Future<_Data>? _future;
+  String get _store => widget.membership.storeId;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 要用 AppScope，不能在 initState 讀（Codex P2）
+    _future ??= _loadTodos(context, widget.membership);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    overviewDataChanged.addListener(_reload);
+    // 從 ⋯ 打開＝想再看到：總覽的卡片也放回來（收起來之後「可以再打開」）
+    SharedPreferences.getInstance().then((p) => p.remove(startHiddenKey(_store)), onError: (_) => false);
+  }
+
+  @override
+  void dispose() {
+    overviewDataChanged.removeListener(_reload);
+    super.dispose();
+  }
+
+  void _reload() {
+    if (mounted) setState(() => _future = _loadTodos(context, widget.membership));
+  }
+
+  Future<void> _pick(String focus) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(startFocusKey(_store), focus);
+    } catch (_) {}
+    _reload();
+  }
+
+  Future<void> _skip(StartTodo t, bool skip) async {
+    try {
+      await _setSkip(_store, t.id, skip);
+    } catch (_) {}
+    _reload();
+    if (mounted) showMessage(context, skip ? '「${t.title}」略過了，在最下面可以放回來' : '「${t.title}」放回來了');
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: Text(pageTitle('新手待辦', widget.membership.storeName))),
+        body: FutureBuilder<_Data>(
+          future: _future,
+          builder: (c, snap) {
+            if (snap.hasError) {
+              return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
+            }
+            final d = snap.data;
+            if (d == null) return const Center(child: CircularProgressIndicator());
+            final (done, total) = startTodoProgress(d.list);
+            final open = startTodoOpen(d.list);
+            final finished = [
+              for (final t in d.list)
+                if (t.done) t
+            ];
+            final skipped = [
+              for (final t in d.list)
+                if (t.skipped) t
+            ];
+            void go(StartTodo t) => _openTodo(context, widget.membership, t, d.status);
+            return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+              _TodoHeader(done: done, total: total, showProgress: true, showTitle: false),
+              const SizedBox(height: 16),
+              const Text('最想先解決什麼', style: TextStyle(fontWeight: FontWeight.w600)),
+              const SizedBox(height: 8),
+              _FocusChips(selected: d.focus, onPick: _pick),
+              const SizedBox(height: 20),
+              if (open.isNotEmpty) ...[
+                const Text('還沒做', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final t in open) _TodoTile(todo: t, onTap: () => go(t), onSkip: () => _skip(t, true)),
+              ] else ...[
+                Text('都做完了（或略過了）。', style: TextStyle(color: AppColors.muted)),
+              ],
+              if (finished.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const Text('做好了', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final t in finished) _TodoTile(todo: t, onTap: () => go(t)),
+              ],
+              if (skipped.isNotEmpty) ...[
+                const SizedBox(height: 20),
+                const Text('略過的', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final t in skipped) _TodoTile(todo: t, onTap: () => go(t), onRestore: () => _skip(t, false)),
+              ],
+            ]);
+          },
+        ),
+      );
+}
+
+class _TodoHeader extends StatelessWidget {
+  const _TodoHeader({required this.done, required this.total, required this.showProgress, this.showTitle = true});
+  final int done;
+  final int total;
+  final bool showProgress;
+
+  /// 整頁上面已經有標題，不再寫一次
+  final bool showTitle;
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          if (showTitle) ...[
+            Icon(Icons.flag_outlined, color: AppColors.primary, size: 22),
+            const SizedBox(width: 8),
+          ],
+          Expanded(
+            child: Text(showTitle ? '新手待辦' : '做好了',
+                style: showTitle
+                    ? const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)
+                    : TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
+          if (showProgress && total > 0) Text('$done／$total', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ]),
+        if (showProgress && total > 0) ...[
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppRadius.xs),
+            child: LinearProgressIndicator(
+                value: done / total, minHeight: 4, color: AppColors.primary, backgroundColor: AppColors.line),
+          ),
+        ],
+      ]);
+}
+
+class _FocusChips extends StatelessWidget {
+  const _FocusChips({required this.selected, required this.onPick});
+  final String? selected;
+  final ValueChanged<String> onPick;
+  @override
+  Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
+        for (final (id, label) in startFocusChoices)
+          SelectChip(label: Text(label), selected: id == selected, onSelected: (_) => onPick(id)),
+      ]);
+}
+
+/// 一件事一列：做完的打勾、字變淡；還沒做的可以略過，略過的可以放回來（整列都能點，高度至少 56）
+class _TodoTile extends StatelessWidget {
+  const _TodoTile({required this.todo, required this.onTap, this.onSkip, this.onRestore});
+  final StartTodo todo;
+  final VoidCallback onTap;
+  final VoidCallback? onSkip;
+  final VoidCallback? onRestore;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = todo;
+    final dim = t.done || t.skipped;
+    return InkWell(
+      borderRadius: BorderRadius.circular(AppRadius.md),
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 56),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: (t.done ? AppColors.good : AppColors.primary).withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(t.done ? Icons.check : t.icon, color: t.done ? AppColors.good : AppColors.primary, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Semantics(
+                button: true,
+                label: '${t.title}${t.done ? '，做好了' : (t.skipped ? '，略過了' : '')}',
+                excludeSemantics: true,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(t.title,
+                      style: TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading, color: dim ? AppColors.muted : null)),
+                  const SizedBox(height: 2),
+                  Text(t.desc, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
+                ]),
+              ),
+            ),
+            if (onSkip != null)
+              TextButton(onPressed: onSkip, style: TextButton.styleFrom(minimumSize: const Size(48, 44)), child: const Text('略過'))
+            else if (onRestore != null)
+              TextButton(
+                  onPressed: onRestore, style: TextButton.styleFrom(minimumSize: const Size(48, 44)), child: const Text('放回來'))
+            else
+              Icon(Icons.chevron_right, color: AppColors.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,118 @@
+// 新手待辦（修改清單 #29）：總覽「開始使用」、開店設定、打卡開始使用合成一份；先問最想先解決什麼、可以略過。
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/attendance_setup.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/onboarding.dart';
+import 'package:yincheng_ops/data/start_todo.dart';
+import 'package:yincheng_ops/data/store_features.dart';
+
+void main() {
+  const store = '新手小館';
+  final owner = Membership(
+      storeId: 's1', storeName: store, role: Role.owner, displayName: 'x');
+  setUp(
+      () => StoreFeatures.remember(store, const StoreFeatures(schedule: true)));
+  tearDown(() => StoreFeatures.remember(store, null));
+
+  List<StartTodo> todos({
+    OnboardingStatus s = const OnboardingStatus(),
+    AttendanceSetupStatus? att,
+    bool revenue = false,
+    bool purchases = false,
+    String? focus,
+    Set<String> skipped = const {},
+  }) =>
+      buildStartTodos(
+          m: owner,
+          s: s,
+          att: att,
+          revenue: revenue,
+          purchases: purchases,
+          focus: focus,
+          skipped: skipped);
+  List<String> ids(List<StartTodo> l) => [for (final t in l) t.id];
+
+  test('三份清單合成一份：訂位兩件、邀請同事、營收、進貨、排班、打卡', () {
+    expect(ids(todos()), [
+      'booking',
+      'page',
+      'members',
+      'revenue',
+      'purchases',
+      'schedule',
+      'attendance'
+    ]);
+    expect(todos().where((t) => t.done), isEmpty);
+  });
+
+  test('照「最想先解決什麼」排：選的那幾件排最前面，其餘照原本順序', () {
+    expect(ids(todos(focus: 'money')), [
+      'revenue',
+      'purchases',
+      'booking',
+      'page',
+      'members',
+      'schedule',
+      'attendance'
+    ]);
+    expect(ids(todos(focus: 'attendance')).take(2), ['members', 'attendance']);
+    expect(ids(todos(focus: 'schedule')).take(2), ['members', 'schedule']);
+    expect(ids(todos(focus: 'all')), ids(todos()));
+    for (final (id, _) in startFocusChoices) {
+      expect(todos(focus: id).length, 7, reason: id);
+    }
+  });
+
+  test('做完的打勾；略過的不算在進度裡，做完的就不算略過', () {
+    final l = todos(
+      s: const OnboardingStatus(
+          booking: true, page: true, members: true, staffing: true),
+      revenue: true,
+      skipped: {'purchases', 'booking'},
+    );
+    expect([
+      for (final t in l)
+        if (t.done) t.id
+    ], [
+      'booking',
+      'page',
+      'members',
+      'revenue',
+      'schedule'
+    ]);
+    expect([
+      for (final t in l)
+        if (t.skipped) t.id
+    ], [
+      'purchases'
+    ]);
+    expect(startTodoProgress(l), (5, 6));
+    expect(ids(startTodoOpen(l)), ['attendance']);
+  });
+
+  test('打卡那件寫還差幾步，五步做完才算好', () {
+    const fresh = AttendanceSetupStatus(
+        canOwner: true,
+        enabled: false,
+        people: 0,
+        shiftCodes: false,
+        hasTime: false);
+    expect(todos(att: fresh).last.desc, contains('平板'));
+    const half = AttendanceSetupStatus(
+        canOwner: true,
+        enabled: true,
+        kioskName: '平板',
+        people: 1,
+        shiftCodes: false,
+        hasTime: true);
+    final t = todos(att: half).last;
+    expect(t.done, isFalse);
+    expect(t.desc, '還差 1 步（共 5 步）');
+  });
+
+  test('沒開班表的店不列排班；訂位還沒設好時，訂位頁那件先叫人設訂位', () {
+    StoreFeatures.remember(store, const StoreFeatures());
+    expect(ids(todos()), isNot(contains('schedule')));
+    expect(todos().firstWhere((t) => t.id == 'page').desc, contains('先設好線上訂位'));
+  });
+}

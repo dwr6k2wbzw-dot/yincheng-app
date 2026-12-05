@@ -19,7 +19,7 @@ import '../widgets/common.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
-import 'onboarding_screen.dart';
+import 'start_todo.dart';
 import 'pl_settings_screen.dart';
 import 'reservations_screen.dart';
 
@@ -345,9 +345,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     child: LinearProgressIndicator(minHeight: 2, color: AppColors.primary, backgroundColor: AppColors.line),
                   ),
                 ),
-              // 開店精靈（ops 0155）：只有公版、只有老闆；開店設定還沒做完才出現
+              // 新手待辦（修改清單 #29）：只有公版、只有老闆；開始使用、開店設定、打卡開始使用合成一份
               if (AppConfig.selfSignup && widget.membership.role == Role.owner)
-                OnboardingCard(key: ValueKey('onboard-${widget.membership.storeId}'), membership: widget.membership),
+                StartTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
               if (widget.membership.isPartTime) ...[
                 // 0065（老闆 2026-10-19）：訂位所有成員都看得到
                 ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),

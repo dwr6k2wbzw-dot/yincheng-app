@@ -1,0 +1,120 @@
+import 'package:flutter/material.dart' show IconData, Icons;
+
+import 'attendance_setup.dart';
+import 'models.dart';
+import 'onboarding.dart';
+import 'start_actions.dart';
+
+/// 新手待辦（修改清單 #29）：原本總覽「開始使用」、開店設定、打卡開始使用三份清單，合成一份。
+/// 先問「最想先解決什麼」，照答案排順序；每一件可以略過、略過的可以放回來；收起來之後從 ⋯ 再打開。
+/// 這裡只有不用連資料庫的部分，畫面在 lib/screens/start_todo.dart。
+class StartTodo {
+  const StartTodo(this.id, this.icon, this.title, this.desc,
+      {required this.done, this.skipped = false, this.action});
+  final String id;
+  final IconData icon;
+  final String title;
+  final String desc;
+  final bool done;
+  final bool skipped;
+
+  /// 切到主畫面某個分頁的那幾件（營收、進貨、排班）；null＝開另一個畫面
+  final StartAction? action;
+}
+
+/// 「最想先解決什麼」的選項：(代號, 按鈕上的字)
+const startFocusChoices = [
+  ('booking', '讓客人線上訂位'),
+  ('money', '每天記帳、看成本'),
+  ('schedule', '排班'),
+  ('attendance', '打卡算工時'),
+  ('all', '都想先看看'),
+];
+
+/// 選了之後排到最前面的幾件（其餘照原本的順序）
+const _focusFirst = {
+  'booking': ['booking', 'page'],
+  'money': ['revenue', 'purchases'],
+  'schedule': ['members', 'schedule'],
+  'attendance': ['members', 'attendance'],
+};
+
+/// 這支手機記的：選了什麼、略過哪幾件、總覽的卡片收起來了沒
+String startFocusKey(String storeId) => 'start_focus_$storeId';
+String startSkipKey(String storeId) => 'start_skip_$storeId';
+String startHiddenKey(String storeId) => 'start_todo_hidden_$storeId';
+
+/// 排好的整份清單（略過的也在裡面，畫面自己分開顯示）
+List<StartTodo> buildStartTodos({
+  required Membership m,
+  required OnboardingStatus s,
+  AttendanceSetupStatus? att,
+  required bool revenue,
+  required bool purchases,
+  String? focus,
+  Set<String> skipped = const {},
+}) {
+  final acts = {for (final a in startActionsFor(m)) a.id: a};
+  final attLeft = att == null
+      ? null
+      : AttendanceSetupStatus.required.length - att.requiredDone;
+  final items = <StartTodo>[
+    StartTodo(
+        'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',
+        done: s.booking),
+    StartTodo('page', Icons.photo_outlined, '訂位頁的樣子',
+        s.booking ? '放 logo 或封面照、寫一段介紹；沒有也可以先用店名' : '先設好線上訂位，再來弄訂位頁',
+        done: s.page),
+    StartTodo('members', Icons.group_add_outlined, '邀請同事', '店長、正職、兼職用自己的手機登入',
+        done: s.members),
+    if (acts['revenue'] case final a?)
+      StartTodo('revenue', a.icon, '記第一筆營收', a.desc, done: revenue, action: a),
+    if (acts['purchases'] case final a?)
+      StartTodo('purchases', a.icon, '記第一筆進貨', a.desc,
+          done: purchases, action: a),
+    if (acts['schedule'] case final a?)
+      StartTodo('schedule', a.icon, '設好排班人力', '每天要幾個人，之後按自動排班',
+          done: s.staffing, action: a),
+    if (acts.containsKey('attendance'))
+      StartTodo(
+          'attendance',
+          Icons.fingerprint,
+          '打卡',
+          attLeft == null || attLeft == AttendanceSetupStatus.required.length
+              ? '放一台平板，員工用自己的密碼打卡'
+              : (attLeft == 0
+                  ? '設好了'
+                  : '還差 $attLeft 步（共 ${AttendanceSetupStatus.required.length} 步）'),
+          done: att?.ready ?? false),
+  ];
+  final first = _focusFirst[focus] ?? const <String>[];
+  int rank(StartTodo t) {
+    final i = first.indexOf(t.id);
+    return i < 0 ? first.length : i;
+  }
+
+  final order = {for (final (i, t) in items.indexed) t.id: i};
+  items.sort((a, b) {
+    final r = rank(a).compareTo(rank(b));
+    return r != 0 ? r : order[a.id]!.compareTo(order[b.id]!);
+  });
+  return [
+    for (final t in items)
+      StartTodo(t.id, t.icon, t.title, t.desc,
+          done: t.done,
+          skipped: skipped.contains(t.id) && !t.done,
+          action: t.action),
+  ];
+}
+
+/// 進度：做完幾件／要做幾件（略過的不算）
+(int, int) startTodoProgress(List<StartTodo> list) {
+  final active = list.where((t) => !t.skipped);
+  return (active.where((t) => t.done).length, active.length);
+}
+
+/// 還沒做、也沒略過的（照順序）
+List<StartTodo> startTodoOpen(List<StartTodo> list) => [
+      for (final t in list)
+        if (!t.done && !t.skipped) t
+    ];
