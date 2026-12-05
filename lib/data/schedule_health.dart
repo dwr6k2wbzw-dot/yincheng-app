@@ -163,13 +163,53 @@ List<PlanIssue> swapIssues({
     return ShiftMonth(data.month, data.people, marks, data.notes, data.stats, data.photos, data.draft, data.options);
   }
 
+  final both = withCell(aPerson, aDay, b);
+  final edits = [
+    ...editIssues(data: withCell(bPerson, bDay, a), setup: setup, personId: aPerson, day: aDay, mark: b),
+    ...editIssues(data: both, setup: setup, personId: bPerson, day: bDay, mark: a),
+  ];
+  // 少了一個班的那天（換成休或空白）：editIssues 不看下班的格子，另外看自訂規則（例：甲上班時乙也要上；Codex P2）
+  final swapped = ShiftMonth(data.month, data.people, {
+    for (final e in both.marks.entries) e.key: Map<int, String>.from(e.value),
+  }, data.notes, data.stats, data.photos, data.draft, data.options);
+  if (a == null) {
+    swapped.marks[bPerson]?.remove(bDay);
+  } else {
+    swapped.marks.putIfAbsent(bPerson, () => {})[bDay] = a;
+  }
+  final pairDays = {for (final i in edits) if (i.code == 'pair') ...i.days};
   final seen = <String>{};
   return [
     for (final i in [
-      ...editIssues(data: withCell(bPerson, bDay, a), setup: setup, personId: aPerson, day: aDay, mark: b),
-      ...editIssues(data: withCell(aPerson, aDay, b), setup: setup, personId: bPerson, day: bDay, mark: a),
+      ...edits,
+      for (final i in _newPairIssues(data, swapped, setup, {aDay, bDay}))
+        if (!pairDays.contains(i.days.first)) i, // editIssues 已經說過的那天不重複
     ])
       if (seen.add('${i.level}|${i.text}')) i,
+  ];
+}
+
+/// 換班之後才違反的自訂規則（一起上班／不能同一天）：只看換到的那兩天、換之前沒違反的
+List<PlanIssue> _newPairIssues(ShiftMonth before, ShiftMonth after, ShiftPlanSetup setup, Set<int> days) {
+  final names = {for (final p in before.people) p.id: p.label};
+  bool bad(ShiftMonth d, PairRule r, int day) {
+    final a = ShiftMonth.isOn(d.mark(r.a, day)), b = ShiftMonth.isOn(d.mark(r.b, day));
+    return r.isApart ? a && b : a && !b;
+  }
+
+  return [
+    for (final r in setup.pairRules)
+      if (names[r.a] != null && names[r.b] != null)
+        for (final day in days.toList()..sort())
+          if (bad(after, r, day) && !bad(before, r, day))
+            PlanIssue(
+                'pair',
+                1,
+                r.isApart
+                    ? '${names[r.a]} 跟 ${names[r.b]} ${before.month.month}/$day 同一天上班（設定不能同一天）'
+                    : '${names[r.a]} ${before.month.month}/$day 上班但 ${names[r.b]} 沒上（設定要一起上）',
+                personId: r.a,
+                days: [day]),
   ];
 }
 

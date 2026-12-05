@@ -47,6 +47,25 @@ void main() {
       expect(issues.where((i) => i.level == 1 && i.personId == '乙'), hasLength(1));
       expect(issues.where((i) => i.level == 0), isEmpty);
     });
+    test('少了一個班的那天也看自訂規則：甲上班時乙也要上，乙把那天的班換走要提醒（Codex P2）', () {
+      final d = data({
+        '甲': {5: 'V'},
+        '乙': {5: 'V', 6: '休'},
+      });
+      const setup = ShiftPlanSetup(pairRules: [PairRule(a: '甲', b: '乙', kind: 'with')]);
+      final issues = swapIssues(data: d, setup: setup, aPerson: '乙', aDay: 5, bPerson: '乙', bDay: 6);
+      expect(issues.where((i) => i.code == 'pair' && i.days.contains(5)), hasLength(1));
+    });
+    test('換之前就違反的那天不再列（換完也還是違反）', () {
+      // 5 號甲上班、乙休：換之前就違反了。乙把 5 號的休跟 6 號的空白對調，5 號乙還是沒上
+      final d = data({
+        '甲': {5: 'V'},
+        '乙': {5: '休'},
+      });
+      const setup = ShiftPlanSetup(pairRules: [PairRule(a: '甲', b: '乙', kind: 'with')]);
+      final issues = swapIssues(data: d, setup: setup, aPerson: '乙', aDay: 5, bPerson: '乙', bDay: 6);
+      expect(issues.where((i) => i.code == 'pair'), isEmpty);
+    });
     test('不會動到原本的資料', () {
       final d = data({'甲': {5: 'V'}, '乙': {5: '休'}});
       swapIssues(data: d, setup: const ShiftPlanSetup(), aPerson: '甲', aDay: 5, bPerson: '乙', bDay: 5);
