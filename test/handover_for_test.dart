@@ -10,7 +10,6 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
-import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 
 void main() {
