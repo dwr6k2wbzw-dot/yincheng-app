@@ -1041,6 +1041,19 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<void> swapShift(String storeId, String aPerson, DateTime aDate, String bPerson, DateTime bDate,
+          String? aExpected, String? bExpected) =>
+      _db.rpc('shift_swap', params: {
+        'p_store': storeId,
+        'p_a_person': aPerson,
+        'p_a_date': _day.format(aDate),
+        'p_b_person': bPerson,
+        'p_b_date': _day.format(bDate),
+        'p_a_expected': aExpected,
+        'p_b_expected': bExpected,
+      });
+
+  @override
   Future<void> setShiftNote(String storeId, DateTime date, String? note) async {
     if (note == null || note.trim().isEmpty) {
       await _db.from('shift_day_notes').delete().eq('store_id', storeId).eq('note_date', _day.format(date));
