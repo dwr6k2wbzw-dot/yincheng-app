@@ -15,7 +15,7 @@ import '../data/subscription.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import 'add_branch_screen.dart';
-import 'attendance_setup_screen.dart';
+import 'attendance_hub_screen.dart';
 import 'start_todo.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'export_center_screen.dart';
@@ -284,7 +284,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 return;
               }
               if (v == 'asetup') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceSetupScreen(membership: m)));
+                // 公版：打卡開始使用、打卡設定合成一頁（修改清單 #42）
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: m)));
                 return;
               }
               if (v == 'cats') {
@@ -405,8 +406,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         // 新手待辦（修改清單 #29）：老闆的開店設定、打卡開始使用都在裡面；店長照舊直接開打卡開始使用
         if (owner) item('todo', Icons.flag_outlined, '新手待辦'),
         if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
-        if (owner) item('attset', Icons.fingerprint, '打卡設定'),
-        if (mgr && !owner) item('asetup', Icons.checklist_rtl, '打卡開始使用'),
+        // 打卡開始使用、打卡設定合成一頁「打卡」（修改清單 #42）；老闆、店長都有（規則只有老闆能改）
+        if (mgr) item('asetup', Icons.fingerprint, '打卡'),
         if (owner) item('line', Icons.forum_outlined, 'LINE 官方帳號'),
         if (owner) item('ai', Icons.memory_outlined, 'AI 設定'),
       ]),

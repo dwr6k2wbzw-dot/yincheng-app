@@ -18,8 +18,11 @@ import 'pin_punch_screen.dart' show editPunchPin;
 /// 打開打卡 → 打卡用帳號（店裡的平板）→ 員工對應帳號（建議）→ 打卡密碼 → 班的時間 → 試打一次卡。
 /// 每一步做完了沒都從資料庫算（`attendance_setup_status`），點進去就能做。
 class AttendanceSetupScreen extends StatefulWidget {
-  const AttendanceSetupScreen({super.key, required this.membership});
+  const AttendanceSetupScreen({super.key, required this.membership, this.embedded = false});
   final Membership membership;
+
+  /// 放在「打卡」那一頁的分頁裡（修改清單 #42）：不另外畫標題列
+  final bool embedded;
   @override
   State<AttendanceSetupScreen> createState() => _AttendanceSetupScreenState();
 }
@@ -244,9 +247,12 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    return Scaffold(
-      appBar: AppBar(title: const Text('打卡開始使用')),
-      body: s == null
+    final body = _body(s);
+    if (widget.embedded) return body;
+    return Scaffold(appBar: AppBar(title: const Text('打卡開始使用')), body: body);
+  }
+
+  Widget _body(AttendanceSetupStatus? s) => s == null
           ? (_loadError != null
               ? ErrorView(message: _loadError!, onRetry: _load)
               : const Center(child: CircularProgressIndicator()))
@@ -317,9 +323,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                   ),
                 ],
               ),
-            ),
-    );
-  }
+            );
 
   Widget _progress(AttendanceSetupStatus s) {
     final n = s.requiredDone, total = AttendanceSetupStatus.required.length;

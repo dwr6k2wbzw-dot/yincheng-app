@@ -10,7 +10,7 @@ import '../data/repository.dart';
 import '../data/start_todo.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'attendance_setup_screen.dart';
+import 'attendance_hub_screen.dart';
 import 'members_screen.dart';
 import 'onboarding_screen.dart';
 import 'start_actions.dart';
@@ -58,7 +58,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'booking' => OnboardingScreen(membership: m),
     'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
     'members' => MembersScreen(membership: m),
-    'attendance' => AttendanceSetupScreen(membership: m),
+    'attendance' => AttendanceHubScreen(membership: m),
     _ => null,
   };
   if (page == null) {
