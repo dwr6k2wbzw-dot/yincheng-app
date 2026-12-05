@@ -1763,9 +1763,15 @@ class _PeopleScreenState extends State<_PeopleScreen> {
   }
 
   /// 拖曳排序（公版）：照新的順序重編 10、20、30…，只存有變的人；正職一定排在兼職前面（名單本來就這樣排）
+  bool _reordering = false; // 上一次拖曳還在存：先不接下一次（Codex P2：存到一半的順序跟資料庫對不上）
+
   Future<void> _reorder(int from, int to) async {
     if (to > from) to -= 1;
     if (to == from) return;
+    if (_reordering) {
+      showMessage(context, '上一次調整的順序還在存，請稍等再拖');
+      return;
+    }
     final next = [..._people];
     next.insert(to, next.removeAt(from));
     final firstPart = next.indexWhere((p) => !p.isFull);
@@ -1774,7 +1780,10 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       return;
     }
     final before = _people;
-    setState(() => _people = next);
+    setState(() {
+      _people = next;
+      _reordering = true;
+    });
     final repo = AppScope.of(context).repo;
     try {
       for (final (i, p) in next.indexed) {
@@ -1799,6 +1808,8 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       if (!mounted) return;
       setState(() => _people = before);
       showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _reordering = false);
     }
   }
 
