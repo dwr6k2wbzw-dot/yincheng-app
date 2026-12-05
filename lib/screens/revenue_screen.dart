@@ -920,7 +920,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 小城外：資料庫寫入時會依 iCHEF 重算現金、刷卡（0096），讀回來確認實際存進去的數字
       if (_multi && await _checkSaved(repo, d)) return;
       if (mounted) {
-        showMessage(context, _existing == null ? '已登記' : '已更新');
+        showMessage(context, _existing == null ? '已登記' : '已更新', top: AppConfig.selfSignup);
         Navigator.pop(context, true);
       }
     } catch (e) {

@@ -1233,7 +1233,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds);
       }
       if (mounted) {
-        showMessage(context, _editing ? '已儲存修改' : '已新增訂位');
+        showMessage(context, _editing ? '已儲存修改' : '已新增訂位', top: AppConfig.selfSignup);
         // 新增的回訂位那天，列表跳過去（修改清單 #39：新增別天的訂位，存完看不到）
         Navigator.pop(context, _editing ? true : date);
       }

@@ -214,13 +214,24 @@ class ErrorView extends StatelessWidget {
 
 /// [above]：畫面最下面自己的按鈕列（例如開店設定的「下一步」、訂位頁樣子的「儲存」）。
 /// 有給的話提示條浮在它上面，不蓋住按鈕（公版試用報告 2026-12-02）。
-void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above}) {
+/// [top]：存好之後的提示放在上面（標題列下面），不要蓋住清單裡剛存的那一筆（修改清單 #39）。
+void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above, bool top = false}) {
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
     backgroundColor: error ? AppColors.bad : null,
     behavior: SnackBarBehavior.floating,
-    margin: above == null ? null : snackBarMarginAbove(context, above),
+    margin: top ? snackBarMarginTop(context) : (above == null ? null : snackBarMarginAbove(context, above)),
   ));
+}
+
+/// 提示條放在標題列下面要往上抬多少；畫面太矮（例如鍵盤打開）就照預設位置（null）
+EdgeInsets? snackBarMarginTop(BuildContext context) {
+  final mq = MediaQuery.of(context);
+  final base = mq.size.height - (mq.viewInsets.bottom > mq.viewPadding.bottom ? mq.viewInsets.bottom : mq.viewPadding.bottom);
+  const snackHeight = 64.0; // 一行字的提示條約 48，留一點給兩行
+  final bottom = base - (mq.viewPadding.top + kToolbarHeight + 8) - snackHeight;
+  if (bottom < 120) return null;
+  return EdgeInsets.fromLTRB(15, 5, 15, bottom);
 }
 
 /// 提示條要往上抬多少，才會在 [key] 那一塊的上面；那一塊不在畫面下半部（捲走了、還沒畫出來）就照預設位置（null）。
