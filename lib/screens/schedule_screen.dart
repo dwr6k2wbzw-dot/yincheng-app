@@ -325,14 +325,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ActionChip(label: const Text('清除'), onPressed: () => Navigator.pop(c, '')),
             ]),
-            const SizedBox(height: 12),
-            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調
-            OutlinedButton.icon(
-              key: const Key('shift-swap-start'),
-              onPressed: () => Navigator.pop(c, _swapPick),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('換班：跟另一格對調'),
-            ),
             if (_ranges.isNotEmpty || p.kind == 'part') ...[
               const SizedBox(height: 16),
               Text('兼職時段', style: TextStyle(color: AppColors.muted)),
@@ -354,6 +346,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ]),
             ],
+            const SizedBox(height: 16),
+            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調
+            OutlinedButton.icon(
+              key: const Key('shift-swap-start'),
+              onPressed: () => Navigator.pop(c, _swapPick),
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('換班：跟另一格對調'),
+            ),
           ]),
           ),
         ),
