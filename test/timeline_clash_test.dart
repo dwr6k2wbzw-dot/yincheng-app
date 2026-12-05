@@ -53,6 +53,11 @@ void main() {
     expect(find.textContaining('A1（'), findsOneWidget);
     expect(find.textContaining('周 先生 19:00'), findsOneWidget);
     expect(find.textContaining('吳 小姐 19:00'), findsOneWidget);
+    // 兩組的色塊都看得到（撞在一起的往下一層畫，不會被縮成一小格、被另一組蓋住）
+    expect(find.text('周 先生'), findsOneWidget);
+    expect(find.text('吳 小姐'), findsOneWidget);
+    final a = t.getRect(find.text('周 先生')), b = t.getRect(find.text('吳 小姐'));
+    expect((a.top - b.top).abs(), greaterThanOrEqualTo(40));
   });
 
   testWidgets('同一桌差不到一小時也算撞在一起', (t) async {

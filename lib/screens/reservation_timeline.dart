@@ -44,6 +44,8 @@ class _Block {
   final int start; // 營業日的分鐘數（凌晨 0～6 點算 24～30 點）
   int end;
   bool conflict;
+  /// 同一桌時間撞在一起的第幾組（0＝第一組）：撞在一起的往下一層畫，這張桌的列跟著加高，兩組都看得到
+  int lane = 0;
   /// 併桌但不相鄰的其他桌：只標「併桌」，人數只在第一段顯示（老闆 2026-10-19）
   bool secondary = false;
 }
@@ -157,14 +159,20 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         if (occupied > b.start) b.conflict = true; // 前面有一組還沒清桌（Codex 審查：往後每一組都要標）
         if (b.r.seatedAt != null) {
           if (b.end > occupied) occupied = b.end;
-        } else if (i + 1 < bs.length && b.end > bs[i + 1].start) {
-          final n = bs[i + 1];
+          continue;
+        }
+        // 還沒入座：畫到下一組（跟它沒撞在一起的那組）開始；開始時間差不到 _clashMin 的＝撞在一起，往下一層畫
+        for (var j = i + 1; j < bs.length; j++) {
+          final n = bs[j];
           if (n.start - b.start < _clashMin) {
             b.conflict = true;
             n.conflict = true;
             (clash[e.key] ??= {})..add(b.r)..add(n.r);
+            if (n.lane <= b.lane) n.lane = b.lane + 1;
+          } else {
+            if (b.end > n.start) b.end = n.start;
+            break;
           }
-          b.end = n.start; // 還沒入座：畫到下一組開始
         }
       }
     }
@@ -225,8 +233,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     _h ??= ScrollController(
         initialScrollOffset: widget.isToday ? (x(_now) - 120).clamp(0, double.infinity).toDouble() : 0);
 
-    Widget label(String a, String b, {Color? color}) => Container(
-          height: _rowH,
+    Widget label(String a, String b, {Color? color, double height = _rowH}) => Container(
+          height: height,
           width: _labelW,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line, width: 0.6))),
@@ -237,14 +245,14 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           ]),
         );
 
-    Widget row(List<_Block> blocks, ReservationTable? table) => GestureDetector(
+    Widget row(List<_Block> blocks, ReservationTable? table, {double height = _rowH}) => GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTapUp: (d) {
             final m = t0 + (d.localPosition.dx / _hourW * 60).round();
             widget.onTapEmpty(table, m);
           },
           child: Container(
-            height: _rowH,
+            height: height,
             width: width,
             decoration: BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.line, width: 0.6))),
             child: Stack(children: [
@@ -254,8 +262,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                 Positioned(
                   left: x(b.start) + 1,
                   width: (x(b.end) - x(b.start) - 2).clamp(_minBlockW, width).toDouble(),
-                  top: 3,
-                  bottom: 3,
+                  top: b.lane * _rowH + 3,
+                  height: _rowH - 6,
                   child: _blockView(b),
                 ),
             ]),
@@ -263,12 +271,21 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         );
 
     final spans = [for (final m in mergedRows) _Span(m.$3, lanes.length + m.$1, m.$2)];
+    // 每一列的高度：撞在一起的桌有幾層就加高幾倍
+    double tableH(ReservationTable t) =>
+        _rowH * (1 + (byTable[t.id] ?? const <_Block>[]).fold<int>(0, (a, b) => b.lane > a ? b.lane : a));
+    final rowHs = [for (var i = 0; i < lanes.length; i++) _rowH, for (final t in tables) tableH(t)];
+    double rowTop(int i) => rowHs.take(i).fold<double>(0, (a, h) => a + h);
     final rows = <(Widget, Widget)>[
       for (var i = 0; i < lanes.length; i++)
         // 說明拆兩行（試用報告 2026-12-02：欄寬只放得下四個字，「點一下排桌」被截成「點一下…」）
         (label(i == 0 ? '未排桌' : '', i == 0 ? '點一下\n排桌' : '', color: AppColors.warn), row(lanes[i], null)),
       for (final t in tables)
-        (label(t.name, '${t.seats} 人${t.combinable ? '・可併' : ''}${t.deleted ? '・已刪除' : t.dayOff ? '・這天不開' : t.active ? '' : '・停用'}${t.onlyDate != null ? '・加開' : ''}'), row(byTable[t.id] ?? const [], t)),
+        (
+          label(t.name, '${t.seats} 人${t.combinable ? '・可併' : ''}${t.deleted ? '・已刪除' : t.dayOff ? '・這天不開' : t.active ? '' : '・停用'}${t.onlyDate != null ? '・加開' : ''}',
+              height: tableH(t)),
+          row(byTable[t.id] ?? const [], t, height: tableH(t))
+        ),
     ];
 
     final clashText = [
@@ -341,8 +358,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                     Positioned(
                       left: x(sp.block.start) + 1,
                       width: (x(sp.block.end) - x(sp.block.start) - 2).clamp(_minBlockW, width).toDouble(),
-                      top: _headH + sp.firstRow * _rowH + 3,
-                      height: sp.rowCount * _rowH - 6,
+                      top: _headH + rowTop(sp.firstRow) + 3,
+                      height: rowTop(sp.firstRow + sp.rowCount) - rowTop(sp.firstRow) - 6,
                       child: _blockView(sp.block),
                     ),
                   if (widget.isToday && _now >= t0 && _now <= t1)
