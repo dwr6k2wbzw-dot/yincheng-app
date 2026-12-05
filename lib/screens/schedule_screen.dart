@@ -1200,7 +1200,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// 換班中：上面一條說選了哪一格、再點哪一格（ops 0200）
   Widget _swapBanner(ShiftMonth d, ({DateTime month, String personId, int day}) s) {
     final p = d.people.where((x) => x.id == s.personId).firstOrNull;
-    final date = DateFormat('M/d（E）', 'zh_TW').format(DateTime(s.month.year, s.month.month, s.day));
+    final date = '${s.month.month}/${s.day}';
     return Container(
       key: const Key('shift-swap-banner'),
       margin: const EdgeInsets.only(bottom: 8),
@@ -1214,8 +1214,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         Icon(Icons.swap_horiz, color: AppColors.primary),
         const SizedBox(width: 8),
         Expanded(
-          child: Text('換班：已選 ${p?.label ?? ''} $date「${_swapMarkName(d.mark(s.personId, s.day))}」，再點要對調的那一格（可以換別週）',
-              style: const TextStyle(fontSize: AppType.small, height: 1.4)),
+          child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '換班：${p?.label ?? ''} $date「${_swapMarkName(d.mark(s.personId, s.day))}」\n',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: '再點要對調的那一格（可以換別週）', style: TextStyle(color: AppColors.muted)),
+              ]),
+              style: const TextStyle(fontSize: AppType.small, height: 1.45)),
         ),
         TextButton(onPressed: () => setState(() => _swapFrom = null), child: const Text('取消')),
       ]),
