@@ -1247,6 +1247,12 @@ DateTime bizToday([DateTime? now]) {
   return n.hour < 6 ? DateTime(n.year, n.month, n.day - 1) : DateTime(n.year, n.month, n.day);
 }
 
+/// 營業日所在的月份（1 號）：每月 1 號凌晨 6 點前還算上個月最後一天，班表要先看到「今天」那個月
+DateTime bizMonth([DateTime? now]) {
+  final t = bizToday(now);
+  return DateTime(t.year, t.month);
+}
+
 class HandoverNote {
   final String id;
   final String body;

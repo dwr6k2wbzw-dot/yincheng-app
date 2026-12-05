@@ -141,23 +141,35 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   Future<void> _reopen(DateTime month) async {
     final c = TextEditingController();
+    String? err;
     final reason = await showDialog<String>(
       context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('重新開啟'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('重新開啟後員工暫時看不到這個月的薪資單，改好再發布一次。'),
-          TextField(controller: c, autofocus: true, maxLength: 200, decoration: const InputDecoration(labelText: '原因（必填）')),
-        ]),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-          FilledButton(
-              onPressed: () {
-                if (c.text.trim().length < 2) return;
-                Navigator.pop(d, c.text.trim());
-              },
-              child: const Text('重新開啟')),
-        ],
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('重新開啟'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Text('重新開啟後員工暫時看不到這個月的薪資單，改好再發布一次。'),
+            TextField(
+                controller: c,
+                autofocus: true,
+                maxLength: 200,
+                onChanged: (_) => err == null ? null : set(() => err = null),
+                decoration: InputDecoration(labelText: '原因（必填）', errorText: err)),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
+            FilledButton(
+                onPressed: () {
+                  // 沒寫原因：留在視窗裡說要填（原本按了沒反應）
+                  if (c.text.trim().length < 2) {
+                    set(() => err = '請寫原因（至少 2 個字）');
+                    return;
+                  }
+                  Navigator.pop(d, c.text.trim());
+                },
+                child: const Text('重新開啟')),
+          ],
+        ),
       ),
     );
     if (reason == null) return;
@@ -167,6 +179,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   Future<void> _editOvertime(PayrollSettings s) async {
     var mode = s.otMode;
     final rate = TextEditingController(text: _n(s.otRate));
+    String? err;
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
@@ -189,13 +202,23 @@ class _PayrollScreenState extends State<PayrollScreen> {
               TextField(
                   controller: rate,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: const InputDecoration(labelText: '加班時薪')),
+                  onChanged: (_) => err == null ? null : set(() => err = null),
+                  decoration: InputDecoration(labelText: '加班時薪', errorText: err)),
             const SizedBox(height: 8),
             Text('改了之後按「重新帶入」才會套用到還沒發布的月份', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ]),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('儲存')),
+            FilledButton(
+                onPressed: () {
+                  final v = double.tryParse(rate.text.trim());
+                  if (mode == 'fixed' && (v == null || v <= 0)) {
+                    set(() => err = '請填大於 0 的數字（例如 200）');
+                    return;
+                  }
+                  Navigator.pop(d, true);
+                },
+                child: const Text('儲存')),
           ],
         ),
       ),
@@ -512,9 +535,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : [
                   payrollTypeLabel(r.payType) + (r.baseAmount != null ? ' ${ntd(r.baseAmount!)}' : ''),
                   if (_qty(r).isNotEmpty) _qty(r),
-                  if (r.bonus + r.extras.income != 0) '獎金等 ＋${ntd(r.bonus + r.extras.income)}',
+                  // 正負號跟金額中間放 U+2060：換行時不會只剩一個「−」留在上一行
+                  if (r.bonus + r.extras.income != 0) '獎金等 ＋\u2060${ntd(r.bonus + r.extras.income)}',
                   if (r.insurance + r.deduction + r.extras.deduction != 0)
-                    '支出 −${ntd(r.insurance + r.deduction + r.extras.deduction)}',
+                    '支出 −\u2060${ntd(r.insurance + r.deduction + r.extras.deduction)}',
                 ].join('・'));
     return ListTile(
       contentPadding: EdgeInsets.zero,

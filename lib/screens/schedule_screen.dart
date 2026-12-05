@@ -60,7 +60,8 @@ final _rangeRe = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');
 String _cellText(String? m) => m == null ? '' : (ShiftMonth.isRange(m) ? m.replaceFirst('-', '\n') : m);
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  // 營業日那個月（每月 1 號凌晨 6 點前還在上個月最後一天的班：先看到那個月、「今天」卡片才在）
+  DateTime _month = bizMonth();
   int _week = 0; // 第幾週（0 起算，以週日為一週開始）
   late Future<ShiftMonth> _future;
   ShiftMonth? _data;
@@ -390,15 +391,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final issues = editIssues(data: _data!, setup: setup, personId: p.id, day: day, mark: mark);
     final hard = [for (final i in issues) if (i.level == 0) i.text];
     if (hard.isNotEmpty) {
-      await showDialog<void>(
+      // 排好的月份、這個月，班表頁上沒有「填指休」的入口：被指休、特休擋下時直接帶過去
+      final byRequest = issues.any((i) => i.code == 'off');
+      final go = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('這格不能排上班'),
           content: Text('${hard.map((t) => '・$t').join('\n')}\n\n'
-              '${issues.any((i) => i.code == 'off') ? '如果他那天真的可以來，請先到「填指休」把那天拿掉。' : '請先跟另一家店確認，把那邊的班改掉。'}'),
-          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+              '${byRequest ? '如果他那天真的可以來，請先到「填指休」把那天拿掉。' : '請先跟另一家店確認，把那邊的班改掉。'}'),
+          actions: [
+            if (byRequest) TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('去填指休')),
+            FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了')),
+          ],
         ),
       );
+      if (go == true && mounted) {
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => ShiftRequestScreen(membership: widget.membership, month: m, personId: p.id)));
+        if (mounted) _reload();
+      }
       return false;
     }
     final soft = [for (final i in issues) if (i.level == 1) i.text];
@@ -495,7 +506,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
           title: Text('${p.label}・${month.month} 月'),
-          content: Column(mainAxisSize: MainAxisSize.min, children: [
+          // 手機鍵盤打開時放不下：內容可以捲，按鈕不會疊在欄位上
+          content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: o, keyboardType: const TextInputType.numberWithOptions(decimal: true),
                 decoration: InputDecoration(labelText: '本月應休（天）', errorText: errO)),
             if (_comp == null)
@@ -533,7 +545,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  decoration: InputDecoration(labelText: '${month.month} 月底改成剩幾天', errorText: errU,
+                  decoration: InputDecoration(labelText: '特休 ${month.month} 月底改成剩幾天', errorText: errU,
                       helperText: '空白＝不改；只改 ${month.month} 月和之後，之前的月份不變；會記下是誰改的', helperMaxLines: 3)),
             ] else
               TextField(controller: u, keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -549,7 +561,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 if (x != null) set(() => hire = x);
               },
             ),
-          ]),
+          ])),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
             // 打錯的字不能當成空白存檔，會把原本的數字清掉（2026-11-16 健檢 C1）
@@ -1663,6 +1675,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
     var kind = p?.kind ?? 'full';
     final role = TextEditingController(text: p?.roleCode ?? '');
     var active = p?.active ?? true;
+    String? errName;
     // 已經對應好的：店長不能改；店長自己那一列也不能動
     final locked = p != null && !widget.isOwner && (p.userVerified || _mine(p));
     final ok = await showDialog<bool>(
@@ -1675,7 +1688,9 @@ class _PeopleScreenState extends State<_PeopleScreen> {
               TextField(
                   controller: full,
                   maxLength: 40,
-                  decoration: const InputDecoration(labelText: '全名', hintText: '例：王小明', helperText: '班表、薪資單都用全名')),
+                  onChanged: (_) => errName == null ? null : set(() => errName = null),
+                  decoration: InputDecoration(
+                      labelText: '全名', hintText: '例：王小明', helperText: '班表、薪資單都用全名', errorText: errName)),
               TextField(
                   controller: name,
                   maxLength: 20,
@@ -1733,7 +1748,16 @@ class _PeopleScreenState extends State<_PeopleScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('儲存')),
+            FilledButton(
+                onPressed: () {
+                  // 兩格都空白：留在視窗裡說要填什麼（原本視窗直接關掉、什麼都沒存）
+                  if (full.text.trim().isEmpty && name.text.trim().isEmpty) {
+                    set(() => errName = '請填全名');
+                    return;
+                  }
+                  Navigator.pop(c, true);
+                },
+                child: const Text('儲存')),
           ],
         ),
       ),

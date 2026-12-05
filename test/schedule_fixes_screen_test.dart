@@ -1,0 +1,198 @@
+// 班表頁優化盤點（2026-12-05）第一批：寫錯、按了沒反應、走不下去的地方。
+// 人名都是示範資料（虛構）。畫面會載入網頁專用的程式，要用瀏覽器跑：
+//   flutter test --platform chrome test/schedule_fixes_screen_test.dart
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/payroll_screen.dart';
+import 'package:yincheng_ops/screens/schedule_screen.dart';
+import 'package:yincheng_ops/screens/shift_history_screen.dart';
+import 'package:yincheng_ops/screens/shift_plan_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+final _owner = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+
+void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  Future<DemoRepository> signIn(WidgetTester tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+    return repo;
+  }
+
+  Future<void> pump(WidgetTester tester, DemoRepository repo, Widget home, {Size size = const Size(1440, 4000)}) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = size;
+    addTearDown(tester.view.reset);
+    // 班表週格子在測試字型下高 1px、卡片裡的清單列在偵錯版會提醒點按效果看不到（都是 main 上就有的）：
+    // 只略過這兩種，其他錯誤照常讓測試失敗
+    final orig = FlutterError.onError;
+    FlutterError.onError = (d) {
+      final e = d.exceptionAsString();
+      if (e.contains('A RenderFlex overflowed by') || e.contains('ListTile background color or ink splashes may be invisible')) return;
+      orig?.call(d);
+    };
+    addTearDown(() => FlutterError.onError = orig);
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo), child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: home))));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('月統計視窗：畫面很矮（手機鍵盤打開）時內容可以捲，到職日不會疊在按鈕上', (tester) async {
+    final repo = await signIn(tester);
+    final people = (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!.people;
+    final name = people.firstWhere((p) => p.isFull).shortLabel;
+    await pump(tester, repo, ScheduleScreen(membership: _owner));
+    await tester.tap(find.descendant(of: find.byType(Table), matching: find.text(name)).last);
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget);
+
+    // 鍵盤打開：可以用的高度只剩一半
+    tester.view.physicalSize = const Size(390, 480);
+    await tester.pumpAndSettle();
+    final hire = find.text('到職日');
+    await tester.ensureVisible(hire);
+    await tester.pumpAndSettle();
+    final save = find.widgetWithText(FilledButton, '儲存');
+    expect(tester.getRect(hire).bottom, lessThanOrEqualTo(tester.getRect(save).top),
+        reason: '捲到最下面時，到職日要在按鈕上方（不是疊在按鈕上、也不是跑到視窗外）');
+    expect(tester.getRect(save).bottom, lessThanOrEqualTo(480));
+    // 特休那一格要寫清楚是特休
+    expect(find.widgetWithText(TextField, '特休 ${bizMonth().month} 月底改成剩幾天'), findsOneWidget);
+  });
+
+  testWidgets('班表人員：全名、暱稱都沒填就按儲存，留在視窗裡提示；填了才存', (tester) async {
+    final repo = await signIn(tester);
+    await pump(tester, repo, ScheduleScreen(membership: _owner));
+    await tester.tap(find.widgetWithText(OutlinedButton, '班表人員'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsOneWidget, reason: '沒填名字不能關掉視窗當作存好了');
+    expect(find.text('請填全名'), findsOneWidget);
+
+    await tester.enterText(find.widgetWithText(TextField, '全名'), '測試新人');
+    await tester.pumpAndSettle();
+    expect(find.text('請填全名'), findsNothing);
+    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('測試新人'), findsOneWidget);
+  });
+
+  testWidgets('排上班被指休擋下：視窗上可以直接去「填指休」，而且先選好那個人', (tester) async {
+    final repo = await signIn(tester);
+    final month = bizMonth(), today = bizToday();
+    final first = (await tester.runAsync(() => repo.shiftMonth('yc', month)))!.people.firstWhere((p) => p.isFull);
+    await tester.runAsync(() => repo.setShiftRequest('yc', first.id, today, 'off'));
+    final semantics = tester.ensureSemantics();
+    await pump(tester, repo, ScheduleScreen(membership: _owner));
+    await tester.tap(find.bySemanticsLabel(RegExp('^${RegExp.escape(first.label)}，${today.month}/${today.day}（')));
+    await tester.pumpAndSettle();
+    // 選一個時段（一定跟原本那格不一樣，而且是上班）
+    await tester.tap(find.textContaining(RegExp(r'^\d\d:\d\d-\d\d:\d\d$')).first);
+    await tester.pumpAndSettle();
+    expect(find.text('這格不能排上班'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '去填指休'));
+    await tester.pumpAndSettle();
+    expect(find.text('${month.month} 月指休／可以上'), findsOneWidget);
+    expect(find.textContaining('${first.label}・正職'), findsOneWidget, reason: '先選好被擋下來的那個人');
+    semantics.dispose();
+  });
+
+  testWidgets('自訂規則顯示全名（不是暱稱）', (tester) async {
+    final repo = await signIn(tester);
+    final sm = (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!;
+    final a = sm.people[0], b = sm.people[1];
+    expect(a.fullName, isNotNull);
+    expect(a.label, isNot(a.name), reason: '示範資料的全名跟暱稱不一樣，才測得出來');
+    await tester.runAsync(() => repo.addShiftPairRule('yc', a.id, b.id, 'apart'));
+    await pump(tester, repo, ShiftRulesScreen(membership: _owner, month: bizMonth(), people: sm.people, options: sm.options));
+    expect(find.text('${a.label} 跟 ${b.label} 不能同一天上班'), findsOneWidget);
+  });
+
+  testWidgets('修改紀錄顯示全名（不是暱稱）', (tester) async {
+    final repo = await signIn(tester);
+    final sm = (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!;
+    final changed = sm.people.firstWhere((p) => p.id == 'f1');
+    expect(changed.label, isNot(changed.name));
+    await pump(tester, repo, ShiftHistoryScreen(membership: _owner, month: bizMonth(), people: sm.people));
+    await tester.tap(find.textContaining('手動修改').first);
+    await tester.pumpAndSettle();
+    expect(find.text(changed.label), findsWidgets);
+    expect(find.text(changed.name), findsNothing);
+  });
+
+  group('薪資頁', () {
+    final month = DateTime(bizToday().year, bizToday().month - 1, 1); // 畫面預設上個月
+
+    testWidgets('清單上的「支出 −\$…」：負號跟金額中間不能斷行', (tester) async {
+      final repo = await signIn(tester);
+      await tester.runAsync(() => repo.preparePayroll('yc', month));
+      await pump(tester, repo, PayrollScreen(membership: _owner, attendanceEnabled: true), size: const Size(390, 3000));
+      final texts = tester.widgetList<Text>(find.textContaining('支出 −')).map((t) => t.data ?? '').toList();
+      expect(texts, isNotEmpty, reason: '示範資料有人有勞健保支出');
+      for (final t in texts) {
+        expect(t, contains('支出 −\u2060\$'), reason: '「−」跟「\$」中間要有 U+2060，換行時才不會只剩一個負號留在上一行');
+      }
+    });
+
+    testWidgets('重新開啟：沒寫原因就按，留在視窗裡提示；寫了才重新開啟', (tester) async {
+      final repo = await signIn(tester);
+      await tester.runAsync(() async {
+        await repo.preparePayroll('yc', month);
+        for (final r in await repo.payrollMonth('yc', month)) {
+          if (r.missingRate) await repo.setPayrollExempt('yc', r.personId, true);
+        }
+        await repo.publishPayroll('yc', month);
+      });
+      await pump(tester, repo, PayrollScreen(membership: _owner, attendanceEnabled: true));
+      await tester.tap(find.widgetWithText(OutlinedButton, '重新開啟'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '重新開啟'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget, reason: '沒寫原因不能關掉視窗');
+      expect(find.text('請寫原因（至少 2 個字）'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, '原因（必填）'), '加班時數填錯');
+      await tester.pumpAndSettle();
+      expect(find.text('請寫原因（至少 2 個字）'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, '重新開啟'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await tester.runAsync(() => repo.payrollReport('yc', month)))!.published, isFalse);
+    });
+
+    testWidgets('加班費算法：固定時薪沒填就按儲存，留在視窗裡提示', (tester) async {
+      final repo = await signIn(tester);
+      await tester.runAsync(() async {
+        await repo.preparePayroll('yc', month);
+        await repo.setPayrollOvertime('yc', 'fixed', 200);
+      });
+      await pump(tester, repo, PayrollScreen(membership: _owner, attendanceEnabled: true));
+      await tester.tap(find.widgetWithText(TextButton, '修改'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.widgetWithText(TextField, '加班時薪'), '');
+      await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsOneWidget, reason: '沒填不能關掉視窗當作存好了');
+      expect(find.text('請填大於 0 的數字（例如 200）'), findsOneWidget);
+      await tester.enterText(find.widgetWithText(TextField, '加班時薪'), '220');
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect((await tester.runAsync(() => repo.payrollSettings('yc')))!.otRate, 220);
+    });
+  });
+}
