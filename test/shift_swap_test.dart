@@ -56,6 +56,19 @@ void main() {
       final issues = swapIssues(data: d, setup: setup, aPerson: '乙', aDay: 5, bPerson: '乙', bDay: 6);
       expect(issues.where((i) => i.code == 'pair' && i.days.contains(5)), hasLength(1));
     });
+    test('別條規則那天本來就有問題，也不會蓋掉這次新違反的（Codex P2 第二輪）', () {
+      final d = ShiftMonth(month, [_p('甲'), _p('乙'), _p('丙'), _p('丁')], {
+        '甲': {5: 'V'},
+        '乙': {5: 'V', 6: '休'},
+        '丙': {5: 'V', 6: 'V'},
+      }, const {}, const {}, const []);
+      const setup = ShiftPlanSetup(pairRules: [
+        PairRule(a: '甲', b: '乙', kind: 'with'),
+        PairRule(a: '丙', b: '丁', kind: 'with'),
+      ]);
+      final issues = swapIssues(data: d, setup: setup, aPerson: '乙', aDay: 5, bPerson: '乙', bDay: 6);
+      expect(issues.where((i) => i.code == 'pair' && i.personId == '甲' && i.days.contains(5)), hasLength(1));
+    });
     test('換之前就違反的那天不再列（換完也還是違反）', () {
       // 5 號甲上班、乙休：換之前就違反了。乙把 5 號的休跟 6 號的空白對調，5 號乙還是沒上
       final d = data({

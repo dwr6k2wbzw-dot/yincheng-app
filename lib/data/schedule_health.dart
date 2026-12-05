@@ -177,14 +177,13 @@ List<PlanIssue> swapIssues({
   } else {
     swapped.marks.putIfAbsent(bPerson, () => {})[bDay] = a;
   }
-  final pairDays = {for (final i in edits) if (i.code == 'pair') ...i.days};
+  // editIssues 已經看過多了班的那天（含那天所有自訂規則）；這裡只看只少了班、沒多班的那天（Codex P2 第二輪：
+  // 不要用日期去重，不然別條規則那天的舊問題會把新的蓋掉）
+  final gainDays = {if (ShiftMonth.isOn(b)) aDay, if (ShiftMonth.isOn(a)) bDay};
+  final loseDays = {if (!ShiftMonth.isOn(b)) aDay, if (!ShiftMonth.isOn(a)) bDay}.difference(gainDays);
   final seen = <String>{};
   return [
-    for (final i in [
-      ...edits,
-      for (final i in _newPairIssues(data, swapped, setup, {aDay, bDay}))
-        if (!pairDays.contains(i.days.first)) i, // editIssues 已經說過的那天不重複
-    ])
+    for (final i in [...edits, ..._newPairIssues(data, swapped, setup, loseDays)])
       if (seen.add('${i.level}|${i.text}')) i,
   ];
 }
