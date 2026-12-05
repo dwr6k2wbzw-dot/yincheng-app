@@ -241,6 +241,39 @@ void main() {
       );
       expect(r, ['丙 12/5 另一家店已經有班', '甲 12/3 填了指休']);
     });
+
+    test('店長劃了特休的那天排上班也要列出來（資料庫一樣會擋，ops 0138）；那天排特休、休不列', () {
+      final s = ShiftPlanSetup(requests: const {
+        'a': {3: 'special', 4: 'special', 5: 'on'},
+      });
+      final r = draftConflicts(
+        month: DateTime(2026, 12),
+        entries: const {
+          '甲': {3: 'V', 4: '特休', 5: 'V'},
+        },
+        people: [ShiftPerson(id: 'a', name: '甲')],
+        setup: s,
+      );
+      expect(r, ['甲 12/3 劃了特休']);
+    });
+  });
+
+  group('requestHint（草稿點格子：這天在填指休填了什麼）', () {
+    test('正職：指休、想上班；兼職：不能上、可以上', () {
+      expect(requestHint('off', full: true), '這天指休');
+      expect(requestHint('on', full: true), '這天想上班');
+      expect(requestHint('off', full: false), '這天不能上');
+      expect(requestHint('on', full: false), '這天可以上');
+    });
+    test('店長劃的特休要寫特休，不能寫成想上班', () {
+      expect(requestHint('special', full: true), '這天劃了特休');
+      expect(requestHint('special', full: false), '這天劃了特休');
+    });
+    test('沒填、看不懂的不顯示', () {
+      expect(requestHint(null, full: true), isNull);
+      expect(requestHint('', full: true), isNull);
+      expect(requestHint('other', full: false), isNull);
+    });
   });
 
   group('停用的班別（0113）', () {

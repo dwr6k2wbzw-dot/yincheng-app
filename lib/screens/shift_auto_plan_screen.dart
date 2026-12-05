@@ -452,11 +452,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   fontWeight: FontWeight.w700,
                 ),
               ),
-              if (req != null)
+              // 特休（店長劃的）不能寫成「想上班」
+              if (requestHint(req, full: _planFull(p, _setup)) case final hint?)
                 Text(
-                  req == 'off'
-                      ? '這天${_planFull(p, _setup) ? '指休' : '不能上'}'
-                      : '這天${_planFull(p, _setup) ? '想上班' : '可以上'}',
+                  hint,
                   style: TextStyle(
                     color: AppColors.warn,
                     fontSize: AppType.small,
@@ -617,7 +616,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         if (i.level == 0) i.text,
     ];
     if (blocks.isNotEmpty) {
-      await showDialog<void>(
+      // 這個月的「填指休」在班表頁上不一定有入口（已經排好、或是這個月）：被指休、特休擋下時直接帶過去
+      final byRequest = c.issues.any((i) => i.level == 0 && i.code == 'off');
+      final go = await showDialog<bool>(
         context: context,
         builder: (x) => AlertDialog(
           title: const Text('還不能公布'),
@@ -627,6 +628,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             ),
           ),
           actions: [
+            if (byRequest)
+              TextButton(
+                onPressed: () => Navigator.pop(x, true),
+                child: const Text('去填指休'),
+              ),
             FilledButton(
               onPressed: () => Navigator.pop(x),
               child: const Text('知道了'),
@@ -634,6 +640,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           ],
         ),
       );
+      if (go == true && mounted) await _openRequests();
       return;
     }
     final probs = [
@@ -793,6 +800,22 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       ),
     );
     if (!mounted) return;
+    await _afterSetupChanged();
+  }
+
+  /// 到「填指休」把擋住的指休、特休拿掉，回來照新的重新檢查
+  Future<void> _openRequests() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => ShiftRequestScreen(membership: widget.membership, month: _m),
+      ),
+    );
+    if (!mounted) return;
+    await _afterSetupChanged(rules: false);
+  }
+
+  /// [rules]：改的是排班條件（要提醒可以照新的條件再排一次）；只改了指休就不用
+  Future<void> _afterSetupChanged({bool rules = true}) async {
     // 條件改了：重新讀設定。已經有草稿就只重新檢查（不動格子），還沒排出來就重排
     try {
       _setup = await _repo.shiftPlanSetup(_store, _m);
@@ -807,7 +830,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           _pre = _precheck();
           _validate();
         });
-        if (!(_check?.clean ?? true)) {
+        if (rules && !(_check?.clean ?? true)) {
           showMessage(context, '排班條件改了。按「再排一次」會照新的條件重排（鎖住的格子不動）');
         }
       }

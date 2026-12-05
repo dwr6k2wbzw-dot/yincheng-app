@@ -45,7 +45,7 @@ class _ShiftHistoryScreenState extends State<ShiftHistoryScreen> {
       _repo.shiftChangeHistory(widget.membership.storeId, widget.month));
 
   String _name(String id) =>
-      widget.people.where((p) => p.id == id).firstOrNull?.name ?? '（已移除的人）';
+      widget.people.where((p) => p.id == id).firstOrNull?.label ?? '（已移除的人）';
 
   static String sourceLabel(String s) => switch (s) {
         'photo' => '照片套用',
