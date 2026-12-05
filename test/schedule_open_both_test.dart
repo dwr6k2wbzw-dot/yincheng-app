@@ -95,5 +95,24 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('特休 1 天'), findsNothing);
     });
+
+    testWidgets('矮的螢幕（手機橫放）：選單可以捲，「取消，不填」點得到（Codex P2）', (tester) async {
+      final (repo, ms) = await signIn(tester);
+      final m = ms.firstWhere((m) => m.role == Role.owner);
+      await pump(tester, repo, ShiftRequestScreen(membership: m, month: next));
+      await tester.tap(find.text('10').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('request-pick-off')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('10').first);
+      await tester.pumpAndSettle();
+      tester.view.physicalSize = const Size(844, 300); // 選單開著的時候變矮
+      await tester.pumpAndSettle();
+      final clear = find.byKey(const Key('request-pick-clear'));
+      await tester.scrollUntilVisible(clear, 60, scrollable: find.byType(Scrollable).last);
+      await tester.tap(clear);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('目前指休 0 天'), findsOneWidget);
+    });
   }, skip: AppConfig.selfSignup);
 }

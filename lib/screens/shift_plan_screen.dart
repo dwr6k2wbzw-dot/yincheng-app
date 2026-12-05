@@ -433,8 +433,12 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     return showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true, // 矮的螢幕（手機橫放）選項放不下時可以捲（Codex P2）
       builder: (ctx) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
             child: Text('${p.label}・${_month.month}/$day',
@@ -460,7 +464,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
               onTap: () => Navigator.pop(ctx, ''),
             ),
           const SizedBox(height: 8),
-        ]),
+            ]),
+          ),
+        ),
       ),
     );
   }
