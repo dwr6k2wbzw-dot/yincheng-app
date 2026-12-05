@@ -543,7 +543,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       );
 
   /// 已發布的月份不在這裡改應計薪名單（要改先重新開啟）
-  Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName) {
+  Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName, PayrollEstimateRow? sched) {
     if (r.hidden) {
       return ListTile(
         contentPadding: EdgeInsets.zero,
@@ -587,7 +587,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : () async {
                   final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
                       builder: (_) => PayrollEditScreen(
-                          membership: widget.membership, month: month, row: r, companyName: companyName)));
+                          membership: widget.membership, month: month, row: r, companyName: companyName, sched: sched)));
                   if (changed == true && mounted) _reload();
                 },
     );
@@ -636,7 +636,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     Text(
                         widget.attendanceEnabled
                             ? '建立時會帶入每個人的薪資，以及這個月「已確認」的打卡時數、天數（待確認的不算）。勞保、健保預設帶上個月的。'
-                            : '這家店還沒開打卡：建立後時數、天數要手動填。勞保、健保預設帶上個月的。',
+                            : AppConfig.selfSignup
+                                ? '這家店還沒開打卡：建立後時數、天數要自己填，點人進去可以直接帶入班表排的。勞保、健保預設帶上個月的。'
+                                : '這家店還沒開打卡：建立後時數、天數要手動填。勞保、健保預設帶上個月的。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -646,7 +648,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
               else ...[
                 _summary(d, locked),
                 const SizedBox(height: 8),
-                for (final r in d.rows) _row(d.month, r, locked, d.report.published, d.settings.companyName),
+                for (final r in d.rows)
+                  _row(d.month, r, locked, d.report.published, d.settings.companyName,
+                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull),
               ],
             ]);
           },
@@ -656,11 +660,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
 /// 編輯一個人這個月的薪資；儲存前先試算（和資料庫同一套公式）
 class PayrollEditScreen extends StatefulWidget {
-  const PayrollEditScreen({super.key, required this.membership, required this.month, required this.row, this.companyName});
+  const PayrollEditScreen(
+      {super.key, required this.membership, required this.month, required this.row, this.companyName, this.sched});
   final Membership membership;
   final DateTime month;
   final PayrollRow row;
   final String? companyName; // 薪資單抬頭（列印用）
+  /// 薪資預估裡這個人那一列：公版「帶入班表的 X 小時／天」用（沒有就不提供）
+  final PayrollEstimateRow? sched;
   @override
   State<PayrollEditScreen> createState() => _PayrollEditScreenState();
 }
@@ -754,6 +761,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   bool get _lsa => r.otMode == 'lsa';
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
+
+  /// 公版：沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
+  ScheduleFill? get _fill =>
+      scheduleFill(selfSignup: AppConfig.selfSignup, payType: r.payType, auto: _auto, sched: widget.sched);
 
   @override
   void dispose() {
@@ -1054,6 +1065,23 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             child: TextButton(
                 onPressed: () => setState(() => _qty.text = _n(_auto!)), child: Text('改回打卡帶入的 ${_n(_auto!)} $unit')),
           ),
+        // 公版：沒開打卡的店、不用打卡的人，直接帶入班表排的（填的跟班表一樣就不用再出現）
+        if (_fill case final f? when _parse(_qty) != f.value) ...[
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+                onPressed: () => setState(() => _qty.text = _n(f.value)),
+                icon: const Icon(Icons.event_note_outlined, size: 18),
+                label: Text('帶入班表的 ${_n(f.value)} $unit')),
+          ),
+          if (f.exact != null || f.untimed > 0)
+            Text(
+                [
+                  if (f.exact != null) '班表排 ${_n(f.exact!)} 小時，取到半小時',
+                  if (f.untimed > 0) '另外有 ${f.untimed} 班沒設時間，沒算進來',
+                ].join('；'),
+                style: TextStyle(color: f.untimed > 0 ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
+        ],
         if (r.payType == 'monthly') ...[
           if (_lsa) ...[
             _num(_ot1, '加班時數：每次前 2 小時（×1.34）'),
