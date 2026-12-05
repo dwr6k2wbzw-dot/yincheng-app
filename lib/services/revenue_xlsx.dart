@@ -130,8 +130,8 @@ Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
   return Uint8List.fromList(excel.encode()!);
 }
 
-/// 客單＝收款合計 ÷ 來客數，四捨五入到元；沒有來客就空白
-CellValue _ticket(double received, int guests) => guests > 0 ? IntCellValue((received / guests).round()) : TextCellValue('');
+/// 客單＝分子（收款合計；小城外是酒吧收入）÷ 來客數，四捨五入到元；沒有來客就空白
+CellValue _ticket(double amount, int guests) => guests > 0 ? IntCellValue((amount / guests).round()) : TextCellValue('');
 
 CellValue _money(double v) =>
     v == v.roundToDouble() ? IntCellValue(v.round()) : DoubleCellValue(v);
@@ -188,10 +188,13 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '每日營收');
   final sh = excel['每日營收'];
+  // 客單（老闆 2026-12-05：兩家店的匯出也要有）：跟清單、總覽同一個算法，小城外＝酒吧收入（酒水＋餐食＋專案）÷ 來客數
+  final ticket = multi ? '客單（酒吧）' : '客單';
   final cols = [
     '日期',
     '星期',
     '來客數',
+    ticket,
     '現金',
     '刷卡',
     'AE',
@@ -222,6 +225,7 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
       TextCellValue(day.format(e.bizDate)),
       TextCellValue(wd[e.bizDate.weekday - 1]),
       IntCellValue(e.guests),
+      _ticket(multi ? e.drinks + e.food + e.project : e.received, e.guests),
       _money(e.cash),
       _money(e.creditCard),
       _money(e.amex),
@@ -241,6 +245,7 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
     '月份',
     '營業天數',
     '來客數',
+    ticket,
     '收款合計',
     '現金',
     '刷卡',
@@ -263,6 +268,7 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
       TextCellValue(DateFormat('yyyy-MM').format(m.month)),
       IntCellValue(m.days),
       IntCellValue(m.guests),
+      _ticket(multi ? m.drinks + m.food + m.project : m.received, m.guests),
       _money(m.received),
       _money(m.cash),
       _money(m.card),

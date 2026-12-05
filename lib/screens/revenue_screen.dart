@@ -15,6 +15,9 @@ import '../widgets/month_switcher.dart';
 import '../widgets/revenue_mix.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
+import '../services/pl_export.dart' as pl;
+import '../services/reservation_xlsx.dart' show reservationXlsxMime;
+import '../services/revenue_xlsx.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
 
@@ -61,6 +64,40 @@ class _RevenueScreenState extends State<RevenueScreen> {
     );
     if (changed == true) _reload();
   }
+
+  /// 兩家店的老闆、店長：只開匯出（每日營收＋月份彙總，含客單；老闆 2026-12-05「開給兩家店」），不開匯入
+  bool get _canExportOnly => !AppConfig.selfSignup && widget.membership.isManager;
+  bool _exporting = false;
+
+  Future<void> _exportAll() async {
+    setState(() => _exporting = true);
+    try {
+      final rows = await AppScope.of(context).repo.allRevenueEntries(widget.membership.storeId);
+      if (rows.isEmpty) {
+        if (mounted) showMessage(context, '還沒有任何營收可以匯出');
+        return;
+      }
+      final name = revenueXlsxName(widget.membership.storeName);
+      final r = await pl.saveFile(
+          buildRevenueXlsx(rows, multi: isMultiLineStore(widget.membership.storeName)), name, reservationXlsxMime);
+      if (mounted && r == 'downloaded') showMessage(context, '已下載 $name（${rows.length} 天）');
+    } catch (e) {
+      if (mounted) showMessage(context, '匯出失敗：${friendlyError(e)}', error: true);
+    } finally {
+      if (mounted) setState(() => _exporting = false);
+    }
+  }
+
+  Widget _exportEntry() => SectionCard(
+        padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
+        child: _toolRow(
+            Icons.file_download_outlined,
+            '每日營收、月份彙總匯出成 Excel（含客單）',
+            TextButton(
+                key: const Key('revenue-export'),
+                onPressed: _exporting ? null : _exportAll,
+                child: Text(_exporting ? '匯出中…' : '匯出'))),
+      );
 
   /// 營收分類與收款方式（ops 0185）：只有老闆、只在公版、不是照日報表的店
   bool get _canEditLines => AppConfig.selfSignup && widget.membership.role == Role.owner && !_excelSynced;
@@ -243,6 +280,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
                 if (banner != null) banner,
                 if (_canImport) _importEntry(),
+                if (_canExportOnly) _exportEntry(),
                 const SizedBox(height: 120),
                 Text(
                     !_canWrite
@@ -259,6 +297,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
               if (banner != null) banner,
               if (_canImport) _importEntry(),
+              if (_canExportOnly) _exportEntry(),
               _WeekdayStats(entries: _shown(data.week, today), multi: isMultiLineStore(widget.membership.storeName)),
               // 銷售品項累計（老闆 2026-11-13）：只算有 iCHEF 的日子，沒有的列「未計入」；跟著切換的月份
               if (data.ichef.isNotEmpty)

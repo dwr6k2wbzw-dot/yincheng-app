@@ -268,7 +268,10 @@ void main() {
           reason: '沒分咖啡拉麵的店不列那兩欄');
       final month = excel.tables['月份彙總']!.rows;
       expect(cellText(month[2][0]!.value), '2025-10');
-      expect(cellText(month[2][3]!.value), '3400');
+      expect(cellText(month[0][3]!.value), '客單');
+      expect(cellText(month[2][3]!.value), '486'); // 3,400 ÷ 7 位
+      expect(cellText(month[2][4]!.value), '3400');
+      expect(cellText(daily[0][3]!.value), '客單');
     });
 
     test('有分咖啡拉麵的店多兩欄', () {
@@ -277,6 +280,8 @@ void main() {
         for (final c in excel.tables['每日營收']!.rows[0]) cellText(c?.value)
       ];
       expect(head, containsAll(['咖啡', '拉麵']));
+      // 小城外的客單照酒吧收入算（跟清單、總覽一樣）
+      expect(head[3], '客單（酒吧）');
     });
   });
 
