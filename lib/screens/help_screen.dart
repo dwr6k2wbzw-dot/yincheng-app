@@ -1,128 +1,262 @@
 import 'package:flutter/material.dart';
 
+import '../data/help_topics.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'platform_wishes_screen.dart';
 
-/// 說明（公版，試用報告 2026-12-02：找不到說明）：常見問題，一題點開一個答案。
-/// 客服管道還沒定（老闆 2026-12-03：方案、條款、客服之後再說），遇到問題先寫許願單。
-class HelpScreen extends StatelessWidget {
+/// 說明（公版，試用報告 2026-12-02：找不到說明）：最上面搜尋；排班、打卡、薪資、盤點、損益各一段三步驟（修改清單 #41），
+/// 下面是常見問題。客服管道還沒定（老闆 2026-12-03：方案、條款、客服之後再說），遇到問題先寫許願單。
+class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key, required this.membership});
   final Membership membership;
 
-  bool get _canWish =>
-      membership.role == Role.owner || membership.role == Role.manager;
+  @override
+  State<HelpScreen> createState() => _HelpScreenState();
+}
 
-  static const _faq = <(String, String)>[
-    (
-      '怎麼邀請同事？',
-      '「⋯ → 成員管理 → 邀請成員」，填名字、選身分，按「產生邀請碼」，再按「複製邀請訊息」用 LINE 傳給他。'
-          '他點訊息裡的連結、建立帳號就會加入。邀請碼 14 天內有效、只能用一次；忘了或過期，在「等待加入」的清單按「重發」。',
-    ),
-    (
-      '成員、班表人員、員工資料的差別',
-      '成員＝能登入這家店 App 的帳號（「⋯ → 成員管理」）。\n'
-          '班表人員＝排班、打卡、薪資用的名單（「班表 → 班表人員」），不用 App 的兼職也可以放進來。'
-          '店裡的平板用密碼打卡，不用帳號；要讓他用自己的手機看出勤、收薪資單，點他「連結手機帳號」。\n'
-          '員工資料＝班表人員的電話、薪資、身分資料（班表分頁的「員工資料」按鈕），名單跟班表人員是同一份。',
-    ),
-    (
-      '同事忘記密碼怎麼辦？',
-      '老闆在「成員管理」點那個人 →「重設登入密碼」，把臨時密碼給他，他登入後會被要求設新密碼。'
-          '自己忘記：在登入頁按「忘記密碼？」，用 Email 重設。',
-    ),
-    (
-      '客人怎麼線上訂位？',
-      '在「開店設定」建好訂位網址（「⋯ → 開店設定」），把網址放上 IG、Google 商家、LINE。'
-          '客人訂好會出現在總覽的「今日訂位」，點進去看全部；自己新增的訂位、現場客也記在那裡。'
-          '只想自己記訂位、不開放客人上網訂，一樣先設好，再到訂位設定暫停線上訂位就好。',
-    ),
-    (
-      '營收、進貨記錯了怎麼辦？',
-      '點那一天（那一筆）就能修改；營收也可以在修改畫面最下面刪除。刪掉就不能自己復原，刪之前會再問一次。',
-    ),
-    (
-      '資料誰看得到？',
-      '每家店的資料只有這家店的成員看得到，看得到哪些照身分：\n'
-          '老闆：全部。\n'
-          '店長：營收、進貨、成本率都看得到，可以標已付款、核准盤點、排班、邀請同事；看不到租金、人事和損益。\n'
-          '正職：看得到營收和進貨成本率，可以登記營收、進貨、盤點；看不到租金、人事和損益。\n'
-          '兼職：只看得到訂位、庫存、班表和交接。',
-    ),
-  ];
+class _HelpScreenState extends State<HelpScreen> {
+  final _q = TextEditingController();
+
+  bool get _canWish =>
+      widget.membership.role == Role.owner ||
+      widget.membership.role == Role.manager;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('說明')),
-        body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-            children: [
-              for (final (q, a) in _faq)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: SectionCard(
-                    padding: EdgeInsets.zero,
-                    // ExpansionTile 畫在自己的 Material 上，點按效果才不會被卡片的底色蓋掉
-                    child: Material(
-                      type: MaterialType.transparency,
-                      child: Theme(
-                        data: Theme.of(context)
-                            .copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          tilePadding: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 2),
-                          childrenPadding:
-                              const EdgeInsets.fromLTRB(16, 0, 16, 16),
-                          expandedCrossAxisAlignment: CrossAxisAlignment.start,
-                          title: Text(q,
-                              style: const TextStyle(
-                                  fontSize: AppType.body,
-                                  fontWeight: FontWeight.w600)),
-                          children: [
-                            Text(a,
-                                style: TextStyle(
-                                    color: AppColors.muted,
-                                    fontSize: AppType.body,
-                                    height: 1.6)),
-                          ],
-                        ),
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.text.trim();
+    final guides = searchGuides(q);
+    final faq = searchFaq(q);
+    return Scaffold(
+      appBar: AppBar(title: const Text('說明')),
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            TextField(
+              controller: _q,
+              onChanged: (_) => setState(() {}),
+              textInputAction: TextInputAction.search,
+              decoration: InputDecoration(
+                hintText: '搜尋：排班、薪資、打卡、盤點…',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: q.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: '清除',
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(_q.clear),
                       ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            if (guides.isNotEmpty) ...[
+              const _Heading('跟著做'),
+              for (final g in guides) _GuideCard(guide: g, open: q.isNotEmpty),
+              const SizedBox(height: 12),
+            ],
+            if (faq.isNotEmpty) ...[
+              const _Heading('常見問題'),
+              for (final (question, answer) in faq)
+                _FaqCard(
+                    question: question, answer: answer, open: q.isNotEmpty),
+            ],
+            if (guides.isEmpty && faq.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text('找不到「$q」。換個說法試試，或寫許願單問我們。',
+                    style: TextStyle(
+                        color: AppColors.muted,
+                        fontSize: AppType.body,
+                        height: 1.5)),
+              ),
+            const SizedBox(height: 16),
+            SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const Text('還有問題、想要新功能',
+                        style: TextStyle(
+                            fontSize: AppType.title,
+                            fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 6),
+                    Text(
+                      _canWish
+                          ? '寫在「許願單」，我們看到會回覆你；回覆會出現在許願單和小鈴鐺。'
+                          : '請跟老闆或店長說，他們可以寫在「許願單」告訴我們。',
+                      style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: AppType.body,
+                          height: 1.5),
                     ),
-                  ),
-                ),
-              const SizedBox(height: 16),
-              SectionCard(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const Text('還有問題、想要新功能',
-                          style: TextStyle(
-                              fontSize: AppType.title,
-                              fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 6),
-                      Text(
-                        _canWish
-                            ? '寫在「許願單」，我們看到會回覆你；回覆會出現在許願單和小鈴鐺。'
-                            : '請跟老闆或店長說，他們可以寫在「許願單」告訴我們。',
+                    if (_canWish) ...[
+                      const SizedBox(height: 12),
+                      FilledButton.tonalIcon(
+                        onPressed: () => Navigator.of(context).push(
+                            MaterialPageRoute(
+                                builder: (_) => PlatformWishesScreen(
+                                    membership: widget.membership))),
+                        icon: const Icon(Icons.lightbulb_outline),
+                        label: const Text('寫許願單'),
+                      ),
+                    ],
+                  ]),
+            ),
+          ]),
+    );
+  }
+}
+
+class _Heading extends StatelessWidget {
+  const _Heading(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(text,
+            style: TextStyle(
+                color: AppColors.muted,
+                fontSize: AppType.small,
+                fontWeight: FontWeight.w600)),
+      );
+}
+
+/// 可以點開的卡片（ExpansionTile 畫在自己的 Material 上，點按效果才不會被卡片的底色蓋掉）
+class _Expandable extends StatelessWidget {
+  const _Expandable(
+      {required this.title,
+      this.subtitle,
+      required this.open,
+      required this.children});
+  final String title;
+  final String? subtitle;
+  final bool open;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: SectionCard(
+          padding: EdgeInsets.zero,
+          child: Material(
+            type: MaterialType.transparency,
+            child: Theme(
+              data:
+                  Theme.of(context).copyWith(dividerColor: Colors.transparent),
+              child: ExpansionTile(
+                // 搜尋時找到的直接打開；換了搜尋字重新建，才會照新的開合
+                key: ValueKey('$title|$open'),
+                initiallyExpanded: open,
+                tilePadding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                expandedCrossAxisAlignment: CrossAxisAlignment.start,
+                title: Text(title,
+                    style: const TextStyle(
+                        fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                subtitle: subtitle == null
+                    ? null
+                    : Text(subtitle!,
                         style: TextStyle(
                             color: AppColors.muted,
-                            fontSize: AppType.body,
-                            height: 1.5),
-                      ),
-                      if (_canWish) ...[
-                        const SizedBox(height: 12),
-                        FilledButton.tonalIcon(
-                          onPressed: () => Navigator.of(context).push(
-                              MaterialPageRoute(
-                                  builder: (_) => PlatformWishesScreen(
-                                      membership: membership))),
-                          icon: const Icon(Icons.lightbulb_outline),
-                          label: const Text('寫許願單'),
-                        ),
-                      ],
-                    ]),
+                            fontSize: AppType.small,
+                            height: 1.4)),
+                children: children,
               ),
-            ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// 三步驟：圓圈數字一路往下連，每一步一句標題、一段怎麼做
+class _GuideCard extends StatelessWidget {
+  const _GuideCard({required this.guide, required this.open});
+  final HelpGuide guide;
+  final bool open;
+  @override
+  Widget build(BuildContext context) => _Expandable(
+        title: guide.title,
+        subtitle: guide.summary,
+        open: open,
+        children: [
+          for (final (i, (title, body)) in guide.steps.indexed)
+            IntrinsicHeight(
+              child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    SizedBox(
+                      width: 32,
+                      child: Column(children: [
+                        Container(
+                          width: 28,
+                          height: 28,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(
+                              color: AppColors.primary.withValues(alpha: 0.16),
+                              shape: BoxShape.circle),
+                          child: Text('${i + 1}',
+                              style: TextStyle(
+                                  color: AppColors.primary,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: AppType.small)),
+                        ),
+                        if (i < guide.steps.length - 1)
+                          Expanded(
+                              child: Container(
+                                  width: 2,
+                                  margin:
+                                      const EdgeInsets.symmetric(vertical: 4),
+                                  color: AppColors.line)),
+                      ]),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Padding(
+                        padding: EdgeInsets.only(
+                            top: 3,
+                            bottom: i < guide.steps.length - 1 ? 16 : 0),
+                        child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(title,
+                                  style: const TextStyle(
+                                      fontSize: AppType.body,
+                                      fontWeight: FontWeight.w600)),
+                              const SizedBox(height: 4),
+                              Text(body,
+                                  style: TextStyle(
+                                      color: AppColors.muted,
+                                      fontSize: AppType.body,
+                                      height: 1.6)),
+                            ]),
+                      ),
+                    ),
+                  ]),
+            ),
+        ],
+      );
+}
+
+class _FaqCard extends StatelessWidget {
+  const _FaqCard(
+      {required this.question, required this.answer, required this.open});
+  final String question;
+  final String answer;
+  final bool open;
+  @override
+  Widget build(BuildContext context) => _Expandable(
+        title: question,
+        open: open,
+        children: [
+          Text(answer,
+              style: TextStyle(
+                  color: AppColors.muted, fontSize: AppType.body, height: 1.6))
+        ],
       );
 }
