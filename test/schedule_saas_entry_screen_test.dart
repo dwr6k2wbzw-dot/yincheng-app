@@ -79,7 +79,7 @@ void main() {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
       expect(find.text('出勤管理、員工資料、薪資在這裡'), findsOneWidget);
-      await tester.tap(find.text('打卡'));
+      await tester.tap(find.text('打卡・薪資・員工資料'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理、員工資料、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
       expect(find.widgetWithText(OutlinedButton, '薪資'), findsOneWidget);

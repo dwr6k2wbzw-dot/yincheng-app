@@ -1,4 +1,5 @@
-// 班表頁優化盤點（2026-12-05）第二批（只有公版）：入口放在看得到的地方、班別寫名稱。
+// 班表頁優化盤點（2026-12-05）第二批：入口放在看得到的地方、班別寫名稱。
+// 「填下個月指休」入口、打卡卡片說明老闆 12/5 兩家店也開；班別名稱只有公版有。
 // 這裡測純邏輯；公版畫面另外用 test/schedule_saas_entry_screen_test.dart（要 --dart-define=SELF_SIGNUP=true）。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
@@ -8,13 +9,9 @@ import 'package:yincheng_ops/data/shift_planner.dart';
 void main() {
   group('nextMonthRequestHint（看這個月時，要不要有「填下個月指休」的入口）', () {
     final dec = DateTime(2026, 12);
-    String? hint({bool saas = true, bool manager = false, required DateTime today, DateTime? view, int? deadline = 20}) =>
-        nextMonthRequestHint(selfSignup: saas, manager: manager, today: today, viewMonth: view ?? dec, deadline: deadline);
+    String? hint({bool manager = false, required DateTime today, DateTime? view, int? deadline = 20}) =>
+        nextMonthRequestHint(manager: manager, today: today, viewMonth: view ?? dec, deadline: deadline);
 
-    test('兩家店這一份不出現', () {
-      expect(hint(saas: false, today: DateTime(2026, 12, 5)), isNull);
-      expect(hint(saas: false, manager: true, today: DateTime(2026, 12, 5)), isNull);
-    });
     test('員工：截止日（含）以前才有，寫幾號前填好', () {
       expect(hint(today: DateTime(2026, 12, 5)), '12/20 前填好，排班會照著排');
       expect(hint(today: DateTime(2026, 12, 20, 23, 59)), '12/20 前填好，排班會照著排');
@@ -35,13 +32,9 @@ void main() {
   });
 
   group('attendanceCardHint（打卡卡片收起來時，說裡面有什麼）', () {
-    String? hint({bool saas = true, bool canManage = false, bool payroll = true, bool mine = false}) =>
-        attendanceCardHint(selfSignup: saas, canManage: canManage, payroll: payroll, mine: mine);
+    String? hint({bool canManage = false, bool payroll = true, bool mine = false}) =>
+        attendanceCardHint(canManage: canManage, payroll: payroll, mine: mine);
 
-    test('兩家店這一份不出現', () {
-      expect(hint(saas: false, canManage: true), isNull);
-      expect(hint(saas: false, mine: true), isNull);
-    });
     test('老闆：出勤管理、員工資料、薪資', () {
       expect(hint(canManage: true), '出勤管理、員工資料、薪資在這裡');
     });
