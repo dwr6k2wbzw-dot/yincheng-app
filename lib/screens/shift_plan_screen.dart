@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
@@ -653,6 +654,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     if (ok != true || !mounted) return;
     try {
       await _repo.applyShiftTemplate(_store, kind);
+      markOverviewDataChanged(); // 範本也會帶入每天的人數：新手待辦跟著打勾
       await _refreshAfterTemplate();
       if (mounted) {
         showMessage(context, '已套用「${shiftTemplates.firstWhere((t) => t.kind == kind).label}」範本，班別／時段也一起帶入了');
@@ -693,6 +695,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                 }(),
             };
       await _repo.saveShiftStaffing(_store, staff);
+      markOverviewDataChanged(); // 總覽的新手待辦「設好排班人力」跟著打勾（Codex P2）
       if (mounted) showMessage(context, '已儲存每天需要的人數');
       _load();
     } catch (e) {
@@ -1343,6 +1346,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                   builder: (_) => ShiftAssistantScreen(membership: widget.membership)));
               // 回來後重新讀已存的設定；還沒存的每日人力只保留改過的那幾天（不然按儲存會把 AI 改的蓋回去）
               if (mounted) _load(keepEdits: true);
+              markOverviewDataChanged(); // AI 可能改了每天的人數：新手待辦跟著重讀
             },
           ),
       ]),
