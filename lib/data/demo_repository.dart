@@ -759,7 +759,8 @@ class DemoRepository implements Repository {
   /// 班表人員拖曳排序（修改清單 #40）：示範版範例店原本的人不能改，只記順序；有拖過才照順序排（正職在前）
   final _demoSort = <String, int>{};
   List<ShiftPerson> _ordered(List<ShiftPerson> l) {
-    if (_demoSort.isEmpty) return l;
+    // 跟正式版一樣正職一定在前（名冊匯入、自己加的人可能混在一起；Codex P2）；沒拖過就照原本的先後
+    if (_demoSort.isEmpty) return [...l.where((p) => p.isFull), ...l.where((p) => !p.isFull)];
     ShiftPerson withOrder(ShiftPerson p, int o) => ShiftPerson(
         id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: o, hireDate: p.hireDate,
         active: p.active, roleCode: p.roleCode, userId: p.userId, userVerified: p.userVerified, linkId: p.linkId);
