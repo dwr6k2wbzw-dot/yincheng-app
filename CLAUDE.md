@@ -24,6 +24,18 @@
 - 新增分店、最低工資提醒（ops 0189，2026-12-04，#290；**只在公版**）：店名選單最下面、⋯「方案與付款」都有「新增分店」（只有老闆；範例店、只能看的時候不出現），`lib/screens/add_branch_screen.dart` 呼叫 `store_add_branch`（建好先把新分店記成上次的店 `last_store_id`，店家清單讀不到重試 3 次）；月費照 990＋690×分店數。最低工資 `lib/data/min_wage.dart`：**勞動部每年公告後在 `minWageTable` 加一列**（2026 月 29,500／時 196；2027-01-01 起月 30,900／時 205）；員工資料、薪資視窗、每月薪資會提醒、不擋存檔，日薪、兼職的月薪不比。
 - 刪除店家、刪除帳號（ops 0190，2026-12-04，#291，修改清單 #13；**只在公版**）：⋯「方案與付款」最下面「刪除店家…」（對話框打完整店名才按得下去；整個帳號底下的店一起，保留 90 天，期間只能看、可以匯出或按「恢復，繼續使用」）。`SubscriptionStatus.closing／deleteAfter`，標題列那條寫哪天刪（老闆可以恢復、員工只能看）；只能看的時候店名選單不出現「新增分店」。⋯「刪除帳號」（打卡平板沒有；還沒有店的建店頁也有）`lib/screens/delete_account_screen.dart`、`lib/data/account_delete.dart`：先問 `accountDeleteCheck`（還在當老闆、打卡平板擋下，講清楚怎麼辦），打「刪除帳號」才按得下去，雲端程式 `delete-account` 刪完自動登出。示範版只改畫面上的狀態，刪帳號只說明。測試：`test/account_delete_test.dart`、`test/subscription_test.dart`。
 - 自動排班照班別設人數（ops 0191，2026-12-04，#292，修改清單 #19；**照班別設人數的畫面只在公版**）：用班別代碼的店，排班條件的「每天需要幾個人」改成每個班別各幾人（`_markStaffCodes`／`_markStaffCard`，`lib/screens/shift_plan_screen.dart`）；存在 `shift_staffing.mark_need`（`{"L":2,"D":2}`，資料庫照加總算 need；只改總人數的寫法——舊 App、AI 排班助理——資料庫照原本比例分）。排班引擎 `lib/data/shift_planner.dart`：`markNeedByDay`＋`codeTimes`（兼職的時段算進最像的班別 `markSlotOf`）、特別日子照星期的比例分 `scaleMarkNeed`、還沒照班別存過先把總人數分給前兩個班別 `defaultMarkNeed`；一天的班別分配用最小成本流（缺人分散在各班別）。**缺人、缺正職的分數改成平方（兩家店也是）**：同樣少幾個人，分散在幾天比集中在同一天好（兩位正職不會同一天休）；排正職下限時先排正職少的日子，所以兩家店排出來的班可能跟之前不一樣（照樣要排滿、守條件，`shift_plan_check` 的兩店設定會擋）。結果頁草稿放最上面、缺人收成一句、問題清單收在草稿下面（老闆 12/4：兩家店也換；點問題清單會先把草稿捲回畫面上，再左右捲到那一天）。範本（`lib/data/shift_templates.dart` 的 `marks`）跟資料庫 `app.shift_template` 要一起改。檢查：`tool/shift_plan_check.dart`（餐廳範本、兼職分班、錯開休）。
+- 修改清單（三份報告統整，2026-12-04～05；清單 https://claude.ai/artifact/73i6xsq3WPtViSaBpsyFZo ）：
+  - **0192**（#237，公版）：自助註冊的店只有老闆、店長能刪營收；試用結束 14 天、扣款失敗 21 天、停權當下、取消後 14 天暫停線上訂位（`app.booking_pause_at`，方案頁與標題列那條寫哪天）；`handover_line_on` 交接頁決定 LINE 那一行怎麼寫。
+  - **0193**（#238）：營收搬家可以「用檔案取代」App 手動登記的那天（`revenue_import` 多 `p_replace`；日報表、iCHEF、之前匯入的不蓋），整批復原放回原本那筆。POS（iCHEF 日結報表）讀法在 `lib/data/revenue_import.dart`。
+  - **0194**（#239）：內建 AI 每家店每月 600 次（所有 AI 功能一起算，LINE 群組助理不算；`app.platform_config.ai_month_limit`），接自己的 AI 不受限；方案頁、AI 設定看得到用了幾次（`AiMonthUsage`）。
+  - **0195**（#240）：營業稅預估 `store_settings.sales_tax_mode`（一般 5%／小規模 1%／免稅；`lib/data/sales_tax.dart`），總覽本月損益可切含稅／未稅。
+  - 公版用語 `lib/data/saas_words.dart` 的 `sw()`（核銷→已付款、對應帳號→連結手機帳號…）；之後公版畫面新寫的字照這份。
+  - **0196**（#241／#305）：班別代碼照舊，另外加中文名稱 `shift_mark_options.label`（1～8 字）；店型範本帶名稱（`app.shift_template_labels`，App `shift_templates.dart` 的 `labels` 同一份）。公版畫面用 `storeCodeLabels()` 顯示名稱，兩家店一律回空的。
+  - 新手待辦（#306，#29）：`lib/data/start_todo.dart`＋`lib/screens/start_todo.dart`，取代總覽的開店設定卡片和「開始使用」；先問最想先解決什麼（記在手機 `start_focus_<店>`）、略過 `start_skip_<店>`、收起來 `start_todo_hidden_<店>`；老闆的 ⋯「開店設定」「打卡開始使用」換成「新手待辦」（店長照舊有打卡開始使用）。存排班人力、套範本、AI 改排班後要 `markOverviewDataChanged()`。
+  - **0197**（#242／#307，#33）：日結差額 `daily_revenue.gap_reason`（60 字）、`gap_pending`；只有公版讀寫（`RevenueEntry.gapValues()`），寫了原因或標待核對存檔前不再問差額，列表寫「差額待核對」「差額：原因」。
+  - #40（#308）：公版按鈕至少 64×44（`theme.dart`）；班表格子有讀螢幕軟體念的「人名，日期，班別」；公版班表人員長按拖曳排序（`_reorder`，正職一定在前，存的時候不能再拖、不能點人）。
+  - 說明（#309，#41）：`lib/data/help_topics.dart` 五段三步驟＋常見問題＋搜尋；寫的是畫面上的按鈕名字，改按鈕記得一起改。
+  - #37（公休、營業時間設一次共用）老闆 12/5 選先跳過。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
