@@ -570,3 +570,29 @@ class PayrollEstimate {
   double totalOf(String type) => rows.where((r) => r.payType == type).fold(0.0, (a, r) => a + (r.estimate ?? 0));
   int countOf(String type) => rows.where((r) => r.payType == type && !r.hidden).length;
 }
+
+/// 薪資修改畫面的「帶入班表的 X 小時／天」（只在公版；班表頁盤點 2026-12-05）：
+/// 沒開打卡的店、不用打卡的人，時數、天數原本要自己對著班表一格一格加。
+class ScheduleFill {
+  /// 要帶入的天數（日薪）／時數（時薪，已經取到 0.5 小時）
+  final double value;
+  /// 班表上實際的時數；跟 [value] 不一樣（取過半小時）才有
+  final double? exact;
+  /// 班表上沒設時間、沒算進時數的班（只有時薪會有）
+  final int untimed;
+  const ScheduleFill(this.value, {this.exact, this.untimed = 0});
+}
+
+/// 這個人可不可以帶入班表排的天數／時數；不行回 null。
+///   * 只在公版；月薪不用；有打卡帶入值（[auto]）的照打卡，不提供
+///   * 日薪：班表上班天數；時薪：班表時數四捨五入到 0.5 小時（薪資時數只收 0.5 的倍數）
+///   * 班表上沒排、或排的班都沒設時間（算不出時數）：不提供
+/// [sched]：薪資預估裡這個人那一列（sched_days／sched_hours 一律照班表算）
+ScheduleFill? scheduleFill({required bool selfSignup, required String payType, double? auto, PayrollEstimateRow? sched}) {
+  if (!selfSignup || auto != null || sched == null) return null;
+  if (payType == 'daily') return sched.schedDays > 0 ? ScheduleFill(sched.schedDays.toDouble()) : null;
+  if (payType != 'hourly') return null;
+  final v = (sched.schedHours * 2).round() / 2;
+  if (v <= 0) return null;
+  return ScheduleFill(v, exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed);
+}
