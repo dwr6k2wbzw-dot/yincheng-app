@@ -130,6 +130,9 @@ Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
   return Uint8List.fromList(excel.encode()!);
 }
 
+/// 客單＝收款合計 ÷ 來客數，四捨五入到元；沒有來客就空白
+CellValue _ticket(double received, int guests) => guests > 0 ? IntCellValue((received / guests).round()) : TextCellValue('');
+
 CellValue _money(double v) =>
     v == v.roundToDouble() ? IntCellValue(v.round()) : DoubleCellValue(v);
 
@@ -289,7 +292,8 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '每日營收');
   final sh = excel['每日營收'];
-  final cols = ['日期', '星期', '來客數', for (final l in pay) l.name, '收款合計', for (final l in sale) l.name, '備註', '來源'];
+  // 客單（修改清單 #45 實測 2026-12-05：清單、總覽都有客單，匯出卻沒有）＝收款合計 ÷ 來客數，跟清單、總覽同一個算法；沒有來客就空白
+  final cols = ['日期', '星期', '來客數', '客單', for (final l in pay) l.name, '收款合計', for (final l in sale) l.name, '備註', '來源'];
   for (var c = 0; c < cols.length; c++) {
     sh.setColumnWidth(c, switch (cols[c]) {
       '日期' => 12,
@@ -308,6 +312,7 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
       TextCellValue(day.format(e.bizDate)),
       TextCellValue(wd[e.bizDate.weekday - 1]),
       IntCellValue(e.guests),
+      _ticket(e.received, e.guests),
       for (final l in pay) _money(amt(e, l)),
       _money(e.received),
       for (final l in sale) _money(amt(e, l)),
@@ -316,7 +321,7 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
     ]);
   }
   final ms = excel['月份彙總'];
-  final mcols = ['月份', '營業天數', '來客數', '收款合計', for (final l in pay) l.name, for (final l in sale) l.name, '平均每天'];
+  final mcols = ['月份', '營業天數', '來客數', '客單', '收款合計', for (final l in pay) l.name, for (final l in sale) l.name, '平均每天'];
   for (var c = 0; c < mcols.length; c++) {
     ms.setColumnWidth(c, c == 0 ? 10 : 11);
   }
@@ -330,11 +335,13 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
     final list = m.value;
     final days = list.where((e) => e.received != 0 || e.detailTotal != 0 || e.guests != 0).length;
     final received = list.fold<double>(0, (a, e) => a + e.received);
+    final guests = list.fold<int>(0, (a, e) => a + e.guests);
     double sum(RevenueLine l) => list.fold<double>(0, (a, e) => a + amt(e, l));
     _row(ms, r++, [
       TextCellValue(DateFormat('yyyy-MM').format(m.key)),
       IntCellValue(days),
-      IntCellValue(list.fold<int>(0, (a, e) => a + e.guests)),
+      IntCellValue(guests),
+      _ticket(received, guests),
       _money(received),
       for (final l in pay) _money(sum(l)),
       for (final l in sale) _money(sum(l)),

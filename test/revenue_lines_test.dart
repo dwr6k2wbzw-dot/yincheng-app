@@ -350,6 +350,7 @@ void main() {
         '日期',
         '星期',
         '來客數',
+        '客單',
         '現金',
         '信用卡',
         '行動支付',
@@ -365,12 +366,16 @@ void main() {
       ]);
       final d1 =
           x['每日營收'].rows[1].map((c) => c?.value?.toString() ?? '').toList();
-      expect(d1[3], '1000');
-      expect(d1[7], '200');
-      expect(d1[8], '1200');
+      expect(d1[3], '133'); // 客單＝1,200 ÷ 9 位
+      expect(d1[4], '1000');
+      expect(d1[8], '200');
+      expect(d1[9], '1200');
+      final d2 =
+          x['每日營收'].rows[2].map((c) => c?.value?.toString() ?? '').toList();
+      expect(d2[3], ''); // 沒有來客：客單空白
       final m =
           x['月份彙總'].rows[1].map((c) => c?.value?.toString() ?? '').toList();
-      expect(m.sublist(0, 4), ['2025-10', '2', '9', '1700']);
+      expect(m.sublist(0, 5), ['2025-10', '2', '9', '189', '1700']); // 1,700 ÷ 9 位
     });
   });
 
