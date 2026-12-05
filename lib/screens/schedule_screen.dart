@@ -1764,12 +1764,17 @@ class _PeopleScreenState extends State<_PeopleScreen> {
 
   /// 拖曳排序（公版）：照新的順序重編 10、20、30…，只存有變的人；正職一定排在兼職前面（名單本來就這樣排）
   bool _reordering = false; // 上一次拖曳還在存：先不接下一次（Codex P2：存到一半的順序跟資料庫對不上）
+  bool _orderStale = false; // 存到一半失敗又重讀不到：重新打開這一頁之前不能再拖
 
   Future<void> _reorder(int from, int to) async {
     if (to > from) to -= 1;
     if (to == from) return;
     if (_reordering) {
       showMessage(context, '上一次調整的順序還在存，請稍等再拖');
+      return;
+    }
+    if (_orderStale) {
+      showMessage(context, '順序可能只存了一半，請重新打開這一頁再拖', error: true);
       return;
     }
     final next = [..._people];
@@ -1812,7 +1817,13 @@ class _PeopleScreenState extends State<_PeopleScreen> {
         final d = await repo.shiftMonth(widget.storeId, DateTime.now());
         if (mounted) setState(() => _people = d.people);
       } catch (_) {
-        if (mounted) setState(() => _people = before);
+        // 連重讀都失敗：畫面上的順序可能跟資料庫對不上，先不接受下一次拖曳（Codex P2）
+        if (mounted) {
+          setState(() {
+            _people = before;
+            _orderStale = true;
+          });
+        }
       }
     } finally {
       if (mounted) setState(() => _reordering = false);
