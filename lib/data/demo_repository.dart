@@ -1446,6 +1446,7 @@ class DemoRepository implements Repository {
         for (final p in sm?.people ?? const <ShiftPerson>[])
           p.id: sm!.mark(p.id, bizToday().day),
       },
+      sm?.options,
     );
   }
 
@@ -1457,6 +1458,7 @@ class DemoRepository implements Repository {
     bool setResolved = false,
     bool edited = false,
     bool? important,
+    HandoverFor? target,
   }) => HandoverNote(
     id: n.id,
     body: body ?? n.body,
@@ -1473,6 +1475,7 @@ class DemoRepository implements Repository {
     editedName: edited ? _myName : n.editedName,
     items: items ?? n.items,
     important: important ?? n.important,
+    target: target ?? n.target,
   );
   @override
   Future<void> addHandover(
@@ -1481,7 +1484,9 @@ class DemoRepository implements Repository {
     List<String> items,
     Uint8List? jpeg, {
     bool important = false,
+    HandoverFor target = HandoverFor.none,
   }) async {
+    _checkHandoverFor(target);
     final id = 'n${_seq++}';
     _noteStore[id] = storeId;
     _notes.add(
@@ -1492,12 +1497,25 @@ class DemoRepository implements Repository {
       authorName: _myName,
       createdAt: DateTime.now(),
       important: important,
+      target: target,
       items: [
         for (var i = 0; i < items.length; i++)
           HandoverItem(id: 'i${_seq++}', position: i + 1, body: items[i]),
       ],
     ),
   );
+  }
+
+  /// 示範版照資料庫（ops 0199）的規則擋：班別要有日子、日子在 7 天前到兩個月內
+  void _checkHandoverFor(HandoverFor t) {
+    if (t.mark != null && t.date == null) throw Exception('message: 選了班別也要選日子,');
+    final d = t.date;
+    if (d != null) {
+      final today = bizToday();
+      if (d.isBefore(today.subtract(const Duration(days: 7))) || d.isAfter(today.add(const Duration(days: 62)))) {
+        throw Exception('message: 日子要在 7 天前到兩個月內,');
+      }
+    }
   }
   final _lineOn = <String, bool>{};
   var _lineLinks = 0;
@@ -1571,7 +1589,9 @@ class DemoRepository implements Repository {
     String body,
     List<String> items, {
     bool? important,
+    HandoverFor? target,
   }) async {
+    if (target != null) _checkHandoverFor(target);
     final i = _notes.indexWhere((n) => n.id == noteId);
     final n = _notes[i];
     final left = [...n.items];
@@ -1595,6 +1615,7 @@ class DemoRepository implements Repository {
       items: next,
       edited: body != n.body,
       important: important,
+      target: target,
     );
   }
 
