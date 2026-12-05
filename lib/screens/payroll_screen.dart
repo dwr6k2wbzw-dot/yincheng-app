@@ -7,8 +7,10 @@ import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
+import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 
@@ -40,6 +42,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
   Repository get _repo => AppScope.of(context).repo;
   bool get _owner => widget.membership.role == Role.owner;
   String get _store => widget.membership.storeId;
+
+  /// 公版、班表用「上班（V）」記號的店：沒設時間的班可以直接在這一頁設（用班別代碼的店，時間在「班別／時段」）
+  bool get _setTimesHere => AppConfig.selfSignup && !StoreFeatures.of(widget.membership.storeName).shiftCodes;
 
   Future<_MonthData> _load() async {
     final repo = AppScope.of(context).repo;
@@ -314,8 +319,26 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (e.untimed > 0)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('有 ${e.untimed} 班沒有設時間，沒算進時數。到「出勤管理 → 比對班表 → 班的時間」設定後會自動算進來。',
+            child: Text(
+                _setTimesHere
+                    ? '有 ${e.untimed} 班沒有設時間，沒算進時數。設好之後會自動算進來。'
+                    : '有 ${e.untimed} 班沒有設時間，沒算進時數。到「出勤管理 → 比對班表 → 班的時間」設定後會自動算進來。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+        // 公版：沒開打卡的店沒有「出勤管理」可以去，直接在這裡設（班表頁盤點 2026-12-05）
+        if (e.untimed > 0 && _setTimesHere)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: locked
+                  ? null
+                  : () async {
+                      final changed = await editShiftMarkTimes(context, _store);
+                      if (changed && mounted) _reload();
+                    },
+              icon: const Icon(Icons.schedule, size: 18),
+              label: const Text('設定班的時間'),
+            ),
           ),
         if (e.hasHidden)
           Padding(

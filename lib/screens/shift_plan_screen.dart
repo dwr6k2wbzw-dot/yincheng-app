@@ -75,6 +75,7 @@ class ShiftPlanCard extends StatelessWidget {
       required this.data,
       required this.viewMonth,
       required this.scheduled,
+      this.deadline,
       required this.markBg,
       required this.onChanged});
   final Membership membership;
@@ -82,6 +83,8 @@ class ShiftPlanCard extends StatelessWidget {
   final DateTime viewMonth;
   /// 這個月排好了沒（班表頁用 isMonthScheduled 算：上班人次到當月需要的八成；2026-11-16 健檢）
   final bool scheduled;
+  /// 每月幾號前填好下個月（讀不到是 null）；看這個月時「填下個月指休」的入口用
+  final int? deadline;
   final MarkBg markBg;
   final VoidCallback onChanged;
 
@@ -111,6 +114,32 @@ class ShiftPlanCard extends StatelessWidget {
     } catch (e) {
       if (context.mounted) showMessage(context, friendlyError(e), error: true);
     }
+  }
+
+  /// 公版：看這個月時直接填下個月的指休（原本要先按「下個月」才有入口）。
+  /// 員工：下個月已經排好就不能再填（跟原本「排好了入口就收起來」一樣），所以點了先看下個月排好了沒；
+  /// 老闆、店長隨時可以替大家填、劃特休。
+  Future<void> _openNextMonthRequests(BuildContext context, DateTime next) async {
+    final repo = AppScope.of(context).repo;
+    if (!membership.isManager) {
+      try {
+        final r = await Future.wait<Object?>([
+          repo.shiftMonth(membership.storeId, next),
+          repo.shiftPlanSetup(membership.storeId, next),
+        ]);
+        if (!context.mounted) return;
+        if (isMonthScheduled(r[0] as ShiftMonth, r[1] as ShiftPlanSetup)) {
+          showMessage(context, '${next.month} 月班表已經排好了，要改請找店長');
+          return;
+        }
+      } catch (_) {
+        // 讀不到就照常打開：填的時候資料庫照樣會檢查
+        if (!context.mounted) return;
+      }
+    }
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => ShiftRequestScreen(membership: membership, month: next)));
+    onChanged();
   }
 
   @override
@@ -154,7 +183,13 @@ class ShiftPlanCard extends StatelessWidget {
     final thisMonth = DateTime(now.year, now.month);
     final showRequest = !scheduled && !viewMonth.isBefore(next);
     final showAuto = manager && !scheduled && !viewMonth.isBefore(thisMonth);
+    // 公版：看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
+    final nextHint = nextMonthRequestHint(
+        selfSignup: AppConfig.selfSignup, manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
     final tiles = <Widget>[
+      if (nextHint != null)
+        tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', nextHint,
+            () => _openNextMonthRequests(context, next)),
       if (showRequest)
         tile(
             Icons.event_busy_outlined,
@@ -1113,7 +1148,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
           if (s.minShifts != null)
             '一個月 ${s.minShifts == s.maxShifts ? s.minShifts : '${s.minShifts}～${s.maxShifts}'} 天',
           if (s.weekdayMarks.isNotEmpty)
-            '班別：${(s.weekdayMarks.keys.toList()..sort()).map((w) => '${_wdNames[w - 1]} ${s.weekdayMarks[w]}').join('、')}',
+            '班別：${(s.weekdayMarks.keys.toList()..sort()).map((w) => '${_wdNames[w - 1]} ${_markName(s.weekdayMarks[w]!)}').join('、')}',
         ].join('\n');
     final picked = {for (final r in rows) r.$1.id};
     final ok = await showModalBottomSheet<bool>(
@@ -1322,6 +1357,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     });
   }
 
+  /// 公版：班別寫中文名稱（ops 0196；兩家店沒有名稱，照舊寫代碼）
+  String _markName(String m) => storeCodeLabels(_options)[m] ?? m;
+
   String _ruleSummary(ShiftPerson p) {
     final r = _setup!.rules[p.id];
     if (r == null || r.isEmpty) return '沒設（照預設排）';
@@ -1334,9 +1372,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       if (r.maxConsecutive != null) '最多連上 ${r.maxConsecutive} 天',
       if (r.noWeekdays.isNotEmpty)
         '不排${(r.noWeekdays.toList()..sort()).map(_wdName).join('、')}',
-      if (r.marks.isNotEmpty) '排 ${r.marks.join('、')}',
+      if (r.marks.isNotEmpty) '排 ${r.marks.map(_markName).join('、')}',
       if (r.weekdayMarks.isNotEmpty)
-        '依星期：${(r.weekdayMarks.keys.toList()..sort()).map((w) => '${_wdNames[w - 1]} ${r.weekdayMarks[w]}').join('、')}',
+        '依星期：${(r.weekdayMarks.keys.toList()..sort()).map((w) => '${_wdNames[w - 1]} ${_markName(r.weekdayMarks[w]!)}').join('、')}',
       if (r.note != null && r.note!.isNotEmpty) r.note!,
     ].join('・');
   }
@@ -1664,6 +1702,10 @@ class _RuleEditorState extends State<_RuleEditor> {
   late final Map<int, String> _wdMarks = {...widget.rule.weekdayMarks};
   bool _busy = false;
 
+  /// 公版：班別寫中文名稱（ops 0196；兩家店沒有名稱，照舊寫代碼）
+  late final Map<String, String> _labels = storeCodeLabels(widget.options);
+  String _markName(String m) => _labels[m] ?? m;
+
   List<String> get _choices {
     final work = _storeMarks(widget.storeName, widget.options)
         .where((m) => !ShiftMonth.isAway(m))
@@ -1793,7 +1835,7 @@ class _RuleEditorState extends State<_RuleEditor> {
             Text('上班排哪些班別／時段（照點的順序，第一個優先）',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
-                '沒選＝${_defaultMarks(widget.storeName, p.isFull && !_asPart, widget.options).join('、').ifEmpty('（沒有可用的班別，請到「班別／時段」恢復或新增）')}（有上個月的班就照上個月最常排的）',
+                '沒選＝${_defaultMarks(widget.storeName, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別／時段」恢復或新增）')}（有上個月的班就照上個月最常排的）',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 6),
@@ -1801,7 +1843,7 @@ class _RuleEditorState extends State<_RuleEditor> {
               for (final m in _choices)
                 SelectChip(
                   label: Text(
-                      _marks.contains(m) ? '${_marks.indexOf(m) + 1}. $m' : m),
+                      _marks.contains(m) ? '${_marks.indexOf(m) + 1}. ${_markName(m)}' : _markName(m)),
                   selected: _marks.contains(m),
                   onSelected: (v) => setState(() {
                     if (v) {
@@ -1832,7 +1874,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                           const DropdownMenuItem(
                               value: '', child: Text('照上面的第一個')),
                           for (final m in _choices)
-                            DropdownMenuItem(value: m, child: Text(m)),
+                            DropdownMenuItem(value: m, child: Text(_markName(m))),
                         ],
                         onChanged: (v) => setState(() =>
                             (v == null || v.isEmpty)
