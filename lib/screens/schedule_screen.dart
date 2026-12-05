@@ -412,9 +412,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
     final m0 = _month;
     final da = DateTime(m0.year, m0.month, from.day), db = DateTime(m0.year, m0.month, day);
-    final md = DateFormat('M/d（E）', 'zh_TW');
-    final what = '${pa.label} ${md.format(da)}「${_swapMarkName(a)}」\n'
-        '${p.label} ${md.format(db)}「${_swapMarkName(b)}」';
+    String md(DateTime d) => '${d.month}/${d.day}（${'一二三四五六日'[d.weekday - 1]}）';
+    final what = '${pa.label} ${md(da)}「${_swapMarkName(a)}」→「${_swapMarkName(b)}」\n'
+        '${p.label} ${md(db)}「${_swapMarkName(b)}」→「${_swapMarkName(a)}」';
     // 跟改一格一樣：重新讀指休和另一家店的班再檢查
     ShiftPlanSetup? setup;
     try {
@@ -445,7 +445,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (!mounted) return;
     final ok = await _confirm(
         '把這兩格對調？',
-        '$what\n\n對調後：${pa.label}「${_swapMarkName(b)}」、${p.label}「${_swapMarkName(a)}」'
+        '$what'
             '${setup == null ? '\n\n讀不到指休和另一家店的班（可能沒網路），這次沒辦法先檢查。' : ''}'
             '${soft.isEmpty ? '' : '\n\n這樣排會違反排班條件：\n${soft.map((t) => '・$t').join('\n')}'}',
         '對調');
