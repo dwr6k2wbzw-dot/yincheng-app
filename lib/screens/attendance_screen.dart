@@ -225,7 +225,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Icon(Icons.badge_outlined, color: AppColors.primary),
             const SizedBox(width: 8),
             Expanded(
-                child: Text(me.canManage || me.bindingPending ? '員工資料' : '薪資單',
+                child: Text(
+                    me.canManage
+                        ? (_payrollOk ? '員工資料・薪資' : '員工資料')
+                        : me.bindingPending
+                            ? '員工資料'
+                            : '薪資單',
                     style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
           ]),
           const SizedBox(height: 6),
@@ -288,7 +293,11 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   child: Row(children: [
                     Icon(Icons.dialpad, color: AppColors.primary),
                     const SizedBox(width: 8),
-                    const Expanded(child: Text('打卡', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+                    Expanded(
+                        child: Text(
+                            attendanceCardTitle(
+                                canManage: me.canManage, payroll: _payrollOk, mine: mine && !me.bindingPending),
+                            style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
                     if (mine)
                       Text(me.onShift ? '上班中' : '未上班',
                           style: TextStyle(color: me.onShift ? AppColors.good : AppColors.muted, fontSize: AppType.small)),
@@ -345,10 +354,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
                             : '打卡密碼已經設好；忘記或想換，請找店長重設',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ),
-                // 公版：收起來時說裡面有什麼（薪資、員工資料、薪資單都收在這張卡片裡，只看到「打卡」兩個字找不到）
+                // 收起來時說裡面有什麼（薪資、員工資料、薪資單都收在這張卡片裡，只看到「打卡」兩個字找不到）
                 if (!_open && AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
                   if (attendanceCardHint(
-                          selfSignup: AppConfig.selfSignup,
                           canManage: me.canManage,
                           payroll: _payrollOk,
                           mine: mine && !me.bindingPending)
