@@ -964,18 +964,25 @@ class SupabaseRepository implements Repository {
           .then((v) => v, onError: (_) => <Map<String, dynamic>>[]),
       // 班別／時段清單（0075）：班別時數只看這份清單（App 不再內建），讀不到就整個報錯重試，不拿空的清單算時數
       // 0113 多 hidden；資料庫還沒更新時退回舊欄位
+      // 0196 多 label（班別中文名稱）；資料庫還沒更新時退回舊欄位
       _db
           .from('shift_mark_options')
-          .select('id, kind, mark, time_range, sort_order, hidden')
+          .select('id, kind, mark, time_range, sort_order, hidden, label')
           .eq('store_id', storeId)
           .order('sort_order')
           .order('mark')
           .then<Object?>((v) => v, onError: (_) => _db
               .from('shift_mark_options')
-              .select('id, kind, mark, time_range, sort_order')
+              .select('id, kind, mark, time_range, sort_order, hidden')
               .eq('store_id', storeId)
               .order('sort_order')
-              .order('mark')),
+              .order('mark')
+              .then<Object?>((v) => v, onError: (_) => _db
+                  .from('shift_mark_options')
+                  .select('id, kind, mark, time_range, sort_order')
+                  .eq('store_id', storeId)
+                  .order('sort_order')
+                  .order('mark'))),
     ]);
     // 正職在前（2026-11-28）：今天上班、交接、班表人員、排休這些名單都照這個順序
     final people = fullTimeFirst((r[0] as List).map((x) => ShiftPerson.fromRow(x as Map<String, dynamic>)).toList(), (p) => p.isFull);
@@ -1695,7 +1702,11 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveShiftMarkOption(String storeId, ShiftMarkOption o) async {
-    final v = {'kind': o.kind, 'mark': o.mark, 'time_range': o.timeRange, 'sort_order': o.sortOrder};
+    final v = {
+      'kind': o.kind, 'mark': o.mark, 'time_range': o.timeRange, 'sort_order': o.sortOrder,
+      // 中文名稱（ops 0196）只在公版畫面改；兩家店不送，不動資料庫裡的
+      if (AppConfig.selfSignup && o.kind == 'code') 'label': o.label,
+    };
     if (o.id.isEmpty) {
       await _db.from('shift_mark_options').insert({...v, 'store_id': storeId});
     } else {

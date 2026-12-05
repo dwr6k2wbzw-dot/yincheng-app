@@ -988,8 +988,9 @@ class ShiftMarkOption {
   final String? timeRange;
   final int sortOrder;
   final bool hidden; // 0113：停用（排過的班別不能刪、不能改時段；選單不出現，舊格子時數照算）
+  final String? label; // ops 0196：中文名稱（例「午班」；公版畫面有就顯示名稱，代碼照舊）
   const ShiftMarkOption(
-      {this.id = '', required this.kind, required this.mark, this.timeRange, this.sortOrder = 0, this.hidden = false});
+      {this.id = '', required this.kind, required this.mark, this.timeRange, this.sortOrder = 0, this.hidden = false, this.label});
   bool get isCode => kind == 'code';
   factory ShiftMarkOption.fromRow(Map<String, dynamic> r) => ShiftMarkOption(
         id: r['id'] as String,
@@ -998,6 +999,7 @@ class ShiftMarkOption {
         timeRange: r['time_range'] as String?,
         sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
         hidden: r['hidden'] == true,
+        label: (r['label'] as String?)?.trim().isEmpty == true ? null : r['label'] as String?,
       );
 }
 
