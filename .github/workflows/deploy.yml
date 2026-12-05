@@ -206,7 +206,7 @@ jobs:
           sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#; s#sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y#$SAAS_KEY#" "$out/book/common.js"
           sed -i "s#https://yfulcyeoqavqarpfnznw.supabase.co#$SAAS_URL#g" "$out/book/index.html"
           sed -i -E "s#(href|src)=\"(style\.css|common\.js|i18n\.js)\"#\1=\"\2?v=$v\"#g" "$out/book/"*.html
-          sed -i "s#<!--PRE-->#<script>window.YC_V='$v';window.YC_PRE={};</script>#; s#<!--OG-->#<meta name=\"robots\" content=\"noindex\">#" "$out/book/"*.html
+          sed -i "s#<!--PRE-->#<script>window.YC_V='$v';window.YC_PRE={};window.YC_SAAS=1;</script>#; s#<!--OG-->#<meta name=\"robots\" content=\"noindex\">#" "$out/book/"*.html
           if grep -rq 'yfulcyeoqavqarpfnznw' "$out/book" "$out/main.dart.js"; then echo "::error::公版那一份還連到兩家店的資料庫"; exit 1; fi
           grep -q "$SAAS_URL" "$out/book/common.js"
           # 拿掉訂位頁裡兩家店專用的程式和註解，再檢查 App 和訂位頁都沒有兩家店的痕跡（tool/saas_check.py）
