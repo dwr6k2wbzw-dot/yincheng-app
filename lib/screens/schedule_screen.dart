@@ -1806,8 +1806,14 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       if (mounted) setState(() => _people = d.people);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _people = before);
       showMessage(context, friendlyError(e), error: true);
+      // 可能存了一半：照資料庫重讀；讀不到才放回拖之前的樣子
+      try {
+        final d = await repo.shiftMonth(widget.storeId, DateTime.now());
+        if (mounted) setState(() => _people = d.people);
+      } catch (_) {
+        if (mounted) setState(() => _people = before);
+      }
     } finally {
       if (mounted) setState(() => _reordering = false);
     }
