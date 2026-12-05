@@ -134,7 +134,16 @@ bool _hasMax(List<PlanPerson> people, ShiftMonth data,
       entries: entries,
     ).issues.any((i) => i.code == 'max' && i.personId == personId);
 
-/// 照片辨識草稿套用前：資料庫會擋的格子（那天填了指休、另一家店那天有班；0113）。
+/// 點草稿的格子時，這個人這天在「填指休」填了什麼（off／on／special）：一句話；沒填回 null。
+/// [full]：排班時算正職（正職說指休／想上班，兼職說不能上／可以上）；特休只有店長能劃（ops 0138）。
+String? requestHint(String? kind, {required bool full}) => switch (kind) {
+      'off' => full ? '這天指休' : '這天不能上',
+      'on' => full ? '這天想上班' : '這天可以上',
+      'special' => '這天劃了特休',
+      _ => null,
+    };
+
+/// 照片辨識草稿套用前：資料庫會擋的格子（那天填了指休或劃了特休、另一家店那天有班；0113、0138）。
 /// 整月套用只要有一格被擋就整批不寫，所以先在 App 列出全部，讓店長知道要改哪裡。
 /// 照片上的新人員還沒有指休、也沒連到另一家店，不會被擋。
 List<String> draftConflicts({
@@ -151,7 +160,10 @@ List<String> draftConflicts({
     final days = entries[name]!.keys.toList()..sort();
     for (final d in days) {
       if (!ShiftMonth.isOn(entries[name]![d])) continue;
-      if (setup.requests[p.id]?[d] == 'off') out.add('${p.name} ${month.month}/$d 填了指休');
+      final req = setup.requests[p.id]?[d];
+      if (req == 'off') out.add('${p.name} ${month.month}/$d 填了指休');
+      // 店長劃的特休那天，資料庫一樣不讓排上班（ops 0138）
+      if (req == 'special') out.add('${p.name} ${month.month}/$d 劃了特休');
       if (setup.otherStoreDays[p.id]?.contains(d) ?? false) out.add('${p.name} ${month.month}/$d 另一家店已經有班');
     }
   }

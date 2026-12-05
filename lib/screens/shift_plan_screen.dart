@@ -8,6 +8,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
+import '../data/serial_writes.dart';
 import '../data/shift_off_rules.dart';
 import '../data/shift_marks.dart';
 import '../data/shift_templates.dart';
@@ -203,9 +204,12 @@ class ShiftPlanCard extends StatelessWidget {
 // =====================================================================
 class ShiftRequestScreen extends StatefulWidget {
   const ShiftRequestScreen(
-      {super.key, required this.membership, required this.month});
+      {super.key, required this.membership, required this.month, this.personId});
   final Membership membership;
   final DateTime month;
+
+  /// 老闆、店長從被擋下來的格子過來時，先選好那個人（其他人只能填自己的）
+  final String? personId;
   @override
   State<ShiftRequestScreen> createState() => _ShiftRequestScreenState();
 }
@@ -214,7 +218,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
   late DateTime _month = widget.month;
   ShiftMonth? _sm;
   ShiftPlanSetup? _setup;
-  String? _personId; // 正在填誰的
+  late String? _personId = widget.personId; // 正在填誰的
+  final _writes = SerialWrites(); // 連點時照點的順序一筆一筆寫
   Map<int, Set<String>>? _takenDb; // ops 0137：哪幾天已經有正職指休（null＝資料庫還沒更新）
   Object? _error;
   bool _loading = true;
@@ -251,6 +256,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         _sm = sm;
         _setup = r[1] as ShiftPlanSetup;
         _takenDb = r[2] as Map<int, Set<String>>?;
+        // 帶進來的人已經不在名單上（隱藏了）：照平常的預選
+        if (!sm.people.any((p) => p.active && p.id == _personId)) _personId = null;
         _personId ??= me?.id ??
             (_manager
                 // 預選照班表排序的第一位（名單顯示改成正職在前，預選不跟著變；2026-11-28）
@@ -352,8 +359,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       }
     });
     try {
-      await _repo.setShiftRequest(
-          _store, p.id, DateTime(_month.year, _month.month, day), next);
+      final repo = _repo, date = DateTime(_month.year, _month.month, day);
+      await _writes.run(() => repo.setShiftRequest(_store, p.id, date, next));
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       _load();
@@ -791,7 +798,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   }
 
   String _pname(String id) =>
-      widget.people.where((p) => p.id == id).firstOrNull?.name ?? '（已移除）';
+      widget.people.where((p) => p.id == id).firstOrNull?.label ?? '（已移除）';
   String _pairText(PairRule r) => r.isApart
       ? '${_pname(r.a)} 跟 ${_pname(r.b)} 不能同一天上班'
       : '${_pname(r.a)} 上班的日子，${_pname(r.b)} 也要上班';

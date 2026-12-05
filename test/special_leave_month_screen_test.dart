@@ -83,7 +83,7 @@ void main() {
     final repo = _Repo();
     final name = await pump(tester, repo);
     await openStats(tester, name);
-    await tester.enterText(find.widgetWithText(TextField, '${next.month} 月底改成剩幾天'), '9');
+    await tester.enterText(find.widgetWithText(TextField, '特休 ${next.month} 月底改成剩幾天'), '9');
     repo.gate = Completer<void>();
     await tester.tap(find.text('儲存'));
     await tester.pump();
@@ -100,7 +100,7 @@ void main() {
     final name = await pump(tester, repo);
     await openStats(tester, name);
     await tester.enterText(find.widgetWithText(TextField, '未休／補休 ${next.month} 月底改成（天）'), '8');
-    await tester.enterText(find.widgetWithText(TextField, '${next.month} 月底改成剩幾天'), '3');
+    await tester.enterText(find.widgetWithText(TextField, '特休 ${next.month} 月底改成剩幾天'), '3');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
     expect(find.textContaining('特休從 2099/1/1 才開始算'), findsOneWidget);
