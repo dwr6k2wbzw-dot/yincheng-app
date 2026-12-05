@@ -56,6 +56,12 @@ class _Span {
   final int rowCount;
 }
 
+/// 同一桌、還沒入座的兩組開始時間差不到這麼久（分鐘）＝撞在一起，兩組都標紅框，時間軸上面列出來。
+/// 修改清單 #45 實測（2026-12-05）：同一桌同時段兩組，原本前一組被縮成一小格、也沒有紅框，看不出訂重了。
+/// 電話訂位照樣可以超收（資料庫不擋），這裡只提醒。
+const _clashMin = 60;
+/// 色塊最窄的寬度：撞在一起的那組被縮到下一組開始前，要放得下紅框（2px）和人數（原本 36，人數會被擠出去）
+const _minBlockW = 44.0;
 const _hourW = 104.0;
 const _rowH = 58.0;
 const _labelW = 74.0;
@@ -141,7 +147,9 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         }
       }
     }
-    for (final bs in byTable.values) {
+    final clash = <String, Set<Reservation>>{}; // 桌 → 時間撞在一起的訂位
+    for (final e in byTable.entries) {
+      final bs = e.value;
       bs.sort((a, b) => a.start.compareTo(b.start));
       var occupied = -1; // 前面已入座的組最晚佔到幾點（還沒清桌就到最右邊）
       for (var i = 0; i < bs.length; i++) {
@@ -150,7 +158,13 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         if (b.r.seatedAt != null) {
           if (b.end > occupied) occupied = b.end;
         } else if (i + 1 < bs.length && b.end > bs[i + 1].start) {
-          b.end = bs[i + 1].start; // 還沒入座：畫到下一組開始
+          final n = bs[i + 1];
+          if (n.start - b.start < _clashMin) {
+            b.conflict = true;
+            n.conflict = true;
+            (clash[e.key] ??= {})..add(b.r)..add(n.r);
+          }
+          b.end = n.start; // 還沒入座：畫到下一組開始
         }
       }
     }
@@ -239,7 +253,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
               for (final b in blocks.where((b) => !hidden.contains(b)))
                 Positioned(
                   left: x(b.start) + 1,
-                  width: (x(b.end) - x(b.start) - 2).clamp(36, width).toDouble(),
+                  width: (x(b.end) - x(b.start) - 2).clamp(_minBlockW, width).toDouble(),
                   top: 3,
                   bottom: 3,
                   child: _blockView(b),
@@ -257,7 +271,29 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         (label(t.name, '${t.seats} 人${t.combinable ? '・可併' : ''}${t.deleted ? '・已刪除' : t.dayOff ? '・這天不開' : t.active ? '' : '・停用'}${t.onlyDate != null ? '・加開' : ''}'), row(byTable[t.id] ?? const [], t)),
     ];
 
+    final clashText = [
+      for (final t in tables)
+        if (clash[t.id] != null)
+          '${t.name}（${(clash[t.id]!.toList()..sort((a, b) => _startOf(a).compareTo(_startOf(b)))).map((r) => '${r.name} ${r.time}').join('、')}）'
+    ];
+
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (clashText.isNotEmpty)
+        Padding(
+          key: const Key('timeline-clash'),
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(Icons.warning_amber_rounded, size: 18, color: AppColors.bad),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text('同一桌時間撞在一起：${clashText.join('；')}。點紅框的色塊可以換桌。',
+                  style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.4)),
+            ),
+          ]),
+        ),
       if (tables.isEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
@@ -304,7 +340,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                   for (final sp in spans)
                     Positioned(
                       left: x(sp.block.start) + 1,
-                      width: (x(sp.block.end) - x(sp.block.start) - 2).clamp(36, width).toDouble(),
+                      width: (x(sp.block.end) - x(sp.block.start) - 2).clamp(_minBlockW, width).toDouble(),
                       top: _headH + sp.firstRow * _rowH + 3,
                       height: sp.rowCount * _rowH - 6,
                       child: _blockView(sp.block),
@@ -332,7 +368,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('點色塊：入座、清桌、排桌等；點空白處：登記現場客。沒入座的訂位佔到入座為止，入座後佔到清桌為止。紅框＝前一組還沒清桌。',
+      Text('點色塊：入座、清桌、排桌等；點空白處：登記現場客。沒入座的訂位佔到入座為止，入座後佔到清桌為止。紅框＝前一組還沒清桌，或同一桌的時間撞在一起。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
     ]);
   }
