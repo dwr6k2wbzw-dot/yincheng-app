@@ -1,0 +1,121 @@
+// 換班：兩格一次對調（ops 0200；老闆 2026-12-05「換班：點兩格互換」）。人名都是示範資料（虛構）。
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/schedule_health.dart';
+import 'package:yincheng_ops/data/shift_planner.dart';
+import 'package:yincheng_ops/screens/schedule_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+ShiftPerson _p(String id, {String kind = 'full'}) => ShiftPerson(id: id, name: id, kind: kind);
+
+void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  group('swapIssues（對調之後兩格會不會出問題）', () {
+    final month = DateTime(2027, 3);
+    ShiftMonth data(Map<String, Map<int, String>> marks) =>
+        ShiftMonth(month, [_p('甲'), _p('乙')], marks, const {}, const {}, const []);
+
+    test('沒問題：空的', () {
+      final d = data({'甲': {5: 'V'}, '乙': {5: '休'}});
+      expect(swapIssues(data: d, setup: const ShiftPlanSetup(), aPerson: '甲', aDay: 5, bPerson: '乙', bDay: 5), isEmpty);
+    });
+    test('換過去那天填了指休：一定不行（level 0）', () {
+      final d = data({'甲': {5: 'V'}, '乙': {5: '休'}});
+      const setup = ShiftPlanSetup(requests: {
+        '乙': {5: 'off'}
+      });
+      final issues = swapIssues(data: d, setup: setup, aPerson: '甲', aDay: 5, bPerson: '乙', bDay: 5);
+      expect(issues.where((i) => i.level == 0), isNotEmpty);
+    });
+    test('換完連上太多天：提醒（level 1），只列一次', () {
+      // 乙 1～6 號都上班、7 號休；甲 7 號上班。對調 7 號後乙連上 7 天（預設最多 6 天）
+      final d = data({
+        '甲': {7: 'V'},
+        '乙': {for (var i = 1; i <= 6; i++) i: 'V', 7: '休'},
+      });
+      final issues = swapIssues(data: d, setup: const ShiftPlanSetup(), aPerson: '甲', aDay: 7, bPerson: '乙', bDay: 7);
+      expect(issues.where((i) => i.level == 1 && i.personId == '乙'), hasLength(1));
+      expect(issues.where((i) => i.level == 0), isEmpty);
+    });
+    test('不會動到原本的資料', () {
+      final d = data({'甲': {5: 'V'}, '乙': {5: '休'}});
+      swapIssues(data: d, setup: const ShiftPlanSetup(), aPerson: '甲', aDay: 5, bPerson: '乙', bDay: 5);
+      expect(d.mark('甲', 5), 'V');
+      expect(d.mark('乙', 5), '休');
+    });
+  });
+
+  testWidgets('老闆：點一格選「換班」、再點另一格、確定，兩格對調', (tester) async {
+    final semantics = tester.ensureSemantics();
+    SharedPreferences.setMockInitialValues({});
+    final repo = DemoRepository();
+    final ms = (await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      return repo.myMemberships();
+    }))!;
+    final m = ms.firstWhere((m) => m.role == Role.owner);
+    final today = bizToday();
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    // 找今天記號不一樣、而且對調不會被擋的兩個正職（休↔上班最常見）
+    final full = sm.people.where((p) => p.active && p.isFull).toList();
+    late ShiftPerson a, b;
+    var found = false;
+    for (final x in full) {
+      for (final y in full) {
+        final mx = sm.mark(x.id, today.day), my = sm.mark(y.id, today.day);
+        if (x.id != y.id && mx != null && my != null && ShiftMonth.isOn(mx) && my == '休') {
+          a = x;
+          b = y;
+          found = true;
+        }
+      }
+    }
+    expect(found, isTrue, reason: '示範資料今天要有一個上班、一個休的正職');
+    final ma = sm.mark(a.id, today.day), mb = sm.mark(b.id, today.day);
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 4000);
+    addTearDown(tester.view.reset);
+    final orig = FlutterError.onError;
+    FlutterError.onError = (d) {
+      if (d.exceptionAsString().contains('A RenderFlex overflowed by')) return;
+      orig?.call(d);
+    };
+    addTearDown(() => FlutterError.onError = orig);
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: ScheduleScreen(membership: m)))));
+    await tester.pumpAndSettle();
+
+    final md = DateFormat('M/d（E）', 'zh_TW').format(today);
+    Finder cellOf(ShiftPerson p) => find.bySemanticsLabel(RegExp('^${RegExp.escape(p.label)}，${RegExp.escape(md)}，'));
+    await tester.tap(cellOf(a));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('shift-swap-start')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shift-swap-banner')), findsOneWidget);
+    await tester.tap(cellOf(b));
+    await tester.pumpAndSettle();
+    expect(find.text('把這兩格對調？'), findsOneWidget);
+    await tester.tap(find.text('對調'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shift-swap-banner')), findsNothing);
+
+    final after = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    expect(after.mark(a.id, today.day), mb);
+    expect(after.mark(b.id, today.day), ma);
+    expect(find.text('已對調'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4)); // 上方提示 3 秒後收起
+    semantics.dispose();
+  });
+}

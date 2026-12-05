@@ -141,6 +141,38 @@ List<PlanIssue> editIssues({
   ];
 }
 
+/// 換班（ops 0200）：兩格對調之後，這兩格會不會出問題（跟 [editIssues] 同一套檢查；
+/// 看 A 格時先把 B 格換好、看 B 格時先把 A 格換好）。同一句問題只列一次。
+List<PlanIssue> swapIssues({
+  required ShiftMonth data,
+  required ShiftPlanSetup setup,
+  required String aPerson,
+  required int aDay,
+  required String bPerson,
+  required int bDay,
+}) {
+  final a = data.mark(aPerson, aDay), b = data.mark(bPerson, bDay);
+  ShiftMonth withCell(String person, int day, String? mark) {
+    final marks = {for (final e in data.marks.entries) e.key: Map<int, String>.from(e.value)};
+    final m = marks.putIfAbsent(person, () => {});
+    if (mark == null) {
+      m.remove(day);
+    } else {
+      m[day] = mark;
+    }
+    return ShiftMonth(data.month, data.people, marks, data.notes, data.stats, data.photos, data.draft, data.options);
+  }
+
+  final seen = <String>{};
+  return [
+    for (final i in [
+      ...editIssues(data: withCell(bPerson, bDay, a), setup: setup, personId: aPerson, day: aDay, mark: b),
+      ...editIssues(data: withCell(aPerson, aDay, b), setup: setup, personId: bPerson, day: bDay, mark: a),
+    ])
+      if (seen.add('${i.level}|${i.text}')) i,
+  ];
+}
+
 /// 改之前是不是已經超過最多天數（已經超過的就不再提醒）
 bool _hasMax(List<PlanPerson> people, ShiftMonth data,
         Map<String, Map<int, String>> entries, String personId) =>
