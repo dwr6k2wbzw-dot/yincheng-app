@@ -1047,7 +1047,7 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
               const SizedBox(height: 4),
               Text(
                 AppConfig.selfSignup
-                    ? '打卡比對用：班表上的「上班（V）」沒有時間，在這裡設幾點到幾點。班別和兼職時段本來就有時間，不用設。'
+                    ? '班表上的「上班（V）」沒有時間，在這裡設幾點到幾點：算時數、薪資預估、打卡比對都用它。班別和兼職時段本來就有時間，不用設。'
                     : '打卡比對用：班表上的 V、O 本身沒有時間，在這裡設。班別代碼和兼職時段本來就有時間，不用設。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
               ),

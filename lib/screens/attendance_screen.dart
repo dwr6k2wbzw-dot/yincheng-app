@@ -345,6 +345,18 @@ class _AttendanceCardState extends State<AttendanceCard> {
                             : '打卡密碼已經設好；忘記或想換，請找店長重設',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ),
+                // 公版：收起來時說裡面有什麼（薪資、員工資料、薪資單都收在這張卡片裡，只看到「打卡」兩個字找不到）
+                if (!_open && AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
+                  if (attendanceCardHint(
+                          selfSignup: AppConfig.selfSignup,
+                          canManage: me.canManage,
+                          payroll: _payrollOk,
+                          mine: mine && !me.bindingPending)
+                      case final hint?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 2),
+                      child: Text(hint, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    ),
                 if (_open) const SizedBox(height: 10),
                 if (_open)
                   Wrap(spacing: 8, runSpacing: 8, children: [
