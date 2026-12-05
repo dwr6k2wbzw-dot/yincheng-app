@@ -1404,7 +1404,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _saved = true;
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
         if (widget.editing == null) _drafts.remove(_draftKey);
-        showMessage(context, widget.editing != null ? '已修改' : '已新增');
+        showMessage(context, widget.editing != null ? '已修改' : '已新增', top: AppConfig.selfSignup);
         Navigator.pop(context, true);
       }
     } catch (e) {

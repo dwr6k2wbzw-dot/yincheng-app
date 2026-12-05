@@ -214,13 +214,52 @@ class ErrorView extends StatelessWidget {
 
 /// [above]：畫面最下面自己的按鈕列（例如開店設定的「下一步」、訂位頁樣子的「儲存」）。
 /// 有給的話提示條浮在它上面，不蓋住按鈕（公版試用報告 2026-12-02）。
-void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above}) {
+/// [top]：存好之後的提示放在上面（標題列下面），不要蓋住清單裡剛存的那一筆（修改清單 #39）。
+/// 存好之後馬上回到上一頁，下面那頁有沒有分頁列不一定：所以不用提示條，直接疊在畫面最上層（Codex P2）。
+void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above, bool top = false}) {
+  if (top && !error && _showTopToast(context, msg)) return;
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
     backgroundColor: error ? AppColors.bad : null,
     behavior: SnackBarBehavior.floating,
     margin: above == null ? null : snackBarMarginAbove(context, above),
   ));
+}
+
+/// 標題列下面的提示，3 秒後自己消失、不擋點按；找不到最上層就回 false（照一般提示條）
+bool _showTopToast(BuildContext context, String msg) {
+  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+  if (overlay == null) return false;
+  final theme = Theme.of(context);
+  final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 8;
+  final bg = theme.snackBarTheme.backgroundColor ?? theme.colorScheme.inverseSurface;
+  final fg = theme.snackBarTheme.contentTextStyle?.color ?? theme.colorScheme.onInverseSurface;
+  final entry = OverlayEntry(
+    builder: (_) => Positioned(
+      top: top,
+      left: 15,
+      right: 15,
+      child: IgnorePointer(
+        child: Semantics(
+          liveRegion: true,
+          child: Material(
+            color: bg,
+            elevation: 6,
+            borderRadius: BorderRadius.circular(4),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Text(msg, style: TextStyle(color: fg, fontSize: AppType.body)),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  overlay.insert(entry);
+  Future<void>.delayed(const Duration(seconds: 3), () {
+    if (entry.mounted) entry.remove();
+  });
+  return true;
 }
 
 /// 提示條要往上抬多少，才會在 [key] 那一塊的上面；那一塊不在畫面下半部（捲走了、還沒畫出來）就照預設位置（null）。
