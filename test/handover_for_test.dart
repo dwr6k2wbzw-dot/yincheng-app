@@ -38,6 +38,15 @@ void main() {
     });
   });
 
+  test('「給你」只認對應已經生效的帳號（0125 之前自己選、還沒確認的不算；Codex P2）', () {
+    ShiftPerson p(String id, String? user, bool verified) =>
+        ShiftPerson(id: id, name: id, kind: 'full', sortOrder: 0, active: true, userId: user, userVerified: verified);
+    HandoverBoard board(List<ShiftPerson> people) => HandoverBoard(const [], const [], const {}, people, const {});
+    expect(board([p('a', 'u1', true)]).myPersonId('u1'), 'a');
+    expect(board([p('a', 'u1', false)]).myPersonId('u1'), isNull);
+    expect(board([p('a', 'u1', true)]).myPersonId(null), isNull);
+  });
+
   Future<(DemoRepository, List<Membership>)> signIn(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final repo = DemoRepository();

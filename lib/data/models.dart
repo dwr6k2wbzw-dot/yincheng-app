@@ -1529,9 +1529,10 @@ class HandoverBoard {
   final ShiftOptions? options; // 班別清單（交接「哪一班」用；ops 0199）
   HandoverBoard(this.notes, this.reminders, this.done, this.people, this.todayMarks, [this.options]);
 
-  /// 我在班表上是誰（帳號對應到的人；沒對應到回 null）
-  String? myPersonId(String? userId) =>
-      userId == null ? null : people.where((p) => p.active && p.userId == userId).firstOrNull?.id;
+  /// 我在班表上是誰（帳號對應到、而且對應已經生效的人；沒有回 null。同 next_shift.dart；Codex P2）
+  String? myPersonId(String? userId) => userId == null
+      ? null
+      : people.where((p) => p.active && p.userVerified && p.userId == userId).firstOrNull?.id;
 
   /// 今天要看的提醒：最近一次（今天或之前）還沒做的，或今天剛做完的
   List<(WorkReminder, DateTime, ReminderDone?)> todayItems(DateTime today) {
