@@ -92,7 +92,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
         padding: const EdgeInsets.fromLTRB(16, 6, 8, 6),
         child: _toolRow(
             Icons.file_download_outlined,
-            '每日營收、月份彙總匯出成 Excel（含客單）',
+            '營收匯出成 Excel（含客單）',
             TextButton(
                 key: const Key('revenue-export'),
                 onPressed: _exporting ? null : _exportAll,
