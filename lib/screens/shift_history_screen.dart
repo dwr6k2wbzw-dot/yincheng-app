@@ -15,10 +15,14 @@ class ShiftHistoryScreen extends StatefulWidget {
       {super.key,
       required this.membership,
       required this.month,
-      required this.people});
+      required this.people,
+      this.labels = const {}});
   final Membership membership;
   final DateTime month;
   final List<ShiftPerson> people;
+
+  /// 公版：班別的中文名稱（ops 0196；兩家店是空的，照舊寫代碼）
+  final Map<String, String> labels;
   @override
   State<ShiftHistoryScreen> createState() => _ShiftHistoryScreenState();
 }
@@ -171,7 +175,7 @@ class _ShiftHistoryScreenState extends State<ShiftHistoryScreen> {
                                             style: const TextStyle(
                                                 fontSize: AppType.small))),
                                     Text(
-                                        '${c.before ?? '空白'} → ${c.after ?? '空白'}',
+                                        '${widget.labels[c.before] ?? c.before ?? '空白'} → ${widget.labels[c.after] ?? c.after ?? '空白'}',
                                         style: const TextStyle(
                                             fontSize: AppType.small,
                                             fontWeight: FontWeight.w600)),

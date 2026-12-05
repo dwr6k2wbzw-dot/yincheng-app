@@ -861,6 +861,20 @@ class OvertimeRequest {
       };
 }
 
+/// 班表頁的「打卡」卡片收起來時，下面那一行說裡面有什麼（只在公版；班表頁盤點 2026-12-05：
+/// 薪資、員工資料、我的薪資單都收在裡面，收起來只看到「打卡」兩個字，找不到入口）。沒有東西可說回 null。
+/// [canManage]：老闆、店長；[payroll]：看得到薪資頁；[mine]：自己有對應到班表上的人（老闆帳號不算）
+String? attendanceCardHint({required bool selfSignup, required bool canManage, required bool payroll, required bool mine}) {
+  if (!selfSignup) return null;
+  final items = [
+    if (mine) '我的出勤・補登',
+    if (canManage) ...['出勤管理', '員工資料'],
+    if (canManage && payroll) '薪資',
+    if (mine) '我的薪資單',
+  ];
+  return items.isEmpty ? null : '${items.join('、')}在這裡';
+}
+
 /// 隱城 V、O 的時間（shift_mark_times；weekday 0＝平常，1＝週一…7＝週日另設）
 class ShiftMarkTime {
   final String mark;

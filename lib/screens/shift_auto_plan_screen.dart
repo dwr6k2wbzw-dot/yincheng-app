@@ -280,6 +280,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   /// 班別代碼 → 時段（兼職的時段算進最像的班別；停用的班別也放，舊格子照樣算得出來）
   Map<String, String?> get _codeTimes => {for (final c in _cur?.options?.allCodes ?? const <ShiftMarkOption>[]) c.mark: c.timeRange};
 
+  /// 公版：班別的中文名稱（ops 0196）。問題清單寫名稱，跟草稿格子一樣（兩家店是空的，照舊寫代碼）
+  Map<String, String> get _markLabels => storeCodeLabels(_cur?.options);
+
   Map<int, int> get _need {
     final mk = _markNeed;
     return {
@@ -331,6 +334,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         pairRules: _setup!.pairRules,
         markNeedByDay: _markNeed,
         codeTimes: _codeTimes,
+        markLabels: _markLabels,
       );
 
   void _start() {
@@ -387,6 +391,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       pairRules: _setup!.pairRules,
       markNeedByDay: _markNeed,
       codeTimes: _codeTimes,
+      markLabels: _markLabels,
       seed: _seed,
     );
     setState(() {
@@ -412,6 +417,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       pairRules: _setup!.pairRules,
       markNeedByDay: _markNeed,
       codeTimes: _codeTimes,
+      markLabels: _markLabels,
     );
   }
 

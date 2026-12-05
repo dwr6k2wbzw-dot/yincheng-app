@@ -16,6 +16,7 @@ import '../data/store_features.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'attendance_screen.dart';
 import 'shift_history_screen.dart';
 import 'shift_plan_screen.dart';
@@ -819,6 +820,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     data: d,
                     viewMonth: _month,
                     scheduled: isMonthScheduled(d, _setup),
+                    deadline: _setup?.deadline,
                     markBg: _markBg,
                     onChanged: _reload),
               const SizedBox(height: 8),
@@ -876,13 +878,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
-                      '時數：${_codeHours!.entries.where((e) => _marks.contains(e.key)).map((e) => '${e.key} ${_num(e.value)}').join('、')}（小時）；兼職時段照實際時間算',
+                      // 公版寫班別的中文名稱（跟格子、圖例一樣；兩家店沒有名稱，照舊寫代碼）
+                      '時數：${_codeHours!.entries.where((e) => _marks.contains(e.key)).map((e) => '${_labels[e.key] ?? e.key} ${_num(e.value)}').join('、')}（小時）；兼職時段照實際時間算',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
               if (_codeHours == null && _ranges.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 V／O 時改算班數',
+                  child: Text('兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 ${AppConfig.selfSignup ? 'V' : 'V／O'} 時改算班數',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
               const SizedBox(height: 16),
@@ -938,7 +941,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       style: _gridButtonStyle,
                       onPressed: () async {
                         final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                            builder: (_) => ShiftHistoryScreen(membership: widget.membership, month: _month, people: d.people)));
+                            builder: (_) =>
+                                ShiftHistoryScreen(membership: widget.membership, month: _month, people: d.people, labels: _labels)));
                         if (changed == true) _reload();
                       },
                       icon: const Icon(Icons.history),
@@ -1353,8 +1357,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             padding: const EdgeInsets.only(top: 4),
             child: Text(
                 '${untimed.entries.map((e) => '${e.key} ${e.value} 格').join('、')}沒設時間，沒算進總時數'
-                '${_canEdit ? '（到出勤管理的「班的時間」設定）' : ''}',
+                // 公版在下面直接放按鈕；兩家店照舊寫去哪裡設
+                '${_canEdit && !AppConfig.selfSignup ? '（到出勤管理的「班的時間」設定）' : ''}',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          ),
+        // 公版：沒開打卡的店沒有「出勤管理」可以去，直接在這裡設（班表頁盤點 2026-12-05）
+        if (untimed.isNotEmpty && _canEdit && AppConfig.selfSignup)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton.icon(
+              onPressed: () async {
+                final changed = await editShiftMarkTimes(context, _store);
+                if (changed && mounted) _reload(); // 「我的下一班」的時間也照新的
+              },
+              icon: const Icon(Icons.schedule, size: 18),
+              label: const Text('設定班的時間'),
+            ),
           ),
         const SizedBox(height: 4),
         InfoLine(

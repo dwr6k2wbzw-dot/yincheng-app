@@ -61,6 +61,27 @@ bool isMonthScheduled(ShiftMonth m, ShiftPlanSetup? s) {
   return worked * 10 >= need * 8;
 }
 
+/// 班表頁正在看「這個月」時，要不要多一個「填下個月指休／可以上」的入口（只在公版）。
+/// 原本要先按「下個月」才看得到入口，員工在這個月的畫面上找不到（班表頁盤點 2026-12-05）。
+/// 要顯示就回入口下面那一行說明，不顯示回 null。
+///   * 老闆、店長：一直有（替大家填、劃特休不受截止日限制）
+///   * 其他人：填寫截止日（含）以前才有；截止日讀不到就先顯示（進去填的時候資料庫照樣會擋）
+/// [today]：今天（跟資料庫一樣看日曆上的日期）；[viewMonth]：班表頁正在看的月份。
+String? nextMonthRequestHint({
+  required bool selfSignup,
+  required bool manager,
+  required DateTime today,
+  required DateTime viewMonth,
+  int? deadline,
+}) {
+  if (!selfSignup) return null;
+  if (viewMonth.year != today.year || viewMonth.month != today.month) return null;
+  if (deadline == null) return '正職點指休、兼職點可以上，排班會照著排';
+  if (manager) return '替大家填，或請大家 ${today.month}/$deadline 前自己填';
+  if (today.day > deadline) return null;
+  return '${today.month}/$deadline 前填好，排班會照著排';
+}
+
 /// 已公布的班表點格子改成 [mark]：用自動排班的檢查器看這一格會不會出問題。
 /// 回傳跟這一格有關的問題：level 0＝一定不行（指休排上班、另一家店有班），level 1＝違反排班條件。
 /// 跨月連班沒有算（班表頁沒有讀上下個月）。

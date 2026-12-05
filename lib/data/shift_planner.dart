@@ -606,10 +606,13 @@ PlanCheck validateSchedule({
   List<PairRule> pairRules = const [],
   Map<int, Map<String, int>> markNeedByDay = const {},
   Map<String, String?> codeTimes = const {},
+  Map<String, String> markLabels = const {},
 }) {
   final days = DateTime(year, month + 1, 0).day;
   int wd(int d) => DateTime(year, month, d).weekday;
   String dl(int d) => '$month/$d（${_wdName[wd(d) - 1]}）';
+  // 訊息裡的班別：有中文名稱（公版，ops 0196）寫名稱，跟班表格子一樣；沒有就寫代碼
+  String ml(String c) => markLabels[c] ?? c;
   final markNeed = _markDays(days, markNeedByDay);
   needByDay = _effNeed(days, needByDay, markNeed);
   final slotMemo = <String, String?>{};
@@ -760,14 +763,14 @@ PlanCheck validateSchedule({
         for (final c in lack) {
           short += (mn[c]! - cov[c]!) * (mn[c]! - cov[c]!);
         }
-        issues.add(PlanIssue('short', 2, '${dl(d)}${lack.map((c) => '$c 少 ${mn[c]! - cov[c]!} 人').join('、')}$offNote', days: [d]));
+        issues.add(PlanIssue('short', 2, '${dl(d)}${lack.map((c) => '${ml(c)} 少 ${mn[c]! - cov[c]!} 人').join('、')}$offNote', days: [d]));
       }
       final extra = [for (final c in mn.keys) if (cov[c]! > mn[c]!) c];
       final ov = extra.fold<int>(0, (a, c) => a + cov[c]! - mn[c]!) + other;
       if (ov > 0) {
         over += ov;
         issues.add(PlanIssue('over', 3,
-            '${dl(d)}多排：${[for (final c in extra) '$c ${cov[c]! - mn[c]!} 人', if (other > 0) '不在要排的班別 $other 人'].join('、')}', days: [d]));
+            '${dl(d)}多排：${[for (final c in extra) '${ml(c)} ${cov[c]! - mn[c]!} 人', if (other > 0) '不在要排的班別 $other 人'].join('、')}', days: [d]));
       }
     }
     if (fulls[d]! < mf) {
@@ -821,6 +824,7 @@ List<PlanIssue> precheckPlan({
   List<PairRule> pairRules = const [],
   Map<int, Map<String, int>> markNeedByDay = const {},
   Map<String, String?> codeTimes = const {},
+  Map<String, String> markLabels = const {},
 }) {
   fixed = withSpecialLeave(fixed, requests);
   final days = DateTime(year, month + 1, 0).day;
@@ -900,7 +904,8 @@ List<PlanIssue> precheckPlan({
       }
     }
     for (final e in thinBy.entries) {
-      out.add(PlanIssue('thinMark', 3, '${_dayList(month, e.value)} 能上 ${e.key} 的人不夠，這幾天 ${e.key} 一定排不滿', days: e.value));
+      final c = markLabels[e.key] ?? e.key;
+      out.add(PlanIssue('thinMark', 3, '${_dayList(month, e.value)} 能上 $c 的人不夠，這幾天 $c 一定排不滿', days: e.value));
     }
   }
   if (supply < total) {
@@ -922,6 +927,7 @@ PlanResult planShifts({
   List<PairRule> pairRules = const [],
   Map<int, Map<String, int>> markNeedByDay = const {},
   Map<String, String?> codeTimes = const {},
+  Map<String, String> markLabels = const {},
   int seed = 0,
   int tries = 40,
 }) {
@@ -957,7 +963,8 @@ PlanResult planShifts({
         requests: requests,
         pairRules: pairRules,
         markNeedByDay: markNeed,
-        codeTimes: codeTimes);
+        codeTimes: codeTimes,
+        markLabels: markLabels);
     if (bestCheck == null || _better(c.score, bestCheck.score)) {
       best = e;
       bestCheck = c;
