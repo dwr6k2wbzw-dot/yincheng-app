@@ -90,6 +90,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Map<String, String> get _codeTimes => storeCodeTimes(_storeName, _opts);
   /// 公版：班別的中文名稱（ops 0196；兩家店是空的，照舊顯示代碼）
   Map<String, String> get _labels => storeCodeLabels(_opts);
+
+  /// 讀螢幕軟體念的班別：「早班 08:00~16:00」「休假」「時段 18:00~00:30」「沒排」
+  String _markSpeech(String? m) {
+    if (m == null) return '沒排';
+    if (ShiftMonth.isRange(m)) return '時段 ${m.replaceFirst('-', '~')}';
+    if (_markLabel[m] case final l?) return l; // V＝上班、休＝休假…
+    final desc = _markDesc(m);
+    final name = _labels[m] ?? m;
+    return desc == m || desc == name ? name : '$name $desc';
+  }
   /// 班別說明：B → 17:00~00:30（沒有時段的記號用中文說明）
   String _markDesc(String m) => _codeTimes[m]?.replaceFirst('-', '~') ?? _markLabel[m] ?? m;
 
@@ -1074,17 +1084,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       // 每格左右各有 1px 間距，要先扣掉，不然最右邊一欄會被裁掉（2026-10-29）
       const nameW = 52.0, sumW = 28.0;
       final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(30.0, 60.0);
-      Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border}) => GestureDetector(
-            onTap: onTap,
-            child: Container(
-              width: cellW,
-              height: h,
-              margin: const EdgeInsets.all(1),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.xs), border: border),
-              child: child,
-            ),
-          );
+      // [speech]：讀螢幕軟體念的一句（人名、日期、班別；修改清單 #40）
+      Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border, String? speech}) {
+        final box = GestureDetector(
+          onTap: onTap,
+          child: Container(
+            width: cellW,
+            height: h,
+            margin: const EdgeInsets.all(1),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(AppRadius.xs), border: border),
+            child: child,
+          ),
+        );
+        return speech == null
+            ? box
+            : Semantics(label: speech, button: onTap != null, excludeSemantics: true, child: box);
+      }
       // 名字不斷行：太長就整個等比例縮小（老闆 2026-10-29）
       Widget name(String t, {bool bold = false, Color? color}) => SizedBox(
             width: nameW,
@@ -1156,6 +1172,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   bg: _markBg(m),
                   border: _markBg(m) == null ? Border.all(color: AppColors.cardHigh) : null,
                   onTap: _canEdit ? () => _editCell(p, day, m) : null,
+                  speech: '${p.label}，${DateFormat('M/d（E）', 'zh_TW').format(DateTime(_month.year, _month.month, day))}，'
+                      '${_markSpeech(m)}${cant ? '，填了不能上' : ''}',
                 );
               }(),
           sum(total),
@@ -1673,10 +1691,12 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                   maxLength: 10,
                   decoration: InputDecoration(
                       labelText: '職務／班別（選填）', helperText: AppConfig.selfSignup ? '例：吧台、外場' : '例：B、R', helperMaxLines: 2)),
-              TextField(
-                  controller: order,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: '排在第幾個', helperText: '數字小的排在班表上面', helperMaxLines: 2)),
+              // 公版改成在名單上長按拖曳（修改清單 #40），這一格只留給兩家店
+              if (!AppConfig.selfSignup)
+                TextField(
+                    controller: order,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: '排在第幾個', helperText: '數字小的排在班表上面', helperMaxLines: 2)),
               if (p != null)
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -1742,6 +1762,100 @@ class _PeopleScreenState extends State<_PeopleScreen> {
     }
   }
 
+  /// 拖曳排序（公版）：照新的順序重編 10、20、30…，只存有變的人；正職一定排在兼職前面（名單本來就這樣排）
+  bool _reordering = false; // 上一次拖曳還在存：先不接下一次（Codex P2：存到一半的順序跟資料庫對不上）
+  bool _orderStale = false; // 存到一半失敗又重讀不到：重新打開這一頁之前不能再拖
+
+  Future<void> _reorder(int from, int to) async {
+    if (to > from) to -= 1;
+    if (to == from) return;
+    if (_reordering) {
+      showMessage(context, '上一次調整的順序還在存，請稍等再拖');
+      return;
+    }
+    if (_orderStale) {
+      showMessage(context, '順序可能只存了一半，請重新打開這一頁再拖', error: true);
+      return;
+    }
+    final next = [..._people];
+    next.insert(to, next.removeAt(from));
+    final firstPart = next.indexWhere((p) => !p.isFull);
+    if (firstPart >= 0 && next.skip(firstPart).any((p) => p.isFull)) {
+      showMessage(context, '正職排在兼職前面，請在同一組裡拖');
+      return;
+    }
+    final before = _people;
+    setState(() {
+      _people = next;
+      _reordering = true;
+    });
+    final repo = AppScope.of(context).repo;
+    try {
+      for (final (i, p) in next.indexed) {
+        final order = (i + 1) * 10;
+        if (p.sortOrder == order) continue;
+        await repo.saveShiftPerson(
+            widget.storeId,
+            ShiftPerson(
+                id: p.id,
+                name: p.name,
+                fullName: p.fullName,
+                kind: p.kind,
+                sortOrder: order,
+                hireDate: p.hireDate,
+                active: p.active,
+                roleCode: p.roleCode,
+                userId: p.userId,
+                userVerified: p.userVerified, // 示範版會照這個存：不帶的話拖一下帳號就變成還沒生效（Codex P2）
+                linkId: p.linkId));
+      }
+      final d = await repo.shiftMonth(widget.storeId, DateTime.now());
+      if (mounted) setState(() => _people = d.people);
+    } catch (e) {
+      if (!mounted) return;
+      showMessage(context, friendlyError(e), error: true);
+      // 可能存了一半：照資料庫重讀；讀不到才放回拖之前的樣子
+      try {
+        final d = await repo.shiftMonth(widget.storeId, DateTime.now());
+        if (mounted) setState(() => _people = d.people);
+      } catch (_) {
+        // 連重讀都失敗：畫面上的順序可能跟資料庫對不上，先不接受下一次拖曳（Codex P2）
+        if (mounted) {
+          setState(() {
+            _people = before;
+            _orderStale = true;
+          });
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _reordering = false);
+    }
+  }
+
+  /// 班表人員一列（公版可以長按拖曳，兩家店照舊）
+  Widget _personTile(ShiftPerson p) => ListTile(
+        title: Text(p.label, style: TextStyle(color: p.active ? null : AppColors.muted)),
+        subtitle: Text(
+            [
+              p.isFull ? '正職' : '兼職',
+              if (p.roleCode != null) p.roleCode!,
+              if (!p.active) '已隱藏',
+              if (linkSummary(p, _linkStores) case final l?) l,
+              if (p.fullName == null) '沒填全名',
+              p.userId == null
+                  ? sw('還沒對應 App 帳號')
+                  : p.userVerified
+                      ? 'App 帳號：${_accountName(p)}'
+                      : 'App 帳號：${_accountName(p)}（還沒生效）',
+            ].join('・'),
+            style: TextStyle(
+                fontSize: AppType.small,
+                color: p.active && (p.userId == null || !p.userVerified) ? AppColors.warn : null)),
+        trailing: const Icon(Icons.chevron_right),
+        // 拖曳的順序還在存：先不開修改（存順序會一起送這個人的資料，同時改會被蓋掉；Codex P2）
+        onTap: _reordering ? null : () => _edit(p),
+      );
+
   Future<void> _openImport() async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
         builder: (_) => StaffImportScreen(storeId: widget.storeId, storeName: widget.storeName)));
@@ -1771,7 +1885,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
           ),
       ]),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(null),
+        onPressed: _reordering ? null : () => _edit(null),
         icon: const Icon(Icons.person_add_alt_1),
         // 公版跟員工資料的新增按鈕叫一樣的名字（第四批驗收 2026-12-03：同一份名單兩個叫法）
         label: Text(AppConfig.selfSignup ? '新增員工' : '新增人員'),
@@ -1803,28 +1917,26 @@ class _PeopleScreenState extends State<_PeopleScreen> {
               ]),
             ),
           ),
-        for (final p in _people)
-          ListTile(
-            title: Text(p.label, style: TextStyle(color: p.active ? null : AppColors.muted)),
-            subtitle: Text(
-                [
-                  p.isFull ? '正職' : '兼職',
-                  if (p.roleCode != null) p.roleCode!,
-                  if (!p.active) '已隱藏',
-                  if (linkSummary(p, _linkStores) case final l?) l,
-                  if (p.fullName == null) '沒填全名',
-                  p.userId == null
-                      ? sw('還沒對應 App 帳號')
-                      : p.userVerified
-                          ? 'App 帳號：${_accountName(p)}'
-                          : 'App 帳號：${_accountName(p)}（還沒生效）',
-                ].join('・'),
-                style: TextStyle(
-                    fontSize: AppType.small,
-                    color: p.active && (p.userId == null || !p.userVerified) ? AppColors.warn : null)),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => _edit(p),
+        // 公版：長按拖曳調整順序（修改清單 #40）；兩家店照舊在人名裡改「排在第幾個」
+        if (AppConfig.selfSignup && _people.length > 1)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 2),
+            child: Text('長按人名可以拖曳調整順序（正職排在兼職前面）',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
+        if (AppConfig.selfSignup)
+          ReorderableListView(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            buildDefaultDragHandles: false,
+            onReorder: _reorder,
+            children: [
+              for (final (i, p) in _people.indexed)
+                ReorderableDelayedDragStartListener(key: ValueKey(p.id), index: i, child: _personTile(p)),
+            ],
+          )
+        else
+          for (final p in _people) _personTile(p),
         const SizedBox(height: 8),
         Text(
             '人員不會被刪除（避免舊班表對不上）；不用了就關掉「顯示在班表」。\n'

@@ -702,7 +702,7 @@ class DemoRepository implements Repository {
     }
     return ShiftMonth(
       m,
-      [
+      _ordered([
         // 示範全名（虛構）；小白、阿樂故意沒填，示範「沒填全名」的樣子。阿明＝登入的示範帳號，阿凱已經對應好
         for (final (i, n) in fulls.indexed)
           ShiftPerson(
@@ -729,7 +729,7 @@ class DemoRepository implements Repository {
         if (AppConfig.selfSignup) ...[for (final x in _demoStaffPeople) x.p],
         // 範例店自己加的人（三份報告 2026-12-04：在範例店新增員工，清單找不到）
         ...?_samplePeople[storeId],
-      ],
+      ]),
       marks,
       // 「月會日」是隱城自己的；公版的範例店用一般的說法
       future ? const {} : const {3: AppConfig.selfSignup ? '盤點日' : '月會日'},
@@ -755,6 +755,24 @@ class DemoRepository implements Repository {
   final _sampleShiftLog = <String, List<ShiftChange>>{};
   // 自己開的新店：自己加的班表人員、自己排的格子、每天的備註、統計（只存在記憶體）
   final _freshPeople = <ShiftPerson>[];
+
+  /// 班表人員拖曳排序（修改清單 #40）：示範版範例店原本的人不能改，只記順序；有拖過才照順序排（正職在前）
+  final _demoSort = <String, int>{};
+  List<ShiftPerson> _ordered(List<ShiftPerson> l) {
+    // 跟正式版一樣正職一定在前（名冊匯入、自己加的人可能混在一起；Codex P2）；沒拖過就照原本的先後
+    if (_demoSort.isEmpty) return [...l.where((p) => p.isFull), ...l.where((p) => !p.isFull)];
+    ShiftPerson withOrder(ShiftPerson p, int o) => ShiftPerson(
+        id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: o, hireDate: p.hireDate,
+        active: p.active, roleCode: p.roleCode, userId: p.userId, userVerified: p.userVerified, linkId: p.linkId);
+    final out = [for (final p in l) _demoSort[p.id] == null ? p : withOrder(p, _demoSort[p.id]!)];
+    final idx = {for (final (i, p) in out.indexed) p.id: i};
+    out.sort((a, b) {
+      if (a.isFull != b.isFull) return a.isFull ? -1 : 1;
+      final c = a.sortOrder.compareTo(b.sortOrder);
+      return c != 0 ? c : idx[a.id]!.compareTo(idx[b.id]!);
+    });
+    return out;
+  }
   final _freshNotes = <String, Map<int, String>>{};
   final _freshStats = <String, Map<String, ShiftStats>>{};
   ShiftMonth _freshShiftMonth(DateTime month) {
@@ -762,7 +780,7 @@ class DemoRepository implements Repository {
     final key = '${m.year}-${m.month}';
     return ShiftMonth(
       m,
-      [..._freshPeople, ..._demoStaffPeople.map((x) => x.p)],
+      _ordered([..._freshPeople, ..._demoStaffPeople.map((x) => x.p)]),
       {for (final e in (_demoShifts[key] ?? const <String, Map<int, String>>{}).entries) e.key: {...e.value}},
       {...?_freshNotes[key]},
       {
@@ -1042,6 +1060,7 @@ class DemoRepository implements Repository {
     ShiftPerson p, {
     bool isNew = false,
   }) async {
+    if (!isNew && p.id.isNotEmpty) _demoSort[p.id] = p.sortOrder;
     if (!_fresh) {
       // 範例店也存得進去（三份報告 2026-12-04：新增員工後清單找不到）；範例店原本的人照舊不能改
       final name = p.name.trim();

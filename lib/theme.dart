@@ -160,6 +160,7 @@ ThemeData buildTheme(StorePalette p) {
     scaffoldBackgroundColor: p.bg,
     dividerColor: p.line,
   );
+  final minButton = AppConfig.selfSignup ? const Size(64, 44) : null;
   return base.copyWith(
     appBarTheme: AppBarTheme(backgroundColor: p.bg, surfaceTintColor: Colors.transparent, elevation: 0, centerTitle: false),
     dividerTheme: DividerThemeData(color: p.line),
@@ -176,9 +177,11 @@ ThemeData buildTheme(StorePalette p) {
       border: const UnderlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)), borderSide: BorderSide.none),
     ),
     // 按鈕外形統一成圓角 md，跟右下角主按鈕、篩選鈕同一套（原本是 Material 預設的膠囊形，2026-11-10）
-    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: _buttonShape)),
-    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: _buttonShape)),
-    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: _buttonShape)),
+    // 公版：按鈕至少 44 高、手指點得到（修改清單 #40；兩家店照舊）
+    materialTapTargetSize: AppConfig.selfSignup ? MaterialTapTargetSize.padded : null,
+    filledButtonTheme: FilledButtonThemeData(style: FilledButton.styleFrom(shape: _buttonShape, minimumSize: minButton)),
+    outlinedButtonTheme: OutlinedButtonThemeData(style: OutlinedButton.styleFrom(shape: _buttonShape, minimumSize: minButton)),
+    textButtonTheme: TextButtonThemeData(style: TextButton.styleFrom(shape: _buttonShape, minimumSize: minButton)),
     // 分段切換（列表／時間軸／座位圖…）：選到的用金色淡底＋金色字，跟篩選鈕一樣
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
