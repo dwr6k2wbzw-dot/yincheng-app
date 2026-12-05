@@ -164,7 +164,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         // 還沒入座：畫到下一組（跟它沒撞在一起的那組）開始；開始時間差不到 _clashMin 的＝撞在一起，往下一層畫
         for (var j = i + 1; j < bs.length; j++) {
           final n = bs[j];
-          if (n.start - b.start < _clashMin) {
+          // 下一組已經入座：照舊畫到它入座為止（Codex P2：不算撞在一起，不然沒來的這組會一直算到最右邊）
+          if (n.r.seatedAt == null && n.start - b.start < _clashMin) {
             b.conflict = true;
             n.conflict = true;
             (clash[e.key] ??= {})..add(b.r)..add(n.r);
@@ -195,6 +196,13 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         final parts = [for (final id in runs[k]) byTable[id]!.firstWhere((b) => b.r.id == r.id)];
         if (parts.length == 1) {
           parts.first.secondary = k > 0;
+          continue;
+        }
+        // 這幾張桌有時間撞在一起的（分層畫）：不合成一塊，各桌各畫一段，才不會蓋住撞在一起的那組（Codex P2）
+        if (runs[k].any(clash.containsKey)) {
+          for (var q = 0; q < parts.length; q++) {
+            parts[q].secondary = k > 0 || q > 0;
+          }
           continue;
         }
         final m = _Block(r, parts.first.start, parts.map((b) => b.end).reduce((a, b) => a < b ? a : b),

@@ -74,6 +74,34 @@ void main() {
     expect(find.byKey(const Key('timeline-clash')), findsNothing);
   });
 
+  testWidgets('下一組已經入座：不算撞在一起（照舊畫到它入座為止）', (t) async {
+    final seated = Reservation(
+      id: 'b',
+      date: day,
+      time: '19:30',
+      party: 2,
+      name: '吳 小姐',
+      phone: '',
+      status: 'arrived',
+      source: 'app',
+      createdAt: DateTime(2026, 12, 5),
+      tableIds: const ['t1'],
+      seatedAt: DateTime.utc(2026, 12, 8, 11, 30), // 台北 19:30
+    );
+    await pump(t, [r('a', '周 先生', '19:00'), seated]);
+    expect(find.byKey(const Key('timeline-clash')), findsNothing);
+  });
+
+  testWidgets('併桌的那組跟另一組撞在一起：不合成一塊，兩組都看得到', (t) async {
+    await pump(t, [r('a', '周 先生', '19:00', tables: ['t1', 't2']), r('b', '吳 小姐', '19:30')]);
+    expect(find.byKey(const Key('timeline-clash')), findsOneWidget);
+    expect(find.text('周 先生'), findsOneWidget);
+    expect(find.text('併桌・周 先生'), findsOneWidget);
+    expect(find.text('吳 小姐'), findsOneWidget);
+    // 吳 小姐那格點得到（沒被併桌的色塊蓋住）
+    expect(t.hitTestOnBinding(t.getCenter(find.text('吳 小姐'))).path.any((e) => e.target == t.renderObject(find.text('吳 小姐'))), isTrue);
+  });
+
   testWidgets('取消的那組不算', (t) async {
     final cancelled = Reservation(
       id: 'b',
