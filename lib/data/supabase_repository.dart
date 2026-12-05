@@ -368,7 +368,8 @@ class SupabaseRepository implements Repository {
   static const _revCols = 'id, biz_date, cash, credit_card, amex, deposit, guests, '
       'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
-      '${AppConfig.selfSignup ? ', lines, other_revenue' : ''}';
+      // ops 0197：差額原因、待核對（也只有公版）
+      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {
@@ -435,9 +436,14 @@ class SupabaseRepository implements Repository {
         'biz_date': _day.format(e.bizDate),
         'kind': 'daily',
         ...e.toValues(),
+        if (AppConfig.selfSignup) ...e.gapValues(),
       });
     } else {
-      final rows = await _db.from('daily_revenue').update(e.toValues()).eq('id', e.id!).select('id');
+      final rows = await _db
+          .from('daily_revenue')
+          .update({...e.toValues(), if (AppConfig.selfSignup) ...e.gapValues()})
+          .eq('id', e.id!)
+          .select('id');
       if (rows.isEmpty) throw Exception('message: 沒有權限修改這天的營收（可能已月結鎖帳）,');
     }
   }

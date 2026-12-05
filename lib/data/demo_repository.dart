@@ -2144,6 +2144,8 @@ class DemoRepository implements Repository {
       ramen: e.ramen,
       note: e.note,
       source: e.source,
+      gapReason: e.gapReason,
+      gapPending: e.gapPending,
     );
     final list = _revList(storeId);
     list.removeWhere((x) => x.id == saved.id);
@@ -2905,6 +2907,8 @@ class DemoRepository implements Repository {
       note: (e.note?.trim().isEmpty ?? true) ? null : e.note!.trim(),
       source: e.source,
       fileImportId: e.fileImportId,
+      gapReason: e.gapReason,
+      gapPending: e.gapPending,
     );
   }
 
