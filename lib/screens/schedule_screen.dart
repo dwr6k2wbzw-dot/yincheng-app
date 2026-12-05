@@ -1850,7 +1850,8 @@ class _PeopleScreenState extends State<_PeopleScreen> {
                 fontSize: AppType.small,
                 color: p.active && (p.userId == null || !p.userVerified) ? AppColors.warn : null)),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => _edit(p),
+        // 拖曳的順序還在存：先不開修改（存順序會一起送這個人的資料，同時改會被蓋掉；Codex P2）
+        onTap: _reordering ? null : () => _edit(p),
       );
 
   Future<void> _openImport() async {
@@ -1882,7 +1883,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
           ),
       ]),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _edit(null),
+        onPressed: _reordering ? null : () => _edit(null),
         icon: const Icon(Icons.person_add_alt_1),
         // 公版跟員工資料的新增按鈕叫一樣的名字（第四批驗收 2026-12-03：同一份名單兩個叫法）
         label: Text(AppConfig.selfSignup ? '新增員工' : '新增人員'),
