@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/models.dart';
 import '../data/start_actions.dart';
-import 'attendance_setup_screen.dart';
+import 'attendance_hub_screen.dart';
 
 export '../data/start_actions.dart';
 
@@ -18,5 +18,5 @@ Future<void> openStartAction(BuildContext context, Membership m, StartAction a) 
     state.tabRequest.value = a.tab;
     return;
   }
-  await nav.push(MaterialPageRoute<void>(builder: (_) => AttendanceSetupScreen(membership: m)));
+  await nav.push(MaterialPageRoute<void>(builder: (_) => AttendanceHubScreen(membership: m)));
 }

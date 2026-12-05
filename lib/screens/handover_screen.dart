@@ -514,6 +514,16 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   bool? _lineGroupBound; // 0156：這家店綁了 LINE 群組沒（只有老闆）
   Set<String>? _lineEvents; // 0162：哪些通知發到 LINE 群組（公版、只有老闆）
   StoreLineStatus? _lineStatus; // 0160：公版的店接上自己的 LINE 官方帳號沒（只有老闆）
+  bool _lineOpen = false; // 公版：LINE 卡片平常縮成一行，點開才看設定（修改清單 #42）
+
+  /// 縮成一行時寫的現況
+  String _lineSummary() {
+    if (!_isOwner) return (_lineLinks ?? 0) > 0 ? '私訊助理已綁定' : '可以綁定 LINE 私訊助理';
+    if (_lineStatus == null || _lineGroupBound == null) return '讀取中…';
+    if (!_lineStatus!.connected) return '還沒接上 LINE 官方帳號';
+    if (_lineGroupBound == false) return '官方帳號接好了，還沒綁群組';
+    return (_lineOn ?? true) ? '群組通知開著' : '群組通知關著';
+  }
 
   /// 公版的群組要透過店家自己的官方帳號綁（平台沒有公用的機器人）；隱城／小城外用店裡的機器人
   bool get _lineNeedsOwnAccount => AppConfig.selfSignup && _lineStatus?.connected != true;
@@ -636,14 +646,36 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         }
       }
     }
+    // 公版：平常縮成一行（現況＋點開），點了才看下面的設定（修改清單 #42）
+    if (AppConfig.selfSignup) {
+      final head = ListTile(
+        contentPadding: EdgeInsets.zero,
+        leading: Icon(Icons.forum_outlined, color: AppColors.primary),
+        title: const Text('LINE', style: TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(_lineSummary(), style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+        trailing: Icon(_lineOpen ? Icons.expand_less : Icons.expand_more),
+        onTap: () => setState(() => _lineOpen = !_lineOpen),
+      );
+      if (!_lineOpen) {
+        return Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: SectionCard(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4), child: head),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: 12),
+        child: SectionCard(child: Column(mainAxisSize: MainAxisSize.min, children: [head, const Divider(height: 1), _lineBody()])),
+      );
+    }
+    return Padding(padding: const EdgeInsets.only(top: 12), child: SectionCard(child: _lineBody()));
+  }
+
+  Widget _lineBody() {
     // 還沒綁群組：什麼都不會發，開關不亮、不能切（公版試用報告 2026-12-02 B：開關亮著卻沒有群組）。
     // 開關原本的設定不動，綁好群組就照原本的
     final unbound = _lineGroupBound == false;
     final on = !unbound && (_lineOn ?? true);
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: SectionCard(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+    return Column(mainAxisSize: MainAxisSize.min, children: [
           if (_isOwner) ...[
             // 順序照設定的順序：官方帳號（公版）→ 群組 → 通知開關（第四批驗收 2026-12-03：寫「先接官方帳號」卻排在最下面）
             if (AppConfig.selfSignup)
@@ -743,9 +775,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 ? TextButton(onPressed: _unlinkLine, child: const Text('解除'))
                 : TextButton(onPressed: _linkLine, child: const Text('綁定')),
           ),
-        ]),
-      ),
-    );
+        ]);
   }
 
   Widget _handoverTab(HandoverBoard b) {

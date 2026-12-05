@@ -11,8 +11,11 @@ import '../widgets/common.dart';
 /// 打卡設定（ops 0163，公版；只有老闆能改）：開不開放打卡、跟班表差幾分鐘算異常、
 /// 異常從哪天起列、補登幾次後要老闆核准、店長看不看得到薪資。改了會記在出勤異動紀錄。
 class AttendanceSettingsScreen extends StatefulWidget {
-  const AttendanceSettingsScreen({super.key, required this.membership});
+  const AttendanceSettingsScreen({super.key, required this.membership, this.embedded = false});
   final Membership membership;
+
+  /// 放在「打卡」那一頁的分頁裡（修改清單 #42）：不另外畫標題列
+  final bool embedded;
   @override
   State<AttendanceSettingsScreen> createState() =>
       _AttendanceSettingsScreenState();
@@ -153,9 +156,12 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final d = _draft;
-    return Scaffold(
-      appBar: AppBar(title: const Text('打卡設定')),
-      body: d == null
+    final body = _body(d);
+    if (widget.embedded) return body;
+    return Scaffold(appBar: AppBar(title: const Text('打卡設定')), body: body);
+  }
+
+  Widget _body(AttendanceSettings? d) => d == null
           ? (_loadError != null
               ? ErrorView(message: _loadError!, onRetry: _load)
               : const Center(child: CircularProgressIndicator()))
@@ -305,9 +311,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                     ),
                   ),
               ],
-            ),
-    );
-  }
+            );
 
   String _amendHelper() {
     final n = int.tryParse(_amend.text.trim());

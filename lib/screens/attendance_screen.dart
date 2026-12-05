@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_check_screen.dart' show MyOvertimeSection;
 import 'attendance_manage_screen.dart';
-import 'attendance_settings_screen.dart';
+import 'attendance_hub_screen.dart';
 import 'payroll_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 
@@ -258,7 +258,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
               if (AppConfig.selfSignup && _owner)
                 FilledButton.tonal(
                   onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => AttendanceSettingsScreen(membership: widget.membership)))
+                      .push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: widget.membership, initialTab: 1)))
                       .then((_) => _reload()),
                   child: const Text('打卡設定'),
                 ),
