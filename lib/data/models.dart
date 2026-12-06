@@ -761,7 +761,17 @@ class ExpenseItem {
   final double amount;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
-  ExpenseItem({required this.id, required this.name, required this.category, required this.amount, this.accountId, this.note});
+  /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
+  /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
+  final String breakevenKind;
+  ExpenseItem(
+      {required this.id,
+      required this.name,
+      required this.category,
+      required this.amount,
+      this.accountId,
+      this.note,
+      this.breakevenKind = 'normal'});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -769,8 +779,18 @@ class ExpenseItem {
         amount: (r['amount'] as num).toDouble(),
         accountId: r['account_id'] as String?,
         note: r['note'] as String?,
+        breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
       );
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
+  static const breakevenKindLabels = {
+    'normal': '一般',
+    'one_off': '一次性',
+    'bimonthly': '兩個月繳一次',
+    'sales_tax': '營業稅',
+  };
+
+  /// 新增支出時「打平怎麼算」的預設：名稱有營業稅就選營業稅，其他一般
+  static String defaultBreakevenKind(String name) => name.contains('營業稅') ? 'sales_tax' : 'normal';
   /// 常見支出項（可自行輸入其他）。刷卡手續費已改為自動計算（0039），不再放這裡
   static const commonNames = [
     '勞保', '健保', '勞退', '電費', '水費', '電信費', '營業稅', '會計費', '租賃稅', '其他',

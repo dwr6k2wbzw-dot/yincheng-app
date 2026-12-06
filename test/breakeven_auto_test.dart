@@ -1,0 +1,93 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/breakeven_auto.dart';
+import 'package:yincheng_ops/data/models.dart';
+
+// 金額都是虛構的
+ExpenseItem _item(String name, double amount, String kind) =>
+    ExpenseItem(id: name, name: name, category: 'misc', amount: amount, breakevenKind: kind);
+
+void main() {
+  test('看哪 3 個月：這個月之前的 3 個完整月份，跨年也對', () {
+    expect(breakevenWindow(DateTime(2026, 1, 15)), [DateTime(2025, 10), DateTime(2025, 11), DateTime(2025, 12)]);
+    expect(breakevenWindow(DateTime(2026, 7, 1)), [DateTime(2026, 4), DateTime(2026, 5), DateTime(2026, 6)]);
+  });
+
+  test('一次性不算、兩個月繳一次攤一半（含上個月那一半）、營業稅算變動攤一半', () {
+    final a = breakevenAuto([
+      BreakevenMonth(
+        month: DateTime(2026, 9),
+        revenue: 400000,
+        purchaseCost: 100000,
+        miscCost: 4000,
+        cardFee: 6000,
+        fixedRent: 80000,
+        payroll: 150000,
+        recurring: 10000,
+        items: [
+          _item('勞健保', 20000, 'normal'),
+          _item('週年活動演出費', 30000, 'one_off'),
+          _item('電費（兩個月）', 12000, 'bimonthly'),
+          _item('營業稅', 20000, 'sales_tax'),
+        ],
+      ),
+    ], priorItems: [
+      _item('電費（兩個月）', 8000, 'bimonthly'),
+      _item('營業稅', 16000, 'sales_tax'),
+      _item('裝修', 99000, 'one_off'),
+      _item('會計費', 5000, 'normal'),
+    ])!;
+    // 固定：80,000＋150,000＋10,000＋20,000＋6,000＋上個月 4,000；變動：110,000＋10,000＋上個月 8,000
+    expect(a.avgFixed, 270000);
+    expect(a.variableRate, closeTo(0.32, 1e-9));
+    expect(a.value, 397059);
+    expect(a.months, 1);
+    expect(autoBreakevenNote(a), '打平自動算：只有 1 個月的資料');
+  });
+
+  test('3 個月取平均；沒營收的月份不算；缺人事、租金寫出來', () {
+    final a = breakevenAuto([
+      BreakevenMonth(month: DateTime(2026, 8), revenue: 0, items: [_item('電費（兩個月）', 10000, 'bimonthly')]),
+      BreakevenMonth(
+          month: DateTime(2026, 9), revenue: 500000, purchaseCost: 150000, fixedRent: 80000, payroll: 150000),
+      BreakevenMonth(
+          month: DateTime(2026, 10), revenue: 400000, purchaseCost: 128000, autoRent: 40000, payroll: 100000),
+      BreakevenMonth(month: DateTime(2026, 11), revenue: 600000, purchaseCost: 180000),
+    ])!;
+    // 9 月：固定 230,000＋8 月電費一半 5,000；10 月：固定 100,000、變動 168,000；11 月：固定 0
+    expect(a.months, 3);
+    expect(a.avgFixed, closeTo(335000 / 3, 1e-6));
+    expect(a.variableRate, closeTo(498000 / 1500000, 1e-9));
+    expect(a.value, (335000 / 3 / (1 - 498000 / 1500000)).roundToDouble());
+    expect(a.missing, ['11 月沒有租金、人事']);
+    expect(autoBreakevenNote(a), '打平自動算：11 月沒有租金、人事');
+  });
+
+  test('滿 3 個月、什麼都不缺：沒有提醒', () {
+    final a = breakevenAuto([
+      for (final m in [9, 10, 11])
+        BreakevenMonth(
+            month: DateTime(2026, m), revenue: 300000, purchaseCost: 90000, fixedRent: 60000, payroll: 90000),
+    ])!;
+    expect(a.value, (150000 / 0.7).roundToDouble());
+    expect(autoBreakevenNote(a), isNull);
+    expect(autoBreakevenFormula(a, (v) => '\$${v.round()}'), '近 3 個月：平均固定成本 \$150000 ÷（1 − 變動成本率 30.0%）');
+  });
+
+  test('沒有能算的月份、變動成本率 ≥ 100%：不畫線（null）', () {
+    expect(breakevenAuto([]), isNull);
+    expect(breakevenAuto([BreakevenMonth(month: DateTime(2026, 9), revenue: 0, fixedRent: 50000)]), isNull);
+    expect(
+        breakevenAuto(
+            [BreakevenMonth(month: DateTime(2026, 9), revenue: 100000, purchaseCost: 100000, fixedRent: 50000)]),
+        isNull);
+  });
+
+  test('支出項目：讀資料庫認不得的值當一般；名稱有營業稅預設算營業稅', () {
+    final row = {'id': 'x', 'name': '電費', 'category': 'misc', 'amount': 100};
+    expect(ExpenseItem.fromRow(row).breakevenKind, 'normal');
+    expect(ExpenseItem.fromRow({...row, 'breakeven_kind': 'bimonthly'}).breakevenKind, 'bimonthly');
+    expect(ExpenseItem.fromRow({...row, 'breakeven_kind': 'weird'}).breakevenKind, 'normal');
+    expect(ExpenseItem.defaultBreakevenKind('5-6 月營業稅'), 'sales_tax');
+    expect(ExpenseItem.defaultBreakevenKind('電費'), 'normal');
+  });
+}

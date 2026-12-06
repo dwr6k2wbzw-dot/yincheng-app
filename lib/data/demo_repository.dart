@@ -2527,7 +2527,23 @@ class DemoRepository implements Repository {
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
-  ) async => _isStaff ? [] : [...?_expItems[_ek(storeId, month)]];
+  ) async => _isStaff ? [] : [...?(_expItems[_ek(storeId, month)] ?? _demoPastItems(storeId, month))];
+
+  /// 範例店前 4 個月的示範支出（虛構，不是兩家店的）：打平自動算看得到一次性、兩個月繳一次、營業稅怎麼算（ops 0207）
+  List<ExpenseItem>? _demoPastItems(String storeId, DateTime month) {
+    if (!isSampleStore(storeId)) return null;
+    final now = taipeiNow();
+    final back = (now.year - month.year) * 12 + now.month - month.month;
+    if (back < 1 || back > 4) return null;
+    final odd = back.isOdd; // 兩個月繳一次的隔月出現
+    return _expItems[_ek(storeId, month)] = [
+      ExpenseItem(id: 'ep$back-1', name: '勞健保', category: 'payroll', amount: 18000),
+      ExpenseItem(id: 'ep$back-2', name: '電信費', category: 'misc', amount: 1200),
+      if (odd) ExpenseItem(id: 'ep$back-3', name: '電費（兩個月）', category: 'misc', amount: 24000, breakevenKind: 'bimonthly'),
+      if (odd) ExpenseItem(id: 'ep$back-4', name: '營業稅', category: 'misc', amount: 30000, breakevenKind: 'sales_tax'),
+      if (back == 2) ExpenseItem(id: 'ep$back-5', name: '週年活動演出費', category: 'misc', amount: 15000, breakevenKind: 'one_off'),
+    ];
+  }
   @override
   Future<void> saveExpenseItem(
     String storeId,
@@ -2546,6 +2562,7 @@ class DemoRepository implements Repository {
         amount: item.amount,
         accountId: item.accountId,
         note: item.note,
+        breakevenKind: item.breakevenKind,
       ),
     );
   }
@@ -2589,7 +2606,8 @@ class DemoRepository implements Repository {
     _breakeven[storeId] = (breakeven: b, target: target);
   }
   final _breakeven = <String, BreakevenLines>{};
-  static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);
+  // 打平留白＝App 自動算（ops 0207），範例店示範自動算
+  static const BreakevenLines _demoBreakeven = (breakeven: null, target: 480000);
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;

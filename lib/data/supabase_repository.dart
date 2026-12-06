@@ -598,12 +598,18 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('created_at');
+    // 資料庫還沒有 0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note');
+      rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      rows = await q('id, name, category, amount');
+      try {
+        rows = await q('id, name, category, amount, account_id, note');
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        rows = await q('id, name, category, amount');
+      }
     }
     return _remember(_ck('items', [storeId, _mk(month)]), rows, (raw) => _rows(raw).map(ExpenseItem.fromRow).toList());
   }
@@ -616,6 +622,7 @@ class SupabaseRepository implements Repository {
       'amount': item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
+      'breakeven_kind': item.breakevenKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -634,7 +641,13 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      await write(_withoutPl(row));
+      final noKind = {...row}..remove('breakeven_kind');
+      try {
+        await write(noKind);
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        await write(_withoutPl(noKind));
+      }
     }
   }
 
