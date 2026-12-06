@@ -392,6 +392,15 @@ abstract class Repository {
   Future<void> setCountStatus(String countId, CountStatus status, {String? voidReason});
   /// 每個品項目前的庫存：最近一次盤點（草稿、作廢、退回不算）＋之後進貨明細加進來的（0087）
   Future<Map<String, StockLevel>> latestStock(String storeId);
+  // ---------------- 進貨加進庫存、叫貨單（0203，只在公版） ----------------
+  /// 一筆進貨的品項，加進庫存用（「其他差額」那一行、0087 時代已經對應好的不列）
+  Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId);
+  /// 店員逐行確認：哪幾行加進哪個庫存品項、加幾個，哪幾行不入庫存；回傳處理了幾行
+  Future<int> receiveStock(String purchaseId, List<StockReceiveDecision> lines);
+  /// 待入庫：since 以後的進貨裡，還有品項沒決定要不要加進庫存的（資料庫還沒更新、沒權限時回傳空清單）
+  Future<List<PendingStockPurchase>> pendingStockPurchases(String storeId, DateTime since);
+  /// 叫貨單分廠商：每個庫存品項最近一次是跟哪家廠商進的（品項 id → 廠商名稱；沒有就空的）
+  Future<Map<String, String>> stockOrderVendors(String storeId);
   /// 每個品項最後一次盤點的數量、哪天、誰盤的（0104：庫存只看最後盤點量）
   Future<Map<String, LastCount>> stockLastCounts(String storeId);
   /// 盤點一次存完（0104）：建立＋每一項＋送出同一個交易；requestId 相同的重送不會存兩張。

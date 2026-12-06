@@ -351,7 +351,9 @@ class StockLevel {
   final double qty; // 目前＝盤點＋之後進貨
   final DateTime? date; // 最近一次盤點的營業日（沒盤過＝null）
   final double purchased; // 盤點之後進貨加進來的
-  const StockLevel(this.qty, this.date, {this.purchased = 0});
+  /// 盤點之後有沒有任何進貨／入庫（進了又全退掉也算有；0203：分得出「不知道」和「剩 0」）
+  final bool moved;
+  const StockLevel(this.qty, this.date, {this.purchased = 0, bool? moved}) : moved = moved ?? purchased != 0;
   double? get counted => date == null ? null : qty - purchased;
 }
 
@@ -366,6 +368,9 @@ class PurchaseItem {
   String source; // ai＝拍照辨識、manual＝手動
   bool sure; // 辨識有把握（只在畫面上用，不存）
   bool decided; // 店員已決定要不要入庫存（只在畫面上用；辨識有對應、或讀回已存的＝true）
+  /// 拍照辨識建議對應的庫存品項、加幾個（0203 公版「加進庫存」預先帶入用；只在畫面上用，不存）
+  String? hintProductId;
+  double? hintStockQty;
   PurchaseItem({
     required this.name,
     required this.qty,
@@ -376,12 +381,14 @@ class PurchaseItem {
     this.source = 'manual',
     this.sure = true,
     bool? decided,
+    this.hintProductId,
+    this.hintStockQty,
   }) : decided = decided ?? productId != null;
   /// 小計：同資料庫 amount（qty × unit_price，四捨五入到分）
   double get amount => ((unitPrice ?? 0) * qty * 100).round() / 100;
   PurchaseItem copy() => PurchaseItem(
       name: name, qty: qty, unit: unit, unitPrice: unitPrice, productId: productId, stockQty: stockQty,
-      source: source, sure: sure, decided: decided);
+      source: source, sure: sure, decided: decided, hintProductId: hintProductId, hintStockQty: hintStockQty);
   bool get toStock => productId != null && stockQty != null && stockQty != 0;
 
   /// negate＝退貨：數量、庫存都用負數（明細合計才會等於進貨的負數金額，0006 核銷檢查）
@@ -436,8 +443,66 @@ class SlipReading {
               source: 'ai',
               sure: it['sure'] == true,
               decided: true,
+              // 公版「加進庫存」（0203）：辨識建議的品項先帶進確認畫面，店員確認才算
+              hintProductId: it['product_id'] as String?,
+              hintStockQty: it['stock_qty'] == null ? null : _d(it['stock_qty']),
             ),
         ],
+      );
+}
+
+/// 進貨的一行品項，加進庫存用（0203 公版）
+class StockReceiveLine {
+  final String itemId;
+  final String name;
+  final double qty; // 單據上的數量（退貨是負數）
+  final String? unit;
+  final bool done; // 已經決定過（加進庫存或不入庫存）
+  final String? productId; // 已經加進哪個庫存品項（done 而且 null＝不入庫存）
+  final double? stockQty;
+  const StockReceiveLine({
+    required this.itemId,
+    required this.name,
+    required this.qty,
+    this.unit,
+    this.done = false,
+    this.productId,
+    this.stockQty,
+  });
+}
+
+/// 一行的決定：productId＝null 是「不入庫存」
+class StockReceiveDecision {
+  final String itemId;
+  final String? productId;
+  final double? qty;
+  const StockReceiveDecision(this.itemId, this.productId, this.qty);
+  Map<String, dynamic> toJson() => {'item': itemId, 'product': productId, 'qty': productId == null ? null : qty};
+}
+
+/// 還有品項沒決定要不要加進庫存的進貨（0203 purchase_stock_pending）
+class PendingStockPurchase {
+  final String id;
+  final DateTime date;
+  final String? vendor;
+  final String categoryCode;
+  final double amount;
+  final int items; // 還沒決定的品項數
+  const PendingStockPurchase({
+    required this.id,
+    required this.date,
+    this.vendor,
+    required this.categoryCode,
+    required this.amount,
+    required this.items,
+  });
+  factory PendingStockPurchase.fromRow(Map<String, dynamic> r) => PendingStockPurchase(
+        id: r['purchase_id'] as String,
+        date: DateTime.parse(r['purchase_date'] as String),
+        vendor: r['vendor_name'] as String?,
+        categoryCode: r['category_code'] as String,
+        amount: _d(r['amount']),
+        items: (r['items'] as num).toInt(),
       );
 }
 

@@ -3177,9 +3177,10 @@ class DemoRepository implements Repository {
           qty: 6,
           unit: first?.unit ?? '瓶',
           unitPrice: 650,
-          productId: first?.id,
-          stockQty: first == null ? null : 6,
           source: 'ai',
+          // 同正式版（0203）：辨識只「建議」對應的庫存品項，公版存好後由店員確認才加進庫存
+          hintProductId: first?.id,
+          hintStockQty: first == null ? null : 6,
         ),
         PurchaseItem(
           name: '通寧水 200ml',
@@ -3351,6 +3352,16 @@ class DemoRepository implements Repository {
       }
     }
     if (items != null) {
+      // 同資料庫 0203：同一行的品名、數量、單位沒變，加進庫存的決定留著；換了的那一行回到待入庫
+      final before = _items[id] ?? const <PurchaseItem>[];
+      for (var i = 0; i < before.length; i++) {
+        final n = i < items.length ? items[i] : null;
+        final o = before[i];
+        if (n == null || n.name.trim() != o.name.trim() || n.qty != o.qty || (n.unit ?? '') != (o.unit ?? '') ||
+            negate != (_itemNegate[id] == true)) {
+          _stockLines.remove('$id#$i');
+        }
+      }
       _items[id] = [
         for (final it in items)
           PurchaseItem(
@@ -3477,42 +3488,131 @@ class DemoRepository implements Repository {
 
   @override
   Future<Map<String, StockLevel>> latestStock(String storeId) async {
-    final counted = <String, (double, DateTime, DateTime)>{};
-    for (final c in _counts.reversed) {
-      if (c.status != CountStatus.submitted && c.status != CountStatus.approved)
-        continue;
-      for (final e in (_lines[c.id] ?? {}).entries) {
-        counted.putIfAbsent(
-          e.key,
-          () => (e.value, c.bizDate, _countedAt[c.id] ?? DateTime(2000)),
-        );
-      }
-    }
-    // 盤點之後的進貨明細（同資料庫 stock_levels）
+    // 最後盤點量＋之後加進庫存的進貨（同資料庫 stock_levels，0087／0203）
+    final last = await stockLastCounts(storeId);
     final inflow = <String, double>{};
+    void add(String pid, double q, (DateTime, DateTime) meta) {
+      final c = last[pid];
+      final after = c == null ||
+          meta.$1.isAfter(c.date) ||
+          (_sameDayStock(meta.$1, c.date) && meta.$2.isAfter(c.at ?? DateTime(2000)));
+      if (after) inflow[pid] = (inflow[pid] ?? 0) + q;
+    }
+
     for (final e in _items.entries) {
       final meta = _purchaseMeta[e.key];
-      if (meta == null) continue;
-      for (final it in e.value.where((x) => x.toStock)) {
-        final c = counted[it.productId];
-        final after =
-            c == null ||
-            meta.$1.isAfter(c.$2) ||
-            (meta.$1 == c.$2 && meta.$2.isAfter(c.$3));
-        if (after)
-          inflow[it.productId!] =
-              (inflow[it.productId!] ?? 0) +
-              (_itemNegate[e.key] == true ? -it.stockQty! : it.stockQty!);
+      if (meta == null || !_purchases.any((p) => p.id == e.key)) continue;
+      if (_cafeDemo(storeId) != _cafePurchaseIds.contains(e.key)) continue;
+      final neg = _itemNegate[e.key] == true;
+      for (final (i, it) in e.value.indexed) {
+        if (it.toStock) {
+          add(it.productId!, neg ? -it.stockQty!.abs() : it.stockQty!.abs(), meta);
+        } else if (_stockLines['${e.key}#$i'] case (final String pid, final double q)) {
+          add(pid, q, meta);
+        }
       }
     }
     return {
-      for (final id in {...counted.keys, ...inflow.keys})
+      for (final id in {...last.keys, ...inflow.keys})
         id: StockLevel(
-          (counted[id]?.$1 ?? 0) + (inflow[id] ?? 0),
-          counted[id]?.$2,
+          (last[id]?.qty ?? 0) + (inflow[id] ?? 0),
+          last[id]?.date,
           purchased: inflow[id] ?? 0,
+          moved: inflow.containsKey(id),
         ),
     };
+  }
+
+  // ---------------- 進貨加進庫存、叫貨單（0203，示範） ----------------
+  static bool _sameDayStock(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+  // 品項的編號＝「進貨 id#第幾行」；值＝(庫存品項 id 或 null＝不入庫存, 加幾個)
+  final _stockLines = <String, (String?, double?)>{};
+
+  @override
+  Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {
+    final neg = _itemNegate[purchaseId] == true;
+    return [
+      for (final (i, it) in (_items[purchaseId] ?? const <PurchaseItem>[]).indexed)
+        if (!isDiffLine(it.name) && !it.toStock)
+          StockReceiveLine(
+            itemId: '$purchaseId#$i',
+            name: it.name,
+            qty: neg ? -it.qty.abs() : it.qty.abs(),
+            unit: it.unit,
+            done: _stockLines.containsKey('$purchaseId#$i'),
+            productId: _stockLines['$purchaseId#$i']?.$1,
+            stockQty: _stockLines['$purchaseId#$i']?.$2,
+          ),
+    ];
+  }
+
+  @override
+  Future<int> receiveStock(String purchaseId, List<StockReceiveDecision> lines) async {
+    if (lines.isEmpty) throw Exception('message: 請至少確認一行,');
+    final items = _items[purchaseId] ?? const <PurchaseItem>[];
+    for (final l in lines) {
+      final i = int.tryParse(l.itemId.split('#').last) ?? -1;
+      if (!l.itemId.startsWith('$purchaseId#') || i < 0 || i >= items.length) {
+        throw Exception('message: 找不到這一行品項，請重新整理,');
+      }
+      if (l.productId != null && (l.qty == null || l.qty == 0)) throw Exception('message: 加進庫存的數量不能是 0,');
+    }
+    for (final l in lines) {
+      _stockLines[l.itemId] = (l.productId, l.productId == null ? null : l.qty);
+    }
+    return lines.length;
+  }
+
+  @override
+  Future<List<PendingStockPurchase>> pendingStockPurchases(String storeId, DateTime since) async {
+    final out = <PendingStockPurchase>[];
+    for (final e in _items.entries) {
+      final meta = _purchaseMeta[e.key];
+      final p = _purchases.where((x) => x.id == e.key).firstOrNull;
+      if (meta == null || p == null || meta.$1.isBefore(DateTime(since.year, since.month, since.day))) continue;
+      if (_cafeDemo(storeId) != _cafePurchaseIds.contains(e.key)) continue;
+      var n = 0;
+      for (final (i, it) in e.value.indexed) {
+        if (!isDiffLine(it.name) && !it.toStock && !_stockLines.containsKey('${e.key}#$i')) n++;
+      }
+      if (n > 0) {
+        out.add(PendingStockPurchase(
+          id: e.key,
+          date: meta.$1,
+          vendor: p.supplierName,
+          categoryCode: p.categoryCode,
+          amount: p.amount,
+          items: n,
+        ));
+      }
+    }
+    out.sort((a, b) => b.date.compareTo(a.date));
+    return out;
+  }
+
+  @override
+  Future<Map<String, String>> stockOrderVendors(String storeId) async {
+    // 範例酒吧：之前跟哪家叫過（示範）；之後加進庫存的進貨照最近一次蓋過去
+    final out = <String, String>{
+      if (isSampleStore(storeId) && !_cafeDemo(storeId)) ...{'p1': '示範酒商A', 'p3': '示範酒商B', 'p5': '示範水果行'},
+    };
+    final seen = <String, (DateTime, DateTime)>{};
+    for (final e in _items.entries) {
+      final meta = _purchaseMeta[e.key];
+      final vendor = _purchases.where((x) => x.id == e.key).firstOrNull?.supplierName;
+      if (meta == null || vendor == null || vendor.trim().isEmpty) continue;
+      if (_cafeDemo(storeId) != _cafePurchaseIds.contains(e.key)) continue;
+      for (final (i, it) in e.value.indexed) {
+        final pid = it.toStock ? it.productId : _stockLines['${e.key}#$i']?.$1;
+        if (pid == null) continue;
+        final prev = seen[pid];
+        if (prev == null || meta.$1.isAfter(prev.$1) || (_sameDayStock(meta.$1, prev.$1) && meta.$2.isAfter(prev.$2))) {
+          seen[pid] = meta;
+          out[pid] = vendor;
+        }
+      }
+    }
+    return out;
   }
 
   final _countedAt = <String, DateTime>{};
@@ -3577,7 +3677,7 @@ class DemoRepository implements Repository {
     }
     final i = list.indexWhere((x) => x.id == p.id);
     final np = Product(
-      p.id.isEmpty ? 'p${_seq++}' : p.id,
+      p.id.isEmpty ? 'pn${_seq++}' : p.id, // 跟範例的 p1～p6 分開（新增成庫存品項時撞到 p1，0203）
       p.name,
       p.category,
       p.unit,

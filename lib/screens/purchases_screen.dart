@@ -18,6 +18,7 @@ import '../widgets/photo_thumb.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
+import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
 import '../data/saas_words.dart';
@@ -681,10 +682,12 @@ String vendorGroupName(Purchase p, VendorRules rules) =>
     normalizeVendorName((p.supplierName ?? '').trim().isNotEmpty ? p.supplierName! : (p.memo ?? ''), rules) ?? '未填廠商';
 
 class PurchaseFormScreen extends StatefulWidget {
-  const PurchaseFormScreen({super.key, required this.membership, this.editing});
+  const PurchaseFormScreen({super.key, required this.membership, this.editing, this.stockReceive});
   final Membership membership;
   /// 修改既有的 App 暫記（null＝新增）
   final Purchase? editing;
+  /// 存好後問要不要把品項加進庫存（0203；測試可以指定，預設只在公版）
+  final bool? stockReceive;
   @override
   State<PurchaseFormScreen> createState() => _PurchaseFormScreenState();
 }
@@ -1327,6 +1330,41 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     return first == null;
   }
 
+  /// 存好進貨後問要不要把照片讀到的品項加進庫存（0203，公版）：
+  /// 「現在確認」→ 換成加進庫存的畫面（進貨表單照樣回報「存好了」）；「稍後」→ 留在庫存頁的「待入庫」
+  Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines, bool isReturn, String vendor) async {
+    final now = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: Text(isReturn ? '要從庫存扣掉嗎？' : '要加進庫存嗎？'),
+        content: Text('這張單讀到 ${lines.length} 項品項。一行一行確認後，庫存就會${isReturn ? '扣掉' : '加上去'}；'
+            '沒空可以先按「稍後」，之後在庫存頁的「待入庫」補。'),
+        actions: [
+          TextButton(key: const Key('stock-receive-later'), onPressed: () => Navigator.pop(c, false), child: const Text('稍後')),
+          FilledButton(key: const Key('stock-receive-now'), onPressed: () => Navigator.pop(c, true), child: const Text('現在確認')),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (now != true) {
+      Navigator.pop(context, true);
+      return;
+    }
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<bool>(
+        builder: (_) => StockReceiveScreen(
+          membership: widget.membership,
+          purchaseId: purchaseId,
+          title: '${vendor.isEmpty ? '沒寫廠商' : vendor}・${DateFormat('M/d').format(_date!)}',
+          hints: [for (final it in lines) (it.name.trim(), it.hintProductId, it.hintStockQty)],
+          afterSave: true,
+        ),
+      ),
+      result: true,
+    );
+  }
+
   Future<void> _save() async {
     if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
     final raw = double.tryParse(_amount.text.replaceAll(',', ''));
@@ -1390,7 +1428,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     try {
       // 主檔＋品項一次存完，全部成功才算（0089 修復）；新增時 clientRequestId 擋重送，
       // 斷線重送會接續存好既有那筆、不會被擋住（0089 修復）
-      await app.repo.savePurchaseWithItems(
+      final savedId = await app.repo.savePurchaseWithItems(
         purchaseId: widget.editing?.id,
         purchase: NewPurchase(
           storeId: widget.membership.storeId,
@@ -1417,6 +1455,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
         if (widget.editing == null) _drafts.remove(_draftKey);
         showMessage(context, widget.editing != null ? '已修改' : '已新增', top: AppConfig.selfSignup);
+        // 公版（0203，老闆 2026-12-06）：照片讀到品項的新進貨，存好馬上問要不要加進庫存（店員逐行確認）
+        final stockLines = [for (final it in rows) if (!isDiffLine(it.name) && !it.toStock) it];
+        if ((widget.stockReceive ?? AppConfig.selfSignup) && widget.editing == null && stockLines.isNotEmpty) {
+          await _askReceive(savedId, stockLines, isReturn, name);
+          return;
+        }
         Navigator.pop(context, true);
       }
     } catch (e) {
