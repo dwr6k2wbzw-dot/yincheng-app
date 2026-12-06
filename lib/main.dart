@@ -138,13 +138,18 @@ class _AuthGateState extends State<AuthGate> {
     if (_signedIn != null) return;
     final state = AppScope.of(context);
     _signedIn = state.repo.isSignedIn;
-    if (_signedIn!) state.loadMemberships();
+    if (_signedIn!) {
+      state.loadMemberships();
+      state.startRoleWatch();
+    }
     state.repo.signedInChanges.listen((v) {
       if (!mounted || v == _signedIn) return;
       setState(() => _signedIn = v);
       if (v) {
         state.loadMemberships();
+        state.startRoleWatch();
       } else {
+        state.stopRoleWatch();
         state.clear();
       }
     });

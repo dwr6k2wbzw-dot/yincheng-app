@@ -15,12 +15,24 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/dashboard_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
-Future<AppState> _open(WidgetTester tester, {required bool confirmed}) async {
+/// 「資料庫」那邊的身分：[demoteTo] 設了，就把老闆那家店的身分換掉（模擬老闆在別台裝置降權）
+class _Repo extends DemoRepository {
+  Role? demoteTo;
+  @override
+  bool get isSignedIn => true;
+  @override
+  Future<List<Membership>> myMemberships() async => [
+        for (final m in await super.myMemberships())
+          demoteTo != null && m.role == Role.owner ? _as(m, demoteTo!) : m
+      ];
+}
+
+Future<AppState> _open(WidgetTester tester, {required bool confirmed, _Repo? repo}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1440, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = DemoRepository();
+  repo ??= _Repo();
   final state = AppState(repo);
   state.memberships = await repo.myMemberships();
   state.current = state.memberships.firstWhere((m) => m.role == Role.owner);
@@ -64,5 +76,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsNothing);
     expect(find.text('打平・淨利目標'), findsNothing);
+  });
+
+  testWidgets('在別台裝置被降權：重新確認身分後，開著的視窗關掉、卡片也不再顯示打平和目標', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsOneWidget);
+    repo.demoteTo = Role.staff;
+    await state.refreshRoles();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    expect(find.byKey(const Key('breakeven-edit')), findsNothing);
+    expect(find.textContaining('距淨利目標'), findsNothing);
+  });
+
+  testWidgets('按設定時先確認身分：資料庫那邊已經降權就不打開視窗', (tester) async {
+    final repo = _Repo();
+    await _open(tester, confirmed: true, repo: repo);
+    repo.demoteTo = Role.staff;
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    expect(find.byKey(const Key('breakeven-edit')), findsNothing);
   });
 }

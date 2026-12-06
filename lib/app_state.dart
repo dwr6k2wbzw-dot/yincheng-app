@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -196,6 +198,38 @@ class AppState extends ChangeNotifier {
     final n = await repo.claimInvite(code);
     if (n >= 0) await loadMemberships();
     return n;
+  }
+
+  /// 重新向資料庫確認身分（老闆在別台裝置把人降成員工時，這台也要跟著變；複審 2026-12-06 P2）。
+  /// 身分沒變就不換 [current]（畫面不重來）；讀不到（沒網路）就照舊
+  Future<void> refreshRoles() async {
+    if (!repo.isSignedIn) return;
+    try {
+      final fresh = await repo.myMemberships();
+      if (!repo.isSignedIn) return;
+      memberships = fresh;
+      final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
+      if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+      rolesConfirmed = true;
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Timer? _roleTimer;
+  AppLifecycleListener? _roleLifecycle;
+
+  /// 登入期間每 2 分鐘、App 從背景回來時都重新確認身分（登入畫面那層開、登出時關）
+  void startRoleWatch() {
+    stopRoleWatch();
+    _roleTimer = Timer.periodic(const Duration(minutes: 2), (_) => refreshRoles());
+    _roleLifecycle = AppLifecycleListener(onResume: refreshRoles);
+  }
+
+  void stopRoleWatch() {
+    _roleTimer?.cancel();
+    _roleTimer = null;
+    _roleLifecycle?.dispose();
+    _roleLifecycle = null;
   }
 
   /// 店名改了之後重讀店家清單：停在同一家店、畫面不重來（ops 0202）

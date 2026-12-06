@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -343,6 +345,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
   Future<void> _editBreakeven(BreakevenLines cur) async {
+    // 打開前先向資料庫確認身分：在別台裝置被降成員工的話就不打開（複審 2026-12-06 P2）
+    final app = AppScope.of(context);
+    await app.refreshRoles();
+    if (!mounted || !_linesAllowed(app)) return;
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
@@ -444,7 +450,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _last = d;
           final updating = !offline && snap.connectionState != ConnectionState.done;
           return RefreshIndicator(
-            onRefresh: () async => _reload(),
+            onRefresh: () async {
+              // 下拉重新整理也重新確認身分（被降成員工就不再顯示打平、目標；複審 2026-12-06 P2）
+              unawaited(AppScope.of(context).refreshRoles());
+              _reload();
+            },
             child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
               // 先顯示上次的資料時，最上面一條細線表示正在更新
               if (offline)
