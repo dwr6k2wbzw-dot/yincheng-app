@@ -7,7 +7,6 @@ import '../data/stock_math.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
-import 'stock_counts_screen.dart' show fmtQty;
 
 /// 進貨品項加進庫存（ops 0203，只在公版；老闆 2026-12-06）：
 /// 拍單據讀出來的品項，店員一行一行確認「加進哪個庫存品項、加幾個」或「不入庫存」，確認過的才算。
@@ -257,7 +256,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       color = AppColors.warn;
     } else {
       final q = c.qty!;
-      what = '${q < 0 ? '從' : '加進'}「${p.name}」${q < 0 ? '扣掉' : ''} ${fmtQty(q.abs())} ${p.unit}';
+      what = '${q < 0 ? '從' : '加進'}「${p.name}」${q < 0 ? '扣掉' : ''} ${fmtReceiveQty(q.abs())} ${p.unit}';
       color = ok ? AppColors.good : null;
     }
     final unit = (l.unit ?? '').trim();
@@ -266,7 +265,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       child: Semantics(
         button: true,
         // 讀螢幕軟體：整行念「品名，單據幾個，決定」；打勾那顆另外是一個核取方塊
-        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，$what',
+        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，$what',
         child: InkWell(
           key: Key('stock-receive-line-${l.itemId}'),
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -301,7 +300,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
                         Expanded(child: Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                        Text('${l.qty < 0 ? '退 ' : ''}${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
+                        Text('${l.qty < 0 ? '退 ' : ''}${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
                       ]),
                       const SizedBox(height: 3),
@@ -334,7 +333,7 @@ class _ReceiveLineSheet extends StatefulWidget {
 class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
   late bool _skip = widget.initial?.skip ?? false;
   late String? _productId = widget.initial?.productId;
-  late final _qty = TextEditingController(text: widget.initial?.qty == null ? '' : fmtQty(widget.initial!.qty!.abs()));
+  late final _qty = TextEditingController(text: widget.initial?.qty == null ? '' : fmtReceiveQty(widget.initial!.qty!.abs()));
   final _search = TextEditingController();
   late List<Product> _products = widget.products;
   Product? _created;
@@ -365,7 +364,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
       // 單位跟單據一樣（或單據沒寫）帶單據上的數量，不一樣就清空請店員換算
       if (prev == null || prev.unit.trim() != p.unit.trim() || _qty.text.trim().isEmpty) {
         final unit = (widget.line.unit ?? '').trim();
-        _qty.text = unit.isEmpty || unit == p.unit.trim() ? fmtQty(widget.line.qty.abs()) : '';
+        _qty.text = unit.isEmpty || unit == p.unit.trim() ? fmtReceiveQty(widget.line.qty.abs()) : '';
       }
     });
   }
@@ -401,7 +400,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
     }
     final p = _product;
     if (p == null) return setState(() => _error = '請選要加進哪個庫存品項，或選「不入庫存」');
-    final v = parseQty(_qty.text);
+    final v = parseReceiveQty(_qty.text);
     if (v == null || v == 0) return setState(() => _error = '請打加幾個 ${p.unit}（例如 6 或 0.5）');
     Navigator.pop(context, (_Choice(productId: p.id, qty: _returning ? -v : v), _created));
   }
@@ -429,7 +428,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
             Text(l.name, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text('單據：${_returning ? '退貨 ' : ''}${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
+            Text('單據：${_returning ? '退貨 ' : ''}${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, children: [

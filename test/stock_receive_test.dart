@@ -91,6 +91,18 @@ void main() {
       expect(suggestOrderQty(2, null), isNull);
     });
 
+    test('加進庫存的數量：兩位小數照實記（盤點的只到 0.1）', () {
+      expect(parseReceiveQty('0.25'), 0.25);
+      expect(parseReceiveQty(' 48 '), 48);
+      expect(parseReceiveQty('0.125'), 0.13);
+      expect(parseReceiveQty('-1'), isNull);
+      expect(parseReceiveQty('100001'), isNull);
+      expect(parseReceiveQty('abc'), isNull);
+      expect(fmtReceiveQty(0.25), '0.25');
+      expect(fmtReceiveQty(1.5), '1.5');
+      expect(fmtReceiveQty(2), '2');
+    });
+
     test('叫貨文字', () {
       expect(
         stockOrderText(

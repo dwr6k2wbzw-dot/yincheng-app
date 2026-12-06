@@ -117,3 +117,19 @@ String stockOrderText(String storeName, String? vendor, List<(String, num, Strin
     '麻煩回覆可以送貨的時間，謝謝！',
   ].join('\n');
 }
+
+/// 加進庫存的數量：最多兩位小數（同資料庫 numeric(12,2)），0～100000；打錯的回 null。
+/// 盤點用的 [parseQty] 只到 0.1（瓶的幾成），收貨的 0.25 公斤要照實記（Codex P2）
+double? parseReceiveQty(String text) {
+  final v = double.tryParse(text.trim());
+  if (v == null || v < 0 || v > 100000) return null;
+  return (v * 100).round() / 100;
+}
+
+/// 加進庫存的數量顯示：最多兩位小數，後面的 0 不寫（1.50 → 1.5、2.00 → 2）
+String fmtReceiveQty(double q) {
+  final r = (q * 100).round() / 100;
+  if (r == r.roundToDouble()) return r.toInt().toString();
+  final s = r.toStringAsFixed(2);
+  return s.endsWith('0') ? s.substring(0, s.length - 1) : s;
+}

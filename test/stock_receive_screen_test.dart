@@ -220,13 +220,17 @@ void main() {
     await tester.tap(find.text('Campari'));
     await tester.pumpAndSettle();
     expect(qty(), '3');
-    // 全形的小數點照樣認得：１．５ → 1.5，不會變成 15（Codex P2）
-    await tester.enterText(find.byKey(const Key('stock-receive-qty')), '１．５');
+    // 全形的小數點照樣認得、兩位小數照實記：０．２５ → 0.25，不會變成 25 或 0.3（Codex P2）
+    await tester.enterText(find.byKey(const Key('stock-receive-qty')), '０．２５');
     await tester.pumpAndSettle();
-    expect(qty(), '1.5');
+    expect(qty(), '0.25');
     await tester.tap(find.byKey(const Key('stock-receive-line-ok')));
     await tester.pumpAndSettle();
-    expect(find.text('加進「Campari」 1.5 瓶'), findsOneWidget);
+    expect(find.text('加進「Campari」 0.25 瓶'), findsOneWidget);
+    // 再打開不改就確認：數量不變
+    await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
+    await tester.pumpAndSettle();
+    expect(qty(), '0.25');
   });
 
   testWidgets('還沒有任何庫存品項：待入庫照樣列，可以回去用單據上的品項新增（Codex P2）', (tester) async {
