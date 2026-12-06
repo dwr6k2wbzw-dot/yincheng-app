@@ -12,6 +12,20 @@
 ///   健保 5.17%（健保會 2026-11-25 建議維持）；**健保第 1 級 30,900 是照「第 1 級＝最低工資」推的，健保署的 116 年表還沒核對（未驗證）**
 library;
 
+import 'attendance_models.dart';
+
+/// 這個月適用的投保級距：生效日在月底以前、最近的那一筆薪率的投保級距
+/// （跟帶入薪資挑薪率的規則一樣；之後才調整的級距不會拿來算舊月份，Codex P2）。沒有那筆、那筆沒填 → null。
+double? insuredOn(List<PayRate> rates, DateTime month) {
+  final end = DateTime(month.year, month.month + 1, 0);
+  PayRate? pick;
+  for (final r in rates) {
+    if (r.effectiveFrom.isAfter(end)) continue;
+    if (pick == null || r.effectiveFrom.isAfter(pick.effectiveFrom)) pick = r;
+  }
+  return pick?.insuredSalary;
+}
+
 class InsuranceTable {
   final DateTime from;
 

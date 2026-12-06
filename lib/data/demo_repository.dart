@@ -7413,6 +7413,12 @@ class DemoRepository implements Repository {
       List.of(_rates[personId] ?? const []);
 
   @override
+  Future<Map<String, List<PayRate>>> storePayRates(String storeId) async {
+    final m = await shiftMonth(storeId, DateTime.now());
+    return {for (final p in m.people) p.id: List.of(_rates[p.id] ?? const <PayRate>[])};
+  }
+
+  @override
   Future<void> addPayRate(String storeId, String personId, PayRate r) async {
     final list = _rates.putIfAbsent(personId, () => []);
     if (list.any((x) => x.effectiveFrom == r.effectiveFrom)) {

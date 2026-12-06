@@ -633,6 +633,8 @@ abstract class Repository {
   /// 到職日（班表人員 shift_people.hire_date；老闆、店長能改，ops 0028）；null＝清掉
   Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate);
   Future<List<PayRate>> payRates(String personId);
+  /// 這家店每個人的薪率歷史（人員 id → 新到舊）；公版勞健保試算照薪資月份挑投保級距用（只有看得到薪率的人讀得到）
+  Future<Map<String, List<PayRate>>> storePayRates(String storeId);
   /// 新增薪率（老闆；店長只能替別人，ops 0110）。ops 0123 起生效日不用晚於既有的，同一個生效日只能一筆
   Future<void> addPayRate(String storeId, String personId, PayRate r);
   /// 修改一筆薪率的生效日、計薪方式、金額、投保級距、勞退自提（ops 0123；用 r.id 認）

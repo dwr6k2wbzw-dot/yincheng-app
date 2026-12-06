@@ -2,6 +2,8 @@
 // 2026 年的數字抄自高雄醫學大學「115.1.1 起勞保費及健保費被保險人與投保單位負擔金額表」（照勞保局、健保署公告的表）。
 //   flutter test --platform chrome test/insurance_test.dart
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/attendance_models.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/insurance.dart';
 
 void main() {
@@ -161,5 +163,26 @@ void main() {
     // 最高級 45,800：每月自付 1,191（新聞：最高多 46 元＝1,145＋46）
     expect(calcInsurance(m, 50000)!.labor, 1191);
     expect(calcInsurance(m2026, 50000)!.verified, isTrue);
+  });
+
+  test('照薪資月份挑投保級距：之後才調的級距不拿來算舊月份（Codex P2）', () {
+    PayRate r(DateTime from, double? insured) =>
+        PayRate(id: '$from', effectiveFrom: from, payType: 'monthly', amount: 36000, insuredSalary: insured);
+    final rates = [r(DateTime(2027, 1, 1), 40100), r(DateTime(2026, 6, 1), 36300), r(DateTime(2026, 12, 15), null)];
+    expect(insuredOn(rates, DateTime(2026, 11, 1)), 36300);
+    // 12 月月底以前最近的是 12/15 那筆（沒填投保級距）→ null，改照月薪推
+    expect(insuredOn(rates, DateTime(2026, 12, 1)), isNull);
+    expect(insuredOn(rates, DateTime(2027, 1, 1)), 40100);
+    expect(insuredOn(rates, DateTime(2026, 5, 1)), isNull);
+    expect(insuredOn(const [], DateTime(2026, 12, 1)), isNull);
+  });
+
+  test('示範版：storePayRates 回這家店每個人的薪率歷史', () async {
+    final repo = DemoRepository();
+    final all = await repo.storePayRates('yc');
+    expect(all, isNotEmpty);
+    for (final e in all.entries) {
+      expect(e.value, await repo.payRates(e.key));
+    }
   });
 }

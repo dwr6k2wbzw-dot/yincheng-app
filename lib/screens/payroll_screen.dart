@@ -82,11 +82,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
       repo.payrollReport(_store, m),
       repo.payrollMonth(_store, m),
       repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
-      // 公版：員工資料的投保級距（勞健保試算）；讀不到不影響其他部分
+      // 公版：這個月適用的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）；讀不到不影響其他部分
       if (widget.insuranceCalc)
-        repo
-            .staffDirectory(_store)
-            .then<Map<String, double?>?>((v) => {for (final x in v) x.personId: x.insuredSalary}, onError: (_) => null),
+        repo.storePayRates(_store).then<Map<String, double?>?>(
+            (v) => {for (final e in v.entries) e.key: insuredOn(e.value, m)},
+            onError: (_) => null),
     ]);
     return (
       month: m,

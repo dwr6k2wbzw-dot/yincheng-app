@@ -3558,6 +3558,19 @@ class SupabaseRepository implements Repository {
       .toList();
 
   @override
+  Future<Map<String, List<PayRate>>> storePayRates(String storeId) async {
+    final out = <String, List<PayRate>>{};
+    for (final r in _rows(await _db
+        .from('staff_pay_rates')
+        .select()
+        .eq('store_id', storeId)
+        .order('effective_from', ascending: false))) {
+      out.putIfAbsent(r['person_id'] as String, () => []).add(PayRate.fromRow(r));
+    }
+    return out;
+  }
+
+  @override
   Future<void> addPayRate(String storeId, String personId, PayRate r) async {
     await _db.from('staff_pay_rates').insert({
       'person_id': personId,
