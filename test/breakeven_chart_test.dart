@@ -1,0 +1,74 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/services/clock.dart';
+import 'package:yincheng_ops/widgets/breakeven_chart.dart';
+
+void main() {
+  test('過打平那天：第一次累計到打平的那天；沒到、沒設＝null', () {
+    expect(breakevenCrossDay([100, 250, 400, 520], 400), 3);
+    expect(breakevenCrossDay([100, 250], 400), isNull);
+    expect(breakevenCrossDay([100, 250, 400], null), isNull);
+  });
+
+  test('右上角：還差／超過目標；結束的月份加「整月」；沒設目標不顯示', () {
+    expect(targetGapText(revenue: 200000, target: 480000, monthEnded: false), '距淨利目標還差 NT\$ 280,000');
+    expect(targetGapText(revenue: 520000, target: 480000, monthEnded: true), '整月超過淨利目標 NT\$ 40,000');
+    expect(targetGapText(revenue: 480000, target: 480000, monthEnded: true), '整月超過淨利目標 NT\$ 0');
+    expect(targetGapText(revenue: 1, target: null, monthEnded: false), isNull);
+    expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距淨利目標還差 \$ 1,000');
+  });
+
+  test('月份過完了沒：用台北的日期判斷（11/30 晚上在台北還沒過完，12/1 就過完了）', () {
+    // 台北 2026-12-01 00:30 ＝ UTC 11/30 16:30：手機在 UTC 時區的話，裝置時間還是 11/30
+    final taipei = toTaipei(DateTime.utc(2026, 11, 30, 16, 30));
+    expect(isMonthEnded(DateTime(2026, 11), taipei), isTrue);
+    expect(isMonthEnded(DateTime(2026, 11), toTaipei(DateTime.utc(2026, 11, 30, 15, 59))), isFalse);
+    expect(isMonthEnded(DateTime(2026, 12), taipei), isFalse);
+    expect(isMonthEnded(DateTime(2025, 12), taipei), isTrue);
+  });
+
+  Widget chart({double? breakeven, double? target, int days = 20}) => MaterialApp(
+        home: Scaffold(
+          body: SizedBox(
+            width: 360,
+            child: BreakevenChart(
+              month: DateTime(2026, 12),
+              cumulative: [for (var i = 1; i <= days; i++) i * 30000.0],
+              prevCumulative: [for (var i = 1; i <= 30; i++) i * 20000.0],
+              daysInMonth: 31,
+              breakeven: breakeven,
+              target: target,
+            ),
+          ),
+        ),
+      );
+
+  testWidgets('有打平、目標：線旁寫名稱和金額，標出過打平的那天', (t) async {
+    await t.pumpWidget(chart(breakeven: 300000, target: 480000));
+    expect(find.text('打平 300,000'), findsOneWidget);
+    expect(find.text('淨利目標 480,000'), findsOneWidget);
+    expect(find.text('12/10 過打平'), findsOneWidget); // 30,000 × 10 = 300,000
+    expect(find.text('12/16 達淨利目標'), findsOneWidget); // 30,000 × 16 = 480,000
+    expect(find.text('12/1'), findsOneWidget);
+    expect(find.text('12/31'), findsOneWidget);
+  });
+
+  testWidgets('還沒到淨利目標：不標「達淨利目標」', (t) async {
+    await t.pumpWidget(chart(breakeven: 300000, target: 480000, days: 12));
+    expect(find.text('12/10 過打平'), findsOneWidget);
+    expect(find.textContaining('達淨利目標'), findsNothing);
+  });
+
+  testWidgets('兩條線很近：打平的字改放右邊，不跟淨利目標疊在一起', (t) async {
+    await t.pumpWidget(chart(breakeven: 470000, target: 480000));
+    final be = t.getRect(find.text('打平 470,000')), tg = t.getRect(find.text('淨利目標 480,000'));
+    expect(be.overlaps(tg), isFalse);
+    expect(be.right, closeTo(t.getRect(find.byType(BreakevenChart)).right, 0.5));
+  });
+
+  testWidgets('沒設打平、目標：只有累計線，不寫字', (t) async {
+    await t.pumpWidget(chart());
+    expect(find.textContaining('打平'), findsNothing);
+    expect(find.textContaining('目標'), findsNothing);
+  });
+}

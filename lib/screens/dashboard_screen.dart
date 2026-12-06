@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../services/clock.dart';
 import '../services/load_timing.dart';
 import '../data/rent_base.dart';
 import '../data/sales_tax.dart';
@@ -15,6 +16,7 @@ import '../data/store_features.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/number_field.dart';
+import '../widgets/breakeven_chart.dart';
 import '../widgets/common.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
@@ -45,7 +47,9 @@ class _DashboardData {
   SalesTaxMode? taxMode; // 營業稅怎麼課（ops 0195，公版；沒設定＝不顯示）
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
-  List<DailyRevenue> days = const []; // 本月與上個月每日營收（趨勢線、較上月同期）
+  List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同期只看每日營收）
+  /// 打平、目標營業額（ops 0204，只有老闆、店長讀得到）；null＝資料庫還沒更新或沒權限，不畫線也不給設定
+  BreakevenLines? lines;
   /// 前 3 個月的月彙總（[0]＝上個月；上個月／近 3 個月平均的來客與客單，老闆 2026-10-29）；讀不到的月份＝null
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
@@ -72,19 +76,26 @@ class _DashboardData {
           ? '人事薪資（已發布）'
           : '人事薪資（預估）';
 
-  /// 本月累計 vs 上月累計；較上月同期＝本月 1～N 日 ÷ 上月 1～N 日（N＝本月最後有資料的那天）
+  /// 本月累計 vs 上月累計。累計線含活動收入（跟卡片上的本月營收、打平、淨利目標同一口徑，審查 P2）；
+  /// 較上月同期照原本只看每日營收＝本月 1～N 日 ÷ 上月 1～N 日（N＝本月最後有每日營收的那天）
   _Trend trend() {
     final dim = DateTime(month.year, month.month + 1, 0).day;
     final prevMonth = DateTime(month.year, month.month - 1);
     final prevDim = DateTime(prevMonth.year, prevMonth.month + 1, 0).day;
     final cur = List<double>.filled(dim, 0), prev = List<double>.filled(prevDim, 0);
-    var lastDay = 0;
+    final curDaily = List<double>.filled(dim, 0), prevDaily = List<double>.filled(prevDim, 0);
+    var lastDay = 0, lastDaily = 0;
     for (final r in days) {
       if (r.date.year == month.year && r.date.month == month.month) {
         cur[r.date.day - 1] += r.revenue;
         if (r.revenue != 0 && r.date.day > lastDay) lastDay = r.date.day;
+        if (!r.event) {
+          curDaily[r.date.day - 1] += r.revenue;
+          if (r.revenue != 0 && r.date.day > lastDaily) lastDaily = r.date.day;
+        }
       } else if (r.date.year == prevMonth.year && r.date.month == prevMonth.month) {
         prev[r.date.day - 1] += r.revenue;
+        if (!r.event) prevDaily[r.date.day - 1] += r.revenue;
       }
     }
     if (lastDay == 0) return _Trend(const [], const [], dim, null);
@@ -94,8 +105,13 @@ class _DashboardData {
     }
     final c = cum(cur, lastDay);
     final p = cum(prev, prevDim);
-    final prevSame = p.isEmpty ? 0.0 : p[(lastDay < prevDim ? lastDay : prevDim) - 1];
-    return _Trend(c, p, dim, prevSame > 0 ? c.last / prevSame - 1 : null);
+    double? delta;
+    if (lastDaily > 0) {
+      final n = lastDaily < prevDim ? lastDaily : prevDim;
+      final now = cum(curDaily, lastDaily).last, before = cum(prevDaily, n).last;
+      if (before > 0) delta = now / before - 1;
+    }
+    return _Trend(c, p, dim, delta);
   }
 
   double itemsOf(String category) => items.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amount);
@@ -187,9 +203,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (s == null || lines == null) return null;
     d.summary = s;
     d.lineSet = lines;
-    d.days = repo.peekDailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0)) ??
+    d.days = repo.peekDailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0),
+            withEvents: true) ??
         const <DailyRevenue>[];
     d.prev = [for (var i = 1; i <= 3; i++) repo.peekMonthlySummary(id, DateTime(_month.year, _month.month - i))];
+    if (widget.membership.isManager) d.lines = repo.peekBreakevenLines(id);
     if (_isOwner) {
       final fixed = repo.peekFixedCosts(id, _month);
       final items = repo.peekExpenseItems(id, _month);
@@ -214,13 +232,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (widget.membership.isPartTime) return d; // 兼職只看交接、提醒
     if (!widget.membership.canSeeRevenue) d.petty = await repo.pettyCashBalance(id);
     if (widget.membership.canSeeRevenue) {
+      // 打平、目標線（ops 0204）：讀不到（資料庫還沒更新）就不畫
+      final linesF = widget.membership.isManager
+          ? repo.breakevenLines(id).then<BreakevenLines?>((v) => v, onError: (_) => null)
+          : Future<BreakevenLines?>.value(null);
       // 全部同時查（原本老闆要一個等一個查 5 次）
       final r = await Future.wait<dynamic>([
         // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
         repo.monthlySummaries(id, [for (var i = 0; i <= 3; i++) DateTime(_month.year, _month.month - i)]),
         // 趨勢線用；讀不到不影響總覽
         repo
-            .dailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0))
+            .dailyRevenueBetween(id, DateTime(_month.year, _month.month - 1, 1), DateTime(_month.year, _month.month + 1, 0),
+                withEvents: true)
             .then<List<DailyRevenue>>((v) => v, onError: (_) => const <DailyRevenue>[]),
         // 收款方式、營收分類（ops 0185，公版；隱城、小城外那一份是空的、不送請求）
         repo.revenueLines(id),
@@ -245,6 +268,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.days = r[1] as List<DailyRevenue>;
       d.lineSet = r[2] as RevenueLineSet;
       d.prev = months.sublist(1);
+      d.lines = await linesF;
       if (_isOwner) {
         d.fixed = r[3] as FixedCosts;
         d.items = r[4] as List<ExpenseItem>;
@@ -305,6 +329,70 @@ class _DashboardScreenState extends State<DashboardScreen> {
       await AppScope.of(context).repo.saveFixedCost(widget.membership.storeId, month, category, v);
       if (mounted) showMessage(context, '已儲存$label');
       _reload();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
+  Future<void> _editBreakeven(BreakevenLines cur) async {
+    String text(double? v) => v == null ? '' : money.format(v.round());
+    final sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
+    final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
+    String? beErr, tgErr;
+    final v = await showDialog<BreakevenLines>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) {
+          double? parse(TextEditingController t) {
+            final raw = t.text.replaceAll(',', '').trim();
+            return raw.isEmpty ? null : double.tryParse(raw);
+          }
+          void save() {
+            final b = parse(be), t = parse(tg);
+            beErr = b != null && (b < 1 || b > 99999999) ? '要是 1 到 99,999,999' : null;
+            tgErr = t != null && (t < 1 || t > 99999999)
+                ? '要是 1 到 99,999,999'
+                : b != null && t != null && t <= b
+                    ? '淨利目標要比打平高'
+                    : null;
+            if (beErr != null || tgErr != null) return set(() {});
+            Navigator.pop(c, (breakeven: b, target: t));
+          }
+
+          return AlertDialog(
+            title: const Text('打平・淨利目標'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('每月營業額做到多少才打平、做到多少達成淨利目標（跟下面的每月營收目標分開）。每個月都用這組；空白＝不畫那條線。',
+                  style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
+              const SizedBox(height: 12),
+              NumberField.money(
+                key: const Key('breakeven-field'),
+                controller: be,
+                onChanged: (_) => beErr == null ? null : set(() => beErr = null),
+                decoration: InputDecoration(prefixText: sign, labelText: '打平營業額（元／月）', errorText: beErr),
+              ),
+              const SizedBox(height: 12),
+              NumberField.money(
+                key: const Key('target-field'),
+                controller: tg,
+                onChanged: (_) => tgErr == null ? null : set(() => tgErr = null),
+                decoration: InputDecoration(prefixText: sign, labelText: '淨利目標營業額（元／月）', errorText: tgErr),
+              ),
+            ]),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+              FilledButton(onPressed: save, child: const Text('儲存')),
+            ],
+          );
+        },
+      ),
+    );
+    if (v == null || !mounted) return;
+    try {
+      await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
+      if (mounted) showMessage(context, '已儲存打平・淨利目標', top: true);
+      _reload(keep: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -414,6 +502,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final reservation =
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
+    final hasLines = d.lines?.breakeven != null || d.lines?.target != null;
+    final wide = MediaQuery.sizeOf(context).width >= 900; // 電腦版圖高一點（美工）
+    // 右上角：距淨利目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
+    final gapText = targetGapText(
+        revenue: s.revenue,
+        target: d.lines?.target,
+        monthEnded: isMonthEnded(d.month, taipeiNow()),
+        sign: AppConfig.selfSignup ? '\$ ' : 'NT\$ ');
     final cmp = _compareSides(d, multi);
     final avgText = avgTicket == null ? '—' : money.format(avgTicket.round());
     final avgSub = multi
@@ -440,7 +536,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: _label('本月營收')),
-              if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同期'),
+              if (gapText != null)
+                Text(gapText, style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontFeatures: tabular))
+              else if (trend.delta != null)
+                _delta(trend.delta!, suffix: ' 較上月同期'),
             ]),
             const SizedBox(height: 10),
             FittedBox(
@@ -453,22 +552,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     style: const TextStyle(fontSize: AppType.hero, fontWeight: AppFont.hero, letterSpacing: -1.5, fontFeatures: tabular)),
               ]),
             ),
-            if (trend.cumulative.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              SizedBox(
-                height: 56,
-                width: double.infinity,
-                child: CustomPaint(painter: _TrendPainter(trend, AppColors.primary, AppColors.muted.withValues(alpha: 0.45), AppColors.line)),
+            // 右上角換成距目標的話，較上月同期移到金額下面
+            if (gapText != null && trend.delta != null) ...[const SizedBox(height: 2), _delta(trend.delta!, suffix: ' 較上月同期')],
+            if (trend.cumulative.isNotEmpty || hasLines) ...[
+              SizedBox(height: hasLines ? 14 : 10),
+              BreakevenChart(
+                month: d.month,
+                cumulative: trend.cumulative,
+                prevCumulative: trend.prevCumulative,
+                daysInMonth: trend.daysInMonth,
+                breakeven: d.lines?.breakeven,
+                target: d.lines?.target,
+                tall: wide,
               ),
+            ],
+            // 有打平、淨利目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
+            if ((trend.cumulative.isNotEmpty && !hasLines) || d.lines != null) ...[
               const SizedBox(height: 4),
               Row(children: [
-                Container(width: 10, height: 2, color: AppColors.primary),
-                const SizedBox(width: 4),
-                Text('本月累計', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
-                const SizedBox(width: 12),
-                Container(width: 10, height: 2, color: AppColors.muted.withValues(alpha: 0.45)),
-                const SizedBox(width: 4),
-                Text('上月', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                if (trend.cumulative.isNotEmpty && !hasLines) ...[
+                  Container(width: 10, height: 2, color: AppColors.primary),
+                  const SizedBox(width: 4),
+                  Text('本月累計', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                  const SizedBox(width: 12),
+                  Container(width: 10, height: 2, color: AppColors.muted.withValues(alpha: 0.45)),
+                  const SizedBox(width: 4),
+                  Text('上月', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                ],
+                const Spacer(),
+                // 這個月還沒有營收也要能設定（審查 P2），所以不放在「有圖才顯示」裡面
+                if (d.lines != null)
+                  TextButton(
+                    key: const Key('breakeven-edit'),
+                    onPressed: () => _editBreakeven(d.lines!),
+                    style: TextButton.styleFrom(foregroundColor: AppColors.muted, textStyle: const TextStyle(fontSize: AppType.caption)),
+                    child: Text(hasLines ? '打平・淨利目標' : '設定打平・淨利目標'),
+                  ),
               ]),
             ],
             const SizedBox(height: 14),
@@ -699,7 +818,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
     return Column(children: [
       Row(children: [
-        Expanded(child: Text('目標 ${_cash(s.targetAmount!)}', style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
+        Expanded(child: Text('營收目標 ${_cash(s.targetAmount!)}', style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
         Text('達成 ${pct(s.targetRate)}', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontFeatures: tabular)),
       ]),
       const SizedBox(height: 6),
@@ -1612,43 +1731,4 @@ class _Trend {
   final List<double> prevCumulative; // 上個月整月累計
   final int daysInMonth;
   final double? delta; // 較上月同期
-}
-
-/// 本月累計營收線（金）＋上月累計（淡），x 軸＝當月日數
-class _TrendPainter extends CustomPainter {
-  _TrendPainter(this.t, this.color, this.prevColor, this.baseColor);
-  final _Trend t;
-  final Color color, prevColor, baseColor;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final maxV = [...t.cumulative, ...t.prevCumulative].fold<double>(0, (a, b) => b > a ? b : a);
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), Paint()..color = baseColor);
-    if (maxV <= 0) return;
-    Path path(List<double> v, int days) {
-      final p = Path();
-      for (var i = 0; i < v.length; i++) {
-        final x = days <= 1 ? 0.0 : size.width * i / (days - 1);
-        final y = size.height - 3 - (size.height - 6) * v[i] / maxV;
-        i == 0 ? p.moveTo(x, y) : p.lineTo(x, y);
-      }
-      return p;
-    }
-
-    final stroke = Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-    if (t.prevCumulative.isNotEmpty) {
-      canvas.drawPath(path(t.prevCumulative, t.prevCumulative.length), stroke..color = prevColor..strokeWidth = 1.2);
-    }
-    canvas.drawPath(path(t.cumulative, t.daysInMonth), stroke..color = color..strokeWidth = 2);
-    final last = t.cumulative.length - 1;
-    final x = t.daysInMonth <= 1 ? 0.0 : size.width * last / (t.daysInMonth - 1);
-    final y = size.height - 3 - (size.height - 6) * t.cumulative[last] / maxV;
-    canvas.drawCircle(Offset(x, y), 3, Paint()..color = color);
-  }
-
-  @override
-  bool shouldRepaint(covariant _TrendPainter old) => old.t != t || old.color != color;
 }

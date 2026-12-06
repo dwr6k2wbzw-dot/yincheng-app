@@ -1,0 +1,236 @@
+import 'package:flutter/material.dart';
+
+import '../theme.dart';
+import 'format.dart';
+
+/// 總覽「本月營收」圖（老闆 2026-12-06 選 A 案）：金色累計線＋打平、淨利目標兩條水平虛線（ops 0204）。
+/// 線旁寫名稱和金額，累計線越過打平線的那天標「M/D 過打平」、到淨利目標的那天標「M/D 達淨利目標」。
+/// 沒設打平、淨利目標時只畫累計線（和上月淡線），跟原本一樣。顏色、間距照美工 12/6 的意見。
+
+/// 累計線第一次到 [line] 的那天（1 起算）；還沒到、沒設＝null
+int? breakevenCrossDay(List<double> cumulative, double? line) {
+  if (line == null || line <= 0) return null;
+  for (var i = 0; i < cumulative.length; i++) {
+    if (cumulative[i] >= line) return i + 1;
+  }
+  return null;
+}
+
+/// [month] 這個月是不是已經過完：[today] 要傳台北時間（taipeiNow），手機在國外時才不會早一天、晚一天
+bool isMonthEnded(DateTime month, DateTime today) =>
+    !DateTime(month.year, month.month + 1).isAfter(DateTime(today.year, today.month, today.day));
+
+/// 右上角那句：還沒到「距淨利目標還差 NT$ xx」、到了「超過淨利目標 NT$ xx」（下面另有每月營收目標的進度條，所以寫「淨利目標」分開）；已經結束的月份前面加「整月」。沒設目標＝null
+String? targetGapText({required double revenue, required double? target, required bool monthEnded, String sign = 'NT\$ '}) {
+  if (target == null) return null;
+  final gap = (target - revenue).round();
+  final amount = '$sign${money.format(gap.abs())}';
+  final pre = monthEnded ? '整月' : '';
+  return gap > 0 ? '$pre距淨利目標還差 $amount' : '$pre超過淨利目標 $amount';
+}
+
+class BreakevenChart extends StatelessWidget {
+  const BreakevenChart({
+    super.key,
+    required this.month,
+    required this.cumulative,
+    required this.daysInMonth,
+    this.prevCumulative = const [],
+    this.breakeven,
+    this.target,
+    this.tall = false,
+  });
+
+  final DateTime month;
+  final List<double> cumulative; // 本月 1 日到最後有資料那天的累計（含活動收入）
+  final List<double> prevCumulative; // 上個月整月累計（有打平、目標線時不畫）
+  final int daysInMonth;
+  final double? breakeven, target;
+  final bool tall; // 電腦版高 140
+
+  bool get hasLines => breakeven != null || target != null;
+
+  static const _breakevenDash = Color(0xFF5A5650);
+  static const _axis = Color(0xFF6B665E);
+  static const _fs = 11.0, _lh = 1.2; // 線旁的字 11px
+  static const _textH = _fs * _lh;
+  static const _gap = 4.0; // 字的底線離虛線 4px
+  static const _axisH = 14.0; // 下面日期留的高度
+
+  @override
+  Widget build(BuildContext context) {
+    final cross = breakevenCrossDay(cumulative, breakeven);
+    final reach = breakevenCrossDay(cumulative, target);
+    final style = TextStyle(fontSize: _fs, height: _lh, color: AppColors.muted, fontFeatures: tabular);
+    return Semantics(
+      label: [
+        '本月累計 ${money.format(cumulative.isEmpty ? 0 : cumulative.last)}',
+        if (breakeven != null) '打平 ${money.format(breakeven)}',
+        if (target != null) '淨利目標 ${money.format(target)}',
+        if (cross != null) '${month.month}/$cross 過打平',
+        if (reach != null) '${month.month}/$reach 達淨利目標',
+      ].join('，'),
+      child: SizedBox(
+        height: !hasLines ? 56 : (tall ? 140 : 104),
+        width: double.infinity,
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final s = _Scale(this, Size(c.maxWidth, c.maxHeight));
+            // 兩條線太近（不到 18px）時，打平的字改放右邊，不疊在一起
+            final close = breakeven != null && target != null && (s.y(breakeven!) - s.y(target!)).abs() < 18;
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(child: CustomPaint(painter: _Painter(this, s, cross, reach))),
+                if (target != null)
+                  Positioned(
+                    left: 0,
+                    top: s.y(target!) - _gap - _textH,
+                    child: Text('淨利目標 ${money.format(target)}', style: style.copyWith(color: AppColors.primary)),
+                  ),
+                if (breakeven != null)
+                  Positioned(
+                    left: close ? null : 0,
+                    right: close ? 0 : null,
+                    top: s.y(breakeven!) - _gap - _textH,
+                    child: Text('打平 ${money.format(breakeven)}', style: style),
+                  ),
+                if (cross != null) _mark(s, cross, breakeven!, '過打平', style.copyWith(color: AppColors.primary, fontWeight: AppFont.label)),
+                if (reach != null) _mark(s, reach, target!, '達淨利目標', style.copyWith(color: AppColors.primary, fontWeight: AppFont.label)),
+                if (hasLines) ...[
+                  Positioned(left: 0, bottom: 0, child: Text('${month.month}/1', style: style.copyWith(fontSize: 10, color: _axis))),
+                  Positioned(right: 0, bottom: 0, child: Text('${month.month}/$daysInMonth', style: style.copyWith(fontSize: 10, color: _axis))),
+                ],
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// 「M/D 過打平」「M/D 達淨利目標」放在交點右下（累計線過了那條線之後在線上方，下方是空的）；太靠右就改放交點左下
+  Widget _mark(_Scale s, int day, double line, String what, TextStyle style) {
+    final x = s.crossX(cumulative, line, day), y = s.y(line) + _gap;
+    final text = Text('${month.month}/$day $what', style: style);
+    return x > s.size.width * 0.7
+        ? Positioned(right: s.size.width - x + 6, top: y, child: text)
+        : Positioned(left: x + 6, top: y, child: text);
+  }
+}
+
+class _Scale {
+  _Scale(BreakevenChart c, this.size)
+      : days = c.daysInMonth,
+        top = c.hasLines ? 0 : 3,
+        bottom = c.hasLines ? BreakevenChart._axisH : 3,
+        maxV = _max(c);
+  final Size size;
+  final int days;
+  final double top, bottom, maxV;
+
+  /// 有線時：最上面＝max(較高那條線 ×1.25, 累計 ×1.08)，線上方的字才放得下；沒線時照原本（本月、上月最大值）
+  static double _max(BreakevenChart c) {
+    double most(Iterable<double> v) => v.fold<double>(0, (a, b) => b > a ? b : a);
+    if (!c.hasLines) return most([...c.cumulative, ...c.prevCumulative]);
+    final line = most([if (c.breakeven != null) c.breakeven!, if (c.target != null) c.target!]);
+    final cum = most(c.cumulative);
+    return line * 1.25 > cum * 1.08 ? line * 1.25 : cum * 1.08;
+  }
+
+  double get baseline => size.height - bottom;
+  double x(int i) => days <= 1 ? 0.0 : size.width * i / (days - 1);
+
+  /// 累計線跟水平線的交點 x（在前一天和那一天之間照比例內插）
+  double crossX(List<double> v, double line, int day) {
+    final i = day - 1;
+    if (i == 0 || v[i] == v[i - 1]) return x(i);
+    return x(i - 1) + (x(i) - x(i - 1)) * ((line - v[i - 1]) / (v[i] - v[i - 1])).clamp(0.0, 1.0);
+  }
+
+  double y(double v) => maxV <= 0 ? baseline : baseline - (baseline - top) * v / maxV;
+}
+
+class _Painter extends CustomPainter {
+  _Painter(this.c, this.s, this.cross, this.reach);
+  final BreakevenChart c;
+  final _Scale s;
+  final int? cross, reach;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final base = s.baseline.roundToDouble() - 0.5;
+    canvas.drawLine(Offset(0, base), Offset(size.width, base), Paint()..color = AppColors.line);
+    if (s.maxV <= 0) return;
+    void dashed(double v, Color color) {
+      final y = s.y(v).roundToDouble() + 0.5; // 對齊像素，1px 線才不會糊
+      final p = Paint()
+        ..color = color
+        ..strokeWidth = 1;
+      for (var x = 0.0; x < size.width; x += 6) {
+        canvas.drawLine(Offset(x, y), Offset((x + 3).clamp(0, size.width), y), p);
+      }
+    }
+
+    if (c.breakeven != null) dashed(c.breakeven!, BreakevenChart._breakevenDash);
+    if (c.target != null) dashed(c.target!, AppColors.primary.withValues(alpha: 0.55));
+
+    Path path(List<double> v) {
+      final p = Path();
+      for (var i = 0; i < v.length; i++) {
+        i == 0 ? p.moveTo(s.x(i), s.y(v[i])) : p.lineTo(s.x(i), s.y(v[i]));
+      }
+      return p;
+    }
+
+    final stroke = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    if (!c.hasLines && c.prevCumulative.isNotEmpty) {
+      // 上月用上個月自己的天數排滿寬度（跟原本一樣）
+      final p = Path();
+      final n = c.prevCumulative.length;
+      for (var i = 0; i < n; i++) {
+        final x = n <= 1 ? 0.0 : size.width * i / (n - 1);
+        i == 0 ? p.moveTo(x, s.y(c.prevCumulative[i])) : p.lineTo(x, s.y(c.prevCumulative[i]));
+      }
+      canvas.drawPath(
+        p,
+        stroke
+          ..color = AppColors.muted.withValues(alpha: 0.45)
+          ..strokeWidth = 1.2,
+      );
+    }
+    if (c.cumulative.isEmpty) return;
+    canvas.drawPath(
+      path(c.cumulative),
+      stroke
+        ..color = AppColors.primary
+        ..strokeWidth = 2,
+    );
+    final last = c.cumulative.length - 1;
+    canvas.drawCircle(Offset(s.x(last), s.y(c.cumulative[last])), 3, Paint()..color = AppColors.primary);
+    if (cross != null) {
+      // 過打平：空心圈
+      final o = Offset(s.crossX(c.cumulative, c.breakeven!, cross!), s.y(c.breakeven!));
+      canvas.drawCircle(o, 4, Paint()..color = AppColors.card);
+      canvas.drawCircle(
+        o,
+        4,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = AppColors.primary,
+      );
+    }
+    if (reach != null) {
+      // 達淨利目標：實心金點
+      canvas.drawCircle(Offset(s.crossX(c.cumulative, c.target!, reach!), s.y(c.target!)), 3.5, Paint()..color = AppColors.primary);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _Painter old) =>
+      old.c.cumulative != c.cumulative || old.c.breakeven != c.breakeven || old.c.target != c.target || old.s.size != s.size;
+}

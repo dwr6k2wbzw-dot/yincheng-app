@@ -1975,8 +1975,9 @@ class DemoRepository implements Repository {
   List<DailyRevenue>? peekDailyRevenueBetween(
     String storeId,
     DateTime from,
-    DateTime to,
-  ) => null;
+    DateTime to, {
+    bool withEvents = false,
+  }) => null;
   @override
   FixedCosts? peekFixedCosts(String storeId, DateTime month) => null;
   @override
@@ -2539,6 +2540,17 @@ class DemoRepository implements Repository {
   @override
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async => _taxModes[storeId] = mode;
   final _taxModes = <String, SalesTaxMode?>{}; // ops 0195（示範版只存在這一次）
+
+  // ops 0204 打平、目標營業額：示範用的虛構數字（不是兩家店的），只存在這一次
+  @override
+  Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
+  @override
+  BreakevenLines? peekBreakevenLines(String storeId) =>
+      _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+  @override
+  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async => _breakeven[storeId] = lines;
+  final _breakeven = <String, BreakevenLines>{};
+  static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;
@@ -2813,8 +2825,9 @@ class DemoRepository implements Repository {
   Future<List<DailyRevenue>> dailyRevenueBetween(
     String storeId,
     DateTime from,
-    DateTime to,
-  ) async {
+    DateTime to, {
+    bool withEvents = false, // 示範資料沒有活動收入，兩種一樣
+  }) async {
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownDaily(storeId, from, to);
     if (_isStaff) return [];
     // 範例酒吧：照範例的每日營收（原本每天另外算一個數字，跟清單、總覽對不上）

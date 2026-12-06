@@ -58,6 +58,9 @@ class PasswordResetError implements Exception {
 }
 
 /// App 與資料來源之間的介面。正式使用 SupabaseRepository；示範模式使用 DemoRepository。
+/// 打平、目標營業額（ops 0204；每家店一組，每個月都用同一組）
+typedef BreakevenLines = ({double? breakeven, double? target});
+
 abstract class Repository {
   /// 示範版內建虛構資料的範例店（畫面標「範例」）；正式版一律 false（公版試用報告 2026-12-02）
   bool isSampleStore(String storeId);
@@ -92,7 +95,7 @@ abstract class Repository {
   // 上次讀到的資料（打開 App 先顯示、背景再更新；老闆 2026-10-16）。沒有存過就是 null。
   List<Membership>? peekMemberships();
   MonthlySummary? peekMonthlySummary(String storeId, DateTime month);
-  List<DailyRevenue>? peekDailyRevenueBetween(String storeId, DateTime from, DateTime to);
+  List<DailyRevenue>? peekDailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false});
   FixedCosts? peekFixedCosts(String storeId, DateTime month);
   List<ExpenseItem>? peekExpenseItems(String storeId, DateTime month);
   List<RecurringExpenseItem>? peekRecurringExpenseItems(String storeId);
@@ -128,7 +131,8 @@ abstract class Repository {
   Future<List<MonthlySummary>> monthlySummaries(String storeId, List<DateTime> months);
   Future<List<DailyRevenue>> recentDailyRevenue(String storeId, int days);
   /// 指定期間的每日營收（kind=daily），總覽趨勢線用
-  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to);
+  /// withEvents：連活動收入一起（每月營收總額的口徑，總覽累計線用）；預設只有每日營收
+  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false});
   Future<List<Issue>> consistencyIssues(String storeId);
   Future<double?> pettyCashBalance(String storeId);
 
@@ -170,6 +174,10 @@ abstract class Repository {
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
+  /// ops 0204：總覽本月營收圖的打平、目標營業額（每月，元；空白＝不畫）。只有老闆、店長；資料庫還沒更新回 null
+  Future<BreakevenLines?> breakevenLines(String storeId);
+  BreakevenLines? peekBreakevenLines(String storeId) => null;
+  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines);
   /// 損益表的會計科目（ops 0142，只有老闆）。資料庫還沒更新回空的（匯出用舊格式）
   Future<List<PlAccount>> plAccounts(String storeId);
   /// 損益表抬頭用的店名（ops 0142 store_settings.pl_title；沒設回 null＝用店名）

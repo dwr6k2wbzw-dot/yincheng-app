@@ -113,7 +113,8 @@ class DailyRevenue {
   final DateTime date;
   final double revenue;
   final int guests;
-  DailyRevenue(this.date, this.revenue, this.guests);
+  final bool event; // 活動收入（kind = event）；只有 withEvents 的查詢會有
+  DailyRevenue(this.date, this.revenue, this.guests, {this.event = false});
 }
 
 class Issue {
@@ -519,7 +520,7 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
     );
 
 DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
-    DailyRevenue(_date(r['biz_date'])!, _d(r['revenue']), (_d(r['guests'])).round());
+    DailyRevenue(_date(r['biz_date'])!, _d(r['revenue']), (_d(r['guests'])).round(), event: r['kind'] == 'event');
 
 double toDouble(dynamic v) => _d(v);
 DateTime? toDate(dynamic v) => _date(v);
