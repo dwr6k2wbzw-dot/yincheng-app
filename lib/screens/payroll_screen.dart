@@ -516,7 +516,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 Text('${insDiff.length} 人的勞健保跟投保級距試算的不一樣',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
                 Text(insDiff.map((x) => x.name).join('、'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
-                Text('點人進去，在「修改」按「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',
+                Text('點人進去，在「修改」按「帶入試算」或「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ],
               if (insNone.isNotEmpty)
@@ -785,35 +785,30 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   late int _deps = _calc?.dependentsFrom(r.extras.dependentsIns) ?? 0;
   /// 要不要扣就業保險（65 歲以上、外籍移工不扣）
   bool _employment = true;
-  /// 打開時勞健保都還沒填：已經照試算帶入（還沒存）
-  bool _autoFilled = false;
 
   /// 照「扣不扣就業保險」重算（_calc 有值時投保級距一定有：員工資料填的，或月薪）
   InsuranceCalc? get _calcNow => _calc == null || _employment
       ? _calc
       : calcInsurance(widget.month, widget.insured ?? r.baseAmount, employment: false);
 
-  @override
-  void initState() {
-    super.initState();
-    final c = _calc;
-    // 新進的人、第一次建薪資：勞健保都是 0 → 直接照試算帶入，老闆確認後按儲存（可以改）
-    if (c != null && r.editable && !r.published && !_legacyIns &&
-        r.extras.laborIns == 0 && r.extras.healthIns == 0 && r.extras.dependentsIns == 0) {
-      _lab.text = _n(c.labor.toDouble());
-      _hea.text = _n(c.healthPerPerson.toDouble());
-      _autoFilled = true;
-    }
-  }
-
-  /// 畫面上填的跟試算的一樣
+  /// 畫面上填的跟試算的一樣（舊的勞健保合計還有金額就算不一樣）
   bool _sameAsCalc(InsuranceCalc c) =>
-      (_parse(_lab) ?? 0) == c.labor && (_parse(_hea) ?? 0) == c.healthPerPerson && (_parse(_dep) ?? 0) == c.dependents(_deps);
+      (_parse(_lab) ?? 0) == c.labor &&
+      (_parse(_hea) ?? 0) == c.healthPerPerson &&
+      (_parse(_dep) ?? 0) == c.dependents(_deps) &&
+      (!_legacyIns || (_parse(_ins) ?? 0) == 0);
 
+  /// 勞保、健保、眷屬健保（和舊的合計）都還沒填
+  bool get _insEmpty =>
+      (_parse(_lab) ?? 0) == 0 && (_parse(_hea) ?? 0) == 0 && (_parse(_dep) ?? 0) == 0 && (!_legacyIns || (_parse(_ins) ?? 0) == 0);
+
+  /// 換成試算：舊的勞健保合計一起清掉，不然會扣兩次（Codex P1）。
+  /// 不在打開時自動帶入：分不出「還沒填」和「公司另有安排、刻意存 0」（Codex P2），一律按一下才換。
   void _applyCalc(InsuranceCalc c) => setState(() {
         _lab.text = _n(c.labor.toDouble());
         _hea.text = _n(c.healthPerPerson.toDouble());
         _dep.text = _fmt(c.dependents(_deps).toDouble());
+        if (_legacyIns) _ins.text = '';
       });
 
   /// 試算卡：照投保級距算出來的勞保、健保、眷屬健保；不一樣時可以一鍵改用試算
@@ -822,7 +817,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     final src = widget.insured != null
         ? '投保級距 ${_n(widget.insured!)}（員工資料）'
         : '員工資料沒填投保級距，照月薪 ${_n(r.baseAmount ?? 0)} 推';
-    final same = _sameAsCalc(c);
+    final same = _sameAsCalc(c), empty = _insEmpty;
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
     return Container(
       key: const Key('ins-calc'),
@@ -859,17 +854,25 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ),
         if (!c.verified)
           Text('${widget.month.year} 年的健保級距是照最低工資推的，健保署的表公告後會再核對', style: muted),
-        if (_autoFilled && same)
-          Text('勞健保還沒填過，已經照試算帶入；確認後按「儲存」才會存起來', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
         Row(children: [
           Icon(same ? Icons.check_circle_outline : Icons.edit_note, size: 18, color: same ? AppColors.good : AppColors.warn),
           const SizedBox(width: 6),
           Expanded(
-              child: Text(same ? '下面填的跟試算一樣' : '下面填的跟試算不一樣（公司另有規定就照實際的填）',
+              child: Text(
+                  same
+                      ? '下面填的跟試算一樣'
+                      : empty
+                          ? '勞健保還沒填'
+                          : _legacyIns && (_parse(_ins) ?? 0) != 0
+                              ? '下面填的是舊的勞健保合計；改用試算會分開填、把舊的合計清掉'
+                              : '下面填的跟試算不一樣（公司另有規定就照實際的填）',
                   style: TextStyle(color: same ? AppColors.muted : AppColors.warn, fontSize: AppType.small))),
           if (!same && r.editable)
-            TextButton(key: const Key('ins-apply'), onPressed: () => _applyCalc(c), child: const Text('改用試算')),
+            TextButton(
+                key: const Key('ins-apply'), onPressed: () => _applyCalc(c), child: Text(empty ? '帶入試算' : '改用試算')),
         ]),
+        if (!same && r.editable)
+          Text('按了只換下面的數字，按「儲存」才會存起來', style: muted),
       ]),
     );
   }
