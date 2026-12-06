@@ -48,7 +48,8 @@ Future<(DemoRepository, String)> _openFresh(WidgetTester tester) async {
     await repo.signUp('new@demo', 'password123');
     final store = await repo.signupCreateStore('晨光咖啡', '阿光');
     await repo.saveShiftPerson(store, ShiftPerson(id: '', name: '小王', kind: 'full'), isNew: true);
-    repo.debugAddMember(MemberInfo(userId: 'u3', displayName: '示範員工', role: Role.staff, active: true, email: 'staff@demo'));
+    repo.debugAddMember(
+        MemberInfo(userId: 'u3', displayName: '示範員工', role: Role.staff, active: true, email: 'staff@demo'));
     return store;
   }))!;
   final m = Membership(storeId: store, storeName: '晨光咖啡', role: Role.owner, displayName: '阿光');
@@ -89,7 +90,8 @@ void main() {
     await tester.tap(find.text('產生邀請碼'));
     await _settle(tester);
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
-    expect((invite.displayName, invite.role, invite.shiftMode, invite.shiftPersonId), ('陳怡安', Role.staff, 'person', 'f1'),
+    expect(
+        (invite.displayName, invite.role, invite.shiftMode, invite.shiftPersonId), ('陳怡安', Role.staff, 'person', 'f1'),
         reason: '陳怡安是正職：身分預設正職');
     await tester.tap(find.text('完成'));
     await _settle(tester);
@@ -127,7 +129,9 @@ void main() {
     await _settle(tester);
     await tester.tap(find.text('小王').last);
     await _settle(tester);
-    final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people.singleWhere((p) => p.name == '小王');
+    final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!
+        .people
+        .singleWhere((p) => p.name == '小王');
     expect(p.userId, 'u3');
     expect(_subtitle(tester, 'staff-person-${p.id}'), contains('App：正職'));
     expect(find.byKey(const Key('staff-account-u3')), findsNothing, reason: '對應好就不在下面那一段');
@@ -164,6 +168,20 @@ void main() {
     await tester.tap(find.text('王凱文'));
     await _settle(tester);
     expect(find.text('修改身分、停權、重設密碼'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('只加到班表的人：存好點開就能填員工資料（Codex P2）', (tester) async {
+    final (repo, store) = await _openFresh(tester);
+    await tester.tap(find.byKey(const Key('staff-add')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-add-person')));
+    await _settle(tester);
+    await tester.enterText(find.widgetWithText(TextField, '全名'), '林新人');
+    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await _settle(tester);
+    await tester.tap(find.text('林新人'));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-sheet-hr')), findsOneWidget, reason: '員工資料一起重讀了');
     await tester.pumpWidget(const SizedBox());
   });
 }

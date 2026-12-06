@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
-import '../data/attendance_settings.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -467,11 +466,12 @@ class _StaffScreenState extends State<StaffScreen> {
         userId: p?.userId);
     try {
       await repo.saveShiftPerson(_store, np, isNew: p == null);
-      final d = await repo.shiftMonth(_store, DateTime.now());
-      if (mounted) setState(() => _people = d.people);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
     }
+    // 員工資料、打卡密碼一起重讀：新增的人點開就能填電話、薪資（Codex P2）
+    await _loadAll();
   }
 
   /// 拖曳排序（公版）：照新的順序重編 10、20、30…，只存有變的人；正職一定排在兼職前面（名單本來就這樣排）
