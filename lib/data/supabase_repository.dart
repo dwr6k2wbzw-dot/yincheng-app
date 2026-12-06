@@ -591,6 +591,9 @@ class SupabaseRepository implements Repository {
   static Map<String, dynamic> _withoutPl(Map<String, dynamic> row) => {...row}..remove('account_id')..remove('note');
 
   @override
+  bool breakevenKindReady = true;
+
+  @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
         .from('expense_items')
@@ -602,8 +605,10 @@ class SupabaseRepository implements Repository {
     List<Map<String, dynamic>> rows;
     try {
       rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
+      breakevenKindReady = true;
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
+      breakevenKindReady = false;
       try {
         rows = await q('id, name, category, amount, account_id, note');
       } on PostgrestException catch (e) {
@@ -622,7 +627,7 @@ class SupabaseRepository implements Repository {
       'amount': item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
-      'breakeven_kind': item.breakevenKind,
+      if (breakevenKindReady) 'breakeven_kind': item.breakevenKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -641,6 +646,7 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
+      if (row.containsKey('breakeven_kind')) breakevenKindReady = false;
       final noKind = {...row}..remove('breakeven_kind');
       try {
         await write(noKind);

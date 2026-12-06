@@ -275,7 +275,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.prev = months.sublist(1);
       d.lines = await linesF;
       // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算
-      if (_isOwner && d.lines != null && d.lines!.breakeven == null) d.autoBreakeven = await _loadAutoBreakeven();
+      if (_isOwner && d.lines != null && d.lines!.breakeven == null) d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (_) => null);
       if (_isOwner) {
         d.fixed = r[3] as FixedCosts;
         d.items = r[4] as List<ExpenseItem>;
@@ -293,8 +293,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 打平自動算（ops 0207，老闆 2026-12-06）：台北時間這個月之前 3 個完整月份，照總覽本月損益同一套數字。
-  /// 只有老闆（支出、固定成本都只有老闆讀得到）；讀不到（資料庫還沒更新、沒網路）＝null，不畫線
-  Future<BreakevenAuto?> _loadAutoBreakeven() async {
+  /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
+  Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final months = breakevenWindow(taipeiNow());
@@ -312,6 +312,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.payrollEstimate(id, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
         ],
       ]);
+      // 資料庫還沒有「打平怎麼算」（ops 0207）：標記存不進去，不自動算（審查 P2）
+      if (!repo.breakevenKindReady) throw const BreakevenAutoUnavailable('資料庫還沒更新，暫時不能自動算');
       final sums = r[0] as List<MonthlySummary>;
       final window = <BreakevenMonth>[];
       for (var i = 0; i < months.length; i++) {
@@ -326,22 +328,31 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ..items = r[6 + i * 3] as List<ExpenseItem>
           ..payrollEst = r[7 + i * 3] as PayrollEstimate?;
         final s = sums[i];
+        // 舊版手填的「刷卡手續費」明細：跟自動的一樣算變動，只算一次（審查 P2）
+        bool cardFeeItem(ExpenseItem e) => e.name.trim() == '刷卡手續費';
+        final est = m.payrollEst;
         window.add(BreakevenMonth(
           month: months[i],
           revenue: s.revenue,
           purchaseCost: s.purchaseCost,
           miscCost: s.miscCost,
-          cardFee: m.cardFee(s),
+          cardFee: m.hasManualCardFee ? m.items.where(cardFeeItem).fold(0.0, (a, e) => a + e.amount) : m.cardFee(s),
           autoRent: m.rentAuto ? (m.rentBase ?? 0) : 0,
           fixedRent: m.rentAuto ? null : m.rentBase,
-          payroll: m.payrollBase,
+          // 薪資預估裡一個算得到的人都沒有＝沒有人事資料，不當成 0 元（審查 P2）
+          payroll: m.payrollAuto && !est!.published && est.counted.isEmpty ? null : m.payrollBase,
+          payrollPartial: m.payrollAutoNote != null,
           recurring: m.recurring.fold(0.0, (a, e) => a + e.amountFor(months[i])),
-          items: m.items,
+          items: [for (final e in m.items) if (!cardFeeItem(e)) e],
         ));
       }
-      return breakevenAuto(window, priorItems: r[4] as List<ExpenseItem>);
+      final a = breakevenAuto(window, priorItems: r[4] as List<ExpenseItem>);
+      if (a == null) throw BreakevenAutoUnavailable(breakevenAutoWhyNot(window));
+      return a;
+    } on BreakevenAutoUnavailable {
+      rethrow;
     } catch (_) {
-      return null;
+      throw const BreakevenAutoUnavailable('現在讀不到近幾個月的資料，晚點再打開看看');
     }
   }
 
@@ -431,6 +442,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final withBreakeven = owner && !targetOnly;
     // 手填的時候總覽沒算，打開視窗才算
     final autoF = withBreakeven ? (auto != null ? Future.value(auto) : _loadAutoBreakeven()) : null;
+    autoF?.ignore(); // 算不出來的原因由下面的說明顯示，不要變成沒人接的錯誤
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
@@ -556,29 +568,37 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 設定視窗打平欄下面：自動算出來多少、怎麼算的；有手填時多一個「改用自動」
-  Widget _autoBreakevenHint(Future<BreakevenAuto?> f, {required bool manual, required VoidCallback onUseAuto}) {
+  Widget _autoBreakevenHint(Future<BreakevenAuto> f, {required bool manual, required VoidCallback onUseAuto}) {
     final st = TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5);
-    return FutureBuilder<BreakevenAuto?>(
+    return FutureBuilder<BreakevenAuto>(
       future: f,
       builder: (c, snap) {
         final a = snap.data;
         final done = snap.connectionState == ConnectionState.done;
-        final lines = !done
-            ? ['自動算中…']
+        final gaps = a == null ? null : autoBreakevenGaps(a);
+        // 美工 2026-12-06：自動算的金額用白字突出，算法、說明灰字，缺資料跟損益「尚未輸入」同一種橘色
+        final body = !done
+            ? Text('自動算中…', style: st)
             : a == null
-                ? ['留白＝自動算；近 3 個月的資料不夠，算不出來（不畫打平線）']
-                : [
-                    '自動算：${ntd(a.value)}${manual ? '（現在用手填的）' : ''}',
-                    autoBreakevenFormula(a, ntd),
-                    '一次性支出不算；營業稅算變動成本；兩個月繳一次的攤一半',
-                    if (autoBreakevenNote(a) case final n?) n,
-                  ];
+                ? Text('留白＝自動算；${snap.error is BreakevenAutoUnavailable ? snap.error : '現在算不出來'}（不畫打平線）', style: st)
+                : Text.rich(TextSpan(style: st, children: [
+                    TextSpan(
+                        text: '自動算：${ntd(a.value)}',
+                        style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
+                    if (manual) const TextSpan(text: '（現在用手填的）'),
+                    TextSpan(text: '\n${autoBreakevenFormula(a, ntd)}'),
+                    const TextSpan(text: '\n一次性支出不算；營業稅算變動成本；兩個月繳一次的攤一半'),
+                    if (gaps != null) TextSpan(text: '\n$gaps', style: TextStyle(color: AppColors.warn)),
+                  ]));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(lines.join('\n'), key: const Key('breakeven-auto-hint'), style: st),
+          KeyedSubtree(key: const Key('breakeven-auto-hint'), child: body),
           if (manual)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton(key: const Key('breakeven-use-auto'), onPressed: onUseAuto, child: const Text('改用自動')),
+            // 左邊跟上面的說明對齊（美工）
+            TextButton(
+              key: const Key('breakeven-use-auto'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+              onPressed: onUseAuto,
+              child: const Text('改用自動'),
             ),
         ]);
       },
@@ -774,7 +794,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
             // 自動算的打平不滿 3 個月、或有月份缺租金／人事：寫在圖下面
             if (autoBe != null && (autoBe.months < 3 || autoBe.missing.isNotEmpty)) ...[
-              const SizedBox(height: 4),
+              // 跟上面日期那排多留一點，看得出不是日期的一部分（美工 2026-12-06）
+              const SizedBox(height: 12),
               Text(autoBreakevenNote(autoBe)!,
                   key: const Key('breakeven-auto-note'),
                   style: TextStyle(fontSize: AppType.caption, color: AppColors.muted, height: 1.4)),
@@ -1602,7 +1623,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onChanged: (v) => setSheet(() => recurring = v),
               ),
             // 每月固定的都算固定成本，不用選
-            if (!recurring) ...[
+            if (!recurring && AppScope.of(context).repo.breakevenKindReady) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('breakeven-kind-${kindNow()}'),

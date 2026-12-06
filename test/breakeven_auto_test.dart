@@ -58,8 +58,8 @@ void main() {
     expect(a.avgFixed, closeTo(335000 / 3, 1e-6));
     expect(a.variableRate, closeTo(498000 / 1500000, 1e-9));
     expect(a.value, (335000 / 3 / (1 - 498000 / 1500000)).roundToDouble());
-    expect(a.missing, ['11 月沒有租金、人事']);
-    expect(autoBreakevenNote(a), '打平自動算：11 月沒有租金、人事');
+    expect(a.missing, ['11 月沒記到租金', '11 月沒記到人事']);
+    expect(autoBreakevenNote(a), '打平自動算：11 月沒記到租金；11 月沒記到人事，數字可能偏低');
   });
 
   test('滿 3 個月、什麼都不缺：沒有提醒', () {
@@ -70,7 +70,31 @@ void main() {
     ])!;
     expect(a.value, (150000 / 0.7).roundToDouble());
     expect(autoBreakevenNote(a), isNull);
-    expect(autoBreakevenFormula(a, (v) => '\$${v.round()}'), '近 3 個月：平均固定成本 \$150000 ÷（1 − 變動成本率 30.0%）');
+    expect(autoBreakevenFormula(a, (v) => '\$${v.round()}'), '近 3 個月平均固定成本 \$150000，變動成本率 30.0%');
+  });
+
+  test('連著的月份合成一段；人事預估不完整也寫出來；不滿 3 個月加在前面', () {
+    final a = breakevenAuto([
+      BreakevenMonth(month: DateTime(2026, 9), revenue: 100000, payroll: 50000),
+      BreakevenMonth(month: DateTime(2026, 10), revenue: 100000, payroll: 50000, payrollPartial: true),
+      BreakevenMonth(month: DateTime(2026, 11), revenue: 100000, payroll: 50000),
+    ])!;
+    expect(a.missing, ['9–11 月沒記到租金', '10 月人事預估不完整']);
+    expect(autoBreakevenNote(a), '打平自動算：9–11 月沒記到租金；10 月人事預估不完整，數字可能偏低');
+    final b = breakevenAuto([
+      BreakevenMonth(month: DateTime(2026, 9), revenue: 100000, fixedRent: 1, payroll: 1),
+      BreakevenMonth(month: DateTime(2026, 10), revenue: 0),
+      BreakevenMonth(month: DateTime(2026, 11), revenue: 100000, payroll: 1),
+    ])!;
+    expect(autoBreakevenNote(b), '打平自動算：只有 2 個月的資料；11 月沒記到租金，數字可能偏低');
+    expect(monthsText([DateTime(2026, 9), DateTime(2026, 11)]), '9、11 月');
+    expect(monthsText([DateTime(2026, 11), DateTime(2026, 12), DateTime(2027, 1)]), '11–1 月');
+  });
+
+  test('算不出來的原因：沒營收、成本比營收高分開說', () {
+    expect(breakevenAutoWhyNot([BreakevenMonth(month: DateTime(2026, 9), revenue: 0)]), '近 3 個月沒有營收，算不出來');
+    expect(breakevenAutoWhyNot([BreakevenMonth(month: DateTime(2026, 9), revenue: 100, purchaseCost: 200)]),
+        '近 3 個月的成本比營收還高，算不出來');
   });
 
   test('沒有能算的月份、變動成本率 ≥ 100%：不畫線（null）', () {

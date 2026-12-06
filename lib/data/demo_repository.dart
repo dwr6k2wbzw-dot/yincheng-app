@@ -2524,6 +2524,8 @@ class DemoRepository implements Repository {
   }
 
   @override
+  bool get breakevenKindReady => true;
+  @override
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,

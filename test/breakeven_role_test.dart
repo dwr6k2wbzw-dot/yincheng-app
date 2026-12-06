@@ -29,6 +29,10 @@ class _Repo extends DemoRepository {
   final savedTargets = <double?>[];
   /// 設了：只改目標要等測試放行才寫進去（模擬回應很慢）
   Completer<void>? slowSave;
+  /// 資料庫有沒有 0207（打平怎麼算）
+  bool kindReady = true;
+  @override
+  bool get breakevenKindReady => kindReady;
   @override
   bool get isSignedIn => true;
   @override
@@ -242,6 +246,16 @@ void main() {
     expect(repo.peekBreakevenLines(state.current!.storeId)?.breakeven, isNull);
     expect(find.textContaining('打平（自動）'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('資料庫還沒有 0207：打平留白不畫線，設定視窗寫原因', (tester) async {
+    final repo = _Repo()..kindReady = false;
+    await _open(tester, confirmed: true, repo: repo, lines: (breakeven: null, target: 480000));
+    expect(find.textContaining('打平（'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('資料庫還沒更新，暫時不能自動算'), findsOneWidget);
   });
 
   testWidgets('店長、打平留白：一樣看不到打平線（自動算也不算給店長）', (tester) async {
