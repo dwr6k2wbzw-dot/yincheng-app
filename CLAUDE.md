@@ -42,6 +42,10 @@
   - #47（#314）：預覽版標示改成畫面最上面 14px 的細條（`tool/change_request/mark_preview.py`），只在預覽網址。
   - #45 營運實測（2026-12-05，公版測試環境、測試帳號；報告 https://claude.ai/artifact/KPyF8qPbfs1HnsXMjNDXGX ）：24 項 22 項第一次就對。修了兩個（#313）：時間軸同一桌、還沒入座的兩組開始差不到一小時（`_clashMin`）＝撞在一起，兩組都紅框、往下一層畫（那張桌的列加高）、上面列出來；下一組已入座不算、併桌那組遇到撞在一起不合成一塊（Codex P2）；色塊最窄 44。公版的營收匯出多「客單」。
   - 兩家店的營收匯出（#315，老闆 12/5「開給兩家店」）：兩家店的老闆、店長在營收頁多「營收匯出成 Excel（含客單）」，只開匯出、不開匯入；匯出多客單欄（小城外叫「客單（酒吧）」＝酒吧收入 ÷ 來客數，跟清單、總覽一樣）。
+- 班表頁優化盤點（2026-12-05，#317～#319、#322；細節在 ops CLAUDE.md「班表頁優化盤點」）：班表頁打開看營業日那個月用 `bizMonth()`（`lib/data/models.dart`），不要改回 `DateTime.now()` 的月份；連點同一格要照順序寫進資料庫用 `SerialWrites`（`lib/data/serial_writes.dart`）；「填下個月指休」入口 `nextMonthRequestHint`、打卡卡片的標題與說明 `attendanceCardTitle`／`attendanceCardHint`、薪資帶入班表 `scheduleFill` 都已經兩家店也開（不再帶 selfSignup 參數）。班別名稱（`storeCodeLabels`、排班引擎的 `markLabels`）、班的時間就地設照舊只在公版。老闆店長替正職填指休是點日子跳出選單（`_pickRequest`，`request-pick-*` key），員工自己填照舊點一下換下一種。
+- 公版的客人訂位頁、我的訂位頁最下面「由「掌櫃」提供的訂位頁」（#320，修改清單 #58）：只有公版、示範版建置設 `window.YC_SAAS` 才顯示，兩家店的 HTML 裡沒有「掌櫃」（`tool/book_check/powered_check.cjs`）。
+- 換班（ops 0200，#324，2026-12-06 上線，兩家店和公版都有）：班表頁點一格 →「換班：跟另一格對調」（`shift-swap-start`）→ 上面出現橫條（`shift-swap-banner`）→ 再點另一格（可以換別週、換別人）→ 確認才寫 `swapShift`（rpc `shift_swap`，帶兩格畫面上的記號，被別人改過回 `SHIFT_CHANGED`）。先檢查用 `swapIssues`（`lib/data/schedule_health.dart`）：指休、特休、另一家店有班＝不能換；自訂規則只看「失去上班」的那一天。測試 `test/shift_swap_test.dart`。
+- 交接「給誰、哪一班」（ops 0199，#323，修改清單 #53）：做好了，老闆 12/5 先不上線，看 PR。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
