@@ -1819,7 +1819,7 @@ class DemoRepository implements Repository {
     }
     if (n.isEmpty || n.runes.length > 40) throw Exception('message: RENAME_NAME：店名請填 1 到 40 個字');
     if (n == cur.storeName) return n;
-    if (const [_ycName, _xcName, '隱城', '小城外'].contains(n)) {
+    if (const [_ycName, _xcName].contains(n)) {
       throw Exception('message: RENAME_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
     }
     if (_renames >= 3) throw Exception('message: RENAME_LIMIT：店名 30 天內最多改 3 次，請晚一點再改');

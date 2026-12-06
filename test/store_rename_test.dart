@@ -166,7 +166,7 @@ void main() {
       ..renameError = Exception(
           'PostgrestException(message: RENAME_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）, code: 23505)');
     await _open(tester, repo);
-    await _type(tester, '隱城');
+    await _type(tester, '巷口酒館');
     expect(find.text('這個店名已經有人用了，請換一個（例如加上地區或分店名）'), findsOneWidget);
     expect(find.textContaining('RENAME_'), findsNothing);
     expect(find.byType(AlertDialog), findsOneWidget);
