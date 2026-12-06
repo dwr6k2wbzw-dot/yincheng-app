@@ -26,6 +26,7 @@ class _Repo extends DemoRepository {
   bool hold = false;
   final held = <Completer<void>>[];
   final saved = <BreakevenLines>[];
+  final savedTargets = <double?>[];
   @override
   bool get isSignedIn => true;
   @override
@@ -33,6 +34,18 @@ class _Repo extends DemoRepository {
     saved.add(lines);
     await super.saveBreakevenLines(storeId, lines);
   }
+  /// 照資料庫（ops 0204 breakeven_target_set）：只寫目標、打平照留；老闆的目標照「當下」的打平擋，店長不擋
+  @override
+  Future<void> saveBreakevenTarget(String storeId, double? target) async {
+    final b = (await super.breakevenLines(storeId))?.breakeven;
+    if (demoteTo != Role.manager && target != null && b != null && target <= b) {
+      throw Exception('message: 營業額目標要比打平營業額高,');
+    }
+    await super.saveBreakevenLines(storeId, (breakeven: b, target: target));
+    savedTargets.add(target);
+  }
+  /// 另一台裝置改的（不算在 saved 裡）
+  Future<void> remote(String storeId, BreakevenLines lines) => super.saveBreakevenLines(storeId, lines);
   @override
   Future<List<Membership>> myMemberships() async {
     final role = demoteTo; // 送出查詢當下的身分
@@ -197,7 +210,7 @@ void main() {
     expect(find.byKey(const Key('target-field')), findsOneWidget);
   });
 
-  testWidgets('店長：看得到營業額目標，看不到打平線、打平金額；設定視窗沒有打平欄，存的時候打平傳空白', (tester) async {
+  testWidgets('店長：看得到營業額目標，看不到打平線、打平金額；設定視窗沒有打平欄，只存目標', (tester) async {
     final repo = _Repo();
     await _open(tester, confirmed: true, repo: repo, role: Role.manager);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
@@ -212,13 +225,12 @@ void main() {
     expect(find.byKey(const Key('target-field')), findsOneWidget);
     expect(find.textContaining('打平'), findsNothing);
     expect(find.textContaining('300,000'), findsNothing);
-    // 比打平低的目標也能存（店長不知道打平是多少），打平傳空白
+    // 比打平低的目標也能存（店長不知道打平是多少）；只存目標，不走兩欄一起寫
     await tester.enterText(find.byKey(const Key('target-field')), '200000');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
-    expect(repo.saved, hasLength(1));
-    expect(repo.saved.single.breakeven, isNull);
-    expect(repo.saved.single.target, 200000);
+    expect(repo.saved, isEmpty);
+    expect(repo.savedTargets, [200000]);
     expect(find.text('已儲存營業額目標'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4)); // 等「已儲存」的提示消失
   });
@@ -246,35 +258,44 @@ void main() {
     expect(find.text('營業額目標 480,000'), findsOneWidget);
   });
 
-  testWidgets('老闆點營業額目標線：直接跳出只有目標的輸入框，存的時候打平用最新的、線馬上換', (tester) async {
+  testWidgets('老闆點營業額目標線：直接跳出只有目標的輸入框，只存目標、照資料庫當下的打平擋，線馬上換', (tester) async {
     final repo = _Repo();
     final state = await _open(tester, confirmed: true, repo: repo);
+    final store = state.current!.storeId;
     await tester.ensureVisible(find.byKey(const Key('target-line')));
     await tester.tap(find.byKey(const Key('target-line')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsNothing);
     expect(find.byKey(const Key('target-field')), findsOneWidget);
-    // 比打平低擋下來
+    // 比打平低：資料庫擋下來，視窗留著、原因寫在欄位下面
     await tester.enterText(find.byKey(const Key('target-field')), '200000');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
-    expect(find.text('營業額目標要比打平高'), findsOneWidget);
-    expect(repo.saved, isEmpty);
-    // 視窗開著時另一台裝置把打平改成 310,000：存的時候用新的打平，不蓋回 300,000
-    await repo.saveBreakevenLines(state.current!.storeId, (breakeven: 310000, target: 480000));
-    repo.saved.clear();
-    await tester.enterText(find.byKey(const Key('target-field')), '520000');
+    expect(find.text('營業額目標要比打平營業額高'), findsOneWidget);
+    expect(find.byKey(const Key('target-field')), findsOneWidget);
+    expect(repo.savedTargets, isEmpty);
+    // 視窗開著時另一台裝置把打平調高到 310,000：305,000 要照新的打平擋
+    await repo.remote(store, (breakeven: 310000, target: 480000));
+    await tester.enterText(find.byKey(const Key('target-field')), '305000');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
-    expect(repo.saved, hasLength(1));
-    expect(repo.saved.single.breakeven, 310000);
-    expect(repo.saved.single.target, 520000);
-    expect(find.text('營業額目標 520,000'), findsOneWidget);
-    expect(find.text('打平 310,000'), findsOneWidget);
+    expect(find.text('營業額目標要比打平營業額高'), findsOneWidget);
+    expect(repo.savedTargets, isEmpty);
+    // 再調低到 290,000：295,000 存得進去（不拿打開時的 300,000 擋），打平不被蓋回去
+    await repo.remote(store, (breakeven: 290000, target: 480000));
+    await tester.enterText(find.byKey(const Key('target-field')), '295000');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('target-field')), findsNothing);
+    expect(repo.saved, isEmpty); // 沒有走兩欄一起寫
+    expect(repo.savedTargets, [295000]);
+    expect(repo.peekBreakevenLines(store)?.breakeven, 290000);
+    expect(find.text('營業額目標 295,000'), findsOneWidget);
+    expect(find.text('打平 290,000'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 
-  testWidgets('店長點營業額目標的字：一樣跳出輸入框，打平傳空白', (tester) async {
+  testWidgets('店長點營業額目標的字：一樣跳出輸入框，只存目標', (tester) async {
     final repo = _Repo();
     await _open(tester, confirmed: true, repo: repo, role: Role.manager);
     await tester.ensureVisible(find.byKey(const Key('target-label')));
@@ -284,9 +305,29 @@ void main() {
     await tester.enterText(find.byKey(const Key('target-field')), '600000');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
-    expect(repo.saved.single.breakeven, isNull);
-    expect(repo.saved.single.target, 600000);
+    expect(repo.saved, isEmpty);
+    expect(repo.savedTargets, [600000]);
     expect(find.text('營業額目標 600,000'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('店長開著視窗時被升成老闆：存的時候只存目標，打平不會被清掉', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo, role: Role.manager);
+    final store = state.current!.storeId;
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    repo.demoteTo = null; // 資料庫那邊升成老闆
+    await state.refreshRoles();
+    await tester.pumpAndSettle();
+    expect(state.current!.role, Role.owner);
+    await tester.enterText(find.byKey(const Key('target-field')), '600000');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(repo.saved, isEmpty);
+    expect(repo.savedTargets, [600000]);
+    expect(repo.peekBreakevenLines(store)?.breakeven, 300000);
     await tester.pump(const Duration(seconds: 4));
   });
 

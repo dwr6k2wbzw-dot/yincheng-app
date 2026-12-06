@@ -175,10 +175,12 @@ abstract class Repository {
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// ops 0204：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
-  /// 存的時候店長的打平要傳 null（資料庫照留原本的打平）
   Future<BreakevenLines?> breakevenLines(String storeId);
   BreakevenLines? peekBreakevenLines(String storeId) => null;
+  /// 兩個一起存：只有老闆
   Future<void> saveBreakevenLines(String storeId, BreakevenLines lines);
+  /// 只存營業額目標，打平不碰（老闆、店長）。老闆存的目標不比資料庫當下的打平高會被擋（「營業額目標要比打平營業額高」）
+  Future<void> saveBreakevenTarget(String storeId, double? target);
   /// 損益表的會計科目（ops 0142，只有老闆）。資料庫還沒更新回空的（匯出用舊格式）
   Future<List<PlAccount>> plAccounts(String storeId);
   /// 損益表抬頭用的店名（ops 0142 store_settings.pl_title；沒設回 null＝用店名）

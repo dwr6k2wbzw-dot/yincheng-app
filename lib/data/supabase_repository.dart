@@ -729,6 +729,14 @@ class SupabaseRepository implements Repository {
     RowCache.put(_ck('breakeven', [storeId]), {'b': lines.breakeven?.round(), 't': lines.target?.round()});
   }
 
+  @override
+  Future<void> saveBreakevenTarget(String storeId, double? target) async {
+    await _db.rpc('breakeven_target_set', params: {'p_store': storeId, 'p_target': target?.round()});
+    // 打平照快取裡的（店長本來就是 null）；畫面存完會重新讀
+    final old = peekBreakevenLines(storeId);
+    RowCache.put(_ck('breakeven', [storeId]), {'b': old?.breakeven?.round(), 't': target?.round()});
+  }
+
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {

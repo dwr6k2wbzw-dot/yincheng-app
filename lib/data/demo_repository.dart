@@ -2552,9 +2552,16 @@ class DemoRepository implements Repository {
   }
   @override
   Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async {
+    if (_isManager) throw Exception('message: 只有老闆可以改打平,'); // 跟資料庫一樣（ops 0204）
+    _breakeven[storeId] = lines;
+  }
+  @override
+  Future<void> saveBreakevenTarget(String storeId, double? target) async {
     final old = _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
-    // 店長只改營業額目標，打平照留（ops 0204）
-    _breakeven[storeId] = _isManager ? (breakeven: old.breakeven, target: lines.target) : lines;
+    // 只改目標、打平照留；老闆的目標照當下的打平擋（ops 0204），店長不擋
+    final b = old.breakeven;
+    if (!_isManager && target != null && b != null && target <= b) throw Exception('message: 營業額目標要比打平營業額高,');
+    _breakeven[storeId] = (breakeven: b, target: target);
   }
   final _breakeven = <String, BreakevenLines>{};
   static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);

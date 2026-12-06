@@ -354,7 +354,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 打平、營業額目標（ops 0204）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線。
-  /// [targetOnly]＝點圖上的營業額目標線進來（老闆 2026-12-06 20:16）：老闆、店長都只有目標欄，老闆的打平照原本的存回去
+  /// [targetOnly]＝點圖上的營業額目標線進來（老闆 2026-12-06 20:16）：老闆、店長都只有目標欄。
+  /// 只有目標欄時只存目標（ops 0204 breakeven_target_set），打平不碰；老闆的目標由資料庫照當下的打平擋，
+  /// 不拿打開視窗時的舊打平擋、也不把舊打平送回去（審查 2026-12-06 P2）
   Future<void> _editBreakeven(BreakevenLines cur, {bool targetOnly = false}) async {
     // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）
     final app = AppScope.of(context);
@@ -372,7 +374,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
     String? beErr, tgErr;
-    var closing = false;
+    var closing = false, saving = false;
     final v = await showDialog<BreakevenLines>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -393,9 +395,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             return raw.isEmpty ? null : double.tryParse(raw.replaceAll(',', '')) ?? double.nan;
           }
           bool bad(double? v) => v != null && !(v >= 1 && v <= 99999999);
-          void save() {
-            // 只改目標：老闆送原本的打平（資料庫老闆那條會兩欄一起寫）；店長照舊送空白
-            final b = withBreakeven ? parse(be) : (owner ? cur.breakeven : null), t = parse(tg);
+          Future<void> save() async {
+            if (saving) return;
+            final b = withBreakeven ? parse(be) : null, t = parse(tg);
             beErr = withBreakeven && bad(b) ? '要是 1 到 99,999,999' : null;
             tgErr = bad(t)
                 ? '要是 1 到 99,999,999'
@@ -403,7 +405,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ? '營業額目標要比打平高'
                     : null;
             if (beErr != null || tgErr != null) return set(() {});
-            Navigator.pop(c, (breakeven: b, target: t));
+            if (withBreakeven) return Navigator.pop(c, (breakeven: b, target: t));
+            // 只改目標：在視窗裡直接存；資料庫擋下來（老闆的目標不比打平高）就留在視窗、把原因寫在欄位下面
+            if (!_linesAllowed(AppScope.of(c))) return;
+            set(() => saving = true);
+            try {
+              await AppScope.of(c).repo.saveBreakevenTarget(widget.membership.storeId, t);
+              if (c.mounted) Navigator.pop(c, (breakeven: null, target: t));
+            } catch (e) {
+              if (c.mounted) set(() {
+                saving = false;
+                tgErr = friendlyError(e);
+              });
+            }
           }
 
           return AlertDialog(
@@ -419,7 +433,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       : '每月營業額要做到多少，每個月共用。\n留白就不畫線。',
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 12),
-              // 打平欄只給老闆（店長存的時候打平傳空白，資料庫照留原本的打平）
+              // 打平欄只給老闆；只有目標欄時只存目標，打平不碰
               if (withBreakeven) ...[
                 NumberField.money(
                   key: const Key('breakeven-field'),
@@ -440,26 +454,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
-              FilledButton(onPressed: save, child: const Text('儲存')),
+              FilledButton(onPressed: saving ? null : save, child: const Text('儲存')),
             ],
           );
         },
       ),
     );
     if (v == null || !mounted) return;
+    if (!withBreakeven) {
+      // 只改目標的已經在視窗裡存好了
+      showMessage(context, '已儲存營業額目標', top: true);
+      _reload(keep: true);
+      return;
+    }
     // 送出前再確認一次身分和店家
-    if (!_linesAllowed(AppScope.of(context)) || (owner && !_breakevenAllowed(AppScope.of(context)))) return;
+    if (!_breakevenAllowed(AppScope.of(context))) return;
     try {
-      final repo = AppScope.of(context).repo;
-      var lines = v;
-      // 老闆從目標線進來只改目標：存之前重讀一次打平，另一台裝置剛改過時不把舊的蓋回去（讀不到就用打開時的）
-      if (owner && targetOnly) {
-        final now = await repo.breakevenLines(widget.membership.storeId).then<BreakevenLines?>((x) => x, onError: (_) => null);
-        if (!mounted) return;
-        if (now != null) lines = (breakeven: now.breakeven, target: v.target);
-      }
-      await repo.saveBreakevenLines(widget.membership.storeId, lines);
-      if (mounted) showMessage(context, withBreakeven ? '已儲存打平・營業額目標' : '已儲存營業額目標', top: true);
+      await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
+      if (mounted) showMessage(context, '已儲存打平・營業額目標', top: true);
       _reload(keep: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
