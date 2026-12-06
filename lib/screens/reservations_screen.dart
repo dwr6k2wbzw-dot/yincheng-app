@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
+import '../data/saas_words.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
@@ -24,9 +26,13 @@ import 'reservation_timeline.dart';
 
 /// 訂位管理（0050，老闆 2026-10-14）：老闆、店長、正職。客人在公開訂位頁訂位，這裡看清單、標到店／未到／取消、新增電話訂位。
 class ReservationsScreen extends StatefulWidget {
-  const ReservationsScreen({super.key, required this.membership, this.initialDay});
+  const ReservationsScreen({super.key, required this.membership, this.initialDay, this.embedded = false, this.labeled = AppConfig.selfSignup});
   final Membership membership;
   final DateTime? initialDay; // 從小鈴鐺通知點進來：直接看那一天
+  /// 公版下方的「訂位」分頁（修改清單 #31）：主畫面已經有標題列，這裡不再放一條
+  final bool embedded;
+  /// 公版：訂位網址、桌位、匯入匯出、訂位設定改成有字的按鈕，放在日期上面（只有圖示看不懂，修改清單 #31）
+  final bool labeled;
   @override
   State<ReservationsScreen> createState() => _ReservationsScreenState();
 }
@@ -58,12 +64,19 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _useList && _day == _today()) setState(() {});
     });
+    settingsChanged.addListener(_onSettingsChanged);
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    settingsChanged.removeListener(_onSettingsChanged);
     super.dispose();
+  }
+
+  /// 公版「更多 → 設定」改了訂位設定、桌位回來：重讀（修改清單 #31，Codex P2）
+  void _onSettingsChanged() {
+    if (mounted && _started) _reload();
   }
 
   int get _nowMinute {
@@ -188,53 +201,17 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           final settings = snap.data?.$1;
           // 往下捲時浮動按鈕收起來，不蓋住清單右邊的狀態、時間軸（試用報告 2026-12-02）
           return ScrollHidesFab(builder: (_, showFab) => Scaffold(
-            appBar: AppBar(
-              title: Text(pageTitle('訂位', widget.membership.storeName)),
-              actions: [
-                // 示範版：公版那一份有示範訂位頁（book/）；兩家店的示範版沒有
-                if (settings != null && (!AppConfig.demo || AppConfig.selfSignup))
-                  IconButton(
-                    tooltip: '訂位頁連結',
-                    icon: const Icon(Icons.link),
-                    onPressed: () => _shareLink(settings),
+            appBar: widget.embedded
+                ? null
+                : AppBar(
+                    title: Text(pageTitle('訂位', widget.membership.storeName)),
+                    actions: widget.labeled || settings == null
+                        ? null
+                        : [
+                            for (final t in _tools(settings))
+                              IconButton(key: t.key, tooltip: t.tooltip, icon: Icon(t.icon), onPressed: t.onTap),
+                          ],
                   ),
-                if (settings != null && widget.membership.isManager)
-                  IconButton(
-                    tooltip: '桌位設定',
-                    icon: const Icon(Icons.table_restaurant_outlined),
-                    onPressed: () async {
-                      final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                        builder: (_) => ReservationTablesScreen(storeId: _store, storeName: widget.membership.storeName, day: _day),
-                      ));
-                      if (changed == true) _reload();
-                    },
-                  ),
-                // 公版階段 2 第 6 步（ops 0148）：從舊系統匯入未來訂位、匯出全部訂位（老闆、店長）。
-                // 老闆 2026-11-27：只給公版（自助註冊那一份），隱城／小城外這一份畫面不變
-                if (settings != null && widget.membership.isManager && AppConfig.selfSignup)
-                  IconButton(
-                    tooltip: '匯入、匯出訂位',
-                    icon: const Icon(Icons.import_export),
-                    onPressed: () async {
-                      final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                        builder: (_) => BookingImportScreen(membership: widget.membership),
-                      ));
-                      if (changed == true) _reload();
-                    },
-                  ),
-                if (settings != null && widget.membership.role == Role.owner)
-                  IconButton(
-                    tooltip: '訂位設定',
-                    icon: const Icon(Icons.tune),
-                    onPressed: () async {
-                      final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                        builder: (_) => ReservationSettingsScreen(membership: widget.membership, settings: settings),
-                      ));
-                      if (changed == true) _reload();
-                    },
-                  ),
-              ],
-            ),
             floatingActionButton: !showFab || settings == null
                 ? null
                 : _useTimeline || _useFloor
@@ -253,6 +230,54 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           ));
         },
       );
+
+  /// 訂位頁上面的工具：分享訂位網址、桌位設定、匯入匯出、訂位設定（照身分）
+  List<({Key key, IconData icon, String label, String tooltip, VoidCallback onTap})> _tools(ReservationSettings settings) => [
+        // 示範版：公版那一份有示範訂位頁（book/）；兩家店的示範版沒有
+        if (!AppConfig.demo || AppConfig.selfSignup)
+          (key: const Key('res-link'), icon: Icons.link, label: '訂位網址', tooltip: '訂位頁連結', onTap: () => _shareLink(settings)),
+        if (widget.membership.isManager)
+          (
+            key: const Key('res-tables'),
+            icon: Icons.table_restaurant_outlined,
+            label: '桌位',
+            tooltip: '桌位設定',
+            onTap: () async {
+              final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                builder: (_) => ReservationTablesScreen(storeId: _store, storeName: widget.membership.storeName, day: _day),
+              ));
+              if (changed == true) _reload();
+            },
+          ),
+        // 公版階段 2 第 6 步（ops 0148）：從舊系統匯入未來訂位、匯出全部訂位（老闆、店長）。
+        // 老闆 2026-11-27：只給公版（自助註冊那一份），隱城／小城外這一份畫面不變
+        if (widget.membership.isManager && AppConfig.selfSignup)
+          (
+            key: const Key('res-import'),
+            icon: Icons.import_export,
+            label: '匯入匯出',
+            tooltip: '匯入、匯出訂位',
+            onTap: () async {
+              final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                builder: (_) => BookingImportScreen(membership: widget.membership),
+              ));
+              if (changed == true) _reload();
+            },
+          ),
+        if (widget.membership.role == Role.owner)
+          (
+            key: const Key('res-settings'),
+            icon: Icons.tune,
+            label: '訂位設定',
+            tooltip: '訂位設定',
+            onTap: () async {
+              final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+                builder: (_) => ReservationSettingsScreen(membership: widget.membership, settings: settings),
+              ));
+              if (changed == true) _reload();
+            },
+          ),
+      ];
 
   Widget _body(AsyncSnapshot<(ReservationSettings?, List<Reservation>)> snap) {
     if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
@@ -310,6 +335,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+        if (widget.labeled) ...[
+          // 公版：有字的工具列（修改清單 #31）
+          // 四個一排、圖示下面寫字（手機寬度放得下，不會折成兩行）
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+            for (final t in _tools(settings))
+              LabeledIconButton(
+                key: t.key,
+                icon: Icon(t.icon),
+                label: t.label,
+                color: AppColors.primary,
+                semanticLabel: t.tooltip,
+                onPressed: t.onTap,
+              ),
+          ]),
+          const SizedBox(height: 4),
+        ],
         // 日期：點了在下面展開月曆（老闆 2026-10-17：跟客人訂位頁同一種樣式）
         // 左右箭頭切前一天／後一天（老闆 2026-10-24）
         Row(children: [
@@ -368,7 +409,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         if (!settings.enabled)
           Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text('線上訂位目前暫停中（老闆可在右上角設定開啟）', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            child: Text(sw('線上訂位目前暫停中（老闆可在右上角設定開啟）'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         () {
           // 每天名額（0052）：組數、人數、大桌

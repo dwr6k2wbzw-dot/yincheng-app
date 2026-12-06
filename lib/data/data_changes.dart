@@ -10,3 +10,10 @@ void markOverviewDataChanged() => overviewDataChanged.value++;
 
 /// 公版：切回總覽時捲回最上面（修改清單 #39：切回來停在下面，看不到今天的數字）。兩家店照舊留在原本的位置。
 final ValueNotifier<int> overviewScrollTop = ValueNotifier<int>(0);
+
+/// 公版「更多 → 設定」裡改了設定（班別、排班條件、訂位設定、營收分類、進貨類別、廠商名稱…）回來之後：
+/// 已經打開過、留在下方分頁裡的班表、訂位、營收、進貨重讀一次（原本從各頁自己的入口改，回來那一頁會重讀；
+/// 修改清單 #31，Codex P2）。
+final ValueNotifier<int> settingsChanged = ValueNotifier<int>(0);
+
+void markSettingsChanged() => settingsChanged.value++;

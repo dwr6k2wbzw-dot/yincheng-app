@@ -282,7 +282,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   icon: Icons.payments_outlined,
                   title: '薪資',
                   children: [
-                    Text('店長看不看得到薪資，在「⋯ → 成員管理」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
+                    Text('店長看不看得到薪資，在「更多 → 成員管理」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
                         style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   ],
                 ),

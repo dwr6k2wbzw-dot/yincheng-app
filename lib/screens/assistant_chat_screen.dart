@@ -136,10 +136,8 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       appBar: AppBar(
         title: Text(_cfg.title),
         actions: [
-          IconButton(
-              tooltip: '最近的修改',
-              onPressed: _openHistory,
-              icon: const Icon(Icons.history)),
+          // 公版：圖示旁邊加字（修改清單 #31）；兩家店照舊只有圖示
+          appBarAction(icon: Icons.history, label: '最近的修改', onPressed: _openHistory),
         ],
       ),
       body: SafeArea(

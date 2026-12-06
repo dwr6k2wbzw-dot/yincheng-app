@@ -16,14 +16,13 @@ import '../data/repository.dart';
 import '../config.dart';
 import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
-import 'start_todo.dart';
 import 'platform_admin_wishes_screen.dart';
-import 'export_center_screen.dart';
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
-import 'help_screen.dart';
-import 'store_info_screen.dart';
+import 'ledger_screen.dart';
+import 'more_screen.dart';
+import 'reservations_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
 import 'store_docs_screen.dart';
@@ -31,7 +30,6 @@ import 'store_doc_ask_screen.dart';
 import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
 import 'create_store_screen.dart';
-import 'delete_account_screen.dart';
 import 'dashboard_screen.dart';
 import 'members_screen.dart';
 import 'handover_screen.dart';
@@ -43,7 +41,11 @@ import 'stock_counts_screen.dart';
 import 'schedule_screen.dart';
 
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.saasNav = AppConfig.selfSignup});
+
+  /// 公版的下方分頁：總覽、訂位、班表與人事、帳務、更多（修改清單 #31，老闆 2026-12-06：只改公版）。
+  /// 兩家店照舊：總覽、營收、進貨、庫存、班表，右上角「⋯」選單
+  final bool saasNav;
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
@@ -57,7 +59,21 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   late final AnimationController _fade = AnimationController(vsync: this, duration: AppMotion.fast, value: 1);
   late final Animation<double> _fadeCurve = CurvedAnimation(parent: _fade, curve: AppMotion.curve);
 
+  // 公版「帳務」分頁裡現在看哪一個（營收、進貨、庫存）
+  final _ledgerSeg = ValueNotifier<String>('營收');
+  // 上一次畫面上的分頁名稱（_go 對照用）
+  List<String> _labels = const [];
+
   void _go(String label) {
+    // 公版：營收、進貨、庫存收進「帳務」，班表改叫「班表與人事」（別的畫面還是用原本的名字要求切過來）
+    if (widget.saasNav) {
+      if (const {'營收', '進貨', '庫存'}.contains(label) && _labels.contains('帳務')) {
+        _ledgerSeg.value = label;
+        label = '帳務';
+      } else if (label == '班表') {
+        label = '班表與人事';
+      }
+    }
     if (label == _tabLabel) return;
     setState(() => _tabLabel = label);
     _fade.forward(from: 0);
@@ -76,6 +92,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   @override
   void dispose() {
     _state?.tabRequest.removeListener(_onTabRequest);
+    _ledgerSeg.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -155,7 +172,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 營收分頁只給老闆／店長（資料庫也只允許這兩種角色讀寫營收）
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
-    final tabs = <(Widget, NavigationDestination)>[
+    final hasSchedule = StoreFeatures.of(m.storeName).schedule;
+    final tabs = widget.saasNav ? _saasTabs(m, kiosk, hasSchedule) : <(Widget, NavigationDestination)>[
       if (kiosk != null && kiosk.storeId == m.storeId)
         (
           PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk),
@@ -200,20 +218,19 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       ),
       ],
     ];
-    final hasSchedule = StoreFeatures.of(m.storeName).schedule;
-    if (hasSchedule) {
+    if (hasSchedule && !widget.saasNav) {
       tabs.add((
         ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
         const NavigationDestination(
             icon: Icon(Icons.calendar_month_outlined), selectedIcon: Icon(Icons.calendar_month_outlined), label: '班表'),
       ));
     }
-    final labels = [for (final t in tabs) t.$2.label];
+    final labels = _labels = [for (final t in tabs) t.$2.label];
     final tab = labels.indexOf(_tabLabel ?? '').clamp(0, tabs.length - 1);
     // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
-    final fabTab = const {'營收', '進貨', '庫存'}.contains(labels[tab]);
+    final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位'}.contains(labels[tab]);
     return Theme(
       data: fabTab
           ? theme.copyWith(
@@ -222,7 +239,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       child: Scaffold(
       appBar: AppBar(
         title: _StoreSwitcher(state: state),
-        actions: [
+        actions: widget.saasNav ? _saasActions(m, hasSchedule) : [
           // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
           if (canUseAssistant(m))
             IconButton(
@@ -247,28 +264,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               }
               if (v == 'members') {
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersScreen(membership: m)));
-                return;
-              }
-              if (v == 'store') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreInfoScreen(membership: m)));
-                return;
-              }
-              if (v == 'todo') {
-                // 新手待辦（修改清單 #29）：總覽的卡片收起來之後，從這裡回來；回來時總覽的卡片重讀進度
-                await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StartTodoScreen(membership: m)));
-                markOverviewDataChanged();
-                return;
-              }
-              if (v == 'plan') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
-                return;
-              }
-              if (v == 'export') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => ExportCenterScreen(membership: m)));
-                return;
-              }
-              if (v == 'help') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => HelpScreen(membership: m)));
                 return;
               }
               if (v == 'pwish') {
@@ -304,10 +299,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
                 return;
               }
-              if (v == 'delacct') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => DeleteAccountScreen(membership: m)));
-                return;
-              }
               if (v == 'code') {
                 enterInviteCode(context);
                 return;
@@ -326,7 +317,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               if (ok == true) await state.repo.signOut();
             },
             // 公版：分組、多「店家資料」「說明」（試用報告 2026-12-02：11 項沒分組）；隱城／小城外這一份照舊
-            itemBuilder: (_) => AppConfig.selfSignup ? _saasMenu(m, state) : [
+            itemBuilder: (_) => [
               // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
               if (m.role == Role.owner || m.role == Role.manager)
                 const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),
@@ -379,67 +370,59 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     ));
   }
 
-  /// 公版的「⋯」選單：這家店／設定／幫助／帳號四組，每組有小標題、組跟組之間一條線
-  List<PopupMenuEntry<String>> _saasMenu(Membership m, AppState state) {
-    final owner = m.role == Role.owner;
-    final mgr = owner || m.role == Role.manager;
-    // 一項 44 高（第四批驗收 2026-12-03：選單比畫面長，「登出」只露出一半）
-    PopupMenuItem<String> item(String v, IconData icon, String t) => PopupMenuItem(
-          value: v,
-          height: 44,
-          child: Row(children: [
-            Icon(icon, size: 22, color: AppColors.muted),
-            const SizedBox(width: 14),
-            Expanded(child: Text(t, overflow: TextOverflow.ellipsis)),
-          ]),
-        );
-    final groups = <(String, List<PopupMenuEntry<String>>)>[
-      ('這家店', [
-        if (mgr) item('members', Icons.group_outlined, '成員管理'),
-        if (mgr) item('store', Icons.storefront_outlined, '店家資料'),
-        if (owner) item('plan', Icons.credit_card_outlined, '方案與付款'),
-        if (mgr) item('export', Icons.download_outlined, '匯出資料'),
-        // 「資料庫」看不出是什麼（第四批驗收）：公版叫文件庫，隱城／小城外那一份照舊
-        item('docs', Icons.folder_copy_outlined, '文件庫（合約、報價單）'),
-      ]),
-      ('設定', [
-        // 新手待辦（修改清單 #29）：老闆的開店設定、打卡開始使用都在裡面；店長照舊直接開打卡開始使用
-        if (owner) item('todo', Icons.flag_outlined, '新手待辦'),
-        if (owner && !StoreFeatures.of(m.storeName).excelSynced) item('cats', Icons.category_outlined, '進貨類別'),
-        // 打卡開始使用、打卡設定合成一頁「打卡」（修改清單 #42）；老闆、店長都有（規則只有老闆能改）
-        if (mgr) item('asetup', Icons.fingerprint, '打卡'),
-        if (owner) item('line', Icons.forum_outlined, 'LINE 官方帳號'),
-        if (owner) item('ai', Icons.memory_outlined, 'AI 設定'),
-      ]),
-      ('幫助', [
-        item('help', Icons.help_outline, '說明'),
-        if (mgr) item('pwish', Icons.lightbulb_outline, '許願單'),
-        if (state.platformAdmin) item('padmin', Icons.inbox_outlined, '客戶許願（平台）'),
-      ]),
-      ('帳號', [
-        item('pwd', Icons.lock_outline, '修改登入密碼'),
-        item('code', Icons.key_outlined, '輸入邀請碼'),
-        item('logout', Icons.logout, '登出'),
-        // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
-        if (state.kiosk == null) item('delacct', Icons.person_remove_outlined, '刪除帳號'),
-      ]),
-    ];
-    final out = <PopupMenuEntry<String>>[];
-    for (final (title, items) in groups) {
-      if (items.isEmpty) continue;
-      if (out.isNotEmpty) out.add(const PopupMenuDivider(height: 9));
-      out.add(PopupMenuItem<String>(
-        enabled: false,
-        height: 26,
-        child: Semantics(
-          header: true,
-          child: Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontWeight: AppFont.label)),
+  /// 公版的下方分頁（修改清單 #31）：總覽、訂位、班表與人事、帳務、更多。
+  /// 兼職：交接、訂位、班表與人事、庫存、更多（兼職看不到營收、進貨）。打卡平板第一頁照舊是打卡
+  List<(Widget, NavigationDestination)> _saasTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
+    NavigationDestination dest(IconData icon, String label) =>
+        NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
+    return [
+      if (kiosk != null && kiosk.storeId == m.storeId)
+        (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
+      (
+        DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
+        m.isPartTime ? dest(Icons.checklist_outlined, '交接') : dest(Icons.home_outlined, '總覽'),
+      ),
+      (
+        ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+        dest(Icons.event_seat_outlined, '訂位'),
+      ),
+      if (hasSchedule)
+        (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表與人事')),
+      if (m.isPartTime)
+        (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存'))
+      else
+        (
+          LedgerScreen(
+              key: ValueKey('l-${m.storeId}'),
+              membership: m,
+              segment: _ledgerSeg,
+              revenueMonth: _revenueMonth,
+              onRevenueMonthChanged: (month) => _revenueMonth = month),
+          dest(Icons.account_balance_wallet_outlined, '帳務'),
         ),
-      ));
-      out.addAll(items);
-    }
-    return out;
+      (MoreScreen(key: ValueKey('more-${m.storeId}'), membership: m), dest(Icons.menu, '更多')),
+    ];
   }
+
+  /// 公版標題列右上角：圖示下面加字（只有圖示看不懂，修改清單 #31）；原本的「⋯」選單搬到「更多」分頁
+  List<Widget> _saasActions(Membership m, bool hasSchedule) => [
+        if (canUseAssistant(m))
+          LabeledIconButton(
+            key: ValueKey('ai-${m.storeId}'),
+            icon: const Icon(Icons.auto_awesome_outlined),
+            label: 'AI 助理',
+            onPressed: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
+          ),
+        HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m, labeled: true),
+        NotificationBell(
+          key: ValueKey('bell-${m.storeId}'),
+          membership: m,
+          labeled: true,
+          onOpenSchedule: hasSchedule ? () => _go('班表') : null,
+        ),
+        const SizedBox(width: 6),
+      ];
 }
 
 /// 標題列下面一條：試用剩幾天、只能看（公版，ops 0188）。老闆點了到「方案與付款」

@@ -8,6 +8,7 @@ import '../services/clock.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../data/saas_words.dart';
 import 'reservation_timeline.dart' show bizMinute, minuteLabel, seatedOn, clearedOn;
 
 /// 訂位座位圖（老闆 2026-11-01，照 iCHEF 座位表的樣子）：平面圖 10 格寬，每張桌一個圓（吧台、小圓桌）或方塊（方桌），
@@ -447,7 +448,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       if (widget.tables.where((t) => t.active).isEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text('還沒有設定桌位：老闆或店長按右上角「桌位設定」新增桌子。', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          child: Text(sw('還沒有設定桌位：老闆或店長按右上角「桌位設定」新增桌子。'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
         ),
       if (!_arranging) _timeBar(),
       if (!_arranging) const SizedBox(height: 10),

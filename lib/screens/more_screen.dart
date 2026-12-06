@@ -1,0 +1,224 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/assistant.dart';
+import '../data/data_changes.dart';
+import '../data/models.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'change_password_screen.dart';
+import 'delete_account_screen.dart';
+import 'export_center_screen.dart';
+import 'help_screen.dart';
+import 'home_shell.dart' show enterInviteCode;
+import 'members_screen.dart';
+import 'plan_screen.dart';
+import 'platform_admin_wishes_screen.dart';
+import 'platform_wishes_screen.dart';
+import 'settings_screen.dart';
+import 'start_todo.dart';
+import 'store_ai_screen.dart';
+import 'store_doc_ask_screen.dart';
+import 'store_docs_screen.dart';
+import 'store_info_screen.dart';
+import 'store_line_screen.dart';
+
+/// 公版下方的「更多」分頁（修改清單 #31，老闆 2026-12-06：只改公版）：原本右上角「⋯」選單的東西都在這裡。
+/// 這家店（設定、成員、方案…）、進階功能（AI、LINE、文件庫、許願單：寫清楚誰能用、會不會另外付費）、幫助、帳號。
+class MoreScreen extends StatelessWidget {
+  const MoreScreen({super.key, required this.membership});
+  final Membership membership;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final m = membership;
+    final owner = m.role == Role.owner;
+    final mgr = m.isManager;
+    Future<void> push(Widget page) => Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => page));
+
+    Widget card(List<Widget> tiles) => SectionCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(children: [
+            for (final (i, t) in tiles.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 56, color: AppColors.line),
+              t,
+            ],
+          ]),
+        );
+
+    /// 進階功能：誰能用、費用寫在說明下面；這個身分不能用的照樣列出來（變淡、寫要什麼身分）
+    Widget advanced(String key, IconData icon, String title, String desc,
+            {required String who,
+            required String fee,
+            required bool allowed,
+            required VoidCallback open}) =>
+        SettingsTile(
+          key: Key('more-$key'),
+          icon: allowed ? icon : Icons.lock_outline,
+          title: title,
+          subtitle: desc,
+          extra: ['誰能用：$who', '費用：$fee'],
+          onTap: allowed ? open : null,
+        );
+
+    final store = [
+      if (mgr)
+        SettingsTile(
+            key: const Key('more-settings'),
+            icon: Icons.settings_outlined,
+            title: '設定',
+            subtitle: '訂位、班表、打卡、帳務的設定都在這一頁',
+            onTap: () => push(SettingsScreen(membership: m))),
+      if (mgr)
+        SettingsTile(
+            key: const Key('more-members'),
+            icon: Icons.group_outlined,
+            title: '成員管理',
+            subtitle: '邀請同事、改身分、重設密碼',
+            onTap: () => push(MembersScreen(membership: m))),
+      if (mgr)
+        SettingsTile(
+            key: const Key('more-store'),
+            icon: Icons.storefront_outlined,
+            title: '店家資料',
+            subtitle: '店名、地址、電話、訂位網址',
+            onTap: () => push(StoreInfoScreen(membership: m))),
+      if (owner)
+        SettingsTile(
+            key: const Key('more-plan'),
+            icon: Icons.credit_card_outlined,
+            title: '方案與付款',
+            subtitle: '試用、月費、新增分店、刪除店家',
+            onTap: () => push(PlanScreen(membership: m))),
+      if (mgr)
+        SettingsTile(
+            key: const Key('more-export'),
+            icon: Icons.download_outlined,
+            title: '匯出資料',
+            subtitle: '營收、進貨、庫存、訂位、班表、員工名冊下載成 Excel',
+            onTap: () => push(ExportCenterScreen(membership: m))),
+    ];
+
+    final adv = [
+      advanced('ai', Icons.auto_awesome_outlined, 'AI 助理',
+          '問店裡的資料（營收、訂位、班表），也能幫你寫文案、翻譯',
+          who: '老闆、店長',
+          fee: '包含在月費裡，每家店每月 600 次；接自己的 AI 不算次數，費用付給那家公司',
+          allowed: canUseAssistant(m),
+          open: () => push(StoreDocAskScreen(membership: m, assistant: true))),
+      advanced('aiSettings', Icons.memory_outlined, 'AI 設定',
+          '改接自己的 Claude、ChatGPT 或 Gemini',
+          who: '老闆',
+          fee: '接自己的 AI，費用直接付給那家公司',
+          allowed: owner,
+          open: () => push(StoreAiScreen(membership: m))),
+      advanced(
+          'line', Icons.forum_outlined, 'LINE 官方帳號', '把重要交接、通知發到店裡的 LINE 工作群組',
+          who: '老闆',
+          fee: 'LINE 的免費方案每個月能發的訊息有限，發到群組照群組人數算；不夠用要升級 LINE 的付費方案（付給 LINE）',
+          allowed: owner,
+          open: () => push(StoreLineScreen(membership: m))),
+      advanced(
+          'docs', Icons.folder_copy_outlined, '文件庫', '合約、報價單、保固、證照放這裡，到期前提醒',
+          who: '每個人看得到自己能看的文件；老闆、店長上傳',
+          fee: '不另外收費；AI 讀重點、問答算在每月 600 次裡',
+          allowed: true,
+          open: () => push(StoreDocsScreen(membership: m))),
+      advanced(
+          'wish', Icons.lightbulb_outline, '許願單', '想要的功能寫給我們，做不做、什麼時候做會回覆你',
+          who: '老闆、店長',
+          fee: '不收費；每家店每月 20 則',
+          allowed: mgr,
+          open: () => push(PlatformWishesScreen(membership: m))),
+      if (state.platformAdmin)
+        SettingsTile(
+            key: const Key('more-padmin'),
+            icon: Icons.inbox_outlined,
+            title: '客戶許願（平台）',
+            subtitle: '回覆所有店家的許願',
+            onTap: () => push(const PlatformAdminWishesScreen())),
+    ];
+
+    final help = [
+      if (owner)
+        SettingsTile(
+            key: const Key('more-todo'),
+            icon: Icons.flag_outlined,
+            title: '新手待辦',
+            subtitle: '開店設定、打卡、第一筆營收，一件一件帶你做',
+            onTap: () async {
+              await push(StartTodoScreen(membership: m));
+              markOverviewDataChanged(); // 回來時總覽的卡片重讀進度
+            }),
+      SettingsTile(
+          key: const Key('more-help'),
+          icon: Icons.help_outline,
+          title: '說明',
+          subtitle: '排班、打卡、薪資、盤點、損益怎麼用；常見問題',
+          onTap: () => push(HelpScreen(membership: m))),
+    ];
+
+    final email = state.repo.currentUserEmail;
+    final account = [
+      SettingsTile(
+          key: const Key('more-pwd'),
+          icon: Icons.lock_outline,
+          title: '修改登入密碼',
+          onTap: () => push(const ChangePasswordScreen())),
+      SettingsTile(
+          key: const Key('more-code'),
+          icon: Icons.key_outlined,
+          title: '輸入邀請碼',
+          subtitle: '加入另一家店',
+          onTap: () => enterInviteCode(context)),
+      SettingsTile(
+          key: const Key('more-logout'),
+          icon: Icons.logout,
+          title: '登出',
+          subtitle: email,
+          onTap: () async {
+            final ok = await showDialog<bool>(
+              context: context,
+              builder: (c) => AlertDialog(
+                title: const Text('登出'),
+                content: Text('確定要登出 ${email ?? ''}？'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('取消')),
+                  FilledButton(
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('登出')),
+                ],
+              ),
+            );
+            if (ok == true) await state.repo.signOut();
+          }),
+      // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
+      if (state.kiosk == null)
+        SettingsTile(
+            key: const Key('more-delacct'),
+            icon: Icons.person_remove_outlined,
+            title: '刪除帳號',
+            danger: true,
+            onTap: () => push(DeleteAccountScreen(membership: m))),
+    ];
+
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+        children: [
+          if (store.isNotEmpty) ...[
+            const SettingsGroupTitle('這家店'),
+            card(store)
+          ],
+          const SettingsGroupTitle('進階功能', note: '用得到再開。下面寫了誰能用、會不會另外付費。'),
+          card(adv),
+          const SettingsGroupTitle('幫助'),
+          card(help),
+          const SettingsGroupTitle('帳號'),
+          card(account),
+        ]);
+  }
+}

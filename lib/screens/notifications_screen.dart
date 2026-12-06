@@ -18,8 +18,10 @@ import 'reservations_screen.dart';
 /// 標題列的小鈴鐺（老闆 2026-10-12）：新交接、新提醒、班表修改、App 有新版本時顯示紅色數字。
 /// 打開 App、回到 App、之後每 2 分鐘檢查一次。自己做的事不提醒自己。
 class NotificationBell extends StatefulWidget {
-  const NotificationBell({super.key, required this.membership, this.onOpenSchedule});
+  const NotificationBell({super.key, required this.membership, this.onOpenSchedule, this.labeled = false});
   final Membership membership;
+  /// 公版：圖示下面加「通知」兩個字（修改清單 #31）
+  final bool labeled;
   final VoidCallback? onOpenSchedule; // 點班表通知 → 切到班表分頁
   @override
   State<NotificationBell> createState() => _NotificationBellState();
@@ -83,16 +85,16 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
   @override
   Widget build(BuildContext context) {
     final n = (_feed?.unreadCount ?? 0) + (_update ? 1 : 0);
-    return IconButton(
-      tooltip: '通知',
-      onPressed: _open,
-      icon: Badge(
-        isLabelVisible: n > 0,
-        backgroundColor: AppColors.bad,
-        label: Text(n > 9 ? '9+' : '$n'),
-        child: Icon(n > 0 ? Icons.notifications : Icons.notifications_outlined),
-      ),
+    final icon = Badge(
+      isLabelVisible: n > 0,
+      backgroundColor: AppColors.bad,
+      label: Text(n > 9 ? '9+' : '$n'),
+      child: Icon(n > 0 ? Icons.notifications : Icons.notifications_outlined),
     );
+    if (widget.labeled) {
+      return LabeledIconButton(icon: icon, label: '通知', onPressed: _open, semanticLabel: n > 0 ? '通知，$n 則未讀' : '通知');
+    }
+    return IconButton(tooltip: '通知', onPressed: _open, icon: icon);
   }
 }
 

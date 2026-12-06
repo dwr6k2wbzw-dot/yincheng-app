@@ -954,11 +954,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           title: Text('自動排 ${_m.month} 月班表'),
           actions: [
             if (ready)
-              IconButton(
-                tooltip: '排班條件',
-                icon: const Icon(Icons.tune),
-                onPressed: _busy ? null : _openRules,
-              ),
+              appBarAction(icon: Icons.tune, label: '排班條件', onPressed: _busy ? null : _openRules),
           ],
         ),
         body: _error != null

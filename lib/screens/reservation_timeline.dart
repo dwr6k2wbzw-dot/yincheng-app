@@ -10,6 +10,7 @@ export '../data/biz_time.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../data/saas_words.dart';
 
 /// 訂位時間軸（0061，老闆 2026-10-17，參考 inline）：每張桌一列、橫向是時間，每組訂位一條色塊。
 /// 沒入座的訂位佔到入座為止（同一桌下一組開始前），入座後佔到清桌為止（老闆選「不限，直到清桌」）。
@@ -322,7 +323,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
       if (tables.isEmpty)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
-          child: Text('還沒有設定桌位：老闆或店長按右上角「桌位設定」新增桌子。', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          child: Text(sw('還沒有設定桌位：老闆或店長按右上角「桌位設定」新增桌子。'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
         ),
       Container(
         decoration: BoxDecoration(

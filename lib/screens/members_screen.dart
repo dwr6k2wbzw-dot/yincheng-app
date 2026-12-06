@@ -110,7 +110,7 @@ class _MembersScreenState extends State<MembersScreen> {
                 const InfoLine(
                   icon: Icons.info_outline,
                   text: '成員＝能登入這家店 App 的帳號',
-                  detail: '排班、打卡、薪資用的是「班表人員」名單（班表分頁），電話、薪資、身分資料在「員工資料」，那兩份是同一份名單。'
+                  detail: '排班、打卡、薪資用的是「班表人員」名單（「班表與人事」分頁），電話、薪資、身分資料在「員工資料」，那兩份是同一份名單。'
                       '同一個人要在班表人員裡對應他的 App 帳號，他的手機才看得到自己的出勤、薪資單（店裡的平板打卡不用帳號）。',
                 ),
               _header('成員（${active.length}）'),

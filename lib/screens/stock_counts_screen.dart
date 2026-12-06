@@ -958,11 +958,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
           appBar: AppBar(title: const Text('品項管理'), actions: [
             // 品項搬家（ops 0167）：只有公版、只有老闆店長
             if (AppConfig.selfSignup && widget.membership.isManager)
-              IconButton(
-                tooltip: '匯入、匯出品項',
-                icon: const Icon(Icons.import_export),
-                onPressed: _openImport,
-              ),
+              appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出品項', onPressed: _openImport),
           ]),
           floatingActionButton: FloatingActionButton.extended(
             onPressed: () => _edit(null),
