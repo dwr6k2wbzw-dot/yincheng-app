@@ -18,9 +18,17 @@ def run(name, status="completed", conclusion="success"):
     return {"name": name, "status": status, "conclusion": conclusion if status == "completed" else None}
 
 
-def wf(path, id=1, status="completed", conclusion="success"):
-    return {"id": id, "path": path, "name": path, "status": status,
+def wf(path, id=1, status="completed", conclusion="success", pr=7, base="main"):
+    """替 PR #pr（目標分支 base）跑的 pull_request 執行。"""
+    return {"id": id, "path": path, "name": path, "status": status, "event": "pull_request",
+            "pull_requests": [{"number": pr, "base": {"ref": base}}] if pr else [],
             "conclusion": conclusion if status == "completed" else None, "html_url": f"https://x/{id}"}
+
+
+def push_wf(path, branch, repo="o/r", id=1, conclusion="success"):
+    return {"id": id, "path": path, "name": path, "status": "completed", "conclusion": conclusion,
+            "event": "push", "head_branch": branch, "head_repository": {"full_name": repo},
+            "pull_requests": [], "html_url": f"https://x/{id}"}
 
 
 class Decide(unittest.TestCase):
@@ -70,14 +78,44 @@ class Required(unittest.TestCase):
     ops = [{"path": DBT, "paths": ["supabase/*", "tests/*", "importer/*", "sync/*", "data/*", "dev/*", DBT]}]
     app = [{"path": PRC}, {"path": UIS, "branches": ["ui/*"]}]
 
+    app = [{"path": PRC}, {"path": UIS, "event": "push", "branches": ["ui/*"]}]
+
+    def paths(self, specs, branch, files):
+        return [s["path"] for s in am.required_for(specs, branch, files)]
+
     def test_ops_paths(self):
-        self.assertEqual(am.required_for(self.ops, "x", ["supabase/migrations/0207_a.sql"]), [DBT])
-        self.assertEqual(am.required_for(self.ops, "x", ["CLAUDE.md", "app/lib/a.dart", ".github/scripts/a.py"]), [])
+        self.assertEqual(self.paths(self.ops, "x", ["supabase/migrations/0207_a.sql"]), [DBT])
+        self.assertEqual(self.paths(self.ops, "x", ["CLAUDE.md", "app/lib/a.dart", ".github/scripts/a.py"]), [])
 
     def test_app_branches(self):
-        self.assertEqual(am.required_for(self.app, "ui/keep-mom", ["lib/a.dart"]), [PRC, UIS])
-        self.assertEqual(am.required_for(self.app, "ui/a/b", ["lib/a.dart"]), [PRC, UIS])
-        self.assertEqual(am.required_for(self.app, "fix/a", ["lib/a.dart"]), [PRC])
+        self.assertEqual(self.paths(self.app, "ui/keep-mom", ["lib/a.dart"]), [PRC, UIS])
+        self.assertEqual(self.paths(self.app, "ui/a/b", ["lib/a.dart"]), [PRC, UIS])
+        self.assertEqual(self.paths(self.app, "fix/a", ["lib/a.dart"]), [PRC])
+
+
+class Belongs(unittest.TestCase):
+    """複審 P1：同一個提交在別的 PR／別的目標分支／別的分支跑過的成功，不能算這個 PR 過了。"""
+    pr = {"number": 7, "base": {"ref": "main"}, "head": {"ref": "ui/x"}}
+    prc, uis = {"path": PRC}, {"path": UIS, "event": "push"}
+
+    def test_pull_request_run_of_this_pr(self):
+        self.assertTrue(am.belongs(wf(PRC), self.prc, self.pr, "o/r"))
+
+    def test_pull_request_run_of_other_pr_or_base(self):
+        self.assertFalse(am.belongs(wf(PRC, pr=8), self.prc, self.pr, "o/r"))
+        self.assertFalse(am.belongs(wf(PRC, base="release"), self.prc, self.pr, "o/r"))
+        self.assertFalse(am.belongs(wf(PRC, pr=None), self.prc, self.pr, "o/r"))
+
+    def test_wrong_event_or_path(self):
+        self.assertFalse(am.belongs(dict(wf(PRC), event="workflow_dispatch"), self.prc, self.pr, "o/r"))
+        self.assertFalse(am.belongs(wf(DBT), self.prc, self.pr, "o/r"))
+        self.assertFalse(am.belongs(push_wf(PRC, "ui/x"), self.prc, self.pr, "o/r"))
+
+    def test_push_run_on_head_branch(self):
+        self.assertTrue(am.belongs(push_wf(UIS, "ui/x"), self.uis, self.pr, "o/r"))
+        self.assertFalse(am.belongs(push_wf(UIS, "ui/other"), self.uis, self.pr, "o/r"))
+        self.assertFalse(am.belongs(push_wf(UIS, "ui/x", repo="someone/fork"), self.uis, self.pr, "o/r"))
+        self.assertFalse(am.belongs(wf(UIS), self.uis, self.pr, "o/r"))
 
 
 class Dispatch(unittest.TestCase):
@@ -105,7 +143,7 @@ class FakeGitHub:
     repo = "o/r"
 
     def __init__(self, labels, checks=(), runs=(), files=("supabase/migrations/0207_x.sql",), comments=(),
-                 dispatch_status=204):
+                 dispatch_status=204, downstream=(), merge_status=200):
         self.pr = {"number": 7, "state": "open", "draft": False, "merged": False, "title": "測試",
                    "merge_commit_sha": None, "labels": [{"name": n} for n in labels], "base": {"ref": "main"},
                    "head": {"sha": "abc1234def", "ref": "fix/x", "repo": {"full_name": "o/r"}}}
@@ -113,15 +151,23 @@ class FakeGitHub:
         self.checks, self.runs = list(checks), list(runs)
         self.files = [{"filename": f} for f in files]
         self.comments = [{"body": b} for b in comments]
-        self.dispatch_status = dispatch_status
+        self.dispatch_status = dispatch_status  # 數字，或依序回傳的清單
+        self.downstream = list(downstream)  # 每次查下游執行依序回傳的 (狀態, 筆數)；用完回 (200, 0)
+        self.merge_status = merge_status
         self.calls, self.reads = [], 0
 
     def call(self, method, path, body=None):
         self.calls.append((method, path, body))
         if method == "PUT":
+            if self.merge_status >= 300:
+                return self.merge_status, {"message": "The read operation timed out"}
             return 200, {"sha": "fffeee1"}
         if "dispatches" in path:
-            return self.dispatch_status, ({"message": "boom"} if self.dispatch_status >= 300 else None)
+            st = self.dispatch_status.pop(0) if isinstance(self.dispatch_status, list) else self.dispatch_status
+            return st, ({"message": "boom"} if st >= 300 else None)
+        if method == "GET" and "/actions/workflows/" in path:
+            st, n = self.downstream.pop(0) if self.downstream else (200, 0)
+            return st, ({"total_count": n} if st < 300 else {"message": "x"})
         return 204, None
 
     def get(self, path):
@@ -152,6 +198,7 @@ CFG = {"base": "main", "required": Required.ops, "dispatch_workflow": "db-tests.
        "dispatch_note": "", "dispatch_skip": ["*.md", "docs/*"]}
 MERGE = ("PUT", "/pulls/7/merge")
 DISPATCH = ("POST", "/actions/workflows/db-tests.yml/dispatches")
+RUNS = ("GET", "/actions/workflows/db-tests.yml/runs?head_sha=fffeee1&per_page=1")
 
 
 class Flow(unittest.TestCase):
@@ -214,30 +261,116 @@ class Flow(unittest.TestCase):
         am.handle_pr(gh, 7, CFG)
         self.assertEqual(gh.calls, [])
 
+    def test_other_pr_success_does_not_count(self):
+        # 複審 P1：同一個提交在別的 PR（或目標分支不是 main）跑過的成功，不算這個 PR 過了
+        for other in (wf(DBT, pr=8), wf(DBT, base="release"), dict(wf(DBT), event="push")):
+            with self.subTest(other=other):
+                gh = FakeGitHub(["老闆核准"], runs=[other])
+                am.handle_pr(gh, 7, CFG)
+                self.assertEqual((gh.calls, gh.comments), ([], []))
+
+    def test_other_pr_failure_does_not_block(self):
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT, id=2, pr=8, conclusion="failure"), wf(DBT, id=1)])
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH])
+
     def test_dispatch_failure_retries_then_rerun_fills_in(self):
         # 審查 P2：合併後觸發失敗 → 重試 3 次、留言、這次失敗；之後 Re-run 會補觸發
         gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], dispatch_status=503)
         with self.assertRaises(SystemExit):
             am.handle_pr(gh, 7, CFG)
-        self.assertEqual(gh.methods(), [MERGE, DISPATCH, DISPATCH, DISPATCH])
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH, RUNS, DISPATCH, RUNS, DISPATCH, RUNS])
         self.assertIn(am.dispatch_marker("failed", "fffeee1"), gh.comments[-1]["body"])
 
-        gh.pr.update(state="closed", merged=True, merge_commit_sha="fffeee1")
+        merged(gh)
         gh.calls, gh.dispatch_status = [], 204
         am.handle_pr(gh, 7, CFG)
-        self.assertEqual(gh.methods(), [DISPATCH])
+        self.assertEqual(gh.methods(), [RUNS, DISPATCH])
         self.assertIn("補觸發成功", gh.comments[-1]["body"])
 
         gh.calls = []
         am.handle_pr(gh, 7, CFG)  # 補過了就不再觸發
         self.assertEqual(gh.calls, [])
 
-    def test_merged_without_failure_not_redispatched(self):
-        gh = FakeGitHub(["老闆核准"], comments=[am.dispatch_marker("done", "fffeee1")])
-        gh.pr.update(state="closed", merged=True, merge_commit_sha="fffeee1")
+    def test_dispatch_timeout_but_started_not_resent(self):
+        # 複審 P2：送出觸發時讀取逾時（599），其實已經觸發了 → 下一輪先查到下游在跑，不再送
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], dispatch_status=[599], downstream=[(200, 1)])
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH, RUNS])
+        self.assertIn(am.dispatch_marker("done", "fffeee1"), gh.comments[-1]["body"])
+
+    def test_rerun_without_comment_checks_downstream(self):
+        # 複審 P2：上次留言也失敗了（沒有任何標記）→ 重跑以合併提交查下游；已經在跑就不重送、沒有就補
+        gh = FakeGitHub(["老闆核准"], downstream=[(200, 1)])
+        merged(gh)
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [RUNS])
+        self.assertIn("head_sha=fffeee1", gh.calls[0][1])
+
+        gh = FakeGitHub(["老闆核准"])
+        merged(gh)
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [RUNS, DISPATCH])
+
+    def test_rerun_cannot_check_downstream_fails(self):
+        gh = FakeGitHub(["老闆核准"], downstream=[(599, 0)])
+        merged(gh)
+        with self.assertRaises(SystemExit):
+            am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [RUNS])
+
+    def test_merged_by_human_or_done_not_redispatched(self):
+        gh = FakeGitHub(["老闆核准"])
+        merged(gh, by="eason")  # 人手動合併：push 會照常觸發
         am.handle_pr(gh, 7, CFG)
         self.assertEqual(gh.calls, [])
 
+        gh = FakeGitHub(["老闆核准"], comments=[am.dispatch_marker("done", "fffeee1")])
+        merged(gh)
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.calls, [])
+
+        gh = FakeGitHub(["老闆核准"], files=["CLAUDE.md"])
+        merged(gh)
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.calls, [])
+
+    def test_merge_timeout_but_merged_still_dispatches(self):
+        # 送出合併時逾時，其實合併成功了 → 照樣觸發下游
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], merge_status=599)
+        gh.later = [gh.pr, dict(gh.pr, state="closed", merged=True, merge_commit_sha="fffeee1",
+                                merged_by={"login": am.BOT})]
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH])
+        self.assertIn("已自動合併", gh.comments[-1]["body"])
+
+    def test_merge_error_comments_and_fails(self):
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], merge_status=405)
+        with self.assertRaises(SystemExit):
+            am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE])
+        self.assertIn("請手動合併", gh.comments[-1]["body"])
+
+
+def merged(gh, by=am.BOT):
+    gh.pr.update(state="closed", merged=True, merge_commit_sha="fffeee1", merged_by={"login": by})
+
+
+class Call(unittest.TestCase):
+    def test_timeout_returns_599(self):
+        # 複審 P2：讀取逾時（TimeoutError）不能讓程式直接中斷
+        orig = am.urllib.request.urlopen
+        try:
+            for exc in (TimeoutError("The read operation timed out"), ConnectionResetError("reset")):
+                with self.subTest(exc=exc):
+                    def boom(*a, **k):
+                        raise exc
+                    am.urllib.request.urlopen = boom
+                    st, body = am.GitHub("o/r", "t").call("POST", "/x", {})
+                    self.assertEqual(st, 599)
+                    self.assertIn(type(exc).__name__, body["message"])
+        finally:
+            am.urllib.request.urlopen = orig
 
 if __name__ == "__main__":
     unittest.main()

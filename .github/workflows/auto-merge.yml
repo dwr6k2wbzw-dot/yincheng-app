@@ -53,7 +53,7 @@ jobs:
           # 這個 PR 應該跑哪些檢查（PR 檢查每個 PR 都要；ui/ 開頭的分支還要畫面截圖檢查）：還沒出現、還在跑都要等，不能因為還沒登記就當成全過（審查 P1）
           # 新增會在 PR 上跑的檢查工作流程時，記得加進來
           REQUIRED_WORKFLOWS: >-
-            [{"path": ".github/workflows/pr-check.yml"}, {"path": ".github/workflows/ui-shots.yml", "branches": ["ui/*"]}]
+            [{"path": ".github/workflows/pr-check.yml"}, {"path": ".github/workflows/ui-shots.yml", "event": "push", "branches": ["ui/*"]}]
           DISPATCH_WORKFLOW: deploy.yml
           DISPATCH_NOTE: 編譯並發布網頁版，約 5 分鐘後上線
         run: python3 .github/scripts/auto_merge.py
