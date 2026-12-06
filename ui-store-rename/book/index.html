@@ -1,0 +1,379 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>線上訂位</title>
+<meta name="theme-color" content="#0A0A09">
+<link rel="icon" id="fav" href="data:,">
+<script>
+window.YC_REF_HOSTS = [[/(^|\.)google\./, 'google'], [/instagram\.com$/, 'ig'], [/(facebook\.com|fb\.com|fb\.me)$/, 'fb'],
+  [/(line\.me|line-apps\.com)$/, 'line'], [/threads\.(net|com)$/, 'threads']];
+window.YC_REF_OK = function (v) { v = (v || '').trim().toLowerCase(); return /^[a-z0-9_-]{1,20}$/.test(v) ? v : null; };
+window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
+
+</script>
+<meta name="robots" content="noindex"><script>window.YC_SAAS=1;</script>
+<script>
+(function () {
+  var s = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
+  var p = (window.YC_PRE || {})[s];
+  if (!p || !p.hero_url) return;
+  var l = document.createElement('link');
+  var up = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/hero-[a-z0-9]{6,40}\.(png|jpe?g|webp)$/.test(p.hero_url);
+  l.rel = 'preload'; l.as = 'image'; l.fetchPriority = 'high';
+  l.href = up ? 'https://demo.invalid/storage/v1/object/public/booking-assets/' + p.hero_url
+              : p.hero_url + (window.YC_V && /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(p.hero_url) ? '?v=' + window.YC_V : '');
+  document.head.appendChild(l);
+})();
+</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=14ee451d">
+
+
+</head>
+<body>
+<main>
+  <header class="brand">
+    <img id="logo" alt="" hidden>
+    <h1 id="store" data-i18n="booking">線上訂位</h1>
+    <p class="kicker" data-i18n="booking">線上訂位</p>
+    <p class="sub" id="contact" data-i18n="loading">載入中…</p>
+  </header>
+  <div class="card info" id="info" hidden></div>
+  <div id="app" hidden>
+    <div class="card"><p class="label"><span data-i18n="date">1. 日期</span><span class="lnote" id="window" hidden></span></p><p class="dsel" id="dsel"></p><div class="cal" id="cal"></div></div>
+    <div class="card"><p class="label" data-i18n="time">2. 時間</p><div class="grid" id="slots"></div><p class="note" id="dayInfo" style="white-space:pre-line"></p><div class="alt" id="alt" hidden></div></div>
+    <div class="card"><p class="label" data-i18n="party">3. 人數</p>
+      <div class="stepper"><button type="button" id="minus" aria-label="減少" data-i18n-aria="less">−</button><b id="party">2</b><button type="button" id="plus" aria-label="增加" data-i18n-aria="more">＋</button></div>
+      <p class="note" id="partyNote"></p>
+    </div>
+    <form class="card" id="form" autocomplete="on">
+      <p class="label" data-i18n="contact">4. 聯絡資料</p>
+      <label class="f" for="name" data-i18n="name">姓名</label><input id="name" name="name" maxlength="36" required autocomplete="family-name" placeholder="例如：王" data-i18n-ph="namePh">
+      <div class="chips" id="titles" role="radiogroup" aria-label="稱謂" data-i18n-aria="titles" style="margin-top:8px"><button type="button" class="chip" data-t="先生" role="radio" aria-checked="false" data-i18n="mr">先生</button><button type="button" class="chip" data-t="小姐" role="radio" aria-checked="false" data-i18n="ms">小姐</button></div>
+      <label class="f" for="phone" data-i18n="phone">手機</label><input id="phone" name="tel" type="tel" maxlength="20" required autocomplete="tel" inputmode="tel">
+      <label class="f" for="email" data-i18n="email">Email（確認信會寄到這裡）</label><input id="email" name="email" type="email" maxlength="120" required autocomplete="email">
+      <label class="f" for="note" data-i18n="note">備註（選填）</label><textarea id="note" maxlength="200"></textarea>
+      <div class="hp" aria-hidden="true"><label>請勿填寫<input id="website" tabindex="-1" autocomplete="off"></label></div>
+      <div id="cf" hidden></div>
+      <p class="err" id="err" hidden></p>
+      <p style="margin-top:14px"><button class="primary" id="submit" type="submit" data-i18n="submit">確認訂位</button></p>
+      <p class="note" data-i18n="privacy">送出即表示同意店家使用您的姓名、電話與 Email 聯繫這次訂位，不會用於其他用途。</p>
+    </form>
+  </div>
+  <div class="card" id="done" hidden></div>
+  <p class="powered" id="powered" hidden></p>
+  <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
+</main>
+<script src="common.js?v=14ee451d"></script>
+<script src="i18n.js?v=14ee451d"></script>
+<script src="demo.js?v=14ee451d"></script>
+<script>
+(async function () {
+  const slug = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
+  const GA_STORE = Object.assign({}, );
+  const $ = (id) => document.getElementById(id);
+  const T = (k, ...a) => YCI.t(k, ...a);
+  YCI.apply(); YCI.mountSwitcher();
+  if (YCI.lang !== 'zh') $('phone').required = false;
+  let info = null, day = null, time = null, party = 2;
+  const qs = new URLSearchParams(location.search);
+  const wantDay = /^\d{4}-\d{2}-\d{2}$/.test(qs.get('d') || '') ? qs.get('d') : null;
+  if (/^\d{1,2}$/.test(qs.get('p') || '') && +qs.get('p') >= 1) party = +qs.get('p');
+  const ref = (function () {
+    const ok = window.YC_REF_OK;
+    let v = ok(qs.get('ref')) || ok(qs.get('utm_source'));
+    if (!v) {
+      let host = '';
+      try { host = new URL(document.referrer).hostname; } catch (_) {}
+      if (host && host !== location.hostname) for (const [re, name] of window.YC_REF_HOSTS) if (re.test(host)) { v = name; break; }
+    }
+    try {
+      if (v) sessionStorage.setItem('yc_ref', v); else v = ok(sessionStorage.getItem('yc_ref'));
+    } catch (_) {}
+    return v;
+  })();
+  let P = (window.YC_PRE || {})[slug] || {};
+  const pick = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
+  const txt = (s) => YC.esc(s).replace(/\n/g, '<br>');
+  let look = {};
+  function applyLook(p, fromDb) {
+    const lg = $('logo'), b = document.querySelector('.brand');
+    if (p.logo_url) {
+      if (p.logo_url !== look.logo) { const u = YC.asset(p.logo_url); lg.src = u; $('fav').href = u; }
+      lg.alt = ''; lg.hidden = false;
+    } else if (fromDb && look.logo) { lg.hidden = true; lg.removeAttribute('src'); $('fav').href = 'data:,'; }
+    if (p.hero_url) {
+      if (p.hero_url !== look.hero) { b.classList.add('hero'); b.style.backgroundImage = "url('" + YC.asset(p.hero_url).replace(/['"\\\s()]/g, (c) => '%' + c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()) + "')"; }
+      b.style.backgroundPosition = p.hero_pos || '';
+    } else if (fromDb && look.hero) { b.classList.remove('hero'); b.style.backgroundImage = ''; b.style.backgroundPosition = ''; }
+    look = fromDb ? { logo: p.logo_url, hero: p.hero_url } : { logo: p.logo_url || look.logo, hero: p.hero_url || look.hero };
+  }
+  applyLook(P);
+
+  async function load() {
+    info = await YC.rpc('reservation_availability', { p_slug: slug });
+    const fromDb = !!info.profile;
+    P = info.profile || P;
+    if (YCI.restrict(P.langs)) $('phone').required = YCI.lang === 'zh';
+    applyLook(P, fromDb);
+    $('store').textContent = pick(P.title) || info.display_name;
+    if (!document.documentElement.dataset.slug) document.title = info.display_name + ' ' + T('booking');
+    const ni = YCI.lang !== 'zh' ? (info.contact_note_i18n || {})[YCI.lang] : '';
+    const note = (typeof ni === 'string' && ni.trim() ? ni : '') || info.contact_note || '';
+    $('contact').textContent = note;
+    renderInfo();
+    if (!info.enabled) { $('contact').textContent = (note ? note + '\n\n' : '') + T('paused'); return; }
+    $('app').hidden = false;
+    setupCaptcha(info.captcha);
+    party = Math.max(1, Math.min(party, info.max_party));
+    $('partyNote').textContent = T('partyNote', info.max_party);
+    if (!info.days.length) { $('contact').textContent += '\n' + T('noDays'); }
+    const tpToday = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
+    const nDays = info.days.length ? Math.round((Date.parse(info.days[info.days.length - 1].date) - Date.parse(tpToday)) / 864e5) + 1 : 0;
+    $('window').textContent = nDays > 0 ? T('window', nDays) : '';
+    $('window').hidden = !(nDays > 0);
+    const open = info.days.filter(d => partyOk(d, party));
+    if (!day && wantDay && info.days.some(d => d.date === wantDay && !d.closed)) day = wantDay;
+    if (!day || !info.days.some(d => d.date === day)) day = open.length ? open[0].date : (info.days.length ? info.days[0].date : null);
+    render();
+  }
+  function renderInfo() {
+    const rows = [];
+    if (info.address) {
+      const q = encodeURIComponent(info.address.replace(/[（(].*?[）)]/g, '').trim());
+      let m = info.address.match(/^(.*?)\s*([（(].*[）)])\s*$/);
+      const la = (P.address_i18n || {})[YCI.lang];
+      if (la) m = [null, la, (P.directions_i18n || {})[YCI.lang] || ''];
+      rows.push('<div class="irow"><span class="ik">' + T('address') + '</span><span><a href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">' +
+        YC.esc(m ? m[1] : info.address) + '</a>' + (m && m[2] ? '<small>' + YC.esc(m[2]) + '</small>' : '') + '</span></div>');
+    }
+    if (info.phone) {
+      rows.push('<div class="irow"><span class="ik">' + T('tel') + '</span><span><a href="tel:' + YC.esc(info.phone.replace(/[^0-9+]/g, '')) + '">' + YC.esc(info.phone) + '</a></span></div>');
+    }
+    const amt = P.min_spend ? '<span class="nw">' + YC.esc(T('minAmount', P.min_spend)) + '</span>' : '';
+    const mt = pick(P.min_spend_text);
+    if (mt || amt) rows.push('<div class="irow"><span class="ik">' + T('minSpend') + '</span><span>' + (mt ? txt(mt).replace(/\{amount\}/g, amt) : amt) + '</span></div>');
+    for (const r of P.info_rows || []) {
+      const k = pick(r.label), v = pick(r.text);
+      if (k && v) rows.push('<div class="irow"><span class="ik">' + YC.esc(k) + '</span><span>' + txt(v) + '</span></div>');
+    }
+    $('info').innerHTML = rows.join('');
+    $('info').hidden = !rows.length;
+  }
+  let calMonth = null;
+  const ym = (iso) => iso.slice(0, 7);
+  function renderCal() {
+    const byDate = Object.fromEntries(info.days.map(d => [d.date, d]));
+    if (!info.days.length) { $('cal').innerHTML = ''; $('dsel').textContent = ''; return; }
+    const firstM = ym(info.days[0].date), lastM = ym(info.days[info.days.length - 1].date);
+    if (!calMonth || calMonth < firstM || calMonth > lastM) calMonth = day ? ym(day) : firstM;
+    const [y, mo] = calMonth.split('-').map(Number);
+    const startDow = new Date(y, mo - 1, 1).getDay();
+    const nDays = new Date(y, mo, 0).getDate();
+    const realToday = (() => { const n = new Date(Date.now() + 8 * 3600e3); return n.toISOString().slice(0, 10); })();
+    let h = '<div class="calhead"><button type="button" class="nav" id="prevM" aria-label="' + T('prevMonth') + '"' + (calMonth <= firstM ? ' disabled' : '') + '>‹</button>' +
+      '<b>' + T('monthTitle', y, mo) + '</b><button type="button" class="nav" id="nextM" aria-label="' + T('nextMonth') + '"' + (calMonth >= lastM ? ' disabled' : '') + '>›</button></div>';
+    h += '<div class="calgrid">' + YC.week.map(w => '<span class="wk">' + w + '</span>').join('');
+    for (let i = 0; i < startDow; i++) h += '<span></span>';
+    for (let dd = 1; dd <= nDays; dd++) {
+      const iso = calMonth + '-' + String(dd).padStart(2, '0');
+      const d = byDate[iso];
+      const isToday = iso === realToday ? ' today' : '';
+      if (!d) { h += '<span class="cd off' + isToday + '">' + dd + '</span>'; continue; }
+      const full = !d.closed && (d.groups_left === 0 || d.guests_left === 0);
+      const offDay = d.closed;
+      const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
+      h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
+        (tag ? '<small>' + YC.esc(tag.slice(0, 4)) + '</small>' : '') + '</button>';
+    }
+    $('cal').innerHTML = h + '</div>';
+    if (day) {
+      const dt = new Date(day + 'T00:00:00');
+      $('dsel').textContent = T('dsel', dt) + (day === realToday ? T('today') : '');
+    } else $('dsel').textContent = T('pickDate');
+    const pv = $('prevM'), nx = $('nextM');
+    if (pv) pv.onclick = () => { const t = new Date(y, mo - 2, 1); calMonth = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); renderCal(); };
+    if (nx) nx.onclick = () => { const t = new Date(y, mo, 1); calMonth = t.getFullYear() + '-' + String(t.getMonth() + 1).padStart(2, '0'); renderCal(); };
+  }
+  const large = () => info.large_party_size || 4;
+  function partyOk(d, p) {
+    if (!d || d.closed || d.groups_left === 0) return false;
+    if (d.guests_left != null && p > d.guests_left) return false;
+    if (d.large_left != null && p >= large() && d.large_left < 1) return false;
+    return true;
+  }
+  function render() {
+    $('party').textContent = party;
+    renderCal();
+    const cur = info.days.find(d => d.date === day);
+    const ok = partyOk(cur, party);
+    if (!ok || !(cur && !cur.closed && cur.slots.some(s => s.time === time))) time = null;
+    $('slots').innerHTML = (cur && !cur.closed ? cur.slots : []).map(s =>
+      '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok ? '' : ' disabled') + '>' + s.time + '</button>'
+    ).join('') || '<p class="note">' + T('noSlots') + '</p>';
+    let msg = '';
+    if (cur && !cur.closed) {
+      if (cur.groups_left === 0 || cur.guests_left === 0) msg = T('dayFull');
+      else if (cur.guests_left != null && party > cur.guests_left) msg = T('dayLeft', cur.guests_left);
+      else if (cur.large_left != null && party >= large() && cur.large_left < 1) msg = T('largeFull', large());
+      else if (cur.guests_left != null && cur.guests_left <= 6) msg = T('fewLeft', cur.guests_left);
+    }
+    if (cur && !cur.closed && cur.note && YCI.lang === 'zh') msg = cur.note + (msg ? '\n' + msg : '');
+    $('dayInfo').textContent = msg;
+    renderAlt(cur, ok);
+  }
+  const sis = () => (P.sister && P.sister.slug) || null;
+  let other = null, otherLoading = null;
+  async function loadOther() {
+    if (!sis()) return null;
+    if (!otherLoading) otherLoading = YC.rpc('reservation_availability', { p_slug: sis() }).then((r) => (other = r)).catch(() => null);
+    return otherLoading;
+  }
+  function otherOk(d, p) {
+    if (!other || !other.enabled || !d || d.closed || d.groups_left === 0) return false;
+    if (p > (other.max_party || 0)) return false;
+    if (d.guests_left != null && p > d.guests_left) return false;
+    if (d.large_left != null && p >= (other.large_party_size || 4) && d.large_left < 1) return false;
+    return d.slots && d.slots.length > 0;
+  }
+  async function renderAlt(cur, ok) {
+    const box = $('alt');
+    const show = () => {
+      const od = other && other.enabled ? other.days.find((x) => x.date === day) : null;
+      if (!sis() || !cur || cur.closed || ok || !otherOk(od, party)) { box.hidden = true; box.innerHTML = ''; return; }
+      const S = P.sister, o = S.slug;
+      const from = (('from-' + slug).slice(0, 20));
+      const href = ((window.YC_PRE || {})[o] ? o + '/?' : '?s=' + encodeURIComponent(o) + '&') +
+        'd=' + day + '&p=' + party + '&lang=' + YCI.lang + '&ref=' + encodeURIComponent(from);
+      const nm = pick(S.short_name) || pick(S.title) || S.display_name || '';
+      box.innerHTML = '<p class="altk">' + T('altTitle') + '</p>' +
+        '<p class="altn">' + YC.esc(nm) + (pick(S.intro) ? '<small>' + YC.esc(pick(S.intro)) + '</small>' : '') + '</p>' +
+        '<a class="altb" href="' + YC.esc(href) + '">' + YC.esc(T('altGo', nm)) + ' →</a>';
+      box.hidden = false;
+    };
+    if (!cur || cur.closed || ok) { box.hidden = true; return; }
+    show();
+    if (!other) { await loadOther(); show(); }
+  }
+  $('cal').onclick = (e) => { const b = e.target.closest('button[data-d]'); if (b && !b.disabled) { day = b.dataset.d; time = null; render(); } };
+  $('slots').onclick = (e) => { const b = e.target.closest('button[data-t]'); if (b && !b.disabled) { time = b.dataset.t; render(); } };
+  $('minus').onclick = () => { if (party > 1) { party--; render(); } };
+  $('plus').onclick = () => { if (party < info.max_party) { party++; render(); } };
+  let title = null;
+  document.querySelectorAll('#titles .chip').forEach((b) => {
+    b.onclick = () => {
+      title = b.dataset.t;
+      document.querySelectorAll('#titles .chip').forEach((x) => { const on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on ? 'true' : 'false'); });
+    };
+  });
+  const fullName = () => {
+    const n = $('name').value.trim();
+    if (!title || n.endsWith(title)) return n;
+    return (n.replace(/\s*(先生|小姐)$/, '') + ' ' + title).slice(0, 40);
+  };
+  let reqId = null, reqSig = null;
+  const newId = () => (crypto.randomUUID ? crypto.randomUUID()
+    : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
+  let cap = null, cfWidget = null, cfToken = null, pass = null, passAt = 0;
+  const localErr = (m) => Object.assign(new Error(m), { local: true });
+  function setupCaptcha(c) {
+    cap = c || null;
+    const box = $('cf');
+    if (!cap) { box.hidden = true; return; }
+    box.hidden = false;
+    if (!cap.site_key) { box.innerHTML = '<p class="err">' + YC.esc(T('captchaOff')) + '</p>'; $('submit').disabled = true; return; }
+    if (cfWidget !== null) return;
+    const render = () => {
+      cfWidget = window.turnstile.render('#cf', {
+        sitekey: cap.site_key, action: 'booking', theme: 'auto',
+        language: YCI.lang === 'zh' ? 'zh-tw' : YCI.lang,
+        callback: (t) => { cfToken = t; },
+        'expired-callback': () => { cfToken = null; },
+        'error-callback': () => { cfToken = null; },
+      });
+    };
+    if (window.turnstile) { render(); return; }
+    window.ycCfReady = render;
+    const sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ycCfReady';
+    sc.async = true; sc.defer = true;
+    document.head.appendChild(sc);
+  }
+  function resetCaptcha() {
+    pass = null; cfToken = null;
+    if (cfWidget !== null && window.turnstile) window.turnstile.reset(cfWidget);
+  }
+  async function captchaPass() {
+    if (pass && Date.now() - passAt < 9 * 60 * 1000) return pass;
+    if (!cfToken) throw localErr(T('captchaNeed'));
+    const t = cfToken; cfToken = null;
+    try {
+      pass = await YC.captcha(slug, t); passAt = Date.now();
+    } finally {
+      if (window.turnstile && cfWidget !== null) window.turnstile.reset(cfWidget);
+    }
+    return pass;
+  }
+  $('form').onsubmit = async (e) => {
+    e.preventDefault();
+    const err = $('err'); err.hidden = true;
+    if ($('website').value) return;
+    if (!day || !time) { err.textContent = T('needDateTime'); err.hidden = false; return; }
+    if (!title && !/(先生|小姐)$/.test($('name').value.trim())) { err.textContent = T('needTitle'); err.hidden = false; return; }
+    $('submit').disabled = true; $('submit').textContent = T('sending');
+    try {
+      const args = {
+        p_slug: slug, p_date: day, p_time: time, p_party: party,
+        p_name: fullName(), p_phone: $('phone').value.trim() || null, p_email: $('email').value, p_note: $('note').value || null, p_lang: YCI.lang,
+        ...(ref ? { p_ref: ref } : {}),
+      };
+      const sig = JSON.stringify(args);
+      if (sig !== reqSig) { reqSig = sig; reqId = newId(); }
+      let r;
+      try {
+        r = await YC.rpc('book_reservation', cap ? { ...args, p_request: reqId, p_captcha: await captchaPass() } : { ...args, p_request: reqId });
+      } catch (ex) {
+        if (/CAPTCHA_REQUIRED/.test(ex.message)) { resetCaptcha(); throw localErr(T('captchaNeed')); }
+        if (ex.code !== 'PGRST202' || cap) throw ex;
+        r = await YC.rpc('book_reservation', args);
+      }
+      $('app').hidden = true;
+      const done = $('done'); done.hidden = false;
+      done.innerHTML = '<p class="big ok">' + T('booked') + '</p><p class="big">' + YC.esc(r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' + YC.esc(YCI.name(r.name)) + '</p><p class="hold">' + T('hold') + '</p><p class="note" id="mailNote">' + T('mailing') + '</p>' +
+        '<p class="note">' + T('manageHint', 'cancel.html?t=' + r.token + '&lang=' + YCI.lang) + '</p>';
+      if (window.gtag) gtag('event', 'booking_complete', { party_size: r.party, store: GA_STORE[slug] || slug, ...(ref ? { booking_ref: YC_REF_KNOWN.includes(ref) ? ref : 'other' } : {}) });
+      const sent = await YC.mail(r.token, 'confirm');
+      $('mailNote').textContent = sent ? T('mailSent', $('email').value) : T('mailLate');
+    } catch (ex) {
+      err.textContent = ex.local ? ex.message : YCI.err(ex.message); err.hidden = false;
+      $('submit').disabled = false; $('submit').textContent = T('submit');
+      try { await load(); } catch (_) {}
+    }
+  };
+  function loadFailed(ex) {
+    const msg = (ex && ex.message) || '';
+    const nf = /找不到這家店的訂位頁/.test(msg);
+    $('store').textContent = nf ? T('notFoundTitle') : T('booking');
+    if (nf) $('store').style.cssText = 'letter-spacing:.04em;font-size:clamp(22px,6.4vw,30px)';
+    document.title = nf ? T('notFoundTitle') : T('booking');
+    $('contact').textContent = nf ? T('notFoundBody') : YCI.err(msg);
+    const acts = [];
+    if (!nf) acts.push('<button type="button" class="primary" id="retry">' + T('retry') + '</button>');
+    if (history.length > 1) acts.push('<button type="button" class="primary ghost" id="back">' + T('goBack') + '</button>');
+    if (!acts.length) return;
+    const box = $('done');
+    box.innerHTML = acts.join('<div style="height:10px"></div>');
+    box.hidden = false;
+    if ($('retry')) $('retry').onclick = () => location.reload();
+    if ($('back')) $('back').onclick = () => history.back();
+  }
+  try { await load(); } catch (ex) { loadFailed(ex); }
+})();
+</script>
+
+</body>
+</html>
