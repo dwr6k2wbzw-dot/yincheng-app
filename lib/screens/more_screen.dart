@@ -105,7 +105,7 @@ class MoreScreen extends StatelessWidget {
       advanced('ai', Icons.auto_awesome_outlined, 'AI 助理',
           '問店裡的資料（營收、訂位、班表），也能幫你寫文案、翻譯',
           who: '老闆、店長',
-          fee: '包含在月費裡，每家店每月 600 次（所有 AI 功能一起算）；接自己的 AI 不算次數，費用付給那家公司',
+          fee: '包含在月費裡，每家店每月 600 次；接自己的 AI 不算次數，費用付給那家公司',
           allowed: canUseAssistant(m),
           open: () => push(StoreDocAskScreen(membership: m, assistant: true))),
       advanced('aiSettings', Icons.memory_outlined, 'AI 設定',

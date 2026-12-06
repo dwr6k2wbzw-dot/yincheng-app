@@ -329,13 +329,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
         if (widget.labeled) ...[
           // 公版：有字的工具列（修改清單 #31）
-          Wrap(alignment: WrapAlignment.end, spacing: 4, children: [
+          // 四個一排、圖示下面寫字（手機寬度放得下，不會折成兩行）
+          Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
             for (final t in _tools(settings))
-              TextButton.icon(
+              LabeledIconButton(
                 key: t.key,
+                icon: Icon(t.icon),
+                label: t.label,
+                color: AppColors.primary,
+                semanticLabel: t.tooltip,
                 onPressed: t.onTap,
-                icon: Icon(t.icon, size: 18),
-                label: Text(t.label),
               ),
           ]),
           const SizedBox(height: 4),
