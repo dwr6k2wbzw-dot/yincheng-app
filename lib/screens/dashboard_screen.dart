@@ -368,7 +368,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('每月營業額做到多少打平、多少達成淨利目標，每個月共用。留白就不畫線。',
+              Text('每月營業額做到多少打平、多少達成淨利目標，每個月共用。留\u2060白就不畫線。',
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 12),
               NumberField.money(
