@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
 import '../data/revenue_lines.dart';
+import '../data/signup.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -13,7 +14,8 @@ import 'onboarding_screen.dart';
 import 'reservations_screen.dart';
 
 /// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料）。
-/// 一頁看到店名、類型、客人看到的地址電話與訂位網址；要改的連到原本改的地方。店名目前只能請平台改（ops 0122）。
+/// 一頁看到店名、類型、客人看到的地址電話與訂位網址；要改的連到原本改的地方。
+/// 店名：公版的老闆可以自己改（ops 0202，30 天內最多 3 次），店長、員工只能看。
 class StoreInfoScreen extends StatefulWidget {
   const StoreInfoScreen({super.key, required this.membership});
   final Membership membership;
@@ -61,10 +63,46 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     if (mounted) _load();
   }
 
+  /// 目前這家店（改了店名之後店家清單會重讀，畫面上要用新的）
+  Membership _current(AppState state) =>
+      state.memberships.where((x) => x.storeId == widget.membership.storeId).firstOrNull ?? widget.membership;
+
+  Future<void> _rename() async {
+    final state = AppScope.of(context);
+    final m = _current(state);
+    final rs = _rs;
+    final done = await showDialog<({String name, bool bookingFailed})>(
+      context: context,
+      builder: (_) => _RenameDialog(
+        repo: state.repo,
+        storeId: m.storeId,
+        oldName: m.storeName,
+        // 訂位頁上的名字跟店名一樣：預設一起改；不一樣（另外取的）就不動，只提醒
+        bookingName: rs?.displayName.trim(),
+      ),
+    );
+    if (done == null || !mounted) return;
+    try {
+      await state.reloadMembershipsKeep();
+    } catch (_) {
+      // 店名已經改好了，清單晚一點重讀就會換：不打擾
+    }
+    if (!mounted) return;
+    _load();
+    if (done.bookingFailed) {
+      // 店名改好了，訂位頁的名字沒改到：用錯誤樣式的提示條講清楚（不會自己消失太快）
+      showMessage(context, '店名已改成「${done.name}」，但訂位頁上的名字沒改到，請到訂位設定再改一次', error: true);
+    } else {
+      showMessage(context, '店名已改成「${done.name}」', top: true);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    final m = widget.membership;
+    final state = AppScope.of(context);
+    final m = _current(state);
     final kind = storeKindLabel(StoreFeatures.of(m.storeName).storeKind);
+    final sample = state.repo.isSampleStore(m.storeId);
     return Scaffold(
       appBar: AppBar(title: const Text('店家資料')),
       body: _loading
@@ -87,11 +125,21 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                               _row('類型', kind.isEmpty ? '—' : kind),
                               _row('你的身分', roleLabel(m.role)),
                               const SizedBox(height: 4),
-                              const InfoLine(
-                                icon: null,
-                                text: '店名目前不能自己改',
-                                detail: '店名會用在訂位頁、通知、報表上。要改的話，請在「⋯ → 許願單」告訴我們。',
-                              ),
+                              if (_owner && !sample)
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: TextButton.icon(
+                                    key: const Key('store-rename'),
+                                    onPressed: _rename,
+                                    icon: const Icon(Icons.edit_outlined, size: 20),
+                                    label: const Text('改店名'),
+                                  ),
+                                )
+                              else
+                                InfoLine(
+                                  icon: null,
+                                  text: sample ? '範例店的店名不能改' : '店名只有老闆能改',
+                                ),
                             ]),
                       ),
                       const SizedBox(height: 12),
@@ -103,7 +151,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   /// 客人在訂位頁、確認信上看到的店名、地址、電話（存在訂位設定裡）
   Widget _customerCard() {
     final rs = _rs;
-    final m = widget.membership;
+    final m = _current(AppScope.of(context));
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         const Text('客人看到的資料',
@@ -180,4 +228,138 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
           ),
         ]),
       );
+}
+
+/// 改店名的對話框：欄位下面說哪裡不對；存好回傳新店名、訂位頁的名字有沒有沒改到
+class _RenameDialog extends StatefulWidget {
+  const _RenameDialog({required this.repo, required this.storeId, required this.oldName, this.bookingName});
+  final Repository repo;
+  final String storeId;
+  final String oldName;
+  /// 訂位設定裡「訂位頁店名」（還沒設線上訂位＝null）
+  final String? bookingName;
+  @override
+  State<_RenameDialog> createState() => _RenameDialogState();
+}
+
+class _RenameDialogState extends State<_RenameDialog> {
+  late final TextEditingController _name = TextEditingController(text: widget.oldName);
+  final _focus = FocusNode();
+  String? _nameErr, _err;
+  bool _busy = false;
+  late bool _syncBooking = _sameBooking;
+
+  /// 訂位頁上的名字跟店名一樣（開店時照店名帶入、之後沒另外改）
+  bool get _sameBooking => widget.bookingName != null && widget.bookingName == widget.oldName.trim();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final n = _name.text.trim();
+    final e = signupNameError(n, '店名');
+    setState(() {
+      _nameErr = e;
+      _err = null;
+    });
+    if (e != null) {
+      _focus.requestFocus();
+      return;
+    }
+    if (n == widget.oldName.trim()) {
+      setState(() => _nameErr = '跟現在的店名一樣');
+      _focus.requestFocus();
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      final saved = await widget.repo.renameStore(widget.storeId, n);
+      if (_syncBooking) {
+        try {
+          await widget.repo.saveReservationSettings(widget.storeId, {'display_name': saved});
+        } catch (_) {
+          // 店名已經改好了：訂位頁的名字沒改到，關掉之後提示條會講（不擋關閉）
+          if (mounted) Navigator.of(context).pop((name: saved, bookingFailed: true));
+          return;
+        }
+      }
+      if (mounted) Navigator.of(context).pop((name: saved, bookingFailed: false));
+    } catch (err) {
+      final raw = err.toString();
+      final msg = friendlyError(err);
+      if (!mounted) return;
+      setState(() {
+        if (raw.contains('RENAME_TAKEN') || raw.contains('RENAME_NAME')) {
+          _nameErr = msg;
+          _focus.requestFocus();
+        } else {
+          _err = msg;
+        }
+      });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final note = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
+    final booking = widget.bookingName;
+    // 存的時候不能關（點外面、按返回）：不然店名改好了畫面卻沒換、還可能再改一次多算次數（Codex P2）
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
+      title: const Text('改店名'),
+      content: SizedBox(
+        width: 400,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (_err != null) ...[
+            Text(_err!, style: TextStyle(color: AppColors.bad, fontSize: AppType.body, height: 1.5)),
+            const SizedBox(height: 12),
+          ],
+          TextField(
+            key: const Key('store-rename-field'),
+            controller: _name,
+            focusNode: _focus,
+            autofocus: true,
+            enabled: !_busy,
+            maxLength: 40,
+            decoration: InputDecoration(labelText: '新店名', errorText: _nameErr, errorMaxLines: 3),
+            onSubmitted: (_) => _busy ? null : _save(),
+          ),
+          const SizedBox(height: 4),
+          Text('App、通知、報表、匯出的檔案都會換成新店名。30 天內最多改 3 次。', style: note),
+          if (booking != null && _sameBooking) ...[
+            const SizedBox(height: 8),
+            CheckboxListTile(
+              key: const Key('store-rename-booking'),
+              value: _syncBooking,
+              onChanged: _busy ? null : (v) => setState(() => _syncBooking = v ?? false),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              title: const Text('訂位頁上的店名也一起改'),
+            ),
+          ] else if (booking != null && booking.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text('訂位頁上的名字是另外取的（「$booking」），不會跟著改；要改請到訂位設定。', style: note),
+          ],
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('取消')),
+        FilledButton(
+          key: const Key('store-rename-save'),
+          onPressed: _busy ? null : _save,
+          child: _busy
+              ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('改好了'),
+        ),
+      ],
+    ),
+    );
+  }
 }
