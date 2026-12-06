@@ -17,6 +17,12 @@ DateTime toTaipei(DateTime t) {
 /// 現在的台北時間（牆上時鐘）
 DateTime taipeiNow() => toTaipei(DateTime.now());
 
+/// 台北現在是哪個月（該月 1 日，本地 DateTime）；[at] 給測試用。總覽一打開預設看這個月：手機設成 UTC 時，台北 12/1 凌晨也要是 12 月
+DateTime taipeiMonth([DateTime? at]) {
+  final t = at == null ? taipeiNow() : toTaipei(at);
+  return DateTime(t.year, t.month);
+}
+
 /// 兩個日期差幾天（只看年月日，不受日光節約影響；換季那天用 difference().inDays 會少算一天）
 int calendarDaysBetween(DateTime from, DateTime to) =>
     DateTime.utc(to.year, to.month, to.day).difference(DateTime.utc(from.year, from.month, from.day)).inDays;

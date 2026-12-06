@@ -2000,8 +2000,9 @@ class DemoRepository implements Repository {
   List<DailyRevenue>? peekDailyRevenueBetween(
     String storeId,
     DateTime from,
-    DateTime to,
-  ) => null;
+    DateTime to, {
+    bool withEvents = false,
+  }) => null;
   @override
   FixedCosts? peekFixedCosts(String storeId, DateTime month) => null;
   @override
@@ -2564,6 +2565,31 @@ class DemoRepository implements Repository {
   @override
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async => _taxModes[storeId] = mode;
   final _taxModes = <String, SalesTaxMode?>{}; // ops 0195（示範版只存在這一次）
+
+  // ops 0206 打平、目標營業額：示範用的虛構數字（不是兩家店的），只存在這一次
+  @override
+  Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
+  @override
+  BreakevenLines? peekBreakevenLines(String storeId) {
+    final v = _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+    // 跟資料庫一樣：打平只回給老闆（老闆 2026-12-06）
+    return _isManager ? (breakeven: null, target: v.target) : v;
+  }
+  @override
+  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async {
+    if (_isManager) throw Exception('message: 只有老闆可以改打平,'); // 跟資料庫一樣（ops 0206）
+    _breakeven[storeId] = lines;
+  }
+  @override
+  Future<void> saveBreakevenTarget(String storeId, double? target) async {
+    final old = _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+    // 只改目標、打平照留；老闆的目標照當下的打平擋（ops 0206），店長不擋
+    final b = old.breakeven;
+    if (!_isManager && target != null && b != null && target <= b) throw Exception('message: 營業額目標要比打平營業額高,');
+    _breakeven[storeId] = (breakeven: b, target: target);
+  }
+  final _breakeven = <String, BreakevenLines>{};
+  static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;
@@ -2838,8 +2864,9 @@ class DemoRepository implements Repository {
   Future<List<DailyRevenue>> dailyRevenueBetween(
     String storeId,
     DateTime from,
-    DateTime to,
-  ) async {
+    DateTime to, {
+    bool withEvents = false, // 示範資料沒有活動收入，兩種一樣
+  }) async {
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownDaily(storeId, from, to);
     if (_isStaff) return [];
     // 範例酒吧：照範例的每日營收（原本每天另外算一個數字，跟清單、總覽對不上）

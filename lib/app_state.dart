@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -25,6 +27,13 @@ class AppState extends ChangeNotifier {
   List<Membership> memberships = [];
   Membership? current;
   bool loading = false;
+
+  /// 這次打開已經向資料庫確認過身分（先用手機裡的店家清單進主畫面時是 false）。
+  /// 打平、營業額目標這類只給老闆、店長的數字，要等確認過才顯示（複審 2026-12-06 P2）
+  bool rolesConfirmed = false;
+
+  /// 身分查詢的序號：只套用最新一次送出的結果，晚回來的舊結果丟掉；登出也會讓還沒回來的查詢作廢（複審 2026-12-06 P2）
+  int _roleSeq = 0;
   String? error;
 
   /// 建立帳號時輸入的邀請碼：先存起來，登入後（可能要先點確認信）自動使用
@@ -122,6 +131,8 @@ class AppState extends ChangeNotifier {
     final cached = repo.peekMemberships();
     if (cached != null && cached.isNotEmpty && memberships.isEmpty) {
       memberships = cached;
+      rolesConfirmed = false;
+      final seq = ++_roleSeq;
       String? lastId;
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
@@ -132,12 +143,11 @@ class AppState extends ChangeNotifier {
       try {
         await _claimPendingCode();
         final fresh = await repo.myMemberships();
-        memberships = fresh;
-        final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
-        // 身分或店家有變才換掉目前店家（避免畫面重來）
-        if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
-        markLoad('讀到帳號與店家');
-        notifyListeners();
+        if (seq == _roleSeq) {
+          _applyRoles(fresh);
+          markLoad('讀到帳號與店家');
+          notifyListeners();
+        }
       } catch (_) {
         // 沒網路：先用上次的
       }
@@ -149,7 +159,11 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     try {
       await _claimPendingCode();
-      memberships = await repo.myMemberships();
+      final seq = ++_roleSeq;
+      final fresh = await repo.myMemberships();
+      if (seq != _roleSeq) return;
+      memberships = fresh;
+      rolesConfirmed = true;
       markLoad('讀到帳號與店家');
       String? lastId;
       try {
@@ -191,11 +205,60 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
+  /// 套用資料庫讀到的身分：身分或店家有變才換掉目前店家（避免畫面重來）
+  void _applyRoles(List<Membership> fresh) {
+    memberships = fresh;
+    final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
+    if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+    rolesConfirmed = true;
+  }
+
+  /// 重新向資料庫確認身分（老闆在別台裝置把人降成員工時，這台也要跟著變；複審 2026-12-06 P2）。
+  /// 這次確認成功才回 true。讀不到（沒網路）就把身分當成還沒確認：打平、營業額目標先收起來，下次確認成功再出現。
+  /// 同時有好幾次查詢時只採用最新送出的那次
+  Future<bool> refreshRoles() async {
+    if (!repo.isSignedIn) return false;
+    final seq = ++_roleSeq;
+    try {
+      final fresh = await repo.myMemberships();
+      if (seq != _roleSeq || !repo.isSignedIn) return false;
+      _applyRoles(fresh);
+      notifyListeners();
+      return true;
+    } catch (_) {
+      if (seq == _roleSeq && rolesConfirmed) {
+        rolesConfirmed = false;
+        notifyListeners();
+      }
+      return false;
+    }
+  }
+
+  Timer? _roleTimer;
+  AppLifecycleListener? _roleLifecycle;
+
+  /// 登入期間每 2 分鐘、App 從背景回來時都重新確認身分（登入畫面那層開、登出時關）
+  void startRoleWatch() {
+    stopRoleWatch();
+    _roleTimer = Timer.periodic(const Duration(minutes: 2), (_) => refreshRoles());
+    _roleLifecycle = AppLifecycleListener(onResume: refreshRoles);
+  }
+
+  void stopRoleWatch() {
+    _roleTimer?.cancel();
+    _roleTimer = null;
+    _roleLifecycle?.dispose();
+    _roleLifecycle = null;
+  }
+
   /// 店名改了之後重讀店家清單：停在同一家店、畫面不重來（ops 0202）
   Future<void> reloadMembershipsKeep() async {
+    final seq = ++_roleSeq;
     final fresh = await repo.myMemberships();
+    if (seq != _roleSeq) return;
     memberships = fresh;
     current = fresh.where((m) => m.storeId == current?.storeId).firstOrNull ?? current;
+    rolesConfirmed = true;
     notifyListeners();
   }
 
@@ -211,6 +274,8 @@ class AppState extends ChangeNotifier {
 
   void clear() {
     memberships = [];
+    rolesConfirmed = false;
+    _roleSeq++;
     current = null;
     kiosk = null;
     _kioskSeq++;

@@ -175,8 +175,8 @@ class SupabaseRepository implements Repository {
   /// 公版那一份才讀分類月合計（隱城、小城外那一份沒有，不多送請求）
   static bool get _linesBuild => AppConfig.selfSignup;
   @override
-  List<DailyRevenue>? peekDailyRevenueBetween(String storeId, DateTime from, DateTime to) =>
-      _peek(_ck('daily', [storeId, _day.format(from), _day.format(to)]), (raw) => _rows(raw).map(dailyFromRow).toList());
+  List<DailyRevenue>? peekDailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) =>
+      _peek(_ck(withEvents ? 'daily+ev' : 'daily', [storeId, _day.format(from), _day.format(to)]), (raw) => _rows(raw).map(dailyFromRow).toList());
   @override
   FixedCosts? peekFixedCosts(String storeId, DateTime month) => _peek(_ck('fixed', [storeId, _mk(month)]), _parseFixed);
   @override
@@ -360,16 +360,12 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to) async {
-    final rows = await _db
-        .from('daily_revenue')
-        .select('biz_date, revenue, guests')
-        .eq('store_id', storeId)
-        .eq('kind', 'daily')
-        .gte('biz_date', _day.format(from))
-        .lte('biz_date', _day.format(to))
-        .order('biz_date');
-    return _remember(_ck('daily', [storeId, _day.format(from), _day.format(to)]), rows,
+  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async {
+    var q = _db.from('daily_revenue').select('biz_date, revenue, guests, kind').eq('store_id', storeId);
+    // 每月總額（ops 0016 的 revenue）是所有 kind 加總，withEvents 就不篩
+    if (!withEvents) q = q.eq('kind', 'daily');
+    final rows = await q.gte('biz_date', _day.format(from)).lte('biz_date', _day.format(to)).order('biz_date');
+    return _remember(_ck(withEvents ? 'daily+ev' : 'daily', [storeId, _day.format(from), _day.format(to)]), rows,
         (raw) => _rows(raw).map(dailyFromRow).toList());
   }
 
@@ -728,6 +724,43 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async {
     await _db.from('store_settings').upsert({'store_id': storeId, 'sales_tax_mode': mode?.key}, onConflict: 'store_id');
+  }
+
+  // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------
+  @override
+  Future<BreakevenLines?> breakevenLines(String storeId) async {
+    final List rows;
+    try {
+      rows = await _db.rpc('breakeven_lines', params: {'p_store': storeId}) as List;
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return null; // 資料庫還沒有 0206
+    }
+    final r = rows.isEmpty ? null : rows.first as Map;
+    RowCache.put(_ck('breakeven', [storeId]), {'b': r?['breakeven_revenue'], 't': r?['target_revenue']});
+    return _breakevenOf(r?['breakeven_revenue'], r?['target_revenue']);
+  }
+
+  static BreakevenLines _breakevenOf(Object? b, Object? t) =>
+      (breakeven: b == null ? null : toDouble(b), target: t == null ? null : toDouble(t));
+
+  @override
+  BreakevenLines? peekBreakevenLines(String storeId) =>
+      _peek(_ck('breakeven', [storeId]), (raw) => _breakevenOf((raw as Map)['b'], raw['t']));
+
+  @override
+  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async {
+    await _db.rpc('breakeven_lines_set',
+        params: {'p_store': storeId, 'p_breakeven': lines.breakeven?.round(), 'p_target': lines.target?.round()});
+    RowCache.put(_ck('breakeven', [storeId]), {'b': lines.breakeven?.round(), 't': lines.target?.round()});
+  }
+
+  @override
+  Future<void> saveBreakevenTarget(String storeId, double? target) async {
+    await _db.rpc('breakeven_target_set', params: {'p_store': storeId, 'p_target': target?.round()});
+    // 打平照快取裡的（店長本來就是 null）；畫面存完會重新讀
+    final old = peekBreakevenLines(storeId);
+    RowCache.put(_ck('breakeven', [storeId]), {'b': old?.breakeven?.round(), 't': target?.round()});
   }
 
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
