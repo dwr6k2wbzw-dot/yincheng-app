@@ -5,6 +5,7 @@
 #
 # 內建權杖合併不會觸發「push 到 main」的工作流程，所以合併後由腳本主動觸發「編譯並發布網頁版」（deploy.yml，workflow_dispatch），
 # 跟直接推 main 一樣每次合併都發布（deploy.yml 沒有 paths 篩選）。
+# 合併後觸發失敗會重試 3 次，還是失敗就留言、這次執行標紅；到 Actions 對這次執行按「Re-run jobs」會補觸發。
 # 限制：PR 改到 .github/workflows/ 的檔案時，GitHub 不讓內建權杖合併 → 留言請人手動合併。
 name: 老闆核准後自動合併
 on:
@@ -49,6 +50,10 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           SELF_JOB_NAME: 老闆核准後自動合併
           BASE_BRANCH: main
+          # 這個 PR 應該跑哪些檢查（PR 檢查每個 PR 都要；ui/ 開頭的分支還要畫面截圖檢查）：還沒出現、還在跑都要等，不能因為還沒登記就當成全過（審查 P1）
+          # 新增會在 PR 上跑的檢查工作流程時，記得加進來
+          REQUIRED_WORKFLOWS: >-
+            [{"path": ".github/workflows/pr-check.yml"}, {"path": ".github/workflows/ui-shots.yml", "branches": ["ui/*"]}]
           DISPATCH_WORKFLOW: deploy.yml
           DISPATCH_NOTE: 編譯並發布網頁版，約 5 分鐘後上線
         run: python3 .github/scripts/auto_merge.py

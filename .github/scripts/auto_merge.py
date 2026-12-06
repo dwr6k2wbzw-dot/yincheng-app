@@ -1,14 +1,17 @@
 #!/usr/bin/env python3
 """老闆核准後自動合併（2026-12-06，兩個 repo 同一份；設定由 auto-merge.yml 的環境變數帶進來）。
 
-PR 有「老闆核准」標籤 → 等這個 PR 最新提交的所有檢查都跑完：
-  - 全部成功（含略過）→ squash 合併，PR 留言寫合併時間（台灣時間）
+PR 有「老闆核准」標籤 → 看這個 PR 最新提交的檢查：
+  - 應該跑的工作流程（REQUIRED_WORKFLOWS）還沒出現或還在跑 → 這次不動，等它跑完的 workflow_run 再叫醒
   - 任何一項失敗／取消／逾時 → 不合併，PR 留言寫哪一項（同一個提交、同一項只留一次）
-  - 還有檢查在跑 → 這次不動，等它跑完的 workflow_run 再叫醒
+  - 應該跑的都成功、其他檢查也都過 → squash 合併，PR 留言寫合併時間（台灣時間）
 沒有標籤的 PR 一律不動。
+
+「應該跑的工作流程」要寫清楚（審查 P1）：只看 GitHub 當下列出的檢查，剛推的提交檢查還沒登記時清單是空的，會被當成全過。
 
 用 GitHub 內建權杖合併，GitHub 不會因此觸發 push 到 main 的工作流程，
 所以合併後由這裡主動 workflow_dispatch（DISPATCH_WORKFLOW），讓部署／migration 照舊。
+觸發失敗會重試 3 次；還是失敗就在 PR 留言、這次執行標成失敗，在 Actions 按「Re-run jobs」會補觸發（審查 P2）。
 內建權杖不能合併有改到 .github/workflows/ 的 PR（GitHub 限制），合併失敗會留言，要人手動合併。
 
 只用標準函式庫；只呼叫 GitHub API，不 checkout、不執行 PR 的程式碼。
@@ -32,13 +35,45 @@ TAIPEI = datetime.timezone(datetime.timedelta(hours=8))
 
 # ---------- 判斷（純函式，auto_merge_test.py 測這幾個） ----------
 
-def decide(check_runs):
-    """回傳 (動作, 相關的檢查)：('fail', 失敗的) / ('wait', 還在跑的) / ('merge', [])。"""
-    runs = [c for c in check_runs if c.get("name") != SELF_JOB]
-    failed = [c for c in runs if c.get("status") == "completed" and c.get("conclusion") not in OK_CONCLUSIONS]
+def matches(name, patterns):
+    return any(fnmatch.fnmatch(name, p) for p in patterns)
+
+
+def required_for(specs, branch, files):
+    """這個 PR 應該跑哪些工作流程。spec：{"path": 工作流程檔, "branches": [分支樣式], "paths": [檔案樣式]}；
+    有 branches 時分支要符合，有 paths 時要有一個改到的檔案符合（照各工作流程自己的 on: 條件寫）。"""
+    out = []
+    for s in specs:
+        if s.get("branches") and not matches(branch, s["branches"]):
+            continue
+        if s.get("paths") and not any(matches(f, s["paths"]) for f in files):
+            continue
+        out.append(s["path"])
+    return out
+
+
+def decide(check_runs, workflow_runs, required):
+    """回傳 (動作, 相關項目)：('fail', 失敗的) / ('wait', 還沒好的) / ('merge', [])。
+    相關項目都是 {"name", "status", "conclusion", "html_url"}。"""
+    checks = [c for c in check_runs if c.get("name") != SELF_JOB]
+    failed = [c for c in checks if c.get("status") == "completed" and c.get("conclusion") not in OK_CONCLUSIONS]
+    pending = [c for c in checks if c.get("status") != "completed"]
+
+    for path in required:
+        runs = [r for r in workflow_runs if r.get("path") == path]
+        if not runs:
+            pending.append({"name": path, "status": "還沒開始", "conclusion": None, "html_url": ""})
+            continue
+        latest = max(runs, key=lambda r: r["id"])
+        item = {"name": latest.get("name") or path, "status": latest.get("status"),
+                "conclusion": latest.get("conclusion"), "html_url": latest.get("html_url", "")}
+        if latest.get("status") != "completed":
+            pending.append(item)
+        elif latest.get("conclusion") not in OK_CONCLUSIONS:
+            failed.append(item)
+
     if failed:
         return "fail", failed
-    pending = [c for c in runs if c.get("status") != "completed"]
     if pending:
         return "wait", pending
     return "merge", []
@@ -48,15 +83,26 @@ def needs_dispatch(files, skip_patterns):
     """合併後要不要觸發 DISPATCH_WORKFLOW：比照 push 的 paths-ignore，全部檔案都符合略過清單才不觸發。"""
     if not skip_patterns:
         return True
-    return any(not any(fnmatch.fnmatch(f, p) for p in skip_patterns) for f in files)
+    return any(not matches(f, skip_patterns) for f in files)
 
 
 def fail_marker(sha, check_name):
     return f"<!-- auto-merge:fail:{sha}:{check_name} -->"
 
 
+def dispatch_marker(state, merge_sha):
+    return f"<!-- auto-merge:dispatch-{state}:{merge_sha} -->"
+
+
 def has_label(pr):
     return any(l.get("name") == LABEL for l in pr.get("labels", []))
+
+
+def eligible(pr, repo, base):
+    """可以自動合併的 PR：開著、不是草稿、有標籤、從本 repo 合到 base。"""
+    return (pr["state"] == "open" and not pr.get("draft") and has_label(pr)
+            and pr["base"]["ref"] == base and pr["head"]["repo"] is not None
+            and pr["head"]["repo"]["full_name"] == repo)
 
 
 # ---------- GitHub API ----------
@@ -83,6 +129,8 @@ class GitHub:
                 return e.code, json.loads(raw)
             except ValueError:
                 return e.code, {"message": raw.decode(errors="replace")}
+        except urllib.error.URLError as e:
+            return 599, {"message": str(e.reason)}
 
     def get(self, path):
         status, body = self.call("GET", path)
@@ -110,35 +158,23 @@ class GitHub:
 
 # ---------- 流程 ----------
 
-def check_runs_for(gh, sha):
-    return gh.get_all(f"/commits/{sha}/check-runs?filter=latest", key="check_runs")
+def comments_text(gh, number):
+    return "\n".join(c.get("body") or "" for c in gh.get_all(f"/issues/{number}/comments"))
 
 
-def workflow_names(gh, sha):
-    """check_suite id → 工作流程名稱，讓留言寫得出是哪個工作流程。"""
-    try:
-        runs = gh.get_all(f"/actions/runs?head_sha={sha}", key="workflow_runs")
-    except RuntimeError:
-        return {}
-    return {r["check_suite_id"]: r["name"] for r in runs}
-
-
-def describe(run, names):
-    wf = names.get((run.get("check_suite") or {}).get("id"))
-    name = f"{wf} / {run['name']}" if wf else run["name"]
-    return f"「{name}」{run.get('conclusion') or run.get('status')}：{run.get('html_url') or run.get('details_url')}"
+def describe(item):
+    url = f"：{item['html_url']}" if item.get("html_url") else ""
+    return f"「{item['name']}」{item.get('conclusion') or item.get('status')}{url}"
 
 
 def report_failures(gh, pr, failed):
     sha = pr["head"]["sha"]
-    comments = gh.get_all(f"/issues/{pr['number']}/comments")
-    seen = "\n".join(c.get("body") or "" for c in comments)
+    seen = comments_text(gh, pr["number"])
     new = [c for c in failed if fail_marker(sha, c["name"]) not in seen]
     if not new:
         print(f"PR #{pr['number']}：{sha[:7]} 的失敗已經留言過")
         return
-    names = workflow_names(gh, sha)
-    lines = "\n".join(f"- {describe(c, names)}" for c in new)
+    lines = "\n".join(f"- {describe(c)}" for c in new)
     markers = "".join(fail_marker(sha, c["name"]) for c in new)
     gh.comment(pr["number"],
                f"⛔ 有檢查沒過，這次**不自動合併**（提交 {sha[:7]}）：\n{lines}\n\n"
@@ -146,11 +182,46 @@ def report_failures(gh, pr, failed):
     print(f"PR #{pr['number']}：失敗 {[c['name'] for c in new]}，已留言")
 
 
-def try_merge(gh, pr, cfg):
+def dispatch(gh, cfg, merge_sha, attempts=3, waits=(10, 30)):
+    """觸發 DISPATCH_WORKFLOW，失敗重試。回傳 (成功?, 說明)。"""
+    wf = cfg["dispatch_workflow"]
+    last = ""
+    for i in range(attempts):
+        st, b = gh.call("POST", f"/actions/workflows/{wf}/dispatches", {"ref": cfg["base"]})
+        if st < 300:
+            return True, f"已觸發 `{wf}`（{cfg['dispatch_note']}）。{dispatch_marker('done', merge_sha)}"
+        last = f"{st}：{(b or {}).get('message', '')}"
+        print(f"::warning::第 {i + 1} 次觸發 {wf} 失敗：{last}")
+        if i < attempts - 1:
+            time.sleep(waits[min(i, len(waits) - 1)])
+    return False, (f"⚠️ 合併後要觸發 `{wf}` 失敗了 {attempts} 次（{last}）：{cfg['dispatch_note']}還沒開始。"
+                   f"請到 Actions 這次「老闆核准後自動合併」按 Re-run jobs 補觸發，或手動執行 `{wf}`。"
+                   f"{dispatch_marker('failed', merge_sha)}")
+
+
+def retry_dispatch(gh, pr, cfg):
+    """已經合併的 PR：上次觸發失敗、還沒補上的話，補觸發一次（在 Actions 按 Re-run jobs 會走到這裡）。"""
+    merge_sha = pr.get("merge_commit_sha") or ""
+    seen = comments_text(gh, pr["number"])
+    if dispatch_marker("failed", merge_sha) not in seen or dispatch_marker("done", merge_sha) in seen:
+        print(f"PR #{pr['number']}：已經合併，不用補觸發")
+        return
+    ok, text = dispatch(gh, cfg, merge_sha)
+    gh.comment(pr["number"], ("✅ 補觸發成功：" if ok else "") + text)
+    if not ok:
+        sys.exit(1)
+
+
+def try_merge(gh, pr, cfg, files):
     number, sha = pr["number"], pr["head"]["sha"]
+    # 送出合併前再讀一次（審查 P2）：標籤被拿掉、PR 關掉、改了目標分支、又推了新提交 → 不合併
+    now = gh.get(f"/pulls/{number}")
+    if not eligible(now, gh.repo, cfg["base"]) or now["head"]["sha"] != sha:
+        print(f"PR #{number}：合併前狀態變了（標籤、狀態、分支或提交），這次不動")
+        return
     status, body = gh.call("PUT", f"/pulls/{number}/merge", {
         "merge_method": "squash",
-        "sha": sha,  # 合併前 PR 又推了新提交 → GitHub 拒絕（409），等新提交的檢查
+        "sha": sha,  # 剛好又推了新提交 → GitHub 拒絕（409），等新提交的檢查
         "commit_title": f"{pr['title']} (#{number})",
     })
     if status >= 300:
@@ -163,8 +234,7 @@ def try_merge(gh, pr, cfg):
             print(f"PR #{number}：已經被合併或關掉了，不動")
             return
         marker = f"<!-- auto-merge:merge-error:{sha} -->"
-        comments = gh.get_all(f"/issues/{number}/comments")
-        if not any(marker in (c.get("body") or "") for c in comments):
+        if marker not in comments_text(gh, number):
             hint = "（PR 改到 .github/workflows/ 的檔案時，GitHub 不讓自動合併用的內建權杖合併，要手動合併）" \
                 if "workflow" in msg.lower() else ""
             gh.comment(number, f"⚠️ 檢查都過了，但自動合併失敗（{status}：{msg}）{hint}。請手動合併。{marker}")
@@ -173,52 +243,46 @@ def try_merge(gh, pr, cfg):
 
     merged_at = datetime.datetime.now(TAIPEI).strftime("%Y-%m-%d %H:%M:%S")
     merge_sha = (body or {}).get("sha", "")
-    extra = ""
+    ok, extra = True, ""
     wf = cfg["dispatch_workflow"]
     if wf:
-        files = [f["filename"] for f in gh.get_all(f"/pulls/{number}/files")]
         if needs_dispatch(files, cfg["dispatch_skip"]):
-            st, b = gh.call("POST", f"/actions/workflows/{wf}/dispatches", {"ref": cfg["base"]})
-            if st >= 300:
-                extra = f"\n⚠️ 合併後要觸發 `{wf}` 失敗（{st}：{(b or {}).get('message', '')}），請手動執行。"
-                print(f"::error::觸發 {wf} 失敗：{st} {b}")
-            else:
-                extra = f"\n已觸發 `{wf}`（{cfg['dispatch_note']}）。"
+            ok, extra = dispatch(gh, cfg, merge_sha)
         else:
-            extra = f"\n這次只改文件，不觸發 `{wf}`（跟直接推 main 一樣）。"
+            extra = f"這次只改文件，不觸發 `{wf}`（跟直接推 main 一樣）。"
     gh.comment(number, f"✅ 已自動合併（台灣時間 {merged_at}，squash，提交 {merge_sha[:7]}）。"
-                       f"「{LABEL}」標籤加上後，提交 {sha[:7]} 的所有檢查都通過。{extra}")
+                       f"「{LABEL}」標籤加上後，提交 {sha[:7]} 的所有檢查都通過。\n{extra}")
     print(f"PR #{number}：已合併 {merge_sha}")
+    if not ok:
+        print(f"::error::PR #{number} 已合併，但觸發 {wf} 失敗")
+        sys.exit(1)
 
 
-def handle_pr(gh, number, cfg, from_pr_event):
+def handle_pr(gh, number, cfg):
     pr = gh.get(f"/pulls/{number}")
-    if pr["state"] != "open" or pr.get("draft"):
-        print(f"PR #{number}：不是開著的 PR 或是草稿，略過")
+    if pr.get("merged"):
+        if has_label(pr) and cfg["dispatch_workflow"]:
+            retry_dispatch(gh, pr, cfg)
         return
     if not has_label(pr):
         print(f"PR #{number}：沒有「{LABEL}」標籤，不動")
         return
-    if pr["base"]["ref"] != cfg["base"] or pr["head"]["repo"]["full_name"] != gh.repo:
-        print(f"PR #{number}：不是從本 repo 合到 {cfg['base']} 的 PR，略過")
+    if not eligible(pr, gh.repo, cfg["base"]):
+        print(f"PR #{number}：關掉了、草稿，或不是從本 repo 合到 {cfg['base']} 的 PR，略過")
         return
 
     sha = pr["head"]["sha"]
-    action, runs = decide(check_runs_for(gh, sha))
-    if action == "merge" and not runs and from_pr_event:
-        # 剛推的提交，檢查可能還沒登記上去：等一下再看一次，免得在檢查開始前就合併
-        time.sleep(cfg["settle_seconds"])
-        pr = gh.get(f"/pulls/{number}")
-        if pr["head"]["sha"] != sha or not has_label(pr):
-            print(f"PR #{number}：等待期間有新提交或標籤被拿掉，這次不動")
-            return
-        action, runs = decide(check_runs_for(gh, sha))
+    files = [f["filename"] for f in gh.get_all(f"/pulls/{number}/files")]
+    required = required_for(cfg["required"], pr["head"]["ref"], files)
+    check_runs = gh.get_all(f"/commits/{sha}/check-runs?filter=latest", key="check_runs")
+    workflow_runs = gh.get_all(f"/actions/runs?head_sha={sha}", key="workflow_runs")
+    action, items = decide(check_runs, workflow_runs, required)
 
-    print(f"PR #{number} {sha[:7]}：{action} {[c['name'] for c in runs]}")
+    print(f"PR #{number} {sha[:7]}：應跑 {required}；{action} {[c['name'] for c in items]}")
     if action == "fail":
-        report_failures(gh, pr, runs)
+        report_failures(gh, pr, items)
     elif action == "merge":
-        try_merge(gh, pr, cfg)
+        try_merge(gh, pr, cfg, files)
 
 
 def main():
@@ -229,22 +293,23 @@ def main():
                 os.environ.get("GITHUB_API_URL", "https://api.github.com"))
     cfg = {
         "base": os.environ.get("BASE_BRANCH", "main"),
+        "required": json.loads(os.environ.get("REQUIRED_WORKFLOWS", "[]")),
         "dispatch_workflow": os.environ.get("DISPATCH_WORKFLOW", ""),
         "dispatch_note": os.environ.get("DISPATCH_NOTE", ""),
         "dispatch_skip": os.environ.get("DISPATCH_SKIP_IF_ONLY", "").split(),
-        "settle_seconds": int(os.environ.get("SETTLE_SECONDS", "30")),
     }
 
     if event_name in ("pull_request_target", "pull_request"):
-        handle_pr(gh, event["pull_request"]["number"], cfg, from_pr_event=True)
+        handle_pr(gh, event["pull_request"]["number"], cfg)
     elif event_name == "workflow_run":
         sha = event["workflow_run"]["head_sha"]
         prs = gh.get(f"/commits/{sha}/pulls")
-        numbers = [p["number"] for p in prs if p["state"] == "open" and p["head"]["sha"] == sha]
+        # 開著的：判斷要不要合併；已合併的：只在上次觸發部署失敗時補觸發（Re-run jobs）
+        numbers = [p["number"] for p in prs if p["head"]["sha"] == sha and (p["state"] == "open" or p.get("merged_at"))]
         if not numbers:
-            print(f"{sha[:7]} 不是任何開著的 PR 的最新提交，略過")
+            print(f"{sha[:7]} 不是任何 PR 的最新提交，略過")
         for n in numbers:
-            handle_pr(gh, n, cfg, from_pr_event=False)
+            handle_pr(gh, n, cfg)
     else:
         print(f"不處理 {event_name}")
 
