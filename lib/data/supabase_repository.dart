@@ -2254,6 +2254,64 @@ class SupabaseRepository implements Repository {
         .toList();
   }
 
+  // ---------------- 進貨加進庫存、叫貨單（0203） ----------------
+  @override
+  Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {
+    final items = await _db
+        .from('purchase_items')
+        .select('id, item_name, qty, unit, stock_qty')
+        .eq('purchase_id', purchaseId)
+        .order('line_no', nullsFirst: false)
+        .order('item_name');
+    final done = <String, Map<String, dynamic>>{};
+    final rows = await _db.from('purchase_stock_lines').select('item_id, product_id, stock_qty').eq('purchase_id', purchaseId);
+    for (final r in rows) {
+      done[r['item_id'] as String] = r;
+    }
+    return [
+      for (final r in items)
+        if (!isDiffLine(r['item_name'] as String) && r['stock_qty'] == null)
+          StockReceiveLine(
+            itemId: r['id'] as String,
+            name: r['item_name'] as String,
+            qty: toDouble(r['qty']),
+            unit: r['unit'] as String?,
+            done: done.containsKey(r['id']),
+            productId: done[r['id']]?['product_id'] as String?,
+            stockQty: done[r['id']]?['stock_qty'] == null ? null : toDouble(done[r['id']]!['stock_qty']),
+          ),
+    ];
+  }
+
+  @override
+  Future<int> receiveStock(String purchaseId, List<StockReceiveDecision> lines) async {
+    final n = await _db.rpc('purchase_stock_receive',
+        params: {'p_purchase': purchaseId, 'p_lines': [for (final l in lines) l.toJson()]});
+    return (n as num).toInt();
+  }
+
+  @override
+  Future<List<PendingStockPurchase>> pendingStockPurchases(String storeId, DateTime since) async {
+    try {
+      final rows = await _db.rpc('purchase_stock_pending', params: {'p_store': storeId, 'p_since': _day.format(since)}) as List;
+      return [for (final r in rows) PendingStockPurchase.fromRow(Map<String, dynamic>.from(r as Map))];
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883' || e.code == '42501') return const [];
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Map<String, String>> stockOrderVendors(String storeId) async {
+    try {
+      final rows = await _db.rpc('stock_order_vendors', params: {'p_store': storeId}) as List;
+      return {for (final r in rows) r['product_id'] as String: r['vendor_name'] as String};
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883' || e.code == '42501') return const {};
+      rethrow;
+    }
+  }
+
   @override
   Future<Map<String, LastCount>> stockLastCounts(String storeId) async {
     try {

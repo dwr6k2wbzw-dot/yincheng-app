@@ -49,3 +49,71 @@ List<String> stockUnitsOf(Membership m) => switch (StoreFeatures.of(m.storeName)
       'other' => const ['個', '包', '瓶', '盒', '罐', '公斤', '箱'],
       _ => const ['瓶', '罐', '包', '盒', '顆', '公斤', '箱'],
     };
+
+// ---------------- 進貨加進庫存、叫貨單（0203，公版；老闆 2026-12-06） ----------------
+
+String _normStock(String s) => s.toLowerCase().replaceAll(RegExp(r"[\s\-_.·・,，、()（）\[\]/'’]"), '');
+
+Set<String> _bigrams(String x) => {for (var i = 0; i + 1 < x.length; i++) x.substring(i, i + 2)};
+
+/// 單據上的品名跟庫存品項的名字像不像：0～100（一樣 100、一個包含另一個 80、其他照共同的兩字組）
+int stockNameScore(String line, String product) {
+  final a = _normStock(line), b = _normStock(product);
+  if (a.isEmpty || b.isEmpty) return 0;
+  if (a == b) return 100;
+  final shorter = a.length < b.length ? a : b;
+  if (shorter.length >= 2 && (a.contains(b) || b.contains(a))) return 80;
+  final x = _bigrams(a), y = _bigrams(b);
+  if (x.isEmpty || y.isEmpty) return 0;
+  return (60 * 2 * x.intersection(y).length / (x.length + y.length)).round();
+}
+
+/// 庫存品項照「像不像這一行」排好（最像的在前面；一樣像照名字）
+List<Product> productsByLikeness(String line, List<Product> products) {
+  final scored = [for (final p in products) (p, stockNameScore(line, p.name))];
+  scored.sort((a, b) => a.$2 != b.$2 ? b.$2.compareTo(a.$2) : a.$1.name.compareTo(b.$1.name));
+  return [for (final s in scored) s.$1];
+}
+
+/// 一行預先帶入的決定（店員還是要逐行確認才算）：
+/// 已經決定過的照舊；拍照辨識建議的品項（還在用的）；名字對得到的品項（80 分以上）。
+/// 數量：辨識有換算就用它；單位一樣（或單據沒寫單位）帶單據上的數量；單位不同留空，請店員換算。
+/// 回傳 (品項 id, 數量)；null＝沒有建議。退貨（數量是負的）帶負數。
+(String?, double?)? suggestReceive(StockReceiveLine l, List<Product> products, {String? hintProductId, double? hintQty}) {
+  if (l.done) return (l.productId, l.stockQty);
+  final sign = l.qty < 0 ? -1 : 1;
+  Product? p = products.where((x) => x.id == hintProductId).firstOrNull;
+  double? q = p != null && hintQty != null && hintQty != 0 ? hintQty.abs() * sign : null;
+  if (p == null) {
+    final best = productsByLikeness(l.name, products).firstOrNull;
+    if (best != null && stockNameScore(l.name, best.name) >= 80) p = best;
+  }
+  if (p == null) return null;
+  final unit = (l.unit ?? '').trim();
+  q ??= unit.isEmpty || unit == p.unit.trim() ? l.qty : null;
+  return (p.id, q);
+}
+
+/// 庫存現在大概剩多少：最後盤點量＋之後加進庫存的進貨（不扣賣掉的）；不知道（沒盤過也沒進過）＝null
+double? currentStockQty(LastCount? last, StockLevel? level) {
+  if (level != null && (level.date != null || level.purchased != 0)) return level.qty;
+  return last?.qty;
+}
+
+/// 叫貨建議：補到安全量（無條件進位到整數）；沒設安全量、不知道剩多少、還夠的不叫（null）
+int? suggestOrderQty(double? par, double? current) {
+  if (par == null || current == null || current >= par) return null;
+  final n = (par - current - 1e-9).ceil();
+  return n < 1 ? 1 : n;
+}
+
+/// 叫貨單要複製給廠商的文字
+String stockOrderText(String storeName, String? vendor, List<(String, num, String)> lines) {
+  String fmt(num n) => n == n.roundToDouble() ? n.toInt().toString() : n.toString();
+  final who = (vendor ?? '').trim();
+  return [
+    '${who.isEmpty ? '' : '$who '}您好，這裡是$storeName，想跟您叫貨：',
+    for (final (name, qty, unit) in lines) '・$name ${fmt(qty)} $unit',
+    '麻煩回覆可以送貨的時間，謝謝！',
+  ].join('\n');
+}

@@ -13,6 +13,8 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/stock_math.dart';
 import 'product_import_screen.dart';
+import 'stock_order_screen.dart';
+import 'stock_receive_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/scroll_hides_fab.dart';
@@ -41,17 +43,25 @@ List<Product> _sorted(List<Product> list, List<String> base) => [...list]
     return c != 0 ? c : a.name.compareTo(b.name);
   });
 
-bool _isLow(Product p, LastCount? s) => p.parLevel != null && s != null && s.qty < p.parLevel!;
+bool _isLow(Product p, double? current) => p.parLevel != null && current != null && current < p.parLevel!;
+
+/// 品項、最後盤點、（公版）盤點之後加進庫存的進貨、待入庫的進貨
+typedef _StockData = (List<Product>, Map<String, LastCount>, Map<String, StockLevel>, List<PendingStockPurchase>);
 
 class StockCountsScreen extends StatefulWidget {
-  const StockCountsScreen({super.key, required this.membership});
+  const StockCountsScreen({super.key, required this.membership, this.saas});
   final Membership membership;
+
+  /// 公版（測試可以指定；預設看建置參數）：庫存＝最後盤點量＋之後加進庫存的進貨、待入庫、叫貨單（0203）
+  final bool? saas;
   @override
   State<StockCountsScreen> createState() => _StockCountsScreenState();
 }
 
 class _StockCountsScreenState extends State<StockCountsScreen> {
-  late Future<(List<Product>, Map<String, LastCount>)> _future;
+  late Future<_StockData> _future;
+
+  bool get _saas => widget.saas ?? AppConfig.selfSignup;
   bool _started = false;
   String _cat = '全部';
 
@@ -77,12 +87,29 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     super.dispose();
   }
 
-  Future<(List<Product>, Map<String, LastCount>)> _load() async {
+  Future<_StockData> _load() async {
     final repo = AppScope.of(context).repo;
-    final r = await Future.wait<dynamic>(
-        [repo.products(widget.membership.storeId), repo.stockLastCounts(widget.membership.storeId)]);
-    return (_sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership)), r[1] as Map<String, LastCount>);
+    final store = widget.membership.storeId;
+    final r = await Future.wait<dynamic>([
+      repo.products(store),
+      repo.stockLastCounts(store),
+      // 公版（0203）：盤點之後加進庫存的進貨、待入庫（近 30 天）；讀不到不影響盤點
+      if (_saas) repo.latestStock(store).catchError((_) => <String, StockLevel>{}),
+      if (_saas)
+        repo
+            .pendingStockPurchases(store, bizToday().subtract(const Duration(days: 30)))
+            .catchError((_) => <PendingStockPurchase>[]),
+    ]);
+    return (
+      _sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership)),
+      r[1] as Map<String, LastCount>,
+      _saas ? r[2] as Map<String, StockLevel> : const <String, StockLevel>{},
+      _saas ? r[3] as List<PendingStockPurchase> : const <PendingStockPurchase>[],
+    );
   }
+
+  /// 現在大概剩多少：公版＝最後盤點量＋之後加進庫存的進貨；兩家店＝最後盤點量
+  double? _current(Product p, _StockData d) => _saas ? currentStockQty(d.$2[p.id], d.$3[p.id]) : d.$2[p.id]?.qty;
 
   // 只盤一項送出失敗時記下（送出編號, 數量），同樣數量再送就沿用
   final _quickTried = <String, (String, double)>{};
@@ -124,7 +151,9 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     }
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _open(Widget screen) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
@@ -132,7 +161,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<(List<Product>, Map<String, LastCount>)>(
+  Widget build(BuildContext context) => FutureBuilder<_StockData>(
         future: _future,
         builder: (context, snap) {
           final data = snap.data;
@@ -149,15 +178,16 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                 ? ErrorView(message: friendlyError(snap.error!), onRetry: _reload)
                 : data == null
                     ? const Center(child: CircularProgressIndicator())
-                    : RefreshIndicator(onRefresh: () async => _reload(), child: _body(data.$1, data.$2)),
+                    : RefreshIndicator(onRefresh: () async => _reload(), child: _body(data)),
           ));
         },
       );
 
-  Widget _body(List<Product> products, Map<String, LastCount> last) {
+  Widget _body(_StockData data) {
+    final (products, last, _, pending) = data;
     // 品項管理：老闆、店長、正職（0051，老闆 2026-10-16）＋兼職（0067，老闆 2026-10-26）
     final isMgr = widget.membership.isManager || widget.membership.role == Role.staff || widget.membership.isPartTime;
-    final low = products.where((p) => _isLow(p, last[p.id])).toList();
+    final low = products.where((p) => _isLow(p, _current(p, data))).toList();
     final key = products.where((p) => p.countCycle != null).toList();
     final due = key.where((p) => isCountDue(p, last[p.id])).toList();
     final base = stockCategoriesOf(widget.membership);
@@ -165,7 +195,9 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final shown = products.where((p) => _cat == '全部' || p.category == _cat).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
       Row(children: [
-        Expanded(child: Text('最後盤點量', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, letterSpacing: 2))),
+        Expanded(
+            child: Text(_saas ? '目前庫存' : '最後盤點量',
+                style: TextStyle(fontSize: AppType.small, color: AppColors.muted, letterSpacing: 2))),
         if (isMgr)
           TextButton.icon(
             onPressed: () => _open(ProductsScreen(membership: widget.membership)),
@@ -191,13 +223,23 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           ]),
         )
       else ...[
-        InfoLine(
-          icon: Icons.inventory_2_outlined,
-          text: '每一項是最後一次盤到的數量，盤了才會更新',
-          detail: '這裡不會自動加上之後的進貨、也不會扣掉賣掉的，所以越久沒盤越不準。'
-              '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
-        ),
+        if (_saas)
+          const InfoLine(
+            icon: Icons.inventory_2_outlined,
+            text: '每一項是最後一次盤到的數量，加上之後加進庫存的進貨',
+            detail: '進貨存好時一行一行確認的品項會加上去；賣掉的不會自動扣，下次盤點會校正，所以越久沒盤越不準。'
+                '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
+          )
+        else
+          const InfoLine(
+            icon: Icons.inventory_2_outlined,
+            text: '每一項是最後一次盤到的數量，盤了才會更新',
+            detail: '這裡不會自動加上之後的進貨、也不會扣掉賣掉的，所以越久沒盤越不準。'
+                '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
+          ),
         const SizedBox(height: 8),
+        // 待入庫（公版，0203）：進貨存好時還沒確認要不要加進庫存的品項
+        if (pending.isNotEmpty) ...[_pendingCard(pending), const SizedBox(height: 12)],
         // 重點品項：該盤的排最上面（老闆 2026-11-13：正職盤、店長追蹤）
         if (key.isNotEmpty) ...[
           Container(
@@ -263,12 +305,30 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(children: [
                     Expanded(child: Text(p.name)),
-                    Text('剩 ${fmtQty(last[p.id]!.qty)} ${p.unit}',
+                    Text('剩 ${fmtQty(_current(p, data)!)} ${p.unit}',
                         style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w600, fontFeatures: tabular)),
                     Text('（安全量 ${fmtQty(p.parLevel!)}・${countAge(last[p.id], who: false)}）',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ]),
                 ),
+              // 叫貨單（公版，0203）：補到安全量、照最近一次進貨分廠商、複製文字傳給廠商
+              if (_saas) ...[
+                const SizedBox(height: 10),
+                FilledButton.tonalIcon(
+                  key: const Key('stock-order-open'),
+                  onPressed: () => _open(StockOrderScreen(
+                    membership: widget.membership,
+                    products: products,
+                    current: {
+                      for (final p in products)
+                        if (_current(p, data) case final double c) p.id: c,
+                    },
+                  )),
+                  icon: const Icon(Icons.local_shipping_outlined, size: 18),
+                  label: const Text('產生叫貨單'),
+                  style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                ),
+              ],
             ]),
           ),
           const SizedBox(height: 12),
@@ -284,14 +344,75 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           ]),
         ),
         const SizedBox(height: 10),
-        for (final p in shown) ...[_stockRow(p, last), const SizedBox(height: 8)],
+        for (final p in shown) ...[_stockRow(p, data), const SizedBox(height: 8)],
       ],
     ]);
   }
 
-  Widget _stockRow(Product p, Map<String, LastCount> last) {
+  /// 待入庫（公版，0203）：哪幾筆進貨還有品項沒確認要不要加進庫存；點了一行一行確認
+  Widget _pendingCard(List<PendingStockPurchase> pending) {
+    final n = pending.fold<int>(0, (t, x) => t + x.items);
+    return Container(
+      key: const Key('stock-pending-card'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.4)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Icon(Icons.move_to_inbox_outlined, color: AppColors.primary, size: 20),
+          const SizedBox(width: 8),
+          Expanded(child: Text('待入庫・${pending.length} 筆進貨、$n 項', style: const TextStyle(fontWeight: FontWeight.w700))),
+        ]),
+        const SizedBox(height: 4),
+        Text('進貨存好時還沒確認的品項；點一筆，一行一行確認要不要加進庫存',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 4),
+        for (final x in pending.take(6))
+          InkWell(
+            key: Key('stock-pending-${x.id}'),
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: () => _open(StockReceiveScreen(
+              membership: widget.membership,
+              purchaseId: x.id,
+              title: '${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}・${DateFormat('M/d').format(x.date)}',
+            )),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Row(children: [
+                SizedBox(
+                  width: 52,
+                  child: Text(DateFormat('M/d').format(x.date),
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
+                ),
+                Expanded(
+                  child: Text((x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim(),
+                      maxLines: 1, overflow: TextOverflow.ellipsis),
+                ),
+                Text('${x.items} 項', style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+                const SizedBox(width: 2),
+                Icon(Icons.chevron_right, color: AppColors.muted, size: 20),
+              ]),
+            ),
+          ),
+        if (pending.length > 6)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Text('還有 ${pending.length - 6} 筆，先處理上面的',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
+      ]),
+    );
+  }
+
+  Widget _stockRow(Product p, _StockData data) {
+    final last = data.$2;
     final s = last[p.id];
-    final low = _isLow(p, s);
+    final cur = _current(p, data);
+    final inflow = _saas ? (data.$3[p.id]?.purchased ?? 0) : 0.0;
+    final low = _isLow(p, cur);
     final due = isCountDue(p, s);
     final stale = isStaleCount(s);
     return Material(
@@ -312,6 +433,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                     TextSpan(
                         text: countAge(s),
                         style: TextStyle(color: due ? AppColors.primary : (stale ? AppColors.warn : null))),
+                    // 公版：盤點之後加進庫存的進貨（0203）
+                    if (inflow != 0) TextSpan(text: '・${inflow > 0 ? '＋' : '−'}入庫 ${fmtQty(inflow.abs())}'),
                     if (p.countCycle != null) TextSpan(text: '・${cycleLabel(p.countCycle)}'),
                     if (p.parLevel != null) TextSpan(text: '・安全量 ${fmtQty(p.parLevel!)}'),
                   ]),
@@ -321,13 +444,13 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             ),
             if (_quickPending.contains(p.id))
               const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            // 沒盤過：淡色「尚未盤點」，不顯示「— 瓶」（2026-10-29）
-            else if (s == null)
+            // 沒盤過（公版：也沒加進庫存過）：淡色「尚未盤點」，不顯示「— 瓶」（2026-10-29）
+            else if (cur == null)
               Text('尚未盤點', style: TextStyle(fontSize: AppType.small, color: AppColors.muted))
             else
               Text.rich(TextSpan(children: [
                 TextSpan(
-                    text: fmtQty(s.qty),
+                    text: fmtQty(cur),
                     style: TextStyle(
                         fontSize: AppType.heading,
                         fontWeight: AppFont.figure,
