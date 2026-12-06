@@ -246,9 +246,9 @@ void main() {
     expect(find.text('營業額目標 480,000'), findsOneWidget);
   });
 
-  testWidgets('老闆點營業額目標線：直接跳出只有目標的輸入框，存的時候打平照原本的送、線馬上換', (tester) async {
+  testWidgets('老闆點營業額目標線：直接跳出只有目標的輸入框，存的時候打平用最新的、線馬上換', (tester) async {
     final repo = _Repo();
-    await _open(tester, confirmed: true, repo: repo);
+    final state = await _open(tester, confirmed: true, repo: repo);
     await tester.ensureVisible(find.byKey(const Key('target-line')));
     await tester.tap(find.byKey(const Key('target-line')));
     await tester.pumpAndSettle();
@@ -260,14 +260,17 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('營業額目標要比打平高'), findsOneWidget);
     expect(repo.saved, isEmpty);
+    // 視窗開著時另一台裝置把打平改成 310,000：存的時候用新的打平，不蓋回 300,000
+    await repo.saveBreakevenLines(state.current!.storeId, (breakeven: 310000, target: 480000));
+    repo.saved.clear();
     await tester.enterText(find.byKey(const Key('target-field')), '520000');
     await tester.tap(find.text('儲存'));
     await tester.pumpAndSettle();
     expect(repo.saved, hasLength(1));
-    expect(repo.saved.single.breakeven, 300000);
+    expect(repo.saved.single.breakeven, 310000);
     expect(repo.saved.single.target, 520000);
     expect(find.text('營業額目標 520,000'), findsOneWidget);
-    expect(find.text('打平 300,000'), findsOneWidget);
+    expect(find.text('打平 310,000'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 

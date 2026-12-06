@@ -450,7 +450,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 送出前再確認一次身分和店家
     if (!_linesAllowed(AppScope.of(context)) || (owner && !_breakevenAllowed(AppScope.of(context)))) return;
     try {
-      await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
+      final repo = AppScope.of(context).repo;
+      var lines = v;
+      // 老闆從目標線進來只改目標：存之前重讀一次打平，另一台裝置剛改過時不把舊的蓋回去（讀不到就用打開時的）
+      if (owner && targetOnly) {
+        final now = await repo.breakevenLines(widget.membership.storeId).then<BreakevenLines?>((x) => x, onError: (_) => null);
+        if (!mounted) return;
+        if (now != null) lines = (breakeven: now.breakeven, target: v.target);
+      }
+      await repo.saveBreakevenLines(widget.membership.storeId, lines);
       if (mounted) showMessage(context, withBreakeven ? '已儲存打平・營業額目標' : '已儲存營業額目標', top: true);
       _reload(keep: true);
     } catch (e) {
