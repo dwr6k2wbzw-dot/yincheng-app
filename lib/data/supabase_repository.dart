@@ -270,7 +270,8 @@ class SupabaseRepository implements Repository {
     try {
       rows = await read('$base, shift_mode, shift_person_id');
     } on PostgrestException catch (e) {
-      if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有班表的選項（0204 之前）
+      // 資料庫還沒有班表的選項（0204 之前），或還沒開放讀這幾欄（0205 之前，42501）：照舊只讀原本的欄位
+      if (e.code != '42703' && e.code != 'PGRST204' && e.code != '42501') rethrow;
       rows = await read(base);
     }
     return rows.map(MemberInvite.fromRow).toList();
