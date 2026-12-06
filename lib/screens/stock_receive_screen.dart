@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
@@ -7,6 +6,7 @@ import '../data/repository.dart' show friendlyError;
 import '../data/stock_math.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import 'stock_counts_screen.dart' show fmtQty;
 
 /// 進貨品項加進庫存（ops 0203，只在公版；老闆 2026-12-06）：
@@ -483,12 +483,13 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
                 ),
               ),
               const SizedBox(height: 8),
-              TextField(
+              NumberField(
                 key: const Key('stock-receive-qty'),
                 controller: _qty,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
-                style: const TextStyle(fontSize: AppType.heading, fontFeatures: tabular),
+                // 全形的「１．５」照樣認得（不會把小數點吃掉變 15，Codex P2）；退貨的正負號由畫面決定，這裡不收負號
+                decimals: true,
+                grouping: false,
+                negative: _returning ? '退貨會自動從庫存扣掉，這裡打正數' : '不能打負號',
                 decoration: InputDecoration(
                   labelText: _returning ? '從庫存扣掉幾個' : '加幾個',
                   suffixText: p?.unit,

@@ -209,7 +209,10 @@ void main() {
     await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
     await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
     await tester.pumpAndSettle();
-    String qty() => tester.widget<TextField>(find.byKey(const Key('stock-receive-qty'))).controller!.text;
+    String qty() => tester
+        .widget<TextField>(find.descendant(of: find.byKey(const Key('stock-receive-qty')), matching: find.byType(TextField)))
+        .controller!
+        .text;
     expect(qty(), '3');
     await tester.tap(find.text('檸檬'));
     await tester.pumpAndSettle();
@@ -217,6 +220,13 @@ void main() {
     await tester.tap(find.text('Campari'));
     await tester.pumpAndSettle();
     expect(qty(), '3');
+    // 全形的小數點照樣認得：１．５ → 1.5，不會變成 15（Codex P2）
+    await tester.enterText(find.byKey(const Key('stock-receive-qty')), '１．５');
+    await tester.pumpAndSettle();
+    expect(qty(), '1.5');
+    await tester.tap(find.byKey(const Key('stock-receive-line-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('加進「Campari」 1.5 瓶'), findsOneWidget);
   });
 
   testWidgets('還沒有任何庫存品項：待入庫照樣列，可以回去用單據上的品項新增（Codex P2）', (tester) async {
