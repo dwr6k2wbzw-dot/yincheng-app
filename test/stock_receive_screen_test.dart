@@ -227,6 +227,19 @@ void main() {
     expect(find.byKey(Key('stock-pending-$id')), findsOneWidget);
   });
 
+  testWidgets('讀螢幕軟體：整行念出品名和決定；打勾是核取方塊，點了只打勾、不打開設定', (tester) async {
+    final handle = tester.ensureSemantics();
+    final repo = DemoRepository();
+    final id = await tester.runAsync(() => _buy(repo));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
+    expect(find.bySemanticsLabel("Hendrick's Gin，單據 3 瓶，加進「Hendrick's Gin」 3 瓶"), findsOneWidget);
+    tester.semantics.tap(find.semantics.byLabel("確認：Hendrick's Gin"));
+    await tester.pumpAndSettle();
+    expect(find.text('加進庫存・已確認 1／2 行'), findsOneWidget);
+    expect(find.byKey(const Key('stock-receive-line-ok')), findsNothing);
+    handle.dispose();
+  });
+
   testWidgets('兩家店照舊：最後盤點量、沒有待入庫和叫貨單', (tester) async {
     final repo = DemoRepository();
     await tester.runAsync(() => _buy(repo));

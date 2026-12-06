@@ -280,10 +280,11 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
             ),
             child: Row(children: [
               Semantics(
-                button: true,
                 checked: ok,
-                label: ok ? '取消確認：${l.name}' : '確認：${l.name}',
+                label: '確認：${l.name}',
                 excludeSemantics: true,
+                // 蓋掉了按鈕本身的語意，點的動作要自己給（不然讀螢幕軟體點了會變成點整行）
+                onTap: () => _toggle(l),
                 child: IconButton(
                   key: Key('stock-receive-check-${l.itemId}'),
                   onPressed: () => _toggle(l),
