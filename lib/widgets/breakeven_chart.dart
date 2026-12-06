@@ -8,7 +8,7 @@ import 'format.dart';
 /// 沒設打平、營業額目標時只畫累計線（和上月淡線），跟原本一樣。顏色、間距照美工 12/6 的意見。
 
 /// 累計線第一次到 [line] 的那天（1 起算）；還沒到、沒設＝null。
-/// 跟右上角 [targetGapText] 用同一個取整（差額取整數元 ≤ 0 才算到），差半元時兩邊才不會一個說到、一個說還差 1 元
+/// 跟金額下面的 [targetGapText] 用同一個取整（差額取整數元 ≤ 0 才算到），差半元時兩邊才不會一個說到、一個說還差 1 元
 int? breakevenCrossDay(List<double> cumulative, double? line) {
   if (line == null || line <= 0) return null;
   for (var i = 0; i < cumulative.length; i++) {
@@ -21,7 +21,7 @@ int? breakevenCrossDay(List<double> cumulative, double? line) {
 bool isMonthEnded(DateTime month, DateTime today) =>
     !DateTime(month.year, month.month + 1).isAfter(DateTime(today.year, today.month, today.day));
 
-/// 右上角那句：還沒到「距營業額目標還差 NT$ xx」、到了「超過營業額目標 NT$ xx」（老闆 2026-12-06 20:08 從「營業額目標」改名；下面另有每月營收目標的進度條）；已經結束的月份前面加「整月」。沒設目標＝null
+/// 金額下面那句（老闆 2026-12-06 21:06 起，右上角留給較上月同期）：還沒到「距營業額目標還差 NT$ xx」、到了「超過營業額目標 NT$ xx」（老闆 2026-12-06 20:08 從「營業額目標」改名；下面另有每月營收目標的進度條）；已經結束的月份前面加「整月」。沒設目標＝null
 String? targetGapText({required double revenue, required double? target, required bool monthEnded, String sign = 'NT\$ '}) {
   if (target == null) return null;
   final gap = (target - revenue).round();

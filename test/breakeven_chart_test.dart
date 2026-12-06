@@ -10,7 +10,7 @@ void main() {
     expect(breakevenCrossDay([100, 250, 400], null), isNull);
   });
 
-  test('右上角：還差／超過目標；結束的月份加「整月」；沒設目標不顯示', () {
+  test('金額下面：還差／超過目標；結束的月份加「整月」；沒設目標不顯示', () {
     expect(targetGapText(revenue: 200000, target: 480000, monthEnded: false), '距營業額目標還差 NT\$ 280,000');
     expect(targetGapText(revenue: 520000, target: 480000, monthEnded: true), '整月超過營業額目標 NT\$ 40,000');
     expect(targetGapText(revenue: 480000, target: 480000, monthEnded: true), '整月剛好達到營業額目標');
@@ -19,13 +19,13 @@ void main() {
     expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距營業額目標還差 \$ 1,000');
   });
 
-  test('差不到半元也算到了：過線那天跟右上角的差額文字同一個精度（整數元）', () {
+  test('差不到半元也算到了：過線那天跟金額下面的差額文字同一個精度（整數元）', () {
     expect(breakevenCrossDay([100.0, 479999.6], 480000), 2);
     expect(targetGapText(revenue: 479999.6, target: 480000, monthEnded: false), '剛好達到營業額目標');
     expect(breakevenCrossDay([100.0, 479999.4], 480000), isNull);
   });
 
-  test('剛好差半元：圖上不標達標，右上角寫還差 1 元，兩邊一致（複審 2026-12-06 P3）', () {
+  test('剛好差半元：圖上不標達標，金額下面寫還差 1 元，兩邊一致（複審 2026-12-06 P3）', () {
     expect(breakevenCrossDay([100.0, 479999.5], 480000), isNull);
     expect(targetGapText(revenue: 479999.5, target: 480000, monthEnded: false), '距營業額目標還差 NT\$ 1');
     expect(breakevenCrossDay([100.0, 479999.5, 480000], 480000), 3);
