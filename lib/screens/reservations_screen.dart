@@ -1859,17 +1859,28 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
 }
 
 
+typedef _DaySummary = ({DateTime day, List<Reservation> list});
+
 /// 總覽上的「今日訂位」卡片：點了進訂位管理
 class ReservationSummaryCard extends StatefulWidget {
-  const ReservationSummaryCard({super.key, required this.membership, this.compact = false});
+  const ReservationSummaryCard({super.key, required this.membership, this.compact = false, this.today});
   final Membership membership;
   final bool compact; // 隱城（C 版）：放在 2×2 小格裡
+
+  /// 營業日（測試換日用；預設 bizToday()）
+  @visibleForTesting
+  final DateTime Function()? today;
   @override
   State<ReservationSummaryCard> createState() => _ReservationSummaryCardState();
 }
 
 class _ReservationSummaryCardState extends State<ReservationSummaryCard> with WidgetsBindingObserver, AutoRefresh {
-  Future<List<Reservation>>? _future;
+  /// 讀到的是哪一個營業日＋那天的訂位：標題日期跟組數一起換（程式審查 PR #329：06:00 換日時，
+  /// 新的還沒讀到，標題不能先跳成新日期、底下還是前一天的組數）
+  Future<_DaySummary>? _future;
+
+  /// 每次重讀加一：比較早發出、比較晚回來的自動重讀不能蓋掉已經換上的新一天（程式審查 PR #329 複審）
+  int _loadGen = 0;
   // 0062（老闆 2026-10-18）：新訂位、取消、改人數的動態；看過的時間記在這支手機（每家店分開）
   List<AppNotification> _events = const [];
   DateTime? _seen;
@@ -1945,9 +1956,15 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
     );
   }
 
-  Future<List<Reservation>> _load() {
-    final d = _ReservationsScreenState._today();
-    return AppScope.of(context).repo.reservations(widget.membership.storeId, d, d);
+  DateTime _today() => widget.today?.call() ?? _ReservationsScreenState._today();
+
+  /// 「今日訂位 · 12/6（日）」（老闆 2026-12-06）
+  static String _title(DateTime d) => '今日訂位 · ${d.month}/${d.day}（${const ['日', '一', '二', '三', '四', '五', '六'][d.weekday % 7]}）';
+
+  Future<_DaySummary> _load() async {
+    final d = _today();
+    final list = await AppScope.of(context).repo.reservations(widget.membership.storeId, d, d);
+    return (day: d, list: list);
   }
 
   // 示範版：客人在示範訂位頁（瀏覽器別的分頁）送出後，切回 App 馬上看得到；之後每 15 秒看一次
@@ -1960,17 +1977,20 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   // 首頁「今日訂位」卡片：每分鐘安靜重讀組數、位數和新動態
   @override
   Future<void> autoRefresh() async {
+    final gen = ++_loadGen;
     final v = await _load();
-    if (!mounted) return;
-    setState(() => _future = Future.value(v));
+    if (!mounted || gen != _loadGen) return;
+    setState(() { _future = Future.value(v); });
     await _loadEvents();
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<List<Reservation>>(
+  Widget build(BuildContext context) => FutureBuilder<_DaySummary>(
         future: _future,
         builder: (context, snap) {
-          final list = (snap.data ?? const <Reservation>[]).where((r) => r.active).toList();
+          // 換讀新的一天時，讀到之前照樣顯示上一次的日期和組數（同一組）；還沒讀到或讀取失敗就只顯示今天日期
+          final title = _title(snap.data?.day ?? _today());
+          final list = (snap.data?.list ?? const <Reservation>[]).where((r) => r.active).toList();
           final guests = list.fold<int>(0, (t, r) => t + r.party);
           final sub = snap.hasError
               ? '讀取失敗，點進去重新整理'
@@ -1991,7 +2011,8 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
               builder: (_) => ReservationsScreen(membership: widget.membership, initialDay: day),
             ));
             if (mounted) {
-              setState(() => _future = _load());
+              _loadGen++; // 還在讀的自動重讀作廢
+              setState(() { _future = _load(); });
               _loadEvents();
             }
           }
@@ -2007,7 +2028,11 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('今日訂位', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(title, maxLines: 1, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                    ),
                     const SizedBox(height: 6),
                     if (ready && list.isNotEmpty)
                       FittedBox(
@@ -2046,7 +2071,8 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('今日訂位', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                      Text(title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                       const SizedBox(height: 2),
                       Text(ready && list.isNotEmpty ? '${list.length} 組 · $guests 位' : sub,
                           style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w500, fontFeatures: tabular)),

@@ -1349,20 +1349,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           Row(children: [
             name(''),
             for (final (i, day) in cols.indexed)
-              cell(
-                Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: AppColors.muted)),
-                  Text(day == null ? '' : '$day',
-                      style: TextStyle(
-                          fontSize: AppType.small,
-                          fontWeight: FontWeight.w700,
-                          color: day != null && today.year == _month.year && today.month == _month.month && today.day == day
-                              ? AppColors.primary
-                              : null)),
-                ]),
-                h: 36,
-                onTap: day != null && _canEdit ? () => _editNote(day, d.notes[day]) : null,
-              ),
+              () {
+                // 今天：整格金色圓角底、字換深色，跟備註（架聖誕樹）的標籤一樣好找（老闆 2026-12-06；原本只有數字變金色）
+                final isToday = day != null && today.year == _month.year && today.month == _month.month && today.day == day;
+                return cell(
+                  Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: isToday ? AppColors.onPrimary : AppColors.muted)),
+                    Text(day == null ? '' : '$day',
+                        style: TextStyle(
+                            fontSize: AppType.small,
+                            fontWeight: FontWeight.w700,
+                            color: isToday ? AppColors.onPrimary : null)),
+                  ]),
+                  h: 36,
+                  bg: isToday ? AppColors.primary : null,
+                  onTap: day != null && _canEdit ? () => _editNote(day, d.notes[day]) : null,
+                );
+              }(),
             sum(''),
           ]),
           if (cols.any((day) => day != null && d.notes[day] != null))

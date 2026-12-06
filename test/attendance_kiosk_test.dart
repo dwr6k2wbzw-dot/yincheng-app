@@ -173,6 +173,36 @@ void reviewTests() {
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
 
+    // 老闆 2026-12-06：出勤管理拿掉「員工資料」分頁，改從打卡卡片的按鈕進
+    testWidgets('出勤管理沒有員工資料分頁；隱城打卡卡片照樣進得了員工資料', (tester) async {
+      SharedPreferences.setMockInitialValues({'attendance_card_open': true});
+      tester.view.physicalSize = const Size(1200, 2000);
+      addTearDown(tester.view.reset);
+      final repo = DemoRepository();
+      await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+      final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+      await tester.pumpWidget(AppScope(
+          state: AppState(repo),
+          child: MaterialApp(
+              theme: buildTheme(StorePalette.gold),
+              home: AttendanceManageScreen(membership: m, data: _emptyMonth, codeTimes: const {}))));
+      await tester.pumpAndSettle();
+      for (final t in ['異常', '比對班表', '加班', '出勤', '原始紀錄', '打卡機']) {
+        expect(find.widgetWithText(Tab, t), findsOneWidget, reason: t);
+      }
+      expect(find.byType(Tab), findsNWidgets(6));
+      expect(find.widgetWithText(Tab, '員工資料'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+
+      await tester.pumpWidget(_wrap(repo, AttendanceCard(key: UniqueKey(), membership: m, data: _emptyMonth, codeTimes: const {})));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(OutlinedButton, '員工資料'));
+      await tester.pumpAndSettle();
+      expect(find.text('員工資料・隱城'), findsOneWidget);
+      expect(find.byType(TabBar), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }, timeout: const Timeout(Duration(seconds: 90)));
+
     testWidgets('小城外沒開打卡：一般員工（綁定已確認）什麼都不顯示；等確認的看得到提示', (tester) async {
       SharedPreferences.setMockInitialValues({});
       final m = Membership(storeId: 'xc', storeName: '小城外', role: Role.staff, displayName: '示範');
