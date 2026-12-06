@@ -21,7 +21,8 @@ import '../data/saas_words.dart';
 
 /// 出勤管理（老闆、店長）：每天看異常清單、確認待確認的打卡、審補登、看出勤、匯出 CSV、設打卡機；
 /// 員工資料：老闆全部可改（含薪率、身分證、帳號）；店長看得到遮罩的身分證、帳號，薪率看得到、可改別人的（ops 0110），自己的只能看。
-/// staffOnly：還沒開放打卡的店（小城外）只有員工資料，老闆照樣能確認帳號綁定，員工才能到隱城掃碼支援。
+/// staffOnly：只開員工資料（打卡卡片、薪資頁的「員工資料」按鈕；出勤管理本身沒有這個分頁，老闆 2026-12-06）。
+/// 還沒開放打卡的店（小城外）老闆照樣能在這裡確認帳號綁定，員工才能到隱城掃碼支援。
 class AttendanceManageScreen extends StatefulWidget {
   const AttendanceManageScreen(
       {super.key, required this.membership, required this.data, required this.codeTimes, this.staffOnly = false});
@@ -50,13 +51,14 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
     if (widget.staffOnly) {
       return Scaffold(appBar: AppBar(title: Text(pageTitle('員工資料', m.storeName))), body: _StaffTab(membership: m));
     }
+    // 員工資料不放在出勤管理的分頁（老闆 2026-12-06）：從打卡卡片、薪資頁的「員工資料」按鈕進
     return DefaultTabController(
-      length: 7,
+      length: 6,
       child: Scaffold(
         appBar: AppBar(
           title: Text(pageTitle('出勤管理', m.storeName)),
           bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-            Tab(text: '異常'), Tab(text: '比對班表'), Tab(text: '加班'), Tab(text: '出勤'), Tab(text: '原始紀錄'), Tab(text: '打卡機'), Tab(text: '員工資料')
+            Tab(text: '異常'), Tab(text: '比對班表'), Tab(text: '加班'), Tab(text: '出勤'), Tab(text: '原始紀錄'), Tab(text: '打卡機')
           ]),
         ),
         body: TabBarView(children: [
@@ -66,7 +68,6 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
           _SessionTab(membership: m, data: widget.data, changed: _changed),
           _RawTab(membership: m, changed: _changed),
           _KioskTab(membership: m),
-          _StaffTab(membership: m),
         ]),
       ),
     );

@@ -47,6 +47,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // 老闆 2026-12-06：今天那一格整格金色圓角底、字深色（原本只有數字變金色）
+  testWidgets('週格子標題：今天整格金色圓角底、字深色，寬度跟其他天一樣', (tester) async {
+    final repo = await signIn(tester);
+    await pump(tester, repo, ScheduleScreen(membership: _owner));
+    final today = bizToday();
+    Finder headerBox(Finder text) =>
+        find.ancestor(of: text, matching: find.byWidgetPredicate((w) => w is Container && w.constraints?.maxHeight == 36)).first;
+    final dayText = find.byWidgetPredicate(
+        (w) => w is Text && w.data == '${today.day}' && w.style?.color == AppColors.onPrimary && w.style?.fontWeight == FontWeight.w700);
+    expect(dayText, findsOneWidget, reason: '今天的日期字換成深色');
+    final box = tester.widget<Container>(headerBox(dayText));
+    final deco = box.decoration! as BoxDecoration;
+    expect(deco.color, AppColors.primary, reason: '金色底');
+    expect(deco.borderRadius, isNotNull, reason: '圓角');
+    const wd = ['日', '一', '二', '三', '四', '五', '六'];
+    expect(find.descendant(of: headerBox(dayText), matching: find.text(wd[today.weekday % 7])).evaluate().single.widget,
+        isA<Text>().having((t) => t.style?.color, '星期的字', AppColors.onPrimary));
+    // 其他天沒有底色、寬度一樣（不會擠到旁邊）
+    final others = find.byWidgetPredicate((w) =>
+        w is Container && w.constraints?.maxHeight == 36 && (w.decoration as BoxDecoration?)?.color == null);
+    expect(others, findsWidgets);
+    expect(tester.getSize(headerBox(dayText)).width, tester.getSize(others.first).width);
+  });
+
   testWidgets('月統計視窗：畫面很矮（手機鍵盤打開）時內容可以捲，到職日不會疊在按鈕上', (tester) async {
     final repo = await signIn(tester);
     final people = (await tester.runAsync(() => repo.shiftMonth('yc', bizMonth())))!.people;
