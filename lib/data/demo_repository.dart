@@ -7358,6 +7358,7 @@ class DemoRepository implements Repository {
             rateEffectiveFrom: _rates[p.id]?.firstOrNull?.effectiveFrom,
             ratePayType: _rates[p.id]?.firstOrNull?.payType,
             rateAmount: _rates[p.id]?.firstOrNull?.amount,
+            insuredSalary: _rates[p.id]?.firstOrNull?.insuredSalary,
             canSeePay: !_isStaff,
             userId: _bound[p.id]?.user,
             userName: _bound[p.id]?.name,
