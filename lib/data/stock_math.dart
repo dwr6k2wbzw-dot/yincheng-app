@@ -96,7 +96,7 @@ List<Product> productsByLikeness(String line, List<Product> products) {
 
 /// 庫存現在大概剩多少：最後盤點量＋之後加進庫存的進貨（不扣賣掉的）；不知道（沒盤過也沒進過）＝null
 double? currentStockQty(LastCount? last, StockLevel? level) {
-  if (level != null && (level.date != null || level.purchased != 0)) return level.qty;
+  if (level != null && (level.date != null || level.moved)) return level.qty;
   return last?.qty;
 }
 

@@ -351,7 +351,9 @@ class StockLevel {
   final double qty; // 目前＝盤點＋之後進貨
   final DateTime? date; // 最近一次盤點的營業日（沒盤過＝null）
   final double purchased; // 盤點之後進貨加進來的
-  const StockLevel(this.qty, this.date, {this.purchased = 0});
+  /// 盤點之後有沒有任何進貨／入庫（進了又全退掉也算有；0203：分得出「不知道」和「剩 0」）
+  final bool moved;
+  const StockLevel(this.qty, this.date, {this.purchased = 0, bool? moved}) : moved = moved ?? purchased != 0;
   double? get counted => date == null ? null : qty - purchased;
 }
 

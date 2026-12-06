@@ -2393,13 +2393,17 @@ class SupabaseRepository implements Repository {
     // 0087：盤點＋之後進貨（資料庫 stock_levels）；資料庫還沒更新時退回只看盤點
     try {
       final rows = await _db.rpc('stock_levels', params: {'p_store': storeId}) as List;
+      // 0203 起盤點之後沒有任何進貨／入庫是空白（進了又全退掉是 0）；之前的資料庫一律有值，0 當作沒有
+      final nullable = rows.any((r) => r['purchased_qty'] == null);
       return {
         for (final r in rows)
-          if (r['counted_on'] != null || toDouble(r['purchased_qty']) != 0)
+          if (r['counted_on'] != null || (r['purchased_qty'] != null && toDouble(r['purchased_qty']) != 0) ||
+              (r['purchased_qty'] != null && nullable))
             r['product_id'] as String: StockLevel(
               toDouble(r['current_qty']),
               r['counted_on'] == null ? null : DateTime.parse(r['counted_on'] as String),
               purchased: toDouble(r['purchased_qty']),
+              moved: r['purchased_qty'] != null && (nullable || toDouble(r['purchased_qty']) != 0),
             ),
       };
     } on PostgrestException catch (e) {

@@ -3518,6 +3518,7 @@ class DemoRepository implements Repository {
           (last[id]?.qty ?? 0) + (inflow[id] ?? 0),
           last[id]?.date,
           purchased: inflow[id] ?? 0,
+          moved: inflow.containsKey(id),
         ),
     };
   }

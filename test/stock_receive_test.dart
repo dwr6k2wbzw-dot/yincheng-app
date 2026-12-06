@@ -79,6 +79,9 @@ void main() {
       expect(currentStockQty(last, null), 1.5);
       expect(currentStockQty(null, const StockLevel(6, null, purchased: 6)), 6);
       expect(currentStockQty(null, const StockLevel(0, null)), isNull);
+      // 沒盤過、進了又全退掉：剩 0（不是不知道），缺貨提醒、叫貨單才會列（Codex P2）
+      expect(currentStockQty(null, const StockLevel(0, null, moved: true)), 0);
+      expect(suggestOrderQty(3, currentStockQty(null, const StockLevel(0, null, moved: true))), 3);
       expect(currentStockQty(null, null), isNull);
     });
 
@@ -220,6 +223,22 @@ void main() {
       expect(l.qty, -5);
       await repo.receiveStock(id, [StockReceiveDecision(l.itemId, 'p5', -5)]);
       expect((await repo.latestStock('yc'))['p5']!.qty, before - 5);
+    });
+
+    test('沒盤過的品項進了又全退掉：剩 0、算有紀錄', () async {
+      final repo = DemoRepository();
+      final id = await buy(repo, [
+        PurchaseItem(name: '薄荷葉', qty: 2, unit: '盒', unitPrice: 50),
+        PurchaseItem(name: '薄荷葉退', qty: 2, unit: '盒', unitPrice: 50),
+      ], vendor: '全退');
+      final lines = await repo.stockReceiveLines(id);
+      await repo.receiveStock(id, [
+        StockReceiveDecision(lines[0].itemId, 'p6', 2),
+        StockReceiveDecision(lines[1].itemId, 'p6', -2),
+      ]);
+      final level = (await repo.latestStock('yc'))['p6']!;
+      expect((level.qty, level.moved), (0.0, true));
+      expect(currentStockQty(null, level), 0);
     });
   });
 }
