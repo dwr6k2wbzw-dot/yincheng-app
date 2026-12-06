@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/breakeven_auto.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 
 // 金額都是虛構的
@@ -125,5 +126,25 @@ void main() {
     expect(ExpenseItem.fromRow({...row, 'breakeven_kind': 'weird'}).breakevenKind, 'normal');
     expect(ExpenseItem.defaultBreakevenKind('5-6 月營業稅'), 'sales_tax');
     expect(ExpenseItem.defaultBreakevenKind('電費'), 'normal');
+  });
+
+  test('表單上沒出現「打平怎麼算」（withKind: false）：存檔不動原本的標記；有出現才照表單寫', () async {
+    final repo = DemoRepository();
+    await repo.signIn('new@demo', 'x');
+    await repo.signupCreateStore('阿明咖啡', '阿明');
+    final month = DateTime(2026, 9);
+    await repo.saveExpenseItem('demo-new', month,
+        ExpenseItem(id: '', name: '開幕活動', category: 'misc', amount: 5000, breakevenKind: 'one_off'),
+        isNew: true);
+    final saved = (await repo.expenseItems('demo-new', month)).single;
+    expect(saved.breakevenKind, 'one_off');
+    ExpenseItem edit(double amount) =>
+        ExpenseItem(id: saved.id, name: saved.name, category: saved.category, amount: amount);
+    await repo.saveExpenseItem('demo-new', month, edit(6000), withKind: false);
+    var now = (await repo.expenseItems('demo-new', month)).single;
+    expect([now.amount, now.breakevenKind], [6000, 'one_off']);
+    await repo.saveExpenseItem('demo-new', month, edit(7000));
+    now = (await repo.expenseItems('demo-new', month)).single;
+    expect([now.amount, now.breakevenKind], [7000, 'normal']);
   });
 }

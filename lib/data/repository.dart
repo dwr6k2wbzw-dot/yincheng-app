@@ -170,7 +170,8 @@ abstract class Repository {
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month);
   /// 資料庫有沒有「打平怎麼算」（ops 0207）：讀過支出之後才準；沒有時不給選、不自動算打平（審查 P2：選了會不見）
   bool get breakevenKindReady;
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false});
+  /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false, bool withKind = true});
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);

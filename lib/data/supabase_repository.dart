@@ -621,14 +621,16 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false}) async {
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
+      {bool isNew = false, bool withKind = true}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
       'amount': item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
-      if (breakevenKindReady) 'breakeven_kind': item.breakevenKind,
+      // 表單上沒出現這一欄（開的時候還沒確認資料庫有 0207）就不寫，不把補標過的蓋回一般（審查 P2）
+      if (withKind) 'breakeven_kind': item.breakevenKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {

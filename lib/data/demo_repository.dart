@@ -2552,9 +2552,11 @@ class DemoRepository implements Repository {
     DateTime month,
     ExpenseItem item, {
     bool isNew = false,
+    bool withKind = true,
   }) async {
     if (_isStaff) throw Exception('message: 沒有權限,');
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
+    final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
     list.add(
       ExpenseItem(
@@ -2564,7 +2566,7 @@ class DemoRepository implements Repository {
         amount: item.amount,
         accountId: item.accountId,
         note: item.note,
-        breakevenKind: item.breakevenKind,
+        breakevenKind: withKind ? item.breakevenKind : (old?.breakevenKind ?? 'normal'),
       ),
     );
   }

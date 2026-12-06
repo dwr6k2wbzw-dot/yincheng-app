@@ -1555,6 +1555,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 打平怎麼算（ops 0207）：新增時沒自己選就照名稱（有「營業稅」選營業稅）
     String? pickedKind = item?.breakevenKind;
     String kindNow() => pickedKind ?? ExpenseItem.defaultBreakevenKind(name.text);
+    // 打開表單時確認過資料庫有 0207 才放「打平怎麼算」，也只有放了才寫這一欄（審查 P2：不把補標過的蓋回一般）
+    final kindShown = AppScope.of(context).repo.breakevenKindReady;
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
@@ -1622,7 +1624,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onChanged: (v) => setSheet(() => recurring = v),
               ),
             // 每月固定的都算固定成本，不用選
-            if (!recurring && AppScope.of(context).repo.breakevenKindReady) ...[
+            if (!recurring && kindShown) ...[
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 key: ValueKey('breakeven-kind-${kindNow()}'),
@@ -1680,6 +1682,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow()),
             isNew: item == null,
+            withKind: kindShown,
           );
         }
       }
