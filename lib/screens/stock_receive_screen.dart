@@ -18,7 +18,7 @@ class StockReceiveScreen extends StatefulWidget {
     required this.membership,
     required this.purchaseId,
     this.title,
-    this.hints = const {},
+    this.hints = const [],
     this.afterSave = false,
   });
   final Membership membership;
@@ -27,8 +27,9 @@ class StockReceiveScreen extends StatefulWidget {
   /// 「示範酒商A・12/6」
   final String? title;
 
-  /// 拍照辨識建議的對應（品名 → (庫存品項 id, 加幾個)）：預先帶入，店員還是要確認
-  final Map<String, (String, double?)> hints;
+  /// 拍照辨識建議的對應，照單據上的順序一行一個 (品名, 庫存品項 id, 加幾個)：預先帶入，店員還是要確認。
+  /// 照順序對、品名也要一樣才用（同一張單有兩行同名、數量不同時不會互相套用，Codex P2）
+  final List<(String, String?, double?)> hints;
 
   /// 剛存好進貨就打開的：右上角多「稍後」
   final bool afterSave;
@@ -73,14 +74,14 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     _products = r[1] as List<Product>;
     _choice.clear();
     _confirmed.clear();
-    for (final l in _lines) {
+    for (final (i, l) in _lines.indexed) {
       if (l.done) {
         _choice[l.itemId] = _Choice(productId: l.productId, qty: l.stockQty, skip: l.productId == null);
         _confirmed.add(l.itemId);
         continue;
       }
-      final h = widget.hints[l.name.trim()];
-      final s = suggestReceive(l, _products, hintProductId: h?.$1, hintQty: h?.$2);
+      final h = i < widget.hints.length && widget.hints[i].$1 == l.name.trim() ? widget.hints[i] : null;
+      final s = suggestReceive(l, _products, hintProductId: h?.$2, hintQty: h?.$3);
       if (s != null) _choice[l.itemId] = _Choice(productId: s.$1, qty: s.$2);
     }
   }
@@ -352,11 +353,15 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
 
   void _pick(Product p) {
     setState(() {
+      final prev = _product;
       _productId = p.id;
       _error = null;
-      final unit = (widget.line.unit ?? '').trim();
-      if (_qty.text.trim().isEmpty && (unit.isEmpty || unit == p.unit.trim()))
-        _qty.text = fmtQty(widget.line.qty.abs());
+      // 換成單位不同的品項：原本的數量是別的單位，不能沿用（48 瓶不會變成 48 箱，Codex P2）；
+      // 單位跟單據一樣（或單據沒寫）帶單據上的數量，不一樣就清空請店員換算
+      if (prev == null || prev.unit.trim() != p.unit.trim() || _qty.text.trim().isEmpty) {
+        final unit = (widget.line.unit ?? '').trim();
+        _qty.text = unit.isEmpty || unit == p.unit.trim() ? fmtQty(widget.line.qty.abs()) : '';
+      }
     });
   }
 

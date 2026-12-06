@@ -17,6 +17,12 @@ import 'package:yincheng_ops/screens/stock_order_screen.dart';
 import 'package:yincheng_ops/screens/stock_receive_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
+/// 還沒有任何庫存品項的店
+class _NoProducts extends DemoRepository {
+  @override
+  Future<List<Product>> products(String storeId) async => const [];
+}
+
 final _owner = Membership(
     storeId: 'yc', storeName: '示範酒吧', role: Role.owner, displayName: '阿本');
 
@@ -169,6 +175,56 @@ void main() {
           "示範酒商A 您好，這裡是示範酒吧，想跟您叫貨：\n・Campari 3 瓶\n・Hendrick's Gin 1 瓶\n麻煩回覆可以送貨的時間，謝謝！"),
       findsOneWidget,
     );
+  });
+
+  testWidgets('同一張單兩行同名：辨識建議照順序各用各的（Codex P2）', (tester) async {
+    final repo = DemoRepository();
+    final tonic = await tester.runAsync(() => repo.saveProduct('yc', Product('', '通寧水', '酒水', '罐')));
+    final id = await tester.runAsync(() => repo.savePurchaseWithItems(
+          purchase: NewPurchase(
+              storeId: 'yc',
+              purchaseDate: bizToday(),
+              categoryCode: 'yc_drink',
+              vendorName: '示範酒商D',
+              amount: 1440,
+              paidBy: 'vendor',
+              clientRequestId: 'tonic-twice'),
+          items: [
+            PurchaseItem(name: '通寧水', qty: 1, unit: '箱', unitPrice: 480),
+            PurchaseItem(name: '通寧水', qty: 2, unit: '箱', unitPrice: 480),
+          ],
+        ));
+    await _pump(
+        tester,
+        repo,
+        StockReceiveScreen(
+            membership: _owner, purchaseId: id!, hints: [('通寧水', tonic, 24), ('通寧水', tonic, 48)]));
+    expect(find.text('加進「通寧水」 24 罐'), findsOneWidget);
+    expect(find.text('加進「通寧水」 48 罐'), findsOneWidget);
+  });
+
+  testWidgets('換成單位不同的品項：數量清空要重打；換回同單位的帶單據數量（Codex P2）', (tester) async {
+    final repo = DemoRepository();
+    final id = await tester.runAsync(() => _buy(repo));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
+    await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
+    await tester.pumpAndSettle();
+    String qty() => tester.widget<TextField>(find.byKey(const Key('stock-receive-qty'))).controller!.text;
+    expect(qty(), '3');
+    await tester.tap(find.text('檸檬'));
+    await tester.pumpAndSettle();
+    expect(qty(), '', reason: '檸檬用「顆」算，3 瓶不能變成 3 顆');
+    await tester.tap(find.text('Campari'));
+    await tester.pumpAndSettle();
+    expect(qty(), '3');
+  });
+
+  testWidgets('還沒有任何庫存品項：待入庫照樣列，可以回去用單據上的品項新增（Codex P2）', (tester) async {
+    final repo = _NoProducts();
+    final id = await tester.runAsync(() => _buy(repo));
+    await _pump(tester, repo, StockCountsScreen(membership: _owner, saas: true));
+    expect(find.text('還沒有盤點品項'), findsOneWidget);
+    expect(find.byKey(Key('stock-pending-$id')), findsOneWidget);
   });
 
   testWidgets('兩家店照舊：最後盤點量、沒有待入庫和叫貨單', (tester) async {

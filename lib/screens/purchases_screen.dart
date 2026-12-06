@@ -1357,10 +1357,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           membership: widget.membership,
           purchaseId: purchaseId,
           title: '${vendor.isEmpty ? '沒寫廠商' : vendor}・${DateFormat('M/d').format(_date!)}',
-          hints: {
-            for (final it in lines)
-              if (it.hintProductId != null) it.name.trim(): (it.hintProductId!, it.hintStockQty),
-          },
+          hints: [for (final it in lines) (it.name.trim(), it.hintProductId, it.hintStockQty)],
           afterSave: true,
         ),
       ),

@@ -210,6 +210,9 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           label: const Text('盤點紀錄'),
         ),
       ]),
+      // 待入庫（公版，0203）：進貨存好時還沒確認要不要加進庫存的品項。還沒有任何庫存品項也要列：
+      // 第一張進貨按了「稍後」，要從這裡回去，用單據上的品項新增（Codex P2）
+      if (pending.isNotEmpty) ...[_pendingCard(pending), const SizedBox(height: 12)],
       if (products.isEmpty)
         SectionCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -238,8 +241,6 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                 '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
           ),
         const SizedBox(height: 8),
-        // 待入庫（公版，0203）：進貨存好時還沒確認要不要加進庫存的品項
-        if (pending.isNotEmpty) ...[_pendingCard(pending), const SizedBox(height: 12)],
         // 重點品項：該盤的排最上面（老闆 2026-11-13：正職盤、店長追蹤）
         if (key.isNotEmpty) ...[
           Container(
