@@ -174,7 +174,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             ? '「不計薪」是這個員工的設定，不只這個月：之後每個還沒發布的月份都不會帶入他的薪資，也不算缺人。'
                 '已經帶入的薪資列不會刪除，已發布的月份不受影響。\n\n'
                 '要恢復：回到薪資清單點他的名字，按「取消不計薪」，有薪資後再按「重新帶入」。'
-                '要領薪的人請不要設，改到「員工資料」新增薪資。'
+                '要領薪的人請不要設，改到「員工」點人新增薪資。'
             : '取消後這個人回到應計薪名單（之後每個還沒發布的月份都算），要有薪資、按「重新帶入」後才能發布。',
         exempt ? '設為不計薪' : '取消不計薪');
     if (!ok) return;
@@ -333,7 +333,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (e.missingNames.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('${e.missingNames.join('、')} 沒有薪資資料，預估算 0 元。到「員工資料」新增薪資後會自動算進來。',
+            child: Text('${e.missingNames.join('、')} 沒有薪資資料，預估算 0 元。到「員工」點人新增薪資後會自動算進來。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         if (e.exemptScheduled.isNotEmpty)
@@ -493,7 +493,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (r.missingNames.isNotEmpty)
                 Text(r.missingNames.join('、'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
               Text(
-                  '沒有薪資的先到「員工資料」新增，薪資是之後才加的按「重新帶入」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
+                  '沒有薪資的先到「員工」點人新增，薪資是之後才加的按「重新帶入」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (widget.onOpenStaff != null)
                 TextButton.icon(
@@ -504,7 +504,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             if (mounted) _reload();
                           },
                     icon: const Icon(Icons.badge_outlined, size: 18),
-                    label: const Text('前往員工資料')),
+                    label: const Text('前往員工')),
             ]),
           ),
         if (insDiff.isNotEmpty || insNone.isNotEmpty)
@@ -520,7 +520,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ],
               if (insNone.isNotEmpty)
-                Text('${insNone.map((x) => x.name).join('、')} 沒填投保級距，勞健保沒辦法試算（到「員工資料」的薪資填）',
+                Text('${insNone.map((x) => x.name).join('、')} 沒填投保級距，勞健保沒辦法試算（到「員工」點人，在薪資填）',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
           ),
@@ -534,7 +534,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
               Text(
                   '${wage.from.year} 年最低工資：時薪 ${_n(wage.hourly.toDouble())} 元、正職月薪 ${_n(wage.monthly.toDouble())} 元。'
-                  '${r.published ? '' : '到「員工資料」新增一筆 ${month.month} 月 1 日起的薪資，再按「重新帶入」。'}',
+                  '${r.published ? '' : '到「員工」點人新增一筆 ${month.month} 月 1 日起的薪資，再按「重新帶入」。'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (widget.onOpenStaff != null && !r.published && !missing)
                 TextButton.icon(
@@ -545,7 +545,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                             if (mounted) _reload();
                           },
                     icon: const Icon(Icons.badge_outlined, size: 18),
-                    label: const Text('前往員工資料')),
+                    label: const Text('前往員工')),
             ]),
           ),
         const Divider(height: 24),
@@ -1231,7 +1231,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         InfoLine(
             text: '${payrollTypeLabel(r.payType)} ${r.baseAmount == null ? '（沒有薪資）' : ntd(r.baseAmount!)}',
             icon: Icons.payments_outlined,
-            detail: '薪資在「員工資料」改；改完回這裡按重新帶入。'),
+            detail: '薪資在「員工」點人改；改完回這裡按重新帶入。'),
         if (r.payType != 'monthly')
           _num(_qty, r.payType == 'daily' ? '上班天數' : '上班時數',
               helper: _auto == null

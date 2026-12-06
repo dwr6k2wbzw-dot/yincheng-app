@@ -137,7 +137,7 @@ void main() {
     final more = find.byType(MoreScreen);
     for (final t in [
       '設定',
-      '成員管理',
+      '員工',
       '店家資料',
       '方案與付款',
       '匯出資料',
@@ -198,7 +198,7 @@ void main() {
         findsNothing);
     await _tapTab(tester, '更多');
     expect(find.text('設定'), findsNothing);
-    expect(find.text('成員管理'), findsNothing);
+    expect(find.text('員工'), findsNothing);
     final ai = find.byKey(const Key('more-ai'));
     expect(find.descendant(of: ai, matching: find.text('誰能用：老闆、店長')),
         findsOneWidget);

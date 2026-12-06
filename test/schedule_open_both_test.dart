@@ -20,12 +20,12 @@ void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
   group('打卡卡片的標題照裡面放了什麼取名', () {
-    test('老闆、店長看得到薪資：打卡・薪資・員工資料', () {
-      expect(attendanceCardTitle(canManage: true, payroll: true, mine: false), '打卡・薪資・員工資料');
-      expect(attendanceCardTitle(canManage: true, payroll: true, mine: true), '打卡・薪資・員工資料');
+    test('老闆、店長看得到薪資：打卡・薪資・員工', () {
+      expect(attendanceCardTitle(canManage: true, payroll: true, mine: false), '打卡・薪資・員工');
+      expect(attendanceCardTitle(canManage: true, payroll: true, mine: true), '打卡・薪資・員工');
     });
-    test('看不到薪資的店長（ops 0139）：打卡・員工資料', () {
-      expect(attendanceCardTitle(canManage: true, payroll: false, mine: true), '打卡・員工資料');
+    test('看不到薪資的店長（ops 0139）：打卡・員工', () {
+      expect(attendanceCardTitle(canManage: true, payroll: false, mine: true), '打卡・員工');
     });
     test('員工：打卡・我的薪資單；還沒對應到人：打卡', () {
       expect(attendanceCardTitle(canManage: false, payroll: true, mine: true), '打卡・我的薪資單');

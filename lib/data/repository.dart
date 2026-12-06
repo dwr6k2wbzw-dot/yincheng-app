@@ -116,6 +116,9 @@ abstract class Repository {
   /// 排班的業態範本（ops 0152，只有老闆、只有全新的店）：帶入每天要幾人、班別／時段、排班設定
   Future<void> applyShiftTemplate(String storeId, String kind);
   Future<String> createInvite(List<String> storeIds, Role role, String name);
+  /// 邀請時一起決定班表（ops 0204，修改清單 #30）：mode＝new 加入後新增到班表（預設）／person 對到班表上
+  /// 已經有、還沒對應帳號的 [personId]（只能一家店）／none 不排班。用碼加入就自動對應、直接生效
+  Future<String> createStaffInvite(List<String> storeIds, Role role, String name, {String mode = 'new', String? personId});
   Future<List<MemberInfo>> storeMembers(String storeId);
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
