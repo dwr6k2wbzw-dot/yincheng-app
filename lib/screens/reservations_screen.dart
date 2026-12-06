@@ -1878,6 +1878,9 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   /// 讀到的是哪一個營業日＋那天的訂位：標題日期跟組數一起換（程式審查 PR #329：06:00 換日時，
   /// 新的還沒讀到，標題不能先跳成新日期、底下還是前一天的組數）
   Future<_DaySummary>? _future;
+
+  /// 每次重讀加一：比較早發出、比較晚回來的自動重讀不能蓋掉已經換上的新一天（程式審查 PR #329 複審）
+  int _loadGen = 0;
   // 0062（老闆 2026-10-18）：新訂位、取消、改人數的動態；看過的時間記在這支手機（每家店分開）
   List<AppNotification> _events = const [];
   DateTime? _seen;
@@ -1974,8 +1977,9 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   // 首頁「今日訂位」卡片：每分鐘安靜重讀組數、位數和新動態
   @override
   Future<void> autoRefresh() async {
+    final gen = ++_loadGen;
     final v = await _load();
-    if (!mounted) return;
+    if (!mounted || gen != _loadGen) return;
     setState(() { _future = Future.value(v); });
     await _loadEvents();
   }
@@ -2007,6 +2011,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
               builder: (_) => ReservationsScreen(membership: widget.membership, initialDay: day),
             ));
             if (mounted) {
+              _loadGen++; // 還在讀的自動重讀作廢
               setState(() { _future = _load(); });
               _loadEvents();
             }
