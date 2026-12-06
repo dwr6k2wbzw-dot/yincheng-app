@@ -15,7 +15,9 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
+import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/screens/dashboard_screen.dart';
+import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 「資料庫」那邊的身分：[demoteTo] 設了，就把老闆那家店的身分換掉（模擬老闆在別台裝置降權）
@@ -432,5 +434,30 @@ void main() {
     await _open(tester, confirmed: true, role: Role.staff);
     expect(find.byKey(const Key('target-line')), findsNothing);
     expect(find.byKey(const Key('target-label')), findsNothing);
+  });
+
+  testWidgets('畫面還是舊的（標記還沒補上）時只改金額：不把資料庫補標過的蓋回一般', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    final id = state.current!.storeId;
+    final month = taipeiMonth();
+    await repo.saveExpenseItem(id, month,
+        ExpenseItem(id: '', name: '開幕活動', category: 'misc', amount: 5000), isNew: true);
+    markOverviewDataChanged();
+    await tester.pumpAndSettle();
+    final shown = (await repo.expenseItems(id, month)).firstWhere((e) => e.name == '開幕活動');
+    // 別處補標成一次性，畫面還沒重讀
+    await repo.saveExpenseItem(id, month,
+        ExpenseItem(id: shown.id, name: shown.name, category: shown.category, amount: shown.amount, breakevenKind: 'one_off'));
+    await tester.ensureVisible(find.text('開幕活動'));
+    await tester.tap(find.text('開幕活動'));
+    await tester.pumpAndSettle();
+    expect(find.text('打平怎麼算'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, '金額'), '6000');
+    await tester.tap(find.text('儲存').last);
+    await tester.pumpAndSettle();
+    final now = (await repo.expenseItems(id, month)).firstWhere((e) => e.name == '開幕活動');
+    expect([now.amount, now.breakevenKind], [6000, 'one_off']);
+    await tester.pump(const Duration(seconds: 4));
   });
 }

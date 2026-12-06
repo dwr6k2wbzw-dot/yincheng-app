@@ -1682,7 +1682,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow()),
             isNew: item == null,
-            withKind: kindShown,
+            // 改既有的：自己換過才寫，畫面可能還是舊的（還沒補標），只改金額不能把補標過的蓋回一般（審查 P2）
+            withKind: kindShown && (item == null || kindNow() != item.breakevenKind),
           );
         }
       }
