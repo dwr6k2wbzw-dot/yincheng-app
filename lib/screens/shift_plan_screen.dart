@@ -496,7 +496,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             style: TextStyle(
                 fontSize: AppType.title, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text('請店長或老闆在「班表人員」替你對應一次，之後登入就能直接填想休、可以上班的日子。',
+        Text('請店長或老闆在「員工」替你對應一次，之後登入就能直接填想休、可以上班的日子。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ]);
     }

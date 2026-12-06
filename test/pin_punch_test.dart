@@ -16,10 +16,10 @@ import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/main.dart';
-import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
 import 'package:yincheng_ops/screens/attendance_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/pin_punch_screen.dart';
+import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 Future<DemoRepository> _signedIn(WidgetTester tester, String email, [DemoRepository? r]) async {
@@ -45,7 +45,7 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-const _zhe = '張哲瑋（阿哲）', _yu = '余曉雯（小魚）', _ming = '林志明（阿明）'; // 示範資料：阿哲 2580、小魚 3691、阿明還沒設
+const _zhe = '張哲瑋', _yu = '余曉雯', _ming = '林志明'; // 示範資料：阿哲 2580、小魚 3691、阿明還沒設
 
 Future<void> _type(WidgetTester tester, String pin) async {
   for (final d in pin.split('')) {
@@ -261,9 +261,17 @@ void main() {
       addTearDown(tester.view.reset);
       final repo = await _signedIn(tester, email);
       final m = Membership(storeId: 'yc', storeName: '隱城', role: role, displayName: '示範');
-      await tester.pumpWidget(_wrap(repo, AttendanceManageScreen(membership: m, data: _emptyMonth, codeTimes: const {}, staffOnly: true)));
+      // 修改清單 #30：員工資料併進「員工」名單，點人再點「電話、薪資、身分資料」
+      await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m)));
       await _settle(tester);
       return repo;
+    }
+
+    Future<void> openEntry(WidgetTester tester, String name) async {
+      await tester.tap(find.text(name));
+      await _settle(tester);
+      await tester.tap(find.byKey(const Key('staff-sheet-hr')));
+      await _settle(tester);
     }
 
     testWidgets('老闆：員工資料看得到設了沒、看不到密碼；太好猜的被擋、不能跟別人同一組，隨機產生只顯示一次', (tester) async {
@@ -271,8 +279,7 @@ void main() {
       expect(find.textContaining('打卡密碼已設定'), findsNWidgets(2)); // 阿哲、小魚
       expect(find.textContaining('打卡密碼未設定'), findsWidgets);
       expect(find.textContaining('2580'), findsNothing);
-      await tester.tap(find.text('陳怡安（小安）'));
-      await _settle(tester);
+      await openEntry(tester, '陳怡安');
       expect(find.text('打卡密碼：未設定'), findsOneWidget);
       await tester.tap(find.widgetWithText(OutlinedButton, '設定'));
       await _settle(tester);
@@ -305,14 +312,12 @@ void main() {
 
     testWidgets('店長：可以設、重設、清除別人的，不能設自己的', (tester) async {
       await openStaff(tester, 'manager@x', Role.manager);
-      await tester.tap(find.text(_ming)); // 示範店長自己那列
-      await _settle(tester);
+      await openEntry(tester, '$_ming（你）'); // 示範店長自己那列（名單在自己那列加「（你）」）
       expect(find.text('店長的打卡密碼請老闆設定'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '重設'), findsNothing);
       await tester.pageBack();
       await _settle(tester);
-      await tester.tap(find.text(_yu));
-      await _settle(tester);
+      await openEntry(tester, _yu);
       expect(find.widgetWithText(OutlinedButton, '重設'), findsOneWidget);
       await tester.tap(find.widgetWithText(OutlinedButton, '重設'));
       await _settle(tester);

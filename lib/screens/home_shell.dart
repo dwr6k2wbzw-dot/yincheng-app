@@ -31,7 +31,7 @@ import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
 import 'create_store_screen.dart';
 import 'dashboard_screen.dart';
-import 'members_screen.dart';
+import 'staff_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
 import 'pin_punch_screen.dart';
@@ -263,7 +263,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 return;
               }
               if (v == 'members') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => MembersScreen(membership: m)));
+                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: m)));
                 return;
               }
               if (v == 'pwish') {
@@ -320,7 +320,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
             itemBuilder: (_) => [
               // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
               if (m.role == Role.owner || m.role == Role.manager)
-                const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('成員管理'))),
+                const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('員工'))),
               // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
               const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
               // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦

@@ -94,12 +94,15 @@ void main() {
     expect(find.widgetWithText(TextField, '特休 ${bizMonth().month} 月底改成剩幾天'), findsOneWidget);
   });
 
-  testWidgets('班表人員：全名、暱稱都沒填就按儲存，留在視窗裡提示；填了才存', (tester) async {
+  testWidgets('員工：全名、暱稱都沒填就按儲存，留在視窗裡提示；填了才存', (tester) async {
     final repo = await signIn(tester);
     await pump(tester, repo, ScheduleScreen(membership: _owner));
-    await tester.tap(find.widgetWithText(OutlinedButton, '班表人員'));
+    // 修改清單 #30：班表人員併進「員工」名單；新增員工先選「只加到班表」
+    await tester.tap(find.widgetWithText(OutlinedButton, '員工'));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('staff-add-person')));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await tester.pumpAndSettle();

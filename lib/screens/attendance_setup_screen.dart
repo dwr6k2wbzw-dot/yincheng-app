@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
-import 'members_screen.dart';
+import 'staff_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 
 /// 打卡設定（ops 0164，公版階段 4；老闆、店長）。新店從零開始用打卡，一步一步做完：
@@ -207,7 +207,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
   void _members() => Navigator.of(context)
       .push(
         MaterialPageRoute(
-          builder: (_) => MembersScreen(membership: widget.membership),
+          builder: (_) => StaffScreen(membership: widget.membership),
         ),
       )
       .then((_) => _load());

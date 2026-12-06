@@ -235,19 +235,44 @@ class SupabaseRepository implements Repository {
   Future<String> createInvite(List<String> storeIds, Role role, String name) async =>
       await _db.rpc('create_invite', params: {'p_stores': storeIds, 'p_role': role.name, 'p_name': name}) as String;
   @override
+  Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
+      {String mode = 'new', String? personId}) async {
+    try {
+      return await _db.rpc('create_staff_invite', params: {
+        'p_stores': storeIds,
+        'p_role': role.name,
+        'p_name': name,
+        'p_mode': mode,
+        'p_person': personId,
+      }) as String;
+    } on PostgrestException catch (e) {
+      // 資料庫還沒更新（0204 之前）：不排班的照舊用原本的邀請；要動班表的不能假裝成功
+      if ((e.code == 'PGRST202' || e.code == '42883') && mode == 'none') return createInvite(storeIds, role, name);
+      rethrow;
+    }
+  }
+  @override
   Future<List<MemberInfo>> storeMembers(String storeId) async {
     final rows = await _db.rpc('store_member_list', params: {'p_store': storeId}) as List;
     return rows.map((r) => MemberInfo.fromRow(r as Map<String, dynamic>)).toList();
   }
   @override
   Future<List<MemberInvite>> openInvites(String storeId) async {
-    final rows = await _db
+    Future<List<Map<String, dynamic>>> read(String cols) => _db
         .from('member_invites')
-        .select('id, display_name, role, created_at, expires_at, invited_by, kiosk')
+        .select(cols)
         .eq('store_id', storeId)
         .isFilter('claimed_at', null)
         .isFilter('revoked_at', null)
         .order('created_at', ascending: false);
+    const base = 'id, display_name, role, created_at, expires_at, invited_by, kiosk';
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await read('$base, shift_mode, shift_person_id');
+    } on PostgrestException catch (e) {
+      if (e.code != '42703' && e.code != 'PGRST204') rethrow; // 資料庫還沒有班表的選項（0204 之前）
+      rows = await read(base);
+    }
     return rows.map(MemberInvite.fromRow).toList();
   }
   @override

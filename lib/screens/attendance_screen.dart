@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_check_screen.dart' show MyOvertimeSection;
 import 'attendance_manage_screen.dart';
+import 'staff_screen.dart';
 import 'attendance_hub_screen.dart';
 import 'payroll_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
@@ -196,11 +197,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     membership: widget.membership,
                     attendanceEnabled: me.enabled,
                     onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => AttendanceManageScreen(
-                            membership: widget.membership,
-                            data: widget.data,
-                            codeTimes: widget.codeTimes,
-                            staffOnly: true)))))),
+                        builder: (_) => StaffScreen(membership: widget.membership)))))),
             child: const Text('薪資'),
           ),
         if (me.personId != null && !me.bindingPending && !_owner)
@@ -227,7 +224,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Expanded(
                 child: Text(
                     me.canManage
-                        ? (_payrollOk ? '員工資料・薪資' : '員工資料')
+                        ? (_payrollOk ? '員工・薪資' : '員工')
                         : me.bindingPending
                             ? '員工資料'
                             : '薪資單',
@@ -235,10 +232,10 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ]),
           const SizedBox(height: 6),
           if (me.canManage)
-            Text('這家店還沒開放打卡；員工資料、薪資照常可以用',
+            Text('這家店還沒開放打卡；員工、薪資照常可以用',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
           else if (me.bindingPending)
-            Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次',
+            Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
           else
             Text('${me.personName ?? ''}・這家店還沒開放打卡，薪資單發布後在這裡看',
@@ -250,13 +247,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 OutlinedButton(
                   onPressed: () => Navigator.of(context)
                       .push(MaterialPageRoute(
-                          builder: (_) => AttendanceManageScreen(
-                              membership: widget.membership,
-                              data: widget.data,
-                              codeTimes: widget.codeTimes,
-                              staffOnly: true)))
+                          builder: (_) => StaffScreen(membership: widget.membership)))
                       .then((_) => widget.onPeopleChanged?.call()),
-                  child: const Text('員工資料'),
+                  child: const Text('員工'),
                 ),
               ..._payrollButtons(me),
               // 打卡設定（ops 0163）：公版的老闆在這裡打開打卡
@@ -309,7 +302,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   Text('這是店裡的打卡用帳號：打卡請用第一頁「打卡」，輸入自己的 4 位數密碼',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
                 else if (me.bindingPending)
-                  Text('你的帳號對應還沒生效，請店長或老闆在「班表人員」替你確認一次，之後就能自己設打卡密碼、看自己的出勤',
+                  Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次，之後就能自己設打卡密碼、看自己的出勤',
                       style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                 else if (!mine)
                   // 老闆、店長自己沒排班就不用提示（老闆 2026-11-18）；老闆帳號不放自己的打卡狀態
@@ -395,13 +388,9 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     OutlinedButton(
                       onPressed: () => Navigator.of(context)
                           .push(MaterialPageRoute(
-                              builder: (_) => AttendanceManageScreen(
-                                  membership: widget.membership,
-                                  data: widget.data,
-                                  codeTimes: widget.codeTimes,
-                                  staffOnly: true)))
+                              builder: (_) => StaffScreen(membership: widget.membership)))
                           .then((_) => widget.onPeopleChanged?.call()),
-                      child: const Text('員工資料'),
+                      child: const Text('員工'),
                     ),
                   ..._payrollButtons(me),
                 ]),

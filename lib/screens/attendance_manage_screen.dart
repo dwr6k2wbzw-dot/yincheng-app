@@ -21,15 +21,13 @@ import '../data/saas_words.dart';
 
 /// 出勤管理（老闆、店長）：每天看異常清單、確認待確認的打卡、審補登、看出勤、匯出 CSV、設打卡機；
 /// 員工資料：老闆全部可改（含薪率、身分證、帳號）；店長看得到遮罩的身分證、帳號，薪率看得到、可改別人的（ops 0110），自己的只能看。
-/// staffOnly：只開員工資料（打卡卡片、薪資頁的「員工資料」按鈕；出勤管理本身沒有這個分頁，老闆 2026-12-06）。
 /// 還沒開放打卡的店（小城外）老闆照樣能在這裡確認帳號綁定，員工才能到隱城掃碼支援。
 class AttendanceManageScreen extends StatefulWidget {
   const AttendanceManageScreen(
-      {super.key, required this.membership, required this.data, required this.codeTimes, this.staffOnly = false});
+      {super.key, required this.membership, required this.data, required this.codeTimes});
   final Membership membership;
   final ShiftMonth data;
   final Map<String, String> codeTimes;
-  final bool staffOnly;
 
   @override
   State<AttendanceManageScreen> createState() => _AttendanceManageScreenState();
@@ -48,10 +46,7 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
   @override
   Widget build(BuildContext context) {
     final m = widget.membership;
-    if (widget.staffOnly) {
-      return Scaffold(appBar: AppBar(title: Text(pageTitle('員工資料', m.storeName))), body: _StaffTab(membership: m));
-    }
-    // 員工資料不放在出勤管理的分頁（老闆 2026-12-06）：從打卡卡片、薪資頁的「員工資料」按鈕進
+    // 員工資料不放在出勤管理的分頁（老闆 2026-12-06）：在「員工」名單點人（修改清單 #30）
     return DefaultTabController(
       length: 6,
       child: Scaffold(
@@ -787,7 +782,7 @@ class _KioskTabState extends State<_KioskTab> {
               text: '店裡共用的帳號登入，第一頁就是密碼打卡',
               icon: Icons.info_outline,
               detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼就打卡（同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。'
-                  '打卡密碼：員工第一次在班表的打卡卡片自己設（4 位數、不能太好猜）；忘記或想換，由店長在「員工資料」點人重設（店長的由老闆設）。'),
+                  '打卡密碼：員工第一次在班表的打卡卡片自己設（4 位數、不能太好猜）；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (_owner)
               FilledButton.icon(
@@ -822,205 +817,7 @@ class _KioskTabState extends State<_KioskTab> {
       );
 }
 
-// ---------------- 員工資料 ----------------
-
-class _StaffTab extends StatefulWidget {
-  const _StaffTab({required this.membership});
-  final Membership membership;
-  @override
-  State<_StaffTab> createState() => _StaffTabState();
-}
-
-class _StaffTabState extends State<_StaffTab> {
-  late Future<(List<StaffEntry>, Map<String, PinStatus>?)> _future = _load();
-  Set<String>? _exempt; // 不用打卡的人（ops 0134）；null＝資料庫還沒更新，不顯示
-
-  /// 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）。看不到薪資、已離職、停用的不提醒
-  String? _wageNote(StaffEntry s) {
-    if (!AppConfig.selfSignup || !s.canSeePay || !s.active || s.leaveDate != null) return null;
-    final a = s.rateAmount, t = s.ratePayType;
-    if (a == null || t == null) return null;
-    final today = bizToday();
-    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full');
-  }
-
-  /// 員工資料＋打卡密碼設了沒（ops 0112；資料庫還沒更新就不顯示密碼）
-  Future<(List<StaffEntry>, Map<String, PinStatus>?)> _load() async {
-    final repo = AppScope.of(context).repo, store = widget.membership.storeId;
-    final pins = repo.pinStatus(store).then<List<PinStatus>?>((v) => v, onError: (_) => null);
-    final ex = repo.punchExemptIds(store).then<Set<String>?>((v) => v, onError: (_) => null);
-    // 正職在前（2026-11-28）；停用的照舊放最後
-    final list = fullTimeFirst(await repo.staffDirectory(store), (s) => s.kind == 'full', group: (s) => s.active);
-    final p = await pins;
-    _exempt = await ex;
-    return (list, p == null ? null : {for (final x in p) x.personId: x});
-  }
-
-  /// 新增員工（公版試用報告 2026-12-02：員工資料不能新增人，要繞去班表人員）。
-  /// 名單跟班表人員是同一份：這裡新增的人班表上也會出現；新增好接著打開他的資料填電話、薪資
-  Future<void> _addStaff(List<StaffEntry> staff) async {
-    final full = TextEditingController();
-    final nick = TextEditingController();
-    var kind = 'part';
-    String? err;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
-          title: const Text('新增員工'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              TextField(
-                controller: full,
-                autofocus: true,
-                maxLength: 40,
-                onChanged: (_) => err == null ? null : set(() => err = null),
-                decoration: InputDecoration(labelText: '全名', hintText: '例：王小明', errorText: err),
-              ),
-              TextField(
-                controller: nick,
-                maxLength: 20,
-                decoration: const InputDecoration(labelText: '暱稱（選填）', helperText: '班表上的稱呼；沒填就用全名'),
-              ),
-              const SizedBox(height: 8),
-              SegmentedButton<String>(
-                segments: const [ButtonSegment(value: 'full', label: Text('正職')), ButtonSegment(value: 'part', label: Text('兼職'))],
-                selected: {kind},
-                onSelectionChanged: (v) => set(() => kind = v.first),
-              ),
-              const SizedBox(height: 12),
-              Text('新增好會一起出現在班表人員；接著可以填電話、薪資。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(
-              onPressed: () {
-                if (full.text.trim().isEmpty && nick.text.trim().isEmpty) {
-                  set(() => err = '請填全名');
-                  return;
-                }
-                Navigator.pop(c, true);
-              },
-              child: const Text('新增'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true || !mounted) return;
-    final name = (nick.text.trim().isEmpty ? full.text.trim() : nick.text.trim());
-    final repo = AppScope.of(context).repo, store = widget.membership.storeId;
-    final before = {for (final s in staff) s.personId};
-    try {
-      await repo.saveShiftPerson(
-          store,
-          ShiftPerson(
-              id: '',
-              name: name.length > 20 ? name.substring(0, 20) : name,
-              fullName: full.text.trim().isEmpty ? null : full.text.trim(),
-              kind: kind,
-              sortOrder: (staff.length + 1) * 10),
-          isNew: true);
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-      return;
-    }
-    if (!mounted) return;
-    final next = _load();
-    setState(() => _future = next);
-    final (List<StaffEntry>, Map<String, PinStatus>?) loaded;
-    try {
-      loaded = await next;
-    } catch (_) {
-      return; // 讀不回來：清單那邊會顯示錯誤、可以重試
-    }
-    final (list, pins) = loaded;
-    final added = list.where((s) => !before.contains(s.personId)).firstOrNull;
-    if (added == null || !mounted) return;
-    await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => StaffEditScreen(
-            membership: widget.membership, entry: added, pin: pins?[added.personId], punchExempt: _exempt?.contains(added.personId))));
-    if (mounted) setState(() => _future = _load());
-  }
-
-  @override
-  Widget build(BuildContext context) => FutureBuilder<(List<StaffEntry>, Map<String, PinStatus>?)>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()));
-          if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-          final owner = widget.membership.role == Role.owner;
-          final (staff, pins) = snap.data!;
-          final list = ListView(padding: EdgeInsets.fromLTRB(16, 8, 16, AppConfig.selfSignup ? 96 : 32), children: [
-            // 三份名單各是什麼、在這裡也能新增人（公版試用報告 2026-12-02；隱城／小城外這一份照舊）
-            if (AppConfig.selfSignup) ...[
-              const InfoLine(
-                icon: Icons.info_outline,
-                text: '員工資料＝班表人員的電話、薪資、身分資料',
-                detail: '名單跟「班表人員」是同一份：在這裡新增的人，班表上也會出現。店裡的平板用密碼打卡，不用帳號；'
-                    '要讓他用自己的手機看出勤、薪資單，到「更多 → 成員管理」邀請，再到班表人員替他連結手機帳號。',
-              ),
-            ],
-            InfoLine(
-                text: owner ? '老闆看得到全部（含薪資、身分證、帳號）' : '身分證、帳號只顯示遮罩；薪資看得到、改得了別人的，自己的只能看',
-                icon: Icons.lock_outline,
-                detail: '員工本人只看得到自己的資料。薪資用生效日記歷史：調薪＝新增一筆生效日，打錯了點那一筆可以改。'
-                    '${pins == null ? '' : '點人可以設定、重設打卡密碼（4 位數，不能太好猜；員工第一次可以自己設，忘記了由店長在這裡重設；店長的由老闆設定）。'}'),
-            for (final s in staff)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('${s.name}${s.active ? '' : '（停用）'}${s.leaveDate != null ? '・已離職' : ''}'),
-                subtitle: Text.rich(TextSpan(children: [
-                  TextSpan(
-                      text: [
-                    s.kind == 'full' ? '正職' : '兼職',
-                    if (s.phone != null) s.phone!,
-                    if (s.canSeePay && s.rateAmount != null) '${payTypeLabel(s.ratePayType)} ${ntd(s.rateAmount!)}',
-                    bindingLabel(s),
-                    if (_exempt?.contains(s.personId) ?? false)
-                      '不用打卡'
-                    else if (pins?[s.personId] case final p?)
-                      p.hasPin ? '打卡密碼已設定' : '打卡密碼未設定',
-                  ].join('・')),
-                  // 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）
-                  if (_wageNote(s) case final w?) TextSpan(text: '\n$w', style: TextStyle(color: AppColors.warn)),
-                ])),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () async {
-                  await Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => StaffEditScreen(
-                          membership: widget.membership,
-                          entry: s,
-                          pin: pins?[s.personId],
-                          punchExempt: _exempt?.contains(s.personId))));
-                  // 回來重新讀（打卡密碼設了沒也會變）；setState 不能回傳 Future
-                  if (mounted) {
-                    setState(() {
-                      _future = _load();
-                    });
-                  }
-                },
-              ),
-          ]);
-          if (!AppConfig.selfSignup) return list;
-          // 新增按鈕跟「班表人員」一樣叫「新增員工」、一樣放右下角（第四批驗收 2026-12-03：同一份名單，兩邊按鈕不一樣）
-          return Scaffold(
-            backgroundColor: Colors.transparent,
-            floatingActionButton: FloatingActionButton.extended(
-              onPressed: () => _addStaff(staff),
-              icon: const Icon(Icons.person_add_alt_1),
-              label: const Text('新增員工'),
-            ),
-            body: list,
-          );
-        },
-      );
-}
-
-String bindingLabel(StaffEntry s) => s.userId == null
-    ? sw('還沒對應 App 帳號')
-    : '帳號 ${s.userName ?? '—'}${s.userVerified ? '' : '（還沒生效）'}';
+// ---------------- 員工資料（名單在 staff_screen.dart 的「員工」，修改清單 #30） ----------------
 
 class StaffEditScreen extends StatefulWidget {
   const StaffEditScreen({super.key, required this.membership, required this.entry, this.pin, this.punchExempt});
