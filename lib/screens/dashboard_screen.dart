@@ -602,7 +602,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final lines = _visibleLines(app, d.lines);
     final showBreakeven = _breakevenAllowed(app);
     final hasLines = lines?.breakeven != null || lines?.target != null;
-    // 右上角：距營業額目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
+    // 金額下面：距營業額目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     final gapText = targetGapText(
         revenue: s.revenue,
         target: lines?.target,
@@ -634,10 +634,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: _label('本月營收')),
-              if (gapText != null)
-                Text(gapText, style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontFeatures: tabular))
-              else if (trend.delta != null)
-                _delta(trend.delta!, suffix: ' 較上月同期'),
+              // 右上角固定是較上月同期，有沒有設目標都一樣（老闆 2026-12-06 21:06「右上角那個保留」）
+              if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同期'),
             ]),
             const SizedBox(height: 10),
             FittedBox(
@@ -650,10 +648,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     style: const TextStyle(fontSize: AppType.hero, fontWeight: AppFont.hero, letterSpacing: -1.5, fontFeatures: tabular)),
               ]),
             ),
-            // 右上角換成距目標的話，較上月同期移到金額下面
-            if (gapText != null && trend.delta != null) ...[const SizedBox(height: 2), _delta(trend.delta!, suffix: ' 較上月同期')],
+            // 距營業額目標放在金額下面（老闆和店長才有；員工 lines＝null，所以 gapText 也是 null）
+            // 往上貼近金額、跟下面圖表多留一點，看得出是屬於金額的那句（美工 2026-12-06：上方縮 6px；手機圖表上方加 8px，跟電腦對齊）
+            if (gapText != null)
+              Transform.translate(
+                offset: const Offset(0, -4),
+                child: Text(gapText, style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontFeatures: tabular)),
+              ),
             if (trend.cumulative.isNotEmpty || hasLines) ...[
-              SizedBox(height: hasLines ? 14 : 10),
+              SizedBox(
+                  height: gapText != null
+                      ? (MediaQuery.sizeOf(context).width < 600 ? 18 : 10)
+                      : hasLines
+                          ? 14
+                          : 10),
               BreakevenChart(
                 month: d.month,
                 cumulative: trend.cumulative,
