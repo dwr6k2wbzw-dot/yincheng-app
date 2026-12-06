@@ -700,7 +700,7 @@ class SupabaseRepository implements Repository {
     await _db.from('store_settings').upsert({'store_id': storeId, 'sales_tax_mode': mode?.key}, onConflict: 'store_id');
   }
 
-  // ---------------- 0204 總覽本月營收圖的打平、目標線 ----------------
+  // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async {
     final List rows;
@@ -708,7 +708,7 @@ class SupabaseRepository implements Repository {
       rows = await _db.rpc('breakeven_lines', params: {'p_store': storeId}) as List;
     } on PostgrestException catch (e) {
       if (!_missingFn(e)) rethrow;
-      return null; // 資料庫還沒有 0204
+      return null; // 資料庫還沒有 0206
     }
     final r = rows.isEmpty ? null : rows.first as Map;
     RowCache.put(_ck('breakeven', [storeId]), {'b': r?['breakeven_revenue'], 't': r?['target_revenue']});

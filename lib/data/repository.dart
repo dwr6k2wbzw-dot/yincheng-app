@@ -58,7 +58,7 @@ class PasswordResetError implements Exception {
 }
 
 /// App 與資料來源之間的介面。正式使用 SupabaseRepository；示範模式使用 DemoRepository。
-/// 打平、目標營業額（ops 0204；每家店一組，每個月都用同一組）
+/// 打平、目標營業額（ops 0206；每家店一組，每個月都用同一組）
 typedef BreakevenLines = ({double? breakeven, double? target});
 
 abstract class Repository {
@@ -174,7 +174,7 @@ abstract class Repository {
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
-  /// ops 0204：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
+  /// ops 0206：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
   Future<BreakevenLines?> breakevenLines(String storeId);
   BreakevenLines? peekBreakevenLines(String storeId) => null;
   /// 兩個一起存：只有老闆

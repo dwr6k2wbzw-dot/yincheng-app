@@ -50,7 +50,7 @@ class _DashboardData {
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
   List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同期只看每日營收）
-  /// 打平、目標營業額（ops 0204，只有老闆、店長讀得到）；null＝資料庫還沒更新或沒權限，不畫線也不給設定
+  /// 打平、目標營業額（ops 0206，只有老闆、店長讀得到）；null＝資料庫還沒更新或沒權限，不畫線也不給設定
   BreakevenLines? lines;
   /// 前 3 個月的月彙總（[0]＝上個月；上個月／近 3 個月平均的來客與客單，老闆 2026-10-29）；讀不到的月份＝null
   List<MonthlySummary?> prev = const [];
@@ -234,7 +234,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (widget.membership.isPartTime) return d; // 兼職只看交接、提醒
     if (!widget.membership.canSeeRevenue) d.petty = await repo.pettyCashBalance(id);
     if (widget.membership.canSeeRevenue) {
-      // 打平、目標線（ops 0204）：讀不到（資料庫還沒更新）就不畫
+      // 打平、目標線（ops 0206）：讀不到（資料庫還沒更新）就不畫
       final linesF = widget.membership.isManager
           ? repo.breakevenLines(id).then<BreakevenLines?>((v) => v, onError: (_) => null)
           : Future<BreakevenLines?>.value(null);
@@ -346,16 +346,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 打平只給這家店的老闆（老闆 2026-12-06 20:08）：店長、員工看不到打平線、打平金額，設定視窗也沒有打平欄
   bool _breakevenAllowed(AppState app) => _linesAllowed(app) && app.current!.role == Role.owner;
 
-  /// 照目前的角色把看不到的拿掉：員工全部拿掉，店長只留營業額目標。資料庫也不回打平給店長（ops 0204），
+  /// 照目前的角色把看不到的拿掉：員工全部拿掉，店長只留營業額目標。資料庫也不回打平給店長（ops 0206），
   /// 這裡再擋一次，同一台裝置先登老闆再換店長時，留著的舊資料也不會露出打平
   BreakevenLines? _visibleLines(AppState app, BreakevenLines? l) {
     if (l == null || !_linesAllowed(app)) return null;
     return _breakevenAllowed(app) ? l : (breakeven: null, target: l.target);
   }
 
-  /// 打平、營業額目標（ops 0204）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線。
+  /// 打平、營業額目標（ops 0206）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線。
   /// [targetOnly]＝點圖上的營業額目標線進來（老闆 2026-12-06 20:16）：老闆、店長都只有目標欄。
-  /// 只有目標欄時只存目標（ops 0204 breakeven_target_set），打平不碰；老闆的目標由資料庫照當下的打平擋，
+  /// 只有目標欄時只存目標（ops 0206 breakeven_target_set），打平不碰；老闆的目標由資料庫照當下的打平擋，
   /// 不拿打開視窗時的舊打平擋、也不把舊打平送回去（審查 2026-12-06 P2）
   Future<void> _editBreakeven(BreakevenLines cur, {bool targetOnly = false}) async {
     // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）

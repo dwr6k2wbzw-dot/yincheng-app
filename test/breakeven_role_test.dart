@@ -36,7 +36,7 @@ class _Repo extends DemoRepository {
     saved.add(lines);
     await super.saveBreakevenLines(storeId, lines);
   }
-  /// 照資料庫（ops 0204 breakeven_target_set）：只寫目標、打平照留；老闆的目標照「當下」的打平擋，店長不擋
+  /// 照資料庫（ops 0206 breakeven_target_set）：只寫目標、打平照留；老闆的目標照「當下」的打平擋，店長不擋
   @override
   Future<void> saveBreakevenTarget(String storeId, double? target) async {
     if (slowSave != null) await slowSave!.future;
