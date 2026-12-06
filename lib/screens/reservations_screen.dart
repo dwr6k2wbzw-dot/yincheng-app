@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/saas_words.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -63,12 +64,19 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     _clock = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && _useList && _day == _today()) setState(() {});
     });
+    settingsChanged.addListener(_onSettingsChanged);
   }
 
   @override
   void dispose() {
     _clock?.cancel();
+    settingsChanged.removeListener(_onSettingsChanged);
     super.dispose();
+  }
+
+  /// 公版「更多 → 設定」改了訂位設定、桌位回來：重讀（修改清單 #31，Codex P2）
+  void _onSettingsChanged() {
+    if (mounted && _started) _reload();
   }
 
   int get _nowMinute {

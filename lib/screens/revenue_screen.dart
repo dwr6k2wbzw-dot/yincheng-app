@@ -143,9 +143,21 @@ class _RevenueScreenState extends State<RevenueScreen> {
   }
 
   @override
+  void initState() {
+    super.initState();
+    settingsChanged.addListener(_onSettingsChanged);
+  }
+
+  @override
   void dispose() {
     _app?.actionRequest.removeListener(_onAction);
+    settingsChanged.removeListener(_onSettingsChanged);
     super.dispose();
+  }
+
+  /// 公版「更多 → 設定」改了收款方式、營收分類回來：重讀（修改清單 #31，Codex P2）
+  void _onSettingsChanged() {
+    if (mounted && _started) _reload();
   }
 
   @override

@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
@@ -219,6 +220,22 @@ void main() {
         findsOneWidget);
     await _tapTab(tester, '更多');
     expect(find.text('設定'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('從設定改完回來：通知留在分頁裡的班表、訂位、營收、進貨重讀（Codex P2）', (tester) async {
+    await _pump(tester, Role.owner);
+    await _tapTab(tester, '更多');
+    await tester.tap(find.byKey(const Key('more-settings')));
+    await tester.pumpAndSettle();
+    final before = settingsChanged.value;
+    final overview = overviewDataChanged.value;
+    await tester.tap(find.byKey(const Key('set-store')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(settingsChanged.value, before + 1);
+    expect(overviewDataChanged.value, overview + 1);
     await tester.pumpWidget(const SizedBox());
   });
 

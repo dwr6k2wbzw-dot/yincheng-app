@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
@@ -50,8 +51,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   bool get _owner => m.role == Role.owner;
   Repository get _repo => AppScope.of(context).repo;
 
-  Future<void> _push(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+  Future<void> _push(Widget page) async {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+    // 回來之後：留在下方分頁裡的班表、訂位、營收、進貨、總覽重讀（Codex P2）
+    markSettingsChanged();
+    markOverviewDataChanged();
+  }
 
   /// 先讀資料再打開（讀的時候那一列轉圈，讀不到說原因）
   Future<void> _load<T>(String key, Future<T> Function() load,

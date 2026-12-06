@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/comp_leave.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/next_shift.dart';
 import '../data/repository.dart';
@@ -111,6 +112,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   }
   /// 班別說明：B → 17:00~00:30（沒有時段的記號用中文說明）
   String _markDesc(String m) => _codeTimes[m]?.replaceFirst('-', '~') ?? _markLabel[m] ?? m;
+
+  @override
+  void initState() {
+    super.initState();
+    settingsChanged.addListener(_onSettingsChanged);
+  }
+
+  @override
+  void dispose() {
+    settingsChanged.removeListener(_onSettingsChanged);
+    super.dispose();
+  }
+
+  /// 公版「更多 → 設定」改了班別、排班條件回來：重讀（修改清單 #31，Codex P2）
+  void _onSettingsChanged() {
+    if (mounted && _started) _reload();
+  }
 
   @override
   void didChangeDependencies() {
