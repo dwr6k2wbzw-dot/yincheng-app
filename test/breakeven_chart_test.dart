@@ -18,6 +18,12 @@ void main() {
     expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距淨利目標還差 \$ 1,000');
   });
 
+  test('總覽預設月份用台北時間：台北 12/1 凌晨（UTC 還是 11/30）就是 12 月', () {
+    expect(taipeiMonth(DateTime.utc(2026, 11, 30, 16, 30)), DateTime(2026, 12));
+    expect(taipeiMonth(DateTime.utc(2026, 11, 30, 15, 59)), DateTime(2026, 11));
+    expect(taipeiMonth(DateTime.utc(2026, 12, 31, 16, 0)), DateTime(2027, 1));
+  });
+
   test('月份過完了沒：用台北的日期判斷（11/30 晚上在台北還沒過完，12/1 就過完了）', () {
     // 台北 2026-12-01 00:30 ＝ UTC 11/30 16:30：手機在 UTC 時區的話，裝置時間還是 11/30
     final taipei = toTaipei(DateTime.utc(2026, 11, 30, 16, 30));
@@ -70,5 +76,30 @@ void main() {
     await t.pumpWidget(chart());
     expect(find.textContaining('打平'), findsNothing);
     expect(find.textContaining('目標'), findsNothing);
+  });
+
+  testWidgets('同一天過打平又達淨利目標、兩條線很近：四個字都不重疊', (t) async {
+    // 第 10 天從 460,000 跳到 490,000，一次跨過 470,000 和 480,000
+    await t.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SizedBox(
+          width: 360,
+          child: BreakevenChart(
+            month: DateTime(2026, 12),
+            cumulative: [for (var i = 1; i <= 9; i++) i * 51000.0, 490000],
+            daysInMonth: 31,
+            breakeven: 470000,
+            target: 480000,
+          ),
+        ),
+      ),
+    ));
+    final texts = ['打平 470,000', '淨利目標 480,000', '12/10 過打平', '12/10 達淨利目標'];
+    final rects = [for (final x in texts) t.getRect(find.text(x))];
+    for (var i = 0; i < rects.length; i++) {
+      for (var j = i + 1; j < rects.length; j++) {
+        expect(rects[i].overlaps(rects[j]), isFalse, reason: '${texts[i]} 跟 ${texts[j]} 疊在一起');
+      }
+    }
   });
 }

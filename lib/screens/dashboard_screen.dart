@@ -128,7 +128,7 @@ class _DashboardData {
 
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<_DashboardData> _future;
-  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  DateTime _month = taipeiMonth(); // 台北的這個月（審查 P2：不用手機時區）
 
   bool _started = false;
   bool _visible = true;

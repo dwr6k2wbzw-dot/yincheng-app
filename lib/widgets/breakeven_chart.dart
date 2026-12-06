@@ -52,7 +52,6 @@ class BreakevenChart extends StatelessWidget {
   static const _breakevenDash = Color(0xFF5A5650);
   static const _axis = Color(0xFF6B665E);
   static const _fs = 11.0, _lh = 1.2; // 線旁的字 11px
-  static const _textH = _fs * _lh;
   static const _gap = 4.0; // 字的底線離虛線 4px
   static const _axisH = 14.0; // 下面日期留的高度
 
@@ -75,8 +74,9 @@ class BreakevenChart extends StatelessWidget {
           // 有線時：卡片寬（電腦版）高 140、手機 104（美工）
           final h = !hasLines ? 56.0 : (c.maxWidth >= wideWidth ? 140.0 : 104.0);
           final s = _Scale(this, Size(c.maxWidth, h));
-          // 兩條線太近（不到 18px）時，打平的字改放右邊，不疊在一起
-          final close = breakeven != null && target != null && (s.y(breakeven!) - s.y(target!)).abs() < 18;
+          final scaler = MediaQuery.textScalerOf(context);
+          final labels = _placeLabels(
+              s, cross, reach, DefaultTextStyle.of(context).style.merge(style), DefaultTextStyle.of(context).style.merge(mark), scaler);
           return SizedBox(
             height: h,
             width: double.infinity,
@@ -84,24 +84,8 @@ class BreakevenChart extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(child: CustomPaint(painter: _Painter(this, s, cross, reach))),
-                if (target != null)
-                  Positioned(
-                    left: 0,
-                    top: s.y(target!) - _gap - _textH,
-                    child: Text('淨利目標 ${money.format(target)}', style: style.copyWith(color: AppColors.primary)),
-                  ),
-                if (breakeven != null)
-                  Positioned(
-                    left: close ? null : 0,
-                    right: close ? 0 : null,
-                    top: s.y(breakeven!) - _gap - _textH,
-                    child: Text('打平 ${money.format(breakeven)}', style: style),
-                  ),
-                // 過打平：通常放右下；太靠右放左上。達淨利目標：通常放左上（左邊已經有「淨利目標」字的時候放右下）
-                if (cross != null)
-                  _mark(s, cross, breakeven!, '過打平', mark, aboveLeft: s.crossX(cumulative, breakeven!, cross) > s.size.width * 0.7),
-                if (reach != null)
-                  _mark(s, reach, target!, '達淨利目標', mark, aboveLeft: s.crossX(cumulative, target!, reach) > s.size.width * 0.45),
+                for (final l in labels)
+                  Positioned(left: l.rect.left, top: l.rect.top, child: Text(l.text, style: l.style, textScaler: scaler)),
                 if (hasLines) ...[
                   Positioned(left: 0, bottom: 0, child: Text('${month.month}/1', style: style.copyWith(fontSize: 10, color: _axis))),
                   Positioned(
@@ -115,14 +99,56 @@ class BreakevenChart extends StatelessWidget {
     );
   }
 
-  /// 「M/D 過打平」「M/D 達淨利目標」：累計線過了那條線之後在線上方、之前在線下方，
-  /// 所以交點的右下和左上是空的，字只放這兩個地方，不會壓到金線
-  Widget _mark(_Scale s, int day, double line, String what, TextStyle style, {required bool aboveLeft}) {
-    final x = s.crossX(cumulative, line, day), y = s.y(line);
-    final text = Text('${month.month}/$day $what', style: style);
-    return aboveLeft
-        ? Positioned(right: s.size.width - x + 6, top: y - _gap - _textH, child: text)
-        : Positioned(left: x + 6, top: y + _gap, child: text);
+  /// 線旁的字一個一個放：每個字有幾個候選位置（照順序試），跟已經放好的字重疊就換下一個，都不行才用第一個。
+  /// 線的名稱放線上方左邊（打平放不下改右邊、再改線下方）。
+  /// 「M/D 過打平」「M/D 達淨利目標」：累計線過了那條線之後在線上方、之前在線下方，交點的右下和左上是空的，
+  /// 先試這兩個地方，才不會壓到金線；同一天過兩條線、兩條線很近時也錯得開（審查 P2）
+  List<({String text, TextStyle style, Rect rect})> _placeLabels(
+      _Scale s, int? cross, int? reach, TextStyle style, TextStyle mark, TextScaler scaler) {
+    final w = s.size.width;
+    final placed = <({String text, TextStyle style, Rect rect})>[];
+    Size measure(String t, TextStyle st) =>
+        (TextPainter(text: TextSpan(text: t, style: st), textDirection: TextDirection.ltr, textScaler: scaler)..layout()).size;
+    // 候選位置：(x 錨點, 字在錨點左邊?, 字在線上方?)
+    void put(String text, TextStyle st, double lineY, List<(double, bool, bool)> spots) {
+      final size = measure(text, st);
+      // row 1＝再離線遠一行（前面的位置都被占走時才用），要在圖的範圍裡
+      Rect at((double, bool, bool) p, int row) {
+        final (x, left, above) = p;
+        final l = (left ? x - size.width : x).clamp(0.0, (w - size.width).clamp(0.0, w));
+        final off = _gap + row * (size.height + 6);
+        return Rect.fromLTWH(l, above ? lineY - off - size.height : lineY + off, size.width, size.height);
+      }
+
+      final rects = [
+        for (final p in spots) at(p, 0),
+        for (final p in spots) at(p, 1),
+      ].where((r) => r.top >= 0 && r.bottom <= s.baseline).toList();
+      if (rects.isEmpty) rects.add(at(spots.first, 0));
+      final ok = rects.where((r) => !placed.any((o) => o.rect.inflate(2).overlaps(r)));
+      placed.add((text: text, style: st, rect: ok.isEmpty ? rects.first : ok.first));
+    }
+
+    if (target != null) {
+      put('淨利目標 ${money.format(target)}', style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
+    }
+    if (breakeven != null) {
+      put('打平 ${money.format(breakeven)}', style, s.y(breakeven!),
+          [(0, false, true), (w, true, true), (0, false, false), (w, true, false)]);
+    }
+    if (cross != null) {
+      final x = s.crossX(cumulative, breakeven!, cross);
+      final below = (x + 6, false, false), above = (x - 6, true, true);
+      put('${month.month}/$cross 過打平', mark, s.y(breakeven!),
+          x > w * 0.7 ? [above, below, (x - 6, true, false)] : [below, above, (x + 6, false, true)]);
+    }
+    if (reach != null) {
+      final x = s.crossX(cumulative, target!, reach);
+      final above = (x - 6, true, true), below = (x + 6, false, false);
+      put('${month.month}/$reach 達淨利目標', mark, s.y(target!),
+          x > w * 0.45 ? [above, below, (x + 6, false, true)] : [below, above, (x - 6, true, false)]);
+    }
+    return placed;
   }
 }
 
