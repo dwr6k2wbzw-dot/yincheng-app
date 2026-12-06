@@ -254,6 +254,26 @@ void main() {
     handle.dispose();
   });
 
+  testWidgets('新增成庫存品項後沒按確認就關掉：別行也選得到它（Codex P2）', (tester) async {
+    final repo = DemoRepository();
+    final id = await tester.runAsync(() => _buy(repo));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
+    await tester.tap(find.byKey(Key('stock-receive-line-$id#1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stock-receive-new-product')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.pumpAndSettle();
+    // 不按確認，直接關掉
+    Navigator.of(tester.element(find.byKey(const Key('stock-receive-line-ok')))).pop();
+    await tester.pumpAndSettle();
+    expect(find.text('還沒選要加進哪一項'), findsOneWidget);
+    await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
+    await tester.pumpAndSettle();
+    expect(find.text('紙箱回收費'), findsWidgets);
+    expect(find.bySemanticsLabel(RegExp(r'^紙箱回收費，.*以.*計$')), findsOneWidget);
+  });
+
   testWidgets('兩家店照舊：最後盤點量、沒有待入庫和叫貨單', (tester) async {
     final repo = DemoRepository();
     await tester.runAsync(() => _buy(repo));

@@ -104,6 +104,9 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
         line: l,
         products: _products,
         initial: _choice[l.itemId],
+        onCreated: (p) {
+          if (mounted && !_products.any((x) => x.id == p.id)) setState(() => _products = [..._products, p]);
+        },
       ),
     );
     if (r == null || !mounted) return;
@@ -321,11 +324,15 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
 
 /// 一行的設定：加進哪個庫存品項、加幾個；或不入庫存
 class _ReceiveLineSheet extends StatefulWidget {
-  const _ReceiveLineSheet({required this.membership, required this.line, required this.products, this.initial});
+  const _ReceiveLineSheet(
+      {required this.membership, required this.line, required this.products, this.initial, this.onCreated});
   final Membership membership;
   final StockReceiveLine line;
   final List<Product> products;
   final _Choice? initial;
+
+  /// 新增成庫存品項時馬上告訴外面（沒按確認就關掉，別行也選得到它，Codex P2）
+  final ValueChanged<Product>? onCreated;
   @override
   State<_ReceiveLineSheet> createState() => _ReceiveLineSheetState();
 }
@@ -333,7 +340,8 @@ class _ReceiveLineSheet extends StatefulWidget {
 class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
   late bool _skip = widget.initial?.skip ?? false;
   late String? _productId = widget.initial?.productId;
-  late final _qty = TextEditingController(text: widget.initial?.qty == null ? '' : fmtReceiveQty(widget.initial!.qty!.abs()));
+  late final _qty =
+      TextEditingController(text: widget.initial?.qty == null ? '' : fmtReceiveQty(widget.initial!.qty!.abs()));
   final _search = TextEditingController();
   late List<Product> _products = widget.products;
   Product? _created;
@@ -379,6 +387,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
     try {
       final id = await AppScope.of(context).repo.saveProduct(widget.membership.storeId, p);
       final made = Product(id, p.name, p.category, p.unit);
+      widget.onCreated?.call(made);
       if (!mounted) return;
       setState(() {
         _created = made;

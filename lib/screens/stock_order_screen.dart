@@ -182,7 +182,7 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
     return Semantics(
       button: true,
       label:
-          '${p.name}，${q == 0 ? '不叫' : '叫 $q ${p.unit}'}，剩 ${cur == null ? '不知道' : fmtQty(cur)}，安全量 ${fmtQty(p.parLevel!)}',
+          '${p.name}，${q == 0 ? '不叫' : '叫 $q ${p.unit}'}，剩 ${cur == null ? '不知道' : fmtReceiveQty(cur)}，安全量 ${fmtQty(p.parLevel!)}',
       excludeSemantics: true,
       child: InkWell(
         key: Key('stock-order-item-${p.id}'),
@@ -194,7 +194,7 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(p.name, style: TextStyle(color: q == 0 ? AppColors.muted : null)),
-                Text('剩 ${cur == null ? '—' : fmtQty(cur)}・安全量 ${fmtQty(p.parLevel!)} ${p.unit}',
+                Text('剩 ${cur == null ? '—' : fmtReceiveQty(cur)}・安全量 ${fmtQty(p.parLevel!)} ${p.unit}',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ]),
             ),
@@ -254,7 +254,8 @@ class _OrderLineSheetState extends State<_OrderLineSheet> {
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(p.name, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          Text('剩 ${widget.current == null ? '—' : fmtQty(widget.current!)}・安全量 ${fmtQty(p.parLevel ?? 0)} ${p.unit}',
+          Text(
+              '剩 ${widget.current == null ? '—' : fmtReceiveQty(widget.current!)}・安全量 ${fmtQty(p.parLevel ?? 0)} ${p.unit}',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 14),
           NumberField(

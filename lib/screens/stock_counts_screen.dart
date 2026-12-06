@@ -306,7 +306,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 2),
                   child: Row(children: [
                     Expanded(child: Text(p.name)),
-                    Text('剩 ${fmtQty(_current(p, data)!)} ${p.unit}',
+                    Text('剩 ${fmtReceiveQty(_current(p, data)!)} ${p.unit}',
                         style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w600, fontFeatures: tabular)),
                     Text('（安全量 ${fmtQty(p.parLevel!)}・${countAge(last[p.id], who: false)}）',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -440,7 +440,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                         text: countAge(s),
                         style: TextStyle(color: due ? AppColors.primary : (stale ? AppColors.warn : null))),
                     // 公版：盤點之後加進庫存的進貨（0203）
-                    if (inflow != 0) TextSpan(text: '・${inflow > 0 ? '＋' : '−'}入庫 ${fmtQty(inflow.abs())}'),
+                    if (inflow != 0) TextSpan(text: '・${inflow > 0 ? '＋' : '−'}入庫 ${fmtReceiveQty(inflow.abs())}'),
                     if (p.countCycle != null) TextSpan(text: '・${cycleLabel(p.countCycle)}'),
                     if (p.parLevel != null) TextSpan(text: '・安全量 ${fmtQty(p.parLevel!)}'),
                   ]),
@@ -456,7 +456,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             else
               Text.rich(TextSpan(children: [
                 TextSpan(
-                    text: fmtQty(cur),
+                    // 收貨照實記到兩位小數（0.25 公斤），顯示也要（Codex P2）；盤點量只有一位，看起來一樣
+                    text: fmtReceiveQty(cur),
                     style: TextStyle(
                         fontSize: AppType.heading,
                         fontWeight: AppFont.figure,
