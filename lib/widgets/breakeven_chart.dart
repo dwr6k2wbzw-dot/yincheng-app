@@ -38,7 +38,6 @@ class BreakevenChart extends StatelessWidget {
     this.prevCumulative = const [],
     this.breakeven,
     this.target,
-    this.tall = false,
   });
 
   final DateTime month;
@@ -46,7 +45,7 @@ class BreakevenChart extends StatelessWidget {
   final List<double> prevCumulative; // 上個月整月累計（有打平、目標線時不畫）
   final int daysInMonth;
   final double? breakeven, target;
-  final bool tall; // 電腦版高 140
+  static const wideWidth = 520.0; // 圖寬到這個就算電腦版
 
   bool get hasLines => breakeven != null || target != null;
 
@@ -62,6 +61,7 @@ class BreakevenChart extends StatelessWidget {
     final cross = breakevenCrossDay(cumulative, breakeven);
     final reach = breakevenCrossDay(cumulative, target);
     final style = TextStyle(fontSize: _fs, height: _lh, color: AppColors.muted, fontFeatures: tabular);
+    final mark = style.copyWith(color: AppColors.primary, fontWeight: AppFont.label);
     return Semantics(
       label: [
         '本月累計 ${money.format(cumulative.isEmpty ? 0 : cumulative.last)}',
@@ -70,15 +70,17 @@ class BreakevenChart extends StatelessWidget {
         if (cross != null) '${month.month}/$cross 過打平',
         if (reach != null) '${month.month}/$reach 達淨利目標',
       ].join('，'),
-      child: SizedBox(
-        height: !hasLines ? 56 : (tall ? 140 : 104),
-        width: double.infinity,
-        child: LayoutBuilder(
-          builder: (context, c) {
-            final s = _Scale(this, Size(c.maxWidth, c.maxHeight));
-            // 兩條線太近（不到 18px）時，打平的字改放右邊，不疊在一起
-            final close = breakeven != null && target != null && (s.y(breakeven!) - s.y(target!)).abs() < 18;
-            return Stack(
+      child: LayoutBuilder(
+        builder: (context, c) {
+          // 有線時：卡片寬（電腦版）高 140、手機 104（美工）
+          final h = !hasLines ? 56.0 : (c.maxWidth >= wideWidth ? 140.0 : 104.0);
+          final s = _Scale(this, Size(c.maxWidth, h));
+          // 兩條線太近（不到 18px）時，打平的字改放右邊，不疊在一起
+          final close = breakeven != null && target != null && (s.y(breakeven!) - s.y(target!)).abs() < 18;
+          return SizedBox(
+            height: h,
+            width: double.infinity,
+            child: Stack(
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(child: CustomPaint(painter: _Painter(this, s, cross, reach))),
@@ -95,27 +97,32 @@ class BreakevenChart extends StatelessWidget {
                     top: s.y(breakeven!) - _gap - _textH,
                     child: Text('打平 ${money.format(breakeven)}', style: style),
                   ),
-                if (cross != null) _mark(s, cross, breakeven!, '過打平', style.copyWith(color: AppColors.primary, fontWeight: AppFont.label)),
-                if (reach != null) _mark(s, reach, target!, '達淨利目標', style.copyWith(color: AppColors.primary, fontWeight: AppFont.label)),
+                // 過打平：通常放右下；太靠右放左上。達淨利目標：通常放左上（左邊已經有「淨利目標」字的時候放右下）
+                if (cross != null)
+                  _mark(s, cross, breakeven!, '過打平', mark, aboveLeft: s.crossX(cumulative, breakeven!, cross) > s.size.width * 0.7),
+                if (reach != null)
+                  _mark(s, reach, target!, '達淨利目標', mark, aboveLeft: s.crossX(cumulative, target!, reach) > s.size.width * 0.45),
                 if (hasLines) ...[
                   Positioned(left: 0, bottom: 0, child: Text('${month.month}/1', style: style.copyWith(fontSize: 10, color: _axis))),
-                  Positioned(right: 0, bottom: 0, child: Text('${month.month}/$daysInMonth', style: style.copyWith(fontSize: 10, color: _axis))),
+                  Positioned(
+                      right: 0, bottom: 0, child: Text('${month.month}/$daysInMonth', style: style.copyWith(fontSize: 10, color: _axis))),
                 ],
               ],
-            );
-          },
-        ),
+            ),
+          );
+        },
       ),
     );
   }
 
-  /// 「M/D 過打平」「M/D 達淨利目標」放在交點右下（累計線過了那條線之後在線上方，下方是空的）；太靠右就改放交點左下
-  Widget _mark(_Scale s, int day, double line, String what, TextStyle style) {
-    final x = s.crossX(cumulative, line, day), y = s.y(line) + _gap;
+  /// 「M/D 過打平」「M/D 達淨利目標」：累計線過了那條線之後在線上方、之前在線下方，
+  /// 所以交點的右下和左上是空的，字只放這兩個地方，不會壓到金線
+  Widget _mark(_Scale s, int day, double line, String what, TextStyle style, {required bool aboveLeft}) {
+    final x = s.crossX(cumulative, line, day), y = s.y(line);
     final text = Text('${month.month}/$day $what', style: style);
-    return x > s.size.width * 0.7
-        ? Positioned(right: s.size.width - x + 6, top: y, child: text)
-        : Positioned(left: x + 6, top: y, child: text);
+    return aboveLeft
+        ? Positioned(right: s.size.width - x + 6, top: y - _gap - _textH, child: text)
+        : Positioned(left: x + 6, top: y + _gap, child: text);
   }
 }
 

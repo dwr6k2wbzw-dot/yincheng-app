@@ -337,7 +337,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
   Future<void> _editBreakeven(BreakevenLines cur) async {
     String text(double? v) => v == null ? '' : money.format(v.round());
-    final sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
+    const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
     String? beErr, tgErr;
     final v = await showDialog<BreakevenLines>(
@@ -503,7 +503,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
     final hasLines = d.lines?.breakeven != null || d.lines?.target != null;
-    final wide = MediaQuery.sizeOf(context).width >= 900; // 電腦版圖高一點（美工）
     // 右上角：距淨利目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     final gapText = targetGapText(
         revenue: s.revenue,
@@ -563,7 +562,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 daysInMonth: trend.daysInMonth,
                 breakeven: d.lines?.breakeven,
                 target: d.lines?.target,
-                tall: wide,
               ),
             ],
             // 有打平、淨利目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
