@@ -25,6 +25,12 @@ void main() {
     expect(breakevenCrossDay([100.0, 479999.4], 480000), isNull);
   });
 
+  test('剛好差半元：圖上不標達標，右上角寫還差 1 元，兩邊一致（複審 2026-12-06 P3）', () {
+    expect(breakevenCrossDay([100.0, 479999.5], 480000), isNull);
+    expect(targetGapText(revenue: 479999.5, target: 480000, monthEnded: false), '距淨利目標還差 NT\$ 1');
+    expect(breakevenCrossDay([100.0, 479999.5, 480000], 480000), 3);
+  });
+
   test('達標金點太靠近過打平圈（月初第一天同時跨過兩條線）就挪開，不蓋住圈', () {
     expect(separateMarker(const Offset(0, 50), const Offset(0, 48), 300), const Offset(9, 48));
     expect(separateMarker(const Offset(300, 50), const Offset(300, 48), 300), const Offset(291, 48));

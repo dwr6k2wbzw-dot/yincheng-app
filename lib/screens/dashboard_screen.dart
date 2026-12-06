@@ -334,16 +334,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// 打平、淨利目標只給這家店的老闆、店長看，而且要這次打開已經向資料庫確認過身分；
+  /// 先用手機裡的店家清單進來、還沒確認時不顯示（複審 2026-12-06 P2）
+  bool _linesAllowed(AppState app) {
+    final m = app.current;
+    return app.rolesConfirmed && m != null && m.storeId == widget.membership.storeId && m.isManager;
+  }
+
   /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
   Future<void> _editBreakeven(BreakevenLines cur) async {
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
     String? beErr, tgErr;
+    var closing = false;
     final v = await showDialog<BreakevenLines>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
+          // 視窗開著時被降成員工、換了店家：直接關掉，不留舊金額（複審 2026-12-06 P2）
+          if (!_linesAllowed(AppScope.of(c))) {
+            if (!closing) {
+              closing = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (c.mounted) Navigator.pop(c);
+              });
+            }
+            return const SizedBox.shrink();
+          }
           // 真的留白才是清掉；有字但不是數字（例如只有逗號）＝NaN，下面當成輸入錯誤
           double? parse(TextEditingController t) {
             final raw = t.text.trim();
@@ -368,7 +386,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('每月營業額做到多少打平、多少達成淨利目標，每個月共用。留\u2060白就不畫線。',
+              // 「淨利目標」不拆開；「留白就不畫線。」自己一行（美工、複審 2026-12-06）
+              Text('每月營業額做到多少打平、多少達成淨\u2060利\u2060目\u2060標，每個月共用。\n留白就不畫線。',
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 12),
               NumberField.money(
@@ -395,6 +414,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
     if (v == null || !mounted) return;
+    // 送出前再確認一次身分和店家
+    if (!_linesAllowed(AppScope.of(context))) return;
     try {
       await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
       if (mounted) showMessage(context, '已儲存打平・淨利目標', top: true);
@@ -509,7 +530,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
     // 打平、淨利目標只給老闆、店長：照目前的角色決定（降成員工後，畫面上留著的舊資料也不顯示）
-    final lines = widget.membership.isManager ? d.lines : null;
+    final lines = _linesAllowed(AppScope.of(context)) ? d.lines : null;
     final hasLines = lines?.breakeven != null || lines?.target != null;
     // 右上角：距淨利目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     final gapText = targetGapText(

@@ -25,6 +25,10 @@ class AppState extends ChangeNotifier {
   List<Membership> memberships = [];
   Membership? current;
   bool loading = false;
+
+  /// 這次打開已經向資料庫確認過身分（先用手機裡的店家清單進主畫面時是 false）。
+  /// 打平、淨利目標這類只給老闆、店長的數字，要等確認過才顯示（複審 2026-12-06 P2）
+  bool rolesConfirmed = false;
   String? error;
 
   /// 建立帳號時輸入的邀請碼：先存起來，登入後（可能要先點確認信）自動使用
@@ -122,6 +126,7 @@ class AppState extends ChangeNotifier {
     final cached = repo.peekMemberships();
     if (cached != null && cached.isNotEmpty && memberships.isEmpty) {
       memberships = cached;
+      rolesConfirmed = false;
       String? lastId;
       try {
         lastId = (await SharedPreferences.getInstance()).getString('last_store_id');
@@ -136,6 +141,7 @@ class AppState extends ChangeNotifier {
         final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
         // 身分或店家有變才換掉目前店家（避免畫面重來）
         if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+        rolesConfirmed = true;
         markLoad('讀到帳號與店家');
         notifyListeners();
       } catch (_) {
@@ -150,6 +156,7 @@ class AppState extends ChangeNotifier {
     try {
       await _claimPendingCode();
       memberships = await repo.myMemberships();
+      rolesConfirmed = true;
       markLoad('讀到帳號與店家');
       String? lastId;
       try {
@@ -196,6 +203,7 @@ class AppState extends ChangeNotifier {
     final fresh = await repo.myMemberships();
     memberships = fresh;
     current = fresh.where((m) => m.storeId == current?.storeId).firstOrNull ?? current;
+    rolesConfirmed = true;
     notifyListeners();
   }
 
@@ -211,6 +219,7 @@ class AppState extends ChangeNotifier {
 
   void clear() {
     memberships = [];
+    rolesConfirmed = false;
     current = null;
     kiosk = null;
     _kioskSeq++;

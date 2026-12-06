@@ -7,11 +7,12 @@ import 'format.dart';
 /// 線旁寫名稱和金額，累計線越過打平線的那天標「M/D 過打平」、到淨利目標的那天標「M/D 達淨利目標」。
 /// 沒設打平、淨利目標時只畫累計線（和上月淡線），跟原本一樣。顏色、間距照美工 12/6 的意見。
 
-/// 累計線第一次到 [line] 的那天（1 起算）；還沒到、沒設＝null。比到整數元，跟右上角的差額文字一致
+/// 累計線第一次到 [line] 的那天（1 起算）；還沒到、沒設＝null。
+/// 跟右上角 [targetGapText] 用同一個取整（差額取整數元 ≤ 0 才算到），差半元時兩邊才不會一個說到、一個說還差 1 元
 int? breakevenCrossDay(List<double> cumulative, double? line) {
   if (line == null || line <= 0) return null;
   for (var i = 0; i < cumulative.length; i++) {
-    if (cumulative[i].round() >= line.round()) return i + 1;
+    if ((line - cumulative[i]).round() <= 0) return i + 1;
   }
   return null;
 }
