@@ -2545,10 +2545,17 @@ class DemoRepository implements Repository {
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
   @override
-  BreakevenLines? peekBreakevenLines(String storeId) =>
-      _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+  BreakevenLines? peekBreakevenLines(String storeId) {
+    final v = _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+    // 跟資料庫一樣：打平只回給老闆（老闆 2026-12-06）
+    return _isManager ? (breakeven: null, target: v.target) : v;
+  }
   @override
-  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async => _breakeven[storeId] = lines;
+  Future<void> saveBreakevenLines(String storeId, BreakevenLines lines) async {
+    final old = _breakeven[storeId] ?? (isSampleStore(storeId) ? _demoBreakeven : (breakeven: null, target: null));
+    // 店長只改營業額目標，打平照留（ops 0204）
+    _breakeven[storeId] = _isManager ? (breakeven: old.breakeven, target: lines.target) : lines;
+  }
   final _breakeven = <String, BreakevenLines>{};
   static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);
   @override

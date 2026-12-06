@@ -174,7 +174,8 @@ abstract class Repository {
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
-  /// ops 0204：總覽本月營收圖的打平、目標營業額（每月，元；空白＝不畫）。只有老闆、店長；資料庫還沒更新回 null
+  /// ops 0204：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
+  /// 存的時候店長的打平要傳 null（資料庫照留原本的打平）
   Future<BreakevenLines?> breakevenLines(String storeId);
   BreakevenLines? peekBreakevenLines(String storeId) => null;
   Future<void> saveBreakevenLines(String storeId, BreakevenLines lines);

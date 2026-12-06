@@ -78,7 +78,7 @@ class _DashboardData {
           ? '人事薪資（已發布）'
           : '人事薪資（預估）';
 
-  /// 本月累計 vs 上月累計。累計線含活動收入（跟卡片上的本月營收、打平、淨利目標同一口徑，審查 P2）；
+  /// 本月累計 vs 上月累計。累計線含活動收入（跟卡片上的本月營收、打平、營業額目標同一口徑，審查 P2）；
   /// 較上月同期照原本只看每日營收＝本月 1～N 日 ÷ 上月 1～N 日（N＝本月最後有每日營收的那天）
   _Trend trend() {
     final dim = DateTime(month.year, month.month + 1, 0).day;
@@ -336,14 +336,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  /// 打平、淨利目標只給這家店的老闆、店長看，而且要這次打開已經向資料庫確認過身分；
+  /// 營業額目標只給這家店的老闆、店長看，而且要這次打開已經向資料庫確認過身分；
   /// 先用手機裡的店家清單進來、還沒確認時不顯示（複審 2026-12-06 P2）
   bool _linesAllowed(AppState app) {
     final m = app.current;
     return app.rolesConfirmed && m != null && m.storeId == widget.membership.storeId && m.isManager;
   }
 
-  /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
+  /// 打平只給這家店的老闆（老闆 2026-12-06 20:08）：店長、員工看不到打平線、打平金額，設定視窗也沒有打平欄
+  bool _breakevenAllowed(AppState app) => _linesAllowed(app) && app.current!.role == Role.owner;
+
+  /// 照目前的角色把看不到的拿掉：員工全部拿掉，店長只留營業額目標。資料庫也不回打平給店長（ops 0204），
+  /// 這裡再擋一次，同一台裝置先登老闆再換店長時，留著的舊資料也不會露出打平
+  BreakevenLines? _visibleLines(AppState app, BreakevenLines? l) {
+    if (l == null || !_linesAllowed(app)) return null;
+    return _breakevenAllowed(app) ? l : (breakeven: null, target: l.target);
+  }
+
+  /// 打平、營業額目標（ops 0204）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線
   Future<void> _editBreakeven(BreakevenLines cur) async {
     // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）
     final app = AppScope.of(context);
@@ -354,6 +364,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
     if (!_linesAllowed(app)) return;
+    // 打開時是不是老闆：老闆才有打平欄；視窗開著時從老闆降成店長也直接關掉
+    final owner = _breakevenAllowed(app);
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
@@ -364,7 +376,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
           // 視窗開著時被降成員工、換了店家：直接關掉，不留舊金額（複審 2026-12-06 P2）
-          if (!_linesAllowed(AppScope.of(c))) {
+          if (!_linesAllowed(AppScope.of(c)) || (owner && !_breakevenAllowed(AppScope.of(c)))) {
             if (!closing) {
               closing = true;
               WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -380,39 +392,45 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
           bool bad(double? v) => v != null && !(v >= 1 && v <= 99999999);
           void save() {
-            final b = parse(be), t = parse(tg);
+            final b = owner ? parse(be) : null, t = parse(tg);
             beErr = bad(b) ? '要是 1 到 99,999,999' : null;
             tgErr = bad(t)
                 ? '要是 1 到 99,999,999'
                 : b != null && t != null && t <= b
-                    ? '淨利目標要比打平高'
+                    ? '營業額目標要比打平高'
                     : null;
             if (beErr != null || tgErr != null) return set(() {});
             Navigator.pop(c, (breakeven: b, target: t));
           }
 
           return AlertDialog(
-            title: const Text('打平・淨利目標'),
+            title: Text(owner ? '打平・營業額目標' : '營業額目標'),
             // 電腦版內容最寬 400；手機本來就比這窄，不變
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              // 「淨利目標」不拆開；「留白就不畫線。」自己一行（美工、複審 2026-12-06）
-              Text('每月營業額做到多少打平、多少達成淨\u2060利\u2060目\u2060標，每個月共用。\n留白就不畫線。',
+              // 「營業額目標」不拆開；「留白就不畫線。」自己一行（美工、複審 2026-12-06）
+              Text(
+                  owner
+                      ? '每月營業額做到多少打平、多少達到營\u2060業\u2060額\u2060目\u2060標，每個月共用。\n留白就不畫線。'
+                      : '每月營業額要做到多少，每個月共用。\n留白就不畫線。',
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 12),
-              NumberField.money(
-                key: const Key('breakeven-field'),
-                controller: be,
-                onChanged: (_) => beErr == null ? null : set(() => beErr = null),
-                decoration: InputDecoration(prefixText: sign, labelText: '打平營業額（元／月）', errorText: beErr),
-              ),
-              const SizedBox(height: 12),
+              // 打平欄只給老闆（店長存的時候打平傳空白，資料庫照留原本的打平）
+              if (owner) ...[
+                NumberField.money(
+                  key: const Key('breakeven-field'),
+                  controller: be,
+                  onChanged: (_) => beErr == null ? null : set(() => beErr = null),
+                  decoration: InputDecoration(prefixText: sign, labelText: '打平營業額（元／月）', errorText: beErr),
+                ),
+                const SizedBox(height: 12),
+              ],
               NumberField.money(
                 key: const Key('target-field'),
                 controller: tg,
                 onChanged: (_) => tgErr == null ? null : set(() => tgErr = null),
-                decoration: InputDecoration(prefixText: sign, labelText: '淨利目標營業額（元／月）', errorText: tgErr),
+                decoration: InputDecoration(prefixText: sign, labelText: '營業額目標（元／月）', errorText: tgErr),
               ),
               ]),
             ),
@@ -426,10 +444,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
     if (v == null || !mounted) return;
     // 送出前再確認一次身分和店家
-    if (!_linesAllowed(AppScope.of(context))) return;
+    if (!_linesAllowed(AppScope.of(context)) || (owner && !_breakevenAllowed(AppScope.of(context)))) return;
     try {
       await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
-      if (mounted) showMessage(context, '已儲存打平・淨利目標', top: true);
+      if (mounted) showMessage(context, owner ? '已儲存打平・營業額目標' : '已儲存營業額目標', top: true);
       _reload(keep: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -544,10 +562,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final reservation =
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
-    // 打平、淨利目標只給老闆、店長：照目前的角色決定（降成員工後，畫面上留著的舊資料也不顯示）
-    final lines = _linesAllowed(AppScope.of(context)) ? d.lines : null;
+    // 打平只給老闆、營業額目標給老闆和店長：照目前的角色決定（降權後，畫面上留著的舊資料也不顯示）
+    final app = AppScope.of(context);
+    final lines = _visibleLines(app, d.lines);
+    final showBreakeven = _breakevenAllowed(app);
     final hasLines = lines?.breakeven != null || lines?.target != null;
-    // 右上角：距淨利目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
+    // 右上角：距營業額目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     final gapText = targetGapText(
         revenue: s.revenue,
         target: lines?.target,
@@ -608,7 +628,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 target: lines?.target,
               ),
             ],
-            // 有打平、淨利目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
+            // 有打平、營業額目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
             if ((trend.cumulative.isNotEmpty && !hasLines) || lines != null) ...[
               const SizedBox(height: 4),
               Row(children: [
@@ -628,7 +648,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     key: const Key('breakeven-edit'),
                     onPressed: () => _editBreakeven(lines),
                     style: TextButton.styleFrom(foregroundColor: AppColors.muted, textStyle: const TextStyle(fontSize: AppType.caption)),
-                    child: Text(hasLines ? '打平・淨利目標' : '設定打平・淨利目標'),
+                    child: Text(showBreakeven
+                        ? (hasLines ? '打平・營業額目標' : '設定打平・營業額目標')
+                        : (hasLines ? '營業額目標' : '設定營業額目標')),
                   ),
               ]),
             ],

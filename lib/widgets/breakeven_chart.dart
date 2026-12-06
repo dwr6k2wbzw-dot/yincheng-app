@@ -3,9 +3,9 @@ import 'package:flutter/material.dart';
 import '../theme.dart';
 import 'format.dart';
 
-/// 總覽「本月營收」圖（老闆 2026-12-06 選 A 案）：金色累計線＋打平、淨利目標兩條水平虛線（ops 0204）。
-/// 線旁寫名稱和金額，累計線越過打平線的那天標「M/D 過打平」、到淨利目標的那天標「M/D 達淨利目標」。
-/// 沒設打平、淨利目標時只畫累計線（和上月淡線），跟原本一樣。顏色、間距照美工 12/6 的意見。
+/// 總覽「本月營收」圖（老闆 2026-12-06 選 A 案）：金色累計線＋打平、營業額目標兩條水平虛線（ops 0204）。
+/// 線旁寫名稱和金額，累計線越過打平線的那天標「M/D 過打平」、到營業額目標的那天標「M/D 達營業額目標」。
+/// 沒設打平、營業額目標時只畫累計線（和上月淡線），跟原本一樣。顏色、間距照美工 12/6 的意見。
 
 /// 累計線第一次到 [line] 的那天（1 起算）；還沒到、沒設＝null。
 /// 跟右上角 [targetGapText] 用同一個取整（差額取整數元 ≤ 0 才算到），差半元時兩邊才不會一個說到、一個說還差 1 元
@@ -21,14 +21,14 @@ int? breakevenCrossDay(List<double> cumulative, double? line) {
 bool isMonthEnded(DateTime month, DateTime today) =>
     !DateTime(month.year, month.month + 1).isAfter(DateTime(today.year, today.month, today.day));
 
-/// 右上角那句：還沒到「距淨利目標還差 NT$ xx」、到了「超過淨利目標 NT$ xx」（下面另有每月營收目標的進度條，所以寫「淨利目標」分開）；已經結束的月份前面加「整月」。沒設目標＝null
+/// 右上角那句：還沒到「距營業額目標還差 NT$ xx」、到了「超過營業額目標 NT$ xx」（老闆 2026-12-06 20:08 從「營業額目標」改名；下面另有每月營收目標的進度條）；已經結束的月份前面加「整月」。沒設目標＝null
 String? targetGapText({required double revenue, required double? target, required bool monthEnded, String sign = 'NT\$ '}) {
   if (target == null) return null;
   final gap = (target - revenue).round();
   final amount = '$sign${money.format(gap.abs())}';
   final pre = monthEnded ? '整月' : '';
-  if (gap == 0) return '$pre剛好達到淨利目標';
-  return gap > 0 ? '$pre距淨利目標還差 $amount' : '$pre超過淨利目標 $amount';
+  if (gap == 0) return '$pre剛好達到營業額目標';
+  return gap > 0 ? '$pre距營業額目標還差 $amount' : '$pre超過營業額目標 $amount';
 }
 
 /// 達標金點離過打平圈太近（例如月初第一天同時跨過兩條線）就往旁邊挪，兩個記號都看得到
@@ -74,9 +74,9 @@ class BreakevenChart extends StatelessWidget {
       label: [
         '本月累計 ${money.format(cumulative.isEmpty ? 0 : cumulative.last)}',
         if (breakeven != null) '打平 ${money.format(breakeven)}',
-        if (target != null) '淨利目標 ${money.format(target)}',
+        if (target != null) '營業額目標 ${money.format(target)}',
         if (cross != null) '${month.month}/$cross 過打平',
-        if (reach != null) '${month.month}/$reach 達淨利目標',
+        if (reach != null) '${month.month}/$reach 達營業額目標',
       ].join('，'),
       child: LayoutBuilder(
         builder: (context, c) {
@@ -110,7 +110,7 @@ class BreakevenChart extends StatelessWidget {
 
   /// 線旁的字一個一個放：每個字有幾個候選位置（照順序試），跟已經放好的字重疊就換下一個，都不行才用第一個。
   /// 線的名稱放線上方左邊（打平放不下改右邊、再改線下方）。
-  /// 「M/D 過打平」「M/D 達淨利目標」：累計線過了那條線之後在線上方、之前在線下方，交點的右下和左上是空的，
+  /// 「M/D 過打平」「M/D 達營業額目標」：累計線過了那條線之後在線上方、之前在線下方，交點的右下和左上是空的，
   /// 先試這兩個地方，才不會壓到金線；同一天過兩條線、兩條線很近時也錯得開（審查 P2）
   List<({String text, TextStyle style, Rect rect})> _placeLabels(
       _Scale s, int? cross, int? reach, TextStyle style, TextStyle mark, TextScaler scaler) {
@@ -139,7 +139,7 @@ class BreakevenChart extends StatelessWidget {
     }
 
     if (target != null) {
-      put('淨利目標 ${money.format(target)}', style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
+      put('營業額目標 ${money.format(target)}', style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
     }
     if (breakeven != null) {
       put('打平 ${money.format(breakeven)}', style, s.y(breakeven!),
@@ -154,7 +154,7 @@ class BreakevenChart extends StatelessWidget {
     if (reach != null) {
       final x = s.crossX(cumulative, target!, reach);
       final above = (x - 6, true, true), below = (x + 6, false, false);
-      put('${month.month}/$reach 達淨利目標', mark, s.y(target!),
+      put('${month.month}/$reach 達營業額目標', mark, s.y(target!),
           x > w * 0.45 ? [above, below, (x + 6, false, true)] : [below, above, (x - 6, true, false)]);
     }
     return placed;
@@ -268,7 +268,7 @@ class _Painter extends CustomPainter {
       );
     }
     if (reach != null) {
-      // 達淨利目標：實心金點
+      // 達營業額目標：實心金點
       var dot = Offset(s.crossX(c.cumulative, c.target!, reach!), s.y(c.target!));
       if (ring != null) dot = separateMarker(ring, dot, s.size.width);
       canvas.drawCircle(dot, 3.5, Paint()..color = AppColors.primary);

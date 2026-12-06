@@ -11,23 +11,23 @@ void main() {
   });
 
   test('右上角：還差／超過目標；結束的月份加「整月」；沒設目標不顯示', () {
-    expect(targetGapText(revenue: 200000, target: 480000, monthEnded: false), '距淨利目標還差 NT\$ 280,000');
-    expect(targetGapText(revenue: 520000, target: 480000, monthEnded: true), '整月超過淨利目標 NT\$ 40,000');
-    expect(targetGapText(revenue: 480000, target: 480000, monthEnded: true), '整月剛好達到淨利目標');
-    expect(targetGapText(revenue: 480000, target: 480000, monthEnded: false), '剛好達到淨利目標');
+    expect(targetGapText(revenue: 200000, target: 480000, monthEnded: false), '距營業額目標還差 NT\$ 280,000');
+    expect(targetGapText(revenue: 520000, target: 480000, monthEnded: true), '整月超過營業額目標 NT\$ 40,000');
+    expect(targetGapText(revenue: 480000, target: 480000, monthEnded: true), '整月剛好達到營業額目標');
+    expect(targetGapText(revenue: 480000, target: 480000, monthEnded: false), '剛好達到營業額目標');
     expect(targetGapText(revenue: 1, target: null, monthEnded: false), isNull);
-    expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距淨利目標還差 \$ 1,000');
+    expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距營業額目標還差 \$ 1,000');
   });
 
   test('差不到半元也算到了：過線那天跟右上角的差額文字同一個精度（整數元）', () {
     expect(breakevenCrossDay([100.0, 479999.6], 480000), 2);
-    expect(targetGapText(revenue: 479999.6, target: 480000, monthEnded: false), '剛好達到淨利目標');
+    expect(targetGapText(revenue: 479999.6, target: 480000, monthEnded: false), '剛好達到營業額目標');
     expect(breakevenCrossDay([100.0, 479999.4], 480000), isNull);
   });
 
   test('剛好差半元：圖上不標達標，右上角寫還差 1 元，兩邊一致（複審 2026-12-06 P3）', () {
     expect(breakevenCrossDay([100.0, 479999.5], 480000), isNull);
-    expect(targetGapText(revenue: 479999.5, target: 480000, monthEnded: false), '距淨利目標還差 NT\$ 1');
+    expect(targetGapText(revenue: 479999.5, target: 480000, monthEnded: false), '距營業額目標還差 NT\$ 1');
     expect(breakevenCrossDay([100.0, 479999.5, 480000], 480000), 3);
   });
 
@@ -71,22 +71,22 @@ void main() {
   testWidgets('有打平、目標：線旁寫名稱和金額，標出過打平的那天', (t) async {
     await t.pumpWidget(chart(breakeven: 300000, target: 480000));
     expect(find.text('打平 300,000'), findsOneWidget);
-    expect(find.text('淨利目標 480,000'), findsOneWidget);
+    expect(find.text('營業額目標 480,000'), findsOneWidget);
     expect(find.text('12/10 過打平'), findsOneWidget); // 30,000 × 10 = 300,000
-    expect(find.text('12/16 達淨利目標'), findsOneWidget); // 30,000 × 16 = 480,000
+    expect(find.text('12/16 達營業額目標'), findsOneWidget); // 30,000 × 16 = 480,000
     expect(find.text('12/1'), findsOneWidget);
     expect(find.text('12/31'), findsOneWidget);
   });
 
-  testWidgets('還沒到淨利目標：不標「達淨利目標」', (t) async {
+  testWidgets('還沒到營業額目標：不標「達營業額目標」', (t) async {
     await t.pumpWidget(chart(breakeven: 300000, target: 480000, days: 12));
     expect(find.text('12/10 過打平'), findsOneWidget);
-    expect(find.textContaining('達淨利目標'), findsNothing);
+    expect(find.textContaining('達營業額目標'), findsNothing);
   });
 
-  testWidgets('兩條線很近：打平的字改放右邊，不跟淨利目標疊在一起', (t) async {
+  testWidgets('兩條線很近：打平的字改放右邊，不跟營業額目標疊在一起', (t) async {
     await t.pumpWidget(chart(breakeven: 470000, target: 480000));
-    final be = t.getRect(find.text('打平 470,000')), tg = t.getRect(find.text('淨利目標 480,000'));
+    final be = t.getRect(find.text('打平 470,000')), tg = t.getRect(find.text('營業額目標 480,000'));
     expect(be.overlaps(tg), isFalse);
     expect(be.right, closeTo(t.getRect(find.byType(BreakevenChart)).right, 0.5));
   });
@@ -97,7 +97,7 @@ void main() {
     expect(find.textContaining('目標'), findsNothing);
   });
 
-  testWidgets('同一天過打平又達淨利目標、兩條線很近：四個字都不重疊', (t) async {
+  testWidgets('同一天過打平又達營業額目標、兩條線很近：四個字都不重疊', (t) async {
     // 第 10 天從 460,000 跳到 490,000，一次跨過 470,000 和 480,000
     await t.pumpWidget(MaterialApp(
       home: Scaffold(
@@ -113,7 +113,7 @@ void main() {
         ),
       ),
     ));
-    final texts = ['打平 470,000', '淨利目標 480,000', '12/10 過打平', '12/10 達淨利目標'];
+    final texts = ['打平 470,000', '營業額目標 480,000', '12/10 過打平', '12/10 達營業額目標'];
     final rects = [for (final x in texts) t.getRect(find.text(x))];
     for (var i = 0; i < rects.length; i++) {
       for (var j = i + 1; j < rects.length; j++) {
