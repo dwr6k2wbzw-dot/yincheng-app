@@ -5,6 +5,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -16,15 +18,27 @@ import 'package:yincheng_ops/screens/dashboard_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 「資料庫」那邊的身分：[demoteTo] 設了，就把老闆那家店的身分換掉（模擬老闆在別台裝置降權）
+/// [offline] 設了就讀不到（模擬沒網路）；[hold] 設了，每次查詢都等測試自己放行（模擬回應先後顛倒）
 class _Repo extends DemoRepository {
   Role? demoteTo;
+  bool offline = false;
+  bool hold = false;
+  final held = <Completer<void>>[];
   @override
   bool get isSignedIn => true;
   @override
-  Future<List<Membership>> myMemberships() async => [
-        for (final m in await super.myMemberships())
-          demoteTo != null && m.role == Role.owner ? _as(m, demoteTo!) : m
-      ];
+  Future<List<Membership>> myMemberships() async {
+    final role = demoteTo; // 送出查詢當下的身分
+    if (hold) {
+      final c = Completer<void>();
+      held.add(c);
+      await c.future;
+    }
+    if (offline) throw Exception('沒網路');
+    return [
+      for (final m in await super.myMemberships()) role != null && m.role == Role.owner ? _as(m, role) : m
+    ];
+  }
 }
 
 Future<AppState> _open(WidgetTester tester, {required bool confirmed, _Repo? repo}) async {
@@ -102,5 +116,63 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsNothing);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);
+  });
+
+  testWidgets('確認身分失敗（沒網路）：打平和目標先收起來、開著的視窗關掉；按設定也不打開', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsOneWidget);
+    repo.offline = true;
+    expect(await state.refreshRoles(), isFalse);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    expect(find.byKey(const Key('breakeven-edit')), findsNothing);
+    expect(find.textContaining('距淨利目標'), findsNothing);
+    // 網路回來、身分確認是老闆：重新出現
+    repo.offline = false;
+    expect(await state.refreshRoles(), isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-edit')), findsOneWidget);
+    // 按下時剛好斷線：不打開，提示稍後再試
+    repo.offline = true;
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    expect(find.textContaining('確認不到你的身分'), findsOneWidget);
+  });
+
+  testWidgets('先送出的舊查詢比較晚回來：不會蓋掉已經生效的降權', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    repo.hold = true;
+    final older = state.refreshRoles(); // 送出時還是老闆
+    repo.demoteTo = Role.staff;
+    final newer = state.refreshRoles(); // 送出時已降成員工
+    repo.held[1].complete();
+    expect(await newer, isTrue);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-edit')), findsNothing);
+    repo.held[0].complete();
+    expect(await older, isFalse);
+    await tester.pumpAndSettle();
+    expect(state.current!.role, Role.staff);
+    expect(find.byKey(const Key('breakeven-edit')), findsNothing);
+    expect(find.textContaining('距淨利目標'), findsNothing);
+  });
+
+  testWidgets('登出後，登出前送出的查詢才回來：不會把身分套回去', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    repo.hold = true;
+    final pending = state.refreshRoles();
+    state.clear();
+    repo.held[0].complete();
+    expect(await pending, isFalse);
+    expect(state.memberships, isEmpty);
+    expect(state.rolesConfirmed, isFalse);
   });
 }

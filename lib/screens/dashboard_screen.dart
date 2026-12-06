@@ -345,10 +345,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 打平、目標營業額（ops 0204）：老闆、店長自己填，每個月都用同一組；空白＝不畫那條線
   Future<void> _editBreakeven(BreakevenLines cur) async {
-    // 打開前先向資料庫確認身分：在別台裝置被降成員工的話就不打開（複審 2026-12-06 P2）
+    // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）
     final app = AppScope.of(context);
-    await app.refreshRoles();
-    if (!mounted || !_linesAllowed(app)) return;
+    final ok = await app.refreshRoles();
+    if (!mounted) return;
+    if (!ok) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('現在確認不到你的身分，請連上網路後再試一次')));
+      return;
+    }
+    if (!_linesAllowed(app)) return;
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
