@@ -6,6 +6,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,6 +26,7 @@ class _Repo extends DemoRepository {
   bool sample = false;
   bool failBooking = false;
   Object? renameError;
+  Completer<void>? hold;
   final renames = <String>[];
   final bookingSaves = <Map<String, dynamic>>[];
 
@@ -48,6 +51,7 @@ class _Repo extends DemoRepository {
   @override
   Future<String> renameStore(String storeId, String newName) async {
     renames.add(newName);
+    if (hold != null) await hold!.future;
     if (renameError != null) throw renameError!;
     name = newName.trim();
     return name;
@@ -199,5 +203,24 @@ void main() {
     await _open(tester, _Repo(name: '示範酒吧')..sample = true);
     expect(find.byKey(const Key('store-rename')), findsNothing);
     expect(find.text('範例店的店名不能改'), findsOneWidget);
+  });
+  testWidgets('存的時候點外面、按返回都關不掉；存好才換成新店名', (tester) async {
+    final repo = _Repo(name: '小館')..hold = Completer<void>();
+    await _open(tester, repo);
+    await tester.tap(find.byKey(const Key('store-rename')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('store-rename-field')), '巷口小館');
+    await tester.tap(find.byKey(const Key('store-rename-save')));
+    await tester.pump();
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pump();
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(find.byType(AlertDialog), findsOneWidget);
+    repo.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(find.text('巷口小館'), findsWidgets);
+    await _drain(tester);
   });
 }

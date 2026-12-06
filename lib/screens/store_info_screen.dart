@@ -309,7 +309,10 @@ class _RenameDialogState extends State<_RenameDialog> {
   Widget build(BuildContext context) {
     final note = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
     final booking = widget.bookingName;
-    return AlertDialog(
+    // 存的時候不能關（點外面、按返回）：不然店名改好了畫面卻沒換、還可能再改一次多算次數（Codex P2）
+    return PopScope(
+      canPop: !_busy,
+      child: AlertDialog(
       title: const Text('改店名'),
       content: SizedBox(
         width: 400,
@@ -356,6 +359,7 @@ class _RenameDialogState extends State<_RenameDialog> {
               : const Text('改好了'),
         ),
       ],
+    ),
     );
   }
 }
