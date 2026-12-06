@@ -20,6 +20,7 @@ import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'attendance_screen.dart';
 import 'shift_history_screen.dart';
 import 'shift_plan_screen.dart';
+import 'shift_people_screen.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
 
@@ -733,10 +734,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
+  /// 排班人員（老闆 2026-12-06）：排班身份（正職／兼職）、加入排班；還沒有人時直接到員工資料新增
   Future<void> _managePeople(ShiftMonth d) async {
     await Navigator.of(context).push(MaterialPageRoute(
-        // 員工名單合一（修改清單 #30，老闆 2026-12-06）：班表人員、成員、員工資料都在「員工」這一頁
-        builder: (_) => StaffScreen(membership: widget.membership)));
+        builder: (_) => d.people.isEmpty
+            ? StaffScreen(membership: widget.membership)
+            : ShiftPeopleScreen(membership: widget.membership)));
     _reload();
   }
 
@@ -1047,7 +1050,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       style: _gridButtonStyle,
                       onPressed: () => _managePeople(d),
                       icon: const Icon(Icons.people_outline),
-                      label: const Text('員工'),
+                      label: const Text('排班人員'),
                     ),
                     false
                   ),

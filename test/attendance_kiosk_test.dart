@@ -167,7 +167,7 @@ void reviewTests() {
       expect(find.text('打卡（試行）'), findsNothing, reason: '沒開打卡就不顯示打卡卡片');
       expect(find.text('掃碼打卡'), findsNothing);
       // 修改清單 #30：員工資料併進「員工」名單
-      await tester.tap(find.widgetWithText(OutlinedButton, '員工'));
+      await tester.tap(find.widgetWithText(OutlinedButton, '員工資料'));
       await tester.pumpAndSettle();
       expect(find.text('員工・小城外'), findsOneWidget);
       expect(find.byType(TabBar), findsNothing, reason: '只有員工名單，沒有打卡相關分頁');
@@ -197,7 +197,7 @@ void reviewTests() {
 
       await tester.pumpWidget(_wrap(repo, AttendanceCard(key: UniqueKey(), membership: m, data: _emptyMonth, codeTimes: const {})));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, '員工'));
+      await tester.tap(find.widgetWithText(OutlinedButton, '員工資料'));
       await tester.pumpAndSettle();
       expect(find.text('員工・隱城'), findsOneWidget);
       expect(find.byType(TabBar), findsNothing);

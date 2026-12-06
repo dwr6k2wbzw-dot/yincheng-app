@@ -171,7 +171,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
   testWidgets('只加到班表的人：存好點開就能填員工資料（Codex P2）', (tester) async {
-    final (repo, store) = await _openFresh(tester);
+    await _openFresh(tester);
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-add-person')));
@@ -182,6 +182,26 @@ void main() {
     await tester.tap(find.text('林新人'));
     await _settle(tester);
     expect(find.byKey(const Key('staff-sheet-hr')), findsOneWidget, reason: '員工資料一起重讀了');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('⋯「邀請成員」直接打開邀請，班表上還沒對應的人可以選（老闆 2026-12-06）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+    final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+    await tester.pumpWidget(_wrap(
+        repo,
+        Builder(
+            builder: (c) =>
+                Scaffold(body: TextButton(onPressed: () => openInviteScreen(c, m), child: const Text('邀請成員'))))));
+    await tester.tap(find.text('邀請成員'));
+    await _settle(tester);
+    expect(find.byType(InviteScreen), findsOneWidget);
+    expect(find.text('他已經在班表上'), findsOneWidget, reason: '班表上有還沒對應的人可以選');
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -224,7 +224,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Expanded(
                 child: Text(
                     me.canManage
-                        ? (_payrollOk ? '員工・薪資' : '員工')
+                        ? (_payrollOk ? '員工資料・薪資' : '員工資料')
                         : me.bindingPending
                             ? '員工資料'
                             : '薪資單',
@@ -232,7 +232,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ]),
           const SizedBox(height: 6),
           if (me.canManage)
-            Text('這家店還沒開放打卡；員工、薪資照常可以用',
+            Text('這家店還沒開放打卡；員工資料、薪資照常可以用',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
           else if (me.bindingPending)
             Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次',
@@ -249,7 +249,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                       .push(MaterialPageRoute(
                           builder: (_) => StaffScreen(membership: widget.membership)))
                       .then((_) => widget.onPeopleChanged?.call()),
-                  child: const Text('員工'),
+                  child: const Text('員工資料'),
                 ),
               ..._payrollButtons(me),
               // 打卡設定（ops 0163）：公版的老闆在這裡打開打卡
@@ -390,7 +390,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                           .push(MaterialPageRoute(
                               builder: (_) => StaffScreen(membership: widget.membership)))
                           .then((_) => widget.onPeopleChanged?.call()),
-                      child: const Text('員工'),
+                      child: const Text('員工資料'),
                     ),
                   ..._payrollButtons(me),
                 ]),

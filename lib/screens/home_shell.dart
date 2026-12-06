@@ -173,51 +173,63 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
     final hasSchedule = StoreFeatures.of(m.storeName).schedule;
-    final tabs = widget.saasNav ? _saasTabs(m, kiosk, hasSchedule) : <(Widget, NavigationDestination)>[
-      if (kiosk != null && kiosk.storeId == m.storeId)
-        (
-          PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk),
-          const NavigationDestination(icon: Icon(Icons.dialpad), selectedIcon: Icon(Icons.dialpad), label: '打卡'),
-        ),
-      if (m.isPartTime) ...[
-        (
-          DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
-          const NavigationDestination(icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist_outlined), label: '交接'),
-        ),
-        // 兼職也看得到、也能操作庫存（0067，老闆 2026-10-26）
-        (
-          StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
-          const NavigationDestination(
-              icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2_outlined), label: '庫存'),
-        ),
-      ] else ...[
-      (
-        DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
-        const NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_outlined), label: '總覽'),
-      ),
-      if (m.canSeeRevenue)
-        (
-          RevenueScreen(
-              key: ValueKey('r-${m.storeId}'),
-              membership: m,
-              initialMonth: _revenueMonth,
-              onMonthChanged: (month) => _revenueMonth = month),
-          const NavigationDestination(
-              icon: Icon(Icons.point_of_sale_outlined), selectedIcon: Icon(Icons.point_of_sale_outlined), label: '營收'),
-        ),
-      (
-        PurchasesScreen(key: ValueKey('p-${m.storeId}'), membership: m),
-        const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_outlined), label: '進貨'),
-      ),
-      // 庫存（老闆 2026-10-16：銷貨單分頁改回盤點、分頁名稱叫「庫存」；銷貨單照片已併到進貨）
-      (
-        StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
-        const NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined), selectedIcon: Icon(Icons.inventory_2_outlined), label: '庫存'),
-      ),
-      ],
-    ];
+    final tabs = widget.saasNav
+        ? _saasTabs(m, kiosk, hasSchedule)
+        : <(Widget, NavigationDestination)>[
+            if (kiosk != null && kiosk.storeId == m.storeId)
+              (
+                PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk),
+                const NavigationDestination(icon: Icon(Icons.dialpad), selectedIcon: Icon(Icons.dialpad), label: '打卡'),
+              ),
+            if (m.isPartTime) ...[
+              (
+                DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
+                const NavigationDestination(
+                    icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist_outlined), label: '交接'),
+              ),
+              // 兼職也看得到、也能操作庫存（0067，老闆 2026-10-26）
+              (
+                StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
+                const NavigationDestination(
+                    icon: Icon(Icons.inventory_2_outlined),
+                    selectedIcon: Icon(Icons.inventory_2_outlined),
+                    label: '庫存'),
+              ),
+            ] else ...[
+              (
+                DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
+                const NavigationDestination(
+                    icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_outlined), label: '總覽'),
+              ),
+              if (m.canSeeRevenue)
+                (
+                  RevenueScreen(
+                      key: ValueKey('r-${m.storeId}'),
+                      membership: m,
+                      initialMonth: _revenueMonth,
+                      onMonthChanged: (month) => _revenueMonth = month),
+                  const NavigationDestination(
+                      icon: Icon(Icons.point_of_sale_outlined),
+                      selectedIcon: Icon(Icons.point_of_sale_outlined),
+                      label: '營收'),
+                ),
+              (
+                PurchasesScreen(key: ValueKey('p-${m.storeId}'), membership: m),
+                const NavigationDestination(
+                    icon: Icon(Icons.receipt_long_outlined),
+                    selectedIcon: Icon(Icons.receipt_long_outlined),
+                    label: '進貨'),
+              ),
+              // 庫存（老闆 2026-10-16：銷貨單分頁改回盤點、分頁名稱叫「庫存」；銷貨單照片已併到進貨）
+              (
+                StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
+                const NavigationDestination(
+                    icon: Icon(Icons.inventory_2_outlined),
+                    selectedIcon: Icon(Icons.inventory_2_outlined),
+                    label: '庫存'),
+              ),
+            ],
+          ];
     if (hasSchedule && !widget.saasNav) {
       tabs.add((
         ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
@@ -232,142 +244,172 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final theme = Theme.of(context);
     final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位'}.contains(labels[tab]);
     return Theme(
-      data: fabTab
-          ? theme.copyWith(
-              snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
-          : theme,
-      child: Scaffold(
-      appBar: AppBar(
-        title: _StoreSwitcher(state: state),
-        actions: widget.saasNav ? _saasActions(m, hasSchedule) : [
-          // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
-          if (canUseAssistant(m))
-            IconButton(
-              key: ValueKey('ai-${m.storeId}'),
-              tooltip: 'AI 助理',
-              icon: const Icon(Icons.auto_awesome_outlined),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
-            ),
-          HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m),
-          NotificationBell(
-            key: ValueKey('bell-${m.storeId}'),
-            membership: m,
-            onOpenSchedule: hasSchedule ? () => _go('班表') : null,
-          ),
-          PopupMenuButton<String>(
-            tooltip: '更多',
-            onSelected: (v) async {
-              if (v == 'docs') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m)));
-                return;
-              }
-              if (v == 'members') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: m)));
-                return;
-              }
-              if (v == 'pwish') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: m)));
-                return;
-              }
-              if (v == 'padmin') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const PlatformAdminWishesScreen()));
-                return;
-              }
-              if (v == 'ai') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreAiScreen(membership: m)));
-                return;
-              }
-              if (v == 'asetup') {
-                // 公版：打卡開始使用、打卡設定合成一頁（修改清單 #42）
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: m)));
-                return;
-              }
-              if (v == 'cats') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => CostCategoriesScreen(membership: m)));
-                return;
-              }
-              if (v == 'line') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: m)));
-                return;
-              }
-              if (v == 'attset') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => AttendanceSettingsScreen(membership: m)));
-                return;
-              }
-              if (v == 'pwd') {
-                Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
-                return;
-              }
-              if (v == 'code') {
-                enterInviteCode(context);
-                return;
-              }
-              final ok = await showDialog<bool>(
-                context: context,
-                builder: (c) => AlertDialog(
-                  title: const Text('登出'),
-                  content: Text('確定要登出 ${state.repo.currentUserEmail ?? ''}？'),
-                  actions: [
-                    TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-                    FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('登出')),
+        data: fabTab
+            ? theme.copyWith(
+                snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
+            : theme,
+        child: Scaffold(
+          appBar: AppBar(
+            title: _StoreSwitcher(state: state),
+            actions: widget.saasNav
+                ? _saasActions(m, hasSchedule)
+                : [
+                    // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
+                    if (canUseAssistant(m))
+                      IconButton(
+                        key: ValueKey('ai-${m.storeId}'),
+                        tooltip: 'AI 助理',
+                        icon: const Icon(Icons.auto_awesome_outlined),
+                        onPressed: () => Navigator.of(context)
+                            .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
+                      ),
+                    HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m),
+                    NotificationBell(
+                      key: ValueKey('bell-${m.storeId}'),
+                      membership: m,
+                      onOpenSchedule: hasSchedule ? () => _go('班表') : null,
+                    ),
+                    PopupMenuButton<String>(
+                      tooltip: '更多',
+                      onSelected: (v) async {
+                        if (v == 'docs') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'members') {
+                          // 老闆 2026-12-06：這裡叫「邀請成員」、直接打開邀請；員工名單在班表頁「員工」、打卡卡片「員工資料」
+                          await openInviteScreen(context, m);
+                          return;
+                        }
+                        if (v == 'pwish') {
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'padmin') {
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => const PlatformAdminWishesScreen()));
+                          return;
+                        }
+                        if (v == 'ai') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreAiScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'asetup') {
+                          // 公版：打卡開始使用、打卡設定合成一頁（修改清單 #42）
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'cats') {
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => CostCategoriesScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'line') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'attset') {
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => AttendanceSettingsScreen(membership: m)));
+                          return;
+                        }
+                        if (v == 'pwd') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
+                          return;
+                        }
+                        if (v == 'code') {
+                          enterInviteCode(context);
+                          return;
+                        }
+                        final ok = await showDialog<bool>(
+                          context: context,
+                          builder: (c) => AlertDialog(
+                            title: const Text('登出'),
+                            content: Text('確定要登出 ${state.repo.currentUserEmail ?? ''}？'),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+                              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('登出')),
+                            ],
+                          ),
+                        );
+                        if (ok == true) await state.repo.signOut();
+                      },
+                      // 公版：分組、多「店家資料」「說明」（試用報告 2026-12-02：11 項沒分組）；隱城／小城外這一份照舊
+                      itemBuilder: (_) => [
+                        // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
+                        if (m.role == Role.owner || m.role == Role.manager)
+                          const PopupMenuItem(
+                              value: 'members',
+                              child: ListTile(leading: Icon(Icons.person_add_alt_1), title: Text('邀請成員'))),
+                        // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
+                        const PopupMenuItem(
+                            value: 'docs',
+                            child: ListTile(
+                                leading: Icon(Icons.folder_copy_outlined),
+                                title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
+                        // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
+                        if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
+                          const PopupMenuItem(
+                              value: 'pwish',
+                              child: ListTile(leading: Icon(Icons.lightbulb_outline), title: Text('許願單'))),
+                        // 客戶許願（平台）（ops 0159）：公版那一份、而且是平台管理者（後台加的）才有
+                        if (AppConfig.selfSignup && state.platformAdmin)
+                          const PopupMenuItem(
+                              value: 'padmin',
+                              child: ListTile(leading: Icon(Icons.inbox_outlined), title: Text('客戶許願（平台）'))),
+                        // AI 設定：老闆 2026-12-01 起兩家店也能接自己的 AI（AI 助理「預設店裡的 Claude，可改接自己的」）
+                        if (m.role == Role.owner)
+                          const PopupMenuItem(
+                              value: 'ai', child: ListTile(leading: Icon(Icons.memory_outlined), title: Text('AI 設定'))),
+                        // 進貨類別（ops 0165）：公版那一份才有，只有老闆；照日報表的店（隱城、小城外）不出現
+                        if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.of(m.storeName).excelSynced)
+                          const PopupMenuItem(
+                              value: 'cats',
+                              child: ListTile(leading: Icon(Icons.category_outlined), title: Text('進貨類別'))),
+                        if (AppConfig.selfSignup && m.role == Role.owner)
+                          const PopupMenuItem(
+                              value: 'line',
+                              child: ListTile(leading: Icon(Icons.forum_outlined), title: Text('LINE 官方帳號'))),
+                        // 打卡設定（ops 0163）：公版那一份才有，只有老闆；開打卡、寬限、起算日、補登上限、店長看薪資
+                        if (AppConfig.selfSignup && m.role == Role.owner)
+                          const PopupMenuItem(
+                              value: 'attset', child: ListTile(leading: Icon(Icons.fingerprint), title: Text('打卡設定'))),
+                        // 打卡開始使用（ops 0164）：公版那一份才有，老闆、店長一步一步把打卡設好
+                        if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
+                          const PopupMenuItem(
+                              value: 'asetup',
+                              child: ListTile(leading: Icon(Icons.checklist_rtl), title: Text('打卡開始使用'))),
+                        // 修改自己的登入密碼（ops 0172）
+                        const PopupMenuItem(
+                            value: 'pwd', child: ListTile(leading: Icon(Icons.lock_outline), title: Text('修改登入密碼'))),
+                        const PopupMenuItem(
+                            value: 'code', child: ListTile(leading: Icon(Icons.key_outlined), title: Text('輸入邀請碼'))),
+                        const PopupMenuItem(
+                            value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('登出'))),
+                      ],
+                    ),
                   ],
-                ),
-              );
-              if (ok == true) await state.repo.signOut();
-            },
-            // 公版：分組、多「店家資料」「說明」（試用報告 2026-12-02：11 項沒分組）；隱城／小城外這一份照舊
-            itemBuilder: (_) => [
-              // 成員管理：老闆；0068 起店長也可以（邀請、看清單、取消自己發的邀請）
-              if (m.role == Role.owner || m.role == Role.manager)
-                const PopupMenuItem(value: 'members', child: ListTile(leading: Icon(Icons.group_outlined), title: Text('員工'))),
-              // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
-              const PopupMenuItem(value: 'docs', child: ListTile(leading: Icon(Icons.folder_copy_outlined), title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
-              // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
-              if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
-                const PopupMenuItem(value: 'pwish', child: ListTile(leading: Icon(Icons.lightbulb_outline), title: Text('許願單'))),
-              // 客戶許願（平台）（ops 0159）：公版那一份、而且是平台管理者（後台加的）才有
-              if (AppConfig.selfSignup && state.platformAdmin)
-                const PopupMenuItem(value: 'padmin', child: ListTile(leading: Icon(Icons.inbox_outlined), title: Text('客戶許願（平台）'))),
-              // AI 設定：老闆 2026-12-01 起兩家店也能接自己的 AI（AI 助理「預設店裡的 Claude，可改接自己的」）
-              if (m.role == Role.owner)
-                const PopupMenuItem(value: 'ai', child: ListTile(leading: Icon(Icons.memory_outlined), title: Text('AI 設定'))),
-              // 進貨類別（ops 0165）：公版那一份才有，只有老闆；照日報表的店（隱城、小城外）不出現
-              if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.of(m.storeName).excelSynced)
-                const PopupMenuItem(value: 'cats', child: ListTile(leading: Icon(Icons.category_outlined), title: Text('進貨類別'))),
-              if (AppConfig.selfSignup && m.role == Role.owner)
-                const PopupMenuItem(value: 'line', child: ListTile(leading: Icon(Icons.forum_outlined), title: Text('LINE 官方帳號'))),
-              // 打卡設定（ops 0163）：公版那一份才有，只有老闆；開打卡、寬限、起算日、補登上限、店長看薪資
-              if (AppConfig.selfSignup && m.role == Role.owner)
-                const PopupMenuItem(value: 'attset', child: ListTile(leading: Icon(Icons.fingerprint), title: Text('打卡設定'))),
-              // 打卡開始使用（ops 0164）：公版那一份才有，老闆、店長一步一步把打卡設好
-              if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
-                const PopupMenuItem(value: 'asetup', child: ListTile(leading: Icon(Icons.checklist_rtl), title: Text('打卡開始使用'))),
-              // 修改自己的登入密碼（ops 0172）
-              const PopupMenuItem(value: 'pwd', child: ListTile(leading: Icon(Icons.lock_outline), title: Text('修改登入密碼'))),
-              const PopupMenuItem(value: 'code', child: ListTile(leading: Icon(Icons.key_outlined), title: Text('輸入邀請碼'))),
-              const PopupMenuItem(value: 'logout', child: ListTile(leading: Icon(Icons.logout), title: Text('登出'))),
-            ],
           ),
-        ],
-      ),
-      body: Column(children: [
-        // 公版：試用剩幾天、只能看（ops 0188）。兩家店沒有訂閱紀錄，不會出現
-        _SubscriptionBanner(membership: m, sub: state.sub),
-        Expanded(
-          child: FadeTransition(
-            opacity: _fadeCurve,
-            // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
-            child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
+          body: Column(children: [
+            // 公版：試用剩幾天、只能看（ops 0188）。兩家店沒有訂閱紀錄，不會出現
+            _SubscriptionBanner(membership: m, sub: state.sub),
+            Expanded(
+              child: FadeTransition(
+                opacity: _fadeCurve,
+                // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
+                child:
+                    LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
+              ),
+            ),
+          ]),
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: tab,
+            onDestinationSelected: (i) => _go(labels[i]),
+            destinations: [for (final t in tabs) t.$2],
           ),
-        ),
-      ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: tab,
-        onDestinationSelected: (i) => _go(labels[i]),
-        destinations: [for (final t in tabs) t.$2],
-      ),
-    ));
+        ));
   }
 
   /// 公版的下方分頁（修改清單 #31）：總覽、訂位、班表與人事、帳務、更多。
@@ -452,7 +494,8 @@ class _SubscriptionBanner extends StatelessWidget {
               child: Row(children: [
                 Icon(b.warn ? Icons.lock_outline : Icons.schedule, size: 18, color: color),
                 const SizedBox(width: 10),
-                Expanded(child: Text(b.text, style: TextStyle(fontSize: AppType.small, height: 1.4, color: AppColors.text))),
+                Expanded(
+                    child: Text(b.text, style: TextStyle(fontSize: AppType.small, height: 1.4, color: AppColors.text))),
                 if (owner) ...[
                   const SizedBox(width: 8),
                   Text('方案', style: TextStyle(fontSize: AppType.small, color: color, fontWeight: AppFont.label)),
