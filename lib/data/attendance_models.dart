@@ -864,7 +864,7 @@ class OvertimeRequest {
 /// 班表頁打卡卡片的標題：照裡面放了什麼取名字（老闆 2026-12-05：薪資找不到入口，「卡片改名就好」）。
 /// [canManage]：老闆、店長；[payroll]：看得到薪資頁；[mine]：自己有對應到班表上的人（老闆帳號不算）
 String attendanceCardTitle({required bool canManage, required bool payroll, required bool mine}) {
-  if (canManage) return payroll ? '打卡・薪資・員工資料' : '打卡・員工資料';
+  if (canManage) return payroll ? '打卡・薪資・員工' : '打卡・員工';
   return mine ? '打卡・我的薪資單' : '打卡';
 }
 
@@ -875,7 +875,7 @@ String attendanceCardTitle({required bool canManage, required bool payroll, requ
 String? attendanceCardHint({required bool canManage, required bool payroll, required bool mine}) {
   final items = [
     if (mine) '我的出勤・補登',
-    if (canManage) ...['出勤管理', '員工資料'],
+    if (canManage) ...['出勤管理', '員工'],
     if (canManage && payroll) '薪資',
     if (mine) '我的薪資單',
   ];

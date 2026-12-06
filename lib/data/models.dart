@@ -888,6 +888,9 @@ class MemberInvite {
   final DateTime expiresAt;
   final String? invitedBy; // 誰發的（0068：店長只能取消自己發的）
   final bool kiosk; // 打卡用帳號的邀請碼（0164）：在「打卡開始使用」重新產生，不從成員管理重發
+  /// 加入後班表怎麼辦（ops 0204）：new 新增到班表／person 對到 [shiftPersonId]／none 或 null 不動班表
+  final String? shiftMode;
+  final String? shiftPersonId;
   MemberInvite(
       {required this.id,
       required this.displayName,
@@ -895,7 +898,9 @@ class MemberInvite {
       required this.createdAt,
       required this.expiresAt,
       this.invitedBy,
-      this.kiosk = false});
+      this.kiosk = false,
+      this.shiftMode,
+      this.shiftPersonId});
   bool get expired => expiresAt.isBefore(DateTime.now());
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
@@ -905,7 +910,8 @@ class MemberInvite {
         expiresAt: DateTime.parse(r['expires_at'] as String).toLocal(),
         invitedBy: r['invited_by'] as String?,
         kiosk: r['kiosk'] == true,
-      );
+        shiftMode: r['shift_mode'] as String?,
+        shiftPersonId: r['shift_person_id'] as String?);
 }
 
 /// 廠商銷貨單（小城外：掃描單據整理；只是明細參考，不影響成本率）

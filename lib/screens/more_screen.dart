@@ -11,7 +11,7 @@ import 'delete_account_screen.dart';
 import 'export_center_screen.dart';
 import 'help_screen.dart';
 import 'home_shell.dart' show enterInviteCode;
-import 'members_screen.dart';
+import 'staff_screen.dart';
 import 'plan_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
@@ -75,9 +75,9 @@ class MoreScreen extends StatelessWidget {
         SettingsTile(
             key: const Key('more-members'),
             icon: Icons.group_outlined,
-            title: '成員管理',
-            subtitle: '邀請同事、改身分、重設密碼',
-            onTap: () => push(MembersScreen(membership: m))),
+            title: '員工',
+            subtitle: '邀請同事、班表上的人、電話和薪資都在這一頁',
+            onTap: () => push(StaffScreen(membership: m))),
       if (mgr)
         SettingsTile(
             key: const Key('more-store'),

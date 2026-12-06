@@ -193,7 +193,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
       builder: (c) => AlertDialog(
         title: const Text('整批復原？'),
         content: Text(
-            '這一批匯入的 ${b.inserted} 位會改成「停用」（班表、排班不再出現），資料不會刪除，之後可以在班表人員重新顯示。\n'
+            '這一批匯入的 ${b.inserted} 位會改成「停用」（班表、排班不再出現），資料不會刪除，之後可以在「員工」重新顯示。\n'
             '已經打過卡、或已經有薪資資料的人會留著不動。每一批只能復原一次。'),
         actions: [
           TextButton(
@@ -298,7 +298,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
           _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
           _step('3', '沒問題就確認匯入；匯錯了可以整批復原（停用，不刪除）'),
           const SizedBox(height: 4),
-          Text('身分證、銀行帳號不在匯入裡，請之後在員工資料一位一位填。',
+          Text('身分證、銀行帳號不在匯入裡，請之後在「員工」點人一位一位填。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.caption,
@@ -356,7 +356,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
                   if (_done!.withPay > 0) '其中 ${_done!.withPay} 位已設好起薪。',
                   if (_done!.skipped.isNotEmpty)
                     '另外略過 ${_done!.skipped.length} 位（班表上已經有）。',
-                  '回到班表人員就看得到；記得替每個人連結手機帳號。',
+                  '回到「員工」就看得到；記得替每個人連結手機帳號。',
                 ].join('')),
           ],
           if (_preview != null && !_busy) ..._previewBlock(_preview!),
@@ -442,10 +442,10 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
         const SizedBox(height: 8),
         Text(
             _payDropped
-                ? '起薪的欄位已經清空，只匯名冊；起薪請老闆之後在員工資料設定。'
+                ? '起薪的欄位已經清空，只匯名冊；起薪請老闆之後在「員工」點人設定。'
                 : p.readyPay > 0
                     ? '其中 ${p.readyPay} 位會一起設好起薪。'
-                    : '這個檔案沒有起薪，之後可以在員工資料設定。',
+                    : '這個檔案沒有起薪，之後可以在「員工」點人設定。',
             style: TextStyle(
                 color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
       ],

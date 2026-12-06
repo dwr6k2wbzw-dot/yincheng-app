@@ -1899,6 +1899,27 @@ class DemoRepository implements Repository {
     }
   }
   @override
+  Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
+      {String mode = 'new', String? personId}) async {
+    if (mode == 'person' && (personId == null || storeIds.length != 1)) {
+      throw Exception('message: 對到班表上已經有的人，一次只能邀一家店,');
+    }
+    final code = await createInvite(storeIds, role, name);
+    // 示範版沒有人真的用碼加入：只記在等待加入的那一張上，畫面看得到會怎麼對應
+    final i = _demoInvites.first;
+    _demoInvites[0] = MemberInvite(
+        id: i.id,
+        displayName: i.displayName,
+        role: i.role,
+        createdAt: i.createdAt,
+        expiresAt: i.expiresAt,
+        invitedBy: currentUserId,
+        shiftMode: mode,
+        shiftPersonId: personId);
+    return code;
+  }
+
+  @override
   Future<String> createInvite(List<String> storeIds, Role role, String name) async {
     _onboardInvites++;
     // 每次一組新的（重發邀請碼時看得出換了；id 不重複，取消舊的才不會連新的一起拿掉）
@@ -1911,6 +1932,10 @@ class DemoRepository implements Repository {
   @override
   Future<List<MemberInfo>> storeMembers(String storeId) async =>
       List.of(_demoMembers);
+
+  /// 測試用：有人用邀請碼加入了（示範版沒有真的加入）
+  @visibleForTesting
+  void debugAddMember(MemberInfo m) => _demoMembers.add(m);
   @override
   Future<List<MemberInvite>> openInvites(String storeId) async =>
       List.of(_demoInvites);

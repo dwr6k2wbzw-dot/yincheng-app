@@ -189,7 +189,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                       subtitle: Text(
                           d.enabled
                               ? '員工用店裡的打卡平板輸入自己的密碼打卡'
-                              : '還沒開放：員工資料、薪資照常可以用',
+                              : '還沒開放：員工、薪資照常可以用',
                           style: const TextStyle(fontSize: AppType.small)),
                     ),
                   ],
@@ -282,7 +282,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   icon: Icons.payments_outlined,
                   title: '薪資',
                   children: [
-                    Text('店長看不看得到薪資，在「更多 → 成員管理」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
+                    Text('店長看不看得到薪資，在「更多 → 員工」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
                         style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   ],
                 ),

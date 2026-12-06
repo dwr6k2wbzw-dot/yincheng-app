@@ -35,17 +35,17 @@ void main() {
     String? hint({bool canManage = false, bool payroll = true, bool mine = false}) =>
         attendanceCardHint(canManage: canManage, payroll: payroll, mine: mine);
 
-    test('老闆：出勤管理、員工資料、薪資', () {
-      expect(hint(canManage: true), '出勤管理、員工資料、薪資在這裡');
+    test('老闆：出勤管理、員工、薪資', () {
+      expect(hint(canManage: true), '出勤管理、員工、薪資在這裡');
     });
     test('店長看不到薪資的店（ops 0139）：不寫薪資', () {
-      expect(hint(canManage: true, payroll: false), '出勤管理、員工資料在這裡');
+      expect(hint(canManage: true, payroll: false), '出勤管理、員工在這裡');
     });
     test('員工：自己的出勤、薪資單', () {
       expect(hint(mine: true), '我的出勤・補登、我的薪資單在這裡');
     });
     test('店長自己也排班：兩種都有', () {
-      expect(hint(canManage: true, mine: true), '我的出勤・補登、出勤管理、員工資料、薪資、我的薪資單在這裡');
+      expect(hint(canManage: true, mine: true), '我的出勤・補登、出勤管理、員工、薪資、我的薪資單在這裡');
     });
     test('帳號還沒對應到人的員工：沒有東西可說', () {
       expect(hint(), isNull);

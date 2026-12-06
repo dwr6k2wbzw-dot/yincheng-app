@@ -14,7 +14,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import 'booking_page_screen.dart';
-import 'members_screen.dart';
+import 'staff_screen.dart';
 import 'onboarding_action_bar.dart';
 import 'reservations_screen.dart';
 
@@ -302,7 +302,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _openMembers() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => MembersScreen(membership: widget.membership),
+        builder: (_) => StaffScreen(membership: widget.membership),
       ),
     );
     await _refresh();

@@ -11,7 +11,7 @@ import '../data/start_todo.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_hub_screen.dart';
-import 'members_screen.dart';
+import 'staff_screen.dart';
 import 'onboarding_screen.dart';
 import 'start_actions.dart';
 
@@ -57,7 +57,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
   Widget? page = switch (t.id) {
     'booking' => OnboardingScreen(membership: m),
     'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
-    'members' => MembersScreen(membership: m),
+    'members' => StaffScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
     _ => null,
   };
