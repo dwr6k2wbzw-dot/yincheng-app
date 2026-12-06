@@ -26,7 +26,7 @@ class _PhotoRepo extends DemoRepository {
   }
 }
 
-const _settings = ['班表人員', '班別／時段', '排班條件', '修改紀錄'];
+const _settings = ['排班人員', '班別／時段', '排班條件', '修改紀錄'];
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));

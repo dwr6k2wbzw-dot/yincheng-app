@@ -18,6 +18,22 @@ import 'staff_import_screen.dart';
 /// 員工（修改清單 #30，老闆 2026-12-06：成員、班表人員、員工資料合成一份名單；兩家店也一起改）：
 /// 一個人一列，標出 App 帳號、正職兼職、電話與薪資；點人看到班表、App 帳號、員工資料三段。
 /// 邀請時決定他是班表上的誰（ops 0204），用碼加入就自動對應；已經有帳號、還沒對應的列在「有 App 帳號、不在班表上」，點一下對應。
+/// 直接打開「邀請成員」（⋯ 選單，老闆 2026-12-06）：先讀班表上還沒對應帳號的人，讀不到就只能選新增／不排班
+Future<void> openInviteScreen(BuildContext context, Membership m) async {
+  final state = AppScope.of(context);
+  final ownerStores = state.memberships.where((x) => x.role == Role.owner || x.role == Role.manager).toList();
+  var people = const <ShiftPerson>[];
+  try {
+    people = [
+      for (final p in (await state.repo.shiftMonth(m.storeId, DateTime.now())).people)
+        if (p.userId == null) p
+    ];
+  } catch (_) {}
+  if (!context.mounted) return;
+  await Navigator.of(context)
+      .push(MaterialPageRoute(builder: (_) => InviteScreen(current: m, ownerStores: ownerStores, people: people)));
+}
+
 class StaffScreen extends StatefulWidget {
   const StaffScreen({super.key, required this.membership});
   final Membership membership;

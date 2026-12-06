@@ -97,8 +97,11 @@ void main() {
   testWidgets('員工：全名、暱稱都沒填就按儲存，留在視窗裡提示；填了才存', (tester) async {
     final repo = await signIn(tester);
     await pump(tester, repo, ScheduleScreen(membership: _owner));
-    // 修改清單 #30：班表人員併進「員工」名單；新增員工先選「只加到班表」
-    await tester.tap(find.widgetWithText(OutlinedButton, '員工'));
+    // 修改清單 #30：班表頁「排班人員」只管排班身份、加入排班；新增員工在員工資料，先選「只加到班表」
+    await tester.tap(find.widgetWithText(OutlinedButton, '排班人員'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('shift-people-staff')));
+    await tester.tap(find.byKey(const Key('shift-people-staff')));
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
