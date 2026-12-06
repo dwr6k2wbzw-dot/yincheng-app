@@ -636,9 +636,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     Text(
                         widget.attendanceEnabled
                             ? '建立時會帶入每個人的薪資，以及這個月「已確認」的打卡時數、天數（待確認的不算）。勞保、健保預設帶上個月的。'
-                            : AppConfig.selfSignup
-                                ? '這家店還沒開打卡：建立後時數、天數要自己填，點人進去可以直接帶入班表排的。勞保、健保預設帶上個月的。'
-                                : '這家店還沒開打卡：建立後時數、天數要手動填。勞保、健保預設帶上個月的。',
+                            : '這家店還沒開打卡：建立後時數、天數要自己填，點人進去可以直接帶入班表排的。勞保、健保預設帶上個月的。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                     const SizedBox(height: 12),
                     FilledButton(
@@ -762,9 +760,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   bool get _lsa => r.otMode == 'lsa';
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
 
-  /// 公版：沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
-  ScheduleFill? get _fill =>
-      scheduleFill(selfSignup: AppConfig.selfSignup, payType: r.payType, auto: _auto, sched: widget.sched);
+  /// 沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
+  ScheduleFill? get _fill => scheduleFill(payType: r.payType, auto: _auto, sched: widget.sched);
 
   @override
   void dispose() {

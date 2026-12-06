@@ -1008,6 +1008,19 @@ class DemoRepository implements Repository {
     const ShiftAccountCandidate(userId: 'u5', name: '小魚的帳號', role: 'parttime'),
   ];
   @override
+  Future<void> swapShift(String storeId, String aPerson, DateTime aDate, String bPerson, DateTime bDate,
+      String? aExpected, String? bExpected) async {
+    // 示範版：照資料庫（ops 0200）的規則比對畫面上看到的，再兩格各改一次
+    final a = (await shiftMonth(storeId, aDate)).mark(aPerson, aDate.day);
+    final b = (await shiftMonth(storeId, bDate)).mark(bPerson, bDate.day);
+    if (a != aExpected || b != bExpected) {
+      throw Exception('message: SHIFT_CHANGED：這兩格剛被別人改過了，請重新載入再換,');
+    }
+    await setShift(storeId, aPerson, aDate, b);
+    await setShift(storeId, bPerson, bDate, a);
+  }
+
+  @override
   Future<void> setShift(
     String storeId,
     String personId,

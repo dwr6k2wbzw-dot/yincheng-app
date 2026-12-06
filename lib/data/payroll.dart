@@ -584,12 +584,12 @@ class ScheduleFill {
 }
 
 /// 這個人可不可以帶入班表排的天數／時數；不行回 null。
-///   * 只在公版；月薪不用；有打卡帶入值（[auto]）的照打卡，不提供
+///   * 月薪不用；有打卡帶入值（[auto]）的照打卡，不提供（老闆 12/5 兩家店也開）
 ///   * 日薪：班表上班天數；時薪：班表時數四捨五入到 0.5 小時（薪資時數只收 0.5 的倍數）
 ///   * 班表上沒排、或排的班都沒設時間（算不出時數）：不提供
 /// [sched]：薪資預估裡這個人那一列（sched_days／sched_hours 一律照班表算）
-ScheduleFill? scheduleFill({required bool selfSignup, required String payType, double? auto, PayrollEstimateRow? sched}) {
-  if (!selfSignup || auto != null || sched == null) return null;
+ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstimateRow? sched}) {
+  if (auto != null || sched == null) return null;
   if (payType == 'daily') return sched.schedDays > 0 ? ScheduleFill(sched.schedDays.toDouble()) : null;
   if (payType != 'hourly') return null;
   final v = (sched.schedHours * 2).round() / 2;

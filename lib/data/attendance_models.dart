@@ -861,11 +861,18 @@ class OvertimeRequest {
       };
 }
 
-/// 班表頁的「打卡」卡片收起來時，下面那一行說裡面有什麼（只在公版；班表頁盤點 2026-12-05：
-/// 薪資、員工資料、我的薪資單都收在裡面，收起來只看到「打卡」兩個字，找不到入口）。沒有東西可說回 null。
+/// 班表頁打卡卡片的標題：照裡面放了什麼取名字（老闆 2026-12-05：薪資找不到入口，「卡片改名就好」）。
 /// [canManage]：老闆、店長；[payroll]：看得到薪資頁；[mine]：自己有對應到班表上的人（老闆帳號不算）
-String? attendanceCardHint({required bool selfSignup, required bool canManage, required bool payroll, required bool mine}) {
-  if (!selfSignup) return null;
+String attendanceCardTitle({required bool canManage, required bool payroll, required bool mine}) {
+  if (canManage) return payroll ? '打卡・薪資・員工資料' : '打卡・員工資料';
+  return mine ? '打卡・我的薪資單' : '打卡';
+}
+
+/// 班表頁的「打卡」卡片收起來時，下面那一行說裡面有什麼（班表頁盤點 2026-12-05：
+/// 薪資、員工資料、我的薪資單都收在裡面，收起來只看到「打卡」兩個字，找不到入口；老闆 12/5 兩家店也開）。
+/// 沒有東西可說回 null。
+/// [canManage]：老闆、店長；[payroll]：看得到薪資頁；[mine]：自己有對應到班表上的人（老闆帳號不算）
+String? attendanceCardHint({required bool canManage, required bool payroll, required bool mine}) {
   final items = [
     if (mine) '我的出勤・補登',
     if (canManage) ...['出勤管理', '員工資料'],

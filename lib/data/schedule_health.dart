@@ -61,20 +61,18 @@ bool isMonthScheduled(ShiftMonth m, ShiftPlanSetup? s) {
   return worked * 10 >= need * 8;
 }
 
-/// 班表頁正在看「這個月」時，要不要多一個「填下個月指休／可以上」的入口（只在公版）。
-/// 原本要先按「下個月」才看得到入口，員工在這個月的畫面上找不到（班表頁盤點 2026-12-05）。
+/// 班表頁正在看「這個月」時，要不要多一個「填下個月指休／可以上」的入口。
+/// 原本要先按「下個月」才看得到入口，員工在這個月的畫面上找不到（班表頁盤點 2026-12-05；老闆 12/5 兩家店也開）。
 /// 要顯示就回入口下面那一行說明，不顯示回 null。
 ///   * 老闆、店長：一直有（替大家填、劃特休不受截止日限制）
 ///   * 其他人：填寫截止日（含）以前才有；截止日讀不到就先顯示（進去填的時候資料庫照樣會擋）
 /// [today]：今天（跟資料庫一樣看日曆上的日期）；[viewMonth]：班表頁正在看的月份。
 String? nextMonthRequestHint({
-  required bool selfSignup,
   required bool manager,
   required DateTime today,
   required DateTime viewMonth,
   int? deadline,
 }) {
-  if (!selfSignup) return null;
   if (viewMonth.year != today.year || viewMonth.month != today.month) return null;
   if (deadline == null) return '正職點指休、兼職點可以上，排班會照著排';
   if (manager) return '替大家填，或請大家 ${today.month}/$deadline 前自己填';
@@ -140,6 +138,77 @@ List<PlanIssue> editIssues({
                   (i.personId == personId || i.code == 'pair')) ||
               (i.code == 'max' && i.personId == personId && !hadMax)))
         i,
+  ];
+}
+
+/// 換班（ops 0200）：兩格對調之後，這兩格會不會出問題（跟 [editIssues] 同一套檢查；
+/// 看 A 格時先把 B 格換好、看 B 格時先把 A 格換好）。同一句問題只列一次。
+List<PlanIssue> swapIssues({
+  required ShiftMonth data,
+  required ShiftPlanSetup setup,
+  required String aPerson,
+  required int aDay,
+  required String bPerson,
+  required int bDay,
+}) {
+  final a = data.mark(aPerson, aDay), b = data.mark(bPerson, bDay);
+  ShiftMonth withCell(String person, int day, String? mark) {
+    final marks = {for (final e in data.marks.entries) e.key: Map<int, String>.from(e.value)};
+    final m = marks.putIfAbsent(person, () => {});
+    if (mark == null) {
+      m.remove(day);
+    } else {
+      m[day] = mark;
+    }
+    return ShiftMonth(data.month, data.people, marks, data.notes, data.stats, data.photos, data.draft, data.options);
+  }
+
+  final both = withCell(aPerson, aDay, b);
+  final edits = [
+    ...editIssues(data: withCell(bPerson, bDay, a), setup: setup, personId: aPerson, day: aDay, mark: b),
+    ...editIssues(data: both, setup: setup, personId: bPerson, day: bDay, mark: a),
+  ];
+  // 少了一個班的那天（換成休或空白）：editIssues 不看下班的格子，另外看自訂規則（例：甲上班時乙也要上；Codex P2）
+  final swapped = ShiftMonth(data.month, data.people, {
+    for (final e in both.marks.entries) e.key: Map<int, String>.from(e.value),
+  }, data.notes, data.stats, data.photos, data.draft, data.options);
+  if (a == null) {
+    swapped.marks[bPerson]?.remove(bDay);
+  } else {
+    swapped.marks.putIfAbsent(bPerson, () => {})[bDay] = a;
+  }
+  // editIssues 已經看過多了班的那天（含那天所有自訂規則）；這裡只看只少了班、沒多班的那天（Codex P2 第二輪：
+  // 不要用日期去重，不然別條規則那天的舊問題會把新的蓋掉）
+  final gainDays = {if (ShiftMonth.isOn(b)) aDay, if (ShiftMonth.isOn(a)) bDay};
+  final loseDays = {if (!ShiftMonth.isOn(b)) aDay, if (!ShiftMonth.isOn(a)) bDay}.difference(gainDays);
+  final seen = <String>{};
+  return [
+    for (final i in [...edits, ..._newPairIssues(data, swapped, setup, loseDays)])
+      if (seen.add('${i.level}|${i.text}')) i,
+  ];
+}
+
+/// 換班之後才違反的自訂規則（一起上班／不能同一天）：只看換到的那兩天、換之前沒違反的
+List<PlanIssue> _newPairIssues(ShiftMonth before, ShiftMonth after, ShiftPlanSetup setup, Set<int> days) {
+  final names = {for (final p in before.people) p.id: p.label};
+  bool bad(ShiftMonth d, PairRule r, int day) {
+    final a = ShiftMonth.isOn(d.mark(r.a, day)), b = ShiftMonth.isOn(d.mark(r.b, day));
+    return r.isApart ? a && b : a && !b;
+  }
+
+  return [
+    for (final r in setup.pairRules)
+      if (names[r.a] != null && names[r.b] != null)
+        for (final day in days.toList()..sort())
+          if (bad(after, r, day) && !bad(before, r, day))
+            PlanIssue(
+                'pair',
+                1,
+                r.isApart
+                    ? '${names[r.a]} 跟 ${names[r.b]} ${before.month.month}/$day 同一天上班（設定不能同一天）'
+                    : '${names[r.a]} ${before.month.month}/$day 上班但 ${names[r.b]} 沒上（設定要一起上）',
+                personId: r.a,
+                days: [day]),
   ];
 }
 

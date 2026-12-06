@@ -183,9 +183,9 @@ class ShiftPlanCard extends StatelessWidget {
     final thisMonth = DateTime(now.year, now.month);
     final showRequest = !scheduled && !viewMonth.isBefore(next);
     final showAuto = manager && !scheduled && !viewMonth.isBefore(thisMonth);
-    // 公版：看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
-    final nextHint = nextMonthRequestHint(
-        selfSignup: AppConfig.selfSignup, manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
+    // 看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
+    final nextHint =
+        nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
     final tiles = <Widget>[
       if (nextHint != null)
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', nextHint,
@@ -346,7 +346,16 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         : p.isFull && _manager
             ? [null, 'on', 'off', 'special']
             : [null, 'on', 'off'];
-    final next = order[(order.indexOf(cur) + 1) % order.length];
+    // 老闆、店長替正職填（有特休）：點了跳出選單直接選（原本一直點換下一種，劃特休要點兩下、容易點過頭；老闆 2026-12-05）
+    final String? next;
+    if (order.contains('special')) {
+      final picked = await _pickRequest(p, day, cur, order);
+      if (picked == null || !mounted) return;
+      next = picked.isEmpty ? null : picked;
+      if (next == cur) return;
+    } else {
+      next = order[(order.indexOf(cur) + 1) % order.length];
+    }
     // ops 0137／0150：同一天最多幾位正職指休、每月最多幾天（每家店自己設）；員工直接擋，老闆店長提醒後可以超過
     if (next == 'off' && _planFull(p, _setup)) {
       final perDay = _setup!.offPerDay, monthMax = _setup!.offMonthMax;
@@ -400,6 +409,66 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       _load();
     }
+  }
+
+  /// 老闆、店長替正職點日子：選指休、特休、想上班（照排班時當正職或兼職的說法），或取消。
+  /// 回傳選的種類；選「取消，不填」回空字串；關掉選單回 null。
+  Future<String?> _pickRequest(ShiftPerson p, int day, String? cur, List<String?> order) {
+    final full = _planFull(p, _setup);
+    String label(String k) => switch (k) {
+          'off' => full ? '指休' : '不能上',
+          'on' => full ? '想上班' : '可以上',
+          _ => '特休',
+        };
+    String note(String k) => switch (k) {
+          'off' => full ? '排班時這天一定不排' : '排班時這天不排',
+          'on' => full ? '排班時盡量排這天' : '排班時只排有填可以上的日子',
+          _ => '不算在應休裡，累積特休會扣這天',
+        };
+    Color color(String k) => switch (k) {
+          'off' => const Color(0xFFE0A34A),
+          'on' => AppColors.good,
+          _ => const Color(0xFFC0392B),
+        };
+    return showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true, // 矮的螢幕（手機橫放）選項放不下時可以捲（Codex P2）
+      builder: (ctx) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.85),
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+            child: Text('${p.label}・${_month.month}/$day',
+                style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          ),
+          for (final k in order.whereType<String>())
+            ListTile(
+              key: Key('request-pick-$k'),
+              leading: Container(
+                  width: 18,
+                  height: 18,
+                  decoration: BoxDecoration(color: color(k), borderRadius: BorderRadius.circular(AppRadius.xs))),
+              title: Text(label(k)),
+              subtitle: Text(note(k), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              trailing: k == cur ? Icon(Icons.check, color: AppColors.primary, semanticLabel: '目前') : null,
+              onTap: () => Navigator.pop(ctx, k),
+            ),
+          if (cur != null)
+            ListTile(
+              key: const Key('request-pick-clear'),
+              leading: const Icon(Icons.close),
+              title: const Text('取消，不填'),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+          const SizedBox(height: 8),
+            ]),
+          ),
+        ),
+      ),
+    );
   }
 
   Map<int, Set<String>> get _taken =>
@@ -502,8 +571,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
                 p == null
                     ? ''
                     : _planFull(p, _setup)
-                        ? '${_manager ? '點一下＝指休，再點＝特休，再點＝想上班，再點＝取消' : '點一下＝指休，再點＝想上班，再點＝取消'}。目前指休 $offCount 天${onCount > 0 ? '、想上班 $onCount 天' : ''}${specialCount > 0 ? '、特休 $specialCount 天' : ''}。特休由店長劃，不算在應休裡。\n${offRuleText(_setup!.offPerDay, _setup!.offMonthMax)}'
-                        : '點一下＝可以上，再點＝不能上，再點＝取消。有填可以上，排班就只排那些天。目前可以上 $onCount 天${offCount > 0 ? '、不能上 $offCount 天' : ''}。',
+                        ? '${_manager ? '點日子選指休、特休或想上班' : '點一下＝指休，再點＝想上班，再點＝取消'}。目前指休 $offCount 天${onCount > 0 ? '、想上班 $onCount 天' : ''}${specialCount > 0 ? '、特休 $specialCount 天' : ''}。特休由店長劃，不算在應休裡。\n${offRuleText(_setup!.offPerDay, _setup!.offMonthMax)}'
+                        : '${_manager && p.isFull ? '點日子選可以上、不能上或特休' : '點一下＝可以上，再點＝不能上，再點＝取消'}。有填可以上，排班就只排那些天。目前可以上 $onCount 天${offCount > 0 ? '、不能上 $offCount 天' : ''}${specialCount > 0 ? '、特休 $specialCount 天' : ''}。',
                 style: const TextStyle(fontSize: AppType.small),
               ),
             ]),
