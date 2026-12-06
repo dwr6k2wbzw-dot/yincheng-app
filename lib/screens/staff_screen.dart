@@ -885,7 +885,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final m = _memberOf(p.userId);
     final e = _entryOf(p.id);
     final account = p.userId == null
-        ? sw('還沒對應 App 帳號')
+        ? swBind('還沒對應 App 帳號')
         : 'App：${m == null ? _accountName(p) : roleLabel(m.role)}${p.userVerified ? '' : '（還沒生效）'}';
     return ListTile(
       key: Key('staff-person-${p.id}'),
@@ -1001,7 +1001,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.send_outlined),
                 title: const Text('邀請他用 App'),
-                subtitle: const Text('產生邀請碼傳給他；他加入就自動對應到這個人', style: TextStyle(fontSize: AppType.small)),
+                subtitle: Text(swBind('產生邀請碼傳給他；他加入就自動對應到這個人'), style: TextStyle(fontSize: AppType.small)),
                 onTap: () => Navigator.pop(c, 'invite'),
               ),
               if (_canAssign(p))
@@ -1009,7 +1009,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   key: const Key('staff-sheet-assign'),
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.how_to_reg_outlined),
-                  title: const Text('他已經有帳號：對應過去'),
+                  title: Text(swBind('他已經有帳號：對應過去')),
                   onTap: () => Navigator.pop(c, 'assign'),
                 ),
             ] else ...[
@@ -1031,7 +1031,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   key: const Key('staff-sheet-assign'),
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.swap_horiz),
-                  title: Text(p.userVerified ? '改對應或解除' : '確認或改對應'),
+                  title: Text(swBind(p.userVerified ? '改對應或解除' : '確認或改對應')),
                   onTap: () => Navigator.pop(c, 'assign'),
                 ),
               if (_canManageMember(m)) ...[
@@ -1044,7 +1044,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 ),
               ],
               if (!_isOwner && p.userVerified)
-                Text('對應好的帳號要改，請找老闆', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text(swBind('對應好的帳號要改，請找老闆'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ],
             if (e != null) ...[
               _sheetLabel('員工資料'),
@@ -1113,7 +1113,7 @@ class _StaffScreenState extends State<StaffScreen> {
           Text('${m.email}・${roleLabel(m.role)}${m.active ? '' : '・已停權'}',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),
-          Text('這個帳號還沒對應到班表上的人。要排班、打卡、看自己的薪資單，就對應一下；老闆、打卡平板這類不用排班的，不用理它。',
+          Text(swBind('這個帳號還沒對應到班表上的人。要排班、打卡、看自己的薪資單，就對應一下；老闆、打卡平板這類不用排班的，不用理它。'),
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           if (canBind) ...[
             _sheetLabel('班表'),
@@ -1122,7 +1122,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 key: const Key('staff-account-bind'),
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.how_to_reg_outlined),
-                title: const Text('他是班表上的誰：對應過去'),
+                title: Text(swBind('他是班表上的誰：對應過去')),
                 onTap: () => Navigator.pop(c, 'bind'),
               ),
             ListTile(
@@ -1130,7 +1130,7 @@ class _StaffScreenState extends State<StaffScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person_add_alt_1),
               title: const Text('加到班表（新增一個人）'),
-              subtitle: Text('用「${m.displayName}」新增，並對應這個帳號', style: const TextStyle(fontSize: AppType.small)),
+              subtitle: Text(swBind('用「${m.displayName}」新增，並對應這個帳號'), style: const TextStyle(fontSize: AppType.small)),
               onTap: () => Navigator.pop(c, 'add'),
             ),
           ],
@@ -1163,7 +1163,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 Text('「${m.displayName}」是班表上的誰？',
                     style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('只列還沒對應帳號的人。對應好馬上生效：他登入後看得到自己的出勤、薪資單。',
+                Text(swBind('只列還沒對應帳號的人。對應好馬上生效：他登入後看得到自己的出勤、薪資單。'),
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 for (final q in free)
                   ListTile(
@@ -1188,7 +1188,7 @@ class _StaffScreenState extends State<StaffScreen> {
     try {
       await AppScope.of(context).repo.assignShiftAccount(p.id, m.userId);
       if (!mounted) return;
-      showMessage(context, '對應好了：「${p.label}」就是帳號「${m.displayName}」');
+      showMessage(context, swBind('對應好了：「${p.label}」就是帳號「${m.displayName}」'));
       await _loadAll();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1201,7 +1201,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final full = m.displayName.trim().isEmpty ? '新員工' : m.displayName.trim();
     final nick = full.length > 20 ? full.substring(0, 20) : full;
     if (_people.any((p) => p.name == nick)) {
-      showMessage(context, '班表上已經有「$nick」：請改用「他是班表上的誰」對應，或先把那個人改名', error: true);
+      showMessage(context, swBind('班表上已經有「$nick」：請改用「他是班表上的誰」對應，或先把那個人改名'), error: true);
       return;
     }
     try {
@@ -1219,7 +1219,7 @@ class _StaffScreenState extends State<StaffScreen> {
       if (created == null) throw Exception('message: 新增好了，但找不到這個人，請重新整理,');
       await repo.assignShiftAccount(created.id, m.userId);
       if (!mounted) return;
-      showMessage(context, '已加到班表，並對應帳號「${m.displayName}」');
+      showMessage(context, swBind('已加到班表，並對應帳號「${m.displayName}」'));
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -1237,7 +1237,7 @@ class _StaffScreenState extends State<StaffScreen> {
             key: const Key('staff-add-invite'),
             leading: const Icon(Icons.send_outlined),
             title: const Text('邀請他用 App'),
-            subtitle: const Text('產生邀請碼；他加入就出現在班表、對應好帳號', style: TextStyle(fontSize: AppType.small)),
+            subtitle: Text(swBind('產生邀請碼；他加入就出現在班表、對應好帳號'), style: TextStyle(fontSize: AppType.small)),
             onTap: () => Navigator.pop(c, 'invite'),
           ),
           ListTile(
@@ -1293,12 +1293,12 @@ class _StaffScreenState extends State<StaffScreen> {
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                    const InfoLine(
+                    InfoLine(
                       icon: Icons.info_outline,
                       text: '一個人一列：班表、App 帳號、員工資料都在這裡',
-                      detail: '點人可以改名字和正職兼職、邀請他用 App 或對應他的帳號、打開電話和薪資。'
+                      detail: swBind('點人可以改名字和正職兼職、邀請他用 App 或對應他的帳號、打開電話和薪資。'
                           '不用 App 的兼職也可以放進來，店裡的平板照樣能用密碼打卡；'
-                          '對應好 App 帳號，他的手機才看得到自己的出勤、薪資單。',
+                          '對應好帳號，他的手機才看得到自己的出勤、薪資單。'),
                     ),
                     if (noAccount > 0 || noFull > 0)
                       Padding(
@@ -1310,7 +1310,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             Expanded(
                               child: Text(
                                   [
-                                    if (noAccount > 0) sw('$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應之後，他的手機才看得到自己的出勤、薪資單）'),
+                                    if (noAccount > 0) swBind('$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應好，他的手機才看得到自己的出勤、薪資單）'),
                                     if (noFull > 0) '$noFull 位還沒填全名',
                                   ].join('\n'),
                                   style: const TextStyle(fontSize: AppType.small)),
@@ -1370,9 +1370,9 @@ class _StaffScreenState extends State<StaffScreen> {
                     ],
                     const SizedBox(height: 12),
                     Text(
-                        '人員不會被刪除（避免舊班表對不上）；不用了就點人關掉「顯示在班表」。\n'
-                        '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
-                        '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}',
+                        swBind('人員不會被刪除（避免舊班表對不上）；不用了就點人關掉「顯示在班表」。\n'
+                            '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
+                            '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'),
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ]),
                 ),

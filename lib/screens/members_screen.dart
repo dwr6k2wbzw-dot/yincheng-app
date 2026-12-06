@@ -5,6 +5,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
+import '../data/saas_words.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -111,7 +112,8 @@ class _InviteScreenState extends State<InviteScreen> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
             const Text('他是班表上的誰？', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text('只列還沒對應 App 帳號的人；他用邀請碼加入，就自動對應好。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            Text(swBind('只列還沒對應 App 帳號的人；他用邀請碼加入，就自動對應好。'),
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 8),
             for (final p in widget.people)
               ListTile(
@@ -145,7 +147,7 @@ class _InviteScreenState extends State<InviteScreen> {
         groupValue: _shift,
         onChanged: (v) => setState(() => _shift = v!),
         title: const Text('加入後新增到班表'),
-        subtitle: const Text('用上面的名字新增一個人，他加入就對應好自己的 App 帳號', style: TextStyle(fontSize: AppType.small)),
+        subtitle: Text(swBind('用上面的名字新增一個人，他加入就對應好自己的 App 帳號'), style: const TextStyle(fontSize: AppType.small)),
         contentPadding: EdgeInsets.zero,
       ),
       if (widget.people.isNotEmpty || widget.person != null)
