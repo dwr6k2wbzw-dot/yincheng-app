@@ -1945,8 +1945,14 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
     );
   }
 
+  /// 這張卡片讀的是哪一天（營業日）：標題的日期跟組數用同一天，過了午夜到 06:00 前都還是前一天
+  DateTime _day = _ReservationsScreenState._today();
+
+  /// 「今日訂位 · 12/6（日）」（老闆 2026-12-06）
+  String get _title => '今日訂位 · ${_day.month}/${_day.day}（${const ['日', '一', '二', '三', '四', '五', '六'][_day.weekday % 7]}）';
+
   Future<List<Reservation>> _load() {
-    final d = _ReservationsScreenState._today();
+    final d = _day = _ReservationsScreenState._today();
     return AppScope.of(context).repo.reservations(widget.membership.storeId, d, d);
   }
 
@@ -2007,7 +2013,11 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
-                    Text('今日訂位', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(_title, maxLines: 1, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                    ),
                     const SizedBox(height: 6),
                     if (ready && list.isNotEmpty)
                       FittedBox(
@@ -2046,7 +2056,8 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                   const SizedBox(width: 14),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('今日訂位', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                      Text(_title,
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                       const SizedBox(height: 2),
                       Text(ready && list.isNotEmpty ? '${list.length} 組 · $guests 位' : sub,
                           style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w500, fontFeatures: tabular)),

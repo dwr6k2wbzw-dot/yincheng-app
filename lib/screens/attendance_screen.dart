@@ -389,7 +389,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
                           .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('出勤管理'),
                     ),
-                  // 員工資料原本只在出勤管理的第 7 個分頁，手機上看不到（第四批驗收 2026-12-03）：打卡卡片上直接放一顆，跟沒開打卡時一樣
+                  // 員工資料原本只在出勤管理的第 7 個分頁，手機上看不到（第四批驗收 2026-12-03）：打卡卡片上直接放一顆，跟沒開打卡時一樣；
+                  // 出勤管理的分頁 2026-12-06 拿掉了，這顆是開了打卡的店唯一的入口，不要刪
                   if (me.canManage)
                     OutlinedButton(
                       onPressed: () => Navigator.of(context)
