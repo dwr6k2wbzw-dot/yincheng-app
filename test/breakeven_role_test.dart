@@ -27,6 +27,8 @@ class _Repo extends DemoRepository {
   final held = <Completer<void>>[];
   final saved = <BreakevenLines>[];
   final savedTargets = <double?>[];
+  /// 設了：只改目標要等測試放行才寫進去（模擬回應很慢）
+  Completer<void>? slowSave;
   @override
   bool get isSignedIn => true;
   @override
@@ -37,6 +39,7 @@ class _Repo extends DemoRepository {
   /// 照資料庫（ops 0204 breakeven_target_set）：只寫目標、打平照留；老闆的目標照「當下」的打平擋，店長不擋
   @override
   Future<void> saveBreakevenTarget(String storeId, double? target) async {
+    if (slowSave != null) await slowSave!.future;
     final b = (await super.breakevenLines(storeId))?.breakeven;
     if (demoteTo != Role.manager && target != null && b != null && target <= b) {
       throw Exception('message: 營業額目標要比打平營業額高,');
@@ -328,6 +331,49 @@ void main() {
     expect(repo.saved, isEmpty);
     expect(repo.savedTargets, [600000]);
     expect(repo.peekBreakevenLines(store)?.breakeven, 300000);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('只改目標存的途中：不能取消、點外面也關不掉；存好才關、線換新的', (tester) async {
+    final repo = _Repo()..slowSave = Completer<void>();
+    await _open(tester, confirmed: true, repo: repo);
+    await tester.ensureVisible(find.byKey(const Key('target-line')));
+    await tester.tap(find.byKey(const Key('target-line')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('target-field')), '520000');
+    await tester.tap(find.text('儲存'));
+    await tester.pump();
+    await tester.tap(find.text('取消'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(4, 4)); // 點視窗外面
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('target-field')), findsOneWidget);
+    repo.slowSave!.complete();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('target-field')), findsNothing);
+    expect(repo.savedTargets, [520000]);
+    expect(find.text('營業額目標 520,000'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('只改目標存的途中老闆被降成店長：視窗自動關掉，存進去的目標照樣更新到圖上', (tester) async {
+    final repo = _Repo()..slowSave = Completer<void>();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    await tester.ensureVisible(find.byKey(const Key('target-line')));
+    await tester.tap(find.byKey(const Key('target-line')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('target-field')), '520000');
+    await tester.tap(find.text('儲存'));
+    await tester.pump();
+    repo.demoteTo = Role.manager;
+    await state.refreshRoles();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('target-field')), findsNothing);
+    repo.slowSave!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.savedTargets, [520000]);
+    expect(find.text('營業額目標 520,000'), findsOneWidget);
+    expect(find.textContaining('打平'), findsNothing);
     await tester.pump(const Duration(seconds: 4));
   });
 

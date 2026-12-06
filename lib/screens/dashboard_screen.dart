@@ -374,7 +374,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
     String? beErr, tgErr;
-    var closing = false, saving = false;
+    // stored：只改目標已經存進資料庫（視窗不管怎麼關，總覽都要重新讀）
+    var closing = false, saving = false, stored = false;
+    Future<void>? pending; // 正在送出的「只改目標」
     final v = await showDialog<BreakevenLines>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -410,8 +412,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             if (!_linesAllowed(AppScope.of(c))) return;
             set(() => saving = true);
             try {
-              await AppScope.of(c).repo.saveBreakevenTarget(widget.membership.storeId, t);
-              if (c.mounted) Navigator.pop(c, (breakeven: null, target: t));
+              await (pending = AppScope.of(c).repo.saveBreakevenTarget(widget.membership.storeId, t));
+              stored = true;
+              // 存的途中視窗被收掉（降權自動關）就不再 pop，免得關到別的畫面（複審 2026-12-06 P2）
+              if (c.mounted && ModalRoute.of(c)?.isCurrent == true) Navigator.pop(c, (breakeven: null, target: t));
             } catch (e) {
               if (c.mounted) set(() {
                 saving = false;
@@ -420,7 +424,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             }
           }
 
-          return AlertDialog(
+          // 存的途中不能取消、按返回或點外面關掉：不然目標已經寫進去，圖還停在舊的（複審 2026-12-06 P2）
+          return PopScope(
+            canPop: !saving,
+            child: AlertDialog(
             title: Text(withBreakeven ? '打平・營業額目標' : '營業額目標'),
             // 電腦版內容最寬 400；手機本來就比這窄，不變
             content: ConstrainedBox(
@@ -453,20 +460,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ]),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+              TextButton(onPressed: saving ? null : () => Navigator.pop(c), child: const Text('取消')),
               FilledButton(onPressed: saving ? null : save, child: const Text('儲存')),
             ],
+          ),
           );
         },
       ),
     );
-    if (v == null || !mounted) return;
-    if (!withBreakeven) {
-      // 只改目標的已經在視窗裡存好了
+    // 存的途中視窗被自動關掉（身分變了）：等那次送出有結果，存進去了一樣重新讀
+    if (pending != null) await pending!.then((_) {}, onError: (_) {});
+    if (!mounted) return;
+    if (stored) {
+      // 只改目標的已經在視窗裡存好了（視窗被自動關掉也一樣重新讀）
       showMessage(context, '已儲存營業額目標', top: true);
       _reload(keep: true);
       return;
     }
+    if (v == null || !withBreakeven) return;
     // 送出前再確認一次身分和店家
     if (!_breakevenAllowed(AppScope.of(context))) return;
     try {
