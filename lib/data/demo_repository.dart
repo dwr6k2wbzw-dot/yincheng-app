@@ -1807,6 +1807,28 @@ class DemoRepository implements Repository {
     throw Exception('message: BRANCH_DEMO：示範版只能開一家店，分店不會真的建立。正式試用時按「建立分店」就會多一家，店名旁邊可以切換。');
   }
 
+  /// 改店名（ops 0202）：示範版只改自己開的那家店（記憶體），範例店不能改；30 天 3 次照算
+  int _renames = 0;
+  @override
+  Future<String> renameStore(String storeId, String name) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final n = name.trim();
+    final cur = _newStore;
+    if (cur == null || storeId != cur.storeId) {
+      throw Exception('message: RENAME_DEMO：範例店的店名不能改。自己開一家試用店，就可以試改店名。');
+    }
+    if (n.isEmpty || n.runes.length > 40) throw Exception('message: RENAME_NAME：店名請填 1 到 40 個字');
+    if (n == cur.storeName) return n;
+    if (const [_ycName, _xcName, '隱城', '小城外'].contains(n)) {
+      throw Exception('message: RENAME_TAKEN：這個店名已經有人用了，請換一個（例如加上地區或分店名）');
+    }
+    if (_renames >= 3) throw Exception('message: RENAME_LIMIT：店名 30 天內最多改 3 次，請晚一點再改');
+    _renames++;
+    StoreFeatures.remember(n, StoreFeatures.of(cur.storeName));
+    _newStore = Membership(storeId: cur.storeId, storeName: n, role: cur.role, displayName: cur.displayName);
+    return n;
+  }
+
   @override
   Future<String> signupCreateStore(String storeName, String displayName, {String? kind}) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));

@@ -191,6 +191,14 @@ class AppState extends ChangeNotifier {
     return n;
   }
 
+  /// 店名改了之後重讀店家清單：停在同一家店、畫面不重來（ops 0202）
+  Future<void> reloadMembershipsKeep() async {
+    final fresh = await repo.myMemberships();
+    memberships = fresh;
+    current = fresh.where((m) => m.storeId == current?.storeId).firstOrNull ?? current;
+    notifyListeners();
+  }
+
   Future<void> switchStore(Membership m) async {
     current = m;
     sub = SubscriptionStatus.none;
