@@ -649,12 +649,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ]),
             ),
             // 距營業額目標放在金額下面（老闆和店長才有；員工 lines＝null，所以 gapText 也是 null）
-            if (gapText != null) ...[
-              const SizedBox(height: 2),
-              Text(gapText, style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontFeatures: tabular)),
-            ],
+            // 往上貼近金額、跟下面圖表多留一點，看得出是屬於金額的那句（美工 2026-12-06：上方縮 6px；手機圖表上方加 8px，跟電腦對齊）
+            if (gapText != null)
+              Transform.translate(
+                offset: const Offset(0, -4),
+                child: Text(gapText, style: TextStyle(fontSize: AppType.small, color: AppColors.primary, fontFeatures: tabular)),
+              ),
             if (trend.cumulative.isNotEmpty || hasLines) ...[
-              SizedBox(height: hasLines ? 14 : 10),
+              SizedBox(
+                  height: gapText != null
+                      ? (MediaQuery.sizeOf(context).width < 600 ? 18 : 10)
+                      : hasLines
+                          ? 14
+                          : 10),
               BreakevenChart(
                 month: d.month,
                 cumulative: trend.cumulative,
