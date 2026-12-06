@@ -23,8 +23,9 @@ permissions:
   checks: read           # 讀檢查結果
   actions: write         # 合併後觸發 deploy.yml
 concurrency:
-  # 同一個 PR 一次只處理一個，排隊不取消（免得兩個同時判斷、重複留言或重複合併）
-  group: auto-merge-${{ github.event.pull_request.number || github.event.workflow_run.pull_requests[0].number || github.event.workflow_run.head_sha }}
+  # 同一個 PR 一次只處理一個，排隊不取消（免得兩個同時判斷、重複留言、重複合併或重複觸發部署）。
+  # 用來源分支當鍵：push 觸發的檢查（App 截圖）跑完時事件裡沒有 PR 編號，用編號會分到不同組（第三輪 P2）
+  group: auto-merge-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
   cancel-in-progress: false
 jobs:
   auto-merge:

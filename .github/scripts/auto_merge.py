@@ -10,12 +10,16 @@ PR 有「老闆核准」標籤 → 看這個 PR 最新提交的檢查：
 「應該跑的工作流程」要寫清楚（審查 P1）：只看 GitHub 當下列出的檢查，剛推的提交檢查還沒登記時清單是空的，會被當成全過。
 而且只算這個 PR 自己的那次執行（複審 P1）：同一個提交可能在別的 PR、別的目標分支跑過，那次成功不能算這個 PR 過了。
   pull_request 觸發的要列著這個 PR 編號、目標分支要對；push 觸發的（App 的截圖檢查）分支要是這個 PR 的來源分支。
+  其他檢查也一樣：確定是替別的 PR／別的分支跑的 GitHub Actions job（用 check_suite_id 對到那次執行）不算，
+  免得別的 PR 的失敗擋住這個 PR（第三輪 P2）。
 
 用 GitHub 內建權杖合併，GitHub 不會因此觸發 push 到 main 的工作流程，
 所以合併後由這裡主動 workflow_dispatch（DISPATCH_WORKFLOW），讓部署／migration 照舊。
 觸發前先用合併提交查 DISPATCH_WORKFLOW 有沒有已經跑起來的執行（複審 P2：送出觸發時讀取逾時，其實可能已經觸發了），
 有就不再送；沒有才送，失敗重試 3 次。還是失敗就在 PR 留言、這次執行標成失敗，在 Actions 按「Re-run jobs」會補觸發，
 補觸發一樣先查下游有沒有跑起來，不只看留言（留言也可能失敗），不會漏送也不會重送。
+查不到下游（結果不明）就不送，請人稍後 Re-run（第三輪 P2）；留言裡的標記只認這個工作流程自己（github-actions[bot]）留的。
+同一個分支的自動合併在 auto-merge.yml 用 concurrency 排隊，不會兩個同時合併、同時觸發。
 內建權杖不能合併有改到 .github/workflows/ 的 PR（GitHub 限制），合併失敗會留言，要人手動合併。
 
 只用標準函式庫；只呼叫 GitHub API，不 checkout、不執行 PR 的程式碼。
@@ -72,6 +76,32 @@ def belongs(run, spec, pr, repo):
 
 def runs_for_pr(workflow_runs, specs, pr, repo):
     return [r for r in workflow_runs if any(belongs(r, s, pr, repo) for s in specs)]
+
+
+def foreign(run, pr, repo):
+    """這次執行確定是替別的 PR 或別的分支跑的（第三輪 P2）。看不出來的（workflow_dispatch 等）不算別人的。"""
+    ev = run.get("event")
+    if ev in ("pull_request", "pull_request_target"):
+        return not any(p.get("number") == pr["number"] and p["base"]["ref"] == pr["base"]["ref"]
+                       for p in run.get("pull_requests") or [])
+    if ev == "push":
+        return (run.get("head_branch") != pr["head"]["ref"]
+                or (run.get("head_repository") or {}).get("full_name") != repo)
+    return False
+
+
+def checks_for_pr(check_runs, workflow_runs, pr, repo):
+    """去掉別的 PR／分支的 GitHub Actions job，再每個名稱取最新一筆（所以讀 check-runs 時不能用 filter=latest：
+    最新那筆可能是別人的，會把這個 PR 自己的蓋掉）。"""
+    other = {r.get("check_suite_id") for r in workflow_runs if foreign(r, pr, repo)}
+    latest = {}
+    for c in check_runs:
+        if (c.get("check_suite") or {}).get("id") in other:
+            continue
+        key = ((c.get("app") or {}).get("slug"), c.get("name"))
+        if key not in latest or c["id"] > latest[key]["id"]:
+            latest[key] = c
+    return sorted(latest.values(), key=lambda c: c["id"])
 
 
 def decide(check_runs, workflow_runs, required):
@@ -187,7 +217,9 @@ class GitHub:
 # ---------- 流程 ----------
 
 def comments_text(gh, number):
-    return "\n".join(c.get("body") or "" for c in gh.get_all(f"/issues/{number}/comments"))
+    """這個工作流程自己留過的留言（找標記用；別人貼的標記不算，第三輪 P2）。"""
+    return "\n".join(c.get("body") or "" for c in gh.get_all(f"/issues/{number}/comments")
+                     if (c.get("user") or {}).get("login") == BOT)
 
 
 def describe(item):
@@ -219,18 +251,24 @@ def downstream_started(gh, wf, merge_sha):
     return (b or {}).get("total_count", 0) > 0
 
 
-def dispatch(gh, cfg, merge_sha, attempts=3, waits=(10, 30)):
+def dispatch(gh, cfg, merge_sha, attempts=3, waits=(10, 30), recheck=False):
     """觸發 DISPATCH_WORKFLOW，失敗重試。回傳 (成功?, 說明)。
-    每次送之前先查下游有沒有已經跑起來（上一次送出時逾時，其實可能成功了），有就不再送。"""
+    重送之前先查下游有沒有已經跑起來（上一次送出時逾時，其實可能成功了），有就不再送。
+    recheck：第一次送之前也先查（合併結果不明、可能是別人合併的時候）。"""
     wf = cfg["dispatch_workflow"]
     done = f"已觸發 `{wf}`（{cfg['dispatch_note']}）。{dispatch_marker('done', merge_sha)}"
     last = ""
     for i in range(attempts + 1):
-        if i:
-            time.sleep(waits[min(i - 1, len(waits) - 1)])
-            if downstream_started(gh, wf, merge_sha):
+        if i or recheck:
+            if i:
+                time.sleep(waits[min(i - 1, len(waits) - 1)])
+            started = downstream_started(gh, wf, merge_sha)
+            if started:
                 print(f"{wf} 已經用 {merge_sha[:7]} 跑起來了，不再送")
                 return True, done
+            if started is None:  # 查不到：上一次可能其實送成功了，不冒險重送（第三輪 P2）
+                last += "；查不到下游有沒有跑起來，先不重送"
+                break
         if i == attempts:
             break  # 最後一次送完只再查一次，不再送
         st, b = gh.call("POST", f"/actions/workflows/{wf}/dispatches", {"ref": cfg["base"]})
@@ -238,7 +276,7 @@ def dispatch(gh, cfg, merge_sha, attempts=3, waits=(10, 30)):
             return True, done
         last = f"{st}：{(b or {}).get('message', '')}"
         print(f"::warning::第 {i + 1} 次觸發 {wf} 失敗：{last}")
-    return False, (f"⚠️ 合併後要觸發 `{wf}` 失敗了 {attempts} 次（{last}）：{cfg['dispatch_note']}還沒開始。"
+    return False, (f"⚠️ 合併後要觸發 `{wf}` 沒有成功（{last.lstrip('；')}）：{cfg['dispatch_note']}可能還沒開始。"
                    f"請到 Actions 這次「老闆核准後自動合併」按 Re-run jobs 補觸發，或手動執行 `{wf}`。"
                    f"{dispatch_marker('failed', merge_sha)}")
 
@@ -282,16 +320,19 @@ def try_merge(gh, pr, cfg, files):
         "sha": sha,  # 剛好又推了新提交 → GitHub 拒絕（409），等新提交的檢查
         "commit_title": f"{pr['title']} (#{number})",
     })
+    recheck = False
     if status >= 300:
         msg = (body or {}).get("message", "")
         if status == 409 and "Head branch was modified" in msg:
             print(f"PR #{number}：合併前又有新提交，等新提交的檢查")
             return
         now = gh.get(f"/pulls/{number}")
-        if merged_by_us(now) and now["head"]["sha"] == sha:
-            # 送出合併時讀取逾時，其實合併成功了 → 照樣觸發下游
+        if status == 599 and merged_by_us(now) and now["head"]["sha"] == sha:
+            # 送出合併時逾時（結果不明），其實合併成功了 → 照樣觸發下游（dispatch 會先查下游，別人送過就不重送）。
+            # GitHub 有明確回錯誤（例如 405 已經合併）就是別的工作合併的，由它觸發，這裡不動（第三輪 P2）
             print(f"PR #{number}：合併回應 {status}，但其實已經合併了")
             body = {"sha": now.get("merge_commit_sha") or ""}
+            recheck = True
         elif now.get("merged") or now["state"] != "open":
             print(f"PR #{number}：已經被合併或關掉了，不動")
             return
@@ -310,7 +351,7 @@ def try_merge(gh, pr, cfg, files):
     wf = cfg["dispatch_workflow"]
     if wf:
         if needs_dispatch(files, cfg["dispatch_skip"]):
-            ok, extra = dispatch(gh, cfg, merge_sha)
+            ok, extra = dispatch(gh, cfg, merge_sha, recheck=recheck)
         else:
             extra = f"這次只改文件，不觸發 `{wf}`（跟直接推 main 一樣）。"
     gh.comment(number, f"✅ 已自動合併（台灣時間 {merged_at}，squash，提交 {merge_sha[:7]}）。"
@@ -337,9 +378,10 @@ def handle_pr(gh, number, cfg):
     sha = pr["head"]["sha"]
     files = [f["filename"] for f in gh.get_all(f"/pulls/{number}/files")]
     required = required_for(cfg["required"], pr["head"]["ref"], files)
-    check_runs = gh.get_all(f"/commits/{sha}/check-runs?filter=latest", key="check_runs")
-    workflow_runs = runs_for_pr(gh.get_all(f"/actions/runs?head_sha={sha}", key="workflow_runs"),
-                                required, pr, gh.repo)
+    all_runs = gh.get_all(f"/actions/runs?head_sha={sha}", key="workflow_runs")
+    check_runs = checks_for_pr(gh.get_all(f"/commits/{sha}/check-runs?filter=all", key="check_runs"),
+                               all_runs, pr, gh.repo)
+    workflow_runs = runs_for_pr(all_runs, required, pr, gh.repo)
     paths = [s_["path"] for s_ in required]
     action, items = decide(check_runs, workflow_runs, paths)
 

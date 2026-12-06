@@ -14,13 +14,18 @@ PRC = ".github/workflows/pr-check.yml"
 UIS = ".github/workflows/ui-shots.yml"
 
 
-def run(name, status="completed", conclusion="success"):
-    return {"name": name, "status": status, "conclusion": conclusion if status == "completed" else None}
+_ids = iter(range(1000, 10**6))
+
+
+def run(name, status="completed", conclusion="success", suite=None, id=None):
+    """check-run；suite：所屬那次工作流程執行的 check_suite_id。"""
+    return {"id": id or next(_ids), "name": name, "status": status, "app": {"slug": "github-actions"},
+            "check_suite": {"id": suite}, "conclusion": conclusion if status == "completed" else None}
 
 
 def wf(path, id=1, status="completed", conclusion="success", pr=7, base="main"):
     """替 PR #pr（目標分支 base）跑的 pull_request 執行。"""
-    return {"id": id, "path": path, "name": path, "status": status, "event": "pull_request",
+    return {"id": id, "path": path, "name": path, "status": status, "event": "pull_request", "check_suite_id": 500 + id,
             "pull_requests": [{"number": pr, "base": {"ref": base}}] if pr else [],
             "conclusion": conclusion if status == "completed" else None, "html_url": f"https://x/{id}"}
 
@@ -150,7 +155,7 @@ class FakeGitHub:
         self.later = []  # 第二次以後讀 PR 時回傳的版本
         self.checks, self.runs = list(checks), list(runs)
         self.files = [{"filename": f} for f in files]
-        self.comments = [{"body": b} for b in comments]
+        self.comments = [{"body": b, "user": {"login": am.BOT}} for b in comments]
         self.dispatch_status = dispatch_status  # 數字，或依序回傳的清單
         self.downstream = list(downstream)  # 每次查下游執行依序回傳的 (狀態, 筆數)；用完回 (200, 0)
         self.merge_status = merge_status
@@ -188,7 +193,7 @@ class FakeGitHub:
         raise AssertionError(path)
 
     def comment(self, number, text):
-        self.comments.append({"body": text})
+        self.comments.append({"body": text, "user": {"login": am.BOT}})
 
     def methods(self):
         return [(m, p) for m, p, _ in self.calls]
@@ -341,7 +346,7 @@ class Flow(unittest.TestCase):
         gh.later = [gh.pr, dict(gh.pr, state="closed", merged=True, merge_commit_sha="fffeee1",
                                 merged_by={"login": am.BOT})]
         am.handle_pr(gh, 7, CFG)
-        self.assertEqual(gh.methods(), [MERGE, DISPATCH])
+        self.assertEqual(gh.methods(), [MERGE, RUNS, DISPATCH])  # 結果不明 → 先查下游沒人送過，才送
         self.assertIn("已自動合併", gh.comments[-1]["body"])
 
     def test_merge_error_comments_and_fails(self):
@@ -350,6 +355,65 @@ class Flow(unittest.TestCase):
             am.handle_pr(gh, 7, CFG)
         self.assertEqual(gh.methods(), [MERGE])
         self.assertIn("請手動合併", gh.comments[-1]["body"])
+
+
+    def test_other_pr_failed_job_does_not_block(self):
+        # 第三輪 P2：同一個提交在別的 PR 跑的 job 失敗，不擋這個 PR；這個 PR 自己的 job 失敗照樣擋
+        other = wf(DBT, id=9, pr=8, conclusion="failure")
+        mine = wf(DBT, id=1)
+        gh = FakeGitHub(["老闆核准"], runs=[other, mine],
+                        checks=[run("test", suite=501, id=1), run("test", conclusion="failure", suite=509, id=2)])
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH])
+
+        gh = FakeGitHub(["老闆核准"], runs=[mine], checks=[run("test", conclusion="failure", suite=501)])
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.calls, [])
+        self.assertIn("不自動合併", gh.comments[-1]["body"])
+
+    def test_checks_for_pr_latest_per_name_after_filtering(self):
+        pr = {"number": 7, "base": {"ref": "main"}, "head": {"ref": "fix/x"}}
+        runs = [wf(DBT, id=1), wf(DBT, id=9, pr=8), push_wf(UIS, "ui/other", id=3) | {"check_suite_id": 503},
+                {"id": 4, "event": "workflow_dispatch", "check_suite_id": 504}]
+        checks = [run("t", suite=501, id=10, conclusion="failure"), run("t", suite=501, id=11),
+                  run("t", suite=509, id=12, conclusion="failure"), run("shots", suite=503, id=13, conclusion="failure"),
+                  run("d", suite=504, id=14), {"id": 15, "name": "外部", "app": {"slug": "ci"}, "status": "completed",
+                                               "conclusion": "success"}]
+        got = am.checks_for_pr(checks, runs, pr, "o/r")
+        self.assertEqual([c["id"] for c in got], [11, 14, 15])
+
+    def test_merge_405_already_merged_by_other_job_not_dispatched(self):
+        # 第三輪 P2：GitHub 明確回錯誤、重讀發現已經合併 → 是別的工作合併的，由它觸發，這裡不重送
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], merge_status=405)
+        gh.later = [gh.pr, dict(gh.pr, state="closed", merged=True, merge_commit_sha="fffeee1",
+                                merged_by={"login": am.BOT})]
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE])
+        self.assertEqual(gh.comments, [])
+
+    def test_merge_timeout_checks_downstream_first(self):
+        # 合併逾時、其實已合併，而且下游已經有人觸發 → 不重送
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], merge_status=599, downstream=[(200, 1)])
+        gh.later = [gh.pr, dict(gh.pr, state="closed", merged=True, merge_commit_sha="fffeee1",
+                                merged_by={"login": am.BOT})]
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, RUNS])
+
+    def test_dispatch_timeout_and_unknown_downstream_not_resent(self):
+        # 第三輪 P2：送出逾時、查下游也失敗 → 不重送，請人 Re-run
+        gh = FakeGitHub(["老闆核准"], runs=[wf(DBT)], dispatch_status=[599], downstream=[(599, 0)])
+        with self.assertRaises(SystemExit):
+            am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [MERGE, DISPATCH, RUNS])
+        self.assertIn(am.dispatch_marker("failed", "fffeee1"), gh.comments[-1]["body"])
+
+    def test_marker_from_other_user_ignored(self):
+        # 第三輪 P2：別人貼的完成標記不算，照樣查下游
+        gh = FakeGitHub(["老闆核准"])
+        gh.comments = [{"body": am.dispatch_marker("done", "fffeee1"), "user": {"login": "someone"}}]
+        merged(gh)
+        am.handle_pr(gh, 7, CFG)
+        self.assertEqual(gh.methods(), [RUNS, DISPATCH])
 
 
 def merged(gh, by=am.BOT):
