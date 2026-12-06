@@ -19,6 +19,12 @@ void main() {
     expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距淨利目標還差 \$ 1,000');
   });
 
+  test('差不到半元也算到了：過線那天跟右上角的差額文字同一個精度（整數元）', () {
+    expect(breakevenCrossDay([100.0, 479999.6], 480000), 2);
+    expect(targetGapText(revenue: 479999.6, target: 480000, monthEnded: false), '剛好達到淨利目標');
+    expect(breakevenCrossDay([100.0, 479999.4], 480000), isNull);
+  });
+
   test('達標金點太靠近過打平圈（月初第一天同時跨過兩條線）就挪開，不蓋住圈', () {
     expect(separateMarker(const Offset(0, 50), const Offset(0, 48), 300), const Offset(9, 48));
     expect(separateMarker(const Offset(300, 50), const Offset(300, 48), 300), const Offset(291, 48));

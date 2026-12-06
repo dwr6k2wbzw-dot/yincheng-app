@@ -344,14 +344,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) {
+          // 真的留白才是清掉；有字但不是數字（例如只有逗號）＝NaN，下面當成輸入錯誤
           double? parse(TextEditingController t) {
-            final raw = t.text.replaceAll(',', '').trim();
-            return raw.isEmpty ? null : double.tryParse(raw);
+            final raw = t.text.trim();
+            return raw.isEmpty ? null : double.tryParse(raw.replaceAll(',', '')) ?? double.nan;
           }
+          bool bad(double? v) => v != null && !(v >= 1 && v <= 99999999);
           void save() {
             final b = parse(be), t = parse(tg);
-            beErr = b != null && (b < 1 || b > 99999999) ? '要是 1 到 99,999,999' : null;
-            tgErr = t != null && (t < 1 || t > 99999999)
+            beErr = bad(b) ? '要是 1 到 99,999,999' : null;
+            tgErr = bad(t)
                 ? '要是 1 到 99,999,999'
                 : b != null && t != null && t <= b
                     ? '淨利目標要比打平高'
@@ -506,11 +508,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final reservation =
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
-    final hasLines = d.lines?.breakeven != null || d.lines?.target != null;
+    // 打平、淨利目標只給老闆、店長：照目前的角色決定（降成員工後，畫面上留著的舊資料也不顯示）
+    final lines = widget.membership.isManager ? d.lines : null;
+    final hasLines = lines?.breakeven != null || lines?.target != null;
     // 右上角：距淨利目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
     final gapText = targetGapText(
         revenue: s.revenue,
-        target: d.lines?.target,
+        target: lines?.target,
         monthEnded: isMonthEnded(d.month, taipeiNow()),
         sign: AppConfig.selfSignup ? '\$ ' : 'NT\$ ');
     final cmp = _compareSides(d, multi);
@@ -564,12 +568,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 cumulative: trend.cumulative,
                 prevCumulative: trend.prevCumulative,
                 daysInMonth: trend.daysInMonth,
-                breakeven: d.lines?.breakeven,
-                target: d.lines?.target,
+                breakeven: lines?.breakeven,
+                target: lines?.target,
               ),
             ],
             // 有打平、淨利目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例
-            if ((trend.cumulative.isNotEmpty && !hasLines) || d.lines != null) ...[
+            if ((trend.cumulative.isNotEmpty && !hasLines) || lines != null) ...[
               const SizedBox(height: 4),
               Row(children: [
                 if (trend.cumulative.isNotEmpty && !hasLines) ...[
@@ -583,10 +587,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ],
                 const Spacer(),
                 // 這個月還沒有營收也要能設定（審查 P2），所以不放在「有圖才顯示」裡面
-                if (d.lines != null)
+                if (lines != null)
                   TextButton(
                     key: const Key('breakeven-edit'),
-                    onPressed: () => _editBreakeven(d.lines!),
+                    onPressed: () => _editBreakeven(lines),
                     style: TextButton.styleFrom(foregroundColor: AppColors.muted, textStyle: const TextStyle(fontSize: AppType.caption)),
                     child: Text(hasLines ? '打平・淨利目標' : '設定打平・淨利目標'),
                   ),
