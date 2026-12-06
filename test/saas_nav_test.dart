@@ -7,6 +7,7 @@
 library;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -237,6 +238,16 @@ void main() {
     expect(settingsChanged.value, before + 1);
     expect(overviewDataChanged.value, overview + 1);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('有字的按鈕：讀螢幕軟體念得出名字、也按得下去（Codex P2）', (tester) async {
+    final h = tester.ensureSemantics();
+    await _pump(tester, Role.owner);
+    final bell = find.bySemanticsLabel(RegExp(r'^通知'));
+    expect(bell, findsOneWidget);
+    expect(tester.getSemantics(bell).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    await tester.pumpWidget(const SizedBox());
+    h.dispose();
   });
 
   testWidgets('兩家店照舊：總覽、營收、進貨、庫存、班表；右上角「⋯」', (tester) async {

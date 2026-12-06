@@ -23,7 +23,10 @@ class LabeledIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Semantics(
         button: true,
+        enabled: onPressed != null,
         label: semanticLabel ?? label,
+        // 裡面的點擊動作被 excludeSemantics 拿掉了，這裡補回來：讀螢幕軟體才按得下去（Codex P2）
+        onTap: onPressed,
         excludeSemantics: true,
         child: InkWell(
           onTap: onPressed,
