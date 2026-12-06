@@ -1454,9 +1454,10 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       appBar: AppBar(title: const Text('排班條件'), actions: [
         // ops 0154：用講的改排班設定，只在公版出現（隱城／小城外這一份畫面不變）
         if (shiftAssistantVisible && widget.membership.isManager)
-          IconButton(
+          appBarAction(
+            icon: Icons.auto_awesome_outlined,
+            label: '用講的改',
             tooltip: '用講的改排班設定（AI）',
-            icon: const Icon(Icons.auto_awesome_outlined),
             onPressed: () async {
               await Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => ShiftAssistantScreen(membership: widget.membership)));

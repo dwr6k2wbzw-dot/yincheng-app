@@ -21,8 +21,10 @@ import 'store_line_screen.dart';
 /// 標題列（小鈴鐺左邊）的「交接・提醒」按鈕（老闆 2026-10-14，原本是總覽最上面的卡片）。
 /// 數字＝今天還沒做的提醒＋未讀交接；打開 App、回到 App、之後每 2 分鐘更新，從交接頁回來也更新。
 class HandoverButton extends StatefulWidget {
-  const HandoverButton({super.key, required this.membership});
+  const HandoverButton({super.key, required this.membership, this.labeled = false});
   final Membership membership;
+  /// 公版：圖示下面加「交接」兩個字（修改清單 #31）
+  final bool labeled;
   @override
   State<HandoverButton> createState() => _HandoverButtonState();
 }
@@ -79,16 +81,18 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
     final me = AppScope.of(context).repo.currentUserId;
     final b = _board;
     final n = b == null ? 0 : b.pendingCount(bizToday()) + b.unreadCount(me);
-    return IconButton(
-      tooltip: '交接・提醒',
-      onPressed: _open,
-      icon: Badge(
-        isLabelVisible: n > 0,
-        backgroundColor: AppColors.warn,
-        label: Text(n > 9 ? '9+' : '$n'),
-        child: Icon(Icons.checklist, color: n > 0 ? AppColors.warn : null),
-      ),
+    final icon = Badge(
+      isLabelVisible: n > 0,
+      backgroundColor: AppColors.warn,
+      label: Text(n > 9 ? '9+' : '$n'),
+      child: Icon(Icons.checklist, color: n > 0 ? AppColors.warn : null),
     );
+    // 公版：圖示下面加字（修改清單 #31）
+    if (widget.labeled) {
+      return LabeledIconButton(
+          icon: icon, label: '交接', onPressed: _open, semanticLabel: n > 0 ? '交接・提醒，$n 件要看' : '交接・提醒');
+    }
+    return IconButton(tooltip: '交接・提醒', onPressed: _open, icon: icon);
   }
 }
 

@@ -352,7 +352,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 // 0065（老闆 2026-10-19）：訂位所有成員都看得到
                 ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),
                 const SizedBox(height: 12),
-                Text('兼職帳號：可以看訂位、班表、交接與提醒。點右上角小鈴鐺左邊的「交接・提醒」圖示寫交接、打勾提醒。',
+                Text(
+                    AppConfig.selfSignup
+                        ? '兼職帳號：可以看訂位、班表、交接與提醒。點右上角的「交接」寫交接、打勾提醒。'
+                        : '兼職帳號：可以看訂位、班表、交接與提醒。點右上角小鈴鐺左邊的「交接・提醒」圖示寫交接、打勾提醒。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               ] else if (widget.membership.canSeeRevenue)
                 ..._managerView(d)
@@ -367,7 +370,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),
         const SizedBox(height: 12),
         SectionCard(
-          child: Text('這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+          child: Text(AppConfig.selfSignup ? '這個身分看不到營收與成本分析。\n可以在下方「帳務」分頁記錄進貨與盤點。' : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
         ),
         const SizedBox(height: 12),
@@ -872,11 +875,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Row(children: [
           Expanded(child: Text('本月損益', style: TextStyle(color: AppColors.muted))),
           // 損益設定（ops 0169）：只有公版、只有老闆（這張卡片本來就只有老闆看得到）
+          // 只有圖示看不懂：加字（修改清單 #31）
           if (AppConfig.selfSignup)
-            IconButton(
-              tooltip: '損益設定',
+            TextButton.icon(
               onPressed: _openPlSettings,
-              icon: const Icon(Icons.tune, size: 20),
+              icon: const Icon(Icons.tune, size: 18),
+              label: const Text('損益設定'),
             ),
           TextButton.icon(
             onPressed: () => _exportPl(d, s),

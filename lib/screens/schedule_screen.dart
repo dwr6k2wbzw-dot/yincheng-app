@@ -37,6 +37,9 @@ class ScheduleScreen extends StatefulWidget {
 const _offColor = Color(0xFFE0A34A);
 const _assignedColor = Color(0xFFE5735F);
 
+/// 班表格子的底色（設定頁打開「班別／時段」也用同一套，修改清單 #31）
+Color? scheduleMarkBg(String? m) => _markBg(m);
+
 Color? _markBg(String? m) => switch (m) {
       '休' => _offColor.withValues(alpha: 0.40), // 2026-10-29：降低飽和度，保留紙本班表的顏色辨識
       '指休' => _assignedColor.withValues(alpha: 0.40),
@@ -2066,11 +2069,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
       appBar: AppBar(title: const Text('班表人員'), actions: [
         // 員工名冊搬家（ops 0170）：只有公版有入口；隱城／小城外這一份畫面不變
         if (AppConfig.selfSignup)
-          IconButton(
-            tooltip: '匯入、匯出員工名冊',
-            icon: const Icon(Icons.import_export),
-            onPressed: _openImport,
-          ),
+          appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
       ]),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _reordering ? null : () => _edit(null),
@@ -2085,7 +2084,7 @@ class _PeopleScreenState extends State<_PeopleScreen> {
             icon: Icons.info_outline,
             text: '班表人員＝排班、打卡、薪資用的名單',
             detail: '不用 App 的兼職也可以放進來，店裡的平板照樣能用密碼打卡。要讓他用自己的手機看出勤、薪資單，'
-                '點他「連結手機帳號」；帳號在「⋯ → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
+                '點他「連結手機帳號」；帳號在「更多 → 成員管理」邀請。電話、薪資、身分資料在「員工資料」，名單跟這裡是同一份。',
           ),
         if (noAccount > 0 || noFull > 0)
           Padding(

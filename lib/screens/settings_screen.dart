@@ -1,0 +1,397 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../data/reservation_models.dart';
+import '../data/store_features.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'attendance_hub_screen.dart';
+import 'booking_import_screen.dart';
+import 'booking_page_screen.dart';
+import 'cost_categories_screen.dart';
+import 'line_notify_events_screen.dart';
+import 'onboarding_screen.dart';
+import 'pl_settings_screen.dart';
+import 'reservation_timeline.dart';
+import 'reservations_screen.dart';
+import 'revenue_lines_screen.dart';
+import 'schedule_screen.dart' show scheduleMarkBg;
+import 'shift_plan_screen.dart';
+import 'store_info_screen.dart';
+import 'vendor_contacts_screen.dart';
+import 'vendor_rules_screen.dart';
+
+/// 設定（公版，修改清單 #31，老闆 2026-12-06：設定集中一頁）。
+/// 原本訂位設定在訂位頁、排班條件在班表頁、營收欄位在營收頁…分散在各處；這裡照「訂位、班表與人事、帳務」列出全部，
+/// 點了打開原本那個設定畫面（各頁原本的入口都還在）。只列這個身分能改的。
+class SettingsScreen extends StatefulWidget {
+  const SettingsScreen({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+/// 一項設定：圖示、名稱、一句說明、點了做什麼
+typedef _Item = (
+  String key,
+  IconData icon,
+  String title,
+  String desc,
+  Future<void> Function() open
+);
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  /// 正在讀資料的那一項（訂位設定要先讀訂位設定、排班條件要先讀班表）
+  String? _busy;
+
+  Membership get m => widget.membership;
+  bool get _owner => m.role == Role.owner;
+  Repository get _repo => AppScope.of(context).repo;
+
+  Future<void> _push(Widget page) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  /// 先讀資料再打開（讀的時候那一列轉圈，讀不到說原因）
+  Future<void> _load<T>(String key, Future<T> Function() load,
+      Future<void> Function(T v) then) async {
+    if (_busy != null) return;
+    setState(() => _busy = key);
+    try {
+      final v = await load();
+      if (!mounted) return;
+      setState(() => _busy = null);
+      await then(v);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = null);
+      showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  /// 要有訂位設定才能打開的；還沒設好 → 帶去開店設定的訂位那一步
+  Future<void> _withBooking(
+          String key, Widget Function(ReservationSettings rs) page) =>
+      _load(
+        key,
+        () => _repo.reservationSettings(m.storeId),
+        (ReservationSettings? rs) => rs == null
+            ? _push(OnboardingScreen(membership: m, initialStep: 1))
+            : _push(page(rs)),
+      );
+
+  List<(String, List<_Item>)> _groups() {
+    final features = StoreFeatures.of(m.storeName);
+    final mgr = m.isManager;
+    return [
+      (
+        '店家',
+        [
+          if (mgr)
+            (
+              'store',
+              Icons.storefront_outlined,
+              '店家資料',
+              '店名、地址、電話、訂位網址',
+              () => _push(StoreInfoScreen(membership: m))
+            ),
+        ]
+      ),
+      (
+        '訂位',
+        [
+          if (_owner)
+            (
+              'booking',
+              Icons.tune,
+              '訂位設定',
+              '時段、每天名額、公休、暫停線上訂位',
+              () => _withBooking(
+                  'booking',
+                  (rs) =>
+                      ReservationSettingsScreen(membership: m, settings: rs))
+            ),
+          if (_owner)
+            (
+              'bookingPage',
+              Icons.palette_outlined,
+              '訂位頁的樣子',
+              'logo、封面照、介紹、低消',
+              () => _withBooking('bookingPage',
+                  (rs) => BookingPageScreen(membership: m, settings: rs))
+            ),
+          if (mgr)
+            (
+              'tables',
+              Icons.table_restaurant_outlined,
+              '桌位',
+              '新增、刪除桌號，某一天加開或不開',
+              () => _push(ReservationTablesScreen(
+                  storeId: m.storeId, storeName: m.storeName))
+            ),
+          if (mgr)
+            (
+              'bookingImport',
+              Icons.import_export,
+              '匯入、匯出訂位',
+              '從舊系統搬未來的訂位；全部訂位下載成 Excel',
+              () => _withBooking(
+                  'bookingImport', (_) => BookingImportScreen(membership: m))
+            ),
+        ]
+      ),
+      (
+          '班表與人事',
+          [
+            if (mgr && features.schedule)
+              (
+                'rules',
+                Icons.event_note_outlined,
+                '排班條件',
+                '每天要幾個人、每個人休幾天、哪幾天不能排',
+                () => _load(
+                        'rules', () => _repo.shiftMonth(m.storeId, bizMonth()),
+                        (ShiftMonth d) {
+                      return _push(ShiftRulesScreen(
+                          membership: m,
+                          month: d.month,
+                          people: d.people,
+                          options: d.options));
+                    })
+              ),
+            if (mgr && features.schedule)
+              (
+                'marks',
+                Icons.schedule_outlined,
+                '班別／時段',
+                '有哪些班、幾點到幾點',
+                () => _push(ShiftMarkOptionsScreen(
+                    membership: m, markBg: scheduleMarkBg))
+              ),
+            if (mgr)
+              (
+                'attendance',
+                Icons.fingerprint,
+                '打卡',
+                '平板打卡、寬限幾分鐘、補登規則',
+                () => _push(AttendanceHubScreen(membership: m))
+              ),
+          ]
+        ),
+      (
+        '帳務',
+        [
+          if (_owner && !features.excelSynced)
+            (
+              'revenueLines',
+              Icons.payments_outlined,
+              '收款方式與營收分類',
+              '現金、刷卡、行動支付；飲料、餐點怎麼分',
+              () => _push(RevenueLinesScreen(membership: m))
+            ),
+          if (_owner && !features.excelSynced)
+            (
+              'cats',
+              Icons.category_outlined,
+              '進貨類別',
+              '進貨分成哪幾類、算不算成本率',
+              () => _push(CostCategoriesScreen(membership: m))
+            ),
+          if (mgr)
+            (
+              'vendorRules',
+              Icons.rule_outlined,
+              '廠商名稱',
+              '同一家廠商不同寫法合併成一個',
+              () => _push(VendorRulesScreen(membership: m))
+            ),
+          if (mgr)
+            (
+              'vendors',
+              Icons.contacts_outlined,
+              '廠商資料',
+              '聯絡方式、品項、匯款帳號、結帳日',
+              () => _push(VendorContactsScreen(membership: m))
+            ),
+          if (_owner)
+            (
+              'pl',
+              Icons.account_balance_outlined,
+              '損益設定',
+              '會計科目、損益表抬頭',
+              () => _push(PlSettingsScreen(membership: m))
+            ),
+        ]
+      ),
+      (
+        '通知',
+        [
+          if (_owner)
+            (
+              'lineEvents',
+              Icons.forum_outlined,
+              'LINE 群組通知',
+              '哪些事要發到店裡的 LINE 群組（要先接 LINE 官方帳號）',
+              () => _push(LineNotifyEventsScreen(membership: m))
+            ),
+        ]
+      ),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = [
+      for (final g in _groups())
+        if (g.$2.isNotEmpty) g
+    ];
+    return Scaffold(
+      appBar: AppBar(title: const Text('設定')),
+      body: groups.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text('這個身分沒有可以改的設定，要改請找老闆。',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.muted, height: 1.5)),
+              ),
+            )
+          : ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+              children: [
+                  for (final (title, items) in groups) ...[
+                    SettingsGroupTitle(title),
+                    SectionCard(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Column(children: [
+                        for (final (i, it) in items.indexed) ...[
+                          if (i > 0)
+                            Divider(
+                                height: 1, indent: 56, color: AppColors.line),
+                          SettingsTile(
+                            key: Key('set-${it.$1}'),
+                            icon: it.$2,
+                            title: it.$3,
+                            subtitle: it.$4,
+                            busy: _busy == it.$1,
+                            onTap: _busy == null ? it.$5 : null,
+                          ),
+                        ],
+                      ]),
+                    ),
+                  ],
+                ]),
+    );
+  }
+}
+
+/// 一組設定的小標題（設定、更多共用）
+class SettingsGroupTitle extends StatelessWidget {
+  const SettingsGroupTitle(this.title, {super.key, this.note});
+  final String title;
+  final String? note;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Semantics(
+            header: true,
+            child: Text(title,
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    fontWeight: AppFont.label)),
+          ),
+          if (note != null) ...[
+            const SizedBox(height: 4),
+            Text(note!,
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.caption,
+                    height: 1.5)),
+          ],
+        ]),
+      );
+}
+
+/// 一列可以點的項目：圖示、名稱、說明、箭頭；[extra] 放在說明下面（例：誰能用、費用）。
+/// [onTap] 是 null 時整列變淡、不能點（[busy] 時轉圈）。
+class SettingsTile extends StatelessWidget {
+  const SettingsTile({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.subtitle,
+    this.extra,
+    this.onTap,
+    this.busy = false,
+    this.danger = false,
+    this.trailing,
+  });
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final List<String>? extra;
+  final VoidCallback? onTap;
+  final bool busy;
+  final bool danger;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null || busy;
+    final color = danger ? AppColors.bad : AppColors.primary;
+    return Opacity(
+      opacity: enabled ? 1 : 0.55,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+            child: Row(children: [
+              Icon(icon, color: color, size: 24),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: TextStyle(
+                              fontSize: AppType.body,
+                              fontWeight: AppFont.label,
+                              color: danger ? AppColors.bad : null)),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(subtitle!,
+                            style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: AppType.small,
+                                height: 1.45)),
+                      ],
+                      for (final e in extra ?? const <String>[]) ...[
+                        const SizedBox(height: 3),
+                        Text(e,
+                            style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: AppType.caption,
+                                height: 1.5)),
+                      ],
+                    ]),
+              ),
+              const SizedBox(width: 8),
+              busy
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2))
+                  : trailing ??
+                      Icon(Icons.chevron_right, color: AppColors.muted),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}

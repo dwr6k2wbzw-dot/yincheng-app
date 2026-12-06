@@ -1,12 +1,67 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/repository.dart';
 
 import '../theme.dart';
 
 export 'format.dart';
 
+
+/// 圖示下面加一行小字的按鈕（公版：只有圖示的按鈕加字，修改清單 #31）。標題列右上角用；至少 52×48 好按。
+/// [semanticLabel]：讀螢幕軟體念的（例：「通知，3 則未讀」）；沒給就念 [label]。
+class LabeledIconButton extends StatelessWidget {
+  const LabeledIconButton(
+      {super.key, required this.icon, required this.label, required this.onPressed, this.color, this.semanticLabel});
+  final Widget icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final Color? color;
+  final String? semanticLabel;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+        button: true,
+        label: semanticLabel ?? label,
+        excludeSemantics: true,
+        child: InkWell(
+          onTap: onPressed,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 52, minHeight: 48),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              child: Column(mainAxisSize: MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+                IconTheme.merge(data: IconThemeData(size: 22, color: color), child: icon),
+                const SizedBox(height: 2),
+                Text(label,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: TextStyle(fontSize: AppType.caption, height: 1.15, color: color ?? AppColors.muted)),
+              ]),
+            ),
+          ),
+        ),
+      );
+}
+
+/// 標題列右邊的按鈕：公版圖示旁邊加字（修改清單 #31），兩家店照舊只有圖示（滑過顯示 [tooltip]）。
+Widget appBarAction(
+        {Key? key,
+        required IconData icon,
+        required String label,
+        String? tooltip,
+        required VoidCallback? onPressed,
+        bool labeled = AppConfig.selfSignup}) =>
+    labeled
+        ? (tooltip == null || tooltip == label
+            ? TextButton.icon(key: key, onPressed: onPressed, icon: Icon(icon, size: 20), label: Text(label))
+            : Tooltip(
+                message: tooltip,
+                child: TextButton.icon(key: key, onPressed: onPressed, icon: Icon(icon, size: 20), label: Text(label)),
+              ))
+        : IconButton(key: key, tooltip: tooltip ?? label, icon: Icon(icon), onPressed: onPressed);
 
 class SectionCard extends StatelessWidget {
   const SectionCard({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
