@@ -181,6 +181,9 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
     final cur = widget.current[p.id];
     return Semantics(
       button: true,
+      label:
+          '${p.name}，${q == 0 ? '不叫' : '叫 $q ${p.unit}'}，剩 ${cur == null ? '不知道' : fmtQty(cur)}，安全量 ${fmtQty(p.parLevel!)}',
+      excludeSemantics: true,
       child: InkWell(
         key: Key('stock-order-item-${p.id}'),
         borderRadius: BorderRadius.circular(AppRadius.md),

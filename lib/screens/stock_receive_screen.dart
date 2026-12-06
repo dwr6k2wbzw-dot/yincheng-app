@@ -265,6 +265,8 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       color: Colors.transparent,
       child: Semantics(
         button: true,
+        // 讀螢幕軟體：整行念「品名，單據幾個，決定」；打勾那顆另外是一個核取方塊
+        label: '${l.name}，單據${l.qty < 0 ? '退' : ''} ${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}，$what',
         child: InkWell(
           key: Key('stock-receive-line-${l.itemId}'),
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -292,17 +294,19 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                 ),
               ),
               Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      Expanded(child: Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-                      Text('${l.qty < 0 ? '退 ' : ''}${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
-                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
+                child: ExcludeSemantics(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Row(children: [
+                        Expanded(child: Text(l.name, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        Text('${l.qty < 0 ? '退 ' : ''}${fmtQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
+                            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
+                      ]),
+                      const SizedBox(height: 3),
+                      Text(what, style: TextStyle(fontSize: AppType.small, color: color)),
                     ]),
-                    const SizedBox(height: 3),
-                    Text(what, style: TextStyle(fontSize: AppType.small, color: color)),
-                  ]),
+                  ),
                 ),
               ),
               const SizedBox(width: 4),
@@ -524,6 +528,8 @@ class _ProductOption extends StatelessWidget {
   Widget build(BuildContext context) => Semantics(
         selected: selected,
         button: true,
+        label: '${product.name}，${product.category}，以${product.unit}計',
+        excludeSemantics: true,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.md),
           onTap: onTap,

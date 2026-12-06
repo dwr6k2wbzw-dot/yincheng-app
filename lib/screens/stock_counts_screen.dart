@@ -374,6 +374,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
         for (final x in pending.take(6))
           Semantics(
             button: true,
+            label: '${DateFormat('M/d').format(x.date)} ${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}，${x.items} 項待入庫',
+            excludeSemantics: true,
             child: InkWell(
               key: Key('stock-pending-${x.id}'),
               borderRadius: BorderRadius.circular(AppRadius.md),
