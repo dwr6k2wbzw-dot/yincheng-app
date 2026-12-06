@@ -329,21 +329,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ..payrollEst = r[7 + i * 3] as PayrollEstimate?;
         final s = sums[i];
         // 舊版手填的「刷卡手續費」明細：跟自動的一樣算變動，只算一次（審查 P2）
-        bool cardFeeItem(ExpenseItem e) => e.name.trim() == '刷卡手續費';
         final est = m.payrollEst;
         window.add(BreakevenMonth(
           month: months[i],
           revenue: s.revenue,
           purchaseCost: s.purchaseCost,
           miscCost: s.miscCost,
-          cardFee: m.hasManualCardFee ? m.items.where(cardFeeItem).fold(0.0, (a, e) => a + e.amount) : m.cardFee(s),
+          cardFee: m.hasManualCardFee ? m.items.where(isManualCardFee).fold(0.0, (a, e) => a + e.amount) : m.cardFee(s),
           autoRent: m.rentAuto ? (m.rentBase ?? 0) : 0,
           fixedRent: m.rentAuto ? null : m.rentBase,
           // 薪資預估裡一個算得到的人都沒有＝沒有人事資料，不當成 0 元（審查 P2）
           payroll: m.payrollAuto && !est!.published && est.counted.isEmpty ? null : m.payrollBase,
           payrollPartial: m.payrollAutoNote != null,
           recurring: m.recurring.fold(0.0, (a, e) => a + e.amountFor(months[i])),
-          items: [for (final e in m.items) if (!cardFeeItem(e)) e],
+          items: [for (final e in m.items) if (!isManualCardFee(e)) e],
         ));
       }
       final a = breakevenAuto(window, priorItems: r[4] as List<ExpenseItem>);
@@ -587,7 +586,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         style: TextStyle(color: AppColors.text, fontWeight: FontWeight.w600)),
                     if (manual) const TextSpan(text: '（現在用手填的）'),
                     TextSpan(text: '\n${autoBreakevenFormula(a, ntd)}'),
-                    const TextSpan(text: '\n一次性支出不算；營業稅算變動成本；兩個月繳一次的攤一半'),
+                    const TextSpan(text: '\n一次性支出不算\n營業稅算變動成本\n兩個月繳一次的攤一半'),
                     if (gaps != null) TextSpan(text: '\n$gaps', style: TextStyle(color: AppColors.warn)),
                   ]));
         return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

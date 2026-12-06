@@ -70,7 +70,7 @@ void main() {
     ])!;
     expect(a.value, (150000 / 0.7).roundToDouble());
     expect(autoBreakevenNote(a), isNull);
-    expect(autoBreakevenFormula(a, (v) => '\$${v.round()}'), '近 3 個月平均固定成本 \$150000，變動成本率 30.0%');
+    expect(autoBreakevenFormula(a, (v) => '\$${v.round()}'), '近 3 個月平均固定成本 \$150000\n變動成本率 30.0%');
   });
 
   test('連著的月份合成一段；人事預估不完整也寫出來；不滿 3 個月加在前面', () {
@@ -89,6 +89,18 @@ void main() {
     expect(autoBreakevenNote(b), '打平自動算：只有 2 個月的資料；11 月沒記到租金，數字可能偏低');
     expect(monthsText([DateTime(2026, 9), DateTime(2026, 11)]), '9、11 月');
     expect(monthsText([DateTime(2026, 11), DateTime(2026, 12), DateTime(2027, 1)]), '11–1 月');
+  });
+
+  test('手填的刷卡手續費：當月算變動，前一個月的就算標兩個月繳一次也不攤進來', () {
+    final a = breakevenAuto([
+      BreakevenMonth(month: DateTime(2026, 9), revenue: 100000, fixedRent: 30000, payroll: 20000, cardFee: 2000),
+    ], priorItems: [
+      _item('刷卡手續費', 4000, 'bimonthly'),
+      _item('電費（兩個月）', 6000, 'bimonthly'),
+    ])!;
+    // 固定只有 30,000＋20,000＋電費一半 3,000；變動 2,000
+    expect(a.avgFixed, 53000);
+    expect(a.variableRate, closeTo(0.02, 1e-9));
   });
 
   test('算不出來的原因：沒營收、成本比營收高分開說', () {

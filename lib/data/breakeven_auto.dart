@@ -49,6 +49,9 @@ class BreakevenAuto {
   });
 }
 
+/// 舊版手填的「刷卡手續費」明細：算那個月的變動成本（[BreakevenMonth.cardFee]），不當一般支出、也不攤到下個月
+bool isManualCardFee(ExpenseItem e) => e.name.trim() == '刷卡手續費';
+
 /// 要看哪 3 個月：[now]（台北時間）這個月之前的 3 個完整月份，舊的在前
 List<DateTime> breakevenWindow(DateTime now) => [for (var i = 3; i >= 1; i--) DateTime(now.year, now.month - i)];
 
@@ -61,7 +64,8 @@ BreakevenAuto? breakevenAuto(List<BreakevenMonth> window, {List<ExpenseItem> pri
   for (var i = 0; i < window.length; i++) {
     final m = window[i];
     if (m.revenue <= 0) continue;
-    final prev = i == 0 ? priorItems : window[i - 1].items;
+    // 前一個月的刷卡手續費也照同一條規則：不攤進來（審查 P2）
+    final prev = (i == 0 ? priorItems : window[i - 1].items).where((e) => !isManualCardFee(e));
     var fixed = (m.fixedRent ?? 0) + (m.payroll ?? 0) + m.recurring;
     var variable = m.purchaseCost + m.miscCost + m.cardFee + m.autoRent;
     for (final e in m.items) {
@@ -147,4 +151,4 @@ String? autoBreakevenNote(BreakevenAuto a) => switch (autoBreakevenGaps(a)) { fi
 
 /// 設定視窗裡的算法說明（例「近 3 個月平均固定成本 $320,000，變動成本率 35.0%」；美工：不放括號算式，手機不會斷在中間）
 String autoBreakevenFormula(BreakevenAuto a, String Function(double) ntd) =>
-    '近 ${a.months} 個月平均固定成本 ${ntd(a.avgFixed)}，變動成本率 ${(a.variableRate * 100).toStringAsFixed(1)}%';
+    '近 ${a.months} 個月平均固定成本 ${ntd(a.avgFixed)}\n變動成本率 ${(a.variableRate * 100).toStringAsFixed(1)}%';

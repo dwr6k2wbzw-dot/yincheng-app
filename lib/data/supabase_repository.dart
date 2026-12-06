@@ -590,8 +590,9 @@ class SupabaseRepository implements Repository {
   static bool _noPlColumns(PostgrestException e) => e.code == '42703' || e.code == 'PGRST204';
   static Map<String, dynamic> _withoutPl(Map<String, dynamic> row) => {...row}..remove('account_id')..remove('note');
 
+  /// 確認資料庫有 0207 才開放「打平怎麼算」：讀到之前一律當作還沒有（審查 P2：舊資料庫上選了會悄悄不見）
   @override
-  bool breakevenKindReady = true;
+  bool breakevenKindReady = false;
 
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
@@ -646,7 +647,11 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      if (row.containsKey('breakeven_kind')) breakevenKindReady = false;
+      if (row.containsKey('breakeven_kind')) {
+        breakevenKindReady = false;
+        // 選了一般以外的：存不進去就講清楚，不悄悄拿掉（審查 P2）
+        if (item.breakevenKind != 'normal') throw Exception('message: 資料庫還沒更新，「打平怎麼算」存不進去，請改回「一般」再存,');
+      }
       final noKind = {...row}..remove('breakeven_kind');
       try {
         await write(noKind);
