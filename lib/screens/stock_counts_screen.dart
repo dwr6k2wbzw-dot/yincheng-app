@@ -371,30 +371,33 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 4),
         for (final x in pending.take(6))
-          InkWell(
-            key: Key('stock-pending-${x.id}'),
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            onTap: () => _open(StockReceiveScreen(
-              membership: widget.membership,
-              purchaseId: x.id,
-              title: '${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}・${DateFormat('M/d').format(x.date)}',
-            )),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Row(children: [
-                SizedBox(
-                  width: 52,
-                  child: Text(DateFormat('M/d').format(x.date),
-                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
-                ),
-                Expanded(
-                  child: Text((x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim(),
-                      maxLines: 1, overflow: TextOverflow.ellipsis),
-                ),
-                Text('${x.items} 項', style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
-                const SizedBox(width: 2),
-                Icon(Icons.chevron_right, color: AppColors.muted, size: 20),
-              ]),
+          Semantics(
+            button: true,
+            child: InkWell(
+              key: Key('stock-pending-${x.id}'),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              onTap: () => _open(StockReceiveScreen(
+                membership: widget.membership,
+                purchaseId: x.id,
+                title: '${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}・${DateFormat('M/d').format(x.date)}',
+              )),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Row(children: [
+                  SizedBox(
+                    width: 52,
+                    child: Text(DateFormat('M/d').format(x.date),
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
+                  ),
+                  Expanded(
+                    child: Text((x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim(),
+                        maxLines: 1, overflow: TextOverflow.ellipsis),
+                  ),
+                  Text('${x.items} 項', style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+                  const SizedBox(width: 2),
+                  Icon(Icons.chevron_right, color: AppColors.muted, size: 20),
+                ]),
+              ),
             ),
           ),
         if (pending.length > 6)

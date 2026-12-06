@@ -130,7 +130,7 @@ void main() {
     await tester.enterText(find.widgetWithText(TextField, '庫存用什麼單位算'), '罐');
     await tester.tap(find.widgetWithText(FilledButton, '新增'));
     await tester.pumpAndSettle();
-    expect(find.text('單據寫「箱」，庫存用「罐」算：請換算成 罐'), findsOneWidget);
+    expect(find.text('單據寫「箱」，庫存用「罐」算，請換算成幾罐'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('stock-receive-qty')), '48');
     await tester.tap(find.byKey(const Key('stock-receive-line-ok')));
     await tester.pumpAndSettle();
