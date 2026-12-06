@@ -141,6 +141,77 @@ List<PlanIssue> editIssues({
   ];
 }
 
+/// 換班（ops 0200）：兩格對調之後，這兩格會不會出問題（跟 [editIssues] 同一套檢查；
+/// 看 A 格時先把 B 格換好、看 B 格時先把 A 格換好）。同一句問題只列一次。
+List<PlanIssue> swapIssues({
+  required ShiftMonth data,
+  required ShiftPlanSetup setup,
+  required String aPerson,
+  required int aDay,
+  required String bPerson,
+  required int bDay,
+}) {
+  final a = data.mark(aPerson, aDay), b = data.mark(bPerson, bDay);
+  ShiftMonth withCell(String person, int day, String? mark) {
+    final marks = {for (final e in data.marks.entries) e.key: Map<int, String>.from(e.value)};
+    final m = marks.putIfAbsent(person, () => {});
+    if (mark == null) {
+      m.remove(day);
+    } else {
+      m[day] = mark;
+    }
+    return ShiftMonth(data.month, data.people, marks, data.notes, data.stats, data.photos, data.draft, data.options);
+  }
+
+  final both = withCell(aPerson, aDay, b);
+  final edits = [
+    ...editIssues(data: withCell(bPerson, bDay, a), setup: setup, personId: aPerson, day: aDay, mark: b),
+    ...editIssues(data: both, setup: setup, personId: bPerson, day: bDay, mark: a),
+  ];
+  // 少了一個班的那天（換成休或空白）：editIssues 不看下班的格子，另外看自訂規則（例：甲上班時乙也要上；Codex P2）
+  final swapped = ShiftMonth(data.month, data.people, {
+    for (final e in both.marks.entries) e.key: Map<int, String>.from(e.value),
+  }, data.notes, data.stats, data.photos, data.draft, data.options);
+  if (a == null) {
+    swapped.marks[bPerson]?.remove(bDay);
+  } else {
+    swapped.marks.putIfAbsent(bPerson, () => {})[bDay] = a;
+  }
+  // editIssues 已經看過多了班的那天（含那天所有自訂規則）；這裡只看只少了班、沒多班的那天（Codex P2 第二輪：
+  // 不要用日期去重，不然別條規則那天的舊問題會把新的蓋掉）
+  final gainDays = {if (ShiftMonth.isOn(b)) aDay, if (ShiftMonth.isOn(a)) bDay};
+  final loseDays = {if (!ShiftMonth.isOn(b)) aDay, if (!ShiftMonth.isOn(a)) bDay}.difference(gainDays);
+  final seen = <String>{};
+  return [
+    for (final i in [...edits, ..._newPairIssues(data, swapped, setup, loseDays)])
+      if (seen.add('${i.level}|${i.text}')) i,
+  ];
+}
+
+/// 換班之後才違反的自訂規則（一起上班／不能同一天）：只看換到的那兩天、換之前沒違反的
+List<PlanIssue> _newPairIssues(ShiftMonth before, ShiftMonth after, ShiftPlanSetup setup, Set<int> days) {
+  final names = {for (final p in before.people) p.id: p.label};
+  bool bad(ShiftMonth d, PairRule r, int day) {
+    final a = ShiftMonth.isOn(d.mark(r.a, day)), b = ShiftMonth.isOn(d.mark(r.b, day));
+    return r.isApart ? a && b : a && !b;
+  }
+
+  return [
+    for (final r in setup.pairRules)
+      if (names[r.a] != null && names[r.b] != null)
+        for (final day in days.toList()..sort())
+          if (bad(after, r, day) && !bad(before, r, day))
+            PlanIssue(
+                'pair',
+                1,
+                r.isApart
+                    ? '${names[r.a]} 跟 ${names[r.b]} ${before.month.month}/$day 同一天上班（設定不能同一天）'
+                    : '${names[r.a]} ${before.month.month}/$day 上班但 ${names[r.b]} 沒上（設定要一起上）',
+                personId: r.a,
+                days: [day]),
+  ];
+}
+
 /// 改之前是不是已經超過最多天數（已經超過的就不再提醒）
 bool _hasMax(List<PlanPerson> people, ShiftMonth data,
         Map<String, Map<int, String>> entries, String personId) =>

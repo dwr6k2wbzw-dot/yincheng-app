@@ -77,6 +77,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   String _photoAi = 'subscription';
   bool _photoAiLoaded = false;
   bool _reading = false;
+  // 換班（ops 0200）：選了第一格、等著點第二格；換月份就作廢
+  ({DateTime month, String personId, int day})? _swapFrom;
+  static const _swapPick = '\u0000swap';
+  bool get _swapping => _swapFrom != null && _swapFrom!.month == _month;
 
   bool get _canEdit => widget.membership.isManager;
   bool get _photoApi => _photoAi == 'api';
@@ -295,8 +299,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final picked = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.card,
+      isScrollControlled: true, // 多了換班按鈕，矮的螢幕放不下時可以捲
       builder: (c) => SafeArea(
-        child: Padding(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.85),
+          child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${p.label}・${DateFormat('M/d（E）', 'zh_TW').format(DateTime(_month.year, _month.month, day))}',
@@ -339,10 +346,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ]),
             ],
+            const SizedBox(height: 16),
+            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調
+            OutlinedButton.icon(
+              key: const Key('shift-swap-start'),
+              onPressed: () => Navigator.pop(c, _swapPick),
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('換班：跟另一格對調'),
+            ),
           ]),
+          ),
         ),
       ),
     );
+    if (picked == _swapPick) {
+      setState(() => _swapFrom = (month: _month, personId: p.id, day: day));
+      return;
+    }
     if (picked == null || picked == current || (picked.isEmpty && current == null)) return;
     final mark = picked.isEmpty ? null : picked;
     if (ShiftMonth.isOn(mark) && !await _checkEdit(p, day, mark!)) return;
@@ -359,6 +379,95 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       await _repo.setShift(_store, p.id, DateTime(_month.year, _month.month, day), mark);
       // 劃上或拿掉「特休」：特休剩餘是資料庫算的，重新讀一次（Codex P2）
       if (_leave != null && (mark == '特休' || current == '特休')) _refreshLeave();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      _reload();
+    }
+  }
+
+  String _swapMarkName(String? m) => m == null ? '空白' : (_labels[m] ?? m);
+
+  /// 換班第二格：兩格對調（先檢查、再問一次，一次寫進資料庫；ops 0200）
+  Future<void> _swapTo(ShiftPerson p, int day, String? m) async {
+    final from = _swapFrom;
+    final data = _data;
+    if (from == null || data == null) return;
+    if (from.month != _month || (from.personId == p.id && from.day == day)) {
+      setState(() => _swapFrom = null);
+      return;
+    }
+    final a = data.mark(from.personId, from.day), b = m;
+    if (a == null && b == null) {
+      showMessage(context, '兩格都是空的，不用換；請點另一格', error: true);
+      return;
+    }
+    if (a == b) {
+      showMessage(context, '兩格一樣，不用換；請點另一格', error: true);
+      return;
+    }
+    final pa = data.people.where((x) => x.id == from.personId).firstOrNull;
+    if (pa == null) {
+      setState(() => _swapFrom = null);
+      return;
+    }
+    final m0 = _month;
+    final da = DateTime(m0.year, m0.month, from.day), db = DateTime(m0.year, m0.month, day);
+    String md(DateTime d) => '${d.month}/${d.day}（${'一二三四五六日'[d.weekday - 1]}）';
+    final what = '${pa.label} ${md(da)}「${_swapMarkName(a)}」→「${_swapMarkName(b)}」\n'
+        '${p.label} ${md(db)}「${_swapMarkName(b)}」→「${_swapMarkName(a)}」';
+    // 跟改一格一樣：重新讀指休和另一家店的班再檢查
+    ShiftPlanSetup? setup;
+    try {
+      setup = await _repo.shiftPlanSetup(_store, m0);
+    } catch (_) {
+      setup = null;
+    }
+    if (!mounted || m0 != _month || _data == null) return;
+    var soft = <String>[];
+    if (setup != null) {
+      setState(() => _setup = setup);
+      final issues =
+          swapIssues(data: _data!, setup: setup, aPerson: pa.id, aDay: from.day, bPerson: p.id, bDay: day);
+      final hard = [for (final i in issues) if (i.level == 0) i.text];
+      if (hard.isNotEmpty) {
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('這兩格不能對調'),
+            content: Text('${hard.map((t) => '・$t').join('\n')}\n\n請換另一格，或先處理上面的問題。'),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+          ),
+        );
+        return;
+      }
+      soft = [for (final i in issues) if (i.level == 1) i.text];
+    }
+    if (!mounted) return;
+    final ok = await _confirm(
+        '把這兩格對調？',
+        '$what'
+            '${setup == null ? '\n\n讀不到指休和另一家店的班（可能沒網路），這次沒辦法先檢查。' : ''}'
+            '${soft.isEmpty ? '' : '\n\n這樣排會違反排班條件：\n${soft.map((t) => '・$t').join('\n')}'}',
+        '對調');
+    if (!ok || !mounted || m0 != _month || _data == null) return;
+    setState(() {
+      _swapFrom = null;
+      void put(String person, int d, String? v) {
+        final mm = _data!.marks.putIfAbsent(person, () => {});
+        if (v == null) {
+          mm.remove(d);
+        } else {
+          mm[d] = v;
+        }
+      }
+
+      put(pa.id, from.day, b);
+      put(p.id, day, a);
+    });
+    try {
+      await _repo.swapShift(_store, pa.id, da, p.id, db, a, b);
+      if (mounted) showMessage(context, '已對調', top: true);
+      if (_leave != null && (a == '特休' || b == '特休')) _refreshLeave();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       _reload();
@@ -872,8 +981,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ],
                   ]),
                 )
-              else
+              else ...[
+                if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
                 SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, wk, full, part)),
+              ],
               const SizedBox(height: 8),
               Wrap(spacing: 12, runSpacing: 4, children: [
                 for (final m in _marks) _legend(_labels[m] ?? m, _markBg(m), _markDesc(m)),
@@ -1086,6 +1197,37 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
+  /// 換班中：上面一條說選了哪一格、再點哪一格（ops 0200）
+  Widget _swapBanner(ShiftMonth d, ({DateTime month, String personId, int day}) s) {
+    final p = d.people.where((x) => x.id == s.personId).firstOrNull;
+    final date = '${s.month.month}/${s.day}';
+    return Container(
+      key: const Key('shift-swap-banner'),
+      margin: const EdgeInsets.only(bottom: 8),
+      padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.14),
+        border: Border.all(color: AppColors.primary),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+      ),
+      child: Row(children: [
+        Icon(Icons.swap_horiz, color: AppColors.primary),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text.rich(
+              TextSpan(children: [
+                TextSpan(
+                    text: '換班：${p?.label ?? ''} $date「${_swapMarkName(d.mark(s.personId, s.day))}」\n',
+                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                TextSpan(text: '再點要對調的那一格（可以換別週）', style: TextStyle(color: AppColors.muted)),
+              ]),
+              style: const TextStyle(fontSize: AppType.small, height: 1.45)),
+        ),
+        TextButton(onPressed: () => setState(() => _swapFrom = null), child: const Text('取消')),
+      ]),
+    );
+  }
+
   Widget _weekGrid(ShiftMonth d, (int, int) wk, List<ShiftPerson> full, List<ShiftPerson> part) {
     final scheduled = isMonthScheduled(d, _setup);
     // 一週固定 7 欄（月初、月底不足的日子留空），寬度依螢幕平分
@@ -1186,8 +1328,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       : text,
                   h: AppConfig.selfSignup ? 44 : (_codeHours != null || _ranges.isNotEmpty ? 34 : 30),
                   bg: _markBg(m),
-                  border: _markBg(m) == null ? Border.all(color: AppColors.cardHigh) : null,
-                  onTap: _canEdit ? () => _editCell(p, day, m) : null,
+                  border: _swapFrom?.personId == p.id && _swapFrom?.day == day && _swapFrom?.month == _month
+                      ? Border.all(color: AppColors.primary, width: 2.5)
+                      : _markBg(m) == null
+                          ? Border.all(color: AppColors.cardHigh)
+                          : null,
+                  onTap: _canEdit ? () => _swapping ? _swapTo(p, day, m) : _editCell(p, day, m) : null,
                   speech: '${p.label}，${DateFormat('M/d（E）', 'zh_TW').format(DateTime(_month.year, _month.month, day))}，'
                       '${_markSpeech(m)}${cant ? '，填了不能上' : ''}',
                 );
