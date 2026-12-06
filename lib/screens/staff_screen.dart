@@ -548,13 +548,8 @@ class _StaffScreenState extends State<StaffScreen> {
     final changed = await Navigator.of(context).push<bool>(
         MaterialPageRoute(builder: (_) => StaffImportScreen(storeId: _store, storeName: widget.membership.storeName)));
     if (changed != true || !mounted) return;
-    final repo = AppScope.of(context).repo;
-    try {
-      final d = await repo.shiftMonth(_store, DateTime.now());
-      if (mounted) setState(() => _people = d.people);
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    }
+    // 員工資料、打卡密碼一起重讀：匯入的人點開就能填電話、薪資（Codex P2）
+    await _loadAll();
   }
 
   Future<void> _setManagerPayroll(AttendanceSettings before, bool on) async {
