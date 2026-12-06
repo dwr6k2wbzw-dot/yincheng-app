@@ -1,0 +1,195 @@
+/// 勞健保自付額試算（修改清單 #59，老闆 2026-12-06：公版自動試算、可以改）。
+///
+/// 只算員工自己負擔的部分（薪資單上「代扣」的那幾格）：
+/// - 勞保＝勞保投保薪資 ×（普通事故費率 × 20%）＋勞保投保薪資 ×（就業保險 1% × 20%），兩段各自四捨五入
+///   （勞保局「保險費分擔金額表」就是這樣算：例 29,500 → 679＋59＝738）
+/// - 健保（本人）＝健保投保金額 × 5.17% × 30%，四捨五入；眷屬每人一樣多，最多算 3 人
+///
+/// 表格照生效日放，**每年最低工資、費率公告後要加一段**（跟 min_wage.dart 一起改）：
+/// - 2026（115 年）：勞保 11.5%＋就保 1%；健保 5.17%；勞保、健保第 1 級 29,500
+///   （勞動部 2025-11-28、健保署分級表；高醫 115.1.1 起負擔金額表逐級核對過）
+/// - 2027（116 年）：勞保 12%＋就保 1%（勞保條例法定調升）；勞保第 1 級 30,900、刪掉 30,300（勞動部 2026-11-27）；
+///   健保 5.17%（健保會 2026-11-25 建議維持）；**健保第 1 級 30,900 是照「第 1 級＝最低工資」推的，健保署的 116 年表還沒核對（未驗證）**
+library;
+
+import 'attendance_models.dart';
+
+/// 這個月適用的投保級距：生效日在月底以前、最近的那一筆薪率的投保級距
+/// （跟帶入薪資挑薪率的規則一樣；之後才調整的級距不會拿來算舊月份，Codex P2）。沒有那筆、那筆沒填 → null。
+double? insuredOn(List<PayRate> rates, DateTime month) {
+  final end = DateTime(month.year, month.month + 1, 0);
+  PayRate? pick;
+  for (final r in rates) {
+    if (r.effectiveFrom.isAfter(end)) continue;
+    if (pick == null || r.effectiveFrom.isAfter(pick.effectiveFrom)) pick = r;
+  }
+  return pick?.insuredSalary;
+}
+
+class InsuranceTable {
+  final DateTime from;
+
+  /// 勞保普通事故費率、就業保險費率
+  final double laborRate, employmentRate;
+  final double healthRate;
+
+  /// 勞保投保薪資（含部分工時、低於最低工資的等級），由小到大；最高一級就是上限
+  final List<int> laborGrades;
+
+  /// 健保投保金額，由小到大；第 1 級＝最低工資（低於最低工資一律用第 1 級）
+  final List<int> healthGrades;
+
+  /// 這一年的表是不是每一級都跟官方表核對過
+  final bool verified;
+  const InsuranceTable({
+    required this.from,
+    required this.laborRate,
+    required this.employmentRate,
+    required this.healthRate,
+    required this.laborGrades,
+    required this.healthGrades,
+    this.verified = true,
+  });
+}
+
+// 部分工時、職訓受訓者等薪資低於最低工資的勞保等級（勞保投保薪資分級表備註）
+const _laborLow2026 = [
+  11100,
+  12540,
+  13500,
+  15840,
+  16500,
+  17280,
+  17880,
+  19047,
+  20008,
+  21009,
+  22000,
+  23100,
+  24000,
+  25250,
+  26400,
+  27600,
+  28590
+];
+const _laborMain2026 = [
+  29500,
+  30300,
+  31800,
+  33300,
+  34800,
+  36300,
+  38200,
+  40100,
+  42000,
+  43900,
+  45800
+];
+const _laborMain2027 = [
+  30900,
+  31800,
+  33300,
+  34800,
+  36300,
+  38200,
+  40100,
+  42000,
+  43900,
+  45800
+];
+
+// 健保投保金額分級表 30,300（2027 起刪）、31,800 以上照 114 年起的表（最高 313,000）
+const _healthUpper = [
+  31800, 33300, 34800, 36300, 38200, 40100, 42000, 43900, 45800, //
+  48200, 50600, 53000, 55400, 57800, 60800, 63800, 66800, 69800, 72800,
+  76500, 80200, 83900, 87600, 92100, 96600, 101100, 105600, 110100, 115500,
+  120900, 126300, 131700, 137100, 142500, 147900, 150000, 156400, 162800,
+  169200,
+  175600, 182000, 189500, 197000, 204500, 212000, 219500, 228200, 236900,
+  245600,
+  254300, 263000, 273000, 283000, 293000, 303000, 313000,
+];
+
+final insuranceTables = <InsuranceTable>[
+  InsuranceTable(
+    from: DateTime(2026, 1, 1),
+    laborRate: 0.115,
+    employmentRate: 0.01,
+    healthRate: 0.0517,
+    laborGrades: const [..._laborLow2026, ..._laborMain2026],
+    healthGrades: const [29500, 30300, ..._healthUpper],
+  ),
+  InsuranceTable(
+    from: DateTime(2027, 1, 1),
+    laborRate: 0.12,
+    employmentRate: 0.01,
+    healthRate: 0.0517,
+    laborGrades: const [..._laborLow2026, 29500, ..._laborMain2027],
+    healthGrades: const [30900, ..._healthUpper],
+    verified: false,
+  ),
+];
+
+/// 這個月份適用的表；2026 年以前沒有（不試算）
+InsuranceTable? insuranceTableOn(DateTime month) {
+  final d = DateTime(month.year, month.month, 1);
+  InsuranceTable? hit;
+  for (final t in insuranceTables) {
+    if (!t.from.isAfter(d)) hit = t;
+  }
+  return hit;
+}
+
+/// 投保薪資落在哪一級：第一個不小於它的等級；超過最高一級就用最高一級
+int gradeFor(List<int> grades, double insured) {
+  for (final g in grades) {
+    if (g >= insured) return g;
+  }
+  return grades.last;
+}
+
+int _round(double v) => (v + 1e-9).round();
+
+class InsuranceCalc {
+  final int laborGrade, healthGrade;
+  final int labor;
+
+  /// 健保本人一份；眷屬每人也是這個數
+  final int healthPerPerson;
+  final bool verified;
+  const InsuranceCalc({
+    required this.laborGrade,
+    required this.healthGrade,
+    required this.labor,
+    required this.healthPerPerson,
+    required this.verified,
+  });
+
+  /// 眷屬 n 人的健保（最多算 3 人）
+  int dependents(int n) => healthPerPerson * n.clamp(0, 3);
+
+  /// 從已經填的眷屬健保推回幾個人（例如新月份帶上個月的金額；費率、級距變了也大概對得上）
+  int dependentsFrom(double amount) {
+    if (healthPerPerson <= 0 || amount <= 0) return 0;
+    return (amount / healthPerPerson).round().clamp(0, 3);
+  }
+}
+
+/// 試算；這個月份沒有表、投保薪資沒填或不是正數就回 null。
+/// [employment]：要不要扣就業保險（65 歲以上、外籍移工不扣）
+InsuranceCalc? calcInsurance(DateTime month, double? insured,
+    {bool employment = true}) {
+  final t = insuranceTableOn(month);
+  if (t == null || insured == null || insured <= 0) return null;
+  final lg = gradeFor(t.laborGrades, insured);
+  final hg = gradeFor(t.healthGrades, insured);
+  final labor = _round(lg * t.laborRate * 0.2) +
+      (employment ? _round(lg * t.employmentRate * 0.2) : 0);
+  return InsuranceCalc(
+    laborGrade: lg,
+    healthGrade: hg,
+    labor: labor,
+    healthPerPerson: _round(hg * t.healthRate * 0.3),
+    verified: t.verified,
+  );
+}

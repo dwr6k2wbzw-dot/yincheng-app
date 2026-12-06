@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/insurance.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -17,22 +18,49 @@ import '../services/pl_export.dart' as pl;
 /// 薪資（老闆、店長；ops 0110）：每月帶入薪率與打卡時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
 /// 店長看不到、改不到自己的那一列，月報也不給總計（避免反推）。發布後不能改，老闆寫原因才能重新開啟。
 class PayrollScreen extends StatefulWidget {
-  const PayrollScreen({super.key, required this.membership, required this.attendanceEnabled, this.onOpenStaff});
+  const PayrollScreen(
+      {super.key,
+      required this.membership,
+      required this.attendanceEnabled,
+      this.onOpenStaff,
+      this.insuranceCalc = AppConfig.selfSignup});
   final Membership membership;
   final bool attendanceEnabled; // 有開打卡的店：時數、天數從已確認的出勤帶入
   final Future<void> Function()? onOpenStaff; // 缺薪率時「前往員工資料」
+  /// 勞健保照投保級距試算（修改清單 #59，老闆 2026-12-06：只在公版）
+  final bool insuranceCalc;
   @override
   State<PayrollScreen> createState() => _PayrollScreenState();
 }
 
 String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(v * 10 % 1 == 0 ? 1 : 2);
 
+/// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；日薪制不扣勞健保
+InsuranceCalc? insuranceCalcFor(DateTime month, PayrollRow r, double? insured) {
+  if (r.payType == 'daily') return null;
+  return calcInsurance(month, insured ?? (r.payType == 'monthly' ? r.baseAmount : null));
+}
+
+/// 填的勞保、健保、眷屬健保跟試算的不一樣（眷屬人數照填的金額推回）
+bool insuranceDiffers(PayrollRow r, InsuranceCalc c) =>
+    r.extras.laborIns != c.labor ||
+    r.extras.healthIns != c.healthPerPerson ||
+    r.extras.dependentsIns != c.dependents(c.dependentsFrom(r.extras.dependentsIns));
+
 /// 一小段字整段不斷行：字跟字中間放 U+2060（不斷行）、空白換成不斷行空白
 String _noBreak(String s) => s.replaceAll(' ', '\u00A0').runes.map(String.fromCharCode).join('\u2060');
 
 /// 載入的結果和它是哪個月份綁在一起：切月時畫面上還是舊月份的資料，所有操作都用這個 month，不用 [_PayrollScreenState._month]
 /// estimate：薪資預估（ops 0129）；讀不到（例如資料庫還沒更新）＝null，不影響其他部分
-typedef _MonthData = ({DateTime month, PayrollSettings settings, PayrollReport report, List<PayrollRow> rows, PayrollEstimate? estimate});
+/// insured（公版，修改清單 #59）：每個人在員工資料填的投保級距（勞健保試算用；讀不到＝null，不試算）
+typedef _MonthData = ({
+  DateTime month,
+  PayrollSettings settings,
+  PayrollReport report,
+  List<PayrollRow> rows,
+  PayrollEstimate? estimate,
+  Map<String, double?>? insured,
+});
 
 class _PayrollScreenState extends State<PayrollScreen> {
   late DateTime _month = DateTime(bizToday().year, bizToday().month - 1, 1); // 預設上個月（正在看／正在載入的月份）
@@ -54,6 +82,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
       repo.payrollReport(_store, m),
       repo.payrollMonth(_store, m),
       repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
+      // 公版：這個月適用的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）；讀不到不影響其他部分
+      if (widget.insuranceCalc)
+        repo.storePayRates(_store).then<Map<String, double?>?>(
+            (v) => {for (final e in v.entries) e.key: insuredOn(e.value, m)},
+            onError: (_) => null),
     ]);
     return (
       month: m,
@@ -62,6 +95,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       // 正職在前（2026-11-28）；沒有薪資資料、不計薪的照舊放後面
       rows: fullTimeFirst(r[2] as List<PayrollRow>, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
       estimate: r[3] as PayrollEstimate?,
+      insured: r.length > 4 ? r[4] as Map<String, double?>? : null,
     );
   }
 
@@ -416,6 +450,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   belowMinWage(x.payType, x.baseAmount!, month, fullTime: x.kind == 'full') != null)
                 x
           ];
+    // 公版：勞健保跟投保級距試算的不一樣、沒辦法試算（沒填投保級距的時薪制）的人（#59）
+    final ins = d.insured;
+    final insDiff = <PayrollRow>[], insNone = <PayrollRow>[];
+    if (ins != null && !r.published && insuranceTableOn(month) != null) {
+      for (final x in rows) {
+        if (x.hidden || !x.editable || x.missingRate || x.exempt || x.payType == 'daily' || x.insurance != 0) continue;
+        final c = insuranceCalcFor(month, x, ins[x.personId]);
+        if (c == null) {
+          insNone.add(x);
+        } else if (insuranceDiffers(x, c)) {
+          insDiff.add(x);
+        }
+      }
+    }
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -457,6 +505,23 @@ class _PayrollScreenState extends State<PayrollScreen> {
                           },
                     icon: const Icon(Icons.badge_outlined, size: 18),
                     label: const Text('前往員工資料')),
+            ]),
+          ),
+        if (insDiff.isNotEmpty || insNone.isNotEmpty)
+          Padding(
+            key: const Key('ins-summary'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (insDiff.isNotEmpty) ...[
+                Text('${insDiff.length} 人的勞健保跟投保級距試算的不一樣',
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
+                Text(insDiff.map((x) => x.name).join('、'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                Text('點人進去，在「修改」按「帶入試算」或「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
+              if (insNone.isNotEmpty)
+                Text('${insNone.map((x) => x.name).join('、')} 沒填投保級距，勞健保沒辦法試算（到「員工資料」的薪資填）',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
           ),
         if (low.isNotEmpty)
@@ -543,7 +608,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
       );
 
   /// 已發布的月份不在這裡改應計薪名單（要改先重新開啟）
-  Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName, PayrollEstimateRow? sched) {
+  Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName, PayrollEstimateRow? sched,
+      Map<String, double?>? insured) {
     if (r.hidden) {
       return ListTile(
         contentPadding: EdgeInsets.zero,
@@ -587,7 +653,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : () async {
                   final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
                       builder: (_) => PayrollEditScreen(
-                          membership: widget.membership, month: month, row: r, companyName: companyName, sched: sched)));
+                          membership: widget.membership,
+                          month: month,
+                          row: r,
+                          companyName: companyName,
+                          sched: sched,
+                          insuranceCalc: insured != null,
+                          insured: insured?[r.personId])));
                   if (changed == true && mounted) _reload();
                 },
     );
@@ -648,7 +720,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 const SizedBox(height: 8),
                 for (final r in d.rows)
                   _row(d.month, r, locked, d.report.published, d.settings.companyName,
-                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull),
+                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured),
               ],
             ]);
           },
@@ -659,13 +731,23 @@ class _PayrollScreenState extends State<PayrollScreen> {
 /// 編輯一個人這個月的薪資；儲存前先試算（和資料庫同一套公式）
 class PayrollEditScreen extends StatefulWidget {
   const PayrollEditScreen(
-      {super.key, required this.membership, required this.month, required this.row, this.companyName, this.sched});
+      {super.key,
+      required this.membership,
+      required this.month,
+      required this.row,
+      this.companyName,
+      this.sched,
+      this.insuranceCalc = false,
+      this.insured});
   final Membership membership;
   final DateTime month;
   final PayrollRow row;
   final String? companyName; // 薪資單抬頭（列印用）
   /// 薪資預估裡這個人那一列：公版「帶入班表的 X 小時／天」用（沒有就不提供）
   final PayrollEstimateRow? sched;
+  /// 勞健保照投保級距試算（修改清單 #59，只在公版）；[insured]＝員工資料填的投保級距（沒填＝null）
+  final bool insuranceCalc;
+  final double? insured;
   @override
   State<PayrollEditScreen> createState() => _PayrollEditScreenState();
 }
@@ -695,6 +777,105 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   bool _saving = false;
   /// 點員工先看到他會收到的薪資單（老闆 2026-11-18）；「修改」分頁才是填數字的表單
   bool _showSlip = true;
+
+  // ---- 勞健保試算（修改清單 #59，只在公版）----
+  late final InsuranceCalc? _calc =
+      widget.insuranceCalc ? insuranceCalcFor(widget.month, r, widget.insured) : null;
+  /// 眷屬幾人（照填的眷屬健保推回；最多算 3 人）
+  late int _deps = _calc?.dependentsFrom(r.extras.dependentsIns) ?? 0;
+  /// 要不要扣就業保險（65 歲以上、外籍移工不扣）
+  bool _employment = true;
+
+  /// 照「扣不扣就業保險」重算（_calc 有值時投保級距一定有：員工資料填的，或月薪）
+  InsuranceCalc? get _calcNow => _calc == null || _employment
+      ? _calc
+      : calcInsurance(widget.month, widget.insured ?? r.baseAmount, employment: false);
+
+  /// 畫面上填的跟試算的一樣（舊的勞健保合計還有金額就算不一樣）
+  bool _sameAsCalc(InsuranceCalc c) =>
+      (_parse(_lab) ?? 0) == c.labor &&
+      (_parse(_hea) ?? 0) == c.healthPerPerson &&
+      (_parse(_dep) ?? 0) == c.dependents(_deps) &&
+      (!_legacyIns || (_parse(_ins) ?? 0) == 0);
+
+  /// 勞保、健保、眷屬健保（和舊的合計）都還沒填
+  bool get _insEmpty =>
+      (_parse(_lab) ?? 0) == 0 && (_parse(_hea) ?? 0) == 0 && (_parse(_dep) ?? 0) == 0 && (!_legacyIns || (_parse(_ins) ?? 0) == 0);
+
+  /// 換成試算：舊的勞健保合計一起清掉，不然會扣兩次（Codex P1）。
+  /// 不在打開時自動帶入：分不出「還沒填」和「公司另有安排、刻意存 0」（Codex P2），一律按一下才換。
+  void _applyCalc(InsuranceCalc c) => setState(() {
+        _lab.text = _n(c.labor.toDouble());
+        _hea.text = _n(c.healthPerPerson.toDouble());
+        _dep.text = _fmt(c.dependents(_deps).toDouble());
+        if (_legacyIns) _ins.text = '';
+      });
+
+  /// 試算卡：照投保級距算出來的勞保、健保、眷屬健保；不一樣時可以一鍵改用試算
+  Widget _insuranceCard() {
+    final c = _calcNow!;
+    final src = widget.insured != null
+        ? '投保級距 ${_n(widget.insured!)}（員工資料）'
+        : '員工資料沒填投保級距，照月薪 ${_n(r.baseAmount ?? 0)} 推';
+    final same = _sameAsCalc(c), empty = _insEmpty;
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
+    return Container(
+      key: const Key('ins-calc'),
+      margin: const EdgeInsets.only(top: 8, bottom: 4),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+      decoration: BoxDecoration(border: Border.all(color: AppColors.line), borderRadius: BorderRadius.circular(AppRadius.sm)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('勞健保試算', style: TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading)),
+        Text(src, style: muted),
+        const SizedBox(height: 6),
+        Text('勞保（${_n(c.laborGrade.toDouble())} 級）${ntd(c.labor.toDouble())}・健保（${_n(c.healthGrade.toDouble())} 級）${ntd(c.healthPerPerson.toDouble())}',
+            style: const TextStyle(fontSize: AppType.body)),
+        const SizedBox(height: 6),
+        // 手機上放不下就換行（390 寬放四個選項會超出）
+        Wrap(spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text('眷屬', style: muted),
+          for (final n in const [0, 1, 2, 3])
+            ChoiceChip(
+              key: Key('ins-deps-$n'),
+              label: Text('$n 人'),
+              selected: _deps == n,
+              onSelected: r.editable ? (_) => setState(() => _deps = n) : null,
+            ),
+        ]),
+        if (_deps > 0) Text('眷屬健保 ${ntd(c.dependents(_deps).toDouble())}（每人跟本人一樣，最多算 3 人）', style: muted),
+        CheckboxListTile(
+          key: const Key('ins-employment'),
+          value: _employment,
+          onChanged: r.editable ? (v) => setState(() => _employment = v ?? true) : null,
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('扣就業保險（65 歲以上、外籍移工不扣）', style: TextStyle(fontSize: AppType.small)),
+        ),
+        if (!c.verified)
+          Text('${widget.month.year} 年的健保級距是照最低工資推的，健保署的表公告後會再核對', style: muted),
+        Row(children: [
+          Icon(same ? Icons.check_circle_outline : Icons.edit_note, size: 18, color: same ? AppColors.good : AppColors.warn),
+          const SizedBox(width: 6),
+          Expanded(
+              child: Text(
+                  same
+                      ? '下面填的跟試算一樣'
+                      : empty
+                          ? '勞健保還沒填'
+                          : _legacyIns && (_parse(_ins) ?? 0) != 0
+                              ? '下面填的是舊的勞健保合計；改用試算會分開填、把舊的合計清掉'
+                              : '下面填的跟試算不一樣（公司另有規定就照實際的填）',
+                  style: TextStyle(color: same ? AppColors.muted : AppColors.warn, fontSize: AppType.small))),
+          if (!same && r.editable)
+            TextButton(
+                key: const Key('ins-apply'), onPressed: () => _applyCalc(c), child: Text(empty ? '帶入試算' : '改用試算')),
+        ]),
+        if (!same && r.editable)
+          Text('按了只換下面的數字，按「儲存」才會存起來', style: muted),
+      ]),
+    );
+  }
 
   static String _fmt(double? v) => v == null || v == 0 ? '' : _n(v);
   static double? _parse(TextEditingController c) => c.text.trim().isEmpty ? null : double.tryParse(c.text.trim());
@@ -1099,7 +1280,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ..._itemRows(true),
         _head('支出'),
         if (r.payType != 'daily') ...[
-          _num(_lab, '勞保費（自付）', helper: '照投保單位的金額手動填；勞保、健保、眷屬健保新月份會先帶上個月的'),
+          if (_calcNow != null) _insuranceCard(),
+          _num(_lab, '勞保費（自付）',
+              helper: _calc != null
+                  ? '可以照上面的試算，也可以照投保單位的金額改；新月份會先帶上個月的'
+                  : '照投保單位的金額手動填；勞保、健保、眷屬健保新月份會先帶上個月的'),
           _num(_hea, '健保費（自付）'),
           _num(_dep, '眷屬健保費'),
         ],
