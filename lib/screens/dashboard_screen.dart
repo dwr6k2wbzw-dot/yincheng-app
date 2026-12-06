@@ -353,8 +353,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return _breakevenAllowed(app) ? l : (breakeven: null, target: l.target);
   }
 
-  /// 打平、營業額目標（ops 0204）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線
-  Future<void> _editBreakeven(BreakevenLines cur) async {
+  /// 打平、營業額目標（ops 0204）：老闆填兩個、店長只填營業額目標，每個月都用同一組；空白＝不畫那條線。
+  /// [targetOnly]＝點圖上的營業額目標線進來（老闆 2026-12-06 20:16）：老闆、店長都只有目標欄，老闆的打平照原本的存回去
+  Future<void> _editBreakeven(BreakevenLines cur, {bool targetOnly = false}) async {
     // 打開前先向資料庫確認身分：這次確認不到（沒網路）或在別台裝置被降成員工，就不打開（複審 2026-12-06 P2）
     final app = AppScope.of(context);
     final ok = await app.refreshRoles();
@@ -366,6 +367,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!_linesAllowed(app)) return;
     // 打開時是不是老闆：老闆才有打平欄；視窗開著時從老闆降成店長也直接關掉
     final owner = _breakevenAllowed(app);
+    final withBreakeven = owner && !targetOnly;
     String text(double? v) => v == null ? '' : money.format(v.round());
     const sign = AppConfig.selfSignup ? '\$ ' : 'NT\$ ';
     final be = TextEditingController(text: text(cur.breakeven)), tg = TextEditingController(text: text(cur.target));
@@ -392,8 +394,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
           bool bad(double? v) => v != null && !(v >= 1 && v <= 99999999);
           void save() {
-            final b = owner ? parse(be) : null, t = parse(tg);
-            beErr = bad(b) ? '要是 1 到 99,999,999' : null;
+            // 只改目標：老闆送原本的打平（資料庫老闆那條會兩欄一起寫）；店長照舊送空白
+            final b = withBreakeven ? parse(be) : (owner ? cur.breakeven : null), t = parse(tg);
+            beErr = withBreakeven && bad(b) ? '要是 1 到 99,999,999' : null;
             tgErr = bad(t)
                 ? '要是 1 到 99,999,999'
                 : b != null && t != null && t <= b
@@ -404,20 +407,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
           }
 
           return AlertDialog(
-            title: Text(owner ? '打平・營業額目標' : '營業額目標'),
+            title: Text(withBreakeven ? '打平・營業額目標' : '營業額目標'),
             // 電腦版內容最寬 400；手機本來就比這窄，不變
             content: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               // 「營業額目標」不拆開；「留白就不畫線。」自己一行（美工、複審 2026-12-06）
               Text(
-                  owner
+                  withBreakeven
                       ? '每月營業額做到多少打平、多少達到營\u2060業\u2060額\u2060目\u2060標，每個月共用。\n留白就不畫線。'
                       : '每月營業額要做到多少，每個月共用。\n留白就不畫線。',
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 12),
               // 打平欄只給老闆（店長存的時候打平傳空白，資料庫照留原本的打平）
-              if (owner) ...[
+              if (withBreakeven) ...[
                 NumberField.money(
                   key: const Key('breakeven-field'),
                   controller: be,
@@ -429,6 +432,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               NumberField.money(
                 key: const Key('target-field'),
                 controller: tg,
+                autofocus: targetOnly,
                 onChanged: (_) => tgErr == null ? null : set(() => tgErr = null),
                 decoration: InputDecoration(prefixText: sign, labelText: '營業額目標（元／月）', errorText: tgErr),
               ),
@@ -447,7 +451,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (!_linesAllowed(AppScope.of(context)) || (owner && !_breakevenAllowed(AppScope.of(context)))) return;
     try {
       await AppScope.of(context).repo.saveBreakevenLines(widget.membership.storeId, v);
-      if (mounted) showMessage(context, owner ? '已儲存打平・營業額目標' : '已儲存營業額目標', top: true);
+      if (mounted) showMessage(context, withBreakeven ? '已儲存打平・營業額目標' : '已儲存營業額目標', top: true);
       _reload(keep: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -626,6 +630,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 daysInMonth: trend.daysInMonth,
                 breakeven: lines?.breakeven,
                 target: lines?.target,
+                onTapTarget: lines == null ? null : () => _editBreakeven(lines, targetOnly: true),
               ),
             ],
             // 有打平、營業額目標線時，線旁已經寫了名稱，不另外放圖例（美工）；沒線時照舊有本月／上月圖例

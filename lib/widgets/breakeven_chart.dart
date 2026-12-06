@@ -47,6 +47,7 @@ class BreakevenChart extends StatelessWidget {
     this.prevCumulative = const [],
     this.breakeven,
     this.target,
+    this.onTapTarget,
   });
 
   final DateTime month;
@@ -54,6 +55,8 @@ class BreakevenChart extends StatelessWidget {
   final List<double> prevCumulative; // 上個月整月累計（有打平、目標線時不畫）
   final int daysInMonth;
   final double? breakeven, target;
+  /// 點金色營業額目標線或旁邊的字＝直接改目標（老闆 2026-12-06 20:16）；null＝不能點
+  final VoidCallback? onTapTarget;
   static const wideWidth = 520.0; // 圖寬到這個就算電腦版
 
   bool get hasLines => breakeven != null || target != null;
@@ -93,8 +96,22 @@ class BreakevenChart extends StatelessWidget {
               clipBehavior: Clip.none,
               children: [
                 Positioned.fill(child: CustomPaint(painter: _Painter(this, s, cross, reach))),
+                // 目標線上下各 12px 都算點到（手機手指點得到）；字疊在上面，點字也一樣
+                if (onTapTarget != null && target != null)
+                  Positioned(
+                    left: 0,
+                    right: 0,
+                    top: s.y(target!) - 12,
+                    height: 24,
+                    child: _tapTarget(const Key('target-line'), const SizedBox.expand()),
+                  ),
                 for (final l in labels)
-                  Positioned(left: l.rect.left, top: l.rect.top, child: Text(l.text, style: l.style, textScaler: scaler)),
+                  Positioned(
+                      left: l.rect.left,
+                      top: l.rect.top,
+                      child: onTapTarget != null && l.text == _targetLabel
+                          ? _tapTarget(const Key('target-label'), Text(l.text, style: l.style, textScaler: scaler))
+                          : Text(l.text, style: l.style, textScaler: scaler)),
                 if (hasLines) ...[
                   Positioned(left: 0, bottom: 0, child: Text('${month.month}/1', style: style.copyWith(fontSize: 10, color: _axis))),
                   Positioned(
@@ -107,6 +124,17 @@ class BreakevenChart extends StatelessWidget {
       ),
     );
   }
+
+  String get _targetLabel => '營業額目標 ${money.format(target)}';
+
+  Widget _tapTarget(Key key, Widget child) => Semantics(
+        button: true,
+        label: '改營業額目標',
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(key: key, behavior: HitTestBehavior.opaque, onTap: onTapTarget, child: child),
+        ),
+      );
 
   /// 線旁的字一個一個放：每個字有幾個候選位置（照順序試），跟已經放好的字重疊就換下一個，都不行才用第一個。
   /// 線的名稱放線上方左邊（打平放不下改右邊、再改線下方）。
@@ -139,7 +167,7 @@ class BreakevenChart extends StatelessWidget {
     }
 
     if (target != null) {
-      put('營業額目標 ${money.format(target)}', style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
+      put(_targetLabel, style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
     }
     if (breakeven != null) {
       put('打平 ${money.format(breakeven)}', style, s.y(breakeven!),

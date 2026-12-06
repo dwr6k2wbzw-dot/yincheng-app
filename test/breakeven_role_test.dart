@@ -245,4 +245,51 @@ void main() {
     expect(find.textContaining('打平'), findsNothing);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
   });
+
+  testWidgets('老闆點營業額目標線：直接跳出只有目標的輸入框，存的時候打平照原本的送、線馬上換', (tester) async {
+    final repo = _Repo();
+    await _open(tester, confirmed: true, repo: repo);
+    await tester.ensureVisible(find.byKey(const Key('target-line')));
+    await tester.tap(find.byKey(const Key('target-line')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    expect(find.byKey(const Key('target-field')), findsOneWidget);
+    // 比打平低擋下來
+    await tester.enterText(find.byKey(const Key('target-field')), '200000');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(find.text('營業額目標要比打平高'), findsOneWidget);
+    expect(repo.saved, isEmpty);
+    await tester.enterText(find.byKey(const Key('target-field')), '520000');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(repo.saved, hasLength(1));
+    expect(repo.saved.single.breakeven, 300000);
+    expect(repo.saved.single.target, 520000);
+    expect(find.text('營業額目標 520,000'), findsOneWidget);
+    expect(find.text('打平 300,000'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('店長點營業額目標的字：一樣跳出輸入框，打平傳空白', (tester) async {
+    final repo = _Repo();
+    await _open(tester, confirmed: true, repo: repo, role: Role.manager);
+    await tester.ensureVisible(find.byKey(const Key('target-label')));
+    await tester.tap(find.byKey(const Key('target-label')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-field')), findsNothing);
+    await tester.enterText(find.byKey(const Key('target-field')), '600000');
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(repo.saved.single.breakeven, isNull);
+    expect(repo.saved.single.target, 600000);
+    expect(find.text('營業額目標 600,000'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('員工：圖上沒有可以點的目標線', (tester) async {
+    await _open(tester, confirmed: true, role: Role.staff);
+    expect(find.byKey(const Key('target-line')), findsNothing);
+    expect(find.byKey(const Key('target-label')), findsNothing);
+  });
 }
