@@ -29,6 +29,8 @@ flutter:
   uses-material-design: true
   assets:
     - assets/logos/
+    # 掌櫃 logo 的淺色版（深色字，修改清單 #54）；放在 logos 外面，公版建置只留 zhanggui.png 時也會打包
+    - assets/brand/
   # 數字與英文字體（老闆 2026-10-29：現代黑體、粗細對比）。Geist，SIL OFL 授權（assets/fonts/Geist-OFL.txt）；
   # 只留英數與常用符號（約 43KB／粗細）
   fonts:

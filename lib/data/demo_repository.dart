@@ -4126,6 +4126,7 @@ class DemoRepository implements Repository {
       ? null
       : (AppConfig.selfSignup && storeId == 'xc' ? _demoCafeProfile : _demoDefaultProfile);
   static const _demoCafeProfile = BookingProfile(
+    theme: 'dark',
     langs: ['zh', 'en'],
     title: {'zh': _xcName, 'en': 'Demo Café'},
     intro: {'zh': '轉角的小咖啡館', 'en': 'A small café on the corner'},
@@ -4143,6 +4144,7 @@ class DemoRepository implements Repository {
     ],
   );
   static const _demoDefaultProfile = BookingProfile(
+    theme: 'dark',
     langs: ['zh', 'en'],
     title: {'zh': '示範酒吧', 'en': 'Demo Bar'},
     intro: AppConfig.selfSignup
@@ -4237,7 +4239,7 @@ class DemoRepository implements Repository {
     };
     _demoProfiles.putIfAbsent(
       storeId,
-      () => BookingProfile(title: {'zh': displayName.trim()}),
+      () => BookingProfile(title: {'zh': displayName.trim()}, theme: 'dark'),
     );
     return v;
   }
@@ -4260,6 +4262,7 @@ class DemoRepository implements Repository {
     'hero_url': p.heroUrl,
     'hero_pos': p.heroPos,
     'sister_store_id': p.sisterStoreId,
+    'theme': p.theme, // 示範版一律有配色（ops 0214）；沒選＝黑金
   };
   @override
   Future<AssistReply> askBookingAssistant(

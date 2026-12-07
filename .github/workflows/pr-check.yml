@@ -53,7 +53,7 @@ jobs:
           TZ=America/New_York flutter test
       - name: 瀏覽器測試（打平只給老闆、營業額目標給老闆和店長看；複審 2026-12-06）
         # 這個測試要用瀏覽器跑（App 會載入網頁專用的程式），上面的 flutter test 會跳過它
-        run: flutter test --platform chrome test/breakeven_role_test.dart test/qa4_table_clash_test.dart test/qa4_p1_browser_test.dart test/qa4_p2_screen_test.dart test/final_six_test.dart
+        run: flutter test --platform chrome test/breakeven_role_test.dart test/qa4_table_clash_test.dart test/qa4_p1_browser_test.dart test/qa4_p2_screen_test.dart test/final_six_test.dart test/light_desktop_test.dart
       - name: 靜態檢查（只擋錯誤）
         run: |
           set +e

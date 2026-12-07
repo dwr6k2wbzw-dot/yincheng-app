@@ -61,5 +61,16 @@ window.YC = {
     }
     return f + (window.YC_V && /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(f) ? '?v=' + window.YC_V : '');
   },
+  // 訂位頁配色（ops 0214，修改清單 #54）：店家在 App「訂位頁的樣子」選的；沒選、不認得＝黑金（原本的樣子）。
+  // 記在這支手機上，下次打開同一家店的訂位頁第一個畫面就是對的顏色（<head> 裡先套，見 index.html）
+  themes: { light: '#F4EFE6', forest: '#111A16', wine: '#170D10' },
+  applyTheme(slug, t) {
+    const h = document.documentElement, bg = Object.prototype.hasOwnProperty.call(this.themes, t) ? this.themes[t] : null;
+    for (const k of Object.keys(this.themes)) h.classList.remove('bt-' + k);
+    if (bg) h.classList.add('bt-' + t);
+    const m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = bg || '#0A0A09';
+    try { if (slug) { if (bg) localStorage.setItem('yc_bt:' + slug, t); else localStorage.removeItem('yc_bt:' + slug); } } catch (_) {}
+  },
   esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
 };

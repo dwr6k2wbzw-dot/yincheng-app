@@ -292,7 +292,13 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   // 公版：產品名稱「掌櫃」、logo 櫃檯（老闆 2026-12-02 選）；隱城／小城外這一份照舊
                   if (AppConfig.selfSignup) ...[
-                    Image.asset('assets/logos/zhanggui.png', height: 120, filterQuality: FilterQuality.medium,
+                    // 淺色時換深色字的那一張（米白字放在米白底上看不到，修改清單 #54）
+                    Image.asset(
+                        AppColors.p.brightness == Brightness.light
+                            ? 'assets/brand/zhanggui_light.png'
+                            : 'assets/logos/zhanggui.png',
+                        height: 120,
+                        filterQuality: FilterQuality.medium,
                         semanticLabel: '掌櫃'),
                     const SizedBox(height: 10),
                     Text('一個人，也能把店顧好。', textAlign: TextAlign.center,
