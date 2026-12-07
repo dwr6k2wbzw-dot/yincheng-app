@@ -10,6 +10,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'store_hours.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
 import 'subscription.dart';
@@ -563,6 +564,12 @@ abstract class Repository {
   Future<bool> staffMoneyVisible(String storeId);
   /// 只有老闆、只有公版的店
   Future<void> setStaffMoneyVisible(String storeId, bool on);
+
+  /// 營業時間與公休（ops 0215，公版）：同店成員都看得到；null＝資料庫還沒有 0215（畫面不顯示）
+  Future<StoreHours?> storeHours(String storeId);
+
+  /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
+  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close});
   // 打卡設定（ops 0163）：每家店自己設打卡開關、寬限、起算日、補登上限、店長看薪資；老闆、店長讀，只有老闆能改
   Future<AttendanceSettings> attendanceSettings(String storeId);
   /// 只送有改的項目（AttendanceSettings.changesFrom）

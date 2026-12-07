@@ -6,6 +6,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/store_hours.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
 import '../data/serial_writes.dart';
@@ -17,6 +18,7 @@ import '../widgets/common.dart';
 import 'shift_assistant_screen.dart';
 
 import 'shift_template_picker.dart';
+import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
 
 part 'shift_auto_plan_screen.dart';
@@ -279,7 +281,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     try {
       final r = await Future.wait<dynamic>([
         _repo.shiftMonth(_store, _month),
-        _repo.shiftPlanSetup(_store, _month),
+        shiftPlanSetupWithHours(_repo, _store, _month),
         _repo.shiftOffTaken(_store, _month),
       ]);
       final sm = r[0] as ShiftMonth;
@@ -706,6 +708,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   late ShiftOptions? _options = widget.options;
   Map<int, StaffingNeed> _staff = {};
   final Set<int> _staffEdited = {}; // 還沒存的每日人力修改是哪幾天（星期）
+  // 公版（ops 0215，修改清單 #37）：營業時間與公休，排班條件最上面顯示；公休那天自動排班不排人
+  StoreHours? _hours;
   bool get _staffDirty => _staffEdited.isNotEmpty;
   Object? _error;
 
@@ -723,9 +727,16 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   Future<void> _load({bool keepEdits = false}) async {
     try {
       final s = await _repo.shiftPlanSetup(_store, widget.month);
+      StoreHours? h;
+      if (AppConfig.selfSignup) {
+        try {
+          h = await _repo.storeHours(_store);
+        } catch (_) {} // 讀不到就不顯示，不擋排班條件
+      }
       if (!mounted) return; // 「存好再離開」：存完畫面已經關了
       setState(() {
         _setup = s;
+        _hours = h;
         if (!keepEdits) _staffEdited.clear();
         _staff = mergeStaffing(s.staffing, _staff, _staffEdited);
         _error = null;
@@ -1511,6 +1522,17 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               : ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                   children: [
+                      if (_hours != null) ...[
+                        _HoursCard(
+                          hours: _hours!,
+                          onTap: () async {
+                            final r = await Navigator.of(context).push<StoreHours>(MaterialPageRoute(
+                                builder: (_) => StoreHoursScreen(membership: widget.membership, hours: _hours!)));
+                            if (r != null && mounted) setState(() => _hours = r);
+                          },
+                        ),
+                        const SizedBox(height: 10),
+                      ],
                       // ops 0152：全新的店（還沒有人力、也沒有班別）可以一鍵帶入業態範本；只有公版、只有老闆
                       if (showApplyTemplate(
                           isOwner: widget.membership.role == Role.owner,
@@ -2328,4 +2350,36 @@ class _ApplyTemplateCard extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 排班條件最上面：營業時間與公休（ops 0215，公版）。點了打開設定（店長只能看）
+class _HoursCard extends StatelessWidget {
+  const _HoursCard({required this.hours, required this.onTap});
+  final StoreHours hours;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: const Key('rules-hours'),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          onTap: onTap,
+          child: SectionCard(
+            child: Row(children: [
+              Icon(Icons.schedule_outlined, color: AppColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const Text('營業時間與公休', style: TextStyle(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(hours.summary, style: TextStyle(fontSize: AppType.small)),
+                  if (hours.closed.isNotEmpty)
+                    Text('公休那天自動排班不排人', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ]),
+              ),
+              Icon(Icons.chevron_right, color: AppColors.muted),
+            ]),
+          ),
+        ),
+      );
 }

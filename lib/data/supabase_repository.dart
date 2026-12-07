@@ -14,6 +14,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'store_hours.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
 import 'subscription.dart';
@@ -3199,6 +3200,24 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> setStaffMoneyVisible(String storeId, bool on) =>
       _db.rpc('staff_money_set', params: {'p_store': storeId, 'p_on': on});
+
+  @override
+  Future<StoreHours?> storeHours(String storeId) async {
+    try {
+      final r = await _db.rpc('store_hours', params: {'p_store': storeId});
+      return r is Map ? StoreHours.fromJson(Map<String, dynamic>.from(r)) : null;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒 0215：不顯示
+      rethrow;
+    }
+  }
+
+  @override
+  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close}) async {
+    final r = await _db.rpc('store_hours_set',
+        params: {'p_store': storeId, 'p_closed': closed, 'p_open': open, 'p_close': close});
+    return StoreHours.fromJson(Map<String, dynamic>.from(r as Map));
+  }
 
   @override
   Future<AttendanceSettings> attendanceSettings(String storeId) async {

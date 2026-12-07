@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/app_update.dart';
@@ -68,11 +69,20 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
       checkAppUpdate(),
     ]);
     if (!mounted) return;
+    final feed = r[0] as NotificationFeed?;
+    // 收尾清單 #1：讀到比上次新的訂位通知（新訂位、取消、改人數）→ 訂位頁馬上重讀
+    if (feed != null) {
+      final newest = feed.items.where((n) => n.kind == 'reservation').fold<int?>(null, (a, n) => a == null || n.id > a ? n.id : a);
+      if (newest != null && _lastReservationId != null && newest > _lastReservationId!) reservationsChanged.value++;
+      if (newest != null) _lastReservationId = newest;
+    }
     setState(() {
-      _feed = (r[0] as NotificationFeed?) ?? _feed;
+      _feed = feed ?? _feed;
       _update = r[1] as bool;
     });
   }
+
+  int? _lastReservationId;
 
   Future<void> _open() async {
     final action = await Navigator.of(context).push<String>(MaterialPageRoute(

@@ -7,6 +7,7 @@ import '../config.dart';
 import '../data/comp_leave.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/store_hours.dart';
 import '../data/next_shift.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
@@ -286,7 +287,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final r = await Future.wait<Object?>([
       _repo.shiftMonth(_store, m),
       // 排班設定只拿來判斷「排好了沒」和標出缺人的日子；讀不到不擋班表（2026-11-16 健檢）
-      _repo.shiftPlanSetup(_store, m).then<ShiftPlanSetup?>((v) => v, onError: (_) => null),
+      shiftPlanSetupWithHours(_repo, _store, m).then<ShiftPlanSetup?>((v) => v, onError: (_) => null),
       _repo.specialLeaveStatus(_store, m).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
       // 只有老闆、店長需要知道（員工、兼職看不到照片辨識）；讀一次就好
       if (_canEdit && !_photoAiLoaded) _repo.shiftPhotoAiMode(_store).then<String?>((v) => v, onError: (_) => null),
@@ -590,7 +591,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 跟改一格一樣：重新讀指休和另一家店的班再檢查
     ShiftPlanSetup? setup;
     try {
-      setup = await _repo.shiftPlanSetup(_store, m0);
+      setup = await shiftPlanSetupWithHours(_repo, _store, m0);
     } catch (_) {
       setup = null;
     }
@@ -661,7 +662,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final m = _month;
     ShiftPlanSetup? setup;
     try {
-      setup = await _repo.shiftPlanSetup(_store, m);
+      setup = await shiftPlanSetupWithHours(_repo, _store, m);
     } catch (_) {
       setup = null;
     }

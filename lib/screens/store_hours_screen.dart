@@ -1,0 +1,193 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../data/store_hours.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+
+/// 營業時間與公休（ops 0215，修改清單 #37，只在公版）：設一次，訂位和排班一起用。
+/// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
+class StoreHoursScreen extends StatefulWidget {
+  const StoreHoursScreen(
+      {super.key, required this.membership, required this.hours});
+  final Membership membership;
+  final StoreHours hours;
+
+  @override
+  State<StoreHoursScreen> createState() => _StoreHoursScreenState();
+}
+
+class _StoreHoursScreenState extends State<StoreHoursScreen> {
+  late final Set<int> _closed = {...widget.hours.closed};
+  late String? _open = widget.hours.open;
+  late String? _close = widget.hours.close;
+  bool _saving = false;
+  String? _closedErr;
+
+  bool get _owner => widget.membership.role == Role.owner;
+
+  static String _hm(TimeOfDay t) =>
+      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+  static TimeOfDay _tod(String? v, int fallbackHour) {
+    final p = v?.split(':');
+    if (p == null || p.length != 2)
+      return TimeOfDay(hour: fallbackHour, minute: 0);
+    return TimeOfDay(
+        hour: int.tryParse(p[0]) ?? fallbackHour,
+        minute: int.tryParse(p[1]) ?? 0);
+  }
+
+  Future<String?> _pick(String? cur, int fallbackHour, String help) async {
+    final t = await showTimePicker(
+        context: context, initialTime: _tod(cur, fallbackHour), helpText: help);
+    return t == null ? null : _hm(t);
+  }
+
+  Future<void> _setHours() async {
+    final o = await _pick(_open, 11, '幾點開門');
+    if (o == null || !mounted) return;
+    final c = await _pick(
+        _close ?? (_open == null ? null : _close), 21, '幾點打烊（比開門早＝隔天）');
+    if (c == null || !mounted) return;
+    if (o == c) {
+      showMessage(context, '開門跟打烊不能是同一個時間', error: true);
+      return;
+    }
+    setState(() {
+      _open = o;
+      _close = c;
+    });
+  }
+
+  Future<void> _save() async {
+    if (_closed.length >= 7) {
+      setState(() => _closedErr = '不能每天都公休');
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      final r = await AppScope.of(context).repo.setStoreHours(
+          widget.membership.storeId,
+          closed: _closed.toList()..sort(),
+          open: _open,
+          close: _close);
+      if (!mounted) return;
+      showMessage(context, '已儲存營業時間與公休', top: true);
+      Navigator.pop(context, r);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = StoreHours(
+        closed: _closed.toList()..sort(), open: _open, close: _close);
+    return Scaffold(
+      appBar: AppBar(title: const Text('營業時間與公休')),
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            Text('設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人。',
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    height: 1.5)),
+            if (!_owner)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('只有老闆可以改。',
+                    style: TextStyle(
+                        color: AppColors.muted, fontSize: AppType.small)),
+              ),
+            const SizedBox(height: 12),
+            SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('每週公休',
+                        style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (var d = 1; d <= 7; d++)
+                        SelectChip(
+                          key: Key('hours-closed-$d'),
+                          label: Text(weekdayName(d)),
+                          selected: _closed.contains(d),
+                          onSelected: !_owner || _saving
+                              ? null
+                              : (v) => setState(() {
+                                    v ? _closed.add(d) : _closed.remove(d);
+                                    _closedErr = null;
+                                  }),
+                        ),
+                    ]),
+                    if (_closedErr != null) FieldNote(_closedErr!),
+                    const SizedBox(height: 8),
+                    Text('跟「訂位設定」的每週公休是同一個，改哪邊都會一起變。臨時公休、包場請到訂位的「特殊日期」。',
+                        style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: AppType.small,
+                            height: 1.5)),
+                  ]),
+            ),
+            const SizedBox(height: 12),
+            SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('營業時間',
+                        style: TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 8),
+                    if (preview.hoursText != null)
+                      Row(children: [
+                        Expanded(
+                          child: Text(preview.hoursText!,
+                              key: const Key('hours-text'),
+                              style:
+                                  const TextStyle(fontSize: AppType.heading)),
+                        ),
+                        if (_owner)
+                          TextButton(
+                            key: const Key('hours-clear'),
+                            onPressed: _saving
+                                ? null
+                                : () => setState(() => _open = _close = null),
+                            child: const Text('清掉'),
+                          ),
+                      ])
+                    else
+                      Text('還沒設定', style: TextStyle(color: AppColors.muted)),
+                    if (_owner) ...[
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const Key('hours-set'),
+                        onPressed: _saving ? null : _setHours,
+                        icon: const Icon(Icons.schedule, size: 18),
+                        label: Text(preview.hasHours ? '改營業時間' : '設定營業時間'),
+                      ),
+                    ],
+                    const SizedBox(height: 8),
+                    Text('打烊比開門早就是過半夜，例如 18:00 開到隔天 02:00。',
+                        style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: AppType.small,
+                            height: 1.5)),
+                  ]),
+            ),
+            if (_owner) ...[
+              const SizedBox(height: 20),
+              FilledButton(
+                key: const Key('hours-save'),
+                onPressed: _saving ? null : _save,
+                child: Text(_saving ? '儲存中…' : '儲存'),
+              ),
+            ],
+          ]),
+    );
+  }
+}
