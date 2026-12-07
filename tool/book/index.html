@@ -245,7 +245,10 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
         (tag ? '<small>' + YC.esc(tag.slice(0, 4)) + '</small>' : '') + '</button>';
     }
-    $('cal').innerHTML = h + '</div>';
+    // ops 0219：過了當天截止時間，今天不在可訂的日子裡 → 說清楚、附電話
+    const closedNote = info.today_closed_at && !byDate[realToday]
+      ? '<p class="note">' + YC.esc(T('todayClosed', info.today_closed_at, info.phone || '')) + '</p>' : '';
+    $('cal').innerHTML = h + '</div>' + closedNote;
     if (day) {
       const dt = new Date(day + 'T00:00:00');
       $('dsel').textContent = T('dsel', dt) + (day === realToday ? T('today') : '');
@@ -262,6 +265,11 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     if (d.large_left != null && p >= large() && d.large_left < 1) return false;
     return true;
   }
+  // 成功頁的保留時間（ops 0219）：兩家店照原本那句；公版照店家設的分鐘數，沒開自動標未到就請客人晚到先來電
+  function holdText() {
+    if (!window.YC_SAAS) return T('hold');
+    return info && info.hold_minutes ? T('holdN', info.hold_minutes) : T('holdCall');
+  }
   function render() {
     $('party').textContent = party;
     renderCal();
@@ -269,8 +277,11 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     const ok = partyOk(cur, party);
     // 重新讀名額後，原本選的時段若已不在清單（例如過了當天截止時間）也要清掉（Codex 審查）
     if (!ok || !(cur && !cur.closed && cur.slots.some(s => s.time === time))) time = null;
+    // ops 0219：這個時段訂滿了（每個時段最多幾組）→ 不能點、寫「已滿」
+    if (cur && cur.slots.some(s => s.time === time && s.left === 0)) time = null;
     $('slots').innerHTML = (cur && !cur.closed ? cur.slots : []).map(s =>
-      '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok ? '' : ' disabled') + '>' + s.time + '</button>'
+      '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok && s.left !== 0 ? '' : ' disabled') + '>' + s.time +
+        (s.left === 0 && ok ? '<small>' + T('slotFull') + '</small>' : '') + '</button>'
     ).join('') || '<p class="note">' + T('noSlots') + '</p>';
     let msg = '';
     if (cur && !cur.closed) {
@@ -410,7 +421,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       }
       $('app').hidden = true;
       const done = $('done'); done.hidden = false;
-      done.innerHTML = '<p class="big ok">' + T('booked') + '</p><p class="big">' + YC.esc(r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' + YC.esc(YCI.name(r.name)) + '</p><p class="hold">' + T('hold') + '</p><p class="note" id="mailNote">' + T('mailing') + '</p>' +
+      done.innerHTML = '<p class="big ok">' + T('booked') + '</p><p class="big">' + YC.esc(r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' + YC.esc(YCI.name(r.name)) + '</p><p class="hold">' + holdText() + '</p><p class="note" id="mailNote">' + T('mailing') + '</p>' +
         '<p class="note">' + T('manageHint', 'cancel.html?t=' + r.token + '&lang=' + YCI.lang) + '</p>';
       // GA4（2026-11-24，見 ga.py）：訂位成功只送人數、分店、來源，姓名、電話、Email、日期時間等其他訂位內容都不送；部署時沒放 GA4 就沒有 gtag，什麼都不送。
       // 分店 store 跟官網 booking_click 同一套代號（GA4 已登記成自訂維度「分店」），來源 booking_ref 是存進這筆訂位的 ref，不在 YC_REF_KNOWN 的寫 other（老闆 2026-11-30）

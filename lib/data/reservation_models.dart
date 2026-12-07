@@ -31,6 +31,12 @@ class ReservationSettings {
   final int? webBurstLimit;
   // ops 0173：「其他店家資訊」的英文、日文（沒填＝訂位頁、確認信顯示中文）；資料庫還沒有這一欄時是 null（畫面不顯示、存檔不送）
   final Map<String, String>? contactNoteI18n;
+  // ops 0219（掌櫃功能測試 2026-12-08）：每個時段最多幾組（null＝不限）、公版超過幾分鐘沒到自動標未到（null＝不自動）。
+  // 資料庫還沒有這兩欄時 *Supported 是 false：畫面不顯示、存檔不送
+  final int? maxGroupsPerSlot;
+  final bool slotLimitSupported;
+  final int? autoNoshowMinutes;
+  final bool autoNoshowSupported;
   const ReservationSettings({
     required this.storeId,
     required this.slug,
@@ -56,6 +62,10 @@ class ReservationSettings {
     this.weekdaySlotTimes = const {},
     this.webBurstLimit,
     this.contactNoteI18n,
+    this.maxGroupsPerSlot,
+    this.slotLimitSupported = false,
+    this.autoNoshowMinutes,
+    this.autoNoshowSupported = false,
   });
   factory ReservationSettings.fromRow(Map<String, dynamic> r) => ReservationSettings(
         storeId: r['store_id'] as String,
@@ -91,6 +101,10 @@ class ReservationSettings {
                   if (contactNoteLangs.contains(e.key) && e.value is String && (e.value as String).isNotEmpty) e.key as String: e.value as String,
               }
             : null,
+        maxGroupsPerSlot: (r['max_groups_per_slot'] as num?)?.toInt(),
+        slotLimitSupported: r.containsKey('max_groups_per_slot'),
+        autoNoshowMinutes: (r['auto_noshow_minutes'] as num?)?.toInt(),
+        autoNoshowSupported: r.containsKey('auto_noshow_minutes'),
       );
 
   /// 這一天的時段：那個星期有另外設定就用它，否則照平常的時段（0063）
@@ -167,6 +181,7 @@ class Reservation {
   final bool walkIn;
   final DateTime? hiddenAt; // 0064 已取消的訂位被滑掉隱藏（大家都看不到，資料還在）
   final String? importBatchId; // 0148 從舊系統匯入的是哪一批（只有匯出時讀）
+  final bool autoNoshow; // ops 0219（公版）：超過保留時間系統自動標的未到（不算進未到次數）
   const Reservation({
     required this.id,
     required this.date,
@@ -190,6 +205,7 @@ class Reservation {
     this.walkIn = false,
     this.hiddenAt,
     this.importBatchId,
+    this.autoNoshow = false,
   });
   factory Reservation.fromRow(Map<String, dynamic> r) => Reservation(
         id: r['id'] as String,
@@ -214,6 +230,7 @@ class Reservation {
         walkIn: r['walk_in'] as bool? ?? false,
         hiddenAt: r['hidden_at'] == null ? null : DateTime.parse(r['hidden_at'] as String).toLocal(),
         importBatchId: r['import_batch_id'] as String?,
+        autoNoshow: r['auto_noshow'] as bool? ?? false,
       );
 
   /// 0091 來源顯示名稱（網路訂位才有；null＝不知道從哪裡來）
@@ -244,6 +261,8 @@ class Reservation {
         clearedAt: clearCleared ? null : (clearedAt ?? this.clearedAt), walkIn: walkIn,
         hiddenAt: clearHidden ? null : (hiddenAt ?? this.hiddenAt),
         importBatchId: importBatchId,
+        // 改了狀態就不算自動標的（同資料庫 0219 的觸發器）
+        autoNoshow: status != null && status != this.status ? false : autoNoshow,
       );
   bool get partyPending => partyRequestStatus == 'pending' && requestedParty != null && status == 'confirmed';
   bool get active => status == 'confirmed' || status == 'arrived';
@@ -251,18 +270,37 @@ class Reservation {
 
 const reservationStatusLabel = {'confirmed': '已確認', 'arrived': '已入座', 'no_show': '未到', 'cancelled': '已取消'};
 
+/// 狀態的字：系統自動標的未到寫「未到（自動）」（ops 0219，公版）
+String reservationStatusText(Reservation r) =>
+    r.status == 'no_show' && r.autoNoshow ? '未到（自動）' : (reservationStatusLabel[r.status] ?? r.status);
+
+/// 訂位那一刻（台北牆上時鐘；早上 6 點前的時段算營業日的隔天凌晨）；時間格式不對回 null
+DateTime? reservationAt(Reservation r) {
+  final p = r.time.split(':');
+  final h = p.isEmpty ? null : int.tryParse(p[0]);
+  final m = p.length < 2 ? null : int.tryParse(p[1]);
+  if (h == null || m == null) return null;
+  final at = DateTime.utc(r.date.year, r.date.month, r.date.day, h, m);
+  return h < 6 ? at.add(const Duration(days: 1)) : at;
+}
+
+/// 總覽「下一組」（掌櫃功能測試 #3，兩家店也是）：還沒入座、時間還沒到的訂位，照時間排（過半夜的排在後面）
+List<Reservation> upcomingReservations(List<Reservation> list, DateTime taipeiWallNow) {
+  final out = [
+    for (final r in list)
+      if (r.status == 'confirmed' && !(reservationAt(r)?.isBefore(taipeiWallNow) ?? true)) r
+  ]..sort((a, b) => reservationAt(a)!.compareTo(reservationAt(b)!));
+  return out;
+}
+
 /// 遲到幾分鐘（第五份報告 U15，老闆 2026-12-07：兩家店也要）：還沒入座的訂位，過了訂位時間 15 分鐘起算；
 /// 不到 15 分鐘、已入座／未到／取消、現場客，或晚超過 6 小時（前幾天沒標的）都回 null。
 /// 早上 6 點前的時段算在營業日的隔天凌晨（跟 bizToday 一樣以早上 6 點換日）。
 /// [taipeiWallNow]：台北牆上時鐘（`taipeiNow()`，欄位是台北時間的 UTC DateTime）；手機不在台北也算得對。
 int? reservationLateMinutes(Reservation r, DateTime taipeiWallNow) {
   if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null) return null;
-  final p = r.time.split(':');
-  final h = p.isEmpty ? null : int.tryParse(p[0]);
-  final m = p.length < 2 ? null : int.tryParse(p[1]);
-  if (h == null || m == null) return null;
-  var at = DateTime.utc(r.date.year, r.date.month, r.date.day, h, m);
-  if (h < 6) at = at.add(const Duration(days: 1));
+  final at = reservationAt(r);
+  if (at == null) return null;
   final late = taipeiWallNow.difference(at).inMinutes;
   return late >= 15 && late <= 360 ? late : null;
 }
