@@ -111,6 +111,15 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
   /// 現在大概剩多少：公版＝最後盤點量＋之後加進庫存的進貨；兩家店＝最後盤點量
   double? _current(Product p, _StockData d) => _saas ? currentStockQty(d.$2[p.id], d.$3[p.id]) : d.$2[p.id]?.qty;
 
+  /// 開始盤點的預填：公版照現在的量（含盤點後加進庫存的進貨；第四份報告 Q10：原本預填上次盤點量，
+  /// 按「同上次」會把剛入庫的洗掉）；兩家店進貨不進庫存，照舊是上次盤點量
+  Map<String, double> _currentMap(List<Product> ps, _StockData d) => !_saas
+      ? const {}
+      : {
+          for (final p in ps)
+            if (_current(p, d) case final q? when q != d.$2[p.id]?.qty) p.id: q,
+        };
+
   // 只盤一項送出失敗時記下（送出編號, 數量），同樣數量再送就沿用
   final _quickTried = <String, (String, double)>{};
   // 正在送出的品項：送完之前不能再盤同一項（網路慢時舊的晚到會蓋掉新的；Codex 審查）
@@ -170,7 +179,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             floatingActionButton: !showFab || data == null || data.$1.isEmpty
                 ? null
                 : FloatingActionButton.extended(
-                    onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2)),
+                    onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2, current: _currentMap(data.$1, data))),
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('開始盤點'),
                   ),
@@ -275,7 +284,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                   ),
                 const SizedBox(height: 10),
                 FilledButton.tonalIcon(
-                  onPressed: () => _open(StockCountScreen(membership: widget.membership, products: due, last: last)),
+                  onPressed: () => _open(StockCountScreen(membership: widget.membership, products: due, last: last, current: _currentMap(due, data))),
                   icon: const Icon(Icons.fact_check_outlined, size: 18),
                   label: Text('盤這 ${due.length} 項'),
                   style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
@@ -541,10 +550,12 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
 
 /// 開始盤點：每個品項填「整數＋剩幾成」，點過或按「同上次」才算有盤；只更新有盤的品項
 class StockCountScreen extends StatefulWidget {
-  const StockCountScreen({super.key, required this.membership, required this.products, required this.last});
+  const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.current = const {}});
   final Membership membership;
   final List<Product> products;
   final Map<String, LastCount> last;
+  /// 上次盤點之後有加進庫存的品項：現在的量（公版，0203）。有的話預填這個、按鈕寫「同現在」
+  final Map<String, double> current;
   @override
   State<StockCountScreen> createState() => _StockCountScreenState();
 }
@@ -579,7 +590,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
   void initState() {
     super.initState();
     for (final p in widget.products) {
-      _put(p.id, widget.last[p.id]?.qty ?? 0);
+      _put(p.id, widget.current[p.id] ?? widget.last[p.id]?.qty ?? 0);
     }
   }
 
@@ -878,6 +889,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
   Widget _countRow(Product p) {
     final done = _done.contains(p.id);
     final last = widget.last[p.id];
+    final now = widget.current[p.id]; // 盤點後有入庫：現在的量
     final w = _whole[p.id]!, t = _tenth[p.id]!;
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
@@ -890,7 +902,12 @@ class _StockCountScreenState extends State<StockCountScreen> {
         Row(children: [
           if (done) ...[Icon(Icons.check_circle, size: 16, color: AppColors.primary), const SizedBox(width: 6)],
           Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-          Text(last == null ? '上次：沒盤過' : '上次 ${fmtQty(last.qty)}・${countAge(last, who: false)}',
+          Text(
+              [
+                last == null ? '上次：沒盤過' : '上次 ${fmtQty(last.qty)}・${countAge(last, who: false)}',
+                if (now != null) '入庫後 ${fmtQty(now)}',
+              ].join('・'),
+              key: Key('count-base-${p.id}'),
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
         const SizedBox(height: 4),
@@ -931,7 +948,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
           Text(' ${p.unit}', style: TextStyle(color: AppColors.muted)),
           const Spacer(),
           if (!done)
-            TextButton(onPressed: () => _set(p.id), child: Text(last == null ? '確認' : '同上次'))
+            TextButton(onPressed: () => _set(p.id), child: Text(now != null ? '同現在' : (last == null ? '確認' : '同上次')))
           else
             Text(fmtQty(_qty(p.id)), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontFeatures: tabular)),
           const SizedBox(width: 6),

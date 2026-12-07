@@ -73,11 +73,11 @@ void main() {
     expect(find.text('全部 6'), findsOneWidget);
     expect(find.text('會員集點換飲料'), findsOneWidget);
     expect(find.text('晨光咖啡'), findsOneWidget);
-    expect(find.text('盤點可以掃條碼'), findsNothing);
+    expect(find.text('缺貨的時候可以直接叫貨'), findsNothing);
     await tester.tap(find.text('全部 6'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(find.text('盤點可以掃條碼'), 200);
-    expect(find.text('盤點可以掃條碼'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('缺貨的時候可以直接叫貨'), 200);
+    expect(find.text('缺貨的時候可以直接叫貨'), findsOneWidget);
   });
 
   testWidgets('回覆：選狀態、寫回覆、送出後移到「規劃中」', (tester) async {

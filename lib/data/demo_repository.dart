@@ -3419,6 +3419,8 @@ class DemoRepository implements Repository {
         source: o.source,
         createdBy: o.createdBy,
         nextMonth: o.nextMonth, // 改金額、備註不會把「算到下個月」拿掉（0187，Codex P2）
+        noReceipt: o.noReceipt, // 沒單據、照片照舊（第四份報告 Q19）
+        photoPath: o.photoPath,
       );
       id = purchaseId;
     } else {
@@ -3445,6 +3447,8 @@ class DemoRepository implements Repository {
             paidBy: p.paidBy,
             reconciled: false,
             source: 'app',
+            // 勾「沒有單據可以拍」要記下來（第四份報告 Q19：示範版沒存，「沒單據」篩選找不到；正式版送 p_no_receipt）
+            noReceipt: p.noReceipt && p.photoJpeg == null,
           ),
         );
         _requestIds[p.clientRequestId] = id;
@@ -4599,11 +4603,12 @@ class DemoRepository implements Repository {
           ),
           PlatformWish(
             id: 'pw-1',
-            title: '盤點可以掃條碼',
-            body: '盤點時用手機掃酒瓶上的條碼，直接跳到那個品項。',
+            // 第四份報告 Q20：原本寫「盤點可以掃條碼，已經做好了」，但 App 沒有這個功能；示範的已完成換成真的有做的
+            title: '缺貨的時候可以直接叫貨',
+            body: '庫存低於安全量時，希望能直接產生要傳給廠商的叫貨訊息。',
             authorName: '示範店長',
             status: PlatformWishStatus.done,
-            reply: '已經做好了：盤點畫面右上角多一個掃描按鈕。',
+            reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。',
             createdAt: now.subtract(const Duration(days: 20)),
             repliedAt: now.subtract(const Duration(days: 6)),
           ),
@@ -4781,8 +4786,8 @@ class DemoRepository implements Repository {
           reply: '很多店都想要，排進下個月的待辦。', repliedDaysAgo: 4),
       w('pa-5', 's-bar', '月台酒吧', '營收頁加上天氣', '想看下雨天生意差多少。', '吳老闆', PlatformWishStatus.declined, 12,
           reply: '天氣資料要另外付費，先不做；之後有免費的來源再評估。', repliedDaysAgo: 9),
-      w('pa-6', 's-alley', '巷口小館', '盤點可以掃條碼', '盤點時用手機掃酒瓶上的條碼，直接跳到那個品項。', '陳店長', PlatformWishStatus.done, 25,
-          reply: '已經做好了：盤點畫面右上角多一個掃描按鈕。', repliedDaysAgo: 8),
+      w('pa-6', 's-alley', '巷口小館', '缺貨的時候可以直接叫貨', '庫存低於安全量時，希望能直接產生要傳給廠商的叫貨訊息。', '陳店長', PlatformWishStatus.done, 25,
+          reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。', repliedDaysAgo: 8),
     ];
   }();
   static const _demoStoreNames = {'yc': _ycName, 'xc': _xcName};
@@ -6823,22 +6828,20 @@ class DemoRepository implements Repository {
     final d = _daysAgo(1);
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
     final demo2 = _lastReview('demo2') == 'confirmed';
+    // 跟原始紀錄、匯出的 CSV 同一份：兩個人都只打了上班卡、漏打下班 → 沒有下班時間、不算工時
+    // （第四份報告 Q18：原本這裡自己補了 23:30、23:00 下班，算了 9 小時 28 分，原始紀錄卻寫不計入）
     return [
       AttendanceSession(
         personId: 'f0',
         personName: _dn('f0', '阿明'),
         businessDate: d,
         inAt: at(18, 0),
-        outAt: at(23, 30),
-        minutes: 330,
       ),
       AttendanceSession(
         personId: 'p0',
         personName: _dn('p0', '小魚'),
         businessDate: d,
         inAt: at(19, 2),
-        outAt: at(23, 0),
-        minutes: 238,
         pending: !demo2,
       ),
     ];
@@ -7579,9 +7582,10 @@ class DemoRepository implements Repository {
             rateAmount: _rates[p.id]?.firstOrNull?.amount,
             insuredSalary: _rates[p.id]?.firstOrNull?.insuredSalary,
             canSeePay: !_isStaff,
-            userId: _bound[p.id]?.user,
-            userName: _bound[p.id]?.name,
-            userVerified: _verified.contains(p.id),
+            // 班表上已經對應的帳號也算（第四份報告 Q17：阿凱已經對應店長帳號，詳情頁還寫沒連結）
+            userId: _bound[p.id]?.user ?? p.userId,
+            userName: _bound[p.id]?.name ?? (p.userId == null ? null : _demoMembers.where((x) => x.userId == p.userId).firstOrNull?.displayName),
+            userVerified: _verified.contains(p.id) || (_bound[p.id] == null && p.userId != null && p.userVerified),
           ),
     ];
   }
