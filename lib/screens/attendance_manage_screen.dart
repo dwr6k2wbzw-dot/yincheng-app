@@ -490,6 +490,9 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
                 subtitle: Text.rich(TextSpan(children: [
                   TextSpan(text: '${s.inAt == null ? '沒有上班' : _mdHm(s.inAt!)} → ${s.outAt == null ? '沒有下班' : _mdHm(s.outAt!)}'),
                   if (s.pending) TextSpan(text: '\n待確認・不計入工時', style: TextStyle(color: AppColors.warn)),
+                  // 漏打下班：跟原始紀錄同一句（第四份報告 Q18）；上班還不到 14 小時＝還在上班，不算
+                  if (!s.pending && s.inAt != null && s.outAt == null && DateTime.now().difference(s.inAt!) > const Duration(hours: 14))
+                    TextSpan(text: '\n漏打下班（這段不計入工時，要補登下班）', style: TextStyle(color: AppColors.warn)),
                 ])),
                 trailing: Text(_dur(s.minutes),
                     style: TextStyle(
@@ -938,9 +941,9 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           text: sw('還沒對應 App 帳號'),
           icon: Icons.link_off,
           detail: AppConfig.selfSignup
-              ? '到「班表 → 班表人員」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
+              ? '回到「更多 → 員工」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
                   '沒連結的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。'
-              : '到「班表 → 班表人員」點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
+              : '回到「員工資料」名單點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
                   '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -948,7 +951,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           text: 'App 帳號 ${e.userName ?? '—'}・${_verified ? '已對應' : '還沒生效'}',
           icon: _verified ? Icons.verified_user_outlined : Icons.hourglass_empty,
           detail: '還沒生效的是以前員工自己選的：這個帳號還看不到這個人的個資和薪資（平板照樣能用密碼打卡）。'
-              '老闆在這裡確認，或店長到「班表人員」重新指定一次同一個帳號，就生效。已經對應好的要改，請找老闆。'),
+              '老闆在這裡確認，或店長回到${AppConfig.selfSignup ? '「員工」' : '「員工資料」'}名單重新指定一次同一個帳號，就生效。已經對應好的要改，請找老闆。'),
       if (_owner)
         Align(
           alignment: Alignment.centerLeft,
@@ -957,7 +960,8 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               : FilledButton.tonal(onPressed: () => _verify(true), child: const Text('確認是本人')),
         )
       else if (!_verified)
-        Text('到「班表 → 班表人員」點這個人，重新指定一次同一個帳號就生效', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        // 第四份報告 Q17：原本指去已經沒有的「班表 → 班表人員」（12/6 起員工名單合一）
+        Text('${AppConfig.selfSignup ? '回到「更多 → 員工」' : '回到「員工資料」名單'}點這個人，重新指定一次同一個帳號就生效', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
     ]);
   }
 

@@ -590,6 +590,10 @@ class SupabaseRepository implements Repository {
   static bool _noPlColumns(PostgrestException e) => e.code == '42703' || e.code == 'PGRST204';
   static Map<String, dynamic> _withoutPl(Map<String, dynamic> row) => {...row}..remove('account_id')..remove('note');
 
+  /// 確認資料庫有 0207 才開放「打平怎麼算」：讀到之前一律當作還沒有（審查 P2：舊資料庫上選了會悄悄不見）
+  @override
+  bool breakevenKindReady = false;
+
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
@@ -598,24 +602,35 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('created_at');
+    // 資料庫還沒有 0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note');
+      rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
+      breakevenKindReady = true;
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      rows = await q('id, name, category, amount');
+      breakevenKindReady = false;
+      try {
+        rows = await q('id, name, category, amount, account_id, note');
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        rows = await q('id, name, category, amount');
+      }
     }
     return _remember(_ck('items', [storeId, _mk(month)]), rows, (raw) => _rows(raw).map(ExpenseItem.fromRow).toList());
   }
 
   @override
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false}) async {
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
+      {bool isNew = false, bool withKind = true}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
       'amount': item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
+      // 表單上沒出現這一欄（開的時候還沒確認資料庫有 0207）就不寫，不把補標過的蓋回一般（審查 P2）
+      if (withKind) 'breakeven_kind': item.breakevenKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -634,7 +649,18 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      await write(_withoutPl(row));
+      if (row.containsKey('breakeven_kind')) {
+        breakevenKindReady = false;
+        // 選了一般以外的：存不進去就講清楚，不悄悄拿掉（審查 P2）
+        if (item.breakevenKind != 'normal') throw Exception('message: 資料庫還沒更新，「打平怎麼算」存不進去，請改回「一般」再存,');
+      }
+      final noKind = {...row}..remove('breakeven_kind');
+      try {
+        await write(noKind);
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        await write(_withoutPl(noKind));
+      }
     }
   }
 
@@ -1299,13 +1325,14 @@ class SupabaseRepository implements Repository {
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
     final today = bizToday();
     final since = _day.format(today.subtract(const Duration(days: 62)));
+    const cols = 'id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, '
+        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)';
+    Future<dynamic> notesOf(String c) =>
+        _db.from('handover_notes').select(c).eq('store_id', storeId).order('created_at', ascending: false).limit(80);
     final r = await Future.wait(<Future<dynamic>>[
-      _db
-          .from('handover_notes')
-          .select('id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)')
-          .eq('store_id', storeId)
-          .order('created_at', ascending: false)
-          .limit(80),
+      // ops 0199：給誰、哪一班；資料庫還沒有這三欄就照舊讀（42703＝沒有這個欄位）
+      notesOf('$cols, for_person_id, for_date, for_mark').catchError(
+          (Object e) => e is PostgrestException && e.code == '42703' ? notesOf(cols) : Future<dynamic>.error(e)),
       _db.from('work_reminders').select().eq('store_id', storeId).order('created_at'),
       _db.from('reminder_done').select().eq('store_id', storeId).gte('occurrence', since),
       if (withSchedule) shiftMonth(storeId, today),
@@ -1317,11 +1344,12 @@ class SupabaseRepository implements Repository {
     };
     final sm = withSchedule ? r[3] as ShiftMonth : null;
     return HandoverBoard(notes, rem, done, sm?.people ?? const [],
-        {for (final p in sm?.people ?? const <ShiftPerson>[]) p.id: sm!.mark(p.id, today.day)});
+        {for (final p in sm?.people ?? const <ShiftPerson>[]) p.id: sm!.mark(p.id, today.day)}, sm?.options);
   }
 
   @override
-  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg, {bool important = false}) async {
+  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg,
+      {bool important = false, HandoverFor target = HandoverFor.none}) async {
     String? path;
     if (jpeg != null) {
       path = '$storeId/handover/${DateTime.now().millisecondsSinceEpoch}.jpg';
@@ -1329,17 +1357,31 @@ class SupabaseRepository implements Repository {
           fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
     }
     // 0060：交接與清單一次寫入
-    await _db.rpc('create_handover',
-        params: {'p_store': storeId, 'p_body': body, 'p_photo_path': path, 'p_items': items, 'p_important': important});
+    // ops 0199：給誰、哪一班只在有選的時候才帶（資料庫還沒更新時，沒選的照舊寫得進去）
+    await _db.rpc('create_handover', params: {
+      'p_store': storeId,
+      'p_body': body,
+      'p_photo_path': path,
+      'p_items': items,
+      'p_important': important,
+      if (!target.isEmpty) ..._handoverForParams(target),
+    });
   }
 
+  Map<String, dynamic> _handoverForParams(HandoverFor t) => {
+        'p_for_person': t.personId,
+        'p_for_date': t.date == null ? null : _day.format(t.date!),
+        'p_for_mark': t.mark,
+      };
+
   @override
-  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important}) =>
+  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important, HandoverFor? target}) =>
       _db.rpc('update_handover', params: {
         'p_note': noteId,
         'p_body': body.trim(),
         'p_items': items,
-        if (important != null) 'p_important': important,
+        if (important != null || target != null) 'p_important': important,
+        if (target != null) ...{'p_for_set': true, ..._handoverForParams(target)},
       });
 
   // 0079：每家店的 LINE 通知開關（store_settings 只有老闆讀寫得到；讀不到就當作開著）
@@ -3144,6 +3186,20 @@ class SupabaseRepository implements Repository {
   Future<void> clearStoreLine(String storeId) async {
     await _db.rpc('store_line_clear', params: {'p_store': storeId});
   }
+  @override
+  Future<bool> staffMoneyVisible(String storeId) async {
+    try {
+      return await _db.rpc('staff_money_visible', params: {'p_store': storeId}) as bool? ?? true;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return true; // 資料庫還沒 0209：照舊看得到
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setStaffMoneyVisible(String storeId, bool on) =>
+      _db.rpc('staff_money_set', params: {'p_store': storeId, 'p_on': on});
+
   @override
   Future<AttendanceSettings> attendanceSettings(String storeId) async {
     final r = await _db.rpc('attendance_settings', params: {'p_store': storeId});

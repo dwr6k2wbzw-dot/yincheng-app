@@ -310,7 +310,16 @@ class _RevenueScreenState extends State<RevenueScreen> {
               if (banner != null) banner,
               if (_canImport) _importEntry(),
               if (_canExportOnly) _exportEntry(),
-              _WeekdayStats(entries: _shown(data.week, today), multi: isMultiLineStore(widget.membership.storeName)),
+              // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到昨天和今天，不算星期平均
+              if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership))
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  child: Text('你可以記日結，看得到昨天和今天的；更早的、月合計只有老闆、店長看得到',
+                      key: const Key('revenue-money-note'),
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                )
+              else
+                _WeekdayStats(entries: _shown(data.week, today), multi: isMultiLineStore(widget.membership.storeName)),
               // 銷售品項累計（老闆 2026-11-13）：只算有 iCHEF 的日子，沒有的列「未計入」；跟著切換的月份
               if (data.ichef.isNotEmpty)
                 MonthItemsSection(

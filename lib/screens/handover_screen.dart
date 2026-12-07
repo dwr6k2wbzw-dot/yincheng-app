@@ -10,6 +10,7 @@ import '../config.dart';
 import '../data/line_notify_events.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/shift_marks.dart';
 import '../data/store_line.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
@@ -187,6 +188,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final focus = <FocusNode>[for (final _ in items) FocusNode()];
     String? photo;
     var important = n?.important ?? false;
+    var target = n?.target ?? HandoverFor.none;
     return showModalBottomSheet<_HandoverDraft>(
       context: context,
       isScrollControlled: true,
@@ -257,6 +259,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   maxLength: 1000,
                   decoration: const InputDecoration(labelText: '補充說明（選填）', border: OutlineInputBorder()),
                 ),
+                // ops 0199：給誰、哪一班（選填；修改清單 #53）
+                if (_forPeople.isNotEmpty) _forSection(c, target, (t) => set(() => target = t)),
                 // 0079：只有勾「重要」的交接才會發到 LINE 群組（LINE 照群組人數計費）
                 Material(
                   color: important ? AppColors.bad.withValues(alpha: 0.10) : Colors.transparent,
@@ -316,7 +320,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                         showMessage(c, '請至少寫一項交接', error: true);
                         return;
                       }
-                      Navigator.pop(c, _HandoverDraft(note.text.trim(), list, photo, important));
+                      Navigator.pop(c, _HandoverDraft(note.text.trim(), list, photo, important, target));
                     },
                     child: Text(editing ? '儲存' : '送出'),
                   ),
@@ -332,7 +336,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   Future<void> _writeHandover() async {
     final d = await _handoverSheet();
     if (d == null) return;
-    await _run(() => _repo.addHandover(_store, d.body, d.items, d.photo == null ? null : dataUrlBytes(d.photo!), important: d.important),
+    await _run(
+        () => _repo.addHandover(_store, d.body, d.items, d.photo == null ? null : dataUrlBytes(d.photo!),
+            important: d.important, target: d.target),
         ok: !d.important
             ? '已送出交接'
             : _handoverToLine == false
@@ -364,10 +370,155 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     }
     final d = await _handoverSheet(n: n);
     if (d == null) return;
-    if (d.body == n.body.trim() && listEquals(d.items, [for (final i in n.items) i.body]) && d.important == n.important) return;
+    if (d.body == n.body.trim() &&
+        listEquals(d.items, [for (final i in n.items) i.body]) &&
+        d.important == n.important &&
+        d.target == n.target) {
+      return;
+    }
     final nowImportant = d.important && !n.important;
-    await _run(() => _repo.updateHandover(n.id, d.body, d.items, important: d.important == n.important ? null : d.important),
+    await _run(
+        () => _repo.updateHandover(n.id, d.body, d.items,
+            important: d.important == n.important ? null : d.important, target: d.target == n.target ? null : d.target),
         ok: nowImportant && _handoverToLine != false ? '已修改，並發到 LINE 群組' : '已修改');
+  }
+
+  // ---------------- 給誰、哪一班（ops 0199，修改清單 #53） ----------------
+  /// 可以指定的人：班表上顯示中的人（沒有班表的店不出現這一段）
+  List<ShiftPerson> get _forPeople => [
+        if (_hasSchedule)
+          for (final p in _board?.people ?? const <ShiftPerson>[])
+            if (p.active) p,
+      ];
+
+  /// 用班別代碼的店才選「哪一班」；看天數的店（V／O）只選日子
+  List<ShiftMarkOption> get _forCodes =>
+      StoreFeatures.of(widget.membership.storeName).shiftCodes ? (_board?.options?.codes ?? const []) : const [];
+
+  String? _personName(String id) {
+    for (final p in _board?.people ?? const <ShiftPerson>[]) {
+      if (p.id == id) return p.label;
+    }
+    return null;
+  }
+
+  String _markName(String mark) => storeCodeLabels(_board?.options)[mark] ?? '$mark 班';
+
+  static String _md(DateTime d) => '${d.month}/${d.day}（${const ['一', '二', '三', '四', '五', '六', '日'][d.weekday - 1]}）';
+
+  /// 卡片上的「給誰・哪一班」；給我的寫「給你」
+  String? _targetText(HandoverNote n, String? me) {
+    final t = n.target;
+    if (t.isEmpty) return null;
+    return t.describe(
+        nameOf: (id) => id == me ? '你' : _personName(id),
+        markLabel: _markName)?.replaceFirst('給 你', '給你');
+  }
+
+  Widget _forSection(BuildContext c, HandoverFor t, void Function(HandoverFor) onChanged) {
+    final codes = _forCodes;
+    final today = bizToday();
+    Future<void> pickPerson() async {
+      final v = await showDialog<String>(
+        context: c,
+        builder: (d) => SimpleDialog(title: const Text('給誰'), children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(d, ''), child: const Text('不指定（大家都看）')),
+          for (final p in _forPeople)
+            SimpleDialogOption(
+              key: Key('handover-for-person-${p.id}'),
+              onPressed: () => Navigator.pop(d, p.id),
+              child: Row(children: [
+                Expanded(child: Text(p.label)),
+                if (p.id == t.personId) Icon(Icons.check, size: 18, color: AppColors.primary),
+              ]),
+            ),
+        ]),
+      );
+      if (v == null) return;
+      final person = v.isEmpty ? null : v;
+      // 選了人、日子是今天、還沒選班別：照今天的班表帶上那個人的班別
+      var mark = t.mark;
+      final todayMark = person == null ? null : _board?.todayMarks[person];
+      if (mark == null && t.date != null && DateUtils.isSameDay(t.date, today) && codes.any((x) => x.mark == todayMark)) {
+        mark = todayMark;
+      }
+      onChanged(HandoverFor(personId: person, date: t.date, mark: mark));
+    }
+
+    Future<void> pickDate() async {
+      final first = today.subtract(const Duration(days: 7)), last = today.add(const Duration(days: 62));
+      final cur = t.date;
+      final d = await showDatePicker(
+        context: c,
+        // 原本選的日子已經超出範圍（例如很久以前的交接）就從今天開始選
+        initialDate: cur == null || cur.isBefore(first) || cur.isAfter(last) ? today : cur,
+        firstDate: first,
+        lastDate: last,
+        helpText: '哪一天的班',
+      );
+      if (d == null) return;
+      var mark = t.mark;
+      final todayMark = t.personId == null ? null : _board?.todayMarks[t.personId];
+      if (mark == null && DateUtils.isSameDay(d, today) && codes.any((x) => x.mark == todayMark)) mark = todayMark;
+      onChanged(HandoverFor(personId: t.personId, date: d, mark: mark));
+    }
+
+    Future<void> pickMark() async {
+      final labels = storeCodeLabels(_board?.options);
+      final v = await showDialog<String>(
+        context: c,
+        builder: (d) => SimpleDialog(title: const Text('哪一班'), children: [
+          SimpleDialogOption(onPressed: () => Navigator.pop(d, ''), child: const Text('不指定（那天都算）')),
+          for (final x in codes)
+            SimpleDialogOption(
+              key: Key('handover-for-mark-${x.mark}'),
+              onPressed: () => Navigator.pop(d, x.mark),
+              child: Row(children: [
+                Expanded(
+                    child: Text([labels[x.mark] ?? x.mark, if ((x.timeRange ?? '').isNotEmpty) x.timeRange!.replaceFirst('-', '～')]
+                        .join('　'))),
+                if (x.mark == t.mark) Icon(Icons.check, size: 18, color: AppColors.primary),
+              ]),
+            ),
+        ]),
+      );
+      if (v == null) return;
+      onChanged(HandoverFor(personId: t.personId, date: t.date, mark: v.isEmpty ? null : v));
+    }
+
+    Widget chip(String key, IconData icon, String text, bool set, VoidCallback onTap, VoidCallback? onClear) => InputChip(
+          key: Key(key),
+          avatar: Icon(icon, size: 18, color: set ? AppColors.primary : AppColors.muted),
+          label: Text(text),
+          selected: set,
+          showCheckmark: false,
+          onPressed: onTap,
+          onDeleted: set ? onClear : null,
+          deleteButtonTooltipMessage: '不指定',
+        );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('給誰、哪一班（選填）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 6),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          chip('handover-for-person', Icons.person_outline, t.personId == null ? '給誰' : '給 ${_personName(t.personId!) ?? '已不在班表上的人'}',
+              t.personId != null, pickPerson, () => onChanged(HandoverFor(date: t.date, mark: t.mark))),
+          chip('handover-for-date', Icons.event_outlined, t.date == null ? '哪一天' : _md(t.date!), t.date != null, pickDate,
+              () => onChanged(HandoverFor(personId: t.personId))),
+          if (codes.isNotEmpty && t.date != null)
+            chip('handover-for-mark', Icons.schedule, t.mark == null ? '哪一班' : _markName(t.mark!), t.mark != null, pickMark,
+                () => onChanged(HandoverFor(personId: t.personId, date: t.date))),
+        ]),
+        if (!t.isEmpty && t.personId != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text('那個人打開交接會先看到這則（要先在「班表人員」對應好帳號）',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
+      ]),
+    );
   }
 
   static String _when(DateTime t) {
@@ -414,6 +565,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   Widget _noteCard(HandoverNote n) {
     final readers = n.readers.entries.where((e) => e.key != n.authorId).map((e) => e.value).where((x) => x.isNotEmpty).toList();
     final isNew = n.unreadFor(_me) || (_seen.contains(n.id) && !n.resolved);
+    final myPerson = _board?.myPersonId(_me);
+    final forMe = myPerson != null && n.target.personId == myPerson;
+    final target = _targetText(n, myPerson);
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: SectionCard(
@@ -455,6 +609,21 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               ],
             ),
           ]),
+          if (target != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(children: [
+                Icon(Icons.assignment_ind_outlined, size: 16, color: forMe ? AppColors.primary : AppColors.muted),
+                const SizedBox(width: 4),
+                Flexible(
+                    child: Text(target,
+                        key: Key('handover-target-${n.id}'),
+                        style: TextStyle(
+                            color: forMe ? AppColors.primary : AppColors.muted,
+                            fontSize: AppType.small,
+                            fontWeight: forMe ? FontWeight.w700 : null))),
+              ]),
+            ),
           const SizedBox(height: 6),
           for (final it in n.items) _itemRow(n, it),
           if (n.body.trim().isNotEmpty)
@@ -652,14 +821,15 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     }
     // 公版：平常縮成一行（現況＋點開），點了才看下面的設定（修改清單 #42）
     if (AppConfig.selfSignup) {
-      final head = ListTile(
+      // 卡片有底色：ListTile 要包一層透明的 Material，點下去的水波紋才看得到
+      final head = Material(type: MaterialType.transparency, child: ListTile(
         contentPadding: EdgeInsets.zero,
         leading: Icon(Icons.forum_outlined, color: AppColors.primary),
         title: const Text('LINE', style: TextStyle(fontWeight: FontWeight.w600)),
         subtitle: Text(_lineSummary(), style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
         trailing: Icon(_lineOpen ? Icons.expand_less : Icons.expand_more),
         onTap: () => setState(() => _lineOpen = !_lineOpen),
-      );
+      ));
       if (!_lineOpen) {
         return Padding(
           padding: const EdgeInsets.only(top: 12),
@@ -785,6 +955,14 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   Widget _handoverTab(HandoverBoard b) {
     final open = b.notes.where((n) => !n.resolved).toList();
     final done = b.notes.where((n) => n.resolved).toList();
+    // ops 0199：指定給我的放最上面（帳號要在班表人員對應好）
+    final me = b.myPersonId(_me);
+    final mine = [for (final n in open) if (me != null && n.target.personId == me) n];
+    final others = [for (final n in open) if (!mine.contains(n)) n];
+    Widget head(String t) => Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w700)),
+        );
     return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
@@ -793,7 +971,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
             padding: EdgeInsets.symmetric(vertical: 32),
             child: Text('目前沒有待處理的交接', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
           ),
-        for (final n in open) _noteCard(n),
+        if (mine.isNotEmpty) ...[
+          head('給你的交接（${mine.length}）'),
+          for (final n in mine) _noteCard(n),
+          if (others.isNotEmpty) head('其他交接'),
+        ],
+        for (final n in others) _noteCard(n),
         if (done.isNotEmpty)
           Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
@@ -1155,7 +1338,8 @@ class _HandoverDraft {
   final List<String> items;
   final String? photo;
   final bool important; // 0079：發到 LINE 群組
-  const _HandoverDraft(this.body, this.items, this.photo, [this.important = false]);
+  final HandoverFor target; // ops 0199：給誰、哪一班
+  const _HandoverDraft(this.body, this.items, this.photo, [this.important = false, this.target = HandoverFor.none]);
 }
 
 

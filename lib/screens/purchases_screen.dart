@@ -276,8 +276,14 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 const SizedBox(height: 12),
                 _group('petty', '零用金支出', '零用金付款', Icons.payments_outlined, petty, cats),
                 const SizedBox(height: 12),
-                Text('本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
-                    textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到最近 2 天的進貨，不寫整月合計
+                if (AppScope.of(context).canSeeMoney(widget.membership) || !AppConfig.selfSignup)
+                  Text('本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
+                else
+                  Text('你看得到最近 2 天新增的、和昨天以後的進貨；整月的進貨、單價只有老闆、店長看得到',
+                      key: const Key('purchases-money-note'),
+                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 // 成本算到下個月（ops 0187）：進貨照日報表的月份列，成本率照算在哪個月
                 if (list.any((p) => p.nextMonth) || _shiftedIn != 0)
                   Padding(
@@ -322,7 +328,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     ),
                   ),
                 const SizedBox(height: 16),
-                PurchaseQuotesCard(key: _quotesKey, membership: widget.membership),
+                if (AppScope.of(context).canSeeMoney(widget.membership) || !AppConfig.selfSignup)
+                  PurchaseQuotesCard(key: _quotesKey, membership: widget.membership),
               ]),
             );
           },

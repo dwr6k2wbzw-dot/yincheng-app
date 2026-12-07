@@ -169,6 +169,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     setState(() => _future = _load());
   }
 
+  // 從別的分頁、別的 App 切回來馬上重讀（第四份報告 Q14：在訂位頁訂完切回來，原本要隔 20 秒以上才讀）；
+  // 只在切回來那一下讀，不增加平常的請求
+  @override
+  Duration get resumeMinAge => Duration.zero;
+
   // 每分鐘安靜重讀（別人新增、取消的訂位自己出現）；換了日期或手動重新整理過，這次的結果就不用
   @override
   Future<void> autoRefresh() async {
@@ -486,7 +491,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 showSelectedIcon: false,
                 // 只收窄左右、高度不縮：按得到的範圍維持標準高度（2026-11-12）
                 style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -2, vertical: 0)),
-                onSelectionChanged: (v) => setState(() => _view = v.first),
+                // 切列表／時間軸／座位圖也重讀一次（第四份報告 Q14：客人剛在訂位頁訂、取消的，切了還是看不到）
+                onSelectionChanged: (v) {
+                  _view = v.first;
+                  _reload();
+                },
               ),
             ),
             if (_useTimeline || _useFloor) ...[
@@ -1192,13 +1201,22 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   String? _timeErr, _nameErr, _phoneErr;
   final _timeKey = GlobalKey(), _nameKey = GlobalKey(), _phoneKey = GlobalKey();
 
+  /// 要選先生／小姐：有填名字、不是現場客、名字後面也沒有稱呼。
+  /// 改一筆原本就沒有稱呼的訂位（例：網路訂位的外國客人 Kenji）、名字沒動，不用補（第四份報告 Q15）
+  bool _needTitle(String raw, String? title) =>
+      raw.isNotEmpty &&
+      raw != _walkInName &&
+      title == null &&
+      !hasTitle(raw) &&
+      !(widget.existing != null && raw == widget.existing!.name.trim());
+
   /// 公版的檢查：一次列出全部問題（電話、Email 至少要有一個，老闆 2026-12-03 選只在公版要求；現場客不用）
   bool _checkInline({required String? time, required String raw, required String? title, required String name,
       required String phone, required String email}) {
     final walkIn = raw == _walkInName;
     setState(() {
       _timeErr = time == null ? '請選時段' : null;
-      _nameErr = raw.isNotEmpty && !walkIn && title == null && !hasTitle(raw)
+      _nameErr = _needTitle(raw, title)
           ? '請選先生或小姐'
           : (name.isEmpty ? '請填姓名' : null);
       _phoneErr = phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8
@@ -1253,7 +1271,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       return;
     }
     // 「現場客」快選（老闆 2026-10-20）不用選先生／小姐
-    if (raw.isNotEmpty && raw != _walkInName && title == null && !hasTitle(raw)) {
+    if (_needTitle(raw, title)) {
       showMessage(context, '請選先生或小姐', error: true);
       return;
     }
@@ -1331,7 +1349,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           controller: _name,
           maxLength: 36,
           onChanged: (_) => setState(() => _nameErr = null), // 也讓「現場客」的勾選狀態跟著變
-          decoration: InputDecoration(labelText: '姓名', counterText: '', errorText: _nameErr),
+          // 稱呼要選，先寫在欄位下面（第四份報告 Q15：沒標，送出才跳紅字）
+          decoration: InputDecoration(labelText: '姓名', counterText: '', errorText: _nameErr, helperText: '下面選先生或小姐（現場客不用）'),
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 8, children: [

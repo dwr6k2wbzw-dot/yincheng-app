@@ -168,7 +168,10 @@ abstract class Repository {
   Future<void> clearFixedCost(String storeId, DateTime month, String category);
   // 損益手動支出明細（只有老闆；資料庫 0037 RLS 也只允許老闆）
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month);
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false});
+  /// 資料庫有沒有「打平怎麼算」（ops 0207）：讀過支出之後才準；沒有時不給選、不自動算打平（審查 P2：選了會不見）
+  bool get breakevenKindReady;
+  /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false, bool withKind = true});
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);
@@ -367,11 +370,13 @@ abstract class Repository {
 
   // 交接事項與工作提醒（同店成員可看、可寫交接、可打勾；提醒只有老闆／店長能建立）
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false});
-  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg, {bool important = false}); // 0060：可帶打勾清單；0079：重要→發 LINE
+  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg,
+      {bool important = false, HandoverFor target = HandoverFor.none}); // 0060：可帶打勾清單；0079：重要→發 LINE；0199：給誰、哪一班
   Future<void> setHandoverResolved(String noteId, bool resolved);
   Future<void> markHandoverRead(String storeId, List<String> noteIds);
   Future<void> deleteHandover(String noteId);
-  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important}); // 0044／0060：任何成員都能改內容與清單；0079：null＝不改重要
+  Future<void> updateHandover(String noteId, String body, List<String> items,
+      {bool? important, HandoverFor? target}); // 0044／0060：任何成員都能改內容與清單；0079：null＝不改重要；0199：target null＝不改給誰
   Future<bool> lineNotifyEnabled(String storeId); // 0079：這家店重要交接發不發 LINE（只有老闆讀得到，其他人回 true）
   Future<void> saveLineNotifyEnabled(String storeId, bool on); // 0079：只有老闆
   Future<Set<String>> lineNotifyEvents(String storeId); // 0162：這家店哪些通知發到 LINE 群組（只有老闆讀得到；讀不到回預設＝只有重要交接）
@@ -553,6 +558,11 @@ abstract class Repository {
   Future<StoreLineResult> testStoreLine(String storeId);
   /// 清除（透過這個帳號綁的群組一起拿掉）
   Future<void> clearStoreLine(String storeId);
+  /// 正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）：兩家店一律 true；
+  /// 公版的店預設 false，老闆可以打開。資料庫還沒更新時回 true（照舊）
+  Future<bool> staffMoneyVisible(String storeId);
+  /// 只有老闆、只有公版的店
+  Future<void> setStaffMoneyVisible(String storeId, bool on);
   // 打卡設定（ops 0163）：每家店自己設打卡開關、寬限、起算日、補登上限、店長看薪資；老闆、店長讀，只有老闆能改
   Future<AttendanceSettings> attendanceSettings(String storeId);
   /// 只送有改的項目（AttendanceSettings.changesFrom）

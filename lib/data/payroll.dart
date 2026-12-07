@@ -153,6 +153,18 @@ class PayrollRow {
   final double otRate;
   final double bonus;
   final double insurance;
+  /// 人事成本（ops 0208，第四份報告 Q03）：實際入帳＋代扣（勞保、健保、眷屬、所得稅、舊的合併勞健保欄）；
+  /// 扣項、自訂支出照舊不算成本。同資料庫 app.payroll_cost
+  double? get laborCost => gross == null
+      ? null
+      : roundYuan(gross! +
+              (payType == 'daily' ? 0 : insurance) +
+              extras.laborIns +
+              extras.healthIns +
+              extras.dependentsIns +
+              extras.incomeTax)
+          .toDouble();
+
   final double deduction; // 扣項（ops 0124）
   final PayExtras extras; // 全勤、勞保、健保、眷屬健保、所得稅、領現、自訂項目（ops 0126）
   final String slipName; // 薪資單上的姓名：全名（沒填全名才是班表上的名字）
@@ -250,6 +262,8 @@ class PayrollReport {
   final int missingRate;
   final double? visibleTotal;
   final List<String> missingNames; // 應計薪名單缺的人（不是空的就不能發布）
+  /// 人事成本合計（ops 0208：實際入帳＋代扣）；資料庫還沒更新時是 null，成本率照舊是實際入帳算的
+  final double? costTotal;
   const PayrollReport({
     this.status,
     this.people = 0,
@@ -260,6 +274,7 @@ class PayrollReport {
     this.missingRate = 0,
     this.visibleTotal,
     this.missingNames = const [],
+    this.costTotal,
   });
   factory PayrollReport.fromRow(Map<String, dynamic> r) => PayrollReport(
         status: r['status'] as String?,
@@ -271,6 +286,7 @@ class PayrollReport {
         missingRate: (r['missing_rate'] as num?)?.toInt() ?? 0,
         visibleTotal: _numOrNull(r['visible_total']),
         missingNames: [for (final n in (r['missing_names'] as List? ?? const [])) n as String],
+        costTotal: _numOrNull(r['cost_total']),
       );
   bool get published => status == 'published';
 }

@@ -1489,6 +1489,7 @@ class DemoRepository implements Repository {
         for (final p in sm?.people ?? const <ShiftPerson>[])
           p.id: sm!.mark(p.id, bizToday().day),
       },
+      sm?.options,
     );
   }
 
@@ -1500,6 +1501,7 @@ class DemoRepository implements Repository {
     bool setResolved = false,
     bool edited = false,
     bool? important,
+    HandoverFor? target,
   }) => HandoverNote(
     id: n.id,
     body: body ?? n.body,
@@ -1516,6 +1518,7 @@ class DemoRepository implements Repository {
     editedName: edited ? _myName : n.editedName,
     items: items ?? n.items,
     important: important ?? n.important,
+    target: target ?? n.target,
   );
   @override
   Future<void> addHandover(
@@ -1524,7 +1527,9 @@ class DemoRepository implements Repository {
     List<String> items,
     Uint8List? jpeg, {
     bool important = false,
+    HandoverFor target = HandoverFor.none,
   }) async {
+    _checkHandoverFor(target);
     final id = 'n${_seq++}';
     _noteStore[id] = storeId;
     _notes.add(
@@ -1535,12 +1540,25 @@ class DemoRepository implements Repository {
       authorName: _myName,
       createdAt: DateTime.now(),
       important: important,
+      target: target,
       items: [
         for (var i = 0; i < items.length; i++)
           HandoverItem(id: 'i${_seq++}', position: i + 1, body: items[i]),
       ],
     ),
   );
+  }
+
+  /// 示範版照資料庫（ops 0199）的規則擋：班別要有日子、日子在 7 天前到兩個月內
+  void _checkHandoverFor(HandoverFor t) {
+    if (t.mark != null && t.date == null) throw Exception('message: 選了班別也要選日子,');
+    final d = t.date;
+    if (d != null) {
+      final today = bizToday();
+      if (d.isBefore(today.subtract(const Duration(days: 7))) || d.isAfter(today.add(const Duration(days: 62)))) {
+        throw Exception('message: 日子要在 7 天前到兩個月內,');
+      }
+    }
   }
   final _lineOn = <String, bool>{};
   var _lineLinks = 0;
@@ -1614,7 +1632,9 @@ class DemoRepository implements Repository {
     String body,
     List<String> items, {
     bool? important,
+    HandoverFor? target,
   }) async {
+    if (target != null) _checkHandoverFor(target);
     final i = _notes.indexWhere((n) => n.id == noteId);
     final n = _notes[i];
     final left = [...n.items];
@@ -1638,6 +1658,7 @@ class DemoRepository implements Repository {
       items: next,
       edited: body != n.body,
       important: important,
+      target: target,
     );
   }
 
@@ -2171,8 +2192,8 @@ class DemoRepository implements Repository {
     String storeId, {
     int limit = 60,
   }) async {
-    // 0020：正職也看得到營收
-    return List.of(_revList(storeId))
+    // 0020：正職也看得到營收；公版的正職、開關關著只看得到昨天以後（0209）
+    return [for (final e in _revList(storeId)) if (_revenueSeen(storeId, e)) e]
       ..sort((a, b) => b.bizDate.compareTo(a.bizDate));
   }
 
@@ -2547,19 +2568,39 @@ class DemoRepository implements Repository {
   }
 
   @override
+  bool get breakevenKindReady => true;
+  @override
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
-  ) async => _isStaff ? [] : [...?_expItems[_ek(storeId, month)]];
+  ) async => _isStaff ? [] : [...?(_expItems[_ek(storeId, month)] ?? _demoPastItems(storeId, month))];
+
+  /// 範例店前 4 個月的示範支出（虛構，不是兩家店的）：打平自動算看得到一次性、兩個月繳一次、營業稅怎麼算（ops 0207）
+  List<ExpenseItem>? _demoPastItems(String storeId, DateTime month) {
+    if (!isSampleStore(storeId)) return null;
+    final now = taipeiNow();
+    final back = (now.year - month.year) * 12 + now.month - month.month;
+    if (back < 1 || back > 4) return null;
+    final odd = back.isOdd; // 兩個月繳一次的隔月出現
+    return _expItems[_ek(storeId, month)] = [
+      ExpenseItem(id: 'ep$back-1', name: '勞健保', category: 'payroll', amount: 18000),
+      ExpenseItem(id: 'ep$back-2', name: '電信費', category: 'misc', amount: 1200),
+      if (odd) ExpenseItem(id: 'ep$back-3', name: '電費（兩個月）', category: 'misc', amount: 24000, breakevenKind: 'bimonthly'),
+      if (odd) ExpenseItem(id: 'ep$back-4', name: '營業稅', category: 'misc', amount: 30000, breakevenKind: 'sales_tax'),
+      if (back == 2) ExpenseItem(id: 'ep$back-5', name: '週年活動演出費', category: 'misc', amount: 15000, breakevenKind: 'one_off'),
+    ];
+  }
   @override
   Future<void> saveExpenseItem(
     String storeId,
     DateTime month,
     ExpenseItem item, {
     bool isNew = false,
+    bool withKind = true,
   }) async {
     if (_isStaff) throw Exception('message: 沒有權限,');
     final list = _expItems.putIfAbsent(_ek(storeId, month), () => []);
+    final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
     list.add(
       ExpenseItem(
@@ -2569,6 +2610,7 @@ class DemoRepository implements Repository {
         amount: item.amount,
         accountId: item.accountId,
         note: item.note,
+        breakevenKind: withKind ? item.breakevenKind : (old?.breakevenKind ?? 'normal'),
       ),
     );
   }
@@ -2612,7 +2654,8 @@ class DemoRepository implements Repository {
     _breakeven[storeId] = (breakeven: b, target: target);
   }
   final _breakeven = <String, BreakevenLines>{};
-  static const BreakevenLines _demoBreakeven = (breakeven: 300000, target: 480000);
+  // 打平留白＝App 自動算（ops 0207），範例店示範自動算
+  static const BreakevenLines _demoBreakeven = (breakeven: null, target: 480000);
   @override
   Future<double> cardFeeRate(String storeId) async =>
       _cardFeeRate[storeId] ?? 0.02;
@@ -2783,6 +2826,8 @@ class DemoRepository implements Repository {
 
   @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
+    // 公版的正職、開關關著：月合計、成本率看不到（同資料庫 0209；App 也不顯示）
+    if (_moneyLimited(storeId)) return MonthlySummary(month: month, revenue: 0, guests: 0, drinksRevenue: 0, foodRevenue: 0);
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownSummary(storeId, month);
     if (_isStaff || storeId != 'yc') {
       return MonthlySummary(
@@ -2823,7 +2868,9 @@ class DemoRepository implements Repository {
         miscCost = cs((c) => c.inMiscRate),
         exclMisc = cs((c) => const ['drink', 'food', 'coffee', 'ramen'].contains(c.costGroup) && !c.inMiscRate);
     double? rate(double a, double b) => b == 0 ? null : (a / b * 10000).roundToDouble() / 10000;
-    final ticket = guests == 0 ? null : (revenue / guests).roundToDouble();
+    // 客單只算有填來客那幾天的營收（同資料庫 0208，第四份報告 Q11）
+    final ticketRevenue = rs((e) => e.guests > 0 ? e.received : 0);
+    final ticket = guests == 0 ? null : (ticketRevenue / guests).roundToDouble();
     return MonthlySummary(
       month: month,
       revenue: revenue,
@@ -2867,7 +2914,7 @@ class DemoRepository implements Repository {
     final f = DateTime(from.year, from.month, from.day), t = DateTime(to.year, to.month, to.day);
     return [
       for (final e in _revList(storeId))
-        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received, e.guests),
     ]..sort((a, b) => a.date.compareTo(b.date));
   }
 
@@ -2911,7 +2958,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<double?> pettyCashBalance(String storeId) async =>
-      storeId == 'yc' ? 5000 : null;
+      storeId == 'yc' && !_moneyLimited(storeId) ? 5000 : null;
 
   @override
   Future<DateTime> businessDate(String storeId) async {
@@ -3198,7 +3245,7 @@ class DemoRepository implements Repository {
     String storeId, {
     int limit = 30,
   }) async =>
-      (_purchases.where((p) => _purchaseIn(p, storeId)).toList()
+      (_purchases.where((p) => _purchaseSeen(p, storeId)).toList()
             ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate)))
           .take(limit)
           .toList();
@@ -3218,7 +3265,7 @@ class DemoRepository implements Repository {
       _purchases
           .where(
             (p) =>
-                _purchaseIn(p, storeId) &&
+                _purchaseSeen(p, storeId) &&
                 p.purchaseDate.year == month.year &&
                 p.purchaseDate.month == month.month,
           )
@@ -3296,6 +3343,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
+    if (_moneyLimited(storeId)) return const []; // 公版的正職、開關關著看不到進貨單價（0209）
     QuoteLine q(
       String n,
       String? u,
@@ -3412,6 +3460,8 @@ class DemoRepository implements Repository {
         source: o.source,
         createdBy: o.createdBy,
         nextMonth: o.nextMonth, // 改金額、備註不會把「算到下個月」拿掉（0187，Codex P2）
+        noReceipt: o.noReceipt, // 沒單據、照片照舊（第四份報告 Q19）
+        photoPath: o.photoPath,
       );
       id = purchaseId;
     } else {
@@ -3438,6 +3488,8 @@ class DemoRepository implements Repository {
             paidBy: p.paidBy,
             reconciled: false,
             source: 'app',
+            // 勾「沒有單據可以拍」要記下來（第四份報告 Q19：示範版沒存，「沒單據」篩選找不到；正式版送 p_no_receipt）
+            noReceipt: p.noReceipt && p.photoJpeg == null,
           ),
         );
         _requestIds[p.clientRequestId] = id;
@@ -4592,11 +4644,12 @@ class DemoRepository implements Repository {
           ),
           PlatformWish(
             id: 'pw-1',
-            title: '盤點可以掃條碼',
-            body: '盤點時用手機掃酒瓶上的條碼，直接跳到那個品項。',
+            // 第四份報告 Q20：原本寫「盤點可以掃條碼，已經做好了」，但 App 沒有這個功能；示範的已完成換成真的有做的
+            title: '缺貨的時候可以直接叫貨',
+            body: '庫存低於安全量時，希望能直接產生要傳給廠商的叫貨訊息。',
             authorName: '示範店長',
             status: PlatformWishStatus.done,
-            reply: '已經做好了：盤點畫面右上角多一個掃描按鈕。',
+            reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。',
             createdAt: now.subtract(const Duration(days: 20)),
             repliedAt: now.subtract(const Duration(days: 6)),
           ),
@@ -4689,6 +4742,34 @@ class DemoRepository implements Repository {
     _lineLinksVia.remove(storeId); // 0161：解除帳號時，透過這個帳號綁的私訊一起拿掉
   }
 
+  // ops 0209：正職看不看得到全店營收（公版的店預設關、老闆可以開；兩家店一律看得到）
+  final Map<String, bool> _staffMoney = {};
+  bool _staffMoneyOk(String storeId) => !AppConfig.selfSignup || (_staffMoney[storeId] ?? false);
+  /// 這個人現在只看得到最近的營收、進貨（公版的正職、開關關著；同資料庫 0209）
+  bool _moneyLimited(String storeId) => AppConfig.selfSignup && !_fresh && _staffAt(storeId) && !_staffMoneyOk(storeId) ||
+      AppConfig.selfSignup && _fresh && _isStaff && !_staffMoneyOk(storeId);
+  DateTime get _recentDay {
+    final t = bizToday();
+    return DateTime(t.year, t.month, t.day - 1);
+  }
+  bool _revenueSeen(String storeId, RevenueEntry e) => !_moneyLimited(storeId) || !e.bizDate.isBefore(_recentDay);
+  /// 進貨：開關關著時只看得到最近 2 天新增的、或進貨日期是昨天以後的
+  bool _purchaseSeen(Purchase p, String storeId) {
+    if (!_purchaseIn(p, storeId)) return false;
+    if (!_moneyLimited(storeId)) return true;
+    final created = _purchaseMeta[p.id]?.$2;
+    return !p.purchaseDate.isBefore(_recentDay) ||
+        (created != null && created.isAfter(DateTime.now().subtract(const Duration(hours: 48))));
+  }
+  @override
+  Future<bool> staffMoneyVisible(String storeId) async => _staffMoneyOk(storeId);
+  @override
+  Future<void> setStaffMoneyVisible(String storeId, bool on) async {
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以設定正職看不看得到營收,');
+    if (!AppConfig.selfSignup) throw Exception('message: 這家店的正職照舊看得到營收,');
+    _staffMoney[storeId] = on;
+  }
+
   // 0163：打卡設定（示範：第一家店開著打卡、其他店關著；寬限 30、補登 3）
   final Map<String, AttendanceSettings> _attSettings = {};
   @override
@@ -4774,8 +4855,8 @@ class DemoRepository implements Repository {
           reply: '很多店都想要，排進下個月的待辦。', repliedDaysAgo: 4),
       w('pa-5', 's-bar', '月台酒吧', '營收頁加上天氣', '想看下雨天生意差多少。', '吳老闆', PlatformWishStatus.declined, 12,
           reply: '天氣資料要另外付費，先不做；之後有免費的來源再評估。', repliedDaysAgo: 9),
-      w('pa-6', 's-alley', '巷口小館', '盤點可以掃條碼', '盤點時用手機掃酒瓶上的條碼，直接跳到那個品項。', '陳店長', PlatformWishStatus.done, 25,
-          reply: '已經做好了：盤點畫面右上角多一個掃描按鈕。', repliedDaysAgo: 8),
+      w('pa-6', 's-alley', '巷口小館', '缺貨的時候可以直接叫貨', '庫存低於安全量時，希望能直接產生要傳給廠商的叫貨訊息。', '陳店長', PlatformWishStatus.done, 25,
+          reply: '已經做好了：庫存頁的缺貨提醒多一顆「產生叫貨單」，照最近一次進貨分廠商，複製就能貼到 LINE。', repliedDaysAgo: 8),
     ];
   }();
   static const _demoStoreNames = {'yc': _ycName, 'xc': _xcName};
@@ -6829,22 +6910,20 @@ class DemoRepository implements Repository {
     if (!_inDays(d, from, to)) return const []; // 照選的期間（第四份報告 Q29）
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
     final demo2 = _lastReview('demo2') == 'confirmed';
+    // 跟原始紀錄、匯出的 CSV 同一份：兩個人都只打了上班卡、漏打下班 → 沒有下班時間、不算工時
+    // （第四份報告 Q18：原本這裡自己補了 23:30、23:00 下班，算了 9 小時 28 分，原始紀錄卻寫不計入）
     return [
       AttendanceSession(
         personId: 'f0',
         personName: _dn('f0', '阿明'),
         businessDate: d,
         inAt: at(18, 0),
-        outAt: at(23, 30),
-        minutes: 330,
       ),
       AttendanceSession(
         personId: 'p0',
         personName: _dn('p0', '小魚'),
         businessDate: d,
         inAt: at(19, 2),
-        outAt: at(23, 0),
-        minutes: 238,
         pending: !demo2,
       ),
     ];
@@ -7585,9 +7664,10 @@ class DemoRepository implements Repository {
             rateAmount: _rates[p.id]?.firstOrNull?.amount,
             insuredSalary: _rates[p.id]?.firstOrNull?.insuredSalary,
             canSeePay: !_isStaff,
-            userId: _bound[p.id]?.user,
-            userName: _bound[p.id]?.name,
-            userVerified: _verified.contains(p.id),
+            // 班表上已經對應的帳號也算（第四份報告 Q17：阿凱已經對應店長帳號，詳情頁還寫沒連結）
+            userId: _bound[p.id]?.user ?? p.userId,
+            userName: _bound[p.id]?.name ?? (p.userId == null ? null : _demoMembers.where((x) => x.userId == p.userId).firstOrNull?.displayName),
+            userVerified: _verified.contains(p.id) || (_bound[p.id] == null && p.userId != null && p.userVerified),
           ),
     ];
   }
@@ -8056,7 +8136,7 @@ class DemoRepository implements Repository {
               untimed: untimed,
               extra: hide ? null : extra,
               estimate: hide ? null : est,
-              actual: !hide && pub ? row?.gross : null,
+              actual: !hide && pub ? row?.laborCost : null, // 已發布：人事成本（同資料庫 0208）
               published: pub,
               hidden: hide,
             );
@@ -8153,7 +8233,7 @@ class DemoRepository implements Repository {
         untimed: untimed,
         extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt) : 0)).toDouble(),
         estimate: gross(useDays, useHours)?.toDouble(),
-        actual: pub && draft != null ? gross(peDays, peHours)?.toDouble() : null,
+        actual: pub && draft != null ? draft.laborCost : null, // 已發布：人事成本（同資料庫 0208：實際入帳＋代扣）
         published: pub,
       ));
     }
@@ -8174,6 +8254,8 @@ class DemoRepository implements Repository {
     ];
     final missing = names.length, self = _paySelf(k);
     final total = rows.fold<double>(0, (a, r) => a + (r.gross ?? 0));
+    // 人事成本＝實際入帳＋代扣（同資料庫 0208）：成本率用這個
+    final cost = rows.fold<double>(0, (a, r) => a + (r.laborCost ?? 0));
     final visible = rows.fold<double>(
       0,
       (a, r) => a + (r.personId == self ? 0 : r.gross ?? 0),
@@ -8186,11 +8268,12 @@ class DemoRepository implements Repository {
       people: rows.length,
       total: show ? total : null,
       revenue: revenue,
-      costRate: show && revenue > 0 ? (total / revenue * 10000).round() / 10000 : null,
+      costRate: show && revenue > 0 ? (cost / revenue * 10000).round() / 10000 : null,
       complete: true,
       missingRate: missing,
       visibleTotal: visible,
       missingNames: names,
+      costTotal: show ? cost : null,
     );
   }
 

@@ -15,7 +15,9 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
+import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/screens/dashboard_screen.dart';
+import 'package:yincheng_ops/services/clock.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 「資料庫」那邊的身分：[demoteTo] 設了，就把老闆那家店的身分換掉（模擬老闆在別台裝置降權）
@@ -29,6 +31,10 @@ class _Repo extends DemoRepository {
   final savedTargets = <double?>[];
   /// 設了：只改目標要等測試放行才寫進去（模擬回應很慢）
   Completer<void>? slowSave;
+  /// 資料庫有沒有 0207（打平怎麼算）
+  bool kindReady = true;
+  @override
+  bool get breakevenKindReady => kindReady;
   @override
   bool get isSignedIn => true;
   @override
@@ -64,7 +70,9 @@ class _Repo extends DemoRepository {
   }
 }
 
-Future<AppState> _open(WidgetTester tester, {required bool confirmed, _Repo? repo, Role role = Role.owner}) async {
+/// [lines]：這家店一開始的打平、目標（預設老闆手填打平 300,000；打平留白＝自動算）
+Future<AppState> _open(WidgetTester tester,
+    {required bool confirmed, _Repo? repo, Role role = Role.owner, BreakevenLines lines = (breakeven: 300000, target: 480000)}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1440, 2400);
   tester.view.devicePixelRatio = 1;
@@ -73,6 +81,7 @@ Future<AppState> _open(WidgetTester tester, {required bool confirmed, _Repo? rep
   final state = AppState(repo);
   state.memberships = await repo.myMemberships();
   state.current = _as(state.memberships.firstWhere((m) => m.role == Role.owner), role);
+  await repo.remote(state.current!.storeId, lines);
   if (role != Role.owner) repo.demoteTo = role; // 資料庫那邊也是這個身分
   state.rolesConfirmed = confirmed;
   await tester.pumpWidget(AppScope(
@@ -202,7 +211,7 @@ void main() {
 
   testWidgets('老闆：打平線、營業額目標線都在，設定視窗有兩欄', (tester) async {
     await _open(tester, confirmed: true);
-    expect(find.text('打平 300,000'), findsOneWidget);
+    expect(find.text('打平（手動）300,000'), findsOneWidget);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
     expect(find.textContaining('距營業額目標還差'), findsOneWidget);
     // 右上角固定是較上月同期，距目標在金額下面（老闆 2026-12-06 21:06「右上角那個保留」）
@@ -218,6 +227,43 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('breakeven-field')), findsOneWidget);
     expect(find.byKey(const Key('target-field')), findsOneWidget);
+  });
+
+  testWidgets('老闆、打平留白：用近幾個月自動算，線旁寫「自動」；設定視窗有自動算的說明，「改用自動」清掉手填', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo, lines: (breakeven: null, target: 480000));
+    expect(find.textContaining('打平（自動）'), findsOneWidget);
+    expect(find.textContaining('打平（手動）'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('breakeven-auto-hint')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('breakeven-field')), '300000');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('breakeven-use-auto')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('儲存'));
+    await tester.pumpAndSettle();
+    expect(repo.saved.last.breakeven, isNull);
+    expect(repo.peekBreakevenLines(state.current!.storeId)?.breakeven, isNull);
+    expect(find.textContaining('打平（自動）'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('資料庫還沒有 0207：打平留白不畫線，設定視窗寫原因', (tester) async {
+    final repo = _Repo()..kindReady = false;
+    await _open(tester, confirmed: true, repo: repo, lines: (breakeven: null, target: 480000));
+    expect(find.textContaining('打平（'), findsNothing);
+    await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));
+    await tester.tap(find.byKey(const Key('breakeven-edit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('資料庫還沒更新，暫時不能自動算'), findsOneWidget);
+  });
+
+  testWidgets('店長、打平留白：一樣看不到打平線（自動算也不算給店長）', (tester) async {
+    await _open(tester, confirmed: true, role: Role.manager, lines: (breakeven: null, target: 480000));
+    expect(find.textContaining('打平'), findsNothing);
+    expect(find.text('營業額目標 480,000'), findsOneWidget);
   });
 
   testWidgets('店長：看得到營業額目標，看不到打平線、打平金額；設定視窗沒有打平欄，只存目標', (tester) async {
@@ -301,7 +347,7 @@ void main() {
     expect(repo.savedTargets, [295000]);
     expect(repo.peekBreakevenLines(store)?.breakeven, 290000);
     expect(find.text('營業額目標 295,000'), findsOneWidget);
-    expect(find.text('打平 290,000'), findsOneWidget);
+    expect(find.text('打平（手動）290,000'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4));
   });
 
@@ -388,5 +434,30 @@ void main() {
     await _open(tester, confirmed: true, role: Role.staff);
     expect(find.byKey(const Key('target-line')), findsNothing);
     expect(find.byKey(const Key('target-label')), findsNothing);
+  });
+
+  testWidgets('畫面還是舊的（標記還沒補上）時只改金額：不把資料庫補標過的蓋回一般', (tester) async {
+    final repo = _Repo();
+    final state = await _open(tester, confirmed: true, repo: repo);
+    final id = state.current!.storeId;
+    final month = taipeiMonth();
+    await repo.saveExpenseItem(id, month,
+        ExpenseItem(id: '', name: '開幕活動', category: 'misc', amount: 5000), isNew: true);
+    markOverviewDataChanged();
+    await tester.pumpAndSettle();
+    final shown = (await repo.expenseItems(id, month)).firstWhere((e) => e.name == '開幕活動');
+    // 別處補標成一次性，畫面還沒重讀
+    await repo.saveExpenseItem(id, month,
+        ExpenseItem(id: shown.id, name: shown.name, category: shown.category, amount: shown.amount, breakevenKind: 'one_off'));
+    await tester.ensureVisible(find.text('開幕活動'));
+    await tester.tap(find.text('開幕活動'));
+    await tester.pumpAndSettle();
+    expect(find.text('打平怎麼算'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, '金額'), '6000');
+    await tester.tap(find.text('儲存').last);
+    await tester.pumpAndSettle();
+    final now = (await repo.expenseItems(id, month)).firstWhere((e) => e.name == '開幕活動');
+    expect([now.amount, now.breakevenKind], [6000, 'one_off']);
+    await tester.pump(const Duration(seconds: 4));
   });
 }

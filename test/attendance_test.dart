@@ -108,7 +108,8 @@ void main() {
       ];
       final lines = buildAttendanceCsv(rows).split('\r\n');
       expect(lines.first.split(',').length, 13);
-      expect(lines[1], startsWith('2026-10-31,小安,上班,2026-10-31 18:00:00,隱城,QR,正常,,,,,計入工時,p1'));
+      // 下班那筆不採用 → 這筆上班等於漏打下班，跟原始紀錄一樣寫不計入（第四份報告 Q18）
+      expect(lines[1], startsWith('2026-10-31,小安,上班,2026-10-31 18:00:00,隱城,QR,正常,,,,,漏打下班（這段不計入工時，要補登下班）,p1'));
       expect(lines[2], contains('2026-10-31,小安,下班,2026-11-01 02:05:00,隱城,QR,待確認,'));
       expect(lines[2], contains(",不採用,'=重複,,不計入工時,p2"));
       // 老闆 2026-11-15：待確認的確認前不計入工時，CSV 要標出來

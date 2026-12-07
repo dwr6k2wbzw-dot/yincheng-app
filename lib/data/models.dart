@@ -51,6 +51,11 @@ class Membership {
       );
 }
 
+/// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職要這家店的開關打開。
+/// 兩家店（不是公版）的開關一律算打開
+bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas}) =>
+    m.isManager || (m.role == Role.staff && (!saas || staffMoney));
+
 class MonthlySummary {
   final DateTime month;
   final double revenue;
@@ -761,7 +766,17 @@ class ExpenseItem {
   final double amount;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
-  ExpenseItem({required this.id, required this.name, required this.category, required this.amount, this.accountId, this.note});
+  /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
+  /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
+  final String breakevenKind;
+  ExpenseItem(
+      {required this.id,
+      required this.name,
+      required this.category,
+      required this.amount,
+      this.accountId,
+      this.note,
+      this.breakevenKind = 'normal'});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -769,8 +784,18 @@ class ExpenseItem {
         amount: (r['amount'] as num).toDouble(),
         accountId: r['account_id'] as String?,
         note: r['note'] as String?,
+        breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
       );
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
+  static const breakevenKindLabels = {
+    'normal': '一般',
+    'one_off': '一次性',
+    'bimonthly': '兩個月繳一次',
+    'sales_tax': '營業稅',
+  };
+
+  /// 新增支出時「打平怎麼算」的預設：名稱有營業稅就選營業稅，其他一般
+  static String defaultBreakevenKind(String name) => name.contains('營業稅') ? 'sales_tax' : 'normal';
   /// 常見支出項（可自行輸入其他）。刷卡手續費已改為自動計算（0039），不再放這裡
   static const commonNames = [
     '勞保', '健保', '勞退', '電費', '水費', '電信費', '營業稅', '會計費', '租賃稅', '其他',
@@ -1346,6 +1371,7 @@ class HandoverNote {
   final String? editedName;
   final List<HandoverItem> items; // 打勾清單（0060）；舊的交接沒有清單
   final bool important; // ⚠ 重要：會發到 LINE 群組（0079）
+  final HandoverFor target; // 給誰、哪一班（ops 0199，選填）
   HandoverNote({
     required this.id,
     required this.body,
@@ -1360,6 +1386,7 @@ class HandoverNote {
     this.editedName,
     this.items = const [],
     this.important = false,
+    this.target = HandoverFor.none,
   });
   bool get resolved => resolvedAt != null;
   int get itemsLeft => items.where((i) => !i.done).length;
@@ -1378,6 +1405,10 @@ class HandoverNote {
         editedAt: r['edited_at'] == null ? null : DateTime.parse(r['edited_at'] as String).toLocal(),
         editedName: r['edited_name'] as String?,
         important: r['important'] as bool? ?? false,
+        target: HandoverFor(
+            personId: r['for_person_id'] as String?,
+            date: r['for_date'] == null ? null : DateTime.parse(r['for_date'] as String),
+            mark: r['for_mark'] as String?),
         items: ([for (final x in (r['handover_items'] as List? ?? const [])) HandoverItem.fromRow(x as Map<String, dynamic>)]
           ..sort((a, b) => a.position.compareTo(b.position))),
         readers: {
@@ -1385,6 +1416,38 @@ class HandoverNote {
             (x as Map)['user_id'] as String: x['user_name'] as String? ?? '',
         },
       );
+}
+
+/// 交接「給誰、哪一班」（ops 0199，修改清單 #53；老闆 2026-12-05：兩家店和公版都開、選日子＋班別）。
+/// 都是選填；班別一定要有日子（資料庫也擋）。
+class HandoverFor {
+  final String? personId; // 班表上的人（shift_people）
+  final DateTime? date; // 營業日
+  final String? mark; // 班別代碼（例 B）；看天數的店（V／O）不選
+  const HandoverFor({this.personId, this.date, this.mark});
+  static const none = HandoverFor();
+  bool get isEmpty => personId == null && date == null && mark == null;
+  @override
+  bool operator ==(Object o) =>
+      o is HandoverFor &&
+      o.personId == personId &&
+      o.mark == mark &&
+      _day(o.date) == _day(date);
+  @override
+  int get hashCode => Object.hash(personId, mark, _day(date));
+  static String? _day(DateTime? d) => d == null ? null : '${d.year}-${d.month}-${d.day}';
+
+  /// 卡片上那一行：「給 王小明・12/6（六）晚班」；[nameOf] 找不到人回 null，[markLabel] 班別說法
+  String? describe({required String? Function(String id) nameOf, String Function(String mark)? markLabel}) {
+    if (isEmpty) return null;
+    final who = personId == null ? null : (nameOf(personId!) ?? '已不在班表上的人');
+    final d = date;
+    final when = d == null
+        ? null
+        : '${d.month}/${d.day}（${const ['一', '二', '三', '四', '五', '六', '日'][d.weekday - 1]}）'
+            '${mark == null ? '' : (markLabel?.call(mark!) ?? mark!)}';
+    return [if (who != null) '給 $who', if (when != null) when].join('・');
+  }
 }
 
 /// 交接清單的一項（0060）：一項一項打勾，全部勾完才能按已處理
@@ -1567,7 +1630,13 @@ class HandoverBoard {
   final Map<String, ReminderDone> done; // key → 完成紀錄
   final List<ShiftPerson> people;
   final Map<String, String?> todayMarks; // personId → 今天的班表記號
-  HandoverBoard(this.notes, this.reminders, this.done, this.people, this.todayMarks);
+  final ShiftOptions? options; // 班別清單（交接「哪一班」用；ops 0199）
+  HandoverBoard(this.notes, this.reminders, this.done, this.people, this.todayMarks, [this.options]);
+
+  /// 我在班表上是誰（帳號對應到、而且對應已經生效的人；沒有回 null。同 next_shift.dart；Codex P2）
+  String? myPersonId(String? userId) => userId == null
+      ? null
+      : people.where((p) => p.active && p.userVerified && p.userId == userId).firstOrNull?.id;
 
   /// 今天要看的提醒：最近一次（今天或之前）還沒做的，或今天剛做完的
   List<(WorkReminder, DateTime, ReminderDone?)> todayItems(DateTime today) {
