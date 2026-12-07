@@ -81,6 +81,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
   bool _removeLogo = false, _removeHero = false;
   double _posX = 0.5, _posY = 0.5;
   String? _sister;
+  String? _theme; // 訂位頁配色（ops 0214，只在公版）；null＝兩家店或資料庫還沒有這一欄：不顯示、不送
   bool _saving = false;
   String? _error;
 
@@ -142,6 +143,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         _posX = x;
         _posY = y;
         _sister = p.sisterStoreId;
+        // 配色只開給公版（修改清單 #54）；兩家店的訂位頁照舊黑金，存檔也不送這一格
+        _theme = AppConfig.selfSignup ? p.theme : null;
         _loading = false;
       });
     } catch (e) {
@@ -256,6 +259,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         heroUrl: hero,
         heroPos: hero == null ? null : heroPosText(_posX, _posY),
         sisterStoreId: _sister,
+        theme: _theme,
       );
       await repo.saveBookingProfile(store, p);
       // 換掉的舊圖（自己上傳的）順手刪掉；內建的圖不動
@@ -331,6 +335,10 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             ),
             const SizedBox(height: 8),
             _imagesCard(),
+            if (_theme != null) ...[
+              const SizedBox(height: 12),
+              _themeCard(),
+            ],
             const SizedBox(height: 12),
             SectionCard(
               child: Column(
@@ -422,6 +430,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         : (_fields['zh']!.title.text.trim().isNotEmpty
             ? _fields['zh']!.title.text.trim()
             : widget.settings.displayName);
+    final look = _bookingLook(_theme);
     return ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
@@ -433,17 +442,18 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
               fit: BoxFit.cover,
               alignment: Alignment(_posX * 2 - 1, _posY * 2 - 1),
               errorBuilder: (_, __, ___) =>
-                  ColoredBox(color: AppColors.cardHigh),
+                  ColoredBox(color: look.bg),
             )
           else
-            ColoredBox(color: AppColors.cardHigh),
-          const DecoratedBox(
+            ColoredBox(color: look.bg),
+          // 照片上蓋一層訂位頁的底色（米白配色蓋淺色、字用深色；其他配色蓋深色、字用白色）
+          DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Color(0x00000000), Color(0xCC000000)],
-                stops: [0.35, 1],
+                colors: [look.bg.withValues(alpha: hero == null ? 0 : 0.1), look.bg.withValues(alpha: hero == null ? 0 : 0.85)],
+                stops: const [0.35, 1],
               ),
             ),
           ),
@@ -468,8 +478,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                   Text(title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                          color: Colors.white,
+                      style: TextStyle(
+                          color: look.ink,
                           fontSize: AppType.heading,
                           fontWeight: FontWeight.w700,
                           height: 1.25)),
@@ -491,6 +501,72 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             ),
           ),
         ]),
+      ),
+    );
+  }
+
+  /// 訂位頁配色（ops 0214，修改清單 #54）：四種，點了上面的預覽跟著換，存檔後客人的訂位頁才換
+  Widget _themeCard() => SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('配色', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+          const SizedBox(height: 4),
+          Text('客人訂位頁、我的訂位頁的顏色。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 12),
+          // 四種排成一列（手機 390 寬也放得下，不會剩一個掉到下一行）
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Row(children: [
+              for (final (i, t) in BookingProfile.themes.indexed) ...[
+                if (i > 0) const SizedBox(width: 8),
+                Expanded(child: _themeOption(t)),
+              ],
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _themeOption(String t) {
+    final look = _bookingLook(t);
+    final on = _theme == t;
+    return Semantics(
+      selected: on,
+      button: true,
+      label: '配色：${BookingProfile.themeNames[t]}',
+      child: InkWell(
+        key: Key('booking-theme-$t'),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: _saving ? null : () => setState(() => _theme = t),
+        child: Container(
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(color: on ? AppColors.primary : AppColors.line, width: on ? 2 : 1),
+          ),
+          child: Column(children: [
+            // 小縮圖：底色、一張卡片、一顆主色按鈕
+            Container(
+              height: 56,
+              decoration: BoxDecoration(color: look.bg, borderRadius: BorderRadius.circular(AppRadius.sm)),
+              padding: const EdgeInsets.all(8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Container(height: 14, decoration: BoxDecoration(color: look.card, borderRadius: BorderRadius.circular(4))),
+                const Spacer(),
+                Container(height: 12, decoration: BoxDecoration(color: look.accent, borderRadius: BorderRadius.circular(999))),
+              ]),
+            ),
+            const SizedBox(height: 6),
+            Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              if (on) Icon(Icons.check, size: 14, color: AppColors.primary),
+              Flexible(
+                child: Text(BookingProfile.themeNames[t]!,
+                    maxLines: 1,
+                    overflow: TextOverflow.visible,
+                    softWrap: false,
+                    style: TextStyle(fontSize: AppType.small, fontWeight: on ? FontWeight.w700 : FontWeight.w400)),
+              ),
+            ]),
+          ]),
+        ),
       ),
     );
   }
@@ -814,3 +890,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
 @visibleForTesting
 PickedImage testPickedImage(Uint8List bytes, [String type = 'image/png']) =>
     PickedImage(bytes, type);
+
+/// 訂位頁四種配色在 App 裡預覽用的顏色（跟 tool/book/style.css 最下面「訂位頁配色」那段一致）
+({Color bg, Color card, Color ink, Color accent}) _bookingLook(String? t) => switch (t) {
+      'light' => (bg: const Color(0xFFF4EFE6), card: const Color(0xFFFCF9F3), ink: const Color(0xFF1E1B16), accent: const Color(0xFF7D5E24)),
+      'forest' => (bg: const Color(0xFF111A16), card: const Color(0xFF19251F), ink: const Color(0xFFEEF0EA), accent: const Color(0xFFCDBF98)),
+      'wine' => (bg: const Color(0xFF170D10), card: const Color(0xFF211317), ink: const Color(0xFFF3E9E6), accent: const Color(0xFFD9B38C)),
+      _ => (bg: const Color(0xFF0A0A09), card: const Color(0xFF13120F), ink: const Color(0xFFF2EEE6), accent: const Color(0xFFD3B16E)),
+    };

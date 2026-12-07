@@ -23,6 +23,27 @@ BOOT = (
 
 SCRIPT = r"""<script id="zg-boot">
 (function () {
+  // 外觀（修改清單 #54）：這台裝置選了淺色、或跟手機而手機是淺色 → 載入畫面、瀏覽器上方的顏色也用米白，不會先黑一下。
+  // App 換配色時呼叫 ycThemeColor（lib/services/theme_pref.dart）；SharedPreferences 存在 localStorage 'flutter.theme_choice'（JSON 字串）
+  window.ycThemeColor = function (hex) {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.content = hex;
+    document.body.style.background = hex;
+  };
+  var c = '';
+  try { c = JSON.parse(localStorage.getItem('flutter.theme_choice') || '""'); } catch (e) {}
+  var light = c === 'light' || (c !== 'dark' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+  window.ycThemeColor(light ? '#F4EFE6' : '#0A0A09');
+  if (!light) return;
+  var b = document.getElementById('boot'), f = document.getElementById('boot-fill');
+  if (b) {
+    b.style.background = '#F4EFE6'; b.style.color = '#655E52';
+    var img = b.querySelector('img'); if (img) img.src = 'assets/assets/brand/zhanggui_light.png';
+  }
+  if (f) { f.style.background = '#7D5E24'; f.parentNode.style.background = 'rgba(30,27,22,.10)'; }
+})();
+(function () {
   var t0 = Date.now();
   function tick() {
     var fill = document.getElementById('boot-fill'), stage = document.getElementById('boot-stage');

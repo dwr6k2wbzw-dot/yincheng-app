@@ -21,6 +21,7 @@ import '../theme.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/common.dart';
+import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
@@ -763,8 +764,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     if (gold) {
       // ── A 沉穩黑金（小城外）──
-      return [
-        Row(children: [
+      final monthRow = Row(children: [
           // 月份列跟進貨、班表同一種寫法（2026-11-10）
           IconButton(tooltip: '上個月', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
           Expanded(
@@ -772,11 +772,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
           ),
           IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
-        ]),
-        const SizedBox(height: 6),
-        reservation,
-        const SizedBox(height: 14),
-        SectionCard(
+        ]);
+      final revenueCard = SectionCard(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
@@ -887,18 +884,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 16),
             _target(s, lines),
           ]),
-        ),
-        const SizedBox(height: 14),
-        // 兩格一樣高（右邊多一行說明時，左邊跟著拉高）
+        );
+      final statRow = // 兩格一樣高（右邊多一行說明時，左邊跟著拉高）
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: StatTile(label: '來客數', value: money.format(s.guests), unit: '人', trailing: cmp.guests)),
             const SizedBox(width: 14),
             Expanded(child: StatTile(label: '客單價', value: avgText, unit: avgTicket == null ? null : '元', sub: avgSub, trailing: cmp.ticket)),
           ]),
-        ),
-        const SizedBox(height: 14),
-        SectionCard(
+        );
+      final costCard = SectionCard(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
@@ -918,7 +913,44 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 4),
             InfoLine(icon: null, padding: EdgeInsets.zero, text: '怎麼算的', detail: costNote),
           ]),
-        ),
+        );
+      // 公版電腦版面（修改清單 #55）：左邊營收與來客，右邊訂位、成本率、損益
+      if (isDesktop(context)) {
+        return [
+          monthRow,
+          const SizedBox(height: 6),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              flex: 3,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                revenueCard,
+                const SizedBox(height: 14),
+                statRow,
+              ]),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              flex: 2,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                reservation,
+                const SizedBox(height: 14),
+                costCard,
+                if (_isOwner) ...[const SizedBox(height: 14), _profitCard(d, s)],
+              ]),
+            ),
+          ]),
+        ];
+      }
+      return [
+        monthRow,
+        const SizedBox(height: 6),
+        reservation,
+        const SizedBox(height: 14),
+        revenueCard,
+        const SizedBox(height: 14),
+        statRow,
+        const SizedBox(height: 14),
+        costCard,
         const SizedBox(height: 14),
         if (_isOwner) _profitCard(d, s),
       ];
@@ -1257,8 +1289,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Row(children: [
             Expanded(child: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
             Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
-            SizedBox(
-              width: 58,
+            // 收尾清單 #6：營收很少時百分比很長（2272.7%），原本固定 58 寬會疊到金額上；至少 58、長了就往左撐，中間固定空 6
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 52),
               child: Text(ofRevenue(v),
                   textAlign: TextAlign.right,
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),

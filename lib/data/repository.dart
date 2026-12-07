@@ -10,6 +10,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'store_hours.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
 import 'subscription.dart';
@@ -563,6 +564,12 @@ abstract class Repository {
   Future<bool> staffMoneyVisible(String storeId);
   /// 只有老闆、只有公版的店
   Future<void> setStaffMoneyVisible(String storeId, bool on);
+
+  /// 營業時間與公休（ops 0215，公版）：同店成員都看得到；null＝資料庫還沒有 0215（畫面不顯示）
+  Future<StoreHours?> storeHours(String storeId);
+
+  /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
+  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close});
   // 手機推播（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了
   /// VAPID 公開金鑰；這個環境還沒開推播（或資料庫還沒 0212）回 null，App 顯示「準備中」
   Future<String?> pushPublicKey();

@@ -5,6 +5,7 @@ import '../config.dart';
 import '../data/assistant.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../services/theme_pref.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_password_screen.dart';
@@ -164,6 +165,16 @@ class MoreScreen extends StatelessWidget {
 
     final email = state.repo.currentUserEmail;
     final account = [
+      // 外觀（修改清單 #54，老闆 2026-12-07：跟手機設定自動切，也能自己選；記在這支手機上）
+      ValueListenableBuilder<ThemeChoice>(
+        valueListenable: themeChoice,
+        builder: (context, c, _) => SettingsTile(
+            key: const Key('more-theme'),
+            icon: Icons.contrast,
+            title: '外觀',
+            subtitle: '${themeChoiceLabel(c)}・只改這台裝置',
+            onTap: () => pickThemeChoice(context)),
+      ),
       // 手機通知（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了；打卡平板的公用帳號不給
       if (AppConfig.selfSignup && state.kiosk == null)
         SettingsTile(
@@ -235,4 +246,35 @@ class MoreScreen extends StatelessWidget {
           card(account),
         ]);
   }
+}
+
+/// 選外觀：跟手機設定、深色、淺色（選了馬上換）
+Future<void> pickThemeChoice(BuildContext context) async {
+  final v = await showDialog<ThemeChoice>(
+    context: context,
+    builder: (c) => SimpleDialog(
+      title: const Text('外觀'),
+      children: [
+        for (final o in ThemeChoice.values)
+          SimpleDialogOption(
+            key: Key('theme-${o.name}'),
+            onPressed: () => Navigator.pop(c, o),
+            padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+            child: Row(children: [
+              Icon(o == themeChoice.value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+                  color: o == themeChoice.value ? AppColors.primary : AppColors.muted, size: 22),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(themeChoiceLabel(o), style: const TextStyle(fontSize: AppType.body)),
+                  if (o == ThemeChoice.system)
+                    Text('手機設成深色就深色、淺色就淺色', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ]),
+              ),
+            ]),
+          ),
+      ],
+    ),
+  );
+  if (v != null) await setThemeChoice(v);
 }

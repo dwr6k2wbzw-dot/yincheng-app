@@ -23,8 +23,10 @@ class StorePalette {
     required this.hero,
     required this.heroTrack,
     required this.heroMuted,
+    this.brightness = Brightness.dark,
   });
   final DashboardStyle style;
+  final Brightness brightness;
   final Color bg, card, cardHigh, line, primary, onPrimary, good, warn, bad, muted, text, nav;
   // C 版營收大色塊
   final Color hero, heroTrack, heroMuted;
@@ -69,8 +71,40 @@ class StorePalette {
     heroMuted: Color(0xFFBDB9A4),
   );
 
+  // 公版淺色（修改清單 #54，老闆 2026-12-07：跟手機設定自動切，也能自己選）：米白紙感底、古銅金重點。
+  // 字的對比都過 WCAG AA（4.5:1）：主色、警示色在底色、卡片、輸入框上都 ≥ 4.5
+  static const light = StorePalette(
+    style: DashboardStyle.gold,
+    brightness: Brightness.light,
+    bg: Color(0xFFF4EFE6),
+    card: Color(0xFFFCF9F3),
+    cardHigh: Color(0xFFECE5D8),
+    line: Color(0xFFDDD4C4),
+    primary: Color(0xFF7D5E24),
+    onPrimary: Color(0xFFFCF9F3),
+    good: Color(0xFF2A6B4A),
+    warn: Color(0xFF99500F),
+    bad: Color(0xFFA93A2F),
+    muted: Color(0xFF655E52),
+    text: Color(0xFF1E1B16),
+    nav: Color(0xFFF9F5EE),
+    hero: Color(0xFFFCF9F3),
+    heroTrack: Color(0xFFDDD4C4),
+    heroMuted: Color(0xFF655E52),
+  );
+
     /// 老闆 2026-10-14 晚上：隱城也改成黑金（brand 配色保留備用）
   static StorePalette forStore(String? storeName) => gold;
+}
+
+/// 外觀（修改清單 #54，只在公版）：跟手機設定、固定深色、固定淺色。記在這支手機上
+enum ThemeChoice { system, dark, light }
+
+/// 這次要用哪一套配色：兩家店一律深色；公版照「外觀」的選擇，選「跟手機」就看手機現在是深色還是淺色
+StorePalette paletteFor({required bool saas, required ThemeChoice choice, required Brightness platform}) {
+  if (!saas) return StorePalette.gold;
+  final light = choice == ThemeChoice.light || (choice == ThemeChoice.system && platform == Brightness.light);
+  return light ? StorePalette.light : StorePalette.gold;
 }
 
 enum DashboardStyle { gold, brand }
@@ -147,8 +181,8 @@ ThemeData buildTheme(StorePalette p) {
     useMaterial3: true,
     fontFamily: AppFont.family,
     fontFamilyFallback: const [AppFont.cjk],
-    brightness: Brightness.dark,
-    colorScheme: ColorScheme.fromSeed(seedColor: p.primary, brightness: Brightness.dark).copyWith(
+    brightness: p.brightness,
+    colorScheme: ColorScheme.fromSeed(seedColor: p.primary, brightness: p.brightness).copyWith(
       primary: p.primary,
       onPrimary: p.onPrimary,
       secondary: p.primary,
@@ -253,6 +287,10 @@ ThemeData buildTheme(StorePalette p) {
 
 const _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)));
 
+/// 每一頁外面要不要再包一層（公版：電腦上另外開的頁面置中一欄；main.dart 設定）
+typedef PageWrap = Widget Function(BuildContext context, PageRoute<dynamic> route, Widget child);
+PageWrap? pageWrap;
+
 class _FadeRiseTransitions extends PageTransitionsBuilder {
   const _FadeRiseTransitions();
   @override
@@ -262,6 +300,8 @@ class _FadeRiseTransitions extends PageTransitionsBuilder {
   @override
   Widget buildTransitions<T>(PageRoute<T> route, BuildContext context, Animation<double> animation,
       Animation<double> secondaryAnimation, Widget child) {
+    final wrap = pageWrap;
+    if (wrap != null) child = wrap(context, route, child);
     final a = CurvedAnimation(parent: animation, curve: AppMotion.curve, reverseCurve: Curves.easeInCubic);
     return FadeTransition(
       opacity: a,

@@ -313,11 +313,14 @@ bool _showTopToast(BuildContext context, String msg) {
   final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 56 + 8;
   final bg = theme.snackBarTheme.backgroundColor ?? theme.colorScheme.inverseSurface;
   final fg = theme.snackBarTheme.contentTextStyle?.color ?? theme.colorScheme.onInverseSurface;
+  // 公版電腦版面（修改清單 #55）：寬螢幕上置中、最寬 520，不要從左拉到右
+  final w = MediaQuery.sizeOf(overlay.context).width; // 最上層的寬度（另外開的頁面在電腦上只有中間一欄）
+  final side = AppConfig.selfSignup && w > 560 ? (w - 520) / 2 : 15.0;
   final entry = OverlayEntry(
     builder: (_) => Positioned(
       top: top,
-      left: 15,
-      right: 15,
+      left: side,
+      right: side,
       child: IgnorePointer(
         child: Semantics(
           liveRegion: true,

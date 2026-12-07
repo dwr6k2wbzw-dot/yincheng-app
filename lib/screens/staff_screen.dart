@@ -213,20 +213,22 @@ class _StaffScreenState extends State<StaffScreen> {
     final repo = AppScope.of(context).repo;
     final store = _store;
     try {
+      // 讀不到也不擋名單的幾樣，跟名單一起同時讀（收尾清單 #4：原本一個接一個讀，存好之後名單要等很久才換）
+      final staffF = repo.staffDirectory(store).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
+      final pinsF = repo.pinStatus(store).then<List<PinStatus>?>((v) => v, onError: (_) => null);
+      final exemptF = repo.punchExemptIds(store).then<Set<String>?>((v) => v, onError: (_) => null);
+      final settingsF = AppConfig.selfSignup && _isOwner
+          ? repo.attendanceSettings(store).then<AttendanceSettings?>((v) => v, onError: (_) => null)
+          : Future<AttendanceSettings?>.value(null);
       final r = await Future.wait<dynamic>([
         repo.shiftMonth(store, DateTime.now()),
         repo.storeMembers(store),
         repo.openInvites(store),
       ]);
-      final staff = await repo.staffDirectory(store).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
-      final pins = await repo.pinStatus(store).then<List<PinStatus>?>((v) => v, onError: (_) => null);
-      final exempt = await repo.punchExemptIds(store).then<Set<String>?>((v) => v, onError: (_) => null);
-      AttendanceSettings? settings;
-      if (AppConfig.selfSignup && _isOwner) {
-        try {
-          settings = await repo.attendanceSettings(store);
-        } catch (_) {}
-      }
+      final staff = await staffF;
+      final pins = await pinsF;
+      final exempt = await exemptF;
+      final settings = await settingsF;
       if (!mounted) return;
       setState(() {
         _people = (r[0] as ShiftMonth).people;
@@ -486,6 +488,26 @@ class _StaffScreenState extends State<StaffScreen> {
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
+    }
+    // 收尾清單 #4（2026-12-07）：改好的人先換到名單上（正職／兼職、顯示在班表），不用等整份重讀完
+    if (p != null && mounted) {
+      setState(() => _people = [
+            for (final x in _people)
+              x.id == p.id
+                  ? ShiftPerson(
+                      id: p.id,
+                      name: np.name,
+                      fullName: np.fullName,
+                      kind: np.kind,
+                      sortOrder: np.sortOrder,
+                      hireDate: p.hireDate,
+                      active: np.active,
+                      roleCode: np.roleCode,
+                      userId: p.userId,
+                      userVerified: p.userVerified,
+                      linkId: p.linkId)
+                  : x
+          ]);
     }
     // 員工資料、打卡密碼一起重讀：新增的人點開就能填電話、薪資（Codex P2）
     await _loadAll();

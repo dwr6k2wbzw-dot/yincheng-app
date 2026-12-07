@@ -16,6 +16,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'store_hours.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
@@ -4126,6 +4127,7 @@ class DemoRepository implements Repository {
       ? null
       : (AppConfig.selfSignup && storeId == 'xc' ? _demoCafeProfile : _demoDefaultProfile);
   static const _demoCafeProfile = BookingProfile(
+    theme: 'dark',
     langs: ['zh', 'en'],
     title: {'zh': _xcName, 'en': 'Demo Café'},
     intro: {'zh': '轉角的小咖啡館', 'en': 'A small café on the corner'},
@@ -4143,6 +4145,7 @@ class DemoRepository implements Repository {
     ],
   );
   static const _demoDefaultProfile = BookingProfile(
+    theme: 'dark',
     langs: ['zh', 'en'],
     title: {'zh': '示範酒吧', 'en': 'Demo Bar'},
     intro: AppConfig.selfSignup
@@ -4237,7 +4240,7 @@ class DemoRepository implements Repository {
     };
     _demoProfiles.putIfAbsent(
       storeId,
-      () => BookingProfile(title: {'zh': displayName.trim()}),
+      () => BookingProfile(title: {'zh': displayName.trim()}, theme: 'dark'),
     );
     return v;
   }
@@ -4260,6 +4263,7 @@ class DemoRepository implements Repository {
     'hero_url': p.heroUrl,
     'hero_pos': p.heroPos,
     'sister_store_id': p.sisterStoreId,
+    'theme': p.theme, // 示範版一律有配色（ops 0214）；沒選＝黑金
   };
   @override
   Future<AssistReply> askBookingAssistant(
@@ -4761,6 +4765,40 @@ class DemoRepository implements Repository {
     return !p.purchaseDate.isBefore(_recentDay) ||
         (created != null && created.isAfter(DateTime.now().subtract(const Duration(hours: 48))));
   }
+  // 營業時間與公休（ops 0215，公版）：公休跟訂位設定的每週公休同一個（有訂位設定就看那邊）
+  final Map<String, List<int>> _demoClosed = {};
+  final Map<String, (String, String)?> _demoHours = {};
+  List<int> _closedOf(String storeId) {
+    final row = _resRow(storeId);
+    final raw = row != null ? row['closed_weekdays'] as List? : _demoClosed[storeId];
+    return ([for (final x in raw ?? const []) (x as num).toInt()]..sort());
+  }
+
+  @override
+  Future<StoreHours?> storeHours(String storeId) async {
+    final h = _demoHours[storeId];
+    return StoreHours(closed: _closedOf(storeId), open: h?.$1, close: h?.$2, saas: AppConfig.selfSignup);
+  }
+
+  @override
+  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close}) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改營業時間與公休,');
+    if (!AppConfig.selfSignup) throw Exception('message: 這家店的公休、營業時間在訂位設定和班表各自設定,');
+    final c = closed.toSet().toList()..sort();
+    if (c.any((d) => d < 1 || d > 7)) throw Exception('message: STORE_HOURS_DAY：公休要選星期一到星期日,');
+    if (c.length >= 7) throw Exception('message: STORE_HOURS_ALL_CLOSED：不能每天都公休,');
+    if ((open == null) != (close == null)) throw Exception('message: STORE_HOURS_PAIR：開門、打烊時間要一起填,');
+    if (open != null && open == close) throw Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,');
+    _demoClosed[storeId] = c;
+    _demoHours[storeId] = open == null ? null : (open, close!);
+    if (_resRow(storeId) != null) {
+      _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
+      await _republishBooking(storeId);
+    }
+    return (await storeHours(storeId))!;
+  }
+
   @override
   Future<bool> staffMoneyVisible(String storeId) async => _staffMoneyOk(storeId);
   @override
