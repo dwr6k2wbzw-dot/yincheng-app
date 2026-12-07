@@ -192,8 +192,8 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
           skipped: skipped,
           elsewhere: [
             if (_owner) '損益表：總覽 → 本月損益 → 匯出損益表',
-            '薪資表：班表 → 薪資 → 匯出薪資表',
-            '打卡紀錄：班表 → 打卡 → 出勤管理 → 匯出 CSV',
+            '薪資表：班表與人事 → 打卡・薪資・員工資料 → 薪資 → 匯出薪資表',
+            '打卡紀錄：班表與人事 → 打卡・薪資・員工資料 → 出勤管理 → 匯出 CSV',
           ],
         ));
     final r = await pl.saveFile(zip, name, exportZipMime);
@@ -284,9 +284,9 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                     children: [
                       if (_owner)
                         const _Where('損益表', '總覽 → 本月損益 → 匯出損益表（每個月一份）'),
-                      const _Where('薪資表', '班表 → 薪資 → 匯出薪資表（每個月一份）'),
+                      const _Where('薪資表', '班表與人事 → 打卡・薪資・員工資料 → 薪資 → 匯出薪資表（每個月一份）'),
                       const _Where(
-                          '打卡紀錄', '班表 → 打卡 → 出勤管理 → 匯出 CSV（依法要保存 5 年）'),
+                          '打卡紀錄', '班表與人事 → 打卡・薪資・員工資料 → 出勤管理 → 匯出 CSV（依法要保存 5 年）'),
                     ]),
               ),
             ),
