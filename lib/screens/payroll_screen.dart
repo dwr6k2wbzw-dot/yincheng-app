@@ -475,9 +475,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
         const SizedBox(height: 8),
         Wrap(spacing: 24, runSpacing: 8, children: [
           _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : '待補齊薪資資料')),
+          if (r.costTotal != null) _figure('人事成本', ntd(r.costTotal!)),
           _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
           _figure('人事成本率', pct(r.costRate)),
         ]),
+        // 第四份報告 Q03（ops 0208）：成本率改用人事成本，寫清楚算了什麼、沒算什麼
+        if (r.costTotal != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text('薪資總計＝實際入帳；人事成本＝實際入帳＋代扣的勞健保、所得稅（不含雇主負擔的勞健保、6% 勞退）',
+                key: const Key('payroll-cost-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
         if (hidden)
           Padding(
             padding: const EdgeInsets.only(top: 6),

@@ -105,6 +105,8 @@ Uint8List buildPayrollXlsx(PayrollExport p) {
     if (p.costRate != null) {
       put(2, TextCellValue('人事成本率'));
       put(3, DoubleCellValue(p.costRate!), style: CellStyle(numberFormat: NumFormat.standard_10));
+      // 第四份報告 Q03（ops 0208）：成本率用人事成本（實際入帳＋代扣），寫在旁邊
+      put(4, TextCellValue('人事成本＝實際入帳＋代扣的勞健保、所得稅；不含雇主負擔的勞健保、6% 勞退'));
     }
     r++;
   }

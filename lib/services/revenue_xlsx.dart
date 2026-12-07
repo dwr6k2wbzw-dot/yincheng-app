@@ -154,7 +154,10 @@ class RevenueMonthSum {
       food = 0,
       project = 0,
       coffee = 0,
-      ramen = 0;
+      ramen = 0,
+      // 客單的分子：只算有填來客那幾天（第四份報告 Q11，同資料庫 0208）
+      ticketReceived = 0,
+      ticketBar = 0;
   RevenueMonthSum(this.month);
   double get received => cash + card + amex + deposit;
 }
@@ -177,6 +180,11 @@ List<RevenueMonthSum> revenueByMonth(List<RevenueEntry> rows) {
       ..project += e.project
       ..coffee += e.coffee
       ..ramen += e.ramen;
+    if (e.guests > 0) {
+      s
+        ..ticketReceived += e.received
+        ..ticketBar += e.drinks + e.food + e.project;
+    }
   }
   return map.values.toList()..sort((a, b) => a.month.compareTo(b.month));
 }
@@ -268,7 +276,7 @@ Uint8List buildRevenueXlsx(List<RevenueEntry> rows, {required bool multi, Revenu
       TextCellValue(DateFormat('yyyy-MM').format(m.month)),
       IntCellValue(m.days),
       IntCellValue(m.guests),
-      _ticket(multi ? m.drinks + m.food + m.project : m.received, m.guests),
+      _ticket(multi ? m.ticketBar : m.ticketReceived, m.guests),
       _money(m.received),
       _money(m.cash),
       _money(m.card),
@@ -342,12 +350,14 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
     final days = list.where((e) => e.received != 0 || e.detailTotal != 0 || e.guests != 0).length;
     final received = list.fold<double>(0, (a, e) => a + e.received);
     final guests = list.fold<int>(0, (a, e) => a + e.guests);
+    // 客單只算有填來客那幾天（第四份報告 Q11，同資料庫 0208）
+    final ticketBase = list.fold<double>(0, (a, e) => a + (e.guests > 0 ? e.received : 0));
     double sum(RevenueLine l) => list.fold<double>(0, (a, e) => a + amt(e, l));
     _row(ms, r++, [
       TextCellValue(DateFormat('yyyy-MM').format(m.key)),
       IntCellValue(days),
       IntCellValue(guests),
-      _ticket(received, guests),
+      _ticket(ticketBase, guests),
       _money(received),
       for (final l in pay) _money(sum(l)),
       for (final l in sale) _money(sum(l)),
