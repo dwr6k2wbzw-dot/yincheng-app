@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../config.dart';
-import '../data/assistant.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../services/theme_pref.dart';
@@ -21,7 +20,6 @@ import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_ai_screen.dart';
-import 'store_doc_ask_screen.dart';
 import 'store_docs_screen.dart';
 import 'store_info_screen.dart';
 import 'store_line_screen.dart';
@@ -105,12 +103,7 @@ class MoreScreen extends StatelessWidget {
     ];
 
     final adv = [
-      advanced('ai', Icons.auto_awesome_outlined, 'AI 助理',
-          '問店裡的資料（營收、訂位、班表），也能幫你寫文案、翻譯',
-          who: '老闆、店長',
-          fee: '包含在月費裡，每家店每月 600 次；接自己的 AI 不算次數，費用付給那家公司',
-          allowed: canUseAssistant(m),
-          open: () => push(StoreDocAskScreen(membership: m, assistant: true))),
+      // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
       advanced('aiSettings', Icons.memory_outlined, 'AI 設定',
           '改接自己的 Claude、ChatGPT 或 Gemini',
           who: '老闆',

@@ -14,6 +14,7 @@ import 'attendance_setup.dart';
 import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'comp_leave.dart';
+import 'help_topics.dart' show searchFaq;
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'store_hours.dart';
@@ -8779,9 +8780,26 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history) async {
+  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
+      {List<String> routes = const [], String? help}) async {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理）。示範版照設定助理認得的幾種說法；
+    // 訂位設定只有老闆能用（跟後台一樣）
+    final owner = !_isManager;
+    for (final kind in const ['booking', 'shift']) {
+      if (!routes.contains(kind) || (kind == 'booking' && !owner)) continue;
+      final r = kind == 'booking'
+          ? await askBookingAssistant(storeId, question, const [])
+          : await askShiftAssistant(storeId, question, const []);
+      if (r.changes.isNotEmpty) return DocAnswer(r.reply, const [], proposal: r, target: kind, demoLabel: '示範版');
+    }
+    // 公版：問「怎麼用 App」照說明回答（示範版只認得常見問題的問法）
+    if (help != null) {
+      final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
+      final f = w.isEmpty ? null : searchFaq(w).firstOrNull;
+      if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
+    }
     final q = question.toLowerCase();
     // 範例酒吧也照範例資料算（三份報告 2026-12-04：12 月問「這個月」卻回 11 月的固定答案）
     final own = await _ownAssistant(storeId, q);

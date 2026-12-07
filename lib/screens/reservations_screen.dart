@@ -2001,17 +2001,19 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               label: const Text('訂位頁的樣子（logo、封面照、介紹、低消）'),
             ),
           ]),
-          // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改
-          _section(icon: Icons.auto_awesome_outlined, title: '用講的改設定', children: [
-            _hint('例如「這週六包場不開放」「低消改 700」；AI 先列出要改什麼，你確認了才會改。'),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => BookingAssistantScreen(membership: widget.membership))),
-              icon: const Icon(Icons.auto_awesome_outlined),
-              label: const Text('用講的改訂位設定（AI）'),
-            ),
-          ]),
+          // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改。
+          // 公版收進標題列的 AI 助理（老闆 2026-12-08「AI 助理只留一個入口」），這裡只留給兩家店
+          if (!AppConfig.selfSignup)
+            _section(icon: Icons.auto_awesome_outlined, title: '用講的改設定', children: [
+              _hint('例如「這週六包場不開放」「低消改 700」；AI 先列出要改什麼，你確認了才會改。'),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => BookingAssistantScreen(membership: widget.membership))),
+                icon: const Icon(Icons.auto_awesome_outlined),
+                label: const Text('用講的改訂位設定（AI）'),
+              ),
+            ]),
           const SizedBox(height: 12),
           FilledButton(
             onPressed: _saving ? null : _save,

@@ -761,7 +761,10 @@ abstract class Repository {
 
   /// AI 助理（ops 0180）：老闆、店長問店裡的任何資料（用自己的身分查，只看得到自己在 App 看得到的），
   /// 或當一般 AI 用。來源 kind：data（查了哪些資料）、doc（用到哪份文件）
-  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history);
+  /// 公版（老闆 2026-12-08）：[routes]＝可以轉去改的設定（booking、shift），要改的話回 [DocAnswer.proposal]；
+  /// [help]＝說明的內容，問「怎麼用 App」照說明回答。兩家店不帶
+  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
+      {List<String> routes = const [], String? help});
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）

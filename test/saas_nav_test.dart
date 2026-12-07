@@ -151,13 +151,17 @@ void main() {
           scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
       expect(f, findsOneWidget, reason: t);
     }
-    await tester.scrollUntilVisible(find.byKey(const Key('more-ai')), -200,
-        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
-    final ai = find.byKey(const Key('more-ai'));
-    expect(find.descendant(of: ai, matching: find.text('誰能用：老闆、店長')),
-        findsOneWidget);
+    // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）：進階功能裡沒有
+    expect(find.byKey(const Key('more-ai')), findsNothing);
     expect(
-        find.descendant(of: ai, matching: find.textContaining('每家店每月 600 次')),
+        find.descendant(of: find.byType(AppBar), matching: find.text('AI 助理')),
+        findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const Key('more-aiSettings')), -200,
+        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
+    expect(
+        find.descendant(
+            of: find.byKey(const Key('more-aiSettings')),
+            matching: find.text('誰能用：老闆')),
         findsOneWidget);
     await tester.scrollUntilVisible(find.byKey(const Key('more-line')), 200,
         scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
@@ -199,8 +203,9 @@ void main() {
     await _tapTab(tester, '更多');
     expect(find.text('設定'), findsNothing);
     expect(find.text('員工'), findsNothing);
-    final ai = find.byKey(const Key('more-ai'));
-    expect(find.descendant(of: ai, matching: find.text('誰能用：老闆、店長')),
+    // 只有老闆能用的進階功能照樣列出來、不能點
+    final ai = find.byKey(const Key('more-aiSettings'));
+    expect(find.descendant(of: ai, matching: find.text('誰能用：老闆')),
         findsOneWidget);
     expect(tester.widget<SettingsTile>(ai).onTap, isNull);
     // 文件庫每個人都能打開（看得到哪些文件照每份的設定）
