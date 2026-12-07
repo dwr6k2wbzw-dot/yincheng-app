@@ -570,6 +570,15 @@ abstract class Repository {
 
   /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
   Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close});
+  // 手機推播（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了
+  /// VAPID 公開金鑰；這個環境還沒開推播（或資料庫還沒 0212）回 null，App 顯示「準備中」
+  Future<String?> pushPublicKey();
+  /// 這支手機開通知：訂閱一律綁到現在登入的帳號
+  Future<void> pushSubscribe({required String endpoint, required String p256dh, required String auth, String? device});
+  /// 這支手機關通知（只刪得掉自己的）
+  Future<void> pushUnsubscribe(String endpoint);
+  /// 這支手機的訂閱是不是綁在現在登入的帳號（同一支手機換過帳號登入時不算）
+  Future<bool> pushRegistered(String endpoint);
   // 打卡設定（ops 0163）：每家店自己設打卡開關、寬限、起算日、補登上限、店長看薪資；老闆、店長讀，只有老闆能改
   Future<AttendanceSettings> attendanceSettings(String storeId);
   /// 只送有改的項目（AttendanceSettings.changesFrom）

@@ -3202,6 +3202,34 @@ class SupabaseRepository implements Repository {
       _db.rpc('staff_money_set', params: {'p_store': storeId, 'p_on': on});
 
   @override
+  Future<String?> pushPublicKey() async {
+    try {
+      final k = await _db.rpc('push_public_key');
+      return k is String && k.isNotEmpty ? k : null;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒 0212：準備中
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> pushSubscribe({required String endpoint, required String p256dh, required String auth, String? device}) =>
+      _db.rpc('push_subscribe', params: {'p_endpoint': endpoint, 'p_p256dh': p256dh, 'p_auth': auth, 'p_device': device});
+
+  @override
+  Future<void> pushUnsubscribe(String endpoint) => _db.rpc('push_unsubscribe', params: {'p_endpoint': endpoint});
+
+  @override
+  Future<bool> pushRegistered(String endpoint) async {
+    try {
+      // RLS：只讀得到自己的訂閱（0212）
+      return await _db.from('push_subscriptions').select('id').eq('endpoint', endpoint).maybeSingle() != null;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  @override
   Future<StoreHours?> storeHours(String storeId) async {
     try {
       final r = await _db.rpc('store_hours', params: {'p_store': storeId});
