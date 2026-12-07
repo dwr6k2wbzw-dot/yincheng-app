@@ -18,12 +18,13 @@ import 'package:yincheng_ops/screens/more_screen.dart';
 import 'package:yincheng_ops/services/theme_pref.dart';
 import 'package:yincheng_ops/theme.dart';
 
+/// 跟 saas_nav_test 一樣用有班表的那家範例店（店名決定有沒有班表分頁）
 class _Repo extends DemoRepository {
   @override
   Future<List<Membership>> myMemberships() async => [
         Membership(
             storeId: 'yc',
-            storeName: '示範酒吧',
+            storeName: '隱城',
             role: Role.owner,
             displayName: '示範')
       ];
