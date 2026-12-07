@@ -97,12 +97,12 @@ class StorePalette {
   static StorePalette forStore(String? storeName) => gold;
 }
 
-/// 外觀（修改清單 #54，只在公版）：跟手機設定、固定深色、固定淺色。記在這支手機上
+/// 外觀（修改清單 #54）：跟手機設定、固定深色、固定淺色。記在這支手機上
+/// 公版沒選過＝跟手機；兩家店（老闆 2026-12-07「兩家店也開」）沒選過＝深色，照舊黑金，自己選了才換
 enum ThemeChoice { system, dark, light }
 
-/// 這次要用哪一套配色：兩家店一律深色；公版照「外觀」的選擇，選「跟手機」就看手機現在是深色還是淺色
-StorePalette paletteFor({required bool saas, required ThemeChoice choice, required Brightness platform}) {
-  if (!saas) return StorePalette.gold;
+/// 這次要用哪一套配色：照「外觀」的選擇，選「跟手機」就看手機現在是深色還是淺色
+StorePalette paletteFor({required ThemeChoice choice, required Brightness platform}) {
   final light = choice == ThemeChoice.light || (choice == ThemeChoice.system && platform == Brightness.light);
   return light ? StorePalette.light : StorePalette.gold;
 }
@@ -114,7 +114,10 @@ enum DashboardStyle { gold, brand }
 String? storeLogo(String? storeName) => AppConfig.selfSignup
     ? null // 公版那一份不帶兩家店的 logo（建置時也不打包，見 tool/build_demo.sh）
     : switch (StoreFeatures.of(storeName).logo) {
-        'yincheng' => 'assets/logos/yincheng.png',
+        // 隱城的 logo 是香檳金細線，放在淺色底上看不到：淺色時換古銅色那一張（小城外的金色圓牌淺色底上看得清楚，不換）
+        'yincheng' => AppColors.p.brightness == Brightness.light
+            ? 'assets/logos/yincheng_light.png'
+            : 'assets/logos/yincheng.png',
         'xcw' => 'assets/logos/xcw.png',
         _ => null,
       };

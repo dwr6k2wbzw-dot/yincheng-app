@@ -319,6 +319,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ChangePasswordScreen()));
                           return;
                         }
+                        if (v == 'theme') {
+                          pickThemeChoice(context);
+                          return;
+                        }
                         if (v == 'code') {
                           enterInviteCode(context);
                           return;
@@ -381,6 +385,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           const PopupMenuItem(
                               value: 'asetup',
                               child: ListTile(leading: Icon(Icons.checklist_rtl), title: Text('打卡開始使用'))),
+                        // 外觀（修改清單 #54，老闆 2026-12-07「兩家店也開」）：沒選過照舊深色；每台裝置自己記
+                        const PopupMenuItem(
+                            key: Key('menu-theme'),
+                            value: 'theme',
+                            child: ListTile(leading: Icon(Icons.contrast), title: Text('外觀'))),
                         // 修改自己的登入密碼（ops 0172）
                         const PopupMenuItem(
                             value: 'pwd', child: ListTile(leading: Icon(Icons.lock_outline), title: Text('修改登入密碼'))),

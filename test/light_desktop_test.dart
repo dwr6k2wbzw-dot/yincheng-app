@@ -58,7 +58,7 @@ Future<void> _pump(WidgetTester tester, Size size,
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
-  tearDown(() => themeChoice.value = ThemeChoice.system);
+  tearDown(() => themeChoice.value = defaultThemeChoice);
 
   testWidgets('公版、電腦（1440 寬）：左側導覽、沒有下方分頁；點左邊切分頁', (tester) async {
     await _pump(tester, const Size(1440, 900));
@@ -94,6 +94,7 @@ void main() {
 
   testWidgets('更多 → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
     await _pump(tester, const Size(390, 844), palette: StorePalette.light);
+    themeChoice.value = ThemeChoice.system; // 公版沒選過＝跟手機（測試是兩家店的建置，預設深色）
     await tester.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('更多')));
     await tester.pumpAndSettle();
@@ -116,6 +117,28 @@ void main() {
         findsOneWidget);
     final prefs = await tester.runAsync(SharedPreferences.getInstance);
     expect(prefs!.getString('theme_choice'), 'light');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('兩家店：⋯ → 外觀（老闆 2026-12-07「兩家店也開」）；選淺色馬上換、記在這台裝置', (tester) async {
+    await _pump(tester, const Size(390, 844), saas: false);
+    await tester.tap(find.byTooltip('更多'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('menu-theme')));
+    await tester.pumpAndSettle();
+    for (final k in ['theme-system', 'theme-dark', 'theme-light']) {
+      expect(find.byKey(Key(k)), findsOneWidget, reason: k);
+    }
+    await tester.tap(find.byKey(const Key('theme-light')));
+    await tester.pumpAndSettle();
+    expect(themeChoice.value, ThemeChoice.light);
+    final prefs = await tester.runAsync(SharedPreferences.getInstance);
+    expect(prefs!.getString('theme_choice'), 'light');
+    // 淺色時隱城的 logo 換古銅色那一張（香檳金細線在米白底上看不到）
+    AppColors.p = StorePalette.light;
+    expect(storeLogo('隱城'), 'assets/logos/yincheng_light.png');
+    AppColors.p = StorePalette.gold;
+    expect(storeLogo('隱城'), 'assets/logos/yincheng.png');
     await tester.pumpWidget(const SizedBox());
   });
 }

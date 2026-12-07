@@ -56,7 +56,7 @@ Future<void> main() async {
       repo = SupabaseRepository();
     }
     await RowCache.load(); // 上次讀到的資料（先顯示、背景更新）
-    if (AppConfig.selfSignup) await loadThemeChoice(); // 外觀：跟手機／深色／淺色（修改清單 #54）
+    await loadThemeChoice(); // 外觀：跟手機／深色／淺色（修改清單 #54；兩家店也有）
     _ycStage = 'Supabase 完成，開始畫畫面';
     markLoad('連上資料庫');
     // 員工用手機相機掃打卡機的 QR → 開 App 網址 #/punch?…：登入後自動打卡
@@ -117,7 +117,7 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
   // 手機切深色／淺色（例如日落自動切）
   @override
   void didChangePlatformBrightness() {
-    if (AppConfig.selfSignup) setState(() {});
+    setState(() {});
   }
 
   /// 顏色都從 AppColors 讀（不是從 Theme），換配色後整棵畫面重畫一次才會全部換掉；
@@ -134,16 +134,15 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => AppScope(
         state: widget.state,
-        // 每家店一套配色（老闆 2026-10-14）；公版另外照「外觀」換深色／淺色（修改清單 #54）
+        // 每家店一套配色（老闆 2026-10-14）；另外照「外觀」換深色／淺色（修改清單 #54；兩家店 2026-12-07 也開）
         child: ListenableBuilder(listenable: widget.state, builder: (context, _) {
           final palette = paletteFor(
-              saas: AppConfig.selfSignup,
               choice: themeChoice.value,
               platform: WidgetsBinding.instance.platformDispatcher.platformBrightness);
           if (_shown != null && !identical(_shown, palette)) {
             WidgetsBinding.instance.addPostFrameCallback((_) => _repaintAll());
           }
-          if (AppConfig.selfSignup && !identical(_shown, palette)) applyBrowserThemeColor(palette);
+          if (!identical(_shown, palette)) applyBrowserThemeColor(palette);
           _shown = palette;
           AppColors.p = palette;
           return MaterialApp(

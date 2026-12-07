@@ -1,4 +1,4 @@
-// 淺色模式（修改清單 #54，老闆 2026-12-07：跟手機設定自動切，也能自己選；只在公版）與訂位頁配色（ops 0214）。
+// 淺色模式（修改清單 #54，老闆 2026-12-07：跟手機設定自動切，也能自己選；同一天「兩家店也開」，兩家店沒選過照舊深色）與訂位頁配色（ops 0214）。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,21 +13,9 @@ double _contrast(Color a, Color b) {
 }
 
 void main() {
-  test('兩家店一律黑金：不管選什麼、手機是深是淺', () {
-    for (final c in ThemeChoice.values) {
-      for (final b in Brightness.values) {
-        expect(
-            identical(paletteFor(saas: false, choice: c, platform: b),
-                StorePalette.gold),
-            isTrue,
-            reason: '$c $b');
-      }
-    }
-  });
-
-  test('公版：跟手機設定就照手機；選深色、淺色就固定', () {
+  test('跟手機設定就照手機；選深色、淺色就固定（兩家店 2026-12-07 也開，同一套）', () {
     StorePalette p(ThemeChoice c, Brightness b) =>
-        paletteFor(saas: true, choice: c, platform: b);
+        paletteFor(choice: c, platform: b);
     expect(
         identical(p(ThemeChoice.system, Brightness.light), StorePalette.light),
         isTrue);
@@ -36,6 +24,14 @@ void main() {
     expect(identical(p(ThemeChoice.dark, Brightness.light), StorePalette.gold),
         isTrue);
     expect(identical(p(ThemeChoice.light, Brightness.dark), StorePalette.light),
+        isTrue);
+  });
+
+  test('沒選過：兩家店這一份照舊深色（黑金），不會因為手機是淺色就換', () {
+    expect(defaultThemeChoice, ThemeChoice.dark);
+    expect(
+        identical(paletteFor(choice: defaultThemeChoice, platform: Brightness.light),
+            StorePalette.gold),
         isTrue);
   });
 
@@ -79,10 +75,10 @@ void main() {
     expect(buildTheme(StorePalette.gold).brightness, Brightness.dark);
   });
 
-  test('外觀的選擇記在這台裝置：沒存過＝跟手機，存了下次照用，看不懂的值回到跟手機', () async {
+  test('外觀的選擇記在這台裝置：沒存過＝預設（兩家店深色、公版跟手機），存了下次照用，看不懂的值回到預設', () async {
     SharedPreferences.setMockInitialValues({});
     await loadThemeChoice();
-    expect(themeChoice.value, ThemeChoice.system);
+    expect(themeChoice.value, defaultThemeChoice);
     await setThemeChoice(ThemeChoice.light);
     expect(themeChoice.value, ThemeChoice.light);
     themeChoice.value = ThemeChoice.system;
@@ -90,7 +86,7 @@ void main() {
     expect(themeChoice.value, ThemeChoice.light);
     SharedPreferences.setMockInitialValues({'theme_choice': 'neon'});
     await loadThemeChoice();
-    expect(themeChoice.value, ThemeChoice.system);
+    expect(themeChoice.value, defaultThemeChoice);
     expect([for (final c in ThemeChoice.values) themeChoiceLabel(c)],
         ['跟手機設定', '深色', '淺色']);
   });

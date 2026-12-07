@@ -53,6 +53,29 @@ boot = r"""<div id="boot" style="position:fixed;inset:0;z-index:-1;display:flex;
 padding:24px;text-align:center;white-space:pre-wrap;color:#D3B16E;background:#0A0A09;font:13px/1.6 -apple-system,sans-serif;letter-spacing:.3em">
 <div style="display:flex;align-items:flex-end;gap:26px"><img src="assets/assets/logos/yincheng.png" alt="" style="height:84px">
 <img src="assets/assets/logos/xcw.png" alt="" style="height:68px"></div><div>載入中</div></div>
+<script id="yc-theme">
+// 外觀（修改清單 #54，老闆 2026-12-07「兩家店也開」）：這台裝置選了淺色、或選跟手機而手機是淺色 → 載入畫面、瀏覽器上方也用米白，不會先黑一下。
+// 兩家店沒選過＝深色。App 換配色時呼叫 ycThemeColor（lib/services/browser_theme_color.dart）；選擇存在 localStorage 'flutter.theme_choice'。
+// 公版的載入畫面換成 tool/saas_boot.py 那一份，這段會拿掉（裡面有兩家店的 logo）。
+(function () {
+  window.ycThemeColor = function (hex) {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.content = hex;
+    document.body.style.background = hex;
+  };
+  var c = '';
+  try { c = JSON.parse(localStorage.getItem('flutter.theme_choice') || '""'); } catch (e) {}
+  var light = c === 'light' || (c === 'system' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+  window.ycThemeColor(light ? '#F4EFE6' : '#0A0A09');
+  if (!light) return;
+  var b = document.getElementById('boot');
+  if (b) {
+    b.style.background = '#F4EFE6'; b.style.color = '#7D5E24';
+    var img = b.querySelector('img'); if (img) img.src = 'assets/assets/logos/yincheng_light.png';
+  }
+})();
+</script>
 <script id="boot-js">
 (function () {
   var t0 = Date.now(), rendered = false, failed = [];
