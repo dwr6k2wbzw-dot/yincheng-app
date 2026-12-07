@@ -40,8 +40,14 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
   }
 
   Future<String?> _pick(String? cur, int fallbackHour, String help) async {
+    // 一打開就是兩格數字可以直接打（第五份報告 U19：原本要轉圓形時鐘）；想用時鐘可以按左下角切換
     final t = await showTimePicker(
-        context: context, initialTime: _tod(cur, fallbackHour), helpText: help);
+        context: context,
+        initialTime: _tod(cur, fallbackHour),
+        helpText: help,
+        initialEntryMode: TimePickerEntryMode.input,
+        builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!));
     return t == null ? null : _hm(t);
   }
 

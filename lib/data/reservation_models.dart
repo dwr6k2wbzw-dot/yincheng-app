@@ -251,6 +251,29 @@ class Reservation {
 
 const reservationStatusLabel = {'confirmed': '已確認', 'arrived': '已入座', 'no_show': '未到', 'cancelled': '已取消'};
 
+/// 遲到幾分鐘（第五份報告 U15，老闆 2026-12-07：兩家店也要）：還沒入座的訂位，過了訂位時間 15 分鐘起算；
+/// 不到 15 分鐘、已入座／未到／取消、現場客，或晚超過 6 小時（前幾天沒標的）都回 null。
+/// 早上 6 點前的時段算在營業日的隔天凌晨（跟 bizToday 一樣以早上 6 點換日）。
+/// [taipeiWallNow]：台北牆上時鐘（`taipeiNow()`，欄位是台北時間的 UTC DateTime）；手機不在台北也算得對。
+int? reservationLateMinutes(Reservation r, DateTime taipeiWallNow) {
+  if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null) return null;
+  final p = r.time.split(':');
+  final h = p.isEmpty ? null : int.tryParse(p[0]);
+  final m = p.length < 2 ? null : int.tryParse(p[1]);
+  if (h == null || m == null) return null;
+  var at = DateTime.utc(r.date.year, r.date.month, r.date.day, h, m);
+  if (h < 6) at = at.add(const Duration(days: 1));
+  final late = taipeiWallNow.difference(at).inMinutes;
+  return late >= 15 && late <= 360 ? late : null;
+}
+
+/// 「晚 25 分鐘」「晚 1 小時 5 分」；[short]：時間軸的色塊窄，只寫「晚 85 分」
+String reservationLateLabel(int minutes, {bool short = false}) => short
+    ? '晚 $minutes 分'
+    : minutes < 60
+        ? '晚 $minutes 分鐘'
+        : '晚 ${minutes ~/ 60} 小時${minutes % 60 == 0 ? '' : ' ${minutes % 60} 分'}';
+
 /// 桌位（0061）：桌號、人數、可併桌；老闆／店長在 App 設定
 class ReservationTable {
   final String id; // 空字串＝新的

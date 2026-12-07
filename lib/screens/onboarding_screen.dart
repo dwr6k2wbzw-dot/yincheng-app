@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -13,6 +15,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/slug_input.dart';
 import 'booking_page_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_action_bar.dart';
@@ -39,6 +42,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   OnboardingStatus? _status;
   bool _loading = true, _busy = false;
   String? _loadErr;
+  /// 班表上幾個人、其中幾個已經用 App 加入（不算自己）；讀不到是 null（ChatGPT 報告 ZG-08：只加到班表的人原本都不算）
+  (int, int)? _people;
 
   // ① 基本資料
   late final _name = TextEditingController(text: widget.membership.storeName);
@@ -74,10 +79,22 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
 
   @override
   void dispose() {
+    _slugNoteTimer?.cancel();
     for (final c in [_name, _address, _phone, _slug, _groups, _guests]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  /// 訂位網址打了中文、空白、符號：不收，欄位下面說原因 4 秒（第五份報告 U18：原本打中文完全沒反應）
+  String? _slugNote;
+  Timer? _slugNoteTimer;
+  void _slugRejected() {
+    _slugNoteTimer?.cancel();
+    setState(() => _slugNote = '只能打英文字母、數字和減號（-），例如 lane-bar');
+    _slugNoteTimer = Timer(const Duration(seconds: 4), () {
+      if (mounted) setState(() => _slugNote = null);
+    });
   }
 
   Future<void> _refresh({bool jumpToFirstOpen = false}) async {
@@ -87,9 +104,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!s.page && (await SharedPreferences.getInstance()).getBool(onboardingPageOkKey(widget.membership.storeId)) == true) {
         s = s.withPageDone();
       }
+      final repo = AppScope.of(context).repo;
+      (int, int)? people;
+      try {
+        final now = bizToday();
+        final m = await repo.shiftMonth(widget.membership.storeId, DateTime(now.year, now.month));
+        final me = repo.currentUserId;
+        final list = [for (final p in m.people) if (p.active && (me == null || p.userId != me)) p];
+        people = (list.length, list.where((p) => p.userId != null).length);
+      } catch (_) {} // 讀不到就照原本只寫有沒有同事
       if (!mounted) return;
       setState(() {
         _status = s;
+        _people = people;
         _loading = false;
         _loadErr = null;
         // 已經設好訂位的店，直接從還沒做的那一步開始
@@ -431,9 +458,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           maxLength: 30,
           autocorrect: false,
           keyboardType: TextInputType.url,
-          inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9-]')),
-          ],
+          inputFormatters: [SlugInputGuard(_slugRejected)],
           onChanged: (_) => setState(() => _err['slug'] = null),
           decoration: InputDecoration(
             labelText: '訂位網址結尾',
@@ -442,7 +467,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             prefixIcon: const Icon(Icons.link),
             helperText: '小寫英文、數字、減號，2～30 個字；建好之後不能改',
             helperMaxLines: 2,
-            errorText: _err['slug'],
+            errorText: _err['slug'] ?? _slugNote,
             errorMaxLines: 2,
           ),
         ),
@@ -481,7 +506,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         if (_err['slots'] != null) _fieldError(_err['slots']!),
         const SizedBox(height: 24),
-        _label('每週固定公休', '這幾天不開放線上訂位'),
+        // 公休跟「營業時間與公休」同一個（ops 0215）：寫清楚也影響排班（ChatGPT 報告 ZG-08）
+        _label('每週固定公休', '這幾天不開放線上訂位，自動排班也不排人'),
         const SizedBox(height: 8),
         Wrap(
           spacing: 6,
@@ -559,7 +585,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         if (!s.booking)
           Text(
             '要先完成「訂位網址與時段」，才能設定訂位頁。',
-            style: TextStyle(color: AppColors.warn, fontSize: AppType.small),
+            // 淺色時小橘字太淡（第五份報告 U34）：加粗
+            style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600),
           )
         else
           OutlinedButton.icon(
@@ -598,8 +625,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _lead('產生邀請碼給同事，他們用自己的帳號加入，就能一起看訂位、班表、交接。'),
         const SizedBox(height: 20),
         _StatusRow(
-          done: s.members,
-          text: s.members ? '已經有同事或等待加入的邀請' : '目前只有你一個人',
+          done: s.members || (_people?.$1 ?? 0) > 0,
+          // 只加到班表的人也算進來：寫班表上幾人、App 加入幾人（ChatGPT 報告 ZG-08）
+          text: switch (_people) {
+            (final n, final app) when n > 0 => '班表上 $n 人，其中 $app 人已經用 App 加入${s.members && app == 0 ? '；還有等待加入的邀請' : ''}',
+            _ => s.members ? '已經有同事或等待加入的邀請' : '目前只有你一個人',
+          },
         ),
         const SizedBox(height: 20),
         OutlinedButton.icon(
@@ -802,16 +833,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 }
 
-/// 最上面：第幾件事（1／3）、這一頁的名稱、三格進度（跟完成頁的清單、總覽的 x／3 同一套）
+/// 最上面：第幾步（共 4 步：線上訂位兩頁、訂位頁的樣子、邀請同事）、這一頁的名稱、四格進度。
+/// 第五份報告 U34（老闆 2026-12-07）：原本「開店設定 1／3・線上訂位（第 1／2 頁）」兩層進度看不懂，改成只數步數，一頁一格
 class _StepHeader extends StatelessWidget {
   const _StepHeader({required this.step, required this.status});
   final int step;
   final OnboardingStatus status;
   @override
   Widget build(BuildContext context) {
-    final task = onboardingTaskOfStep(step);
     final done = status.taskDone;
-    final total = onboardingTasks.length;
+    final pages = _stepTitles.length - 1; // 最後一頁是完成，不算一步
+    final finished = step >= pages;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
       child: Center(
@@ -821,12 +853,7 @@ class _StepHeader extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                // 線上訂位有兩頁：寫清楚還在第 1 件事、這是第幾頁（第四批驗收 2026-12-03：兩頁都寫 1／3，按下一步不會動）
-                task >= total
-                    ? '開店設定'
-                    : step <= 1
-                        ? '開店設定 1／$total・${onboardingTasks[0]}（第 ${step + 1}／2 頁）'
-                        : '開店設定 ${task + 1}／$total',
+                finished ? '開店設定' : '開店設定・第 ${step + 1}／$pages 步',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -836,7 +863,7 @@ class _StepHeader extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  task >= total && !status.complete ? '還差 ${total - status.done} 件' : _stepTitles[step],
+                  finished && !status.complete ? '還差 ${onboardingTasks.length - status.done} 件' : _stepTitles[step],
                   style: const TextStyle(
                     fontSize: AppType.heading,
                     fontWeight: FontWeight.w600,
@@ -845,29 +872,23 @@ class _StepHeader extends StatelessWidget {
               ),
               const SizedBox(height: 12),
               Semantics(
-                label: '開店設定 $total 件事，做好 ${status.done} 件',
+                label: finished ? '開店設定做好 ${status.done} 件' : '開店設定第 ${step + 1} 步，共 $pages 步',
                 child: Row(
                   children: [
-                    for (var i = 0; i < total; i++) ...[
+                    for (var i = 0; i < pages; i++) ...[
                       if (i > 0) const SizedBox(width: 6),
                       Expanded(
                         child: ClipRRect(
                           borderRadius: BorderRadius.circular(2),
-                          child: Container(
+                          child: AnimatedContainer(
+                            duration: AppMotion.fast,
                             height: 4,
-                            color: i != task && done[i]
-                                ? AppColors.primary.withValues(alpha: 0.45)
-                                : AppColors.line,
-                            alignment: Alignment.centerLeft,
-                            // 現在這件事：線上訂位第 1 頁走一半、第 2 頁走滿
-                            child: i == task
-                                ? AnimatedFractionallySizedBox(
-                                    duration: AppMotion.fast,
-                                    // 第 1 頁走一半看起來像 4 段（修改清單 #28）：一律走滿，第幾頁寫在上面那行
-                                    widthFactor: 1,
-                                    child: Container(color: AppColors.primary),
-                                  )
-                                : null,
+                            // 現在這一步：主色；做好的：淡一點的主色；還沒做：線的顏色
+                            color: i == step
+                                ? AppColors.primary
+                                : done[onboardingTaskOfStep(i)]
+                                    ? AppColors.primary.withValues(alpha: 0.45)
+                                    : AppColors.line,
                           ),
                         ),
                       ),

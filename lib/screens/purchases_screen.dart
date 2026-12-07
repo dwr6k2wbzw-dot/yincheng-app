@@ -1001,7 +1001,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
     if (picked == null || !mounted) return;
     if (picked.startsWith(_NamePicker.addSentinel)) {
-      final name = await _askVendorName(picked.substring(_NamePicker.addSentinel.length));
+      final typed = picked.substring(_NamePicker.addSentinel.length).trim();
+      // 公版：搜尋找不到時那一列直接寫「新增『XX』」，點了就用，不再跳視窗（第五份報告 U21）
+      if (AppConfig.selfSignup && typed.isNotEmpty) {
+        setState(() => _vendor.text = typed);
+        return;
+      }
+      final name = await _askVendorName(typed);
       if (name != null && mounted) setState(() => _vendor.text = name);
       return;
     }
@@ -1765,8 +1771,11 @@ class _NamePickerState extends State<_NamePicker> {
                         : Column(mainAxisSize: MainAxisSize.min, children: [
                             if (list.isNotEmpty) const Divider(height: 1),
                             ListTile(
+                              key: const Key('name-picker-add'),
                               leading: Icon(Icons.add, color: AppColors.primary),
-                              title: Text(widget.addLabel!, style: TextStyle(color: AppColors.primary)),
+                              // 公版：搜尋打了字就直接寫要新增的名字（第五份報告 U21）
+                              title: Text(AppConfig.selfSignup && _q.isNotEmpty && !widget.names.contains(_q) ? '新增「$_q」' : widget.addLabel!,
+                                  style: TextStyle(color: AppColors.primary)),
                               onTap: () => Navigator.of(context).pop('${_NamePicker.addSentinel}$_q'), // 帶上搜尋字，當作預設名稱
                             ),
                           ]),

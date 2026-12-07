@@ -13,6 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/payroll_screen.dart' show payrollEntryLabel;
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -82,7 +83,7 @@ void main() {
       await tester.tap(find.text('打卡・薪資・員工資料'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理、員工資料、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
-      expect(find.widgetWithText(OutlinedButton, '薪資'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizToday())), findsOneWidget);
     });
 
     testWidgets('用班別的店：時數說明寫班別名稱，不寫代碼', (tester) async {

@@ -1246,7 +1246,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
                   c.clean
                       ? '這份草稿沒有問題${_tries > 1 ? '（算了 $_tries 份挑最好的）' : ''}。還沒公布，員工看不到。'
                       : '${[
@@ -1260,6 +1261,17 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                           '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
+                  // 還沒填可以上的兼職先當每天都能排：放在結論這裡講，不要只收在下面的提醒裡（ChatGPT 報告 ZG-04，老闆 2026-12-07）
+                  if (loose.isNotEmpty)
+                    Padding(
+                      key: const Key('plan-loose-note'),
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(
+                        '${loose.length} 位還沒填可以上的日子（${loose.join('、')}），先當作每天都能排；公布前先跟他們確認。',
+                        style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600, height: 1.45),
+                      ),
+                    ),
+                ]),
               ),
             ],
           ),

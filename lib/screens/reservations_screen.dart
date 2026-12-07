@@ -57,6 +57,19 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
 
+  // 列表／時間軸／座位圖記在這台裝置，下次打開照上次的（ChatGPT 報告 ZG-11，老闆 2026-12-07：店長常用列表，每次都要重切）
+  static const _viewPrefKey = 'reservations_view';
+  static bool _viewPrefLoaded = false;
+  Future<void> _loadViewPref() async {
+    if (_viewPrefLoaded) return; // 這次打開 App 已經讀過，之後照記憶體裡的
+    _viewPrefLoaded = true;
+    try {
+      final v = (await SharedPreferences.getInstance()).getString(_viewPrefKey);
+      final saved = _ResView.values.where((x) => x.name == v).firstOrNull;
+      if (saved != null && saved != _view && mounted) setState(() => _view = saved);
+    } catch (_) {}
+  }
+
   // 列表上的「現在」時間線（老闆 2026-11-02）：每 30 秒更新一次
   Timer? _clock;
   @override
@@ -66,6 +79,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       if (mounted && _useList && _day == _today()) setState(() {});
     });
     settingsChanged.addListener(_onSettingsChanged);
+    _loadViewPref();
     shownTab.addListener(_onTabShown);
     reservationsChanged.addListener(_onReservationsChanged);
   }
@@ -630,6 +644,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 // 切列表／時間軸／座位圖也重讀一次（第四份報告 Q14：客人剛在訂位頁訂、取消的，切了還是看不到）
                 onSelectionChanged: (v) {
                   _view = v.first;
+                  SharedPreferences.getInstance().then((p) => p.setString(_viewPrefKey, v.first.name), onError: (_) => false);
                   _reload();
                 },
               ),
@@ -668,7 +683,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Widget _tile(Reservation r) {
     // 清桌之後：主狀態寫「已清桌」（第四份報告 #16：原本小字寫已清桌、右邊綠色徽章還是已入座）
     final cleared = r.status == 'arrived' && r.clearedAt != null;
-    final color = cleared ? AppColors.muted : switch (r.status) {
+    // 過了訂位時間 15 分鐘還沒入座：標橘色「晚 N 分鐘」（第五份報告 U15）
+    final late = reservationLateMinutes(r, taipeiNow());
+    final color = cleared ? AppColors.muted : late != null ? AppColors.warn : switch (r.status) {
       'arrived' => AppColors.good,
       'no_show' => AppColors.bad,
       'cancelled' => AppColors.muted,
@@ -720,7 +737,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(AppRadius.sm)),
-        child: Text(cleared ? '已清桌' : (reservationStatusLabel[r.status] ?? r.status), style: TextStyle(color: color, fontSize: AppType.small)),
+        child: Text(cleared ? '已清桌' : late != null ? reservationLateLabel(late) : (reservationStatusLabel[r.status] ?? r.status),
+            style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null ? FontWeight.w600 : null)),
       ),
     );
   }

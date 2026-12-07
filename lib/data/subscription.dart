@@ -106,6 +106,27 @@ class SubscriptionStatus {
   return null;
 }
 
+/// 標題列那條右邊的按鈕字（第五份報告 U22，老闆 2026-12-07）：只能看的時候寫要做什麼，不只寫「方案」
+String subscriptionBannerAction(SubscriptionStatus s) {
+  if (s.closing) return '恢復';
+  if (s.access == 'suspended' || s.readOnly || s.status == 'past_due') return '付款繼續使用';
+  return '看方案';
+}
+
+/// 試用到期後會怎樣，照日子排一條（第五份報告 U23）：試用結束 → 只能看 → 14 天後訂位頁暫停 → 付款馬上恢復。
+/// 不是試用中、或還不知道試用哪天結束回空的
+List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now}) {
+  final end = s.trialEndsAt;
+  if (!s.managed || s.closing || end == null || (s.status != 'trial')) return const [];
+  final pause = s.bookingPauseAt;
+  return [
+    ('到 ${closeDayText(end, now: now)}', '免費試用，所有功能都能用'),
+    ('${closeDayText(end, now: now)}試用結束後', '沒付款就變成只能看：不能新增或修改，資料都留著、照樣可以匯出'),
+    if (pause != null) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
+    ('付款以後', '馬上恢復，資料一筆都不會少'),
+  ];
+}
+
 /// 客人線上訂位頁暫停的那一句（ops 0192，老闆 12/4：試用到期 14 天後暫停）。不會暫停、申請刪除中回 null
 String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
   final at = s.bookingPauseAt;

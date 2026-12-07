@@ -19,6 +19,13 @@ void main() {
     expect(searchFaq('忘記密碼').single.$1, '同事忘記密碼怎麼辦？');
   });
 
+  test('同一件事的不同說法也找得到（ChatGPT 報告 ZG-13）', () {
+    expect([for (final f in searchFaq('邀請員工')) f.$1], contains('怎麼邀請同事？'));
+    expect([for (final f in searchFaq('調班')) f.$1], contains('兩個人要換班怎麼辦？'));
+    expect([for (final g in searchGuides('忘記打卡')) g.title], contains('打卡'));
+    expect([for (final g in searchGuides('工資')) g.title], contains('薪資'));
+  });
+
   test('多個字要全部出現；大小寫不分；找不到就是空的', () {
     expect([for (final g in searchGuides('班表 公布')) g.title], ['排班']);
     expect(searchFaq('line').isNotEmpty, isTrue);

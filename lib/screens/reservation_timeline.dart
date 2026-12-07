@@ -406,7 +406,9 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     final r = b.r;
     final cleared = r.clearedAt != null;
     final seated = r.seatedAt != null && !cleared;
-    final base = cleared ? AppColors.muted : (seated ? AppColors.good : AppColors.primary);
+    // 過了訂位時間 15 分鐘還沒入座：橘色、寫晚幾分鐘（第五份報告 U15）
+    final late = reservationLateMinutes(r, taipeiNow());
+    final base = cleared ? AppColors.muted : (seated ? AppColors.good : (late != null ? AppColors.warn : AppColors.primary));
     final tag = r.walkIn ? '現場' : (r.source == 'web' ? '網路' : '電話');
     return GestureDetector(
       onTap: () => widget.onTapReservation(r),
@@ -431,7 +433,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(
-                '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}',
+                '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}${late != null ? '・${reservationLateLabel(late, short: true)}' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 style: TextStyle(fontSize: AppType.micro, color: base, fontWeight: FontWeight.w600),

@@ -422,7 +422,9 @@ class _RevenueTile extends StatelessWidget {
             drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
     final base = parts.fold<double>(0, (a, p) => a + p.amount);
     // 收款合計 vs 明細合計：小城外的明細含訂金，隱城不含（用各組成項加總，依店別）
-    final mismatch = (e.received - base).abs() >= 1;
+    // 公版：營收分類一個都沒填（只記實收）寫「未填分類」、不標橘色，不是「明細不符」（ChatGPT 報告 ZG-03，老闆 2026-12-07）
+    final noLines = AppConfig.selfSignup && base.abs() < 1 && e.received.abs() >= 1;
+    final mismatch = !noLines && (e.received - base).abs() >= 1;
     double share(double v) => base > 0 ? v / base : 0;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -441,7 +443,7 @@ class _RevenueTile extends StatelessWidget {
                   '${e.guests} 位${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
-                  '${mismatch ? _gapMark(e) : ''}',
+                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e) : ''}',
                   style: TextStyle(
                       color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
                       fontSize: AppType.small),
@@ -944,7 +946,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
         if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
-        if (diff.abs() >= 1 && !explained)
+        // 營收分類一個都沒填＝只記實收，不是記錯，存檔前不問；列表標「未填分類」（ChatGPT 報告 ZG-03）
+        if (diff.abs() >= 1 && !explained && detail.abs() >= 1)
           '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}；成本率是用營業收入明細算的，建議先核對。',
       ];
       if (warns.isNotEmpty &&
