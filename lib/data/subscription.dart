@@ -120,8 +120,8 @@ List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now}) {
   if (!s.managed || s.closing || end == null || (s.status != 'trial')) return const [];
   final pause = s.bookingPauseAt;
   return [
-    ('${closeDayText(end, now: now)}以前', '免費試用，所有功能都能用'),
-    ('${closeDayText(end, now: now)}起', '沒付款就變成只能看：不能新增或修改，資料都留著、照樣可以匯出'),
+    ('到 ${closeDayText(end, now: now)}', '免費試用，所有功能都能用'),
+    ('${closeDayText(end, now: now)}試用結束後', '沒付款就變成只能看：不能新增或修改，資料都留著、照樣可以匯出'),
     if (pause != null) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
     ('付款以後', '馬上恢復，資料一筆都不會少'),
   ];

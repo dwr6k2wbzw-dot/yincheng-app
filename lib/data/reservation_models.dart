@@ -267,9 +267,12 @@ int? reservationLateMinutes(Reservation r, DateTime taipeiWallNow) {
   return late >= 15 && late <= 360 ? late : null;
 }
 
-/// 「晚 25 分鐘」「晚 1 小時 5 分」
-String reservationLateLabel(int minutes) =>
-    minutes < 60 ? '晚 $minutes 分鐘' : '晚 ${minutes ~/ 60} 小時${minutes % 60 == 0 ? '' : ' ${minutes % 60} 分'}';
+/// 「晚 25 分鐘」「晚 1 小時 5 分」；[short]：時間軸的色塊窄，只寫「晚 85 分」
+String reservationLateLabel(int minutes, {bool short = false}) => short
+    ? '晚 $minutes 分'
+    : minutes < 60
+        ? '晚 $minutes 分鐘'
+        : '晚 ${minutes ~/ 60} 小時${minutes % 60 == 0 ? '' : ' ${minutes % 60} 分'}';
 
 /// 桌位（0061）：桌號、人數、可併桌；老闆／店長在 App 設定
 class ReservationTable {

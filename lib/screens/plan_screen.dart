@@ -32,11 +32,40 @@ class _PlanScreenState extends State<PlanScreen> {
   @override
   Widget build(BuildContext context) {
     final s = AppScope.of(context).sub;
+    // 只能看的時候，付款方式（和怎麼找我們）放在最上面：從標題列「付款繼續使用」點進來不用捲到最下面（第五份報告 U22）
+    final locked = s.managed && !s.closing && (s.readOnly || s.access == 'suspended');
+    final payment = Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('付款方式', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。付款功能準備中，試用結束前會在這裡開放。',
+              style: TextStyle(color: AppColors.muted, height: 1.5)),
+          // 付款開好前、已經只能看的店：告訴他怎麼找我們（第五份報告 U22；客服管道還沒定，先用許願單）
+          if (locked) ...[
+            const SizedBox(height: 10),
+            Text('付款功能開放前想繼續用，寫在許願單告訴我們，會有人回覆你。',
+                style: TextStyle(color: AppColors.text, height: 1.5)),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              key: const Key('plan-contact'),
+              onPressed: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
+              icon: const Icon(Icons.lightbulb_outline),
+              label: const Text('寫許願單'),
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+            ),
+          ],
+        ]),
+      ),
+    );
     return Scaffold(
       appBar: AppBar(title: Text(pageTitle('方案與付款', widget.membership.storeName))),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         _StatusCard(s: s),
         const SizedBox(height: 16),
+        if (locked) ...[payment, const SizedBox(height: 16)],
         _PriceCard(s: s, membership: widget.membership),
         const SizedBox(height: 16),
         // 訂閱管理（交辦任務 BILLING-01，2026-12-04）：第一次扣款、之後每月多少、怎麼取消、到期後能做什麼、匯出
@@ -44,33 +73,7 @@ class _PlanScreenState extends State<PlanScreen> {
         const SizedBox(height: 16),
         _AiQuotaCard(storeId: widget.membership.storeId),
         const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('付款方式', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
-              const SizedBox(height: 8),
-              Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。付款功能準備中，試用結束前會在這裡開放。',
-                  style: TextStyle(color: AppColors.muted, height: 1.5)),
-              // 付款開好前、已經只能看的店：告訴他怎麼找我們（第五份報告 U22；客服管道還沒定，先用許願單）
-              if (s.managed && !s.closing && (s.readOnly || s.access == 'suspended')) ...[
-                const SizedBox(height: 10),
-                Text('付款功能開放前想繼續用，寫在許願單告訴我們，會有人回覆你。',
-                    style: TextStyle(color: AppColors.text, height: 1.5)),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  key: const Key('plan-contact'),
-                  onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
-                  icon: const Icon(Icons.lightbulb_outline),
-                  label: const Text('寫許願單'),
-                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
-                ),
-              ],
-            ]),
-          ),
-        ),
-        const SizedBox(height: 16),
+        if (!locked) ...[payment, const SizedBox(height: 16)],
         Card(
           clipBehavior: Clip.antiAlias,
           child: Column(children: [

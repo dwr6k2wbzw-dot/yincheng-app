@@ -433,7 +433,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(
-                '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}${late != null ? '・${reservationLateLabel(late)}' : ''}',
+                '$tag ${r.time}${seatedOn(r) != null ? '・${minuteLabel(_minuteOf(seatedOn(r)!))}入座' : ''}${cleared ? '・已清桌' : ''}${late != null ? '・${reservationLateLabel(late, short: true)}' : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.clip,
                 style: TextStyle(fontSize: AppType.micro, color: base, fontWeight: FontWeight.w600),

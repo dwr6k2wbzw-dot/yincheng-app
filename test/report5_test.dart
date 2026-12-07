@@ -62,6 +62,7 @@ void main() {
       expect(reservationLateLabel(25), '晚 25 分鐘');
       expect(reservationLateLabel(60), '晚 1 小時');
       expect(reservationLateLabel(125), '晚 2 小時 5 分');
+      expect(reservationLateLabel(85, short: true), '晚 85 分');
     });
   });
 
