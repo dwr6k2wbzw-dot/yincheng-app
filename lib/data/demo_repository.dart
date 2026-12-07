@@ -7647,6 +7647,23 @@ class DemoRepository implements Repository {
   bool _payNoRateShown(String k, String storeId) =>
       !AppConfig.selfSignup && storeId == 'yc' && _payStatus[k] == 'draft';
   String _payKey(String storeId, DateTime m) => '$storeId|${m.year}-${m.month}';
+
+  /// 這個人在 [month] 以前最近一個月的薪資列（同正式 payroll_prepare：新的月份先帶上個月的勞保、健保、眷屬健保）
+  PayrollRow? _payPrev(String storeId, String personId, DateTime month) {
+    for (var i = 1; i <= 36; i++) {
+      final r = _payRows[_payKey(storeId, DateTime(month.year, month.month - i))]?[personId];
+      if (r != null) return r;
+    }
+    return null;
+  }
+
+  /// 帶上個月的勞保、健保、眷屬健保（和舊的合併勞健保欄）；其餘從 0 開始；日薪制不扣（第四份報告 Q26，同正式 0127）
+  PayExtras _payCarryIns(PayrollRow prev, String payType) => payType == 'daily'
+      ? const PayExtras()
+      : PayExtras(
+          laborIns: prev.extras.laborIns,
+          healthIns: prev.extras.healthIns,
+          dependentsIns: prev.extras.dependentsIns);
   String? _paySelf(String k) =>
       _isManager ? _payRows[k]?.keys.firstOrNull : null;
   void _payNeedManager() {
@@ -7737,15 +7754,17 @@ class DemoRepository implements Repository {
         final old = rows[p.id];
         if (old == null && _payExempt.contains(p.id)) continue;
         final rate = _rateFor(p.id, month);
+        final type = rate?.payType ?? (p.kind == 'part' ? 'hourly' : 'monthly');
+        final prev = old == null ? _payPrev(storeId, p.id, month) : null;
         rows[p.id] = _payCalc(
           PayrollRow(
             personId: p.id,
             name: p.label,
             slipName: p.shortLabel,
             kind: p.kind,
-            payType: rate?.payType ?? (p.kind == 'part' ? 'hourly' : 'monthly'),
+            payType: type,
             baseAmount: rate?.amount,
-            extras: old?.extras ?? const PayExtras(),
+            extras: old?.extras ?? (prev == null ? const PayExtras() : _payCarryIns(prev, type)),
             daysOverride: old?.daysOverride,
             hoursOverride: old?.hoursOverride,
             otManual: old?.otManual ?? false,
@@ -7754,7 +7773,7 @@ class DemoRepository implements Repository {
             otMode: _payOt.otMode,
             otRate: _payOt.otRate,
             bonus: old?.bonus ?? 0,
-            insurance: old?.insurance ?? 0,
+            insurance: old?.insurance ?? (type == 'daily' ? 0 : prev?.insurance ?? 0),
             deduction: old?.deduction ?? 0,
             note: old?.note,
           ),
@@ -7776,10 +7795,14 @@ class DemoRepository implements Repository {
         _ => 200.0,
       };
       final auto = storeId == 'yc';
-      // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（這裡第一次帶入就給一組數字，畫面才看得到新格式）
+      // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（第四份報告 Q26：原本每個月都給同一組數字，改過的不會帶過去）；
+      // 前面都沒有月份的才給一組範例數字，畫面才看得到新格式
+      final prev = old == null ? _payPrev(storeId, p.id, month) : null;
       final ex =
           old?.extras ??
-          (type == 'monthly'
+          (prev != null
+              ? _payCarryIns(prev, type)
+              : type == 'monthly'
               ? PayExtras(
                   attendanceBonus: 1000,
                   laborIns: 916,
@@ -7823,7 +7846,7 @@ class DemoRepository implements Repository {
           otMode: _payOt.otMode,
           otRate: _payOt.otRate,
           bonus: old?.bonus ?? 0,
-          insurance: type == 'daily' ? 0 : old?.insurance ?? 0,
+          insurance: type == 'daily' ? 0 : old?.insurance ?? prev?.insurance ?? 0,
           deduction: old?.deduction ?? 0,
           note: old?.note,
         ),
