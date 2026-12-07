@@ -22,10 +22,10 @@ class _SlowRepo extends DemoRepository {
   @override
   Future<void> saveRecurringExpenseItem(
       String storeId, RecurringExpenseItem item,
-      {bool isNew = false}) async {
+      {bool isNew = false, DateTime? fromMonth}) async {
     recurringSaves++;
     await gate.future;
-    return super.saveRecurringExpenseItem(storeId, item, isNew: isNew);
+    return super.saveRecurringExpenseItem(storeId, item, isNew: isNew, fromMonth: fromMonth);
   }
 
   int accountSaves = 0;

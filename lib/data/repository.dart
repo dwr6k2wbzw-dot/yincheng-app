@@ -195,7 +195,9 @@ abstract class Repository {
   Future<void> savePlTitle(String storeId, String? title);
   Future<void> saveCardFeeRate(String storeId, double rate);
   Future<List<RecurringExpenseItem>> recurringExpenseItems(String storeId);
-  Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false});
+  /// 新增時給 [fromMonth]：從那個月起才算（第四份報告 #13：12 月新增的每月固定支出，11 月的損益也被扣）。
+  /// 做法是基本金額 0、從那個月起改成填的金額（0090 的逐月金額），不用改資料庫。
+  Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false, DateTime? fromMonth});
   Future<void> deleteRecurringExpenseItem(String itemId);
   /// 0090：固定支出從某月起改成多少錢（過去月份不變）
   Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount);
