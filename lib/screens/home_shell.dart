@@ -8,6 +8,7 @@ import '../data/invite_link.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/content_width_limit.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/lazy_indexed_stack.dart';
 import '../widgets/terms_consent.dart';
@@ -130,19 +131,21 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
+    // 公版：還沒進主畫面的這幾種畫面（讀取中、建店、條款）在電腦上照舊置中一欄
+    Widget col(Widget w) => AppConfig.selfSignup ? ContentWidthLimit(maxWidth: saasColumnWidth, child: w) : w;
     if (state.loading && state.current == null) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return col(const Scaffold(body: Center(child: CircularProgressIndicator())));
     }
     if (state.error != null) {
-      return Scaffold(body: ErrorView(message: state.error!, onRetry: state.loadMemberships));
+      return col(Scaffold(body: ErrorView(message: state.error!, onRetry: state.loadMemberships)));
     }
     final m = state.current;
     if (m == null && AppConfig.selfSignup) {
       // 公版：還沒有任何店 → 自己建一家（ops 0119）
-      return Scaffold(body: CreateStoreView(onEnterCode: () => enterInviteCode(context)));
+      return col(Scaffold(body: CreateStoreView(onEnterCode: () => enterInviteCode(context))));
     }
     if (m == null) {
-      return Scaffold(
+      return col(Scaffold(
         body: Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
@@ -162,11 +165,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           ),
         ),
         floatingActionButton: TextButton(onPressed: state.repo.signOut, child: const Text('登出')),
-      );
+      ));
     }
     // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
     if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {
-      return Scaffold(body: TermsGateView(docs: state.termsPending));
+      return col(Scaffold(body: TermsGateView(docs: state.termsPending)));
     }
     // 以店家 id 當 key：切換店家時各分頁重新載入
     // 營收分頁只給老闆／店長（資料庫也只允許這兩種角色讀寫營收）
@@ -243,13 +246,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
     final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位'}.contains(labels[tab]);
-    return Theme(
-        data: fabTab
-            ? theme.copyWith(
-                snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
-            : theme,
-        child: Scaffold(
-          appBar: AppBar(
+    final appBar = AppBar(
             title: _StoreSwitcher(state: state),
             actions: widget.saasNav
                 ? _saasActions(m, hasSchedule)
@@ -391,19 +388,47 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                       ],
                     ),
                   ],
-          ),
-          body: Column(children: [
-            // 公版：試用剩幾天、只能看（ops 0188）。兩家店沒有訂閱紀錄，不會出現
-            _SubscriptionBanner(membership: m, sub: state.sub),
-            Expanded(
-              child: FadeTransition(
-                opacity: _fadeCurve,
-                // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
-                child:
-                    LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [for (final t in tabs) t.$1]),
-              ),
+          );
+    final desktop = isDesktop(context, saas: widget.saasNav) && state.kiosk == null;
+    Widget content(bool wide) => Column(children: [
+          // 公版：試用剩幾天、只能看（ops 0188）。兩家店沒有訂閱紀錄，不會出現
+          _SubscriptionBanner(membership: m, sub: state.sub),
+          Expanded(
+            child: FadeTransition(
+              opacity: _fadeCurve,
+              // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
+              child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [
+                for (final t in tabs) wide ? _DesktopPage(child: t.$1) : t.$1,
+              ]),
             ),
-          ]),
+          ),
+        ]);
+    // 公版電腦版面（修改清單 #55）：左側導覽、內容放寬；手機、平板照舊下方分頁
+    if (desktop) {
+      return Theme(
+          data: theme.copyWith(snackBarTheme: theme.snackBarTheme.copyWith(width: 520)),
+          child: Scaffold(
+            appBar: appBar,
+            body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _SideNav(
+                labels: labels,
+                icons: [for (final t in tabs) t.$2.icon],
+                selected: tab,
+                onSelect: (i) => _go(labels[i]),
+              ),
+              VerticalDivider(width: 1, thickness: 1, color: AppColors.line),
+              Expanded(child: content(true)),
+            ]),
+          ));
+    }
+    final mobile = Theme(
+        data: fabTab
+            ? theme.copyWith(
+                snackBarTheme: theme.snackBarTheme.copyWith(insetPadding: const EdgeInsets.fromLTRB(15, 5, 15, 84)))
+            : theme,
+        child: Scaffold(
+          appBar: appBar,
+          body: content(false),
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) => _go(labels[i]),
@@ -414,6 +439,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
             ],
           ),
         ));
+    // 公版：平板、窄的電腦視窗照舊置中一欄（原本包在整個 App 外面；打卡平板滿版）
+    return AppConfig.selfSignup && state.kiosk == null
+        ? ContentWidthLimit(maxWidth: saasColumnWidth, child: mobile)
+        : mobile;
   }
 
   /// 公版的下方分頁（修改清單 #31）：總覽、訂位、班表與人事、帳務、更多。
@@ -721,4 +750,70 @@ Future<void> enterInviteCode(BuildContext context, {String? prefill}) async {
   );
   c.dispose();
   if (joined != null && context.mounted) showMessage(context, '已加入 $joined 家店');
+}
+
+
+/// 電腦版面的一個分頁（修改清單 #55）：內容置中、最寬 1120，不要拉得太散
+class _DesktopPage extends StatelessWidget {
+  const _DesktopPage({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Align(
+        alignment: Alignment.topCenter,
+        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1120), child: child),
+      );
+}
+
+/// 電腦版面的左側導覽（修改清單 #55）：跟手機下方分頁同樣的分頁、同一套顏色；選到的整列淡金底
+class _SideNav extends StatelessWidget {
+  const _SideNav({required this.labels, required this.icons, required this.selected, required this.onSelect});
+  final List<String> labels;
+  final List<Widget> icons;
+  final int selected;
+  final ValueChanged<int> onSelect;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: const Key('desktop-nav'),
+        width: 216,
+        color: AppColors.p.nav,
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          for (var i = 0; i < labels.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Semantics(
+                selected: i == selected,
+                button: true,
+                child: Material(
+                  color: i == selected ? AppColors.primary.withValues(alpha: 0.14) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                  child: InkWell(
+                    key: Key('side-nav-${labels[i]}'),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: () => onSelect(i),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(children: [
+                        IconTheme(
+                          data: IconThemeData(color: i == selected ? AppColors.primary : AppColors.muted, size: 22),
+                          child: icons[i],
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(labels[i],
+                              style: TextStyle(
+                                  fontSize: AppType.body,
+                                  color: i == selected ? AppColors.primary : AppColors.text,
+                                  fontWeight: i == selected ? FontWeight.w700 : AppFont.label)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ]),
+      );
 }

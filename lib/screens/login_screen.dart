@@ -84,10 +84,12 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   static final _emailRe = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
-  static String? _checkEmail(String v) =>
-      v.isEmpty ? '請輸入 Email' : (_emailRe.hasMatch(v) ? null : 'Email 格式不對，例如 name@gmail.com');
+  static String? _checkEmail(String v) => v.isEmpty
+      ? '請輸入 Email'
+      : (_emailRe.hasMatch(v) ? null : 'Email 格式不對，例如 name@gmail.com');
 
-  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
+  void _clearErrs() =>
+      _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
 
   /// 公版登入頁的「我要開店」「我有邀請碼」：直接到建立帳號、選好那一邊
   void _startSignUp({required bool own}) {
@@ -107,8 +109,13 @@ class _LoginScreenState extends State<LoginScreen> {
       _clearErrs();
       _emailErr = _checkEmail(email);
       _pwErr = _password.text.length < 8 ? '密碼至少 8 個字' : null;
-      _pw2Err = _pwErr == null && _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
-      _codeErr = !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10 ? '請輸入老闆給你的 10 碼邀請碼' : null;
+      _pw2Err = _pwErr == null && _password.text != _password2.text
+          ? '兩次輸入的密碼不一樣'
+          : null;
+      _codeErr =
+          !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10
+              ? '請輸入老闆給你的 10 碼邀請碼'
+              : null;
     });
     if ([_emailErr, _pwErr, _pw2Err, _codeErr].any((e) => e != null)) return;
     final repo = AppScope.of(context).repo;
@@ -116,20 +123,27 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       if (!_own) {
         try {
-          (await SharedPreferences.getInstance()).setString(AppState.pendingCodeKey, code.toUpperCase());
+          (await SharedPreferences.getInstance())
+              .setString(AppState.pendingCodeKey, code.toUpperCase());
         } catch (_) {}
         // 建好帳號登入後會自動用這組碼加入，主畫面就不用再問一次
-        if (normalizeInviteCode(code) == inviteLinkCode) consumeInviteLinkCode();
+        if (normalizeInviteCode(code) == inviteLinkCode)
+          consumeInviteLinkCode();
       }
-      final signedIn = await repo.signUp(email, _password.text, captchaToken: await authCaptchaToken());
+      final signedIn = await repo.signUp(email, _password.text,
+          captchaToken: await authCaptchaToken());
       if (!signedIn && mounted) {
         await showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('請到信箱確認'),
-            content: Text('確認信已寄到 $email。\n請點信裡的連結，再回到這裡用剛剛的 Email 和密碼登入，${_own ? '就可以建立你的店。' : '就會自動加入店家。'}'
+            content: Text(
+                '確認信已寄到 $email。\n請點信裡的連結，再回到這裡用剛剛的 Email 和密碼登入，${_own ? '就可以建立你的店。' : '就會自動加入店家。'}'
                 '${pendingPunch != null ? '\n\n注意：這次打卡沒有打到。登入後請回打卡機重新掃碼。' : ''}'),
-            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+            actions: [
+              FilledButton(
+                  onPressed: () => Navigator.pop(c), child: const Text('知道了'))
+            ],
           ),
         );
         if (mounted) {
@@ -154,7 +168,8 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _busy = true);
     try {
       final repo = AppScope.of(context).repo;
-      await repo.signIn(_email.text, _password.text, captchaToken: await authCaptchaToken());
+      await repo.signIn(_email.text, _password.text,
+          captchaToken: await authCaptchaToken());
     } catch (e) {
       if (mounted) setState(() => _formErr = friendlyError(e));
     } finally {
@@ -181,7 +196,8 @@ class _LoginScreenState extends State<LoginScreen> {
             }
             set(() => sending = true);
             try {
-              await repo.sendPasswordReset(e, captchaToken: await authCaptchaToken());
+              await repo.sendPasswordReset(e,
+                  captchaToken: await authCaptchaToken());
               if (d.mounted) Navigator.pop(d, e);
             } on PasswordResetError catch (x) {
               set(() {
@@ -198,27 +214,39 @@ class _LoginScreenState extends State<LoginScreen> {
 
           return AlertDialog(
             title: const Text('重設密碼'),
-            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('輸入註冊時用的 Email，我們會寄一封重設密碼的信給你。', style: TextStyle(color: AppColors.muted, height: 1.5)),
-              const SizedBox(height: 16),
-              TextField(
-                controller: c,
-                autofocus: c.text.isEmpty,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                onChanged: (_) {
-                  if (err != null) set(() => err = null);
-                },
-                onSubmitted: (_) => sending ? null : send(),
-                decoration: InputDecoration(labelText: 'Email', prefixIcon: const Icon(Icons.mail_outline), errorText: err),
-              ),
-            ]),
+            content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text('輸入註冊時用的 Email，我們會寄一封重設密碼的信給你。',
+                      style: TextStyle(color: AppColors.muted, height: 1.5)),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: c,
+                    autofocus: c.text.isEmpty,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    onChanged: (_) {
+                      if (err != null) set(() => err = null);
+                    },
+                    onSubmitted: (_) => sending ? null : send(),
+                    decoration: InputDecoration(
+                        labelText: 'Email',
+                        prefixIcon: const Icon(Icons.mail_outline),
+                        errorText: err),
+                  ),
+                ]),
             actions: [
-              TextButton(onPressed: sending ? null : () => Navigator.pop(d), child: const Text('取消')),
+              TextButton(
+                  onPressed: sending ? null : () => Navigator.pop(d),
+                  child: const Text('取消')),
               FilledButton(
                 onPressed: sending ? null : send,
                 child: sending
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('寄出'),
               ),
             ],
@@ -235,7 +263,10 @@ class _LoginScreenState extends State<LoginScreen> {
         content: Text(AppConfig.demo
             ? '示範版不會真的寄信。正式版會寄一封重設密碼的信到 $sent，點信裡的連結就能設新密碼。'
             : '重設密碼的信已寄到 $sent。\n請用這支手機（同一個瀏覽器）打開信裡的連結，設一組新密碼。\n\n沒收到的話，看一下垃圾郵件；過幾分鐘還沒收到，可以再寄一次。'),
-        actions: [FilledButton(onPressed: () => Navigator.pop(d), child: const Text('知道了'))],
+        actions: [
+          FilledButton(
+              onPressed: () => Navigator.pop(d), child: const Text('知道了'))
+        ],
       ),
     );
   }
@@ -246,7 +277,9 @@ class _LoginScreenState extends State<LoginScreen> {
         prefixIcon: const Icon(Icons.lock_outline),
         suffixIcon: IconButton(
           tooltip: _showPw ? '隱藏密碼' : '顯示密碼',
-          icon: Icon(_showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+          icon: Icon(_showPw
+              ? Icons.visibility_off_outlined
+              : Icons.visibility_outlined),
           onPressed: () => setState(() => _showPw = !_showPw),
         ),
       );
@@ -259,186 +292,264 @@ class _LoginScreenState extends State<LoginScreen> {
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  // 公版：產品名稱「掌櫃」、logo 櫃檯（老闆 2026-12-02 選）；隱城／小城外這一份照舊
-                  if (AppConfig.selfSignup) ...[
-                    Image.asset('assets/logos/zhanggui.png', height: 120, filterQuality: FilterQuality.medium,
-                        semanticLabel: '掌櫃'),
-                    const SizedBox(height: 10),
-                    Text('一個人，也能把店顧好。', textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: AppType.body, color: AppColors.muted)),
-                    const SizedBox(height: 28),
-                    Text(_signUp ? '建立帳號' : '登入', textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600)),
-                  ] else ...[
-                    Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Image.asset('assets/logos/yincheng.png', height: 88, filterQuality: FilterQuality.medium),
-                      const SizedBox(width: 28),
-                      Image.asset('assets/logos/xcw.png', height: 72, filterQuality: FilterQuality.medium),
-                    ]),
-                    const SizedBox(height: 18),
-                    const Text('隱城 · 小城外', textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, letterSpacing: 4)),
-                  ],
-                  const SizedBox(height: 4),
-                  Text(
-                      AppConfig.demo && !AppConfig.selfSignup // 公版的畫面預覽（示範＋自助註冊）顯示客人真的會看到的說明
-                          ? '示範模式：任意帳密即可登入（帳號含 staff 以員工、含 manager 以店長身分登入）'
-                          : _signUp
-                              ? (_own
-                                  ? '用你的 Email 建立帳號，下一步幫你的店取名字'
-                                  : '第一次使用：用你的 Email 建立帳號，並輸入老闆給你的邀請碼')
-                              : (AppConfig.selfSignup ? '用你的 Email 和密碼登入' : '以店家提供的帳號登入'),
-                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-                  if (pendingPunch != null) ...[
-                    const SizedBox(height: 12),
-                    Text('登入後會自動打卡；QR 碼 30 秒換一次，登入太久會標「待確認」，可回打卡機重掃',
-                        textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn)),
-                  ],
-                  const SizedBox(height: 32),
-                  if (_signUp && AppConfig.selfSignup) ...[
-                    SegmentedButton<bool>(
-                      segments: const [
-                        ButtonSegment(value: true, label: Text('我要開店'), icon: Icon(Icons.storefront_outlined)),
-                        ButtonSegment(value: false, label: Text('我有邀請碼'), icon: Icon(Icons.key_outlined)),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // 公版：產品名稱「掌櫃」、logo 櫃檯（老闆 2026-12-02 選）；隱城／小城外這一份照舊
+                      if (AppConfig.selfSignup) ...[
+                        // 淺色時換深色字的那一張（米白字放在米白底上看不到，修改清單 #54）
+                        Image.asset(
+                            AppColors.p.brightness == Brightness.light
+                                ? 'assets/brand/zhanggui_light.png'
+                                : 'assets/logos/zhanggui.png',
+                            height: 120,
+                            filterQuality: FilterQuality.medium,
+                            semanticLabel: '掌櫃'),
+                        const SizedBox(height: 10),
+                        Text('一個人，也能把店顧好。',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: AppType.body,
+                                color: AppColors.muted)),
+                        const SizedBox(height: 28),
+                        Text(_signUp ? '建立帳號' : '登入',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                fontSize: AppType.heading,
+                                fontWeight: FontWeight.w600)),
+                      ] else ...[
+                        Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
+                            children: [
+                              Image.asset('assets/logos/yincheng.png',
+                                  height: 88,
+                                  filterQuality: FilterQuality.medium),
+                              const SizedBox(width: 28),
+                              Image.asset('assets/logos/xcw.png',
+                                  height: 72,
+                                  filterQuality: FilterQuality.medium),
+                            ]),
+                        const SizedBox(height: 18),
+                        const Text('隱城 · 小城外',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                                fontSize: AppType.heading,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 4)),
                       ],
-                      selected: {_own},
-                      showSelectedIcon: false,
-                      // 沒選到的那一邊字放淡，選到的才是重點
-                      style: ButtonStyle(
-                        minimumSize: const WidgetStatePropertyAll(Size.fromHeight(48)),
-                        foregroundColor: WidgetStateProperty.resolveWith(
-                            (st) => st.contains(WidgetState.selected) ? AppColors.primary : AppColors.muted),
-                      ),
-                      onSelectionChanged: _busy
-                          ? null
-                          : (s) => setState(() {
-                                _own = s.first;
-                                // 自己開店：不要登入後又問要不要用連結的邀請碼加入
-                                if (_own) consumeInviteLinkCode();
-                              }),
-                    ),
-                    const SizedBox(height: 16),
-                  ],
-                  TextField(
-                    controller: _email,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    onChanged: (_) {
-                      if (_emailErr != null || _formErr != null) setState(() => _emailErr = _formErr = null);
-                    },
-                    decoration: InputDecoration(labelText: 'Email', prefixIcon: const Icon(Icons.mail_outline), errorText: _emailErr),
-                  ),
-                  const SizedBox(height: 12),
-                  TextField(
-                    controller: _password,
-                    obscureText: !_showPw,
-                    autofillHints: [_signUp ? AutofillHints.newPassword : AutofillHints.password],
-                    onChanged: (_) {
-                      if (_pwErr != null || _formErr != null) setState(() => _pwErr = _formErr = null);
-                    },
-                    onSubmitted: (_) => _signUp ? null : _submit(),
-                    decoration: _pwDeco(_signUp ? '設定密碼（至少 8 個字）' : '密碼', _pwErr),
-                  ),
-                  // 忘記密碼：公版才有（兩家店由老闆幫員工重設，ops 0172）
-                  if (!_signUp && AppConfig.selfSignup)
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(onPressed: _busy ? null : _forgot, child: const Text('忘記密碼？')),
-                    ),
-                  if (_signUp) ...[
-                    const SizedBox(height: 12),
-                    TextField(
-                      controller: _password2,
-                      obscureText: !_showPw,
-                      autofillHints: const [AutofillHints.newPassword],
-                      onChanged: (_) {
-                        if (_pw2Err != null) setState(() => _pw2Err = null);
-                      },
-                      decoration: _pwDeco('再輸入一次密碼', _pw2Err),
-                    ),
-                    if (!_own) ...[
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 4),
+                      Text(
+                          AppConfig.demo &&
+                                  !AppConfig
+                                      .selfSignup // 公版的畫面預覽（示範＋自助註冊）顯示客人真的會看到的說明
+                              ? '示範模式：任意帳密即可登入（帳號含 staff 以員工、含 manager 以店長身分登入）'
+                              : _signUp
+                                  ? (_own
+                                      ? '用你的 Email 建立帳號，下一步幫你的店取名字'
+                                      : '第一次使用：用你的 Email 建立帳號，並輸入老闆給你的邀請碼')
+                                  : (AppConfig.selfSignup
+                                      ? '用你的 Email 和密碼登入'
+                                      : '以店家提供的帳號登入'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.muted)),
+                      if (pendingPunch != null) ...[
+                        const SizedBox(height: 12),
+                        Text('登入後會自動打卡；QR 碼 30 秒換一次，登入太久會標「待確認」，可回打卡機重掃',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(color: AppColors.warn)),
+                      ],
+                      const SizedBox(height: 32),
+                      if (_signUp && AppConfig.selfSignup) ...[
+                        SegmentedButton<bool>(
+                          segments: const [
+                            ButtonSegment(
+                                value: true,
+                                label: Text('我要開店'),
+                                icon: Icon(Icons.storefront_outlined)),
+                            ButtonSegment(
+                                value: false,
+                                label: Text('我有邀請碼'),
+                                icon: Icon(Icons.key_outlined)),
+                          ],
+                          selected: {_own},
+                          showSelectedIcon: false,
+                          // 沒選到的那一邊字放淡，選到的才是重點
+                          style: ButtonStyle(
+                            minimumSize: const WidgetStatePropertyAll(
+                                Size.fromHeight(48)),
+                            foregroundColor: WidgetStateProperty.resolveWith(
+                                (st) => st.contains(WidgetState.selected)
+                                    ? AppColors.primary
+                                    : AppColors.muted),
+                          ),
+                          onSelectionChanged: _busy
+                              ? null
+                              : (s) => setState(() {
+                                    _own = s.first;
+                                    // 自己開店：不要登入後又問要不要用連結的邀請碼加入
+                                    if (_own) consumeInviteLinkCode();
+                                  }),
+                        ),
+                        const SizedBox(height: 16),
+                      ],
                       TextField(
-                        controller: _code,
-                        textCapitalization: TextCapitalization.characters,
+                        controller: _email,
+                        keyboardType: TextInputType.emailAddress,
+                        autofillHints: const [AutofillHints.email],
                         onChanged: (_) {
-                          if (_codeErr != null) setState(() => _codeErr = null);
+                          if (_emailErr != null || _formErr != null)
+                            setState(() => _emailErr = _formErr = null);
                         },
                         decoration: InputDecoration(
-                            labelText: '邀請碼',
-                            hintText: 'XXXXX-XXXXX',
-                            prefixIcon: const Icon(Icons.key_outlined),
-                            errorText: _codeErr,
-                            // 從邀請連結打開：碼已經填好；已經有帳號的人回到登入，登入後主畫面會問要不要加入
-                            helperText: _fromLink ? '已經從邀請連結帶入。已經有帳號？按下面「回到登入」，登入後會問你要不要加入' : null,
-                            helperMaxLines: 3),
+                            labelText: 'Email',
+                            prefixIcon: const Icon(Icons.mail_outline),
+                            errorText: _emailErr),
                       ),
-                    ],
-                  ],
-                  if (_formErr != null) ...[
-                    const SizedBox(height: 16),
-                    Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Icon(Icons.error_outline, size: 18, color: AppColors.bad),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(_formErr!, style: TextStyle(color: AppColors.bad, height: 1.4))),
-                    ]),
-                  ],
-                  SizedBox(height: !_signUp && AppConfig.selfSignup ? 12 : 24),
-                  FilledButton(
-                    onPressed: _busy ? null : (_signUp ? _submitSignUp : _submit),
-                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-                    child: _busy
-                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(_signUp ? (_own ? '建立帳號' : '建立帳號並加入') : '登入', style: const TextStyle(fontSize: AppType.title)),
-                  ),
-                  // 公版的登入頁直接放「我要開店」「我有邀請碼」（第四批驗收 2026-12-03：要先點「第一次使用」才看得到）
-                  if (AppConfig.selfSignup && !_signUp) ...[
-                    const SizedBox(height: 20),
-                    Row(children: [
-                      Expanded(child: Divider(color: AppColors.line)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        child: Text('第一次使用', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      const SizedBox(height: 12),
+                      TextField(
+                        controller: _password,
+                        obscureText: !_showPw,
+                        autofillHints: [
+                          _signUp
+                              ? AutofillHints.newPassword
+                              : AutofillHints.password
+                        ],
+                        onChanged: (_) {
+                          if (_pwErr != null || _formErr != null)
+                            setState(() => _pwErr = _formErr = null);
+                        },
+                        onSubmitted: (_) => _signUp ? null : _submit(),
+                        decoration:
+                            _pwDeco(_signUp ? '設定密碼（至少 8 個字）' : '密碼', _pwErr),
                       ),
-                      Expanded(child: Divider(color: AppColors.line)),
-                    ]),
-                    const SizedBox(height: 14),
-                    Row(children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _startSignUp(own: true),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                          icon: const Icon(Icons.storefront_outlined),
-                          label: const Text('我要開店'),
+                      // 忘記密碼：公版才有（兩家店由老闆幫員工重設，ops 0172）
+                      if (!_signUp && AppConfig.selfSignup)
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: TextButton(
+                              onPressed: _busy ? null : _forgot,
+                              child: const Text('忘記密碼？')),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          onPressed: _busy ? null : () => _startSignUp(own: false),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                          icon: const Icon(Icons.key_outlined),
-                          label: const Text('我有邀請碼'),
+                      if (_signUp) ...[
+                        const SizedBox(height: 12),
+                        TextField(
+                          controller: _password2,
+                          obscureText: !_showPw,
+                          autofillHints: const [AutofillHints.newPassword],
+                          onChanged: (_) {
+                            if (_pw2Err != null) setState(() => _pw2Err = null);
+                          },
+                          decoration: _pwDeco('再輸入一次密碼', _pw2Err),
                         ),
-                      ),
-                    ]),
-                  ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[
-                    const SizedBox(height: 12),
-                    TextButton(
-                      onPressed: _busy
-                          ? null
-                          : () {
-                              setState(() {
-                                _signUp = !_signUp;
-                                _clearErrs();
-                              });
-                              _signUp ? _rememberSignUp() : _forgetSignUp();
+                        if (!_own) ...[
+                          const SizedBox(height: 12),
+                          TextField(
+                            controller: _code,
+                            textCapitalization: TextCapitalization.characters,
+                            onChanged: (_) {
+                              if (_codeErr != null)
+                                setState(() => _codeErr = null);
                             },
-                      child: Text(_signUp ? '已經有帳號？回到登入' : '第一次使用？用邀請碼建立帳號'),
-                    ),
-                  ],
-                ]),
+                            decoration: InputDecoration(
+                                labelText: '邀請碼',
+                                hintText: 'XXXXX-XXXXX',
+                                prefixIcon: const Icon(Icons.key_outlined),
+                                errorText: _codeErr,
+                                // 從邀請連結打開：碼已經填好；已經有帳號的人回到登入，登入後主畫面會問要不要加入
+                                helperText: _fromLink
+                                    ? '已經從邀請連結帶入。已經有帳號？按下面「回到登入」，登入後會問你要不要加入'
+                                    : null,
+                                helperMaxLines: 3),
+                          ),
+                        ],
+                      ],
+                      if (_formErr != null) ...[
+                        const SizedBox(height: 16),
+                        Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Icon(Icons.error_outline,
+                                  size: 18, color: AppColors.bad),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                  child: Text(_formErr!,
+                                      style: TextStyle(
+                                          color: AppColors.bad, height: 1.4))),
+                            ]),
+                      ],
+                      SizedBox(
+                          height: !_signUp && AppConfig.selfSignup ? 12 : 24),
+                      FilledButton(
+                        onPressed:
+                            _busy ? null : (_signUp ? _submitSignUp : _submit),
+                        style: FilledButton.styleFrom(
+                            minimumSize: const Size.fromHeight(52)),
+                        child: _busy
+                            ? const SizedBox(
+                                width: 22,
+                                height: 22,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2))
+                            : Text(_signUp ? (_own ? '建立帳號' : '建立帳號並加入') : '登入',
+                                style:
+                                    const TextStyle(fontSize: AppType.title)),
+                      ),
+                      // 公版的登入頁直接放「我要開店」「我有邀請碼」（第四批驗收 2026-12-03：要先點「第一次使用」才看得到）
+                      if (AppConfig.selfSignup && !_signUp) ...[
+                        const SizedBox(height: 20),
+                        Row(children: [
+                          Expanded(child: Divider(color: AppColors.line)),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: Text('第一次使用',
+                                style: TextStyle(
+                                    color: AppColors.muted,
+                                    fontSize: AppType.small)),
+                          ),
+                          Expanded(child: Divider(color: AppColors.line)),
+                        ]),
+                        const SizedBox(height: 14),
+                        Row(children: [
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  _busy ? null : () => _startSignUp(own: true),
+                              style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48)),
+                              icon: const Icon(Icons.storefront_outlined),
+                              label: const Text('我要開店'),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed:
+                                  _busy ? null : () => _startSignUp(own: false),
+                              style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size.fromHeight(48)),
+                              icon: const Icon(Icons.key_outlined),
+                              label: const Text('我有邀請碼'),
+                            ),
+                          ),
+                        ]),
+                      ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[
+                        const SizedBox(height: 12),
+                        TextButton(
+                          onPressed: _busy
+                              ? null
+                              : () {
+                                  setState(() {
+                                    _signUp = !_signUp;
+                                    _clearErrs();
+                                  });
+                                  _signUp ? _rememberSignUp() : _forgetSignUp();
+                                },
+                          child:
+                              Text(_signUp ? '已經有帳號？回到登入' : '第一次使用？用邀請碼建立帳號'),
+                        ),
+                      ],
+                    ]),
               ),
             ),
           ),

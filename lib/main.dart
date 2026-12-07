@@ -18,6 +18,7 @@ import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
+import 'services/theme_pref.dart';
 import 'theme.dart';
 import 'widgets/content_width_limit.dart';
 
@@ -54,6 +55,7 @@ Future<void> main() async {
       repo = SupabaseRepository();
     }
     await RowCache.load(); // 上次讀到的資料（先顯示、背景更新）
+    if (AppConfig.selfSignup) await loadThemeChoice(); // 外觀：跟手機／深色／淺色（修改清單 #54）
     _ycStage = 'Supabase 完成，開始畫畫面';
     markLoad('連上資料庫');
     // 員工用手機相機掃打卡機的 QR → 開 App 網址 #/punch?…：登入後自動打卡
@@ -80,16 +82,68 @@ Future<void> main() async {
   }
 }
 
-class YinchengApp extends StatelessWidget {
+class YinchengApp extends StatefulWidget {
   const YinchengApp({super.key, required this.state});
   final AppState state;
 
   @override
+  State<YinchengApp> createState() => _YinchengAppState();
+}
+
+class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
+  StorePalette? _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    themeChoice.addListener(_changed);
+    // 公版：電腦版面、淺色時，另外開的頁面一樣置中一欄、底色跟著換（修改清單 #54、#55）
+    if (AppConfig.selfSignup) {
+      pageWrap = (context, route, child) => widget.state.kiosk != null ? child : pageWidthLimit(route, child);
+    }
+  }
+
+  @override
+  void dispose() {
+    themeChoice.removeListener(_changed);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _changed() => setState(() {});
+
+  // 手機切深色／淺色（例如日落自動切）
+  @override
+  void didChangePlatformBrightness() {
+    if (AppConfig.selfSignup) setState(() {});
+  }
+
+  /// 顏色都從 AppColors 讀（不是從 Theme），換配色後整棵畫面重畫一次才會全部換掉；
+  /// 不重建畫面，填到一半的表單、開著的頁面都留著
+  void _repaintAll() {
+    void visit(Element e) {
+      e.markNeedsBuild();
+      e.visitChildren(visit);
+    }
+
+    if (mounted) (context as Element).visitChildren(visit);
+  }
+
+  @override
   Widget build(BuildContext context) => AppScope(
-        state: state,
-        // 每家店一套配色（老闆 2026-10-14）：切換店家時換顏色
-        child: ListenableBuilder(listenable: state, builder: (context, _) {
-          final palette = StorePalette.forStore(state.current?.storeName);
+        state: widget.state,
+        // 每家店一套配色（老闆 2026-10-14）；公版另外照「外觀」換深色／淺色（修改清單 #54）
+        child: ListenableBuilder(listenable: widget.state, builder: (context, _) {
+          final palette = paletteFor(
+              saas: AppConfig.selfSignup,
+              choice: themeChoice.value,
+              platform: WidgetsBinding.instance.platformDispatcher.platformBrightness);
+          if (_shown != null && !identical(_shown, palette)) {
+            WidgetsBinding.instance.addPostFrameCallback((_) => _repaintAll());
+          }
+          if (AppConfig.selfSignup && !identical(_shown, palette)) applyBrowserThemeColor(palette);
+          _shown = palette;
           AppColors.p = palette;
           return MaterialApp(
           // 公版那一份叫「掌櫃」（老闆 2026-12-02 定名；瀏覽器分頁的名字會被這裡蓋過去，要跟 index.html 一致）
@@ -98,8 +152,10 @@ class YinchengApp extends StatelessWidget {
           theme: buildTheme(palette),
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄
           // 公版那一份在電腦上放寬一點（老闆 2026-12-02：手機優先，電腦先放寬；櫃台用電腦排班、對帳）
-          builder: (context, child) =>
-              state.kiosk != null ? child! : ContentWidthLimit(maxWidth: AppConfig.selfSignup ? 880 : 640, child: child!),
+          // 公版的主畫面在電腦上改成左側導覽＋寬版面（修改清單 #55），一欄的限制改由主畫面、各頁自己決定
+          builder: (context, child) => widget.state.kiosk != null || AppConfig.selfSignup
+              ? child!
+              : ContentWidthLimit(maxWidth: 640, child: child!),
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
           localizationsDelegates: const [
@@ -160,9 +216,12 @@ class _AuthGateState extends State<AuthGate> {
     // 老闆幫他重設過登入密碼（ops 0172）：用臨時密碼登入後一定要先設新的。
     // 放在打卡連結前面：設好新密碼之前不打卡，連結留著，設好後才處理（Codex P2）
     if ((_signedIn ?? false) && AppScope.of(context).repo.mustResetPassword) {
-      return ChangePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
-        if (mounted) setState(() {});
-      });
+      return ContentWidthLimit(
+        maxWidth: AppConfig.selfSignup ? saasColumnWidth : 640,
+        child: ChangePasswordScreen(forced: true, recovery: AppScope.of(context).repo.recoveringPassword, onDone: () {
+          if (mounted) setState(() {});
+        }),
+      );
     }
     final link = pendingPunch;
     if ((_signedIn ?? false) && link != null) {
@@ -182,6 +241,9 @@ class _AuthGateState extends State<AuthGate> {
         if (missed && mounted) showMissedPunch(context);
       });
     }
-    return (_signedIn ?? false) ? const HomeShell() : const LoginScreen();
+    // 公版：登入頁在電腦上照舊置中一欄（主畫面自己決定要不要用電腦版面，修改清單 #55）
+    return (_signedIn ?? false)
+        ? const HomeShell()
+        : const ContentWidthLimit(maxWidth: AppConfig.selfSignup ? saasColumnWidth : 640, child: LoginScreen());
   }
 }

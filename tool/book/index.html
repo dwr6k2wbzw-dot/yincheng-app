@@ -45,6 +45,14 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
 (function () {
   var s = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
   var p = (window.YC_PRE || {})[s];
+  // 訂位頁配色（ops 0214）：先照快照、上次記的套上，不要先閃一下黑金（資料庫回來後以資料庫為準，common.js 的 YC.applyTheme）
+  var t = (p && p.theme) || null;
+  if (!t) { try { t = localStorage.getItem('yc_bt:' + s); } catch (e) {} }
+  if (t === 'light' || t === 'forest' || t === 'wine') {
+    document.documentElement.classList.add('bt-' + t);
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (m) m.content = { light: '#F4EFE6', forest: '#111A16', wine: '#170D10' }[t];
+  }
   if (!p || !p.hero_url) return;
   var l = document.createElement('link');
   // 網址算法同 common.js 的 YC.asset（這時 common.js 還沒載入）：版本號只加在內建的圖上，上傳的圖用公開檔案區的網址
@@ -138,6 +146,8 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   // fromDb：資料庫回來的那份（以它為準：資料庫沒有 logo、封面照就拿掉部署快照的舊圖）
   function applyLook(p, fromDb) {
     const lg = $('logo'), b = document.querySelector('.brand');
+    // 配色（ops 0214）：資料庫回來的那份以它為準（沒選＝黑金）；部署快照沒有這一格就先不動（<head> 已經照上次記的套了）
+    if (fromDb || 'theme' in p) YC.applyTheme(slug, p.theme);
     if (p.logo_url) {
       if (p.logo_url !== look.logo) { const u = YC.asset(p.logo_url); lg.src = u; $('fav').href = u; }
       lg.alt = ''; lg.hidden = false;

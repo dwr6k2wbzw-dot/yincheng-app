@@ -572,3 +572,61 @@ button.cd:focus-visible, button.chip:focus-visible, .langs button:focus-visible,
 @keyframes sisterNudge { 0%,100% { transform:translateY(-1px); opacity:.7; } 50% { transform:translateY(3px); opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .sister .sa { animation:none; } }
 .sister a { display:table; margin:0 auto; }
+
+/* ---------------- 訂位頁配色（修改清單 #54，ops 0214）----------------
+   店家在 App「訂位頁的樣子」選：黑金（上面原本的樣子，沒選也是黑金）／米白／墨綠／酒紅。
+   html 上加 bt-light／bt-forest／bt-wine（common.js 的 YC.applyTheme）。兩家店沒選，畫面完全不變。
+   App 裡的小預覽顏色在 lib/screens/booking_page_screen.dart 的 _bookingLook，要改一起改。 */
+html.bt-forest { --bg:#111A16; --card:#19251F; --card2:#1F2D26; --line:#2A3A33; --ink:#EEF0EA; --muted:#A3B0A8;
+  --gold:#CDBF98; --gold-hi:#E2D7B6; --gold-lo:#A89A70; --gold-soft:rgba(205,191,152,.14); --line-gold:rgba(205,191,152,.24);
+  --accent:#CDBF98; --accent-ink:#111A16; --bad:#EE8D80; --ok:#8CCBA6;
+  --card-top:#1E2B24; --field:#0D1511; --field-line:#2D3E36; --chip-line:#34463D; --ph:#829088;
+  --off:#86938C; --off2:#B1BBB4; --off-small:#C9BA8E; --glow:rgba(205,191,152,.07); --veil:17,26,22; --hero-sub:#D2D7CE;
+  --gold-shadow:rgba(205,191,152,.5); --gold-line:rgba(205,191,152,.35); --gold-wash:rgba(205,191,152,.06); --cd-bg:rgba(255,255,255,.035);
+  --card-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px -24px rgba(0,0,0,.9); --h1-shadow:0 2px 24px rgba(0,0,0,.6); }
+html.bt-wine { --bg:#170D10; --card:#211317; --card2:#29181D; --line:#3B242A; --ink:#F3E9E6; --muted:#B7A4A0;
+  --gold:#D9B38C; --gold-hi:#ECCDA8; --gold-lo:#B48C66; --gold-soft:rgba(217,179,140,.14); --line-gold:rgba(217,179,140,.24);
+  --accent:#D9B38C; --accent-ink:#170D10; --bad:#F29084; --ok:#8CCBA6;
+  --card-top:#28171B; --field:#120A0C; --field-line:#3E262C; --chip-line:#4A2C32; --ph:#958079;
+  --off:#9C8884; --off2:#C6B5B1; --off-small:#D2B08A; --glow:rgba(217,179,140,.08); --veil:23,13,16; --hero-sub:#DDCFCB;
+  --gold-shadow:rgba(217,179,140,.5); --gold-line:rgba(217,179,140,.35); --gold-wash:rgba(217,179,140,.06); --cd-bg:rgba(255,255,255,.035);
+  --card-shadow:0 1px 0 rgba(255,255,255,.03) inset, 0 18px 40px -24px rgba(0,0,0,.9); --h1-shadow:0 2px 24px rgba(0,0,0,.6); }
+/* 米白：紙感的暖白底、古銅金。字、按鈕的對比都過 WCAG AA */
+html.bt-light { color-scheme:light; --bg:#F4EFE6; --card:#FCF9F3; --card2:#F3EDE2; --line:#DDD4C4; --ink:#1E1B16; --muted:#5F584D;
+  --gold:#7D5E24; --gold-hi:#94733A; --gold-lo:#664B1A; --gold-soft:rgba(125,94,36,.10); --line-gold:rgba(125,94,36,.28);
+  --accent:#7D5E24; --accent-ink:#FCF9F3; --bad:#A93A2F; --ok:#2A6B4A;
+  --card-top:#FFFDF9; --field:#FFFDF9; --field-line:#D4CAB8; --chip-line:#D2C7B3; --ph:#746C5F;
+  --off:#A1988A; --off2:#8A8274; --off-small:#8A6A33; --glow:rgba(125,94,36,.06); --veil:244,239,230; --hero-sub:#3F3A31;
+  --gold-shadow:rgba(125,94,36,.30); --gold-line:rgba(125,94,36,.28); --gold-wash:rgba(125,94,36,.05); --cd-bg:rgba(60,45,20,.035);
+  --card-shadow:0 1px 0 rgba(255,255,255,.7) inset, 0 16px 36px -26px rgba(60,45,20,.35); --h1-shadow:none; }
+/* 上面寫死顏色的地方，換配色時改用這組變數 */
+:is(html.bt-forest, html.bt-wine, html.bt-light) body { background:radial-gradient(120% 60% at 50% 0%, var(--glow), transparent 60%), var(--bg); background-attachment:fixed; }
+:is(html.bt-forest, html.bt-wine, html.bt-light) h1 { text-shadow:var(--h1-shadow); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .card { background:linear-gradient(180deg, var(--card-top) 0%, var(--card) 38%); box-shadow:var(--card-shadow); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .card::before { background:linear-gradient(90deg, transparent, var(--gold-line), transparent); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .label::before { box-shadow:0 0 8px var(--gold-shadow); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .brand img { filter:drop-shadow(0 0 18px var(--gold-soft)); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .brand.hero::before { background:linear-gradient(to bottom, rgba(var(--veil),.50) 0%, rgba(var(--veil),.70) 55%, rgba(var(--veil),.93) 85%, var(--bg) 100%); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .brand.hero .sub { color:var(--hero-sub); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .langs { background:rgba(var(--veil),.78); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .dsel { background:var(--gold-wash); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd { background:var(--cd-bg); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:not(:disabled):hover { background:var(--gold-soft); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd.on { background:linear-gradient(160deg, var(--gold-hi) 0%, var(--gold) 45%, var(--gold-lo) 100%); box-shadow:0 6px 18px -6px var(--gold-shadow); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) span.cd.off { color:var(--off); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:disabled { color:var(--off2); background:transparent; }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:disabled small { color:var(--off-small); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.chip { border-color:var(--chip-line); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.chip.on { box-shadow:0 6px 18px -6px var(--gold-shadow); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .stepper b { color:var(--gold-hi); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) input,
+:is(html.bt-forest, html.bt-wine, html.bt-light) textarea { background:var(--field); border-color:var(--field-line); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) input::placeholder,
+:is(html.bt-forest, html.bt-wine, html.bt-light) textarea::placeholder { color:var(--ph); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .primary { box-shadow:0 10px 30px -10px var(--gold-shadow), 0 1px 0 rgba(255,255,255,.35) inset; }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .primary.ghost,
+:is(html.bt-forest, html.bt-wine, html.bt-light) .primary.danger { box-shadow:none; }
+:is(html.bt-forest, html.bt-wine, html.bt-light) .primary.danger { border-color:color-mix(in srgb, var(--bad) 50%, transparent); }
+/* 米白：人數的數字、按下去的金色字用深一點的古銅（淺底上 gold-hi 太淡） */
+html.bt-light .stepper b { color:var(--gold); }
+html.bt-light button.chip:not(:disabled):hover { color:var(--gold); }

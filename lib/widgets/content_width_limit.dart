@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../theme.dart';
 
 /// 電腦、平板上內容置中、最寬 [maxWidth]，不要拉滿整個螢幕（2026-11-10）。
@@ -25,4 +26,21 @@ class ContentWidthLimit extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 公版電腦版面（修改清單 #55）：螢幕至少這麼寬，主畫面改成左側導覽、寬版面
+const desktopMinWidth = 1024.0;
+
+/// 公版、而且螢幕夠寬（打卡平板不算：平板照舊滿版）。[saas] 給測試用（主畫面的 saasNav）
+bool isDesktop(BuildContext context, {bool saas = AppConfig.selfSignup}) =>
+    saas && MediaQuery.sizeOf(context).width >= desktopMinWidth;
+
+/// 公版一般頁面的寬度（原本整個 App 外面的那一欄）
+const saasColumnWidth = 880.0;
+
+/// 公版另外開的頁面（表單、設定…）：電腦上照舊置中一欄；主畫面（'/'）、打卡機自己決定
+Widget pageWidthLimit(PageRoute<dynamic> route, Widget child) {
+  final name = route.settings.name;
+  if (name == '/' || name == '/kiosk') return child;
+  return ContentWidthLimit(maxWidth: saasColumnWidth, child: child);
 }
