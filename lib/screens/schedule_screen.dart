@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -10,6 +11,7 @@ import '../data/store_hours.dart';
 import '../data/next_shift.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
+import '../data/schedule_week.dart';
 import '../data/shift_off_rules.dart';
 import '../data/shift_photo_upload.dart';
 import '../data/shift_marks.dart';
@@ -30,8 +32,10 @@ import '../data/saas_words.dart';
 /// 小城外：班別代碼 B／BH／RBK、休、指休；兼職填時段；以時數統計。
 /// 老闆／店長可點格子改班、點日期加備註、管理人員、填統計數字、上傳原始班表照片。
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key, required this.membership});
+  const ScheduleScreen({super.key, required this.membership, this.allowWeekView});
   final Membership membership;
+  /// 有沒有「月／週」切換（修改清單 #52：只在公版；測試可以直接打開）
+  final bool? allowWeekView;
   @override
   State<ScheduleScreen> createState() => _ScheduleScreenState();
 }
@@ -65,10 +69,30 @@ final _rangeRe = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');
 /// 格子裡顯示的字：時段拆成兩行
 String _cellText(String? m) => m == null ? '' : (ShiftMonth.isRange(m) ? m.replaceFirst('-', '\n') : m);
 
+/// 班表一欄（一天）。月檢視：這個月以外的日子 [day] 是 null（空欄）。
+/// 週檢視（公版，修改清單 #52）：跨到另一個月的日子 [other]＝true，記號從那個月的班表來。
+class _Col {
+  const _Col(this.date, this.day, this.data, this.setup, {this.other = false});
+  final DateTime? date;
+  final int? day; // [data] 那個月的第幾天
+  final ShiftMonth? data;
+  final ShiftPlanSetup? setup;
+  final bool other;
+  bool get ok => day != null && data != null;
+}
+
+const _weekViewPref = 'schedule_week_view';
+
 class _ScheduleScreenState extends State<ScheduleScreen> {
   // 營業日那個月（每月 1 號凌晨 6 點前還在上個月最後一天的班：先看到那個月、「今天」卡片才在）
   DateTime _month = bizMonth();
   int _week = 0; // 第幾週（0 起算，以週日為一週開始）
+  // 公版：週檢視（修改清單 #52，老闆 2026-12-07）：一週七天排滿、跨月也一樣，左右切上一週／下一週。
+  // 跨月時另一個月的班表放在 [_spill]；點那個月的格子會先把那個月換成主要的月份（_month），改班照原本的流程。
+  bool _weekView = false;
+  DateTime _weekStart = sundayOf(bizToday());
+  ShiftMonth? _spill;
+  ShiftPlanSetup? _spillSetup;
   late Future<ShiftMonth> _future;
   ShiftMonth? _data;
   ShiftPlanSetup? _setup; // 每天要幾人、指休等（讀不到就是 null，不影響看班表）
@@ -88,6 +112,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool get _swapping => _swapFrom != null && _swapFrom!.month == _month;
 
   bool get _canEdit => widget.membership.isManager;
+  bool get _allowWeek => widget.allowWeekView ?? AppConfig.selfSignup;
   bool get _photoApi => _photoAi == 'api';
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -139,7 +164,116 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _week = _weekOf(bizToday());
       _future = _load();
       if (AppConfig.selfSignup) _next = _loadNext();
+      if (_allowWeek) _loadViewPref();
     }
+  }
+
+  /// 上次用週檢視就照舊打開週檢視（記在這支手機）
+  Future<void> _loadViewPref() async {
+    try {
+      final on = (await SharedPreferences.getInstance()).getBool(_weekViewPref) ?? false;
+      if (on && mounted && !_weekView) _setWeekView(true, save: false);
+    } catch (_) {}
+  }
+
+  /// 切換月／週檢視
+  void _setWeekView(bool on, {bool save = true}) {
+    if (on == _weekView) return;
+    setState(() {
+      _weekView = on;
+      if (on) {
+        // 從目前看的那一週開始
+        final w = _weeks()[_week.clamp(0, _weeks().length - 1)];
+        _weekStart = sundayOf(DateTime(_month.year, _month.month, w.$1));
+      } else {
+        final first = weekTouches(_weekStart, _month) && _weekStart.month == _month.month && _weekStart.year == _month.year
+            ? _weekStart
+            : DateTime(_month.year, _month.month, 1);
+        _week = _weekOf(first);
+      }
+    });
+    if (on) _ensureSpill();
+    if (save) {
+      SharedPreferences.getInstance().then((p) => p.setBool(_weekViewPref, on)).catchError((_) => false);
+    }
+  }
+
+  /// 週檢視跨月：讀另一個月的班表（已經讀過就不再讀）
+  Future<void> _ensureSpill() async {
+    final sm = _weekView ? spillMonthOf(_weekStart, _month) : null;
+    if (sm == null) return;
+    if (_spill != null && _spill!.month.year == sm.year && _spill!.month.month == sm.month) return;
+    final m = _month, ws = _weekStart;
+    try {
+      final r = await Future.wait<Object?>([
+        _repo.shiftMonth(_store, sm),
+        _repo.shiftPlanSetup(_store, sm).then<ShiftPlanSetup?>((v) => v, onError: (_) => null),
+      ]);
+      if (!mounted || m != _month || ws != _weekStart) return;
+      setState(() {
+        _spill = r[0] as ShiftMonth;
+        _spillSetup = r[1] as ShiftPlanSetup?;
+      });
+    } catch (_) {} // 讀不到另一個月：那幾天先空著，不擋這個月
+  }
+
+  /// 週檢視：上一週／下一週
+  void _moveWeek(int n) {
+    final ws = DateTime(_weekStart.year, _weekStart.month, _weekStart.day + 7 * n);
+    final keep = weekTouches(ws, _month);
+    setState(() {
+      _swapFrom = keep ? _swapFrom : null;
+      _weekStart = ws;
+      if (!keep) {
+        // 這週已經不在原本的月份：換成這週開始的那個月（另一個月剛好是讀過的那一個就直接拿來用）
+        final nm = DateTime(ws.year, ws.month);
+        final reuse = _spill != null && _spill!.month.year == nm.year && _spill!.month.month == nm.month;
+        final oldData = _data, oldSetup = _setup;
+        _month = nm;
+        _data = reuse ? _spill : null;
+        _setup = reuse ? _spillSetup : null;
+        _spill = oldData;
+        _spillSetup = oldSetup;
+        _leave = null;
+        _comp = null;
+        _week = _weekOf(ws.month == nm.month ? ws : nm);
+      }
+    });
+    if (keep) {
+      _ensureSpill();
+    } else {
+      _reload(next: false);
+    }
+  }
+
+  /// 週檢視：點了另一個月的格子 → 把那個月換成主要的月份（畫面上還是同一週），再照原本的流程改
+  Future<void> _useOtherMonth() async {
+    final o = _spill;
+    if (o == null) return;
+    setState(() {
+      final oldData = _data, oldSetup = _setup;
+      _month = DateTime(o.month.year, o.month.month);
+      _data = o;
+      _setup = _spillSetup;
+      _spill = oldData;
+      _spillSetup = oldSetup;
+      _leave = null;
+      _comp = null;
+    });
+    // 特休剩餘、未休補休是每個月的：換月份後重讀（不重讀班表，才不會把剛改的格子蓋回去）
+    final m = _month;
+    try {
+      final r = await Future.wait<Object?>([
+        _repo.specialLeaveStatus(_store, m).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
+        _repo.compLeaveCarry(_store, m).then<Map<String, double>?>((v) => v, onError: (_) => null),
+      ]);
+      if (mounted && m == _month) {
+        setState(() {
+          _leave = r[0] as Map<String, SpecialLeave>?;
+          _comp = r[1] as Map<String, double>?;
+        });
+      }
+    } catch (_) {}
   }
 
   Future<ShiftMonth> _load() async {
@@ -171,6 +305,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _leave = r[2] as Map<String, SpecialLeave>?;
       _markTimes = t;
       _comp = c;
+      if (_weekView) {
+        // 週檢視跨月：另一個月也重讀（重新整理、改完設定回來時兩個月都要是新的）
+        _spill = null;
+        _spillSetup = null;
+        _ensureSpill();
+      }
     }
     return d;
   }
@@ -237,7 +377,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             _setup = null;
                             _reload(next: false);
                           }
-                          setState(() => _week = _weekOf(date));
+                          setState(() {
+                            _week = _weekOf(date);
+                            if (_weekView) {
+                              _weekStart = sundayOf(date);
+                              _spill = null;
+                              _spillSetup = null;
+                            }
+                          });
+                          if (_weekView) _ensureSpill();
                         },
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
@@ -939,19 +1087,43 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           final d = _data ?? snap.data!;
           final weeks = _weeks();
           final wk = weeks[_week.clamp(0, weeks.length - 1)];
-          final full = d.people.where((p) => d.shows(p) && p.isFull).toList();
-          final part = d.people.where((p) => d.shows(p) && !p.isFull).toList();
+          final cols = _weekView ? _weekCols(d) : _monthCols(d, wk);
+          // 週檢視跨月：另一個月有排班的人（已隱藏的）也列出來
+          bool shows(ShiftPerson p) =>
+              d.shows(p) || (_weekView && cols.any((c) => c.other && c.data != null && c.data!.shows(p)));
+          final full = d.people.where((p) => shows(p) && p.isFull).toList();
+          final part = d.people.where((p) => shows(p) && !p.isFull).toList();
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-              Row(children: [
-                IconButton(tooltip: '上個月', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
-                Expanded(
-                  child: Text(DateFormat('yyyy 年 M 月', 'zh_TW').format(_month),
-                      textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
-                ),
-                IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
-              ]),
+              if (_weekView)
+                Row(children: [
+                  IconButton(
+                      key: const Key('week-prev'),
+                      tooltip: '上一週',
+                      onPressed: () => _moveWeek(-1),
+                      icon: const Icon(Icons.chevron_left)),
+                  Expanded(
+                    child: Text(weekRangeText(_weekStart),
+                        key: const Key('week-range'),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: AppType.title, fontFeatures: [FontFeature.tabularFigures()])),
+                  ),
+                  IconButton(
+                      key: const Key('week-next'),
+                      tooltip: '下一週',
+                      onPressed: () => _moveWeek(1),
+                      icon: const Icon(Icons.chevron_right)),
+                ])
+              else
+                Row(children: [
+                  IconButton(tooltip: '上個月', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
+                  Expanded(
+                    child: Text(DateFormat('yyyy 年 M 月', 'zh_TW').format(_month),
+                        textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
+                  ),
+                  IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+                ]),
               if (AppConfig.selfSignup) _nextShiftCard(),
               _todayCard(d),
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
@@ -973,6 +1145,28 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     markBg: _markBg,
                     onChanged: _reload),
               const SizedBox(height: 8),
+              // 公版：月／週檢視（修改清單 #52）
+              if (_allowWeek) ...[
+                Row(children: [
+                  SegmentedButton<bool>(
+                    key: const Key('schedule-view'),
+                    segments: const [
+                      ButtonSegment(value: false, label: Text('月')),
+                      ButtonSegment(value: true, label: Text('週')),
+                    ],
+                    selected: {_weekView},
+                    showSelectedIcon: false,
+                    onSelectionChanged: (v) => _setWeekView(v.first),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(_weekView ? '一週七天，可以跨月；左右箭頭換週' : '這個月分週看',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  ),
+                ]),
+                const SizedBox(height: 8),
+              ],
+              if (!_weekView)
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(children: [
@@ -1011,7 +1205,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 )
               else ...[
                 if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
-                SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, wk, full, part)),
+                SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
               ],
               const SizedBox(height: 8),
               Wrap(spacing: 12, runSpacing: 4, children: [
@@ -1041,7 +1235,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               const SizedBox(height: 16),
               // 兩家店同一張月統計（老闆 2026-12-02：隱城改成跟小城外一樣）
-              if (full.isNotEmpty || part.isNotEmpty) _hoursSummary(d, [...full, ...part]),
+              if (full.isNotEmpty || part.isNotEmpty) _hoursSummary(d, [...full, ...part].where(d.shows).toList()),
               const SizedBox(height: 12),
               _photoRow(d),
               const SizedBox(height: 16),
@@ -1256,23 +1450,71 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
-  Widget _weekGrid(ShiftMonth d, (int, int) wk, List<ShiftPerson> full, List<ShiftPerson> part) {
-    final scheduled = isMonthScheduled(d, _setup);
-    // 一週固定 7 欄（月初、月底不足的日子留空），寬度依螢幕平分
+  /// 月檢視的一週：7 欄，這個月以外的日子空著
+  List<_Col> _monthCols(ShiftMonth d, (int, int) wk) {
     final firstWd = DateTime(_month.year, _month.month, wk.$1).weekday % 7;
-    final cols = List<int?>.generate(7, (i) {
+    return List<_Col>.generate(7, (i) {
       final day = wk.$1 + (i - firstWd);
-      return (day >= wk.$1 && day <= wk.$2) ? day : null;
+      return (day >= wk.$1 && day <= wk.$2)
+          ? _Col(DateTime(_month.year, _month.month, day), day, d, _setup)
+          : const _Col(null, null, null, null);
     });
+  }
+
+  /// 週檢視：週日到週六 7 天，跨到另一個月的日子用那個月的班表（還沒讀到就先空著）
+  List<_Col> _weekCols(ShiftMonth d) => List<_Col>.generate(7, (i) {
+        final date = DateTime(_weekStart.year, _weekStart.month, _weekStart.day + i);
+        if (date.year == _month.year && date.month == _month.month) return _Col(date, date.day, d, _setup);
+        final o = _spill;
+        final ok = o != null && o.month.year == date.year && o.month.month == date.month;
+        return _Col(date, date.day, ok ? o : null, ok ? _spillSetup : null, other: true);
+      });
+
+  /// 某一欄那個人有沒有填不能上（同 [_cantWork]，但看那一欄那個月的排班設定）
+  bool _cantWorkAt(_Col c, ShiftPerson p) =>
+      StoreFeatures.of(_storeName).showPartUnavailable &&
+      (!p.isFull || (c.setup?.rules[p.id]?.markCantWork ?? false)) &&
+      c.setup?.requests[p.id]?[c.day] == 'off';
+
+  /// 點格子：另一個月的先換成主要的月份；換班中不能跨月（換班的檢查只看一個月的班表）
+  void _tapCell(_Col c, ShiftPerson p) {
+    final day = c.day!;
+    if (c.other) {
+      if (_swapping) {
+        showMessage(context, '換班要選同一個月的兩格；跨月的請分兩次改', error: true);
+        return;
+      }
+      _useOtherMonth();
+      _editCell(p, day, _data!.mark(p.id, day));
+      return;
+    }
+    final m = c.data!.mark(p.id, day);
+    _swapping ? _swapTo(p, day, m) : _editCell(p, day, m);
+  }
+
+  void _tapNote(_Col c) {
+    if (c.other) {
+      if (_swapping) return;
+      _useOtherMonth();
+      _editNote(c.day!, _data!.notes[c.day!]);
+      return;
+    }
+    _editNote(c.day!, c.data!.notes[c.day!]);
+  }
+
+  Widget _weekGrid(ShiftMonth d, List<_Col> cols, List<ShiftPerson> full, List<ShiftPerson> part) {
+    // 一週固定 7 欄（月檢視：月初、月底不足的日子留空），寬度依螢幕平分
     const wd = ['日', '一', '二', '三', '四', '五', '六'];
     final today = bizToday();
+    final spans = cols.where((c) => c.date != null).map((c) => c.date!.month).toSet().length > 1;
     return LayoutBuilder(builder: (context, box) {
       // 每格左右各有 1px 間距，要先扣掉，不然最右邊一欄會被裁掉（2026-10-29）
       const nameW = 52.0, sumW = 28.0;
       final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(30.0, 60.0);
       // [speech]：讀螢幕軟體念的一句（人名、日期、班別；修改清單 #40）
-      Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border, String? speech}) {
+      Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border, String? speech, Key? key}) {
         final box = GestureDetector(
+          key: key,
           onTap: onTap,
           child: Container(
             width: cellW,
@@ -1302,13 +1544,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
             width: sumW,
             child: Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted)),
           );
+      String? markAt(_Col c, ShiftPerson p) => c.ok ? c.data!.mark(p.id, c.day!) : null;
       // 看天數的店（隱城）：這週兼職的班全是時段時，兼職也照時段算時數（0174；跨夜算到隔天）；有 V／O 就照舊算班數
       final partHours = _codeHours != null ||
           (() {
             final on = [
               for (final p in part)
-                for (final day in cols.whereType<int>())
-                  if (ShiftMonth.isOn(d.mark(p.id, day))) d.mark(p.id, day)
+                for (final c in cols)
+                  if (ShiftMonth.isOn(markAt(c, p))) markAt(c, p)
             ];
             return on.isNotEmpty && on.every(ShiftMonth.isRange);
           })();
@@ -1316,23 +1559,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         final ch = _codeHours ?? (partHours ? const <String, double>{} : null);
         final String total;
         if (ch != null && !p.isFull) {
-          total = _num(cols.whereType<int>().fold(0.0, (a, day) => a + ShiftMonth.hoursOf(d.mark(p.id, day), ch)));
+          total = _num(cols.fold(0.0, (a, c) => a + ShiftMonth.hoursOf(markAt(c, p), ch)));
         } else {
-          total = '${cols.whereType<int>().where((day) {
-            final m = d.mark(p.id, day);
+          total = '${cols.where((c) {
+            final m = markAt(c, p);
             return p.isFull ? ShiftMonth.isOff(m) : ShiftMonth.isOn(m);
           }).length}';
         }
         return Row(children: [
           name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}'),
-          for (final day in cols)
-            if (day == null)
+          for (final c in cols)
+            if (!c.ok)
               cell(const SizedBox.shrink())
             else
               () {
-                final m = d.mark(p.id, day);
+                final day = c.day!;
+                final m = markAt(c, p);
                 // 兼職填了不能上（老闆 2026-12-02，調班時看得到）：格子右上角一個紅點
-                final cant = _cantWork(p, day);
+                final cant = _cantWorkAt(c, p);
                 // 公版格子加高到 44、時段的字放大（試用報告 2026-12-02：格子約 34px、兼職時段兩行字很小）；兩家店照舊
                 // 窄的手機放不下時整個縮小，不要把「18:00」拆成兩半
                 final text = FittedBox(
@@ -1347,6 +1591,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                             fontWeight: FontWeight.w600)),
                   ),
                 );
+                final picked = !c.other &&
+                    _swapFrom?.personId == p.id &&
+                    _swapFrom?.day == day &&
+                    _swapFrom?.month == _month;
                 return cell(
                   cant
                       ? Stack(fit: StackFit.expand, children: [
@@ -1354,15 +1602,16 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           Positioned(top: 2, right: 2, child: _cantDot()),
                         ])
                       : text,
+                  key: _weekView ? Key('week-cell-${p.id}-${c.date!.month}-$day') : null,
                   h: AppConfig.selfSignup ? 44 : (_codeHours != null || _ranges.isNotEmpty ? 34 : 30),
                   bg: _markBg(m),
-                  border: _swapFrom?.personId == p.id && _swapFrom?.day == day && _swapFrom?.month == _month
+                  border: picked
                       ? Border.all(color: AppColors.primary, width: 2.5)
                       : _markBg(m) == null
                           ? Border.all(color: AppColors.cardHigh)
                           : null,
-                  onTap: _canEdit ? () => _swapping ? _swapTo(p, day, m) : _editCell(p, day, m) : null,
-                  speech: '${p.label}，${DateFormat('M/d（E）', 'zh_TW').format(DateTime(_month.year, _month.month, day))}，'
+                  onTap: _canEdit ? () => _tapCell(c, p) : null,
+                  speech: '${p.label}，${DateFormat('M/d（E）', 'zh_TW').format(c.date!)}，'
                       '${_markSpeech(m)}${cant ? '，填了不能上' : ''}',
                 );
               }(),
@@ -1376,40 +1625,51 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           // 標題：星期、日期、備註
           Row(children: [
             name(''),
-            for (final (i, day) in cols.indexed)
+            for (final (i, c) in cols.indexed)
               () {
                 // 今天：整格金色圓角底、字換深色，跟備註（架聖誕樹）的標籤一樣好找（老闆 2026-12-06；原本只有數字變金色）
-                final isToday = day != null && today.year == _month.year && today.month == _month.month && today.day == day;
+                final date = c.date;
+                final isToday = date != null && date.year == today.year && date.month == today.month && date.day == today.day;
+                // 週檢視跨月：每個月的第一欄寫「12/1」，看得出換月了
+                final label = date == null
+                    ? ''
+                    : (spans && (i == 0 || date.day == 1) ? '${date.month}/${date.day}' : '${date.day}');
                 return cell(
                   Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                     Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: isToday ? AppColors.onPrimary : AppColors.muted)),
-                    Text(day == null ? '' : '$day',
-                        style: TextStyle(
-                            fontSize: AppType.small,
-                            fontWeight: FontWeight.w700,
-                            color: isToday ? AppColors.onPrimary : null)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(label,
+                          style: TextStyle(
+                              fontSize: AppType.small,
+                              fontWeight: FontWeight.w700,
+                              color: isToday ? AppColors.onPrimary : null)),
+                    ),
                   ]),
                   h: 36,
                   bg: isToday ? AppColors.primary : null,
-                  onTap: day != null && _canEdit ? () => _editNote(day, d.notes[day]) : null,
+                  onTap: c.ok && _canEdit ? () => _tapNote(c) : null,
                 );
               }(),
             sum(''),
           ]),
-          if (cols.any((day) => day != null && d.notes[day] != null))
+          if (cols.any((c) => c.ok && c.data!.notes[c.day!] != null))
             Row(children: [
               name(''),
-              for (final day in cols)
-                cell(
-                  Text(day == null ? '' : (d.notes[day] ?? ''),
-                      maxLines: 2,
-                      textAlign: TextAlign.center,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: AppType.micro, color: Colors.black)),
-                  bg: day != null && d.notes[day] != null ? const Color(0xFF7CC6F2) : null,
-                  h: 34, // 字放大到 12，兩行才放得下（2026-11-12）
-                  onTap: day != null && _canEdit ? () => _editNote(day, d.notes[day]) : null,
-                ),
+              for (final c in cols)
+                () {
+                  final note = c.ok ? c.data!.notes[c.day!] : null;
+                  return cell(
+                    Text(note ?? '',
+                        maxLines: 2,
+                        textAlign: TextAlign.center,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: AppType.micro, color: Colors.black)),
+                    bg: note != null ? const Color(0xFF7CC6F2) : null,
+                    h: 34, // 字放大到 12，兩行才放得下（2026-11-12）
+                    onTap: c.ok && _canEdit ? () => _tapNote(c) : null,
+                  );
+                }(),
               sum(''),
             ]),
           const SizedBox(height: 4),
@@ -1430,15 +1690,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           const SizedBox(height: 4),
           Row(children: [
             name(sw('人力'), bold: true, color: AppColors.primary),
-            for (final day in cols)
+            for (final c in cols)
               () {
+                if (!c.ok) return cell(const Text(''));
+                final cd = c.data!, day = c.day!;
+                final cm = DateTime(c.date!.year, c.date!.month);
                 // 比需要的人少就標紅（2026-11-16 健檢 B2；讀不到排班設定就不標；還沒開始排的日子不標，整片紅只會干擾）
-                final short = day != null &&
-                    _setup != null &&
-                    (scheduled || d.people.any((p) => d.mark(p.id, day) != null)) &&
-                    d.staffing(day) < dayNeed(_month, day, _setup);
+                final short = c.setup != null &&
+                    (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null)) &&
+                    cd.staffing(day) < dayNeed(cm, day, c.setup);
                 return cell(
-                  Text(day == null ? '' : '${d.staffing(day)}',
+                  Text('${cd.staffing(day)}',
                       style: TextStyle(
                           fontSize: AppType.small,
                           fontWeight: FontWeight.w800,
