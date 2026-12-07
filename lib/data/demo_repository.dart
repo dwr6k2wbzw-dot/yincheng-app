@@ -2199,8 +2199,8 @@ class DemoRepository implements Repository {
     String storeId, {
     int limit = 60,
   }) async {
-    // 0020：正職也看得到營收
-    return List.of(_revList(storeId))
+    // 0020：正職也看得到營收；公版的正職、開關關著只看得到昨天以後（0209）
+    return [for (final e in _revList(storeId)) if (_revenueSeen(storeId, e)) e]
       ..sort((a, b) => b.bizDate.compareTo(a.bizDate));
   }
 
@@ -2833,6 +2833,8 @@ class DemoRepository implements Repository {
 
   @override
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month) async {
+    // 公版的正職、開關關著：月合計、成本率看不到（同資料庫 0209；App 也不顯示）
+    if (_moneyLimited(storeId)) return MonthlySummary(month: month, revenue: 0, guests: 0, drinksRevenue: 0, foodRevenue: 0);
     if (_fresh || !isSampleStore(storeId) || _cafeDemo(storeId)) return _ownSummary(storeId, month);
     if (_isStaff || storeId != 'yc') {
       return MonthlySummary(
@@ -2919,7 +2921,7 @@ class DemoRepository implements Repository {
     final f = DateTime(from.year, from.month, from.day), t = DateTime(to.year, to.month, to.day);
     return [
       for (final e in _revList(storeId))
-        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received, e.guests),
     ]..sort((a, b) => a.date.compareTo(b.date));
   }
 
@@ -2963,7 +2965,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<double?> pettyCashBalance(String storeId) async =>
-      storeId == 'yc' ? 5000 : null;
+      storeId == 'yc' && !_moneyLimited(storeId) ? 5000 : null;
 
   @override
   Future<DateTime> businessDate(String storeId) async {
@@ -3250,7 +3252,7 @@ class DemoRepository implements Repository {
     String storeId, {
     int limit = 30,
   }) async =>
-      (_purchases.where((p) => _purchaseIn(p, storeId)).toList()
+      (_purchases.where((p) => _purchaseSeen(p, storeId)).toList()
             ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate)))
           .take(limit)
           .toList();
@@ -3270,7 +3272,7 @@ class DemoRepository implements Repository {
       _purchases
           .where(
             (p) =>
-                _purchaseIn(p, storeId) &&
+                _purchaseSeen(p, storeId) &&
                 p.purchaseDate.year == month.year &&
                 p.purchaseDate.month == month.month,
           )
@@ -3348,6 +3350,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<QuoteLine>> purchaseQuoteLines(String storeId) async {
+    if (_moneyLimited(storeId)) return const []; // 公版的正職、開關關著看不到進貨單價（0209）
     QuoteLine q(
       String n,
       String? u,
@@ -4744,6 +4747,34 @@ class DemoRepository implements Repository {
   Future<void> clearStoreLine(String storeId) async {
     _storeLine.remove(storeId);
     _lineLinksVia.remove(storeId); // 0161：解除帳號時，透過這個帳號綁的私訊一起拿掉
+  }
+
+  // ops 0209：正職看不看得到全店營收（公版的店預設關、老闆可以開；兩家店一律看得到）
+  final Map<String, bool> _staffMoney = {};
+  bool _staffMoneyOk(String storeId) => !AppConfig.selfSignup || (_staffMoney[storeId] ?? false);
+  /// 這個人現在只看得到最近的營收、進貨（公版的正職、開關關著；同資料庫 0209）
+  bool _moneyLimited(String storeId) => AppConfig.selfSignup && !_fresh && _staffAt(storeId) && !_staffMoneyOk(storeId) ||
+      AppConfig.selfSignup && _fresh && _isStaff && !_staffMoneyOk(storeId);
+  DateTime get _recentDay {
+    final t = bizToday();
+    return DateTime(t.year, t.month, t.day - 1);
+  }
+  bool _revenueSeen(String storeId, RevenueEntry e) => !_moneyLimited(storeId) || !e.bizDate.isBefore(_recentDay);
+  /// 進貨：開關關著時只看得到最近 2 天新增的、或進貨日期是昨天以後的
+  bool _purchaseSeen(Purchase p, String storeId) {
+    if (!_purchaseIn(p, storeId)) return false;
+    if (!_moneyLimited(storeId)) return true;
+    final created = _purchaseMeta[p.id]?.$2;
+    return !p.purchaseDate.isBefore(_recentDay) ||
+        (created != null && created.isAfter(DateTime.now().subtract(const Duration(hours: 48))));
+  }
+  @override
+  Future<bool> staffMoneyVisible(String storeId) async => _staffMoneyOk(storeId);
+  @override
+  Future<void> setStaffMoneyVisible(String storeId, bool on) async {
+    if (_isStaff || _isManager) throw Exception('message: 只有老闆可以設定正職看不看得到營收,');
+    if (!AppConfig.selfSignup) throw Exception('message: 這家店的正職照舊看得到營收,');
+    _staffMoney[storeId] = on;
   }
 
   // 0163：打卡設定（示範：第一家店開著打卡、其他店關著；寬限 30、補登 3）

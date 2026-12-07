@@ -3187,6 +3187,20 @@ class SupabaseRepository implements Repository {
     await _db.rpc('store_line_clear', params: {'p_store': storeId});
   }
   @override
+  Future<bool> staffMoneyVisible(String storeId) async {
+    try {
+      return await _db.rpc('staff_money_visible', params: {'p_store': storeId}) as bool? ?? true;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return true; // 資料庫還沒 0209：照舊看得到
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setStaffMoneyVisible(String storeId, bool on) =>
+      _db.rpc('staff_money_set', params: {'p_store': storeId, 'p_on': on});
+
+  @override
   Future<AttendanceSettings> attendanceSettings(String storeId) async {
     final r = await _db.rpc('attendance_settings', params: {'p_store': storeId});
     final rows = r is List ? r : const [];

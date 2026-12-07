@@ -173,9 +173,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  /// 看得到全店營收、成本率（ops 0209：公版的正職要老闆打開；兩家店的正職照舊看得到）
+  bool get _money => AppScope.of(context).canSeeMoney(widget.membership);
+  bool? _moneyLoaded; // 這份資料是照哪一種讀的；開關問到之後不一樣就重讀
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_started && _moneyLoaded != null && _moneyLoaded != _money) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload(keep: false);
+      });
+    }
     final visible = TickerMode.valuesOf(context).enabled;
     if (_started && visible && !_visible && _changed) {
       _changed = false;
@@ -197,7 +206,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final id = widget.membership.storeId;
     final d = _DashboardData()..month = _month;
     if (widget.membership.isPartTime) return d;
-    if (!widget.membership.canSeeRevenue) {
+    if (!_money) {
       final p = repo.peekPettyCashBalance(id);
       if (p == null) return null;
       d.petty = p.$1;
@@ -231,12 +240,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<_DashboardData> _load() async {
+    _moneyLoaded = _money;
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final d = _DashboardData()..month = _month;
     if (widget.membership.isPartTime) return d; // 兼職只看交接、提醒
-    if (!widget.membership.canSeeRevenue) d.petty = await repo.pettyCashBalance(id);
-    if (widget.membership.canSeeRevenue) {
+    if (!_money) d.petty = await repo.pettyCashBalance(id);
+    if (_money) {
       // 打平、目標線（ops 0206）：讀不到（資料庫還沒更新）就不畫
       final linesF = widget.membership.isManager
           ? repo.breakevenLines(id).then<BreakevenLines?>((v) => v, onError: (_) => null)
@@ -665,7 +675,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ? '兼職帳號：可以看訂位、班表、交接與提醒。點右上角的「交接」寫交接、打勾提醒。'
                         : '兼職帳號：可以看訂位、班表、交接與提醒。點右上角小鈴鐺左邊的「交接・提醒」圖示寫交接、打勾提醒。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-              ] else if (widget.membership.canSeeRevenue)
+              ] else if (_money)
                 ..._managerView(d)
               else
                 ..._staffView(d),
@@ -678,11 +688,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),
         const SizedBox(height: 12),
         SectionCard(
-          child: Text(AppConfig.selfSignup ? '這個身分看不到營收與成本分析。\n可以在下方「帳務」分頁記錄進貨與盤點。' : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+          child: Text(
+              // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
+              AppConfig.selfSignup && widget.membership.role == Role.staff
+                  ? '全店營收、成本率只有老闆、店長看得到（老闆可以在「員工」頁打開）。\n'
+                      '你可以在下方「帳務」分頁記日結、進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
+                  : AppConfig.selfSignup ? '這個身分看不到營收與成本分析。\n可以在下方「帳務」分頁記錄進貨與盤點。' : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+              key: const Key('staff-money-note'),
               style: TextStyle(color: AppColors.muted, height: 1.5)),
         ),
         const SizedBox(height: 12),
-        StatTile(label: '零用金結餘', value: d.petty == null ? '—' : ntd(d.petty!)),
+        if (!(AppConfig.selfSignup && widget.membership.role == Role.staff)) // 公版正職開關關著：零用金也看不到（0209）
+          StatTile(label: '零用金結餘', value: d.petty == null ? '—' : ntd(d.petty!)),
       ];
 
   List<Widget> _managerView(_DashboardData d) {
