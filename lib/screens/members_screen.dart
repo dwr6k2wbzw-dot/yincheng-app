@@ -29,12 +29,20 @@ const invitableRoles = [Role.manager, Role.staff, Role.parttime];
 /// 產生邀請碼
 class InviteScreen extends StatefulWidget {
   const InviteScreen(
-      {super.key, required this.current, required this.ownerStores, this.people = const [], this.person});
+      {super.key,
+      required this.current,
+      required this.ownerStores,
+      this.people = const [],
+      this.person,
+      this.invites = const []});
   final Membership current;
   final List<Membership> ownerStores;
 
   /// 這家店班表上還沒對應 App 帳號的人（邀請時可以選「他已經在班表上」，ops 0204）
   final List<ShiftPerson> people;
+
+  /// 這家店還在等待加入的邀請碼：已經發給班表上某個人的，選人時標出來、不能再選（第四份報告 Q25）
+  final List<MemberInvite> invites;
 
   /// 從員工名單點某個人按「邀請他用 App」：預先選好他
   final ShiftPerson? person;
@@ -98,6 +106,9 @@ class _InviteScreenState extends State<InviteScreen> {
     }
   }
 
+  /// 班表上這個人已經有一組還沒用、還沒過期的邀請碼
+  MemberInvite? _pendingFor(ShiftPerson p) => pendingInviteFor(widget.invites, p.id);
+
   /// 對到班表上已經有的人：只有邀這一家店時可以（那個人是這家店班表上的）
   bool get _personMode => _shift == 'person' && _stores.length == 1 && _stores.first == widget.current.storeId;
 
@@ -110,20 +121,30 @@ class _InviteScreenState extends State<InviteScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-            const Text('他是班表上的誰？', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+            const SheetTitle('他是班表上的誰？'),
             const SizedBox(height: 4),
             Text(swBind('只列還沒對應 App 帳號的人；他用邀請碼加入，就自動對應好。'),
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 8),
             for (final p in widget.people)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text(p.label),
-                subtitle: Text([p.isFull ? '正職' : '兼職', if (!p.active) '已隱藏'].join('・'),
-                    style: const TextStyle(fontSize: AppType.small)),
-                selected: p.id == _person?.id,
-                onTap: () => Navigator.pop(c, p),
-              ),
+              Builder(builder: (_) {
+                final pending = _pendingFor(p);
+                return ListTile(
+                  key: Key('invite-person-${p.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  enabled: pending == null,
+                  title: Text(p.label),
+                  subtitle: Text(
+                      [
+                        p.isFull ? '正職' : '兼職',
+                        if (!p.active) '已隱藏',
+                        if (pending != null) pendingInviteNote(pending),
+                      ].join('・'),
+                      style: const TextStyle(fontSize: AppType.small)),
+                  selected: p.id == _person?.id,
+                  onTap: () => Navigator.pop(c, p),
+                );
+              }),
           ]),
         ),
       ),
@@ -161,6 +182,12 @@ class _InviteScreenState extends State<InviteScreen> {
           contentPadding: EdgeInsets.zero,
         ),
       if (_personErr != null) FieldNote(_personErr!),
+      if (_shift == 'person' && _person != null && _pendingFor(_person!) != null)
+        Padding(
+          padding: const EdgeInsets.only(left: 4, bottom: 4),
+          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。忘了碼可以回員工頁「等待加入」按「重發」，不用再產生一組。',
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
+        ),
       RadioListTile<String>(
         value: 'none',
         groupValue: _shift,

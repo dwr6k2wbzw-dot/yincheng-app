@@ -1,5 +1,6 @@
 // 第四份報告剩下的（公版試用）：不用瀏覽器的部分。人名都是示範資料（虛構）。
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/invite_link.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/schedule_health.dart';
 import 'package:yincheng_ops/data/shift_planner.dart';
@@ -92,6 +93,37 @@ void main() {
                   bDay: 6)
               .where((i) => i.code == 'blank'),
           isEmpty);
+    });
+  });
+
+  group('Q25 班表上已經有邀請碼的人', () {
+    final now = DateTime(2027, 3, 10, 12);
+    MemberInvite inv(String id, {String? person, String? mode = 'person', bool kiosk = false, int days = 14}) => MemberInvite(
+        id: id,
+        displayName: id,
+        role: Role.parttime,
+        createdAt: now,
+        expiresAt: now.add(Duration(days: days)),
+        kiosk: kiosk,
+        shiftMode: mode,
+        shiftPersonId: person);
+
+    test('還沒過期、指定這個人的邀請碼才算', () {
+      final list = [
+        inv('a', person: 'p1'),
+        inv('b', person: 'p2', days: -1), // 過期
+        inv('c', person: 'p3', mode: 'new'), // 加入後新增到班表，不是對到這個人
+        inv('d', person: 'p4', kiosk: true), // 打卡平板
+      ];
+      expect(pendingInviteFor(list, 'p1', now: now)?.id, 'a');
+      expect(pendingInviteFor(list, 'p2', now: now), isNull);
+      expect(pendingInviteFor(list, 'p3', now: now), isNull);
+      expect(pendingInviteFor(list, 'p4', now: now), isNull);
+      expect(pendingInviteFor(list, 'p9', now: now), isNull);
+    });
+
+    test('寫幾號到期', () {
+      expect(pendingInviteNote(inv('a', person: 'p1')), '已經發過邀請碼，3/24 到期');
     });
   });
 }

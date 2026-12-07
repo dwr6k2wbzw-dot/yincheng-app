@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/invite_link.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -107,8 +108,7 @@ class _StaffScreenState extends State<StaffScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-            Text('「${p.label}」在${st.storeName}的班表上是誰？',
-                style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+            SheetTitle('「${p.label}」在${st.storeName}的班表上是誰？'),
             const SizedBox(height: 4),
             Text('連結後，兩家店不能同一天排這個人。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 8),
@@ -260,8 +260,7 @@ class _StaffScreenState extends State<StaffScreen> {
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-            Text('「${p.label}」是哪一個 App 帳號？',
-                style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+            SheetTitle('「${p.label}」是哪一個 App 帳號？'),
             const SizedBox(height: 4),
             Text(_isOwner ? '指定好就生效：那個人登入後直接是自己，可以打卡、看自己的出勤和薪資單。' : '指定好就生效：那個人登入後直接是自己。對應好之後要改，請找老闆。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -367,11 +366,12 @@ class _StaffScreenState extends State<StaffScreen> {
     ];
   }
 
-  Future<void> _edit(ShiftPerson? p) async {
+  /// [newKind]：新增時預設選哪一種（「只加到班表（不用 App）」多半是兼職，預設兼職；第四份報告 Q25）
+  Future<void> _edit(ShiftPerson? p, {String newKind = 'full'}) async {
     final name = TextEditingController(text: p?.name ?? '');
     final full = TextEditingController(text: p?.fullName ?? '');
     final order = TextEditingController(text: '${p?.sortOrder ?? (_people.length + 1) * 10}');
-    var kind = p?.kind ?? 'full';
+    var kind = p?.kind ?? newKind;
     final role = TextEditingController(text: p?.roleCode ?? '');
     var active = p?.active ?? true;
     String? errName;
@@ -858,7 +858,8 @@ class _StaffScreenState extends State<StaffScreen> {
             for (final p in _people)
               if (p.userId == null) p
           ],
-          person: person),
+          person: person,
+          invites: _invites),
     ));
     if (created == true) _reload();
   }
@@ -895,8 +896,11 @@ class _StaffScreenState extends State<StaffScreen> {
   Widget _personTile(ShiftPerson p) {
     final m = _memberOf(p.userId);
     final e = _entryOf(p.id);
+    final pending = p.userId == null ? pendingInviteFor(_invites, p.id) : null;
     final account = p.userId == null
-        ? swBind('還沒對應 App 帳號')
+        ? (pending != null
+            ? pendingInviteNote(pending) // 已經發過邀請碼、等他加入（第四份報告 Q25）
+            : swBind('還沒對應 App 帳號'))
         : 'App：${m == null ? _accountName(p) : roleLabel(m.role)}${p.userVerified ? '' : '（還沒生效）'}';
     return ListTile(
       key: Key('staff-person-${p.id}'),
@@ -964,6 +968,7 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 點人：班表、App 帳號、員工資料三段都在這裡
   Future<void> _openPerson(ShiftPerson p) async {
     final m = _memberOf(p.userId);
+    final pending = p.userId == null ? pendingInviteFor(_invites, p.id) : null;
     final e = _entryOf(p.id);
     final peers = _isOwner && _linkStores.isNotEmpty ? linkedPeers(p, _linkStores) : const <ShiftLinkPeer>[];
     final canLink = _isOwner && linkableStores(p, _linkStores).isNotEmpty;
@@ -986,7 +991,14 @@ class _StaffScreenState extends State<StaffScreen> {
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.edit_calendar_outlined),
               title: Text('全名：${p.fullName ?? '還沒填'}'),
-              subtitle: Text('暱稱：${p.name}・${p.active ? '顯示在班表' : '不顯示在班表'}',
+              // 班表、各畫面一律顯示全名；暱稱只給照片辨識、排班用（第四份報告 Q25：原本寫「暱稱・顯示在班表」像是班表顯示暱稱）
+              subtitle: Text(
+                  [
+                    p.fullName == null || p.fullName!.isEmpty
+                        ? '暱稱：${p.name}（還沒填全名，畫面上先顯示暱稱）'
+                        : '暱稱：${p.name}（照片辨識、排班用；畫面上顯示全名）',
+                    if (!p.active) '不顯示在班表',
+                  ].join('・'),
                   style: const TextStyle(fontSize: AppType.small)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(c, 'edit'),
@@ -1012,7 +1024,11 @@ class _StaffScreenState extends State<StaffScreen> {
                 contentPadding: EdgeInsets.zero,
                 leading: const Icon(Icons.send_outlined),
                 title: const Text('邀請他用 App'),
-                subtitle: Text(swBind('產生邀請碼傳給他；他加入就自動對應到這個人'), style: TextStyle(fontSize: AppType.small)),
+                subtitle: Text(
+                    pending != null
+                        ? '${pendingInviteNote(pending)}；忘了碼到員工頁「等待加入」按「重發」'
+                        : swBind('產生邀請碼傳給他；他加入就自動對應到這個人'),
+                    style: TextStyle(fontSize: AppType.small)),
                 onTap: () => Navigator.pop(c, 'invite'),
               ),
               if (_canAssign(p))
@@ -1171,8 +1187,7 @@ class _StaffScreenState extends State<StaffScreen> {
             child: ConstrainedBox(
               constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
               child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-                Text('「${m.displayName}」是班表上的誰？',
-                    style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+                SheetTitle('「${m.displayName}」是班表上的誰？'),
                 const SizedBox(height: 4),
                 Text(swBind('只列還沒對應帳號的人。對應好馬上生效：他登入後看得到自己的出勤、薪資單。'),
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -1264,7 +1279,7 @@ class _StaffScreenState extends State<StaffScreen> {
     );
     if (!mounted) return;
     if (choice == 'invite') await _invite();
-    if (choice == 'person') await _edit(null);
+    if (choice == 'person') await _edit(null, newKind: 'part');
   }
 
   @override
