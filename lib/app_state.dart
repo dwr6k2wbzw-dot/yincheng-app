@@ -5,14 +5,45 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
 import 'data/models.dart';
+import 'data/push_open.dart';
 import 'data/repository.dart';
 import 'data/subscription.dart';
 import 'services/load_timing.dart';
+import 'services/push.dart' show listenPushOpen;
+import 'services/url_clean.dart' show dropPushOpenParams;
 
 /// 全 App 共用狀態：目前登入者的店家清單與目前選擇的店家
 class AppState extends ChangeNotifier {
-  AppState(this.repo);
+  AppState(this.repo) {
+    // 點手機通知時 App 已經開著：service worker 送網址過來（修改清單 #56，只在公版）
+    if (AppConfig.selfSignup) {
+      listenPushOpen((url) {
+        final id = pushOpenStore(Uri.parse(url));
+        if (id == null) return;
+        _pushOpen = id;
+        _applyPushOpen();
+      });
+    }
+  }
   final Repository repo;
+
+  /// 點手機通知打開（網址 ?open=schedule&sid=…，修改清單 #56、ops 0212）：讀到店家清單就切到那家店的班表
+  String? _pushOpen = AppConfig.selfSignup ? pushOpenStore(Uri.base) : null;
+
+  void _applyPushOpen() {
+    final id = _pushOpen;
+    if (id == null) return;
+    final m = memberships.where((x) => x.storeId == id).firstOrNull;
+    if (m == null) {
+      if (rolesConfirmed) _pushOpen = null; // 確認過的店家清單裡沒有這家店：不管它
+      return;
+    }
+    _pushOpen = null;
+    dropPushOpenParams();
+    if (current?.storeId != m.storeId) switchStore(m);
+    tabRequest.value = '班表';
+  }
+
   /// 庫存有變動（進貨明細加進庫存，0087）：庫存分頁收到就重新讀
   final stockRevision = ValueNotifier<int>(0);
 
@@ -162,6 +193,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
       current = cached.where((m) => m.storeId == lastId).firstOrNull ?? cached.first;
       markLoad('用上次的店家清單');
+      _applyPushOpen();
       notifyListeners();
       try {
         await _claimPendingCode();
@@ -169,6 +201,7 @@ class AppState extends ChangeNotifier {
         if (seq == _roleSeq) {
           _applyRoles(fresh);
           markLoad('讀到帳號與店家');
+          _applyPushOpen();
           notifyListeners();
         }
       } catch (_) {
@@ -195,6 +228,7 @@ class AppState extends ChangeNotifier {
       } catch (_) {}
       current = memberships.where((m) => m.storeId == lastId).firstOrNull ??
           (memberships.isNotEmpty ? memberships.first : null);
+      _applyPushOpen();
     } catch (e) {
       error = friendlyError(e);
     } finally {
@@ -321,4 +355,3 @@ class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
-

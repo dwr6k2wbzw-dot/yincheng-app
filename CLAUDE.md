@@ -51,6 +51,7 @@
 - 交接「給誰、哪一班」（ops 0199，#323，修改清單 #53）：做好了，老闆 12/5 先不上線，看 PR。
 - `/saas/` 最後 6 項收尾（2026-12-07）：訂位頁看下方分頁 `shownTab`（`data_changes.dart`，HomeShell 切頁時設）—切回訂位就重讀、切走時不自動重讀、看得到時 30 秒一次；通知鈴鐺讀到比上次新的訂位通知 → `reservationsChanged` → 訂位頁馬上重讀（AutoRefresh 多 `refreshNow`、`autoRefreshPaused`）。登入頁：切換登入／建立帳號清掉紅字和密碼（Email 留著）、登入先驗 Email 格式、兩個密碼欄各自顯示；公版登入、建立帳號下面有《服務條款》《隱私權政策》。員工改完名單先換、其他資料一起讀。薪資缺漏名單寫全名（ops 0216）。
 - 營業時間與公休（ops 0215，修改清單 #37，只在公版）：設定 →「營業時間與公休」（`store_hours_screen.dart`，只有老闆能改），公休跟訂位設定的每週公休同一個（資料庫同步）。自動排班、班表缺人提醒用 `shiftPlanSetupWithHours`（`lib/data/store_hours.dart`）把公休那天當 0 人；**排班條件頁編輯人數不要用它**（會把 0 存回去）。
+- 手機推播（ops 0212，修改清單 #56，2026-12-07；**只在公版**）：「更多 → 手機通知」（`lib/screens/push_settings_screen.dart`，每支手機各自開；iPhone 要先加到主畫面）；只推「班表公布」「我的班被換了」（資料庫 `shift_entry_log` 觸發器排、Edge Function `push-send` 送）。瀏覽器那一段 JS 在 `tool/patch_index.py` 的 `yc-push`，收推播、點通知在 `tool/sw.js`；點通知打開 `?open=schedule&sid=<店的 id>` 切到那家店的班表（`lib/data/push_open.dart`、`AppState._applyPushOpen`）。沒有公開金鑰（環境還沒按「公版環境：產生推播金鑰」）顯示準備中；示範版只說明。登出時這支手機的通知一起關。測試：`test/push_open_test.dart`、`test/push_settings_screen_test.dart`（瀏覽器）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

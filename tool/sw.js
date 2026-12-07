@@ -72,3 +72,32 @@ async function networkFirst(req) {
     return cached;
   }
 }
+
+// 手機推播（修改清單 #56、ops 0212；只在公版有人訂閱）：雲端程式 push-send 送來 {title, body, url, tag}
+self.addEventListener('push', (event) => {
+  let d = {};
+  try { d = event.data ? event.data.json() : {}; } catch (e) {}
+  event.waitUntil(self.registration.showNotification(d.title || '通知', {
+    body: d.body || '',
+    tag: d.tag || undefined,
+    renotify: !!d.tag,
+    icon: 'icons/Icon-192.png',
+    data: { url: d.url || '' },
+  }));
+});
+
+// 點通知：App 開著就叫它切到那家店的班表，沒開就打開
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '', self.registration.scope).href;
+  event.waitUntil((async () => {
+    const wins = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    for (const c of wins) {
+      if (c.url.startsWith(self.registration.scope)) {
+        c.postMessage({ type: 'yc-open', url });
+        try { return await c.focus(); } catch (e) { return; }
+      }
+    }
+    return self.clients.openWindow(url);
+  })());
+});

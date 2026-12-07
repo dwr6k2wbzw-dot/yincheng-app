@@ -107,6 +107,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (!identical(_state, state)) {
       _state?.tabRequest.removeListener(_onTabRequest);
       _state = state..tabRequest.addListener(_onTabRequest);
+      // 還沒掛上就已經要求切分頁（點手機通知打開 App，修改清單 #56）：畫好第一個畫面再切
+      if (state.tabRequest.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequest());
     }
     // 公版示範版：一進來就講明資料不會留下（老闆 2026-12-02）
     final cur = state.current;

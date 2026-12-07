@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/assistant.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -16,6 +17,7 @@ import 'staff_screen.dart';
 import 'plan_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
+import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_ai_screen.dart';
@@ -173,6 +175,14 @@ class MoreScreen extends StatelessWidget {
             subtitle: '${themeChoiceLabel(c)}・只改這台裝置',
             onTap: () => pickThemeChoice(context)),
       ),
+      // 手機通知（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了；打卡平板的公用帳號不給
+      if (AppConfig.selfSignup && state.kiosk == null)
+        SettingsTile(
+            key: const Key('more-push'),
+            icon: Icons.notifications_active_outlined,
+            title: '手機通知',
+            subtitle: '班表公布、你的班被換了',
+            onTap: () => push(const PushSettingsScreen())),
       SettingsTile(
           key: const Key('more-pwd'),
           icon: Icons.lock_outline,
@@ -205,7 +215,11 @@ class MoreScreen extends StatelessWidget {
                 ],
               ),
             );
-            if (ok == true) await state.repo.signOut();
+            if (ok == true) {
+              // 這支手機的通知一起關掉，換人登入不會收到上一個人的（只在公版有通知）
+              if (AppConfig.selfSignup) await pushSignOutCleanup(state.repo);
+              await state.repo.signOut();
+            }
           }),
       // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
       if (state.kiosk == null)
