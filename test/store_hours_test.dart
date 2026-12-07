@@ -1,5 +1,6 @@
 // 營業時間與公休（ops 0215，修改清單 #37，公版）：摘要文字、公休那天自動排班不排人、兩家店不能在這裡改
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/repository.dart' show friendlyError;
 import 'package:yincheng_ops/data/shift_planner.dart';
@@ -115,5 +116,39 @@ void main() {
   test('資料庫擋下來的訊息：拿掉代碼只留中文（程式審查 2026-12-08）', () {
     expect(friendlyError(Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,')),
         '開門跟打烊不能是同一個時間');
+  });
+
+  // 訂位頁的營業時間跟著設定走（ops 0221，掌櫃功能測試 #8）：跟資料庫 app.booking_hours_text／booking_hours_sync 同一套
+  group('訂位頁的營業時間', () {
+    test('沒有公休寫每天，有公休寫哪幾天；中英日', () {
+      expect(bookingHoursText(const StoreHours(open: '09:00', close: '01:00')),
+          {'zh': '每天 09:00～01:00', 'en': 'Daily 09:00–01:00', 'ja': '毎日 09:00～01:00'});
+      expect(bookingHoursText(const StoreHours(closed: [1, 2], open: '18:00', close: '02:00')), {
+        'zh': '18:00～02:00（每週一、週二公休）',
+        'en': '18:00–02:00 (closed Mon, Tue)',
+        'ja': '18:00～02:00（月・火曜定休）',
+      });
+      expect(bookingHoursText(const StoreHours(closed: [3])), isNull);
+    });
+
+    test('有那一列換內容、沒有加在最上面、清掉才拿掉、滿 8 列不加', () {
+      const note = BookingInfoRow(label: {'zh': '注意事項'}, text: {'zh': '請勿攜帶外食'});
+      const old = BookingInfoRow(label: {'zh': '營業時間', 'en': 'Open hours'}, text: {'zh': '舊的'});
+      const t = {'zh': '每天 10:00～22:00'};
+      final a = syncHoursRow(const [note, old], t);
+      expect([for (final r in a) r.label['zh']], ['注意事項', '營業時間']);
+      expect(a[1].text, t);
+      expect(a[1].label['en'], 'Open hours');
+
+      final b = syncHoursRow(const [note], t);
+      expect([for (final r in b) r.label['zh']], ['營業時間', '注意事項']);
+      expect(b.first.label['en'], 'Hours');
+
+      expect(syncHoursRow(const [note, old], null), hasLength(2));
+      expect([for (final r in syncHoursRow(const [note, old], null, drop: true)) r.label['zh']], ['注意事項']);
+
+      final full = [for (var i = 0; i < 8; i++) BookingInfoRow(label: {'zh': '列$i'})];
+      expect(identical(syncHoursRow(full, t), full), isTrue);
+    });
   });
 }

@@ -57,16 +57,28 @@ List<DateTime> breakevenWindow(DateTime now) => [for (var i = 3; i >= 1; i--) Da
 
 /// [window]：照時間排的月份（通常 3 個；沒營收的月份不算）；[priorItems]：第一個月之前那個月的支出明細
 /// （兩個月繳一次、營業稅的另一半攤到下個月）。沒有能算的月份、或變動成本率 ≥ 100% → null（不畫線）。
-BreakevenAuto? breakevenAuto(List<BreakevenMonth> window, {List<ExpenseItem> priorItems = const []}) {
+/// [fallbackRent]、[fallbackPayroll]：這個月已經填的租金、人事（掌櫃功能測試 #5，公版）：前幾個月沒記到的，
+/// 先當作跟這個月一樣（寫在提醒裡），不要當 0 算、打平偏低。
+BreakevenAuto? breakevenAuto(List<BreakevenMonth> window,
+    {List<ExpenseItem> priorItems = const [], double? fallbackRent, double? fallbackPayroll}) {
   var fixedSum = 0.0, varSum = 0.0, revSum = 0.0;
   var n = 0;
-  final gaps = <String, List<DateTime>>{'沒記到租金': [], '沒記到人事': [], '人事預估不完整': []};
+  final gaps = <String, List<DateTime>>{
+    '沒記到租金': [],
+    '沒記到人事': [],
+    '人事預估不完整': [],
+    '沒記到租金，用這個月的租金算': [],
+    '沒記到人事，用這個月的人事算': [],
+  };
   for (var i = 0; i < window.length; i++) {
     final m = window[i];
     if (m.revenue <= 0) continue;
     // 前一個月的刷卡手續費也照同一條規則：不攤進來（審查 P2）
     final prev = (i == 0 ? priorItems : window[i - 1].items).where((e) => !isManualCardFee(e));
-    var fixed = (m.fixedRent ?? 0) + (m.payroll ?? 0) + m.recurring;
+    final noRent = m.fixedRent == null && m.autoRent == 0;
+    final rent = m.fixedRent ?? (noRent ? fallbackRent : null) ?? 0;
+    final payroll = m.payroll ?? fallbackPayroll ?? 0;
+    var fixed = rent + payroll + m.recurring;
     var variable = m.purchaseCost + m.miscCost + m.cardFee + m.autoRent;
     for (final e in m.items) {
       switch (e.breakevenKind) {
@@ -84,8 +96,8 @@ BreakevenAuto? breakevenAuto(List<BreakevenMonth> window, {List<ExpenseItem> pri
       if (e.breakevenKind == 'bimonthly') fixed += e.amount / 2;
       if (e.breakevenKind == 'sales_tax') variable += e.amount / 2;
     }
-    if (m.fixedRent == null && m.autoRent == 0) gaps['沒記到租金']!.add(m.month);
-    if (m.payroll == null) gaps['沒記到人事']!.add(m.month);
+    if (noRent) gaps[fallbackRent != null ? '沒記到租金，用這個月的租金算' : '沒記到租金']!.add(m.month);
+    if (m.payroll == null) gaps[fallbackPayroll != null ? '沒記到人事，用這個月的人事算' : '沒記到人事']!.add(m.month);
     if (m.payroll != null && m.payrollPartial) gaps['人事預估不完整']!.add(m.month);
     fixedSum += fixed;
     varSum += variable;
@@ -143,7 +155,9 @@ String? autoBreakevenGaps(BreakevenAuto a) {
     ...a.missing,
   ];
   if (parts.isEmpty) return null;
-  return parts.join('；') + (a.missing.isEmpty ? '' : '，數字可能偏低');
+  // 用這個月補的不算「可能偏低」（掌櫃功能測試 #5）
+  final low = a.missing.any((m) => !m.contains('用這個月'));
+  return parts.join('；') + (low ? '，數字可能偏低' : '');
 }
 
 /// 圖下面那一行（例「打平自動算：9–11 月沒記到租金，數字可能偏低」）；沒有＝null

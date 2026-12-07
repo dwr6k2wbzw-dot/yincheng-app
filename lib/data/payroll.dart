@@ -607,9 +607,30 @@ class ScheduleFill {
 /// [sched]：薪資預估裡這個人那一列（sched_days／sched_hours 一律照班表算）
 ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstimateRow? sched}) {
   if (auto != null || sched == null) return null;
-  if (payType == 'daily') return sched.schedDays > 0 ? ScheduleFill(sched.schedDays.toDouble()) : null;
+  if (payType == 'daily') {
+    // 特休照算一天（掌櫃功能測試 #4，ops 0220）：薪資預估照班表算的天數含特休；資料庫還沒更新時跟上班天數一樣
+    final d = sched.basis == 'schedule' && sched.days != null ? sched.days! : sched.schedDays.toDouble();
+    return d > 0 ? ScheduleFill(d) : null;
+  }
   if (payType != 'hourly') return null;
   final v = (sched.schedHours * 2).round() / 2;
   if (v <= 0) return null;
   return ScheduleFill(v, exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed);
 }
+
+/// 打卡比班表少很多（掌櫃功能測試 #11，兩家店也是）：員工漏打卡就會少領，在那個人旁邊寫出來請老闆確認。
+/// 日薪：少 2 天以上而且不到班表的八成；時薪：少 8 小時以上而且不到八成。手動改過天數／時數的不提醒（老闆已經看過了）
+String? attendanceShortNote(PayrollRow r, PayrollEstimateRow? sched) {
+  if (sched == null) return null;
+  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+  if (r.payType == 'daily' && !r.daysEdited && r.autoDays != null) {
+    final s = sched.schedDays.toDouble(), a = r.autoDays!;
+    if (s - a >= 2 && a < s * 0.8) return '班表 ${n(s)} 天、打卡 ${n(a)} 天，請確認有沒有漏打卡';
+  }
+  if (r.payType == 'hourly' && !r.hoursEdited && r.autoHours != null) {
+    final s = sched.schedHours, a = r.autoHours!;
+    if (s - a >= 8 && a < s * 0.8) return '班表 ${n(s)} 小時、打卡 ${n(a)} 小時，請確認有沒有漏打卡';
+  }
+  return null;
+}
+

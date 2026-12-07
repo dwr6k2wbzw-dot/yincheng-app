@@ -18,6 +18,7 @@ import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 import '../widgets/scroll_hides_fab.dart';
+import '../widgets/unsaved_guard.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
@@ -1262,6 +1263,15 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   late final _note = TextEditingController(text: widget.existing?.note ?? '');
   bool get _editing => widget.existing != null;
   bool _saving = false;
+  // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
+  late final String _start = _snap();
+  String _snap() => [_date, _time, _party, _tableIds.join(','), _name.text, _title, _phone.text, _email.text, _note.text].join('|');
+
+  @override
+  void initState() {
+    super.initState();
+    _start; // 記下打開時的內容
+  }
 
   // 公版：漏填的寫在那一欄下面、捲到那一欄（試用報告 2026-12-02 B：送出才在底部說必填）；隱城／小城外照舊用提示條
   static const _inline = AppConfig.selfSignup;
@@ -1452,7 +1462,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       );
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
         appBar: AppBar(title: Text(_editing ? '修改訂位' : (AppConfig.selfSignup ? '新增訂位' : '電話訂位'))),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           ListTile(
@@ -1613,7 +1623,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             child: _saving ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)) : Text(_editing ? '儲存修改' : '新增訂位'),
           ),
         ]),
-      );
+      ));
 }
 
 /// 訂位設定（只有老闆）
@@ -1634,6 +1644,15 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     for (final e in widget.settings.weekdaySlotTimes.entries) e.key: [...e.value],
   };
   static const _wdName = ['一', '二', '三', '四', '五', '六', '日'];
+  // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
+  late final String _start = _snap();
+  String _snap() => [
+        _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff,
+        (_closedDays.toList()..sort()).join(','),
+        for (final c in [_address, _phone, _name, _groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _party, _days,
+          _contact, ..._contactI18n.values])
+          c.text,
+      ].join('|');
   late final _address = TextEditingController(text: widget.settings.address ?? '');
   late final _phone = TextEditingController(text: widget.settings.phone ?? '');
   late String _cutoff = widget.settings.sameDayCutoff;
@@ -1850,7 +1869,13 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   Widget _hint(String t) => Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small));
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  void initState() {
+    super.initState();
+    _start; // 記下打開時的內容
+  }
+
+  @override
+  Widget build(BuildContext context) => UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
         appBar: AppBar(title: const Text('訂位設定')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           _section(icon: Icons.storefront_outlined, title: '線上訂位', children: [
@@ -2059,7 +2084,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             child: const Text('儲存'),
           ),
         ]),
-      );
+      ));
 }
 
 

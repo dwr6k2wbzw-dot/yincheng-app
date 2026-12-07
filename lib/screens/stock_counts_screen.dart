@@ -823,13 +823,28 @@ class _StockCountScreenState extends State<StockCountScreen> {
       groups.putIfAbsent(p.category, () => []).add(p);
     }
     return PopScope(
-      // 儲存中不能離開（Codex 審查：避免伺服器已存但畫面沒更新、重複盤點）；其他時候可以直接離開，已盤的會留著
-      canPop: !_saving,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop && _done.isNotEmpty && !_saving) {
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text('已盤的 ${_done.length} 項先留著，再進來「開始盤點」會帶回'), behavior: SnackBarBehavior.floating));
-        }
+      // 儲存中不能離開（Codex 審查：避免伺服器已存但畫面沒更新、重複盤點）。
+      // 盤了還沒送出就按返回：先問一句（掌櫃功能測試 #20）；離開的話已盤的照樣留著
+      canPop: !_saving && _done.isEmpty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        final leave = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('已盤 ${_done.length} 項還沒送出，要離開嗎？'),
+            content: const Text('離開的話已盤的會先留著，再進來「開始盤點」會帶回；要按「送出」才算數。'),
+            actions: [
+              TextButton(key: const Key('unsaved-stay'), onPressed: () => Navigator.pop(c, false), child: const Text('留下來')),
+              FilledButton(key: const Key('unsaved-leave'), onPressed: () => Navigator.pop(c, true), child: const Text('先離開')),
+            ],
+          ),
+        );
+        if (leave != true || !context.mounted) return;
+        final n = _done.length;
+        final messenger = ScaffoldMessenger.maybeOf(context);
+        Navigator.of(context).pop();
+        messenger
+            ?.showSnackBar(SnackBar(content: Text('已盤的 $n 項先留著，再進來「開始盤點」會帶回'), behavior: SnackBarBehavior.floating));
       },
       child: Scaffold(
         appBar: AppBar(title: Text('盤點・${DateFormat('M/d').format(bizToday())}')),

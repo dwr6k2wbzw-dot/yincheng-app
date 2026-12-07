@@ -671,12 +671,20 @@ class _PurchaseTile extends StatelessWidget {
                   fontWeight: FontWeight.w700,
                   color: isToday ? AppColors.warn : (p.amount < 0 ? AppColors.good : null))),
           const SizedBox(width: 4),
-          IconButton(
-            tooltip: sw(p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷')),
-            onPressed: canReconcile ? onToggle : null,
-            icon: Icon(p.reconciled ? Icons.verified : Icons.radio_button_unchecked,
-                color: p.reconciled ? AppColors.good : AppColors.muted),
-          ),
+          // 公版：零用金是當場付的，不標「未付款」（掌櫃功能測試 #13）；兩家店照舊可以核銷零用金
+          if (AppConfig.selfSignup && p.paidBy == 'petty_cash')
+            IconButton(
+              tooltip: '零用金當場付清',
+              onPressed: null,
+              icon: Icon(Icons.verified, color: AppColors.good.withValues(alpha: 0.6)),
+            )
+          else
+            IconButton(
+              tooltip: sw(p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷')),
+              onPressed: canReconcile ? onToggle : null,
+              icon: Icon(p.reconciled ? Icons.verified : Icons.radio_button_unchecked,
+                  color: p.reconciled ? AppColors.good : AppColors.muted),
+            ),
         ]),
       ),
       );
@@ -1051,6 +1059,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   Widget _monthlyVendorField() {
     final name = _vendor.text.trim();
     return InkWell(
+      key: _vendorKey,
       borderRadius: BorderRadius.circular(AppRadius.md),
       onTap: _saving ? null : _pickMonthlyVendor,
       child: InputDecorator(
@@ -1058,6 +1067,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         decoration: InputDecoration(
           labelText: '廠商名稱',
           hintText: '點這裡選擇廠商',
+          errorText: name.isEmpty ? _vendorErr : null,
           suffixIcon: name.isEmpty
               ? const Icon(Icons.arrow_drop_down)
               : IconButton(
@@ -1336,7 +1346,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   // 公版的欄位提示（[_checkInline]）：沒填好的寫在那一欄下面
   String? _catErr, _amountErr, _photoErr;
-  final _catKey = GlobalKey(), _amountKey = GlobalKey(), _photoKey = GlobalKey();
+  final _catKey = GlobalKey(), _amountKey = GlobalKey(), _photoKey = GlobalKey(), _vendorKey = GlobalKey();
+  /// 月結廠商一定要選是哪一家（掌櫃功能測試 #10：沒選也能存，月底對帳找不到是哪一家）；新增時才檢查（舊資料可能沒有廠商）
+  bool get _vendorMissing => widget.editing == null && _paidBy == 'vendor' && _vendor.text.trim().isEmpty;
+  String? _vendorErr;
 
   /// 公版：照片（新增時）、類別、金額一次檢查完，全部寫在各自那一欄下面，捲到最上面那個；都沒問題回傳 true
   bool _checkInline(double? raw) {
@@ -1346,8 +1359,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           : null;
       _catErr = _category == null ? '請選進貨類別' : null;
       _amountErr = raw == null || raw <= 0 ? '請填大於 0 的金額' : null;
+      _vendorErr = _vendorMissing ? '月結廠商要選是哪一家' : null;
     });
-    final first = [(_photoErr, _photoKey), (_catErr, _catKey), (_amountErr, _amountKey)]
+    final first = [(_photoErr, _photoKey), (_catErr, _catKey), (_vendorErr, _vendorKey), (_amountErr, _amountKey)]
         .where((x) => x.$1 != null)
         .map((x) => x.$2)
         .firstOrNull;
@@ -1404,6 +1418,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       }
       if (raw == null || raw <= 0) {
         showMessage(context, '請輸入大於 0 的金額', error: true);
+        return;
+      }
+      if (_vendorMissing) {
+        showMessage(context, '月結廠商要選是哪一家', error: true);
         return;
       }
       // 新增進貨一定要附照片；沒有照片要勾「缺憑」（老闆 2026-10-12；修改舊資料不檢查）
