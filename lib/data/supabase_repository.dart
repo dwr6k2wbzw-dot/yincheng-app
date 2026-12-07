@@ -869,17 +869,19 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false}) async {
+  Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false, DateTime? fromMonth}) async {
+    final start = isNew && fromMonth != null && item.amount != 0;
     final row = {
       'name': item.name.trim(),
       'category': item.category,
-      'amount': item.amount,
+      'amount': start ? 0 : item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
-        await _db.from('recurring_expense_items').insert({...row, 'store_id': storeId});
+        final r = await _db.from('recurring_expense_items').insert({...row, 'store_id': storeId}).select('id').single();
+        if (start) await setRecurringAmountFrom(r['id'] as String, fromMonth, item.amount);
       } else {
         final r = await _db.from('recurring_expense_items').update(row).eq('id', item.id).select('id');
         if (r.isEmpty) throw Exception('message: 沒有權限修改（只有老闆可以）,');

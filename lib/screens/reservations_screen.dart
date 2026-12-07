@@ -283,6 +283,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
     if (!snap.hasData) return const Center(child: CircularProgressIndicator());
     final (settings, list) = snap.data!;
+    _clash = clashReservationIds(list); // 撞桌的訂位（第四份報告 #05），列表上標出來
     if (settings == null) {
       // 還沒開線上訂位：說明＋直接帶去設定（試用報告 2026-12-02：整頁只有一句話，不知道下一步）
       final owner = widget.membership.role == Role.owner;
@@ -588,8 +589,12 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     );
   }
 
+  Set<String> _clash = const {};
+
   Widget _tile(Reservation r) {
-    final color = switch (r.status) {
+    // 清桌之後：主狀態寫「已清桌」（第四份報告 #16：原本小字寫已清桌、右邊綠色徽章還是已入座）
+    final cleared = r.status == 'arrived' && r.clearedAt != null;
+    final color = cleared ? AppColors.muted : switch (r.status) {
       'arrived' => AppColors.good,
       'no_show' => AppColors.bad,
       'cancelled' => AppColors.muted,
@@ -606,13 +611,13 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
           [
-            if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}',
+            if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}',
             r.phone.isEmpty ? '沒留電話' : r.phone,
             // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
             r.walkIn || (r.source == 'app' && r.name == _walkInName)
                 ? '現場客'
                 : (r.source == 'web' ? '網路訂位${r.refLabel == null ? '' : '（${r.refLabel}）'}' : (AppConfig.selfSignup ? '店家新增' : '電話訂位')),
-            if (r.clearedAt != null) '已清桌',
+            if (r.clearedAt != null && !cleared) '已清桌',
             if (r.lang == 'en') '英文客人',
             if (r.lang == 'ja') '日文客人',
             if ((r.note ?? '').isNotEmpty) '備註：${r.note}',
@@ -641,7 +646,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(AppRadius.sm)),
-        child: Text(reservationStatusLabel[r.status] ?? r.status, style: TextStyle(color: color, fontSize: AppType.small)),
+        child: Text(cleared ? '已清桌' : (reservationStatusLabel[r.status] ?? r.status), style: TextStyle(color: color, fontSize: AppType.small)),
       ),
     );
   }
@@ -912,6 +917,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('取消訂位')),
+          ],
+        ),
+      );
+      if (ok != true) return;
+    }
+    // 未到也先問（第四份報告 #29：取消有確認、未到一點就生效；未到會記進熟客的未到次數）
+    if (v == 'no_show') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('標成未到？'),
+          content: Text('${r.name}・${r.party} 位・${r.time}\n名額會釋出，這位客人的未到次數會加一。'),
+          actions: [
+            TextButton(key: const Key('noshow-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+            FilledButton(key: const Key('noshow-go'), onPressed: () => Navigator.pop(c, true), child: const Text('標成未到')),
           ],
         ),
       );

@@ -1420,7 +1420,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            '問題清單（${hard.length + rule.length + short.length + info.length + (loose.isEmpty ? 0 : 1)}）',
+                            // 只有提醒、沒有要改的問題時叫「提醒」（第四份報告 #23：上面寫「這份草稿沒有問題」，下面又寫問題清單（1））
+                            '${hard.isEmpty && rule.isEmpty && short.isEmpty ? '提醒' : '問題清單'}（${hard.length + rule.length + short.length + info.length + (loose.isEmpty ? 0 : 1)}）',
                             style: const TextStyle(fontWeight: FontWeight.w700),
                           ),
                         ),
