@@ -47,7 +47,8 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _arTick(resumeMinAge);
+    // 看不到的分頁（例如切到別的分頁的訂位頁）切回 App 時也不讀（程式審查 2026-12-08）
+    if (state == AppLifecycleState.resumed && !autoRefreshPaused) _arTick(resumeMinAge);
   }
 
   Future<void> _arTick(Duration minAge) async {
