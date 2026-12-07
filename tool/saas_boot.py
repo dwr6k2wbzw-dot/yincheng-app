@@ -67,6 +67,10 @@ def main(path: str) -> None:
     s, n = re.subn(r'<div id="boot" .*?<div>載入中</div></div>', lambda _: BOOT, s, count=1, flags=re.S)
     if n != 1:
         sys.exit('::error::載入畫面換不到（tool/patch_index.py 的 boot 改過了？）')
+    # 兩家店的外觀小程式（裡面有兩家店的 logo；公版用下面 SCRIPT 自己的那一段）
+    s, n = re.subn(r'<script id="yc-theme">.*?</script>\n?', '', s, count=1, flags=re.S)
+    if n != 1:
+        sys.exit('::error::找不到 yc-theme（tool/patch_index.py 改過了？）')
     if 'id="zg-boot"' in s:
         sys.exit('::error::載入畫面的進度程式已經放過了')
     s, n = re.subn(r'(<script id="boot-js">.*?</script>)', lambda m: m.group(1) + '\n' + SCRIPT, s, count=1, flags=re.S)

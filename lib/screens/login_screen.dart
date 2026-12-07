@@ -308,7 +308,13 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600)),
                   ] else ...[
                     Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                      Image.asset('assets/logos/yincheng.png', height: 88, filterQuality: FilterQuality.medium),
+                      // 淺色時換古銅色那一張（香檳金細線在米白底上看不到，修改清單 #54）
+                      Image.asset(
+                          AppColors.p.brightness == Brightness.light
+                              ? 'assets/logos/yincheng_light.png'
+                              : 'assets/logos/yincheng.png',
+                          height: 88,
+                          filterQuality: FilterQuality.medium),
                       const SizedBox(width: 28),
                       Image.asset('assets/logos/xcw.png', height: 72, filterQuality: FilterQuality.medium),
                     ]),
