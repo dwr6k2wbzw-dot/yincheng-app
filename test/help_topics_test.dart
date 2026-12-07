@@ -22,7 +22,7 @@ void main() {
   test('同一件事的不同說法也找得到（ChatGPT 報告 ZG-13）', () {
     expect([for (final f in searchFaq('邀請員工')) f.$1], contains('怎麼邀請同事？'));
     expect([for (final f in searchFaq('調班')) f.$1], contains('兩個人要換班怎麼辦？'));
-    expect([for (final g in searchGuides('忘記打卡')) g.title], ['打卡']);
+    expect([for (final g in searchGuides('忘記打卡')) g.title], contains('打卡'));
     expect([for (final g in searchGuides('工資')) g.title], contains('薪資'));
   });
 

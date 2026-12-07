@@ -167,23 +167,28 @@ List<String> _terms(String word) {
 bool _termHit(String text, String term) =>
     text.contains(term) || helpSynonyms.any((g) => g.contains(term) && g.any(text.contains));
 
-/// 搜尋：空白分開的每個字都要出現（不分大小寫）；空的＝全部。
-/// 一個字整個找不到時，拆成認得的詞，每個詞（或它的其他說法）都出現就算
+List<String> _words(String query) =>
+    query.toLowerCase().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
+
+/// 搜尋：空白分開的每個字都要出現（不分大小寫）；空的＝全部
 bool _hit(String text, String query) {
   final t = text.toLowerCase();
-  return query
-      .toLowerCase()
-      .split(RegExp(r'\s+'))
-      .where((w) => w.isNotEmpty)
-      .every((w) => t.contains(w) || _terms(w).every((x) => _termHit(t, x)));
+  return _words(query).every(t.contains);
 }
 
-List<HelpGuide> searchGuides(String query) => [
-      for (final g in helpGuides)
-        if (_hit(g._text, query)) g
-    ];
+/// 照原樣找不到時才用：一個字拆成認得的詞，每個詞（或它的其他說法）都出現就算
+bool _looseHit(String text, String query) {
+  final t = text.toLowerCase();
+  return _words(query).every((w) => t.contains(w) || _terms(w).every((x) => _termHit(t, x)));
+}
 
-List<(String, String)> searchFaq(String query) => [
-      for (final f in helpFaq)
-        if (_hit('${f.$1} ${f.$2}', query)) f
-    ];
+/// 先照原樣找；一篇都沒有，才用其他說法找（不然搜「薪水」連提到薪資的每一段都跑出來）
+List<T> _search<T>(List<T> all, String Function(T) text, String query) {
+  final exact = [for (final x in all) if (_hit(text(x), query)) x];
+  if (exact.isNotEmpty || _words(query).isEmpty) return exact;
+  return [for (final x in all) if (_looseHit(text(x), query)) x];
+}
+
+List<HelpGuide> searchGuides(String query) => _search(helpGuides, (g) => g._text, query);
+
+List<(String, String)> searchFaq(String query) => _search(helpFaq, (f) => '${f.$1} ${f.$2}', query);
