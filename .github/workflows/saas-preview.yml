@@ -13,6 +13,7 @@ on:
         required: true
 permissions:
   contents: write
+  pull-requests: read # 查哪些 ui/ 預覽的 PR 已經關閉（live_previews.sh）
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -77,6 +78,7 @@ jobs:
       contents: read
       pages: write
       id-token: write
+      pull-requests: read
     environment:
       name: github-pages
     steps:
@@ -85,6 +87,8 @@ jobs:
           ref: main
           fetch-depth: 1
       - name: 組合正式版＋預覽
+        env:
+          GH_TOKEN: ${{ github.token }} # 查哪些 ui/ 預覽的 PR 已經關閉（不放進網站）
         run: |
           git fetch -q --depth 1 origin web-build
           mkdir -p "$RUNNER_TEMP/main" && git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP/main"

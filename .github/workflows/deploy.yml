@@ -8,6 +8,7 @@ permissions:
   contents: write
   pages: write
   id-token: write
+  pull-requests: read # 查哪些 ui/ 預覽的 PR 已經關閉（不放進網站，老闆 2026-12-08）
 concurrency:
   group: pages
   cancel-in-progress: true
@@ -231,7 +232,9 @@ jobs:
           git -c user.email=ci@noreply -c user.name=ci commit -qm "build ${{ github.sha }}"
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" web-build
           rm -rf .git
-      - name: 加上功能許願的預覽（preview/<代號>/，只放還沒上線或取消的）
+      - name: 加上功能許願的預覽（preview/<代號>/，只放還沒上線或取消的；PR 已經關閉的 ui/ 預覽也不放）
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: bash tool/change_request/assemble_site.sh build/web "$RUNNER_TEMP/site"
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
