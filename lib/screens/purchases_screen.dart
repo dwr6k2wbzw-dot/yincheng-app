@@ -1003,7 +1003,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (picked.startsWith(_NamePicker.addSentinel)) {
       final typed = picked.substring(_NamePicker.addSentinel.length).trim();
       // 公版：搜尋找不到時那一列直接寫「新增『XX』」，點了就用，不再跳視窗（第五份報告 U21）
-      if (AppConfig.selfSignup && typed.isNotEmpty) {
+      // 超過 60 字（資料庫的上限）照舊跳視窗，在視窗裡說原因（程式審查 2026-12-08）
+      if (AppConfig.selfSignup && typed.isNotEmpty && typed.length <= 60) {
         setState(() => _vendor.text = typed);
         return;
       }

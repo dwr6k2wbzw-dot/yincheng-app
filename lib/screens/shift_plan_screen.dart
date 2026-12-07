@@ -127,7 +127,7 @@ class ShiftPlanCard extends StatelessWidget {
       try {
         final r = await Future.wait<Object?>([
           repo.shiftMonth(membership.storeId, next),
-          repo.shiftPlanSetup(membership.storeId, next),
+          shiftPlanSetupWithHours(repo, membership.storeId, next), // 跟班表頁、填寫頁一樣套公休
         ]);
         if (!context.mounted) return;
         if (isMonthScheduled(r[0] as ShiftMonth, r[1] as ShiftPlanSetup)) {

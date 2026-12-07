@@ -24,7 +24,7 @@ BOOT = (
 SCRIPT = r"""<script id="zg-boot">
 (function () {
   // 外觀（修改清單 #54）：這台裝置選了淺色、或跟手機而手機是淺色 → 載入畫面、瀏覽器上方的顏色也用米白，不會先黑一下。
-  // App 換配色時呼叫 ycThemeColor（lib/services/theme_pref.dart）；SharedPreferences 存在 localStorage 'flutter.theme_choice'（JSON 字串）
+  // App 換配色時呼叫 ycThemeColor（lib/services/theme_pref.dart）；SharedPreferences 存在 localStorage 'flutter.saas_theme_choice'（JSON 字串；跟兩家店分開，lib/services/theme_pref.dart）
   window.ycThemeColor = function (hex) {
     var m = document.querySelector('meta[name="theme-color"]');
     if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
@@ -32,7 +32,7 @@ SCRIPT = r"""<script id="zg-boot">
     document.body.style.background = hex;
   };
   var c = '';
-  try { c = JSON.parse(localStorage.getItem('flutter.theme_choice') || '""'); } catch (e) {}
+  try { c = JSON.parse(localStorage.getItem('flutter.saas_theme_choice') || '""'); } catch (e) {}
   var light = c === 'light' || (c !== 'dark' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
   window.ycThemeColor(light ? '#F4EFE6' : '#0A0A09');
   if (!light) return;

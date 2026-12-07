@@ -5,7 +5,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import '../theme.dart';
 
-const _key = 'theme_choice';
+// 公版、示範版跟兩家店 App 在同一個網域，瀏覽器的記錄是共用的：公版另外取名字，
+// 不然在示範版選了淺色，同一個瀏覽器裡的兩家店也跟著變（程式審查 2026-12-08）。
+// 載入畫面讀同一個名字：兩家店 tool/patch_index.py、公版 tool/saas_boot.py
+const _key = AppConfig.selfSignup ? 'saas_theme_choice' : 'theme_choice';
 
 /// 沒選過用哪一種：公版跟手機；兩家店照舊深色（黑金），自己選了才換
 const defaultThemeChoice = AppConfig.selfSignup ? ThemeChoice.system : ThemeChoice.dark;

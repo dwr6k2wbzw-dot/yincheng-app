@@ -51,8 +51,13 @@ Color? _markBg(String? m) => switch (m) {
       '特休' => const Color(0xFFC0392B).withValues(alpha: 0.50), // 照老闆紙本班表的紅色（0072）
       'O' => AppColors.primary.withValues(alpha: 0.35),
       // 顏色照老闆班別表：R 白、R1 灰、RBK 粉紫、B 系藍、BHP 系黃
-      'R' => const Color(0xFFE8E8E8).withValues(alpha: 0.30),
-      'R1' => const Color(0xFFB0B0B0).withValues(alpha: 0.45),
+      // 淺色模式：米白底上淺灰看不見，換深一點的灰（程式審查 2026-12-08）
+      'R' => AppColors.p.brightness == Brightness.light
+          ? const Color(0xFF8A8478).withValues(alpha: 0.22)
+          : const Color(0xFFE8E8E8).withValues(alpha: 0.30),
+      'R1' => AppColors.p.brightness == Brightness.light
+          ? const Color(0xFF8A8478).withValues(alpha: 0.40)
+          : const Color(0xFFB0B0B0).withValues(alpha: 0.45),
       'RBK' => const Color(0xFFC77DB0).withValues(alpha: 0.55),
       'B' || 'BP' || 'BP+' || 'BH' || 'BH-' => const Color(0xFF6F9BE0).withValues(alpha: 0.50),
       'BHP' || 'BHP-' => const Color(0xFFF2C94C).withValues(alpha: 0.55),
@@ -205,7 +210,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       final r = await Future.wait<Object?>([
         _repo.shiftMonth(_store, sm),
-        _repo.shiftPlanSetup(_store, sm).then<ShiftPlanSetup?>((v) => v, onError: (_) => null),
+        // 公休那天當 0 人（跟主要月份一樣，程式審查 2026-12-08：週檢視跨月公休日被標成缺人）
+        shiftPlanSetupWithHours(_repo, _store, sm).then<ShiftPlanSetup?>((v) => v, onError: (_) => null),
       ]);
       if (!mounted || m != _month || ws != _weekStart) return;
       setState(() {

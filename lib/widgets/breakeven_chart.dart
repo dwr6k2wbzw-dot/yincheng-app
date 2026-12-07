@@ -231,6 +231,9 @@ class _Painter extends CustomPainter {
   final _Scale s;
   final int? cross, reach;
 
+  /// 畫的時候的配色：切深淺色時資料沒變（月初還沒營收）也要重畫（程式審查 2026-12-08）
+  final StorePalette palette = AppColors.p;
+
   @override
   void paint(Canvas canvas, Size size) {
     final base = s.baseline.roundToDouble() - 0.5;
@@ -309,5 +312,9 @@ class _Painter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _Painter old) =>
-      old.c.cumulative != c.cumulative || old.c.breakeven != c.breakeven || old.c.target != c.target || old.s.size != s.size;
+      old.c.cumulative != c.cumulative ||
+      old.c.breakeven != c.breakeven ||
+      old.c.target != c.target ||
+      old.s.size != s.size ||
+      !identical(old.palette, palette);
 }
