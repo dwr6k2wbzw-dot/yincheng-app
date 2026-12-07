@@ -95,6 +95,31 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   await book(same); await book({ ...same, p_email: 'other@example.com' });
   check('同一支電話第 3 筆被擋', (await book({ ...same, p_email: 'third@example.com' })).error, '這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
 
+  // 掌櫃功能測試（ops 0219）：每個時段最多幾組、聯絡資料格式、改人數上限、今天截止、保留分鐘數
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['22:00', '23:59'], days_ahead: 3, max_party: 6, max_groups_per_slot: 1, auto_noshow_minutes: 15 }, profile: {}, session: 'S4', app_slots: { [tomorrow]: { '22:00': 1 } } } });
+  store['flutter.zg_demo_booked'] = enc([]);
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('App 那邊 22:00 已經 1 組：那個時段滿了', a.days[1].slots.map((x) => x.left), [0, 6]);
+  check('時段滿了：送出被擋', (await book({ p_time: '22:00' })).error, '這個時段已經訂滿了，請選別的時段或直接來電');
+  const ok1 = await book();
+  check('別的時段可以訂', typeof ok1.token, 'string');
+  check('同一個時段第 2 組被擋', (await book()).error, '這個時段已經訂滿了，請選別的時段或直接來電');
+  check('保留分鐘數給訂位頁', a.hold_minutes, 15);
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, max_party: 6 }, profile: {}, session: 'S5' } });
+  store['flutter.zg_demo_booked'] = enc([]);
+  check('電話太短被擋（同正式）', (await book({ p_phone: '123' })).error, '請填寫正確的電話');
+  check('Email 格式不對被擋（同正式）', (await book({ p_email: 'a@b' })).error, '請填寫正確的 Email（確認信會寄到這裡）');
+  check('英文訂位可以不填電話', typeof (await book({ p_phone: '', p_lang: 'en' })).token, 'string');
+  const r6 = await book();
+  let er = null;
+  try { await ctx.YC.rpc('request_party_change', { p_token: r6.token, p_party: 14 }); } catch (e) { er = e.message; }
+  check('改人數超過一組上限被擋', er, '線上一組最多 6 位，更多人數請直接聯絡店家');
+  check('改成 5 位可以', (await ctx.YC.rpc('request_party_change', { p_token: r6.token, p_party: 5 })).party_request_status, 'pending');
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, same_day_cutoff: '00:00' }, profile: {}, session: 'S6' } });
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('過了當天截止：今天不列、回截止時間（同正式）', [a.days[0].date === today, a.today_closed_at], [false, '00:00']);
+  for (const m of ['時段已經訂滿']) check('有翻譯：' + m, fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8').includes('[/' + m), true);
+
   // 最上面那一條跟著頁面換語言（第四批驗收 2026-12-03：頁面改回中文了，這一條還是英文）
   const bar = made.find((e) => e.className === 'demo-bar');
   check('示範說明條有 data-i18n（換語言時一起換）', bar && bar.dataset.i18n, 'demoBar');

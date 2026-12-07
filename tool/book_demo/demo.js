@@ -29,6 +29,7 @@
     const mine = booked().filter((b) => b.slug === slug && (b.session || null) === (c.session || null) &&
       (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
+    let todayClosedAt = null;
     for (let i = 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7; // 1＝週一…7＝週日（同資料庫）
@@ -41,23 +42,34 @@
       let slots = ((wk && wk.length) ? wk : (s.slot_times || [])).map((t) => String(t).slice(0, 5));
       if (date === today) {
         const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
-        slots = hm >= cut ? [] : slots.filter((t) => t > hm);
+        // 過了當天截止：今天不列（同正式的 reservation_first_day），回截止時間（ops 0219）
+        if (hm >= cut) { todayClosedAt = cut; continue; }
+        slots = slots.filter((t) => t > hm);
       }
       // 這天的訂位：訂位頁送出的＋App 那邊的（電話訂位、範例店的；現場客、匯入的不算，App 寫在 c.app）
       const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
       const guests = day.reduce((a, b) => a + b.party, 0);
+      // 每個時段最多幾組（ops 0219）：訂位頁送出的＋App 那邊有時間的
+      const perSlot = s.max_groups_per_slot;
+      const slotGroups = (t) => mine.filter((b) => b.date === date && b.time === t).length + (((c.app_slots || {})[date] || {})[t] || 0);
+      const gLeft = maxGroups == null ? null : Math.max(0, maxGroups - day.length);
+      const pLeft = maxGuests == null ? null : Math.max(0, maxGuests - guests);
       days.push({
         date, closed,
         groups_left: maxGroups == null ? null : Math.max(0, maxGroups - day.length),
         guests_left: maxGuests == null ? null : Math.max(0, maxGuests - guests),
         large_left: maxLarge == null ? null : Math.max(0, maxLarge - day.filter((b) => b.party >= large).length),
-        slots: closed ? [] : slots.map((t) => ({ time: t })),
+        slots: closed ? [] : slots.map((t) => ({
+          time: t,
+          left: gLeft === 0 || (perSlot != null && slotGroups(t) >= perSlot) ? 0 : (pLeft ?? (s.max_party || 6)),
+        })),
       });
     }
     return {
       enabled: s.enabled !== false, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null,
       max_party: s.max_party || 6, large_party_size: s.large_party_size || 4, days, profile: c.profile || {},
+      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt,
     };
   }
 
@@ -91,6 +103,13 @@
       if (day.closed) fail('這天不開放線上訂位');
       if (!day.slots.some((x) => x.time === a.p_time)) fail('這個時段不開放，請選別的時間');
       if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
+      // 聯絡資料（同正式 book_reservation：電話 8～20 碼，英文日文可以不填；Email 要有 @ 和 .；掌櫃功能測試 #9）
+      const phoneDigits = String(a.p_phone || '').replace(/[^0-9+]/g, '');
+      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) && (phoneDigits.length < 8 || phoneDigits.length > 20)) {
+        fail('請填寫正確的電話');
+      }
+      const em = String(a.p_email || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || em.length > 120) fail('請填寫正確的 Email（確認信會寄到這裡）');
       if (day.groups_left != null && day.groups_left < 1) fail('這天的訂位已滿，請選其他日期或來電');
       if (day.guests_left != null && day.guests_left < a.p_party) {
         fail(day.guests_left < 1 ? '這天的訂位已滿，請選其他日期或來電' : '這天只剩 ' + day.guests_left + ' 位');
@@ -98,6 +117,7 @@
       if (a.p_party >= info.large_party_size && day.large_left != null && day.large_left < 1) {
         fail(info.large_party_size + ' 位以上的訂位已滿');
       }
+      if (day.slots.some((x) => x.time === a.p_time && x.left === 0)) fail('這個時段已經訂滿了，請選別的時段或直接來電');
       // 同一支電話或 Email 最多 2 筆還沒到的訂位（同正式）
       const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
       const digits = String(a.p_phone || '').replace(/\D/g, ''), email = String(a.p_email || '').trim().toLowerCase();
@@ -124,6 +144,9 @@
       r.status = 'cancelled';
     }),
     request_party_change: (a) => update(a.p_token, (r) => {
+      // 一組最多幾位（同正式的 request_party_change，ops 0219）
+      const max = ((conf(r.slug).settings || {}).max_party) || 6;
+      if (!a.p_party || a.p_party < 1 || a.p_party > max) fail('線上一組最多 ' + max + ' 位，更多人數請直接聯絡店家');
       if (a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
       r.party_request_status = 'pending'; r.requested_party = a.p_party;
     }),
