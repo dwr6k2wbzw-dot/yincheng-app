@@ -49,6 +49,7 @@
 - 換班（ops 0200，#324，2026-12-06 上線，兩家店和公版都有）：班表頁點一格 →「換班：跟另一格對調」（`shift-swap-start`）→ 上面出現橫條（`shift-swap-banner`）→ 再點另一格（可以換別週、換別人）→ 確認才寫 `swapShift`（rpc `shift_swap`，帶兩格畫面上的記號，被別人改過回 `SHIFT_CHANGED`）。先檢查用 `swapIssues`（`lib/data/schedule_health.dart`）：指休、特休、另一家店有班＝不能換；自訂規則只看「失去上班」的那一天。測試 `test/shift_swap_test.dart`。
 - 交接「給誰、哪一班」（ops 0199，#323，修改清單 #53）：做好了，老闆 12/5 先不上線，看 PR。
 - `/saas/` 最後 6 項收尾（2026-12-07）：訂位頁看下方分頁 `shownTab`（`data_changes.dart`，HomeShell 切頁時設）—切回訂位就重讀、切走時不自動重讀、看得到時 30 秒一次；通知鈴鐺讀到比上次新的訂位通知 → `reservationsChanged` → 訂位頁馬上重讀（AutoRefresh 多 `refreshNow`、`autoRefreshPaused`）。登入頁：切換登入／建立帳號清掉紅字和密碼（Email 留著）、登入先驗 Email 格式、兩個密碼欄各自顯示；公版登入、建立帳號下面有《服務條款》《隱私權政策》。員工改完名單先換、其他資料一起讀。薪資缺漏名單寫全名（ops 0216）。
+- 營業時間與公休（ops 0215，修改清單 #37，只在公版）：設定 →「營業時間與公休」（`store_hours_screen.dart`，只有老闆能改），公休跟訂位設定的每週公休同一個（資料庫同步）。自動排班、班表缺人提醒用 `shiftPlanSetupWithHours`（`lib/data/store_hours.dart`）把公休那天當 0 人；**排班條件頁編輯人數不要用它**（會把 0 存回去）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
