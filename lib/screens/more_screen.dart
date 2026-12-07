@@ -170,7 +170,7 @@ class MoreScreen extends StatelessWidget {
             key: const Key('more-push'),
             icon: Icons.notifications_active_outlined,
             title: '手機通知',
-            subtitle: '班表公布、你的班被換了，推到這支手機',
+            subtitle: '班表公布、你的班被換了',
             onTap: () => push(const PushSettingsScreen())),
       SettingsTile(
           key: const Key('more-pwd'),
