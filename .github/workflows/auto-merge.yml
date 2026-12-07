@@ -1,0 +1,61 @@
+# 老闆核准後自動合併（2026-12-06，秘書轉達老闆「提高工作效率」）
+# 用法：老闆核准後，在 PR 加上標籤「老闆核准」。這個 PR 最新提交的所有檢查都通過 → 自動 squash 合併，PR 留言寫合併時間；
+# 有一項失敗或被取消 → 不合併，PR 留言寫哪一項；加標籤之後又推新提交 → 等新提交的檢查跑完。沒有標籤的 PR 一律不動。
+# GitHub 內建的自動合併在這裡等不到檢查（main 沒有保護，gh pr merge --auto 會直接合併），所以自己做。判斷邏輯在 .github/scripts/auto_merge.py。
+#
+# 內建權杖合併不會觸發「push 到 main」的工作流程，所以合併後由腳本主動觸發「編譯並發布網頁版」（deploy.yml，workflow_dispatch），
+# 跟直接推 main 一樣每次合併都發布（deploy.yml 沒有 paths 篩選）。
+# 合併後觸發失敗會重試 3 次，還是失敗就留言、這次執行標紅；到 Actions 對這次執行按「Re-run jobs」會補觸發。
+# 限制：PR 改到 .github/workflows/ 的檔案時，GitHub 不讓內建權杖合併 → 留言請人手動合併。
+name: 老闆核准後自動合併
+on:
+  # pull_request_target：用 main 上的這份設定執行，不會跑 PR 裡的程式碼（PR 改不到這支工作流程）
+  pull_request_target:
+    types: [labeled, synchronize, ready_for_review]   # ready_for_review：草稿先貼標籤、轉正式時重判（第四輪 P2）
+  # PR 的檢查跑完時叫醒：「PR 檢查」每個 PR 都跑；「畫面截圖檢查」在推 ui/** 分支時跑，也算這個提交的檢查
+  workflow_run:
+    workflows: ["PR 檢查（編譯測試，不發佈）", "畫面截圖檢查（示範版，不發佈）"]
+    types: [completed]
+permissions:
+  contents: write        # 合併
+  pull-requests: write   # 合併、留言
+  issues: write          # PR 留言走 issues API
+  checks: read           # 讀檢查結果
+  actions: write         # 合併後觸發 deploy.yml
+concurrency:
+  # 同一個 PR 一次只處理一個，排隊依序跑、不取消（免得兩個同時判斷、重複留言、重複合併或重複觸發部署）。
+  # 用來源分支當鍵：push 觸發的檢查（App 截圖）跑完時事件裡沒有 PR 編號，用編號會分到不同組（第三輪 P2）
+  group: auto-merge-${{ github.event.pull_request.head.ref || github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+  queue: max   # 第四輪 P2：預設只留一個等待中的，後到的（例如舊提交的事件）會把等待中的（最新提交檢查跑完的那次）擠掉；max 全部排隊、依序跑
+jobs:
+  auto-merge:
+    name: 老闆核准後自動合併   # 跟 SELF_JOB_NAME 一樣：自己的檢查不算進「所有檢查」
+    # 沒有標籤的 PR 事件直接略過（不開機器）；main 上的檢查跑完也略過
+    if: >-
+      (github.event_name == 'pull_request_target' &&
+        ((github.event.action == 'labeled' && github.event.label.name == '老闆核准') ||
+         ((github.event.action == 'synchronize' || github.event.action == 'ready_for_review') && contains(github.event.pull_request.labels.*.name, '老闆核准')))) ||
+      (github.event_name == 'workflow_run' && (github.event.workflow_run.event == 'pull_request' || github.event.workflow_run.event == 'push') &&
+        github.event.workflow_run.head_branch != 'main')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # 只拿 main 上的腳本（pull_request_target 的預設就是 base 分支），不拿 PR 的程式碼
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          sparse-checkout: .github/scripts
+          persist-credentials: false
+      - name: 判斷並合併
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          SELF_JOB_NAME: 老闆核准後自動合併
+          BASE_BRANCH: main
+          # 這個 PR 應該跑哪些檢查（PR 檢查每個 PR 都要；ui/ 開頭的分支還要畫面截圖檢查）：還沒出現、還在跑都要等，不能因為還沒登記就當成全過（審查 P1）
+          # 新增會在 PR 上跑的檢查工作流程時，記得加進來
+          REQUIRED_WORKFLOWS: >-
+            [{"path": ".github/workflows/pr-check.yml"}, {"path": ".github/workflows/ui-shots.yml", "event": "push", "branches": ["ui/*"]}]
+          DISPATCH_WORKFLOW: deploy.yml
+          DISPATCH_NOTE: 編譯並發布網頁版，約 5 分鐘後上線
+        run: python3 .github/scripts/auto_merge.py

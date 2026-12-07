@@ -851,6 +851,13 @@ class RecurringExpenseItem {
         },
       );
 
+  /// 這個月還沒開始算（新增時選了從哪個月起，之前的月份不列；第四份報告 #13）
+  bool notStartedBy(DateTime month) {
+    if (amount != 0 || amountsFrom.isEmpty) return false;
+    final m = DateTime(month.year, month.month);
+    return amountsFrom.keys.every((k) => k.isAfter(m));
+  }
+
   /// 某個月的金額＝那個月（含）以前最近一次改的金額；都沒改過就用原本的金額
   double amountFor(DateTime month) {
     final m = DateTime(month.year, month.month);

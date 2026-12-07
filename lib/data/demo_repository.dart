@@ -5,7 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -130,8 +130,15 @@ class DemoRepository implements Repository {
     });
   }
   final _auth = StreamController<bool>.broadcast();
-  // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入
-  bool _signedIn = Uri.base.queryParameters.containsKey('auto');
+  // 截圖檢查用（ui-shots.yml）：示範版網址加 ?auto=1 直接登入。
+  // 第四份報告 #07：客人直接打開 …/demo/、或只帶 ?as=、?trial= 時停在 Email／密碼登入頁，
+  // 示範版不用帳號，這幾種也直接進去（as＝哪一種身分、trial＝試用狀態照帶）
+  bool _signedIn = demoAutoSignIn(Uri.base, web: kIsWeb);
+  @visibleForTesting
+  static bool demoAutoSignIn(Uri u, {required bool web}) {
+    final q = u.queryParameters;
+    return q.containsKey('auto') || q.containsKey('as') || q.containsKey('trial') || (web && u.path.endsWith('/demo/'));
+  }
   // 再加 &as=kiosk 直接以隱城的打卡用帳號登入（as=kiosk-xc：小城外，打卡還沒開）
   String _email = Uri.base.queryParameters['as'] ?? '';
   int _seq = 0;
@@ -705,7 +712,7 @@ class DemoRepository implements Repository {
       _ordered([
         // 示範全名（虛構）；小白、阿樂故意沒填，示範「沒填全名」的樣子。阿明＝登入的示範帳號，阿凱已經對應好
         for (final (i, n) in fulls.indexed)
-          ShiftPerson(
+          _sampleEdited(storeId, ShiftPerson(
             id: 'f$i',
             name: n,
             fullName: _demoFullNames[n],
@@ -713,9 +720,9 @@ class DemoRepository implements Repository {
             userId: i == 0 && !_isKiosk ? 'demo-user' : null,
             userVerified: i == 0 && !_isKiosk,
             linkId: _demoLinks['f$i'],
-          ),
+          )),
         for (final (i, n) in parts.keys.indexed)
-          ShiftPerson(
+          _sampleEdited(storeId, ShiftPerson(
             id: 'p$i',
             name: n,
             fullName: _demoFullNames[n],
@@ -724,7 +731,7 @@ class DemoRepository implements Repository {
             userId: i == 1 ? 'u2' : null,
             userVerified: i == 1,
             linkId: _demoLinks['p$i'],
-          ),
+          )),
         // 公版示範：名冊匯入的人（ops 0170）
         if (AppConfig.selfSignup) ...[for (final x in _demoStaffPeople) x.p],
         // 範例店自己加的人（三份報告 2026-12-04：在範例店新增員工，清單找不到）
@@ -752,6 +759,24 @@ class DemoRepository implements Repository {
   // 範例店在畫面上改的格子（'店|年-月' → 人 → 日 → 記號，null＝清掉）、加的人、修改紀錄（只存在記憶體）
   final _sampleShiftEdits = <String, Map<String, Map<int, String?>>>{};
   final _samplePeople = <String, List<ShiftPerson>>{};
+  final _sampleEdits = <String, ShiftPerson>{}; // 範例店原本的人改過的身份、加入排班（'店|人' → 改過的那筆）
+  ShiftPerson _sampleEdited(String storeId, ShiftPerson p) {
+    final e = _sampleEdits['$storeId|${p.id}'];
+    if (e == null) return p;
+    return ShiftPerson(
+      id: p.id,
+      name: p.name,
+      fullName: (e.fullName ?? '').trim().isEmpty ? p.fullName : e.fullName!.trim(),
+      kind: e.kind,
+      sortOrder: p.sortOrder,
+      active: e.active,
+      hireDate: e.hireDate ?? p.hireDate,
+      roleCode: p.roleCode,
+      userId: p.userId,
+      userVerified: p.userVerified,
+      linkId: p.linkId,
+    );
+  }
   final _sampleShiftLog = <String, List<ShiftChange>>{};
   // 自己開的新店：自己加的班表人員、自己排的格子、每天的備註、統計（只存在記憶體）
   final _freshPeople = <ShiftPerson>[];
@@ -1080,7 +1105,12 @@ class DemoRepository implements Repository {
       if (name.isEmpty) throw Exception('message: 請填名字,');
       final list = _samplePeople.putIfAbsent(storeId, () => []);
       final i = list.indexWhere((x) => x.id == p.id);
-      if (i < 0 && !isNew) return;
+      if (i < 0 && !isNew) {
+        // 範例店原本的人：記下改過的排班身份、加入排班、全名、到職日（第四份報告 #08：畫面寫「改了馬上存」，
+        // 重進又變回原樣、自動排班照排）。名字、帳號連結照舊
+        if (_seedPerson(p.id)) _sampleEdits['$storeId|${p.id}'] = p;
+        return;
+      }
       final row = ShiftPerson(
         id: i < 0 ? 'sp${++_seq}' : p.id,
         name: name,
@@ -2693,18 +2723,21 @@ class DemoRepository implements Repository {
     String storeId,
     RecurringExpenseItem item, {
     bool isNew = false,
+    DateTime? fromMonth,
   }) async {
     if (_isStaff) throw Exception('message: 沒有權限,');
     final list = _recurring.putIfAbsent(storeId, () => []);
     final old = list.where((e) => e.id == item.id).firstOrNull;
     list.removeWhere((e) => e.id == item.id);
+    // 新增時從 fromMonth 起才算（同正式版：基本金額 0、從那個月起改成填的金額）
+    final start = isNew && fromMonth != null && item.amount != 0;
     list.add(
       RecurringExpenseItem(
         id: isNew ? 'rc${_seq++}' : item.id,
         name: item.name,
         category: item.category,
-        amount: item.amount,
-        amountsFrom: old?.amountsFrom ?? const {},
+        amount: start ? 0 : item.amount,
+        amountsFrom: start ? {DateTime(fromMonth.year, fromMonth.month): item.amount} : old?.amountsFrom ?? const {},
         accountId: item.accountId,
         note: item.note,
       ),
@@ -2819,7 +2852,7 @@ class DemoRepository implements Repository {
       targetRate: target == null || target == 0 ? null : rate(revenue, target),
       // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
       lineAmounts: target != null && _linesOf(storeId).isNotEmpty
-          ? _sampleLineAmounts(storeId, revenue)
+          ? _sampleLineAmounts(storeId, rev)
           : _linesOf(storeId).isEmpty
           ? null
           : {
@@ -2975,14 +3008,29 @@ class DemoRepository implements Repository {
   /// 範例酒吧月總表用到的分類 id（名稱 → id，建好當下記住）
   Map<String, String> _ycSampleIds = const {};
 
-  /// 範例店（示範酒吧）月總表的收款方式、營收分類：現金 32%、刷卡類（信用卡、行動支付）、酒水 84%、餐食
-  Map<String, double>? _sampleLineAmounts(String storeId, double revenue) {
+  /// 範例店（示範酒吧）每個收款方式、營收分類的月合計：照那個月每一天加總（同資料庫 v_monthly_revenue_lines）。
+  /// 第四份報告 #01：原本拿月營收乘固定比例（現金 32%、酒水 84%…），自己記一筆全現金、全酒水，總覽還是拆成刷卡、餐食。
+  /// 內建的範例日子是舊欄位（現金、刷卡、酒水、餐食），照欄位對到分類；自己記的照記的分類。
+  Map<String, double>? _sampleLineAmounts(String storeId, List<RevenueEntry> rev) {
     final set = RevenueLineSet(_linesOf(storeId));
     if (!set.inUse || storeId != 'yc') return null;
     String id(String name) => _ycSampleIds[name]!;
-    final cash = (revenue * 0.32).roundToDouble(), card = revenue - cash;
-    final mobile = (card * 0.18).roundToDouble(), drinks = (revenue * 0.84).roundToDouble();
-    return {id('現金'): cash, id('信用卡'): card - mobile, id('行動支付'): mobile, id('酒水'): drinks, id('餐食'): revenue - drinks};
+    final out = {for (final n in const ['現金', '信用卡', '行動支付', '酒水', '餐食']) id(n): 0.0};
+    void add(String k, double v) => out[k] = (out[k] ?? 0) + v;
+    for (final e in rev) {
+      final lines = e.lines;
+      if (lines != null) {
+        for (final l in lines.entries) {
+          add(l.key, l.value);
+        }
+      } else {
+        add(id('現金'), e.cash);
+        add(id('信用卡'), e.creditCard + e.amex);
+        add(id('酒水'), e.drinks);
+        add(id('餐食'), e.food);
+      }
+    }
+    return out;
   }
 
   /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0185 的觸發器）
@@ -6523,9 +6571,28 @@ class DemoRepository implements Repository {
   // ---------------- 打卡、員工資料（示範：只有隱城開放；資料都是虛構的） ----------------
   final _att = <MyAttendanceRecord>[];
   final _kiosks = <KioskInfo>[];
-  final _hr = <String, Map<String, dynamic>>{};
+  // 範例店原本的人：電話、緊急聯絡人、起薪（第四份報告 #02、#06：薪資頁照順序編假的底薪，員工資料、名冊匯出又是空白，
+  // 三個地方對不上）。現在員工資料、薪資、名冊都讀這一份；自己新增、修改的照自己填的。電話是虛構的。
+  final _hr = <String, Map<String, dynamic>>{
+    for (final (i, id) in _seedPeopleIds.indexed)
+      id: {'phone': '0912-000-${(101 + i).toString().padLeft(3, '0')}', 'ec': id.startsWith('f') ? '家人' : null,
+        'ep': id.startsWith('f') ? '0922-000-${(101 + i).toString().padLeft(3, '0')}' : null, 'leave': null,
+        'pay': _seedRate(id).payType},
+  };
   final _hire = <String, DateTime?>{};
-  final _rates = <String, List<PayRate>>{};
+  final _rates = <String, List<PayRate>>{
+    for (final id in _seedPeopleIds) id: [_seedRate(id)],
+  };
+  static const _seedPeopleIds = ['f0', 'f1', 'f2', 'p0', 'p1', 'p2', 'p3', 'p4'];
+  /// 範例店原本的人的起薪：阿明日薪 1,800、小安月薪 37,000、阿哲月薪 38,000、兼職時薪 200（跟原本薪資頁的示範數字一樣）
+  static PayRate _seedRate(String id) => switch (id) {
+        'f0' => PayRate(id: 'seed-$id', effectiveFrom: DateTime(2025, 1, 1), payType: 'daily', amount: 1800),
+        'f1' => PayRate(id: 'seed-$id', effectiveFrom: DateTime(2025, 1, 1), payType: 'monthly', amount: 37000, insuredSalary: 38200),
+        'f2' => PayRate(id: 'seed-$id', effectiveFrom: DateTime(2025, 1, 1), payType: 'monthly', amount: 38000, insuredSalary: 38200),
+        _ => PayRate(id: 'seed-$id', effectiveFrom: DateTime(2025, 1, 1), payType: 'hourly', amount: 200),
+      };
+  /// 範例店原本的人（時數、天數示範從打卡帶入；自己加的人沒有打卡，不編時數）
+  static bool _seedPerson(String id) => _seedPeopleIds.contains(id);
   final _ident = <String, Map<String, String?>>{};
   // 班表名字綁定的帳號：f0＝示範帳號（老闆已確認）、f1＝小安的帳號（還沒確認）
   final _bound = <String, ({String user, String name})>{
@@ -7795,14 +7862,17 @@ class DemoRepository implements Repository {
       final old = rows[p.id];
       if (old == null && _payExempt.contains(p.id))
         continue; // 不計薪的人不帶入（已有的列保留）
-      // 示範：正職月薪、兼職時薪，第一位是日薪；隱城的時數假裝從打卡帶入
-      final type = i == 0 ? 'daily' : (p.kind == 'part' ? 'hourly' : 'monthly');
-      final base = switch (type) {
-        'daily' => 1800.0,
-        'monthly' => 36000.0 + i * 1000,
-        _ => 200.0,
-      };
-      final auto = storeId == 'yc';
+      // 照員工資料這個月適用的起薪（第四份報告 #02：原本照順序編 36,000＋1,000×第幾位，改了起薪也不理）；
+      // 沒填起薪的才用示範數字。範例店原本的人時數假裝從打卡帶入，自己加的人沒有打卡、不編時數
+      final rate = _rateFor(p.id, month);
+      final type = rate?.payType ?? (i == 0 ? 'daily' : (p.kind == 'part' ? 'hourly' : 'monthly'));
+      final base = rate?.amount ??
+          switch (type) {
+            'daily' => 1800.0,
+            'monthly' => 36000.0 + i * 1000,
+            _ => 200.0,
+          };
+      final auto = storeId == 'yc' && _seedPerson(p.id);
       // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（第四份報告 Q26：原本每個月都給同一組數字，改過的不會帶過去）；
       // 前面都沒有月份的才給一組範例數字，畫面才看得到新格式
       final prev = old == null ? _payPrev(storeId, p.id, month) : null;
@@ -7943,14 +8013,18 @@ class DemoRepository implements Repository {
           ]
         else
           () {
-            final type = i == 0
-                ? 'daily'
-                : (p.kind == 'part' ? 'hourly' : 'monthly');
-            final base = switch (type) {
-              'daily' => 1800.0,
-              'monthly' => 36000.0 + i * 1000,
-              _ => 200.0,
-            };
+            // 照員工資料的起薪（第四份報告 #02），沒填才用示範數字
+            final rate = _rateFor(p.id, month);
+            final type = rate?.payType ??
+                (i == 0
+                    ? 'daily'
+                    : (p.kind == 'part' ? 'hourly' : 'monthly'));
+            final base = rate?.amount ??
+                switch (type) {
+                  'daily' => 1800.0,
+                  'monthly' => 36000.0 + i * 1000,
+                  _ => 200.0,
+                };
             final marks = (sm.marks[p.id] ?? const <int, String>{}).values
                 .where(ShiftMonth.isOn)
                 .toList();

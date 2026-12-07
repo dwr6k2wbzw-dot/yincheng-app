@@ -1216,7 +1216,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (d.accounts.isNotEmpty) return _exportAccountPl(d, s);
     detail(String cat, double? base, String baseLabel) => [
           if (base != null) pl.PlLine(baseLabel, base),
-          for (final it in d.recurring.where((e) => e.category == cat)) pl.PlLine(it.name, it.amountFor(d.month), '每月固定'),
+          for (final it in d.recurring.where((e) => e.category == cat && !e.notStartedBy(d.month))) pl.PlLine(it.name, it.amountFor(d.month), '每月固定'),
           for (final it in d.items.where((e) => e.category == cat)) pl.PlLine(it.name, it.amount),
         ];
     final cardFee = d.cardFee(s);
@@ -1323,7 +1323,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       // 每月固定支出
       for (final it in d.recurring)
         _expItemRow(ExpenseItem.categoryLabels[it.category] ?? it.category, it.name, it.amountFor(d.month),
-            tag: '每月固定', account: _accountLabel(d, it.accountId), onTap: () => _editRecurring(d, it)),
+            // 還沒開始算的月份（第四份報告 #13）：寫從哪個月起
+            tag: it.notStartedBy(d.month) ? '每月固定・${_startLabel(it)}起' : '每月固定', account: _accountLabel(d, it.accountId), onTap: () => _editRecurring(d, it)),
       // 一次性支出
       for (final it in d.items)
         _expItemRow(ExpenseItem.categoryLabels[it.category] ?? it.category, it.name, it.amount,
@@ -1332,7 +1333,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 費率顯示：百分比最多兩位小數、去掉尾端的 0（2 → "2"、2.25 → "2.25"、2.5 → "2.5"）
-  String _ratePct(double rate) {
+  /// 每月固定支出從哪個月開始算（最早一次逐月金額）
+String _startLabel(RecurringExpenseItem it) {
+  final k = it.amountsFrom.keys.reduce((a, b) => a.isBefore(b) ? a : b);
+  return '${k.year} 年 ${k.month} 月';
+}
+
+String _ratePct(double rate) {
     var s = (rate * 100).toStringAsFixed(2);
     if (s.contains('.')) s = s.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
     return s;
@@ -1524,6 +1531,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 id: '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
                 accountId: accountId, note: note.text.trim()),
             isNew: true,
+            fromMonth: d.month, // 從正在看的這個月起算，之前的月份不變（第四份報告 #13）
           );
         } else {
           await repo.saveExpenseItem(

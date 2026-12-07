@@ -463,11 +463,11 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
 
 /// 選桌（0061）：勾選一張或多張（併桌）；忙碌中的桌會標出來；「自動選桌」挑最合適的空桌
 Future<List<String>?> pickTables(BuildContext context,
-    {required List<ReservationTable> tables, required List<String> selected, required int party, required Set<String> busy}) {
+    {required List<ReservationTable> tables, required List<String> selected, required int party, required Map<String, List<String>> busy}) {
   final sel = {...selected};
   final act = tables.where((t) => t.active || selected.contains(t.id)).toList();
   List<String> auto() {
-    final free = act.where((t) => t.active && !busy.contains(t.id)).toList();
+    final free = act.where((t) => t.active && !busy.containsKey(t.id)).toList();
     final single = free.where((t) => t.seats >= party).toList()..sort((a, b) => a.seats.compareTo(b.seats));
     if (single.isNotEmpty) return [single.first.id];
     // 可併的桌：同一層樓、而且在座位圖上相鄰的才併（健檢 2026-11-01 Bug 4：以前會把 1F 的 S1 跟 2F 的 A1 併成一組）
@@ -562,10 +562,10 @@ Future<List<String>?> pickTables(BuildContext context,
                           subtitle: Text([
                             '${t.seats} 人',
                             if (t.combinable) '可併',
-                            if (busy.contains(t.id)) '這時段有人',
+                            if (busy.containsKey(t.id)) '這時段有人（${busy[t.id]!.join('、')}）',
                             if (t.deleted) '已刪除' else if (t.dayOff) '這天不開' else if (!t.active) '已停用',
                           ].join('・'),
-                              style: TextStyle(fontSize: AppType.small, color: busy.contains(t.id) ? AppColors.warn : AppColors.muted)),
+                              style: TextStyle(fontSize: AppType.small, color: busy.containsKey(t.id) ? AppColors.warn : AppColors.muted)),
                         ),
                     ]),
             ),
@@ -577,7 +577,7 @@ Future<List<String>?> pickTables(BuildContext context,
                 TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () {
+                  onPressed: () async {
                     final chosen = act.where((t) => sel.contains(t.id)).toList();
                     // 併桌只能用「可併」的桌（Codex 審查）
                     final bad = chosen.length > 1 ? chosen.where((t) => !t.combinable).map((t) => t.name).toList() : const <String>[];
@@ -585,6 +585,23 @@ Future<List<String>?> pickTables(BuildContext context,
                       showMessage(c, '${bad.join('、')} 設定成不能併桌；要併桌請到桌位設定打開「可以併桌」', error: true);
                       return;
                     }
+                    // 撞桌（第四份報告 #05）：選到這時段已經有人的桌，先講清楚是誰、幾點，確認了才排
+                    final clash = [for (final t in chosen) if (busy.containsKey(t.id)) '${t.name}：${busy[t.id]!.join('、')}'];
+                    if (clash.isNotEmpty) {
+                      final go = await showDialog<bool>(
+                        context: c,
+                        builder: (d) => AlertDialog(
+                          title: const Text('這時段已經有人'),
+                          content: Text('${clash.join('\n')}\n\n還是要排進去嗎？兩組會排在同一張桌，座位圖和時間軸會標紅提醒。'),
+                          actions: [
+                            TextButton(key: const Key('table-clash-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
+                            FilledButton(key: const Key('table-clash-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
+                          ],
+                        ),
+                      );
+                      if (go != true || !c.mounted) return;
+                    }
+                    if (!c.mounted) return;
                     Navigator.pop(c, [for (final t in chosen) t.id]);
                   },
                   child: const Text('儲存'),
@@ -598,9 +615,22 @@ Future<List<String>?> pickTables(BuildContext context,
   );
 }
 
-/// 這組訂位的時段裡，哪些桌已經有別組（還沒清桌）
-Set<String> busyTables(List<Reservation> all, Reservation? me, int minute) {
+/// 撞桌的訂位（第四份報告 #05）：自己排的桌，在自己的時段裡已經有別組（同 [busyTables] 的算法）
+Set<String> clashReservationIds(List<Reservation> all) {
   final out = <String>{};
+  for (final r in all) {
+    if (!r.active || r.clearedAt != null || r.tableIds.isEmpty) continue;
+    final seat = seatedOn(r);
+    final m = seat != null ? bizMinute(toTaipei(seat).hour * 60 + toTaipei(seat).minute) : bizMinute(minutesOf(r.time));
+    final busy = busyTables(all, r, m);
+    if (r.tableIds.any(busy.containsKey)) out.add(r.id);
+  }
+  return out;
+}
+
+/// 這組訂位的時段裡，哪些桌已經有別組（還沒清桌）：桌 id → 那幾組（「林小姐 19:00」），選桌時寫出是誰
+Map<String, List<String>> busyTables(List<Reservation> all, Reservation? me, int minute) {
+  final out = <String, List<String>>{};
   for (final r in all) {
     if (me != null && r.id == me.id) continue;
     if (!r.active || r.clearedAt != null) continue;
@@ -608,7 +638,11 @@ Set<String> busyTables(List<Reservation> all, Reservation? me, int minute) {
     final s = seat != null ? bizMinute(toTaipei(seat).hour * 60 + toTaipei(seat).minute) : bizMinute(minutesOf(r.time));
     // 已入座：從入座到清桌都算忙；還沒入座：前後 2 小時內算忙
     final busy = r.seatedAt != null ? s <= minute + 120 : (s - minute).abs() < 120;
-    if (busy) out.addAll(r.tableIds);
+    if (!busy) continue;
+    final who = '${r.name.trim().isEmpty ? '客人' : r.name.trim()} ${seat != null ? '${minuteLabel(s)} 入座' : r.time}';
+    for (final id in r.tableIds) {
+      out.putIfAbsent(id, () => []).add(who);
+    }
   }
   return out;
 }
