@@ -18,6 +18,7 @@ import '../widgets/photo_thumb.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
+import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
@@ -1158,7 +1159,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty;
       _readMsg = [
         if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed && !r.demoOnly) '欄位都已經填了，沒有更動。',
-        if (r.items.isNotEmpty) sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
+        if (r.items.isNotEmpty)
+          AppConfig.selfSignup
+              ? '讀到 ${r.items.length} 個品項，列在下面。'
+              : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
         if (dateNote != null) dateNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),
         if (_readFailed && (r.notes == null || r.notes!.trim().isEmpty)) '這張照片讀不出內容，請手動輸入或重拍。',
@@ -1262,6 +1266,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 if (_readFailed && _photo != null)
                   TextButton(onPressed: () => _readSlip(_photo!), child: const Text('再讀一次')),
               ]),
+            ),
+          // 第四份報告 Q27（老闆 2026-12-07 選 B）：公版存檔前看得到、改得到照片讀到的品項；兩家店照 11/13 不顯示
+          if (AppConfig.selfSignup && !_reading && _items.isNotEmpty && (widget.editing == null || _itemsLoaded))
+            SlipItemsReview(
+              items: withoutDiffLine(_items),
+              amount: _amount,
+              enabled: !_saving,
+              onChanged: (v) => setState(() => _items = v),
             ),
           if (_photo != null && StoreFeatures.of(widget.membership.storeName).vendorSlips && !_isReturn)
             Padding(
