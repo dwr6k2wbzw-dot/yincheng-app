@@ -367,14 +367,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ]),
             ],
-            const SizedBox(height: 16),
-            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調
-            OutlinedButton.icon(
-              key: const Key('shift-swap-start'),
-              onPressed: () => Navigator.pop(c, _swapPick),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('換班：跟另一格對調'),
-            ),
+            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調。空格沒有班可以換，不給這個按鈕
+            // （第四份報告 Q24；要把班移到空格，從有班的那一格開始換）
+            if (current != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('shift-swap-start'),
+                onPressed: () => Navigator.pop(c, _swapPick),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('換班：跟另一格對調'),
+              ),
+            ],
           ]),
           ),
         ),

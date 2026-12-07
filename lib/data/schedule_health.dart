@@ -181,9 +181,22 @@ List<PlanIssue> swapIssues({
   // 不要用日期去重，不然別條規則那天的舊問題會把新的蓋掉）
   final gainDays = {if (ShiftMonth.isOn(b)) aDay, if (ShiftMonth.isOn(a)) bDay};
   final loseDays = {if (!ShiftMonth.isOn(b)) aDay, if (!ShiftMonth.isOn(a)) bDay}.difference(gainDays);
+  // 正職的班換成空白：空白不算休（月底休假天數對不上），提醒改成「休」（第四份報告 Q24）
+  PlanIssue? blank(String person, int day, String? before, String? after) {
+    if (!ShiftMonth.isOn(before) || after != null) return null;
+    final p = data.people.where((x) => x.id == person).firstOrNull;
+    if (p == null || !p.isFull || (setup.rules[person]?.planAsPart ?? false)) return null;
+    return PlanIssue('blank', 1, '${p.label} ${data.month.month}/$day 換成空白，空白不算休；要休請改成「休」',
+        personId: person, days: [day]);
+  }
+
   final seen = <String>{};
   return [
-    for (final i in [...edits, ..._newPairIssues(data, swapped, setup, loseDays)])
+    for (final i in [
+      ...edits,
+      ..._newPairIssues(data, swapped, setup, loseDays),
+      ...[blank(aPerson, aDay, a, b), blank(bPerson, bDay, b, a)].whereType<PlanIssue>(),
+    ])
       if (seen.add('${i.level}|${i.text}')) i,
   ];
 }
