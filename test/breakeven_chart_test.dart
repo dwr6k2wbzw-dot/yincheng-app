@@ -52,7 +52,7 @@ void main() {
     expect(isMonthEnded(DateTime(2025, 12), taipei), isTrue);
   });
 
-  Widget chart({double? breakeven, double? target, int days = 20}) => MaterialApp(
+  Widget chart({double? breakeven, double? target, int days = 20, bool auto = false}) => MaterialApp(
         home: Scaffold(
           body: SizedBox(
             width: 360,
@@ -62,6 +62,7 @@ void main() {
               prevCumulative: [for (var i = 1; i <= 30; i++) i * 20000.0],
               daysInMonth: 31,
               breakeven: breakeven,
+              breakevenAuto: auto,
               target: target,
             ),
           ),
@@ -70,7 +71,7 @@ void main() {
 
   testWidgets('有打平、目標：線旁寫名稱和金額，標出過打平的那天', (t) async {
     await t.pumpWidget(chart(breakeven: 300000, target: 480000));
-    expect(find.text('打平 300,000'), findsOneWidget);
+    expect(find.text('打平（手動）300,000'), findsOneWidget);
     expect(find.text('營業額目標 480,000'), findsOneWidget);
     expect(find.text('12/10 過打平'), findsOneWidget); // 30,000 × 10 = 300,000
     expect(find.text('12/16 達營業額目標'), findsOneWidget); // 30,000 × 16 = 480,000
@@ -86,7 +87,7 @@ void main() {
 
   testWidgets('兩條線很近：打平的字改放右邊，不跟營業額目標疊在一起', (t) async {
     await t.pumpWidget(chart(breakeven: 470000, target: 480000));
-    final be = t.getRect(find.text('打平 470,000')), tg = t.getRect(find.text('營業額目標 480,000'));
+    final be = t.getRect(find.text('打平（手動）470,000')), tg = t.getRect(find.text('營業額目標 480,000'));
     expect(be.overlaps(tg), isFalse);
     expect(be.right, closeTo(t.getRect(find.byType(BreakevenChart)).right, 0.5));
   });
@@ -95,6 +96,12 @@ void main() {
     await t.pumpWidget(chart());
     expect(find.textContaining('打平'), findsNothing);
     expect(find.textContaining('目標'), findsNothing);
+  });
+
+  testWidgets('打平是自動算的：線旁寫「打平（自動）」', (t) async {
+    await t.pumpWidget(chart(breakeven: 300000, target: 480000, auto: true));
+    expect(find.text('打平（自動）300,000'), findsOneWidget);
+    expect(find.textContaining('打平（手動）'), findsNothing);
   });
 
   testWidgets('同一天過打平又達營業額目標、兩條線很近：四個字都不重疊', (t) async {
@@ -113,7 +120,7 @@ void main() {
         ),
       ),
     ));
-    final texts = ['打平 470,000', '營業額目標 480,000', '12/10 過打平', '12/10 達營業額目標'];
+    final texts = ['打平（手動）470,000', '營業額目標 480,000', '12/10 過打平', '12/10 達營業額目標'];
     final rects = [for (final x in texts) t.getRect(find.text(x))];
     for (var i = 0; i < rects.length; i++) {
       for (var j = i + 1; j < rects.length; j++) {

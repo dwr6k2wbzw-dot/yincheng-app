@@ -46,6 +46,7 @@ class BreakevenChart extends StatelessWidget {
     required this.daysInMonth,
     this.prevCumulative = const [],
     this.breakeven,
+    this.breakevenAuto = false,
     this.target,
     this.onTapTarget,
   });
@@ -55,6 +56,9 @@ class BreakevenChart extends StatelessWidget {
   final List<double> prevCumulative; // 上個月整月累計（有打平、目標線時不畫）
   final int daysInMonth;
   final double? breakeven, target;
+  /// 打平是 App 自動算的（ops 0207；店裡沒手填）：線旁寫「打平（自動）」，手填的寫「打平（手動）」
+  final bool breakevenAuto;
+  String get _breakevenLabel => '打平（${breakevenAuto ? '自動' : '手動'}）${money.format(breakeven)}';
   /// 點金色營業額目標線或旁邊的字＝直接改目標（老闆 2026-12-06 20:16）；null＝不能點
   final VoidCallback? onTapTarget;
   static const wideWidth = 520.0; // 圖寬到這個就算電腦版
@@ -76,7 +80,7 @@ class BreakevenChart extends StatelessWidget {
     return Semantics(
       label: [
         '本月累計 ${money.format(cumulative.isEmpty ? 0 : cumulative.last)}',
-        if (breakeven != null) '打平 ${money.format(breakeven)}',
+        if (breakeven != null) _breakevenLabel,
         if (target != null) '營業額目標 ${money.format(target)}',
         if (cross != null) '${month.month}/$cross 過打平',
         if (reach != null) '${month.month}/$reach 達營業額目標',
@@ -170,7 +174,7 @@ class BreakevenChart extends StatelessWidget {
       put(_targetLabel, style.copyWith(color: AppColors.primary), s.y(target!), [(0, false, true), (w, true, true)]);
     }
     if (breakeven != null) {
-      put('打平 ${money.format(breakeven)}', style, s.y(breakeven!),
+      put(_breakevenLabel, style, s.y(breakeven!),
           [(0, false, true), (w, true, true), (0, false, false), (w, true, false)]);
     }
     if (cross != null) {

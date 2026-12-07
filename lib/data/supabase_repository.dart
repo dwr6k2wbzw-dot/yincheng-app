@@ -590,6 +590,10 @@ class SupabaseRepository implements Repository {
   static bool _noPlColumns(PostgrestException e) => e.code == '42703' || e.code == 'PGRST204';
   static Map<String, dynamic> _withoutPl(Map<String, dynamic> row) => {...row}..remove('account_id')..remove('note');
 
+  /// 確認資料庫有 0207 才開放「打平怎麼算」：讀到之前一律當作還沒有（審查 P2：舊資料庫上選了會悄悄不見）
+  @override
+  bool breakevenKindReady = false;
+
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
@@ -598,24 +602,35 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('created_at');
+    // 資料庫還沒有 0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note');
+      rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
+      breakevenKindReady = true;
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      rows = await q('id, name, category, amount');
+      breakevenKindReady = false;
+      try {
+        rows = await q('id, name, category, amount, account_id, note');
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        rows = await q('id, name, category, amount');
+      }
     }
     return _remember(_ck('items', [storeId, _mk(month)]), rows, (raw) => _rows(raw).map(ExpenseItem.fromRow).toList());
   }
 
   @override
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false}) async {
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
+      {bool isNew = false, bool withKind = true}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
       'amount': item.amount,
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
+      // 表單上沒出現這一欄（開的時候還沒確認資料庫有 0207）就不寫，不把補標過的蓋回一般（審查 P2）
+      if (withKind) 'breakeven_kind': item.breakevenKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -634,7 +649,18 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      await write(_withoutPl(row));
+      if (row.containsKey('breakeven_kind')) {
+        breakevenKindReady = false;
+        // 選了一般以外的：存不進去就講清楚，不悄悄拿掉（審查 P2）
+        if (item.breakevenKind != 'normal') throw Exception('message: 資料庫還沒更新，「打平怎麼算」存不進去，請改回「一般」再存,');
+      }
+      final noKind = {...row}..remove('breakeven_kind');
+      try {
+        await write(noKind);
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        await write(_withoutPl(noKind));
+      }
     }
   }
 
