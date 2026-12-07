@@ -120,6 +120,66 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
 </script>"""
 s = s.replace("</head>", sw + "\n</head>", 1)
 
+# 手機推播（修改清單 #56、ops 0212；只在公版有開關）：通知權限、訂閱、點通知回到 App（tool/sw.js 收推播、顯示通知）
+s = re.sub(r'<script id="yc-push">.*?</script>', "", s, flags=re.S)
+push = r"""<script id="yc-push">
+window.ycPushInfo = function () {
+  var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var home = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var ok = location.protocol === 'https:' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!ok) return ios && !home ? 'ios-home' : 'unsupported';
+  if (Notification.permission === 'denied') return ios ? 'ios-denied' : 'denied';
+  return ios ? 'ios-ok' : 'ok';
+};
+window.ycPushReg = function () {
+  return Promise.race([navigator.serviceWorker.ready,
+    new Promise(function (_, no) { setTimeout(function () { no(new Error('通知服務還沒準備好，請重新整理再試')); }, 10000); })]);
+};
+window.ycPushCurrent = async function () {
+  try {
+    var reg = await navigator.serviceWorker.getRegistration();
+    var s = reg && await reg.pushManager.getSubscription();
+    return s ? JSON.stringify(s.toJSON()) : '';
+  } catch (e) { return ''; }
+};
+// 要在使用者點下去的當下叫（iPhone 一定要）：先問權限，再訂閱；公開金鑰換過就先退掉舊的
+window.ycPushSubscribe = async function (key) {
+  var p = await Notification.requestPermission();
+  if (p !== 'granted') throw new Error(p === 'denied' ? '通知被擋掉了' : '沒有允許通知');
+  var t = key.replace(/-/g, '+').replace(/_/g, '/');
+  var raw = atob(t + '==='.slice((t.length + 3) % 4));
+  var k = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) k[i] = raw.charCodeAt(i);
+  var reg = await window.ycPushReg();
+  var old = await reg.pushManager.getSubscription();
+  if (old) {
+    var ok = old.options && old.options.applicationServerKey &&
+      new Uint8Array(old.options.applicationServerKey).join() === k.join();
+    if (ok) return JSON.stringify(old.toJSON());
+    await old.unsubscribe();
+  }
+  var s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+  return JSON.stringify(s.toJSON());
+};
+window.ycPushUnsubscribe = async function () {
+  var reg = await navigator.serviceWorker.getRegistration();
+  var s = reg && await reg.pushManager.getSubscription();
+  if (!s) return '';
+  var e = s.endpoint;
+  await s.unsubscribe();
+  return e;
+};
+// 點通知時 App 已經開著：service worker 送訊息過來，交給 App 切到那家店的班表
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.type !== 'yc-open' || !d.url) return;
+    if (window.ycOnPushOpen) window.ycOnPushOpen(d.url); else window.ycPushPendingUrl = d.url;
+  });
+}
+</script>"""
+s = s.replace("</head>", push + "\n</head>", 1)
+
 # 拍照辨識送貨單（免費文字辨識 Tesseract.js，在手機上執行；辨識程式與語言資料第一次使用時才下載）
 s = re.sub(r'<script id="yc-scan">.*?</script>', "", s, flags=re.S)
 scan = r"""<script id="yc-scan">

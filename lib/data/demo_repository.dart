@@ -4770,6 +4770,17 @@ class DemoRepository implements Repository {
     _staffMoney[storeId] = on;
   }
 
+  // 手機推播（0212）：示範版不會真的送通知，畫面寫清楚就好
+  @override
+  Future<String?> pushPublicKey() async => null;
+  @override
+  Future<void> pushSubscribe({required String endpoint, required String p256dh, required String auth, String? device}) async =>
+      throw Exception('message: 示範版不會真的送通知,');
+  @override
+  Future<void> pushUnsubscribe(String endpoint) async {}
+  @override
+  Future<bool> pushRegistered(String endpoint) async => false;
+
   // 0163：打卡設定（示範：第一家店開著打卡、其他店關著；寬限 30、補登 3）
   final Map<String, AttendanceSettings> _attSettings = {};
   @override
