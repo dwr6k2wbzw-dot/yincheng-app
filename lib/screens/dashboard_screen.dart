@@ -731,7 +731,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             const SizedBox(height: 10),
             MixBar(parts: parts, height: 4),
             const SizedBox(height: 16),
-            _target(s),
+            _target(s, lines),
           ]),
         ),
         const SizedBox(height: 14),
@@ -794,7 +794,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同期', muted: pal.heroMuted),
           const SizedBox(height: 16),
-          _target(s, track: pal.heroTrack, muted: pal.heroMuted),
+          _target(s, lines, track: pal.heroTrack, muted: pal.heroMuted),
         ]),
       ),
       const SizedBox(height: 12),
@@ -812,7 +812,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 // 未稅時分母也用未稅營收（跟下面的損益卡片一致；Codex P2）
                 sub: s.revenue > 0 ? '占營收 ${pct(profit / _plRevenue(d, s))}' : null)
           else
-            _tile('目標達成', s.targetRate == null ? '—' : pct(s.targetRate), sub: s.targetAmount == null ? '尚未設定目標' : null),
+            _tile('目標達成', _goal(s, lines).rate == null ? '—' : pct(_goal(s, lines).rate), sub: _goal(s, lines).amount == null ? '尚未設定目標' : null),
           _tile('來客數', money.format(s.guests), unit: '人', trailing: cmp.guests),
           _tile('客單價', avgText, unit: avgTicket == null ? null : '元', sub: avgSub, trailing: cmp.ticket),
         ],
@@ -922,20 +922,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 總覽小格子裡的金額：公版一律帶錢字號（跟營收組成、損益同一種寫法）；兩家店照舊只寫數字
   String _cash(num v) => AppConfig.selfSignup ? ntd(v) : money.format(v);
 
-  Widget _target(MonthlySummary s, {Color? track, Color? muted}) {
-    if (s.targetAmount == null) {
-      return Text('尚未設定本月營收目標', style: TextStyle(color: muted ?? AppColors.muted, fontSize: AppType.small));
+  /// 公版只有一個目標（第四份報告 Q12，老闆 12/7）：進度條用「營業額目標」（ops 0206，跟圖上的金色線同一個）；
+  /// 兩家店照舊用每月營收目標（revenue_targets），兩個都留（老闆 12/6）
+  ({double? amount, double? rate}) _goal(MonthlySummary s, BreakevenLines? lines) {
+    if (!AppConfig.selfSignup) return (amount: s.targetAmount, rate: s.targetRate);
+    final t = lines?.target;
+    return (amount: t, rate: t == null || t == 0 ? null : s.revenue / t);
+  }
+
+  Widget _target(MonthlySummary s, BreakevenLines? lines, {Color? track, Color? muted}) {
+    final g = _goal(s, lines);
+    if (g.amount == null) {
+      return Text(AppConfig.selfSignup ? '尚未設定營業額目標' : '尚未設定本月營收目標',
+          style: TextStyle(color: muted ?? AppColors.muted, fontSize: AppType.small));
     }
     return Column(children: [
       Row(children: [
-        Expanded(child: Text('營收目標 ${_cash(s.targetAmount!)}', style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
-        Text('達成 ${pct(s.targetRate)}', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontFeatures: tabular)),
+        Expanded(
+            child: Text('${AppConfig.selfSignup ? '營業額目標' : '營收目標'} ${_cash(g.amount!)}',
+                style: TextStyle(fontSize: AppType.caption, color: muted ?? AppColors.muted))),
+        Text('達成 ${pct(g.rate)}', style: TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontFeatures: tabular)),
       ]),
       const SizedBox(height: 6),
       ClipRRect(
         borderRadius: BorderRadius.circular(AppRadius.xs),
         child: LinearProgressIndicator(
-          value: (s.targetRate ?? 0).clamp(0.0, 1.0),
+          value: (g.rate ?? 0).clamp(0.0, 1.0),
           minHeight: 5,
           backgroundColor: track ?? AppColors.line,
           color: AppColors.primary,
