@@ -1299,13 +1299,14 @@ class SupabaseRepository implements Repository {
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
     final today = bizToday();
     final since = _day.format(today.subtract(const Duration(days: 62)));
+    const cols = 'id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, '
+        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)';
+    Future<dynamic> notesOf(String c) =>
+        _db.from('handover_notes').select(c).eq('store_id', storeId).order('created_at', ascending: false).limit(80);
     final r = await Future.wait(<Future<dynamic>>[
-      _db
-          .from('handover_notes')
-          .select('id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)')
-          .eq('store_id', storeId)
-          .order('created_at', ascending: false)
-          .limit(80),
+      // ops 0199：給誰、哪一班；資料庫還沒有這三欄就照舊讀（42703＝沒有這個欄位）
+      notesOf('$cols, for_person_id, for_date, for_mark').catchError(
+          (Object e) => e is PostgrestException && e.code == '42703' ? notesOf(cols) : Future<dynamic>.error(e)),
       _db.from('work_reminders').select().eq('store_id', storeId).order('created_at'),
       _db.from('reminder_done').select().eq('store_id', storeId).gte('occurrence', since),
       if (withSchedule) shiftMonth(storeId, today),
@@ -1317,11 +1318,12 @@ class SupabaseRepository implements Repository {
     };
     final sm = withSchedule ? r[3] as ShiftMonth : null;
     return HandoverBoard(notes, rem, done, sm?.people ?? const [],
-        {for (final p in sm?.people ?? const <ShiftPerson>[]) p.id: sm!.mark(p.id, today.day)});
+        {for (final p in sm?.people ?? const <ShiftPerson>[]) p.id: sm!.mark(p.id, today.day)}, sm?.options);
   }
 
   @override
-  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg, {bool important = false}) async {
+  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg,
+      {bool important = false, HandoverFor target = HandoverFor.none}) async {
     String? path;
     if (jpeg != null) {
       path = '$storeId/handover/${DateTime.now().millisecondsSinceEpoch}.jpg';
@@ -1329,17 +1331,31 @@ class SupabaseRepository implements Repository {
           fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
     }
     // 0060：交接與清單一次寫入
-    await _db.rpc('create_handover',
-        params: {'p_store': storeId, 'p_body': body, 'p_photo_path': path, 'p_items': items, 'p_important': important});
+    // ops 0199：給誰、哪一班只在有選的時候才帶（資料庫還沒更新時，沒選的照舊寫得進去）
+    await _db.rpc('create_handover', params: {
+      'p_store': storeId,
+      'p_body': body,
+      'p_photo_path': path,
+      'p_items': items,
+      'p_important': important,
+      if (!target.isEmpty) ..._handoverForParams(target),
+    });
   }
 
+  Map<String, dynamic> _handoverForParams(HandoverFor t) => {
+        'p_for_person': t.personId,
+        'p_for_date': t.date == null ? null : _day.format(t.date!),
+        'p_for_mark': t.mark,
+      };
+
   @override
-  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important}) =>
+  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important, HandoverFor? target}) =>
       _db.rpc('update_handover', params: {
         'p_note': noteId,
         'p_body': body.trim(),
         'p_items': items,
-        if (important != null) 'p_important': important,
+        if (important != null || target != null) 'p_important': important,
+        if (target != null) ...{'p_for_set': true, ..._handoverForParams(target)},
       });
 
   // 0079：每家店的 LINE 通知開關（store_settings 只有老闆讀寫得到；讀不到就當作開著）

@@ -367,11 +367,13 @@ abstract class Repository {
 
   // 交接事項與工作提醒（同店成員可看、可寫交接、可打勾；提醒只有老闆／店長能建立）
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false});
-  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg, {bool important = false}); // 0060：可帶打勾清單；0079：重要→發 LINE
+  Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg,
+      {bool important = false, HandoverFor target = HandoverFor.none}); // 0060：可帶打勾清單；0079：重要→發 LINE；0199：給誰、哪一班
   Future<void> setHandoverResolved(String noteId, bool resolved);
   Future<void> markHandoverRead(String storeId, List<String> noteIds);
   Future<void> deleteHandover(String noteId);
-  Future<void> updateHandover(String noteId, String body, List<String> items, {bool? important}); // 0044／0060：任何成員都能改內容與清單；0079：null＝不改重要
+  Future<void> updateHandover(String noteId, String body, List<String> items,
+      {bool? important, HandoverFor? target}); // 0044／0060：任何成員都能改內容與清單；0079：null＝不改重要；0199：target null＝不改給誰
   Future<bool> lineNotifyEnabled(String storeId); // 0079：這家店重要交接發不發 LINE（只有老闆讀得到，其他人回 true）
   Future<void> saveLineNotifyEnabled(String storeId, bool on); // 0079：只有老闆
   Future<Set<String>> lineNotifyEvents(String storeId); // 0162：這家店哪些通知發到 LINE 群組（只有老闆讀得到；讀不到回預設＝只有重要交接）
