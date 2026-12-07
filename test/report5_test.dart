@@ -73,8 +73,8 @@ void main() {
           'managed': true,
           'status': status,
           'access': access,
-          'trial_ends_at': '2026-12-31T04:00:00Z',
-          'booking_pause_at': '2027-01-14T04:00:00Z',
+          'trial_ends_at': '2026-12-31T12:00:00Z',
+          'booking_pause_at': '2027-01-14T12:00:00Z',
           if (closing) 'closing': true,
         });
 
