@@ -309,7 +309,8 @@ bool _showTopToast(BuildContext context, String msg) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return false;
   final theme = Theme.of(context);
-  final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 8;
+  // 標題列下面常常還有一排子分頁（帳務的營收／進貨／庫存，高約 56）：放在它下面，不蓋住子分頁（第四份報告 Q28）
+  final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 56 + 8;
   final bg = theme.snackBarTheme.backgroundColor ?? theme.colorScheme.inverseSurface;
   final fg = theme.snackBarTheme.contentTextStyle?.color ?? theme.colorScheme.onInverseSurface;
   final entry = OverlayEntry(

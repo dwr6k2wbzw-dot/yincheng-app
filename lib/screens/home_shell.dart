@@ -407,7 +407,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) => _go(labels[i]),
-            destinations: [for (final t in tabs) t.$2],
+            // 下面已經寫了分頁名稱：不要再跳說明（手機上點一下會冒出來、蓋在畫面上不消失；第四份報告 Q28）
+            destinations: [
+              for (final t in tabs)
+                NavigationDestination(icon: t.$2.icon, selectedIcon: t.$2.selectedIcon, label: t.$2.label, tooltip: ''),
+            ],
           ),
         ));
   }

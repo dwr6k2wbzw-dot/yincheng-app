@@ -273,7 +273,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                   width: (x(b.end) - x(b.start) - 2).clamp(_minBlockW, width).toDouble(),
                   top: b.lane * _rowH + 3,
                   height: _rowH - 6,
-                  child: _blockView(b),
+                  child: _blockView(b, left: x(b.start) + 1, width: (x(b.end) - x(b.start) - 2).clamp(_minBlockW, width).toDouble()),
                 ),
             ]),
           ),
@@ -369,7 +369,9 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
                       width: (x(sp.block.end) - x(sp.block.start) - 2).clamp(_minBlockW, width).toDouble(),
                       top: _headH + rowTop(sp.firstRow) + 3,
                       height: rowTop(sp.firstRow + sp.rowCount) - rowTop(sp.firstRow) - 6,
-                      child: _blockView(sp.block),
+                      child: _blockView(sp.block,
+                          left: x(sp.block.start) + 1,
+                          width: (x(sp.block.end) - x(sp.block.start) - 2).clamp(_minBlockW, width).toDouble()),
                     ),
                   if (widget.isToday && _now >= t0 && _now <= t1)
                     Positioned(
@@ -399,7 +401,8 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
     ]);
   }
 
-  Widget _blockView(_Block b) {
+  /// [left]、[width]：色塊在時間軸上的位置（字要跟著捲動停在看得到的地方用）
+  Widget _blockView(_Block b, {required double left, required double width}) {
     final r = b.r;
     final cleared = r.clearedAt != null;
     final seated = r.seatedAt != null && !cleared;
@@ -414,7 +417,17 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           borderRadius: BorderRadius.circular(AppRadius.sm),
           border: Border.all(color: b.conflict ? AppColors.bad : base.withValues(alpha: 0.7), width: b.conflict ? 2 : 1),
         ),
-        child: Row(children: [
+        // 色塊的開頭捲到左邊看不到的地方（例：提前入座、從早一點開始畫）：字跟著移到看得到的地方，
+        // 不會躲在桌號欄後面只剩一半（第四份報告 Q29）
+        child: AnimatedBuilder(
+          animation: _h!,
+          builder: (context, child) {
+            final off = _h!.hasClients ? _h!.offset : 0.0;
+            final room = width - _minBlockW;
+            final shift = room <= 0 ? 0.0 : (off - left).clamp(0.0, room).toDouble();
+            return Padding(padding: EdgeInsets.only(left: shift), child: child);
+          },
+          child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
               Text(
@@ -442,6 +455,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
           if (!b.secondary)
             Text('${r.party}', style: TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, color: cleared ? AppColors.muted : null)),
         ]),
+        ),
       ),
     );
   }

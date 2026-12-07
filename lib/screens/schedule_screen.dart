@@ -1503,12 +1503,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                child: Text(c,
-                    textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                    style: TextStyle(
-                        fontSize: head ? 11 : 13,
-                        color: head ? AppColors.muted : null,
-                        fontWeight: i == 0 && !head ? FontWeight.w600 : null)),
+                // 數字不換行（320 寬的手機「152.5」會折成兩行）：放不下就縮小一點（第四份報告 Q31）
+                child: () {
+                  final t = Text(c,
+                      textAlign: i == 0 ? TextAlign.left : TextAlign.center,
+                      maxLines: i == 0 || head ? null : 1,
+                      softWrap: i == 0 || head,
+                      style: TextStyle(
+                          fontSize: head ? 11 : 13,
+                          color: head ? AppColors.muted : null,
+                          fontWeight: i == 0 && !head ? FontWeight.w600 : null));
+                  return i == 0 || head ? t : FittedBox(fit: BoxFit.scaleDown, child: t);
+                }(),
               ),
             ),
         ]);

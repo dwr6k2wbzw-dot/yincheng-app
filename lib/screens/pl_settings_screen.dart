@@ -360,6 +360,15 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                           child: FilledButton(
                               onPressed: saving ? null : save,
                               child: Text(saving ? '儲存中…' : '儲存'))),
+                      // 不想新增了要有地方按（第四份報告 Q29：只能往下滑或點外面才關得掉）
+                      const SizedBox(height: 8),
+                      SizedBox(
+                          width: double.infinity,
+                          height: 48,
+                          child: TextButton(
+                              key: const Key('pl-account-cancel'),
+                              onPressed: saving ? null : () => Navigator.pop(c),
+                              child: const Text('取消'))),
                     ]),
               ),
             ),
@@ -563,6 +572,14 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                         child: FilledButton(
                             onPressed: saving ? null : save,
                             child: Text(saving ? '儲存中…' : '儲存'))),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                        width: double.infinity,
+                        height: 48,
+                        child: TextButton(
+                            key: const Key('pl-recurring-cancel'),
+                            onPressed: saving ? null : () => Navigator.pop(c),
+                            child: const Text('取消'))),
                     if (!isNew) ...[
                       const SizedBox(height: 8),
                       SizedBox(

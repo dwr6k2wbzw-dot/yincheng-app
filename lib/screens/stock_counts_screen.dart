@@ -304,12 +304,17 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
               for (final p in low)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 2),
-                  child: Row(children: [
-                    Expanded(child: Text(p.name)),
-                    Text('剩 ${fmtReceiveQty(_current(p, data)!)} ${p.unit}',
-                        style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w600, fontFeatures: tabular)),
-                    Text('（安全量 ${fmtQty(p.parLevel!)}・${countAge(last[p.id], who: false)}）',
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  // 品名完整放一行，後面放不下就換到下一行（第四份報告 Q28：320 寬把品名擠成「Campa／ri」）
+                  child: Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.end, children: [
+                    Text(p.name),
+                    Text.rich(TextSpan(children: [
+                      TextSpan(
+                          text: '剩 ${fmtReceiveQty(_current(p, data)!)} ${p.unit}',
+                          style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w600, fontFeatures: tabular)),
+                      TextSpan(
+                          text: '（安全量 ${fmtQty(p.parLevel!)}・${countAge(last[p.id], who: false)}）',
+                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    ])),
                   ]),
                 ),
               // 叫貨單（公版，0203）：補到安全量、照最近一次進貨分廠商、複製文字傳給廠商

@@ -347,7 +347,11 @@ class SettingsTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final enabled = onTap != null || busy;
     final color = danger ? AppColors.bad : AppColors.primary;
-    return Opacity(
+    // 每一列自己一個讀螢幕的單位（第四份報告 Q31：正職的「進階功能」都不能點，讀螢幕軟體把整張卡片念成一長串）
+    return Semantics(
+      container: true,
+      enabled: enabled,
+      child: Opacity(
       opacity: enabled ? 1 : 0.55,
       child: InkWell(
         onTap: onTap,
@@ -397,6 +401,7 @@ class SettingsTile extends StatelessWidget {
           ),
         ),
       ),
+    ),
     );
   }
 }

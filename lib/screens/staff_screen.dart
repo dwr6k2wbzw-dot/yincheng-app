@@ -12,6 +12,7 @@ import '../data/shift_links.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
@@ -1295,13 +1296,14 @@ class _StaffScreenState extends State<StaffScreen> {
     final noFull = active.where((p) => p.fullName == null).length;
     final me = _me;
     final settings = _settings;
-    return Scaffold(
+    // 往下捲時把「新增員工」收起來，不擋最下面的開關和人（第四份報告 Q28）；往上捲、到頂又出來
+    return ScrollHidesFab(builder: (_, showFab) => Scaffold(
       appBar: AppBar(title: Text(pageTitle('員工', widget.membership.storeName)), actions: [
         // 員工名冊搬家（ops 0170）：只有公版有入口；隱城／小城外這一份畫面不變
         if (AppConfig.selfSignup)
           appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
       ]),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton: !showFab ? null : FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: _reordering || _loading ? null : _add,
         icon: const Icon(Icons.person_add_alt_1),
@@ -1402,6 +1404,6 @@ class _StaffScreenState extends State<StaffScreen> {
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ]),
                 ),
-    );
+    ));
   }
 }
