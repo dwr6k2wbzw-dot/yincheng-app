@@ -1161,7 +1161,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed && !r.demoOnly) '欄位都已經填了，沒有更動。',
         if (r.items.isNotEmpty)
           AppConfig.selfSignup
-              ? '讀到 ${r.items.length} 個品項，列在下面，請對照單據核對。'
+              ? '讀到 ${r.items.length} 個品項，列在下面。'
               : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
         if (dateNote != null) dateNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),

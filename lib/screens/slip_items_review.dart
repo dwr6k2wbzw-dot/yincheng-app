@@ -188,6 +188,7 @@ class _ItemDialogState extends State<_ItemDialog> {
             maxLength: 80,
             decoration: InputDecoration(labelText: '品名', errorText: _nameErr, counterText: ''),
           ),
+          const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               child: NumberField(
@@ -208,6 +209,7 @@ class _ItemDialogState extends State<_ItemDialog> {
               ),
             ),
           ]),
+          const SizedBox(height: 10),
           NumberField(
             key: const Key('slip-item-price'),
             controller: _price,
