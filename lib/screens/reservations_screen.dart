@@ -1649,8 +1649,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   String _snap() => [
         _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff,
         (_closedDays.toList()..sort()).join(','),
-        for (final c in [_address, _phone, _name, _groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _party, _days,
-          _contact, ..._contactI18n.values])
+        for (final c in [_address, _phone, _name, _groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _slotGroups,
+          _autoNoshow, _party, _days, _contact, ..._contactI18n.values])
           c.text,
       ].join('|');
   late final _address = TextEditingController(text: widget.settings.address ?? '');
