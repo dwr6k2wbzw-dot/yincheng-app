@@ -578,7 +578,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 margin: const EdgeInsets.only(right: 6),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                 decoration: BoxDecoration(color: AppColors.warn, borderRadius: BorderRadius.circular(AppRadius.sm)),
-                child: const Text('新', style: TextStyle(fontSize: AppType.caption, color: Colors.black, fontWeight: FontWeight.w700)),
+                // 字用底色：深色配色時是黑字、淺色配色（公版 #54）時是米白字，在橘底上都看得清楚
+                child: Text('新', style: TextStyle(fontSize: AppType.caption, color: AppColors.bg, fontWeight: FontWeight.w700)),
               ),
             if (n.important)
               Container(

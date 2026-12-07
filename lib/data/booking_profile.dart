@@ -8,6 +8,9 @@ String minTextForSave(String edited) => edited.replaceAll(minAmountMark, '{amoun
 class BookingProfile {
   static const langsAll = ['zh', 'en', 'ja'];
   static const langNames = {'zh': '中文', 'en': 'English', 'ja': '日本語'};
+  // 訂位頁配色（ops 0214，修改清單 #54）：dark＝黑金（原本的樣子）
+  static const themes = ['dark', 'light', 'forest', 'wine'];
+  static const themeNames = {'dark': '黑金', 'light': '米白', 'forest': '墨綠', 'wine': '酒紅'};
 
   final List<String> langs; // 一定有 zh
   final Map<String, String> title; // 大標（沒填＝訂位設定的店名）
@@ -23,6 +26,9 @@ class BookingProfile {
   final String? heroPos; // 封面照取景，例「22% 45%」
   final String? sisterStoreId;
 
+  /// 訂位頁配色（ops 0214）。null＝資料庫還沒有這一欄：畫面不顯示配色、存檔也不送
+  final String? theme;
+
   const BookingProfile({
     this.langs = const ['zh'],
     this.title = const {},
@@ -37,6 +43,7 @@ class BookingProfile {
     this.heroUrl,
     this.heroPos,
     this.sisterStoreId,
+    this.theme,
   });
 
   static Map<String, String> _texts(Object? v) => {
@@ -62,6 +69,7 @@ class BookingProfile {
         heroUrl: r['hero_url'] as String?,
         heroPos: r['hero_pos'] as String?,
         sisterStoreId: r['sister_store_id'] as String?,
+        theme: r.containsKey('theme') ? (themes.contains(r['theme']) ? r['theme'] as String : 'dark') : null,
       );
 
   /// 存進資料庫的欄位（只存開著的語言的文字；沒開的語言不留，訂位頁也不會顯示）
@@ -87,6 +95,7 @@ class BookingProfile {
       'hero_url': heroUrl,
       'hero_pos': heroPos,
       'sister_store_id': sisterStoreId,
+      if (theme != null) 'theme': theme,
     };
   }
 }

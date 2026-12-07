@@ -22,12 +22,20 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
   /// 使用者自己重新整理（往下拉、換日期、存檔）後呼叫：計時從這裡重新算。
   void markRefreshed() => _arLast = DateTime.now();
 
+  /// 馬上安靜重讀一次（距離上次更新至少 [minAge]；上面蓋著別的頁面、對話框時不讀）
+  Future<void> refreshNow([Duration minAge = Duration.zero]) => _arTick(minAge);
+
+  /// 這一頁現在看不到（例如下方分頁切到別頁）：定時的自動重讀先跳過，切回來再讀
+  bool get autoRefreshPaused => false;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // 計時器每 15 秒看一次，距離上次更新滿一分鐘才真的讀
-    _arTimer = Timer.periodic(const Duration(seconds: 15), (_) => _arTick(autoRefreshEvery));
+    _arTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+      if (!autoRefreshPaused) _arTick(autoRefreshEvery);
+    });
   }
 
   @override

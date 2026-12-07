@@ -139,7 +139,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'bookingPage',
               Icons.palette_outlined,
               '訂位頁的樣子',
-              'logo、封面照、介紹、低消',
+              '配色、logo、封面照、介紹、低消',
               () => _withBooking('bookingPage',
                   (rs) => BookingPageScreen(membership: m, settings: rs))
             ),

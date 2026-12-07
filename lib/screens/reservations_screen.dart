@@ -16,6 +16,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
+import '../widgets/content_width_limit.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
@@ -65,14 +66,48 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       if (mounted && _useList && _day == _today()) setState(() {});
     });
     settingsChanged.addListener(_onSettingsChanged);
+    shownTab.addListener(_onTabShown);
+    reservationsChanged.addListener(_onReservationsChanged);
   }
 
   @override
   void dispose() {
     _clock?.cancel();
     settingsChanged.removeListener(_onSettingsChanged);
+    shownTab.removeListener(_onTabShown);
+    reservationsChanged.removeListener(_onReservationsChanged);
     super.dispose();
   }
+
+  // 收尾清單 #1（2026-12-07）：客人在線上訂位頁訂了，App 停在訂位頁、或切去總覽再切回來都沒更新。
+  // 下方分頁是這一頁才算看得到：切回來就安靜重讀一次（5 秒內剛讀過的不重讀）；
+  // 切到別頁時定時重讀先停（原本藏在後面也每分鐘讀，請求白白變多）；看得到時 30 秒讀一次。
+  bool get _tabHidden => widget.embedded && shownTab.value != null && shownTab.value != '訂位';
+
+  @override
+  bool get autoRefreshPaused => _tabHidden;
+
+  @override
+  Duration get autoRefreshEvery => const Duration(seconds: 30);
+
+  void _onTabShown() {
+    if (!mounted || !_started || !widget.embedded || shownTab.value != '訂位') return;
+    final stale = _staleFromBell;
+    _staleFromBell = false;
+    refreshNow(stale ? Duration.zero : const Duration(seconds: 5));
+  }
+
+  /// 通知鈴鐺讀到新的訂位、取消：馬上重讀（看不到的時候等切回來再讀）
+  void _onReservationsChanged() {
+    if (!mounted || !_started) return;
+    if (_tabHidden) {
+      _staleFromBell = true;
+      return;
+    }
+    refreshNow();
+  }
+
+  bool _staleFromBell = false;
 
   /// 公版「更多 → 設定」改了訂位設定、桌位回來：重讀（修改清單 #31，Codex P2）
   void _onSettingsChanged() {
@@ -338,6 +373,107 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       byTime.putIfAbsent(r.time, () => []).add(r);
     }
     final times = byTime.keys.toList()..sort();
+    final twoPane = isDesktop(context) && (_useTimeline || _useFloor);
+    Widget timelinePane() => ReservationTimeline(
+            key: ValueKey(_day),
+            day: _day,
+            isToday: _day == _today(),
+            list: list,
+            tables: _tables,
+            slots: settings.slotsFor(_day),
+            onTapReservation: _actions,
+            onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
+          );
+    Widget floorPane() => ReservationFloorPlan(
+            key: ValueKey('floor-$_day'),
+            storeId: _store,
+            day: _day,
+            isToday: _day == _today(),
+            list: list,
+            tables: _tables,
+            slots: settings.slotsFor(_day),
+            canArrange: widget.membership.isManager,
+            onTapReservation: _actions,
+            onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
+            onLayoutSaved: _reload,
+          );
+    List<Widget> listPart() => [
+        if (times.isEmpty)
+          Padding(
+            padding: EdgeInsets.only(top: 48),
+            child: Text(list.isEmpty ? '這天還沒有訂位' : '這天沒有有效的訂位（已取消的都隱藏了）', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+          ),
+        // 「現在」時間線：放在第一個還沒到的時段前面；全部時段都過了就放在最後（老闆 2026-11-02）
+        for (final t in times) ...[
+          if (_day == _today() && t == times.firstWhere((x) => bizMinute(minutesOf(x)) > _nowMinute, orElse: () => ''))
+            _nowLine(_nowMinute),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+            // 時間放大（老闆 2026-11-02）
+            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+              Text(t,
+                  style: TextStyle(
+                      fontSize: AppType.display, fontWeight: FontWeight.w600, height: 1, color: AppColors.primary, fontFeatures: tabular)),
+              const Spacer(),
+              Text('${byTime[t]!.where((r) => r.active).fold<int>(0, (s, r) => s + r.party)} 位',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.body, fontFeatures: tabular)),
+            ]),
+          ),
+          SectionCard(
+            padding: EdgeInsets.zero,
+            child: Column(children: [
+              for (final r in byTime[t]!)
+                // 已取消的往左滑可以隱藏（只有這支手機看不到，資料還在）
+                if (r.status == 'cancelled' && !isHidden(r))
+                  Dismissible(
+                    key: ValueKey('hide-${r.id}'),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      color: AppColors.line,
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.visibility_off_outlined, color: AppColors.muted, size: 20),
+                        const SizedBox(width: 6),
+                        Text('隱藏', style: TextStyle(color: AppColors.muted)),
+                      ]),
+                    ),
+                    onDismissed: (_) => _setHidden(r, true),
+                    child: _tile(r),
+                  )
+                else if (isHidden(r))
+                  Opacity(
+                    opacity: .6,
+                    child: Stack(children: [
+                      _tile(r),
+                      Positioned(
+                        right: 4,
+                        top: 4,
+                        child: TextButton(onPressed: () => _setHidden(r, false), child: const Text('取消隱藏')),
+                      ),
+                    ]),
+                  )
+                else
+                  _tile(r),
+            ]),
+          ),
+        ],
+        if (_day == _today() && times.isNotEmpty && times.every((t) => bizMinute(minutesOf(t)) <= _nowMinute))
+          _nowLine(_nowMinute),
+        if (hiddenCount > 0)
+          Center(
+            child: TextButton.icon(
+              onPressed: () => setState(() => _showHidden = !_showHidden),
+              icon: Icon(_showHidden ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
+              label: Text(_showHidden ? '收起已隱藏的取消訂位' : '已隱藏 $hiddenCount 筆取消的訂位・顯示'),
+            ),
+          ),
+        if (list.any((r) => r.status == 'cancelled' && !isHidden(r)))
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text('已取消的訂位可以往左滑隱藏', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
+        ];
     return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
@@ -511,107 +647,18 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           ]);
         }),
         if (_tables.isNotEmpty) const SizedBox(height: 12),
-        if (_useTimeline)
-          ReservationTimeline(
-            key: ValueKey(_day),
-            day: _day,
-            isToday: _day == _today(),
-            list: list,
-            tables: _tables,
-            slots: settings.slotsFor(_day),
-            onTapReservation: _actions,
-            onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
-          ),
-        if (_useFloor)
-          ReservationFloorPlan(
-            key: ValueKey('floor-$_day'),
-            storeId: _store,
-            day: _day,
-            isToday: _day == _today(),
-            list: list,
-            tables: _tables,
-            slots: settings.slotsFor(_day),
-            canArrange: widget.membership.isManager,
-            onTapReservation: _actions,
-            onTapEmpty: (t, m) => _tapEmpty(settings, t, m),
-            onLayoutSaved: _reload,
-          ),
-        if (_useList && times.isEmpty)
-          Padding(
-            padding: EdgeInsets.only(top: 48),
-            child: Text(list.isEmpty ? '這天還沒有訂位' : '這天沒有有效的訂位（已取消的都隱藏了）', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-          ),
-        // 「現在」時間線：放在第一個還沒到的時段前面；全部時段都過了就放在最後（老闆 2026-11-02）
-        if (_useList)
-        for (final t in times) ...[
-          if (_day == _today() && t == times.firstWhere((x) => bizMinute(minutesOf(x)) > _nowMinute, orElse: () => ''))
-            _nowLine(_nowMinute),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
-            // 時間放大（老闆 2026-11-02）
-            child: Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Text(t,
-                  style: TextStyle(
-                      fontSize: AppType.display, fontWeight: FontWeight.w600, height: 1, color: AppColors.primary, fontFeatures: tabular)),
-              const Spacer(),
-              Text('${byTime[t]!.where((r) => r.active).fold<int>(0, (s, r) => s + r.party)} 位',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.body, fontFeatures: tabular)),
-            ]),
-          ),
-          SectionCard(
-            padding: EdgeInsets.zero,
-            child: Column(children: [
-              for (final r in byTime[t]!)
-                // 已取消的往左滑可以隱藏（只有這支手機看不到，資料還在）
-                if (r.status == 'cancelled' && !isHidden(r))
-                  Dismissible(
-                    key: ValueKey('hide-${r.id}'),
-                    direction: DismissDirection.endToStart,
-                    background: Container(
-                      alignment: Alignment.centerRight,
-                      padding: const EdgeInsets.only(right: 20),
-                      color: AppColors.line,
-                      child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.visibility_off_outlined, color: AppColors.muted, size: 20),
-                        const SizedBox(width: 6),
-                        Text('隱藏', style: TextStyle(color: AppColors.muted)),
-                      ]),
-                    ),
-                    onDismissed: (_) => _setHidden(r, true),
-                    child: _tile(r),
-                  )
-                else if (isHidden(r))
-                  Opacity(
-                    opacity: .6,
-                    child: Stack(children: [
-                      _tile(r),
-                      Positioned(
-                        right: 4,
-                        top: 4,
-                        child: TextButton(onPressed: () => _setHidden(r, false), child: const Text('取消隱藏')),
-                      ),
-                    ]),
-                  )
-                else
-                  _tile(r),
-            ]),
-          ),
+        // 公版電腦版面（修改清單 #55）：時間軸、座位圖的左邊同時列出這天的訂位
+        if (twoPane)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 380, child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: listPart())),
+            const SizedBox(width: 20),
+            Expanded(child: _useTimeline ? timelinePane() : floorPane()),
+          ])
+        else ...[
+          if (_useTimeline) timelinePane(),
+          if (_useFloor) floorPane(),
+          if (_useList) ...listPart(),
         ],
-        if (_useList && _day == _today() && times.isNotEmpty && times.every((t) => bizMinute(minutesOf(t)) <= _nowMinute))
-          _nowLine(_nowMinute),
-        if (_useList && hiddenCount > 0)
-          Center(
-            child: TextButton.icon(
-              onPressed: () => setState(() => _showHidden = !_showHidden),
-              icon: Icon(_showHidden ? Icons.visibility_off_outlined : Icons.visibility_outlined, size: 18),
-              label: Text(_showHidden ? '收起已隱藏的取消訂位' : '已隱藏 $hiddenCount 筆取消的訂位・顯示'),
-            ),
-          ),
-        if (_useList && list.any((r) => r.status == 'cancelled' && !isHidden(r)))
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: Text('已取消的訂位可以往左滑隱藏', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ),
       ]),
     );
   }

@@ -17,3 +17,11 @@ final ValueNotifier<int> overviewScrollTop = ValueNotifier<int>(0);
 final ValueNotifier<int> settingsChanged = ValueNotifier<int>(0);
 
 void markSettingsChanged() => settingsChanged.value++;
+
+/// 下方分頁現在是哪一頁（HomeShell 切分頁時設）；null＝還不知道。
+/// 訂位頁切回來時輕量重讀、不在畫面上時不自動重讀（收尾清單 #1，2026-12-07）。
+final ValueNotifier<String?> shownTab = ValueNotifier<String?>(null);
+
+/// 通知鈴鐺讀到新的訂位通知（新訂位、取消、改人數）：訂位頁馬上重讀（收尾清單 #1）。
+final ValueNotifier<int> reservationsChanged = ValueNotifier<int>(0);
+
