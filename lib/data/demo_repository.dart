@@ -4116,6 +4116,7 @@ class DemoRepository implements Repository {
     Map<String, dynamic> values,
   ) async {
     _demoResSettings.putIfAbsent(storeId, () => {}).addAll(values);
+    if (values.containsKey('closed_weekdays')) _syncHoursRow(storeId);
     await _republishBooking(storeId);
   }
 
@@ -4776,7 +4777,9 @@ class DemoRepository implements Repository {
   }
   // 營業時間與公休（ops 0215，公版）：公休跟訂位設定的每週公休同一個（有訂位設定就看那邊）
   final Map<String, List<int>> _demoClosed = {};
-  final Map<String, (String, String)?> _demoHours = {};
+  // 公版的兩家範例店一開始就有營業時間，跟範例訂位頁寫的一樣（掌櫃功能測試 #8：兩邊對得上）
+  final Map<String, (String, String)?> _demoHours =
+      AppConfig.selfSignup ? {'yc': ('19:00', '01:00'), 'xc': ('08:00', '18:00')} : {};
   List<int> _closedOf(String storeId) {
     final row = _resRow(storeId);
     final raw = row != null ? row['closed_weekdays'] as List? : _demoClosed[storeId];
@@ -4799,13 +4802,31 @@ class DemoRepository implements Repository {
     if (c.length >= 7) throw Exception('message: STORE_HOURS_ALL_CLOSED：不能每天都公休,');
     if ((open == null) != (close == null)) throw Exception('message: STORE_HOURS_PAIR：開門、打烊時間要一起填,');
     if (open != null && open == close) throw Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,');
+    final hadHours = _demoHours[storeId] != null;
     _demoClosed[storeId] = c;
     _demoHours[storeId] = open == null ? null : (open, close!);
-    if (_resRow(storeId) != null) {
-      _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
-      await _republishBooking(storeId);
-    }
+    if (_resRow(storeId) != null) _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
+    _syncHoursRow(storeId, drop: hadHours && open == null);
+    if (_resRow(storeId) != null) await _republishBooking(storeId);
     return (await storeHours(storeId))!;
+  }
+
+  /// 訂位頁「營業時間」那一列跟著營業時間與公休走（照 ops 0221；只在公版）
+  void _syncHoursRow(String storeId, {bool drop = false}) {
+    if (!AppConfig.selfSignup) return;
+    final h = _demoHours[storeId];
+    final text = h == null ? null : bookingHoursText(StoreHours(closed: _closedOf(storeId), open: h.$1, close: h.$2));
+    final p = _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
+    if (p == null) {
+      if (text != null) _demoProfiles[storeId] = BookingProfile(infoRows: syncHoursRow(const [], text));
+      return;
+    }
+    final rows = syncHoursRow(p.infoRows, text, drop: drop);
+    if (identical(rows, p.infoRows)) return;
+    _demoProfiles[storeId] = BookingProfile.fromRow({
+      ...p.toRow(),
+      'info_rows': [for (final r in rows) {'label': r.label, 'text': r.text}],
+    });
   }
 
   @override
@@ -6932,13 +6953,15 @@ class DemoRepository implements Repository {
     // 照選的期間過濾、時間固定在那天幾點（第四份報告 Q29：原本選哪個期間都一樣，時間每次打開都跟著現在往後跑；
     // 小魚那筆跟原始紀錄、出勤一樣是昨天 19:02）
     for (final a in [
+      // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
+      // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
       AttendanceAnomaly(
         kind: 'missing_out',
         businessDate: _daysAgo(1),
-        personId: 'f1',
-        personName: _dn('f1', '小安'),
-        punchId: 'demo1',
-        at: _at(_daysAgo(1), '18:02'),
+        personId: 'f0',
+        personName: _dn('f0', '阿明'),
+        punchId: 'demo0',
+        at: _at(_daysAgo(1), '18:00'),
         punchType: 'in',
         detail: '上班後 14 小時內沒有下班',
       ),
@@ -7123,50 +7146,64 @@ class DemoRepository implements Repository {
       );
     }
 
-    final vTime = markTimeOn(_markTimes, 'V', _daysAgo(1));
+    // 照範例班表實際排的班（掌櫃功能測試 #21：原本是寫死的記號和時間，班表那天沒排班，這裡卻寫班表 19:00–00:30）
+    final months = <String, ShiftMonth>{};
+    Future<String?> markOn(String id, int ago) async {
+      final d = _daysAgo(ago);
+      final m = months['${d.year}-${d.month}'] ??= await shiftMonth(storeId, DateTime(d.year, d.month));
+      return m.mark(id, d.day);
+    }
+
+    String? planOf(String? mark, int ago) {
+      if (mark == null) return null;
+      if (RegExp(r'^\d\d:\d\d-\d\d:\d\d$').hasMatch(mark)) return mark;
+      if (mark == 'V') return markTimeOn(_markTimes, 'V', _daysAgo(ago));
+      return _optsOf(storeId).where((o) => o.mark == mark).firstOrNull?.timeRange;
+    }
+
+    // 從 [ago] 開始往前後找最近一天：要上班的找有排班的、沒上班的找沒排班的（最近 7 天內）
+    Future<int?> dayFor(String id, int ago, {bool work = true}) async {
+      for (final a in [ago, for (var k = 1; k <= 6; k++) ...[ago + k, ago - k]]) {
+        if (a < 1 || a > 7) continue;
+        if ((planOf(await markOn(id, a), a) != null) == work) return a;
+      }
+      return null;
+    }
+
+    String shift(String hm, int min) {
+      final t = int.parse(hm.substring(0, 2)) * 60 + int.parse(hm.substring(3)) + min;
+      final m = (t % 1440 + 1440) % 1440;
+      return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+    }
+
+    // 有排班的那天：照班的時間算打卡（[inMin]、[outMin] 是比上班、下班早晚幾分鐘；null＝沒打卡）
+    Future<ScheduleCheckRow?> worked(String id, String nick, int ago, List<String> issues,
+        {int? inMin, int? outMin, int? ei, int? li, int? eo, int? lo, bool search = true}) async {
+      final a = search ? await dayFor(id, ago) : ago;
+      if (a == null) return null;
+      final mark = await markOn(id, a);
+      final plan = planOf(mark, a);
+      if (plan == null) {
+        // 這天其實沒排班（只有沒往前後找的那兩筆，加班申請綁在這天）：照實寫沒排班有打卡
+        return inMin == null
+            ? null
+            : row(id, nick, a, mark, null, shift('18:00', inMin), shift('00:30', outMin ?? 0), ['no_schedule']);
+      }
+      final p = plan.split('-');
+      return row(id, nick, a, mark, plan, inMin == null ? null : shift(p[0], inMin), outMin == null ? null : shift(p[1], outMin),
+          issues, ei: ei, li: li, eo: eo, lo: lo);
+    }
+
+    final noSched = await dayFor('p1', 5, work: false);
     final rows = [
-      if (vTime != null)
-        row('f1', '小安', 1, 'V', vTime, '18:02', '02:05', ['late_out'], lo: 95),
-      if (vTime != null)
-        row(
-          'f0',
-          '阿明',
-          3,
-          'V',
-          markTimeOn(_markTimes, 'V', _daysAgo(3)),
-          '17:55',
-          '03:00',
-          ['late_out'],
-          lo: 150,
-        ),
-      row('p0', '小魚', 2, '19:00-00:30', '19:00-00:30', '19:45', '00:30', [
-        'late_in',
-      ], li: 45),
-      row(
-        'f2',
-        '阿哲',
-        4,
-        'V',
-        vTime == null ? null : markTimeOn(_markTimes, 'V', _daysAgo(4)),
-        null,
-        null,
-        ['no_punch'],
-      ),
-      row('p1', '阿凱', 5, '休', null, '18:30', '23:40', ['no_schedule']),
-      if (vTime != null)
-        row(
-          'f1',
-          '小安',
-          6,
-          'V',
-          markTimeOn(_markTimes, 'V', _daysAgo(6)),
-          '17:20',
-          '23:55',
-          ['early_in', 'early_out'],
-          ei: 40,
-          eo: 35,
-        ),
-    ];
+      // 小安、阿明那兩天有加班申請（綁在那天），不往前後找
+      await worked('f1', '小安', 1, ['late_out'], inMin: 2, outMin: 95, lo: 95, search: false),
+      await worked('f0', '阿明', 3, ['late_out'], inMin: -5, outMin: 150, lo: 150, search: false),
+      await worked('p0', '小魚', 2, ['late_in'], inMin: 45, outMin: 0, li: 45),
+      await worked('f2', '阿哲', 4, ['no_punch']),
+      if (noSched != null) row('p1', '阿凱', noSched, await markOn('p1', noSched), null, '18:30', '23:40', ['no_schedule']),
+      await worked('f1', '小安', 6, ['early_in', 'early_out'], inMin: -40, outMin: -35, ei: 40, eo: 35),
+    ].whereType<ScheduleCheckRow>().toList();
     return [
       for (final r in rows)
         if (!r.businessDate.isBefore(from) && !r.businessDate.isAfter(to)) r,
@@ -7981,7 +8018,8 @@ class DemoRepository implements Repository {
     final k = _payKey(storeId, month);
     if (_payStatus[k] == 'published')
       throw Exception('message: 這個月已經發布，要先由老闆重新開啟,');
-    final people = (await shiftMonth(storeId, month)).people;
+    final sm = await shiftMonth(storeId, month);
+    final people = sm.people;
     final rows = _payRows.putIfAbsent(k, () => {});
     if (_fresh) {
       // 自己開的新店：照自己填的薪率帶入（沒有薪率的人＝缺薪率，要補了才能發布）；時數、天數自己填
@@ -8033,6 +8071,7 @@ class DemoRepository implements Repository {
             _ => 200.0,
           };
       final auto = storeId == 'yc' && _seedPerson(p.id);
+      final sched = _schedPay(sm, p.id);
       // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（第四份報告 Q26：原本每個月都給同一組數字，改過的不會帶過去）；
       // 前面都沒有月份的才給一組範例數字，畫面才看得到新格式
       final prev = old == null ? _payPrev(storeId, p.id, month) : null;
@@ -8059,8 +8098,9 @@ class DemoRepository implements Repository {
           payType: type,
           baseAmount: base,
           extras: ex,
-          autoDays: auto && type == 'daily' ? 10 : null,
-          autoHours: auto && type == 'hourly' ? 60.0 + i * 4.5 : null,
+          // 範例店假裝打卡跟班表一樣（掌櫃功能測試 #21：原本天數、時數是隨便編的，建立後的人事成本跟預估對不上）
+          autoDays: auto && type == 'daily' ? (sched.days + sched.leave).toDouble() : null,
+          autoHours: auto && type == 'hourly' ? sched.hours : null,
           daysOverride: old?.daysOverride,
           hoursOverride: old?.hoursOverride,
           // 示範：月薪制帶入核准的加班（每天前 2 小時、第 3 小時起分開；手動改過的不蓋掉）
@@ -8152,7 +8192,25 @@ class DemoRepository implements Repository {
   @override
   PayrollEstimate? peekPayrollEstimate(String storeId, DateTime month) => null;
 
-  /// 示範：照班表算（月薪整月、日薪×上班天數、時薪×上班天數×8 小時；O 當作沒設時間）
+  /// 班表上這個人這個月：上班天數、特休天數、班表時數、沒設時間的班（薪資預估、範例店建立薪資共用）
+  ({int days, int leave, double hours, int untimed}) _schedPay(ShiftMonth sm, String personId) {
+    final all = (sm.marks[personId] ?? const <int, String>{}).values;
+    final marks = all.where(ShiftMonth.isOn).toList();
+    final codeHours = {
+      for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
+        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+    };
+    final hourList = [for (final m in marks) m == 'O' ? 0.0 : ShiftMonth.hoursOf(m, codeHours)];
+    return (
+      days: marks.length,
+      leave: all.where(ShiftMonth.isLeave).length,
+      hours: hourList.fold<double>(0, (a, h) => a + h),
+      untimed: hourList.where((h) => h == 0).length,
+    );
+  }
+
+  /// 示範：照班表算（月薪整月、日薪×（上班天數＋特休）、時薪×班表實際時數；沒設時間的班不算時數）
+  /// 掌櫃功能測試 #2：原本時薪一律算天數×8 小時，跟班表下面的時數對不上；#4：日薪劃特休照算一天（同 ops 0220）
   @override
   Future<PayrollEstimate> payrollEstimate(
     String storeId,
@@ -8185,19 +8243,14 @@ class DemoRepository implements Repository {
                   'monthly' => 36000.0 + i * 1000,
                   _ => 200.0,
                 };
-            final marks = (sm.marks[p.id] ?? const <int, String>{}).values
-                .where(ShiftMonth.isOn)
-                .toList();
-            final untimed = marks.where((m) => m == 'O').length,
-                days = marks.length;
-            final hours = (days - untimed) * 8.0;
+            final (:days, :leave, :hours, :untimed) = _schedPay(sm, p.id); // 特休：日薪照算一天
             final row = _payRows[k]?[p.id];
             final extra = type == 'monthly'
                 ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
                 : 0.0;
             final est =
                 switch (type) {
-                  'daily' => base * days,
+                  'daily' => base * (days + leave),
                   'hourly' => base * hours,
                   _ => base,
                 } +
@@ -8209,7 +8262,7 @@ class DemoRepository implements Repository {
               payType: type,
               rate: hide ? null : base,
               basis: type == 'monthly' ? 'monthly' : 'schedule',
-              days: hide || type != 'daily' ? null : days.toDouble(),
+              days: hide || type != 'daily' ? null : (days + leave).toDouble(),
               hours: hide || type != 'hourly' ? null : hours,
               schedDays: days,
               schedHours: hours,

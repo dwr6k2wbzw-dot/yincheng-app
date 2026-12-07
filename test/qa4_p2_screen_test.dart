@@ -84,7 +84,7 @@ void main() {
         AttendanceManageScreen(
             membership: _owner, data: sm, codeTimes: const {}),
         size: const Size(800, 1600));
-    final amend = find.byKey(const Key('anomaly-amend-f1'));
+    final amend = find.byKey(const Key('anomaly-amend-f0'));
     expect(amend, findsOneWidget);
     await tester.tap(amend);
     await tester.pumpAndSettle();
@@ -101,11 +101,11 @@ void main() {
         AttendanceManageScreen(
             membership: _owner, data: sm, codeTimes: const {}),
         size: const Size(800, 1600));
-    expect(find.byKey(const Key('anomaly-amend-f1')), findsOneWidget,
+    expect(find.byKey(const Key('anomaly-amend-f0')), findsOneWidget,
         reason: '近 7 天看得到昨天的漏打下班');
     await tester.tap(find.text('今天').first);
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('anomaly-amend-f1')), findsNothing);
+    expect(find.byKey(const Key('anomaly-amend-f0')), findsNothing);
   });
 
   testWidgets('Q25 選人清單右上角有「關閉」', (tester) async {
