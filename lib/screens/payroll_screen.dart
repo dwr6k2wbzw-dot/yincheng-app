@@ -17,6 +17,12 @@ import '../services/pl_export.dart' as pl;
 
 /// 薪資（老闆、店長；ops 0110）：每月帶入薪率與打卡時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
 /// 店長看不到、改不到自己的那一列，月報也不給總計（避免反推）。發布後不能改，老闆寫原因才能重新開啟。
+/// 薪資頁一打開看哪個月：上個月（月初做上個月的薪資）
+DateTime payrollDefaultMonth(DateTime today) => DateTime(today.year, today.month - 1, 1);
+
+/// 班表頁打卡卡片的薪資按鈕：寫打開會看到幾月（ChatGPT 報告 ZG-12：12 月點進去是 11 月，看不出來）
+String payrollEntryLabel(DateTime today) => '${payrollDefaultMonth(today).month} 月薪資';
+
 class PayrollScreen extends StatefulWidget {
   const PayrollScreen(
       {super.key,
@@ -63,7 +69,7 @@ typedef _MonthData = ({
 });
 
 class _PayrollScreenState extends State<PayrollScreen> {
-  late DateTime _month = DateTime(bizToday().year, bizToday().month - 1, 1); // 預設上個月（正在看／正在載入的月份）
+  late DateTime _month = payrollDefaultMonth(bizToday()); // 預設上個月（正在看／正在載入的月份）
   late Future<_MonthData> _future = _load();
   bool _busy = false;
 

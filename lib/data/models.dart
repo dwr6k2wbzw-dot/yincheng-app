@@ -1633,7 +1633,7 @@ class HandoverBoard {
   final ShiftOptions? options; // 班別清單（交接「哪一班」用；ops 0199）
   HandoverBoard(this.notes, this.reminders, this.done, this.people, this.todayMarks, [this.options]);
 
-  /// 我在班表上是誰（帳號對應到、而且對應已經生效的人；沒有回 null。同 next_shift.dart；Codex P2）
+  /// 我在班表上是誰（帳號對應到、而且對應已經生效的人；沒有回 null。Codex P2）
   String? myPersonId(String? userId) => userId == null
       ? null
       : people.where((p) => p.active && p.userVerified && p.userId == userId).firstOrNull?.id;

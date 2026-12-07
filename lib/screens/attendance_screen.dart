@@ -198,7 +198,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     attendanceEnabled: me.enabled,
                     onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
                         builder: (_) => StaffScreen(membership: widget.membership)))))),
-            child: const Text('薪資'),
+            // 薪資頁打開是上個月（月初做上個月的薪資）：按鈕直接寫幾月（ChatGPT 報告 ZG-12，老闆 2026-12-07）
+            child: Text(payrollEntryLabel(bizToday())),
           ),
         if (me.personId != null && !me.bindingPending && !_owner)
           OutlinedButton(

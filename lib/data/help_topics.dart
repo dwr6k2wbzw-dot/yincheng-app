@@ -99,6 +99,11 @@ const helpFaq = <(String, String)>[
         '列在「有 App 帳號、不在班表上」的是不用排班的帳號（老闆、打卡平板），或還沒連結的人，點一下就能連結或加到班表。',
   ),
   (
+    '兩個人要換班怎麼辦？',
+    '「班表與人事」點其中一人的那一格 →「換班：跟另一格對調」，再點另一格（可以換別週、別人），確認就換好。'
+        '填了指休、特休，或另一家店有班的格子不能換。',
+  ),
+  (
     '同事忘記密碼怎麼辦？',
     '老闆在「員工」點那個人 →「修改身分、停權、重設密碼」→「重設登入密碼」，把臨時密碼給他，他登入後會被要求設新密碼。'
         '自己忘記：在登入頁按「忘記密碼？」，用 Email 重設。',
@@ -123,14 +128,54 @@ const helpFaq = <(String, String)>[
   ),
 ];
 
-/// 搜尋：空白分開的每個字都要出現（不分大小寫）；空的＝全部
+/// 同一件事的不同說法（ChatGPT 報告 ZG-13、第五份報告 U06，老闆 2026-12-07）：搜「邀請員工」「換班」「忘記打卡」也找得到
+const helpSynonyms = <List<String>>[
+  ['員工', '同事', '店員', '夥伴', '人員'],
+  ['邀請', '加入', '邀請碼'],
+  ['換班', '對調', '調班', '交換班'],
+  ['忘記打卡', '忘打卡', '漏打卡', '補登', '補打卡'],
+  ['薪水', '薪資', '工資', '薪資單'],
+  ['休假', '指休', '請假', '排休', '想休'],
+  ['營收', '營業額', '業績', '日結'],
+  ['訂位', '預約', '訂桌'],
+  ['密碼', '登入密碼'],
+];
+
+/// 把一個搜尋字拆成認得的詞（最長的先比）＋剩下的字：「邀請員工」→「邀請」「員工」
+List<String> _terms(String word) {
+  final vocab = [for (final g in helpSynonyms) ...g]..sort((a, b) => b.length.compareTo(a.length));
+  final out = <String>[];
+  var rest = word, buf = '';
+  while (rest.isNotEmpty) {
+    final hit = vocab.where(rest.startsWith).firstOrNull;
+    if (hit == null) {
+      buf += rest[0];
+      rest = rest.substring(1);
+      continue;
+    }
+    if (buf.isNotEmpty) out.add(buf);
+    buf = '';
+    out.add(hit);
+    rest = rest.substring(hit.length);
+  }
+  if (buf.isNotEmpty) out.add(buf);
+  // 整個字本身出現在內容裡就照原樣比（例：「忘記密碼」不用拆）
+  return out;
+}
+
+/// 這個詞和它的其他說法，有一個出現就算
+bool _termHit(String text, String term) =>
+    text.contains(term) || helpSynonyms.any((g) => g.contains(term) && g.any(text.contains));
+
+/// 搜尋：空白分開的每個字都要出現（不分大小寫）；空的＝全部。
+/// 一個字整個找不到時，拆成認得的詞，每個詞（或它的其他說法）都出現就算
 bool _hit(String text, String query) {
   final t = text.toLowerCase();
   return query
       .toLowerCase()
       .split(RegExp(r'\s+'))
       .where((w) => w.isNotEmpty)
-      .every(t.contains);
+      .every((w) => t.contains(w) || _terms(w).every((x) => _termHit(t, x)));
 }
 
 List<HelpGuide> searchGuides(String query) => [

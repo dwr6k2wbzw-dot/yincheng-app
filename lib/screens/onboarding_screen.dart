@@ -42,6 +42,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   OnboardingStatus? _status;
   bool _loading = true, _busy = false;
   String? _loadErr;
+  /// 班表上幾個人、其中幾個已經用 App 加入（不算自己）；讀不到是 null（ChatGPT 報告 ZG-08：只加到班表的人原本都不算）
+  (int, int)? _people;
 
   // ① 基本資料
   late final _name = TextEditingController(text: widget.membership.storeName);
@@ -102,9 +104,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (!s.page && (await SharedPreferences.getInstance()).getBool(onboardingPageOkKey(widget.membership.storeId)) == true) {
         s = s.withPageDone();
       }
+      final repo = AppScope.of(context).repo;
+      (int, int)? people;
+      try {
+        final now = bizToday();
+        final m = await repo.shiftMonth(widget.membership.storeId, DateTime(now.year, now.month));
+        final me = repo.currentUserId;
+        final list = [for (final p in m.people) if (p.active && (me == null || p.userId != me)) p];
+        people = (list.length, list.where((p) => p.userId != null).length);
+      } catch (_) {} // 讀不到就照原本只寫有沒有同事
       if (!mounted) return;
       setState(() {
         _status = s;
+        _people = people;
         _loading = false;
         _loadErr = null;
         // 已經設好訂位的店，直接從還沒做的那一步開始
@@ -494,7 +506,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         if (_err['slots'] != null) _fieldError(_err['slots']!),
         const SizedBox(height: 24),
-        _label('每週固定公休', '這幾天不開放線上訂位'),
+        // 公休跟「營業時間與公休」同一個（ops 0215）：寫清楚也影響排班（ChatGPT 報告 ZG-08）
+        _label('每週固定公休', '這幾天不開放線上訂位，自動排班也不排人'),
         const SizedBox(height: 8),
         Wrap(
           spacing: 6,
@@ -612,8 +625,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _lead('產生邀請碼給同事，他們用自己的帳號加入，就能一起看訂位、班表、交接。'),
         const SizedBox(height: 20),
         _StatusRow(
-          done: s.members,
-          text: s.members ? '已經有同事或等待加入的邀請' : '目前只有你一個人',
+          done: s.members || (_people?.$1 ?? 0) > 0,
+          // 只加到班表的人也算進來：寫班表上幾人、App 加入幾人（ChatGPT 報告 ZG-08）
+          text: switch (_people) {
+            (final n, final app) when n > 0 => '班表上 $n 人，其中 $app 人已經用 App 加入${s.members && app == 0 ? '；還有等待加入的邀請' : ''}',
+            _ => s.members ? '已經有同事或等待加入的邀請' : '目前只有你一個人',
+          },
         ),
         const SizedBox(height: 20),
         OutlinedButton.icon(
