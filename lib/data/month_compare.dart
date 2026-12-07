@@ -22,8 +22,14 @@ class MonthAverage {
   final double? avgTicket;
 }
 
-MonthFigure monthFigure(MonthlySummary s, {required bool multi}) =>
-    MonthFigure(s.month, s.guests, multi ? s.drinksRevenue + s.foodRevenue + s.projectAmount : s.revenue);
+/// 其他店的分子：有填來客那幾天的營業額（ops 0208，第四份報告 Q11：沒填來客的日子不進客單）＝那個月的客單 × 來客；
+/// 資料庫還沒算出客單（舊版）時照舊用營業額
+MonthFigure monthFigure(MonthlySummary s, {required bool multi}) => MonthFigure(
+    s.month,
+    s.guests,
+    multi
+        ? s.drinksRevenue + s.foodRevenue + s.projectAmount
+        : (s.avgTicket != null && s.guests > 0 ? s.avgTicket! * s.guests : s.revenue));
 
 MonthAverage monthAverage(Iterable<MonthFigure> figures) {
   var n = 0, guests = 0;

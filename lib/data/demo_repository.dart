@@ -2797,7 +2797,9 @@ class DemoRepository implements Repository {
         miscCost = cs((c) => c.inMiscRate),
         exclMisc = cs((c) => const ['drink', 'food', 'coffee', 'ramen'].contains(c.costGroup) && !c.inMiscRate);
     double? rate(double a, double b) => b == 0 ? null : (a / b * 10000).roundToDouble() / 10000;
-    final ticket = guests == 0 ? null : (revenue / guests).roundToDouble();
+    // 客單只算有填來客那幾天的營收（同資料庫 0208，第四份報告 Q11）
+    final ticketRevenue = rs((e) => e.guests > 0 ? e.received : 0);
+    final ticket = guests == 0 ? null : (ticketRevenue / guests).roundToDouble();
     return MonthlySummary(
       month: month,
       revenue: revenue,
@@ -7951,7 +7953,7 @@ class DemoRepository implements Repository {
               untimed: untimed,
               extra: hide ? null : extra,
               estimate: hide ? null : est,
-              actual: !hide && pub ? row?.gross : null,
+              actual: !hide && pub ? row?.laborCost : null, // 已發布：人事成本（同資料庫 0208）
               published: pub,
               hidden: hide,
             );
@@ -8048,7 +8050,7 @@ class DemoRepository implements Repository {
         untimed: untimed,
         extra: ((gross(0, 0) ?? 0) - (typ == 'monthly' ? roundYuan(amt) : 0)).toDouble(),
         estimate: gross(useDays, useHours)?.toDouble(),
-        actual: pub && draft != null ? gross(peDays, peHours)?.toDouble() : null,
+        actual: pub && draft != null ? draft.laborCost : null, // 已發布：人事成本（同資料庫 0208：實際入帳＋代扣）
         published: pub,
       ));
     }
@@ -8069,6 +8071,8 @@ class DemoRepository implements Repository {
     ];
     final missing = names.length, self = _paySelf(k);
     final total = rows.fold<double>(0, (a, r) => a + (r.gross ?? 0));
+    // 人事成本＝實際入帳＋代扣（同資料庫 0208）：成本率用這個
+    final cost = rows.fold<double>(0, (a, r) => a + (r.laborCost ?? 0));
     final visible = rows.fold<double>(
       0,
       (a, r) => a + (r.personId == self ? 0 : r.gross ?? 0),
@@ -8081,11 +8085,12 @@ class DemoRepository implements Repository {
       people: rows.length,
       total: show ? total : null,
       revenue: revenue,
-      costRate: show && revenue > 0 ? (total / revenue * 10000).round() / 10000 : null,
+      costRate: show && revenue > 0 ? (cost / revenue * 10000).round() / 10000 : null,
       complete: true,
       missingRate: missing,
       visibleTotal: visible,
       missingNames: names,
+      costTotal: show ? cost : null,
     );
   }
 

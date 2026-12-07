@@ -583,17 +583,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final cocktail = s.drinksRevenue + s.foodRevenue + s.projectAmount;
     final avgTicket = multi ? (s.guests > 0 ? cocktail / s.guests : null) : s.avgTicket;
     final gold = AppColors.p.style == DashboardStyle.gold;
-    // 雜項：老闆＝進貨雜項＋手動雜項支出＋每月固定雜項＋刷卡手續費（老闆 2026-10-11）；員工看進貨口徑
-    final miscAmt = s.miscCost + (_isOwner ? d.ownerMiscAdd(s) : 0);
+    // 雜項：老闆＝進貨雜項＋手動雜項支出＋每月固定雜項＋刷卡手續費（老闆 2026-10-11）；員工看進貨口徑。
+    // 公版只算進貨雜項（第四份報告 Q04，老闆 12/7）：電費、刷卡手續費這些費用只出現在本月損益
+    final ownerAdd = _isOwner && !AppConfig.selfSignup;
+    final miscAmt = s.miscCost + (ownerAdd ? d.ownerMiscAdd(s) : 0);
     final miscRate = s.revenue > 0 ? miscAmt / s.revenue : null;
-    final noCost = !s.hasCostRecords && s.revenue > 0 && !(_isOwner && d.ownerMiscAdd(s) != 0);
+    final noCost = !s.hasCostRecords && s.revenue > 0 && !(ownerAdd && d.ownerMiscAdd(s) != 0);
     final costNote = (multi
             ? '餐食含咖啡吧、拉麵食材（10 月起）；總進貨含咖啡吧與拉麵；雜項 ÷ 營業收入，不計入總進貨'
             : AppConfig.selfSignup
                 ? '${groups.drink}＝${groups.drink}類進貨 ÷ 算在${groups.drink}的營收；${groups.food}也一樣；'
                     '雜項＝雜項類進貨 ÷ 營業收入，不計入總進貨'
                 : '雜項＝雜項類進貨（含以前的零用金-其他雜支、酒水副材料-雜項）÷ 營業收入；不計入總進貨') +
-        (_isOwner ? '；老闆另含手動支出、每月固定與刷卡手續費' : '');
+        (ownerAdd ? '；老闆另含手動支出、每月固定與刷卡手續費' : (AppConfig.selfSignup ? '；電費、刷卡手續費等費用算在本月損益' : ''));
     final reservation =
         ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
     final trend = d.trend();
@@ -749,7 +751,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Expanded(child: _label('進貨成本率')),
               if (!noCost) Text(pct(s.totalCostRate), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
             ]),
-            if (!noCost) Text('總進貨 ${ntd(s.totalCost.round())}', textAlign: TextAlign.right,
+            if (!noCost) Text('${AppConfig.selfSignup ? '進貨（不含雜項）' : '總進貨'} ${ntd(s.totalCost.round())}', textAlign: TextAlign.right,
                 style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
             const SizedBox(height: 12),
             if (noCost)
