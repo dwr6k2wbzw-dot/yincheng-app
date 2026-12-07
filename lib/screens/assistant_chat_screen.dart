@@ -126,7 +126,9 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
-      builder: (_) => _HistorySheet(config: _cfg),
+      builder: (_) => AssistHistorySheet(sources: [
+        AssistHistorySource(load: _cfg.history, undo: _cfg.undo),
+      ]),
     );
   }
 
@@ -250,63 +252,14 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
     );
   }
 
-  Widget _proposal(AssistTurn t) {
-    final r = t.reply!;
-    return SectionCard(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        for (final c in r.changes) ...[
-          Text(c.label,
-              style: const TextStyle(
-                  fontWeight: AppFont.heading, fontSize: AppType.small)),
-          const SizedBox(height: 4),
-          Text(c.beforeText,
-              style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: AppType.small,
-                  decoration: TextDecoration.lineThrough,
-                  decorationColor: AppColors.muted)),
-          const SizedBox(height: 2),
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Icon(Icons.arrow_forward, size: 16, color: AppColors.primary),
-            const SizedBox(width: 6),
-            Expanded(
-                child: Text(c.afterText, style: const TextStyle(height: 1.45))),
-          ]),
-          if (c != r.changes.last) Divider(height: 20, color: AppColors.line),
-        ],
-        const SizedBox(height: 12),
-        switch (t.applied) {
-          true => Row(children: [
-              Icon(Icons.check_circle, size: 18, color: AppColors.good),
-              const SizedBox(width: 6),
-              Text('已套用',
-                  style: TextStyle(
-                      color: AppColors.good, fontSize: AppType.small)),
-              const Spacer(),
-              TextButton(onPressed: _openHistory, child: const Text('改回去')),
-            ]),
-          false => Text('沒有套用',
-              style:
-                  TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          null => Row(children: [
-              Expanded(
-                child: FilledButton(
-                  onPressed: _applying ? null : () => _apply(t),
-                  child: Text(_applying ? '套用中…' : '確認套用'),
-                ),
-              ),
-              const SizedBox(width: 8),
-              TextButton(
-                  onPressed: _applying
-                      ? null
-                      : () => setState(() => t.applied = false),
-                  child: const Text('不用')),
-            ]),
-        },
-      ]),
-    );
-  }
+  Widget _proposal(AssistTurn t) => AssistProposalCard(
+        changes: t.reply!.changes,
+        applied: t.applied,
+        applying: _applying,
+        onApply: () => _apply(t),
+        onDismiss: () => setState(() => t.applied = false),
+        onUndo: _openHistory,
+      );
 
   Widget _composer() => Container(
         padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
@@ -336,15 +289,98 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
       );
 }
 
-class _HistorySheet extends StatefulWidget {
-  const _HistorySheet({required this.config});
-  final AssistantConfig config;
+/// 建議卡片：改前（劃掉）→ 改後，一項一項列出來；按「確認套用」才改（AI 助理也用這一張，老闆 2026-12-08）
+class AssistProposalCard extends StatelessWidget {
+  const AssistProposalCard({
+    super.key,
+    required this.changes,
+    required this.applied,
+    required this.applying,
+    required this.onApply,
+    required this.onDismiss,
+    required this.onUndo,
+  });
+  final List<AssistChange> changes;
+
+  /// null＝還沒決定、true＝套用了、false＝不用
+  final bool? applied;
+  final bool applying;
+  final VoidCallback onApply, onDismiss, onUndo;
+
   @override
-  State<_HistorySheet> createState() => _HistorySheetState();
+  Widget build(BuildContext context) => SectionCard(
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          for (final c in changes) ...[
+            Text(c.label,
+                style: const TextStyle(
+                    fontWeight: AppFont.heading, fontSize: AppType.small)),
+            const SizedBox(height: 4),
+            Text(c.beforeText,
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    decoration: TextDecoration.lineThrough,
+                    decorationColor: AppColors.muted)),
+            const SizedBox(height: 2),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(Icons.arrow_forward, size: 16, color: AppColors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                  child:
+                      Text(c.afterText, style: const TextStyle(height: 1.45))),
+            ]),
+            if (c != changes.last) Divider(height: 20, color: AppColors.line),
+          ],
+          const SizedBox(height: 12),
+          switch (applied) {
+            true => Row(children: [
+                Icon(Icons.check_circle, size: 18, color: AppColors.good),
+                const SizedBox(width: 6),
+                Text('已套用',
+                    style: TextStyle(
+                        color: AppColors.good, fontSize: AppType.small)),
+                const Spacer(),
+                TextButton(onPressed: onUndo, child: const Text('改回去')),
+              ]),
+            false => Text('沒有套用',
+                style: TextStyle(
+                    color: AppColors.muted, fontSize: AppType.small)),
+            null => Row(children: [
+                Expanded(
+                  child: FilledButton(
+                    onPressed: applying ? null : onApply,
+                    child: Text(applying ? '套用中…' : '確認套用'),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                TextButton(
+                    onPressed: applying ? null : onDismiss,
+                    child: const Text('不用')),
+              ]),
+          },
+        ]),
+      );
 }
 
-class _HistorySheetState extends State<_HistorySheet> {
-  List<AssistRecord>? _rows;
+/// 「最近用 AI 改的」其中一種（訂位、排班）；[label] 有給就寫在每一筆前面
+class AssistHistorySource {
+  const AssistHistorySource({this.label, required this.load, required this.undo});
+  final String? label;
+  final Future<List<AssistRecord>> Function() load;
+  final Future<void> Function(String id) undo;
+}
+
+/// 最近用 AI 改的（可以整筆改回去）；AI 助理把訂位、排班的放在一起，照時間排
+class AssistHistorySheet extends StatefulWidget {
+  const AssistHistorySheet({super.key, required this.sources});
+  final List<AssistHistorySource> sources;
+  @override
+  State<AssistHistorySheet> createState() => _AssistHistorySheetState();
+}
+
+class _AssistHistorySheetState extends State<AssistHistorySheet> {
+  List<(AssistHistorySource, AssistRecord)>? _rows;
   String? _error;
   String? _busy;
 
@@ -356,14 +392,19 @@ class _HistorySheetState extends State<_HistorySheet> {
 
   Future<void> _load() async {
     try {
-      final r = await widget.config.history();
-      if (mounted) setState(() => _rows = r);
+      final all = await Future.wait([
+        for (final s in widget.sources)
+          s.load().then((rows) => [for (final r in rows) (s, r)]),
+      ]);
+      final rows = [for (final l in all) ...l]
+        ..sort((a, b) => b.$2.appliedAt.compareTo(a.$2.appliedAt));
+      if (mounted) setState(() => _rows = rows);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
   }
 
-  Future<void> _undo(AssistRecord r) async {
+  Future<void> _undo(AssistHistorySource s, AssistRecord r) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -385,7 +426,7 @@ class _HistorySheetState extends State<_HistorySheet> {
       _error = null;
     });
     try {
-      await widget.config.undo(r.id);
+      await s.undo(r.id);
       await _load();
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
@@ -441,12 +482,14 @@ class _HistorySheetState extends State<_HistorySheet> {
                     separatorBuilder: (_, __) =>
                         Divider(color: AppColors.line, height: 24),
                     itemBuilder: (_, i) {
-                      final r = rows[i];
+                      final (s, r) = rows[i];
                       return Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(children: [
-                              Text(_when(r.appliedAt),
+                              Text(
+                                  [if (s.label != null) s.label!, _when(r.appliedAt)]
+                                      .join('・'),
                                   style: TextStyle(
                                       color: AppColors.muted,
                                       fontSize: AppType.small)),
@@ -458,8 +501,9 @@ class _HistorySheetState extends State<_HistorySheet> {
                                         fontSize: AppType.small))
                               else
                                 TextButton(
-                                    onPressed:
-                                        _busy == null ? () => _undo(r) : null,
+                                    onPressed: _busy == null
+                                        ? () => _undo(s, r)
+                                        : null,
                                     child:
                                         Text(_busy == r.id ? '改回去中…' : '改回去')),
                             ]),

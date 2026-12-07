@@ -15,7 +15,6 @@ import '../data/shift_marks.dart';
 import '../data/shift_templates.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
-import 'shift_assistant_screen.dart';
 
 import 'shift_template_picker.dart';
 import 'store_hours_screen.dart';
@@ -1499,22 +1498,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
 
   Widget _scaffold(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('排班條件'), actions: [
-        // ops 0154：用講的改排班設定，只在公版出現（隱城／小城外這一份畫面不變）
-        if (shiftAssistantVisible && widget.membership.isManager)
-          appBarAction(
-            icon: Icons.auto_awesome_outlined,
-            label: '用講的改',
-            tooltip: '用講的改排班設定（AI）',
-            onPressed: () async {
-              await Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => ShiftAssistantScreen(membership: widget.membership)));
-              // 回來後重新讀已存的設定；還沒存的每日人力只保留改過的那幾天（不然按儲存會把 AI 改的蓋回去）
-              if (mounted) _load(keepEdits: true);
-              markOverviewDataChanged(); // AI 可能改了每天的人數：新手待辦跟著重讀
-            },
-          ),
-      ]),
+      // 用講的改排班設定（ops 0154）收進標題列的 AI 助理（老闆 2026-12-08「AI 助理只留一個入口」）
+      appBar: AppBar(title: const Text('排班條件')),
       body: _error != null
           ? ErrorView(message: friendlyError(_error!), onRetry: _load)
           : _setup == null

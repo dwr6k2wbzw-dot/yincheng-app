@@ -192,3 +192,14 @@ List<T> _search<T>(List<T> all, String Function(T) text, String query) {
 List<HelpGuide> searchGuides(String query) => _search(helpGuides, (g) => g._text, query);
 
 List<(String, String)> searchFaq(String query) => _search(helpFaq, (f) => '${f.$1} ${f.$2}', query);
+
+/// AI 助理（公版，老闆 2026-12-08「降低客服協助的機率」）：問「怎麼用 App」時照說明回答。
+/// 整份說明寫成純文字送過去（三千字左右，後台最多收八千字）；改說明的時候 AI 也跟著換
+String helpForAi() => [
+      for (final g in helpGuides)
+        [
+          '【${g.title}】${g.summary}',
+          for (final (i, (a, b)) in g.steps.indexed) '${i + 1}. $a：$b',
+        ].join('\n'),
+      for (final (q, a) in helpFaq) '【常見問題】$q\n$a',
+    ].join('\n\n');
