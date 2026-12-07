@@ -3932,6 +3932,9 @@ class DemoRepository implements Repository {
           'enabled': true,
           // 公版：訂位頁分頁標題跟 App 一樣叫範例店的名字（兩家店的示範照舊）
           'display_name': AppConfig.selfSignup ? (storeId == 'xc' ? _xcName : _ycName) : '示範店',
+          // ops 0219：每個時段最多幾組（沒設）、公版超過 15 分鐘沒到自動標未到（下面存過的設定會蓋掉）
+          'max_groups_per_slot': null,
+          'auto_noshow_minutes': AppConfig.selfSignup ? 15 : null,
           if (storeId == _demoNewStoreId) ...{
             'first_slot': '18:00',
             'last_slot': '21:00',
@@ -3997,6 +4000,7 @@ class DemoRepository implements Repository {
           'enabled', 'display_name', 'address', 'phone', 'contact_note', 'contact_note_i18n', 'slot_times',
           'weekday_slot_times', 'closed_weekdays', 'max_groups_per_day', 'max_guests_per_day', 'max_party',
           'days_ahead', 'same_day_cutoff', 'large_party_size', 'max_large_groups_per_day',
+          'max_groups_per_slot', 'auto_noshow_minutes', // ops 0219
         ])
           if (row[k] != null) k: row[k],
       };
@@ -4025,11 +4029,15 @@ class DemoRepository implements Repository {
       };
       // App 這邊的訂位（電話訂位、範例店的）也佔線上名額；現場客、匯入的不算，網路訂位訂位頁自己有（同資料庫 reservation_day_usage；Codex 審查）
       final usage = <String, List<int>>{};
+      final slots = <String, Map<String, int>>{}; // 每個時段幾組（ops 0219 每個時段最多幾組）
       for (final r in _demoRes[storeId] ??= _fresh ? [] : _seedReservations(storeId)) {
         if (r.walkIn || r.importBatchId != null || r.id.startsWith('web-') || !r.active) continue;
-        (usage[r.date.toIso8601String().substring(0, 10)] ??= []).add(r.party);
+        final d = r.date.toIso8601String().substring(0, 10);
+        (usage[d] ??= []).add(r.party);
+        final m = slots[d] ??= {};
+        m[r.time] = (m[r.time] ?? 0) + 1;
       }
-      all[slug] = {'settings': settings, 'profile': page, 'session': _session, 'special': special, 'app': usage};
+      all[slug] = {'settings': settings, 'profile': page, 'session': _session, 'special': special, 'app': usage, 'app_slots': slots};
       while (all.length > 4) {
         all.remove(all.keys.first);
       }
@@ -5942,9 +5950,30 @@ class DemoRepository implements Repository {
     DateTime to,
   ) async {
     await _pullWebBookings(storeId);
+    _autoNoshow(storeId);
     return (_demoRes[storeId] ??= _seedReservations(storeId))
         .where((r) => !r.date.isBefore(from) && !r.date.isAfter(to))
         .toList();
+  }
+
+  /// 公版：超過保留時間還沒入座就標未到（同資料庫 ops 0219 的 app.reservation_auto_noshow；示範版在讀清單時做）
+  void _autoNoshow(String storeId) {
+    if (!AppConfig.selfSignup) return;
+    final min = (_resRow(storeId)?['auto_noshow_minutes'] as num?)?.toInt();
+    final list = _demoRes[storeId];
+    if (min == null || list == null) return;
+    final now = taipeiNow();
+    for (var i = 0; i < list.length; i++) {
+      final r = list[i];
+      if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null) continue;
+      final at = reservationAt(r);
+      if (at == null || !at.add(Duration(minutes: min)).isBefore(now)) continue;
+      list[i] = Reservation(
+          id: r.id, date: r.date, time: r.time, party: r.party, name: r.name, phone: r.phone, email: r.email, note: r.note,
+          status: 'no_show', source: r.source, ref: r.ref, emailError: r.emailError, createdAt: r.createdAt,
+          lang: r.lang, tableIds: r.tableIds, walkIn: r.walkIn, hiddenAt: r.hiddenAt, importBatchId: r.importBatchId,
+          autoNoshow: true);
+    }
   }
 
   /// 示範用的今天訂位（時間軸、座位圖看得到東西；2026-11-01）
@@ -6013,8 +6042,9 @@ class DemoRepository implements Repository {
           seated: cafeClosed ? at(t('20:00'), 2) : null, cleared: cafeClosed ? at(t('20:00'), 60) : null),
       mk(4, t('20:30'), 3, 'Kenji', ['S3'],
           seated: cafeClosed ? at(t('20:30'), 6) : null, cleared: cafeClosed ? at(t('20:30'), 80) : null),
+      // 現場客一進來就入座（同正式版；掌櫃功能測試 #14：示範的現場客原本是「已確認」）
       mk(5, t('21:00'), 1, '現場', ['A8'], walkIn: true,
-          seated: cafeClosed ? at(t('21:00'), 0) : null, cleared: cafeClosed ? at(t('21:00'), 45) : null),
+          seated: at(t('21:00'), 0), cleared: cafeClosed ? at(t('21:00'), 45) : null),
       mk(6, t('21:30'), 2, '張小姐', const []),
     ];
   }

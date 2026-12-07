@@ -737,7 +737,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(AppRadius.sm)),
-        child: Text(cleared ? '已清桌' : late != null ? reservationLateLabel(late) : (reservationStatusLabel[r.status] ?? r.status),
+        child: Text(cleared ? '已清桌' : late != null ? reservationLateLabel(late) : reservationStatusText(r),
             style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null ? FontWeight.w600 : null)),
       ),
     );
@@ -1642,6 +1642,10 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   late final _largeSize = TextEditingController(text: '${widget.settings.largePartySize}');
   late final _largeMax = TextEditingController(text: widget.settings.maxLargePerDay?.toString() ?? '');
   late final _noshow = TextEditingController(text: '${widget.settings.noshowBlockCount}');
+  // ops 0219：每個時段最多幾組（空白＝不限）；公版超過幾分鐘沒到自動標未到（空白＝不自動）
+  late final _slotGroups = TextEditingController(text: widget.settings.maxGroupsPerSlot?.toString() ?? '');
+  late final _autoNoshow = TextEditingController(text: widget.settings.autoNoshowMinutes?.toString() ?? '');
+  bool get _showAutoNoshow => AppConfig.selfSignup && widget.settings.autoNoshowSupported;
   late final _burst = TextEditingController(text: '${widget.settings.webBurstLimit ?? 30}');
   // 只在公版顯示（老闆 2026-11-27：隱城／小城外這一份畫面完全不變；沒顯示時存檔不送，資料庫維持 30）
   bool get _showBurst => showBurstLimitField(widget.settings, selfSignup: AppConfig.selfSignup);
@@ -1740,6 +1744,14 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       showMessage(context, '每天名額請填數字（空白＝不限）', error: true);
       return;
     }
+    if (widget.settings.slotLimitSupported && bad(_slotGroups, 1, 500)) {
+      showMessage(context, '每個時段最多幾組請填 1～500（空白＝不限）', error: true);
+      return;
+    }
+    if (_showAutoNoshow && bad(_autoNoshow, 5, 240)) {
+      showMessage(context, '自動標未到請填 5～240 分鐘（空白＝不自動標）', error: true);
+      return;
+    }
     final largeSize = int.tryParse(_largeSize.text.trim());
     final noshow = int.tryParse(_noshow.text.trim());
     if (largeSize == null || largeSize < 2 || largeSize > 50) {
@@ -1791,6 +1803,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         'max_guests_per_day': opt(_guestsDay),
         'large_party_size': largeSize,
         'max_large_groups_per_day': opt(_largeMax),
+        if (widget.settings.slotLimitSupported) 'max_groups_per_slot': opt(_slotGroups),
+        if (_showAutoNoshow) 'auto_noshow_minutes': opt(_autoNoshow),
         'closed_weekdays': (_closedDays.toList()..sort()),
         'noshow_block_count': noshow,
         if (_showBurst) 'web_burst_limit': burst,
@@ -1922,6 +1936,17 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               // 半寬放不下「大桌每天最多幾組」，手機上會被截成「大桌每天最多…」
               Expanded(child: TextField(controller: _largeMax, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '大桌每天幾組'))),
             ]),
+            if (widget.settings.slotLimitSupported) ...[
+              const SizedBox(height: 12),
+              // ops 0219（掌櫃功能測試 #1）：同一個時段被訂爆
+              TextField(
+                  controller: _slotGroups,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: '每個時段最多幾組',
+                      helperText: '空白＝不限。滿了客人就選不到那個時段；現場客不算',
+                      helperMaxLines: 2)),
+            ],
             const SizedBox(height: 12),
             TextField(controller: _party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '線上訂位一組最多幾位')),
             const SizedBox(height: 12),
@@ -1931,6 +1956,17 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 controller: _noshow,
                 keyboardType: TextInputType.number,
                 decoration: const InputDecoration(labelText: '同一支電話未到幾次就不能線上訂位（0＝不擋）')),
+            if (_showAutoNoshow) ...[
+              const SizedBox(height: 12),
+              // ops 0219（掌櫃功能測試 #3）：訂位頁寫「保留 N 分鐘，逾時自動取消」，就真的自動標
+              TextField(
+                  controller: _autoNoshow,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                      labelText: '超過幾分鐘還沒到，自動標「未到」',
+                      helperText: '空白＝不自動。訂位頁會寫「座位保留 N 分鐘」；自動標的不算進上面的未到次數，標錯了點那一筆改回來',
+                      helperMaxLines: 3)),
+            ],
             if (_showBurst) ...[
               const SizedBox(height: 12),
               // ops 0151：每家店自己的流量上限（原本寫死 30）
@@ -2163,8 +2199,8 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                   : list.isEmpty
                       ? '今天還沒有訂位'
                       : '今天 ${list.length} 組・$guests 位';
-          // 下一組：還沒到店的最早時段
-          final waiting = list.where((r) => r.status == 'confirmed').map((r) => r.time).toList()..sort();
+          // 下一組：還沒到店、時間還沒到的最早時段（過了時間還沒來的不算，掌櫃功能測試 #3）
+          final waiting = [for (final r in upcomingReservations(list, taipeiNow())) r.time];
           Future<void> open() async {
             // 有新動態：直接跳到最新那筆的日期；點開就算看過
             final u = _unread;
