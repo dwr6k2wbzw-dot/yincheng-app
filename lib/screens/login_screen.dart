@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/repository.dart';
+import '../data/subscription.dart';
+import '../widgets/terms_consent.dart' show termsLinkSpans;
 import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
@@ -24,6 +26,7 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _signUp = false; // true：第一次使用，建立帳號
   bool _own = AppConfig.selfSignup; // 公版：自己開店（不用邀請碼）；false＝用邀請碼加入別人的店
   bool _showPw = false;
+  bool _showPw2 = false; // 收尾清單 #5：「再輸入一次密碼」自己一個顯示／隱藏
   // 欄位下方的紅字（試用報告 2026-12-02：原本只跳底部提示條，看不到哪一欄錯）；_formErr＝伺服器回的錯
   String? _emailErr, _pwErr, _pw2Err, _codeErr, _formErr;
 
@@ -57,7 +60,7 @@ class _LoginScreenState extends State<LoginScreen> {
       if (mounted && _signUp) {
         setState(() {
           _signUp = false;
-          _clearErrs();
+          _resetForm();
         });
       }
     });
@@ -89,12 +92,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
   void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
 
+  /// 收尾清單 #5（2026-12-07）：切換「登入／我要開店／我有邀請碼」時，紅字清掉、密碼清空並遮起來（Email 留著，同一個人）
+  void _resetForm() {
+    _clearErrs();
+    _showPw = _showPw2 = false;
+    _password.clear();
+    _password2.clear();
+  }
+
   /// 公版登入頁的「我要開店」「我有邀請碼」：直接到建立帳號、選好那一邊
   void _startSignUp({required bool own}) {
     setState(() {
       _signUp = true;
       _own = own;
-      _clearErrs();
+      _resetForm();
     });
     _rememberSignUp();
   }
@@ -107,7 +118,8 @@ class _LoginScreenState extends State<LoginScreen> {
       _clearErrs();
       _emailErr = _checkEmail(email);
       _pwErr = _password.text.length < 8 ? '密碼至少 8 個字' : null;
-      _pw2Err = _pwErr == null && _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
+      // 收尾清單 #5：密碼太短時也一起說兩次不一樣（一次列出所有問題）
+      _pw2Err = _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
       _codeErr = !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10 ? '請輸入老闆給你的 10 碼邀請碼' : null;
     });
     if ([_emailErr, _pwErr, _pw2Err, _codeErr].any((e) => e != null)) return;
@@ -147,7 +159,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _submit() async {
     setState(() {
       _clearErrs();
-      _emailErr = _email.text.trim().isEmpty ? '請輸入 Email' : null;
+      // 收尾清單 #5：跟註冊、重設密碼一樣先看 Email 格式，不要直接回「帳號或密碼錯誤」
+      _emailErr = _checkEmail(_email.text.trim());
       _pwErr = _password.text.isEmpty ? '請輸入密碼' : null;
     });
     if (_emailErr != null || _pwErr != null) return;
@@ -240,16 +253,33 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 
-  InputDecoration _pwDeco(String label, String? err) => InputDecoration(
-        labelText: label,
-        errorText: err,
-        prefixIcon: const Icon(Icons.lock_outline),
-        suffixIcon: IconButton(
-          tooltip: _showPw ? '隱藏密碼' : '顯示密碼',
-          icon: Icon(_showPw ? Icons.visibility_off_outlined : Icons.visibility_outlined),
-          onPressed: () => setState(() => _showPw = !_showPw),
-        ),
-      );
+  InputDecoration _pwDeco(String label, String? err, {bool second = false, String? helper}) {
+    final shown = second ? _showPw2 : _showPw;
+    return InputDecoration(
+      labelText: label,
+      helperText: helper,
+      errorText: err,
+      prefixIcon: const Icon(Icons.lock_outline),
+      suffixIcon: IconButton(
+        tooltip: shown ? '隱藏密碼' : '顯示密碼',
+        icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+        onPressed: () => setState(() => second ? _showPw2 = !_showPw2 : _showPw = !_showPw),
+      ),
+    );
+  }
+
+  /// 公版：服務條款、隱私權政策（收尾清單 #2）
+  static final _legalDocs = [
+    for (final (t, u) in termsLinks.take(2)) TermsDoc(doc: '', version: '', title: t, url: u),
+  ];
+  Widget _legal(String lead) {
+    final style = TextStyle(fontSize: AppType.small, height: 1.6, color: AppColors.muted);
+    return Text.rich(
+      TextSpan(style: style, children: [TextSpan(text: lead), ...termsLinkSpans(_legalDocs, style: style)]),
+      key: const Key('login-legal'),
+      textAlign: TextAlign.center,
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Scaffold(
@@ -299,8 +329,14 @@ class _LoginScreenState extends State<LoginScreen> {
                   if (_signUp && AppConfig.selfSignup) ...[
                     SegmentedButton<bool>(
                       segments: const [
-                        ButtonSegment(value: true, label: Text('我要開店'), icon: Icon(Icons.storefront_outlined)),
-                        ButtonSegment(value: false, label: Text('我有邀請碼'), icon: Icon(Icons.key_outlined)),
+                        ButtonSegment(
+                            value: true,
+                            label: FittedBox(fit: BoxFit.scaleDown, child: Text('我要開店', maxLines: 1)),
+                            icon: Icon(Icons.storefront_outlined)),
+                        ButtonSegment(
+                            value: false,
+                            label: FittedBox(fit: BoxFit.scaleDown, child: Text('我有邀請碼', maxLines: 1)),
+                            icon: Icon(Icons.key_outlined)),
                       ],
                       selected: {_own},
                       showSelectedIcon: false,
@@ -314,6 +350,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ? null
                           : (s) => setState(() {
                                 _own = s.first;
+                                _resetForm(); // 收尾清單 #5：前一頁的紅字、密碼不要帶過來
                                 // 自己開店：不要登入後又問要不要用連結的邀請碼加入
                                 if (_own) consumeInviteLinkCode();
                               }),
@@ -338,7 +375,8 @@ class _LoginScreenState extends State<LoginScreen> {
                       if (_pwErr != null || _formErr != null) setState(() => _pwErr = _formErr = null);
                     },
                     onSubmitted: (_) => _signUp ? null : _submit(),
-                    decoration: _pwDeco(_signUp ? '設定密碼（至少 8 個字）' : '密碼', _pwErr),
+                    // 收尾清單 #6：320 寬時標籤被截斷，「至少 8 個字」移到欄位下面
+                    decoration: _pwDeco(_signUp ? '設定密碼' : '密碼', _pwErr, helper: _signUp ? '至少 8 個字' : null),
                   ),
                   // 忘記密碼：公版才有（兩家店由老闆幫員工重設，ops 0172）
                   if (!_signUp && AppConfig.selfSignup)
@@ -350,12 +388,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 12),
                     TextField(
                       controller: _password2,
-                      obscureText: !_showPw,
+                      obscureText: !_showPw2,
                       autofillHints: const [AutofillHints.newPassword],
                       onChanged: (_) {
                         if (_pw2Err != null) setState(() => _pw2Err = null);
                       },
-                      decoration: _pwDeco('再輸入一次密碼', _pw2Err),
+                      decoration: _pwDeco('再輸入一次密碼', _pw2Err, second: true),
                     ),
                     if (!_own) ...[
                       const SizedBox(height: 12),
@@ -392,6 +430,10 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : Text(_signUp ? (_own ? '建立帳號' : '建立帳號並加入') : '登入', style: const TextStyle(fontSize: AppType.title)),
                   ),
+                  if (_signUp && AppConfig.selfSignup) ...[
+                    const SizedBox(height: 12),
+                    _legal('建立帳號即表示你同意'),
+                  ],
                   // 公版的登入頁直接放「我要開店」「我有邀請碼」（第四批驗收 2026-12-03：要先點「第一次使用」才看得到）
                   if (AppConfig.selfSignup && !_signUp) ...[
                     const SizedBox(height: 20),
@@ -408,21 +450,26 @@ class _LoginScreenState extends State<LoginScreen> {
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _busy ? null : () => _startSignUp(own: true),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48), padding: const EdgeInsets.symmetric(horizontal: 10)),
                           icon: const Icon(Icons.storefront_outlined),
-                          label: const Text('我要開店'),
+                          // 收尾清單 #6：320 寬不要折成兩行
+                          label: const FittedBox(fit: BoxFit.scaleDown, child: Text('我要開店', maxLines: 1)),
                         ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: OutlinedButton.icon(
                           onPressed: _busy ? null : () => _startSignUp(own: false),
-                          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                          style: OutlinedButton.styleFrom(
+                              minimumSize: const Size.fromHeight(48), padding: const EdgeInsets.symmetric(horizontal: 10)),
                           icon: const Icon(Icons.key_outlined),
-                          label: const Text('我有邀請碼'),
+                          label: const FittedBox(fit: BoxFit.scaleDown, child: Text('我有邀請碼', maxLines: 1)),
                         ),
                       ),
                     ]),
+                    const SizedBox(height: 24),
+                    _legal('使用前請先看'),
                   ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[
                     const SizedBox(height: 12),
                     TextButton(
@@ -431,7 +478,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           : () {
                               setState(() {
                                 _signUp = !_signUp;
-                                _clearErrs();
+                                _resetForm();
                               });
                               _signUp ? _rememberSignUp() : _forgetSignUp();
                             },

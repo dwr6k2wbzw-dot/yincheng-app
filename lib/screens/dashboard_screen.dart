@@ -1257,8 +1257,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Row(children: [
             Expanded(child: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
             Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
-            SizedBox(
-              width: 58,
+            // 收尾清單 #6：營收很少時百分比很長（2272.7%），原本固定 58 寬會疊到金額上；至少 58、長了就往左撐，中間固定空 6
+            const SizedBox(width: 6),
+            ConstrainedBox(
+              constraints: const BoxConstraints(minWidth: 52),
               child: Text(ofRevenue(v),
                   textAlign: TextAlign.right,
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),

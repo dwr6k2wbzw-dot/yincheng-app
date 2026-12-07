@@ -566,7 +566,8 @@ class PayrollEstimate {
   /// 總覽的人事基底沒手動填時用這個：發布了＝實際應發，沒發布＝預估
   double get autoBase => actualTotal ?? total;
   /// 沒有薪資資料、預估算 0 的人（不含看不到的那一列）
-  List<String> get missingNames => [for (final r in rows) if (!r.hidden && r.basis == 'none') r.name];
+  List<String> get missingNames => [for (final r in rows) if (!r.hidden && r.basis == 'none') fullNameOfPerson(r.personId, r.name)];
+  // ↑ 收尾清單 #4：畫面一律寫全名（班表讀過的人才認得全名，沒讀過照舊寫暱稱）
   /// 標了不計薪、卻有排班的人（ops 0172；沒算進預估，只提醒）
   List<PayrollEstimateRow> get exemptScheduled => [for (final r in rows) if (!r.hidden && r.basis == 'exempt') r];
   /// 算進預估、列在「每個人怎麼算」的人

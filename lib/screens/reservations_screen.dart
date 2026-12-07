@@ -65,14 +65,48 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       if (mounted && _useList && _day == _today()) setState(() {});
     });
     settingsChanged.addListener(_onSettingsChanged);
+    shownTab.addListener(_onTabShown);
+    reservationsChanged.addListener(_onReservationsChanged);
   }
 
   @override
   void dispose() {
     _clock?.cancel();
     settingsChanged.removeListener(_onSettingsChanged);
+    shownTab.removeListener(_onTabShown);
+    reservationsChanged.removeListener(_onReservationsChanged);
     super.dispose();
   }
+
+  // 收尾清單 #1（2026-12-07）：客人在線上訂位頁訂了，App 停在訂位頁、或切去總覽再切回來都沒更新。
+  // 下方分頁是這一頁才算看得到：切回來就安靜重讀一次（5 秒內剛讀過的不重讀）；
+  // 切到別頁時定時重讀先停（原本藏在後面也每分鐘讀，請求白白變多）；看得到時 30 秒讀一次。
+  bool get _tabHidden => widget.embedded && shownTab.value != null && shownTab.value != '訂位';
+
+  @override
+  bool get autoRefreshPaused => _tabHidden;
+
+  @override
+  Duration get autoRefreshEvery => const Duration(seconds: 30);
+
+  void _onTabShown() {
+    if (!mounted || !_started || !widget.embedded || shownTab.value != '訂位') return;
+    final stale = _staleFromBell;
+    _staleFromBell = false;
+    refreshNow(stale ? Duration.zero : const Duration(seconds: 5));
+  }
+
+  /// 通知鈴鐺讀到新的訂位、取消：馬上重讀（看不到的時候等切回來再讀）
+  void _onReservationsChanged() {
+    if (!mounted || !_started) return;
+    if (_tabHidden) {
+      _staleFromBell = true;
+      return;
+    }
+    refreshNow();
+  }
+
+  bool _staleFromBell = false;
 
   /// 公版「更多 → 設定」改了訂位設定、桌位回來：重讀（修改清單 #31，Codex P2）
   void _onSettingsChanged() {
