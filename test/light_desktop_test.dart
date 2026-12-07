@@ -103,6 +103,9 @@ void main() {
     await tester.scrollUntilVisible(tile, 200,
         scrollable:
             find.descendant(of: more, matching: find.byType(Scrollable)).first);
+    // 只露出一半時點不到（更多裡少了 AI 助理那一格，位置跟著變）：整格捲進畫面再點
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
     expect(find.descendant(of: tile, matching: find.text('跟手機設定・只改這台裝置')),
         findsOneWidget);
     await tester.tap(tile);
