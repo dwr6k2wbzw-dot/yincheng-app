@@ -5,6 +5,7 @@ import '../data/password_rules.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'push_settings_screen.dart' show signOutWithCleanup;
 
 /// 設定／修改自己的登入密碼（ops 0172，老闆 2026-11-29）
 /// - forced：老闆幫他重設過密碼，用臨時密碼登入後一定要先設新的（不能返回，只能登出）
@@ -96,7 +97,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
           actions: [
             if (widget.forced)
               TextButton(
-                  onPressed: _saving ? null : repo.signOut,
+                  onPressed: _saving ? null : () => signOutWithCleanup(repo),
                   child: const Text('登出')),
           ],
         ),

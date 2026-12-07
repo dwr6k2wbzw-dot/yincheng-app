@@ -1,6 +1,7 @@
 // 營業時間與公休（ops 0215，修改清單 #37，公版）：摘要文字、公休那天自動排班不排人、兩家店不能在這裡改
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/repository.dart' show friendlyError;
 import 'package:yincheng_ops/data/shift_planner.dart';
 import 'package:yincheng_ops/data/store_hours.dart';
 
@@ -109,5 +110,10 @@ void main() {
         () => repo.setStoreHours('yc',
             closed: [1], open: '18:00', close: '02:00'),
         throwsException);
+  });
+
+  test('資料庫擋下來的訊息：拿掉代碼只留中文（程式審查 2026-12-08）', () {
+    expect(friendlyError(Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,')),
+        '開門跟打烊不能是同一個時間');
   });
 }

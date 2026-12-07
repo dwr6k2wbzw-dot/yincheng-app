@@ -6,6 +6,7 @@ import '../data/subscription.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import 'common.dart';
+import '../screens/push_settings_screen.dart' show signOutWithCleanup;
 
 /// 條款名稱點了另開那一頁（ops 0188）。docs 空的（資料庫還沒設定版本）就用 App 旁邊的 legal/
 List<InlineSpan> termsLinkSpans(List<TermsDoc> docs, {TextStyle? style}) {
@@ -173,7 +174,7 @@ class _TermsGateViewState extends State<TermsGateView> {
               ),
               const SizedBox(height: 20),
               TextButton(
-                onPressed: _busy ? null : state.repo.signOut,
+                onPressed: _busy ? null : () => signOutWithCleanup(state.repo),
                 style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
                 child: const Text('先登出'),
               ),

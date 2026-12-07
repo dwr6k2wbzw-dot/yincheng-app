@@ -210,8 +210,7 @@ class MoreScreen extends StatelessWidget {
             );
             if (ok == true) {
               // 這支手機的通知一起關掉，換人登入不會收到上一個人的（只在公版有通知）
-              if (AppConfig.selfSignup) await pushSignOutCleanup(state.repo);
-              await state.repo.signOut();
+              await signOutWithCleanup(state.repo);
             }
           }),
       // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給

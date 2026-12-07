@@ -212,6 +212,12 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
   }
 }
 
+/// 登出（每一個登出按鈕都用這個，程式審查 2026-12-08）：公版先關掉這支手機的通知，再登出
+Future<void> signOutWithCleanup(Repository repo) async {
+  if (AppConfig.selfSignup) await pushSignOutCleanup(repo);
+  await repo.signOut();
+}
+
 /// 登出前：這支手機的通知是綁在這個帳號的，就一起關掉（不然換別人登入，這支手機還會收到上一個人的班表通知）
 Future<void> pushSignOutCleanup(Repository repo, {PushBridge bridge = const WebPushBridge()}) async {
   try {

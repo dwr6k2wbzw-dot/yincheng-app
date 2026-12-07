@@ -33,7 +33,8 @@ class _PlanScreenState extends State<PlanScreen> {
   Widget build(BuildContext context) {
     final s = AppScope.of(context).sub;
     // 只能看的時候，付款方式（和怎麼找我們）放在最上面：從標題列「付款繼續使用」點進來不用捲到最下面（第五份報告 U22）
-    final locked = s.managed && !s.closing && (s.readOnly || s.access == 'suspended');
+    // 扣款失敗也一樣（標題列那條寫「付款繼續使用」，點進來付款要在最上面；程式審查 2026-12-08）
+    final locked = s.managed && !s.closing && (s.readOnly || s.access == 'suspended' || s.status == 'past_due');
     final payment = Card(
       child: Padding(
         padding: const EdgeInsets.all(16),

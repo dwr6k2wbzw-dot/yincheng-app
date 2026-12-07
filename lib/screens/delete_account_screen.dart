@@ -6,6 +6,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import 'plan_screen.dart';
+import 'push_settings_screen.dart' show signOutWithCleanup;
 
 /// 自己刪除 App 帳號（公版，ops 0190，老闆 2026-12-04，#13）。
 /// 先問資料庫擋在哪裡（還在當老闆、店沒申請刪除；打卡平板的公用帳號）；可以刪才出現確認欄位，
@@ -82,7 +83,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
     // 帳號已經不在了：一定登出（這一頁不在了也一樣）；跟伺服器說不上話也沒關係，手機這邊照樣清掉
     nav.popUntil((r) => r.isFirst);
     try {
-      await state.repo.signOut();
+      await signOutWithCleanup(state.repo);
     } catch (_) {}
   }
 

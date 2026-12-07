@@ -13,6 +13,7 @@ import '../widgets/demo_notice.dart';
 import '../widgets/terms_consent.dart';
 import 'delete_account_screen.dart';
 import 'shift_template_picker.dart';
+import 'push_settings_screen.dart' show signOutWithCleanup;
 
 /// 自助註冊第二步（公版，ops 0119）：登入了、還沒有任何店 → 幫自己的店取名字。
 /// 建好之後自己就是這家店的老闆；功能之後一樣一樣開。
@@ -91,7 +92,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
         ],
       ),
     );
-    if (ok == true) await state.repo.signOut();
+    if (ok == true) await signOutWithCleanup(state.repo);
   }
 
   Future<void> _submit() async {

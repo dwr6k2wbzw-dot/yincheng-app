@@ -58,7 +58,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   String get _store => widget.membership.storeId;
 
   // 列表／時間軸／座位圖記在這台裝置，下次打開照上次的（ChatGPT 報告 ZG-11，老闆 2026-12-07：店長常用列表，每次都要重切）
-  static const _viewPrefKey = 'reservations_view';
+  // 公版另外取名字：跟兩家店 App 在同一個網域，不然在示範版切成列表，兩家店也跟著切（程式審查 2026-12-08）
+  static const _viewPrefKey = AppConfig.selfSignup ? 'saas_reservations_view' : 'reservations_view';
   static bool _viewPrefLoaded = false;
   Future<void> _loadViewPref() async {
     if (_viewPrefLoaded) return; // 這次打開 App 已經讀過，之後照記憶體裡的
@@ -101,8 +102,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   @override
   bool get autoRefreshPaused => _tabHidden;
 
+  // 公版看得到時 30 秒一次；兩家店照原本每分鐘（老闆 2026-12-08；新訂位另外靠通知鈴鐺馬上重讀）
   @override
-  Duration get autoRefreshEvery => const Duration(seconds: 30);
+  Duration get autoRefreshEvery => Duration(seconds: AppConfig.selfSignup ? 30 : 60);
 
   void _onTabShown() {
     if (!mounted || !_started || !widget.embedded || shownTab.value != '訂位') return;

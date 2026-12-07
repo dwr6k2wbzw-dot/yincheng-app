@@ -5,7 +5,6 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
-import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
@@ -58,6 +57,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
   late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
   final Set<int> _closed = {};
+  // 公休先帶入「營業時間與公休」已經設好的（ops 0217：先設公休、後做線上訂位，公休被清掉）；自己點過就不再帶
+  bool _closedTouched = false;
   final Map<String, String?> _err = {};
 
   @override
@@ -98,13 +99,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   }
 
   Future<void> _refresh({bool jumpToFirstOpen = false}) async {
+    // 先拿 repo 再等（等完畫面可能已經關了，程式審查 2026-12-08）
+    final repo = AppScope.of(context).repo;
     try {
-      var s = await AppScope.of(context).repo
-          .onboardingStatus(widget.membership.storeId);
+      var s = await repo.onboardingStatus(widget.membership.storeId);
       if (!s.page && (await SharedPreferences.getInstance()).getBool(onboardingPageOkKey(widget.membership.storeId)) == true) {
         s = s.withPageDone();
       }
-      final repo = AppScope.of(context).repo;
+      // 還沒設線上訂位：先帶入已經設好的公休（讀不到就照原本空白）
+      List<int>? closed;
+      if (!s.booking && !_closedTouched) {
+        try {
+          closed = (await repo.storeHours(widget.membership.storeId))?.closed;
+        } catch (_) {}
+      }
       (int, int)? people;
       try {
         final now = bizToday();
@@ -117,6 +125,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       setState(() {
         _status = s;
         _people = people;
+        if (closed != null && !_closedTouched) {
+          _closed
+            ..clear()
+            ..addAll(closed);
+        }
         _loading = false;
         _loadErr = null;
         // 已經設好訂位的店，直接從還沒做的那一步開始
@@ -521,6 +534,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 selected: _closed.contains(i),
                 onSelected: (v) => setState(() {
                   v ? _closed.add(i) : _closed.remove(i);
+                  _closedTouched = true;
                   _err['weekdays'] = null;
                 }),
               ),
@@ -625,7 +639,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _lead('產生邀請碼給同事，他們用自己的帳號加入，就能一起看訂位、班表、交接。'),
         const SizedBox(height: 20),
         _StatusRow(
-          done: s.members || (_people?.$1 ?? 0) > 0,
+          // 發過邀請（或已經有同事）才打勾，跟完成頁、新手待辦一樣（程式審查 2026-12-08）
+          done: s.members,
           // 只加到班表的人也算進來：寫班表上幾人、App 加入幾人（ChatGPT 報告 ZG-08）
           text: switch (_people) {
             (final n, final app) when n > 0 => '班表上 $n 人，其中 $app 人已經用 App 加入${s.members && app == 0 ? '；還有等待加入的邀請' : ''}',
