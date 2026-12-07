@@ -53,8 +53,10 @@ const _minRows = 7;
 enum _Seat { free, upcoming, seated, cleared }
 
 class _TableState {
-  _TableState(this.seat, this.r, {this.next, this.later = 0, this.primary = true});
+  _TableState(this.seat, this.r, {this.next, this.later = 0, this.primary = true, this.clash = 0});
   final _Seat seat;
+  /// 同一個時間點佔著這張桌的組數（2 以上＝撞桌，第四份報告 #05：座位圖原本只顯示其中一組）
+  final int clash;
   final Reservation? r; // 佔著這張桌的訂位
   final Reservation? next; // 空桌時：接下來的訂位（排好桌、還沒到時間）
   final int later; // 空桌時：之後還有幾組排在這張桌（含 next）
@@ -178,10 +180,15 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       Reservation? next;
       var bestNext = 1 << 30;
       var later = 0;
+      var clash = 0;
       for (final r in shown.where((r) => r.tableIds.contains(t.id))) {
         final seatedAt = seatedOn(r);
         final clearedAt = clearedOn(r);
         final start = seatedAt != null ? _minuteOf(seatedAt) : bizMinute(minutesOf(r.time));
+        // 這個時間點佔著桌的（已入座沒清桌、入座到清桌之間、還沒入座的 2 小時內）都算，數到 2 組以上＝撞桌
+        if (clearedAt != null ? (start <= m && m < _minuteOf(clearedAt)) : (seatedAt != null ? m >= start : (start <= m && m < start + 120))) {
+          clash++;
+        }
         if (clearedAt != null) {
           final end = _minuteOf(clearedAt);
           if (start <= m && m < end) {
@@ -230,7 +237,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
         nextPrimary = mine.isNotEmpty && mine.first.id == t.id;
       }
       out[t.id] = _TableState(seat, occ,
-          next: occ == null ? next : null, later: occ == null ? later : 0, primary: occ == null ? nextPrimary : primary);
+          next: occ == null ? next : null, later: occ == null ? later : 0, primary: occ == null ? nextPrimary : primary, clash: clash);
     }
     return out;
   }
@@ -829,6 +836,15 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       sub = Icon(Icons.cleaning_services_outlined, size: 11, color: AppColors.muted);
     }
 
+    // 撞桌（第四份報告 #05）：同一時間兩組以上排在這張桌，紅框＋寫幾組，點進去看是哪幾組
+    final clash = !_arranging && (s?.clash ?? 0) >= 2;
+    if (clash) {
+      final tag = Text('撞桌 ${s!.clash} 組',
+          key: Key('floor-clash-${t.id}'),
+          maxLines: 1,
+          style: TextStyle(fontSize: detailed ? 9.5 : 11, height: 1.15, color: AppColors.bad, fontWeight: FontWeight.w700));
+      sub = sub == null ? tag : Column(mainAxisSize: MainAxisSize.min, children: [sub, tag]);
+    }
     final card = Material(
       color: Colors.transparent,
       child: Container(
@@ -836,7 +852,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           color: bg,
           shape: round ? BoxShape.circle : BoxShape.rectangle,
           borderRadius: round ? null : BorderRadius.circular(AppRadius.sm + 2),
-          border: Border.all(color: border, width: filled || booked ? 1.5 : 1),
+          border: Border.all(color: clash ? AppColors.bad : border, width: clash ? 2 : (filled || booked ? 1.5 : 1)),
           boxShadow: lifted ? [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 14, offset: const Offset(0, 6))] : null,
         ),
         padding: EdgeInsets.symmetric(horizontal: round ? 6 : 5, vertical: 4),

@@ -449,6 +449,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 note: note.text,
               ),
               isNew: isNew,
+              fromMonth: isNew ? bizMonth() : null, // 從這個月起算，之前的月份不變（第四份報告 #13）
             );
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
