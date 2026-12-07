@@ -367,14 +367,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ),
               ]),
             ],
-            const SizedBox(height: 16),
-            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調
-            OutlinedButton.icon(
-              key: const Key('shift-swap-start'),
-              onPressed: () => Navigator.pop(c, _swapPick),
-              icon: const Icon(Icons.swap_horiz),
-              label: const Text('換班：跟另一格對調'),
-            ),
+            // 換班（ops 0200）：選這一格，再點另一格，兩格一次對調。空格沒有班可以換，不給這個按鈕
+            // （第四份報告 Q24；要把班移到空格，從有班的那一格開始換）
+            if (current != null) ...[
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                key: const Key('shift-swap-start'),
+                onPressed: () => Navigator.pop(c, _swapPick),
+                icon: const Icon(Icons.swap_horiz),
+                label: const Text('換班：跟另一格對調'),
+              ),
+            ],
           ]),
           ),
         ),
@@ -1500,12 +1503,18 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               onTap: onTap,
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-                child: Text(c,
-                    textAlign: i == 0 ? TextAlign.left : TextAlign.center,
-                    style: TextStyle(
-                        fontSize: head ? 11 : 13,
-                        color: head ? AppColors.muted : null,
-                        fontWeight: i == 0 && !head ? FontWeight.w600 : null)),
+                // 數字不換行（320 寬的手機「152.5」會折成兩行）：放不下就縮小一點（第四份報告 Q31）
+                child: () {
+                  final t = Text(c,
+                      textAlign: i == 0 ? TextAlign.left : TextAlign.center,
+                      maxLines: i == 0 || head ? null : 1,
+                      softWrap: i == 0 || head,
+                      style: TextStyle(
+                          fontSize: head ? 11 : 13,
+                          color: head ? AppColors.muted : null,
+                          fontWeight: i == 0 && !head ? FontWeight.w600 : null));
+                  return i == 0 || head ? t : FittedBox(fit: BoxFit.scaleDown, child: t);
+                }(),
               ),
             ),
         ]);

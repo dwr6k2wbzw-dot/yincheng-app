@@ -452,15 +452,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ];
     // 公版：勞健保跟投保級距試算的不一樣、沒辦法試算（沒填投保級距的時薪制）的人（#59）
     final ins = d.insured;
-    final insDiff = <PayrollRow>[], insNone = <PayrollRow>[];
+    // insGuess：月薪制沒填投保級距，先照月薪推級距試算的人（第四份報告 Q26：原本不提醒）；日薪本來就不扣勞健保，不列
+    final insDiff = <PayrollRow>[], insNone = <PayrollRow>[], insGuess = <PayrollRow>[];
     if (ins != null && !r.published && insuranceTableOn(month) != null) {
       for (final x in rows) {
         if (x.hidden || !x.editable || x.missingRate || x.exempt || x.payType == 'daily' || x.insurance != 0) continue;
         final c = insuranceCalcFor(month, x, ins[x.personId]);
         if (c == null) {
           insNone.add(x);
-        } else if (insuranceDiffers(x, c)) {
-          insDiff.add(x);
+        } else {
+          if (ins[x.personId] == null) insGuess.add(x);
+          if (insuranceDiffers(x, c)) insDiff.add(x);
         }
       }
     }
@@ -515,7 +517,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     label: const Text('前往員工資料')),
             ]),
           ),
-        if (insDiff.isNotEmpty || insNone.isNotEmpty)
+        if (insDiff.isNotEmpty || insNone.isNotEmpty || insGuess.isNotEmpty)
           Padding(
             key: const Key('ins-summary'),
             padding: const EdgeInsets.only(top: 6),
@@ -529,6 +531,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
               ],
               if (insNone.isNotEmpty)
                 Text('${insNone.map((x) => x.name).join('、')} 沒填投保級距，勞健保沒辦法試算（到「員工資料」點人，在薪資填）',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (insGuess.isNotEmpty)
+                Text(
+                    key: const Key('ins-guess'),
+                    '${insGuess.map((x) => x.name).join('、')} 沒填投保級距，先照月薪推級距試算（到「員工資料」點人，在薪資填）',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
           ),

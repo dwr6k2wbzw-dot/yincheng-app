@@ -1267,20 +1267,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
         );
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Expanded(child: Text('本月損益', style: TextStyle(color: AppColors.muted))),
-          // 損益設定（ops 0169）：只有公版、只有老闆（這張卡片本來就只有老闆看得到）
-          // 只有圖示看不懂：加字（修改清單 #31）
-          if (AppConfig.selfSignup)
-            TextButton.icon(
-              onPressed: _openPlSettings,
-              icon: const Icon(Icons.tune, size: 18),
-              label: const Text('損益設定'),
-            ),
-          TextButton.icon(
-            onPressed: () => _exportPl(d, s),
-            icon: const Icon(Icons.ios_share, size: 18),
-            label: const Text('匯出損益表'),
+        // 320 寬的手機：兩個按鈕放不下時換到下一行靠右，標題不會被擠成一字一行（第四份報告 Q28）
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Text('本月損益', softWrap: false, style: TextStyle(color: AppColors.muted)),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Wrap(alignment: WrapAlignment.end, children: [
+              // 損益設定（ops 0169）：只有公版、只有老闆（這張卡片本來就只有老闆看得到）
+              // 只有圖示看不懂：加字（修改清單 #31）
+              if (AppConfig.selfSignup)
+                TextButton.icon(
+                  onPressed: _openPlSettings,
+                  icon: const Icon(Icons.tune, size: 18),
+                  label: const Text('損益設定'),
+                ),
+              TextButton.icon(
+                onPressed: () => _exportPl(d, s),
+                icon: const Icon(Icons.ios_share, size: 18),
+                label: const Text('匯出損益表'),
+              ),
+            ]),
           ),
         ]),
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
@@ -1888,9 +1897,9 @@ String _ratePct(double rate) {
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                const Spacer(),
+              // 名字太長（320 寬的手機）就換行，不要把右邊的筆壓出去（第四份報告 Q28）
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
                 Icon(autoNote != null ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
               ]),
               const SizedBox(height: 4),
@@ -1936,9 +1945,8 @@ String _ratePct(double rate) {
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              const Spacer(),
+            Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Expanded(child: Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
               Icon(d.payrollAuto ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
             ]),
             const SizedBox(height: 4),

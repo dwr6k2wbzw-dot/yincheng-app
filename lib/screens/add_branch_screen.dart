@@ -42,7 +42,10 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
   }
 
   Future<void> _submit() async {
-    final e = signupNameError(_name.text, '分店名稱');
+    // 空白、太長；跟自己已經有的店同名也先在欄位下面講（第四份報告 Q31：原本要送出去才知道）
+    final same = AppScope.of(context).memberships.where((m) => m.storeName == _name.text.trim()).firstOrNull;
+    final e = signupNameError(_name.text, '分店名稱') ??
+        (same == null ? null : '你已經有一家「${same.storeName}」，分店請換一個名字（例如加上地區或分店名）');
     setState(() {
       _nameErr = e;
       _err = null;
@@ -82,7 +85,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
       nav.popUntil((r) => r.isFirst);
       messenger.showSnackBar(SnackBar(
           content: Text(branch != null
-              ? '已建立「$name」，現在在這家店。照「開店設定」一步一步來'
+              ? '已建立「$name」，現在在這家店。照總覽的「新手待辦」一步一步來'
               : '已建立「$name」，但店家清單暫時讀不到；重新整理後就會在這家店'),
           behavior: SnackBarBehavior.floating));
     } catch (err) {
@@ -168,7 +171,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
                 enabled: !_busy,
                 onChanged: (k) => setState(() => _kind = k)),
             const SizedBox(height: 16),
-            Text('員工、班表、訂位都從空白開始：建好後照「開店設定」一步一步來。同一個人兩家都要上班，在分店再邀請他一次。',
+            Text('員工、班表、訂位都從空白開始：建好後照總覽的「新手待辦」一步一步來。同一個人兩家都要上班，在分店再邀請他一次。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

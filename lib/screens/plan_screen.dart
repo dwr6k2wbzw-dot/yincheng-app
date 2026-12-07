@@ -137,6 +137,7 @@ class _PriceCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final first = s.priceFirst ?? 990, extra = s.priceExtra ?? 690;
     final formula = subscriptionFormula(s);
+    final notOwned = [for (final m in AppScope.of(context).memberships) if (m.role != Role.owner) m];
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -147,7 +148,12 @@ class _PriceCard extends StatelessWidget {
           _row('每多一家分店', '${ntd(extra)}／月'),
           if (formula != null) ...[
             const Divider(height: 24),
-            _row('你有 ${s.storeCount} 家店', formula, strong: true),
+            // 店名選單也列了你不是老闆的店（例：在別人的店當正職）：那幾家不算月費，寫出來才對得起來（第四份報告 Q31）
+            _row('你是老闆的店：${s.storeCount} 家', formula, strong: true),
+            if (notOwned.isNotEmpty)
+              Text('${notOwned.map((m) => '「${m.storeName}」').join('')}你不是老闆，不算在這裡',
+                  key: const Key('plan-not-owned'),
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ],
           const SizedBox(height: 8),
           Text('都已含營業稅；所有功能都包含在內。自己接的 AI、LINE 官方帳號，費用直接付給那家公司。',
@@ -340,7 +346,8 @@ class _CloseCardState extends State<_CloseCard> {
     final body = s.closing
         ? '${s.deleteAfter == null ? '保留期限到以前' : '${dateText(s.deleteAfter!)}以前'}都可以恢復，'
             '恢復後回到申請前的狀態（試用照原本的到期日算）。'
-        : '刪除這個帳號底下${s.storeCount > 1 ? '全部 ${s.storeCount} 家店' : '的店'}和所有資料（營收、進貨、班表、薪資、訂位…）。'
+        // 跟確認視窗同一個說法（第四份報告 Q29：這裡寫「帳號底下的店」、視窗寫「示範酒吧會一起刪除」，對不起來）
+        : '刪除${s.storeCount > 1 ? '這個帳號底下全部 ${s.storeCount} 家店（含分店）' : '「${widget.membership.storeName}」'}和所有資料（營收、進貨、班表、薪資、訂位…）。'
             '按下去之後馬上變成只能看、線上訂位停止；資料保留 90 天，這段期間可以匯出、也可以恢復，之後就刪掉、救不回來。';
     return Card(
       child: Padding(
@@ -427,7 +434,7 @@ class _CloseDialogState extends State<_CloseDialog> {
       title: const Text('刪除店家'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${widget.storeCount > 1 ? '這個帳號底下的 ${widget.storeCount} 家店（含分店）' : '「$name」'}會一起刪除：',
+          Text(widget.storeCount > 1 ? '這個帳號底下全部 ${widget.storeCount} 家店（含分店）會一起刪除：' : '「$name」會刪除：',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 4),
           for (final t in const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '資料保留 90 天，可以匯出、也可以回來恢復', '90 天後全部刪掉，救不回來'])

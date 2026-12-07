@@ -428,13 +428,22 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           String cap(int used, int? max) => max == null ? '$used' : '$used/$max';
           return SectionCard(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Icon(Icons.event_seat_outlined, color: AppColors.primary),
+              // 320 寬的手機：右邊那段放不下就換到下一行，大字的「幾組・幾位」不會被擠成一字一行（第四份報告 Q28）
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Padding(padding: const EdgeInsets.only(top: 3), child: Icon(Icons.event_seat_outlined, color: AppColors.primary)),
                 const SizedBox(width: 12),
-                Expanded(child: Text('${active.length} 組・$guests 位', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700))),
-                if (!lim.closed)
-                  Text('訂位 ${cap(booked.length, lim.maxGroups)} 組／${cap(bookedGuests, lim.maxGuests)} 位${walkIns > 0 ? '・現場 $walkIns 組' : ''}',
-                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Expanded(
+                  child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      children: [
+                        Text('${active.length} 組・$guests 位', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
+                        if (!lim.closed)
+                          Text('訂位 ${cap(booked.length, lim.maxGroups)} 組／${cap(bookedGuests, lim.maxGuests)} 位${walkIns > 0 ? '・現場 $walkIns 組' : ''}',
+                              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      ]),
+                ),
               ]),
               const SizedBox(height: 6),
               if (lim.closed)
@@ -466,32 +475,41 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         const SizedBox(height: 12),
         // 0061：列表／時間軸（這家店有設定桌位才有時間軸）
         if (_tables.isNotEmpty)
-        Row(children: [
-          SegmentedButton<_ResView>(
-            segments: const [
-              ButtonSegment(value: _ResView.list, icon: Icon(Icons.view_list_outlined), label: Text('列表')),
-              ButtonSegment(value: _ResView.timeline, icon: Icon(Icons.view_timeline_outlined), label: Text('時間軸')),
-              ButtonSegment(value: _ResView.floor, icon: Icon(Icons.grid_view_outlined), label: Text('座位圖')),
-            ],
-            selected: {_view},
-            showSelectedIcon: false,
-            // 只收窄左右、高度不縮：按得到的範圍維持標準高度（2026-11-12）
-            style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -2, vertical: 0)),
-            // 切列表／時間軸／座位圖也重讀一次（第四份報告 Q14：客人剛在訂位頁訂、取消的，切了還是看不到）
-            onSelectionChanged: (v) {
-              _view = v.first;
-              _reload();
-            },
-          ),
-          const Spacer(),
-          if (_useTimeline || _useFloor)
-            // 三個分頁後放不下文字按鈕，改成圖示（長按有說明）；列表模式的右下角大按鈕才是電話訂位
-            IconButton.outlined(
-              tooltip: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
-              onPressed: () => _add(settings),
-              icon: const Icon(Icons.add_call, size: 20),
+        // 320 寬的手機：三個分頁拿掉圖示、只留字，右邊的新增訂位才不會被擠出畫面（第四份報告 Q28）
+        LayoutBuilder(builder: (context, c) {
+          final narrow = c.maxWidth < 380;
+          return Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+            Flexible(
+              child: SegmentedButton<_ResView>(
+                segments: [
+                  ButtonSegment(value: _ResView.list, icon: narrow ? null : const Icon(Icons.view_list_outlined), label: const Text('列表')),
+                  ButtonSegment(
+                      value: _ResView.timeline, icon: narrow ? null : const Icon(Icons.view_timeline_outlined), label: const Text('時間軸')),
+                  ButtonSegment(value: _ResView.floor, icon: narrow ? null : const Icon(Icons.grid_view_outlined), label: const Text('座位圖')),
+                ],
+                selected: {_view},
+                showSelectedIcon: false,
+                // 只收窄左右、高度不縮：按得到的範圍維持標準高度（2026-11-12）
+                style: const ButtonStyle(visualDensity: VisualDensity(horizontal: -2, vertical: 0)),
+                // 切列表／時間軸／座位圖也重讀一次（第四份報告 Q14：客人剛在訂位頁訂、取消的，切了還是看不到）
+                onSelectionChanged: (v) {
+                  _view = v.first;
+                  _reload();
+                },
+              ),
             ),
-        ]),
+            if (_useTimeline || _useFloor) ...[
+              const SizedBox(width: 8),
+              // 三個分頁後放不下文字按鈕，改成圖示（長按有說明）；列表模式的右下角大按鈕才是電話訂位
+              IconButton.outlined(
+                key: const Key('res-add-icon'),
+                tooltip: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
+                onPressed: () => _add(settings),
+                icon: const Icon(Icons.add_call, size: 20),
+              ),
+            ],
+          ]);
+        }),
         if (_tables.isNotEmpty) const SizedBox(height: 12),
         if (_useTimeline)
           ReservationTimeline(

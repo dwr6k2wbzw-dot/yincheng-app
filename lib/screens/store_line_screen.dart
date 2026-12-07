@@ -486,16 +486,13 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                             color: AppColors.muted,
                             fontSize: AppType.small,
                             height: 1.5)),
-                    // 最後一步：接上之後，產生代碼的按鈕就放在這裡；還沒接上先說清楚
+                    // 最後一步：接上之後按上面卡片的按鈕（第四份報告 Q29：這裡原本又放一顆一樣的按鈕）；還沒接上先說清楚
                     if (i == storeLineSteps.length - 1)
                       s.connected
                           ? Padding(
                               padding: const EdgeInsets.only(top: 6),
-                              child: FilledButton.tonalIcon(
-                                onPressed: _busy ? null : _bindCode,
-                                icon: const Icon(Icons.group_add_outlined, size: 20),
-                                label: const Text('產生群組綁定代碼'),
-                              ),
+                              child: Text('已經接上了：按最上面卡片的「產生群組綁定代碼」。',
+                                  style: TextStyle(color: AppColors.primary, fontSize: AppType.small, height: 1.5)),
                             )
                           : Padding(
                               padding: const EdgeInsets.only(top: 6),

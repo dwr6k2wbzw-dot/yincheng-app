@@ -723,6 +723,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   Future<void> _load({bool keepEdits = false}) async {
     try {
       final s = await _repo.shiftPlanSetup(_store, widget.month);
+      if (!mounted) return; // 「存好再離開」：存完畫面已經關了
       setState(() {
         _setup = s;
         if (!keepEdits) _staffEdited.clear();
@@ -730,7 +731,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         _error = null;
       });
     } catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -791,7 +792,8 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   /// 照班別設人數的班別（只在公版、用班別代碼的店）
   List<ShiftMarkOption> get _markCodes => _markStaffCodes(_storeName, _options);
 
-  Future<void> _saveStaff() async {
+  /// 存每天要幾個人；存好回 true（沒存就返回時「存好再離開」用）
+  Future<bool> _saveStaff() async {
     try {
       final codes = [for (final c in _markCodes) c.mark];
       // 照班別：七天都照畫面上的數字存（沒改過的那幾天也一起存，之後排班跟畫面一樣）
@@ -809,9 +811,33 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       markOverviewDataChanged(); // 總覽的新手待辦「設好排班人力」跟著打勾（Codex P2）
       if (mounted) showMessage(context, '已儲存每天需要的人數');
       _load();
+      return true;
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+      return false;
     }
+  }
+
+  /// 每天要幾個人改了還沒存就按返回：先問（第四份報告 Q24；兩家店也一樣）
+  Future<bool> _confirmLeave() async {
+    if (!_staffDirty) return true;
+    final r = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('每天要幾個人還沒存，要離開嗎？'),
+        content: const Text('不存的話，剛剛改的人數不會留下來。'),
+        actions: [
+          TextButton(
+              key: const Key('rules-leave-discard'), onPressed: () => Navigator.pop(c, 'discard'), child: const Text('不存，離開')),
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('留下來')),
+          FilledButton(
+              key: const Key('rules-leave-save'), onPressed: () => Navigator.pop(c, 'save'), child: const Text('存好再離開')),
+        ],
+      ),
+    );
+    if (r == 'discard') return true;
+    if (r == 'save') return _saveStaff();
+    return false;
   }
 
   Future<void> _addSpecial() async {
@@ -1450,6 +1476,17 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: !_staffDirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _confirmLeave() && context.mounted) Navigator.of(context).pop();
+      },
+      child: _scaffold(context),
+    );
+  }
+
+  Widget _scaffold(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('排班條件'), actions: [
         // ops 0154：用講的改排班設定，只在公版出現（隱城／小城外這一份畫面不變）

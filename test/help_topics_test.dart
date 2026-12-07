@@ -31,4 +31,19 @@ void main() {
       expect('$q$a', isNot(contains('開店設定')));
     }
   });
+
+  test('說明寫的按鈕名稱跟畫面一樣（第四份報告 Q22）', () {
+    final all = [
+      for (final g in helpGuides) ...[g.summary, for (final (a, b) in g.steps) '$a$b'],
+      for (final (q, a) in helpFaq) '$q$a',
+    ].join('\n');
+    // 畫面上沒有這些入口了
+    for (final stale in ['「班表與人事 → 員工」', '「班表與人事 → 出勤管理」', '「班表與人事 → 薪資」', '「新增支出」', '對應']) {
+      expect(all, isNot(contains(stale)), reason: stale);
+    }
+    // 畫面上真正的名字
+    for (final now in ['打卡・薪資・員工資料', '「員工資料」', '「填 ○ 月指休／可以上的日子」', '「重新自動排 ○ 月」', '「其他支出明細」按「新增」', '「他已經有帳號：連結過去」']) {
+      expect(all, contains(now), reason: now);
+    }
+  });
 }

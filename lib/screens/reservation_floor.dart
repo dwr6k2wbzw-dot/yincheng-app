@@ -497,14 +497,15 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
               Expanded(
                 child: _arranging
                     ? Text('長按桌子拖到想要的位置；點一下改圓／方、大小、樓層', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
-                    : Row(children: [
+                    // 320 寬的手機放不下一行就換行，不會跑到放大鈕底下（第四份報告 Q28）
+                    : Wrap(spacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
                         Text(_minute == null && widget.isToday ? '現在 ${minuteLabel(m)}' : minuteLabel(m),
                             style: const TextStyle(fontWeight: FontWeight.w700, fontFeatures: tabular)),
-                        const SizedBox(width: 10),
-                        Icon(Icons.person, size: 13, color: AppColors.muted),
-                        const SizedBox(width: 2),
-                        Text('$guests', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontFeatures: tabular)),
-                        const SizedBox(width: 10),
+                        Row(mainAxisSize: MainAxisSize.min, children: [
+                          Icon(Icons.person, size: 13, color: AppColors.muted),
+                          const SizedBox(width: 2),
+                          Text('$guests', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontFeatures: tabular)),
+                        ]),
                         Text('空 $freeTables 桌', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontFeatures: tabular)),
                       ]),
               ),

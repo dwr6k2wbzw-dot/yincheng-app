@@ -1707,8 +1707,11 @@ class DemoRepository implements Repository {
   @override
   Future<NotificationFeed> notifications(String storeId) async {
     if (_fresh) return NotificationFeed(const [], _notifSeen[storeId]);
-    final cafe = _cafeDemo(storeId);
     final now = DateTime.now();
+    // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
+    // 切到別家店也還是同樣幾則）；班表那則照舊
+    final board = await handoverBoard(storeId);
+    var id = 1000;
     return NotificationFeed([
       AppNotification(
         id: 3,
@@ -1719,23 +1722,13 @@ class DemoRepository implements Repository {
         actorName: '示範店長',
         createdAt: now.subtract(const Duration(minutes: 20)),
       ),
-      AppNotification(
-        id: 2,
-        kind: 'reminder',
-        title: '新提醒',
-        body: cafe ? '跟示範烘豆坊叫咖啡豆' : '跟示範酒商A叫貨',
-        actorName: '示範正職',
-        createdAt: now.subtract(const Duration(hours: 3)),
-      ),
-      AppNotification(
-        id: 1,
-        kind: 'handover',
-        title: '新交接',
-        body: cafe ? '磨豆機刀盤要換，已跟廠商約' : '冰塊機漏水，已叫修',
-        actorName: '示範正職',
-        createdAt: now.subtract(const Duration(days: 1)),
-      ),
-    ], _notifSeen[storeId]);
+      for (final n in board.notes)
+        AppNotification(
+            id: id++, kind: 'handover', title: '新交接', body: n.body, actorName: n.authorName, createdAt: n.createdAt),
+      for (final r in board.reminders)
+        AppNotification(
+            id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId]);
   }
 
   @override
@@ -6856,28 +6849,31 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async => _fresh ? [] : [
-    AttendanceAnomaly(
-      kind: 'missing_out',
-      businessDate: _daysAgo(1),
-      personId: 'f1',
-      personName: _dn('f1', '小安'),
-      punchId: 'demo1',
-      at: DateTime.now().subtract(const Duration(hours: 30)),
-      punchType: 'in',
-      detail: '上班後 14 小時內沒有下班',
-    ),
-    // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
-    if (_lastReview('demo2') == null)
-    AttendanceAnomaly(
-      kind: 'pending',
-      businessDate: _daysAgo(0),
-      personId: 'p0',
-      personName: _dn('p0', '小魚'),
-      punchId: 'demo2',
-      at: DateTime.now().subtract(const Duration(hours: 3)),
-      punchType: 'in',
-      detail: 'QR 碼過期',
-    ),
+    // 照選的期間過濾、時間固定在那天幾點（第四份報告 Q29：原本選哪個期間都一樣，時間每次打開都跟著現在往後跑；
+    // 小魚那筆跟原始紀錄、出勤一樣是昨天 19:02）
+    for (final a in [
+      AttendanceAnomaly(
+        kind: 'missing_out',
+        businessDate: _daysAgo(1),
+        personId: 'f1',
+        personName: _dn('f1', '小安'),
+        punchId: 'demo1',
+        at: _at(_daysAgo(1), '18:02'),
+        punchType: 'in',
+        detail: '上班後 14 小時內沒有下班',
+      ),
+      // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
+      if (_lastReview('demo2') == null)
+      AttendanceAnomaly(
+        kind: 'pending',
+        businessDate: _daysAgo(1),
+        personId: 'p0',
+        personName: _dn('p0', '小魚'),
+        punchId: 'demo2',
+        at: _at(_daysAgo(1), '19:02'),
+        punchType: 'in',
+        detail: 'QR 碼過期',
+      ),
     for (final a in _att.where(
       (r) => r.kind == 'amendment' && r.status == 'pending',
     ))
@@ -6892,7 +6888,16 @@ class DemoRepository implements Repository {
         punchType: a.punchType,
         detail: a.note,
       ),
+    ])
+      if (_inDays(a.businessDate, from, to)) a,
   ];
+
+  /// 營業日在 [from]～[to] 之間（只看日期，同正式的 business_date between）
+  static bool _inDays(DateTime? d, DateTime from, DateTime to) {
+    if (d == null) return true;
+    final day = DateTime(d.year, d.month, d.day);
+    return !day.isBefore(DateTime(from.year, from.month, from.day)) && !day.isAfter(DateTime(to.year, to.month, to.day));
+  }
 
   @override
   Future<List<AttendanceSession>> attendanceSessions(
@@ -6902,6 +6907,7 @@ class DemoRepository implements Repository {
   ) async {
     if (_fresh) return const [];
     final d = _daysAgo(1);
+    if (!_inDays(d, from, to)) return const []; // 照選的期間（第四份報告 Q29）
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
     final demo2 = _lastReview('demo2') == 'confirmed';
     // 跟原始紀錄、匯出的 CSV 同一份：兩個人都只打了上班卡、漏打下班 → 沒有下班時間、不算工時
@@ -7781,6 +7787,8 @@ class DemoRepository implements Repository {
   // ---------------- 薪資（示範：人名、金額都是虛構的） ----------------
   // 公版新店的加班費預設依勞基法（ops 0189，#18）；兩家店照舊固定時薪 200
   var _payOt = PayrollSettings(otMode: AppConfig.selfSignup ? 'lsa' : 'fixed');
+  // 薪資單抬頭的公司名稱每家店一個（第四份報告 Q29：在示範酒吧設了公司名稱，示範咖啡館的薪資單也帶到）
+  final _payCompany = <String, String>{};
   final _payRows =
       <String, Map<String, PayrollRow>>{}; // 'store|yyyy-mm' → 人 → 列
   final _payStatus = <String, String>{};
@@ -7794,6 +7802,23 @@ class DemoRepository implements Repository {
   bool _payNoRateShown(String k, String storeId) =>
       !AppConfig.selfSignup && storeId == 'yc' && _payStatus[k] == 'draft';
   String _payKey(String storeId, DateTime m) => '$storeId|${m.year}-${m.month}';
+
+  /// 這個人在 [month] 以前最近一個月的薪資列（同正式 payroll_prepare：新的月份先帶上個月的勞保、健保、眷屬健保）
+  PayrollRow? _payPrev(String storeId, String personId, DateTime month) {
+    for (var i = 1; i <= 36; i++) {
+      final r = _payRows[_payKey(storeId, DateTime(month.year, month.month - i))]?[personId];
+      if (r != null) return r;
+    }
+    return null;
+  }
+
+  /// 帶上個月的勞保、健保、眷屬健保（和舊的合併勞健保欄）；其餘從 0 開始；日薪制不扣（第四份報告 Q26，同正式 0127）
+  PayExtras _payCarryIns(PayrollRow prev, String payType) => payType == 'daily'
+      ? const PayExtras()
+      : PayExtras(
+          laborIns: prev.extras.laborIns,
+          healthIns: prev.extras.healthIns,
+          dependentsIns: prev.extras.dependentsIns);
   String? _paySelf(String k) =>
       _isManager ? _payRows[k]?.keys.firstOrNull : null;
   void _payNeedManager() {
@@ -7853,7 +7878,7 @@ class DemoRepository implements Repository {
   @override
   Future<PayrollSettings> payrollSettings(String storeId) async {
     _payNeedManager();
-    return _payOt;
+    return PayrollSettings(otMode: _payOt.otMode, otRate: _payOt.otRate, companyName: _payCompany[storeId]);
   }
 
   @override
@@ -7884,15 +7909,17 @@ class DemoRepository implements Repository {
         final old = rows[p.id];
         if (old == null && _payExempt.contains(p.id)) continue;
         final rate = _rateFor(p.id, month);
+        final type = rate?.payType ?? (p.kind == 'part' ? 'hourly' : 'monthly');
+        final prev = old == null ? _payPrev(storeId, p.id, month) : null;
         rows[p.id] = _payCalc(
           PayrollRow(
             personId: p.id,
             name: p.label,
             slipName: p.shortLabel,
             kind: p.kind,
-            payType: rate?.payType ?? (p.kind == 'part' ? 'hourly' : 'monthly'),
+            payType: type,
             baseAmount: rate?.amount,
-            extras: old?.extras ?? const PayExtras(),
+            extras: old?.extras ?? (prev == null ? const PayExtras() : _payCarryIns(prev, type)),
             daysOverride: old?.daysOverride,
             hoursOverride: old?.hoursOverride,
             otManual: old?.otManual ?? false,
@@ -7901,7 +7928,7 @@ class DemoRepository implements Repository {
             otMode: _payOt.otMode,
             otRate: _payOt.otRate,
             bonus: old?.bonus ?? 0,
-            insurance: old?.insurance ?? 0,
+            insurance: old?.insurance ?? (type == 'daily' ? 0 : prev?.insurance ?? 0),
             deduction: old?.deduction ?? 0,
             note: old?.note,
           ),
@@ -7926,10 +7953,14 @@ class DemoRepository implements Repository {
             _ => 200.0,
           };
       final auto = storeId == 'yc' && _seedPerson(p.id);
-      // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（這裡第一次帶入就給一組數字，畫面才看得到新格式）
+      // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（第四份報告 Q26：原本每個月都給同一組數字，改過的不會帶過去）；
+      // 前面都沒有月份的才給一組範例數字，畫面才看得到新格式
+      final prev = old == null ? _payPrev(storeId, p.id, month) : null;
       final ex =
           old?.extras ??
-          (type == 'monthly'
+          (prev != null
+              ? _payCarryIns(prev, type)
+              : type == 'monthly'
               ? PayExtras(
                   attendanceBonus: 1000,
                   laborIns: 916,
@@ -7973,7 +8004,7 @@ class DemoRepository implements Repository {
           otMode: _payOt.otMode,
           otRate: _payOt.otRate,
           bonus: old?.bonus ?? 0,
-          insurance: type == 'daily' ? 0 : old?.insurance ?? 0,
+          insurance: type == 'daily' ? 0 : old?.insurance ?? prev?.insurance ?? 0,
           deduction: old?.deduction ?? 0,
           note: old?.note,
         ),
@@ -8319,11 +8350,11 @@ class DemoRepository implements Repository {
   @override
   Future<void> setPayrollCompany(String storeId, String name) async {
     if (_isStaff || _isManager) throw Exception('message: 公司名稱只有老闆能改,');
-    _payOt = PayrollSettings(
-      otMode: _payOt.otMode,
-      otRate: _payOt.otRate,
-      companyName: name.trim().isEmpty ? null : name.trim(),
-    );
+    if (name.trim().isEmpty) {
+      _payCompany.remove(storeId);
+    } else {
+      _payCompany[storeId] = name.trim();
+    }
   }
 
   @override
@@ -8358,7 +8389,7 @@ class DemoRepository implements Repository {
       PayrollSlip(
         month: m,
         storeName: storeId == 'yc' ? _ycName : _xcName,
-        companyName: _payOt.companyName ?? '示範餐飲股份有限公司',
+        companyName: _payCompany[storeId] ?? (_cafeDemo(storeId) ? '示範咖啡有限公司' : '示範餐飲股份有限公司'),
         personName: _demoFullNames['阿明'] ?? '阿明',
         payType: 'hourly',
         baseAmount: 200,

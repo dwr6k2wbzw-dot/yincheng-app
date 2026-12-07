@@ -99,6 +99,26 @@ class FieldNote extends StatelessWidget {
       );
 }
 
+/// 從下面滑上來的選單的標題：右邊一個「關閉」（第四份報告 Q25：選人的清單只能往下滑或點外面才關得掉）
+class SheetTitle extends StatelessWidget {
+  const SheetTitle(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Text(text, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+          ),
+        ),
+        IconButton(
+            key: const Key('sheet-close'),
+            tooltip: '關閉',
+            onPressed: () => Navigator.of(context).maybePop(),
+            icon: const Icon(Icons.close)),
+      ]);
+}
+
 /// 一行狀態＋ⓘ（老闆 2026-10-29：說明文字不要每次佔半個畫面）。
 /// 平常只顯示一行（例：「每小時從日報表同步・最後 10/29 11:25」），點 ⓘ 才展開完整說明。
 class InfoLine extends StatefulWidget {
@@ -289,7 +309,8 @@ bool _showTopToast(BuildContext context, String msg) {
   final overlay = Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return false;
   final theme = Theme.of(context);
-  final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 8;
+  // 標題列下面常常還有一排子分頁（帳務的營收／進貨／庫存，高約 56）：放在它下面，不蓋住子分頁（第四份報告 Q28）
+  final top = MediaQuery.of(context).viewPadding.top + kToolbarHeight + 56 + 8;
   final bg = theme.snackBarTheme.backgroundColor ?? theme.colorScheme.inverseSurface;
   final fg = theme.snackBarTheme.contentTextStyle?.color ?? theme.colorScheme.onInverseSurface;
   final entry = OverlayEntry(

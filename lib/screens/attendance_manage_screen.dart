@@ -15,6 +15,7 @@ import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_check_screen.dart';
+import 'attendance_screen.dart' show showAmendmentForm;
 import 'kiosk_screen.dart' show kioskIdPref;
 import 'pin_punch_screen.dart' show editPunchPin;
 import '../data/saas_words.dart';
@@ -256,6 +257,26 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     await _run(() => _repo.decideAmendment(a.amendmentId!, approve, note: note), approve ? '已核准' : '已退回');
   }
 
+  /// 漏打卡：店長在這裡替他送補登（資料庫本來就讓店長替店裡的人申請；核准照舊，店長不能審自己送的）。
+  /// 第四份報告 Q29：異常卡片點不進去補登，只能叫本人自己補
+  bool _canAmend(AttendanceAnomaly a) =>
+      (a.kind == 'missing_out' || a.kind == 'missing_in') && a.personId != null && a.businessDate != null;
+
+  Future<void> _amend(AttendanceAnomaly a) async {
+    final ok = await showAmendmentForm(context,
+        storeId: widget.membership.storeId,
+        personId: a.personId!,
+        personName: a.personName,
+        data: widget.data,
+        codeTimes: widget.codeTimes,
+        date: a.businessDate,
+        punchType: a.kind == 'missing_in' ? 'in' : 'out');
+    if (ok == true && mounted) {
+      showMessage(context, '已送出補登，核准後才算');
+      widget.changed.value++;
+    }
+  }
+
   List<Widget> _actions(AttendanceAnomaly a) => switch (a.kind) {
         'pending' || 'duplicate' when a.punchId != null => [
             TextButton(onPressed: () => _review(a, true), child: const Text('確認')),
@@ -264,6 +285,9 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
         'amendment' when a.amendmentId != null => [
             TextButton(onPressed: () => _decide(a, true), child: const Text('核准')),
             TextButton(onPressed: () => _decide(a, false), child: const Text('退回')),
+          ],
+        _ when _canAmend(a) => [
+            TextButton(key: Key('anomaly-amend-${a.personId}'), onPressed: () => _amend(a), child: const Text('替他補登')),
           ],
         _ => const [],
       };
@@ -289,7 +313,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
               InfoLine(
                   text: '店長每天看一次：漏打、待確認、待審補登、跟班表差超過 $grace 分鐘',
                   icon: Icons.info_outline,
-                  detail: '補登只能本人在「我的出勤」申請，店長核准；${set.amendRuleLabel}。核准時對照班表時間，差超過 $grace 分鐘標紅。'
+                  detail: '補登：本人在「我的出勤」申請，或店長點漏打卡那一張「替他補登」；店長核准才算（店長自己送的要老闆核准）；${set.amendRuleLabel}。核准時對照班表時間，差超過 $grace 分鐘標紅。'
                       '確認／不採用都要寫原因，會記在異動紀錄。店長不能審自己的打卡和補登（老闆可以）。原始打卡不會被改掉，「不採用」只是不算。已經審過的要改，到「原始紀錄」點那一筆重新審核。'),
               if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: _reload),
               if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
@@ -299,7 +323,10 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                 for (final a in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 8),
-                    child: SectionCard(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      onTap: _canAmend(a) ? () => _amend(a) : null,
+                      child: SectionCard(
                       padding: const EdgeInsets.fromLTRB(16, 10, 8, 4),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Row(children: [
@@ -319,6 +346,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                         if (a.kind == 'amendment') _planLine(a, times, grace),
                         Row(mainAxisAlignment: MainAxisAlignment.end, children: _actions(a)),
                       ]),
+                    ),
                     ),
                   ),
               if (off.isNotEmpty)
@@ -841,7 +869,9 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   late final _acct = TextEditingController(text: widget.entry.identityMasked ? '' : widget.entry.bankAccount);
   late DateTime? _hire = widget.entry.hireDate;
   late DateTime? _leave = widget.entry.leaveDate;
-  late String? _payType = widget.entry.payType;
+  // 公版：還沒設計薪方式的新人，先選好最常見的（正職月薪、兼職時薪），畫面上看得出選了哪個（第四份報告 Q31）；兩家店照舊
+  late String? _payType = widget.entry.payType ??
+      (AppConfig.selfSignup ? (widget.entry.ratePayType ?? (widget.entry.kind == 'full' ? 'monthly' : 'hourly')) : null);
   late bool _verified = widget.entry.userVerified;
   late bool? _hasPin = widget.pin?.hasPin;
   late bool? _punchExempt = widget.punchExempt;
