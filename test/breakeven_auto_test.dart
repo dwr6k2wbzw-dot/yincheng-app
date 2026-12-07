@@ -63,6 +63,18 @@ void main() {
     expect(autoBreakevenNote(a), '打平自動算：11 月沒記到租金；11 月沒記到人事，數字可能偏低');
   });
 
+  test('前幾個月沒記到租金、人事：先用這個月已經填的算（掌櫃功能測試 #5）', () {
+    final a = breakevenAuto([
+      BreakevenMonth(month: DateTime(2026, 9), revenue: 300000, purchaseCost: 90000),
+      BreakevenMonth(month: DateTime(2026, 10), revenue: 300000, purchaseCost: 90000, fixedRent: 50000),
+      BreakevenMonth(month: DateTime(2026, 11), revenue: 300000, purchaseCost: 90000),
+    ], fallbackRent: 60000, fallbackPayroll: 100000)!;
+    // 固定：9 月 60,000＋100,000、10 月 50,000＋100,000、11 月 60,000＋100,000
+    expect(a.avgFixed, closeTo(470000 / 3, 1e-6));
+    expect(a.missing, ['9、11 月沒記到租金，用這個月的租金算', '9–11 月沒記到人事，用這個月的人事算']);
+    expect(autoBreakevenNote(a), '打平自動算：9、11 月沒記到租金，用這個月的租金算；9–11 月沒記到人事，用這個月的人事算');
+  });
+
   test('滿 3 個月、什麼都不缺：沒有提醒', () {
     final a = breakevenAuto([
       for (final m in [9, 10, 11])

@@ -98,7 +98,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Text('設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人。',
+            Text('設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人；客人訂位頁上的營業時間也會跟著改。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

@@ -1,6 +1,7 @@
 // 營業時間與公休（ops 0215，修改清單 #37，老闆 2026-12-07；只在公版）：設一次，訂位和班表共用。
 // 公休跟訂位設定的「每週公休」是同一個（資料庫兩邊同步）；自動排班遇到公休那天不排人。
 import '../config.dart';
+import 'booking_profile.dart';
 import 'repository.dart';
 import 'shift_planner.dart';
 
@@ -46,6 +47,35 @@ class StoreHours {
   /// 一行摘要：「18:00–02:00（隔天）・每週一公休」
   String get summary =>
       [if (hoursText != null) hoursText!, closedText].join('・');
+}
+
+/// 訂位頁「營業時間」那一列的內容（ops 0221，掌櫃功能測試 #8）：跟資料庫 app.booking_hours_text 同一套寫法。
+/// 「每天 19:00～01:00」／「18:00～02:00（每週一、週二公休）」，中英日；沒設營業時間回 null
+Map<String, String>? bookingHoursText(StoreHours h) {
+  if (!h.hasHours) return null;
+  final o = h.open!, c = h.close!;
+  final t = '$o～$c';
+  final days = (h.closed.toSet().where((d) => d >= 1 && d <= 7).toList()..sort());
+  if (days.isEmpty) return {'zh': '每天 $t', 'en': 'Daily $o–$c', 'ja': '毎日 $t'};
+  const en = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const ja = ['月', '火', '水', '木', '金', '土', '日'];
+  return {
+    'zh': '$t（每${[for (final d in days) weekdayName(d)].join('、')}公休）',
+    'en': '$o–$c (closed ${[for (final d in days) en[d - 1]].join(', ')})',
+    'ja': '$t（${[for (final d in days) ja[d - 1]].join('・')}曜定休）',
+  };
+}
+
+/// 照營業時間改訂位頁資訊卡（跟資料庫 app.booking_hours_sync 同一套）：標題是「營業時間」的那一列換內容（位置、標題不動），
+/// 沒有就加在最上面（已經 8 列不加）；[text] 是 null 時，[drop]（營業時間剛清掉）才拿掉那一列。沒有要改回傳原本那份
+List<BookingInfoRow> syncHoursRow(List<BookingInfoRow> rows, Map<String, String>? text, {bool drop = false}) {
+  bool isHours(BookingInfoRow r) => r.label['zh'] == '營業時間';
+  if (text == null) {
+    return drop && rows.any(isHours) ? [for (final r in rows) if (!isHours(r)) r] : rows;
+  }
+  if (rows.any(isHours)) return [for (final r in rows) isHours(r) ? BookingInfoRow(label: r.label, text: text) : r];
+  if (rows.length >= 8) return rows;
+  return [BookingInfoRow(label: const {'zh': '營業時間', 'en': 'Hours', 'ja': '営業時間'}, text: text), ...rows];
 }
 
 /// 自動排班用：公休的星期幾當作不用排人（只給這次排班算，不存回排班人力；取消公休就照原本的人數）。

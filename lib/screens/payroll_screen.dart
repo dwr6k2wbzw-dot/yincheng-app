@@ -11,6 +11,7 @@ import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
@@ -653,12 +654,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   if (r.insurance + r.deduction + r.extras.deduction != 0)
                     _noBreak('支出 −${ntd(r.insurance + r.deduction + r.extras.deduction)}'),
                 ].join('・'));
+    // 打卡比班表少很多：寫出來請老闆確認（掌櫃功能測試 #11）
+    final short = published ? null : attendanceShortNote(r, sched);
+    final shortLine = short == null
+        ? null
+        : Text(short, style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: AppFont.label));
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(r.name),
       // 還沒有這個月薪資列的人（缺人、不計薪）只顯示狀態
       subtitle: !edited
-          ? info
+          ? (shortLine == null ? info : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, shortLine]))
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [info, _tag('已手動調整')]),
               Text('原始帶入 ${auto == null ? '無' : '${_n(auto)} $unit'}',
@@ -796,6 +802,18 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   late final _note = TextEditingController(text: r.note);
   final _reason = TextEditingController();
   bool _saving = false;
+  // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
+  late final String _start = _snap();
+  String _snap() => [
+        for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason]) c.text,
+        for (final i in _items) '${i.income}:${i.label}:${i.amount}',
+      ].join('|');
+
+  @override
+  void initState() {
+    super.initState();
+    _start; // 記下打開時的內容
+  }
   /// 點員工先看到他會收到的薪資單（老闆 2026-11-18）；「修改」分頁才是填數字的表單
   bool _showSlip = true;
 
@@ -1083,6 +1101,12 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   Future<void> _save() async {
     if (_blocked != null) return;
+    // 扣的比發的多：說清楚是支出太多（掌櫃功能測試 #18：原本資料庫回「領現金額不能比實發金額多」，沒填領現的人看不懂）
+    final g = _preview;
+    if (g != null && g < 0) {
+      showMessage(context, '支出合計不能比收入多（現在實發會變成 ${ntd(g.toDouble())}），請檢查扣款、勞健保', error: true);
+      return;
+    }
     setState(() => _saving = true);
     try {
       final o = _override;
@@ -1231,7 +1255,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     }
     final unit = r.payType == 'daily' ? '天' : '小時';
     final g = _preview;
-    return Scaffold(
+    return UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
       appBar: AppBar(title: Text('${r.name}・${widget.month.month} 月')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         SegmentedButton<bool>(
@@ -1245,7 +1269,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         const SizedBox(height: 12),
         if (_showSlip) ..._slipTab() else ..._form(unit, g),
       ]),
-    );
+    ));
   }
 
   List<Widget> _form(String unit, int? g) => [

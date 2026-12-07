@@ -81,7 +81,9 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
-          _kv(AppConfig.selfSignup ? '付款' : '核銷', sw(p.reconciled ? '已核銷' : '未核銷')),
+          // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）
+          _kv(AppConfig.selfSignup ? '付款' : '核銷',
+              AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '零用金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
           _kv('成本算在', p.nextMonth ? '${next.month} 月（${book.month} 月進貨，算到下個月）' : '${book.month} 月',
               color: p.nextMonth ? AppColors.warn : null),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),

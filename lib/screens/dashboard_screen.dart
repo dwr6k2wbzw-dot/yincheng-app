@@ -17,6 +17,7 @@ import '../data/models.dart';
 import '../data/pl_statement.dart';
 import '../data/store_features.dart';
 import '../data/repository.dart';
+import '../data/weekday_compare.dart';
 import '../theme.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
@@ -51,7 +52,7 @@ class _DashboardData {
   SalesTaxMode? taxMode; // 營業稅怎麼課（ops 0195，公版；沒設定＝不顯示）
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
-  List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同期只看每日營收）
+  List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同星期只看每日營收）
   /// 打平、目標營業額（ops 0206，只有老闆、店長讀得到）；null＝資料庫還沒更新或沒權限，不畫線也不給設定
   BreakevenLines? lines;
   /// 打平自動算（ops 0207，只有老闆）：店裡沒手填打平時才在讀總覽時算；null＝沒算、或資料不夠
@@ -62,6 +63,8 @@ class _DashboardData {
   PayrollEstimate? payrollEst;
   /// 租金基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
   (double, DateTime)? rentBar;
+  /// 公版：這個月沒填租金，先沿用上個月的（掌櫃功能測試 #6）；null＝不是沿用的
+  DateTime? rentCarriedFrom;
   /// 這個月的租金基底是自動算的（設了比例、這個月在起算月以後）
   bool get rentAuto => summary != null && rentBaseIsAuto(rentBar, month);
   /// 酒吧營收＝酒水＋餐食＋專案（跟營收頁的「酒吧」同一個數字）
@@ -83,7 +86,8 @@ class _DashboardData {
           : '人事薪資（預估）';
 
   /// 本月累計 vs 上月累計。累計線含活動收入（跟卡片上的本月營收、打平、營業額目標同一口徑，審查 P2）；
-  /// 較上月同期照原本只看每日營收＝本月 1～N 日 ÷ 上月 1～N 日（N＝本月最後有每日營收的那天）
+  /// 較上月同星期只看每日營收：本月 1～N 日 ÷ 上個月同樣星期組合的平均（N＝本月最後有每日營收的那天；
+  /// 掌櫃功能測試 #7，原本照日期比，週五六數量不同會誤導；[sameWeekdayDelta]）
   _Trend trend() {
     final dim = DateTime(month.year, month.month + 1, 0).day;
     final prevMonth = DateTime(month.year, month.month - 1);
@@ -111,12 +115,7 @@ class _DashboardData {
     }
     final c = cum(cur, lastDay);
     final p = cum(prev, prevDim);
-    double? delta;
-    if (lastDaily > 0) {
-      final n = lastDaily < prevDim ? lastDaily : prevDim;
-      final now = cum(curDaily, lastDaily).last, before = cum(prevDaily, n).last;
-      if (before > 0) delta = now / before - 1;
-    }
+    final delta = sameWeekdayDelta(month: month, curDaily: curDaily, lastDay: lastDaily, prevDaily: prevDaily);
     return _Trend(c, p, dim, delta);
   }
 
@@ -277,6 +276,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
           // 營業稅預估（ops 0195，只在公版）
           if (AppConfig.selfSignup) repo.salesTaxMode(id).then<SalesTaxMode?>((v) => v, onError: (_) => null),
+          // 公版：上個月的租金（這個月沒填就沿用，掌櫃功能測試 #6）
+          if (AppConfig.selfSignup)
+            repo.fixedCosts(id, DateTime(_month.year, _month.month - 1)).then<FixedCosts?>((v) => v, onError: (_) => null),
         ],
       ]);
       final months = r[0] as List<MonthlySummary>;
@@ -285,8 +287,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.lineSet = r[2] as RevenueLineSet;
       d.prev = months.sublist(1);
       d.lines = await linesF;
-      // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算
-      if (_isOwner && d.lines != null && d.lines!.breakeven == null) d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (_) => null);
       if (_isOwner) {
         d.fixed = r[3] as FixedCosts;
         d.items = r[4] as List<ExpenseItem>;
@@ -297,6 +297,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.plTitle = r[9] as String?;
         d.rentBar = r[10] as (double, DateTime)?;
         if (AppConfig.selfSignup) d.taxMode = r[11] as SalesTaxMode?;
+        final prevFixed = AppConfig.selfSignup ? r[12] as FixedCosts? : null;
+        if (d.fixed.rent == null && prevFixed?.rent != null) {
+          d.fixed = FixedCosts(rent: prevFixed!.rent, payroll: d.fixed.payroll);
+          d.rentCarriedFrom = DateTime(_month.year, _month.month - 1);
+        }
+      }
+      // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算。
+      // 前幾個月沒記到的租金、人事，先用這個月已經填的（掌櫃功能測試 #5）
+      if (_isOwner) {
+        _fbRent = d.rentAuto ? null : d.fixed.rent;
+        _fbPayroll = d.fixed.payroll;
+      }
+      if (_isOwner && d.lines != null && d.lines!.breakeven == null) {
+        d.autoBreakeven = await _loadAutoBreakeven().then<BreakevenAuto?>((v) => v, onError: (_) => null);
       }
     }
     markLoad('總覽資料');
@@ -305,6 +319,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 打平自動算（ops 0207，老闆 2026-12-06）：台北時間這個月之前 3 個完整月份，照總覽本月損益同一套數字。
   /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
+  /// 這個月已經填的租金、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
+  double? _fbRent, _fbPayroll;
   Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
@@ -356,7 +372,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           items: [for (final e in m.items) if (!isManualCardFee(e)) e],
         ));
       }
-      final a = breakevenAuto(window, priorItems: r[4] as List<ExpenseItem>);
+      final a = breakevenAuto(window,
+          priorItems: r[4] as List<ExpenseItem>, fallbackRent: _fbRent, fallbackPayroll: _fbPayroll);
       if (a == null) throw BreakevenAutoUnavailable(breakevenAutoWhyNot(window));
       return a;
     } on BreakevenAutoUnavailable {
@@ -778,8 +795,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Expanded(child: _label('本月營收')),
-              // 右上角固定是較上月同期，有沒有設目標都一樣（老闆 2026-12-06 21:06「右上角那個保留」）
-              if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同期'),
+              // 右上角固定是較上月同星期（原本叫較上月同期），有沒有設目標都一樣（老闆 2026-12-06 21:06「右上角那個保留」）
+              if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同星期'),
             ]),
             const SizedBox(height: 10),
             FittedBox(
@@ -978,7 +995,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(ntd(s.revenue),
                 style: TextStyle(fontSize: AppType.hero, fontWeight: AppFont.hero, letterSpacing: -1.5, color: pal.text, fontFeatures: tabular)),
           ),
-          if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同期', muted: pal.heroMuted),
+          if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同星期', muted: pal.heroMuted),
           const SizedBox(height: 16),
           _target(s, lines, track: pal.heroTrack, muted: pal.heroMuted),
         ]),
@@ -1396,7 +1413,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // 公版一律叫「租金」（修改清單 #27：科目名稱、卡片、說明各叫各的）
             _fixedItem(d, 'rent', d.accounts.isEmpty || AppConfig.selfSignup ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
                 d.rentBase, s.revenue,
-                autoNote: d.rentAuto ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%' : null),
+                autoNote: d.rentAuto
+                    ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%'
+                    : d.rentCarriedFrom != null
+                        ? '沿用 ${d.rentCarriedFrom!.month} 月的金額，要改點這裡'
+                        : null),
             const SizedBox(width: 12),
             _payrollBaseItem(d, s.revenue),
           ]),
@@ -2090,5 +2111,5 @@ class _Trend {
   final List<double> cumulative; // 本月 1 日到最後有資料那天的累計
   final List<double> prevCumulative; // 上個月整月累計
   final int daysInMonth;
-  final double? delta; // 較上月同期
+  final double? delta; // 較上月同星期（[sameWeekdayDelta]）
 }

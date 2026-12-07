@@ -1153,6 +1153,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             !(req[p.id]?.values.any((v) => v == 'on') ?? false))
           p.shortLabel,
     ];
+    // 正職應休設 0 天，但為了不連續上班太多天還是排了休：寫出來，不然跟設定對不上（掌櫃功能測試 #15）
+    final dim = DateTime(_m.year, _m.month + 1, 0).day;
+    final forcedOff = [
+      for (final pp in _planPeople())
+        if (pp.full && pp.offTarget.round() == 0)
+          if (dim - (_cur!.marks[pp.id] ?? const <int, String>{}).values.where(ShiftMonth.isOn).length case final off when off > 0)
+            '${pp.name}設 0 天休，為了不連續上班超過 ${pp.maxConsecutive} 天，幫他排了 $off 天休',
+    ];
     double gapOf(int d) => (d > 1 && _wd(d) == 1) ? 5 : 0; // 週一前面留一點空，一週一週看得出來
     // 照班別設人數：每個班別一列「排到/要」；缺人最多的班別寫進結論
     final markNeed = _markNeed;
@@ -1261,6 +1269,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                           '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
+                  for (final t in forcedOff)
+                    Padding(
+                      key: ValueKey('plan-forced-off-$t'),
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+                    ),
                   // 還沒填可以上的兼職先當每天都能排：放在結論這裡講，不要只收在下面的提醒裡（ChatGPT 報告 ZG-04，老闆 2026-12-07）
                   if (loose.isNotEmpty)
                     Padding(

@@ -939,12 +939,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     final detail = _detailOf(d);
     final diff = d.received - detail;
+    // 比平常多 10 倍以上：多問一句，可能多打了一個 0（掌櫃功能測試 #19，兩家店也是）
+    final huge = await _hugeNote(d.received);
+    if (!mounted || _stale(gen)) return;
     // 公版：有差額時寫了原因或標了待核對＝已經知道了，存檔前不再問差額（列表照樣標出來）
     final hasGap = diff.abs() >= 1 && detail > 0;
     final explained = hasGap && (_gapReason.text.trim().isNotEmpty || _gapPending);
     if (AppConfig.selfSignup) {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
+        if (huge != null) huge,
         if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
         // 營收分類一個都沒填＝只記實收，不是記錯，存檔前不問；列表標「未填分類」（ChatGPT 報告 ZG-03）
         if (diff.abs() >= 1 && !explained && detail.abs() >= 1)
@@ -956,6 +960,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         return;
       }
     } else {
+      if (huge != null && !await _confirm('金額比平常多很多', huge)) return;
       if (d.guests <= 0 && !await _confirm('來客數是 0', '客單價會無法計算。確定這天沒有來客嗎？')) return;
       if (diff.abs() >= 1 &&
           !await _confirm('收款與明細不符',
@@ -990,6 +995,24 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// 這天收款是最近 60 天平常一天的 10 倍以上：回提醒的話；讀不到、沒有可比的日子回 null
+  Future<String?> _hugeNote(double received) async {
+    try {
+      final day = _date;
+      if (day == null) return null;
+      final rows = await AppScope.of(context)
+          .repo
+          .dailyRevenueBetween(widget.membership.storeId, day.subtract(const Duration(days: 60)), day.subtract(const Duration(days: 1)));
+      final vals = [for (final r in rows) if (r.revenue > 0) r.revenue];
+      if (vals.length < 5) return null;
+      final avg = vals.reduce((a, b) => a + b) / vals.length;
+      if (avg <= 0 || received < avg * 10) return null;
+      return '這天收款 ${ntd(received)}，是最近平常一天（約 ${ntd(avg)}）的 ${(received / avg).floor()} 倍，確定沒有多打一個 0 嗎？';
+    } catch (_) {
+      return null;
     }
   }
 

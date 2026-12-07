@@ -215,11 +215,11 @@ void main() {
     expect(find.text('營業額目標 480,000'), findsOneWidget);
     expect(find.textContaining('距營業額目標還差'), findsOneWidget);
     // 右上角固定是較上月同期，距目標在金額下面（老闆 2026-12-06 21:06「右上角那個保留」）
-    final mom = tester.getTopLeft(find.textContaining('較上月同期'));
+    final mom = tester.getTopLeft(find.textContaining('較上月同星期'));
     final gap = tester.getTopLeft(find.textContaining('距營業額目標還差'));
     final title = tester.getTopLeft(find.text('本月營收'));
-    expect((mom.dy - title.dy).abs() < 12, isTrue, reason: '較上月同期跟「本月營收」同一列');
-    expect(mom.dx > title.dx + 100, isTrue, reason: '較上月同期在右上角');
+    expect((mom.dy - title.dy).abs() < 12, isTrue, reason: '較上月同星期跟「本月營收」同一列');
+    expect(mom.dx > title.dx + 100, isTrue, reason: '較上月同星期在右上角');
     expect(gap.dy > mom.dy + 30, isTrue, reason: '距目標在金額下面');
     expect(find.text('打平・營業額目標'), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('breakeven-edit')));

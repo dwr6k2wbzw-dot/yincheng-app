@@ -818,7 +818,11 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
               ),
           ]),
           Text(
-              '地址、電話、低消下面多加的列，例如營業時間、注意事項（最多 8 列；現在編輯的是「${BookingProfile.langNames[_tab]}」）。',
+              AppConfig.selfSignup
+                  // 公版：營業時間那一列跟著「營業時間與公休」自動寫（ops 0221，掌櫃功能測試 #8）
+                  ? '地址、電話、低消下面多加的列，例如注意事項（最多 8 列；現在編輯的是「${BookingProfile.langNames[_tab]}」）。'
+                      '標題是「營業時間」的那一列會照「設定 → 營業時間與公休」自動更新，到那裡改就好。'
+                  : '地址、電話、低消下面多加的列，例如營業時間、注意事項（最多 8 列；現在編輯的是「${BookingProfile.langNames[_tab]}」）。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           for (final (i, r) in _rows.indexed) ...[
