@@ -1,6 +1,7 @@
 // AI 助理（ops 0180，老闆 2026-12-01）：誰能用、示範版的回答與來源
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/help_topics.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/store_docs.dart';
 import 'package:yincheng_ops/data/assistant.dart';
@@ -29,5 +30,40 @@ void main() {
     final staff = DemoRepository();
     await staff.signIn('staff@demo', 'x');
     expect(() => staff.askAssistant('yc', '營業額', const []), throwsA(isA<DocAskError>()));
+  });
+
+  test('公版：說要改訂位、排班設定，列出改前改後；店長不能改訂位；兩家店（沒帶 routes）照舊只回答', () async {
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'x');
+    const routes = ['booking', 'shift'];
+    final b = await repo.askAssistant('yc', '低消改 700', const [], routes: routes);
+    expect(b.target, 'booking');
+    expect(b.proposal!.changes.single.afterText, '700 元');
+    final s = await repo.askAssistant('yc', '週五要 5 個人', const [], routes: routes);
+    expect(s.target, 'shift');
+    expect(s.proposal!.changes, isNotEmpty);
+    final plain = await repo.askAssistant('yc', '低消改 700', const []);
+    expect(plain.proposal, isNull);
+
+    final mgr = DemoRepository();
+    await mgr.signIn('manager@demo', 'x');
+    expect((await mgr.askAssistant('yc', '低消改 700', const [], routes: routes)).proposal, isNull,
+        reason: '訂位設定只有老闆能用講的改');
+    expect((await mgr.askAssistant('yc', '週五要 5 個人', const [], routes: routes)).target, 'shift');
+  });
+
+  test('公版：問怎麼用 App 照說明回答；說明整份給 AI，每一段都在、不超過後台的上限', () async {
+    final h = helpForAi();
+    for (final g in helpGuides) {
+      expect(h, contains('【${g.title}】'));
+    }
+    for (final (q, _) in helpFaq) {
+      expect(h, contains(q));
+    }
+    expect(h.length, lessThan(8000));
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'x');
+    final a = await repo.askAssistant('yc', '怎麼邀請同事？', const [], routes: const ['booking', 'shift'], help: h);
+    expect(a.answer, contains('產生邀請碼'));
   });
 }

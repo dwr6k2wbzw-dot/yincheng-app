@@ -1,5 +1,6 @@
 // 店裡的文件庫（ops 0176，老闆 2026-11-30）：合約、報價單、保固、保險、證照…
 // 純資料與計算（不依賴畫面）：文件、提醒日期、報價品項、比價、問答的回答。
+import 'booking_assist.dart';
 import 'purchase_items_math.dart' show QuoteLine;
 
 const docKinds = [
@@ -445,11 +446,17 @@ class DocSource {
 }
 
 class DocAnswer {
-  DocAnswer(this.answer, this.sources, {this.demoLabel});
+  DocAnswer(this.answer, this.sources, {this.demoLabel, this.proposal, this.target});
   final String answer;
   final List<DocSource> sources;
   /// 示範版回答上方的標示（沒給＝「示範回答・數字是範例」；照這家店自己的資料算的另外標）
   final String? demoLabel;
+
+  /// 公版 AI 助理說要改設定（老闆 2026-12-08）：改前 → 改後，按確認才改
+  final AssistReply? proposal;
+
+  /// 改哪一種：booking＝訂位設定、shift＝排班設定
+  final String? target;
 }
 
 class DocAskError implements Exception {

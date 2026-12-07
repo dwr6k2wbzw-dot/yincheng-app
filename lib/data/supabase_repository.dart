@@ -4059,14 +4059,23 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history) async {
+  Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
+      {List<String> routes = const [], String? help}) async {
     try {
       final r = await _db.functions.invoke('assistant', body: {
         'store_id': storeId,
         'question': question,
         'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
+        if (routes.isNotEmpty) 'routes': routes,
+        if (help != null) 'help': help,
       });
       final d = r.data;
+      // 要改訂位／排班設定：列出改前 → 改後，按確認才由 App 用自己的身分寫
+      final kind = d is Map ? d['kind'] : null;
+      if (d is Map && d['ok'] == true && (kind == 'booking' || kind == 'shift')) {
+        final reply = AssistReply.fromJson({...Map<String, dynamic>.from(d), 'reply': d['answer']});
+        return DocAnswer(reply.reply, const [], proposal: reply, target: kind as String);
+      }
       if (d is Map && d['ok'] == true) {
         return DocAnswer(d['answer'] as String,
             [for (final x in (d['sources'] as List? ?? const [])) DocSource.fromJson(Map<String, dynamic>.from(x as Map))]);

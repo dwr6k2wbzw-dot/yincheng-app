@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
+import '../data/help_topics.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -10,6 +12,7 @@ import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
+import 'assistant_chat_screen.dart';
 import 'store_ai_screen.dart';
 import 'store_doc_detail_screen.dart';
 
@@ -19,10 +22,21 @@ import 'store_doc_detail_screen.dart';
 /// AI 助理（ops 0180，老闆 2026-12-01）：同一個畫面，[assistant] 打開時改問 Edge Function assistant——
 /// 店裡的任何資料（營業額、訂位、班表、進貨、薪資、文件…，只查得到自己在 App 看得到的）或一般問題。
 /// 只有老闆、店長（data/assistant.dart 的 canUseAssistant）；其他成員在資料庫裡照舊只問文件。
+///
+/// 公版（老闆 2026-12-08「AI 助理只留一個入口」）：原本訂位設定、排班條件裡的「用講的改」收進這裡——
+/// 說要改訂位（只有老闆）、排班設定，回答下面列出改前 → 改後，按「確認套用」才改，右上角「最近的修改」可以整筆改回去；
+/// 問「怎麼用 App」照說明（help_topics.dart）回答。兩家店照舊：只問資料，訂位設定裡的「用講的改」留著。
 class StoreDocAskScreen extends StatefulWidget {
   const StoreDocAskScreen(
-      {super.key, required this.membership, this.aboutDoc, this.assistant = false});
+      {super.key,
+      required this.membership,
+      this.aboutDoc,
+      this.assistant = false,
+      this.saas = AppConfig.selfSignup});
   final Membership membership;
+
+  /// 公版：可以用講的改訂位、排班設定，問「怎麼用 App」照說明回答（測試可以直接打開）
+  final bool saas;
 
   /// 從某份文件點「問這份」進來：建議的問題、送出時帶上文件名稱
   final StoreDoc? aboutDoc;
@@ -39,6 +53,11 @@ class _Turn {
   final String q;
   DocAnswer? answer;
   String? error;
+
+  /// 改設定的建議：null＝還沒決定、true＝套用了、false＝不用
+  bool? applied;
+
+  bool get hasProposal => answer?.proposal?.changes.isNotEmpty ?? false;
 }
 
 class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
@@ -46,14 +65,27 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   final _scroll = ScrollController();
   final List<_Turn> _turns = [];
   bool _asking = false;
+  bool _applying = false;
   bool _listening = false;
   bool _speak = false;
   final bool _canListen = voice.speechInputSupported();
 
   Repository get _repo => AppScope.of(context).repo;
 
+  /// 公版的 AI 助理：可以改設定、照說明回答
+  bool get _settings => widget.assistant && widget.saas && widget.aboutDoc == null;
+  bool get _owner => widget.membership.role == Role.owner;
+
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
+      : _settings
+          ? [
+              '每週三平均營業額多少？',
+              if (_owner) '這週六包場，不開放線上訂位',
+              '週五週六要 5 個人',
+              '怎麼邀請同事？',
+              '幫我寫一則今晚的 IG 限動文案'
+            ]
       : widget.assistant
           ? [
               '每週三平均營業額多少？',
@@ -113,10 +145,14 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     voice.stopSpeaking();
     final history = [
       for (final t in _turns.reversed.take(widget.assistant ? 6 : 3).toList().reversed)
-        if (t.answer != null) (t.q, t.answer!.answer),
+        if (t.answer != null) (t.q, _historyText(t)),
     ];
     final turn = _Turn(q);
     setState(() {
+      // 還沒決定的建議：問了新的就當作不用（避免用舊的「改前」套用，同用講的改設定）
+      for (final t in _turns) {
+        if (t.hasProposal && t.applied == null) t.applied = false;
+      }
       _turns.add(turn);
       _input.clear();
       _asking = true;
@@ -126,7 +162,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     try {
       final text = about == null ? q : '（關於「${about.title}」）$q';
       final a = widget.assistant
-          ? await _repo.askAssistant(widget.membership.storeId, text, history)
+          ? await _repo.askAssistant(widget.membership.storeId, text, history,
+              routes: _settings ? const ['booking', 'shift'] : const [],
+              help: _settings ? helpForAi() : null)
           : await _repo.askStoreDocs(widget.membership.storeId, text, history);
       if (!mounted) return;
       setState(() => turn.answer = a);
@@ -139,6 +177,66 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       if (mounted) setState(() => _asking = false);
       _toBottom();
     }
+  }
+
+  /// 前面的對話：建議改什麼、有沒有套用也帶過去（接著說「改成 750 好了」才接得上）
+  String _historyText(_Turn t) {
+    final a = t.answer!;
+    if (!t.hasProposal) return a.answer;
+    return [
+      a.answer,
+      for (final c in a.proposal!.changes) '・${c.label}：${c.beforeText} → ${c.afterText}',
+      switch (t.applied) { true => '（已套用）', false => '（沒有套用）', null => '（還沒決定）' },
+    ].join('\n');
+  }
+
+  Future<void> _apply(_Turn t) async {
+    final a = t.answer!;
+    final store = widget.membership.storeId;
+    setState(() => _applying = true);
+    try {
+      if (a.target == 'booking') {
+        await _repo.applyBookingAssist(store, t.q, a.proposal!.changes);
+      } else {
+        await _repo.applyShiftAssist(store, t.q, a.proposal!.changes);
+        markOverviewDataChanged(); // AI 可能改了每天的人數：新手待辦跟著重讀
+      }
+      markSettingsChanged(); // 已經打開過的訂位、班表分頁重讀
+      if (!mounted) return;
+      setState(() => t.applied = true);
+      showMessage(
+          context,
+          a.target == 'booking'
+              ? '改好了，客人重新整理訂位頁就看得到'
+              : '改好了，下次自動排班就照新的設定',
+          top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _applying = false);
+    }
+  }
+
+  /// 最近用 AI 改的：訂位（只有老闆）、排班放在一起
+  Future<void> _openHistory() async {
+    final store = widget.membership.storeId;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.card,
+      builder: (_) => AssistHistorySheet(sources: [
+        if (_owner)
+          AssistHistorySource(
+              label: '訂位',
+              load: () => _repo.bookingAssistHistory(store),
+              undo: _repo.undoBookingAssist),
+        AssistHistorySource(
+            label: '排班',
+            load: () => _repo.shiftAssistHistory(store),
+            undo: _repo.undoShiftAssist),
+      ]),
+    );
+    markSettingsChanged(); // 可能改回去了
   }
 
   Future<void> _listen() async {
@@ -181,6 +279,12 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                     : '問資料',
             overflow: TextOverflow.ellipsis),
         actions: [
+          if (_settings)
+            appBarAction(
+                key: const Key('ai-history'),
+                icon: Icons.history,
+                label: '最近的修改',
+                onPressed: _openHistory),
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(
@@ -206,6 +310,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   onTap: _send,
                   about: widget.aboutDoc,
                   assistant: widget.assistant,
+                  settingsNote: _settings
+                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定（先列出改前、改後，你按確認才改），或問 App 怎麼用。'
+                      : null,
                   aiLabel: widget.assistant &&
                           widget.membership.role == Role.owner &&
                           _aiLoaded
@@ -221,6 +328,10 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   itemBuilder: (_, i) => _TurnView(
                     turn: _turns[i],
                     assistant: widget.assistant,
+                    applying: _applying,
+                    onApply: _apply,
+                    onDismiss: (t) => setState(() => t.applied = false),
+                    onUndo: _openHistory,
                     onSource: _openSource,
                     onSpeak: (t) => voice.speak(t),
                   ),
@@ -245,12 +356,16 @@ class _Intro extends StatelessWidget {
       required this.onTap,
       this.about,
       this.assistant = false,
+      this.settingsNote,
       this.aiLabel,
       this.onAiSettings});
   final List<String> suggestions;
   final ValueChanged<String> onTap;
   final StoreDoc? about;
   final bool assistant;
+
+  /// 公版：也能改設定、問怎麼用（多一句說明）
+  final String? settingsNote;
 
   /// 老闆才有：目前用誰的 AI（點了到 AI 設定）
   final String? aiLabel;
@@ -275,6 +390,7 @@ class _Intro extends StatelessWidget {
           Text(
               assistant && about == null
                   ? '營業額、訂位、班表、進貨、薪資、文件都查得到，只會用你在 App 看得到的資料回答；也可以請它寫文案、翻譯。'
+                      '${settingsNote ?? ''}'
                   : '只會用你看得到的文件回答，並告訴你在哪份文件、第幾頁。',
               textAlign: TextAlign.center,
               style: TextStyle(
@@ -319,11 +435,20 @@ class _TurnView extends StatelessWidget {
       {required this.turn,
       required this.onSource,
       required this.onSpeak,
-      this.assistant = false});
+      this.assistant = false,
+      this.applying = false,
+      this.onApply,
+      this.onDismiss,
+      this.onUndo});
   final _Turn turn;
   final bool assistant;
   final ValueChanged<DocSource> onSource;
   final ValueChanged<String> onSpeak;
+
+  /// 改設定的建議（公版 AI 助理）
+  final bool applying;
+  final ValueChanged<_Turn>? onApply, onDismiss;
+  final VoidCallback? onUndo;
   @override
   Widget build(BuildContext context) {
     final a = turn.answer;
@@ -387,6 +512,26 @@ class _TurnView extends StatelessWidget {
                           SelectableText(a!.answer,
                               style: const TextStyle(
                                   fontSize: AppType.body, height: 1.6)),
+                          // 改設定：做不到的原因、改前 → 改後（按確認才改）
+                          for (final s in a.proposal?.skipped ?? const <String>[])
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Text('・$s',
+                                  style: TextStyle(
+                                      color: AppColors.warn,
+                                      fontSize: AppType.small)),
+                            ),
+                          if (turn.hasProposal) ...[
+                            const SizedBox(height: 10),
+                            AssistProposalCard(
+                              changes: a.proposal!.changes,
+                              applied: turn.applied,
+                              applying: applying,
+                              onApply: () => onApply?.call(turn),
+                              onDismiss: () => onDismiss?.call(turn),
+                              onUndo: () => onUndo?.call(),
+                            ),
+                          ],
                           if (a.sources.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Wrap(spacing: 6, runSpacing: 6, children: [
