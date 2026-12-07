@@ -144,7 +144,7 @@
     zh: {
       bar: '示範訂位頁・送出不會真的訂位，也不會寄信',
       mail: '示範版不會寄確認信。這筆訂位只存在這個瀏覽器，回到示範版 App 的「訂位」就看得到。',
-      email: 'Email（示範版不會寄信）',
+      email: 'Email（必填，示範版不會寄信）',
       mailing: '示範版不會寄確認信',
       manage: (url) => '要更改人數或取消，<a href="' + url + '">點這裡</a>（正式版會把這個連結附在確認信裡；更改人數需經店家確認）。',
       pending: (n) => '已申請改為 ' + n + ' 位，等待店家確認（回到示範版 App 的「訂位」就看得到這筆申請）。',
@@ -152,7 +152,7 @@
     en: {
       bar: 'Demo booking page · nothing is actually booked or emailed',
       mail: 'The demo does not send emails. This booking is only kept in this browser; you can see it under Reservations in the demo app.',
-      email: 'Email (the demo sends no email)',
+      email: 'Email (required, the demo sends no email)',
       mailing: 'The demo does not send a confirmation email',
       manage: (url) => 'To change the party size or cancel, <a href="' + url + '">tap here</a> (the real version puts this link in the confirmation email; party size changes need our confirmation).',
       pending: (n) => 'You asked to change to ' + n + ' guests. Waiting for the shop to confirm (you can see the request under Reservations in the demo app).',
@@ -160,7 +160,7 @@
     ja: {
       bar: 'デモ予約ページ・実際には予約されず、メールも送信されません',
       mail: 'デモ版ではメールは送信されません。このご予約はこのブラウザにのみ保存され、デモアプリの「予約」で確認できます。',
-      email: 'メール（デモ版では送信されません）',
+      email: 'メール（必須・デモ版では送信されません）',
       mailing: 'デモ版では確認メールは送信されません',
       manage: (url) => '人数の変更やキャンセルは<a href="' + url + '">こちら</a>から（正式版ではこのリンクを確認メールに記載します。人数変更はお店の確認が必要です）。',
       pending: (n) => n + '名への変更を申請しました。お店の確認待ちです（デモアプリの「予約」で確認できます）。',

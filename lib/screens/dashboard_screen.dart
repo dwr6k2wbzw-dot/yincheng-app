@@ -295,6 +295,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
         _future = _load();
       });
 
+  /// 存完租金重讀：畫面先照舊、停在原本的位置（第四份報告 Q21：存了捲回最上面，看不到剛改的損益）
+  void _reloadInPlace() {
+    final off = _scroll.hasClients ? _scroll.offset : null;
+    _reload(keep: true);
+    if (off == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(off.clamp(0.0, _scroll.position.maxScrollExtent));
+    });
+  }
+
   bool get _isOwner => widget.membership.role == Role.owner;
 
   Future<void> _editFixed(DateTime month, String category, String label, double? current) async {
@@ -330,7 +340,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     try {
       await AppScope.of(context).repo.saveFixedCost(widget.membership.storeId, month, category, v);
       if (mounted) showMessage(context, '已儲存$label');
-      _reload();
+      _reloadInPlace();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
