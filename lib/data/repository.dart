@@ -551,6 +551,11 @@ abstract class Repository {
   Future<StoreLineResult> testStoreLine(String storeId);
   /// 清除（透過這個帳號綁的群組一起拿掉）
   Future<void> clearStoreLine(String storeId);
+  /// 正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）：兩家店一律 true；
+  /// 公版的店預設 false，老闆可以打開。資料庫還沒更新時回 true（照舊）
+  Future<bool> staffMoneyVisible(String storeId);
+  /// 只有老闆、只有公版的店
+  Future<void> setStaffMoneyVisible(String storeId, bool on);
   // 打卡設定（ops 0163）：每家店自己設打卡開關、寬限、起算日、補登上限、店長看薪資；老闆、店長讀，只有老闆能改
   Future<AttendanceSettings> attendanceSettings(String storeId);
   /// 只送有改的項目（AttendanceSettings.changesFrom）

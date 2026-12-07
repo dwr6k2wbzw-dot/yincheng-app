@@ -78,6 +78,29 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 公版：正職看不看得到全店營收、進貨成本率、進貨單價（ops 0209，第四份報告 Q09）。目前這家店的。
+  /// 兩家店一律 true；公版還沒問到之前先當看不到（資料庫也只給最近的營收、進貨）
+  bool staffMoney = !AppConfig.selfSignup;
+  int _moneySeq = 0;
+
+  Future<void> loadStaffMoney() async {
+    final m = current;
+    if (!AppConfig.selfSignup || m == null) return;
+    final seq = ++_moneySeq;
+    bool v;
+    try {
+      v = await repo.staffMoneyVisible(m.storeId);
+    } catch (_) {
+      return;
+    }
+    if (seq != _moneySeq || current?.storeId != m.storeId || v == staffMoney) return;
+    staffMoney = v;
+    notifyListeners();
+  }
+
+  /// 這個人在這家店看得到全店營收、成本率、進貨單價：老闆、店長；正職要這家店的開關打開（兩家店一律開）
+  bool canSeeMoney(Membership m) => canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
+
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;
   int _subSeq = 0;
@@ -152,6 +175,7 @@ class AppState extends ChangeNotifier {
         // 沒網路：先用上次的
       }
       loadSubscription();
+      loadStaffMoney();
       return;
     }
     loading = true;
@@ -178,6 +202,7 @@ class AppState extends ChangeNotifier {
       notifyListeners();
     }
     loadSubscription();
+    loadStaffMoney();
   }
 
   Future<void> _claimPendingCode() async {
@@ -265,8 +290,10 @@ class AppState extends ChangeNotifier {
   Future<void> switchStore(Membership m) async {
     current = m;
     sub = SubscriptionStatus.none;
+    staffMoney = !AppConfig.selfSignup; // 換店：先當看不到，問到這家店的開關再說
     notifyListeners();
     loadSubscription();
+    loadStaffMoney();
     try {
       (await SharedPreferences.getInstance()).setString('last_store_id', m.storeId);
     } catch (_) {}

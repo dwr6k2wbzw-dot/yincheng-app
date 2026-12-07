@@ -51,6 +51,11 @@ class Membership {
       );
 }
 
+/// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職要這家店的開關打開。
+/// 兩家店（不是公版）的開關一律算打開
+bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas}) =>
+    m.isManager || (m.role == Role.staff && (!saas || staffMoney));
+
 class MonthlySummary {
   final DateTime month;
   final double revenue;

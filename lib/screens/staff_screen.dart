@@ -568,6 +568,22 @@ class _StaffScreenState extends State<StaffScreen> {
     await _loadAll();
   }
 
+  bool _savingMoney = false;
+  Future<void> _setStaffMoney(bool on) async {
+    setState(() => _savingMoney = true);
+    final state = AppScope.of(context);
+    try {
+      await state.repo.setStaffMoneyVisible(widget.membership.storeId, on);
+      await state.loadStaffMoney();
+      if (!mounted) return;
+      showMessage(context, on ? '正職看得到全店營收和進貨成本了' : '全店營收和進貨成本改成只有老闆、店長看得到');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _savingMoney = false);
+    }
+  }
+
   Future<void> _setManagerPayroll(AttendanceSettings before, bool on) async {
     setState(() => _savingPayroll = true);
     try {
@@ -1367,6 +1383,19 @@ class _StaffScreenState extends State<StaffScreen> {
                     if (stopped.isNotEmpty) ...[
                       _header('已停權的帳號（${stopped.length}）'),
                       for (final m in stopped) _accountTile(m),
+                    ],
+                    // 公版：正職看不看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09；預設關）
+                    if (AppConfig.selfSignup && _isOwner) ...[
+                      _header('正職的權限'),
+                      SwitchListTile(
+                        key: const Key('staff-money-switch'),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                        value: AppScope.of(context).staffMoney,
+                        onChanged: _savingMoney ? null : _setStaffMoney,
+                        title: const Text('正職看得到營收和進貨成本'),
+                        subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價；關掉＝正職照樣能記日結、進貨，只看得到最近兩天的',
+                            style: TextStyle(fontSize: AppType.small)),
+                      ),
                     ],
                     if (settings != null && settings.canEdit) ...[
                       _header('店長的權限'),
