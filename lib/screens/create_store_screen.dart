@@ -8,6 +8,7 @@ import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../data/subscription.dart';
 import '../theme.dart';
+import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/terms_consent.dart';
 import 'delete_account_screen.dart';
@@ -47,6 +48,17 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final c = key.currentContext;
       if (c != null) Scrollable.ensureVisible(c, duration: const Duration(milliseconds: 300), alignment: 0.3);
+    });
+  }
+
+  /// 只在看不到時才捲（第五份報告 U34：勾選框已經在畫面上還被捲到上面，手指按下去就按錯）
+  void _revealIfHidden(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final c = key.currentContext;
+      if (c == null) return;
+      const d = Duration(milliseconds: 300);
+      await Scrollable.ensureVisible(c, duration: d, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+      if (c.mounted) await Scrollable.ensureVisible(c, duration: d, alignmentPolicy: ScrollPositionAlignmentPolicy.keepVisibleAtStart);
     });
   }
 
@@ -95,8 +107,8 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       return;
     }
     if (!_agreed) {
-      setState(() => _termsErr = '請先勾選同意條款。');
-      _scrollTo(_termsKey);
+      setState(() => _termsErr = '請先勾選上面的「我已閱讀並同意」。');
+      _revealIfHidden(_termsKey);
       return;
     }
     final state = AppScope.of(context);
@@ -206,7 +218,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 checked: _agreed,
                 enabled: !_busy,
                 docs: state.termsPending,
-                error: _termsErr,
+                // 錯誤寫在「建立我的店」下面，勾選框不會被推動（第五份報告 U34）
                 onChanged: (v) => setState(() {
                   _agreed = v;
                   _termsErr = null;
@@ -231,6 +243,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                     ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Text('建立我的店', style: TextStyle(fontSize: AppType.title)),
               ),
+              if (_termsErr != null) FieldNote(_termsErr!),
               const SizedBox(height: 20),
               TextButton(
                 onPressed: _busy ? null : widget.onEnterCode,

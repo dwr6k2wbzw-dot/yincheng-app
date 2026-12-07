@@ -544,7 +544,8 @@ class _SubscriptionBanner extends StatelessWidget {
                     child: Text(b.text, style: TextStyle(fontSize: AppType.small, height: 1.4, color: AppColors.text))),
                 if (owner) ...[
                   const SizedBox(width: 8),
-                  Text('方案', style: TextStyle(fontSize: AppType.small, color: color, fontWeight: AppFont.label)),
+                  // 只能看的時候寫「付款繼續使用」（第五份報告 U22）
+                  Text(subscriptionBannerAction(sub), style: TextStyle(fontSize: AppType.small, color: color, fontWeight: AppFont.label)),
                   Icon(Icons.chevron_right, size: 18, color: color),
                 ],
               ]),

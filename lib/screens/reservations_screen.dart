@@ -668,7 +668,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Widget _tile(Reservation r) {
     // 清桌之後：主狀態寫「已清桌」（第四份報告 #16：原本小字寫已清桌、右邊綠色徽章還是已入座）
     final cleared = r.status == 'arrived' && r.clearedAt != null;
-    final color = cleared ? AppColors.muted : switch (r.status) {
+    // 過了訂位時間 15 分鐘還沒入座：標橘色「晚 N 分鐘」（第五份報告 U15）
+    final late = reservationLateMinutes(r, taipeiNow());
+    final color = cleared ? AppColors.muted : late != null ? AppColors.warn : switch (r.status) {
       'arrived' => AppColors.good,
       'no_show' => AppColors.bad,
       'cancelled' => AppColors.muted,
@@ -720,7 +722,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(AppRadius.sm)),
-        child: Text(cleared ? '已清桌' : (reservationStatusLabel[r.status] ?? r.status), style: TextStyle(color: color, fontSize: AppType.small)),
+        child: Text(cleared ? '已清桌' : late != null ? reservationLateLabel(late) : (reservationStatusLabel[r.status] ?? r.status),
+            style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null ? FontWeight.w600 : null)),
       ),
     );
   }

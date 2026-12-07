@@ -94,7 +94,8 @@ class FieldNote extends StatelessWidget {
         padding: const EdgeInsets.only(top: 6, left: 4),
         child: Semantics(
           liveRegion: true,
-          child: Text(message, style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.4)),
+          // 淺色時小字太淡（第五份報告 U34）：中等粗細
+          child: Text(message, style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.4, fontWeight: FontWeight.w500)),
         ),
       );
 }

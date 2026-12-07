@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
+import 'platform_wishes_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
 /// 付款（綠界信用卡定期定額）下一批才接，先講清楚什麼時候會開放。
@@ -51,6 +52,21 @@ class _PlanScreenState extends State<PlanScreen> {
               const SizedBox(height: 8),
               Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。付款功能準備中，試用結束前會在這裡開放。',
                   style: TextStyle(color: AppColors.muted, height: 1.5)),
+              // 付款開好前、已經只能看的店：告訴他怎麼找我們（第五份報告 U22；客服管道還沒定，先用許願單）
+              if (s.managed && !s.closing && (s.readOnly || s.access == 'suspended')) ...[
+                const SizedBox(height: 10),
+                Text('付款功能開放前想繼續用，寫在許願單告訴我們，會有人回覆你。',
+                    style: TextStyle(color: AppColors.text, height: 1.5)),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  key: const Key('plan-contact'),
+                  onPressed: () => Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
+                  icon: const Icon(Icons.lightbulb_outline),
+                  label: const Text('寫許願單'),
+                  style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
+                ),
+              ],
             ]),
           ),
         ),
@@ -197,6 +213,37 @@ class _KV extends StatelessWidget {
       );
 }
 
+/// 時間線的一步：左邊圓點和直線、右邊什麼時候和會怎樣
+class _Step extends StatelessWidget {
+  const _Step({super.key, required this.when, required this.what, required this.last});
+  final String when, what;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          SizedBox(
+            width: 18,
+            child: Column(children: [
+              const SizedBox(height: 7),
+              Container(width: 8, height: 8, decoration: BoxDecoration(color: AppColors.primary, shape: BoxShape.circle)),
+              if (!last) Expanded(child: Container(width: 1.5, margin: const EdgeInsets.only(top: 2), color: AppColors.line)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Padding(
+              padding: EdgeInsets.only(bottom: last ? 0 : 10),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(when, style: const TextStyle(fontWeight: FontWeight.w600, height: 1.45)),
+                Text(what, style: TextStyle(color: AppColors.muted, height: 1.45)),
+              ]),
+            ),
+          ),
+        ]),
+      );
+}
+
 class _ManageCard extends StatelessWidget {
   const _ManageCard({required this.s, required this.membership});
   final SubscriptionStatus s;
@@ -219,7 +266,15 @@ class _ManageCard extends StatelessWidget {
           _KV('第一次扣款', first),
           _KV('之後每月', '${ntd(monthly)}（含稅），每次扣款後開電子發票'),
           _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '付款功能開放後，在這一頁隨時取消；已付的那個月用到月底'),
-          const _KV('到期沒付款', '資料都留著；只能看、不能新增或修改，照樣可以匯出。付款後馬上恢復'),
+          // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
+          if (trialTimeline(s) case final steps when steps.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text('試用到期以後', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
+            const SizedBox(height: 4),
+            for (final (i, (day, what)) in steps.indexed)
+              _Step(key: Key('trial-step-$i'), when: day, what: what, last: i == steps.length - 1),
+          ] else
+            const _KV('到期沒付款', '資料都留著；只能看、不能新增或修改，照樣可以匯出。付款後馬上恢復'),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context)
