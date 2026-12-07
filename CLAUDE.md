@@ -47,6 +47,7 @@
 - 公版的客人訂位頁、我的訂位頁最下面「由「掌櫃」提供的訂位頁」（#320，修改清單 #58）：只有公版、示範版建置設 `window.YC_SAAS` 才顯示，兩家店的 HTML 裡沒有「掌櫃」（`tool/book_check/powered_check.cjs`）。
 - 換班（ops 0200，#324，2026-12-06 上線，兩家店和公版都有）：班表頁點一格 →「換班：跟另一格對調」（`shift-swap-start`）→ 上面出現橫條（`shift-swap-banner`）→ 再點另一格（可以換別週、換別人）→ 確認才寫 `swapShift`（rpc `shift_swap`，帶兩格畫面上的記號，被別人改過回 `SHIFT_CHANGED`）。先檢查用 `swapIssues`（`lib/data/schedule_health.dart`）：指休、特休、另一家店有班＝不能換；自訂規則只看「失去上班」的那一天。測試 `test/shift_swap_test.dart`。
 - 交接「給誰、哪一班」（ops 0199，#323，修改清單 #53）：做好了，老闆 12/5 先不上線，看 PR。
+- 營業時間與公休（ops 0215，修改清單 #37，只在公版）：設定 →「營業時間與公休」（`store_hours_screen.dart`，只有老闆能改），公休跟訂位設定的每週公休同一個（資料庫同步）。自動排班、班表缺人提醒用 `shiftPlanSetupWithHours`（`lib/data/store_hours.dart`）把公休那天當 0 人；**排班條件頁編輯人數不要用它**（會把 0 存回去）。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

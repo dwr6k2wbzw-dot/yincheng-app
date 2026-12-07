@@ -1879,7 +1879,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             ],
           ]),
           _section(icon: Icons.event_busy_outlined, title: '公休與特殊日期', children: [
-            _hint('每週固定公休（不開放線上訂位）'),
+            // 公版（ops 0215，修改清單 #37）：這裡的公休跟「營業時間與公休」同一個，自動排班也照這裡不排人
+            _hint(AppConfig.selfSignup ? '每週固定公休（不開放線上訂位，自動排班也不排人）' : '每週固定公休（不開放線上訂位）'),
             const SizedBox(height: 6),
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (var i = 1; i <= 7; i++)

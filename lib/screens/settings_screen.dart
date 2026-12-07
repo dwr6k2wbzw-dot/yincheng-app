@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -20,6 +21,7 @@ import 'reservations_screen.dart';
 import 'revenue_lines_screen.dart';
 import 'schedule_screen.dart' show scheduleMarkBg;
 import 'shift_plan_screen.dart';
+import 'store_hours_screen.dart';
 import 'store_info_screen.dart';
 import 'vendor_contacts_screen.dart';
 import 'vendor_rules_screen.dart';
@@ -100,6 +102,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '店家資料',
               '店名、地址、電話、訂位網址',
               () => _push(StoreInfoScreen(membership: m))
+            ),
+          // 修改清單 #37（ops 0215，只在公版）：營業時間與公休設一次，訂位和排班一起用；店長看得到、只有老闆能改
+          if (mgr && AppConfig.selfSignup)
+            (
+              'hours',
+              Icons.door_front_door_outlined,
+              '營業時間與公休',
+              '設一次，訂位和排班一起用',
+              () => _load(
+                    'hours',
+                    () => _repo.storeHours(m.storeId),
+                    (h) => h == null
+                        ? Future<void>.sync(() => showMessage(context, '這個功能還在準備中'))
+                        : _push(StoreHoursScreen(membership: m, hours: h)),
+                  )
             ),
         ]
       ),

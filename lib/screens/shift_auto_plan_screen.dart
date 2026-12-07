@@ -79,7 +79,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _repo.shiftMonth(_store, _m),
         _repo.shiftMonth(_store, DateTime(_m.year, _m.month - 1)),
         _repo.shiftMonth(_store, DateTime(_m.year, _m.month + 1)),
-        _repo.shiftPlanSetup(_store, _m),
+        shiftPlanSetupWithHours(_repo, _store, _m),
         _repo.shiftPlanDraft(_store, _m),
       ]);
       if (!mounted) return;
@@ -824,7 +824,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   Future<void> _afterSetupChanged({bool rules = true}) async {
     // 條件改了：重新讀設定。已經有草稿就只重新檢查（不動格子），還沒排出來就重排
     try {
-      _setup = await _repo.shiftPlanSetup(_store, _m);
+      _setup = await shiftPlanSetupWithHours(_repo, _store, _m);
       if (!mounted) return;
       if (_entries == null ||
           (_saved == null && _locked.values.every((x) => x.isEmpty))) {
