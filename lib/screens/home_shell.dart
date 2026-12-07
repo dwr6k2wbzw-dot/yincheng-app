@@ -405,8 +405,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         ]);
     // 公版電腦版面（修改清單 #55）：左側導覽、內容放寬；手機、平板照舊下方分頁
     if (desktop) {
+      // 提示條在電腦上最寬 520、置中（寬度只能配浮動的提示條；showMessage 本來就一律浮動）
       return Theme(
-          data: theme.copyWith(snackBarTheme: theme.snackBarTheme.copyWith(width: 520)),
+          data: theme.copyWith(snackBarTheme: theme.snackBarTheme.copyWith(behavior: SnackBarBehavior.floating, width: 520)),
           child: Scaffold(
             appBar: appBar,
             body: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
