@@ -16,6 +16,7 @@ import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/browser_theme_color.dart';
 import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
 import 'services/theme_pref.dart';
