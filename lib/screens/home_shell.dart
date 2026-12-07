@@ -77,6 +77,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     if (label == _tabLabel) return;
     setState(() => _tabLabel = label);
+    shownTab.value = label; // 收尾清單 #1：訂位頁切回來重讀
     _fade.forward(from: 0);
     if (AppConfig.selfSignup && label == '總覽') overviewScrollTop.value++;
   }
