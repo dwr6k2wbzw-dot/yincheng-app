@@ -582,8 +582,11 @@ class PayrollEstimate {
     ];
     return parts.isEmpty ? null : parts.join('；');
   }
-  /// 班表上沒時間、沒算進時數的班（只算照班表算的人；用薪資草稿時數的不影響）
-  int get untimed => rows.where((r) => !r.hidden && r.basis == 'schedule').fold(0, (a, r) => a + r.untimed);
+  /// 班表上沒時間、沒算進時數的班（只算照班表算的時薪的人；用薪資草稿時數的不影響）。
+  /// 日薪看天數、月薪固定，班有沒有設時間都不影響金額，不算（掌櫃功能測試第二輪 #1：日薪林志明 22 天被說「沒算進時數」）
+  int get untimed => rows
+      .where((r) => !r.hidden && r.basis == 'schedule' && r.payType == 'hourly')
+      .fold(0, (a, r) => a + r.untimed);
   double totalOf(String type) => rows.where((r) => r.payType == type).fold(0.0, (a, r) => a + (r.estimate ?? 0));
   int countOf(String type) => rows.where((r) => r.payType == type && !r.hidden).length;
 }

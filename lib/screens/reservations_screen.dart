@@ -1032,6 +1032,21 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       );
       if (ok != true) return;
     }
+    // 不是今天（營業日）的訂位按入座：先問（掌櫃功能測試第二輪 #4：手滑把 12/12 的訂位入座，還記了「來過 1 次」）
+    if (v == 'arrived' && r.status != 'arrived' && !isSameBizDay(r.date)) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('這筆是 ${DateFormat('M/d（E）', 'zh_TW').format(r.date)} 的訂位'),
+          content: Text('${r.name}・${r.party} 位・${r.time}\n確定現在入座？入座會記一次來店。'),
+          actions: [
+            TextButton(key: const Key('seat-other-day-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+            FilledButton(key: const Key('seat-other-day-go'), onPressed: () => Navigator.pop(c, true), child: const Text('確定入座')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
+    }
     // 從「取消／未到」改回有效：先檢查那個時段還有沒有名額（Codex 審查）
     if (!r.active && (v == 'confirmed' || v == 'arrived')) {
       try {
@@ -2685,6 +2700,51 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
           showMessage(context, '「$label」請填 0～999 的整數，或留空白', error: true);
           return;
         }
+      }
+    }
+    // 這天已經有確認的訂位：先提醒要通知客人（掌櫃功能測試第二輪 #3：設成公休直接就存了，4 組照樣是已確認）
+    if (closed) {
+      List<Reservation> booked = const [];
+      try {
+        booked = [
+          for (final r in await _repo.reservations(widget.membership.storeId, pickedDay, pickedDay))
+            if (r.status == 'confirmed') r
+        ]..sort((a, b) => a.time.compareTo(b.time));
+      } catch (_) {}
+      if (!mounted) return;
+      if (booked.isNotEmpty) {
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('這天已經有 ${booked.length} 組訂位'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('設成不開放之後，這幾組不會自動取消，記得通知客人：'),
+                const SizedBox(height: 8),
+                for (final r in booked)
+                  ListTile(
+                    key: Key('closed-day-booked-${r.id}'),
+                    contentPadding: EdgeInsets.zero,
+                    dense: true,
+                    title: Text('${r.time}・${r.name}・${r.party} 位'),
+                    subtitle: r.phone.trim().isEmpty ? null : Text(r.phone),
+                    trailing: r.phone.trim().isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '打電話給 ${r.name}',
+                            icon: const Icon(Icons.call_outlined),
+                            onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
+                          ),
+                  ),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要儲存')),
+            ],
+          ),
+        );
+        if (go != true || !mounted) return;
       }
     }
     try {

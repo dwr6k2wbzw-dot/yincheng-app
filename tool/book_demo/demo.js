@@ -125,6 +125,8 @@
         (b.date > today || (b.date === today && b.time > hm)) &&
         ((digits && String(b.phone || '').replace(/\D/g, '') === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
       if (mine.length >= 2) fail('這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
+      // 同一天同一個時段只收一筆（同正式 ops 0223）
+      if (mine.some((b) => b.date === a.p_date && b.time === a.p_time)) fail('這個時段已經有你的訂位了，不用再訂一次；要改人數請用確認信裡的連結，或直接聯絡店家');
       const list = booked();
       const r = {
         token: crypto.randomUUID(), slug: a.p_slug, session, date: a.p_date, time: a.p_time, party: a.p_party,

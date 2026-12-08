@@ -72,15 +72,45 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       setState(() => _closedErr = '不能每天都公休');
       return;
     }
+    final repo = AppScope.of(context).repo;
+    final store = widget.membership.storeId;
     setState(() => _saving = true);
+    // 訂位時段落在營業時間外：先問要不要一起拿掉（掌櫃功能測試第二輪 #2）。讀不到訂位設定就照常存
+    ReservationSettings? rs;
     try {
-      final r = await AppScope.of(context).repo.setStoreHours(
-          widget.membership.storeId,
-          closed: _closed.toList()..sort(),
-          open: _open,
-          close: _close);
+      rs = await repo.reservationSettings(store);
+    } catch (_) {}
+    final outside = rs == null ? const <String>[] : slotsOutsideHours(rs, _open, _close);
+    Map<String, dynamic>? dropSlots;
+    if (outside.isNotEmpty && mounted) {
+      final without = slotsWithout(rs!, outside);
+      final pick = await showDialog<String>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('有 ${outside.length} 個訂位時段在營業時間外'),
+          content: Text(without == null
+              ? '${outside.join('、')} 不在 ${_open ?? ''}～${_close ?? ''} 裡面，客人還訂得到。全部時段都在外面，請到「訂位設定」重新設時段。'
+              : '${outside.join('、')} 不在 ${_open ?? ''}～${_close ?? ''} 裡面，客人還訂得到。要一起從訂位時段拿掉嗎？'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(c, 'keep'), child: Text(without == null ? '先存營業時間' : '留著')),
+            if (without != null)
+              FilledButton(key: const Key('hours-drop-slots'), onPressed: () => Navigator.pop(c, 'drop'), child: const Text('一起拿掉')),
+          ],
+        ),
+      );
       if (!mounted) return;
-      showMessage(context, '已儲存營業時間與公休', top: true);
+      if (pick == null) {
+        setState(() => _saving = false);
+        return;
+      }
+      if (pick == 'drop') dropSlots = without;
+    }
+    try {
+      final r = await repo.setStoreHours(store, closed: _closed.toList()..sort(), open: _open, close: _close);
+      if (dropSlots != null) await repo.saveReservationSettings(store, dropSlots);
+      if (!mounted) return;
+      showMessage(context, dropSlots != null ? '已儲存，${outside.join('、')} 也從訂位時段拿掉了' : '已儲存營業時間與公休', top: true);
       Navigator.pop(context, r);
     } catch (e) {
       if (!mounted) return;
