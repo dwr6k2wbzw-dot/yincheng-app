@@ -33,7 +33,7 @@ SCRIPT = r"""<script id="zg-boot">
   };
   var c = '';
   try { c = JSON.parse(localStorage.getItem('flutter.saas_theme_choice') || '""'); } catch (e) {}
-  var light = c === 'light' || (c !== 'dark' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches);
+  var light = c === 'light' || (c === 'system' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); // 沒選過＝深色（老闆 2026-12-08）
   window.ycThemeColor(light ? '#F4EFE6' : '#0A0A09');
   if (!light) return;
   var b = document.getElementById('boot'), f = document.getElementById('boot-fill');
