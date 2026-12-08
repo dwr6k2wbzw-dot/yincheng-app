@@ -6,6 +6,7 @@ import '../data/invite_link.dart';
 import '../data/repository.dart';
 import '../data/subscription.dart';
 import '../widgets/terms_consent.dart' show termsLinkSpans;
+import '../widgets/install_app.dart';
 import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
@@ -290,6 +291,8 @@ class _LoginScreenState extends State<LoginScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 420),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  // 在 LINE、IG、FB 裡打開的：先改用手機瀏覽器（老闆 2026-12-08，加到手機桌面）
+                  if (!AppConfig.demo) const InAppBrowserNotice(),
                   // 公版：產品名稱「掌櫃」、logo 櫃檯（老闆 2026-12-02 選）；隱城／小城外這一份照舊
                   if (AppConfig.selfSignup) ...[
                     // 淺色時換深色字的那一張（米白字放在米白底上看不到，修改清單 #54）

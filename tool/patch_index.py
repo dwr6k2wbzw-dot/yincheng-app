@@ -203,6 +203,56 @@ if ('serviceWorker' in navigator) {
 </script>"""
 s = s.replace("</head>", push + "\n</head>", 1)
 
+# 加到手機桌面（老闆 2026-12-08，兩家店和公版都有）：Android 接住安裝提示、按 App 裡的按鈕才跳；
+# iPhone 只能從分享選單加（Safari 不給網站跳安裝），App 裡照 ycInstallInfo 教步驟；
+# LINE 裡打開的改用手機瀏覽器（openExternalBrowser=1，LINE 官方的參數），網址上的這個參數一進來就拿掉，
+# 加到桌面時才不會帶著它
+s = re.sub(r'<script id="yc-install">.*?</script>', "", s, flags=re.S)
+install = r"""<script id="yc-install">
+window.ycInstallEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.ycInstallEvt = e; });
+window.addEventListener('appinstalled', function () { window.ycInstallEvt = null; window.ycInstalled = true; });
+(function () {
+  try {
+    var u = new URL(location.href);
+    if (u.searchParams.has('openExternalBrowser')) {
+      u.searchParams.delete('openExternalBrowser');
+      history.replaceState(history.state, '', u.toString());
+    }
+  } catch (e) {}
+})();
+// installed 已經從桌面打開／prompt 安卓可以一鍵裝／ios、ios-other iPhone 從分享選單加／line、inapp 在 App 裡的瀏覽器／
+// android 安卓但還不能一鍵（照瀏覽器選單加）／desktop 電腦
+window.ycInstallInfo = function () {
+  var ua = navigator.userAgent || '';
+  var home = window.ycInstalled === true || window.navigator.standalone === true ||
+    (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches));
+  if (home) return 'installed';
+  if (/ Line\//i.test(ua)) return 'line';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|MicroMessenger/i.test(ua)) return 'inapp';
+  var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) return /CriOS|FxiOS|EdgiOS/.test(ua) ? 'ios-other' : 'ios';
+  if (/Android/i.test(ua)) return window.ycInstallEvt ? 'prompt' : 'android';
+  return 'desktop';
+};
+// 要在使用者點下去的當下叫：跳出手機的安裝框，回 accepted／dismissed／unavailable
+window.ycInstallPrompt = async function () {
+  var e = window.ycInstallEvt;
+  if (!e) return 'unavailable';
+  window.ycInstallEvt = null;
+  e.prompt();
+  try { var r = await e.userChoice; return r.outcome; } catch (err) { return 'dismissed'; }
+};
+// LINE 裡：同一個網址加上 openExternalBrowser=1 再打開一次，LINE 會改用手機的瀏覽器
+window.ycOpenInBrowser = function () {
+  var u = new URL(location.href);
+  u.searchParams.set('openExternalBrowser', '1');
+  location.href = u.toString();
+};
+</script>"""
+s = s.replace("</head>", install + "\n</head>", 1)
+
 # 拍照辨識送貨單（免費文字辨識 Tesseract.js，在手機上執行；辨識程式與語言資料第一次使用時才下載）
 s = re.sub(r'<script id="yc-scan">.*?</script>', "", s, flags=re.S)
 scan = r"""<script id="yc-scan">
