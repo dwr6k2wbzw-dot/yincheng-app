@@ -16,11 +16,14 @@ class LedgerScreen extends StatelessWidget {
     required this.segment,
     this.revenueMonth,
     this.onRevenueMonthChanged,
+    this.segments,
   });
   final Membership membership;
   final ValueNotifier<String> segment;
   final DateTime? revenueMonth;
   final ValueChanged<DateTime>? onRevenueMonthChanged;
+  /// 只放這幾個（兩家店的「進貨與庫存」分頁＝['進貨', '庫存']，老闆 2026-12-08）；空白＝照身分
+  final List<String>? segments;
 
   /// 這個身分看得到的幾個（營收只給看得到營收的人，跟原本的下方分頁一樣）
   static List<String> segmentsFor(Membership m) =>
@@ -35,7 +38,7 @@ class LedgerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = membership;
-    final segs = segmentsFor(m);
+    final segs = segments ?? segmentsFor(m);
     return ValueListenableBuilder<String>(
       valueListenable: segment,
       builder: (context, v, _) {

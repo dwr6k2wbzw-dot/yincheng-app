@@ -1,0 +1,384 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'dashboard_screen.dart';
+import 'payables_screen.dart';
+import 'payroll_screen.dart';
+import 'staff_screen.dart';
+
+/// 兩家店下方的「帳務」分頁（老闆 2026-12-08）：原本的進貨分頁改成帳務（進貨併到「進貨與庫存」）。
+/// 一次看一個月（一打開是上個月：月初校對、匯上個月的錢）：
+///   薪資、月結廠商兩張卡（老闆、店長）：校對完打開開關，那個月的才帶進待匯款（ops 0227）
+///   待匯款、其他支出明細（只有老闆；其他支出明細從總覽最下面搬過來）
+class StoreLedgerScreen extends StatefulWidget {
+  const StoreLedgerScreen({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<StoreLedgerScreen> createState() => _StoreLedgerScreenState();
+}
+
+/// 月結廠商一家的加總
+class _Vendor {
+  final String name;
+  int count = 0, open = 0; // 幾筆、幾筆還沒核銷
+  double total = 0, unpaid = 0;
+  _Vendor(this.name);
+}
+
+class _LedgerData {
+  Set<String>? confirms; // null＝資料庫還沒更新（不顯示開關）
+  PayrollReport? payroll;
+  bool payrollHidden = false; // 這個店長看不到薪資（ops 0139）
+  List<_Vendor> vendors = const [];
+  List<PayableItem>? payables; // 只有老闆
+}
+
+class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
+  late DateTime _month;
+  Future<_LedgerData>? _future;
+  final _busy = <String>{};
+
+  Membership get _m => widget.membership;
+  String get _sid => _m.storeId;
+  bool get _owner => _m.role == Role.owner;
+  Repository get _repo => AppScope.of(context).repo;
+
+  @override
+  void initState() {
+    super.initState();
+    final m = bizMonth();
+    _month = DateTime(m.year, m.month - 1);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _future ??= _load();
+  }
+
+  void _reload() => setState(() => _future = _load());
+
+  Future<_LedgerData> _load() async {
+    final m = _month, repo = _repo, d = _LedgerData();
+    final payrollOk =
+        _owner || await repo.payrollAccess(_sid).catchError((_) => false);
+    final r = await Future.wait<dynamic>([
+      repo
+          .payableConfirms(_sid, m)
+          .then<Set<String>?>((v) => v, onError: (_) => null),
+      if (payrollOk)
+        repo
+            .payrollReport(_sid, m)
+            .then<PayrollReport?>((v) => v, onError: (_) => null)
+      else
+        Future.value(null),
+      repo.monthPurchases(_sid, m),
+      if (_owner)
+        repo
+            .payablesMonth(_sid, m)
+            .then<List<PayableItem>?>((v) => v, onError: (_) => null)
+      else
+        Future.value(null),
+    ]);
+    d.confirms = r[0] as Set<String>?;
+    d.payroll = r[1] as PayrollReport?;
+    d.payrollHidden = !payrollOk;
+    final groups = <String, _Vendor>{};
+    for (final p in r[2] as List<Purchase>) {
+      if (p.paidBy != 'vendor' || p.supersededBy != null || p.excelCovered)
+        continue;
+      final name = (p.supplierName ?? '').trim().isEmpty
+          ? '沒寫廠商'
+          : p.supplierName!.trim();
+      final v = groups.putIfAbsent(name, () => _Vendor(name))
+        ..count += 1
+        ..total += p.amount;
+      if (!p.reconciled) {
+        v
+          ..open += 1
+          ..unpaid += p.amount;
+      }
+    }
+    d.vendors = groups.values.toList()
+      ..sort((a, b) => b.total.compareTo(a.total));
+    d.payables = r[3] as List<PayableItem>?;
+    return d;
+  }
+
+  void _shift(int n) {
+    final next = DateTime(_month.year, _month.month + n);
+    if (next.isAfter(bizMonth())) return;
+    setState(() {
+      _month = next;
+      _future = _load();
+    });
+  }
+
+  Future<void> _setConfirm(String kind, bool on) async {
+    if (_busy.contains(kind)) return;
+    setState(() => _busy.add(kind));
+    try {
+      await _repo.setPayableConfirm(_sid, _month, kind, on);
+      if (!mounted) return;
+      showMessage(
+          context,
+          on
+              ? '${_month.month} 月${payableConfirmLabels[kind]}已校對完${_owner ? '，已帶進待匯款' : '，老闆的待匯款會列出來'}'
+              : '已取消校對完，${_month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
+          top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) {
+        _busy.remove(kind);
+        _reload();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<_LedgerData>(
+        future: _future,
+        builder: (context, snap) {
+          if (snap.hasError)
+            return ErrorView(
+                message: friendlyError(snap.error!), onRetry: _reload);
+          final d = snap.data;
+          return RefreshIndicator(
+            onRefresh: () async => _reload(),
+            child: ListView(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+                children: [
+                  _monthBar(),
+                  if (d == null)
+                    const Padding(
+                        padding: EdgeInsets.all(32),
+                        child: Center(child: CircularProgressIndicator()))
+                  else ...[
+                    _payrollCard(d),
+                    const SizedBox(height: 12),
+                    _vendorCard(d),
+                    if (_owner) ...[
+                      const SizedBox(height: 12),
+                      _payablesCard(d),
+                      const SizedBox(height: 12),
+                      Card(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+                          child: DashboardScreen(
+                              key: ValueKey(
+                                  'exp-$_sid-${_month.year}-${_month.month}'),
+                              membership: _m,
+                              expensesMonth: _month),
+                        ),
+                      ),
+                    ],
+                  ],
+                ]),
+          );
+        },
+      );
+
+  Widget _monthBar() {
+    final canNext =
+        DateTime(_month.year, _month.month + 1).isAfter(bizMonth()) == false;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        IconButton(
+            key: const Key('ledger-prev'),
+            tooltip: '上個月',
+            onPressed: () => _shift(-1),
+            icon: const Icon(Icons.chevron_left)),
+        Expanded(
+          child: Column(children: [
+            Text('${_month.year} 年 ${_month.month} 月',
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w600)),
+            Text(
+                '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ),
+        IconButton(
+            key: const Key('ledger-next'),
+            tooltip: '下個月',
+            onPressed: canNext ? () => _shift(1) : null,
+            icon: const Icon(Icons.chevron_right)),
+      ]),
+    );
+  }
+
+  /// 「已校對完」開關（資料庫還沒更新時不顯示）
+  Widget _confirmSwitch(_LedgerData d, String kind, {bool enabled = true}) {
+    if (d.confirms == null) return const SizedBox.shrink();
+    final on = d.confirms!.contains(kind);
+    final label = payableConfirmLabels[kind]!;
+    return SwitchListTile(
+      key: Key('ledger-confirm-$kind'),
+      contentPadding: EdgeInsets.zero,
+      value: on,
+      onChanged:
+          !enabled || _busy.contains(kind) ? null : (v) => _setConfirm(kind, v),
+      title: Text('${_month.month} 月$label已校對完',
+          style: const TextStyle(fontWeight: FontWeight.w600)),
+      subtitle: Text(
+          on
+              ? '已列進待匯款；之後又改了，待匯款照最新的金額'
+              : '都核對好了再打開，${_month.month} 月的$label才會列進待匯款',
+          style: TextStyle(
+              color: on ? AppColors.good : AppColors.muted,
+              fontSize: AppType.small)),
+    );
+  }
+
+  Widget _payrollCard(_LedgerData d) {
+    final r = d.payroll;
+    final status = d.payrollHidden
+        ? '這家店的薪資由老闆處理'
+        : r == null || r.status == null
+            ? '${_month.month} 月的薪資還沒建立'
+            : '${r.status == 'published' ? '已發布給員工' : '草稿（還沒發布）'}・${r.people} 人';
+    return Card(
+      key: const Key('ledger-payroll'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.payments_outlined, size: 20),
+            const SizedBox(width: 8),
+            const Text('薪資',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            if (!d.payrollHidden)
+              TextButton(
+                key: const Key('ledger-open-payroll'),
+                onPressed: _openPayroll,
+                child: const Text('打開薪資'),
+              ),
+          ]),
+          Text(status,
+              style:
+                  TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (_owner && r?.total != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text('應發合計 ${ntd(r!.total!)}',
+                  style: TextStyle(fontSize: AppType.small)),
+            ),
+          _confirmSwitch(d, 'salary', enabled: !d.payrollHidden || _owner),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _openPayroll() async {
+    final me = await _repo.attendanceMe(_sid).catchError((_) => null);
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PayrollScreen(
+            membership: _m,
+            attendanceEnabled: me?.enabled ?? false,
+            onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => StaffScreen(membership: _m))))));
+    if (mounted) _reload();
+  }
+
+  Widget _vendorCard(_LedgerData d) {
+    final total = d.vendors.fold(0.0, (a, v) => a + v.total);
+    final open = d.vendors.fold(0, (a, v) => a + v.open);
+    return Card(
+      key: const Key('ledger-vendor'),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            const Icon(Icons.local_shipping_outlined, size: 20),
+            const SizedBox(width: 8),
+            const Text('月結廠商',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+            const Spacer(),
+            if (d.vendors.isNotEmpty)
+              Text(ntd(total),
+                  style: const TextStyle(fontWeight: FontWeight.w600)),
+          ]),
+          Text(
+              d.vendors.isEmpty
+                  ? '${_month.month} 月沒有月結的進貨'
+                  : '${d.vendors.length} 家・${open == 0 ? '全部核銷了' : '$open 筆還沒核銷'}（到「進貨與庫存」核銷）',
+              style:
+                  TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (d.vendors.isNotEmpty) const SizedBox(height: 6),
+          for (final v in d.vendors)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                Expanded(child: Text(v.name, overflow: TextOverflow.ellipsis)),
+                Text('${v.count} 筆${v.open > 0 ? '・未核銷 ${v.open}' : ''}',
+                    style: TextStyle(
+                        color: v.open > 0 ? AppColors.warn : AppColors.muted,
+                        fontSize: AppType.small)),
+                const SizedBox(width: 10),
+                SizedBox(
+                    width: 88,
+                    child: Text(ntd(v.total), textAlign: TextAlign.right)),
+              ]),
+            ),
+          _confirmSwitch(d, 'vendor'),
+        ]),
+      ),
+    );
+  }
+
+  Widget _payablesCard(_LedgerData d) {
+    final items = d.payables;
+    final unpaid =
+        items?.where((i) => !i.paid).toList() ?? const <PayableItem>[];
+    final sum = unpaid.fold(0.0, (a, i) => a + i.amount);
+    return Card(
+      key: const Key('ledger-payables'),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        onTap: () async {
+          await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) =>
+                  PayablesScreen(membership: _m, initialMonth: _month)));
+          if (mounted) _reload();
+        },
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+          child: Row(children: [
+            const Icon(Icons.account_balance_outlined, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('待匯款',
+                        style: TextStyle(
+                            fontSize: 16, fontWeight: FontWeight.w600)),
+                    Text(
+                        items == null
+                            ? '讀不到待匯款'
+                            : unpaid.isEmpty
+                                ? '${_month.month} 月的帳都匯好了'
+                                : '還沒匯 ${unpaid.length} 筆・${ntd(sum)}',
+                        style: TextStyle(
+                            color: AppColors.muted, fontSize: AppType.small)),
+                    Text('薪資、月結廠商校對完自動帶入；租金和其他的在裡面手動加',
+                        style: TextStyle(
+                            color: AppColors.muted, fontSize: AppType.caption)),
+                  ]),
+            ),
+            const Icon(Icons.chevron_right),
+          ]),
+        ),
+      ),
+    );
+  }
+}

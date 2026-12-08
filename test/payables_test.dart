@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/payables.dart';
+import 'package:yincheng_ops/data/models.dart' show bizMonth;
 
 PayableItem _it(String key, String kind, double amount,
         {bool paid = false,
@@ -142,6 +143,36 @@ void main() {
       addTearDown(() => DemoRepository.debugReadOnly = null);
       expect(() => repo.savePayableManual(store, DateTime(2031, 3), const PayableManual(name: 'x', amount: 1, payDay: 5)),
           throwsA(anything));
+    });
+  });
+
+  group('帳務：校對完才帶進待匯款（ops 0227）', () {
+    test('示範版：薪資、月結廠商要打開校對完才列；租金、固定支出不自動列', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final m = bizMonth();
+      final last = DateTime(m.year, m.month - 1);
+      final before = await repo.payablesMonth(store, last);
+      expect(before.where((i) => i.kind == 'salary' || i.kind == 'vendor'), isEmpty, reason: '還沒校對完');
+      expect(before.where((i) => i.kind == 'fixed' || i.key == 'rent_base'), isEmpty, reason: '租金、固定支出改手動');
+      await repo.setPayableConfirm(store, last, 'salary', true);
+      expect(await repo.payableConfirms(store, last), {'salary'});
+      await repo.setPayableConfirm(store, last, 'salary', false);
+      expect(await repo.payableConfirms(store, last), isEmpty);
+    });
+
+    test('示範版：手動加的租金放租金分頁', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final mar = DateTime(2031, 3);
+      await repo.savePayableManual(store, mar,
+          const PayableManual(name: '店面租金', amount: 50000, payDay: 5, recurring: true, category: 'rent'));
+      final it = (await repo.payablesMonth(store, mar)).singleWhere((i) => i.name == '店面租金');
+      expect(it.kind, 'rent');
+      expect(payableTabOf(it.kind), 'rent');
+      expect(it.manualId, isNotNull, reason: '照樣是手動加的（可以改、可以停）');
     });
   });
 }

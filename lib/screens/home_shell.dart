@@ -26,6 +26,7 @@ import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
 import 'ledger_screen.dart';
+import 'store_ledger_screen.dart';
 import 'more_screen.dart';
 import 'reservations_screen.dart';
 import 'cost_categories_screen.dart';
@@ -66,6 +67,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
 
   // 公版「帳務」分頁裡現在看哪一個（營收、進貨、庫存）
   final _ledgerSeg = ValueNotifier<String>('營收');
+  // 兩家店「進貨與庫存」分頁裡現在看哪一個（老闆 2026-12-08：進貨併到庫存，原本的進貨分頁改成帳務）
+  final _stockSeg = ValueNotifier<String>('進貨');
   // 上一次畫面上的分頁名稱（_go 對照用）
   List<String> _labels = const [];
 
@@ -78,6 +81,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       } else if (label == '班表') {
         label = '班表與人事';
       }
+    } else if (const {'進貨', '庫存'}.contains(label) && _labels.contains('進貨與庫存')) {
+      _stockSeg.value = label;
+      label = '進貨與庫存';
     }
     if (label == _tabLabel) return;
     setState(() => _tabLabel = label);
@@ -251,20 +257,23 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                       selectedIcon: Icon(Icons.point_of_sale_outlined),
                       label: '營收'),
                 ),
+              // 帳務（老闆 2026-12-08）：原本的進貨分頁改成帳務；老闆、店長
+              if (m.role == Role.owner || m.role == Role.manager)
+                (
+                  StoreLedgerScreen(key: ValueKey('led-${m.storeId}'), membership: m),
+                  const NavigationDestination(
+                      icon: Icon(Icons.account_balance_wallet_outlined),
+                      selectedIcon: Icon(Icons.account_balance_wallet_outlined),
+                      label: '帳務'),
+                ),
+              // 進貨與庫存（老闆 2026-12-08：進貨併到庫存，上面切換）
               (
-                PurchasesScreen(key: ValueKey('p-${m.storeId}'), membership: m),
-                const NavigationDestination(
-                    icon: Icon(Icons.receipt_long_outlined),
-                    selectedIcon: Icon(Icons.receipt_long_outlined),
-                    label: '進貨'),
-              ),
-              // 庫存（老闆 2026-10-16：銷貨單分頁改回盤點、分頁名稱叫「庫存」；銷貨單照片已併到進貨）
-              (
-                StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m),
+                LedgerScreen(
+                    key: ValueKey('ps-${m.storeId}'), membership: m, segment: _stockSeg, segments: const ['進貨', '庫存']),
                 const NavigationDestination(
                     icon: Icon(Icons.inventory_2_outlined),
                     selectedIcon: Icon(Icons.inventory_2_outlined),
-                    label: '庫存'),
+                    label: '進貨與庫存'),
               ),
             ],
           ];
@@ -280,7 +289,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
-    final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位'}.contains(labels[tab]);
+    final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位', '進貨與庫存'}.contains(labels[tab]);
     final appBar = AppBar(
             title: _StoreSwitcher(state: state),
             actions: widget.saasNav
@@ -397,12 +406,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                             child: ListTile(
                                 leading: Icon(Icons.folder_copy_outlined),
                                 title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
-                        // 整月待匯款（ops 0224，老闆 2026-12-08）：只有老闆
-                        if (m.role == Role.owner)
-                          const PopupMenuItem(
-                              key: Key('menu-payables'),
-                              value: 'payables',
-                              child: ListTile(leading: Icon(Icons.payments_outlined), title: Text('待匯款'))),
+                        // 待匯款搬到「帳務」分頁（老闆 2026-12-08）
                         // 信箱與雲端（ops 0225，老闆 2026-12-08）：只有老闆
                         if (m.role == Role.owner)
                           const PopupMenuItem(

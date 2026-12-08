@@ -3971,8 +3971,8 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m) async =>
-      (await _db.rpc('payable_manual_save', params: {
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m) async {
+    final id = (await _db.rpc('payable_manual_save', params: {
         'p_store': storeId,
         'p_id': m.id,
         'p_month': _day.format(DateTime(month.year, month.month, 1)),
@@ -3985,7 +3985,32 @@ class SupabaseRepository implements Repository {
         'p_account': m.account,
         'p_note': m.note,
       }))
-          .toString();
+        .toString();
+    // 分類（ops 0227）：新增的「其他」是預設值，不用另外送
+    if (m.id != null || m.category != 'other') {
+      await _db.rpc('payable_manual_category', params: {'p_store': storeId, 'p_id': id, 'p_category': m.category});
+    }
+    return id;
+  }
+
+  @override
+  Future<Set<String>> payableConfirms(String storeId, DateTime month) async {
+    final rows = await _db
+        .from('payable_confirms')
+        .select('kind')
+        .eq('store_id', storeId)
+        .eq('month', _day.format(DateTime(month.year, month.month, 1)));
+    return {for (final r in rows) r['kind'] as String};
+  }
+
+  @override
+  Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on) =>
+      _db.rpc('payable_confirm_set', params: {
+        'p_store': storeId,
+        'p_month': _day.format(DateTime(month.year, month.month, 1)),
+        'p_kind': kind,
+        'p_on': on,
+      });
 
   @override
   Future<String> stopPayableManual(String storeId, String id, DateTime month) async =>
