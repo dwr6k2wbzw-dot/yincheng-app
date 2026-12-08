@@ -3,14 +3,38 @@
 // 「某個月」＝損益的那個月的帳，下個月付（例：3 月的薪資、3 月的月結進貨，4 月匯）。
 import 'saas_words.dart';
 
-/// 四種，照這個順序顯示
+/// 四種（設定每月幾號付用這四種）
 const payableKinds = ['salary', 'vendor', 'rent', 'fixed'];
 const payableKindLabels = {
   'salary': '員工薪資',
   'vendor': '月結廠商',
   'rent': '租金',
   'fixed': '固定支出',
+  'manual': '手動加的',
 };
+
+/// 畫面上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類，分廠商跟薪資、租金、其他」）：
+/// 其他＝固定支出＋手動加的（ops 0226）
+const payableTabs = ['vendor', 'salary', 'rent', 'other'];
+const payableTabLabels = {
+  'vendor': '廠商',
+  'salary': '薪資',
+  'rent': '租金',
+  'other': '其他',
+};
+String payableTabOf(String kind) => switch (kind) {
+      'vendor' || 'salary' || 'rent' => kind,
+      _ => 'other',
+    };
+
+/// 這個分頁的那幾筆（其他：固定支出在前、手動加的在後）
+List<PayableItem> payablesInTab(List<PayableItem> items, String tab) => [
+      for (final i in items)
+        if (payableTabOf(i.kind) == tab && i.kind != 'manual') i,
+      if (tab == 'other')
+        for (final i in items)
+          if (i.kind == 'manual') i,
+    ];
 
 class PayableItem {
   final String key;
@@ -91,8 +115,11 @@ class PayableItem {
   bool get changed =>
       paid && !autoPaid && paidAmount != null && paidAmount != amount;
 
-  /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料）
+  /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）
   bool get payeeEditable => kind == 'rent' || kind == 'fixed';
+
+  /// 手動加的那一筆的 id（ops 0226，key 'man:<id>'）；不是手動加的回 null
+  String? get manualId => key.startsWith('man:') ? key.substring(4) : null;
 
   /// 收款帳號那一行（沒有＝null）
   String? get accountText {
@@ -170,3 +197,60 @@ String? payableDayError(String raw) {
   final n = int.tryParse(raw.trim());
   return n == null || n < 1 || n > 31 ? '請填 1～31' : null;
 }
+
+/// 手動加的待匯款（ops 0226）：App 其他地方沒記的錢（勞健保費、營業稅、還借款、押金…）
+/// [fromMonth]／[untilMonth]：從哪個月的帳到哪個月的帳（帳下個月付）；只有這個月＝兩個一樣；每個月都有＝[untilMonth] 空白
+class PayableManual {
+  final String? id;
+  final String name;
+  final double amount;
+  final int payDay;
+  final bool recurring;
+  final DateTime? fromMonth;
+  final DateTime? untilMonth;
+  final String? payee;
+  final String? bank;
+  final String? account;
+  final String? note;
+  const PayableManual({
+    this.id,
+    required this.name,
+    required this.amount,
+    required this.payDay,
+    this.recurring = false,
+    this.fromMonth,
+    this.untilMonth,
+    this.payee,
+    this.bank,
+    this.account,
+    this.note,
+  });
+
+  factory PayableManual.fromRow(Map<String, dynamic> r) => PayableManual(
+        id: r['id'] as String?,
+        name: r['name'] as String? ?? '',
+        amount: (r['amount'] as num?)?.toDouble() ?? 0,
+        payDay: (r['pay_day'] as num?)?.toInt() ?? 10,
+        recurring: r['recurring'] == true,
+        fromMonth: r['from_month'] == null ? null : DateTime.parse(r['from_month'] as String),
+        untilMonth: r['until_month'] == null ? null : DateTime.parse(r['until_month'] as String),
+        payee: r['payee'] as String?,
+        bank: r['bank'] as String?,
+        account: r['account'] as String?,
+        note: r['note'] as String?,
+      );
+}
+
+/// 手動加一筆的檢查：回 {欄位: 錯誤}（空的＝可以存）
+Map<String, String> payableManualErrors({required String name, required String amount, required String day}) {
+  final e = <String, String>{};
+  final n = name.trim();
+  if (n.isEmpty) e['name'] = '請填名稱';
+  if (n.length > 40) e['name'] = '名稱最多 40 個字';
+  final a = double.tryParse(amount.replaceAll(',', '').trim());
+  if (a == null || a.round() <= 0 || a > 99999999) e['amount'] = '請填 1～99,999,999';
+  final d = payableDayError(day);
+  if (d != null) e['day'] = d;
+  return e;
+}
+

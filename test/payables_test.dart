@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/payables.dart';
 
 PayableItem _it(String key, String kind, double amount,
@@ -88,5 +89,59 @@ void main() {
     expect(payableDayError('0'), isNotNull);
     expect(payableDayError('32'), isNotNull);
     expect(payableDayError(''), isNotNull);
+  });
+
+  group('分頁、手動加一筆（ops 0226）', () {
+    test('分頁：廠商、薪資、租金、其他（固定支出＋手動加的，手動的排後面）', () {
+      expect(payableTabs.map((t) => payableTabLabels[t]), ['廠商', '薪資', '租金', '其他']);
+      final items = [
+        _it('man:1', 'manual', 500),
+        _it('a', 'salary', 30100),
+        _it('f', 'fixed', 1800),
+        _it('v', 'vendor', 700),
+        _it('r', 'rent', 50000),
+      ];
+      expect(payablesInTab(items, 'vendor').map((i) => i.key), ['v']);
+      expect(payablesInTab(items, 'salary').map((i) => i.key), ['a']);
+      expect(payablesInTab(items, 'rent').map((i) => i.key), ['r']);
+      expect(payablesInTab(items, 'other').map((i) => i.key), ['f', 'man:1']);
+      expect(items.first.manualId, '1');
+      expect(items[1].manualId, isNull);
+    });
+
+    test('手動加一筆的檢查', () {
+      expect(payableManualErrors(name: '勞健保費', amount: '12,345', day: '10'), isEmpty);
+      expect(payableManualErrors(name: '  ', amount: '0', day: '32').keys.toSet(), {'name', 'amount', 'day'});
+    });
+
+    test('示範版：加每月都有的 → 下個月也有 → 從某個月起不用了', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final mar = DateTime(2031, 3);
+      final id = await repo.savePayableManual(store, mar,
+          const PayableManual(name: '勞健保費', amount: 12345.6, payDay: 31, recurring: true, account: '0001'));
+      final m3 = (await repo.payablesMonth(store, mar)).where((i) => i.kind == 'manual').single;
+      expect(m3.amount, 12346);
+      expect(m3.dueDate, DateTime(2031, 4, 30));
+      expect(m3.detail, '每月');
+      expect((await repo.payablesMonth(store, DateTime(2031, 5))).where((i) => i.kind == 'manual'), hasLength(1));
+      expect(await repo.stopPayableManual(store, id, DateTime(2031, 5)), 'stopped');
+      expect((await repo.payablesMonth(store, DateTime(2031, 4))).where((i) => i.kind == 'manual'), hasLength(1));
+      expect((await repo.payablesMonth(store, DateTime(2031, 5))).where((i) => i.kind == 'manual'), isEmpty);
+      final once = await repo.savePayableManual(store, mar, const PayableManual(name: '押金', amount: 30000, payDay: 15));
+      expect((await repo.payablesMonth(store, DateTime(2031, 4))).where((i) => i.name == '押金'), isEmpty);
+      expect(await repo.stopPayableManual(store, once, mar), 'deleted');
+    });
+
+    test('示範版：只能看的時候加不了', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      DemoRepository.debugReadOnly = true;
+      addTearDown(() => DemoRepository.debugReadOnly = null);
+      expect(() => repo.savePayableManual(store, DateTime(2031, 3), const PayableManual(name: 'x', amount: 1, payDay: 5)),
+          throwsA(anything));
+    });
   });
 }
