@@ -16,11 +16,14 @@ import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
+import 'services/app_update.dart';
 import 'services/browser_theme_color.dart';
 import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
 import 'services/theme_pref.dart';
 import 'theme.dart';
+import 'widgets/auto_updater.dart';
+import 'widgets/common.dart';
 import 'widgets/content_width_limit.dart';
 
 /// 啟動進度（顯示在網頁的錯誤畫面上，方便診斷）
@@ -66,7 +69,11 @@ Future<void> main() async {
         await markPunchStarted(); // 如果他去收信再登入，這次會沒打到：登入後要提醒重掃
       } catch (_) {}
     }
-    runApp(YinchengApp(state: AppState(repo)));
+    // 剛自動更新完（或按了小鈴鐺的「更新」）：回到更新前那一頁（老闆 2026-12-08）
+    final updated = takeUpdated();
+    final state = AppState(repo);
+    if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
+    runApp(YinchengApp(state: state, updatedToast: updated?.ok ?? false));
   } catch (e) {
     runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -84,8 +91,11 @@ Future<void> main() async {
 }
 
 class YinchengApp extends StatefulWidget {
-  const YinchengApp({super.key, required this.state});
+  const YinchengApp({super.key, required this.state, this.updatedToast = false});
   final AppState state;
+
+  /// 這次打開是剛更新完：上面提示「已更新到最新版」
+  final bool updatedToast;
 
   @override
   State<YinchengApp> createState() => _YinchengAppState();
@@ -93,6 +103,7 @@ class YinchengApp extends StatefulWidget {
 
 class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
   StorePalette? _shown;
+  final _navKey = GlobalKey<NavigatorState>();
 
   @override
   void initState() {
@@ -153,9 +164,18 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄
           // 公版那一份在電腦上放寬一點（老闆 2026-12-02：手機優先，電腦先放寬；櫃台用電腦排班、對帳）
           // 公版的主畫面在電腦上改成左側導覽＋寬版面（修改清單 #55），一欄的限制改由主畫面、各頁自己決定
-          builder: (context, child) => widget.state.kiosk != null || AppConfig.selfSignup
-              ? child!
-              : ContentWidthLimit(maxWidth: 640, child: child!),
+          navigatorKey: _navKey,
+          // 自動更新：找到新版、這時候換不會打斷人才自己重新載入（老闆 2026-12-08；示範版重新整理資料就重來，不自動換）
+          builder: (context, child) => AutoUpdater(
+            navigatorKey: _navKey,
+            enabled: !AppConfig.demo,
+            announceUpdated: widget.updatedToast ? (o) => showTopToastIn(o, '已更新到最新版') : null,
+            check: checkAppUpdate,
+            reload: autoReloadApp,
+            child: widget.state.kiosk != null || AppConfig.selfSignup
+                ? child!
+                : ContentWidthLimit(maxWidth: 640, child: child!),
+          ),
           locale: const Locale('zh', 'TW'),
           supportedLocales: const [Locale('zh', 'TW'), Locale('en')],
           localizationsDelegates: const [

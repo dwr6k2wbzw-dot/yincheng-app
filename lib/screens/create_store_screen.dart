@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../data/auto_update.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/shift_templates.dart';
@@ -63,14 +64,19 @@ class _CreateStoreViewState extends State<CreateStoreView> {
     });
   }
 
+  // 自動更新：店名、名字打了一半就先不換新版（老闆 2026-12-08）
+  bool _filled() => _store.text.isNotEmpty || _me.text.isNotEmpty || _agreed;
+
   @override
   void initState() {
     super.initState();
+    autoUpdateBlockers.add(_filled);
     maybeShowDemoWelcome(context, fresh: true); // 公版示範版：一進來就講明（自己開的店從空白開始）
   }
 
   @override
   void dispose() {
+    autoUpdateBlockers.remove(_filled);
     _store.dispose();
     _me.dispose();
     _storeFocus.dispose();

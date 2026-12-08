@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/auto_update.dart';
 import '../data/password_rules.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -28,9 +29,18 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   bool _show = false;
   bool _saving = false;
   String? _error;
+  // 自動更新：新密碼打了一半就先不換新版（老闆 2026-12-08）
+  bool _filled() => _p1.text.isNotEmpty || _p2.text.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    autoUpdateBlockers.add(_filled);
+  }
 
   @override
   void dispose() {
+    autoUpdateBlockers.remove(_filled);
     _p1.dispose();
     _p2.dispose();
     super.dispose();

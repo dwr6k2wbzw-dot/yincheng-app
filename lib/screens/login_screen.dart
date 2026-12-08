@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import '../data/auto_update.dart';
 import '../data/invite_link.dart';
 import '../data/repository.dart';
 import '../data/subscription.dart';
@@ -34,9 +35,13 @@ class _LoginScreenState extends State<LoginScreen> {
   /// 從邀請連結打開（公版 ?invite=）：直接到「建立帳號・我有邀請碼」、邀請碼填好
   bool _fromLink = false;
 
+  // 自動更新：打了帳號密碼（例如去信箱找密碼）就先不換新版，打的字才不會不見（老闆 2026-12-08）
+  bool _filled() => _email.text.isNotEmpty || _password.text.isNotEmpty || _code.text.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
+    autoUpdateBlockers.add(_filled);
     final code = inviteLinkCode;
     if (code != null) {
       _fromLink = true;
@@ -77,6 +82,7 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   void dispose() {
+    autoUpdateBlockers.remove(_filled);
     // 登入後這頁換成主畫面：把「上一頁」一起拿掉，不然主畫面第一次按返回會沒反應
     _signUp = false;
     _forgetSignUp();

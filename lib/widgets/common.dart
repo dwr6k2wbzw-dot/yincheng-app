@@ -305,9 +305,12 @@ void showMessage(BuildContext context, String msg, {bool error = false, GlobalKe
   ));
 }
 
+/// 標題列下面的提示，直接放在 [overlay]（自動更新在整個畫面最外面，拿不到頁面的 context）
+void showTopToastIn(OverlayState overlay, String msg) => _showTopToast(overlay.context, msg, overlay: overlay);
+
 /// 標題列下面的提示，3 秒後自己消失、不擋點按；找不到最上層就回 false（照一般提示條）
-bool _showTopToast(BuildContext context, String msg) {
-  final overlay = Overlay.maybeOf(context, rootOverlay: true);
+bool _showTopToast(BuildContext context, String msg, {OverlayState? overlay}) {
+  overlay ??= Overlay.maybeOf(context, rootOverlay: true);
   if (overlay == null) return false;
   final theme = Theme.of(context);
   // 標題列下面常常還有一排子分頁（帳務的營收／進貨／庫存，高約 56）：放在它下面，不蓋住子分頁（第四份報告 Q28）

@@ -477,11 +477,38 @@ window.ycCheckUpdate = async function () {
     var r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
     if (!r.ok) return false;
     var v = (await r.text()).trim();
-    return /^[0-9a-f]{6,40}$/.test(v) && v !== window.ycBuild;
+    if (!/^[0-9a-f]{6,40}$/.test(v)) return false;
+    window.ycLatest = v;
+    return v !== window.ycBuild;
   } catch (e) { return false; }
 };
 window.ycReload = function () {
   location.replace(location.pathname + '?u=' + Date.now() + location.hash);
+};
+// 重新載入前記下現在的分頁、要換成哪一版（載入後 ycTakeUpdated 讀回來：切回那一頁、真的換好了才說「已更新到最新版」）
+window.ycMarkUpdated = function (tab) {
+  try { sessionStorage.setItem('yc_updated', JSON.stringify({ tab: tab || '', v: window.ycLatest || '' })); } catch (e) {}
+};
+window.ycTakeUpdated = function () {
+  try {
+    var s = sessionStorage.getItem('yc_updated');
+    if (s === null) return null;
+    sessionStorage.removeItem('yc_updated');
+    var o = JSON.parse(s) || {};
+    return JSON.stringify({ tab: o.tab || '', ok: !!o.v && o.v === window.ycBuild });
+  } catch (e) { return null; }
+};
+// 自動更新（老闆 2026-12-08「不要手動按更新」）：什麼時候換由 App 判斷（lib/widgets/auto_updater.dart）。
+// 同一個新版 30 分鐘內只自動換一次：萬一載回來還是舊版（手機暫存、網路慢），不會一直重新整理，改由小鈴鐺提醒
+window.ycAutoReload = function (tab) {
+  try {
+    var v = window.ycLatest || '', k = 'yc_auto_reload', last = (localStorage.getItem(k) || '').split('|');
+    if (!v || (last[0] === v && Date.now() - (+last[1] || 0) < 30 * 60 * 1000)) return false;
+    localStorage.setItem(k, v + '|' + Date.now());
+  } catch (e) { return false; }
+  window.ycMarkUpdated(tab);
+  window.ycReload();
+  return true;
 };
 // 存檔（損益表）：手機用分享選單（可選「儲存到檔案」），不支援就直接下載
 window.ycSaveFile = async function (bytes, name, mime) {
