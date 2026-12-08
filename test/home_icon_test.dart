@@ -1,7 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/install_hint.dart';
-import 'package:yincheng_ops/services/home_icon.dart';
 
 // 公版：加到手機桌面用店家自己的名字和 logo（老闆 2026-12-08）
 void main() {

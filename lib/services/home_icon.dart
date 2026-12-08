@@ -9,12 +9,6 @@ import '../data/repository.dart';
 @JS('ycSetHomeIcon')
 external void _set(JSString name, JSString logoUrl);
 
-/// 桌面圖示用的 logo：只用店家在「訂位頁的樣子」自己上傳的（內建的圖是獨立建置那兩份的，不拿來用）；沒有＝null
-String? homeIconLogoUrl(BookingProfile? p, {String supabaseUrl = AppConfig.supabaseUrl}) {
-  final path = p?.logoUrl;
-  if (!isUploadedBookingAsset(path)) return null;
-  return bookingAssetUrl(path, supabaseUrl: supabaseUrl, bookBase: '');
-}
 
 String? _last; // 上一次設的（店的 id｜店名｜logo），一樣就不重設
 
@@ -28,7 +22,7 @@ Future<void> syncHomeIcon(Repository repo, Membership? m, {bool force = false}) 
   }
   String? logo;
   try {
-    logo = homeIconLogoUrl(await repo.bookingProfile(m.storeId));
+    logo = homeIconLogoUrl(await repo.bookingProfile(m.storeId), supabaseUrl: AppConfig.supabaseUrl);
   } catch (_) {} // 讀不到就只換名字
   final key = '${m.storeId}|${m.storeName}|$logo';
   if (!force && key == _last) return;
