@@ -431,7 +431,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   key: const Key('manual-bank'),
                   controller: bank,
                   maxLength: 60,
-                  decoration: const InputDecoration(labelText: '銀行（選填，例：玉山 808）')),
+                  decoration: const InputDecoration(labelText: '銀行（選填）', hintText: '例：玉山 808')),
               TextField(
                   key: const Key('manual-account'),
                   controller: account,

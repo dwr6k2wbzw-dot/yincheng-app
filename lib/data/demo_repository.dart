@@ -5,6 +5,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8886,7 +8887,7 @@ class DemoRepository implements Repository {
       final c = contacts.where((c) => c.name.trim() == g.key).firstOrNull;
       final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
       out.add(item('ven:n:${g.key}', 'vendor', g.key,
-          '${g.value.length} 筆進貨${unpaid > 0 && unpaid < total ? '・已核銷 ${(total - unpaid).round()}' : ''}',
+          '${g.value.length} 筆進貨${unpaid > 0 && unpaid < total ? '・已核銷 ${NumberFormat('#,##0').format((total - unpaid).round())}' : ''}',
           unpaid > 0 ? unpaid : total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
           bank: c?.bank, account: c?.account, autoPaid: unpaid == 0));
     }
