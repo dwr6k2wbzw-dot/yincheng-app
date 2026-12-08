@@ -8769,6 +8769,55 @@ class DemoRepository implements Repository {
   final _payablePayees = <String, ({String? payee, String? bank, String? account})>{}; // '店|key'
   final _payableSettings = <String, PayableSettings>{};
 
+  // ---------------- 信箱與雲端（ops 0225）：示範版不連 Google／Dropbox，按「連結」直接當成連好了 ----------------
+  final _cloud = <String, CloudLink>{}; // '店|服務'
+
+  void _cloudOwner(String storeId) {
+    if (_isManager || _staffAt(storeId)) throw Exception('message: 信箱與雲端只有老闆能設定,');
+  }
+
+  @override
+  Future<List<CloudLink>> cloudLinks(String storeId) async {
+    _cloudOwner(storeId);
+    return [for (final p in const ['dropbox', 'google']) if (_cloud['$storeId|$p'] case final l?) l];
+  }
+
+  @override
+  Future<CloudProviders> cloudProviders() async => const CloudProviders(google: true, dropbox: true);
+
+  /// 示範版：直接連好、回空字串（畫面不用轉去別的網站）
+  @override
+  Future<String> cloudLinkStartUrl(String storeId, String provider, String returnTo) async {
+    _cloudOwner(storeId);
+    _cloud['$storeId|$provider'] = CloudLink(
+      provider: provider,
+      email: provider == 'google' ? 'shop.demo@gmail.com' : 'shop.demo@example.com',
+      scopes: provider == 'google' ? const [gmailScope, driveScope] : const [],
+      linkedAt: DateTime.now(),
+    );
+    return '';
+  }
+
+  @override
+  Future<void> cloudUnlink(String storeId, String provider) async {
+    _cloudOwner(storeId);
+    _cloud.remove('$storeId|$provider');
+  }
+
+  @override
+  Future<void> cloudBackupNow(String storeId, String provider) async {
+    _cloudOwner(storeId);
+    final l = _cloud['$storeId|$provider'];
+    if (l == null || !l.canStore) throw Exception('message: 還沒連結可以放檔案的雲端,');
+    final n = DateTime.now();
+    final store = (await myMemberships()).where((m) => m.storeId == storeId).firstOrNull?.storeName ?? '示範店';
+    final d = '${n.year}-${n.month.toString().padLeft(2, '0')}-${n.day.toString().padLeft(2, '0')}';
+    _cloud['$storeId|$provider'] = CloudLink(
+      provider: l.provider, email: l.email, scopes: l.scopes, linkedAt: l.linkedAt,
+      lastBackupAt: n, lastBackupFile: '${store}_$d.xlsx',
+    );
+  }
+
   void _payablesOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
