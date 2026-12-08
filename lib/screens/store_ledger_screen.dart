@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -56,11 +57,38 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     super.initState();
     final m = bizMonth();
     _month = DateTime(m.year, m.month - 1);
+    overviewDataChanged.addListener(_onDataChanged);
+  }
+
+  @override
+  void dispose() {
+    overviewDataChanged.removeListener(_onDataChanged);
+    super.dispose();
+  }
+
+  // 進貨、營收改了（lib/data/data_changes.dart）：帳務在畫面上就重讀，不在就等切回來再讀
+  // （Codex P2：在「進貨與庫存」改了月結進貨再切回來，廠商合計還是舊的，開關會照舊數字按下去）
+  bool _visible = true, _stale = false;
+  void _onDataChanged() {
+    if (!mounted || _future == null) return;
+    if (_visible) {
+      _reload();
+    } else {
+      _stale = true;
+    }
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final visible = TickerMode.valuesOf(context).enabled;
+    if (visible && !_visible && _stale) {
+      _stale = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload();
+      });
+    }
+    _visible = visible;
     _future ??= _load();
   }
 
