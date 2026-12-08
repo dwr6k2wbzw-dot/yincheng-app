@@ -43,6 +43,19 @@ void main() {
     expect(find.text('已登記'), findsNothing);
   });
 
+  // 老闆 2026-12-08：自動更新完的「已更新到最新版」一直不消失。
+  // 插進去之後畫面還沒畫（自動更新剛載入、手機在背景），3 秒就先到了；要從真的出現在畫面上才開始算
+  testWidgets('還沒畫出來 3 秒就過了：出現後照樣 3 秒消失', (t) async {
+    await t.pumpWidget(MaterialApp(navigatorKey: GlobalKey<NavigatorState>(), home: const Scaffold(body: Text('主畫面'))));
+    final overlay = t.state<NavigatorState>(find.byType(Navigator)).overlay!;
+    showTopToastIn(overlay, '已更新到最新版');
+    // pump(時間) 先把時間往前推、再畫：3 秒到的時候提示還沒畫上去
+    await t.pump(const Duration(seconds: 4));
+    await t.pump(const Duration(seconds: 3));
+    await t.pump();
+    expect(find.text('已更新到最新版'), findsNothing);
+  });
+
   testWidgets('錯誤訊息照舊用下面的提示條', (t) async {
     await t.pumpWidget(MaterialApp(
       home: Scaffold(

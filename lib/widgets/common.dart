@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -336,21 +338,37 @@ bool _showTopToast(BuildContext context, String msg, {OverlayState? overlay}) {
   // 公版電腦版面（修改清單 #55）：寬螢幕上置中、最寬 520，不要從左拉到右
   final w = MediaQuery.sizeOf(overlay.context).width; // 最上層的寬度（另外開的頁面在電腦上只有中間一欄）
   final side = AppConfig.selfSignup && w > 560 ? (w - 520) / 2 : 15.0;
-  final entry = OverlayEntry(
-    builder: (_) => Positioned(
-      top: top,
-      left: side,
-      right: side,
-      child: IgnorePointer(
-        child: Semantics(
-          liveRegion: true,
-          child: Material(
-            color: bg,
-            elevation: 6,
-            borderRadius: BorderRadius.circular(4),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              child: Text(msg, style: TextStyle(color: fg, fontSize: AppType.body)),
+  // 從真的畫上畫面那一刻才開始算 3 秒（老闆 2026-12-08「已更新到最新版」一直不消失）：
+  // 原本插進去就開始算，自動更新剛載入、畫面還沒畫出來時 3 秒就到了，那時判斷「不在畫面上」不拿掉，之後畫出來就永遠留著
+  late final OverlayEntry entry;
+  var gone = false;
+  void dismiss() {
+    if (gone) return;
+    gone = true;
+    try {
+      entry.remove();
+    } catch (_) {} // 整層已經換掉了（例如重新登入），提示跟著不見
+  }
+
+  entry = OverlayEntry(
+    builder: (_) => _DismissAfter(
+      after: const Duration(seconds: 3),
+      onDone: dismiss,
+      child: Positioned(
+        top: top,
+        left: side,
+        right: side,
+        child: IgnorePointer(
+          child: Semantics(
+            liveRegion: true,
+            child: Material(
+              color: bg,
+              elevation: 6,
+              borderRadius: BorderRadius.circular(4),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                child: Text(msg, style: TextStyle(color: fg, fontSize: AppType.body)),
+              ),
             ),
           ),
         ),
@@ -358,10 +376,37 @@ bool _showTopToast(BuildContext context, String msg, {OverlayState? overlay}) {
     ),
   );
   overlay.insert(entry);
-  Future<void>.delayed(const Duration(seconds: 3), () {
-    if (entry.mounted) entry.remove();
-  });
   return true;
+}
+
+/// 第一次畫上畫面後過 [after] 叫 [onDone]（上面提示用）
+class _DismissAfter extends StatefulWidget {
+  const _DismissAfter({required this.after, required this.onDone, required this.child});
+  final Duration after;
+  final VoidCallback onDone;
+  final Widget child;
+
+  @override
+  State<_DismissAfter> createState() => _DismissAfterState();
+}
+
+class _DismissAfterState extends State<_DismissAfter> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer(widget.after, widget.onDone);
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// 提示條要往上抬多少，才會在 [key] 那一塊的上面；那一塊不在畫面下半部（捲走了、還沒畫出來）就照預設位置（null）。
