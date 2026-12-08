@@ -580,6 +580,11 @@ class DemoRepository implements Repository {
   @override
   Future<void> signIn(String email, String password, {String? captchaToken}) async {
     await Future.delayed(const Duration(milliseconds: 300));
+    // 換身分進來一律從範例的第一家店開始（掌櫃功能測試第二輪 #8：上次切到示範咖啡館，
+    // 再用店長的連結進來會停在咖啡館、身分變正職，看起來像店長權限壞掉）
+    try {
+      await (await SharedPreferences.getInstance()).remove('last_store_id');
+    } catch (_) {}
     _email = email;
     _signedIn = true;
     _auth.add(true);
@@ -6165,6 +6170,12 @@ class DemoRepository implements Repository {
     }
   }
 
+  /// 範例訂位的那一天（營業日：早上 6 點前算前一天）
+  DateTime get _seedDay {
+    final n = DateTime.now().subtract(const Duration(hours: 6));
+    return DateTime(n.year, n.month, n.day);
+  }
+
   /// 示範用的今天訂位（時間軸、座位圖看得到東西；2026-11-01）
   List<Reservation> _seedReservations(String storeId) {
     final n = DateTime.now().subtract(const Duration(hours: 6));
@@ -6317,6 +6328,7 @@ class DemoRepository implements Repository {
               (r) =>
                   phoneDigitsOf(r.phone) == p &&
                   r.status == 'no_show' &&
+                  !r.autoNoshow && // 系統自動標的不算（ops 0219）
                   (resetDay == null || r.date.isAfter(resetDay)),
             )
             .length,
@@ -6806,15 +6818,16 @@ class DemoRepository implements Repository {
   @override
   Future<List<AppNotification>> reservationEvents(String storeId) async {
     await _pullWebBookings(storeId);
-    return [...?_webEvents[storeId]?.reversed, if (!_fresh) ..._sampleReservationEvents()];
+    return [...?_webEvents[storeId]?.reversed, if (!_fresh) ..._sampleReservationEvents(storeId)];
   }
 
-  List<AppNotification> _sampleReservationEvents() => [
+  // 跟範例訂位的王先生同一筆：今天 20:00（咖啡館 12:00）；掌櫃功能測試第二輪 #8：原本寫死 10/19
+  List<AppNotification> _sampleReservationEvents(String storeId) => [
     AppNotification(
       id: 901,
       kind: 'reservation',
       title: '新訂位',
-      body: '王 先生・10/19 20:00・2 位',
+      body: '王先生・${_seedDay.month}/${_seedDay.day} ${_cafeDemo(storeId) ? '12:00' : '20:00'}・2 位',
       actorName: '客人',
       createdAt: DateTime.now().subtract(const Duration(minutes: 12)),
     ),
@@ -7136,6 +7149,16 @@ class DemoRepository implements Repository {
     ];
   }
 
+  /// 阿明漏打下班那一天：昨天以前、範例班表上他最近一天有上班的日子（範例班表每 7 天休 2 天：日 % 7 < 2 是休）。
+  /// 掌櫃功能測試第二輪 #8：原本一律寫昨天，昨天剛好排休就變成「排休卻漏打下班」
+  DateTime get _mingMissDay {
+    for (var k = 1; k <= 7; k++) {
+      final d = _daysAgo(k);
+      if (d.day % 7 >= 2) return d;
+    }
+    return _daysAgo(1);
+  }
+
   @override
   Future<List<AttendanceAnomaly>> attendanceAnomalies(
     String storeId,
@@ -7149,11 +7172,11 @@ class DemoRepository implements Repository {
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
       AttendanceAnomaly(
         kind: 'missing_out',
-        businessDate: _daysAgo(1),
+        businessDate: _mingMissDay,
         personId: 'f0',
         personName: _dn('f0', '阿明'),
         punchId: 'demo0',
-        at: _at(_daysAgo(1), '18:00'),
+        at: _at(_mingMissDay, '18:00'),
         punchType: 'in',
         detail: '上班後 14 小時內沒有下班',
       ),
@@ -7201,26 +7224,28 @@ class DemoRepository implements Repository {
     DateTime to,
   ) async {
     if (_fresh) return const [];
-    final d = _daysAgo(1);
-    if (!_inDays(d, from, to)) return const []; // 照選的期間（第四份報告 Q29）
+    final d = _daysAgo(1), md = _mingMissDay;
     DateTime at(int h, int m) => DateTime(d.year, d.month, d.day, h, m);
     final demo2 = _lastReview('demo2') == 'confirmed';
     // 跟原始紀錄、匯出的 CSV 同一份：兩個人都只打了上班卡、漏打下班 → 沒有下班時間、不算工時
     // （第四份報告 Q18：原本這裡自己補了 23:30、23:00 下班，算了 9 小時 28 分，原始紀錄卻寫不計入）
     return [
-      AttendanceSession(
-        personId: 'f0',
-        personName: _dn('f0', '阿明'),
-        businessDate: d,
-        inAt: at(18, 0),
-      ),
-      AttendanceSession(
-        personId: 'p0',
-        personName: _dn('p0', '小魚'),
-        businessDate: d,
-        inAt: at(19, 2),
-        pending: !demo2,
-      ),
+      // 照選的期間（第四份報告 Q29）
+      if (_inDays(md, from, to))
+        AttendanceSession(
+          personId: 'f0',
+          personName: _dn('f0', '阿明'),
+          businessDate: md,
+          inAt: DateTime(md.year, md.month, md.day, 18),
+        ),
+      if (_inDays(d, from, to))
+        AttendanceSession(
+          personId: 'p0',
+          personName: _dn('p0', '小魚'),
+          businessDate: d,
+          inAt: at(19, 2),
+          pending: !demo2,
+        ),
     ];
   }
 
@@ -7598,10 +7623,10 @@ class DemoRepository implements Repository {
     final demo2 = _lastReview('demo2');
     return [
       AttendanceExportRow(
-        businessDate: d,
+        businessDate: _mingMissDay,
         personName: _dn('f0', '阿明'),
         punchType: 'in',
-        punchedAt: DateTime(d.year, d.month, d.day, 18),
+        punchedAt: _at(_mingMissDay, '18:00'),
         storeName: _ycName,
         source: 'qr',
         status: 'ok',

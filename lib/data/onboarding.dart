@@ -151,6 +151,9 @@ List<String> normalizeSlots(Iterable<String> raw) {
 }
 
 /// 每天名額欄位：空白＝不限；回 (數字, 問題)
+/// 開店設定「每個時段最多幾組」先放的建議值（一般小店一個時段 4 桌左右；店家看到可以改，空白＝不限）
+const suggestedSlotGroups = 4;
+
 (int?, String?) parseDayLimit(String raw, int max, String label) {
   final t = raw.trim();
   if (t.isEmpty) return (null, null);

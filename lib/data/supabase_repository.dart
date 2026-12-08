@@ -3429,7 +3429,7 @@ class SupabaseRepository implements Repository {
     final list = phoneDigits.where((p) => p.length >= 8).toList();
     if (list.isEmpty) return {};
     final r = await Future.wait<dynamic>([
-      _db.from('reservations').select('phone_digits, status, slot_date').eq('store_id', storeId).inFilter('phone_digits', list),
+      _db.from('reservations').select('phone_digits, status, slot_date, auto_noshow').eq('store_id', storeId).inFilter('phone_digits', list),
       _db.from('reservation_guests').select().eq('store_id', storeId).inFilter('phone_digits', list),
     ]);
     final profiles = {for (final g in (r[1] as List)) (g['phone_digits'] as String): GuestProfile.fromRow(g as Map<String, dynamic>)};
@@ -3440,7 +3440,8 @@ class SupabaseRepository implements Repository {
       var visits = 0, noShows = 0;
       for (final x in (r[0] as List).where((x) => x['phone_digits'] == p)) {
         if (x['status'] == 'arrived') visits++;
-        if (x['status'] == 'no_show') {
+        // 系統自動標的未到不算（ops 0219；掌櫃功能測試第二輪 #6：設定寫不算，卡片卻寫「未到 1 次」）
+        if (x['status'] == 'no_show' && x['auto_noshow'] != true) {
           final d = DateTime.parse(x['slot_date'] as String);
           if (resetDay == null || d.isAfter(resetDay)) noShows++;
         }
