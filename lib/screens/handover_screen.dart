@@ -99,9 +99,11 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
 
 /// 交接・提醒頁：兩個分頁「交接」「提醒」
 class HandoverScreen extends StatefulWidget {
-  const HandoverScreen({super.key, required this.membership, this.initialTab = 0});
+  const HandoverScreen({super.key, required this.membership, this.initialTab = 0, this.embedded = false});
   final Membership membership;
   final int initialTab; // 0＝交接、1＝提醒（從小鈴鐺通知點進來）
+  /// 放在主畫面分頁裡（公版兼職的「交接」分頁，老闆 2026-12-08）：不要標題、返回鍵，只留「交接／提醒」兩個分頁
+  final bool embedded;
   @override
   State<HandoverScreen> createState() => _HandoverScreenState();
 }
@@ -1312,7 +1314,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final onReminders = _tabs.index == 1;
     return Scaffold(
       appBar: AppBar(
-        title: Text(pageTitle('交接・提醒', widget.membership.storeName, storeFirst: true)),
+        title: widget.embedded ? null : Text(pageTitle('交接・提醒', widget.membership.storeName, storeFirst: true)),
+        automaticallyImplyLeading: !widget.embedded,
+        toolbarHeight: widget.embedded ? 0 : null,
         bottom: TabBar(controller: _tabs, tabs: [
           Tab(text: b == null || b.unreadCount(_me) == 0 ? '交接' : '交接（${b.unreadCount(_me)}）'),
           Tab(text: b == null || b.pendingCount(bizToday()) == 0 ? '提醒' : '提醒（${b.pendingCount(bizToday())}）'),
