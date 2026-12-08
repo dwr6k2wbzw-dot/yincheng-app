@@ -1782,7 +1782,10 @@ class DemoRepository implements Repository {
   final _notifSeen = <String, DateTime>{};
   @override
   Future<NotificationFeed> notifications(String storeId) async {
-    if (_fresh) return NotificationFeed(const [], _notifSeen[storeId]);
+    // 示範訂位頁（demo/book/）客人訂的位也進小鈴鐺，跟正式版一樣（正式版由資料庫觸發器產生「新訂位」）
+    await _pullWebBookings(storeId);
+    final web = [...?_webEvents[storeId]];
+    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId]);
     final now = DateTime.now();
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
@@ -1804,6 +1807,8 @@ class DemoRepository implements Repository {
       for (final r in board.reminders)
         AppNotification(
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
+      ...web,
+      ..._sampleReservationEvents(storeId),
     ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId]);
   }
 

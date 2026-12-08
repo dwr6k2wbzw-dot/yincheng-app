@@ -18,7 +18,7 @@ import 'store_docs_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
 
-/// 標題列的小鈴鐺（老闆 2026-10-12）：新交接、新提醒、班表修改、App 有新版本時顯示紅色數字。
+/// 標題列的小鈴鐺（老闆 2026-10-12）：新訂位、取消訂位、新交接、新提醒、班表修改、App 有新版本時顯示紅色數字。
 /// 打開 App、回到 App、之後每 2 分鐘檢查一次。自己做的事不提醒自己。
 class NotificationBell extends StatefulWidget {
   const NotificationBell({super.key, required this.membership, this.onOpenSchedule, this.labeled = false});
@@ -265,8 +265,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const SizedBox(height: 12),
                 const InfoLine(
                   icon: null,
-                  text: '新交接、新提醒、改班表、App 新版本會通知',
-                  detail: '有人新增交接、新增提醒、修改班表，或 App 有新版本時會通知；自己做的不會通知自己。',
+                  text: '新訂位、取消訂位、新交接、新提醒、改班表、App 新版本會通知',
+                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表，或 App 有新版本時會通知；自己做的不會通知自己。',
                 ),
               ]),
             );

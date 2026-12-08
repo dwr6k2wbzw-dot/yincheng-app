@@ -124,6 +124,12 @@ void main() {
       expect((await repo.notifications('xc')).seenAt, isNotNull);
     });
 
+    test('小鈴鐺也有訂位通知（跟正式版一樣）', () async {
+      final repo = await signIn('owner@demo');
+      final items = (await repo.notifications('yc')).items;
+      expect(items.where((n) => n.kind == 'reservation' && n.title == '新訂位'), isNotEmpty);
+    });
+
     test('署名跟著登入的身分', () async {
       final repo = await signIn('manager@demo');
       await repo.addHandover('yc', '叫貨', const [], null);
