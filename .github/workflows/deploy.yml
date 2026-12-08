@@ -129,6 +129,8 @@ jobs:
           # booking.barcitynorth.com 用的一份：訂位頁放在網站最上層（/xcw/、/yincheng/），網站地圖換成新網址
           mkdir -p "$RUNNER_TEMP/booking" && cp -a build/web/book/. "$RUNNER_TEMP/booking/"
           cp tool/seo/google*.html "$RUNNER_TEMP/booking/"
+          # 營運 App 連結 Gmail、雲端硬碟、Dropbox 的隱私權說明（Google OAuth 同意畫面要放在授權網域上，2026-12-08）
+          cp tool/booking_site/*.html "$RUNNER_TEMP/booking/"
           sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
           grep -q "$site/xcw/" "$RUNNER_TEMP/booking/sitemap.xml"
       - uses: actions/upload-artifact@v7

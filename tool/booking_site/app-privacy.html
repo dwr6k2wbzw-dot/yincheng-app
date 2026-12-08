@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>營運 App 連結 Gmail、雲端硬碟、Dropbox 的隱私權說明｜隱城・小城外</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #0A0A09; color: #E9E4DA; font: 16px/1.75 -apple-system, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+  main { max-width: 680px; margin: 0 auto; padding: 56px 24px 80px; }
+  .mark { letter-spacing: .24em; font-size: 12px; color: #B89B5E; text-transform: uppercase; }
+  h1 { font-size: 26px; font-weight: 600; line-height: 1.4; margin: 12px 0 4px; }
+  .meta { color: #8E887C; font-size: 14px; margin: 0 0 32px; }
+  h2 { font-size: 18px; font-weight: 600; margin: 40px 0 8px; color: #F4EFE6; }
+  ul { padding-left: 1.2em; } li { margin: 6px 0; }
+  a { color: #D8BE85; }
+  .en { margin-top: 48px; padding-top: 24px; border-top: 1px solid #2A2823; color: #B7B0A3; font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <div class="mark">隱城・小城外</div>
+  <h1>營運 App 連結 Gmail、雲端硬碟、Dropbox 的隱私權說明</h1>
+  <p class="meta">版本 2026-12-08</p>
+
+  <p>隱城、小城外的員工營運 App（以下稱「App」）只給兩家店的老闆、員工使用。老闆可以在 App 裡自己選擇連結店裡的 Gmail、Google 雲端硬碟或 Dropbox；這份說明 App 連上之後會讀什麼、存什麼、不做什麼。</p>
+
+  <h2>Gmail：只讀，不寄、不改、不刪</h2>
+  <ul>
+    <li>用途：找出廠商寄來的發票、對帳單，讀出廠商、日期、金額、品項，變成「待確認的進貨」；老闆、店長按確認才算數。老闆也可以叫 App 裡的 AI 助理找廠商的信、整理內容。</li>
+    <li>權限只有「讀取」：App 不會替你寄信、改信、刪信或標記信件。</li>
+    <li>App 只留下讀出的進貨內容和那封信的附件，其他信件內容不會留下來。</li>
+  </ul>
+
+  <h2>Google 雲端硬碟、Dropbox：只碰 App 自己建立的檔案</h2>
+  <ul>
+    <li>用途：每天把店裡的帳務資料存成 Excel，放進雲端的「營運 App 備份」資料夾；老闆也可以叫 AI 助理把指定資料存成檔案放進去。</li>
+    <li>Google 雲端硬碟只用「App 建立的檔案」權限，Dropbox 只用「App 專屬資料夾」：雲端裡的其他檔案 App 看不到、改不到。</li>
+    <li>備份不放員工的身分證字號、銀行帳號。</li>
+  </ul>
+
+  <h2>存在哪裡、給誰</h2>
+  <ul>
+    <li>連結用的授權碼加密存在 App 的資料庫（Supabase，位於南韓首爾機房），只有後台程式用得到，員工、店長都看不到。</li>
+    <li>讀發票、回答問題時，信件內容會交給 AI 服務（Anthropic）處理一次，不會拿去訓練模型。</li>
+    <li>不賣、不分享給其他人，也不拿來打廣告。</li>
+  </ul>
+
+  <h2>取消連結</h2>
+  <ul>
+    <li>在 App「設定 → 信箱與雲端」按「解除連結」，App 會刪掉授權碼，之後讀不到也寫不到。</li>
+    <li>也可以直接到 <a href="https://myaccount.google.com/permissions">Google 帳戶的第三方存取權</a>或 Dropbox「設定 → 已連結的應用程式」移除。</li>
+    <li>已經存進雲端的備份檔是你的檔案，App 不會因為解除連結而刪掉它們。</li>
+  </ul>
+
+  <h2>聯絡</h2>
+  <p>有問題請寄信到 <a href="mailto:yincheng2020@gmail.com">yincheng2020@gmail.com</a>。</p>
+
+  <p class="en">Limited Use: this app's use and transfer of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Gmail access is read-only and used only to turn supplier invoices into purchase drafts and to answer the store owner's own questions; Drive access is limited to files this app creates. Data is never sold, used for advertising, or used to train AI models.</p>
+</main>
+</body>
+</html>
