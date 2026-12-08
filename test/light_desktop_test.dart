@@ -94,7 +94,7 @@ void main() {
 
   testWidgets('更多 → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
     await _pump(tester, const Size(390, 844), palette: StorePalette.light);
-    themeChoice.value = ThemeChoice.system; // 公版沒選過＝跟手機（測試是兩家店的建置，預設深色）
+    themeChoice.value = ThemeChoice.system; // 先選成跟手機，看選單能不能換
     await tester.tap(find.descendant(
         of: find.byType(NavigationBar), matching: find.text('更多')));
     await tester.pumpAndSettle();

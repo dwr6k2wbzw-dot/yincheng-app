@@ -10,8 +10,9 @@ import '../theme.dart';
 // 載入畫面讀同一個名字：兩家店 tool/patch_index.py、公版 tool/saas_boot.py
 const _key = AppConfig.selfSignup ? 'saas_theme_choice' : 'theme_choice';
 
-/// 沒選過用哪一種：公版跟手機；兩家店照舊深色（黑金），自己選了才換
-const defaultThemeChoice = AppConfig.selfSignup ? ThemeChoice.system : ThemeChoice.dark;
+/// 沒選過用哪一種：公版、兩家店都是深色，自己選了才換
+/// 沒選過一律深色（公版原本跟手機設定；老闆 2026-12-08「公版預設的外觀顏色都改為深色」）
+const defaultThemeChoice = ThemeChoice.dark;
 
 /// 目前的選擇；main.dart 聽它換配色
 final themeChoice = ValueNotifier<ThemeChoice>(defaultThemeChoice);
