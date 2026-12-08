@@ -12,6 +12,7 @@ import '../widgets/content_width_limit.dart';
 import '../widgets/demo_notice.dart';
 import '../widgets/lazy_indexed_stack.dart';
 import '../widgets/terms_consent.dart';
+import '../widgets/install_app.dart';
 import '../data/subscription.dart';
 import '../data/repository.dart';
 import '../config.dart';
@@ -113,6 +114,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 公版示範版：一進來就講明資料不會留下（老闆 2026-12-02）
     final cur = state.current;
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
+    // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到
+    if (cur != null && !state.loading) maybeShowInstallHint(context);
     final msg = state.inviteResult;
     if (msg != null && !state.loading) {
       state.inviteResult = null;
@@ -323,6 +326,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           pickThemeChoice(context);
                           return;
                         }
+                        if (v == 'install') {
+                          showInstallSheet(context);
+                          return;
+                        }
                         if (v == 'code') {
                           enterInviteCode(context);
                           return;
@@ -385,6 +392,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           const PopupMenuItem(
                               value: 'asetup',
                               child: ListTile(leading: Icon(Icons.checklist_rtl), title: Text('打卡開始使用'))),
+                        // 加到手機桌面（老闆 2026-12-08）：已經從桌面打開、電腦上不出現
+                        if (installEntryShown(installWay()))
+                          const PopupMenuItem(
+                              key: Key('menu-install'),
+                              value: 'install',
+                              child: ListTile(leading: Icon(Icons.add_to_home_screen), title: Text('加到手機桌面'))),
                         // 外觀（修改清單 #54，老闆 2026-12-07「兩家店也開」）：沒選過照舊深色；每台裝置自己記
                         const PopupMenuItem(
                             key: Key('menu-theme'),

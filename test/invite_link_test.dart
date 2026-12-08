@@ -16,9 +16,10 @@ void main() {
     });
   });
 
-  test('邀請連結只帶這份 App 的網址和邀請碼（原本網址上的其他參數不帶）', () {
+  test('邀請連結只帶這份 App 的網址和邀請碼（原本網址上的其他參數不帶）；LINE 改用手機瀏覽器打開', () {
     final base = Uri.parse('https://example.com/app/saas/?invite=OLD&x=1');
-    expect(inviteLinkFor('ABCDE-12345', base), 'https://example.com/app/saas/?invite=ABCDE-12345');
+    expect(inviteLinkFor('ABCDE-12345', base),
+        'https://example.com/app/saas/?invite=ABCDE-12345&openExternalBrowser=1');
   });
 
   group('邀請訊息', () {
@@ -26,11 +27,11 @@ void main() {
     String msg({required bool saas}) => inviteMessage(
         name: '小明', storeNames: '甲店', role: '正職', code: 'ABCDE-12345', base: base, saas: saas);
 
-    test('隱城／小城外這一份跟原本一字不差', () {
+    test('隱城／小城外這一份：網址多 openExternalBrowser=1（從 LINE 點開改用手機瀏覽器，才加得到桌面），其他照舊', () {
       expect(
           msg(saas: false),
           '小明 你好，邀請你使用甲店的營運管理 App（正職）：\n'
-          '1. 用手機打開 https://example.com/app/\n'
+          '1. 用手機打開 https://example.com/app/?openExternalBrowser=1\n'
           '2. 按「第一次使用？用邀請碼建立帳號」\n'
           '3. 輸入你的 Email、設定密碼，邀請碼填 ABCDE-12345\n'
           '邀請碼 14 天內有效，只能用一次。');
@@ -38,7 +39,7 @@ void main() {
 
     test('公版：連結帶邀請碼、按鈕名稱跟登入頁一樣', () {
       final m = msg(saas: true);
-      expect(m, contains('https://example.com/app/?invite=ABCDE-12345'));
+      expect(m, contains('https://example.com/app/?invite=ABCDE-12345&openExternalBrowser=1'));
       expect(m, contains('「建立帳號並加入」'));
       expect(m, contains('邀請你用「掌櫃」App 加入「甲店」，身分是正職'));
       expect(m, contains('14 天內有效、只能用一次'));

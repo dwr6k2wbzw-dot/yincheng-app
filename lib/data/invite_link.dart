@@ -12,8 +12,9 @@ String? normalizeInviteCode(String? raw) {
   return '${s.substring(0, 5)}-${s.substring(5)}';
 }
 
-/// 邀請連結：這份 App 的網址（不帶其他參數）＋?invite=
-String inviteLinkFor(String code, Uri base) => '${base.origin}${base.path}?invite=$code';
+/// 邀請連結：這份 App 的網址（不帶其他參數）＋?invite=；openExternalBrowser=1 讓 LINE 改用手機的瀏覽器打開，
+/// 才加得到手機桌面（老闆 2026-12-08；App 一打開就把這個參數拿掉，tool/patch_index.py 的 yc-install）
+String inviteLinkFor(String code, Uri base) => '${base.origin}${base.path}?invite=$code&openExternalBrowser=1';
 
 /// 這次打開 App 的網址帶的邀請碼（只有公版）；用掉或使用者不要了就清掉，同一次打開只處理一次
 String? _linkCode = AppConfig.selfSignup ? normalizeInviteCode(Uri.base.queryParameters['invite']) : null;
@@ -30,7 +31,7 @@ String inviteMessage(
     required bool saas}) {
   if (!saas) {
     return '$name 你好，邀請你使用$storeNames的營運管理 App（$role）：\n'
-        '1. 用手機打開 ${base.origin}${base.path}\n'
+        '1. 用手機打開 ${base.origin}${base.path}?openExternalBrowser=1\n'
         '2. 按「第一次使用？用邀請碼建立帳號」\n'
         '3. 輸入你的 Email、設定密碼，邀請碼填 $code\n'
         '邀請碼 14 天內有效，只能用一次。';

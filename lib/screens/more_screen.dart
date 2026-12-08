@@ -7,6 +7,7 @@ import '../data/models.dart';
 import '../services/theme_pref.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/install_app.dart';
 import 'change_password_screen.dart';
 import 'delete_account_screen.dart';
 import 'export_center_screen.dart';
@@ -168,6 +169,14 @@ class MoreScreen extends StatelessWidget {
             subtitle: '${themeChoiceLabel(c)}・只改這台裝置',
             onTap: () => pickThemeChoice(context)),
       ),
+      // 加到手機桌面（老闆 2026-12-08）：已經從桌面打開、電腦上不出現
+      if (installEntryShown(installWay()))
+        SettingsTile(
+            key: const Key('more-install'),
+            icon: Icons.add_to_home_screen,
+            title: '加到手機桌面',
+            subtitle: '像一般 App 一樣從桌面打開',
+            onTap: () => showInstallSheet(context)),
       // 手機通知（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了；打卡平板的公用帳號不給
       if (AppConfig.selfSignup && state.kiosk == null)
         SettingsTile(
