@@ -1,22 +1,60 @@
 import 'dart:js_interop';
 
-/// App 新版本檢查（小鈴鐺）：比對網頁內的版本號與伺服器上的 version.txt（JS 在 tool/patch_index.py）
+import '../data/auto_update.dart';
+import '../data/data_changes.dart';
+
+/// App 新版本檢查：比對網頁內的版本號與伺服器上的 version.txt（JS 在 tool/patch_index.py）。
+/// 小鈴鐺和自動更新（lib/widgets/auto_updater.dart）都會問，一分鐘內問過就用上次的答案，不重複下載。
 @JS('ycCheckUpdate')
 external JSPromise<JSBoolean> _ycCheckUpdate();
 @JS('ycReload')
 external void _ycReload();
+@JS('ycMarkUpdated')
+external void _ycMarkUpdated(String tab);
+@JS('ycTakeUpdated')
+external String? _ycTakeUpdated();
+@JS('ycAutoReload')
+external bool _ycAutoReload(String tab);
 
-Future<bool> checkAppUpdate() async {
+DateTime? _checkedAt;
+bool _hasUpdate = false;
+
+Future<bool> checkAppUpdate({bool fresh = false}) async {
+  final now = DateTime.now();
+  if (_hasUpdate) return true; // 已經知道有新版：不用再問
+  final recent = _checkedAt != null &&
+      now.difference(_checkedAt!) < const Duration(minutes: 1);
+  if (!fresh && recent) return false;
+  _checkedAt = now;
   try {
-    return (await _ycCheckUpdate().toDart).toDart;
+    return _hasUpdate = (await _ycCheckUpdate().toDart).toDart;
   } catch (_) {
     return false; // 本機開發或網路不通：當作沒有新版
   }
 }
 
-/// 重新載入成最新版（網址加時間參數，避開手機暫存的舊網頁）
+/// 重新載入成最新版（網址加時間參數，避開手機暫存的舊網頁）；載入後回到現在這一頁
 void reloadApp() {
   try {
+    _ycMarkUpdated(shownTab.value ?? '');
     _ycReload();
   } catch (_) {}
+}
+
+/// 自動更新：重新載入成最新版；這個新版剛自動換過（載回來還是舊的）就不換，回 false
+bool autoReloadApp(String? tab) {
+  try {
+    return _ycAutoReload(tab ?? '');
+  } catch (_) {
+    return false;
+  }
+}
+
+/// 這次打開是不是剛更新完（重新載入前記下的分頁、有沒有真的換到新版）；不是回 null
+UpdatedOnLoad? takeUpdated() {
+  try {
+    return parseUpdated(_ycTakeUpdated());
+  } catch (_) {
+    return null;
+  }
 }

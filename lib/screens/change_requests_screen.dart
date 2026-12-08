@@ -505,7 +505,7 @@ class _ChangeRequestDetailScreenState extends State<ChangeRequestDetailScreen> {
           Expanded(child: Text('上線中…')),
         ]));
       case ChangeStatus.merged:
-        text('已上線！約 10 分鐘後小鈴鐺會出現「App 有新版本」，點一下就會換成新版。', color: AppColors.good);
+        text('已上線！約 10 分鐘後 App 會在沒人用的時候自己換成新版；想馬上換，點小鈴鐺的「App 有新版本」。', color: AppColors.good);
       case ChangeStatus.cancelled:
         text('已取消', color: AppColors.muted);
     }
