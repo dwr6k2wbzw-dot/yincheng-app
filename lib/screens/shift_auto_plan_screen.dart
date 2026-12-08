@@ -1597,9 +1597,3 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     );
   }
 }
-
-/// 草稿下面那一欄的標題：問題（要改的）跟提醒分開數；公布前「還有 N 個問題沒處理」數的就是這裡的問題
-@visibleForTesting
-String issuesTitle(int problems, int reminders) => problems == 0
-    ? '提醒（$reminders）'
-    : (reminders == 0 ? '問題清單（$problems）' : '問題清單（$problems）・提醒（$reminders）');

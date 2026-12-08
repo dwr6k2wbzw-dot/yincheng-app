@@ -9,7 +9,7 @@ import 'package:yincheng_ops/data/onboarding.dart';
 import 'package:yincheng_ops/data/start_todo.dart';
 import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/data/subscription.dart';
-import 'package:yincheng_ops/screens/shift_plan_screen.dart' show issuesTitle;
+import 'package:yincheng_ops/data/schedule_health.dart' show issuesTitle;
 import 'package:yincheng_ops/services/staff_xlsx.dart' show rosterStatus;
 
 void main() {
