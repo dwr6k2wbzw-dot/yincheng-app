@@ -365,7 +365,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                     Text(
                         items == null
                             ? '讀不到待匯款'
-                            : unpaid.isEmpty
+                            : items.isEmpty
+                                ? '還沒有要匯的（薪資、月結廠商校對完才會列進來）'
+                                : unpaid.isEmpty
                                 ? '${_month.month} 月的帳都匯好了'
                                 : '還沒匯 ${unpaid.length} 筆・${ntd(sum)}',
                         style: TextStyle(
