@@ -11,6 +11,7 @@ import '../services/app_update.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
+import 'payables_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_docs_screen.dart';
 import 'handover_screen.dart';
@@ -162,6 +163,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => StoreDocsScreen(membership: widget.membership),
         ));
+      case 'payables':
+        // 待匯款快到期（ops 0224）：打開待匯款（一打開就是上個月的帳）
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => PayablesScreen(membership: widget.membership),
+        ));
       case 'platform_wish':
         // 許願單（ops 0149）：平台回覆了
         Navigator.of(context).push(MaterialPageRoute(
@@ -178,6 +184,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'change_request' => Icons.auto_awesome,
         'platform_wish' => Icons.lightbulb_outline,
         'document' => Icons.event_note_outlined,
+        'payables' => Icons.payments_outlined,
         _ => Icons.notifications_outlined,
       };
 

@@ -19,6 +19,7 @@ import '../config.dart';
 import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
 import 'platform_admin_wishes_screen.dart';
+import 'payables_screen.dart';
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
@@ -279,6 +280,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m)));
                           return;
                         }
+                        if (v == 'payables') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => PayablesScreen(membership: m)));
+                          return;
+                        }
                         if (v == 'members') {
                           // 老闆 2026-12-06：這裡叫「邀請成員」、直接打開邀請；員工名單在班表頁「員工」、打卡卡片「員工資料」
                           await openInviteScreen(context, m);
@@ -360,6 +365,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                             child: ListTile(
                                 leading: Icon(Icons.folder_copy_outlined),
                                 title: Text(AppConfig.selfSignup ? '文件庫' : '資料庫'))),
+                        // 整月待匯款（ops 0224，老闆 2026-12-08）：只有老闆
+                        if (m.role == Role.owner)
+                          const PopupMenuItem(
+                              key: Key('menu-payables'),
+                              value: 'payables',
+                              child: ListTile(leading: Icon(Icons.payments_outlined), title: Text('待匯款'))),
                         // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
                         if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                           const PopupMenuItem(

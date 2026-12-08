@@ -31,6 +31,7 @@ import 'staff_import.dart';
 import 'store_features.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
+import 'saas_words.dart';
 import 'subscription.dart';
 import '../services/clock.dart';
 
@@ -8512,6 +8513,146 @@ class DemoRepository implements Repository {
     final k = _payKey(storeId, month);
     _payStatus[k] = 'draft';
     _payRows[k]?.updateAll((_, r) => _payCalc(r, status: 'draft'));
+  }
+
+  // ---------------- 整月待匯款（ops 0224，示範）：照示範版自己的薪資、進貨、租金、固定支出算 ----------------
+  final _payableMarks = <String, double>{}; // '店|yyyy-mm|key' → 標的時候的金額
+  final _payablePaidAt = <String, DateTime>{};
+  final _payablePayees = <String, ({String? payee, String? bank, String? account})>{}; // '店|key'
+  final _payableSettings = <String, PayableSettings>{};
+
+  void _payablesOwner(String storeId) {
+    if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
+  }
+
+  DateTime _payDay(DateTime payMonth, int day) {
+    final last = DateTime(payMonth.year, payMonth.month + 1, 0).day;
+    return DateTime(payMonth.year, payMonth.month, day.clamp(1, last));
+  }
+
+  @override
+  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async {
+    _payablesOwner(storeId);
+    final m = DateTime(month.year, month.month);
+    final pay = DateTime(m.year, m.month + 1);
+    final st = _payableSettings[storeId] ?? const PayableSettings();
+    final mk = '$storeId|${m.year}-${m.month}';
+    final out = <PayableItem>[];
+    PayableItem item(String key, String kind, String name, String detail, double amount, DateTime due,
+        {String? payee, String? bank, String? account, bool autoPaid = false}) {
+      final saved = _payablePayees['$storeId|$key'];
+      final marked = _payableMarks['$mk|$key'];
+      return PayableItem(
+        key: key,
+        kind: kind,
+        name: name,
+        detail: sw(detail),
+        amount: amount.roundToDouble(),
+        dueDate: due,
+        payee: saved?.payee ?? payee,
+        bank: saved?.bank ?? bank,
+        account: saved?.account ?? account,
+        paid: autoPaid || marked != null,
+        autoPaid: autoPaid,
+        paidAt: _payablePaidAt['$mk|$key'],
+        paidAmount: marked,
+      );
+    }
+
+    // 薪資：實發−領現（同薪資單的實際入帳）；帳號照員工資料
+    final dir = {for (final e in await staffDirectory(storeId)) e.personId: e};
+    for (final r in await payrollMonth(storeId, m)) {
+      final net = (r.gross ?? 0) - r.extras.cashPaid;
+      if (net <= 0) continue;
+      final e = dir[r.personId];
+      out.add(item('pay:${r.personId}', 'salary', r.slipName,
+          '${m.month} 月薪資${r.status == 'published' ? '' : '・還沒發布'}${r.extras.cashPaid > 0 ? '・領現 ${r.extras.cashPaid.round()} 另外給' : ''}',
+          net, _payDay(pay, st.salaryDay),
+          bank: e?.bankCode, account: e?.bankAccount));
+    }
+    // 月結廠商：同廠商加總；全部核銷過＝已付款
+    final contacts = await vendorContacts(storeId);
+    final groups = <String, List<Purchase>>{};
+    for (final p in await monthPurchases(storeId, m)) {
+      if (p.paidBy != 'vendor' || p.supersededBy != null || p.excelCovered) continue;
+      groups.putIfAbsent((p.supplierName ?? '').trim().isEmpty ? '沒寫廠商' : p.supplierName!.trim(), () => []).add(p);
+    }
+    for (final g in groups.entries) {
+      final total = g.value.fold(0.0, (a, p) => a + p.amount);
+      final unpaid = g.value.where((p) => !p.reconciled).fold(0.0, (a, p) => a + p.amount);
+      final c = contacts.where((c) => c.name.trim() == g.key).firstOrNull;
+      final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
+      out.add(item('ven:n:${g.key}', 'vendor', g.key,
+          '${g.value.length} 筆進貨${unpaid > 0 && unpaid < total ? '・已核銷 ${(total - unpaid).round()}' : ''}',
+          unpaid > 0 ? unpaid : total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
+          bank: c?.bank, account: c?.account, autoPaid: unpaid == 0));
+    }
+    // 租金基底、每月固定、那個月的明細（同損益）
+    final rent = (await fixedCosts(storeId, m)).rent;
+    if ((rent ?? 0) > 0) out.add(item('rent_base', 'rent', '租金', '每月租金', rent!, _payDay(pay, st.rentDay)));
+    for (final r in await recurringExpenseItems(storeId)) {
+      final a = r.amountFor(m);
+      if (r.category == 'payroll' || a <= 0 || r.notStartedBy(m)) continue;
+      out.add(item('rec:${r.id}', r.category == 'rent' ? 'rent' : 'fixed', r.name, '每月固定', a,
+          _payDay(pay, r.category == 'rent' ? st.rentDay : st.fixedDay)));
+    }
+    for (final x in await expenseItems(storeId, m)) {
+      if (x.category == 'payroll' || x.amount <= 0) continue;
+      out.add(item('exp:${x.id}', x.category == 'rent' ? 'rent' : 'fixed', x.name, '${m.month} 月明細', x.amount,
+          _payDay(pay, x.category == 'rent' ? st.rentDay : st.fixedDay)));
+    }
+    out.sort((a, b) {
+      final k = payableKinds.indexOf(a.kind).compareTo(payableKinds.indexOf(b.kind));
+      if (k != 0) return k;
+      final d = a.dueDate.compareTo(b.dueDate);
+      return d != 0 ? d : a.name.compareTo(b.name);
+    });
+    return out;
+  }
+
+  @override
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid) async {
+    _payablesOwner(storeId);
+    final m = DateTime(month.year, month.month);
+    final k = '$storeId|${m.year}-${m.month}|$key';
+    if (!paid) {
+      _payableMarks.remove(k);
+      _payablePaidAt.remove(k);
+      return;
+    }
+    final it = (await payablesMonth(storeId, m)).where((i) => i.key == key).firstOrNull;
+    if (it == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在這個月的待匯款裡，請重新整理,');
+    _payableMarks[k] = it.amount;
+    _payablePaidAt[k] = DateTime.now();
+  }
+
+  @override
+  Future<PayableSettings> payableSettings(String storeId) async {
+    _payablesOwner(storeId);
+    return _payableSettings[storeId] ?? const PayableSettings();
+  }
+
+  @override
+  Future<void> savePayableSettings(String storeId, PayableSettings s) async {
+    _payablesOwner(storeId);
+    for (final d in [s.salaryDay, s.rentDay, s.fixedDay, s.vendorDay]) {
+      if (d < 1 || d > 31) throw Exception('message: PAYABLE_DAY：日期請填 1～31（那個月沒有那天就算月底）,');
+    }
+    _payableSettings[storeId] = s;
+  }
+
+  @override
+  Future<void> savePayablePayee(String storeId, String key, {String? payee, String? bank, String? account}) async {
+    _payablesOwner(storeId);
+    if (!(key == 'rent_base' || key.startsWith('rec:') || key.startsWith('exp:'))) {
+      throw Exception('message: PAYABLE_KEY：只有租金、固定支出可以填收款帳號,');
+    }
+    String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+    if (t(payee) == null && t(bank) == null && t(account) == null) {
+      _payablePayees.remove('$storeId|$key');
+    } else {
+      _payablePayees['$storeId|$key'] = (payee: t(payee), bank: t(bank), account: t(account));
+    }
   }
 
   @override
