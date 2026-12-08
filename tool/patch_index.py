@@ -43,6 +43,8 @@ window.ycLoadReport = function () {
   } catch (e) {}
   out.push('');
   out.push('網路：' + ((navigator.connection && navigator.connection.effectiveType) || '不明'));
+  var q = window.ycQuietErrors || [];
+  if (q.length) out.push('別的網站的程式出錯（沒有細節、沒跳出來）：' + q.length + ' 次，最近 ' + q[q.length - 1]);
   return out.join('\n');
 };
 </script>"""
@@ -119,7 +121,15 @@ padding:24px;text-align:center;white-space:pre-wrap;color:#D3B16E;background:#0A
   window.addEventListener('flutter-first-frame', function () {
     rendered = true; var b = document.getElementById('boot'); if (b) b.remove();
   });
+  window.ycQuietErrors = [];
   window.addEventListener('error', function (e) {
+    // App 打開之後：別的網站載入的程式（登入前的機器人驗證、Google 的繪圖引擎…）出錯，瀏覽器只給「Script error.」、
+    // 沒有任何細節，看了也沒辦法修，不跳出來，只記下次數（⋯ → 載入速度看得到；老闆 2026-12-08）。
+    // 打開途中的錯誤、我們自己程式的錯誤照樣顯示
+    if (rendered && !e.filename && /^Script error\.?$/i.test(e.message || '')) {
+      window.ycQuietErrors.push(new Date().toLocaleTimeString());
+      return;
+    }
     show((e.message || e.error || '未知錯誤') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : ''));
   });
   window.addEventListener('unhandledrejection', function (e) {
