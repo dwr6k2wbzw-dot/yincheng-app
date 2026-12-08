@@ -30,12 +30,15 @@ class PayrollScreen extends StatefulWidget {
       required this.membership,
       required this.attendanceEnabled,
       this.onOpenStaff,
-      this.insuranceCalc = AppConfig.selfSignup});
+      this.insuranceCalc = AppConfig.selfSignup,
+      this.initialMonth});
   final Membership membership;
   final bool attendanceEnabled; // 有開打卡的店：時數、天數從已確認的出勤帶入
   final Future<void> Function()? onOpenStaff; // 缺薪率時「前往員工資料」
   /// 勞健保照投保級距試算（修改清單 #59，老闆 2026-12-06：只在公版）
   final bool insuranceCalc;
+  /// 打開時看哪個月（帳務分頁帶過來）；空白＝上個月
+  final DateTime? initialMonth;
   @override
   State<PayrollScreen> createState() => _PayrollScreenState();
 }
@@ -70,7 +73,9 @@ typedef _MonthData = ({
 });
 
 class _PayrollScreenState extends State<PayrollScreen> {
-  late DateTime _month = payrollDefaultMonth(bizToday()); // 預設上個月（正在看／正在載入的月份）
+  late DateTime _month = widget.initialMonth == null
+      ? payrollDefaultMonth(bizToday()) // 預設上個月（正在看／正在載入的月份）
+      : DateTime(widget.initialMonth!.year, widget.initialMonth!.month);
   late Future<_MonthData> _future = _load();
   bool _busy = false;
 

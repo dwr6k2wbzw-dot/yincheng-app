@@ -30,6 +30,10 @@ class _Vendor {
 }
 
 class _LedgerData {
+  _LedgerData(this.month);
+
+  /// 這份資料是哪個月的（Codex P2：切月時舊資料還在畫面上，開關要寫這份資料的月份，不是剛切過去的）
+  final DateTime month;
   Set<String>? confirms; // null＝資料庫還沒更新（不顯示開關）
   PayrollReport? payroll;
   bool payrollHidden = false; // 這個店長看不到薪資（ops 0139）
@@ -63,7 +67,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   void _reload() => setState(() => _future = _load());
 
   Future<_LedgerData> _load() async {
-    final m = _month, repo = _repo, d = _LedgerData();
+    final m = _month, repo = _repo, d = _LedgerData(m);
     final payrollOk =
         _owner || await repo.payrollAccess(_sid).catchError((_) => false);
     final r = await Future.wait<dynamic>([
@@ -118,17 +122,17 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     });
   }
 
-  Future<void> _setConfirm(String kind, bool on) async {
+  Future<void> _setConfirm(DateTime month, String kind, bool on) async {
     if (_busy.contains(kind)) return;
     setState(() => _busy.add(kind));
     try {
-      await _repo.setPayableConfirm(_sid, _month, kind, on);
+      await _repo.setPayableConfirm(_sid, month, kind, on);
       if (!mounted) return;
       showMessage(
           context,
           on
-              ? '${_month.month} 月${payableConfirmLabels[kind]}已校對完${_owner ? '，已帶進待匯款' : '，老闆的待匯款會列出來'}'
-              : '已取消校對完，${_month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
+              ? '${month.month} 月${payableConfirmLabels[kind]}已校對完${_owner ? '，已帶進待匯款' : '，老闆的待匯款會列出來'}'
+              : '已取消校對完，${month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
           top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -147,7 +151,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           if (snap.hasError)
             return ErrorView(
                 message: friendlyError(snap.error!), onRetry: _reload);
-          final d = snap.data;
+          // 切月時還留著上個月的資料：當作還在讀，不顯示舊數字、也不能按開關
+          final d = snap.data?.month == _month ? snap.data : null;
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(
@@ -223,8 +228,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       key: Key('ledger-confirm-$kind'),
       contentPadding: EdgeInsets.zero,
       value: on,
-      onChanged:
-          !enabled || _busy.contains(kind) ? null : (v) => _setConfirm(kind, v),
+      onChanged: !enabled || _busy.contains(kind) || d.month != _month
+          ? null
+          : (v) => _setConfirm(d.month, kind, v),
       title: Text('${_month.month} 月$label已校對完',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
@@ -284,6 +290,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         builder: (_) => PayrollScreen(
             membership: _m,
             attendanceEnabled: me?.enabled ?? false,
+            initialMonth: _month,
             onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => StaffScreen(membership: _m))))));
     if (mounted) _reload();
