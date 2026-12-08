@@ -51,17 +51,17 @@ void main() {
         Uri.parse('https://x/?cs=$sid&cloud=linked&provider=google'))!;
     expect(ok.ok, isTrue);
     expect(ok.storeId, sid);
-    expect(ok.message, '已經連好Google了');
+    expect(ok.message, '已經連好 Google 了');
     expect(
         cloudReturnOf(
                 Uri.parse('https://x/?cs=$sid&cloud=cancel&provider=dropbox'))!
             .message,
-        '沒有連結（你在Dropbox按了取消）');
+        '沒有連結（你在 Dropbox 按了取消）');
     expect(
         cloudReturnOf(Uri.parse(
                 'https://x/?cs=$sid&cloud=error&provider=google&msg=invalid_grant'))!
             .message,
-        '連結Google沒有成功：invalid_grant');
+        '連結 Google 沒有成功：invalid_grant');
     expect(
         cloudReturnOf(
             Uri.parse('https://x/?cs=$sid&cloud=hack&provider=google')),

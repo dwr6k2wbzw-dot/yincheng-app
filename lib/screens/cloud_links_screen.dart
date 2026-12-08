@@ -83,7 +83,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
         if (url.isEmpty) {
           // 示範版：不轉去 Google／Dropbox，直接當成連好了
           if (mounted)
-            showMessage(context, '已經連好${cloudProviderName(provider)}了（示範）',
+            showMessage(context, '已經連好 ${cloudProviderName(provider)} 了（示範）',
                 top: true);
           return;
         }
@@ -94,7 +94,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('解除連結${cloudProviderName(provider)}？'),
+        title: Text('解除連結 ${cloudProviderName(provider)}？'),
         content: Text('解除之後 App 讀不到${provider == 'google' ? '信、' : ''}也不會再備份。'
             '已經存在雲端的備份檔不會刪掉。'),
         actions: [
