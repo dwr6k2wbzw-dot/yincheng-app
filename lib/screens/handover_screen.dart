@@ -189,6 +189,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     String? photo;
     var important = n?.important ?? false;
     var target = n?.target ?? HandoverFor.none;
+    // 什麼都沒寫按送出：提示寫在這個面板裡（提示條會被面板蓋住；掌櫃功能測試第二輪 #7：按了沒反應）
+    String? emptyErr;
     return showModalBottomSheet<_HandoverDraft>(
       context: context,
       isScrollControlled: true,
@@ -317,7 +319,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     onPressed: () {
                       final list = [for (final t in items) t.text.trim()]..removeWhere((x) => x.isEmpty);
                       if (list.isEmpty && note.text.trim().isEmpty) {
-                        showMessage(c, '請至少寫一項交接', error: true);
+                        set(() => emptyErr = '請至少寫一項交接');
                         return;
                       }
                       Navigator.pop(c, _HandoverDraft(note.text.trim(), list, photo, important, target));
@@ -325,6 +327,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                     child: Text(editing ? '儲存' : '送出'),
                   ),
                 ]),
+                if (emptyErr != null)
+                  Align(alignment: Alignment.centerRight, child: FieldNote(emptyErr!, key: const Key('handover-empty-err'))),
               ]),
             ),
           ),

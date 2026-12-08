@@ -167,6 +167,7 @@
     [/正確的 Email/, { en: 'Please enter a valid email address.', ja: '正しいメールアドレスを入力してください。' }],
     [/請填寫姓名/, { en: 'Please enter your name (up to 40 characters).', ja: 'お名前を入力してください（40文字以内）。' }],
     [/備註請在/, { en: 'Notes must be 200 characters or fewer.', ja: '備考は200文字以内でご入力ください。' }],
+    [/這個時段已經有你的訂位/, { en: 'You already have a reservation at this time. To change the party size, use the link in your confirmation email or contact us.', ja: 'この時間にはすでにご予約があります。人数の変更は確認メールのリンクから、またはお店に直接ご連絡ください。' }],
     [/已有 2 筆訂位/, { en: 'This phone or email already has 2 reservations. Please cancel one first or call us.', ja: 'この電話番号またはメールですでに2件のご予約があります。先にキャンセルするか、お電話ください。' }],
     [/時段不開放|請選擇日期與時段/, { en: 'This time is not available. Please choose another.', ja: 'この時間は予約できません。別の時間をお選びください。' }],
     [/以後不接受當天訂位/, { en: 'Same-day online reservations are closed. Please call us.', ja: '本日分のオンライン予約は締め切りました。お電話ください。' }],

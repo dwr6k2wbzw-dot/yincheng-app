@@ -14,6 +14,7 @@ import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart' show confirmDiscard;
 import '../widgets/photo_thumb.dart';
 import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
@@ -781,6 +782,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool _isReturn = false;
   bool _noReceipt = false; // 沒有照片時一定要勾「缺憑」才能儲存（老闆 2026-10-12）
   bool _saving = false;
+  // 改了沒存就按返回先問（掌櫃功能測試 #20 第二輪複查：新增進貨填到一半按返回沒提醒）
+  String? _start; // 表單讀完時的內容；修改舊的進貨用來比有沒有改
+  bool _discard = false; // 選了「不要了」：離開時不留草稿
   // 品項明細（0087，老闆 2026-11-01：拍照辨識 → 品項 → 庫存）
   List<PurchaseItem> _items = [];
   List<CostCategory> _cats = [];
@@ -867,6 +871,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _restored = true;
     }
     _ready = true;
+    _start = _snap();
     return (_cats, r[1] as List<Supplier>);
   }
 
@@ -897,6 +902,44 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     );
   }
 
+  String _snap() => [
+        _paidBy, _date?.toIso8601String(), _category, _vendor.text.trim(), _amount.text.trim(), _isReturn, _memo.text.trim(),
+        _photo?.length, _noReceipt, for (final i in _items) '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
+      ].join('\u0001');
+
+  /// 新增：填了照片、金額或廠商（跟留草稿同一個條件）；修改：跟打開時不一樣
+  bool get _dirty => !_ready || _saved
+      ? false
+      : widget.editing == null
+          ? _photo != null || _amount.text.trim().isNotEmpty || _vendor.text.trim().isNotEmpty
+          : _start != null && _snap() != _start;
+
+  Future<void> _onBack() async {
+    if (!_dirty) {
+      Navigator.pop(context, true);
+      return;
+    }
+    if (widget.editing != null) {
+      if (await confirmDiscard(context) && mounted) Navigator.pop(context, true);
+      return;
+    }
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('還沒儲存，要離開嗎？'),
+        content: const Text('可以先留著，下次按「新增進貨」會帶回剛剛填的。'),
+        actions: [
+          TextButton(key: const Key('purchase-leave-stay'), onPressed: () => Navigator.pop(c), child: const Text('留下來')),
+          TextButton(key: const Key('purchase-leave-drop'), onPressed: () => Navigator.pop(c, 'drop'), child: const Text('不要了')),
+          FilledButton(key: const Key('purchase-leave-keep'), onPressed: () => Navigator.pop(c, 'keep'), child: const Text('先留著')),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    if (pick == 'drop') _discard = true;
+    Navigator.pop(context, true);
+  }
+
   void _clearDraft() {
     _drafts.remove(_draftKey);
     setState(() {
@@ -925,7 +968,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   void dispose() {
     // 新增到一半（有照片、金額或廠商）就離開：留著，下次帶回
     if (widget.editing == null && !_saved && _ready) {
-      final has = _photo != null || _amount.text.trim().isNotEmpty || _vendor.text.trim().isNotEmpty;
+      final has = !_discard && (_photo != null || _amount.text.trim().isNotEmpty || _vendor.text.trim().isNotEmpty);
       if (has) {
         _drafts[_draftKey] = _PurchaseDraft(
           requestId: _requestId, paidBy: _paidBy, date: _date, dateTouched: _dateTouched, category: _category,
@@ -1516,9 +1559,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-        canPop: !_saving, // 存檔中不能離開（主檔、品項一次存完，不會有存一半的狀態）
+        canPop: false, // 存檔中不能離開（主檔、品項一次存完，不會有存一半的狀態）；填了東西先問
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !_saving) Navigator.pop(context, true);
+          if (!didPop && !_saving) _onBack();
         },
         // 存檔中（含存檔前查重複）整張表單不能點、不能改
         child: AbsorbPointer(absorbing: _saving, child: _scaffold(context)),

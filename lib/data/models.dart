@@ -1351,6 +1351,12 @@ DateTime bizToday([DateTime? now]) {
   return n.hour < 6 ? DateTime(n.year, n.month, n.day - 1) : DateTime(n.year, n.month, n.day);
 }
 
+/// [d] 是不是今天這個營業日（訂位的日期就是營業日：凌晨的時段也記在前一天）
+bool isSameBizDay(DateTime d, [DateTime? now]) {
+  final t = bizToday(now);
+  return d.year == t.year && d.month == t.month && d.day == t.day;
+}
+
 /// 營業日所在的月份（1 號）：每月 1 號凌晨 6 點前還算上個月最後一天，班表要先看到「今天」那個月
 DateTime bizMonth([DateTime? now]) {
   final t = bizToday(now);

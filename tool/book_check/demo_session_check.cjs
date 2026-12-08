@@ -91,9 +91,13 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   check('小桌照樣可以訂', typeof (await book({ p_party: 2 })).token, 'string');
 
   setConf({});
+  const later = (await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' })).days[2].date;
   const same = { p_phone: '0912-345-678', p_email: 'same@example.com' };
-  await book(same); await book({ ...same, p_email: 'other@example.com' });
-  check('同一支電話第 3 筆被擋', (await book({ ...same, p_email: 'third@example.com' })).error, '這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
+  await book(same);
+  // 同一天同一個時段只收一筆（ops 0223，掌櫃功能測試第二輪 #5）
+  check('同一支電話同一個時段第 2 筆被擋', (await book({ ...same, p_email: 'other@example.com' })).error, '這個時段已經有你的訂位了，不用再訂一次；要改人數請用確認信裡的連結，或直接聯絡店家');
+  await book({ ...same, p_email: 'other@example.com', p_date: later });
+  check('同一支電話第 3 筆被擋', (await book({ ...same, p_email: 'third@example.com', p_date: later })).error, '這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
 
   // 掌櫃功能測試（ops 0219）：每個時段最多幾組、聯絡資料格式、改人數上限、今天截止、保留分鐘數
   store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['22:00', '23:59'], days_ahead: 3, max_party: 6, max_groups_per_slot: 1, auto_noshow_minutes: 15 }, profile: {}, session: 'S4', app_slots: { [tomorrow]: { '22:00': 1 } } } });
@@ -130,7 +134,7 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
 
   // 錯誤訊息跟正式的一樣，訂位頁才翻譯得到（i18n.js 的 ERR）
   const i18n = fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8');
-  for (const m of ['這天的訂位已滿', '這天只剩 (\\d+) 位', '(\\d+) 位以上的訂位已滿', '已有 2 筆訂位', '時段不開放', '只能訂 (\\d+) 天內', '一組最多 (\\d+) 位', '這天不開放線上訂位', '暫停線上訂位']) {
+  for (const m of ['這天的訂位已滿', '這天只剩 (\\d+) 位', '(\\d+) 位以上的訂位已滿', '已有 2 筆訂位', '這個時段已經有你的訂位', '時段不開放', '只能訂 (\\d+) 天內', '一組最多 (\\d+) 位', '這天不開放線上訂位', '暫停線上訂位']) {
     check('有翻譯：' + m, i18n.includes('[/' + m), true);
   }
 

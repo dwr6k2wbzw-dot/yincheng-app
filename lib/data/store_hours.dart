@@ -116,3 +116,41 @@ Future<ShiftPlanSetup> shiftPlanSetupWithHours(Repository repo, String storeId, 
     return s;
   }
 }
+
+/// 訂位時段落在營業時間外的（掌櫃功能測試第二輪 #2：開門改成 20:00，客人還訂得到 19:00、19:30）。
+/// 打烊比開門早＝過半夜；跟開門同時算在裡面、跟打烊同時算外面（打烊才來訂不合理）。沒設營業時間回空的。
+List<String> slotsOutsideHours(ReservationSettings s, String? open, String? close) {
+  if (open == null || close == null) return const [];
+  final om = minutesOf(open);
+  var cm = minutesOf(close);
+  if (cm <= om) cm += 1440;
+  bool inside(String t) {
+    var m = minutesOf(t);
+    if (m < om) m += 1440;
+    return m >= om && m < cm;
+  }
+  final all = {...s.slots, for (final l in s.weekdaySlotTimes.values) ...l};
+  return [for (final t in all) if (!inside(t)) t]..sort((a, b) {
+      int key(String t) {
+        final m = minutesOf(t);
+        return m < 6 * 60 ? m + 1440 : m; // 凌晨的排在後面
+      }
+      return key(a).compareTo(key(b));
+    });
+}
+
+/// 拿掉 [drop] 那些時段後要存回訂位設定的欄位；拿掉後平常的時段一個都不剩＝null（不要存，請店家自己去改）。
+/// 某個星期另設的時段全拿掉了，那天就照平常的時段。
+Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
+  final d = drop.toSet();
+  final keep = [for (final t in s.slots) if (!d.contains(t)) t];
+  if (keep.isEmpty) return null;
+  return {
+    'slot_times': keep,
+    'weekday_slot_times': {
+      for (final e in s.weekdaySlotTimes.entries)
+        if (e.value.any((t) => !d.contains(t))) '${e.key}': [for (final t in e.value) if (!d.contains(t)) t],
+    },
+  };
+}
+

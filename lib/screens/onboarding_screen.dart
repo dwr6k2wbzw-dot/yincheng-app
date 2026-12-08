@@ -53,6 +53,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     text: suggestSlug(widget.membership.storeName),
   );
   final _groups = TextEditingController();
+  // 每個時段最多幾組（ops 0219）：先放建議值，空白＝不限（掌櫃功能測試第二輪 #5：預設不限，新店沒去設就會超收）
+  final _slotGroups = TextEditingController(text: '$suggestedSlotGroups');
   final _guests = TextEditingController();
   // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
   late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
@@ -81,7 +83,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   @override
   void dispose() {
     _slugNoteTimer?.cancel();
-    for (final c in [_name, _address, _phone, _slug, _groups, _guests]) {
+    for (final c in [_name, _address, _phone, _slug, _groups, _guests, _slotGroups]) {
       c.dispose();
     }
     super.dispose();
@@ -173,12 +175,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final slugErr = slugError(_slug.text);
     final (groups, gErr) = parseDayLimit(_groups.text, 500, '每天最多幾組');
     final (guests, pErr) = parseDayLimit(_guests.text, 2000, '每天最多幾位');
+    final (slotGroups, sErr) = parseDayLimit(_slotGroups.text, 999, '每個時段最多幾組');
     setState(() {
       _err['slug'] = slugErr;
       _err['slots'] = _slots.isEmpty ? '至少要有一個訂位時段' : null;
       _err['weekdays'] = _closed.length == 7 ? '不能每天都公休' : null;
       _err['groups'] = gErr;
       _err['guests'] = pErr;
+      _err['slotGroups'] = sErr;
       _err['other'] = null;
     });
     if ([
@@ -187,6 +191,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       _err['weekdays'],
       gErr,
       pErr,
+      sErr,
     ].any((e) => e != null)) {
       return;
     }
@@ -227,6 +232,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         maxGroups: groups,
         maxGuests: guests,
       );
+      // 每個時段最多幾組：建好之後另外存（資料庫還沒有這一欄就略過）
+      if (slotGroups != null) {
+        final repo = AppScope.of(context).repo;
+        final rs = await repo.reservationSettings(widget.membership.storeId);
+        if (rs != null && rs.slotLimitSupported) {
+          await repo.saveReservationSettings(widget.membership.storeId, {'max_groups_per_slot': slotGroups});
+        }
+      }
       await _refresh();
       if (!mounted) return;
       showMessage(context, '線上訂位建好了', above: _barKey);
@@ -573,6 +586,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 24),
+        _label('每個時段最多幾組', '同一個時段最多接幾組，通常是店裡的桌數；空白＝不限'),
+        const SizedBox(height: 8),
+        NumberField(
+          key: const Key('onboard-slot-groups'),
+          controller: _slotGroups,
+          grouping: false,
+          negative: '不能打負號',
+          decoration: InputDecoration(
+            labelText: '每個時段最多幾組',
+            errorText: _err['slotGroups'],
+            errorMaxLines: 3,
+          ),
         ),
         if (_err['other'] != null) ...[
           const SizedBox(height: 16),
