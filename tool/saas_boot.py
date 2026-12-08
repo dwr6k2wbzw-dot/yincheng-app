@@ -77,11 +77,22 @@ SCRIPT = r"""<script id="zg-boot">
     orig = { title: document.title, appTitle: meta('apple-mobile-web-app-title').content || document.title,
              touch: link('apple-touch-icon').href, icon: link('icon').href, manifest: link('manifest').href };
   }
-  function draw(img, size) {
+  // logo 四個角的顏色：都不透明就回那個顏色（拿來當底色、滿版不留黑邊），有透明的回 null（老闆 2026-12-08）
+  function edgeColor(img) {
+    var n = 64, c = document.createElement('canvas'); c.width = c.height = n;
+    var x = c.getContext('2d');
+    x.drawImage(img, 0, 0, n, n);
+    var px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(function (p) { return x.getImageData(p[0], p[1], 1, 1).data; });
+    if (px.some(function (d) { return d[3] < 250; })) return null;
+    var avg = [0, 1, 2].map(function (i) { return Math.round(px.reduce(function (a, d) { return a + d[i]; }, 0) / 4); });
+    return 'rgb(' + avg.join(',') + ')';
+  }
+  function draw(img, size, edge) {
     var c = document.createElement('canvas'); c.width = c.height = size;
     var x = c.getContext('2d');
-    x.fillStyle = '#0A0A09'; x.fillRect(0, 0, size, size);
-    var box = size * 0.72, r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    // 不透明的 logo：底色用 logo 邊緣的顏色、整張放滿（長方形的上下或左右用同色補）；透明的 logo：深色底、放大到 84%
+    x.fillStyle = edge || '#0A0A09'; x.fillRect(0, 0, size, size);
+    var box = size * (edge ? 1 : 0.84), r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
     var w = img.naturalWidth * r, h = img.naturalHeight * r;
     x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
     return c.toDataURL('image/png');
@@ -121,7 +132,8 @@ SCRIPT = r"""<script id="zg-boot">
       img.onload = function () {
         if (my !== gen) return;
         try {
-          var t180 = draw(img, 180), t192 = draw(img, 192), t512 = draw(img, 512);
+          var edge = edgeColor(img);
+          var t180 = draw(img, 180, edge), t192 = draw(img, 192, edge), t512 = draw(img, 512, edge);
           link('apple-touch-icon').href = t180; link('icon').href = t192;
           setManifest(name, [{ src: t192, sizes: '192x192', type: 'image/png' }, { src: t512, sizes: '512x512', type: 'image/png' }]);
         } catch (e) { fallback(); }
