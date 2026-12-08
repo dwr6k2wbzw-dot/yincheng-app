@@ -212,6 +212,8 @@ class PayableManual {
   final String? bank;
   final String? account;
   final String? note;
+  /// 'rent'＝放「租金」分頁、'other'＝放「其他」（ops 0227：租金不再自動列，手動加的租金放租金分頁）
+  final String category;
   const PayableManual({
     this.id,
     required this.name,
@@ -224,6 +226,7 @@ class PayableManual {
     this.bank,
     this.account,
     this.note,
+    this.category = 'other',
   });
 
   factory PayableManual.fromRow(Map<String, dynamic> r) => PayableManual(
@@ -238,8 +241,13 @@ class PayableManual {
         bank: r['bank'] as String?,
         account: r['account'] as String?,
         note: r['note'] as String?,
+        category: r['category'] == 'rent' ? 'rent' : 'other',
       );
 }
+
+/// 薪資、月結廠商「已校對完」（ops 0227）：打開之後那個月的才帶進待匯款。老闆、店長按
+const payableConfirmKinds = ['salary', 'vendor'];
+const payableConfirmLabels = {'salary': '薪資', 'vendor': '月結廠商'};
 
 /// 手動加一筆的檢查：回 {欄位: 錯誤}（空的＝可以存）
 Map<String, String> payableManualErrors({required String name, required String amount, required String day}) {

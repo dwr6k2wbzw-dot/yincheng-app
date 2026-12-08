@@ -32,8 +32,11 @@ import 'reservations_screen.dart';
 
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, required this.membership});
+  const DashboardScreen({super.key, required this.membership, this.expensesMonth});
   final Membership membership;
+  /// 只顯示這個月的「其他支出明細」（兩家店的帳務分頁用，老闆 2026-12-08：總覽最下面的其他支出明細搬到帳務）。
+  /// 編輯的視窗、資料都跟總覽同一套；改了會叫總覽重讀
+  final DateTime? expensesMonth;
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
@@ -140,9 +143,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _changed = false; // 不在畫面上的時候有人改了營收、進貨：回到總覽再重讀
   _DashboardData? _last; // 畫面上正在顯示的資料（重讀時先照舊顯示，不閃轉圈）
 
+  bool get _expensesOnly => widget.expensesMonth != null;
+
   @override
   void initState() {
     super.initState();
+    if (_expensesOnly) {
+      // 帳務分頁裡的支出明細：不聽總覽的「資料改了」（自己改了會發出去，聽了會一直重讀）
+      _month = DateTime(widget.expensesMonth!.year, widget.expensesMonth!.month);
+      return;
+    }
     overviewDataChanged.addListener(_onDataChanged);
     overviewScrollTop.addListener(_scrollToTop);
   }
@@ -202,6 +212,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 手機裡存的上次資料（打開先顯示，背景再更新；老闆 2026-10-16）。缺任何一塊就不用（避免損益算錯）。
   _DashboardData? _initial;
   _DashboardData? _peek() {
+    if (_expensesOnly) return null;
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final d = _DashboardData()..month = _month;
@@ -385,11 +396,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   int _gen = 0; // 每次重新整理加 1，讓訂位卡片跟著重讀
   /// [keep]：先照舊顯示畫面上的資料，讀好再換（切回總覽時用）
-  void _reload({bool keep = false}) => setState(() {
-        _gen++;
-        _initial = (keep ? _last : null) ?? _peek();
-        _future = _load();
-      });
+  void _reload({bool keep = false}) {
+    setState(() {
+      _gen++;
+      _initial = (keep ? _last : null) ?? _peek();
+      _future = _load();
+    });
+    // 帳務分頁裡改了支出明細：總覽的損益也要跟著重讀
+    if (_expensesOnly) markOverviewDataChanged();
+  }
 
   /// 存完租金重讀：畫面先照舊、停在原本的位置（第四份報告 Q21：存了捲回最上面，看不到剛改的損益）
   void _reloadInPlace() {
@@ -648,7 +663,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<_DashboardData>(
+  Widget build(BuildContext context) => _expensesOnly ? _expensesOnlyView() : FutureBuilder<_DashboardData>(
         key: ValueKey(_gen), // 換月份／重新整理：重新從上次資料開始
         future: _future,
         initialData: _initial,
@@ -1426,13 +1441,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Text(
             AppConfig.selfSignup
                 ? '租金、人事先各填一個每月金額，下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
-                : '租金、人事的單一金額當基底；下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
+                : '租金、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-        const SizedBox(height: 12),
-        _expenseItemsSection(d, s),
+        // 兩家店：其他支出明細搬到「帳務」分頁（老闆 2026-12-08）；公版照舊放這裡
+        if (AppConfig.selfSignup) ...[const SizedBox(height: 12), _expenseItemsSection(d, s)] else ...[
+          const SizedBox(height: 8),
+          Text('其他支出明細在「帳務」分頁', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ],
       ]),
     );
   }
+
+  /// 帳務分頁用：只有這個月的其他支出明細（不捲動，放在帳務的清單裡）
+  Widget _expensesOnlyView() => FutureBuilder<_DashboardData>(
+        key: ValueKey(_gen),
+        future: _future,
+        initialData: _last,
+        builder: (context, snap) {
+          final d = snap.data;
+          if (snap.hasError && d == null) {
+            return Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad, fontSize: AppType.small));
+          }
+          if (d == null || d.summary == null) {
+            return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
+          }
+          _last = d;
+          return _expenseItemsSection(d, d.summary!);
+        },
+      );
 
   /// 一鍵匯出當月損益表（Excel），數字與上面卡片同一算法（老闆 2026-10-12）
   Future<void> _exportPl(_DashboardData d, MonthlySummary s) async {

@@ -255,9 +255,9 @@ void main() {
     h.dispose();
   });
 
-  testWidgets('兩家店照舊：總覽、營收、進貨、庫存、班表；右上角「⋯」', (tester) async {
+  testWidgets('兩家店：總覽、營收、帳務、進貨與庫存、班表（老闆 2026-12-08）；右上角「⋯」', (tester) async {
     await _pump(tester, Role.owner, saas: false);
-    expect(_tabs(tester), ['總覽', '營收', '進貨', '庫存', '班表']);
+    expect(_tabs(tester), ['總覽', '營收', '帳務', '進貨與庫存', '班表']);
     expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('交接')),
         findsNothing);

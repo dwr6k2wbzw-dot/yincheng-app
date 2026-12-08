@@ -8859,7 +8859,7 @@ class DemoRepository implements Repository {
     final saved = PayableManual(
       id: id, name: m.name.trim(), amount: m.amount.roundToDouble(), payDay: m.payDay, recurring: m.recurring,
       fromMonth: from, untilMonth: m.recurring ? (old?.recurring == true ? old!.untilMonth : null) : mon,
-      payee: t(m.payee), bank: t(m.bank), account: t(m.account), note: t(m.note),
+      payee: t(m.payee), bank: t(m.bank), account: t(m.account), note: t(m.note), category: m.category,
     );
     list.removeWhere((x) => x.id == id);
     list.add(saved);
@@ -8887,8 +8887,29 @@ class DemoRepository implements Repository {
           untilMonth: x.untilMonth != null && x.untilMonth!.isBefore(DateTime(mon.year, mon.month - 1))
               ? x.untilMonth
               : DateTime(mon.year, mon.month - 1),
-          payee: x.payee, bank: x.bank, account: x.account, note: x.note));
+          payee: x.payee, bank: x.bank, account: x.account, note: x.note, category: x.category));
     return 'stopped';
+  }
+
+  // 薪資、月結廠商「已校對完」（ops 0227）：'店|年-月|kind'
+  final _payableConfirms = <String>{};
+  void _confirmAllowed(String storeId) {
+    if (_staffAt(storeId)) throw Exception('message: 只有老闆、店長能確認校對完,');
+  }
+
+  @override
+  Future<Set<String>> payableConfirms(String storeId, DateTime month) async {
+    _confirmAllowed(storeId);
+    final k = '$storeId|${month.year}-${month.month}|';
+    return {for (final c in _payableConfirms) if (c.startsWith(k)) c.substring(k.length)};
+  }
+
+  @override
+  Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on) async {
+    _roGuard();
+    _confirmAllowed(storeId);
+    final k = '$storeId|${month.year}-${month.month}|$kind';
+    on ? _payableConfirms.add(k) : _payableConfirms.remove(k);
   }
 
   void _payablesOwner(String storeId) {
@@ -8929,6 +8950,9 @@ class DemoRepository implements Repository {
       );
     }
 
+    // ops 0227：薪資、月結廠商要校對完才列；租金、固定支出不再自動列（手動加一筆）
+    final confirmed = {for (final c in _payableConfirms) if (c.startsWith('$storeId|${m.year}-${m.month}|')) c.split('|').last};
+    if (confirmed.contains('salary')) {
     // 薪資：實發−領現（同薪資單的實際入帳）；帳號照員工資料
     final dir = {for (final e in await staffDirectory(storeId)) e.personId: e};
     for (final r in await payrollMonth(storeId, m)) {
@@ -8940,6 +8964,8 @@ class DemoRepository implements Repository {
           net, _payDay(pay, st.salaryDay),
           bank: e?.bankCode, account: e?.bankAccount));
     }
+    }
+    if (confirmed.contains('vendor')) {
     // 月結廠商：同廠商加總；全部核銷過＝已付款
     final contacts = await vendorContacts(storeId);
     final groups = <String, List<Purchase>>{};
@@ -8957,25 +8983,12 @@ class DemoRepository implements Repository {
           unpaid > 0 ? unpaid : total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
           bank: c?.bank, account: c?.account, autoPaid: unpaid == 0));
     }
-    // 租金基底、每月固定、那個月的明細（同損益）
-    final rent = (await fixedCosts(storeId, m)).rent;
-    if ((rent ?? 0) > 0) out.add(item('rent_base', 'rent', '租金', '每月租金', rent!, _payDay(pay, st.rentDay)));
-    for (final r in await recurringExpenseItems(storeId)) {
-      final a = r.amountFor(m);
-      if (r.category == 'payroll' || a <= 0 || r.notStartedBy(m)) continue;
-      out.add(item('rec:${r.id}', r.category == 'rent' ? 'rent' : 'fixed', r.name, '每月固定', a,
-          _payDay(pay, r.category == 'rent' ? st.rentDay : st.fixedDay)));
-    }
-    for (final x in await expenseItems(storeId, m)) {
-      if (x.category == 'payroll' || x.amount <= 0) continue;
-      out.add(item('exp:${x.id}', x.category == 'rent' ? 'rent' : 'fixed', x.name, '${m.month} 月明細', x.amount,
-          _payDay(pay, x.category == 'rent' ? st.rentDay : st.fixedDay)));
     }
     // 手動加的（ops 0226）
     for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {
       if (x.fromMonth!.isAfter(m) || (x.untilMonth != null && x.untilMonth!.isBefore(m))) continue;
       final note = (x.note ?? '').trim();
-      out.add(item('man:${x.id}', 'manual', x.name, '${x.recurring ? '每月' : '${m.month} 月'}${note.isEmpty ? '' : '・$note'}',
+      out.add(item('man:${x.id}', x.category == 'rent' ? 'rent' : 'manual', x.name, '${x.recurring ? '每月' : '${m.month} 月'}${note.isEmpty ? '' : '・$note'}',
           x.amount, _payDay(pay, x.payDay),
           payee: x.payee, bank: x.bank, account: x.account));
     }
