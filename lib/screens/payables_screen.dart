@@ -25,6 +25,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
   List<PayableItem>? _items;
   Object? _error;
   final _busy = <String>{};
+  // 上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類」）：廠商、薪資、租金、其他
+  String _tab = payableTabs.first;
 
   String get _sid => widget.membership.storeId;
   Repository get _repo => AppScope.of(context).repo;
@@ -262,29 +264,243 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 padding: EdgeInsets.symmetric(vertical: 48),
                 child: Center(child: CircularProgressIndicator()),
               )
-            else if (items.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 32),
-                child: Text('${_month.month} 月沒有要匯款的帳（薪資、月結進貨、租金、固定支出都沒有）。',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(color: AppColors.muted)),
-              )
             else ...[
-              _summary(items),
-              for (final e in payablesByKind(items).entries) ...[
-                const SizedBox(height: 16),
-                _sectionHeader(e.key, e.value),
-                const SizedBox(height: 6),
-                for (final it in e.value) ...[
-                  _tile(it),
-                  const SizedBox(height: 8),
-                ],
+              if (items.isNotEmpty) ...[
+                _summary(items),
+                const SizedBox(height: 12),
               ],
+              _tabs(items),
+              const SizedBox(height: 12),
+              ..._tabBody(items),
             ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _tabs(List<PayableItem> items) => SizedBox(
+        width: double.infinity,
+        child: SegmentedButton<String>(
+          key: const Key('payable-tabs'),
+          showSelectedIcon: false,
+          style: const ButtonStyle(
+              minimumSize: WidgetStatePropertyAll(Size(0, 44)),
+              padding: WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 4))),
+          segments: [
+            for (final t in payableTabs)
+              ButtonSegment(
+                value: t,
+                label: Text(_tabLabel(t, items), key: Key('payable-tab-$t')),
+              ),
+          ],
+          selected: {_tab},
+          onSelectionChanged: (x) => setState(() => _tab = x.first),
+        ),
+      );
+
+  /// 分頁上的字：還沒匯的筆數寫在後面（都匯好了不寫）
+  static String _tabLabel(String t, List<PayableItem> items) {
+    final n = payablesInTab(items, t).where((i) => !i.paid).length;
+    return n == 0 ? payableTabLabels[t]! : '${payableTabLabels[t]} $n';
+  }
+
+  List<Widget> _tabBody(List<PayableItem> items) {
+    final list = payablesInTab(items, _tab);
+    final out = <Widget>[];
+    if (list.isEmpty) {
+      out.add(Padding(
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+            '${_month.month} 月沒有要匯的${switch (_tab) {
+              'vendor' => '月結廠商貨款',
+              'salary' => '薪資',
+              'rent' => '租金',
+              _ => '固定支出',
+            }}。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted)),
+      ));
+    } else {
+      out.add(_sectionHeader(_tab, list));
+      out.add(const SizedBox(height: 6));
+      String? last;
+      for (final it in list) {
+        // 其他：固定支出、手動加的各自一個小標
+        if (_tab == 'other' && it.kind != last && list.any((x) => x.kind != it.kind)) {
+          out.add(Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: Text(payableKindLabels[it.kind] ?? '',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+          ));
+        }
+        last = it.kind;
+        out.add(_tile(it));
+        out.add(const SizedBox(height: 8));
+      }
+    }
+    if (_tab == 'other') {
+      out.add(SizedBox(
+        width: double.infinity,
+        child: OutlinedButton.icon(
+          key: const Key('payable-manual-add'),
+          onPressed: () => _editManual(null),
+          icon: const Icon(Icons.add),
+          label: const Text('手動加一筆'),
+        ),
+      ));
+      out.add(Padding(
+        padding: const EdgeInsets.only(top: 6),
+        child: Text('App 其他地方沒記的錢（勞健保費、營業稅、還借款、押金…）加在這裡，可以設每個月都有。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+      ));
+    }
+    return out;
+  }
+
+  /// 手動加一筆／改（ops 0226）：[it] 空白＝新增（從現在看的這個月的帳開始）
+  Future<void> _editManual(PayableItem? it) async {
+    PayableManual? cur;
+    if (it != null) {
+      try {
+        cur = (await _repo.payableManuals(_sid)).where((x) => x.id == it.manualId).firstOrNull;
+      } catch (e) {
+        if (mounted) showMessage(context, friendlyError(e), error: true);
+        return;
+      }
+      if (cur == null) {
+        if (mounted) showMessage(context, '這一筆已經不在了，請重新整理', error: true);
+        return;
+      }
+    }
+    if (!mounted) return;
+    final name = TextEditingController(text: cur?.name ?? '');
+    final amount = TextEditingController(text: cur == null ? '' : cur.amount.round().toString());
+    final day = TextEditingController(text: '${cur?.payDay ?? 10}');
+    final payee = TextEditingController(text: cur?.payee ?? '');
+    final bank = TextEditingController(text: cur?.bank ?? '');
+    final account = TextEditingController(text: cur?.account ?? '');
+    final note = TextEditingController(text: cur?.note ?? '');
+    var recurring = cur?.recurring ?? false;
+    var errs = <String, String>{};
+    final payMonth = DateTime(_month.year, _month.month + 1).month;
+    // 'save'、'stop'
+    final act = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) => AlertDialog(
+          title: Text(cur == null ? '手動加一筆' : '改「${cur.name}」'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                  key: const Key('manual-name'),
+                  controller: name,
+                  maxLength: 40,
+                  decoration: InputDecoration(labelText: '名稱（例：勞健保費）', errorText: errs['name'])),
+              NumberField(
+                  key: const Key('manual-amount'),
+                  controller: amount,
+                  decimals: false,
+                  decoration: InputDecoration(labelText: '金額', prefixText: '\$ ', errorText: errs['amount'])),
+              const SizedBox(height: 8),
+              NumberField(
+                  key: const Key('manual-day'),
+                  controller: day,
+                  grouping: false,
+                  maxDigits: 2,
+                  decoration: InputDecoration(labelText: '每月幾號付', suffixText: '號', errorText: errs['day'])),
+              const SizedBox(height: 4),
+              SwitchListTile(
+                key: const Key('manual-recurring'),
+                contentPadding: EdgeInsets.zero,
+                value: recurring,
+                onChanged: (v) => setD(() => recurring = v),
+                title: const Text('每個月都有'),
+                subtitle: Text(
+                    recurring
+                        ? '從 ${_month.month} 月的帳起，每個月都會出現'
+                        : '只有 ${_month.month} 月的帳（$payMonth 月付）',
+                    style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+              ),
+              TextField(
+                  key: const Key('manual-payee'),
+                  controller: payee,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: '收款人（選填）')),
+              TextField(
+                  key: const Key('manual-bank'),
+                  controller: bank,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: '銀行（選填，例：玉山 808）')),
+              TextField(
+                  key: const Key('manual-account'),
+                  controller: account,
+                  maxLength: 40,
+                  decoration: const InputDecoration(labelText: '帳號（選填）')),
+              TextField(
+                  key: const Key('manual-note'),
+                  controller: note,
+                  maxLength: 60,
+                  decoration: const InputDecoration(labelText: '備註（選填）')),
+            ]),
+          ),
+          actions: [
+            if (cur != null)
+              TextButton(
+                key: const Key('manual-stop'),
+                onPressed: () => Navigator.pop(ctx, 'stop'),
+                child: Text(
+                    cur.recurring && cur.fromMonth != null && _month.isAfter(cur.fromMonth!)
+                        ? '從 ${_month.month} 月起不用了'
+                        : '刪掉這一筆',
+                    style: TextStyle(color: AppColors.bad)),
+              ),
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(
+              key: const Key('manual-save'),
+              onPressed: () {
+                errs = payableManualErrors(name: name.text, amount: amount.text, day: day.text);
+                if (errs.isNotEmpty) {
+                  setD(() {});
+                  return;
+                }
+                Navigator.pop(ctx, 'save');
+              },
+              child: const Text('儲存'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (act == null || !mounted) return;
+    try {
+      if (act == 'stop') {
+        final r = await _repo.stopPayableManual(_sid, cur!.id!, _month);
+        if (!mounted) return;
+        showMessage(context, r == 'stopped' ? '「${cur.name}」從 ${_month.month} 月的帳起不再出現' : '已刪掉「${cur.name}」',
+            top: true);
+      } else {
+        await _repo.savePayableManual(
+            _sid,
+            _month,
+            PayableManual(
+              id: cur?.id,
+              name: name.text.trim(),
+              amount: double.parse(amount.text.replaceAll(',', '').trim()),
+              payDay: int.parse(day.text.trim()),
+              recurring: recurring,
+              payee: payee.text,
+              bank: bank.text,
+              account: account.text,
+              note: note.text,
+            ));
+        if (!mounted) return;
+        showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
   }
 
   Widget _summary(List<PayableItem> items) {
@@ -322,11 +538,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
     );
   }
 
-  Widget _sectionHeader(String kind, List<PayableItem> list) {
+  Widget _sectionHeader(String tab, List<PayableItem> list) {
     final t = PayablesTotal.of(list);
     return Row(children: [
       Expanded(
-        child: Text(payableKindLabels[kind]!,
+        child: Text(switch (tab) {
+          'vendor' => '月結廠商',
+          'salary' => '員工薪資',
+          'rent' => '租金',
+          _ => '其他',
+        },
             style: const TextStyle(
                 fontSize: AppType.title, fontWeight: FontWeight.w600)),
       ),
@@ -423,6 +644,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 Text(_noAccountHint(it.kind),
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
+              if (it.manualId != null)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('manual-edit-${it.key}'),
+                    onPressed: () => _editManual(it),
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    label: const Text('改這一筆'),
+                  ),
+                ),
               if (it.payeeEditable)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -443,6 +674,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   static String _noAccountHint(String kind) => switch (kind) {
         'salary' => '還沒有帳號：到員工資料填銀行代碼、帳號',
         'vendor' => '還沒有帳號：到廠商資料填匯款帳號',
+        'manual' => '還沒有收款帳號：按「改這一筆」填',
         _ => '還沒有收款帳號',
       };
 }

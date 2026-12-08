@@ -8769,6 +8769,61 @@ class DemoRepository implements Repository {
   final _payablePayees = <String, ({String? payee, String? bank, String? account})>{}; // '店|key'
   final _payableSettings = <String, PayableSettings>{};
 
+  // ---------------- 待匯款手動加的（ops 0226）----------------
+  final _payableManual = <String, List<PayableManual>>{};
+  var _payableManualSeq = 0;
+
+  @override
+  Future<List<PayableManual>> payableManuals(String storeId) async {
+    _payablesOwner(storeId);
+    return List.of(_payableManual[storeId] ?? const <PayableManual>[]);
+  }
+
+  @override
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m) async {
+    _roGuard();
+    _payablesOwner(storeId);
+    final mon = DateTime(month.year, month.month);
+    final e = payableManualErrors(name: m.name, amount: '${m.amount}', day: '${m.payDay}');
+    if (e.isNotEmpty) throw Exception('message: ${e.values.first},');
+    final list = _payableManual.putIfAbsent(storeId, () => []);
+    final old = m.id == null ? null : list.where((x) => x.id == m.id).firstOrNull;
+    if (m.id != null && old == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在了，請重新整理,');
+    final id = m.id ?? 'man-${++_payableManualSeq}';
+    String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+    final from = m.recurring ? (old?.fromMonth ?? mon) : mon;
+    final saved = PayableManual(
+      id: id, name: m.name.trim(), amount: m.amount.roundToDouble(), payDay: m.payDay, recurring: m.recurring,
+      fromMonth: from, untilMonth: m.recurring ? (old?.recurring == true ? old!.untilMonth : null) : mon,
+      payee: t(m.payee), bank: t(m.bank), account: t(m.account), note: t(m.note),
+    );
+    list.removeWhere((x) => x.id == id);
+    list.add(saved);
+    return id;
+  }
+
+  @override
+  Future<String> stopPayableManual(String storeId, String id, DateTime month) async {
+    _roGuard();
+    _payablesOwner(storeId);
+    final mon = DateTime(month.year, month.month);
+    final list = _payableManual[storeId] ?? [];
+    final x = list.where((e) => e.id == id).firstOrNull;
+    if (x == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在了，請重新整理,');
+    if (!x.recurring || !mon.isAfter(x.fromMonth!)) {
+      list.removeWhere((e) => e.id == id);
+      _payableMarks.removeWhere((k, _) => k.startsWith('$storeId|') && k.endsWith('|man:$id'));
+      return 'deleted';
+    }
+    list
+      ..removeWhere((e) => e.id == id)
+      ..add(PayableManual(
+          id: x.id, name: x.name, amount: x.amount, payDay: x.payDay, recurring: true,
+          fromMonth: x.fromMonth, untilMonth: DateTime(mon.year, mon.month - 1),
+          payee: x.payee, bank: x.bank, account: x.account, note: x.note));
+    return 'stopped';
+  }
+
   void _payablesOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
@@ -8849,8 +8904,17 @@ class DemoRepository implements Repository {
       out.add(item('exp:${x.id}', x.category == 'rent' ? 'rent' : 'fixed', x.name, '${m.month} 月明細', x.amount,
           _payDay(pay, x.category == 'rent' ? st.rentDay : st.fixedDay)));
     }
+    // 手動加的（ops 0226）
+    for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {
+      if (x.fromMonth!.isAfter(m) || (x.untilMonth != null && x.untilMonth!.isBefore(m))) continue;
+      final note = (x.note ?? '').trim();
+      out.add(item('man:${x.id}', 'manual', x.name, '${x.recurring ? '每月' : '${m.month} 月'}${note.isEmpty ? '' : '・$note'}',
+          x.amount, _payDay(pay, x.payDay),
+          payee: x.payee, bank: x.bank, account: x.account));
+    }
+    const order = ['salary', 'vendor', 'rent', 'fixed', 'manual'];
     out.sort((a, b) {
-      final k = payableKinds.indexOf(a.kind).compareTo(payableKinds.indexOf(b.kind));
+      final k = order.indexOf(a.kind).compareTo(order.indexOf(b.kind));
       if (k != 0) return k;
       final d = a.dueDate.compareTo(b.dueDate);
       return d != 0 ? d : a.name.compareTo(b.name);

@@ -732,6 +732,12 @@ abstract class Repository {
   Future<void> savePayableSettings(String storeId, PayableSettings s);
   /// 租金、固定支出的收款人、銀行、帳號；三個都空白＝清掉
   Future<void> savePayablePayee(String storeId, String key, {String? payee, String? bank, String? account});
+  /// 手動加的（ops 0226，只有老闆）：全部（每月都有的、只有某個月的）
+  Future<List<PayableManual>> payableManuals(String storeId);
+  /// 新增（[m].id 空白，從 [month] 那個月的帳開始）或修改；回 id
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m);
+  /// 拿掉：只有這個月的＝刪掉；每個月都有的＝從 [month] 起不再出現。回 'deleted' 或 'stopped'
+  Future<String> stopPayableManual(String storeId, String id, DateTime month);
 
   // ---------------- 文件庫（ops 0176）----------------
   /// 我看得到的文件（新到舊）

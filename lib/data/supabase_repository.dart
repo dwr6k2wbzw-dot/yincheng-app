@@ -3932,6 +3932,39 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('payroll_my_slips', params: {'p_store': storeId})).map(PayrollSlip.fromRow).toList();
 
   // ---------------- 整月待匯款（ops 0224）----------------
+  // ---------------- 待匯款手動加的（ops 0226）----------------
+  @override
+  Future<List<PayableManual>> payableManuals(String storeId) async {
+    final rows = await _db.from('payable_manual').select().eq('store_id', storeId).order('created_at');
+    return [for (final r in rows) PayableManual.fromRow(r)];
+  }
+
+  @override
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m) async =>
+      (await _db.rpc('payable_manual_save', params: {
+        'p_store': storeId,
+        'p_id': m.id,
+        'p_month': _day.format(DateTime(month.year, month.month, 1)),
+        'p_name': m.name,
+        'p_amount': m.amount,
+        'p_pay_day': m.payDay,
+        'p_recurring': m.recurring,
+        'p_payee': m.payee,
+        'p_bank': m.bank,
+        'p_account': m.account,
+        'p_note': m.note,
+      }))
+          .toString();
+
+  @override
+  Future<String> stopPayableManual(String storeId, String id, DateTime month) async =>
+      (await _db.rpc('payable_manual_stop', params: {
+        'p_store': storeId,
+        'p_id': id,
+        'p_month': _day.format(DateTime(month.year, month.month, 1)),
+      }))
+          .toString();
+
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
           params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))
