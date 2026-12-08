@@ -15,6 +15,7 @@ import 'help_screen.dart';
 import 'home_shell.dart' show enterInviteCode;
 import 'staff_screen.dart';
 import 'payables_screen.dart';
+import 'cloud_links_screen.dart';
 import 'plan_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
@@ -103,6 +104,14 @@ class MoreScreen extends StatelessWidget {
             title: '待匯款',
             subtitle: '這個月要匯的薪資、廠商貨款、租金、固定支出，匯好一筆勾一筆',
             onTap: () => push(PayablesScreen(membership: m))),
+      // 信箱與雲端（ops 0225）：只有老闆
+      if (owner)
+        SettingsTile(
+            key: const Key('more-cloud'),
+            icon: Icons.cloud_sync_outlined,
+            title: '信箱與雲端',
+            subtitle: '連結 Gmail、Google 雲端硬碟、Dropbox，每天自動備份 Excel',
+            onTap: () => push(CloudLinksScreen(membership: m))),
       if (mgr)
         SettingsTile(
             key: const Key('more-export'),

@@ -20,6 +20,8 @@ import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'payables_screen.dart';
+import 'cloud_links_screen.dart';
+import '../services/url_clean.dart' show dropCloudParams;
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
@@ -137,6 +139,21 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     // 公版：用帶邀請碼的連結打開、而且已經登入（或登入了）→ 問一次要不要用這個帳號加入（不自動加入，
     // 老闆自己點開連結檢查時，不能把員工的碼用掉）
+    // 連結 Google／Dropbox 回來（ops 0225）：讀到店家清單就切到那家店、打開「信箱與雲端」跳結果
+    final cr = pendingCloudReturn;
+    if (cr != null && !state.loading && state.memberships.isNotEmpty) {
+      pendingCloudReturn = null;
+      dropCloudParams();
+      final cm = state.memberships.where((x) => x.storeId == cr.storeId && x.role == Role.owner).firstOrNull;
+      if (cm != null) {
+        if (state.current?.storeId != cm.storeId) state.switchStore(cm);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) {
+            Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: cm, notice: cr)));
+          }
+        });
+      }
+    }
     final link = inviteLinkCode;
     if (link != null && !state.loading && state.error == null) {
       consumeInviteLinkCode();
@@ -295,6 +312,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => PayablesScreen(membership: m)));
                           return;
                         }
+                        if (v == 'cloud') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: m)));
+                          return;
+                        }
                         if (v == 'members') {
                           // 老闆 2026-12-06：這裡叫「邀請成員」、直接打開邀請；員工名單在班表頁「員工」、打卡卡片「員工資料」
                           await openInviteScreen(context, m);
@@ -382,6 +403,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               key: Key('menu-payables'),
                               value: 'payables',
                               child: ListTile(leading: Icon(Icons.payments_outlined), title: Text('待匯款'))),
+                        // 信箱與雲端（ops 0225，老闆 2026-12-08）：只有老闆
+                        if (m.role == Role.owner)
+                          const PopupMenuItem(
+                              key: Key('menu-cloud'),
+                              value: 'cloud',
+                              child: ListTile(leading: Icon(Icons.cloud_sync_outlined), title: Text('信箱與雲端'))),
                         // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
                         if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                           const PopupMenuItem(

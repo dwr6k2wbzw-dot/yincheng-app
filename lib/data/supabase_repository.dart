@@ -3932,6 +3932,37 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('payroll_my_slips', params: {'p_store': storeId})).map(PayrollSlip.fromRow).toList();
 
   // ---------------- 整月待匯款（ops 0224）----------------
+  // ---------------- 信箱與雲端（ops 0225）----------------
+  @override
+  Future<List<CloudLink>> cloudLinks(String storeId) async {
+    final rows = await _db.from('cloud_links').select().eq('store_id', storeId).order('provider');
+    return [for (final r in rows) CloudLink.fromRow(r)];
+  }
+
+  @override
+  Future<CloudProviders> cloudProviders() async {
+    try {
+      final r = await _db.functions.invoke('cloud-link', method: HttpMethod.get, queryParameters: {'op': 'providers'});
+      return CloudProviders.fromJson(r.data);
+    } catch (_) {
+      return CloudProviders.none; // 還沒部署、連不上：當成都還沒開
+    }
+  }
+
+  @override
+  Future<String> cloudLinkStartUrl(String storeId, String provider, String returnTo) async {
+    final tok = await _db.rpc('cloud_link_begin', params: {'p_store': storeId, 'p_provider': provider, 'p_return_to': returnTo});
+    return '${AppConfig.supabaseUrl}/functions/v1/cloud-link?op=start&state=$tok';
+  }
+
+  @override
+  Future<void> cloudUnlink(String storeId, String provider) =>
+      _db.rpc('cloud_unlink', params: {'p_store': storeId, 'p_provider': provider});
+
+  @override
+  Future<void> cloudBackupNow(String storeId, String provider) =>
+      _db.rpc('cloud_backup_now', params: {'p_store': storeId, 'p_provider': provider});
+
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
           params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))
