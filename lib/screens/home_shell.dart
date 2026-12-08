@@ -92,8 +92,18 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (mounted) _go(label);
   }
 
+  /// 「只能看」擋下來的提示條上那顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）：只有老闆，從主畫面打開方案頁
+  VoidCallback? _planFromMessage(BuildContext _) {
+    final m = _state?.current;
+    if (!mounted || m == null || m.role != Role.owner) return null;
+    return () {
+      if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => PlanScreen(membership: m)));
+    };
+  }
+
   @override
   void dispose() {
+    if (openPlanFromMessage == _planFromMessage) openPlanFromMessage = null;
     _state?.tabRequest.removeListener(_onTabRequest);
     _ledgerSeg.dispose();
     _fade.dispose();
@@ -108,6 +118,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (!identical(_state, state)) {
       _state?.tabRequest.removeListener(_onTabRequest);
       _state = state..tabRequest.addListener(_onTabRequest);
+      openPlanFromMessage = _planFromMessage;
       // 還沒掛上就已經要求切分頁（點手機通知打開 App，修改清單 #56）：畫好第一個畫面再切
       if (state.tabRequest.value != null) WidgetsBinding.instance.addPostFrameCallback((_) => _onTabRequest());
     }

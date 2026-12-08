@@ -271,7 +271,8 @@ void main() {
       expect((left.active, left.leaveDate, left.showsLeaveDate), (false, DateTime(2026, 10, 31), true));
       final staff = DemoRepository();
       await staff.signIn('staff@x', 'x');
-      expect((await staff.staffDirectory('yc')).map((x) => x.personId), ['f0']);
+      // 示範正職＝班表上的阿哲（f2）（掌櫃全 10 情境重測 P0 #2：原本是老闆阿明那一列）
+      expect((await staff.staffDirectory('yc')).map((x) => x.personId), ['f2']);
     });
   });
 

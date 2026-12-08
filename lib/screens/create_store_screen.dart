@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../config.dart';
 import '../app_state.dart';
 import '../data/auto_update.dart';
 import '../data/onboarding.dart';
@@ -251,27 +252,30 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                     : const Text('建立我的店', style: TextStyle(fontSize: AppType.title)),
               ),
               if (_termsErr != null) FieldNote(_termsErr!),
-              const SizedBox(height: 20),
-              TextButton(
-                onPressed: _busy ? null : widget.onEnterCode,
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-                child: const Text('我是員工，老闆有給我邀請碼'),
-              ),
-              // 登出放在最下面、先問一次（試用報告 2026-12-02：緊貼「建立我的店」，誤按就登出了）
-              const SizedBox(height: 28),
-              TextButton(
-                onPressed: _busy ? null : () => _confirmSignOut(state),
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
-                child: const Text('登出'),
-              ),
-              // 還沒有店的人也要刪得了帳號（ops 0190，#13；例如員工離職後被移出所有的店）
-              TextButton(
-                onPressed: _busy
-                    ? null
-                    : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeleteAccountScreen())),
-                style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.muted),
-                child: const Text('刪除帳號'),
-              ),
+              // 示範版不用帳號：邀請碼、登出、刪除帳號都不放（掌櫃全 10 情境重測 P2 #6-1：看了會以為要先處理帳號）
+              if (!AppConfig.demo) ...[
+                const SizedBox(height: 20),
+                TextButton(
+                  onPressed: _busy ? null : widget.onEnterCode,
+                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                  child: const Text('我是員工，老闆有給我邀請碼'),
+                ),
+                // 登出放在最下面、先問一次（試用報告 2026-12-02：緊貼「建立我的店」，誤按就登出了）
+                const SizedBox(height: 28),
+                TextButton(
+                  onPressed: _busy ? null : () => _confirmSignOut(state),
+                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(48), foregroundColor: AppColors.muted),
+                  child: const Text('登出'),
+                ),
+                // 還沒有店的人也要刪得了帳號（ops 0190，#13；例如員工離職後被移出所有的店）
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const DeleteAccountScreen())),
+                  style: TextButton.styleFrom(minimumSize: const Size.fromHeight(44), foregroundColor: AppColors.muted),
+                  child: const Text('刪除帳號'),
+                ),
+              ],
             ]),
           ),
         ),

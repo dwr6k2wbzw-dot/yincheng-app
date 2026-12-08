@@ -305,8 +305,9 @@ void main() {
       final m = DateTime(2026, 7, 1);
       await repo.preparePayroll('yc', m);
       final rows = await repo.payrollMonth('yc', m);
-      final self = rows.first;
-      expect(self.hidden, isTrue);
+      // 示範店長＝班表上的阿凱（p1）；原本拿第一列（老闆阿明）當自己（掌櫃全 10 情境重測 P0 #2）
+      final self = rows.singleWhere((r) => r.hidden);
+      expect(self.personId, 'p1');
       expect(self.gross, isNull);
       final report = await repo.payrollReport('yc', m);
       expect(report.total, isNull);

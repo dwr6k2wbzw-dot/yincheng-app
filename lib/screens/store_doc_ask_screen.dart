@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
 import '../data/store_features.dart';
+import '../data/start_todo.dart' show markStaffingConfirmed;
 import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -199,6 +200,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
         await _repo.applyBookingAssist(store, t.q, a.proposal!.changes);
       } else {
         await _repo.applyShiftAssist(store, t.q, a.proposal!.changes);
+        await markStaffingConfirmed(store);
         markOverviewDataChanged(); // AI 可能改了每天的人數：新手待辦跟著重讀
       }
       markSettingsChanged(); // 已經打開過的訂位、班表分頁重讀

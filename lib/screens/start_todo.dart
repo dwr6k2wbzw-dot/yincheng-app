@@ -47,6 +47,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     purchases: r[2] as bool,
     focus: focus,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
+    staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
   );
   return _Data(s, list, focus);
 }
