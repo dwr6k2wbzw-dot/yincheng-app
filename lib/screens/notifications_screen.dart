@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
 import 'payables_screen.dart';
+import 'cloud_links_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_docs_screen.dart';
 import 'handover_screen.dart';
@@ -163,6 +164,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => StoreDocsScreen(membership: widget.membership),
         ));
+      case 'cloud':
+        // 雲端備份連續失敗（ops 0225）：打開信箱與雲端
+        Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => CloudLinksScreen(membership: widget.membership),
+        ));
       case 'payables':
         // 待匯款快到期（ops 0224）：打開待匯款（一打開就是上個月的帳）
         Navigator.of(context).push(MaterialPageRoute(
@@ -185,6 +191,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'platform_wish' => Icons.lightbulb_outline,
         'document' => Icons.event_note_outlined,
         'payables' => Icons.payments_outlined,
+        'cloud' => Icons.cloud_off_outlined,
         _ => Icons.notifications_outlined,
       };
 

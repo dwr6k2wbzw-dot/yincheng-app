@@ -26,3 +26,15 @@ void dropPushOpenParams() {
     _replaceState(null, ''.toJS, clean.toJS);
   } catch (_) {}
 }
+
+/// 網址拿掉 cloud、provider、msg、cs（連結 Google／Dropbox 回來帶的，ops 0225）：重新整理不會又跳提示
+void dropCloudParams() {
+  try {
+    final u = Uri.base;
+    const keys = ['cloud', 'provider', 'msg', 'cs'];
+    if (!keys.any(u.queryParameters.containsKey)) return;
+    final q = Map.of(u.queryParameters)..removeWhere((k, _) => keys.contains(k));
+    final clean = '${u.origin}${u.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
+    _replaceState(null, ''.toJS, clean.toJS);
+  } catch (_) {}
+}

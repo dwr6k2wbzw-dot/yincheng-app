@@ -19,6 +19,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'payroll.dart';
 import 'payables.dart';
+import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
 import 'purchase_items_math.dart';
@@ -37,6 +38,7 @@ export 'change_request_models.dart';
 export 'line_bind.dart';
 export 'payroll.dart';
 export 'payables.dart';
+export 'cloud_links.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
 export 'revenue_import.dart';
@@ -738,6 +740,15 @@ abstract class Repository {
   Future<String> savePayableManual(String storeId, DateTime month, PayableManual m);
   /// 拿掉：只有這個月的＝刪掉；每個月都有的＝從 [month] 起不再出現。回 'deleted' 或 'stopped'
   Future<String> stopPayableManual(String storeId, String id, DateTime month);
+
+  // ---------------- 信箱與雲端（ops 0225，只有老闆）----------------
+  Future<List<CloudLink>> cloudLinks(String storeId);
+  /// 這個環境設好了哪些服務（連不上＝都還沒開）
+  Future<CloudProviders> cloudProviders();
+  /// 拿一次性代號，回要打開的網址（轉去 Google／Dropbox 的同意畫面）
+  Future<String> cloudLinkStartUrl(String storeId, String provider, String returnTo);
+  Future<void> cloudUnlink(String storeId, String provider);
+  Future<void> cloudBackupNow(String storeId, String provider);
 
   // ---------------- 文件庫（ops 0176）----------------
   /// 我看得到的文件（新到舊）
