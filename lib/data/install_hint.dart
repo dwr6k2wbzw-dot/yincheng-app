@@ -37,6 +37,13 @@ InstallWay installWayOf(String? s) => switch (s) {
       _ => InstallWay.desktop,
     };
 
+/// 這個網址（拿掉 LINE 的參數和 #）：複製給瀏覽器打開用
+String installPageUrl(Uri base) {
+  if (!base.isScheme('http') && !base.isScheme('https')) return base.removeFragment().toString(); // 本機測試
+  final q = Map.of(base.queryParameters)..remove('openExternalBrowser');
+  return '${base.origin}${base.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
+}
+
 /// 選單裡要不要有「加到手機桌面」：已經在桌面、電腦上都不用
 bool installEntryShown(InstallWay w) =>
     w != InstallWay.installed && w != InstallWay.desktop;
