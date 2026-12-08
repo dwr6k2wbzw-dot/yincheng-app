@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/repository.dart';
+import '../services/home_icon.dart';
 import '../services/push.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -216,6 +217,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
 Future<void> signOutWithCleanup(Repository repo) async {
   if (AppConfig.selfSignup) await pushSignOutCleanup(repo);
   await repo.signOut();
+  await syncHomeIcon(repo, null); // 公版：桌面名字、圖示回到掌櫃
 }
 
 /// 登出前：這支手機的通知是綁在這個帳號的，就一起關掉（不然換別人登入，這支手機還會收到上一個人的班表通知）

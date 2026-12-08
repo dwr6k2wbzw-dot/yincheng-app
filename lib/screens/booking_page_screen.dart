@@ -1,8 +1,11 @@
 import 'dart:typed_data';
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../services/home_icon.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/booking_profile.dart';
@@ -262,6 +265,8 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         theme: _theme,
       );
       await repo.saveBookingProfile(store, p);
+      // 公版：換了 logo，手機桌面的圖示也跟著換（之後加到桌面的就是新的）
+      if (logo != _orig.logoUrl) unawaited(syncHomeIcon(repo, AppScope.of(context).current));
       // 換掉的舊圖（自己上傳的）順手刪掉；內建的圖不動
       for (final old in [_orig.logoUrl, _orig.heroUrl]) {
         if (isUploadedBookingAsset(old) && old != logo && old != hero) {

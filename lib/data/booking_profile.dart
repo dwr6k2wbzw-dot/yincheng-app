@@ -135,3 +135,11 @@ String newBookingAssetPath(String storeId, String kind, String ext, {DateTime? n
 }
 
 String heroPosText(double x, double y) => '${(x * 100).round()}% ${(y * 100).round()}%';
+
+/// 公版加到手機桌面的圖示（老闆 2026-12-08）：只用店家在「訂位頁的樣子」自己上傳的 logo
+/// （內建的圖是獨立建置那兩份的，不拿來用）；沒有＝null
+String? homeIconLogoUrl(BookingProfile? p, {required String supabaseUrl}) {
+  final path = p?.logoUrl;
+  if (!isUploadedBookingAsset(path)) return null;
+  return bookingAssetUrl(path, supabaseUrl: supabaseUrl, bookBase: '');
+}

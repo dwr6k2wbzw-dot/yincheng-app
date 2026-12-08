@@ -59,6 +59,78 @@ SCRIPT = r"""<script id="zg-boot">
   }
   tick();
 })();
+(function () {
+  // 加到手機桌面用店家自己的名字和 logo（老闆 2026-12-08：像獨立建置的那一份一樣）。
+  // App 選到店之後呼叫 ycSetHomeIcon(店名, logo 網址)；登出、沒有店叫 ycSetHomeIcon('', '') 回到掌櫃。
+  // iPhone 加到主畫面讀當下頁面上的 apple-touch-icon、apple-mobile-web-app-title；Android Chrome 讀 manifest（這裡換成產生的）。
+  var orig = null, gen = 0, baseManifest = null;
+  function head(sel, make) {
+    var el = document.querySelector(sel);
+    if (!el) { el = make(); document.head.appendChild(el); }
+    return el;
+  }
+  function link(rel) { return head('link[rel="' + rel + '"]', function () { var l = document.createElement('link'); l.rel = rel; return l; }); }
+  function meta(name) { return head('meta[name="' + name + '"]', function () { var m = document.createElement('meta'); m.name = name; return m; }); }
+  function abs(u) { try { return new URL(u, document.baseURI).href; } catch (e) { return u; } }
+  function remember() {
+    if (orig) return;
+    orig = { title: document.title, appTitle: meta('apple-mobile-web-app-title').content || document.title,
+             touch: link('apple-touch-icon').href, icon: link('icon').href, manifest: link('manifest').href };
+  }
+  function draw(img, size) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d');
+    x.fillStyle = '#0A0A09'; x.fillRect(0, 0, size, size);
+    var box = size * 0.72, r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    var w = img.naturalWidth * r, h = img.naturalHeight * r;
+    x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+    return c.toDataURL('image/png');
+  }
+  function setManifest(name, icons) {
+    var done = function (base) {
+      var m = Object.assign({}, base || {});
+      m.name = name || m.name; m.short_name = name || m.short_name;
+      m.start_url = abs(m.start_url || '.'); m.scope = abs(m.scope || '.');
+      if (icons) m.icons = icons;
+      else if (m.icons) m.icons = m.icons.map(function (i) { return Object.assign({}, i, { src: abs(i.src) }); });
+      var blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
+      link('manifest').href = URL.createObjectURL(blob);
+    };
+    if (baseManifest) return done(baseManifest);
+    fetch(orig.manifest).then(function (r) { return r.json(); }).then(function (j) { baseManifest = j; done(j); }).catch(function () { done(null); });
+  }
+  window.ycSetHomeIcon = function (name, logoUrl) {
+    try {
+      remember();
+      var my = ++gen;
+      name = (name || '').trim();
+      document.title = name || orig.title;
+      meta('apple-mobile-web-app-title').content = name || orig.appTitle;
+      if (!name) {
+        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon; link('manifest').href = orig.manifest;
+        return;
+      }
+      var fallback = function () {
+        if (my !== gen) return;
+        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon;
+        setManifest(name, null);
+      };
+      if (!logoUrl) return fallback();
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        if (my !== gen) return;
+        try {
+          var t180 = draw(img, 180), t192 = draw(img, 192), t512 = draw(img, 512);
+          link('apple-touch-icon').href = t180; link('icon').href = t192;
+          setManifest(name, [{ src: t192, sizes: '192x192', type: 'image/png' }, { src: t512, sizes: '512x512', type: 'image/png' }]);
+        } catch (e) { fallback(); }
+      };
+      img.onerror = fallback;
+      img.src = logoUrl;
+    } catch (e) {}
+  };
+})();
 </script>"""
 
 
