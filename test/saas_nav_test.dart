@@ -15,6 +15,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/ledger_screen.dart';
 import 'package:yincheng_ops/screens/more_screen.dart';
@@ -197,6 +198,10 @@ void main() {
   testWidgets('兼職：交接、訂位、班表與人事、庫存、更多；進階功能看得到、寫要什麼身分、不能點', (tester) async {
     await _pump(tester, Role.parttime);
     expect(_tabs(tester), ['交接', '訂位', '班表與人事', '庫存', '更多']);
+    // 「交接」分頁直接是交接・提醒頁，不放今日訂位（老闆 2026-12-08）
+    expect(find.byType(HandoverScreen), findsOneWidget);
+    expect(find.byType(ReservationSummaryCard), findsNothing);
+    expect(find.text('寫交接'), findsOneWidget);
     expect(
         find.descendant(of: find.byType(AppBar), matching: find.text('AI 助理')),
         findsNothing);

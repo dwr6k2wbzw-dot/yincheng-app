@@ -535,10 +535,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     return [
       if (kiosk != null && kiosk.storeId == m.storeId)
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
-      (
-        DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
-        m.isPartTime ? dest(Icons.checklist_outlined, '交接') : dest(Icons.home_outlined, '總覽'),
-      ),
+      // 兼職的「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
+      if (m.isPartTime)
+        (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接'))
+      else
+        (DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m), dest(Icons.home_outlined, '總覽')),
       (
         ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
         dest(Icons.event_seat_outlined, '訂位'),
