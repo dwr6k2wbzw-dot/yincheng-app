@@ -170,7 +170,7 @@ Uint8List buildStaffRosterXlsx(
       pay ? _money(e.rateAmount) : '',
       pay && e.rateEffectiveFrom != null ? d.format(e.rateEffectiveFrom!) : '',
       pay ? _money(e.insuredSalary) : '',
-      p.active ? '在職' : '停用',
+      rosterStatus(p, e),
     ];
     for (var c = 0; c < values.length; c++) {
       sh.updateCell(
@@ -180,6 +180,16 @@ Uint8List buildStaffRosterXlsx(
     }
   }
   return Uint8List.fromList(excel.encode()!);
+}
+
+/// 名冊的「狀態」：班表上停用、或員工資料停用＝停用；填了離職日而且已經過了＝離職；其他＝在職
+/// （掌櫃全 10 情境重測 P3 #2：原本只看班表上的在職，填了離職日的人也寫「在職」）
+String rosterStatus(ShiftPerson p, StaffEntry? e, {DateTime? today}) {
+  if (!p.active || e?.active == false) return '停用';
+  final t = today ?? DateTime.now();
+  final leave = e?.leaveDate;
+  if (leave != null && !leave.isAfter(DateTime(t.year, t.month, t.day))) return '離職';
+  return '在職';
 }
 
 String staffRosterXlsxName(String store, {DateTime? now}) =>

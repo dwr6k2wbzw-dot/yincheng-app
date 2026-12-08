@@ -45,7 +45,14 @@ Future<void> _settle(WidgetTester tester) async {
   }
 }
 
-const _zhe = '張哲瑋', _yu = '余曉雯', _ming = '林志明'; // 示範資料：阿哲 2580、小魚 3691、阿明還沒設
+const _zhe = '張哲瑋', _yu = '余曉雯', _kai = '王凱文'; // 示範資料：阿哲 2580、小魚 3691；示範正職＝阿哲、示範店長＝阿凱
+
+/// 示範的正職帳號是阿哲（已經設過 2580）：先用老闆把他的密碼清掉，才看得到「沒有密碼、自己設一次」
+Future<DemoRepository> _staffWithoutPin(WidgetTester tester) async {
+  final repo = await _signedIn(tester, 'owner@x');
+  await tester.runAsync(() => repo.pinClear('f2'));
+  return _signedIn(tester, 'staff@x', repo);
+}
 
 Future<void> _type(WidgetTester tester, String pin) async {
   for (final d in pin.split('')) {
@@ -312,7 +319,7 @@ void main() {
 
     testWidgets('店長：可以設、重設、清除別人的，不能設自己的', (tester) async {
       await openStaff(tester, 'manager@x', Role.manager);
-      await openEntry(tester, '$_ming（你）'); // 示範店長自己那列（名單在自己那列加「（你）」）
+      await openEntry(tester, '$_kai（你）'); // 示範店長自己那列（名單在自己那列加「（你）」；原本錯標成老闆）
       expect(find.text('店長的打卡密碼請老闆設定'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '重設'), findsNothing);
       await tester.pageBack();
@@ -327,15 +334,15 @@ void main() {
 
     testWidgets('員工：沒有密碼會看到「請先設定打卡密碼」，自己設一次；設好之後不能自己改，要找店長重設', (tester) async {
       SharedPreferences.setMockInitialValues({'attendance_card_open': true});
-      final repo = await _signedIn(tester, 'staff@x');
+      final repo = await _staffWithoutPin(tester);
       final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.staff, displayName: '示範');
       await tester.pumpWidget(_wrap(repo, Scaffold(body: SingleChildScrollView(
           child: AttendanceCard(membership: m, data: _emptyMonth, codeTimes: const {})))));
       await _settle(tester);
-      expect(find.text('請先設定打卡密碼'), findsOneWidget, reason: '示範員工阿明還沒有密碼');
+      expect(find.text('請先設定打卡密碼'), findsOneWidget, reason: '示範員工阿哲的密碼剛被清掉');
       await tester.tap(find.text('打卡密碼'));
       await _settle(tester);
-      expect(find.text('設定打卡密碼・$_ming'), findsOneWidget);
+      expect(find.text('設定打卡密碼・$_zhe'), findsOneWidget);
       expect(find.text('清除密碼'), findsNothing, reason: '員工只能設，不能清除');
       expect(find.textContaining('4 位數字，不能相同或連號（如 1111、1234）'), findsOneWidget, reason: '規則在輸入的地方就寫出來');
       expect(find.textContaining('請找店長重設'), findsOneWidget);
@@ -352,7 +359,7 @@ void main() {
       expect(find.textContaining('3691'), findsNothing);
       expect(find.text('打卡密碼'), findsNothing, reason: '設過之後沒有自己改的按鈕');
       expect(find.textContaining('忘記或想換，請找店長重設'), findsOneWidget);
-      await expectLater(repo.pinSet('f0', '7046'), completion(predicate<PinSetResult>((r) => r.result == 'reset_needed')),
+      await expectLater(repo.pinSet('f2', '7046'), completion(predicate<PinSetResult>((r) => r.result == 'reset_needed')),
           reason: '資料庫也擋：本人設過之後不能自己改');
       await expectLater(repo.pinPunch('3691'), throwsA(anything), reason: '員工帳號不能用密碼打卡（只有打卡用帳號可以）');
       await expectLater(repo.pinSet('f1', '7046'), throwsA(anything), reason: '員工不能設別人的');
@@ -366,7 +373,7 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 300);
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({'attendance_card_open': true});
-      final repo = await _signedIn(tester, 'staff@x');
+      final repo = await _staffWithoutPin(tester);
       final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.staff, displayName: '示範');
       await tester.pumpWidget(_wrap(repo, Scaffold(body: SingleChildScrollView(
           child: AttendanceCard(membership: m, data: _emptyMonth, codeTimes: const {})))));
@@ -394,7 +401,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(_dialog(find.widgetWithText(OutlinedButton, '隨機產生')));
       await _settle(tester);
-      expect(find.text('新的打卡密碼・$_ming'), findsOneWidget);
+      expect(find.text('新的打卡密碼・$_zhe'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.ensureVisible(find.text('記下了'));
       await tester.pumpAndSettle();
