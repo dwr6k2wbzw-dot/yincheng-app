@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/repository.dart';
+import '../data/subscription.dart' show isReadOnlyMessage;
 
 import '../theme.dart';
 
@@ -297,13 +298,28 @@ class ErrorView extends StatelessWidget {
 /// 存好之後馬上回到上一頁，下面那頁有沒有分頁列不一定：所以不用提示條，直接疊在畫面最上層（Codex P2）。
 void showMessage(BuildContext context, String msg, {bool error = false, GlobalKey? above, bool top = false}) {
   if (top && !error && _showTopToast(context, msg)) return;
+  // 公版「只能看」擋下來（掌櫃全 10 情境重測 P0 #1）：老闆直接點去付款（主畫面掛上 openPlanFromMessage 才有）
+  final plan = error && AppConfig.selfSignup && isReadOnlyMessage(msg) ? openPlanFromMessage : null;
+  final open = plan?.call(context);
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
     content: Text(msg),
     backgroundColor: error ? AppColors.bad : null,
     behavior: SnackBarBehavior.floating,
     margin: above == null ? null : snackBarMarginAbove(context, above),
+    duration: open == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 8),
+    // 字色跟提示的字一樣（紅底上看得清楚）
+    action: open == null
+        ? null
+        : SnackBarAction(
+            label: '方案與付款',
+            textColor: Theme.of(context).snackBarTheme.contentTextStyle?.color ?? Colors.white,
+            onPressed: open),
   ));
 }
+
+/// 「只能看」的提示條上那顆「方案與付款」：回傳要做的事；這個人不是老闆（看不到方案頁）就回 null。
+/// 主畫面（home_shell）掛上；widgets 不直接 import 畫面
+VoidCallback? Function(BuildContext context)? openPlanFromMessage;
 
 /// 標題列下面的提示，直接放在 [overlay]（自動更新在整個畫面最外面，拿不到頁面的 context）
 void showTopToastIn(OverlayState overlay, String msg) => _showTopToast(overlay.context, msg, overlay: overlay);

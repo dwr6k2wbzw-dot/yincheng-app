@@ -113,6 +113,11 @@ String subscriptionBannerAction(SubscriptionStatus s) {
   return '看方案';
 }
 
+/// 資料庫「只能看」擋下來的訊息（ops 0188／0190／0222 的 READONLY：，friendlyError 拿掉代碼之後的字）。
+/// 提示條看到這種就多一顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）
+bool isReadOnlyMessage(String msg) =>
+    msg.startsWith('試用已經結束') || msg.startsWith('這家店的帳號已經停用') || msg.startsWith('這家店已經申請刪除');
+
 /// 試用到期後會怎樣，照日子排一條（第五份報告 U23）：試用結束 → 只能看 → 14 天後訂位頁暫停 → 付款馬上恢復。
 /// 不是試用中、或還不知道試用哪天結束回空的
 List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now}) {

@@ -36,6 +36,8 @@ BOOK_EXTRA = ['xcw', 'yincheng']
 
 # 條款頁要寫明提供服務、收款的公司（老闆 2026-12-03 決定用這家公司收款），只有這裡准出現
 LEGAL_ALLOWED = ['無欵不歡', '無镹不歡']
+# 條款頁的公司登記地址、聯絡 Email（老闆 2026-12-08 提供）：只准這兩串完整出現，其他地方照擋
+LEGAL_FIXED = ['台北市大安區信義路三段160號', 'yincheng2020@gmail.com']
 
 JS_REGION = re.compile(r'/\*\s*兩家店專用\s*↓\s*\*/.*?/\*\s*兩家店專用\s*↑\s*\*/', re.S)
 HTML_REGION = re.compile(r'<!--\s*兩家店專用\s*↓\s*-->.*?<!--\s*兩家店專用\s*↑\s*-->', re.S)
@@ -101,6 +103,8 @@ def legal(folder: str) -> int:
         return 1
     for f in files:
         s = open(f, encoding='utf-8').read()
+        for x in LEGAL_FIXED:
+            s = s.replace(x, '')
         for w, n, ctx in hits(s, words):
             print(f'::error::公版條款頁 {os.path.basename(f)} 還有「{w}」{n} 處：…{ctx}…')
             bad += 1

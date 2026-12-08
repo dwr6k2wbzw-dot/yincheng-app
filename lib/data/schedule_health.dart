@@ -272,3 +272,9 @@ List<String> draftConflicts({
   }
   return out;
 }
+
+/// 自動排班草稿下面那一欄的標題：問題（要改的）跟提醒分開數；公布前「還有 N 個問題沒處理」數的就是這裡的問題
+/// （掌櫃全 10 情境重測 P2 #6-3：原本合在一起寫 43，公布時又說還有 40 個問題）
+String issuesTitle(int problems, int reminders) => problems == 0
+    ? '提醒（$reminders）'
+    : (reminders == 0 ? '問題清單（$problems）' : '問題清單（$problems）・提醒（$reminders）');

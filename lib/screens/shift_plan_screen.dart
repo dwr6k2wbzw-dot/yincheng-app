@@ -19,6 +19,7 @@ import '../widgets/common.dart';
 import 'shift_template_picker.dart';
 import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
+import '../data/start_todo.dart' show markStaffingConfirmed;
 
 part 'shift_auto_plan_screen.dart';
 
@@ -776,6 +777,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     if (ok != true || !mounted) return;
     try {
       await _repo.applyShiftTemplate(_store, kind);
+      await markStaffingConfirmed(_store);
       markOverviewDataChanged(); // 範本也會帶入每天的人數：新手待辦跟著打勾
       await _refreshAfterTemplate();
       if (mounted) {
@@ -818,6 +820,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                 }(),
             };
       await _repo.saveShiftStaffing(_store, staff);
+      await markStaffingConfirmed(_store);
       markOverviewDataChanged(); // 總覽的新手待辦「設好排班人力」跟著打勾（Codex P2）
       if (mounted) showMessage(context, '已儲存每天需要的人數');
       _load();

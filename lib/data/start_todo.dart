@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart' show IconData, Icons;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'attendance_setup.dart';
 import 'models.dart';
@@ -43,6 +44,14 @@ const _focusFirst = {
 String startFocusKey(String storeId) => 'start_focus_$storeId';
 String startSkipKey(String storeId) => 'start_skip_$storeId';
 String startHiddenKey(String storeId) => 'start_todo_hidden_$storeId';
+/// 「設好排班人力」：建店時店型範本已經先放了人數（ops 0152），資料庫一開始就「有」，
+/// 要老闆自己存過排班條件、套過範本或用 AI 改過才打勾（掌櫃全 10 情境重測 P2 #6-2）。跟其他幾件一樣記在這支手機
+String startStaffingOkKey(String storeId) => 'start_staffing_ok_$storeId';
+Future<void> markStaffingConfirmed(String storeId) async {
+  try {
+    await (await SharedPreferences.getInstance()).setBool(startStaffingOkKey(storeId), true);
+  } catch (_) {}
+}
 
 /// 排好的整份清單（略過的也在裡面，畫面自己分開顯示）
 List<StartTodo> buildStartTodos({
@@ -53,6 +62,7 @@ List<StartTodo> buildStartTodos({
   required bool purchases,
   String? focus,
   Set<String> skipped = const {},
+  bool? staffingDone,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};
   final attLeft = att == null
@@ -74,7 +84,7 @@ List<StartTodo> buildStartTodos({
           done: purchases, action: a),
     if (acts['schedule'] case final a?)
       StartTodo('schedule', a.icon, '設好排班人力', '每天要幾個人，之後按自動排班',
-          done: s.staffing, action: a),
+          done: staffingDone ?? s.staffing, action: a),
     if (acts.containsKey('attendance'))
       StartTodo(
           'attendance',
