@@ -45,6 +45,18 @@ void main() {
       }
     });
 
+    test('示範版只能看：填指休被擋下後，示範資料也沒被改（畫面先改的是複本）', () async {
+      final repo = await signIn('owner@demo');
+      DemoRepository.debugReadOnly = true;
+      final month = DateTime(2027, 1);
+      final setup = await repo.shiftPlanSetup('yc', month);
+      setup.requests.putIfAbsent('f0', () => {})[5] = 'off'; // 跟畫面一樣先改自己拿到的那份
+      await expectLater(repo.setShiftRequest('yc', 'f0', DateTime(2027, 1, 5), 'off'),
+          throwsA(predicate((e) => '$e'.contains('READONLY：'))));
+      expect((await repo.shiftPlanSetup('yc', month)).requests['f0']?[5], isNull);
+      await expectLater(repo.createLineGroupBindCode('yc'), throwsA(predicate((e) => '$e'.contains('READONLY：'))));
+    });
+
     test('示範版只能看：許願單、小鈴鐺已讀照常（正式版也放行）', () async {
       final repo = await signIn('owner@demo');
       DemoRepository.debugReadOnly = true;

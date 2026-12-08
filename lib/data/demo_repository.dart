@@ -1295,17 +1295,18 @@ class DemoRepository implements Repository {
   var _deadline = 20;
   @override
   Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async =>
+      // 都給複本：畫面會先改自己拿到的那份再存（只能看的時候存不進去），給同一份的話示範資料會跟著被改掉
       ShiftPlanSetup(
-        staffing: _staffing,
-        specialDays: _staffDays,
+        staffing: Map.of(_staffing),
+        specialDays: Map.of(_staffDays),
         deadline: _deadline,
-        rules: _shiftRules,
-        requests: _shiftReq,
+        rules: Map.of(_shiftRules),
+        requests: {for (final e in _shiftReq.entries) e.key: Map.of(e.value)},
         pairRules: [..._pairRules],
         preferRun: _preferRun,
         offPerDay: _offPerDay,
         offMonthMax: _offMonthMax,
-        partWeekdayMarks: _partWeekdayMarks,
+        partWeekdayMarks: Map.of(_partWeekdayMarks),
       );
   final _pairRules = <PairRule>[];
   @override
@@ -1633,6 +1634,7 @@ class DemoRepository implements Repository {
   Future<int> lineOwnerLinks() async => _lineLinks;
   @override
   Future<void> linkLineOwner(String code) async {
+    _roGuard();
     if (code.trim().length != 6)
       throw Exception('message: 代碼不對或已過期，請在 LINE 私訊機器人重新打「綁定」,');
     _lineLinks = 1;
@@ -1640,6 +1642,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<void> unlinkLineOwner() async {
+    _roGuard();
     _lineLinks = 0;
     _lineLinksVia.clear();
   }
@@ -1649,9 +1652,13 @@ class DemoRepository implements Repository {
   @override
   Future<bool> lineOwnerLinkedVia(String storeId) async => _lineLinksVia.contains(storeId);
   @override
-  Future<void> unlinkLineOwnerVia(String storeId) async => _lineLinksVia.remove(storeId);
+  Future<void> unlinkLineOwnerVia(String storeId) async {
+    _roGuard();
+    _lineLinksVia.remove(storeId);
+  }
   @override
   Future<bool> linkLineOwnerVia(String storeId, String code) async {
+    _roGuard();
     if (code.trim().length != 6 || _storeLine[storeId]?.connected != true) {
       throw Exception('message: 代碼不對或已過期，請在 LINE 私訊機器人重新打「綁定」,');
     }
@@ -1674,9 +1681,11 @@ class DemoRepository implements Repository {
       await lineNotifyEnabled(storeId) &&
       (await lineNotifyEvents(storeId)).contains('handover_important');
   @override
-  Future<LineBindCode> createLineGroupBindCode(String storeId) async =>
-      LineBindCode((DateTime.now().millisecondsSinceEpoch % 100000000).toString().padLeft(8, '0'),
-          DateTime.now().add(const Duration(minutes: 10)));
+  Future<LineBindCode> createLineGroupBindCode(String storeId) async {
+    _roGuard();
+    return LineBindCode((DateTime.now().millisecondsSinceEpoch % 100000000).toString().padLeft(8, '0'),
+        DateTime.now().add(const Duration(minutes: 10)));
+  }
   @override
   Future<bool> lineNotifyEnabled(String storeId) async =>
       _lineOn[storeId] ?? true;
