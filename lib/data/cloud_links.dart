@@ -93,7 +93,7 @@ class CloudReturn {
         'linked' => '已經連好 ${cloudProviderName(provider)} 了',
         'cancel' => '沒有連結（你在 ${cloudProviderName(provider)} 按了取消）',
         _ =>
-          '連結${cloudProviderName(provider)}沒有成功${msg == null || msg!.isEmpty ? '' : '：$msg'}',
+          '連結 ${cloudProviderName(provider)} 沒有成功${msg == null || msg!.isEmpty ? '' : '：$msg'}',
       };
 
   bool get ok => result == 'linked';
