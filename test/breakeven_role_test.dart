@@ -443,7 +443,14 @@ void main() {
     final month = taipeiMonth();
     await repo.saveExpenseItem(id, month,
         ExpenseItem(id: '', name: '開幕活動', category: 'misc', amount: 5000), isNew: true);
-    markOverviewDataChanged();
+    // 兩家店的其他支出明細在「帳務」分頁（老闆 2026-12-08）：帳務用同一套程式只畫支出明細
+    await tester.pumpWidget(AppScope(
+        state: state,
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold),
+            home: Scaffold(
+                body: SingleChildScrollView(
+                    child: DashboardScreen(membership: state.current!, expensesMonth: month))))));
     await tester.pumpAndSettle();
     final shown = (await repo.expenseItems(id, month)).firstWhere((e) => e.name == '開幕活動');
     // 別處補標成一次性，畫面還沒重讀

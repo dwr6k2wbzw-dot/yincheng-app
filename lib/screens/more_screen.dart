@@ -102,7 +102,7 @@ class MoreScreen extends StatelessWidget {
             key: const Key('more-payables'),
             icon: Icons.payments_outlined,
             title: '待匯款',
-            subtitle: '這個月要匯的薪資、廠商貨款、租金、固定支出，匯好一筆勾一筆',
+            subtitle: '薪資、廠商貨款校對完自動列進來，租金和其他手動加；匯好一筆勾一筆',
             onTap: () => push(PayablesScreen(membership: m))),
       // 信箱與雲端（ops 0225）：只有老闆
       if (owner)

@@ -13,8 +13,10 @@ import '../widgets/number_field.dart';
 /// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出。
 /// 只有老闆（入口只給老闆、資料庫也擋）。看的是「某個月的帳」，下個月付；一打開是上個月的帳。
 class PayablesScreen extends StatefulWidget {
-  const PayablesScreen({super.key, required this.membership});
+  const PayablesScreen({super.key, required this.membership, this.initialMonth});
   final Membership membership;
+  /// 打開時看哪個月的帳（帳務分頁帶過來）；空白＝上個月
+  final DateTime? initialMonth;
 
   @override
   State<PayablesScreen> createState() => _PayablesScreenState();
@@ -23,6 +25,8 @@ class PayablesScreen extends StatefulWidget {
 class _PayablesScreenState extends State<PayablesScreen> {
   late DateTime _month;
   List<PayableItem>? _items;
+  /// 這個月哪些已經校對完（ops 0227）；null＝資料庫還沒更新，不顯示開關
+  Set<String>? _confirms;
   Object? _error;
   final _busy = <String>{};
   // 上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類」）：廠商、薪資、租金、其他
@@ -37,7 +41,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
   void initState() {
     super.initState();
     final m = bizMonth();
-    _month = DateTime(m.year, m.month - 1); // 這個月要付的是上個月的帳
+    final i = widget.initialMonth;
+    _month = i != null ? DateTime(i.year, i.month) : DateTime(m.year, m.month - 1); // 這個月要付的是上個月的帳
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -48,9 +53,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
       _error = null;
     });
     try {
-      final items = await _repo.payablesMonth(_sid, m);
+      final r = await Future.wait<dynamic>([
+        _repo.payablesMonth(_sid, m),
+        _repo.payableConfirms(_sid, m).then<Set<String>?>((v) => v, onError: (_) => null),
+      ]);
       if (!mounted || m != _month) return;
-      setState(() => _items = items);
+      setState(() {
+        _items = r[0] as List<PayableItem>;
+        _confirms = r[1] as Set<String>?;
+      });
     } catch (e) {
       if (!mounted || m != _month) return;
       setState(() => _error = e);
@@ -305,9 +316,41 @@ class _PayablesScreenState extends State<PayablesScreen> {
     return n == 0 ? payableTabLabels[t]! : '${payableTabLabels[t]} $n';
   }
 
+  /// 薪資、月結廠商「已校對完」（ops 0227）：打開才帶進待匯款
+  Future<void> _setConfirm(String kind, bool on) async {
+    try {
+      await _repo.setPayableConfirm(_sid, _month, kind, on);
+      if (!mounted) return;
+      showMessage(context, on ? '已帶進待匯款' : '已拿出待匯款', top: true);
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  Widget _confirmTile(String kind) {
+    final on = _confirms!.contains(kind);
+    final label = payableConfirmLabels[kind]!;
+    return Card(
+      child: SwitchListTile(
+        key: Key('payable-confirm-$kind'),
+        value: on,
+        onChanged: (v) => _setConfirm(kind, v),
+        title: Text('${_month.month} 月$label已校對完'),
+        subtitle: Text(
+            on ? '已帶進待匯款；之後又改了，這裡會照最新的金額' : '校對完打開，才會把 ${_month.month} 月的$label列在這裡',
+            style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+      ),
+    );
+  }
+
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
     final out = <Widget>[];
+    if (_confirms != null && payableConfirmKinds.contains(_tab)) {
+      out.add(_confirmTile(_tab));
+      out.add(const SizedBox(height: 8));
+    }
     if (list.isEmpty) {
       out.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
@@ -316,7 +359,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
               'vendor' => '月結廠商貨款',
               'salary' => '薪資',
               'rent' => '租金',
-              _ => '固定支出',
+              _ => '其他款項',
             }}。',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.muted)),
@@ -339,19 +382,22 @@ class _PayablesScreenState extends State<PayablesScreen> {
         out.add(const SizedBox(height: 8));
       }
     }
-    if (_tab == 'other') {
+    if (_tab == 'other' || _tab == 'rent') {
       out.add(SizedBox(
         width: double.infinity,
         child: OutlinedButton.icon(
           key: const Key('payable-manual-add'),
-          onPressed: () => _editManual(null),
+          onPressed: () => _editManual(null, category: _tab == 'rent' ? 'rent' : 'other'),
           icon: const Icon(Icons.add),
           label: const Text('手動加一筆'),
         ),
       ));
       out.add(Padding(
         padding: const EdgeInsets.only(top: 6),
-        child: Text('App 其他地方沒記的錢（勞健保費、營業稅、還借款、押金…）加在這裡，可以設每個月都有。',
+        child: Text(
+            _tab == 'rent'
+                ? '租金不會自己帶入：店面租金、停車位…加在這裡，可以設每個月都有。'
+                : '薪資、月結廠商以外要匯的錢（水電、勞健保費、營業稅、還借款…）加在這裡，可以設每個月都有。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
       ));
     }
@@ -359,7 +405,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   }
 
   /// 手動加一筆／改（ops 0226）：[it] 空白＝新增（從現在看的這個月的帳開始）
-  Future<void> _editManual(PayableItem? it) async {
+  Future<void> _editManual(PayableItem? it, {String category = 'other'}) async {
     PayableManual? cur;
     if (it != null) {
       try {
@@ -382,6 +428,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final account = TextEditingController(text: cur?.account ?? '');
     final note = TextEditingController(text: cur?.note ?? '');
     var recurring = cur?.recurring ?? false;
+    var cat = cur?.category ?? category;
     var errs = <String, String>{};
     final payMonth = DateTime(_month.year, _month.month + 1).month;
     // 'save'、'stop'
@@ -392,6 +439,20 @@ class _PayablesScreenState extends State<PayablesScreen> {
           title: Text(cur == null ? '手動加一筆' : '改「${cur.name}」'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<String>(
+                  key: const Key('manual-category'),
+                  showSelectedIcon: false,
+                  segments: const [
+                    ButtonSegment(value: 'rent', label: Text('租金')),
+                    ButtonSegment(value: 'other', label: Text('其他')),
+                  ],
+                  selected: {cat},
+                  onSelectionChanged: (x) => setD(() => cat = x.first),
+                ),
+              ),
+              const SizedBox(height: 8),
               TextField(
                   key: const Key('manual-name'),
                   controller: name,
@@ -493,6 +554,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
               bank: bank.text,
               account: account.text,
               note: note.text,
+              category: cat,
             ));
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
