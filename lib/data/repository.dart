@@ -18,6 +18,7 @@ import 'vendor_rules.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
 import 'payroll.dart';
+import 'payables.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
 import 'purchase_items_math.dart';
@@ -35,6 +36,7 @@ export 'booking_assist.dart';
 export 'change_request_models.dart';
 export 'line_bind.dart';
 export 'payroll.dart';
+export 'payables.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
 export 'revenue_import.dart';
@@ -722,6 +724,15 @@ abstract class Repository {
   /// 我的薪資單（已發布、綁定經老闆確認）
   Future<List<PayrollSlip>> myPayslips(String storeId);
 
+  // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
+  /// [month]＝損益的那個月（1 號）；那個月的帳下個月付
+  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month);
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid);
+  Future<PayableSettings> payableSettings(String storeId);
+  Future<void> savePayableSettings(String storeId, PayableSettings s);
+  /// 租金、固定支出的收款人、銀行、帳號；三個都空白＝清掉
+  Future<void> savePayablePayee(String storeId, String key, {String? payee, String? bank, String? account});
+
   // ---------------- 文件庫（ops 0176）----------------
   /// 我看得到的文件（新到舊）
   Future<List<StoreDoc>> storeDocs(String storeId);
@@ -772,7 +783,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

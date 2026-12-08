@@ -14,6 +14,7 @@ import 'export_center_screen.dart';
 import 'help_screen.dart';
 import 'home_shell.dart' show enterInviteCode;
 import 'staff_screen.dart';
+import 'payables_screen.dart';
 import 'plan_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'platform_wishes_screen.dart';
@@ -94,6 +95,14 @@ class MoreScreen extends StatelessWidget {
             title: '方案與付款',
             subtitle: '試用、月費、新增分店、刪除店家',
             onTap: () => push(PlanScreen(membership: m))),
+      // 整月待匯款（ops 0224，老闆 2026-12-08）：只有老闆
+      if (owner)
+        SettingsTile(
+            key: const Key('more-payables'),
+            icon: Icons.payments_outlined,
+            title: '待匯款',
+            subtitle: '這個月要匯的薪資、廠商貨款、租金、固定支出，匯好一筆勾一筆',
+            onTap: () => push(PayablesScreen(membership: m))),
       if (mgr)
         SettingsTile(
             key: const Key('more-export'),

@@ -3931,6 +3931,46 @@ class SupabaseRepository implements Repository {
   Future<List<PayrollSlip>> myPayslips(String storeId) async =>
       _rpcRows(await _db.rpc('payroll_my_slips', params: {'p_store': storeId})).map(PayrollSlip.fromRow).toList();
 
+  // ---------------- 整月待匯款（ops 0224）----------------
+  @override
+  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
+          params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))
+      .map(PayableItem.fromRow)
+      .toList();
+
+  @override
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid) => _db.rpc('payable_mark', params: {
+        'p_store': storeId,
+        'p_month': _day.format(DateTime(month.year, month.month, 1)),
+        'p_key': key,
+        'p_paid': paid,
+      });
+
+  @override
+  Future<PayableSettings> payableSettings(String storeId) async {
+    final rows = _rpcRows(await _db.rpc('payable_settings_get', params: {'p_store': storeId}));
+    return rows.isEmpty ? const PayableSettings() : PayableSettings.fromRow(rows.first);
+  }
+
+  @override
+  Future<void> savePayableSettings(String storeId, PayableSettings s) => _db.rpc('payable_settings_set', params: {
+        'p_store': storeId,
+        'p_salary_day': s.salaryDay,
+        'p_rent_day': s.rentDay,
+        'p_fixed_day': s.fixedDay,
+        'p_vendor_day': s.vendorDay,
+      });
+
+  @override
+  Future<void> savePayablePayee(String storeId, String key, {String? payee, String? bank, String? account}) =>
+      _db.rpc('payable_payee_set', params: {
+        'p_store': storeId,
+        'p_key': key,
+        'p_payee': payee,
+        'p_bank': bank,
+        'p_account': account,
+      });
+
   // ---------------- 文件庫（ops 0176）----------------
   static const _docCols = 'id, store_id, title, kind, visibility, storage_path, file_name, mime, bytes, source, status, error, '
       'summary, key_points, vendor_name, valid_until, page_count, uploaded_by, created_at';
