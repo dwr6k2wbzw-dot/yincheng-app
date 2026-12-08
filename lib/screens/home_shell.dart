@@ -21,6 +21,7 @@ import 'attendance_hub_screen.dart';
 import 'platform_admin_wishes_screen.dart';
 import 'payables_screen.dart';
 import 'cloud_links_screen.dart';
+import '../services/home_icon.dart';
 import '../services/url_clean.dart' show dropCloudParams;
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
@@ -130,6 +131,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (cur != null) maybeShowDemoWelcome(context, fresh: !state.repo.isSampleStore(cur.storeId));
     // 加到手機桌面（老闆 2026-12-08）：每台裝置自動跳一次，之後在 ⋯／更多裡找得到
     if (cur != null && !state.loading) maybeShowInstallHint(context);
+    // 公版：桌面上的名字、圖示換成這家店的（切店、改店名也跟著換）
+    if (cur != null && !state.loading) syncHomeIcon(state.repo, cur).ignore();
     final msg = state.inviteResult;
     if (msg != null && !state.loading) {
       state.inviteResult = null;

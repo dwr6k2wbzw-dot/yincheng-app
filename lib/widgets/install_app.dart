@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_state.dart';
 import '../config.dart';
 import '../services/install_app.dart';
 import '../theme.dart';
@@ -117,6 +118,12 @@ class _InstallSheetState extends State<InstallSheet> {
         InstallWay.desktop => Text('用手機打開這個網址，就能加到手機桌面。', style: muted),
         _ => Text('像一般 App 一樣從桌面點開，全螢幕、不用再找網址。', style: muted),
       },
+      if (homeIconNote(context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier?.current?.storeName,
+              saas: AppConfig.selfSignup) case final note?
+          when w != InstallWay.installed) ...[
+        const SizedBox(height: 8),
+        Text(note, key: const Key('install-home-icon-note'), style: muted.copyWith(fontSize: 13)),
+      ],
       const SizedBox(height: 16),
       if (w == InstallWay.prompt)
         FilledButton.icon(

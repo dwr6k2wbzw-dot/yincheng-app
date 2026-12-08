@@ -80,3 +80,10 @@ List<String> installSteps(InstallWay w) => switch (w) {
         ],
       _ => const [],
     };
+
+/// 公版：加到桌面會用店家自己的名字和 logo（老闆 2026-12-08）；不是公版、還沒有店＝null
+String? homeIconNote(String? storeName, {required bool saas}) {
+  final n = (storeName ?? '').trim();
+  if (!saas || n.isEmpty) return null;
+  return '桌面上會顯示「$n」和這家店的 logo（在「訂位頁的樣子」換）。已經加過的，刪掉重新加一次才會換成新的。';
+}
