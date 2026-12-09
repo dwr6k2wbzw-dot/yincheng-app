@@ -80,4 +80,26 @@ void main() {
             r.personId == 'f0' && r.businessDate == miss && r.lastOut != null),
         isEmpty);
   });
+
+  test('示範：交接圖示一開始就有數字（店長的交接、今天的提醒），讀過交接就少一個', () async {
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'demo');
+    final me = repo.currentUserId;
+    final b = await repo.handoverBoard('yc');
+    expect(b.unreadCount(me), 1);
+    expect(b.pendingCount(bizToday()), 1);
+    await repo.markHandoverRead('yc', [b.notes.first.id]);
+    expect((await repo.handoverBoard('yc')).unreadCount(me), 0);
+    // 另一家範例店沒有
+    expect((await repo.handoverBoard('xc')).notes, isEmpty);
+  });
+
+  test('示範 AI：賺多少寫算式、誰工時最多照時數排', () async {
+    final repo = DemoRepository();
+    await repo.signIn('owner@demo', 'demo');
+    final a = await repo.askAssistant('yc', '這個月賺多少？', const []);
+    expect(a.answer, allOf(contains('算法：營收'), contains('本月損益')));
+    final b = await repo.askAssistant('yc', '誰工時最高', const []);
+    expect(b.answer, allOf(contains('工時最多的是'), contains('小時')));
+  });
 }

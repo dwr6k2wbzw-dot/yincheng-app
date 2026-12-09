@@ -6,7 +6,6 @@ import '../app_state.dart';
 import '../data/auto_update.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
-import '../data/shift_templates.dart';
 import '../data/signup.dart';
 import '../data/subscription.dart';
 import '../theme.dart';
@@ -31,8 +30,10 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   final _store = TextEditingController();
   final _me = TextEditingController();
   bool _busy = false;
-  String _kind = defaultShiftTemplate;
-  String? _storeErr, _meErr, _err, _termsErr;
+  // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」，很多人沒看就建好了，進貨類別、收款方式都帶錯）
+  String? _kind;
+  String? _storeErr, _meErr, _err, _termsErr, _kindErr;
+  final _kindKey = GlobalKey();
   bool _agreed = false; // 條款（ops 0188）：一定要勾
   final _termsKey = GlobalKey();
   // 有錯的那一格在畫面外時捲過去、游標放進去（試用報告 2026-12-02：手機寬度按了「建立我的店」，紅字在上面看不到）
@@ -114,6 +115,11 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       se != null ? _showField(_storeKey, _storeFocus) : _showField(_meKey, _meFocus);
       return;
     }
+    if (_kind == null) {
+      setState(() => _kindErr = '請選一種店型；都不像就選「其他」。');
+      _scrollTo(_kindKey);
+      return;
+    }
     if (!_agreed) {
       setState(() => _termsErr = '請先勾選上面的「我已閱讀並同意」。');
       _revealIfHidden(_termsKey);
@@ -138,10 +144,10 @@ class _CreateStoreViewState extends State<CreateStoreView> {
         return;
       }
       if (shown.isNotEmpty) await state.acceptTerms(shown);
-      final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind);
+      final id = await state.repo.signupCreateStore(_store.text.trim(), _me.text.trim(), kind: _kind!);
       // 開店設定照店型帶入訂位時段（ops 0185 起資料庫也記；這支手機另外記一份，資料庫還沒更新時用）
       try {
-        (await SharedPreferences.getInstance()).setString(storeKindPrefKey(id), _kind);
+        (await SharedPreferences.getInstance()).setString(storeKindPrefKey(id), _kind!);
       } catch (_) {}
       await state.loadMemberships();
     } catch (e) {
@@ -219,7 +225,15 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               Text('排班、進貨類別、收款方式和營收分類會先照這類店帶入，之後隨時可以改。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
-              ShiftTemplatePicker(selected: _kind, enabled: !_busy, onChanged: (k) => setState(() => _kind = k)),
+              ShiftTemplatePicker(
+                  key: _kindKey,
+                  selected: _kind ?? '',
+                  enabled: !_busy,
+                  onChanged: (k) => setState(() {
+                        _kind = k;
+                        _kindErr = null;
+                      })),
+              if (_kindErr != null) FieldNote(_kindErr!),
               const SizedBox(height: 20),
               TermsConsentRow(
                 key: _termsKey,

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -191,7 +192,8 @@ class _CategoryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final group = labels[c.costGroup] ?? c.costGroup;
-    final sub = ['算在$group', if (c.inMiscRate) '算雜項成本率'].join('・');
+    // 公版沒有另外的雜項開關，不另外寫「算雜項成本率」
+    final sub = ['算在$group', if (c.inMiscRate && !AppConfig.selfSignup) '算雜項成本率'].join('・');
     return Material(
       color: Colors.transparent,
       child: InkWell(
@@ -371,12 +373,14 @@ class _CostCategorySheetState extends State<CostCategorySheet> {
                     selected: _group == e.key,
                     onSelected: (_) => setState(() {
                       _group = e.key;
-                      if (_isNew) _misc = e.key == 'other';
+                      // 公版沒有另外的雜項開關：選「雜項」就算雜項成本率（重測 12/10：兩個地方都在設雜項）
+                      if (_isNew || AppConfig.selfSignup) _misc = e.key == 'other';
                     }),
                   ),
               ],
             ),
             const SizedBox(height: 4),
+            if (!AppConfig.selfSignup)
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _misc,

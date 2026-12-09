@@ -133,7 +133,8 @@ void main() {
     test('署名跟著登入的身分', () async {
       final repo = await signIn('manager@demo');
       await repo.addHandover('yc', '叫貨', const [], null);
-      expect((await repo.handoverBoard('yc')).notes.single.authorName, '示範店長');
+      // 範例店本來就有一則店長寫的交接（重測 12/10），看剛寫的那一則
+      expect((await repo.handoverBoard('yc')).notes.firstWhere((n) => n.body == '叫貨').authorName, '示範店長');
     });
 
     test('範例店改的班表存得進去，修改紀錄照實記', () async {

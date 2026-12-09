@@ -34,7 +34,7 @@ Uint8List buildPurchasesXlsx(
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '進貨');
   final sh = excel['進貨'];
-  _header(sh, const ['日期', '類別', '廠商', '摘要', '金額', '付款方式', '已付款', '沒單據', '計入'],
+  _header(sh, const ['日期', '類別', '廠商', '摘要', '金額', '付款方式', '已核銷', '沒單據', '計入'],
       const [12, 12, 18, 24, 10, 10, 8, 8, 8]);
   final sorted = [...rows]
     ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
