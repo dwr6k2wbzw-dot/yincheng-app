@@ -1,0 +1,500 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掌櫃｜餐廳、酒吧、咖啡廳的營運與訂位 App</title>
+<meta name="description" content="掌櫃把訂位、班表、打卡、營收、進貨和待匯款收進同一支手機。第一家店每月 NT$990，免費試用 30 天。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="掌櫃｜整間店，收進一個櫃檯">
+<meta property="og:description" content="訂位、班表、打卡、營收、進貨和待匯款，一支手機管好。免費試用 30 天。">
+<meta property="og:image" content="./saas/icons/Icon-512.png">
+<meta property="og:locale" content="zh_TW">
+<meta name="theme-color" content="#141210">
+<link rel="icon" href="./saas/favicon.png">
+<link rel="apple-touch-icon" href="./saas/icons/zg-touch-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@700&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: the shop's day, afternoon roster to closing ledger · genre: modern-minimal · theme: custom · job: try · idea: "a restaurant's whole day, from the three o'clock roster to the after-close ledger, happens at one counter" · vibe: "late counter light, red seal, calm ledger"
+ * paper: oklch(17.5% 0.008 65) from the 掌櫃 icon ground #141210 · accent: oklch(52% 0.17 30) the icon's seal red #B32A1E · display: Noto Serif TC 700 · body: Noto Sans TC 400/700 · hero: head and one line left, tonight's reservation timeline built on the right · nav: wordmark, two text links, one quiet action · footer: the mark over a single line of company facts and links · imagery: the product built (reservation timeline, booking page switcher, roster week, assistant exchange) · signature: the booking page sample a visitor recolours and switches language on
+ * axes: dark/roman-serif/warm · posture: Restrained, inherited from the brand icon (ground, cream ink, one red seal); the pricing band turns to the icon's cream · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S5 R4 V4 · weakest: P, a tool page argues little; the day-ordered sections make the claim that the whole shift fits one counter */
+/* Hallmark · waive 79 · the 今晚的訂位 timeline runs to y 775 at 1440 x 900 and the roster section follows inside the first screen · the gap is measured from the text column, not the timeline beside it */
+/* Hallmark · waive 84 · data-slot hero-product holds a built timeline · 今晚的訂位 on a live 掌櫃 store are real guests, so the timeline is built with sample tables instead of captured */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1rem; --text-lg: 1.1875rem; --text-xl: 1.5rem;
+  --text-display: clamp(2.6rem, 4.2vw + 1rem, 4.75rem);
+  --text-section: clamp(2rem, 2.4vw + 1rem, 3.25rem); --text-title: clamp(1.25rem, 0.6vw + 1rem, 1.5rem); --text-lead: clamp(1.0625rem, 0.3vw + 1rem, 1.25rem);
+  --text-price: clamp(4rem, 8vw + 1rem, 8rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms; --dur-short: 220ms;
+  --container: 1360px; --gutter: 64px; --gap-columns: 40px; --section-gap-s: 120px; --section-gap: 160px;
+  --z-sticky-nav: 300;
+  --color-paper: oklch(17.5% 0.008 65); --color-paper-2: oklch(21% 0.01 65); --color-paper-3: oklch(25.5% 0.012 65);
+  --color-ink: oklch(93% 0.02 85); --color-ink-2: oklch(84% 0.02 82); --color-muted: oklch(70% 0.018 75);
+  --color-rule: oklch(32% 0.012 65);
+  --color-accent: oklch(52% 0.17 30); --color-accent-hover: oklch(46% 0.16 30); --color-accent-ink: oklch(96% 0.015 85); --color-focus: oklch(64% 0.19 30);
+  --color-late: oklch(74% 0.13 65);
+  --color-cream: oklch(93% 0.02 85); --color-cream-2: oklch(88% 0.022 82); --color-cream-ink: oklch(19% 0.01 65); --color-cream-muted: oklch(40% 0.015 65); --color-cream-rule: oklch(78% 0.02 80);
+  /* 訂位頁四種配色（App 裡真的有的：黑金、米白、墨綠、酒紅） */
+  --bt-dark-bg: oklch(16% 0.006 70); --bt-dark-ink: oklch(92% 0.02 85); --bt-dark-mid: oklch(25% 0.01 70); --bt-dark-acc: oklch(78% 0.11 85); --bt-dark-acc-ink: oklch(18% 0.01 70);
+  --bt-light-bg: oklch(95% 0.015 85); --bt-light-ink: oklch(22% 0.012 65); --bt-light-mid: oklch(88% 0.02 82); --bt-light-acc: oklch(50% 0.09 70); --bt-light-acc-ink: oklch(97% 0.01 85);
+  --bt-forest-bg: oklch(24% 0.035 160); --bt-forest-ink: oklch(93% 0.02 120); --bt-forest-mid: oklch(31% 0.04 160); --bt-forest-acc: oklch(80% 0.09 95); --bt-forest-acc-ink: oklch(22% 0.03 160);
+  --bt-wine-bg: oklch(24% 0.06 15); --bt-wine-ink: oklch(93% 0.02 50); --bt-wine-mid: oklch(31% 0.07 15); --bt-wine-acc: oklch(82% 0.08 70); --bt-wine-acc-ink: oklch(24% 0.05 15);
+  --font-display: "Noto Serif TC", "Songti TC", Georgia, serif;
+  --font-body: "Noto Sans TC", "PingFang TC", ui-sans-serif, system-ui, sans-serif;
+  --radius-card: 6px; --radius-inner: 4px; --radius-pill: 999px; --rule-hair: 1px;
+  --tracking-display: -0.01em;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scroll-padding-top: var(--space-3xl); scrollbar-color: var(--color-muted) var(--color-paper); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.6; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); font-synthesis: none; }
+::selection { background: color-mix(in oklab, var(--color-accent) 35%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.2em; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 700; letter-spacing: var(--tracking-display); overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-display); line-height: 1.12; max-width: 9em; }
+h2 { font-size: var(--text-section); line-height: 1.2; max-width: 11em; }
+h3 { font-size: var(--text-title); line-height: 1.3; }
+p { margin: 0; text-wrap: pretty; }
+ul, ol, dl, dd, figure { margin: 0; padding: 0; }
+ul { list-style: none; }
+svg { display: block; }
+button { font: inherit; }
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lead { font-size: var(--text-lead); color: var(--color-ink-2); max-width: 34ch; }
+.note { color: var(--color-muted); font-size: var(--text-sm); }
+[data-slot] { position: relative; }
+[data-slot] > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; border-radius: inherit; }
+[data-slot]:has(> img) > :not(img):not([data-keep]) { display: none !important; }
+
+/* 按鈕：一種主要樣式 */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 var(--space-lg); border-radius: var(--radius-pill); background: var(--color-accent); color: var(--color-accent-ink); font-weight: 700; text-decoration: none; border: 0; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn:hover { background: var(--color-accent-hover); }
+.btn:active { transform: translateY(1px); }
+.btn:focus-visible { outline-offset: 3px; }
+.textlink { color: var(--color-ink-2); text-decoration: underline; text-decoration-color: var(--color-rule); transition: color var(--dur-short) var(--ease-out), text-decoration-color var(--dur-short) var(--ease-out); }
+.textlink:hover { color: var(--color-ink); text-decoration-color: var(--color-accent); }
+
+/* 導覽 */
+.nav { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: color-mix(in oklab, var(--color-paper) 92%, transparent); backdrop-filter: blur(8px); border-bottom: var(--rule-hair) solid var(--color-rule); }
+.nav .container { display: flex; align-items: center; gap: var(--space-lg); min-height: 68px; }
+.mark { display: inline-flex; align-items: center; gap: var(--space-sm); text-decoration: none; font-family: var(--font-display); font-weight: 700; font-size: var(--text-xl); }
+.mark svg { width: 36px; height: 36px; flex-shrink: 0; border-radius: var(--radius-inner); }
+.nav-links { margin-left: auto; display: flex; align-items: center; gap: var(--space-lg); }
+.nav-links a:not(.btn) { color: var(--color-ink-2); text-decoration: none; font-size: var(--text-md); }
+.nav-links a:not(.btn):hover { color: var(--color-ink); }
+.nav .btn { min-height: 44px; padding: 0 var(--space-md); background: transparent; color: var(--color-ink); box-shadow: inset 0 0 0 1px var(--color-rule); }
+.nav .btn:hover { background: var(--color-paper-3); }
+
+/* 首屏 */
+.hero { padding-block: var(--space-3xl) var(--space-2xl); }
+.hero .container { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: var(--space-3xl); align-items: center; }
+.hero-text { display: grid; gap: var(--space-lg); justify-items: start; }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-lg); margin-top: var(--space-xs); }
+
+/* 今晚的訂位時間軸（產品示意） */
+.timeline { background: var(--color-paper-2); border-radius: var(--radius-card); padding: var(--space-xl); display: grid; gap: var(--space-lg); }
+.tl-head { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-md); }
+.tl-head strong { font-size: var(--text-lg); }
+.tl-grid { display: grid; grid-template-columns: 4.5rem minmax(0, 1fr); row-gap: var(--space-sm); column-gap: var(--space-sm); font-size: var(--text-sm); }
+.tl-hours { grid-column: 2; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.tl-row-name { color: var(--color-ink-2); align-self: center; white-space: nowrap; }
+.tl-track { position: relative; height: 56px; border-radius: var(--radius-inner); background: var(--color-paper-3); background-image: linear-gradient(to right, var(--color-rule) 1px, transparent 1px); background-size: 20% 100%; }
+.tl-res { position: absolute; top: 4px; bottom: 4px; border-radius: 3px; background: var(--color-ink-2); color: var(--color-paper); padding: 0 var(--space-xs); display: flex; align-items: center; white-space: nowrap; overflow: hidden; font-weight: 700; font-variant-numeric: tabular-nums; }
+.tl-res.seated { background: var(--color-ink); }
+.tl-res.late { background: transparent; color: var(--color-late); box-shadow: inset 0 0 0 2px var(--color-late); }
+.tl-now { position: absolute; top: -4px; bottom: -4px; width: 2px; background: var(--color-accent); }
+.tl-legend { display: flex; flex-wrap: wrap; gap: var(--space-lg); color: var(--color-muted); font-size: var(--text-sm); }
+.tl-legend span { display: inline-flex; align-items: center; gap: var(--space-xs); }
+.sw { width: 14px; height: 14px; border-radius: 3px; background: var(--color-ink); }
+.sw.b { background: var(--color-ink-2); }
+.sw.l { background: transparent; box-shadow: inset 0 0 0 2px var(--color-late); }
+
+/* 區段 */
+.section { padding-block: var(--section-gap) 0; }
+.hero + .section { padding-top: var(--section-gap-s); }
+.section-head { display: grid; gap: var(--space-md); margin-bottom: var(--space-2xl); }
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-3xl); align-items: start; }
+.split .section-head { position: sticky; top: calc(68px + var(--space-xl)); margin-bottom: 0; }
+
+/* 訂位頁：可以換配色、換語言的樣本 */
+.try { display: grid; gap: var(--space-lg); }
+.try-controls { display: flex; flex-wrap: wrap; gap: var(--space-lg) var(--space-xl); }
+.try-group { display: grid; gap: var(--space-xs); border: 0; margin: 0; padding: 0; }
+.try-group legend { font-size: var(--text-sm); color: var(--color-muted); padding: 0; margin-bottom: var(--space-xs); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.chip { min-height: 44px; padding: 0 var(--space-md); border-radius: var(--radius-pill); border: 1px solid var(--color-rule); background: transparent; color: var(--color-ink-2); cursor: pointer; display: inline-flex; align-items: center; gap: var(--space-xs); transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out); }
+.chip:hover { color: var(--color-ink); background: var(--color-paper-2); }
+.chip:disabled, .btn[aria-disabled="true"] { opacity: 0.55; cursor: not-allowed; }
+.chip[aria-pressed="true"] { color: var(--color-ink); background: var(--color-paper-3); border-color: var(--color-muted); }
+.chip i { width: 14px; height: 14px; border-radius: var(--radius-pill); background: var(--sw); box-shadow: inset 0 0 0 1px var(--color-muted); }
+.bk { --bg: var(--bt-dark-bg); --ink: var(--bt-dark-ink); --mid: var(--bt-dark-mid); --acc: var(--bt-dark-acc); --acc-ink: var(--bt-dark-acc-ink);
+  background: var(--bg); color: var(--ink); border-radius: var(--radius-card); padding: var(--space-xl); display: grid; gap: var(--space-lg); box-shadow: 0 0 0 1px var(--color-rule); }
+.bk[data-theme="light"] { --bg: var(--bt-light-bg); --ink: var(--bt-light-ink); --mid: var(--bt-light-mid); --acc: var(--bt-light-acc); --acc-ink: var(--bt-light-acc-ink); }
+.bk[data-theme="forest"] { --bg: var(--bt-forest-bg); --ink: var(--bt-forest-ink); --mid: var(--bt-forest-mid); --acc: var(--bt-forest-acc); --acc-ink: var(--bt-forest-acc-ink); }
+.bk[data-theme="wine"] { --bg: var(--bt-wine-bg); --ink: var(--bt-wine-ink); --mid: var(--bt-wine-mid); --acc: var(--bt-wine-acc); --acc-ink: var(--bt-wine-acc-ink); }
+.bk-top { display: flex; align-items: center; gap: var(--space-md); }
+.bk-logo { width: 56px; height: 56px; border-radius: var(--radius-pill); border: 1.5px solid var(--acc); display: grid; place-items: center; font-family: var(--font-display); font-size: var(--text-lg); color: var(--acc); flex-shrink: 0; }
+.bk-name { font-family: var(--font-display); font-weight: 700; font-size: var(--text-xl); line-height: 1.25; }
+.bk-sub { font-size: var(--text-sm); opacity: 0.8; }
+.bk-label { font-size: var(--text-sm); opacity: 0.8; margin-bottom: var(--space-xs); }
+.bk-row { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.bk-pill { min-width: 4.5rem; text-align: center; padding: var(--space-xs) var(--space-md); border-radius: var(--radius-pill); background: var(--mid); font-variant-numeric: tabular-nums; }
+.bk-pill.on { background: var(--acc); color: var(--acc-ink); font-weight: 700; }
+.bk-pill.full { opacity: 0.5; text-decoration: line-through; }
+.bk-go { justify-self: stretch; text-align: center; padding: var(--space-sm); border-radius: var(--radius-pill); background: var(--acc); color: var(--acc-ink); font-weight: 700; }
+
+/* 班表 */
+.roster-wrap { background: var(--color-paper-2); border-radius: var(--radius-card); padding: var(--space-lg); overflow-x: auto; }
+.roster { width: 100%; border-collapse: collapse; font-size: var(--text-sm); min-width: 26rem; }
+.roster th, .roster td { padding: var(--space-xs); text-align: center; border-bottom: 1px solid var(--color-rule); font-variant-numeric: tabular-nums; }
+.roster th { font-weight: 400; color: var(--color-muted); }
+.roster th[scope="row"] { text-align: left; color: var(--color-ink-2); white-space: nowrap; position: sticky; left: 0; background: var(--color-paper-2); }
+.roster tr:last-child td, .roster tr:last-child th { border-bottom: 0; }
+.roster td.off { color: var(--color-muted); }
+.roster td.leave { color: var(--color-late); }
+.roster td.swap { box-shadow: inset 0 0 0 2px var(--color-accent); border-radius: var(--radius-inner); font-weight: 700; }
+.roster-note { margin-top: var(--space-md); }
+.facts { display: grid; gap: var(--space-lg); margin-top: var(--space-xl); }
+.facts dt { font-weight: 700; }
+.facts dd { color: var(--color-ink-2); }
+
+/* 營業中：三列 */
+.rows { border-top: 1px solid var(--color-rule); }
+.rows li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 7fr); gap: var(--gap-columns); padding-block: var(--space-xl); border-bottom: 1px solid var(--color-rule); align-items: baseline; }
+.rows h3 { font-size: clamp(1.6rem, 1.6vw + 1rem, 2.25rem); }
+.rows p { color: var(--color-ink-2); font-size: var(--text-lead); max-width: 60ch; }
+
+/* 打烊後：帳本 */
+.ledger { width: 100%; border-collapse: collapse; }
+.ledger th, .ledger td { text-align: left; padding: var(--space-lg) var(--space-md) var(--space-lg) 0; border-bottom: 1px solid var(--color-rule); vertical-align: baseline; }
+.ledger thead th { font-weight: 400; color: var(--color-muted); font-size: var(--text-sm); padding-top: 0; }
+.ledger tbody th { font-family: var(--font-display); font-size: var(--text-title); font-weight: 700; white-space: nowrap; width: 30%; }
+.ledger td { color: var(--color-ink-2); }
+
+/* AI 助理 */
+.ask { display: grid; gap: var(--space-md); background: var(--color-paper-2); border-radius: var(--radius-card); padding: var(--space-xl); }
+.ask-q { justify-self: end; max-width: 30ch; background: var(--color-paper-3); padding: var(--space-sm) var(--space-md); border-radius: var(--radius-card); }
+.ask-a { display: grid; gap: var(--space-md); }
+.change { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-md); }
+.change > div { border-top: 1px solid var(--color-rule); padding-top: var(--space-sm); }
+.change .k { color: var(--color-muted); font-size: var(--text-sm); }
+.change .v { font-weight: 700; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
+.change .after .v { color: var(--color-ink); }
+.ask-actions { display: flex; gap: var(--space-sm); }
+.ask-actions span { padding: var(--space-xs) var(--space-md); border-radius: var(--radius-pill); box-shadow: inset 0 0 0 1px var(--color-rule); color: var(--color-ink-2); }
+.ask-actions span.ok { background: var(--color-ink); color: var(--color-paper); box-shadow: none; font-weight: 700; }
+
+/* 價格：換成米白紙 */
+.price-band { margin-top: var(--section-gap); background: var(--color-cream); color: var(--color-cream-ink); padding-block: var(--section-gap-s); }
+.price-band ::selection { color: var(--color-cream-ink); }
+.price-band .container { display: grid; grid-template-columns: minmax(0, 6fr) minmax(0, 5fr); gap: var(--space-3xl); align-items: end; }
+.price-band h2 { color: var(--color-cream-ink); }
+.price-fig { font-family: var(--font-display); font-weight: 700; font-size: var(--text-price); line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; display: flex; align-items: baseline; gap: var(--space-sm); flex-wrap: wrap; }
+.price-fig small { font-family: var(--font-body); font-weight: 400; font-size: var(--text-lg); letter-spacing: 0; color: var(--color-cream-muted); }
+.price-list { border-top: 1px solid var(--color-cream-rule); }
+.price-list li { padding-block: var(--space-md); border-bottom: 1px solid var(--color-cream-rule); display: flex; justify-content: space-between; gap: var(--space-md); }
+.price-list li span:first-child { color: var(--color-cream-muted); }
+.price-list li span:last-child { font-weight: 700; text-align: right; font-variant-numeric: tabular-nums; }
+.price-cta { display: grid; gap: var(--space-md); justify-items: start; margin-top: var(--space-xl); }
+.price-band .note { color: var(--color-cream-muted); }
+.price-band :focus-visible { outline-color: var(--color-accent); }
+
+/* 頁尾 */
+.footer { padding-block: var(--space-3xl) var(--space-2xl); }
+.footer .container { display: grid; gap: var(--space-xl); }
+.footer-line { display: flex; flex-wrap: wrap; gap: var(--space-sm) var(--space-xl); color: var(--color-muted); font-size: var(--text-sm); }
+.footer-line a { color: var(--color-ink-2); }
+
+@media (max-width: 60rem) {
+  :root { --gutter: 24px; --section-gap-s: 88px; --section-gap: 112px; }
+  .hero { min-height: 0; padding-block: var(--space-2xl) var(--space-xl); }
+  .hero .container, .split, .price-band .container { grid-template-columns: minmax(0, 1fr); gap: var(--space-2xl); }
+  .split .section-head { position: static; }
+  .rows li { grid-template-columns: minmax(0, 1fr); gap: var(--space-sm); }
+  .nav-links a.hide-sm { display: none; }
+}
+@media (max-width: 40rem) {
+  :root { --gutter: 20px; --section-gap-s: 72px; --section-gap: 96px; --gap-columns: 16px; }
+  .timeline, .ask, .bk { padding: var(--space-md); }
+  .tl-grid { grid-template-columns: 3.75rem minmax(0, 1fr); }
+  .ledger thead { display: none; }
+  .ledger tr { display: grid; gap: var(--space-xs); padding-block: var(--space-lg); border-bottom: 1px solid var(--color-rule); }
+  .ledger th, .ledger td { padding: 0; border: 0; width: auto; }
+  .change { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+
+<header class="nav">
+  <div class="container">
+    <a class="mark" href="./zhanggui.html" aria-label="掌櫃 首頁">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="var(--color-paper-3)"/><circle cx="256" cy="158.4" r="32" fill="var(--color-accent)"/><rect x="128" y="212.16" width="256" height="26.88" fill="var(--color-ink)"/><path d="M161.28 239.04 V365.248 H350.72 V239.04" fill="none" stroke="var(--color-ink)" stroke-width="21.504"/><rect x="235.52" y="288.96" width="40.96" height="13.44" fill="var(--color-ink)"/></svg>
+      掌櫃
+    </a>
+    <nav class="nav-links" aria-label="主要">
+      <a class="hide-sm" href="#price">方案</a>
+      <a href="./saas/">登入</a>
+      <a class="btn" href="./saas/">免費試用</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="container">
+      <div class="hero-text">
+        <h1>整間店，<br>收進一個櫃檯</h1>
+        <p class="lead">餐廳、酒吧、咖啡廳的訂位、班表、打卡和帳，一支手機管好。</p>
+        <div class="hero-actions">
+          <a class="btn" href="./saas/">免費試用 30 天</a>
+          <a class="textlink" href="#price">每月 NT$990 起</a>
+        </div>
+      </div>
+
+      <figure class="timeline" data-slot="hero-product" data-alt="掌櫃 App 的訂位時間軸：今晚每張桌子的訂位">
+        <div class="tl-head">
+          <strong>今晚的訂位</strong>
+          <span class="note">時間軸</span>
+        </div>
+        <p class="visually-hidden">示意畫面：今晚六張桌子的訂位，一組已經晚到 15 分鐘。</p>
+        <div class="tl-grid" aria-hidden="true">
+          <div class="tl-hours"><span>18:00</span><span>19:00</span><span>20:00</span><span>21:00</span><span>22:00</span></div>
+          <span class="tl-row-name">吧檯 1</span>
+          <div class="tl-track"><span class="tl-res seated" style="left:2%;width:36%">2 位</span><span class="tl-res" style="left:52%;width:34%">2 位</span><span class="tl-now" style="left:31%"></span></div>
+          <span class="tl-row-name">吧檯 2</span>
+          <div class="tl-track"><span class="tl-res late" style="left:20%;width:32%">晚 15 分鐘</span><span class="tl-now" style="left:31%"></span></div>
+          <span class="tl-row-name">4 號桌</span>
+          <div class="tl-track"><span class="tl-res seated" style="left:0%;width:40%">4 位</span><span class="tl-res" style="left:60%;width:38%">3 位</span><span class="tl-now" style="left:31%"></span></div>
+          <span class="tl-row-name">沙發區</span>
+          <div class="tl-track"><span class="tl-res" style="left:40%;width:46%">6 位</span><span class="tl-now" style="left:31%"></span></div>
+          <span class="tl-row-name">5 號桌</span>
+          <div class="tl-track"><span class="tl-res" style="left:24%;width:30%">2 位</span><span class="tl-res" style="left:62%;width:30%">4 位</span><span class="tl-now" style="left:31%"></span></div>
+          <span class="tl-row-name">6 號桌</span>
+          <div class="tl-track"><span class="tl-res seated" style="left:10%;width:28%">2 位</span><span class="tl-res" style="left:70%;width:28%">2 位</span><span class="tl-now" style="left:31%"></span></div>
+        </div>
+        <figcaption class="tl-legend">
+          <span><i class="sw" aria-hidden="true"></i>已入座</span>
+          <span><i class="sw b" aria-hidden="true"></i>還沒到</span>
+          <span><i class="sw l" aria-hidden="true"></i>過了訂位時間</span>
+        </figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="schedule" aria-labelledby="h-schedule">
+    <div class="container split">
+      <div class="section-head">
+        <h2 id="h-schedule">下午三點，<br>下週的班已經排好</h2>
+        <p class="lead">設好每個班要幾個人，自動排班會錯開大家的休假。</p>
+        <dl class="facts">
+          <div><dt>換班</dt><dd>點兩格就對調，指休和特休會先擋下來。</dd></div>
+          <div><dt>特休</dt><dd>依到職日照勞基法給，用掉多少一眼看得到。</dd></div>
+        </dl>
+      </div>
+      <figure data-slot="roster" data-alt="掌櫃 App 的班表週檢視">
+        <div class="roster-wrap">
+          <table class="roster">
+            <caption class="visually-hidden">一週班表的樣子</caption>
+            <thead><tr><th scope="col"><span class="visually-hidden">人員</span></th><th scope="col">日</th><th scope="col">一</th><th scope="col">二</th><th scope="col">三</th><th scope="col">四</th><th scope="col">五</th><th scope="col">六</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">店長</th><td>晚</td><td class="off">休</td><td>晚</td><td>晚</td><td>晚</td><td>晚</td><td>晚</td></tr>
+              <tr><th scope="row">正職 A</th><td>晚</td><td>晚</td><td class="off">休</td><td>晚</td><td class="swap">晚</td><td>晚</td><td>晚</td></tr>
+              <tr><th scope="row">正職 B</th><td class="off">休</td><td>晚</td><td>晚</td><td class="leave">特休</td><td class="swap">休</td><td>晚</td><td>晚</td></tr>
+              <tr><th scope="row">兼職</th><td class="off"></td><td class="off"></td><td class="off"></td><td>晚</td><td class="off"></td><td>晚</td><td>晚</td></tr>
+            </tbody>
+          </table>
+          <figcaption class="note roster-note">紅框是剛對調的兩格。</figcaption>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="booking" aria-labelledby="h-booking">
+    <div class="container split">
+      <div class="section-head">
+        <h2 id="h-booking">六點開門前，<br>客人已經訂好位</h2>
+        <p class="lead">訂位頁放你的 logo、挑一種配色，客人用中文、英文、日文都能訂。</p>
+        <p class="note">客人可以自己取消、改人數；滿了的時段會寫「已滿」。</p>
+      </div>
+      <div class="try">
+        <div class="try-controls">
+          <fieldset class="try-group">
+            <legend>配色</legend>
+            <div class="chips" data-set="theme">
+              <button type="button" class="chip" aria-pressed="true" data-v="dark" style="--sw: var(--bt-dark-bg)"><i></i>黑金</button>
+              <button type="button" class="chip" aria-pressed="false" data-v="light" style="--sw: var(--bt-light-bg)"><i></i>米白</button>
+              <button type="button" class="chip" aria-pressed="false" data-v="forest" style="--sw: var(--bt-forest-bg)"><i></i>墨綠</button>
+              <button type="button" class="chip" aria-pressed="false" data-v="wine" style="--sw: var(--bt-wine-bg)"><i></i>酒紅</button>
+            </div>
+          </fieldset>
+          <fieldset class="try-group">
+            <legend>語言</legend>
+            <div class="chips" data-set="lang">
+              <button type="button" class="chip" aria-pressed="true" data-v="zh">中文</button>
+              <button type="button" class="chip" aria-pressed="false" data-v="en">English</button>
+              <button type="button" class="chip" aria-pressed="false" data-v="ja">日本語</button>
+            </div>
+          </fieldset>
+        </div>
+        <figure class="bk" data-theme="dark" data-slot="booking" data-alt="掌櫃產生的客人訂位頁" aria-live="polite">
+          <div class="bk-top">
+            <span class="bk-logo" aria-hidden="true">店</span>
+            <div>
+              <div class="bk-name" data-t="name">你的店名</div>
+              <div class="bk-sub" data-t="sub">線上訂位</div>
+            </div>
+          </div>
+          <div>
+            <div class="bk-label" data-t="date">日期</div>
+            <div class="bk-row"><span class="bk-pill" data-t="d1">今天</span><span class="bk-pill on" data-t="d2">明天</span><span class="bk-pill" data-t="d3">週六</span></div>
+          </div>
+          <div>
+            <div class="bk-label" data-t="time">時段</div>
+            <div class="bk-row"><span class="bk-pill">18:00</span><span class="bk-pill on">19:30</span><span class="bk-pill full" data-t="full">21:00</span></div>
+          </div>
+          <div>
+            <div class="bk-label" data-t="party">人數</div>
+            <div class="bk-row"><span class="bk-pill">1</span><span class="bk-pill on">2</span><span class="bk-pill">3</span><span class="bk-pill">4</span></div>
+          </div>
+          <div class="bk-go" data-t="go">確認訂位</div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="open" aria-labelledby="h-open">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="h-open">營業中，<br>店裡的平板就是打卡鐘</h2>
+      </div>
+      <ul class="rows">
+        <li><h3>打卡</h3><p>員工在店裡平板輸入自己的密碼，上下班就記好了；漏打的可以補登。</p></li>
+        <li><h3>交接</h3><p>寫給下一班的事，LINE 群組會跟著收到，誰看過一目了然。</p></li>
+        <li><h3>提醒</h3><p>換濾心、繳保險這種指定日期的事，那天下午三點通知你。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section" id="close" aria-labelledby="h-close">
+    <div class="container">
+      <div class="section-head">
+        <h2 id="h-close">打烊後，<br>帳在手機上對好</h2>
+        <p class="lead">營收、進貨、薪資記在同一個地方，月底的損益和該匯的錢自己長出來。</p>
+      </div>
+      <table class="ledger">
+        <caption class="visually-hidden">打烊後在掌櫃裡做的事</caption>
+        <thead><tr><th scope="col">項目</th><th scope="col">在掌櫃裡怎麼做</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">每日營收</th><td>照你自己的收款方式和分類登記，也能從 POS 日結報表匯入。</td></tr>
+          <tr><th scope="row">進貨與庫存</th><td>記進貨順便入庫，盤點用整瓶加剩幾成，低於安全量會提醒。</td></tr>
+          <tr><th scope="row">薪資與特休</th><td>時數從班表和打卡帶進來，最低工資不夠會提醒你。</td></tr>
+          <tr><th scope="row">待匯款</th><td>薪資、月結廠商、租金列成一頁，匯完一筆勾一筆。</td></tr>
+          <tr><th scope="row">本月損益</th><td>打平線和營業額目標畫在同一張圖上，做到哪裡一看就知道。</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="section" id="assistant" aria-labelledby="h-assistant">
+    <div class="container split">
+      <div class="section-head">
+        <h2 id="h-assistant">想改設定，<br>跟它說一句就好</h2>
+        <p class="lead">右上角的 AI 助理會先列出改前改後，你按確認才算數。</p>
+        <p class="note">內建每家店每月 600 次。加到手機桌面時，圖示和名字是你自己的店。</p>
+      </div>
+      <figure class="ask" data-slot="assistant" data-alt="掌櫃 AI 助理提出一項訂位設定的修改">
+        <p class="ask-q">週五週六晚上，每個時段最多收 8 組。</p>
+        <div class="ask-a">
+          <p>好，我會改這一項，你確認後才會生效：</p>
+          <div class="change">
+            <div><div class="k">改前</div><div class="v">每個時段不限組數</div></div>
+            <div class="after"><div class="k">改後</div><div class="v">週五、週六最多 8 組</div></div>
+          </div>
+          <div class="ask-actions" aria-hidden="true"><span class="ok">確認</span><span>不用了</span></div>
+        </div>
+      </figure>
+    </div>
+  </section>
+
+  <section class="price-band" id="price" aria-labelledby="h-price">
+    <div class="container">
+      <div>
+        <h2 id="h-price">一家店，<br>一個月一個價錢</h2>
+        <p class="price-fig num">NT$990 <small>每月，含稅</small></p>
+      </div>
+      <div>
+        <ul class="price-list">
+          <li><span>同一個老闆的分店</span><span>每家 NT$690</span></li>
+          <li><span>免費試用</span><span>30 天，不用先綁卡</span></li>
+          <li><span>員工帳號</span><span>邀請碼加入，不另外算錢</span></li>
+          <li><span>不想用了</span><span>資料保留 90 天，可以匯出 Excel</span></li>
+        </ul>
+        <div class="price-cta">
+          <a class="btn" href="./saas/">免費試用 30 天</a>
+          <p class="note">在登入頁按「我要開店」，取個店名就能開始。</p>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <a class="mark" href="./zhanggui.html" aria-label="掌櫃 回到頂端">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="var(--color-paper-3)"/><circle cx="256" cy="158.4" r="32" fill="var(--color-accent)"/><rect x="128" y="212.16" width="256" height="26.88" fill="var(--color-ink)"/><path d="M161.28 239.04 V365.248 H350.72 V239.04" fill="none" stroke="var(--color-ink)" stroke-width="21.504"/><rect x="235.52" y="288.96" width="40.96" height="13.44" fill="var(--color-ink)"/></svg>
+      掌櫃
+    </a>
+    <div class="footer-line">
+      <span>無镹不歡有限公司</span>
+      <span>統一編號 85074848</span>
+      <a href="mailto:yincheng2020@gmail.com">yincheng2020@gmail.com</a>
+      <a href="./saas/legal/terms.html">服務條款</a>
+      <a href="./saas/legal/privacy.html">隱私權政策</a>
+    </div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var bk = document.querySelector('.bk');
+  if (!bk) return;
+  var words = {
+    zh: { name: '你的店名', sub: '線上訂位', date: '日期', d1: '今天', d2: '明天', d3: '週六', time: '時段', full: '已滿', party: '人數', go: '確認訂位' },
+    en: { name: 'Your Restaurant', sub: 'Book a table', date: 'Date', d1: 'Today', d2: 'Tomorrow', d3: 'Sat', time: 'Time', full: 'Full', party: 'Guests', go: 'Confirm booking' },
+    ja: { name: 'あなたのお店', sub: 'オンライン予約', date: '日付', d1: '今日', d2: '明日', d3: '土曜', time: '時間', full: '満席', party: '人数', go: '予約を確定' }
+  };
+  var full = bk.querySelector('[data-t="full"]');
+  if (full) full.dataset.time = full.textContent;
+  function setLang(l) {
+    var w = words[l] || words.zh;
+    bk.querySelectorAll('[data-t]').forEach(function (el) {
+      var k = el.getAttribute('data-t');
+      if (k === 'full') { el.textContent = el.dataset.time + ' ' + w.full; return; }
+      if (w[k]) el.textContent = w[k];
+    });
+    bk.setAttribute('lang', l === 'zh' ? 'zh-Hant-TW' : l);
+  }
+  document.querySelectorAll('.chips').forEach(function (group) {
+    group.addEventListener('click', function (e) {
+      var b = e.target.closest('.chip');
+      if (!b) return;
+      group.querySelectorAll('.chip').forEach(function (c) { c.setAttribute('aria-pressed', c === b ? 'true' : 'false'); });
+      if (group.dataset.set === 'theme') bk.setAttribute('data-theme', b.dataset.v);
+      else setLang(b.dataset.v);
+    });
+  });
+  setLang('zh');
+})();
+</script>
+</body>
+</html>

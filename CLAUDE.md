@@ -160,3 +160,4 @@ Strong success criteria let you loop independently. Weak criteria ("make it work
 ---
 
 **These guidelines are working if:** fewer unnecessary changes in diffs, fewer rewrites due to overcomplication, and clarifying questions come before implementation rather than after mistakes.
+- 掌櫃一頁式官網（2026-12-10，老闆「先放現有免費網址」「主按鈕免費試用 30 天」）：`tool/seo/zhanggui.html`，一個檔案自給自足（CSS、SVG 內嵌，字型用 Google Fonts），deploy.yml 原本就把 `tool/seo/*` 放到網站根目錄，所以不改 workflow 就發佈到 https://dwr6k2wbzw-dot.github.io/yincheng-app/zhanggui.html ；按鈕連 `./saas/`、條款連 `./saas/legal/`。之後買網域再搬。不能出現兩家店的店名、地址、員工、廠商，不寫「準備中」「公版」這類內部用語、不寫還沒做的功能（POS 結帳、綠界付款），不放捏造的客戶數或推薦語。
