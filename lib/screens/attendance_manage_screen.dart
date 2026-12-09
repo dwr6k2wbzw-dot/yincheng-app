@@ -54,7 +54,8 @@ class _AttendanceManageScreenState extends State<AttendanceManageScreen> {
       child: Scaffold(
         appBar: AppBar(
           title: Text(pageTitle('出勤管理', m.storeName)),
-          bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
+          // 手機 390 寬六個分頁要排得下（重測 12/10：「打卡機」被切到右邊只剩一角）
+          bottom: const TabBar(isScrollable: true, tabAlignment: TabAlignment.start, labelPadding: EdgeInsets.symmetric(horizontal: 10), tabs: [
             Tab(text: '異常'), Tab(text: '比對班表'), Tab(text: '加班'), Tab(text: '出勤'), Tab(text: '原始紀錄'), Tab(text: '打卡機')
           ]),
         ),
@@ -157,6 +158,9 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
   late Future<_AnomalyData> _future = _load();
 
   Repository get _repo => AppScope.of(context).repo;
+
+  /// 最近一次讀到的班別時間（V 這類照星期幾設時間的班別；替他補登時帶入班表時間用）
+  List<ShiftMarkTime> _times = const [];
 
   /// 異常清單＋跟班表差超過 30 分鐘的（老闆 2026-11-18：列為異常並標紅）＋V／O 的時間（核准補登時對照班表用）
   Future<_AnomalyData> _load() async {
@@ -270,12 +274,18 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     final me = AppScope.of(context).repo.currentUserId;
     final self = me != null && widget.data.people.any((p) => p.id == a.personId && p.userId == me);
     final approveNow = role == Role.owner || (role == Role.manager && !self);
+    // 班表那天的時間：班別代碼的時間只在 codeTimes，V 這類照星期幾設的在「班的時間」（重測 12/10：
+    // 替他補登下班一打開是下午 6:00，沒有帶班表的 00:30）
+    final day = a.businessDate!;
+    final m = widget.data.month;
+    final mark = day.year == m.year && day.month == m.month ? widget.data.mark(a.personId!, day.day) : null;
+    final range = _planRange(a.personId!, day, _times);
     final ok = await showAmendmentForm(context,
         storeId: widget.membership.storeId,
         personId: a.personId!,
         personName: a.personName,
         data: widget.data,
-        codeTimes: widget.codeTimes,
+        codeTimes: {...widget.codeTimes, if (mark != null && range != null && !mark.contains(':')) mark: range},
         date: a.businessDate,
         punchType: a.kind == 'missing_in' ? 'in' : 'out',
         approveNow: approveNow);
@@ -310,6 +320,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
             final list = snap.data?.anomalies ?? const <AttendanceAnomaly>[];
             final off = snap.data?.offSchedule ?? const <ScheduleCheckRow>[];
             final times = snap.data?.markTimes ?? const <ShiftMarkTime>[];
+            _times = times;
             final set = snap.data?.settings ?? AttendanceSettings.fallback;
             final grace = set.graceMin;
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [

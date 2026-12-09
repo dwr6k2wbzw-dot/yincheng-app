@@ -727,7 +727,7 @@ class DemoRepository implements Repository {
     }
     return ShiftMonth(
       m,
-      _ordered([
+      withLeaveDates(_ordered([
         // 示範全名（虛構）；小白、阿樂故意沒填，示範「沒填全名」的樣子。阿明＝登入的示範帳號，阿凱已經對應好
         for (final (i, n) in fulls.indexed)
           _sampleEdited(storeId, ShiftPerson(
@@ -755,7 +755,11 @@ class DemoRepository implements Repository {
         if (AppConfig.selfSignup) ...[for (final x in _demoStaffPeople) x.p],
         // 範例店自己加的人（三份報告 2026-12-04：在範例店新增員工，清單找不到）
         ...?_samplePeople[storeId],
-      ]),
+      ]), {
+        // 員工離職設的最後工作日（重測 12/10：之後的月份不再列）
+        for (final e in _hr.entries)
+          if (e.value['leave'] case final DateTime d) e.key: d,
+      }, m),
       marks,
       // 「月會日」是隱城自己的；公版的範例店用一般的說法
       future ? const {} : const {3: AppConfig.selfSignup ? '盤點日' : '月會日'},
@@ -7074,7 +7078,7 @@ class DemoRepository implements Repository {
     _roGuard();
     if (at.isAfter(DateTime.now())) throw Exception('message: 補登時間不能在未來,');
     final id = 'am${_seq++}';
-    _amendWho[id] = (personId, punchType);
+    _amendWho[id] = (personId, punchType, at);
     _att.add(
       MyAttendanceRecord(
         kind: 'amendment',
@@ -7090,12 +7094,13 @@ class DemoRepository implements Repository {
   }
 
   /// 補登是誰的、上班還是下班：核准了，那個人漏打的那一張就不再列（跟正式版一樣；實測 12/9）
-  final _amendWho = <String, (String, String)>{};
-  final _amendFixed = <String>{};
+  /// 核准的補登也照正式版算進原始紀錄、出勤（重測 12/10：替阿明補登下班後，原始紀錄還寫漏打下班、出勤 0 小時）
+  final _amendWho = <String, (String, String, DateTime)>{};
+  final _amendFixed = <String, DateTime>{}; // '人|in/out' → 補登的時間
 
   void _setAmendment(String id, String status) {
     final who = _amendWho[id];
-    if (status == 'approved' && who != null) _amendFixed.add('${who.$1}|${who.$2}');
+    if (status == 'approved' && who != null) _amendFixed['${who.$1}|${who.$2}'] = who.$3;
     final i = _att.indexWhere((r) => r.id == id);
     if (i < 0) return;
     final a = _att[i];
@@ -7183,7 +7188,8 @@ class DemoRepository implements Repository {
   DateTime get _mingMissDay {
     for (var k = 1; k <= 7; k++) {
       final d = _daysAgo(k);
-      if (d.day % 7 >= 2) return d;
+      // 3 天前是他有加班申請、打卡比對有上下班的那天（重測 12/10：同一天又寫漏打下班），跳過
+      if (k != 3 && d.day % 7 >= 2) return d;
     }
     return _daysAgo(1);
   }
@@ -7199,7 +7205,7 @@ class DemoRepository implements Repository {
     for (final a in [
       // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
-      if (!_amendFixed.contains('f0|out'))
+      if (!_amendFixed.containsKey('f0|out'))
       AttendanceAnomaly(
         kind: 'missing_out',
         businessDate: _mingMissDay,
@@ -7267,6 +7273,8 @@ class DemoRepository implements Repository {
           personName: _dn('f0', '阿明'),
           businessDate: md,
           inAt: DateTime(md.year, md.month, md.day, 18),
+          outAt: _amendFixed['f0|out']?.toLocal(),
+          minutes: _amendFixed['f0|out']?.difference(DateTime(md.year, md.month, md.day, 18)).inMinutes,
         ),
       if (_inDays(d, from, to))
         AttendanceSession(
@@ -7665,6 +7673,19 @@ class DemoRepository implements Repository {
         counted: _lastReview('demo0') != 'rejected',
         punchId: 'demo0',
       ),
+      if (_amendFixed['f0|out'] case final out?)
+        AttendanceExportRow(
+          businessDate: _mingMissDay,
+          personName: _dn('f0', '阿明'),
+          punchType: 'out',
+          punchedAt: out.toLocal(),
+          storeName: _ycName,
+          source: 'amendment',
+          status: 'ok',
+          flags: '',
+          counted: true,
+          punchId: 'demo0-out',
+        ),
       AttendanceExportRow(
         businessDate: d,
         personName: _dn('p0', '小魚'),
@@ -8498,6 +8519,8 @@ class DemoRepository implements Repository {
         self = _isManager ? _mePid : null; // 店長自己那一列（原本拿第一位＝老闆阿明）
     return PayrollEstimate([
       for (final (i, p) in sm.people.indexed)
+        // 不再加入排班、這個月也沒有班（例：離職日之前的月份才有班）：不列（重測 12/10，跟正式版 payroll_in_period 一樣）
+        if (sm.shows(p))
         // 標了不計薪、這個月還沒有薪資列（ops 0172）：已發布不列；有排班才列一列提醒，沒有金額
         if (_payExempt.contains(p.id) && _payRows[k]?[p.id] == null)
           ...[

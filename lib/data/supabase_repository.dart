@@ -1082,9 +1082,23 @@ class SupabaseRepository implements Repository {
                   .eq('store_id', storeId)
                   .order('sort_order')
                   .order('mark'))),
+      // 離職日在這個月以前的人（員工離職）：老闆、店長讀得到全部，其他人只讀得到自己（RLS），讀不到就當沒有
+      _db
+          .from('shift_people_hr')
+          .select('id, leave_date')
+          .eq('store_id', storeId)
+          .lt('leave_date', m)
+          .then<List>((v) => v, onError: (_) => const []),
     ]);
+    final leave = {
+      for (final h in r[7] as List)
+        if (h['leave_date'] != null) h['id'] as String: DateTime.parse(h['leave_date'] as String),
+    };
     // 正職在前（2026-11-28）：今天上班、交接、班表人員、排休這些名單都照這個順序
-    final people = fullTimeFirst((r[0] as List).map((x) => ShiftPerson.fromRow(x as Map<String, dynamic>)).toList(), (p) => p.isFull);
+    final people = withLeaveDates(
+        fullTimeFirst((r[0] as List).map((x) => ShiftPerson.fromRow(x as Map<String, dynamic>)).toList(), (p) => p.isFull),
+        leave,
+        from);
     final marks = <String, Map<int, String>>{};
     for (final e in r[1] as List) {
       final d = DateTime.parse(e['work_date'] as String).day;

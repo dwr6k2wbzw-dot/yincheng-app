@@ -134,15 +134,4 @@ Future<({List<({DateTime date, String mark})> shifts, ShiftPerson? person})>
 }
 
 /// 同一個人、不再加入排班
-ShiftPerson inactiveCopy(ShiftPerson p) => ShiftPerson(
-    id: p.id,
-    name: p.name,
-    fullName: p.fullName,
-    kind: p.kind,
-    sortOrder: p.sortOrder,
-    hireDate: p.hireDate,
-    active: false,
-    roleCode: p.roleCode,
-    userId: p.userId,
-    userVerified: p.userVerified,
-    linkId: p.linkId);
+ShiftPerson inactiveCopy(ShiftPerson p) => p.asInactive();
