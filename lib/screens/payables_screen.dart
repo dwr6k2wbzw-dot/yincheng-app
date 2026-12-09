@@ -26,6 +26,8 @@ class PayablesScreen extends StatefulWidget {
 class _PayablesScreenState extends State<PayablesScreen> {
   late DateTime _month;
   List<PayableItem>? _items;
+  // 廠商照類別分段用（這個月的月結進貨、類別、廠商認法）；讀不到就不分段
+  (List<Purchase>, List<CostCategory>, VendorRules)? _vendorCtx;
   /// 這個月哪些已經校對完（ops 0227）；null＝資料庫還沒更新，不顯示開關
   Set<String>? _confirms;
   Object? _error;
@@ -59,9 +61,23 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _repo.payableConfirms(_sid, m).then<Set<String>?>((v) => v, onError: (_) => null),
       ]);
       if (!mounted || m != _month) return;
+      final items = r[0] as List<PayableItem>;
+      (List<Purchase>, List<CostCategory>, VendorRules)? ctx;
+      if (items.any((i) => i.kind == 'vendor')) {
+        try {
+          final x = await Future.wait<dynamic>([
+            _repo.monthPurchases(_sid, m),
+            _repo.costCategories(),
+            VendorRules.load(_repo, _sid, widget.membership.storeName),
+          ]);
+          ctx = (x[0] as List<Purchase>, x[1] as List<CostCategory>, x[2] as VendorRules);
+        } catch (_) {}
+        if (!mounted || m != _month) return;
+      }
       setState(() {
-        _items = r[0] as List<PayableItem>;
+        _items = items;
         _confirms = r[1] as Set<String>?;
+        _vendorCtx = ctx;
       });
     } catch (e) {
       if (!mounted || m != _month) return;
@@ -368,6 +384,30 @@ class _PayablesScreenState extends State<PayablesScreen> {
     } else {
       out.add(_sectionHeader(_tab, list));
       out.add(const SizedBox(height: 6));
+      // 廠商：酒水、餐食、雜項分段，各段金額從高到低（老闆 2026-12-09）
+      final ctx = _vendorCtx;
+      final groups = _tab == 'vendor' && ctx != null ? vendorPayableGroups(list, ctx.$1, ctx.$2, ctx.$3) : null;
+      if (groups != null) {
+        for (final (cat, items) in groups) {
+          out.add(Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 6),
+            child: Row(children: [
+              Expanded(
+                child: Text(cat,
+                    key: Key('payable-cat-$cat'),
+                    style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+              ),
+              Text(ntd(items.fold<double>(0, (t, i) => t + i.amount)),
+                  style: TextStyle(color: AppColors.primary, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+            ]),
+          ));
+          for (final it in items) {
+            out.add(_tile(it));
+            out.add(const SizedBox(height: 8));
+          }
+        }
+        return out; // 廠商分頁下面沒有其他按鈕
+      }
       String? last;
       for (final it in list) {
         // 其他：固定支出、手動加的各自一個小標

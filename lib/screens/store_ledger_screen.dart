@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/payables.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
@@ -183,13 +184,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       });
     }
     byCat.removeWhere((_, c) => c.vendors.isEmpty);
-    // 類別照設定的順序（跟進貨頁一樣）
-    final order = d.categoryNames.keys.toList();
-    d.vendorCats = byCat.values.toList()
-      ..sort((a, b) {
-        final ia = order.indexOf(a.code), ib = order.indexOf(b.code);
-        return (ia < 0 ? 999 : ia).compareTo(ib < 0 ? 999 : ib);
-      });
+    // 類別：酒水 → 餐食 → 雜項（老闆 2026-12-09，categoryOrder）；各類別裡的廠商金額從高到低（_VendorCat.sorted）
+    final order = categoryOrder(costCats);
+    d.vendorCats = byCat.values.toList()..sort((a, b) => order(a.code, b.code));
     d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
     return d;

@@ -8,11 +8,12 @@ PayableItem _it(String key, String kind, double amount,
         {bool paid = false,
         bool autoPaid = false,
         double? paidAmount,
-        DateTime? due}) =>
+        DateTime? due,
+        String? name}) =>
     PayableItem(
         key: key,
         kind: kind,
-        name: key,
+        name: name ?? key,
         amount: amount,
         dueDate: due ?? DateTime(2031, 4, 5),
         paid: paid,
@@ -217,6 +218,57 @@ void main() {
       ], cats, VendorRules(const []), '東遠');
       expect([for (final x in parts) '${x.category}=${x.total.round()}'], ['酒水=800', '餐食=800']);
       expect(parts[1].items.map((x) => x.purchaseDate.day), [2, 6], reason: '照日期排');
+    });
+  });
+
+  group('排序（老闆 2026-12-09）：酒水 → 餐食 → 雜項，金額從高到低', () {
+    final cats = [
+      CostCategory.full('misc', '雜項', null, costGroup: 'other', inMiscRate: true),
+      CostCategory.full('food', '餐食', null, costGroup: 'food', inMiscRate: false),
+      CostCategory.full('drink', '酒水', null, costGroup: 'drink', inMiscRate: false),
+    ];
+    Purchase p(String code, String vendor, double amount) => Purchase(
+        id: '$code$vendor$amount',
+        purchaseDate: DateTime(2033, 3, 3),
+        categoryCode: code,
+        supplierName: vendor,
+        amount: amount,
+        paidBy: 'vendor',
+        reconciled: true,
+        source: 'app');
+
+    test('類別：設定裡雜項排前面也照酒水、餐食、雜項', () {
+      expect(['misc', 'food', 'drink']..sort(categoryOrder(cats)), ['drink', 'food', 'misc']);
+    });
+
+    test('待匯款的廠商：照主要類別分段、各段金額從高到低；同一家跨類別放金額多的那類', () {
+      final vendors = [
+        _it('a', 'vendor', 300, name: '花都'),
+        _it('b', 'vendor', 1500, name: '東遠'),
+        _it('c', 'vendor', 98000, name: '大倉捷'),
+        _it('d', 'vendor', 4200, name: '家昱家'),
+        _it('e', 'vendor', 2000, name: 'YOYO'),
+        _it('f', 'vendor', 50, name: '查不到的'),
+      ];
+      final groups = vendorPayableGroups(vendors, [
+        p('misc', '花都', 300),
+        p('drink', '東遠', 1000),
+        p('food', '東遠', 500),
+        p('drink', '大倉捷', 98000),
+        p('drink', '家昱家', 4200),
+        p('food', 'YOYO', 2000),
+      ], cats, VendorRules(const []));
+      expect([for (final g in groups) '${g.$1}:${g.$2.map((i) => i.name).join(',')}'],
+          ['酒水:大倉捷,家昱家,東遠', '餐食:YOYO', '雜項:花都', '其他:查不到的']);
+    });
+
+    test('薪資、廠商分頁：金額從高到低', () {
+      final items = [
+        _it('s1', 'salary', 6500),
+        _it('s2', 'salary', 42482),
+        _it('s3', 'salary', 21000),
+      ];
+      expect(payablesInTab(items, 'salary').map((i) => i.amount), [42482, 21000, 6500]);
     });
   });
 }
