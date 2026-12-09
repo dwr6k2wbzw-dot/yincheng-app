@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/vendor_rules.dart';
+import 'vendor_rules_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
@@ -16,8 +18,11 @@ class VendorContactsScreen extends StatefulWidget {
   State<VendorContactsScreen> createState() => _VendorContactsScreenState();
 }
 
+/// 廠商資料頁要的：廠商、合併寫法、進貨裡有但還沒建資料的廠商（名字 → 最近 3 個月幾筆）
+typedef _VendorData = ({List<VendorContact> all, Map<String, List<String>> aliases, Map<String, int> missing});
+
 class _VendorContactsScreenState extends State<VendorContactsScreen> {
-  late Future<List<VendorContact>> _future;
+  late Future<_VendorData> _future;
   String _kind = 'monthly';
   String _q = '';
   bool _started = false;
@@ -30,14 +35,40 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
     _future = _load();
   }
 
-  Future<List<VendorContact>> _load() => AppScope.of(context).repo.vendorContacts(widget.membership.storeId);
+  Future<_VendorData> _load() async {
+    final repo = AppScope.of(context).repo;
+    final sid = widget.membership.storeId;
+    final all = await repo.vendorContacts(sid);
+    // 合併寫法、最近的進貨：讀不到不影響廠商清單
+    final rules = await VendorRules.load(repo, sid, widget.membership.storeName).catchError((_) => VendorRules(const []));
+    final aliases = <String, List<String>>{};
+    for (final r in rules.rules) {
+      if (r.kind == 'alias' && r.name != null && r.target != null) (aliases[r.target!.trim()] ??= []).add(r.name!.trim());
+    }
+    final missing = <String, int>{};
+    try {
+      final m = bizMonth();
+      final ps = [
+        for (var i = 0; i < 3; i++) ...await repo.monthPurchases(sid, DateTime(m.year, m.month - i)),
+      ];
+      final known = {for (final v in all) v.name.trim().toLowerCase()};
+      for (final p in ps) {
+        if (p.paidBy != 'vendor') continue;
+        final n = vendorGroupName(p, rules);
+        if (n == '未填廠商' || known.contains(n.toLowerCase())) continue;
+        missing[n] = (missing[n] ?? 0) + 1;
+      }
+    } catch (_) {}
+    return (all: all, aliases: aliases, missing: missing);
+  }
   void _reload() => setState(() => _future = _load());
 
-  Future<void> _edit(VendorContact? v) async {
+  Future<void> _edit(VendorContact? v, {String? name}) async {
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) => VendorContactFormScreen(membership: widget.membership, vendor: v, kind: _kind),
+        builder: (_) => VendorContactFormScreen(
+            membership: widget.membership, vendor: v, kind: name != null ? 'monthly' : _kind, initialName: name),
       ),
     );
     if (saved == true) _reload();
@@ -57,12 +88,14 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
           icon: const Icon(Icons.add),
           label: const Text('新增廠商'),
         ),
-        body: FutureBuilder<List<VendorContact>>(
+        body: FutureBuilder<_VendorData>(
           future: _future,
           builder: (context, snap) {
             if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final all = snap.data!;
+            final all = snap.data!.all;
+            final aliases = snap.data!.aliases;
+            final missing = snap.data!.missing.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
             final count = {for (final k in VendorContact.kinds.keys) k: all.where((v) => v.kind == k).length};
             final shown = all.where((v) => v.kind == _kind && _match(v)).toList()
               ..sort((a, b) => a.name.compareTo(b.name));
@@ -91,6 +124,31 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
                     onChanged: (v) => setState(() => _q = v),
                   ),
                 ],
+                // 進貨裡有、還沒建資料的月結廠商：點一下就建（重測 12/10：待匯款一直寫沒有帳號，不知道要去哪裡填）
+                if (_kind == 'monthly' && _q.trim().isEmpty && missing.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SectionCard(
+                    key: const Key('vendor-missing'),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('最近進貨有、還沒建資料（${missing.length}）',
+                          style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+                      const SizedBox(height: 2),
+                      Text('建好填上匯款帳號，待匯款就帶得出來；是同一家的另一種寫法，就到那一家的「也叫做」加上去。',
+                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                      for (final e in missing.take(12))
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(e.key),
+                          subtitle: Text('最近 3 個月 ${e.value} 筆月結進貨', style: const TextStyle(fontSize: AppType.small)),
+                          trailing: TextButton(
+                            key: Key('vendor-create-${e.key}'),
+                            onPressed: () => _edit(null, name: e.key),
+                            child: const Text('建立'),
+                          ),
+                        ),
+                    ]),
+                  ),
+                ],
                 const SizedBox(height: 12),
                 if (shown.isEmpty)
                   Padding(
@@ -104,7 +162,24 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
                     ),
                   )
                 else
-                  for (final v in shown) ...[_VendorCard(v: v, onTap: () => _edit(v)), const SizedBox(height: 10)],
+                  for (final v in shown) ...[
+                    _VendorCard(v: v, aliases: aliases[v.name.trim()] ?? const [], onTap: () => _edit(v)),
+                    const SizedBox(height: 10)
+                  ],
+                const SizedBox(height: 4),
+                // 進階的名稱設定（選廠商清單隱藏、常用廠商提示）收在這裡，設定頁只留「廠商資料」一個入口
+                Center(
+                  child: TextButton.icon(
+                    key: const Key('vendor-rules-advanced'),
+                    onPressed: () async {
+                      await Navigator.push(
+                          context, MaterialPageRoute(builder: (_) => VendorRulesScreen(membership: widget.membership)));
+                      if (mounted) _reload();
+                    },
+                    icon: const Icon(Icons.rule_outlined, size: 18),
+                    label: const Text('進階：選廠商清單、常用廠商提示'),
+                  ),
+                ),
                 const SizedBox(height: 8),
                 Text('只有老闆、店長看得到這一頁（含匯款帳號）。',
                     textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
@@ -116,8 +191,9 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
 }
 
 class _VendorCard extends StatelessWidget {
-  const _VendorCard({required this.v, required this.onTap});
+  const _VendorCard({required this.v, required this.onTap, this.aliases = const []});
   final VendorContact v;
+  final List<String> aliases;
   final VoidCallback onTap;
 
   Future<void> _copy(BuildContext context, String text, String what) async {
@@ -158,6 +234,7 @@ class _VendorCard extends StatelessWidget {
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
+            if (aliases.isNotEmpty) fact('也叫做', aliases.join('、')),
             if (v.billingDay.trim().isNotEmpty) fact('結帳', v.billingDay.trim()),
             if (v.contact.trim().isNotEmpty) fact('聯絡', v.contact.trim()),
             // 匯款：銀行、帳號分兩行（老闆 2026-10-29），帳號那行可以複製
@@ -186,17 +263,20 @@ class _VendorCard extends StatelessWidget {
 
 /// 新增／修改一筆廠商資料
 class VendorContactFormScreen extends StatefulWidget {
-  const VendorContactFormScreen({super.key, required this.membership, this.vendor, required this.kind});
+  const VendorContactFormScreen(
+      {super.key, required this.membership, this.vendor, required this.kind, this.initialName});
   final Membership membership;
   final VendorContact? vendor;
   final String kind; // 新增時預設的類別（目前在看的那一類）
+  /// 新增時先填好的名字（進貨裡還沒建資料的廠商、待匯款還沒有帳號的那一家）
+  final String? initialName;
   @override
   State<VendorContactFormScreen> createState() => _VendorContactFormScreenState();
 }
 
 class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   late String _kind;
-  late final _name = TextEditingController(text: widget.vendor?.name ?? '');
+  late final _name = TextEditingController(text: widget.vendor?.name ?? widget.initialName ?? '');
   late final _items = TextEditingController(text: widget.vendor?.items ?? '');
   late final _contact = TextEditingController(text: widget.vendor?.contact ?? '');
   late final _bank = TextEditingController(text: widget.vendor?.bank ?? '');
@@ -205,6 +285,13 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   late final _note = TextEditingController(text: widget.vendor?.note ?? '');
   bool _saving = false;
 
+  // 也叫做（廠商名稱設定的「合併寫法」，ops 0166 kind alias）：在這裡一起管（重測 12/10：廠商資料、廠商名稱分兩個地方）
+  List<VendorRule> _aliases = const [];
+  final _addAlias = TextEditingController();
+  final _newAliases = <String>[];
+  final _removedAliases = <VendorRule>[];
+  bool _aliasesLoaded = false;
+
   @override
   void initState() {
     super.initState();
@@ -212,8 +299,56 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_aliasesLoaded) return;
+    _aliasesLoaded = true;
+    final old = widget.vendor?.name.trim();
+    if (old == null || old.isEmpty) return;
+    AppScope.of(context).repo.vendorRules(widget.membership.storeId).then((rules) {
+      if (!mounted) return;
+      setState(() => _aliases = [
+            for (final r in rules)
+              if (r.kind == 'alias' && (r.target ?? '').trim() == old) r
+          ]);
+    }).catchError((_) {});
+  }
+
+  void _addAliasNow() {
+    final t = _addAlias.text.trim();
+    if (t.isEmpty) return;
+    final all = {_name.text.trim(), for (final r in _aliases) r.name?.trim(), ..._newAliases};
+    if (all.contains(t)) {
+      showMessage(context, '「$t」已經在上面了');
+      return;
+    }
+    setState(() {
+      _newAliases.add(t);
+      _addAlias.clear();
+    });
+  }
+
+  /// 存好廠商資料後，把「也叫做」寫進廠商名稱設定：新加的、拿掉的；改了名字，原本的寫法跟著換成新名字
+  Future<void> _saveAliases(String name) async {
+    final repo = AppScope.of(context).repo;
+    final sid = widget.membership.storeId;
+    for (final r in _removedAliases) {
+      if (r.id != null) await repo.deleteVendorRule(r.id!);
+    }
+    final old = widget.vendor?.name.trim();
+    if (old != null && old != name) {
+      for (final r in _aliases) {
+        await repo.saveVendorRule(sid, VendorRule(id: r.id, kind: 'alias', name: r.name, target: name, sortOrder: r.sortOrder));
+      }
+    }
+    for (final a in _newAliases) {
+      await repo.saveVendorRule(sid, VendorRule(kind: 'alias', name: a, target: name));
+    }
+  }
+
+  @override
   void dispose() {
-    for (final c in [_name, _items, _contact, _bank, _account, _billing, _note]) {
+    for (final c in [_name, _items, _contact, _bank, _account, _billing, _note, _addAlias]) {
       c.dispose();
     }
     super.dispose();
@@ -240,6 +375,15 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
               billingDay: _billing.text,
             ),
           );
+      if (!mounted) return;
+      try {
+        await _saveAliases(_name.text.trim());
+      } catch (e) {
+        if (!mounted) return;
+        showMessage(context, '廠商資料存好了，但「也叫做」沒存進去：${friendlyError(e)}', error: true);
+        setState(() => _saving = false);
+        return;
+      }
       if (!mounted) return;
       showMessage(context, '已儲存');
       Navigator.pop(context, true);
@@ -288,6 +432,42 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         ),
       );
 
+  /// 也叫做：進貨單、日報表上這家廠商的其他寫法，進貨分組、待匯款都當成同一家
+  Widget _aliasSection() {
+    final shown = [
+      for (final r in _aliases)
+        if (!_removedAliases.contains(r)) (r.name ?? '', () => setState(() => _removedAliases.add(r))),
+      for (final a in _newAliases) (a, () => setState(() => _newAliases.remove(a))),
+    ];
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('也叫做（進貨單上其他的寫法）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        if (shown.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final (label, remove) in shown)
+              InputChip(key: Key('alias-$label'), label: Text(label), onDeleted: remove, deleteButtonTooltipMessage: '拿掉'),
+          ]),
+        ],
+        Row(children: [
+          Expanded(
+            child: TextField(
+              key: const Key('alias-add-field'),
+              controller: _addAlias,
+              maxLength: 60,
+              decoration: const InputDecoration(hintText: '例：欣利、欣力', counterText: ''),
+              onSubmitted: (_) => _addAliasNow(),
+            ),
+          ),
+          TextButton(key: const Key('alias-add'), onPressed: _addAliasNow, child: const Text('加入')),
+        ]),
+        Text('這些寫法的進貨會算成同一家：進貨分組、帳務、待匯款都合在一起，帳號也照這一筆。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final editing = widget.vendor != null;
@@ -315,6 +495,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
         ]),
         const SizedBox(height: 18),
         _field(_name, '廠商名稱', maxLength: 60, required: true),
+        _aliasSection(),
         _field(_items, '品項', hint: '例：琴酒、伏特加、蘭姆酒', maxLength: 500, maxLines: 4),
         _field(_contact, '聯絡方式', hint: '電話、LINE、聯絡人', maxLength: 200, maxLines: 3),
         _field(_bank, '匯款銀行', hint: '例：台灣銀行 004', maxLength: 60),
