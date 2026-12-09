@@ -43,8 +43,8 @@ self.addEventListener('fetch', (event) => {
   const base = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(base)) return;
   const rest = url.pathname.slice(base.length);
-  // preview/：功能許願的預覽版、saas/：公版那一份、demo/：示範版（各有自己的 sw.js），都不經過正式版的暫存
-  if (rest.startsWith('book/') || rest.startsWith('invite/') || rest.startsWith('preview/') || rest.startsWith('saas/') || rest.startsWith('demo/') || rest === 'version.txt' || rest === 'sw.js') return;
+  // preview/：功能許願的預覽版、saas/：公版那一份、demo/：示範版（各有自己的 sw.js）、掌櫃官網 zhanggui.html、平台後台 zg-admin.html，都不經過正式版的暫存
+  if (rest.startsWith('book/') || rest.startsWith('invite/') || rest.startsWith('preview/') || rest.startsWith('saas/') || rest.startsWith('demo/') || rest === 'zhanggui.html' || rest === 'zg-admin.html' || rest === 'version.txt' || rest === 'sw.js') return;
   const vn = versionedName(url);
   if (vn) { event.respondWith(versioned(event, url, vn)); return; }
   if (url.searchParams.get('v') === V) { event.respondWith(cacheFirst(req, APP)); return; }
