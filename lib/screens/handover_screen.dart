@@ -1188,7 +1188,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               const SizedBox(height: 8),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'once', label: Text('一次')),
+                  ButtonSegment(value: 'once', label: Text('指定日期')),
                   ButtonSegment(value: 'daily', label: Text('每天')),
                   ButtonSegment(value: 'weekly', label: Text('每週')),
                   ButtonSegment(value: 'monthly', label: Text('每月')),
@@ -1205,6 +1205,13 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   },
                   icon: const Icon(Icons.event),
                   label: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(due)),
+                ),
+              if (repeat == 'once')
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(reminderDueNote,
+                      key: const Key('reminder-due-note'),
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
                 ),
               if (repeat == 'weekly')
                 Wrap(spacing: 6, children: [

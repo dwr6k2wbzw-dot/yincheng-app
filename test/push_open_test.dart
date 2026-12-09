@@ -20,6 +20,14 @@ void main() {
         sid);
   });
 
+  test('指定日期的提醒（ops 0228）：?open=reminders 打開那家店的提醒', () {
+    final u = Uri.parse('https://x.test/saas/?open=reminders&sid=$sid');
+    expect(pushOpenStore(u), sid);
+    expect(pushOpenTab(u), '提醒');
+    expect(pushOpenTab(Uri.parse('https://x.test/saas/?open=schedule&sid=$sid')), '班表');
+    expect(pushOpenTab(Uri.parse('https://x.test/saas/')), '班表');
+  });
+
   test('不是點通知打開的、格式不對：不切', () {
     expect(pushOpenStore(Uri.parse('https://x.test/saas/')), isNull);
     expect(pushOpenStore(Uri.parse('https://x.test/saas/?sid=$sid')), isNull);

@@ -12,7 +12,7 @@ class LineNotifyEvent {
 const lineNotifyEvents = <LineNotifyEvent>[
   LineNotifyEvent('handover_important', '交接・提醒', '重要交接', '勾了「重要」的交接'),
   LineNotifyEvent('handover', '交接・提醒', '一般交接', '沒勾「重要」的交接也發'),
-  LineNotifyEvent('reminder', '交接・提醒', '新提醒', '有人新增工作提醒'),
+  LineNotifyEvent('reminder', '交接・提醒', '提醒', '有人新增工作提醒；指定日期的提醒到那天下午 3 點也發'),
   LineNotifyEvent('reservation_new', '訂位', '新網路訂位', '客人在訂位頁訂位'),
   LineNotifyEvent('reservation_phone', '訂位', '新電話訂位', '在 App 登記的電話訂位'),
   LineNotifyEvent('reservation_cancel', '訂位', '訂位取消', '客人或店裡取消訂位'),
