@@ -428,3 +428,9 @@ String? validateVendorRule(
   }
   return null;
 }
+
+/// 廠商的統一名稱（區塊分組、新增進貨的廠商清單、帳務的月結廠商共用）：廠商欄空白就看備註（日報表匯進來的常把廠商寫在備註），
+/// 去掉名稱最後的括號說明（大倉捷(退酒) → 大倉捷），再照這家店的廠商名稱設定合併別名（德哥 → 阿德水果；ops 0166）；都沒有＝「未填廠商」。
+/// 進貨頁的廠商區塊、帳務的月結廠商卡用同一套；資料庫的待匯款照 ops 0229 `app.vendor_group_name` 同樣的規則。
+String vendorGroupName(Purchase p, VendorRules rules) =>
+    normalizeVendorName((p.supplierName ?? '').trim().isNotEmpty ? p.supplierName! : (p.memo ?? ''), rules) ?? '未填廠商';
