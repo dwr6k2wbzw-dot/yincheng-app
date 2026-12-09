@@ -1753,7 +1753,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   /// 存好進貨後問要不要把照片讀到的品項加進庫存（0203，公版）：
-  /// 「現在確認」→ 換成加進庫存的畫面（進貨表單照樣回報「存好了」）；「稍後」→ 留在庫存頁的「待入庫」
+  /// 「入庫存」→ 換成加進庫存的畫面，一行一行確認（進貨表單照樣回報「存好了」）；
+  /// 「不入庫存」→ 這張單每一行都記成不入庫存（跟加進庫存頁每一行選「不入庫存」同一套），不再留在「待入庫」
+  /// （老闆 2026-12-09：原本是「稍後／現在確認」，改成「不入庫存／入庫存」兩個選項）
   Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines,
       bool isReturn, String vendor) async {
     final now = await showDialog<bool>(
@@ -1761,24 +1763,27 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text(isReturn ? '要從庫存扣掉嗎？' : '要加進庫存嗎？'),
-        content: Text(
-            '這張單讀到 ${lines.length} 項品項。一行一行確認後，庫存就會${isReturn ? '扣掉' : '加上去'}；'
-            '沒空可以先按「稍後」，之後在庫存頁的「待入庫」補。'),
+        content: Text(isReturn
+            ? '這張單讀到 ${lines.length} 項品項。選「扣庫存」一行一行確認後，庫存就會扣掉；'
+                '選「不扣庫存」，這張單就不動庫存，也不會留在「待入庫」。'
+            : '這張單讀到 ${lines.length} 項品項。選「入庫存」一行一行確認後，庫存就會加上去；'
+                '選「不入庫存」，這張單就不加進庫存，也不會留在「待入庫」。'),
         actions: [
           TextButton(
-              key: const Key('stock-receive-later'),
+              key: const Key('stock-receive-skip'),
               onPressed: () => Navigator.pop(c, false),
-              child: const Text('稍後')),
+              child: Text(isReturn ? '不扣庫存' : '不入庫存')),
           FilledButton(
               key: const Key('stock-receive-now'),
               onPressed: () => Navigator.pop(c, true),
-              child: const Text('現在確認')),
+              child: Text(isReturn ? '扣庫存' : '入庫存')),
         ],
       ),
     );
     if (!mounted) return;
     if (now != true) {
-      Navigator.pop(context, true);
+      await skipStockReceive(AppScope.of(context), purchaseId);
+      if (mounted) Navigator.pop(context, true);
       return;
     }
     Navigator.of(context).pushReplacement(
@@ -2309,4 +2314,19 @@ class _NamePickerState extends State<_NamePicker> {
       ),
     );
   }
+}
+
+/// 這張進貨每一行都記成「不入庫存」（跟加進庫存頁每一行選「不入庫存」同一套：productId、數量都是空的）。
+/// 失敗不擋（進貨已經存好了）：留在庫存頁的「待入庫」，之後照樣可以處理
+Future<void> skipStockReceive(AppState app, String purchaseId) async {
+  try {
+    final lines = await app.repo.stockReceiveLines(purchaseId);
+    final send = [
+      for (final l in lines)
+        if (!l.done) StockReceiveDecision(l.itemId, null, null)
+    ];
+    if (send.isEmpty) return;
+    await app.repo.receiveStock(purchaseId, send);
+    app.stockRevision.value++;
+  } catch (_) {}
 }
