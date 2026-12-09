@@ -90,6 +90,12 @@
 - **只用它的易用性規則**：觸控大小、表單與錯誤提示、導覽、無障礙、載入狀態、圖表選擇、Flutter 實作（`--stack flutter`）。
 - **不要用它挑風格、配色、字體**：品牌外觀一律沿用 App 現有設計（深色底 #0A0A09、現代黑體搭配字重對比、一句話說明），兩者衝突時以現有設計為準。
 
+## unslop（去 AI 味，只在本專案）
+- `.claude/skills/unslop/` 是 unslop skill（CC BY 4.0，作者 Damir Sokolovsky @heydamir，來源 heydamir/unslop，版本記在 `skills-lock.json`；授權要求保留作者署名，`SKILL.md` 開頭和 `LICENSE` 不要刪），2026-12-10 老闆要求加入。
+- **用來檢查和收尾**：照它的 `references/signs.md` 找出畫面上的 AI 味（發光、漸層、表情符號標籤、間距不一、喊口號的字），再一層一層修間距、顏色、圖示、文字、字體、版面、細節。中文畫面先讀 `references/cjk.md`。
+- **品牌外觀照舊**：深色底 #0A0A09、現代黑體搭配字重對比、一句話說明、`AppColors` 讀色；它的方向建議跟現有設計衝突時以現有設計為準。它的範例是 React／HTML，App 是 Flutter，只借它的檢查清單和修改順序。
+- 改完照老規矩先給老闆看預覽，核准才上線；**「功能許願」自動派工不要用它**。
+
 ## Claudex Loop（Claude 寫計畫、Codex 挑毛病，只在本專案）
 - `.claude/skills/` 下的 `claudex-loop`、`codex-review`、`codex-build`、`claudex-route`，來源 chaseai-yt/claudex-loop（MIT，commit 53cddc4，2026-11-04 加入）。
 - **只用在大功能**：POS 結帳、訂金／金流、權限、資料庫結構、訂位核心流程這類一出錯就影響營收或客人的改動；先跑 claudex-loop 把計畫審到 Codex 同意，再動手。改文字、顏色、小 UI 不要用。
