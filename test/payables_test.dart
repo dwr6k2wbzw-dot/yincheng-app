@@ -3,6 +3,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/vendor_rules.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/repository.dart' show friendlyError;
 
 PayableItem _it(String key, String kind, double amount,
         {bool paid = false,
@@ -269,6 +270,91 @@ void main() {
         _it('s3', 'salary', 21000),
       ];
       expect(payablesInTab(items, 'salary').map((i) => i.amount), [42482, 21000, 6500]);
+    });
+  });
+
+  group('同一個收款人合併成一筆（ops 0231，老闆 2026-12-09：小郭、小郭佣金）', () {
+    final cats = [
+      CostCategory.full('drink', '酒水', null, costGroup: 'drink', inMiscRate: false),
+      CostCategory.full('food', '餐食', null, costGroup: 'food', inMiscRate: false),
+    ];
+    Purchase p(String code, String vendor, double amount, {int day = 3}) => Purchase(
+        id: '$code$vendor$amount$day',
+        purchaseDate: DateTime(2033, 3, day),
+        categoryCode: code,
+        supplierName: vendor,
+        amount: amount,
+        paidBy: 'vendor',
+        reconciled: true,
+        source: 'app');
+    final merges = [
+      PayableVendorMerge(name: '小郭佣金', target: '小郭', fromMonth: DateTime(2033, 3)),
+      PayableVendorMerge(name: '小郭運費', target: '小郭', fromMonth: DateTime(2033, 5)),
+    ];
+
+    test('資料庫回的一列讀得進來', () {
+      final m = PayableVendorMerge.fromRow({'name': '小郭佣金', 'target': '小郭', 'from_month': '2033-03-01'});
+      expect('${m.name}>${m.target}@${m.fromMonth.month}', '小郭佣金>小郭@3');
+    });
+
+    test('從哪個月的帳開始：之前的月份照舊分開', () {
+      expect(payeeOf('小郭佣金', payeeMapFor(merges, DateTime(2033, 2))), '小郭佣金');
+      expect(payeeOf('小郭佣金', payeeMapFor(merges, DateTime(2033, 3))), '小郭');
+      expect(payeeOf('別家', payeeMapFor(merges, DateTime(2033, 3))), '別家');
+      expect(mergedInto('小郭', merges, DateTime(2033, 3)), ['小郭佣金']);
+      expect(mergedInto('小郭', merges, DateTime(2033, 6)), ['小郭佣金', '小郭運費']);
+      expect(mergedInto('別家', merges, DateTime(2033, 6)), isEmpty);
+    });
+
+    test('點進去：小郭、小郭佣金分開，各家再照類別分；這個月沒進貨的那家不列', () {
+      final parts = payeeBreakdown([
+        p('food', '小郭', 6000),
+        p('drink', '小郭', 530),
+        p('food', '小郭佣金', 5082),
+        p('food', '別家', 999),
+      ], cats, VendorRules(const []), '小郭', ['小郭佣金', '小郭運費']);
+      expect([for (final v in parts) '${v.vendor}=${v.total.round()}:${v.parts.map((x) => x.category).join(',')}'],
+          ['小郭=6530:酒水,餐食', '小郭佣金=5082:餐食']);
+    });
+
+    test('待匯款分段：併過去的那家算在收款廠商身上', () {
+      final groups = vendorPayableGroups([
+        _it('ven:a', 'vendor', 11612, name: '小郭'),
+        _it('ven:b', 'vendor', 900, name: '別家'),
+      ], [
+        p('drink', '小郭', 3000),
+        p('food', '小郭佣金', 8612),
+        p('drink', '別家', 900),
+      ], cats, VendorRules(const []), payee: payeeMapFor(merges, DateTime(2033, 3)));
+      expect([for (final g in groups) '${g.$1}:${g.$2.map((i) => i.name).join(',')}'], ['酒水:別家', '餐食:小郭']);
+    });
+
+    test('示範版：合併 → 一筆、說明寫含哪一家 → 拆開又分開；併到自己、重複合併擋下', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final m = bizMonth();
+      final last = DateTime(m.year, m.month - 1);
+      await repo.setPayableConfirm(store, last, 'vendor', true);
+      final before = (await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').toList();
+      expect(before.length, greaterThan(1));
+      final a = before[0], b = before[1];
+      await repo.setPayableVendorMerge(store, last, a.name, b.name);
+      final after = (await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').toList();
+      expect(after.length, before.length - 1);
+      final merged = after.firstWhere((i) => i.name == b.name);
+      expect(merged.amount, a.amount + b.amount);
+      expect(merged.detail, contains('含 ${a.name}'));
+      expect(mergedInto(b.name, await repo.payableVendorMerges(store), last), [a.name]);
+      await expectLater(repo.setPayableVendorMerge(store, last, a.name, b.name), throwsException);
+      await expectLater(repo.setPayableVendorMerge(store, last, b.name, b.name), throwsException);
+      await repo.clearPayableVendorMerge(store, a.name);
+      expect((await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').length, before.length);
+    });
+
+    test('擋下來的訊息拿掉代碼', () {
+      expect(friendlyError(Exception('message: PAYABLE_MERGE_PAID：「小郭佣金」3 月已經單獨勾了已匯款，請先取消勾選再合併,')),
+          '「小郭佣金」3 月已經單獨勾了已匯款，請先取消勾選再合併');
     });
   });
 }
