@@ -18,9 +18,11 @@ class AppState extends ChangeNotifier {
     // 點手機通知時 App 已經開著：service worker 送網址過來（修改清單 #56，只在公版）
     if (AppConfig.selfSignup) {
       listenPushOpen((url) {
-        final id = pushOpenStore(Uri.parse(url));
+        final u = Uri.parse(url);
+        final id = pushOpenStore(u);
         if (id == null) return;
         _pushOpen = id;
+        _pushOpenTab = pushOpenTab(u);
         _applyPushOpen();
       });
     }
@@ -29,6 +31,7 @@ class AppState extends ChangeNotifier {
 
   /// 點手機通知打開（網址 ?open=schedule&sid=…，修改清單 #56、ops 0212）：讀到店家清單就切到那家店的班表
   String? _pushOpen = AppConfig.selfSignup ? pushOpenStore(Uri.base) : null;
+  String _pushOpenTab = pushOpenTab(Uri.base);
 
   void _applyPushOpen() {
     final id = _pushOpen;
@@ -41,7 +44,7 @@ class AppState extends ChangeNotifier {
     _pushOpen = null;
     dropPushOpenParams();
     if (current?.storeId != m.storeId) switchStore(m);
-    tabRequest.value = '班表';
+    tabRequest.value = _pushOpenTab;
   }
 
   /// 庫存有變動（進貨明細加進庫存，0087）：庫存分頁收到就重新讀

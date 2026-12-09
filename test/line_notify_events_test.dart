@@ -46,10 +46,10 @@ void main() {
     expect(lineNotifySummary({}), '目前不發任何通知到群組');
     expect(lineNotifySummary({'handover_important'}), '發到群組：重要交接');
     expect(
-        lineNotifySummary({'handover_important', 'reminder'}), '發到群組：重要交接、新提醒');
+        lineNotifySummary({'handover_important', 'reminder'}), '發到群組：重要交接、提醒');
     expect(
         lineNotifySummary(
             {'handover_important', 'reminder', 'reservation_new'}),
-        '發到群組：重要交接、新提醒 等 3 項');
+        '發到群組：重要交接、提醒 等 3 項');
   });
 }

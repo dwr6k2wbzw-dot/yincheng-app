@@ -1516,6 +1516,9 @@ class NotificationFeed {
   int get unreadCount => items.where(isUnread).length;
 }
 
+/// 指定日期的提醒：到那天下午 3 點主動通知（ops 0228，老闆 2026-12-09）
+const reminderDueNote = '到這天下午 3 點會通知（小鈴鐺；LINE 照「LINE 通知」的勾選；公版有開手機通知的也會推播）。';
+
 class WorkReminder {
   final String id;
   final String title;
@@ -1565,7 +1568,7 @@ class WorkReminder {
         'daily' => '每天',
         'weekly' => '每週${weekdayNames[weekday ?? 0]}',
         'monthly' => '每月 $monthDay 號',
-        _ => dueDate == null ? '一次' : '${dueDate!.month}/${dueDate!.day}',
+        _ => dueDate == null ? '指定日期' : '${dueDate!.month}/${dueDate!.day}',
       };
 
   /// 到 today 為止最近的一次（還沒開始、或一次性的日子還沒到 → null）
