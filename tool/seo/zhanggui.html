@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掌櫃｜餐廳、酒吧、咖啡廳的訂位與營運 App</title>
+<meta name="description" content="掌櫃把訂位、班表、打卡、營收、進貨和每個月的帳放進同一個 App。第一家店每月 NT$990，免費試用 30 天，不用先綁卡。">
+<meta property="og:type" content="website">
+<meta property="og:title" content="掌櫃｜訂位、班表、帳，一個 App 管好">
+<meta property="og:description" content="給餐廳、酒吧、咖啡廳的訂位與營運 App。免費試用 30 天，不用先綁卡。">
+<meta property="og:image" content="./saas/icons/Icon-512.png">
+<meta property="og:locale" content="zh_TW">
+<meta name="theme-color" content="#141210">
+<link rel="icon" href="./saas/favicon.png">
+<link rel="apple-touch-icon" href="./saas/icons/zg-touch-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: product page, the real app shown large, one feature per screen · genre: modern-minimal · theme: brand (掌櫃 icon) · job: sign up · idea: "the guest's booking page, the shift roster and the month's ledger are one set of records, shown as the real app" · vibe: "quiet counter, real screens, one red seal"
+ * paper: oklch(17.5% 0.008 65) the 掌櫃 icon ground #141210 · accent: oklch(46% 0.16 30) the icon's seal red #B32A1E, primary actions only · display: Noto Sans TC 700 · body: Noto Sans TC 400 · hero: head, one sentence and the action left-aligned over the real desktop overview at full container width · nav: mark, three anchors, sign in, one outlined action · footer: the mark over one line of company facts · imagery: screenshots of the live demo app (示範酒吧, fictional data) · signature: the two views of one booking, the guest's page beside the owner's timeline
+ * axes: dark/grotesk-sans/warm · posture: Restrained, from the brand icon · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: E, the sections share one rhythm; the booking section breaks it with two screens side by side */
+/* Hallmark · waive 77 · the 先用 30 天，再決定 band is one head, one line and the hero's action · anatomy.md closes a sign-up page with the hero's action again in a short band, so it carries no body on purpose */
+:root {
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.9375rem; --text-md: 1.0625rem; --text-lg: 1.25rem;
+  --text-display: clamp(2.375rem, 3.4vw + 1rem, 4rem);
+  --text-section: clamp(1.75rem, 2.2vw + 1rem, 3rem);
+  --text-title: 1.125rem; --text-lead: clamp(1.0625rem, 0.4vw + 1rem, 1.3125rem);
+  --text-price: clamp(3.5rem, 5vw + 1.5rem, 6rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1); --dur-micro: 120ms; --dur-short: 220ms;
+  --container: 1180px; --gutter: 48px; --gap-columns: 48px; --section-gap: 160px;
+  --z-sticky-nav: 300;
+  --color-paper: oklch(17.5% 0.008 65); --color-paper-2: oklch(20.5% 0.009 65); --color-paper-3: oklch(24% 0.011 65);
+  --color-ink: oklch(93.5% 0.018 85); --color-ink-2: oklch(84% 0.016 80); --color-muted: oklch(70% 0.016 75);
+  --color-rule: oklch(29% 0.011 65); --color-rule-strong: oklch(36% 0.012 65);
+  --color-accent: oklch(46% 0.16 30); --color-accent-hover: oklch(51% 0.17 30); --color-accent-ink: oklch(97% 0.01 85); --color-focus: oklch(68% 0.17 35);
+  --color-shot-edge: oklch(34% 0.012 65);
+  --font-body: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-body);
+  --radius-control: 8px; --radius-shot: 14px; --radius-phone: 22px; --radius-panel: 16px;
+  --tracking-display: -0.015em;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scroll-padding-top: var(--space-3xl); scrollbar-color: var(--color-muted) var(--color-paper); }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.7; -webkit-font-smoothing: antialiased; caret-color: var(--color-accent); font-synthesis: none; }
+::selection { background: color-mix(in oklab, var(--color-accent) 40%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.22em; }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: 700; letter-spacing: var(--tracking-display); overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-display); line-height: 1.18; max-width: 20em; }
+.nb { display: inline-block; }
+h2 { font-size: var(--text-section); line-height: 1.3; max-width: 20em; }
+h3 { font-size: var(--text-title); line-height: 1.4; }
+p { margin: 0; text-wrap: pretty; }
+img { display: block; max-width: 100%; height: auto; }
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.lead { font-size: var(--text-lead); line-height: 1.65; color: var(--color-ink-2); max-width: 34em; }
+.note { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* 按鈕：主要一種（印章紅），次要只用外框 */
+.btn { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 var(--space-lg); border-radius: var(--radius-control); font-size: var(--text-md); font-weight: 500; text-decoration: none; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-micro) var(--ease-out), border-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+.btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; transition: none; }
+.btn:active { transform: translateY(1px); }
+.btn-primary { background: var(--color-accent); color: var(--color-accent-ink); border: 1px solid var(--color-accent); }
+.btn-primary:hover { background: var(--color-accent-hover); border-color: var(--color-accent-hover); }
+.btn-quiet { min-height: 40px; padding: 0 var(--space-md); font-size: var(--text-sm); color: var(--color-ink); border: 1px solid var(--color-rule-strong); background: transparent; }
+.btn-quiet:hover { border-color: var(--color-muted); background: var(--color-paper-2); }
+
+/* 頂列 */
+.nav { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: color-mix(in oklab, var(--color-paper) 88%, transparent); backdrop-filter: blur(12px); }
+.nav .container { display: flex; align-items: center; gap: var(--space-lg); min-height: 64px; }
+.mark { display: inline-flex; align-items: center; gap: var(--space-sm); font-size: var(--text-lg); font-weight: 700; text-decoration: none; color: var(--color-ink); }
+.mark svg { width: 30px; height: 30px; border-radius: 7px; }
+.mark:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; border-radius: 4px; }
+.nav-links { display: flex; gap: var(--space-lg); margin-left: auto; }
+.nav-links a, .nav .signin { font-size: var(--text-sm); color: var(--color-ink-2); text-decoration: none; transition: color var(--dur-micro) var(--ease-out); }
+.nav-links a:hover, .nav .signin:hover { color: var(--color-ink); }
+.nav-links a:focus-visible, .nav .signin:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 4px; border-radius: 2px; transition: none; }
+.nav-actions { display: flex; align-items: center; gap: var(--space-md); }
+@media (max-width: 48rem) { .nav-links { display: none; } .nav-actions { margin-left: auto; } }
+
+/* 首屏 */
+.hero { padding-top: var(--space-3xl); }
+.hero h1 { margin-bottom: var(--space-lg); }
+.hero-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-sm) var(--space-lg); margin-top: var(--space-xl); }
+.hero-shot { margin-top: var(--space-2xl); }
+@media (max-width: 47.99rem) { .hero-shot img { width: min(100%, 320px); margin-inline: auto; border-radius: var(--radius-phone); } .hero-shot figcaption { text-align: center; } }
+
+/* 真實畫面 */
+.shot { border-radius: var(--radius-shot); border: 1px solid var(--color-shot-edge); overflow: hidden; background: var(--color-paper-2); }
+.shot.phone { border-radius: var(--radius-phone); }
+figure { margin: 0; }
+figcaption { margin-top: var(--space-md); font-size: var(--text-sm); color: var(--color-muted); }
+
+/* 功能段落 */
+.section { padding-top: var(--section-gap); }
+.feature { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap-columns); align-items: center; }
+.feature-text { display: grid; gap: var(--space-lg); max-width: 30rem; }
+.feature-text p { color: var(--color-ink-2); }
+.feature .phone-wrap { display: flex; justify-content: center; }
+.feature .phone-wrap .shot { width: min(100%, 340px); }
+.feature.flip .feature-text { order: 2; }
+.pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-xl); margin-top: var(--space-2xl); max-width: 760px; margin-inline: auto; }
+.booking-head { display: grid; gap: var(--space-lg); max-width: 36rem; }
+.booking-head p { color: var(--color-ink-2); }
+@media (max-width: 56rem) {
+  .feature { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); }
+  .feature.flip .feature-text { order: 0; }
+}
+@media (max-width: 34rem) { .pair { gap: var(--space-md); } .pair figcaption { font-size: var(--text-xs); } }
+
+/* 其他功能 */
+.more { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-xl) var(--gap-columns); margin: var(--space-2xl) 0 0; padding-top: var(--space-xl); border-top: 1px solid var(--color-rule); }
+.more dt { font-weight: 700; margin-bottom: var(--space-xs); }
+.more dd { margin: 0; font-size: var(--text-sm); color: var(--color-ink-2); line-height: 1.7; }
+@media (max-width: 64rem) { .more { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 34rem) { .more { grid-template-columns: minmax(0, 1fr); } }
+
+/* 每個人 */
+.roles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap-columns); margin: var(--space-2xl) 0 0; }
+.roles div { padding-top: var(--space-lg); border-top: 2px solid var(--color-rule-strong); }
+.roles dt { font-size: var(--text-lg); font-weight: 700; margin-bottom: var(--space-sm); }
+.roles dd { margin: 0; color: var(--color-ink-2); font-size: var(--text-sm); line-height: 1.75; }
+@media (max-width: 64rem) { .roles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 34rem) { .roles { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); } }
+
+/* 價格 */
+.price { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: var(--gap-columns); align-items: end; margin-top: var(--space-2xl); padding: var(--space-2xl); border: 1px solid var(--color-rule-strong); border-radius: var(--radius-panel); background: var(--color-paper-2); }
+.price-figure { display: grid; gap: var(--space-sm); }
+.price-figure .amount { font-size: var(--text-price); font-weight: 300; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.price-figure .per { font-size: var(--text-md); color: var(--color-ink-2); }
+.price-terms { display: grid; gap: var(--space-lg); }
+.price-terms ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-sm); }
+.price-terms li { padding-left: var(--space-lg); position: relative; color: var(--color-ink-2); }
+.price-terms li::before { content: ""; position: absolute; left: 0; top: 0.8em; width: 10px; height: 1px; background: var(--color-muted); }
+.price-terms .btn { justify-self: start; }
+@media (max-width: 56rem) { .price { grid-template-columns: minmax(0, 1fr); padding: var(--space-xl) var(--space-lg); align-items: start; } }
+
+/* 常見問題 */
+.faq-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--gap-columns); align-items: start; }
+.faq { border-top: 1px solid var(--color-rule); }
+@media (max-width: 56rem) { .faq-grid { grid-template-columns: minmax(0, 1fr); gap: var(--space-xl); } }
+.faq details { border-bottom: 1px solid var(--color-rule); }
+.faq summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; gap: var(--space-lg); min-height: 64px; padding: var(--space-md) 0; font-weight: 500; font-size: var(--text-md); }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; font-weight: 300; font-size: 1.5rem; line-height: 1; color: var(--color-muted); transition: transform var(--dur-short) var(--ease-out); }
+.faq details[open] summary::after { transform: rotate(45deg); }
+.faq summary:hover { color: var(--color-ink); }
+.faq summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; transition: none; }
+.faq details p { padding: 0 0 var(--space-lg); color: var(--color-ink-2); max-width: 40em; }
+
+/* 收尾、頁尾 */
+.closing { padding: var(--section-gap) 0; }
+.closing .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-lg); padding-top: var(--space-2xl); border-top: 1px solid var(--color-rule); }
+.closing p { margin-top: var(--space-sm); }
+.footer { border-top: 1px solid var(--color-rule); padding: var(--space-xl) 0 var(--space-2xl); }
+.footer .container { display: grid; gap: var(--space-lg); }
+.footer-line { display: flex; flex-wrap: wrap; gap: var(--space-xs) var(--space-xl); font-size: var(--text-sm); color: var(--color-muted); }
+.footer-line a { color: var(--color-ink-2); transition: color var(--dur-micro) var(--ease-out); }
+.footer-line a:hover { color: var(--color-ink); }
+.footer-line a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; border-radius: 2px; transition: none; }
+
+@media (max-width: 48rem) { :root { --gutter: 20px; --section-gap: 112px; --gap-columns: 24px; } .hero { padding-top: var(--space-2xl); } }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: 0.01ms !important; } }
+</style>
+</head>
+<body>
+<header class="nav">
+  <div class="container">
+    <a class="mark" href="./zhanggui.html" aria-label="掌櫃首頁">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="var(--color-paper-3)"/><circle cx="256" cy="158.4" r="32" fill="var(--color-accent)"/><rect x="128" y="212.16" width="256" height="26.88" fill="var(--color-ink)"/><path d="M161.28 239.04 V365.248 H350.72 V239.04" fill="none" stroke="var(--color-ink)" stroke-width="21.504"/><rect x="235.52" y="288.96" width="40.96" height="13.44" fill="var(--color-ink)"/></svg>
+      掌櫃
+    </a>
+    <nav class="nav-links" aria-label="頁面段落">
+      <a href="#booking">功能</a>
+      <a href="#pricing">價格</a>
+      <a href="#faq">常見問題</a>
+    </nav>
+    <div class="nav-actions">
+      <a class="signin" href="./saas/">登入</a>
+      <a class="btn btn-quiet" href="./saas/">免費試用</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="container">
+      <h1 id="hero-title"><span class="nb">訂位、班表、帳，</span><span class="nb">一個 App 管好</span></h1>
+      <p class="lead">給餐廳、酒吧、咖啡廳的營運 App。老闆、店長和員工用同一套資料，手機、電腦都能開。</p>
+      <div class="hero-actions">
+        <a class="btn btn-primary" href="./saas/">免費試用 30 天</a>
+        <span class="note">不用先綁卡，之後每月 NT$990 起</span>
+      </div>
+      <figure class="hero-shot">
+        <picture>
+          <source media="(max-width: 47.99rem)" srcset="./zhanggui-overview-phone.webp" width="780" height="1688">
+          <img class="shot" src="./zhanggui-overview.webp" width="2400" height="833" alt="掌櫃的總覽畫面：本月營收、離營業額目標還差多少、今日訂位，以及酒水、餐食的進貨成本率" fetchpriority="high">
+        </picture>
+        <figcaption>總覽：本月營收、今日訂位、進貨成本率。畫面是示範店家的資料。</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section class="section" id="booking" aria-labelledby="booking-title">
+    <div class="container">
+      <div class="booking-head">
+        <h2 id="booking-title"><span class="nb">客人自己訂位，</span><span class="nb">你在時間軸上排桌</span></h2>
+        <p>訂位頁用你的 logo 和配色，可以切中文、英文、日文。訂位一進來就出現在列表、時間軸和座位圖，過了時間還沒到的會標出晚幾分鐘。</p>
+      </div>
+      <div class="pair">
+        <figure>
+          <img class="shot phone" src="./zhanggui-booking.webp" width="780" height="1688" loading="lazy" alt="客人看到的線上訂位頁：店名、低消、營業時間和選日期的月曆">
+          <figcaption>客人看到的訂位頁</figcaption>
+        </figure>
+        <figure>
+          <img class="shot phone" src="./zhanggui-timeline.webp" width="780" height="1688" loading="lazy" alt="店裡看到的訂位時間軸：每張桌子一列，標出入座和還沒排桌的訂位">
+          <figcaption>店裡看到的時間軸</figcaption>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="shift-title">
+    <div class="container feature">
+      <div class="feature-text">
+        <h2 id="shift-title"><span class="nb">設好每天要幾個人，</span><span class="nb">班表自動排</span></h2>
+        <p>正職的休假自動錯開，換班點兩格就對調，特休另外記。店裡平板用密碼打卡，月底薪資照班表和打卡帶入。</p>
+      </div>
+      <div class="phone-wrap">
+        <img class="shot phone" src="./zhanggui-schedule.webp" width="780" height="1688" loading="lazy" alt="班表畫面：一週七天，每位員工的上班與休假">
+      </div>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="ledger-title">
+    <div class="container feature flip">
+      <div class="feature-text">
+        <h2 id="ledger-title"><span class="nb">每個月的帳，</span><span class="nb">在同一頁對完</span></h2>
+        <p>薪資、月結廠商照月份排好，校對完的才列進待匯款，匯了就打勾。營收、進貨天天記，本月損益自己算出來。</p>
+      </div>
+      <div class="phone-wrap">
+        <img class="shot phone" src="./zhanggui-ledger.webp" width="780" height="1688" loading="lazy" alt="帳務畫面：11 月的薪資、月結廠商依酒水和餐食分類，以及待匯款">
+      </div>
+    </div>
+    <div class="container">
+      <dl class="more">
+        <div><dt>進貨與庫存</dt><dd>記進貨時順便入庫存，盤點用整瓶加剩幾成。</dd></div>
+        <div><dt>交接與提醒</dt><dd>這一班的事寫進交接，指定日期的提醒當天會通知。</dd></div>
+        <div><dt>AI 助理</dt><dd>用說的改設定，先列出改前改後，你確認才生效。</dd></div>
+        <div><dt>加到手機桌面</dt><dd>上傳 logo 之後，桌面上的圖示和名稱就是你的店。</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" aria-labelledby="roles-title">
+    <div class="container">
+      <h2 id="roles-title">店裡每個人都用得上</h2>
+      <dl class="roles">
+        <div><dt>老闆</dt><dd>看營收、成本率和本月損益，管薪資和待匯款。</dd></div>
+        <div><dt>店長</dt><dd>排班、處理訂位、記進貨，也可以邀請員工加入。</dd></div>
+        <div><dt>員工</dt><dd>在手機上看自己的班、填想休的日子；連結帳號後也看得到自己的薪資單。</dd></div>
+        <div><dt>店裡平板</dt><dd>上下班打卡、寫交接、看今天要做的事。</dd></div>
+      </dl>
+    </div>
+  </section>
+
+  <section class="section" id="pricing" aria-labelledby="pricing-title">
+    <div class="container">
+      <h2 id="pricing-title"><span class="nb">一家店一個價錢，</span><span class="nb">員工不另外算</span></h2>
+      <div class="price">
+        <div class="price-figure">
+          <span class="amount">NT$990</span>
+          <span class="per">第一家店每月，含稅</span>
+        </div>
+        <div class="price-terms">
+          <ul>
+            <li>同一個老闆的分店，每家每月 NT$690</li>
+            <li>免費試用 30 天，不用先綁卡</li>
+            <li>員工帳號用邀請碼加入，不另外收費</li>
+          </ul>
+          <a class="btn btn-primary" href="./saas/">免費試用 30 天</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="faq" aria-labelledby="faq-title">
+    <div class="container">
+      <div class="faq-grid">
+      <h2 id="faq-title">常見問題</h2>
+      <div class="faq">
+        <details>
+          <summary>試用要先綁信用卡嗎？</summary>
+          <p>不用。30 天試用期間不用付款，也不用先綁卡。試用結束後資料都還在，可以看，也可以匯出。</p>
+        </details>
+        <details>
+          <summary>員工也要付費嗎？</summary>
+          <p>不用。月費以店為單位，員工用邀請碼加入 App，不管幾位都不另外收費。</p>
+        </details>
+        <details>
+          <summary>資料可以匯出嗎？</summary>
+          <p>可以。營收和損益表都能匯出成 Excel，帶去給會計或自己留存。</p>
+        </details>
+        <details>
+          <summary>不想用了，資料會怎樣？</summary>
+          <p>申請刪除店家後，資料會保留 90 天。這段時間可以匯出，也可以按恢復繼續使用。</p>
+        </details>
+        <details>
+          <summary>可以放在手機桌面，像一般 App 那樣打開嗎？</summary>
+          <p>可以。加到手機桌面之後，上傳過 logo 的店，桌面上的圖示和名稱會是你自己的店名和 logo。</p>
+        </details>
+      </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="container">
+      <div>
+        <h2 id="closing-title"><span class="nb">先用 30 天，</span><span class="nb">再決定</span></h2>
+        <p class="note">取個店名就能開始，訂位頁、班表當天就能用。</p>
+      </div>
+      <a class="btn btn-primary" href="./saas/">免費試用 30 天</a>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <a class="mark" href="./zhanggui.html" aria-label="掌櫃首頁">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" fill="var(--color-paper-3)"/><circle cx="256" cy="158.4" r="32" fill="var(--color-accent)"/><rect x="128" y="212.16" width="256" height="26.88" fill="var(--color-ink)"/><path d="M161.28 239.04 V365.248 H350.72 V239.04" fill="none" stroke="var(--color-ink)" stroke-width="21.504"/><rect x="235.52" y="288.96" width="40.96" height="13.44" fill="var(--color-ink)"/></svg>
+      掌櫃
+    </a>
+    <div class="footer-line">
+      <span>無镹不歡有限公司</span>
+      <span>統一編號 85074848</span>
+      <a href="mailto:yincheng2020@gmail.com">yincheng2020@gmail.com</a>
+      <a href="./saas/legal/terms.html">服務條款</a>
+      <a href="./saas/legal/privacy.html">隱私權政策</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>
