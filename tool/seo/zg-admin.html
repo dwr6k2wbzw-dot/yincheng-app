@@ -146,33 +146,6 @@ button, input, select { font: inherit; }
 .copy { margin-left: var(--space-xs); min-height: 32px; padding: 0 var(--space-xs); font-size: var(--text-xs); }
 @media (max-width: 52rem) { .detail { grid-template-columns: minmax(0, 1fr); } }
 
-/* 店家明細：活動、訂位、營收（只畫一個系列，不用圖例） */
-.more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); padding-bottom: var(--space-md); border-bottom: 1px solid var(--color-rule); }
-.panel { min-width: 0; display: grid; gap: var(--space-xs); align-content: start; }
-.panel h2 { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); }
-.big { font-size: var(--text-2xl); font-weight: 400; line-height: 1.1; font-variant-numeric: tabular-nums; }
-.big small { font-size: var(--text-sm); color: var(--color-muted); margin-left: var(--space-2xs); }
-.note { font-size: var(--text-xs); color: var(--color-muted); }
-.bars { display: flex; align-items: flex-end; gap: var(--space-3xs); height: 72px; border-bottom: 1px solid var(--color-rule); }
-.bar { flex: 1 1 0; min-width: 0; height: 100%; display: flex; align-items: flex-end; cursor: default; }
-.bar i { display: block; width: 100%; min-height: 0; background: var(--color-accent); border-radius: 4px 4px 0 0; }
-.bar.zero i { height: 1px !important; background: var(--color-rule); border-radius: 0; }
-.bar:hover i, .bar:focus-visible i { background: var(--color-focus); }
-.bar:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
-.axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
-.stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs) var(--space-md); margin: 0; }
-.stats div { display: grid; gap: 0; }
-.stats dt { font-size: var(--text-xs); color: var(--color-muted); }
-.stats dd { margin: 0; font-size: var(--text-lg); font-variant-numeric: tabular-nums; }
-.nums summary { font-size: var(--text-xs); color: var(--color-muted); cursor: pointer; min-height: 24px; }
-.nums summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
-.nums table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); margin-top: var(--space-2xs); }
-.nums td { padding: var(--space-3xs) 0; border-top: 1px solid var(--color-rule); font-variant-numeric: tabular-nums; }
-.nums td + td { text-align: right; }
-.tip { position: fixed; z-index: var(--z-toast); pointer-events: none; background: var(--color-paper-3); border: 1px solid var(--color-rule); border-radius: var(--radius-control); padding: var(--space-2xs) var(--space-xs); font-size: var(--text-xs); color: var(--color-ink); white-space: nowrap; }
-.tip b { font-weight: 600; font-variant-numeric: tabular-nums; margin-right: var(--space-2xs); }
-@media (max-width: 52rem) { .more { grid-template-columns: minmax(0, 1fr); } }
-
 /* 載入、空白、錯誤 */
 .skel { height: 64px; border-bottom: 1px solid var(--color-rule); background: linear-gradient(90deg, var(--color-paper) 0%, var(--color-paper-2) 50%, var(--color-paper) 100%); background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
@@ -237,7 +210,6 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   </section>
 </main>
 
-<div class="tip" id="tip" hidden role="status"></div>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script>
 (function () {
@@ -364,74 +336,10 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ['最近操作', esc(ago(s.last_activity)) + (s.last_activity ? '，7 天內 ' + (s.actions_7d || 0) + ' 次' : '')],
       ['訂位頁', book]
     ];
-    return '<div class="detail"><div class="more" id="m-' + s.id + '">' + moreHtml(s.id) + '</div><div><h2>店家資料</h2><dl class="kv">' +
+    return '<div class="detail"><div><h2>店家資料</h2><dl class="kv">' +
       kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') +
       '</dl></div><div><h2>各功能用了多少</h2><table class="usage"><thead><tr><th>功能</th><th class="r">筆數</th><th>最近一筆</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
   }
-
-  // 店家明細（0233）：點開才讀，讀過的記著；重新整理時清掉
-  var details = {};
-  function md(day) { var p = String(day).split('-'); return (+p[1]) + '/' + (+p[2]); }
-  function bars(list, val, tip, label) {
-    var max = Math.max.apply(null, list.map(val).concat([0]));
-    return '<div class="bars" role="img" aria-label="' + esc(label) + '">' + list.map(function (x) {
-      var v = val(x), h = max > 0 ? Math.max(2, Math.round(v / max * 100)) : 0;
-      return '<span class="bar' + (v > 0 ? '' : ' zero') + '" tabindex="0" data-tip="' + esc(tip(x)) + '"><i style="height:' + h + '%"></i></span>';
-    }).join('') + '</div>';
-  }
-  function stat(label, v) { return '<div><dt>' + label + '</dt><dd>' + esc(v) + '</dd></div>'; }
-  function moreHtml(id) {
-    var x = details[id];
-    if (!x) return '<p class="note">讀取活動、訂位、營收…</p>';
-    if (x.error) return '<p class="note">' + esc(x.error) + '</p>';
-    var act = x.activity || [], actTotal = 0, actDays = 0;
-    act.forEach(function (a) { actTotal += a.n; if (a.n > 0) actDays++; });
-    var b = x.bookings || {}, tm = b.this_month || {}, lm = b.last_month || {}, up = b.upcoming || {};
-    var rv = x.revenue || {}, months = rv.months || [], days = rv.days || [];
-    var cur = months.length ? months[months.length - 1] : { total: 0, days: 0 };
-    var prev = months.length > 1 ? months[months.length - 2] : null;
-    var actPanel = '<div class="panel"><h2>最近 30 天的操作</h2>' +
-      '<p class="big">' + actTotal + '<small>次，有動 ' + actDays + ' 天</small></p>' +
-      bars(act, function (a) { return a.n; }, function (a) { return md(a.day) + '　' + a.n + ' 次'; }, '最近 30 天每天的操作次數，共 ' + actTotal + ' 次') +
-      '<div class="axis"><span>' + (act[0] ? md(act[0].day) : '') + '</span><span>今天</span></div></div>';
-    var bookPanel = '<div class="panel"><h2>訂位（照訂位日期）</h2>' +
-      '<p class="big">' + (tm.groups || 0) + '<small>組這個月，' + (tm.guests || 0) + ' 位</small></p>' +
-      '<dl class="stats">' + stat('網路訂位', tm.web || 0) + stat('取消', tm.cancelled || 0) + stat('未到', tm.no_show || 0) +
-      stat('入座', tm.arrived || 0) + stat('上個月', (lm.groups || 0) + ' 組') + stat('7 天內', (up.groups || 0) + ' 組') + '</dl></div>';
-    var revPanel = '<div class="panel"><h2>營收</h2>' +
-      '<p class="big">' + ntd(cur.total) + '<small>這個月，登了 ' + (cur.days || 0) + ' 天</small></p>' +
-      (prev ? '<p class="note">上個月 ' + ntd(prev.total) + '，登了 ' + (prev.days || 0) + ' 天</p>' : '') +
-      bars(months, function (m) { return Number(m.total) || 0; }, function (m) { return m.month.replace('-', ' 年 ') + ' 月　' + ntd(m.total); }, '最近 6 個月每月營收') +
-      '<div class="axis"><span>' + (months[0] ? (+months[0].month.slice(5)) + ' 月' : '') + '</span><span>這個月</span></div>' +
-      '<details class="nums"><summary>看數字</summary><table><tbody>' +
-      months.map(function (m) { return '<tr><td>' + esc(m.month) + '</td><td>' + ntd(m.total) + '</td></tr>'; }).join('') +
-      days.map(function (d) { return '<tr><td>' + esc(md(d.day)) + '</td><td>' + ntd(d.total) + '</td></tr>'; }).join('') +
-      '</tbody></table></details></div>';
-    return actPanel + bookPanel + revPanel;
-  }
-  async function loadDetail(id) {
-    if (details[id] && !details[id].error) return;
-    var r = await sb.rpc('platform_admin_store_detail', { p_store: id });
-    details[id] = r.error ? { error: r.error.code === 'PGRST202' ? '資料庫還沒有店家明細（0233 還沒上線）' : '讀不到明細：' + (r.error.message || '') } : r.data;
-    var box = $('m-' + id); if (box) box.innerHTML = moreHtml(id);
-  }
-  // 長條的提示：滑過或用鍵盤移到那一條時顯示（數字也在「看數字」裡）
-  var tipEl = $('tip');
-  function showTip(el) {
-    var t = el.getAttribute('data-tip'); if (!t) return;
-    var p = t.split('　');
-    tipEl.innerHTML = '';
-    if (p.length > 1) { var b = document.createElement('b'); b.textContent = p[1]; tipEl.appendChild(b); tipEl.appendChild(document.createTextNode(p[0])); }
-    else tipEl.textContent = t;
-    tipEl.hidden = false;
-    var r = el.getBoundingClientRect(), w = tipEl.offsetWidth;
-    tipEl.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
-    tipEl.style.top = Math.max(8, r.top - tipEl.offsetHeight - 6) + 'px';
-  }
-  function hideTip() { tipEl.hidden = true; }
-  document.addEventListener('pointerover', function (e) { var b = e.target.closest('[data-tip]'); if (b) showTip(b); else hideTip(); });
-  document.addEventListener('focusin', function (e) { var b = e.target.closest('[data-tip]'); if (b) showTip(b); else hideTip(); });
-  window.addEventListener('scroll', hideTip, { passive: true });
 
   function renderLedger() {
     var list = data.stores.filter(function (s) { return (filter === 'all' || s.managed) && pass(s, filter) && match(s); });
@@ -444,7 +352,6 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       list.map(function (s) {
         var st = status(s), used = usedMods(s), ex = !!open[s.id];
         var chips = used.length ? used.map(function (m) { return '<span class="chip">' + m[1] + ' ' + s.usage[m[0]].n + '</span>'; }).join('') : '<span class="chip none">還沒用任何功能</span>';
-        if (ex) setTimeout(function () { loadDetail(s.id); }, 0);
         return '<div class="row"><button type="button" class="rowhead" aria-expanded="' + ex + '" aria-controls="d-' + s.id + '" data-id="' + s.id + '">' +
           '<span class="name"><b>' + esc(s.name) + (isNew(s) && s.managed ? '<span class="new">新</span>' : '') + '</b><span>' + esc((s.owners || [])[0] || '沒有老闆') + '</span></span>' +
           '<span class="cell c-status"><span class="status ' + st.c + '">' + esc(st.t) + '</span><span class="sub">' + esc(st.sub) + '</span></span>' +
@@ -482,7 +389,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   }
 
   async function load() {
-    loading(); details = {}; $('refresh').disabled = true;
+    loading(); $('refresh').disabled = true;
     try {
       var r = await sb.rpc('platform_admin_overview');
       if (r.error) {
@@ -532,7 +439,6 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       open[id] = !open[id];
       rh.setAttribute('aria-expanded', String(open[id]));
       var box = $('d-' + id); box.innerHTML = open[id] ? detail(s) : ''; box.hidden = !open[id];
-      if (open[id]) loadDetail(id);
     }
   });
   var qt;
