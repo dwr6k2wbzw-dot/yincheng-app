@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/cloud_links.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../services/theme_pref.dart';
@@ -33,13 +34,18 @@ class MoreMenuButton extends StatelessWidget {
   const MoreMenuButton({super.key, required this.membership});
   final Membership membership;
 
+  // 公版：雲端服務問回來之後重畫一次（才知道要不要列「信箱與雲端」）
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) =>
+      ValueListenableBuilder<bool?>(valueListenable: cloudAvailable, builder: (context, _, __) => _build(context));
+
+  Widget _build(BuildContext context) {
     final state = AppScope.of(context);
     final m = membership;
     final owner = m.role == Role.owner;
     final mgr = m.isManager;
     final email = state.repo.currentUserEmail;
+    if (AppConfig.selfSignup && owner) ensureCloudAvailable(state.repo.cloudProviders);
     Future<void> push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
     Future<void> logout() async {
@@ -66,7 +72,9 @@ class MoreMenuButton extends StatelessWidget {
         if (mgr) _MoreItem('store', Icons.storefront_outlined, '店家資料', () => push(StoreInfoScreen(membership: m))),
         if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
-        if (owner) _MoreItem('cloud', Icons.cloud_sync_outlined, '信箱與雲端', () => push(CloudLinksScreen(membership: m))),
+        // 信箱與雲端：公版只在有雲端服務開通時才列（ensureCloudAvailable）
+        if (owner && (!AppConfig.selfSignup || cloudAvailable.value == true))
+          _MoreItem('cloud', Icons.cloud_sync_outlined, '信箱與雲端', () => push(CloudLinksScreen(membership: m))),
         if (mgr) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(ExportCenterScreen(membership: m))),
       ],
       [
@@ -126,6 +134,17 @@ class MoreMenuButton extends StatelessWidget {
       ],
     );
   }
+}
+
+/// 公版右上角 ⋯ 要不要列「信箱與雲端」：有任何一個雲端服務開通了才列（公版正式上線整理 2026-12-09：
+/// 沒開通時整頁只有「準備中」按鈕，看起來像還沒做完）。null＝還沒問；問過一次就記著
+final cloudAvailable = ValueNotifier<bool?>(null);
+bool _cloudAsked = false;
+Future<void> ensureCloudAvailable(Future<CloudProviders> Function() ask) async {
+  if (_cloudAsked) return;
+  _cloudAsked = true;
+  final p = await ask();
+  cloudAvailable.value = p.google || p.dropbox;
 }
 
 class _MoreItem {

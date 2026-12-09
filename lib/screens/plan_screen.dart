@@ -41,12 +41,12 @@ class _PlanScreenState extends State<PlanScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('付款方式', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 8),
-          Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。付款功能準備中，試用結束前會在這裡開放。',
+          Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款，試用結束前可以在這裡綁定信用卡。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
           // 付款開好前、已經只能看的店：告訴他怎麼找我們（第五份報告 U22；客服管道還沒定，先用許願單）
           if (locked) ...[
             const SizedBox(height: 10),
-            Text('付款功能開放前想繼續用，寫在許願單告訴我們，會有人回覆你。',
+            Text('要繼續使用，寫許願單告訴我們，會有人協助你開通。',
                 style: TextStyle(color: AppColors.text, height: 1.5)),
             const SizedBox(height: 8),
             OutlinedButton.icon(
@@ -257,9 +257,9 @@ class _ManageCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final monthly = s.monthlyTotal ?? s.priceFirst ?? 990;
     final first = switch (s.status) {
-      'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。付款功能開放後綁好信用卡才會扣，沒綁不會扣',
+      'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。綁好信用卡才會扣，沒綁不會扣',
       'active' => '已經開始，每月自動扣款',
-      _ => '付款功能開放後，綁好信用卡那天',
+      _ => '綁好信用卡那天',
     };
     return Card(
       child: Padding(
@@ -269,7 +269,7 @@ class _ManageCard extends StatelessWidget {
           const SizedBox(height: 8),
           _KV('第一次扣款', first),
           _KV('之後每月', '${ntd(monthly)}（含稅），每次扣款後開電子發票'),
-          _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '付款功能開放後，在這一頁隨時取消；已付的那個月用到月底'),
+          _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '綁卡之後在這一頁隨時取消；已付的那個月用到月底'),
           // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
           if (trialTimeline(s) case final steps when steps.isNotEmpty) ...[
             const SizedBox(height: 6),

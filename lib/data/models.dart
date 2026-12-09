@@ -1518,7 +1518,7 @@ class NotificationFeed {
 }
 
 /// 指定日期的提醒：到那天下午 3 點主動通知（ops 0228，老闆 2026-12-09）
-const reminderDueNote = '到這天下午 3 點會通知（小鈴鐺；LINE 照「LINE 通知」的勾選；公版有開手機通知的也會推播）。';
+const reminderDueNote = '到這天下午 3 點會通知（小鈴鐺；LINE 照「LINE 通知」的勾選；有開手機通知的也會推播）。';
 
 class WorkReminder {
   final String id;
