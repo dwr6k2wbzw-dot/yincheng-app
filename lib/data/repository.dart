@@ -744,6 +744,12 @@ abstract class Repository {
   Future<Set<String>> payableConfirms(String storeId, DateTime month);
   /// 打開／關掉「X 月薪資（月結廠商）已校對完」；打開之後那個月的才帶進待匯款
   Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on);
+  /// 同一個收款人的不同廠商合併成一筆匯款（ops 0231，只有老闆）：全部的合併設定
+  Future<List<PayableVendorMerge>> payableVendorMerges(String storeId);
+  /// 從 [month] 那個月的帳起，[name] 併到 [target] 一起匯
+  Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target);
+  /// 拆開（取消合併）
+  Future<void> clearPayableVendorMerge(String storeId, String name);
 
   // ---------------- 信箱與雲端（ops 0225，只有老闆）----------------
   Future<List<CloudLink>> cloudLinks(String storeId);
@@ -804,7 +810,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+)：'), '');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

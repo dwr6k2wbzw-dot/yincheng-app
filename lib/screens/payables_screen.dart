@@ -30,6 +30,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
   (List<Purchase>, List<CostCategory>, VendorRules)? _vendorCtx;
   /// 這個月哪些已經校對完（ops 0227）；null＝資料庫還沒更新，不顯示開關
   Set<String>? _confirms;
+  /// 同一個收款人合併（ops 0231）；null＝資料庫還沒更新，不顯示合併按鈕
+  List<PayableVendorMerge>? _merges;
+  Map<String, String> get _payee => payeeMapFor(_merges ?? const [], _month);
   Object? _error;
   final _busy = <String>{};
   // 上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類」）：廠商、薪資、租金、其他
@@ -59,6 +62,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       final r = await Future.wait<dynamic>([
         _repo.payablesMonth(_sid, m),
         _repo.payableConfirms(_sid, m).then<Set<String>?>((v) => v, onError: (_) => null),
+        _repo.payableVendorMerges(_sid).then<List<PayableVendorMerge>?>((v) => v, onError: (_) => null),
       ]);
       if (!mounted || m != _month) return;
       final items = r[0] as List<PayableItem>;
@@ -77,6 +81,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       setState(() {
         _items = items;
         _confirms = r[1] as Set<String>?;
+        _merges = r[2] as List<PayableVendorMerge>?;
         _vendorCtx = ctx;
       });
     } catch (e) {
@@ -386,7 +391,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       out.add(const SizedBox(height: 6));
       // 廠商：酒水、餐食、雜項分段，各段金額從高到低（老闆 2026-12-09）
       final ctx = _vendorCtx;
-      final groups = _tab == 'vendor' && ctx != null ? vendorPayableGroups(list, ctx.$1, ctx.$2, ctx.$3) : null;
+      final groups = _tab == 'vendor' && ctx != null ? vendorPayableGroups(list, ctx.$1, ctx.$2, ctx.$3, payee: _payee) : null;
       if (groups != null) {
         for (final (cat, items) in groups) {
           out.add(Padding(
@@ -719,17 +724,24 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 Text(it.detail,
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
-              // 月結廠商：同一家不分類別合併一行，點這裡看各類別的明細（老闆 2026-12-09）
+              // 月結廠商：同一家不分類別合併一行，點這裡看各類別的明細（老闆 2026-12-09）；
+              // 同一個收款人合併過來的（ops 0231），點進去分開看每一家
               if (it.kind == 'vendor')
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
+                Wrap(spacing: 4, children: [
+                  TextButton.icon(
                     key: Key('vendor-detail-${it.key}'),
                     onPressed: () => _vendorDetail(it),
                     icon: const Icon(Icons.list_alt_outlined, size: 18),
-                    label: const Text('看各類別明細'),
+                    label: Text(_membersOf(it).isEmpty ? '看各類別明細' : '分開看各家明細'),
                   ),
-                ),
+                  if (_merges != null && (_items ?? const []).where((x) => x.kind == 'vendor').length > 1)
+                    TextButton.icon(
+                      key: Key('vendor-merge-${it.key}'),
+                      onPressed: () => _mergeVendor(it),
+                      icon: const Icon(Icons.merge_outlined, size: 18),
+                      label: const Text('跟別家合併匯款'),
+                    ),
+                ]),
               const SizedBox(height: 2),
               Text(dueText,
                   style: TextStyle(
@@ -785,28 +797,122 @@ class _PayablesScreenState extends State<PayablesScreen> {
     );
   }
 
-  /// 這家廠商這個月的月結進貨照類別分（跟帳務、進貨頁同一套：類別順序、舊類別合併、廠商認法）
+  /// 併到這一筆的那幾家（ops 0231）
+  List<String> _membersOf(PayableItem it) =>
+      it.kind == 'vendor' ? mergedInto(it.name, _merges ?? const [], _month) : const [];
+
+  /// 跟別家合併匯款（ops 0231，老闆 2026-12-09）：這家併到選的那一家，從這個月的帳起每個月都合併
+  Future<void> _mergeVendor(PayableItem it) async {
+    final others = [
+      for (final x in _items ?? const <PayableItem>[])
+        if (x.kind == 'vendor' && x.key != it.key) x,
+    ]..sort((a, b) => b.amount.compareTo(a.amount));
+    final target = await showModalBottomSheet<PayableItem>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+            children: [
+              Text('「${it.name}」跟哪一家匯給同一個人？',
+                  style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text('合併成一筆，帳號、到期日照選的那一家；點進去可以分開看各家明細',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              const SizedBox(height: 8),
+              for (final x in others)
+                ListTile(
+                  key: Key('merge-target-${x.key}'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(x.name),
+                  trailing: Text(ntd(x.amount)),
+                  onTap: () => Navigator.pop(c, x),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (target == null || !mounted) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('合併匯款'),
+        content: Text('「${it.name}」併到「${target.name}」，合計 ${ntd(it.amount + target.amount)}。\n'
+            '從 ${_month.month} 月的帳開始，之後每個月都會自動合併；帳務、進貨頁照舊分開。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+          FilledButton(key: const Key('merge-confirm'), onPressed: () => Navigator.pop(c, true), child: const Text('合併')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _repo.setPayableVendorMerge(_sid, _month, it.name, target.name);
+      if (!mounted) return;
+      showMessage(context, '已合併成一筆：${target.name}');
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  /// 拆開（ops 0231）：[name] 不再併到 [target]
+  Future<bool> _unmerge(String name, String target) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('拆開，分開匯？'),
+        content: Text('「$name」不再併到「$target」，之後每個月分開列。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+          FilledButton(key: const Key('unmerge-confirm'), onPressed: () => Navigator.pop(c, true), child: const Text('拆開')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    try {
+      await _repo.clearPayableVendorMerge(_sid, name);
+      if (!mounted) return false;
+      showMessage(context, '已拆開：$name');
+      await _load();
+      return true;
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      return false;
+    }
+  }
+
+  /// 這家廠商這個月的月結進貨照類別分（跟帳務、進貨頁同一套：類別順序、舊類別合併、廠商認法）；
+  /// 有別家併過來的（ops 0231），先分各家、各家再照類別分
   Future<void> _vendorDetail(PayableItem it) async {
     final repo = _repo, month = _month;
+    final members = _membersOf(it);
     final future = () async {
       final list = await repo.monthPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
       final rules = await VendorRules.load(repo, _sid, widget.membership.storeName);
-      return vendorCategoryBreakdown(list, cats, rules, it.name);
+      return members.isEmpty
+          ? [PayeePart(it.name, vendorCategoryBreakdown(list, cats, rules, it.name))]
+          : payeeBreakdown(list, cats, rules, it.name, members);
     }();
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       builder: (c) => SafeArea(
-        child: FutureBuilder<List<VendorCategoryPart>>(
+        child: FutureBuilder<List<PayeePart>>(
           future: future,
           builder: (c, snap) {
             if (snap.hasError) {
               return Padding(padding: const EdgeInsets.all(24), child: Text(friendlyError(snap.error!)));
             }
-            final parts = snap.data;
-            if (parts == null) {
+            final vendors = snap.data;
+            if (vendors == null) {
               return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
             }
             return ConstrainedBox(
@@ -823,36 +929,65 @@ class _PayablesScreenState extends State<PayablesScreen> {
                     Text(ntd(it.amount), style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
                   ]),
                   const SizedBox(height: 4),
-                  Text('同一家不分類別合併成一筆匯款；退貨照扣', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  if (parts.isEmpty)
+                  Text(
+                      members.isEmpty
+                          ? '同一家不分類別合併成一筆匯款；退貨照扣'
+                          : '${[it.name, ...members].map((n) => '「$n」').join('')}匯給同一個人，合併成一筆；退貨照扣',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  if (vendors.every((v) => v.parts.isEmpty))
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text('找不到這家的進貨', style: TextStyle(color: AppColors.muted)),
                     ),
-                  for (final part in parts) ...[
-                    const SizedBox(height: 16),
-                    Row(children: [
-                      Expanded(
-                        child: Text(part.category,
-                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
-                      ),
-                      Text(ntd(part.total), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
-                    ]),
-                    for (final p in part.items)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
-                        child: Row(children: [
-                          Text(dateText(p.purchaseDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text((p.memo ?? '').trim(),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  for (final v in vendors) ...[
+                    if (members.isNotEmpty) ...[
+                      const SizedBox(height: 20),
+                      Row(children: [
+                        Expanded(
+                          child: Text(v.vendor,
+                              key: Key('payee-part-${v.vendor}'),
+                              style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                        ),
+                        Text(ntd(v.total), style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                      ]),
+                      if (v.vendor.toLowerCase() != it.name.toLowerCase())
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton.icon(
+                            key: Key('unmerge-${v.vendor}'),
+                            onPressed: () async {
+                              if (await _unmerge(v.vendor, it.name) && c.mounted) Navigator.pop(c);
+                            },
+                            icon: const Icon(Icons.call_split, size: 18),
+                            label: const Text('拆開，分開匯'),
                           ),
-                          Text(ntd(p.amount), style: const TextStyle(fontSize: AppType.small)),
-                        ]),
-                      ),
+                        ),
+                    ],
+                    for (final part in v.parts) ...[
+                      const SizedBox(height: 16),
+                      Row(children: [
+                        Expanded(
+                          child: Text(part.category,
+                              style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                        ),
+                        Text(ntd(part.total), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                      ]),
+                      for (final p in part.items)
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
+                          child: Row(children: [
+                            Text(dateText(p.purchaseDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text((p.memo ?? '').trim(),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                            ),
+                            Text(ntd(p.amount), style: const TextStyle(fontSize: AppType.small)),
+                          ]),
+                        ),
+                    ],
                   ],
                 ],
               ),

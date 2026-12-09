@@ -313,15 +313,17 @@ int Function(String, String) categoryOrder(List<CostCategory> cats) {
 
 /// 待匯款的廠商照類別分段（老闆 2026-12-09：酒水、餐食、雜項，各段金額從高到低）。
 /// 同一家跨類別只列一次，放在這家金額最多的那個類別；找不到進貨的放最後「其他」。
+/// [payee]：這個月的「同一個收款人」合併（[payeeMapFor]），併過去的那家的進貨算在收款廠商身上。
 List<(String, List<PayableItem>)> vendorPayableGroups(
-    List<PayableItem> vendors, List<Purchase> purchases, List<CostCategory> cats, VendorRules rules) {
+    List<PayableItem> vendors, List<Purchase> purchases, List<CostCategory> cats, VendorRules rules,
+    {Map<String, String> payee = const {}}) {
   final names = {for (final c in cats) c.code: c.name};
   final displayAs = {for (final c in cats) if (c.displayAs != null) c.code: c.displayAs!};
   final sums = <String, Map<String, double>>{};
   for (final p in purchases) {
     if (p.paidBy != 'vendor' || !p.counted) continue;
     final code = displayAs[p.categoryCode] ?? p.categoryCode;
-    final m = sums.putIfAbsent(vendorGroupName(p, rules), () => {});
+    final m = sums.putIfAbsent(payeeOf(vendorGroupName(p, rules), payee), () => {});
     m[code] = (m[code] ?? 0) + p.amount;
   }
   final order = categoryOrder(cats);
@@ -343,4 +345,67 @@ List<(String, List<PayableItem>)> vendorPayableGroups(
     for (final c in codes) (names[c] ?? c, by[c]!..sort((a, b) => b.amount.compareTo(a.amount))),
     if (by.containsKey('')) ('其他', by['']!..sort((a, b) => b.amount.compareTo(a.amount))),
   ];
+}
+
+/// 同一個收款人的不同廠商合併成一筆匯款（ops 0231，老闆 2026-12-09：小郭、小郭佣金匯給同一個人）。
+/// [name]（待匯款上看到的廠商名稱）從 [fromMonth] 那個月的帳起併到 [target] 一起匯；只影響待匯款，帳務、進貨頁照舊分開。
+class PayableVendorMerge {
+  final String name;
+  final String target;
+  final DateTime fromMonth;
+  const PayableVendorMerge({required this.name, required this.target, required this.fromMonth});
+  factory PayableVendorMerge.fromRow(Map<String, dynamic> r) => PayableVendorMerge(
+        name: r['name'] as String,
+        target: r['target'] as String,
+        fromMonth: DateTime.parse(r['from_month'] as String),
+      );
+}
+
+/// 那個月有效的合併：原本的名稱（小寫）→ 收款廠商
+Map<String, String> payeeMapFor(List<PayableVendorMerge> merges, DateTime month) {
+  final m = DateTime(month.year, month.month);
+  return {
+    for (final x in merges)
+      if (!x.fromMonth.isAfter(m)) x.name.toLowerCase(): x.target,
+  };
+}
+
+/// 這家廠商的錢匯給誰（沒合併＝自己）
+String payeeOf(String vendor, Map<String, String> payee) => payee[vendor.toLowerCase()] ?? vendor;
+
+/// 那個月併到 [target] 的那幾家（照名稱排，跟資料庫的說明同一個順序）
+List<String> mergedInto(String target, List<PayableVendorMerge> merges, DateTime month) {
+  final m = DateTime(month.year, month.month);
+  final t = target.toLowerCase();
+  return [
+    for (final x in merges)
+      if (!x.fromMonth.isAfter(m) && x.target.toLowerCase() == t) x.name,
+  ]..sort();
+}
+
+/// 合併那一筆的明細：收款廠商自己、併過來的每一家，各自照類別分（[vendorCategoryBreakdown]）；這個月沒進貨的那家不列
+class PayeePart {
+  PayeePart(this.vendor, this.parts);
+  final String vendor;
+  final List<VendorCategoryPart> parts;
+  double get total => parts.fold(0.0, (t, p) => t + p.total);
+}
+
+List<PayeePart> payeeBreakdown(
+    List<Purchase> purchases, List<CostCategory> cats, VendorRules rules, String target, List<String> members) {
+  // 名稱的大小寫照進貨上的寫法（合併設定比對不分大小寫）
+  final names = <String, String>{};
+  for (final p in purchases) {
+    if (p.paidBy != 'vendor' || !p.counted) continue;
+    final n = vendorGroupName(p, rules);
+    names.putIfAbsent(n.toLowerCase(), () => n);
+  }
+  final out = <PayeePart>[];
+  for (final v in [target, ...members]) {
+    final n = names[v.toLowerCase()];
+    if (n == null) continue;
+    final parts = vendorCategoryBreakdown(purchases, cats, rules, n);
+    if (parts.isNotEmpty) out.add(PayeePart(n, parts));
+  }
+  return out;
 }

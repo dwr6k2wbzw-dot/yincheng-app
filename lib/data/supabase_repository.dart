@@ -4013,6 +4013,25 @@ class SupabaseRepository implements Repository {
       });
 
   @override
+  Future<List<PayableVendorMerge>> payableVendorMerges(String storeId) async {
+    final rows = await _db.from('payable_vendor_merges').select('name, target, from_month').eq('store_id', storeId);
+    return [for (final r in rows) PayableVendorMerge.fromRow(r)];
+  }
+
+  @override
+  Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target) =>
+      _db.rpc('payable_vendor_merge_set', params: {
+        'p_store': storeId,
+        'p_month': _day.format(DateTime(month.year, month.month, 1)),
+        'p_name': name,
+        'p_target': target,
+      });
+
+  @override
+  Future<void> clearPayableVendorMerge(String storeId, String name) =>
+      _db.rpc('payable_vendor_merge_clear', params: {'p_store': storeId, 'p_name': name});
+
+  @override
   Future<String> stopPayableManual(String storeId, String id, DateTime month) async =>
       (await _db.rpc('payable_manual_stop', params: {
         'p_store': storeId,

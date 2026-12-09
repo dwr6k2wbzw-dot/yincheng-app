@@ -8916,6 +8916,44 @@ class DemoRepository implements Repository {
     on ? _payableConfirms.add(k) : _payableConfirms.remove(k);
   }
 
+  // 同一個收款人合併（ops 0231）
+  final _payableMerges = <String, List<PayableVendorMerge>>{};
+
+  @override
+  Future<List<PayableVendorMerge>> payableVendorMerges(String storeId) async {
+    _payablesOwner(storeId);
+    return List.of(_payableMerges[storeId] ?? const <PayableVendorMerge>[]);
+  }
+
+  @override
+  Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target) async {
+    _roGuard();
+    _payablesOwner(storeId);
+    final list = _payableMerges.putIfAbsent(storeId, () => []);
+    final n = name.trim();
+    var t = target.trim();
+    final up = list.where((x) => x.name.toLowerCase() == t.toLowerCase()).firstOrNull;
+    if (up != null) t = up.target;
+    if (n.isEmpty || t.isEmpty) throw Exception('message: PAYABLE_MERGE：請選要合併的兩家廠商,');
+    if (n.toLowerCase() == t.toLowerCase()) throw Exception('message: PAYABLE_MERGE：不能併到自己,');
+    if (list.any((x) => x.name.toLowerCase() == n.toLowerCase())) {
+      throw Exception('message: PAYABLE_MERGE：「$n」已經併到別家了，要改請先取消合併,');
+    }
+    for (final (i, x) in list.indexed.toList()) {
+      if (x.target.toLowerCase() == n.toLowerCase()) {
+        list[i] = PayableVendorMerge(name: x.name, target: t, fromMonth: x.fromMonth);
+      }
+    }
+    list.add(PayableVendorMerge(name: n, target: t, fromMonth: DateTime(month.year, month.month)));
+  }
+
+  @override
+  Future<void> clearPayableVendorMerge(String storeId, String name) async {
+    _roGuard();
+    _payablesOwner(storeId);
+    _payableMerges[storeId]?.removeWhere((x) => x.name.toLowerCase() == name.trim().toLowerCase());
+  }
+
   void _payablesOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
@@ -8973,9 +9011,14 @@ class DemoRepository implements Repository {
     // 月結廠商：同廠商加總（不分類別）；打勾＝已匯款，跟核銷無關（ops 0230）；扣完是負的不列
     final contacts = await vendorContacts(storeId);
     final groups = <String, List<Purchase>>{};
+    final payee = payeeMapFor(_payableMerges[storeId] ?? const [], m);
+    final members = <String, Set<String>>{};
     for (final p in await monthPurchases(storeId, m)) {
       if (p.paidBy != 'vendor' || p.supersededBy != null || p.excelCovered) continue;
-      groups.putIfAbsent((p.supplierName ?? '').trim().isEmpty ? '沒寫廠商' : p.supplierName!.trim(), () => []).add(p);
+      final own = (p.supplierName ?? '').trim().isEmpty ? '沒寫廠商' : p.supplierName!.trim();
+      final to = payeeOf(own, payee); // ops 0231：併到同一個收款人
+      groups.putIfAbsent(to, () => []).add(p);
+      if (to != own) members.putIfAbsent(to, () => {}).add(own);
     }
     for (final g in groups.entries) {
       final total = g.value.fold(0.0, (a, p) => a + p.amount);
@@ -8983,7 +9026,7 @@ class DemoRepository implements Repository {
       final c = contacts.where((c) => c.name.trim() == g.key).firstOrNull;
       final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
       out.add(item('ven:n:${g.key}', 'vendor', g.key,
-          '${g.value.length} 筆進貨',
+          '${g.value.length} 筆進貨${members[g.key] == null ? '' : '・含 ${(members[g.key]!.toList()..sort()).join('、')}'}',
           total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
           bank: c?.bank, account: c?.account));
     }
