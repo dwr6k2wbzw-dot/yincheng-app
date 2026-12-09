@@ -495,12 +495,20 @@ Future<bool?> showAmendmentForm(BuildContext context,
     required ShiftMonth data,
     required Map<String, String> codeTimes,
     DateTime? date,
-    String? punchType}) =>
+    String? punchType,
+    bool approveNow = false}) =>
     showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       builder: (_) => _AmendmentForm(
-          storeId: storeId, personId: personId, personName: personName, data: data, codeTimes: codeTimes, date: date, punchType: punchType),
+          storeId: storeId,
+          personId: personId,
+          personName: personName,
+          data: data,
+          codeTimes: codeTimes,
+          date: date,
+          punchType: punchType,
+          approveNow: approveNow),
     );
 
 class _AmendmentForm extends StatefulWidget {
@@ -511,8 +519,11 @@ class _AmendmentForm extends StatefulWidget {
       required this.data,
       required this.codeTimes,
       this.date,
-      this.punchType});
+      this.punchType,
+      this.approveNow = false});
   final String storeId, personId, personName;
+  /// 老闆、店長替別人補登（實測 12/9）：送出就直接核准，不用再審一次
+  final bool approveNow;
   final ShiftMonth data;
   final Map<String, String> codeTimes;
   final DateTime? date;
@@ -524,6 +535,19 @@ class _AmendmentForm extends StatefulWidget {
 class _AmendmentFormState extends State<_AmendmentForm> {
   late DateTime _date = widget.date ?? bizToday();
   late String _type = widget.punchType ?? 'in';
+
+  @override
+  void initState() {
+    super.initState();
+    // 從漏打卡那一張打開（日子、上下班都知道）：時間先帶班表那一班的時間（實測 12/9：下班時間要自己選）
+    if (widget.date != null && widget.punchType != null) {
+      final s = _sched;
+      if (s != null) {
+        _time = _type == 'in' ? TimeOfDay(hour: s.inH, minute: s.inM) : TimeOfDay(hour: s.outH, minute: s.outM);
+        _fromSchedule = true;
+      }
+    }
+  }
   TimeOfDay? _time;
   bool _fromSchedule = false;
   final _reason = TextEditingController();
@@ -567,9 +591,19 @@ class _AmendmentFormState extends State<_AmendmentForm> {
       _error = null;
     });
     try {
-      await AppScope.of(context).repo.requestAmendment(
+      final repo = AppScope.of(context).repo;
+      final id = await repo.requestAmendment(
           widget.storeId, widget.personId, _type, taipeiInstant(_date, _time!.hour, _time!.minute), _reason.text.trim(),
           fromSchedule: _fromSchedule);
+      if (widget.approveNow) {
+        try {
+          await repo.decideAmendment(id, true, note: '替他補登，直接核准');
+        } catch (e) {
+          // 補登已經送出，只是沒辦法直接核准（例如資料庫不讓店長審）：照舊等人核准
+          if (mounted) Navigator.pop(context, false);
+          return;
+        }
+      }
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -596,7 +630,8 @@ class _AmendmentFormState extends State<_AmendmentForm> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('補登・${widget.personName}', style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('店長核准後才算；凌晨 6 點前的時間算前一個營業日', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Text(widget.approveNow ? '你送出就直接核准、算數；凌晨 6 點前的時間算前一個營業日' : '店長核准後才算；凌晨 6 點前的時間算前一個營業日',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 12),
         Row(children: [
           SelectChip(label: const Text('上班'), selected: _type == 'in', onSelected: (_) => setState(() { _type = 'in'; _fromSchedule = false; })),
@@ -642,7 +677,9 @@ class _AmendmentFormState extends State<_AmendmentForm> {
         const SizedBox(height: 8),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? '送出中…' : '送出補登')),
+          child: FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(_saving ? '送出中…' : widget.approveNow ? '補登並生效' : '送出補登')),
         ),
       ]),
     );

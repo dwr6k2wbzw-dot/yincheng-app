@@ -159,7 +159,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// facts：確認視窗上先列出的重點（一行一項）
-  Future<bool> _confirm(String title, String body, String ok, {List<String> facts = const []}) async =>
+  Future<bool> _confirm(String title, String body, String ok, {List<String> facts = const [], List<String> warns = const []}) async =>
       await showDialog<bool>(
         context: context,
         builder: (d) => AlertDialog(
@@ -168,6 +168,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
             for (final f in facts)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(f, style: const TextStyle(fontWeight: AppFont.heading))),
             if (facts.isNotEmpty) const SizedBox(height: 8),
+            if (warns.isNotEmpty) ...[
+              Text('發布前請確認：', key: const Key('payroll-publish-warns'), style: TextStyle(color: AppColors.warn, fontWeight: AppFont.heading)),
+              for (final w in warns)
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text('・$w', style: TextStyle(color: AppColors.warn))),
+              const SizedBox(height: 8),
+            ],
             Text(body),
           ]),
           actions: [
@@ -195,7 +201,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       '計薪人數：${r.people} 人',
       '不計薪人數：${d.rows.where((x) => x.exempt).length} 人',
       if (_owner && r.total != null) '薪資總額：${ntd(r.total!)}',
-    ])) {
+    ], warns: payrollPublishWarnings(month, bizToday(), d.rows, d.estimate))) {
       return;
     }
     await _run(() => _repo.publishPayroll(_store, month), '已發布');

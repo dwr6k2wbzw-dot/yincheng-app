@@ -1384,14 +1384,18 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       final sp = (await repo.specialDays(widget.membership.storeId, date, date)).firstOrNull;
       if (!mounted) return; // 已離開表單：不要在沒確認的情況下新增（Codex 審查）
       // 修改時不算自己原本那筆
-      final over = widget.settings
-          .limitsFor(date, sp)
-          .overBy(same.where((r) => r.id != widget.existing?.id).toList(), party);
+      final others = same.where((r) => r.id != widget.existing?.id).toList();
+      final over = widget.settings.limitsFor(date, sp).overBy(others, party);
+      // 每個時段最多幾組（現場客不算；改人數、改備註沒換時段不再問）
+      final slotOver = raw == _walkInName || widget.existing != null && widget.existing!.time == time && sameDay(widget.existing!.date, date)
+          ? null
+          : slotOverText(widget.settings.maxGroupsPerSlot, others, time);
+      if (slotOver != null) over.add(slotOver);
       if (over.isNotEmpty) {
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
-            title: const Text('超過這天的名額'),
+            title: Text(slotOver != null && over.length == 1 ? '這個時段滿了' : '超過這天的名額'),
             content: Text('${over.join('\n')}\n${AppConfig.selfSignup ? '店家新增的訂位' : '電話訂位'}可以超收，還是要${_editing ? '儲存' : '新增'}嗎？'),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),

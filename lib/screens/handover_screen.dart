@@ -452,7 +452,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     }
 
     Future<void> pickDate() async {
-      final first = today.subtract(const Duration(days: 7)), last = today.add(const Duration(days: 62));
+      // 不能選過去的日子（實測 12/9：可以選到一週前）
+      final first = today, last = today.add(const Duration(days: 62));
       final cur = t.date;
       final d = await showDatePicker(
         context: c,
@@ -1200,7 +1201,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               if (repeat == 'once')
                 OutlinedButton.icon(
                   onPressed: () async {
-                    final x = await showDatePicker(context: c, initialDate: due, firstDate: DateTime(2025), lastDate: DateTime(2035));
+                    // 指定日期不能選過去（原本就是過去的舊提醒照樣能打開）
+                    final now = DateUtils.dateOnly(DateTime.now());
+                    final x = await showDatePicker(
+                        context: c, initialDate: due, firstDate: due.isBefore(now) ? due : now, lastDate: DateTime(2035));
                     if (x != null) set(() => due = x);
                   },
                   icon: const Icon(Icons.event),

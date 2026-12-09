@@ -442,6 +442,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (picked == null || picked == current || (picked.isEmpty && current == null)) return;
     final mark = picked.isEmpty ? null : picked;
     if (ShiftMonth.isOn(mark) && !await _checkEdit(p, day, mark!)) return;
+    // 特休不夠還要劃（實測 12/9：累計 0 天也能劃、變成 −1）：先問一句，可以照樣劃（例如老闆同意預支）
+    if (mark == '特休' && current != '特休') {
+      final left = _leave != null ? _leave![p.id]?.balance : _data!.stats[p.id]?.specialTotal;
+      if (left != null && left < 1) {
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('特休不夠'),
+            content: Text('${p.shortLabel} 剩 ${_num(left)} 天特休，劃了會變成 ${_num(left - 1)} 天。還是要劃嗎？'),
+            actions: [
+              TextButton(key: const Key('leave-short-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+              FilledButton(key: const Key('leave-short-go'), onPressed: () => Navigator.pop(c, true), child: const Text('還是劃')),
+            ],
+          ),
+        );
+        if (go != true || !mounted) return;
+      }
+    }
     // 先改畫面，再存資料庫；失敗就重新載入
     setState(() {
       final m = _data!.marks.putIfAbsent(p.id, () => {});

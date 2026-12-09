@@ -1809,10 +1809,13 @@ class DemoRepository implements Repository {
         actorName: '示範店長',
         createdAt: now.subtract(const Duration(minutes: 20)),
       ),
+      // 自己寫的不通知自己（跟正式版資料庫一樣；實測 12/9：老闆自己發的交接也收到「新交接」）
       for (final n in board.notes)
-        AppNotification(
-            id: id++, kind: 'handover', title: '新交接', body: n.body, actorName: n.authorName, createdAt: n.createdAt),
+        if (n.authorId != _myUid)
+          AppNotification(
+              id: id++, kind: 'handover', title: '新交接', body: n.body, actorName: n.authorName, createdAt: n.createdAt),
       for (final r in board.reminders)
+        if (r.createdBy != _myUid)
         AppNotification(
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
       ...web,
@@ -7071,6 +7074,7 @@ class DemoRepository implements Repository {
     _roGuard();
     if (at.isAfter(DateTime.now())) throw Exception('message: 補登時間不能在未來,');
     final id = 'am${_seq++}';
+    _amendWho[id] = (personId, punchType);
     _att.add(
       MyAttendanceRecord(
         kind: 'amendment',
@@ -7085,7 +7089,13 @@ class DemoRepository implements Repository {
     return id;
   }
 
+  /// 補登是誰的、上班還是下班：核准了，那個人漏打的那一張就不再列（跟正式版一樣；實測 12/9）
+  final _amendWho = <String, (String, String)>{};
+  final _amendFixed = <String>{};
+
   void _setAmendment(String id, String status) {
+    final who = _amendWho[id];
+    if (status == 'approved' && who != null) _amendFixed.add('${who.$1}|${who.$2}');
     final i = _att.indexWhere((r) => r.id == id);
     if (i < 0) return;
     final a = _att[i];
@@ -7189,6 +7199,7 @@ class DemoRepository implements Repository {
     for (final a in [
       // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
+      if (!_amendFixed.contains('f0|out'))
       AttendanceAnomaly(
         kind: 'missing_out',
         businessDate: _mingMissDay,
