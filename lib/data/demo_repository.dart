@@ -8930,19 +8930,17 @@ class DemoRepository implements Repository {
     _roGuard();
     _payablesOwner(storeId);
     final list = _payableMerges.putIfAbsent(storeId, () => []);
-    final n = name.trim();
-    var t = target.trim();
-    final up = list.where((x) => x.name.toLowerCase() == t.toLowerCase()).firstOrNull;
-    if (up != null) t = up.target;
+    final n = name.trim(), t = target.trim();
     if (n.isEmpty || t.isEmpty) throw Exception('message: PAYABLE_MERGE：請選要合併的兩家廠商,');
     if (n.toLowerCase() == t.toLowerCase()) throw Exception('message: PAYABLE_MERGE：不能併到自己,');
+    // 跟資料庫一樣只有一層、不自動改別筆的對應（ops 0231）
     if (list.any((x) => x.name.toLowerCase() == n.toLowerCase())) {
-      throw Exception('message: PAYABLE_MERGE：「$n」已經併到別家了，要改請先取消合併,');
+      throw Exception('message: PAYABLE_MERGE：「$n」已經併到別家了，要改請先拆開,');
     }
-    for (final (i, x) in list.indexed.toList()) {
-      if (x.target.toLowerCase() == n.toLowerCase()) {
-        list[i] = PayableVendorMerge(name: x.name, target: t, fromMonth: x.fromMonth);
-      }
+    final up = list.where((x) => x.name.toLowerCase() == t.toLowerCase()).firstOrNull;
+    if (up != null) throw Exception('message: PAYABLE_MERGE：「$t」已經併到「${up.target}」了，請直接選「${up.target}」,');
+    if (list.any((x) => x.target.toLowerCase() == n.toLowerCase())) {
+      throw Exception('message: PAYABLE_MERGE：已經有別家併到「$n」，要把「$n」併到別家，請先拆開,');
     }
     list.add(PayableVendorMerge(name: n, target: t, fromMonth: DateTime(month.year, month.month)));
   }
