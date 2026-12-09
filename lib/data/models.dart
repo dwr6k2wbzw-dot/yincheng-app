@@ -1101,6 +1101,20 @@ class ShiftPerson {
   }
   bool get isFull => kind == 'full';
 
+  /// 同一個人、不再加入排班（員工離職：lib/screens/staff_leave.dart）
+  ShiftPerson asInactive() => ShiftPerson(
+      id: id,
+      name: name,
+      fullName: fullName,
+      kind: kind,
+      sortOrder: sortOrder,
+      hireDate: hireDate,
+      active: false,
+      roleCode: roleCode,
+      userId: userId,
+      userVerified: userVerified,
+      linkId: linkId);
+
   /// 顯示用：有全名只顯示全名（老闆 2026-11-18）
   String get label => personLabel(name, fullName);
 
@@ -1290,6 +1304,16 @@ class ShiftDraftPerson {
 }
 
 /// 一個月的班表
+/// 離職日（最後工作日）在 [month] 之前的人，這個月當成不再加入排班：沒有班就不列、自動排班不排
+/// （重測 12/10：小白最後工作日 12/31，明年 1 月班表還列著他）。之前有班的月份照樣列。
+List<ShiftPerson> withLeaveDates(List<ShiftPerson> people, Map<String, DateTime> leave, DateTime month) {
+  final start = DateTime(month.year, month.month);
+  return [
+    for (final p in people)
+      if (p.active && (leave[p.id]?.isBefore(start) ?? false)) p.asInactive() else p,
+  ];
+}
+
 class ShiftMonth {
   final DateTime month;
   final List<ShiftPerson> people;
