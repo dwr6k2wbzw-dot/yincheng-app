@@ -111,6 +111,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _repo.shiftMonth(_store, DateTime(_m.year, _m.month + 1)),
         shiftPlanSetupWithHours(_repo, _store, _m),
         _repo.shiftPlanDraft(_store, _m),
+        // 離職日（員工資料）：最後工作日之後不排；讀不到照舊
+        _repo.staffDirectory(_store).then<List<StaffEntry>?>((v) => v, onError: (_) => null),
       ]);
       if (!mounted) return;
       _cur = r[0] as ShiftMonth;
@@ -119,6 +121,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _setup = r[3] as ShiftPlanSetup;
       _version = version;
       _saved = r[4] as ShiftPlanDraft?;
+      _leaveDay = {
+        for (final s in (r[5] as List<StaffEntry>?) ?? const <StaffEntry>[])
+          if (s.leaveDate != null) s.personId: s.leaveDate!
+      };
       _error = null;
       _keep = _cur!.marks.values.any((m) => m.isNotEmpty);
       _locked.clear();
@@ -146,8 +152,20 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
   }
 
+  /// 離職日（最後工作日）：之後的日子不排，整個月都在離職日之後的人不列
+  Map<String, DateTime> _leaveDay = const {};
+
+  /// 最後工作日是這個月的第幾天之後就不排（不在這個月＝null）
+  int? _leaveAfter(String id) {
+    final d = _leaveDay[id];
+    if (d == null) return null;
+    if (d.isBefore(DateTime(_m.year, _m.month))) return 0;
+    if (d.year == _m.year && d.month == _m.month) return d.day;
+    return null;
+  }
+
   List<ShiftPerson> get _people {
-    final ps = _cur!.people.where((p) => p.active).toList();
+    final ps = _cur!.people.where((p) => p.active && _leaveAfter(p.id) != 0).toList();
     return [...ps.where((p) => p.isFull), ...ps.where((p) => !p.isFull)];
   }
 
@@ -345,6 +363,13 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       // 過去的日子照現在的班表、不能改（空白＝留空白）
       for (var d = 1; d <= _pastDays; d++) {
         row[d] = _cur!.marks[p.id]?[d] ?? '';
+      }
+      // 最後工作日之後：不排
+      final leave = _leaveAfter(p.id);
+      if (leave != null) {
+        for (var d = leave + 1; d <= _days; d++) {
+          row[d] = '';
+        }
       }
       for (final d in _locked[p.id] ?? const <int>{}) {
         final m = _entries?[p.id]?[d];

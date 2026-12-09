@@ -11,6 +11,7 @@ import '../data/saas_words.dart';
 import '../data/shift_links.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'staff_leave.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
@@ -250,6 +251,29 @@ class _StaffScreenState extends State<StaffScreen> {
       }
     }
     await Future.wait([_loadAccounts(), _loadLinks()]);
+    await _retireLeft();
+  }
+
+  /// 設定離職時最後工作日還沒到的人：日子過了，打開員工頁時不再加入排班（之前有班的月份照樣看得到他）
+  Future<void> _retireLeft() async {
+    final staff = _staff;
+    if (staff == null || !mounted) return;
+    final today = bizToday();
+    final gone = {
+      for (final s in staff)
+        if (s.leaveDate != null && s.leaveDate!.isBefore(today)) s.personId
+    };
+    final repo = AppScope.of(context).repo;
+    var changed = false;
+    for (final p in _people.where((p) => p.active && gone.contains(p.id)).toList()) {
+      try {
+        await repo.saveShiftPerson(_store, inactiveCopy(p));
+        changed = true;
+      } catch (_) {} // 沒權限、沒網路：下次再說
+    }
+    if (changed && mounted) {
+      setState(() => _people = [for (final p in _people) gone.contains(p.id) && p.active ? inactiveCopy(p) : p]);
+    }
   }
 
   /// 替這個人指定 App 帳號。老闆指定、店長替別人指定都直接生效；已經對應好的要改只有老闆（0125）
