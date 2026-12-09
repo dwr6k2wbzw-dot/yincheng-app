@@ -300,7 +300,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                       IconButton(
                         key: ValueKey('ai-${m.storeId}'),
                         tooltip: 'AI 助理',
-                        icon: const Icon(Icons.auto_awesome_outlined),
+                        // 一般的對話圖示，不用星星（unslop 檢查，老闆 2026-12-10）
+                        icon: const Icon(Icons.forum_outlined),
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
                       ),

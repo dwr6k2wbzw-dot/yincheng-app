@@ -19,6 +19,13 @@ void main() {
     expect(targetGapText(revenue: 0, target: 1000, monthEnded: false, sign: '\$ '), '距營業額目標還差 \$ 1,000');
   });
 
+  test('公版金額下面一行：目標・達成・還差／超過；結束的月份寫整月；沒設目標不顯示（老闆 2026-12-10）', () {
+    expect(targetSummaryText(revenue: 170030, target: 480000, monthEnded: false), '目標 \$480,000・達成 35.4%・還差 \$309,970');
+    expect(targetSummaryText(revenue: 520000, target: 480000, monthEnded: true), '目標 \$480,000・整月達成 108.3%・超過 \$40,000');
+    expect(targetSummaryText(revenue: 480000, target: 480000, monthEnded: false), '目標 \$480,000・達成 100.0%・剛好達到');
+    expect(targetSummaryText(revenue: 1, target: null, monthEnded: false), isNull);
+  });
+
   test('差不到半元也算到了：過線那天跟金額下面的差額文字同一個精度（整數元）', () {
     expect(breakevenCrossDay([100.0, 479999.6], 480000), 2);
     expect(targetGapText(revenue: 479999.6, target: 480000, monthEnded: false), '剛好達到營業額目標');

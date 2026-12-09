@@ -21,6 +21,7 @@ import '../data/weekday_compare.dart';
 import '../theme.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
+import '../widgets/dot_leader.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
@@ -783,13 +784,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final breakeven = lines?.breakeven ?? autoBe?.value;
     final hasLines = breakeven != null || lines?.target != null;
     // 金額下面：距營業額目標還差／超過（已經結束的月份看整個月；月底用台北時間判斷，手機在國外也一樣）
-    final gapText = targetGapText(
-        revenue: s.revenue,
-        target: lines?.target,
-        monthEnded: isMonthEnded(d.month, taipeiNow()),
-        sign: AppConfig.selfSignup ? '\$ ' : 'NT\$ ');
+    // 公版：目標、達成、還差濃縮成一行（unslop 檢查，老闆 2026-12-10），底下不再放目標進度條；兩家店照舊（營收目標跟營業額目標是兩個）
+    final gapText = AppConfig.selfSignup
+        ? targetSummaryText(revenue: s.revenue, target: lines?.target, monthEnded: isMonthEnded(d.month, taipeiNow()))
+        : targetGapText(
+            revenue: s.revenue,
+            target: lines?.target,
+            monthEnded: isMonthEnded(d.month, taipeiNow()),
+            sign: 'NT\$ ');
     final cmp = _compareSides(d, multi);
-    final avgText = avgTicket == null ? '—' : money.format(avgTicket.round());
+    // 公版金額一律用錢字號（客單價原本寫「元」，unslop 檢查 2026-12-10）；兩家店照舊
+    final avgText = avgTicket == null ? '—' : (AppConfig.selfSignup ? ntd(avgTicket.round()) : money.format(avgTicket.round()));
+    final avgUnit = avgTicket == null || AppConfig.selfSignup ? null : '元';
     final avgSub = multi
         ? '酒吧收入 ÷ 來客數'
         : s.dailyAvgTicket != null && s.dailyAvgTicket != s.avgTicket ? '不含活動 ${ntd(s.dailyAvgTicket!)}' : null;
@@ -913,8 +919,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ]),
             const SizedBox(height: 10),
             MixBar(parts: parts, height: 4),
-            const SizedBox(height: 16),
-            _target(s, lines),
+            if (!(AppConfig.selfSignup && gapText != null)) ...[
+              const SizedBox(height: 16),
+              _target(s, lines),
+            ],
           ]),
         );
       final statRow = // 兩格一樣高（右邊多一行說明時，左邊跟著拉高）
@@ -922,7 +930,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: StatTile(label: '來客數', value: money.format(s.guests), unit: '人', trailing: cmp.guests)),
             const SizedBox(width: 14),
-            Expanded(child: StatTile(label: '客單價', value: avgText, unit: avgTicket == null ? null : '元', sub: avgSub, trailing: cmp.ticket)),
+            Expanded(child: StatTile(label: '客單價', value: avgText, unit: avgUnit, sub: avgSub, trailing: cmp.ticket)),
           ]),
         );
       final costCard = SectionCard(
@@ -1032,7 +1040,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           else
             _tile('目標達成', _goal(s, lines).rate == null ? '—' : pct(_goal(s, lines).rate), sub: _goal(s, lines).amount == null ? '尚未設定目標' : null),
           _tile('來客數', money.format(s.guests), unit: '人', trailing: cmp.guests),
-          _tile('客單價', avgText, unit: avgTicket == null ? null : '元', sub: avgSub, trailing: cmp.ticket),
+          _tile('客單價', avgText, unit: avgUnit, sub: avgSub, trailing: cmp.ticket),
         ],
       ),
       const SizedBox(height: 12),
@@ -1092,16 +1100,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final last = d.prev.first == null ? null : monthFigure(d.prev.first!, multi: multi);
     final avg = monthAverage([for (final p in d.prev) if (p != null) monthFigure(p, multi: multi)]);
     String n(num? v) => v == null || v == 0 ? '—' : money.format(v.round());
-    Widget side(String a, String b, String unit) {
+    Widget side(String a, String b, String unit, {String pre = ''}) {
       final st = TextStyle(fontSize: AppType.caption, color: AppColors.muted, fontFeatures: tabular, height: 1.5);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-        Text('上月 $a${a == '—' ? '' : unit}', style: st),
-        Text('近3月 $b${b == '—' ? '' : unit}', style: st),
+        Text('上月 ${a == '—' ? a : '$pre$a$unit'}', style: st),
+        Text('近3月 ${b == '—' ? b : '$pre$b$unit'}', style: st),
       ]);
     }
     return (
       guests: side(n(last?.guests), n(avg.guests), '人'),
-      ticket: side(n(last?.avgTicket), n(avg.avgTicket), '元'),
+      ticket: AppConfig.selfSignup
+          ? side(n(last?.avgTicket), n(avg.avgTicket), '', pre: '\$')
+          : side(n(last?.avgTicket), n(avg.avgTicket), '元'),
     );
   }
 
@@ -1318,8 +1328,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          child: Row(children: [
-            Expanded(child: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+          // 名稱和金額中間點點線，跟帳務頁同一套（unslop 檢查，老闆 2026-12-10）
+          child: LeaderRow(name: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)), trailing: [
             Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
             // 收尾清單 #6：營收很少時百分比很長（2272.7%），原本固定 58 寬會疊到金額上；至少 58、長了就往左撐，中間固定空 6
             const SizedBox(width: 6),
@@ -1989,7 +1999,7 @@ String _ratePct(double rate) {
               // 名字太長（320 寬的手機）就換行，不要把右邊的筆壓出去（第四份報告 Q28）
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-                Icon(autoNote != null ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
+                Icon(autoNote != null ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
               ]),
               const SizedBox(height: 4),
               Text(v == null ? '尚未輸入' : ntd(v),
@@ -2036,7 +2046,7 @@ String _ratePct(double rate) {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Expanded(child: Text('人事薪資', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-              Icon(d.payrollAuto ? Icons.auto_awesome_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
+              Icon(d.payrollAuto ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
             ]),
             const SizedBox(height: 4),
             Text(v == null ? '尚未輸入' : ntd(v),
