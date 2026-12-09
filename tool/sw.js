@@ -1,6 +1,8 @@
 // 把 App 存在手機裡（老闆 2026-10-16：打開太慢）
 // - 不會變的大檔案（帶版本號的主程式、Google 的畫圖引擎、中文字型）：存一次，之後直接從手機讀
-// - 網頁本身、其他小檔案：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的
+// - 字型、圖示、圖片、資產清單（assets/、icons/、manifest.json）：手機裡有就直接用，背景再更新（2026-12-09）
+// - 網頁本身：手機裡有就直接打開，背景再拿最新的（2026-12-09）；按「更新」重新載入（網址帶 u=）才先上網拿
+// - 其他小檔案：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的
 // - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡
 // 部署時 __V__ 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
 const V = '__V__';
@@ -46,7 +48,10 @@ self.addEventListener('fetch', (event) => {
   const vn = versionedName(url);
   if (vn) { event.respondWith(versioned(event, url, vn)); return; }
   if (url.searchParams.get('v') === V) { event.respondWith(cacheFirst(req, APP)); return; }
-  event.respondWith(networkFirst(req));
+  if (isAsset(rest)) { event.respondWith(assetCached(event, url)); return; }
+  const page = req.mode === 'navigate' && (rest === '' || rest === 'index.html');
+  if (page && !url.searchParams.has('u')) { event.respondWith(pageCached(event)); return; }
+  event.respondWith(networkFirst(req, page));
 });
 
 // 上新版後打開不用等（老闆 2026-12-09「公版載入很慢」）：主程式 7MB，每次上版都要整個重新下載。
@@ -119,6 +124,66 @@ async function refreshPair(c, bootHref, keepV, clientId) {
   } catch (e) {}
 }
 
+// 公版載入很慢（老闆 2026-12-09 第二次）：原本字型（中文字型 3 個各 330KB）、資產清單每次打開都先上網問，
+// App 要等它們全部回來才開始跑（電腦上量到等 2 秒，手機網路差最多等到 4 秒）。
+// 改成手機裡有就直接用：每次部署存一份（key 帶 yc_av＝版本號），換版後第一次打開先用上一版存的、背景下載新的。
+function isAsset(rest) {
+  return rest.startsWith('assets/') || rest.startsWith('icons/') || rest === 'manifest.json' || rest === 'favicon.png';
+}
+
+function assetKey(url, v) {
+  const u = new URL(url.href);
+  u.search = '';
+  u.searchParams.set('yc_av', v);
+  return u.href;
+}
+
+async function assetCached(event, url) {
+  const c = await caches.open(APP);
+  const key = assetKey(url, V);
+  const hit = await c.match(key);
+  if (hit) return hit;
+  const fresh = fetch(event.request).then(async (res) => {
+    if (res.ok) {
+      try {
+        await c.put(key, res.clone());
+        // 同一個檔案的舊版本只留最新的
+        for (const r of await c.keys()) {
+          const u = new URL(r.url);
+          if (u.searchParams.has('yc_av') && u.pathname === url.pathname && r.url !== key) await c.delete(r);
+        }
+      } catch (e) {}
+    }
+    return res;
+  });
+  // 上一版存的同一個檔案：先拿來用，新的在背景下載
+  for (const r of await c.keys()) {
+    const u = new URL(r.url);
+    if (u.searchParams.has('yc_av') && u.pathname === url.pathname) {
+      const old = await c.match(r);
+      if (old) {
+        event.waitUntil(fresh.catch(() => {}));
+        return old;
+      }
+    }
+  }
+  return fresh;
+}
+
+// 網頁本身：手機裡有就直接打開，背景拿最新的存起來（下次打開就是新的；有新版時 App 會自己等沒人操作再重新載入）
+async function pageCached(event) {
+  const c = await caches.open(APP);
+  const key = new URL(self.registration.scope).href;
+  const cached = await c.match(key);
+  const fresh = fetch(event.request).then(async (res) => {
+    if (res.ok) { try { await c.put(key, res.clone()); } catch (e) {} }
+    return res;
+  });
+  if (!cached) return fresh;
+  event.waitUntil(fresh.catch(() => {}));
+  return cached;
+}
+
 async function cacheFirst(req, name) {
   const c = await caches.open(name);
   const hit = await c.match(req);
@@ -128,9 +193,10 @@ async function cacheFirst(req, name) {
   return res;
 }
 
-async function networkFirst(req) {
+async function networkFirst(req, page) {
   const c = await caches.open(APP);
-  const key = req.mode === 'navigate' ? new URL(self.registration.scope).href : req;
+  // App 的網頁存在同一個位置；條款頁（legal/）這種別的網頁照自己的網址存，不會蓋掉 App
+  const key = page ? new URL(self.registration.scope).href : req;
   const net = fetch(req).then(async (res) => {
     if (res.ok) { try { await c.put(key, res.clone()); } catch (e) {} }
     return res;
