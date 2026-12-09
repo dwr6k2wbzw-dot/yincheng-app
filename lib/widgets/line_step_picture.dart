@@ -8,7 +8,7 @@ import '../theme.dart';
 enum LinePicKind { menu, button, field, toggle, chat }
 
 class LinePicRow {
-  const LinePicRow(this.label, this.kind, {this.hit = false, this.value});
+  const LinePicRow(this.label, this.kind, {this.hit = false, this.value, this.hint});
   final String label;
   final LinePicKind kind;
 
@@ -17,10 +17,13 @@ class LinePicRow {
 
   /// 開關畫成開（true）還是關（false）；欄位旁邊的字
   final Object? value;
+
+  /// 要點的那一格旁邊寫什麼（沒寫＝「點這裡」）
+  final String? hint;
 }
 
 class LinePic {
-  const LinePic(this.site, this.path, this.rows, {this.hint});
+  const LinePic(this.site, this.path, this.rows);
 
   /// 上面那條寫的網站、App（例「LINE Official Account Manager」）
   final String site;
@@ -28,9 +31,6 @@ class LinePic {
   /// 走到這一頁的路（例「設定 › Messaging API」）
   final String path;
   final List<LinePicRow> rows;
-
-  /// 「點這裡」換成別的字（例「打開」「關掉」）
-  final String? hint;
 }
 
 const lineStepPictures = <int, LinePic>{
@@ -44,39 +44,26 @@ const lineStepPictures = <int, LinePic>{
     LinePicRow('Messaging API', LinePicKind.menu, hit: true),
     LinePicRow('啟用 Messaging API', LinePicKind.button, hit: true),
   ]),
-  2: LinePic(
-      'LINE Developers',
-      '你的 channel › Basic settings',
-      [
-        LinePicRow('Basic settings', LinePicKind.menu, hit: true),
-        LinePicRow('Channel ID', LinePicKind.field, value: '1234567890'),
-        LinePicRow('Channel secret', LinePicKind.field,
-            hit: true, value: '•••• 複製'),
-      ],
-      hint: '複製'),
+  2: LinePic('LINE Developers', '你的 channel › Basic settings', [
+    LinePicRow('Basic settings', LinePicKind.menu, hit: true),
+    LinePicRow('Channel ID', LinePicKind.field, value: '1234567890'),
+    LinePicRow('Channel secret', LinePicKind.field, hit: true, value: '••••••••', hint: '複製'),
+  ]),
   3: LinePic('LINE Developers', '你的 channel › Messaging API（捲到最下面）', [
     LinePicRow('Messaging API', LinePicKind.menu, hit: true),
     LinePicRow('Webhook URL', LinePicKind.field, value: 'https://…'),
     LinePicRow('Channel access token (long-lived)', LinePicKind.field),
     LinePicRow('Issue', LinePicKind.button, hit: true),
   ]),
-  5: LinePic(
-      'LINE Developers ＋ Official Account Manager',
-      '三個開關',
-      [
-        LinePicRow('Use webhook', LinePicKind.toggle, hit: true, value: true),
-        LinePicRow('自動回應訊息', LinePicKind.toggle, hit: true, value: false),
-        LinePicRow('允許加入群組或多人聊天室', LinePicKind.toggle, hit: true, value: true),
-      ],
-      hint: '照這樣設'),
-  6: LinePic(
-      'LINE 工作群組',
-      '把官方帳號邀請進群組之後',
-      [
-        LinePicRow('綁定 店名 123456', LinePicKind.chat, hit: true),
-        LinePicRow('已綁定，之後的通知會發到這個群組', LinePicKind.chat, value: 'bot'),
-      ],
-      hint: '在群組打'),
+  5: LinePic('LINE Developers ＋ Official Account Manager', '三個開關', [
+    LinePicRow('Use webhook', LinePicKind.toggle, hit: true, value: true, hint: '打開'),
+    LinePicRow('自動回應訊息', LinePicKind.toggle, hit: true, value: false, hint: '關掉'),
+    LinePicRow('允許加入群組或多人聊天室', LinePicKind.toggle, hit: true, value: true, hint: '打開'),
+  ]),
+  6: LinePic('LINE 工作群組', '把官方帳號邀請進群組之後', [
+    LinePicRow('綁定 店名 123456', LinePicKind.chat, hit: true, hint: '在群組打'),
+    LinePicRow('已綁定，之後的通知會發到這個群組', LinePicKind.chat, value: 'bot'),
+  ]),
 };
 
 class LineStepPicture extends StatelessWidget {
@@ -85,7 +72,6 @@ class LineStepPicture extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = pic.hint ?? '點這裡';
     return Semantics(
       label: '示意圖：${pic.site}，${pic.path}，${[
         for (final r in pic.rows)
@@ -136,7 +122,7 @@ class LineStepPicture extends StatelessWidget {
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  for (final r in pic.rows) _row(r, hint),
+                  for (final r in pic.rows) _row(r),
                 ]),
           ),
         ]),
@@ -144,7 +130,8 @@ class LineStepPicture extends StatelessWidget {
     );
   }
 
-  Widget _row(LinePicRow r, String hint) {
+  Widget _row(LinePicRow r) {
+    final hint = r.hint ?? '點這裡';
     final gold = AppColors.primary;
     final body = switch (r.kind) {
       LinePicKind.menu => Text(r.label,
