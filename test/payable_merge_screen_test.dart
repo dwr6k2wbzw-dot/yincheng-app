@@ -1,4 +1,9 @@
 // 待匯款：同一個收款人合併成一筆（ops 0231，老闆 2026-12-09）——畫面上合併、點進去分開看、拆開
+// 畫面會載入網頁專用的程式，要用瀏覽器跑：
+//   flutter test --platform chrome test/payable_merge_screen_test.dart
+@TestOn('browser')
+library;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
