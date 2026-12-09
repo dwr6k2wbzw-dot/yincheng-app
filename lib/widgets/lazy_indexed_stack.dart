@@ -40,10 +40,14 @@ class _LazyIndexedStackState extends State<LazyIndexedStack> {
     return IndexedStack(
       index: widget.index,
       children: [
-        // 看不到的分頁停掉動畫；分頁也能用 TickerMode.valuesOf 知道自己被切回來（總覽回來時重讀，試用報告 2026-12-02）
+        // 看不到的分頁停掉動畫；分頁也能用 TickerMode.valuesOf 知道自己被切回來（總覽回來時重讀，試用報告 2026-12-02）。
+        // 看不到的分頁也關掉 Hero：每個分頁的浮動按鈕都是同一個預設 tag，看過兩個有浮動按鈕的分頁之後，
+        // 每次開另外的頁面、按返回都會撞在一起出錯（兩份實測 12/9：返回時跳「Uncaught main.dart.js」、盤點完回來沒更新）
         for (var i = 0; i < widget.children.length; i++)
           _seen.contains(widget.ids[i])
-              ? TickerMode(enabled: i == widget.index, child: widget.children[i])
+              ? HeroMode(
+                  enabled: i == widget.index,
+                  child: TickerMode(enabled: i == widget.index, child: widget.children[i]))
               : const SizedBox.shrink(),
       ],
     );

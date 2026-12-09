@@ -397,7 +397,9 @@ class _StaffScreenState extends State<StaffScreen> {
                   controller: name,
                   maxLength: 20,
                   decoration:
-                      const InputDecoration(labelText: '暱稱', helperText: '班表照片辨識、排班用；畫面上一律顯示全名', helperMaxLines: 3)),
+                      // 不顯示「0/20」：窄螢幕上跟說明字疊在一起（實測 12/9）；打到 20 字照樣停
+                      const InputDecoration(
+                          labelText: '暱稱', helperText: '班表照片辨識、排班用；畫面上一律顯示全名', helperMaxLines: 3, counterText: '')),
               SegmentedButton<String>(
                 segments: const [
                   ButtonSegment(value: 'full', label: Text('正職')),

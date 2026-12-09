@@ -72,6 +72,9 @@ typedef _MonthData = ({
   Map<String, double?>? insured,
 });
 
+/// 這次打開 App 已經自動重新帶入過的月份（店-年-月）
+final _autoPrepared = <String>{};
+
 class _PayrollScreenState extends State<PayrollScreen> {
   late DateTime _month = widget.initialMonth == null
       ? payrollDefaultMonth(bizToday()) // 預設上個月（正在看／正在載入的月份）
@@ -100,13 +103,33 @@ class _PayrollScreenState extends State<PayrollScreen> {
             (v) => {for (final e in v.entries) e.key: insuredOn(e.value, m)},
             onError: (_) => null),
     ]);
+    var report = r[1] as PayrollReport;
+    var rows = r[2] as List<PayrollRow>;
+    var estimate = r[3] as PayrollEstimate?;
+    // 草稿寫「缺少薪資」：先自動重新帶入一次（公版實測 12/9：薪資明明設好了，要自己按「重新帶入」才正常）。
+    // 重新帶入不動手動填的天數、時數、獎金、勞健保；帶完還缺才是真的沒設薪資
+    final autoKey = '$_store-${m.year}-${m.month}';
+    if (report.status != null && !report.published && (report.missingRate > 0 || report.missingNames.isNotEmpty) &&
+        _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
+      try {
+        await repo.preparePayroll(_store, m);
+        final again = await Future.wait([
+          repo.payrollReport(_store, m),
+          repo.payrollMonth(_store, m),
+          repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
+        ]);
+        report = again[0] as PayrollReport;
+        rows = again[1] as List<PayrollRow>;
+        estimate = again[2] as PayrollEstimate?;
+      } catch (_) {} // 帶不進去（沒有權限、只能看）就照原本的顯示
+    }
     return (
       month: m,
       settings: r[0] as PayrollSettings,
-      report: r[1] as PayrollReport,
+      report: report,
       // 正職在前（2026-11-28）；沒有薪資資料、不計薪的照舊放後面
-      rows: fullTimeFirst(r[2] as List<PayrollRow>, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
-      estimate: r[3] as PayrollEstimate?,
+      rows: fullTimeFirst(rows, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
+      estimate: estimate,
       insured: r.length > 4 ? r[4] as Map<String, double?>? : null,
     );
   }

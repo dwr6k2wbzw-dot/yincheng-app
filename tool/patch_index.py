@@ -44,7 +44,7 @@ window.ycLoadReport = function () {
   out.push('');
   out.push('網路：' + ((navigator.connection && navigator.connection.effectiveType) || '不明'));
   var q = window.ycQuietErrors || [];
-  if (q.length) out.push('別的網站的程式出錯（沒有細節、沒跳出來）：' + q.length + ' 次，最近 ' + q[q.length - 1]);
+  if (q.length) { out.push('打開之後的錯誤（沒跳出來）：' + q.length + ' 次'); out = out.concat(q.slice(-3)); }
   return out.join('\n');
 };
 </script>"""
@@ -126,14 +126,22 @@ padding:24px;text-align:center;white-space:pre-wrap;color:#D3B16E;background:#0A
     // App 打開之後：別的網站載入的程式（登入前的機器人驗證、Google 的繪圖引擎…）出錯，瀏覽器只給「Script error.」、
     // 沒有任何細節，看了也沒辦法修，不跳出來，只記下次數（⋯ → 載入速度看得到；老闆 2026-12-08）。
     // 打開途中的錯誤、我們自己程式的錯誤照樣顯示
-    if (rendered && !e.filename && /^Script error\.?$/i.test(e.message || '')) {
-      window.ycQuietErrors.push(new Date().toLocaleTimeString());
+    // 2026-12-09（兩份實測報告：從次頁按返回常跳出「Uncaught main.dart.js」黑框、蓋住下方分頁）：App 打開之後的錯誤
+    // 一律不跳框，記下時間和訊息（⋯ → 載入速度看得到）；打開途中的錯誤照樣顯示（那時候畫面還沒出來，要知道卡在哪）
+    var msg = (e.message || e.error || '未知錯誤') + (e.filename ? '\n' + e.filename.split('/').pop().split('?')[0] + ':' + e.lineno : '');
+    if (rendered) {
+      window.ycQuietErrors.push(new Date().toLocaleTimeString() + ' ' + String(msg).slice(0, 120));
       return;
     }
-    show((e.message || e.error || '未知錯誤') + (e.filename ? '\n' + e.filename.split('/').pop() + ':' + e.lineno : ''));
+    show(msg);
   });
   window.addEventListener('unhandledrejection', function (e) {
-    var r = e.reason; show(r && (r.message || r.toString()) || '未知錯誤');
+    var r = e.reason, msg = r && (r.message || r.toString()) || '未知錯誤';
+    if (rendered) {
+      window.ycQuietErrors.push(new Date().toLocaleTimeString() + ' ' + String(msg).slice(0, 120));
+      return;
+    }
+    show(msg);
   });
   setTimeout(function () {
     if (!rendered && !document.querySelector('flutter-view, flt-glass-pane')) show('載入超過 30 秒還沒完成');

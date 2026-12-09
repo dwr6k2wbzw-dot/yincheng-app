@@ -10,6 +10,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart';
 import '../widgets/item_sections.dart';
 import '../widgets/month_switcher.dart';
 import '../widgets/revenue_mix.dart';
@@ -674,6 +675,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool _saving = false;
   String? _error;
   bool _started = false;
+  // 填到一半按返回先問（公版實測 12/9）：讀完那天的資料時記一份，離開時跟現在比
+  String _start = '';
+  String _snap() => [
+        for (final c in _c.values) c.text,
+        for (final e in _lc.entries) '${e.key}=${e.value.text}',
+        _note.text,
+        _gapReason.text,
+        '$_gapPending',
+      ].join('|');
 
   @override
   void didChangeDependencies() {
@@ -737,6 +747,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       if (widget.entry != null) {
         _fill(widget.entry!);
         await _loadIchefCash(widget.entry!.bizDate);
+        _start = _snap();
       } else {
         final d = widget.startDate ?? await AppScope.of(context).repo.businessDate(widget.membership.storeId);
         await _loadDate(d);
@@ -771,6 +782,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _gapPending = false;
     }
     await _loadIchefCash(d);
+    _start = _snap();
     if (mounted) setState(() {});
   }
 
@@ -1036,6 +1048,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (saved != null) {
       _fill(saved);
       await _loadIchefCash(saved.bizDate);
+      _start = _snap();
     }
     if (!mounted) return true;
     setState(() => _savedCheck = saved == null
@@ -1146,13 +1159,20 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     // 已寫入但留在這頁（讀回不同或讀回失敗）：離開時一樣回傳 true，讓列表重新載入
     // 儲存／讀回中不能離開：等結果回來，才知道列表要不要重新載入
     return PopScope<bool>(
-      canPop: !_wrote && !_saving,
-      onPopInvokedWithResult: (didPop, _) {
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (_saving) {
           showMessage(context, '正在儲存，請稍候', error: true);
-        } else {
+          return;
+        }
+        // 改了還沒儲存：先問（讀取中、讀取失敗不問）
+        if (!_loading && _error == null && _snap() != _start && !await confirmDiscard(context)) return;
+        if (!context.mounted) return;
+        if (_wrote) {
           Navigator.pop(context, true);
+        } else {
+          Navigator.pop(context);
         }
       },
       child: Scaffold(

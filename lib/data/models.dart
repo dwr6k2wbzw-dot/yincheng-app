@@ -1498,7 +1498,8 @@ class AppNotification {
         id: (r['id'] as num).toInt(),
         kind: r['kind'] as String,
         title: r['title'] as String,
-        body: r['body'] as String?,
+        // 0092 網路訂位沒有來源寫「來源 不明」：客人是直接打開訂位頁訂的，寫「訂位頁」（實測 12/9）
+        body: (r['body'] as String?)?.replaceAll('・來源 不明', '・來源 訂位頁'),
         refMonth: r['ref_month'] == null ? null : DateTime.parse(r['ref_month'] as String),
         actorId: r['actor_id'] as String?,
         // 功能許願的通知：Claude 一律顯示成「後臺」（老闆 2026-10-27）

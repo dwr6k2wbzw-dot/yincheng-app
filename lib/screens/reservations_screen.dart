@@ -611,11 +611,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 if (web.isEmpty) return const SizedBox.shrink();
                 final count = <String, int>{};
                 for (final r in web) {
-                  final k = r.refLabel ?? '不明';
+                  final k = r.refLabel ?? '直接打開訂位頁'; // 沒有來源＝客人直接打開訂位頁（實測 12/9：「不明」看不懂）
                   count[k] = (count[k] ?? 0) + 1;
                 }
                 final parts = count.entries.toList()
-                  ..sort((a, b) => a.key == '不明' ? 1 : b.key == '不明' ? -1 : b.value.compareTo(a.value));
+                  ..sort((a, b) => a.key == '直接打開訂位頁' ? 1 : b.key == '直接打開訂位頁' ? -1 : b.value.compareTo(a.value));
                 return Padding(
                   padding: const EdgeInsets.only(top: 4),
                   child: Text('網路訂位來源：${parts.map((e) => '${e.key} ${e.value}').join('・')}',
@@ -2672,7 +2672,11 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
                 value: closed,
                 onChanged: (v) => setD(() => closed = v),
               ),
-              TextField(controller: note, maxLength: 100, decoration: const InputDecoration(labelText: '說明（會顯示在訂位頁，例如：包場）')),
+              TextField(
+                  controller: note,
+                  maxLength: 100,
+                  // 標題太長在手機上被切掉（實測 12/9）：標題只寫「說明」，其他放下面的說明字（會換行）
+                  decoration: const InputDecoration(labelText: '說明', helperText: '會顯示在訂位頁，例如：包場', helperMaxLines: 2)),
               if (!closed) ...[
                 const SizedBox(height: 8),
                 Text('這天改名額（空白＝照平常）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

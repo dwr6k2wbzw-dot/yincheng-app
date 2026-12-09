@@ -1,0 +1,42 @@
+// 客人的「我的訂位」頁（實測 12/9）：語言跟訂位頁設定一致（店家只開中文就沒有 English、日本語）；
+// 改人數的 ＋ 停在店家設定的一組最多幾位（max_party），不會按到 14 位送出才擋。
+// 用法：先在 tool/book 開 `python3 -m http.server 8766`，再 `node tool/book_check/cancel_check.cjs`。資料都是假的。
+const { chromium } = require('playwright');
+const fs = require('fs');
+const base = JSON.parse(fs.readFileSync(__dirname + '/avail.json', 'utf8'));
+let pass = 0, fail = 0;
+const check = (name, got, want) => { const y = JSON.stringify(got) === JSON.stringify(want); y ? pass++ : fail++; console.log((y ? 'PASS ' : 'FAIL ') + name + (y ? '' : '  got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want))); };
+const tok = '11111111-2222-3333-4444-555555555555';
+const booking = (langs) => ({ slug: 'shop', date: '2099-11-18', time: '19:00', party: 2, name: '測試 先生', status: 'confirmed', display_name: '測試店',
+  can_change: true, can_cancel: true, profile: { langs } });
+
+async function open(langs, maxParty, locale) {
+  const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
+  const p = await b.newPage({ viewport: { width: 390, height: 844 }, locale, timezoneId: 'Asia/Taipei' });
+  await p.route('**/rest/v1/rpc/reservation_availability', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...base, max_party: maxParty }) }));
+  await p.route('**/rest/v1/rpc/reservation_by_token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(booking(langs)) }));
+  await p.route('**/fonts.g*/**', (r) => r.abort());
+  await p.goto('http://localhost:' + (process.env.PORT || 8766) + '/cancel.html?t=' + tok, { waitUntil: 'networkidle' });
+  await p.waitForTimeout(500);
+  return { b, p };
+}
+const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.langs button')].filter((x) => !x.hidden && !x.closest('nav').hidden).map((x) => x.dataset.lang));
+
+(async () => {
+  {
+    const { b, p } = await open(['zh'], 4, 'en-US');
+    check('只開中文：沒有語言切換', await visibleLangs(p), []);
+    check('只開中文：英文手機也顯示中文', await p.evaluate(() => document.documentElement.lang.startsWith('zh')), true);
+    for (let i = 0; i < 10; i++) await p.click('#pp', { force: true }).catch(() => {});
+    check('＋ 停在 4 位', await p.textContent('#pv'), '4');
+    check('到上限 ＋ 不能按', await p.evaluate(() => document.getElementById('pp').disabled), true);
+    await b.close();
+  }
+  {
+    const { b, p } = await open(['zh', 'en', 'ja'], 6, 'en-US');
+    check('三種語言都開：照舊可以切', await visibleLangs(p), ['zh', 'en', 'ja']);
+    await b.close();
+  }
+  console.log(`\n${pass} pass / ${fail} fail`);
+  process.exit(fail ? 1 : 0);
+})();

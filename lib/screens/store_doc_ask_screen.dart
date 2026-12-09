@@ -74,7 +74,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   Repository get _repo => AppScope.of(context).repo;
 
   /// 公版的 AI 助理：可以改設定、照說明回答
-  bool get _settings => widget.assistant && widget.saas && widget.aboutDoc == null;
+  bool get _settings =>
+      widget.assistant && widget.saas && widget.aboutDoc == null;
   bool get _owner => widget.membership.role == Role.owner;
 
   List<String> get _suggestions => widget.aboutDoc != null
@@ -87,16 +88,16 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
               '怎麼邀請同事？',
               '幫我寫一則今晚的 IG 限動文案'
             ]
-      : widget.assistant
-          ? [
-              '每週三平均營業額多少？',
-              // 成本率的名字照店型叫（公版咖啡廳＝飲品；兩家店照舊＝酒水）
-              '這個月${costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind).drink}成本率多少？',
-              '明天有幾組訂位？',
-              '這週誰上班？',
-              '幫我寫一則今晚的 IG 限動文案'
-            ]
-          : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
+          : widget.assistant
+              ? [
+                  '每週三平均營業額多少？',
+                  // 成本率的名字照店型叫（公版咖啡廳＝飲品；兩家店照舊＝酒水）
+                  '這個月${costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind).drink}成本率多少？',
+                  '明天有幾組訂位？',
+                  '這週誰上班？',
+                  '幫我寫一則今晚的 IG 限動文案'
+                ]
+              : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
 
   // AI 助理：目前用誰的 AI（只有老闆讀得到設定；店長不顯示）
   StoreAiSetting? _ai;
@@ -105,7 +106,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.assistant && !_aiLoaded && widget.membership.role == Role.owner) {
+    if (widget.assistant &&
+        !_aiLoaded &&
+        widget.membership.role == Role.owner) {
       _aiLoaded = true;
       _loadAi();
     }
@@ -145,7 +148,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     if (q.isEmpty || _asking) return;
     voice.stopSpeaking();
     final history = [
-      for (final t in _turns.reversed.take(widget.assistant ? 6 : 3).toList().reversed)
+      for (final t
+          in _turns.reversed.take(widget.assistant ? 6 : 3).toList().reversed)
         if (t.answer != null) (t.q, _historyText(t)),
     ];
     final turn = _Turn(q);
@@ -186,8 +190,13 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     if (!t.hasProposal) return a.answer;
     return [
       a.answer,
-      for (final c in a.proposal!.changes) '・${c.label}：${c.beforeText} → ${c.afterText}',
-      switch (t.applied) { true => '（已套用）', false => '（沒有套用）', null => '（還沒決定）' },
+      for (final c in a.proposal!.changes)
+        '・${c.label}：${c.beforeText} → ${c.afterText}',
+      switch (t.applied) {
+        true => '（已套用）',
+        false => '（沒有套用）',
+        null => '（還沒決定）'
+      },
     ].join('\n');
   }
 
@@ -206,11 +215,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       markSettingsChanged(); // 已經打開過的訂位、班表分頁重讀
       if (!mounted) return;
       setState(() => t.applied = true);
-      showMessage(
-          context,
-          a.target == 'booking'
-              ? '改好了，客人重新整理訂位頁就看得到'
-              : '改好了，下次自動排班就照新的設定',
+      showMessage(context,
+          a.target == 'booking' ? '改好了，客人重新整理訂位頁就看得到' : '改好了，下次自動排班就照新的設定',
           top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -271,6 +277,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // 手機上右邊兩顆按鈕都帶字，標題只剩「AI …」（實測 12/9，390 寬）：窄的時候「唸出來」只留圖示
+    final narrow = MediaQuery.sizeOf(context).width < 480;
     return Scaffold(
       appBar: AppBar(
         title: Text(
@@ -287,21 +295,32 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                 icon: Icons.history,
                 label: '最近的修改',
                 onPressed: _openHistory),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: TextButton.icon(
+          if (narrow)
+            IconButton(
+              tooltip: _speak ? '唸出來：開' : '唸出來：關',
               onPressed: () {
                 setState(() => _speak = !_speak);
                 if (!_speak) voice.stopSpeaking();
               },
               icon: Icon(_speak ? Icons.volume_up : Icons.volume_off_outlined,
-                  size: 20,
                   color: _speak ? AppColors.primary : AppColors.muted),
-              label: Text('唸出來',
-                  style: TextStyle(
-                      color: _speak ? AppColors.primary : AppColors.muted)),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: TextButton.icon(
+                onPressed: () {
+                  setState(() => _speak = !_speak);
+                  if (!_speak) voice.stopSpeaking();
+                },
+                icon: Icon(_speak ? Icons.volume_up : Icons.volume_off_outlined,
+                    size: 20,
+                    color: _speak ? AppColors.primary : AppColors.muted),
+                label: Text('唸出來',
+                    style: TextStyle(
+                        color: _speak ? AppColors.primary : AppColors.muted)),
+              ),
             ),
-          ),
         ],
       ),
       body: Column(children: [
@@ -409,9 +428,11 @@ class _Intro extends StatelessWidget {
             Center(
               child: TextButton.icon(
                 onPressed: onAiSettings,
-                icon: Icon(Icons.memory_outlined, size: 16, color: AppColors.muted),
+                icon: Icon(Icons.memory_outlined,
+                    size: 16, color: AppColors.muted),
                 label: Text('目前用：$aiLabel　·　換 AI',
-                    style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+                    style: TextStyle(
+                        color: AppColors.muted, fontSize: AppType.caption)),
               ),
             ),
           ],
@@ -508,14 +529,18 @@ class _TurnView extends StatelessWidget {
                           // 示範版的回答是固定的範例：每一則都標出來
                           if (AppConfig.demo) ...[
                             Text(a!.demoLabel ?? '示範回答・數字是範例',
-                                style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: AppFont.label)),
+                                style: TextStyle(
+                                    color: AppColors.warn,
+                                    fontSize: AppType.caption,
+                                    fontWeight: AppFont.label)),
                             const SizedBox(height: 6),
                           ],
                           SelectableText(a!.answer,
                               style: const TextStyle(
                                   fontSize: AppType.body, height: 1.6)),
                           // 改設定：做不到的原因、改前 → 改後（按確認才改）
-                          for (final s in a.proposal?.skipped ?? const <String>[])
+                          for (final s
+                              in a.proposal?.skipped ?? const <String>[])
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text('・$s',
@@ -578,7 +603,8 @@ class _SourceChip extends StatelessWidget {
                 : source.kind == 'data'
                     ? Icons.insights_outlined
                     : Icons.receipt_long_outlined,
-            size: 14, color: AppColors.primary),
+            size: 14,
+            color: AppColors.primary),
         const SizedBox(width: 6),
         Flexible(
           child: Text(source.label,

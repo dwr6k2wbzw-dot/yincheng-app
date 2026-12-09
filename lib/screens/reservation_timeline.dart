@@ -738,6 +738,8 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     var floor = t?.floor ?? _guessFloor('');
     var floorPicked = t != null; // 自己選過樓層就不再照桌號猜
     final floors = {..._floorOptions, floor}.toList()..sort();
+    // 桌號重複、人數不對：寫在欄位下面、視窗留著（公版實測 12/9：原本跳英文系統訊息、視窗關掉、內容不見）
+    String? nameError, seatsError;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -779,8 +781,9 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                 controller: name,
                 maxLength: 12,
                 autofocus: t == null,
-                decoration: const InputDecoration(labelText: '桌號（例：A1、吧台1）'),
+                decoration: InputDecoration(labelText: '桌號（例：A1、吧台1）', errorText: nameError),
                 onChanged: (v) {
+                  if (nameError != null) set(() => nameError = null);
                   if (!floorPicked) set(() => floor = _guessFloor(v));
                 },
               ),
@@ -798,7 +801,13 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                 ),
                 const SizedBox(height: 4),
               ],
-              TextField(controller: seats, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '最多坐幾位')),
+              TextField(
+                  controller: seats,
+                  keyboardType: TextInputType.number,
+                  onChanged: (_) {
+                    if (seatsError != null) set(() => seatsError = null);
+                  },
+                  decoration: InputDecoration(labelText: '最多坐幾位', errorText: seatsError)),
               TextField(controller: sort, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '排序（數字小的排上面）')),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -818,18 +827,27 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('儲存')),
+            FilledButton(
+                key: const Key('table-save'),
+                onPressed: () {
+                  final nm = name.text.trim();
+                  final n = int.tryParse(seats.text.trim());
+                  final only = t == null ? (oneDay ? day : null) : t.onlyDate;
+                  final dup = nm.isNotEmpty && tableNameTaken(_all, nm, only, exceptId: t?.id);
+                  set(() {
+                    nameError = nm.isEmpty ? '請填桌號' : dup ? '已經有 $nm 這張桌了，換一個桌號' : null;
+                    seatsError = n == null || n < 1 || n > 50 ? '請填 1～50 位' : null;
+                  });
+                  if (nameError == null && seatsError == null) Navigator.pop(c, true);
+                },
+                child: const Text('儲存')),
           ],
         ),
       ),
     );
     if (ok != true || !mounted) return;
-    final n = int.tryParse(seats.text.trim());
+    final n = int.parse(seats.text.trim());
     final so = int.tryParse(sort.text.trim()) ?? 0;
-    if (name.text.trim().isEmpty || n == null || n < 1 || n > 50) {
-      showMessage(context, '請填桌號，人數 1～50', error: true);
-      return;
-    }
     try {
       await _repo.saveReservationTable(
           widget.storeId,
@@ -1023,3 +1041,13 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
         ),
       );
 }
+
+/// 桌號有沒有被用掉（跟資料庫 reservation_tables_store_name_live／_day 一樣）：每天都有的桌不能同名；
+/// 只有一天加開的桌，同一天不能同名。刪掉的不算；[exceptId] 是正在改的那張
+bool tableNameTaken(List<ReservationTable> all, String name, DateTime? onlyDate, {String? exceptId}) => all.any((x) =>
+    !x.deleted &&
+    x.id != exceptId &&
+    x.name == name &&
+    (onlyDate == null
+        ? x.onlyDate == null
+        : x.onlyDate != null && sameDay(x.onlyDate!, onlyDate)));
