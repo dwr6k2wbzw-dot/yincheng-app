@@ -5172,7 +5172,7 @@ class DemoRepository implements Repository {
     if (m == null) throw Exception('message: 你不是這家店的成員,');
     final q = Uri.base.queryParameters['trial'];
     final ended = q == 'ended';
-    final days = ended ? 0 : (int.tryParse(q ?? '') ?? (storeId == 'demo-new' ? 30 : 23)).clamp(0, 30);
+    final days = ended ? 0 : (int.tryParse(q ?? '') ?? (storeId == 'demo-new' ? 60 : 53)).clamp(0, 60); // 試用 60 天（老闆 2026-12-10，ops 0234）
     final owners = mine.where((x) => x.role == Role.owner).length;
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
