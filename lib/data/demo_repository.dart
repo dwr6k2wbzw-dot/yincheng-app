@@ -7100,7 +7100,11 @@ class DemoRepository implements Repository {
 
   void _setAmendment(String id, String status) {
     final who = _amendWho[id];
-    if (status == 'approved' && who != null) _amendFixed['${who.$1}|${who.$2}'] = who.$3;
+    if (status == 'approved' && who != null) {
+      // 示範資料的打卡都是手機本地的牆上時間（_at），補登的時間點換成台北牆上時間再放進去，手機不在台北也對得上
+      final t = toTaipei(who.$3);
+      _amendFixed['${who.$1}|${who.$2}'] = DateTime(t.year, t.month, t.day, t.hour, t.minute);
+    }
     final i = _att.indexWhere((r) => r.id == id);
     if (i < 0) return;
     final a = _att[i];
@@ -7273,7 +7277,7 @@ class DemoRepository implements Repository {
           personName: _dn('f0', '阿明'),
           businessDate: md,
           inAt: DateTime(md.year, md.month, md.day, 18),
-          outAt: _amendFixed['f0|out']?.toLocal(),
+          outAt: _amendFixed['f0|out'],
           minutes: _amendFixed['f0|out']?.difference(DateTime(md.year, md.month, md.day, 18)).inMinutes,
         ),
       if (_inDays(d, from, to))
@@ -7678,7 +7682,7 @@ class DemoRepository implements Repository {
           businessDate: _mingMissDay,
           personName: _dn('f0', '阿明'),
           punchType: 'out',
-          punchedAt: out.toLocal(),
+          punchedAt: out,
           storeName: _ycName,
           source: 'amendment',
           status: 'ok',
