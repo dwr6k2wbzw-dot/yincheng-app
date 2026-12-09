@@ -478,7 +478,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               opacity: _fadeCurve,
               // 分頁第一次點到才建立、載入（原本一打開五個分頁同時載入；2026-11-30 健檢）
               child: LazyIndexedStack(index: tab, ids: labels, scope: m.storeId, children: [
-                for (final t in tabs) wide ? _DesktopPage(child: t.$1) : t.$1,
+                for (final (i, t) in tabs.indexed)
+                  // 帳務是一張張卡片的清單：電腦上跟設定頁一樣窄一點（重測 12/10：拉到 1031 寬太散）
+                  wide ? _DesktopPage(maxWidth: labels[i] == '帳務' ? saasColumnWidth : 1120, child: t.$1) : t.$1,
               ]),
             ),
           ),
@@ -802,13 +804,14 @@ Future<void> enterInviteCode(BuildContext context, {String? prefill}) async {
 
 /// 電腦版面的一個分頁（修改清單 #55）：內容置中、最寬 1120，不要拉得太散
 class _DesktopPage extends StatelessWidget {
-  const _DesktopPage({required this.child});
+  const _DesktopPage({required this.child, this.maxWidth = 1120});
   final Widget child;
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.topCenter,
-        child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 1120), child: child),
+        child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: child),
       );
 }
 

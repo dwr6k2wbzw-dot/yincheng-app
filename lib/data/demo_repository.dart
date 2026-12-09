@@ -1538,12 +1538,30 @@ class DemoRepository implements Repository {
       '（示範）${month.month} 月班表要開始排了';
 
   // 交接・提醒（示範：只存在記憶體）
-  final _notes = <HandoverNote>[];
-  final _reminders = <WorkReminder>[];
+  // 範例店一開始就有一則店長寫的交接（還沒讀）、一個每天的提醒（還沒做），標題列的交接圖示有數字（重測 12/10：
+  // 示範版交接圖示從來沒出現數字，看不出有這個功能）。新店（開店設定那條）會清空
+  late final _notes = <HandoverNote>[
+    HandoverNote(
+      id: 'seed-note',
+      body: '昨晚冰箱溫度偏高，已經請廠商明天下午來看；今天先把奶油、鮮奶油移到二號冰箱。',
+      authorId: 'u2',
+      authorName: '示範店長',
+      createdAt: DateTime.now().subtract(const Duration(hours: 14)),
+    ),
+  ];
+  late final _reminders = <WorkReminder>[
+    WorkReminder(
+      id: 'seed-rem',
+      title: '開店前確認冰塊、檸檬夠不夠',
+      repeat: 'daily',
+      startDate: DateTime(2026, 1, 1),
+      createdBy: 'u2',
+    ),
+  ];
   final _done = <String, ReminderDone>{};
   // 交接、提醒是哪家店的（三份報告 2026-12-04：在範例酒吧寫的交接，切到範例咖啡館也看得到）
-  final _noteStore = <String, String>{};
-  final _reminderStore = <String, String>{};
+  final _noteStore = <String, String>{'seed-note': 'yc'};
+  final _reminderStore = <String, String>{'seed-rem': 'yc'};
   @override
   Future<HandoverBoard> handoverBoard(
     String storeId, {
@@ -1572,6 +1590,7 @@ class DemoRepository implements Repository {
     bool edited = false,
     bool? important,
     HandoverFor? target,
+    Map<String, String>? readers,
   }) => HandoverNote(
     id: n.id,
     body: body ?? n.body,
@@ -1583,7 +1602,7 @@ class DemoRepository implements Repository {
     resolvedName: setResolved
         ? (resolvedAt == null ? null : _myName)
         : n.resolvedName,
-    readers: n.readers,
+    readers: readers ?? n.readers,
     editedAt: edited ? DateTime.now() : n.editedAt,
     editedName: edited ? _myName : n.editedName,
     items: items ?? n.items,
@@ -1784,7 +1803,15 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> markHandoverRead(String storeId, List<String> noteIds) async {}
+  Future<void> markHandoverRead(String storeId, List<String> noteIds) async {
+    final me = currentUserId;
+    if (me == null) return;
+    for (final id in noteIds) {
+      final i = _notes.indexWhere((n) => n.id == id);
+      if (i < 0 || _notes[i].readers.containsKey(me)) continue;
+      _notes[i] = _copyNote(_notes[i], readers: {..._notes[i].readers, me: _myName});
+    }
+  }
   @override
   Future<void> deleteHandover(String noteId) async {
     _roGuard();
@@ -9435,6 +9462,42 @@ class DemoRepository implements Repository {
     String md(DateTime d) => '${d.month}/${d.day}';
     const wd = ['', '週一', '週二', '週三', '週四', '週五', '週六', '週日'];
     bool has(List<String> ws) => ws.any(q.contains);
+    // 重測 12/10：問「這個月賺多少」「誰工時最高」原本回營業額、這週班表
+    if (has(['賺多少', '淨利', '賺錢', '利潤', '損益', '賺了'])) {
+      final m = DateTime(today.year, today.month);
+      final s = _ownSummary(storeId, m);
+      if (s.revenue <= 0) {
+        return DocAnswer('${today.month} 月還沒有營收，算不出賺多少。登記營收、進貨之後就能問。', [data('每月總表 ${today.year}-${today.month}')]);
+      }
+      double pay = 0;
+      try {
+        pay = (await payrollEstimate(storeId, m)).autoBase;
+      } catch (_) {}
+      final left = s.revenue - s.purchaseCost - s.miscCost - pay;
+      return DocAnswer(
+          '${today.month} 月到今天，還沒扣租金和其他支出，大約${left >= 0 ? '賺' : '虧'} ${_n0(left.abs())} 元。\n'
+          '算法：營收 ${_n0(s.revenue)} − 進貨 ${_n0(s.purchaseCost)} − 雜項 ${_n0(s.miscCost)} − 人事預估 ${_n0(pay)}。\n'
+          '扣完租金、其他支出的淨利，看總覽的「本月損益」。',
+          [data('每月總表 ${today.year}-${today.month}'), data('薪資預估 ${today.month} 月')]);
+    }
+    if (has(['工時', '時數', '上最多', '做最多', '工作最久'])) {
+      final m = DateTime(today.year, today.month);
+      final PayrollEstimate est;
+      try {
+        est = await payrollEstimate(storeId, m);
+      } catch (_) {
+        return DocAnswer('工時要老闆或店長才看得到。', const []);
+      }
+      double h(PayrollEstimateRow r) => r.hours ?? r.schedHours;
+      final rows = [for (final r in est.rows) if (!r.hidden && h(r) > 0) r]..sort((a, b) => h(b).compareTo(h(a)));
+      if (rows.isEmpty) return DocAnswer('${today.month} 月還沒有排班或打卡，算不出工時。', [data('薪資預估 ${today.month} 月')]);
+      String hr(double v) => v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toStringAsFixed(1);
+      return DocAnswer(
+          '${today.month} 月工時最多的是${rows.first.name}，${hr(h(rows.first))} 小時。\n'
+          '${[for (final r in rows.take(3)) '・${r.name} ${hr(h(r))} 小時（${r.schedDays} 天）'].join('\n')}\n'
+          '照這個月的班表時數算（還沒打卡的照排班時間）。',
+          [data('薪資預估 ${today.month} 月')]);
+    }
     if (has(['營業額', '營收', '生意', '賺', '星期', '週一', '週二', '週三', '週四', '週五', '週六', '週日', '禮拜'])) {
       final rev = [for (final e in _revList(storeId)) if (e.received > 0) e]..sort((a, b) => a.bizDate.compareTo(b.bizDate));
       if (rev.isEmpty) {

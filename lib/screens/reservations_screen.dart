@@ -11,6 +11,7 @@ import '../data/data_changes.dart';
 import '../data/saas_words.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/store_hours.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
@@ -25,6 +26,7 @@ import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
 import 'reservation_floor.dart';
 import 'reservation_timeline.dart';
+import 'store_hours_screen.dart';
 
 /// 訂位管理（0050，老闆 2026-10-14）：老闆、店長、正職。客人在公開訂位頁訂位，這裡看清單、標到店／未到／取消、新增電話訂位。
 class ReservationsScreen extends StatefulWidget {
@@ -1667,7 +1669,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   late final String _start = _snap();
   String _snap() => [
         _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff,
-        (_closedDays.toList()..sort()).join(','),
+        // 公版的公休在「營業時間與公休」改、改了馬上存好，不算這一頁沒存的修改
+        if (!AppConfig.selfSignup) (_closedDays.toList()..sort()).join(','),
         for (final c in [_address, _phone, _name, _groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _slotGroups,
           _autoNoshow, _party, _days, _contact, ..._contactI18n.values])
           c.text,
@@ -1690,6 +1693,25 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   // 只在公版顯示（老闆 2026-11-27：隱城／小城外這一份畫面完全不變；沒顯示時存檔不送，資料庫維持 30）
   bool get _showBurst => showBurstLimitField(widget.settings, selfSignup: AppConfig.selfSignup);
   late final Set<int> _closedDays = {...widget.settings.closedWeekdays};
+
+  /// 公版：打開「營業時間與公休」改公休，回來照存好的公休顯示（那一頁存檔時資料庫就同步到訂位設定）
+  Future<void> _openHours() async {
+    final repo = AppScope.of(context).repo;
+    StoreHours h;
+    try {
+      h = await repo.storeHours(widget.membership.storeId) ?? StoreHours(closed: _closedDays.toList()..sort(), saas: true);
+    } catch (_) {
+      h = StoreHours(closed: _closedDays.toList()..sort(), saas: true);
+    }
+    if (!mounted) return;
+    final r = await Navigator.of(context)
+        .push<StoreHours>(MaterialPageRoute(builder: (_) => StoreHoursScreen(membership: widget.membership, hours: h)));
+    if (r != null && mounted) {
+      setState(() => _closedDays
+        ..clear()
+        ..addAll(r.closed));
+    }
+  }
   late final _party = TextEditingController(text: '${widget.settings.maxParty}');
   late final _days = TextEditingController(text: '${widget.settings.daysAhead}');
   late final _contact = TextEditingController(text: widget.settings.contactNote ?? '');
@@ -2029,6 +2051,17 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             // 公版（ops 0215，修改清單 #37）：這裡的公休跟「營業時間與公休」同一個，自動排班也照這裡不排人
             _hint(AppConfig.selfSignup ? '每週固定公休（不開放線上訂位，自動排班也不排人）' : '每週固定公休（不開放線上訂位）'),
             const SizedBox(height: 6),
+            // 公版：公休只在「營業時間與公休」改一個地方（重測 12/10：兩邊都能改，看起來像兩個不同的設定）
+            if (AppConfig.selfSignup)
+              Row(children: [
+                Expanded(child: Text(StoreHours(closed: _closedDays.toList()..sort()).closedText)),
+                TextButton(
+                  key: const Key('settings-closed-hours'),
+                  onPressed: _openHours,
+                  child: const Text('到「營業時間與公休」改'),
+                ),
+              ])
+            else
             Wrap(spacing: 6, runSpacing: 6, children: [
               for (var i = 1; i <= 7; i++)
                 SelectChip(

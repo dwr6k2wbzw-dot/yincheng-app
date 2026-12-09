@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/payables.dart';
@@ -407,9 +406,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           Text(
               empty
                   ? '${_month.month} 月沒有月結的進貨'
-                  : AppConfig.selfSignup // 公版用語：核銷→已付款（saas_words.dart）
-                      ? '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部已付款' : '${d.vendorOpen} 筆還沒付款'}（點類別可以看明細、標成已付款）'
-                      : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
+                  : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           for (final c in d.vendorCats) ...[
