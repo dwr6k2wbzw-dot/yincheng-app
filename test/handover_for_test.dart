@@ -1,4 +1,4 @@
-// 交接「給誰、哪一班」（ops 0199，修改清單 #53；老闆 2026-12-05：兩家店和公版都開、選日子＋班別）。人名都是示範資料（虛構）。
+// 交接「給誰、哪一班」（ops 0199，修改清單 #53；老闆 2026-12-10 不要了：新增時不再顯示，之前寫過的照舊顯示）。人名都是示範資料（虛構）。
 @TestOn('browser')
 library;
 
@@ -67,60 +67,18 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('寫交接指定給自己（班表上對應到我的人）：卡片寫「給你」、放在「給你的交接」', (tester) async {
+  testWidgets('老闆 12/10 不要了：寫交接不再出現「給誰、哪一班」；之前寫過的照舊顯示', (tester) async {
     final (repo, ms) = await signIn(tester);
     final m = ms.firstWhere((m) => m.role == Role.owner);
     final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, bizToday())))!;
-    final me = sm.people.firstWhere((p) => p.active && p.userId == repo.currentUserId);
-    final other = sm.people.firstWhere((p) => p.active && p.id != me.id);
-    await pump(tester, repo, m);
-
-    // 先寫一則給別人的，再寫一則給自己的
-    for (final p in [other, me]) {
-      await tester.tap(find.text('寫交接'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField).first, '給${p.name}的事');
-      await tester.tap(find.byKey(const Key('handover-for-person')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(Key('handover-for-person-${p.id}')));
-      await tester.pumpAndSettle();
-      expect(find.text('給 ${p.label}'), findsOneWidget);
-      await tester.tap(find.byKey(const Key('handover-for-date')));
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('OK')); // 日期選今天
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('送出'));
-      await tester.pumpAndSettle();
-    }
-    expect(find.text('給你的交接（1）'), findsOneWidget);
-    expect(find.text('其他交接'), findsOneWidget);
-    expect(find.textContaining('給你・'), findsOneWidget);
-    expect(find.textContaining('給 ${other.label}・'), findsOneWidget);
-    final mine = tester.getTopLeft(find.text('給${me.name}的事')).dy;
-    final theirs = tester.getTopLeft(find.text('給${other.name}的事')).dy;
-    expect(mine < theirs, isTrue, reason: '給我的那則放在最上面');
-  });
-
-  testWidgets('改交接時可以清掉「給誰」，其他不動', (tester) async {
-    final (repo, ms) = await signIn(tester);
-    final m = ms.firstWhere((m) => m.role == Role.owner);
-    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, bizToday())))!;
-    final p = sm.people.firstWhere((p) => p.active);
-    await tester.runAsync(() => repo.addHandover(m.storeId, '清掉給誰', const [], null,
+    final p = sm.people.firstWhere((p) => p.active && p.userId != repo.currentUserId);
+    await tester.runAsync(() => repo.addHandover(m.storeId, '之前寫的', const [], null,
         target: HandoverFor(personId: p.id, date: bizToday())));
     await pump(tester, repo, m);
-    expect(find.textContaining('給'), findsWidgets);
-    await tester.tap(find.byTooltip('修改／刪除').first);
+    expect(find.textContaining('給 ${p.label}・'), findsOneWidget);
+    await tester.tap(find.text('寫交接'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('修改內容'));
-    await tester.pumpAndSettle();
-    // 給誰那一顆的 ✕
-    await tester.tap(find.descendant(of: find.byKey(const Key('handover-for-person')), matching: find.byTooltip('不指定')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('儲存'));
-    await tester.pumpAndSettle();
-    final n = (await tester.runAsync(() => repo.handoverBoard(m.storeId)))!.notes.firstWhere((n) => n.body == '清掉給誰');
-    expect(n.target.personId, isNull);
-    expect(n.target.date, isNotNull, reason: '只清掉給誰，日子還在');
+    expect(find.byKey(const Key('handover-for-person')), findsNothing);
+    expect(find.text('給誰、哪一班（選填）'), findsNothing);
   });
 }
