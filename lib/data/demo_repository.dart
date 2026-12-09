@@ -8942,6 +8942,17 @@ class DemoRepository implements Repository {
     if (list.any((x) => x.target.toLowerCase() == n.toLowerCase())) {
       throw Exception('message: PAYABLE_MERGE：已經有別家併到「$n」，要把「$n」併到別家，請先拆開,');
     }
+    // 從這個月起任一家勾過已匯款就擋（跟資料庫一樣，避免重複匯款或漏匯）
+    final from = DateTime(month.year, month.month);
+    for (final v in [n, t]) {
+      final paid = _payableMarks.keys.any((k) {
+        final parts = k.split('|');
+        if (parts.length != 3 || parts[0] != storeId || parts[2] != 'ven:n:$v') return false;
+        final ym = parts[1].split('-');
+        return !DateTime(int.parse(ym[0]), int.parse(ym[1])).isBefore(from);
+      });
+      if (paid) throw Exception('message: PAYABLE_MERGE_PAID：「$v」已經勾了已匯款，請先取消勾選再合併,');
+    }
     list.add(PayableVendorMerge(name: n, target: t, fromMonth: DateTime(month.year, month.month)));
   }
 
