@@ -725,8 +725,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
               AppConfig.selfSignup && widget.membership.role == Role.staff
                   ? '全店營收、成本率只有老闆、店長看得到（老闆可以在「員工」頁打開）。\n'
-                      '你可以在下方「帳務」分頁記日結、進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
-                  : AppConfig.selfSignup ? '這個身分看不到營收與成本分析。\n可以在下方「帳務」分頁記錄進貨與盤點。' : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+                      '你可以在下方「營收」記日結、「進貨與庫存」記進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
+                  : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
               key: const Key('staff-money-note'),
               style: TextStyle(color: AppColors.muted, height: 1.5)),
         ),
@@ -1440,14 +1440,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const SizedBox(height: 4),
         Text(
             AppConfig.selfSignup
-                ? '租金、人事先各填一個每月金額，下面的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
+                ? '租金、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
                 : '租金、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-        // 兩家店：其他支出明細搬到「帳務」分頁（老闆 2026-12-08）；公版照舊放這裡
-        if (AppConfig.selfSignup) ...[const SizedBox(height: 12), _expenseItemsSection(d, s)] else ...[
-          const SizedBox(height: 8),
-          Text('其他支出明細在「帳務」分頁', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        ],
+        // 其他支出明細在「帳務」分頁（兩家店老闆 2026-12-08；公版 12-09 版面跟兩家店一樣）
+        const SizedBox(height: 8),
+        Text('其他支出明細在「帳務」分頁', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ]),
     );
   }

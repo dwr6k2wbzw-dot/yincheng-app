@@ -13,6 +13,7 @@ import '../data/repository.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
+import '../widgets/dot_leader.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart' show confirmDiscard;
 import '../widgets/photo_thumb.dart';
@@ -781,15 +782,18 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
                 if (names.length > 1)
                   Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: Row(children: [
-                      Expanded(
-                          child: Text(n,
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w700))),
-                      Text(
-                          '${groups[n]!.length} 筆・${ntd(groups[n]!.fold<double>(0, (t, p) => t + p.amount))}',
-                          style: TextStyle(color: AppColors.muted)),
-                    ]),
+                    // 廠商名稱和金額中間點點連起來（老闆 2026-12-09，跟帳務一樣）
+                    child: LeaderRow(
+                      name: Text(n,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                      trailing: [
+                        Text(
+                            '${groups[n]!.length} 筆・${ntd(groups[n]!.fold<double>(0, (t, p) => t + p.amount))}',
+                            style: TextStyle(color: AppColors.muted)),
+                      ],
+                    ),
                   ),
                 const SizedBox(height: 8),
                 for (final p in groups[n]!) ...[

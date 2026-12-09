@@ -1,12 +1,15 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/dot_leader.dart';
 import 'dashboard_screen.dart';
 import 'payables_screen.dart';
 import 'payroll_screen.dart';
@@ -133,7 +136,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         Future.value(null),
     ]);
     // 類別名稱、舊類別合併（0048）、廠商名稱設定（0166）：跟「進貨與庫存」同一套
-    final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const []);
+    final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
     final rules = await VendorRules.load(repo, _sid, _m.storeName);
     d.confirms = r[0] as Set<String>?;
     d.payroll = r[1] as PayrollReport?;
@@ -161,6 +164,25 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         d.vendorOpen += 1;
       }
     }
+    // 整家扣完是負的（只有退貨、二店轉出，例：布布拉麵（二店））＝不用匯，卡片上不列（老闆 2026-12-09）；
+    // 待匯款那邊資料庫本來就只列扣完是正的。同一家有進貨也有退貨的照樣列、退貨照扣
+    final net = <String, double>{};
+    for (final c in byCat.values) {
+      for (final v in c.vendors.values) {
+        net[v.name] = (net[v.name] ?? 0) + v.total;
+      }
+    }
+    for (final c in byCat.values) {
+      c.vendors.removeWhere((name, v) {
+        if ((net[name] ?? 0) > 0) return false;
+        c.total -= v.total;
+        d.vendorTotal -= v.total;
+        d.vendorOpen -= v.open;
+        names.remove(name);
+        return true;
+      });
+    }
+    byCat.removeWhere((_, c) => c.vendors.isEmpty);
     // 類別照設定的順序（跟進貨頁一樣）
     final order = d.categoryNames.keys.toList();
     d.vendorCats = byCat.values.toList()
@@ -376,7 +398,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           Text(
               empty
                   ? '${_month.month} 月沒有月結的進貨'
-                  : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
+                  : AppConfig.selfSignup // 公版用語：核銷→已付款（saas_words.dart）
+                      ? '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部已付款' : '${d.vendorOpen} 筆還沒付款'}（點類別可以看明細、標成已付款）'
+                      : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           for (final c in d.vendorCats) ...[
@@ -415,17 +439,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             for (final v in c.sorted)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 3, 18, 3),
-                child: Row(children: [
-                  Expanded(child: Text(v.name, overflow: TextOverflow.ellipsis)),
-                  Text('${v.count} 筆${v.open > 0 ? '・未核銷 ${v.open}' : ''}',
-                      style: TextStyle(
-                          color: v.open > 0 ? AppColors.warn : AppColors.muted,
-                          fontSize: AppType.small)),
-                  const SizedBox(width: 10),
-                  SizedBox(
-                      width: 88,
-                      child: Text(ntd(v.total), textAlign: TextAlign.right)),
-                ]),
+                // 名稱和金額中間點點連起來，對照不會看錯行（老闆 2026-12-09）
+                child: LeaderRow(
+                  name: Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  trailing: [
+                    Text('${v.count} 筆${v.open > 0 ? sw('・未核銷 ${v.open}') : ''}',
+                        style: TextStyle(
+                            color: v.open > 0 ? AppColors.warn : AppColors.muted,
+                            fontSize: AppType.small)),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                        width: 88,
+                        child: Text(ntd(v.total), textAlign: TextAlign.right)),
+                  ],
+                ),
               ),
           ],
           _confirmSwitch(d, 'vendor'),
