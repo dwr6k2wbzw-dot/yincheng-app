@@ -15,7 +15,7 @@
     This is a placeholder for base href that will be replaced by the value of
     the `--base-href` argument provided to `flutter build`.
   -->
-  <base href="/yincheng-app/preview/ui-saas-store-icon/">
+  <base href="/yincheng-app/preview/ui-saas-nav-1209/">
 
   <meta charset="UTF-8">
   <meta content="IE=Edge" http-equiv="X-UA-Compatible">
@@ -77,6 +77,10 @@ window.ycLoadReport = function () {
 if (false) {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+  });
+  // 這次是先用手機裡的上一版打開、新版已經在背景存好（tool/sw.js）：當成有新版，App 沒人操作時自己換（2026-12-09）
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'yc-stale') window.ycBuild = 'stale';
   });
 }
 </script>
@@ -179,7 +183,7 @@ window.ycOpenInBrowser = function () {
   location.href = u.toString();
 };
 </script>
-<script>window.ycBuild='be45d64e';</script>
+<script>window.ycBuild='4a086de6';</script>
 </head>
 <body style="background:#0A0A09">
 <div id="boot" style="position:fixed;inset:0;z-index:-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;white-space:pre-wrap;color:#9C968A;background:#0A0A09;font:13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;letter-spacing:.08em"><img src="assets/assets/logos/zhanggui.png" alt="掌櫃" width="132" height="104" style="width:132px;height:auto"><div role="progressbar" aria-label="載入進度" style="margin-top:30px;width:132px;height:2px;border-radius:2px;background:rgba(239,231,216,.12);overflow:hidden"><i id="boot-fill" style="display:block;height:100%;width:6%;border-radius:2px;background:#D3B16E;transition:width .4s cubic-bezier(.2,.8,.2,1)"></i></div><div id="boot-stage" aria-live="polite" style="margin-top:14px;min-height:21px">正在下載程式</div></div>
@@ -301,11 +305,22 @@ window.ycOpenInBrowser = function () {
     orig = { title: document.title, appTitle: meta('apple-mobile-web-app-title').content || document.title,
              touch: link('apple-touch-icon').href, icon: link('icon').href, manifest: link('manifest').href };
   }
-  function draw(img, size) {
+  // logo 四個角的顏色：都不透明就回那個顏色（拿來當底色、滿版不留黑邊），有透明的回 null（老闆 2026-12-08）
+  function edgeColor(img) {
+    var n = 64, c = document.createElement('canvas'); c.width = c.height = n;
+    var x = c.getContext('2d');
+    x.drawImage(img, 0, 0, n, n);
+    var px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(function (p) { return x.getImageData(p[0], p[1], 1, 1).data; });
+    if (px.some(function (d) { return d[3] < 250; })) return null;
+    var avg = [0, 1, 2].map(function (i) { return Math.round(px.reduce(function (a, d) { return a + d[i]; }, 0) / 4); });
+    return 'rgb(' + avg.join(',') + ')';
+  }
+  function draw(img, size, edge) {
     var c = document.createElement('canvas'); c.width = c.height = size;
     var x = c.getContext('2d');
-    x.fillStyle = '#0A0A09'; x.fillRect(0, 0, size, size);
-    var box = size * 0.72, r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    // 不透明的 logo：底色用 logo 邊緣的顏色、整張放滿（長方形的上下或左右用同色補）；透明的 logo：深色底、放大到 84%
+    x.fillStyle = edge || '#0A0A09'; x.fillRect(0, 0, size, size);
+    var box = size * (edge ? 1 : 0.84), r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
     var w = img.naturalWidth * r, h = img.naturalHeight * r;
     x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
     return c.toDataURL('image/png');
@@ -345,7 +360,8 @@ window.ycOpenInBrowser = function () {
       img.onload = function () {
         if (my !== gen) return;
         try {
-          var t180 = draw(img, 180), t192 = draw(img, 192), t512 = draw(img, 512);
+          var edge = edgeColor(img);
+          var t180 = draw(img, 180, edge), t192 = draw(img, 192, edge), t512 = draw(img, 512, edge);
           link('apple-touch-icon').href = t180; link('icon').href = t192;
           setManifest(name, [{ src: t192, sizes: '192x192', type: 'image/png' }, { src: t512, sizes: '512x512', type: 'image/png' }]);
         } catch (e) { fallback(); }
@@ -364,7 +380,7 @@ window.ycOpenInBrowser = function () {
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js?v=be45d64e" async></script>
+  <script src="flutter_bootstrap.js?v=4a086de6" async></script>
 <script id="yc-scan">
 // 照片縮小成長邊 2000 的 JPEG（老闆 2026-10-29：安卓手機拍照上傳失敗）
 //   安卓相機原圖動輒 5000 萬～2 億畫素，整張解開再畫到畫布，記憶體不夠就會失敗。
