@@ -14,6 +14,7 @@ import '../services/clock.dart';
 import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'staff_leave.dart';
 import 'attendance_check_screen.dart';
 import 'attendance_screen.dart' show showAmendmentForm;
 import 'kiosk_screen.dart' show kioskIdPref;
@@ -1217,6 +1218,26 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                   if (d != null) setState(() => _hire = d);
                 },
         ),
+        // 離職：一個入口（兩份實測 12/9）——選最後工作日，之後的班一起清掉、提醒停帳號
+        if (!_showLeave && _canEditHire && widget.entry.active)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              key: const Key('staff-leave'),
+              onPressed: _saving
+                  ? null
+                  : () async {
+                      final done = await showStaffLeaveFlow(context,
+                          membership: widget.membership, entry: widget.entry, pin: widget.pin);
+                      if (done && context.mounted) {
+                        showMessage(context, '已設定離職');
+                        Navigator.pop(context);
+                      }
+                    },
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('設定離職…'),
+            ),
+          ),
         if (_showLeave)
           ListTile(
             contentPadding: EdgeInsets.zero,
