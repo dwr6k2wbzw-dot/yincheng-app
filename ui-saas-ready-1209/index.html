@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://www.gstatic.com https://cdn.jsdelivr.net; worker-src 'self' blob: https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://yfulcyeoqavqarpfnznw.supabase.co; media-src 'self' data: blob:; connect-src 'self' data: blob: https://yfulcyeoqavqarpfnznw.supabase.co wss://yfulcyeoqavqarpfnznw.supabase.co https://www.gstatic.com https://fonts.gstatic.com https://fonts.googleapis.com https://cdn.jsdelivr.net; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'self'">
+  <!--
+    If you are serving your web app in a path other than the root, change the
+    href value below to reflect the base path you are serving from.
+
+    The path provided below has to start and end with a slash "/" in order for
+    it to work correctly.
+
+    For more details:
+    * https://developer.mozilla.org/en-US/docs/Web/HTML/Element/base
+
+    This is a placeholder for base href that will be replaced by the value of
+    the `--base-href` argument provided to `flutter build`.
+  -->
+  <base href="/yincheng-app/preview/ui-saas-ready-1209/">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+
+  <!--
+    Uncomment the tag below to lay the app out underneath the parts of the
+    screen that the device obstructs, such as a display cutout, the rounded
+    corners of the screen, or a home indicator.
+
+    Without it, the browser keeps the app clear of them, and `SafeArea` and
+    `MediaQuery.paddingOf` report no padding. With it, the app covers the whole
+    screen, and it is up to the app to keep its own content out of the way,
+    which is what `SafeArea` is for.
+  -->
+  <!-- <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"> -->
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="掌櫃（示範版）">
+  <link rel="apple-touch-icon" sizes="180x180" href="icons/zg-touch-180.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="icons/zg-favicon.png"/>
+
+  <title>掌櫃（示範版）</title>
+  <meta name="description" content="掌櫃示範版：一個人，也能把店顧好。不用註冊，資料是虛構的範例，重新整理就重來。">
+  <meta name="robots" content="noindex">
+  <link rel="manifest" href="manifest.json">
+<script id="yc-timing">
+window.ycMarks = [];
+window.ycMark = function (name) {
+  for (var i = 0; i < window.ycMarks.length; i++) if (window.ycMarks[i][0] === name) return;
+  window.ycMarks.push([name, performance.now()]);
+};
+window.addEventListener('flutter-first-frame', function () { window.ycMark('第一個畫面'); });
+window.ycLoadReport = function () {
+  var s = function (ms) { return (Math.round(ms / 100) / 10) + ' 秒'; };
+  var out = ['打開後經過的時間：'];
+  window.ycMarks.forEach(function (m) { out.push('・' + m[0] + '：' + s(m[1])); });
+  try {
+    var nav = performance.getEntriesByType('navigation')[0];
+    if (nav) out.splice(1, 0, '・網頁本身：' + s(nav.responseEnd));
+    var list = performance.getEntriesByType('resource').filter(function (r) { return r.duration > 150; })
+      .sort(function (a, b) { return b.duration - a.duration; }).slice(0, 8).map(function (r) {
+        var n = r.name.split('?')[0].split('/').slice(-2).join('/');
+        return '・' + n + '  ' + s(r.duration) + '  ' + (r.transferSize ? Math.round(r.transferSize / 1024) + 'KB' : '快取');
+      });
+    if (list.length) { out.push(''); out.push('最慢的檔案／查詢：'); out = out.concat(list); }
+  } catch (e) {}
+  out.push('');
+  out.push('網路：' + ((navigator.connection && navigator.connection.effectiveType) || '不明'));
+  var q = window.ycQuietErrors || [];
+  if (q.length) { out.push('打開之後的錯誤（沒跳出來）：' + q.length + ' 次'); out = out.concat(q.slice(-3)); }
+  return out.join('\n');
+};
+</script>
+<script id="yc-sw">
+if (false) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
+  });
+  // 這次是先用手機裡的上一版打開、新版已經在背景存好（tool/sw.js）：當成有新版，App 沒人操作時自己換（2026-12-09）
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'yc-stale') window.ycBuild = 'stale';
+  });
+}
+</script>
+<script id="yc-push">
+window.ycPushInfo = function () {
+  var ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var home = window.navigator.standalone === true || (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+  var ok = location.protocol === 'https:' && 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  if (!ok) return ios && !home ? 'ios-home' : 'unsupported';
+  if (Notification.permission === 'denied') return ios ? 'ios-denied' : 'denied';
+  return ios ? 'ios-ok' : 'ok';
+};
+window.ycPushReg = function () {
+  return Promise.race([navigator.serviceWorker.ready,
+    new Promise(function (_, no) { setTimeout(function () { no(new Error('通知服務還沒準備好，請重新整理再試')); }, 10000); })]);
+};
+window.ycPushCurrent = async function () {
+  try {
+    var reg = await navigator.serviceWorker.getRegistration();
+    var s = reg && await reg.pushManager.getSubscription();
+    return s ? JSON.stringify(s.toJSON()) : '';
+  } catch (e) { return ''; }
+};
+// 要在使用者點下去的當下叫（iPhone 一定要）：先問權限，再訂閱；公開金鑰換過就先退掉舊的
+window.ycPushSubscribe = async function (key) {
+  var p = await Notification.requestPermission();
+  if (p !== 'granted') throw new Error(p === 'denied' ? '通知被擋掉了' : '沒有允許通知');
+  var t = key.replace(/-/g, '+').replace(/_/g, '/');
+  var raw = atob(t + '==='.slice((t.length + 3) % 4));
+  var k = new Uint8Array(raw.length);
+  for (var i = 0; i < raw.length; i++) k[i] = raw.charCodeAt(i);
+  var reg = await window.ycPushReg();
+  var old = await reg.pushManager.getSubscription();
+  if (old) {
+    var ok = old.options && old.options.applicationServerKey &&
+      new Uint8Array(old.options.applicationServerKey).join() === k.join();
+    if (ok) return JSON.stringify(old.toJSON());
+    await old.unsubscribe();
+  }
+  var s = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+  return JSON.stringify(s.toJSON());
+};
+window.ycPushUnsubscribe = async function () {
+  var reg = await navigator.serviceWorker.getRegistration();
+  var s = reg && await reg.pushManager.getSubscription();
+  if (!s) return '';
+  var e = s.endpoint;
+  await s.unsubscribe();
+  return e;
+};
+// 點通知時 App 已經開著：service worker 送訊息過來，交給 App 切到那家店的班表
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    var d = e.data || {};
+    if (d.type !== 'yc-open' || !d.url) return;
+    if (window.ycOnPushOpen) window.ycOnPushOpen(d.url); else window.ycPushPendingUrl = d.url;
+  });
+}
+</script>
+<script id="yc-install">
+window.ycInstallEvt = null;
+window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.ycInstallEvt = e; });
+window.addEventListener('appinstalled', function () { window.ycInstallEvt = null; window.ycInstalled = true; });
+(function () {
+  try {
+    var u = new URL(location.href);
+    if (u.searchParams.has('openExternalBrowser')) {
+      u.searchParams.delete('openExternalBrowser');
+      history.replaceState(history.state, '', u.toString());
+    }
+  } catch (e) {}
+})();
+// installed 已經從桌面打開／prompt 安卓可以一鍵裝／ios、ios-other iPhone 從分享選單加／line、inapp 在 App 裡的瀏覽器／
+// android 安卓但還不能一鍵（照瀏覽器選單加）／desktop 電腦
+window.ycInstallInfo = function () {
+  var ua = navigator.userAgent || '';
+  var home = window.ycInstalled === true || window.navigator.standalone === true ||
+    (window.matchMedia && (window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: fullscreen)').matches));
+  if (home) return 'installed';
+  if (/ Line\//i.test(ua)) return 'line';
+  if (/FBAN|FBAV|FB_IAB|FBIOS|Instagram|Messenger|MicroMessenger/i.test(ua)) return 'inapp';
+  var ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (ios) return /CriOS|FxiOS|EdgiOS/.test(ua) ? 'ios-other' : 'ios';
+  if (/Android/i.test(ua)) return window.ycInstallEvt ? 'prompt' : 'android';
+  return 'desktop';
+};
+// 要在使用者點下去的當下叫：跳出手機的安裝框，回 accepted／dismissed／unavailable
+window.ycInstallPrompt = async function () {
+  var e = window.ycInstallEvt;
+  if (!e) return 'unavailable';
+  window.ycInstallEvt = null;
+  e.prompt();
+  try { var r = await e.userChoice; return r.outcome; } catch (err) { return 'dismissed'; }
+};
+// LINE 裡：同一個網址加上 openExternalBrowser=1 再打開一次，LINE 會改用手機的瀏覽器
+window.ycOpenInBrowser = function () {
+  var u = new URL(location.href);
+  u.searchParams.set('openExternalBrowser', '1');
+  location.href = u.toString();
+};
+</script>
+<script>window.ycBuild='a2852e4d';</script>
+</head>
+<body style="background:#0A0A09">
+<div id="boot" style="position:fixed;inset:0;z-index:-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;white-space:pre-wrap;color:#9C968A;background:#0A0A09;font:13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;letter-spacing:.08em"><img src="assets/assets/logos/zhanggui.png" alt="掌櫃" width="132" height="104" style="width:132px;height:auto"><div role="progressbar" aria-label="載入進度" style="margin-top:30px;width:132px;height:2px;border-radius:2px;background:rgba(239,231,216,.12);overflow:hidden"><i id="boot-fill" style="display:block;height:100%;width:6%;border-radius:2px;background:#D3B16E;transition:width .4s cubic-bezier(.2,.8,.2,1)"></i></div><div id="boot-stage" aria-live="polite" style="margin-top:14px;min-height:21px">正在下載程式</div></div>
+<script id="boot-js">
+(function () {
+  var t0 = Date.now(), rendered = false, failed = [];
+  // 記錄下載失敗的網址（只記路徑，不含查詢參數），方便回報
+  var origFetch = window.fetch;
+  window.fetch = function (input, init) {
+    var url = typeof input === 'string' ? input : (input && input.url) || '';
+    return origFetch.apply(this, arguments).catch(function (e) {
+      failed.push(String(url).split('?')[0]); throw e;
+    });
+  };
+  function note(msg) {
+    // App 已經畫出畫面：只在底部顯示一行小提示，不擋住操作
+    var n = document.getElementById('boot-note');
+    if (!n) {
+      n = document.createElement('div'); n.id = 'boot-note';
+      n.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:9999;padding:8px 12px;border-radius:8px;' +
+        'background:#232733;color:#FFB547;font:12px/1.5 -apple-system,sans-serif;white-space:pre-wrap';
+      n.onclick = function () { n.remove(); };
+      document.body.appendChild(n);
+    }
+    n.textContent = msg + '（點一下關閉）';
+  }
+  function res() {
+    // 各檔案下載時間與大小（最慢的 6 個），判斷是網路慢還是檔案壞掉
+    try {
+      var list = performance.getEntriesByType('resource').map(function (r) {
+        return r.name.split('?')[0].split('/').slice(-2).join('/') + '  ' + Math.round(r.duration / 100) / 10 + 's  ' +
+          (r.transferSize ? Math.round(r.transferSize / 1024) + 'KB' : (r.responseEnd ? '快取' : '未完成'));
+      });
+      return '\n\n進度：' + (window.ycStage || 'Dart 尚未啟動') + '\n檔案：\n' + list.slice(-8).join('\n');
+    } catch (e) { return ''; }
+  }
+  function show(msg) {
+    var full = msg + (failed.length ? '\n\n下載失敗：\n' + failed.slice(-3).join('\n') : '') + res();
+    if (rendered) { note(full); return; }
+    var b = document.getElementById('boot'); if (!b) return;
+    b.style.zIndex = '9999'; b.style.background = '#0A0A09'; b.style.color = '#FF5C6C'; b.style.letterSpacing = '0'; b.style.fontSize = '12px'; b.style.textAlign = 'left';
+    b.textContent = '啟動失敗：請重新整理再試一次；還是不行，請把這個畫面截圖給我們\n\n' + full + '\n\n已等待 ' + Math.round((Date.now() - t0) / 1000) + ' 秒';
+  }
+  window.addEventListener('flutter-first-frame', function () {
+    rendered = true; var b = document.getElementById('boot'); if (b) b.remove();
+  });
+  window.ycQuietErrors = [];
+  window.addEventListener('error', function (e) {
+    // App 打開之後：別的網站載入的程式（登入前的機器人驗證、Google 的繪圖引擎…）出錯，瀏覽器只給「Script error.」、
+    // 沒有任何細節，看了也沒辦法修，不跳出來，只記下次數（⋯ → 載入速度看得到；老闆 2026-12-08）。
+    // 打開途中的錯誤、我們自己程式的錯誤照樣顯示
+    // 2026-12-09（兩份實測報告：從次頁按返回常跳出「Uncaught main.dart.js」黑框、蓋住下方分頁）：App 打開之後的錯誤
+    // 一律不跳框，記下時間和訊息（⋯ → 載入速度看得到）；打開途中的錯誤照樣顯示（那時候畫面還沒出來，要知道卡在哪）
+    var msg = (e.message || e.error || '未知錯誤') + (e.filename ? '\n' + e.filename.split('/').pop().split('?')[0] + ':' + e.lineno : '');
+    if (rendered) {
+      window.ycQuietErrors.push(new Date().toLocaleTimeString() + ' ' + String(msg).slice(0, 120));
+      return;
+    }
+    show(msg);
+  });
+  window.addEventListener('unhandledrejection', function (e) {
+    var r = e.reason, msg = r && (r.message || r.toString()) || '未知錯誤';
+    if (rendered) {
+      window.ycQuietErrors.push(new Date().toLocaleTimeString() + ' ' + String(msg).slice(0, 120));
+      return;
+    }
+    show(msg);
+  });
+  setTimeout(function () {
+    if (!rendered && !document.querySelector('flutter-view, flt-glass-pane')) show('載入超過 30 秒還沒完成');
+  }, 30000);
+})();
+</script>
+<script id="zg-boot">
+(function () {
+  // 外觀（修改清單 #54）：這台裝置選了淺色、或跟手機而手機是淺色 → 載入畫面、瀏覽器上方的顏色也用米白，不會先黑一下。
+  // App 換配色時呼叫 ycThemeColor（lib/services/theme_pref.dart）；SharedPreferences 存在 localStorage 'flutter.saas_theme_choice'（JSON 字串；跟兩家店分開，lib/services/theme_pref.dart）
+  window.ycThemeColor = function (hex) {
+    var m = document.querySelector('meta[name="theme-color"]');
+    if (!m) { m = document.createElement('meta'); m.name = 'theme-color'; document.head.appendChild(m); }
+    m.content = hex;
+    document.body.style.background = hex;
+  };
+  var c = '';
+  try { c = JSON.parse(localStorage.getItem('flutter.saas_theme_choice') || '""'); } catch (e) {}
+  var light = c === 'light' || (c === 'system' && !!window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches); // 沒選過＝深色（老闆 2026-12-08）
+  window.ycThemeColor(light ? '#F4EFE6' : '#0A0A09');
+  if (!light) return;
+  var b = document.getElementById('boot'), f = document.getElementById('boot-fill');
+  if (b) {
+    b.style.background = '#F4EFE6'; b.style.color = '#655E52';
+    var img = b.querySelector('img'); if (img) img.src = 'assets/assets/brand/zhanggui_light.png';
+  }
+  if (f) { f.style.background = '#7D5E24'; f.parentNode.style.background = 'rgba(30,27,22,.10)'; }
+})();
+(function () {
+  var t0 = Date.now();
+  function tick() {
+    var fill = document.getElementById('boot-fill'), stage = document.getElementById('boot-stage');
+    if (!fill || !stage) return; // 第一個畫面出來、或啟動失敗改顯示錯誤訊息時就停
+    var t = (Date.now() - t0) / 1000, s = window.ycStage || '', p, msg;
+    if (s.indexOf('開始畫畫面') >= 0) { p = 95; msg = '快好了'; }
+    else if (s.indexOf('Supabase') >= 0) { p = 88; msg = '正在連線'; }
+    else if (s) { p = 80; msg = '正在準備'; }
+    else { p = 8 + 64 * (1 - Math.exp(-t / 5)); msg = t > 7 ? '正在下載程式・第一次打開會久一點' : '正在下載程式'; }
+    fill.style.width = p.toFixed(1) + '%';
+    if (stage.textContent !== msg) stage.textContent = msg;
+    setTimeout(tick, 160);
+  }
+  tick();
+})();
+(function () {
+  // 加到手機桌面用店家自己的名字和 logo（老闆 2026-12-08：像獨立建置的那一份一樣）。
+  // App 選到店之後呼叫 ycSetHomeIcon(店名, logo 網址)；登出、沒有店叫 ycSetHomeIcon('', '') 回到掌櫃。
+  // iPhone 加到主畫面讀當下頁面上的 apple-touch-icon、apple-mobile-web-app-title；Android Chrome 讀 manifest（這裡換成產生的）。
+  var orig = null, gen = 0, baseManifest = null;
+  function head(sel, make) {
+    var el = document.querySelector(sel);
+    if (!el) { el = make(); document.head.appendChild(el); }
+    return el;
+  }
+  function link(rel) { return head('link[rel="' + rel + '"]', function () { var l = document.createElement('link'); l.rel = rel; return l; }); }
+  function meta(name) { return head('meta[name="' + name + '"]', function () { var m = document.createElement('meta'); m.name = name; return m; }); }
+  function abs(u) { try { return new URL(u, document.baseURI).href; } catch (e) { return u; } }
+  function remember() {
+    if (orig) return;
+    orig = { title: document.title, appTitle: meta('apple-mobile-web-app-title').content || document.title,
+             touch: link('apple-touch-icon').href, icon: link('icon').href, manifest: link('manifest').href };
+  }
+  // logo 四個角的顏色：都不透明就回那個顏色（拿來當底色、滿版不留黑邊），有透明的回 null（老闆 2026-12-08）
+  function edgeColor(img) {
+    var n = 64, c = document.createElement('canvas'); c.width = c.height = n;
+    var x = c.getContext('2d');
+    x.drawImage(img, 0, 0, n, n);
+    var px = [[0, 0], [n - 1, 0], [0, n - 1], [n - 1, n - 1]].map(function (p) { return x.getImageData(p[0], p[1], 1, 1).data; });
+    if (px.some(function (d) { return d[3] < 250; })) return null;
+    var avg = [0, 1, 2].map(function (i) { return Math.round(px.reduce(function (a, d) { return a + d[i]; }, 0) / 4); });
+    return 'rgb(' + avg.join(',') + ')';
+  }
+  function draw(img, size, edge) {
+    var c = document.createElement('canvas'); c.width = c.height = size;
+    var x = c.getContext('2d');
+    // 不透明的 logo：底色用 logo 邊緣的顏色、整張放滿（長方形的上下或左右用同色補）；透明的 logo：深色底、放大到 84%
+    x.fillStyle = edge || '#0A0A09'; x.fillRect(0, 0, size, size);
+    var box = size * (edge ? 1 : 0.84), r = Math.min(box / img.naturalWidth, box / img.naturalHeight);
+    var w = img.naturalWidth * r, h = img.naturalHeight * r;
+    x.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+    return c.toDataURL('image/png');
+  }
+  function setManifest(name, icons) {
+    var done = function (base) {
+      var m = Object.assign({}, base || {});
+      m.name = name || m.name; m.short_name = name || m.short_name;
+      m.start_url = abs(m.start_url || '.'); m.scope = abs(m.scope || '.');
+      if (icons) m.icons = icons;
+      else if (m.icons) m.icons = m.icons.map(function (i) { return Object.assign({}, i, { src: abs(i.src) }); });
+      var blob = new Blob([JSON.stringify(m)], { type: 'application/manifest+json' });
+      link('manifest').href = URL.createObjectURL(blob);
+    };
+    if (baseManifest) return done(baseManifest);
+    fetch(orig.manifest).then(function (r) { return r.json(); }).then(function (j) { baseManifest = j; done(j); }).catch(function () { done(null); });
+  }
+  window.ycSetHomeIcon = function (name, logoUrl) {
+    try {
+      remember();
+      var my = ++gen;
+      name = (name || '').trim();
+      document.title = name || orig.title;
+      meta('apple-mobile-web-app-title').content = name || orig.appTitle;
+      if (!name) {
+        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon; link('manifest').href = orig.manifest;
+        return;
+      }
+      var fallback = function () {
+        if (my !== gen) return;
+        link('apple-touch-icon').href = orig.touch; link('icon').href = orig.icon;
+        setManifest(name, null);
+      };
+      if (!logoUrl) return fallback();
+      var img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = function () {
+        if (my !== gen) return;
+        try {
+          var edge = edgeColor(img);
+          var t180 = draw(img, 180, edge), t192 = draw(img, 192, edge), t512 = draw(img, 512, edge);
+          link('apple-touch-icon').href = t180; link('icon').href = t192;
+          setManifest(name, [{ src: t192, sizes: '192x192', type: 'image/png' }, { src: t512, sizes: '512x512', type: 'image/png' }]);
+        } catch (e) { fallback(); }
+      };
+      img.onerror = fallback;
+      img.src = logoUrl;
+    } catch (e) {}
+  };
+})();
+</script>
+  <!--
+    You can customize the "flutter_bootstrap.js" script.
+    This is useful to provide a custom configuration to the Flutter loader
+    or to give the user feedback during the initialization process.
+
+    For more details:
+    * https://docs.flutter.dev/platform-integration/web/initialization
+  -->
+  <script src="flutter_bootstrap.js?v=a2852e4d" async></script>
+<script id="yc-scan">
+// 照片縮小成長邊 2000 的 JPEG（老闆 2026-10-29：安卓手機拍照上傳失敗）
+//   安卓相機原圖動輒 5000 萬～2 億畫素，整張解開再畫到畫布，記憶體不夠就會失敗。
+//   先用 createImageBitmap 直接解成小圖（只指定一邊，比例自動維持），失敗才退回舊做法。
+window.ycShrinkImage = async function (f) {
+  var max = 2000;
+  var url = URL.createObjectURL(f);
+  try {
+    var img = new Image();
+    img.decoding = 'async';
+    await new Promise(function (ok, bad) {
+      img.onload = ok;
+      img.onerror = function () { bad(new Error('照片讀取失敗（格式不支援或檔案太大）')); };
+      img.src = url;
+    });
+    var w = img.naturalWidth, h = img.naturalHeight;
+    var k = Math.min(1, max / Math.max(w, h));
+    var src = img;
+    if (window.createImageBitmap && k < 1) {
+      try {
+        src = await createImageBitmap(f, w >= h
+          ? { resizeWidth: Math.round(w * k), resizeQuality: 'high' }
+          : { resizeHeight: Math.round(h * k), resizeQuality: 'high' });
+      } catch (e) { src = img; }
+    }
+    var cw = src === img ? Math.round(w * k) : src.width;
+    var ch = src === img ? Math.round(h * k) : src.height;
+    var c = document.createElement('canvas');
+    c.width = cw; c.height = ch;
+    c.getContext('2d').drawImage(src, 0, 0, cw, ch);
+    if (src.close) src.close();
+    var out = c.toDataURL('image/jpeg', 0.85);
+    if (!out || out.length < 100) throw new Error('照片讀取失敗（手機記憶體不足，請重拍或從相簿選）');
+    return out;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+};
+window.ycPickImage = function (fromLibrary) {
+  return new Promise(function (resolve, reject) {
+    var isAndroid = /Android/i.test(navigator.userAgent || '');
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/*';
+    // fromLibrary：直接開相簿（班表照片，老闆 2026-10-12）；否則 iPhone 直接開相機（送貨單、交接）
+    // 安卓不直接開相機（老闆 2026-10-29）：系統會讓人選「相機」或「相簿」。
+    //   安卓開相機時，瀏覽器可能被系統關掉，回來時 App 重新載入、照片就不見了；能從相簿選才有退路。
+    if (!fromLibrary && !isAndroid) input.setAttribute('capture', 'environment');
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    var finished = false, cancelTimer = null;
+    function finish(v, err) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(cancelTimer);
+      setTimeout(function () { input.remove(); }, 0);
+      if (err) reject(err); else resolve(v);
+    }
+    // 有些安卓手機從相機回來時，會先送「取消」再送「選好了」：取消先等一下，選好了就照常處理
+    input.addEventListener('cancel', function () {
+      clearTimeout(cancelTimer);
+      cancelTimer = setTimeout(function () { finish(null); }, 1500);
+    });
+    input.addEventListener('change', function () {
+      clearTimeout(cancelTimer);
+      var f = input.files && input.files[0];
+      if (!f) { finish(null); return; }
+      window.ycShrinkImage(f).then(function (v) { finish(v); }, function (e) { finish(null, e); });
+    });
+    input.click();
+  });
+};
+// 訂位頁的 logo、封面照（ops 0145，公版階段 2 第 2 步）：從相簿選，縮小後回傳 data URL。
+//   logo：長邊最多 800、存 PNG（保留透明背景），太大改 WebP；封面照：長邊最多 2400、JPEG 85%。
+//   公開檔案區一張最多 3MB，這裡壓到 2.8MB 以內才回傳。
+window.ycPickBrandImage = function (kind) {
+  return new Promise(function (resolve, reject) {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'image/png,image/jpeg,image/webp';
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    var finished = false, cancelTimer = null;
+    function finish(v, err) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(cancelTimer);
+      setTimeout(function () { input.remove(); }, 0);
+      if (err) reject(err); else resolve(v);
+    }
+    input.addEventListener('cancel', function () {
+      clearTimeout(cancelTimer);
+      cancelTimer = setTimeout(function () { finish(null); }, 1500);
+    });
+    input.addEventListener('change', async function () {
+      clearTimeout(cancelTimer);
+      var f = input.files && input.files[0];
+      if (!f) { finish(null); return; }
+      var url = URL.createObjectURL(f);
+      try {
+        var img = new Image();
+        await new Promise(function (ok, bad) {
+          img.onload = ok;
+          img.onerror = function () { bad(new Error('圖片讀取失敗（請選 PNG、JPG 或 WebP）')); };
+          img.src = url;
+        });
+        var logo = kind === 'logo';
+        var max = logo ? 800 : 2400;
+        var w = img.naturalWidth, h = img.naturalHeight;
+        if (w < 64 || h < 64) throw new Error('圖片太小了，請選大一點的圖');
+        var k = Math.min(1, max / Math.max(w, h));
+        var c = document.createElement('canvas');
+        c.width = Math.round(w * k); c.height = Math.round(h * k);
+        var g = c.getContext('2d');
+        g.imageSmoothingQuality = 'high';
+        g.drawImage(img, 0, 0, c.width, c.height);
+        var limit = 2.8 * 1024 * 1024 * 4 / 3; // data URL 的 base64 長度
+        var out = logo ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
+        if (out.length > limit) out = c.toDataURL('image/webp', 0.9);
+        if (out.length > limit || out.indexOf('data:image/') !== 0) out = c.toDataURL('image/jpeg', 0.8);
+        if (out.length > limit) throw new Error('圖片太大了，請換一張');
+        finish(out);
+      } catch (e) {
+        finish(null, e);
+      } finally {
+        URL.revokeObjectURL(url);
+      }
+    });
+    input.click();
+  });
+};
+// 選一個檔案（訂位搬家，ops 0148）：回 JSON 字串 {"name":檔名,"data":"data:…;base64,…"}；取消回 null。最多 5MB。
+window.ycPickFile = function (accept, maxMb) {
+  var limit = (maxMb || 5) * 1024 * 1024;
+  return new Promise(function (resolve, reject) {
+    var input = document.createElement('input');
+    input.type = 'file';
+    input.accept = accept || '';
+    input.style.cssText = 'position:fixed;left:-9999px;top:0;width:1px;height:1px;opacity:0';
+    document.body.appendChild(input);
+    var finished = false, cancelTimer = null;
+    function finish(v, err) {
+      if (finished) return;
+      finished = true;
+      clearTimeout(cancelTimer);
+      setTimeout(function () { input.remove(); }, 0);
+      if (err) reject(err); else resolve(v);
+    }
+    input.addEventListener('cancel', function () {
+      clearTimeout(cancelTimer);
+      cancelTimer = setTimeout(function () { finish(null); }, 1500);
+    });
+    input.addEventListener('change', function () {
+      clearTimeout(cancelTimer);
+      var f = input.files && input.files[0];
+      if (!f) { finish(null); return; }
+      if (f.size > limit) { finish(null, new Error('檔案太大了（最多 ' + (maxMb || 5) + 'MB）')); return; }
+      var rd = new FileReader();
+      rd.onload = function () { finish(JSON.stringify({ name: f.name, data: rd.result })); };
+      rd.onerror = function () { finish(null, new Error('檔案讀取失敗，請再選一次')); };
+      rd.readAsDataURL(f);
+    });
+    input.click();
+  });
+};
+// 語音（ops 0176 文件庫）：說話轉文字（瀏覽器的語音辨識，iPhone Safari 也有）、把回答唸出來（手機內建語音，免費）
+window.ycSpeechOk = function () { return !!(window.SpeechRecognition || window.webkitSpeechRecognition); };
+window.ycListen = function (lang) {
+  return new Promise(function (resolve, reject) {
+    var R = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!R) { reject(new Error('這支手機不支援語音輸入，請用鍵盤上的麥克風')); return; }
+    var r = new R();
+    r.lang = lang || 'zh-TW'; r.interimResults = false; r.maxAlternatives = 1; r.continuous = false;
+    var done = false, text = '';
+    r.onresult = function (e) {
+      for (var i = e.resultIndex; i < e.results.length; i++) { if (e.results[i].isFinal) text += e.results[i][0].transcript; }
+    };
+    r.onerror = function (e) {
+      if (done) return; done = true;
+      reject(new Error(e.error === 'not-allowed' || e.error === 'service-not-allowed' ? '沒有麥克風權限，請到手機設定允許'
+        : e.error === 'no-speech' ? '沒有聽到聲音，請再說一次' : '語音辨識失敗，請再試一次'));
+    };
+    r.onend = function () { if (done) return; done = true; resolve(text.trim()); };
+    window.ycListenStop = function () { try { r.stop(); } catch (e) {} };
+    try { r.start(); } catch (e) { done = true; reject(new Error('語音辨識啟動失敗，請再試一次')); }
+  });
+};
+window.ycListenStop = function () {};
+window.ycSpeak = function (text) {
+  try {
+    var s = window.speechSynthesis;
+    if (!s || !window.SpeechSynthesisUtterance) return false;
+    s.cancel();
+    var u = new SpeechSynthesisUtterance(text);
+    u.lang = 'zh-TW'; u.rate = 1.05;
+    var vs = s.getVoices() || [], v = null;
+    for (var i = 0; i < vs.length; i++) { if (/zh[-_]TW/i.test(vs[i].lang)) { v = vs[i]; break; } }
+    if (!v) { for (var j = 0; j < vs.length; j++) { if (/^zh/i.test(vs[j].lang)) { v = vs[j]; break; } } }
+    if (v) u.voice = v;
+    s.speak(u);
+    return true;
+  } catch (e) { return false; }
+};
+window.ycSpeakStop = function () { try { window.speechSynthesis.cancel(); } catch (e) {} };
+window.ycIsSpeaking = function () { try { return !!window.speechSynthesis.speaking; } catch (e) { return false; } };
+// App 新版本檢查（小鈴鐺）：deploy.yml 會寫入 window.ycBuild 與 version.txt，兩者不同就代表有新版
+window.ycCheckUpdate = async function () {
+  try {
+    if (!window.ycBuild) return false;
+    var r = await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' });
+    if (!r.ok) return false;
+    var v = (await r.text()).trim();
+    if (!/^[0-9a-f]{6,40}$/.test(v)) return false;
+    window.ycLatest = v;
+    return v !== window.ycBuild;
+  } catch (e) { return false; }
+};
+window.ycReload = function () {
+  location.replace(location.pathname + '?u=' + Date.now() + location.hash);
+};
+// 重新載入前記下現在的分頁、要換成哪一版（載入後 ycTakeUpdated 讀回來：切回那一頁、真的換好了才說「已更新到最新版」）
+window.ycMarkUpdated = function (tab) {
+  try { sessionStorage.setItem('yc_updated', JSON.stringify({ tab: tab || '', v: window.ycLatest || '' })); } catch (e) {}
+};
+window.ycTakeUpdated = function () {
+  try {
+    var s = sessionStorage.getItem('yc_updated');
+    if (s === null) return null;
+    sessionStorage.removeItem('yc_updated');
+    var o = JSON.parse(s) || {};
+    return JSON.stringify({ tab: o.tab || '', ok: !!o.v && o.v === window.ycBuild });
+  } catch (e) { return null; }
+};
+// 自動更新（老闆 2026-12-08「不要手動按更新」）：什麼時候換由 App 判斷（lib/widgets/auto_updater.dart）。
+// 同一個新版 30 分鐘內只自動換一次：萬一載回來還是舊版（手機暫存、網路慢），不會一直重新整理，改由小鈴鐺提醒
+window.ycAutoReload = function (tab) {
+  try {
+    var v = window.ycLatest || '', k = 'yc_auto_reload', last = (localStorage.getItem(k) || '').split('|');
+    if (!v || (last[0] === v && Date.now() - (+last[1] || 0) < 30 * 60 * 1000)) return false;
+    localStorage.setItem(k, v + '|' + Date.now());
+  } catch (e) { return false; }
+  window.ycMarkUpdated(tab);
+  window.ycReload();
+  return true;
+};
+// 存檔（損益表）：手機用分享選單（可選「儲存到檔案」），不支援就直接下載
+window.ycSaveFile = async function (bytes, name, mime) {
+  var file = new File([bytes], name, { type: mime });
+  if (navigator.canShare && navigator.share) {
+    try {
+      if (navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: name });
+        return 'shared';
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return 'cancel';
+    }
+  }
+  var url = URL.createObjectURL(file);
+  var a = document.createElement('a');
+  a.href = url; a.download = name; a.style.display = 'none';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
+  return 'downloaded';
+};
+// 登入／註冊前的機器人驗證（公版，Cloudflare Turnstile；2026-12-02）。只有公版那一份 App 建置時有給 site key，
+// Dart 才會呼叫；其他建置不會載入 Cloudflare 的程式。大部分人看不到任何畫面（自動通過），
+// 需要確認時才跳出 Cloudflare 的小框。回傳一次性 token；按取消、逾時、載入失敗都丟錯（訊息是中文）。
+window.ycCaptcha = function (siteKey) {
+  return new Promise(function (ok, bad) {
+    var done = false, wid = null;
+    var wrap = document.createElement('div');
+    wrap.style.cssText = 'position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;background:rgba(10,10,9,.72)';
+    var box = document.createElement('div');
+    box.style.cssText = 'background:#16150F;border:1px solid #3A3426;border-radius:14px;padding:18px 18px 12px;color:#E9E4D8;font:15px/1.5 system-ui,sans-serif;text-align:center;min-width:300px';
+    box.innerHTML = '<div style="margin-bottom:10px">確認你不是機器人…</div><div id="yc-cf"></div>';
+    var cancel = document.createElement('button');
+    cancel.textContent = '取消';
+    cancel.style.cssText = 'margin-top:8px;background:none;border:0;color:#B9B2A2;font:inherit;padding:10px 16px;cursor:pointer';
+    box.appendChild(cancel); wrap.appendChild(box); document.body.appendChild(wrap);
+    function end(err, token) {
+      if (done) return; done = true; clearTimeout(timer);
+      try { if (wid !== null && window.turnstile) window.turnstile.remove(wid); } catch (e) {}
+      wrap.remove();
+      if (err) bad(new Error(err)); else ok(token);
+    }
+    cancel.onclick = function () { end('已取消'); };
+    var timer = setTimeout(function () { end('驗證逾時，請再試一次'); }, 90000);
+    function render() {
+      if (done) return;
+      wid = window.turnstile.render('#yc-cf', {
+        sitekey: siteKey, action: 'auth', theme: 'dark', language: 'zh-tw',
+        callback: function (t) { end(null, t); },
+        'error-callback': function () { end('驗證沒有通過，請再試一次'); },
+        'expired-callback': function () { end('驗證逾時，請再試一次'); }
+      });
+    }
+    if (window.turnstile) { render(); return; }
+    window.ycCaptchaReady = render;
+    var sc = document.createElement('script');
+    sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=ycCaptchaReady';
+    sc.async = true;
+    sc.onerror = function () { end('驗證程式下載失敗，請檢查網路'); };
+    document.head.appendChild(sc);
+  });
+};
+window.ycOcr = async function (dataUrl) {
+  if (!window.Tesseract) {
+    await new Promise(function (ok, bad) {
+      var sc = document.createElement('script');
+      sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      sc.onload = ok;
+      sc.onerror = function () { bad(new Error('辨識程式下載失敗，請檢查網路')); };
+      document.head.appendChild(sc);
+    });
+  }
+  var worker = await Tesseract.createWorker(['chi_tra', 'eng']);
+  try {
+    var r = await worker.recognize(dataUrl);
+    return r.data.text || '';
+  } finally {
+    await worker.terminate();
+  }
+};
+</script>
+<div id="yc-preview" role="note" style="position:fixed;top:0;left:0;right:0;z-index:9998;pointer-events:none;padding:env(safe-area-inset-top,0px) 8px 0;background:rgba(255,181,71,.92);color:#111;text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font:600 10px/14px -apple-system,BlinkMacSystemFont,sans-serif;letter-spacing:.04em">預覽版・示範資料，重新整理會重來</div>
+</body>
+</html>
