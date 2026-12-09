@@ -99,7 +99,16 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final label = _state?.tabRequest.value;
     if (label == null) return;
     _state!.tabRequest.value = null;
-    if (mounted) _go(label);
+    if (!mounted) return;
+    if (label == '提醒') {
+      // 點「今天要做」的推播（ops 0228）：打開那家店的提醒
+      final m = _state!.current;
+      if (m != null) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: m, initialTab: 1)));
+      }
+      return;
+    }
+    _go(label);
   }
 
   /// 「只能看」擋下來的提示條上那顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）：只有老闆，從主畫面打開方案頁

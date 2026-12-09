@@ -4,12 +4,18 @@
 final _uuid = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
+/// 點通知要打開哪一頁：schedule＝班表（0212）、reminders＝提醒（0228 指定日期的提醒）
+const pushOpenTargets = {'schedule', 'reminders'};
+
 /// 通知要打開的店；不是點通知打開的回 null
 String? pushOpenStore(Uri u) {
-  if (u.queryParameters['open'] != 'schedule') return null;
+  if (!pushOpenTargets.contains(u.queryParameters['open'])) return null;
   final sid = u.queryParameters['sid'];
   return sid != null && _uuid.hasMatch(sid) ? sid.toLowerCase() : null;
 }
+
+/// 要切到哪一頁：班表回「班表」分頁、提醒回「提醒」（主畫面另外打開交接・提醒頁的提醒分頁）
+String pushOpenTab(Uri u) => u.queryParameters['open'] == 'reminders' ? '提醒' : '班表';
 
 /// 推播的狀態（瀏覽器回的）
 enum PushState {

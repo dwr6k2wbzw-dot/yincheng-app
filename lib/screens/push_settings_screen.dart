@@ -10,7 +10,7 @@ import '../services/push.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：老闆選的兩種——班表公布、自己的班被別人改了。
+/// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：班表公布、自己的班被別人改了；0228 加指定日期的提醒「今天要做」。
 /// 每支手機各自打開；iPhone 要先把 App 加到主畫面才收得到。
 class PushSettingsScreen extends StatefulWidget {
   const PushSettingsScreen({super.key, this.bridge});
@@ -192,20 +192,22 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Text('有這兩件事，會推到這支手機：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          child: Text('有這三件事，會推到這支手機：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
         SectionCard(
           child: Column(children: [
             _kind(Icons.event_available_outlined, '班表公布', '老闆、店長公布新的班表時。'),
             Divider(height: 16, color: AppColors.line),
             _kind(Icons.swap_horiz, '你的班被換了', '別人改了、或對調了你某一天的班（自己改的不會通知）。'),
+            Divider(height: 16, color: AppColors.line),
+            _kind(Icons.alarm, '今天要做', '指定日期的提醒，到那天下午 3 點（指定給你、你當天有班、或沒指定給誰的）。'),
           ]),
         ),
         const SizedBox(height: 16),
         SectionCard(child: _control()),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-          child: Text('只會通知你自己的班。點通知會打開那家店的班表。',
+          child: Text('班表只會通知你自己的班。點通知會打開那家店的班表或提醒。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ),
       ]),
