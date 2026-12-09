@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:intl/intl.dart' show NumberFormat;
 import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -8966,7 +8965,7 @@ class DemoRepository implements Repository {
     }
     }
     if (confirmed.contains('vendor')) {
-    // 月結廠商：同廠商加總；全部核銷過＝已付款
+    // 月結廠商：同廠商加總（不分類別）；打勾＝已匯款，跟核銷無關（ops 0230）；扣完是負的不列
     final contacts = await vendorContacts(storeId);
     final groups = <String, List<Purchase>>{};
     for (final p in await monthPurchases(storeId, m)) {
@@ -8975,13 +8974,13 @@ class DemoRepository implements Repository {
     }
     for (final g in groups.entries) {
       final total = g.value.fold(0.0, (a, p) => a + p.amount);
-      final unpaid = g.value.where((p) => !p.reconciled).fold(0.0, (a, p) => a + p.amount);
+      if (total <= 0) continue;
       final c = contacts.where((c) => c.name.trim() == g.key).firstOrNull;
       final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
       out.add(item('ven:n:${g.key}', 'vendor', g.key,
-          '${g.value.length} 筆進貨${unpaid > 0 && unpaid < total ? '・已核銷 ${NumberFormat('#,##0').format((total - unpaid).round())}' : ''}',
-          unpaid > 0 ? unpaid : total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
-          bank: c?.bank, account: c?.account, autoPaid: unpaid == 0));
+          '${g.value.length} 筆進貨',
+          total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
+          bank: c?.bank, account: c?.account));
     }
     }
     // 手動加的（ops 0226）

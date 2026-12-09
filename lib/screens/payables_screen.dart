@@ -4,6 +4,7 @@ import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
+import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
@@ -262,7 +263,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
             ),
             Text(
                 '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付。'
-                '匯好了就勾起來；${sw('已核銷')}的進貨自動算付過了。',
+                '匯好了就勾起來。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -678,6 +679,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 Text(it.detail,
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
+              // 月結廠商：同一家不分類別合併一行，點這裡看各類別的明細（老闆 2026-12-09）
+              if (it.kind == 'vendor')
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('vendor-detail-${it.key}'),
+                    onPressed: () => _vendorDetail(it),
+                    icon: const Icon(Icons.list_alt_outlined, size: 18),
+                    label: const Text('看各類別明細'),
+                  ),
+                ),
               const SizedBox(height: 2),
               Text(dueText,
                   style: TextStyle(
@@ -730,6 +742,84 @@ class _PayablesScreenState extends State<PayablesScreen> {
           ),
         ),
       ]),
+    );
+  }
+
+  /// 這家廠商這個月的月結進貨照類別分（跟帳務、進貨頁同一套：類別順序、舊類別合併、廠商認法）
+  Future<void> _vendorDetail(PayableItem it) async {
+    final repo = _repo, month = _month;
+    final future = () async {
+      final list = await repo.monthPurchases(_sid, month);
+      final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
+      final rules = await VendorRules.load(repo, _sid, widget.membership.storeName);
+      return vendorCategoryBreakdown(list, cats, rules, it.name);
+    }();
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: FutureBuilder<List<VendorCategoryPart>>(
+          future: future,
+          builder: (c, snap) {
+            if (snap.hasError) {
+              return Padding(padding: const EdgeInsets.all(24), child: Text(friendlyError(snap.error!)));
+            }
+            final parts = snap.data;
+            if (parts == null) {
+              return const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()));
+            }
+            return ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
+              child: ListView(
+                shrinkWrap: true,
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                children: [
+                  Row(children: [
+                    Expanded(
+                      child: Text('${it.name}・${month.month} 月',
+                          style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+                    ),
+                    Text(ntd(it.amount), style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Text('同一家不分類別合併成一筆匯款；退貨照扣', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  if (parts.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 16),
+                      child: Text('找不到這家的進貨', style: TextStyle(color: AppColors.muted)),
+                    ),
+                  for (final part in parts) ...[
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Expanded(
+                        child: Text(part.category,
+                            style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                      ),
+                      Text(ntd(part.total), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+                    ]),
+                    for (final p in part.items)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 0, 0),
+                        child: Row(children: [
+                          Text(dateText(p.purchaseDate), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text((p.memo ?? '').trim(),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                          ),
+                          Text(ntd(p.amount), style: const TextStyle(fontSize: AppType.small)),
+                        ]),
+                      ),
+                  ],
+                ],
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 
