@@ -539,6 +539,22 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   $('q').addEventListener('input', function () { clearTimeout(qt); qt = setTimeout(function () { query = $('q').value.trim(); writeUrl(); renderLedger(); }, 150); });
   $('refresh').addEventListener('click', load);
 
+  // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
+  // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
+  var ADMIN_VERSION = '2026-12-10b';
+  (async function () {
+    try {
+      var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
+      var m = t.match(/ADMIN_VERSION = '([^']+)'/);
+      var last = +(sessionStorage.getItem('zg-admin-reloaded') || 0);
+      if (m && m[1] !== ADMIN_VERSION && Date.now() - last > 600000) {
+        sessionStorage.setItem('zg-admin-reloaded', String(Date.now()));
+        var q = new URLSearchParams(location.search); q.set('v', m[1]);
+        location.replace(location.pathname + '?' + q.toString());
+      }
+    } catch (e) {}
+  })();
+
   readUrl();
   sb.auth.getSession().then(function (r) {
     if (r.data && r.data.session) load(); else { show('signin'); }
