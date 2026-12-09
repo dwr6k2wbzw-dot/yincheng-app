@@ -50,8 +50,8 @@ import 'schedule_screen.dart';
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, this.saasNav = AppConfig.selfSignup});
 
-  /// 公版的下方分頁：總覽、訂位、班表與人事、帳務、更多（修改清單 #31，老闆 2026-12-06：只改公版）。
-  /// 兩家店照舊：總覽、營收、進貨、庫存、班表，右上角「⋯」選單
+  /// 公版（老闆 2026-12-09：版面跟兩家店一樣）：下方分頁同樣是總覽、營收、帳務、進貨與庫存、班表，
+  /// 右上角「⋯」換成公版的選單（[MoreMenuButton]）；兼職照舊交接、訂位、班表、庫存
   final bool saasNav;
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -66,23 +66,13 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   late final AnimationController _fade = AnimationController(vsync: this, duration: AppMotion.fast, value: 1);
   late final Animation<double> _fadeCurve = CurvedAnimation(parent: _fade, curve: AppMotion.curve);
 
-  // 公版「帳務」分頁裡現在看哪一個（營收、進貨、庫存）
-  final _ledgerSeg = ValueNotifier<String>('營收');
   // 兩家店「進貨與庫存」分頁裡現在看哪一個（老闆 2026-12-08：進貨併到庫存，原本的進貨分頁改成帳務）
   final _stockSeg = ValueNotifier<String>('進貨');
   // 上一次畫面上的分頁名稱（_go 對照用）
   List<String> _labels = const [];
 
   void _go(String label) {
-    // 公版：營收、進貨、庫存收進「帳務」，班表改叫「班表與人事」（別的畫面還是用原本的名字要求切過來）
-    if (widget.saasNav) {
-      if (const {'營收', '進貨', '庫存'}.contains(label) && _labels.contains('帳務')) {
-        _ledgerSeg.value = label;
-        label = '帳務';
-      } else if (label == '班表') {
-        label = '班表與人事';
-      }
-    } else if (const {'進貨', '庫存'}.contains(label) && _labels.contains('進貨與庫存')) {
+    if (const {'進貨', '庫存'}.contains(label) && _labels.contains('進貨與庫存')) {
       _stockSeg.value = label;
       label = '進貨與庫存';
     }
@@ -124,7 +114,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   void dispose() {
     if (openPlanFromMessage == _planFromMessage) openPlanFromMessage = null;
     _state?.tabRequest.removeListener(_onTabRequest);
-    _ledgerSeg.dispose();
+    _stockSeg.dispose();
     _fade.dispose();
     super.dispose();
   }
@@ -229,8 +219,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
     final hasSchedule = StoreFeatures.of(m.storeName).schedule;
-    final tabs = widget.saasNav
-        ? _saasTabs(m, kiosk, hasSchedule)
+    final tabs = widget.saasNav && m.isPartTime
+        ? _saasPartTimeTabs(m, kiosk, hasSchedule)
         : <(Widget, NavigationDestination)>[
             if (kiosk != null && kiosk.storeId == m.storeId)
               (
@@ -289,7 +279,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               ),
             ],
           ];
-    if (hasSchedule && !widget.saasNav) {
+    if (hasSchedule && !(widget.saasNav && m.isPartTime)) {
       tabs.add((
         ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
         const NavigationDestination(
@@ -304,9 +294,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位', '進貨與庫存'}.contains(labels[tab]);
     final appBar = AppBar(
             title: _StoreSwitcher(state: state),
-            actions: widget.saasNav
-                ? _saasActions(m, hasSchedule)
-                : [
+            actions: [
                     // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
                     if (canUseAssistant(m))
                       IconButton(
@@ -322,7 +310,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                       membership: m,
                       onOpenSchedule: hasSchedule ? () => _go('班表') : null,
                     ),
-                    PopupMenuButton<String>(
+                    // 公版的「⋯」選單（老闆 2026-12-09：原本下方的「更多」分頁收回這裡）
+                    if (widget.saasNav) MoreMenuButton(key: ValueKey('more-${m.storeId}'), membership: m),
+                    if (!widget.saasNav) PopupMenuButton<String>(
                       tooltip: '更多',
                       onSelected: (v) async {
                         if (v == 'docs') {
@@ -536,60 +526,24 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         : mobile;
   }
 
-  /// 公版的下方分頁（修改清單 #31）：總覽、訂位、班表與人事、帳務、更多。
-  /// 兼職：交接、訂位、班表與人事、庫存、更多（兼職看不到營收、進貨）。打卡平板第一頁照舊是打卡
-  List<(Widget, NavigationDestination)> _saasTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
+  /// 公版的兼職（店裡平板的公用帳號）：交接、訂位、班表、庫存（看不到營收、進貨）。打卡平板第一頁照舊是打卡
+  List<(Widget, NavigationDestination)> _saasPartTimeTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
     NavigationDestination dest(IconData icon, String label) =>
         NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
     return [
       if (kiosk != null && kiosk.storeId == m.storeId)
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
-      // 兼職的「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
-      if (m.isPartTime)
-        (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接'))
-      else
-        (DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m), dest(Icons.home_outlined, '總覽')),
+      // 「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
+      (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
       (
         ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
         dest(Icons.event_seat_outlined, '訂位'),
       ),
       if (hasSchedule)
-        (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表與人事')),
-      if (m.isPartTime)
-        (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存'))
-      else
-        (
-          LedgerScreen(
-              key: ValueKey('l-${m.storeId}'),
-              membership: m,
-              segment: _ledgerSeg,
-              revenueMonth: _revenueMonth,
-              onRevenueMonthChanged: (month) => _revenueMonth = month),
-          dest(Icons.account_balance_wallet_outlined, '帳務'),
-        ),
-      (MoreScreen(key: ValueKey('more-${m.storeId}'), membership: m), dest(Icons.menu, '更多')),
+        (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表')),
+      (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存')),
     ];
   }
-
-  /// 公版標題列右上角：圖示下面加字（只有圖示看不懂，修改清單 #31）；原本的「⋯」選單搬到「更多」分頁
-  List<Widget> _saasActions(Membership m, bool hasSchedule) => [
-        if (canUseAssistant(m))
-          LabeledIconButton(
-            key: ValueKey('ai-${m.storeId}'),
-            icon: const Icon(Icons.auto_awesome_outlined),
-            label: 'AI 助理',
-            onPressed: () => Navigator.of(context)
-                .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
-          ),
-        HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m, labeled: true),
-        NotificationBell(
-          key: ValueKey('bell-${m.storeId}'),
-          membership: m,
-          labeled: true,
-          onOpenSchedule: hasSchedule ? () => _go('班表') : null,
-        ),
-        const SizedBox(width: 6),
-      ];
 }
 
 /// 標題列下面一條：試用剩幾天、只能看（公版，ops 0188）。老闆點了到「方案與付款」

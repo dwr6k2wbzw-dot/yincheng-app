@@ -126,7 +126,7 @@ class _StartTodoCardState extends State<StartTodoCard> {
     try {
       await (await SharedPreferences.getInstance()).setBool(startHiddenKey(_store), true);
     } catch (_) {}
-    if (mounted) showMessage(context, '收起來了，之後從下方「更多 → 新手待辦」打開');
+    if (mounted) showMessage(context, '收起來了，之後從右上角「⋯ → 新手待辦」打開');
   }
 
   Future<void> _pick(String focus) async {

@@ -941,7 +941,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           text: sw('還沒對應 App 帳號'),
           icon: Icons.link_off,
           detail: AppConfig.selfSignup
-              ? '回到「更多 → 員工」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
+              ? '回到「右上角 ⋯ → 員工」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
                   '沒連結的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。'
               : '回到「員工資料」名單點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
                   '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
@@ -961,7 +961,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         )
       else if (!_verified)
         // 第四份報告 Q17：原本指去已經沒有的「班表 → 班表人員」（12/6 起員工名單合一）
-        Text('${AppConfig.selfSignup ? '回到「更多 → 員工」' : '回到「員工資料」名單'}點這個人，重新指定一次同一個帳號就生效', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Text('${AppConfig.selfSignup ? '回到「右上角 ⋯ → 員工」' : '回到「員工資料」名單'}點這個人，重新指定一次同一個帳號就生效', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
     ]);
   }
 

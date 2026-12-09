@@ -13,8 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
-import 'package:yincheng_ops/screens/ledger_screen.dart';
-import 'package:yincheng_ops/screens/more_screen.dart';
+import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/services/theme_pref.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -64,14 +63,14 @@ void main() {
     await _pump(tester, const Size(1440, 900));
     expect(find.byKey(const Key('desktop-nav')), findsOneWidget);
     expect(find.byType(NavigationBar), findsNothing);
-    for (final t in ['總覽', '訂位', '班表與人事', '帳務', '更多']) {
+    for (final t in ['總覽', '營收', '帳務', '進貨與庫存', '班表']) {
       expect(find.byKey(Key('side-nav-$t')), findsOneWidget, reason: t);
     }
     await tester.tap(find.byKey(const Key('side-nav-帳務')));
     await tester.pumpAndSettle();
-    expect(find.byType(LedgerScreen), findsOneWidget);
+    expect(find.byType(StoreLedgerScreen), findsOneWidget);
     // 內容不會拉滿整個螢幕：最寬 1120
-    expect(tester.getSize(find.byType(LedgerScreen)).width,
+    expect(tester.getSize(find.byType(StoreLedgerScreen)).width,
         lessThanOrEqualTo(1120));
     await tester.pumpWidget(const SizedBox());
   });
@@ -92,23 +91,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('更多 → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
+  testWidgets('公版：⋯ → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
     await _pump(tester, const Size(390, 844), palette: StorePalette.light);
-    themeChoice.value = ThemeChoice.system; // 先選成跟手機，看選單能不能換
-    await tester.tap(find.descendant(
-        of: find.byType(NavigationBar), matching: find.text('更多')));
+    themeChoice.value = ThemeChoice.system;
+    await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')));
     await tester.pumpAndSettle();
-    final more = find.byType(MoreScreen);
-    final tile = find.byKey(const Key('more-theme'));
-    await tester.scrollUntilVisible(tile, 200,
-        scrollable:
-            find.descendant(of: more, matching: find.byType(Scrollable)).first);
-    // 只露出一半時點不到（更多裡少了 AI 助理那一格，位置跟著變）：整格捲進畫面再點
-    await tester.ensureVisible(tile);
-    await tester.pumpAndSettle();
-    expect(find.descendant(of: tile, matching: find.text('跟手機設定・只改這台裝置')),
-        findsOneWidget);
-    await tester.tap(tile);
+    await tester.tap(find.byKey(const Key('more-theme')));
     await tester.pumpAndSettle();
     for (final k in ['theme-system', 'theme-dark', 'theme-light']) {
       expect(find.byKey(Key(k)), findsOneWidget, reason: k);
@@ -116,8 +104,6 @@ void main() {
     await tester.tap(find.byKey(const Key('theme-light')));
     await tester.pumpAndSettle();
     expect(themeChoice.value, ThemeChoice.light);
-    expect(find.descendant(of: tile, matching: find.text('淺色・只改這台裝置')),
-        findsOneWidget);
     final prefs = await tester.runAsync(SharedPreferences.getInstance);
     expect(prefs!.getString('theme_choice'), 'light');
     await tester.pumpWidget(const SizedBox());

@@ -1,13 +1,11 @@
-// 公版的下方分頁重排（修改清單 #31，老闆 2026-12-06：只改公版）：
-// 總覽、訂位、班表與人事、帳務（營收／進貨／庫存）、更多；設定集中一頁；進階功能寫誰能用、費用；標題列的圖示加字。
-// 兩家店（saasNav: false）照舊：總覽、營收、進貨、庫存、班表＋右上角「⋯」。
+// 公版的版面跟兩家店一樣（老闆 2026-12-09）：下方分頁總覽、營收、帳務、進貨與庫存、班表，
+// 訂位從總覽的今日訂位卡進，原本的「更多」分頁收回右上角「⋯」；兼職照舊交接、訂位、班表、庫存。
 // AppState 會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/saas_nav_test.dart
 @TestOn('browser')
 library;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -17,12 +15,11 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
-import 'package:yincheng_ops/screens/ledger_screen.dart';
-import 'package:yincheng_ops/screens/more_screen.dart';
 import 'package:yincheng_ops/screens/purchases_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/screens/settings_screen.dart';
+import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 只有一家店、身分照 [role]（示範帳號沒有兼職可以登入）
@@ -74,169 +71,105 @@ Future<void> _tapTab(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
+
+Future<void> _openMenu(WidgetTester tester) async {
+  await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')));
+  await tester.pumpAndSettle();
+}
+
+int _selected(WidgetTester tester) =>
+    tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex;
+
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  testWidgets('老闆：總覽、訂位、班表與人事、帳務、更多；右上角圖示有字、沒有「⋯」', (tester) async {
+  testWidgets('老闆：總覽、營收、帳務、進貨與庫存、班表；右上角 AI 助理、交接、通知、⋯（跟兩家店一樣）', (tester) async {
     await _pump(tester, Role.owner);
-    expect(_tabs(tester), ['總覽', '訂位', '班表與人事', '帳務', '更多']);
+    expect(_tabs(tester), ['總覽', '營收', '帳務', '進貨與庫存', '班表']);
     final bar = find.byType(AppBar);
-    for (final t in ['AI 助理', '交接', '通知']) {
-      expect(find.descendant(of: bar, matching: find.text(t)), findsOneWidget,
-          reason: t);
+    for (final t in ['AI 助理', '更多']) {
+      expect(find.descendant(of: bar, matching: find.byTooltip(t)), findsOneWidget, reason: t);
     }
-    expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsNothing);
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('訂位分頁：沒有第二條標題列；工具是有字的按鈕', (tester) async {
-    await _pump(tester, Role.owner);
-    await _tapTab(tester, '訂位');
-    final res = find.byType(ReservationsScreen);
-    expect(res, findsOneWidget);
-    expect(
-        find.descendant(of: res, matching: find.byType(AppBar)), findsNothing);
-    for (final t in ['訂位網址', '桌位', '訂位設定']) {
-      expect(find.descendant(of: res, matching: find.text(t)), findsWidgets,
-          reason: t);
-    }
-    await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('帳務：上面切營收、進貨、庫存；別的畫面要「進貨」「班表」會切到對的分頁', (tester) async {
-    final state = await _pump(tester, Role.owner);
+    // 帳務是兩家店那一頁（薪資、月結廠商、待匯款、其他支出）
     await _tapTab(tester, '帳務');
-    final seg = find.byKey(const Key('ledger-seg'));
-    for (final t in ['營收', '進貨', '庫存']) {
-      expect(find.descendant(of: seg, matching: find.text(t)), findsOneWidget,
-          reason: t);
-    }
-    await tester.tap(find.descendant(of: seg, matching: find.text('進貨')));
-    await tester.pumpAndSettle();
-    expect(find.byType(PurchasesScreen), findsOneWidget);
+    expect(find.byType(StoreLedgerScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 
-    // 開始使用的「排班」、通知的班表 → 班表與人事
+  testWidgets('訂位從總覽的今日訂位卡進', (tester) async {
+    await _pump(tester, Role.owner);
+    final card = find.byType(ReservationSummaryCard);
+    await tester.scrollUntilVisible(card, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(card);
+    await tester.pumpAndSettle();
+    expect(find.byType(ReservationsScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('別的畫面要「營收」「進貨」「班表」會切到對的分頁', (tester) async {
+    final state = await _pump(tester, Role.owner);
+    state.tabRequest.value = '進貨';
+    await tester.pumpAndSettle();
+    expect(_selected(tester), 3);
+    expect(find.byType(PurchasesScreen), findsOneWidget);
     state.tabRequest.value = '班表';
     await tester.pumpAndSettle();
-    expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        2);
+    expect(_selected(tester), 4);
     expect(find.byType(ScheduleScreen), findsOneWidget);
-    // 「記進貨」→ 帳務、進貨
     state.tabRequest.value = '營收';
     await tester.pumpAndSettle();
-    expect(
-        tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex,
-        3);
-    expect(tester.widget<SegmentedButton<String>>(seg).selected, {'營收'});
+    expect(_selected(tester), 1);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('更多：這家店、進階功能（誰能用、費用）、幫助、帳號；設定集中一頁', (tester) async {
+  testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
-    await _tapTab(tester, '更多');
-    final more = find.byType(MoreScreen);
-    for (final t in [
-      '設定',
-      '員工',
-      '店家資料',
-      '方案與付款',
-      '匯出資料',
-      '進階功能',
-      '幫助',
-      '帳號'
-    ]) {
-      // 清單只建畫面上看得到的：捲到那裡再看
-      final f = find.descendant(of: more, matching: find.text(t));
-      await tester.scrollUntilVisible(f, 200,
-          scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
-      expect(f, findsOneWidget, reason: t);
+    await _openMenu(tester);
+    for (final k in ['settings', 'members', 'store', 'plan', 'cloud', 'export', 'aiSettings', 'line', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
+      expect(find.byKey(Key('more-$k')), findsOneWidget, reason: k);
     }
-    // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）：進階功能裡沒有
+    // AI 助理只留標題列那一個；待匯款在帳務分頁
     expect(find.byKey(const Key('more-ai')), findsNothing);
-    expect(
-        find.descendant(of: find.byType(AppBar), matching: find.text('AI 助理')),
-        findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const Key('more-aiSettings')), -200,
-        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
-    expect(
-        find.descendant(
-            of: find.byKey(const Key('more-aiSettings')),
-            matching: find.text('誰能用：老闆')),
-        findsOneWidget);
-    await tester.scrollUntilVisible(find.byKey(const Key('more-line')), 200,
-        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
-    expect(
-        find.descendant(
-            of: find.byKey(const Key('more-line')),
-            matching: find.textContaining('付給 LINE')),
-        findsOneWidget);
-
-    await tester.scrollUntilVisible(
-        find.byKey(const Key('more-settings')), -200,
-        scrollable: find.descendant(of: more, matching: find.byType(Scrollable)).first);
-    await tester.ensureVisible(find.byKey(const Key('more-settings')));
-    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('more-payables')), findsNothing);
     await tester.tap(find.byKey(const Key('more-settings')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    for (final t in [
-      '訂位設定',
-      '訂位頁的樣子',
-      '桌位',
-      '排班條件',
-      '班別／時段',
-      '打卡',
-      '廠商資料',
-      '損益設定'
-    ]) {
+    for (final t in ['訂位設定', '訂位頁的樣子', '桌位', '排班條件', '班別／時段', '打卡', '廠商資料', '損益設定']) {
       expect(find.text(t), findsWidgets, reason: t);
     }
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('兼職：交接、訂位、班表與人事、庫存、更多；進階功能看得到、寫要什麼身分、不能點', (tester) async {
+  testWidgets('兼職：交接、訂位、班表、庫存；⋯ 裡沒有老闆、店長的項目', (tester) async {
     await _pump(tester, Role.parttime);
-    expect(_tabs(tester), ['交接', '訂位', '班表與人事', '庫存', '更多']);
+    expect(_tabs(tester), ['交接', '訂位', '班表', '庫存']);
     // 「交接」分頁直接是交接・提醒頁，不放今日訂位（老闆 2026-12-08）
     expect(find.byType(HandoverScreen), findsOneWidget);
     expect(find.byType(ReservationSummaryCard), findsNothing);
     expect(find.text('寫交接'), findsOneWidget);
-    expect(
-        find.descendant(of: find.byType(AppBar), matching: find.text('AI 助理')),
-        findsNothing);
-    await _tapTab(tester, '更多');
-    expect(find.text('設定'), findsNothing);
-    expect(find.text('員工'), findsNothing);
-    // 只有老闆能用的進階功能照樣列出來、不能點
-    final ai = find.byKey(const Key('more-aiSettings'));
-    expect(find.descendant(of: ai, matching: find.text('誰能用：老闆')),
-        findsOneWidget);
-    expect(tester.widget<SettingsTile>(ai).onTap, isNull);
-    // 文件庫每個人都能打開（看得到哪些文件照每份的設定）
-    expect(
-        tester.widget<SettingsTile>(find.byKey(const Key('more-docs'))).onTap,
-        isNotNull);
-    expect(find.byType(LedgerScreen), findsNothing);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('AI 助理')), findsNothing);
+    await _openMenu(tester);
+    for (final k in ['settings', 'members', 'aiSettings', 'plan']) {
+      expect(find.byKey(Key('more-$k')), findsNothing, reason: k);
+    }
+    expect(find.byKey(const Key('more-docs')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('正職：設定沒有老闆才能改的項目；帳務照樣有營收', (tester) async {
+  testWidgets('正職：沒有帳務分頁、⋯ 沒有設定', (tester) async {
     await _pump(tester, Role.staff);
-    expect(_tabs(tester), ['總覽', '訂位', '班表與人事', '帳務', '更多']);
-    await _tapTab(tester, '帳務');
-    expect(
-        find.descendant(
-            of: find.byKey(const Key('ledger-seg')), matching: find.text('營收')),
-        findsOneWidget);
-    await _tapTab(tester, '更多');
-    expect(find.text('設定'), findsNothing);
+    final tabs = _tabs(tester);
+    expect(tabs.first, '總覽');
+    expect(tabs, containsAllInOrder(['進貨與庫存', '班表']));
+    expect(tabs, isNot(contains('帳務')));
+    await _openMenu(tester);
+    expect(find.byKey(const Key('more-settings')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('從設定改完回來：通知留在分頁裡的班表、訂位、營收、進貨重讀（Codex P2）', (tester) async {
     await _pump(tester, Role.owner);
-    await _tapTab(tester, '更多');
+    await _openMenu(tester);
     await tester.tap(find.byKey(const Key('more-settings')));
     await tester.pumpAndSettle();
     final before = settingsChanged.value;
@@ -248,16 +181,6 @@ void main() {
     expect(settingsChanged.value, before + 1);
     expect(overviewDataChanged.value, overview + 1);
     await tester.pumpWidget(const SizedBox());
-  });
-
-  testWidgets('有字的按鈕：讀螢幕軟體念得出名字、也按得下去（Codex P2）', (tester) async {
-    final h = tester.ensureSemantics();
-    await _pump(tester, Role.owner);
-    final bell = find.bySemanticsLabel(RegExp(r'^通知'));
-    expect(bell, findsOneWidget);
-    expect(tester.getSemantics(bell).getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    await tester.pumpWidget(const SizedBox());
-    h.dispose();
   });
 
   testWidgets('兩家店：總覽、營收、帳務、進貨與庫存、班表（老闆 2026-12-08）；右上角「⋯」', (tester) async {

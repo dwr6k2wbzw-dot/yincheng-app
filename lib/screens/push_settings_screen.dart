@@ -167,7 +167,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
             '用 Safari 打開這個 App 的網址。',
             '點下面的分享按鈕（方框裡一個往上的箭頭）。',
             '往下找「加入主畫面」，按「加入」。',
-            '從主畫面的圖示打開，再到「更多 → 手機通知」打開。',
+            '從主畫面的圖示打開，再到「右上角 ⋯ → 手機通知」打開。',
           ]);
         case PushState.denied:
           why = '通知被擋掉了：到瀏覽器的網站設定，把這個網站的「通知」改成允許，再回來這裡打開。';
