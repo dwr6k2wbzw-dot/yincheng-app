@@ -48,6 +48,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   final _open = <String>{}; // 已展開的大類
   bool _started = false;
+
   /// 今天的營業日（早上 6 點前算前一天）；用來標出「當日新增」（老闆 2026-10-12）
   DateTime? _today;
 
@@ -66,7 +67,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Future<void> _add() async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => PurchaseFormScreen(membership: widget.membership)),
+      MaterialPageRoute(
+          builder: (_) => PurchaseFormScreen(membership: widget.membership)),
     );
     if (saved == true) _reload();
   }
@@ -105,10 +107,13 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   Future<List<PurchaseMatch>> _loadQueue() async {
-    if (!widget.membership.isManager || !_synced) return const []; // 待確認是 App 跟日報表的配對，沒接日報表的店沒有
+    if (!widget.membership.isManager || !_synced)
+      return const []; // 待確認是 App 跟日報表的配對，沒接日報表的店沒有
 
     try {
-      return await AppScope.of(context).repo.purchaseMatchQueue(widget.membership.storeId);
+      return await AppScope.of(context)
+          .repo
+          .purchaseMatchQueue(widget.membership.storeId);
     } catch (_) {
       return const []; // 讀不到就不顯示，不影響進貨頁
     }
@@ -126,8 +131,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Future<(List<Purchase>, Map<String, String>, DateTime?)> _load() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
-    final r = await Future.wait([repo.monthPurchases(id, _month), repo.costCategories()]);
-    await VendorRules.load(repo, id, widget.membership.storeName); // 廠商名稱設定（0166），讀不到用以前寫死的
+    final r = await Future.wait(
+        [repo.monthPurchases(id, _month), repo.costCategories()]);
+    await VendorRules.load(
+        repo, id, widget.membership.storeName); // 廠商名稱設定（0166），讀不到用以前寫死的
     try {
       _today = await repo.businessDate(id);
     } catch (_) {
@@ -140,7 +147,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     };
     _shiftedIn = await repo.purchasesShiftedIn(id, _month); // 0187：上個月算到這個月成本的
     DateTime? last;
-    if (_synced && widget.membership.canSeeRevenue) last = await repo.lastExcelSync(id);
+    if (_synced && widget.membership.canSeeRevenue)
+      last = await repo.lastExcelSync(id);
     return (r[0] as List<Purchase>, cats, last);
   }
 
@@ -159,22 +167,31 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   Future<void> _openQueue() async {
     await Navigator.push(
-        context, MaterialPageRoute(builder: (_) => PurchaseMatchScreen(membership: widget.membership)));
+        context,
+        MaterialPageRoute(
+            builder: (_) =>
+                PurchaseMatchScreen(membership: widget.membership)));
     _reload(quotes: false);
   }
 
-  Future<void> _openDateList(List<Purchase> all, Map<String, String> cats) async {
+  Future<void> _openDateList(
+      List<Purchase> all, Map<String, String> cats) async {
     await Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => PurchaseListScreen(
-            membership: widget.membership, month: _month, items: all, categoryNames: cats, today: _today),
+            membership: widget.membership,
+            month: _month,
+            items: all,
+            categoryNames: cats,
+            today: _today),
       ),
     );
     _reload();
   }
 
-  Future<void> _openCategory(String title, List<Purchase> items, Map<String, String> cats,
+  Future<void> _openCategory(
+      String title, List<Purchase> items, Map<String, String> cats,
       {bool Function(Purchase)? reloadFilter}) async {
     await Navigator.push(
       context,
@@ -198,156 +215,217 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
 
   @override
   // 往下捲時浮動按鈕收起來，不蓋住報價的單價、進貨的金額（試用報告 2026-12-02）
-  Widget build(BuildContext context) => ScrollHidesFab(builder: (_, showFab) => Scaffold(
-        floatingActionButton: !showFab ? null : FloatingActionButton.extended(
-                onPressed: _add,
-                icon: const Icon(Icons.add),
-                label: const Text('新增進貨'),
-              ),
-        body: FutureBuilder<(List<Purchase>, Map<String, String>, DateTime?)>(
-          future: _future,
-          builder: (context, snap) {
-            if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
-            final (all, cats, last) = snap.data!;
-            // 已被 Excel 同一筆取代、或日報表已涵蓋（以日報表為準）的 App 暫記不計入
-            final list = all.where((p) => p.counted).toList();
-            final replaced = all.where((p) => p.superseded).length;
-            final covered = all.where((p) => !p.superseded && p.excelCovered).toList();
-            final vendor = list.where((p) => p.paidBy != 'petty_cash').toList();
-            final petty = list.where((p) => p.paidBy == 'petty_cash').toList();
-            return RefreshIndicator(
-              onRefresh: () async => _reload(),
-              child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                Row(children: [
-                  IconButton(tooltip: '上個月', onPressed: () => _shiftMonth(-1), icon: const Icon(Icons.chevron_left)),
-                  Expanded(
-                    child: Text(DateFormat('yyyy 年 M 月', 'zh_TW').format(_month),
-                        textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
+  Widget build(BuildContext context) => ScrollHidesFab(
+      builder: (_, showFab) => Scaffold(
+            floatingActionButton: !showFab
+                ? null
+                : FloatingActionButton.extended(
+                    onPressed: _add,
+                    icon: const Icon(Icons.add),
+                    label: const Text('新增進貨'),
                   ),
-                  IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
-                ]),
-                // 廠商資料（0076，老闆 2026-10-29）：只有老闆、店長看得到
-                if (widget.membership.isManager)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Wrap(alignment: WrapAlignment.end, children: [
-                      // 廠商名稱設定（0166）：只有公版有入口；兩家店照舊
-                      if (AppConfig.selfSignup)
-                        TextButton.icon(
-                          onPressed: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(builder: (_) => VendorRulesScreen(membership: widget.membership)),
-                            );
-                            if (mounted) _reload(quotes: false); // 合併寫法改了，區塊要重新分組
-                          },
-                          icon: const Icon(Icons.rule_outlined, size: 18),
-                          label: const Text('廠商名稱設定'),
+            body:
+                FutureBuilder<(List<Purchase>, Map<String, String>, DateTime?)>(
+              future: _future,
+              builder: (context, snap) {
+                if (snap.hasError)
+                  return ErrorView(
+                      message: friendlyError(snap.error!), onRetry: _reload);
+                if (!snap.hasData)
+                  return const Center(child: CircularProgressIndicator());
+                final (all, cats, last) = snap.data!;
+                // 已被 Excel 同一筆取代、或日報表已涵蓋（以日報表為準）的 App 暫記不計入
+                final list = all.where((p) => p.counted).toList();
+                final replaced = all.where((p) => p.superseded).length;
+                final covered =
+                    all.where((p) => !p.superseded && p.excelCovered).toList();
+                final vendor =
+                    list.where((p) => p.paidBy != 'petty_cash').toList();
+                final petty =
+                    list.where((p) => p.paidBy == 'petty_cash').toList();
+                return RefreshIndicator(
+                  onRefresh: () async => _reload(),
+                  child: ListView(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                      children: [
+                        Row(children: [
+                          IconButton(
+                              tooltip: '上個月',
+                              onPressed: () => _shiftMonth(-1),
+                              icon: const Icon(Icons.chevron_left)),
+                          Expanded(
+                            child: Text(
+                                DateFormat('yyyy 年 M 月', 'zh_TW')
+                                    .format(_month),
+                                textAlign: TextAlign.center,
+                                style:
+                                    const TextStyle(fontSize: AppType.title)),
+                          ),
+                          IconButton(
+                              tooltip: '下個月',
+                              onPressed: () => _shiftMonth(1),
+                              icon: const Icon(Icons.chevron_right)),
+                        ]),
+                        // 廠商資料（0076，老闆 2026-10-29）：只有老闆、店長看得到
+                        if (widget.membership.isManager)
+                          Align(
+                            alignment: Alignment.centerRight,
+                            child:
+                                Wrap(alignment: WrapAlignment.end, children: [
+                              // 廠商名稱設定（0166）：只有公版有入口；兩家店照舊
+                              if (AppConfig.selfSignup)
+                                TextButton.icon(
+                                  onPressed: () async {
+                                    await Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                          builder: (_) => VendorRulesScreen(
+                                              membership: widget.membership)),
+                                    );
+                                    if (mounted)
+                                      _reload(quotes: false); // 合併寫法改了，區塊要重新分組
+                                  },
+                                  icon:
+                                      const Icon(Icons.rule_outlined, size: 18),
+                                  label: const Text('廠商名稱設定'),
+                                ),
+                              TextButton.icon(
+                                onPressed: () => Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                      builder: (_) => VendorContactsScreen(
+                                          membership: widget.membership)),
+                                ),
+                                icon: const Icon(Icons.contacts_outlined,
+                                    size: 18),
+                                label: const Text('廠商資料'),
+                              ),
+                            ]),
+                          ),
+                        const SizedBox(height: 4),
+                        FutureBuilder<List<PurchaseMatch>>(
+                          future: _queueFuture,
+                          builder: (context, q) => (q.data ?? const []).isEmpty
+                              ? const SizedBox.shrink()
+                              : Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _PendingCard(
+                                      queue: q.data!, onTap: _openQueue),
+                                ),
                         ),
-                      TextButton.icon(
-                        onPressed: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(builder: (_) => VendorContactsScreen(membership: widget.membership)),
-                        ),
-                        icon: const Icon(Icons.contacts_outlined, size: 18),
-                        label: const Text('廠商資料'),
-                      ),
-                    ]),
-                  ),
-                const SizedBox(height: 4),
-                FutureBuilder<List<PurchaseMatch>>(
-                  future: _queueFuture,
-                  builder: (context, q) => (q.data ?? const []).isEmpty
-                      ? const SizedBox.shrink()
-                      : Padding(
-                          padding: const EdgeInsets.only(bottom: 12),
-                          child: _PendingCard(queue: q.data!, onTap: _openQueue),
-                        ),
-                ),
-                if (_synced) ...[
-                  // 進貨以日報表為準（老闆 2026-10-13 晚上，0049）；說明收成一行＋ⓘ（老闆 2026-10-29）
-                  InfoLine(
-                    text: '每小時從日報表帶入・最後 ${last == null ? '尚無紀錄' : DateFormat('M/d HH:mm').format(last)}',
-                    detail: '來自日報表的進貨不能在 App 修改。按「新增進貨」手動輸入的會先計入；'
-                        '之後日報表有同一筆，就改以日報表為準、不重複計算。自己新增的可以點進去修改或刪除。',
-                  ),
-                  const SizedBox(height: 4),
-                ],
-                _group('vendor', '月結廠商', '月結付款', Icons.storefront_outlined, vendor, cats),
-                const SizedBox(height: 12),
-                _group('petty', '零用金支出', '零用金付款', Icons.payments_outlined, petty, cats),
-                const SizedBox(height: 12),
-                // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到最近 2 天的進貨，不寫整月合計
-                if (AppScope.of(context).canSeeMoney(widget.membership) || !AppConfig.selfSignup)
-                  Text('本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
-                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
-                else
-                  Text('你看得到最近 2 天新增的、和昨天以後的進貨；整月的進貨、單價只有老闆、店長看得到',
-                      key: const Key('purchases-money-note'),
-                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                // 成本算到下個月（ops 0187）：進貨照日報表的月份列，成本率照算在哪個月
-                if (list.any((p) => p.nextMonth) || _shiftedIn != 0)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      [
-                        if (list.any((p) => p.nextMonth))
-                          '其中 ${ntd(list.where((p) => p.nextMonth).fold<double>(0, (t, p) => t + p.amount))} 算到 ${DateTime(_month.year, _month.month + 1).month} 月成本',
-                        if (_shiftedIn != 0)
-                          '${DateTime(_month.year, _month.month - 1).month} 月進貨有 ${ntd(_shiftedIn)} 算進本月成本',
-                      ].join('；'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small),
-                    ),
-                  ),
-                if (all.isNotEmpty)
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () => _openDateList(all, cats),
-                      icon: const Icon(Icons.format_list_bulleted, size: 18),
-                      label: const Text('依日期看每一筆'),
-                    ),
-                  ),
-                // 老闆、店長改看最上面的「待確認」和「依日期看每一筆」，這兩行只留給正職看（2026-11-13）
-                if (!widget.membership.isManager && _synced && (replaced > 0 || covered.isNotEmpty))
-                  Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      [
-                        if (replaced > 0) '$replaced 筆 App 進貨已由日報表取代',
-                        if (covered.isNotEmpty) '${covered.length} 筆 App 進貨日報表已經記過那幾天，以日報表為準、不計入（點下方查看）',
-                      ].join('；'),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small),
-                    ),
-                  ),
-                if (!widget.membership.isManager && covered.isNotEmpty)
-                  Center(
-                    child: TextButton(
-                      onPressed: () => _openCategory('以日報表為準（不計入）的暫記', covered, cats),
-                      child: const Text('查看以日報表為準的暫記'),
-                    ),
-                  ),
-                const SizedBox(height: 16),
-                if (AppScope.of(context).canSeeMoney(widget.membership) || !AppConfig.selfSignup)
-                  PurchaseQuotesCard(key: _quotesKey, membership: widget.membership),
-              ]),
-            );
-          },
-        ),
-      ));
+                        if (_synced) ...[
+                          // 進貨以日報表為準（老闆 2026-10-13 晚上，0049）；說明收成一行＋ⓘ（老闆 2026-10-29）
+                          InfoLine(
+                            text:
+                                '每小時從日報表帶入・最後 ${last == null ? '尚無紀錄' : DateFormat('M/d HH:mm').format(last)}',
+                            detail: '來自日報表的進貨不能在 App 修改。按「新增進貨」手動輸入的會先計入；'
+                                '之後日報表有同一筆，就改以日報表為準、不重複計算。自己新增的可以點進去修改或刪除。',
+                          ),
+                          const SizedBox(height: 4),
+                        ],
+                        _group('vendor', '月結廠商', '月結付款',
+                            Icons.storefront_outlined, vendor, cats),
+                        const SizedBox(height: 12),
+                        _group('petty', '零用金支出', '零用金付款',
+                            Icons.payments_outlined, petty, cats),
+                        const SizedBox(height: 12),
+                        // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到最近 2 天的進貨，不寫整月合計
+                        if (AppScope.of(context)
+                                .canSeeMoney(widget.membership) ||
+                            !AppConfig.selfSignup)
+                          Text(
+                              '本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: AppType.small))
+                        else
+                          Text('你看得到最近 2 天新增的、和昨天以後的進貨；整月的進貨、單價只有老闆、店長看得到',
+                              key: const Key('purchases-money-note'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: AppColors.muted,
+                                  fontSize: AppType.small)),
+                        // 成本算到下個月（ops 0187）：進貨照日報表的月份列，成本率照算在哪個月
+                        if (list.any((p) => p.nextMonth) || _shiftedIn != 0)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              [
+                                if (list.any((p) => p.nextMonth))
+                                  '其中 ${ntd(list.where((p) => p.nextMonth).fold<double>(0, (t, p) => t + p.amount))} 算到 ${DateTime(_month.year, _month.month + 1).month} 月成本',
+                                if (_shiftedIn != 0)
+                                  '${DateTime(_month.year, _month.month - 1).month} 月進貨有 ${ntd(_shiftedIn)} 算進本月成本',
+                              ].join('；'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: AppColors.warn,
+                                  fontSize: AppType.small),
+                            ),
+                          ),
+                        if (all.isNotEmpty)
+                          Center(
+                            child: TextButton.icon(
+                              onPressed: () => _openDateList(all, cats),
+                              icon: const Icon(Icons.format_list_bulleted,
+                                  size: 18),
+                              label: const Text('依日期看每一筆'),
+                            ),
+                          ),
+                        // 老闆、店長改看最上面的「待確認」和「依日期看每一筆」，這兩行只留給正職看（2026-11-13）
+                        if (!widget.membership.isManager &&
+                            _synced &&
+                            (replaced > 0 || covered.isNotEmpty))
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              [
+                                if (replaced > 0) '$replaced 筆 App 進貨已由日報表取代',
+                                if (covered.isNotEmpty)
+                                  '${covered.length} 筆 App 進貨日報表已經記過那幾天，以日報表為準、不計入（點下方查看）',
+                              ].join('；'),
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                  color: AppColors.warn,
+                                  fontSize: AppType.small),
+                            ),
+                          ),
+                        if (!widget.membership.isManager && covered.isNotEmpty)
+                          Center(
+                            child: TextButton(
+                              onPressed: () => _openCategory(
+                                  '以日報表為準（不計入）的暫記', covered, cats),
+                              child: const Text('查看以日報表為準的暫記'),
+                            ),
+                          ),
+                        const SizedBox(height: 16),
+                        if (AppScope.of(context)
+                                .canSeeMoney(widget.membership) ||
+                            !AppConfig.selfSignup)
+                          PurchaseQuotesCard(
+                              key: _quotesKey, membership: widget.membership),
+                      ]),
+                );
+              },
+            ),
+          ));
 
   /// 這些進貨裡，進貨日期是今天（營業日）的合計
-  double _todayAmount(List<Purchase> items) =>
-      _today == null ? 0 : items.where((p) => isSameDay(p.purchaseDate, _today!)).fold(0.0, (t, p) => t + p.amount);
+  double _todayAmount(List<Purchase> items) => _today == null
+      ? 0
+      : items
+          .where((p) => isSameDay(p.purchaseDate, _today!))
+          .fold(0.0, (t, p) => t + p.amount);
 
   /// 一個大類：標題列（總金額）＋展開後各進貨類別小計
-  Widget _group(String key, String title, String sub, IconData icon, List<Purchase> items, Map<String, String> cats) {
+  Widget _group(String key, String title, String sub, IconData icon,
+      List<Purchase> items, Map<String, String> cats) {
     final total = items.fold<double>(0, (t, p) => t + p.amount);
     final byCat = <String, List<Purchase>>{};
     for (final p in items) {
-      byCat.putIfAbsent(_displayAs[p.categoryCode] ?? p.categoryCode, () => []).add(p);
+      byCat
+          .putIfAbsent(_displayAs[p.categoryCode] ?? p.categoryCode, () => [])
+          .add(p);
     }
     // 依類別在設定中的順序排列
     final order = cats.keys.toList();
@@ -362,22 +440,35 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       child: Column(children: [
         InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: () => setState(() => open ? _open.remove(key) : _open.add(key)),
+          onTap: () =>
+              setState(() => open ? _open.remove(key) : _open.add(key)),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
             child: Row(children: [
               Icon(icon, color: AppColors.primary),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(title, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text('$sub・${items.length} 筆', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(
+                              fontSize: AppType.title,
+                              fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 2),
+                      Text('$sub・${items.length} 筆',
+                          style: TextStyle(
+                              color: AppColors.muted, fontSize: AppType.small)),
+                    ]),
               ),
-              Text(ntd(total), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
+              Text(ntd(total),
+                  style: const TextStyle(
+                      fontSize: AppType.heading,
+                      fontWeight: AppFont.figure,
+                      fontFeatures: tabular)),
               const SizedBox(width: 4),
-              Icon(open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+              Icon(open ? Icons.expand_less : Icons.expand_more,
+                  color: AppColors.muted),
             ]),
           ),
         ),
@@ -392,21 +483,31 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             ListTile(
               contentPadding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
               title: Text(cats[c] ?? c),
-              subtitle: Text('${byCat[c]!.length} 筆', style: const TextStyle(fontSize: AppType.small)),
+              subtitle: Text('${byCat[c]!.length} 筆',
+                  style: const TextStyle(fontSize: AppType.small)),
               trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                 // 當日新增金額（例：10/12 新增 $886）
                 if (_todayAmount(byCat[c]!) != 0) ...[
-                  Text('${DateFormat('M/d').format(_today!)} 新增${ntd(_todayAmount(byCat[c]!))}',
-                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+                  Text(
+                      '${DateFormat('M/d').format(_today!)} 新增${ntd(_todayAmount(byCat[c]!))}',
+                      style: TextStyle(
+                          color: AppColors.warn,
+                          fontSize: AppType.small,
+                          fontWeight: FontWeight.w600)),
                   const SizedBox(width: 10),
                 ],
                 Text(ntd(byCat[c]!.fold<double>(0, (t, p) => t + p.amount)),
-                    style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                    style: const TextStyle(
+                        fontSize: AppType.body, fontWeight: FontWeight.w600)),
                 Icon(Icons.chevron_right, color: AppColors.muted),
               ]),
-              onTap: () => _openCategory('$title・${cats[c] ?? c}', byCat[c]!, cats,
+              onTap: () => _openCategory(
+                  '$title・${cats[c] ?? c}', byCat[c]!, cats,
                   reloadFilter: key == 'vendor'
-                      ? (p) => p.counted && p.paidBy != 'petty_cash' && (_displayAs[p.categoryCode] ?? p.categoryCode) == c
+                      ? (p) =>
+                          p.counted &&
+                          p.paidBy != 'petty_cash' &&
+                          (_displayAs[p.categoryCode] ?? p.categoryCode) == c
                       : null),
             ),
           const SizedBox(height: 4),
@@ -415,6 +516,37 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     );
   }
 }
+
+/// 帳務分頁的月結廠商卡點某個類別：打開跟「進貨與庫存」一樣的類別明細（先看廠商區塊、可核銷；老闆 2026-12-09）
+Future<void> openVendorCategory(
+  BuildContext context, {
+  required Membership membership,
+  required DateTime month,
+  required String code,
+  required String title,
+  required List<Purchase> items,
+  required Map<String, String> categoryNames,
+  required Map<String, String> displayAs,
+}) =>
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _CategoryPurchasesScreen(
+          title: '月結廠商・$title',
+          month: month,
+          items: items,
+          categoryNames: categoryNames,
+          canReconcile: membership.isManager &&
+              !StoreFeatures.of(membership.storeName).excelSynced,
+          membership: membership,
+          vendorBlocks: true,
+          reloadFilter: (p) =>
+              p.counted &&
+              p.paidBy != 'petty_cash' &&
+              (displayAs[p.categoryCode] ?? p.categoryCode) == code,
+        ),
+      ),
+    );
 
 /// 某大類中某進貨類別的明細：依廠商分組，每組顯示小計；老闆／店長可核銷
 class _CategoryPurchasesScreen extends StatefulWidget {
@@ -430,8 +562,10 @@ class _CategoryPurchasesScreen extends StatefulWidget {
     this.reloadFilter,
   });
   final Membership membership;
+
   /// 先顯示廠商區塊（一行兩格：廠商名稱＋總金額），點區塊才看那家的每一筆（月結廠商用，老闆 2026-10-29）
   final bool vendorBlocks;
+
   /// 從廠商明細回來時重新讀這個月的進貨，用這個條件挑出這個類別的（核銷、刪除後金額才會對）
   final bool Function(Purchase)? reloadFilter;
   final DateTime? today; // 今天的營業日：當日新增的品項用橘色
@@ -441,13 +575,15 @@ class _CategoryPurchasesScreen extends StatefulWidget {
   final Map<String, String> categoryNames;
   final bool canReconcile;
   @override
-  State<_CategoryPurchasesScreen> createState() => _CategoryPurchasesScreenState();
+  State<_CategoryPurchasesScreen> createState() =>
+      _CategoryPurchasesScreenState();
 }
 
 class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
   late List<Purchase> _items = List.of(widget.items);
   // 廠商名稱設定（0166）：進貨頁讀過資料庫就用資料庫的，讀不到用以前寫死的
-  VendorRules get _rules => VendorRules.of(widget.membership.storeId, widget.membership.storeName);
+  VendorRules get _rules =>
+      VendorRules.of(widget.membership.storeId, widget.membership.storeName);
 
   Future<void> _openVendor(String vendor) async {
     await Navigator.push(
@@ -456,7 +592,9 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
         builder: (_) => _CategoryPurchasesScreen(
           title: '${widget.title}・$vendor',
           month: widget.month,
-          items: _items.where((p) => vendorGroupName(p, _rules) == vendor).toList(),
+          items: _items
+              .where((p) => vendorGroupName(p, _rules) == vendor)
+              .toList(),
           categoryNames: widget.categoryNames,
           canReconcile: widget.canReconcile,
           membership: widget.membership,
@@ -468,7 +606,9 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
     final f = widget.reloadFilter;
     if (f == null || !mounted) return;
     try {
-      final all = await AppScope.of(context).repo.monthPurchases(widget.membership.storeId, widget.month);
+      final all = await AppScope.of(context)
+          .repo
+          .monthPurchases(widget.membership.storeId, widget.month);
       if (mounted) setState(() => _items = all.where(f).toList());
     } catch (_) {}
   }
@@ -480,11 +620,16 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
       groups.putIfAbsent(vendorGroupName(p, _rules), () => []).add(p);
     }
     double sum(List<Purchase> l) => l.fold<double>(0, (t, p) => t + p.amount);
-    final names = groups.keys.toList()..sort((a, b) => sum(groups[b]!).compareTo(sum(groups[a]!)));
+    final names = groups.keys.toList()
+      ..sort((a, b) => sum(groups[b]!).compareTo(sum(groups[a]!)));
     final today = widget.today;
     Widget block(String n) {
       final l = groups[n]!;
-      final todayAmt = today == null ? 0.0 : l.where((p) => isSameDay(p.purchaseDate, today)).fold(0.0, (t, p) => t + p.amount);
+      final todayAmt = today == null
+          ? 0.0
+          : l
+              .where((p) => isSameDay(p.purchaseDate, today))
+              .fold(0.0, (t, p) => t + p.amount);
       final open = l.where((p) => !p.reconciled).length;
       return Material(
         color: Colors.transparent,
@@ -493,28 +638,41 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
           onTap: () => _openVendor(n),
           child: SectionCard(
             padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(n, maxLines: 2, overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading, height: 1.3)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(n,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: AppType.body,
+                      fontWeight: AppFont.heading,
+                      height: 1.3)),
               const SizedBox(height: 10),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 alignment: Alignment.centerLeft,
                 child: Text(ntd(sum(l)),
-                    style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
+                    style: const TextStyle(
+                        fontSize: AppType.heading,
+                        fontWeight: AppFont.figure,
+                        fontFeatures: tabular)),
               ),
               const SizedBox(height: 4),
               Text(
                 '${l.length} 筆${open > 0 ? sw('・未核銷 $open') : ''}',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),
+                style: TextStyle(
+                    color: AppColors.muted, fontSize: AppType.caption),
               ),
               if (todayAmt != 0)
                 Text('${DateFormat('M/d').format(today!)} 新增${ntd(todayAmt)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
+                    style: TextStyle(
+                        color: AppColors.warn,
+                        fontSize: AppType.caption,
+                        fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
@@ -527,7 +685,10 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Expanded(child: block(names[i])),
             const SizedBox(width: 10),
-            Expanded(child: i + 1 < names.length ? block(names[i + 1]) : const SizedBox()),
+            Expanded(
+                child: i + 1 < names.length
+                    ? block(names[i + 1])
+                    : const SizedBox()),
           ]),
         ),
         const SizedBox(height: 10),
@@ -541,11 +702,16 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
       setState(() {
         final i = _items.indexWhere((x) => x.id == p.id);
         _items[i] = Purchase(
-          id: p.id, purchaseDate: p.purchaseDate, categoryCode: p.categoryCode, supplierName: p.supplierName,
-          memo: p.memo, amount: p.amount, paidBy: p.paidBy, reconciled: !p.reconciled, source: p.source,
-          supersededBy: p.supersededBy, excelCovered: p.excelCovered, createdBy: p.createdBy,
-          noReceipt: p.noReceipt, photoPath: p.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
-          periodMonth: p.periodMonth, nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
+          id: p.id, purchaseDate: p.purchaseDate, categoryCode: p.categoryCode,
+          supplierName: p.supplierName,
+          memo: p.memo, amount: p.amount, paidBy: p.paidBy,
+          reconciled: !p.reconciled, source: p.source,
+          supersededBy: p.supersededBy, excelCovered: p.excelCovered,
+          createdBy: p.createdBy,
+          noReceipt: p.noReceipt,
+          photoPath: p.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
+          periodMonth: p.periodMonth,
+          nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
         );
       });
     } catch (e) {
@@ -555,7 +721,8 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
 
   /// 點一筆：看內容（照片、日期、類別…）；App 登記的可以修改／刪除（老闆 2026-11-13：日報表那筆也能點開看）
   Future<void> _actions(Purchase p) async {
-    final r = await purchaseTapped(context, widget.membership, p, widget.categoryNames[p.categoryCode] ?? p.categoryCode);
+    final r = await purchaseTapped(context, widget.membership, p,
+        widget.categoryNames[p.categoryCode] ?? p.categoryCode);
     if (!mounted) return;
     if (r == 'edited') Navigator.pop(context);
     if (r == 'deleted') setState(() => _items.removeWhere((x) => x.id == p.id));
@@ -573,53 +740,75 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
       g.sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
     }
     final names = groups.keys.toList()
-      ..sort((a, b) => groups[b]!.first.purchaseDate.compareTo(groups[a]!.first.purchaseDate));
+      ..sort((a, b) => groups[b]!
+          .first
+          .purchaseDate
+          .compareTo(groups[a]!.first.purchaseDate));
     final total = _items.fold<double>(0, (t, p) => t + p.amount);
     return Scaffold(
-      appBar: AppBar(title: Text(widget.title, style: const TextStyle(fontSize: AppType.title))),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-        SectionCard(
-          child: Row(children: [
-            Text(DateFormat('M 月合計', 'zh_TW').format(widget.month), style: TextStyle(color: AppColors.muted)),
-            const Spacer(),
-            Text(ntd(total), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
-          ]),
-        ),
-        if (widget.vendorBlocks) ...[
-          const SizedBox(height: 16),
-          if (_items.isEmpty)
-            Padding(
-              padding: const EdgeInsets.only(top: 24),
-              child: Text('本月沒有資料', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
-            )
-          else
-            _blocks(total),
-        ] else
-        for (final n in names) ...[
-          const SizedBox(height: 16),
-          if (names.length > 1) Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Row(children: [
-              Expanded(child: Text(n, style: const TextStyle(fontWeight: FontWeight.w700))),
-              Text('${groups[n]!.length} 筆・${ntd(groups[n]!.fold<double>(0, (t, p) => t + p.amount))}',
-                  style: TextStyle(color: AppColors.muted)),
-            ]),
-          ),
-          const SizedBox(height: 8),
-          for (final p in groups[n]!) ...[
-            _PurchaseTile(
-              p: p,
-              isToday: widget.today != null && isSameDay(p.purchaseDate, widget.today!),
-              categoryName: widget.categoryNames[p.categoryCode] ?? p.categoryCode,
-              canReconcile: widget.canReconcile,
-              synced: StoreFeatures.of(widget.membership.storeName).excelSynced,
-              onToggle: () => _toggle(p),
-              onTap: () => _actions(p),
+      appBar: AppBar(
+          title: Text(widget.title,
+              style: const TextStyle(fontSize: AppType.title))),
+      body: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: [
+            SectionCard(
+              child: Row(children: [
+                Text(DateFormat('M 月合計', 'zh_TW').format(widget.month),
+                    style: TextStyle(color: AppColors.muted)),
+                const Spacer(),
+                Text(ntd(total),
+                    style: const TextStyle(
+                        fontSize: AppType.heading,
+                        fontWeight: AppFont.figure,
+                        fontFeatures: tabular)),
+              ]),
             ),
-            const SizedBox(height: 8),
-          ],
-        ],
-      ]),
+            if (widget.vendorBlocks) ...[
+              const SizedBox(height: 16),
+              if (_items.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 24),
+                  child: Text('本月沒有資料',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.muted)),
+                )
+              else
+                _blocks(total),
+            ] else
+              for (final n in names) ...[
+                const SizedBox(height: 16),
+                if (names.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(children: [
+                      Expanded(
+                          child: Text(n,
+                              style: const TextStyle(
+                                  fontWeight: FontWeight.w700))),
+                      Text(
+                          '${groups[n]!.length} 筆・${ntd(groups[n]!.fold<double>(0, (t, p) => t + p.amount))}',
+                          style: TextStyle(color: AppColors.muted)),
+                    ]),
+                  ),
+                const SizedBox(height: 8),
+                for (final p in groups[n]!) ...[
+                  _PurchaseTile(
+                    p: p,
+                    isToday: widget.today != null &&
+                        isSameDay(p.purchaseDate, widget.today!),
+                    categoryName:
+                        widget.categoryNames[p.categoryCode] ?? p.categoryCode,
+                    canReconcile: widget.canReconcile,
+                    synced: StoreFeatures.of(widget.membership.storeName)
+                        .excelSynced,
+                    onToggle: () => _toggle(p),
+                    onTap: () => _actions(p),
+                  ),
+                  const SizedBox(height: 8),
+                ],
+              ],
+          ]),
     );
   }
 }
@@ -634,6 +823,7 @@ class _PurchaseTile extends StatelessWidget {
       this.synced = true,
       this.isToday = false});
   final Purchase p;
+
   /// 這家店的進貨以日報表為準：才標「日報表／App」（公版以 App 登記為準，試用報告 2026-12-02）
   final bool synced;
   final bool isToday; // 當日新增：廠商／品項與金額用橘色
@@ -646,63 +836,73 @@ class _PurchaseTile extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         child: SectionCard(
-        padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-        child: Row(children: [
-          // 送貨單／發票照片（老闆 2026-10-16：銷貨單照片併到進貨），點了看大圖
-          if (p.photoPath != null) ...[
-            PhotoThumb(key: ValueKey(p.photoPath), path: p.photoPath!, size: 44),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(p.supplierName ?? p.memo ?? categoryName,
-                  style: TextStyle(fontWeight: FontWeight.w600, color: isToday ? AppColors.warn : null)),
-              const SizedBox(height: 4),
-              Text(
-                '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
-                '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
-                '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
-                '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-              ),
-            ]),
-          ),
-          Text(ntd(p.amount),
-              style: TextStyle(
-                  fontWeight: FontWeight.w700,
-                  color: isToday ? AppColors.warn : (p.amount < 0 ? AppColors.good : null))),
-          const SizedBox(width: 4),
-          // 公版：零用金是當場付的，不標「未付款」（掌櫃功能測試 #13）；兩家店照舊可以核銷零用金
-          if (AppConfig.selfSignup && p.paidBy == 'petty_cash')
-            IconButton(
-              tooltip: '零用金當場付清',
-              onPressed: null,
-              icon: Icon(Icons.verified, color: AppColors.good.withValues(alpha: 0.6)),
-            )
-          else
-            IconButton(
-              tooltip: sw(p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷')),
-              onPressed: canReconcile ? onToggle : null,
-              icon: Icon(p.reconciled ? Icons.verified : Icons.radio_button_unchecked,
-                  color: p.reconciled ? AppColors.good : AppColors.muted),
+          padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
+          child: Row(children: [
+            // 送貨單／發票照片（老闆 2026-10-16：銷貨單照片併到進貨），點了看大圖
+            if (p.photoPath != null) ...[
+              PhotoThumb(
+                  key: ValueKey(p.photoPath), path: p.photoPath!, size: 44),
+              const SizedBox(width: 12),
+            ],
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(p.supplierName ?? p.memo ?? categoryName,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            color: isToday ? AppColors.warn : null)),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
+                      '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
+                      '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
+                      '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
+                      style: TextStyle(
+                          color: AppColors.muted, fontSize: AppType.small),
+                    ),
+                  ]),
             ),
-        ]),
-      ),
+            Text(ntd(p.amount),
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: isToday
+                        ? AppColors.warn
+                        : (p.amount < 0 ? AppColors.good : null))),
+            const SizedBox(width: 4),
+            // 公版：零用金是當場付的，不標「未付款」（掌櫃功能測試 #13）；兩家店照舊可以核銷零用金
+            if (AppConfig.selfSignup && p.paidBy == 'petty_cash')
+              IconButton(
+                tooltip: '零用金當場付清',
+                onPressed: null,
+                icon: Icon(Icons.verified,
+                    color: AppColors.good.withValues(alpha: 0.6)),
+              )
+            else
+              IconButton(
+                tooltip:
+                    sw(p.reconciled ? '已核銷' : (canReconcile ? '核銷' : '未核銷')),
+                onPressed: canReconcile ? onToggle : null,
+                icon: Icon(
+                    p.reconciled
+                        ? Icons.verified
+                        : Icons.radio_button_unchecked,
+                    color: p.reconciled ? AppColors.good : AppColors.muted),
+              ),
+          ]),
+        ),
       );
 }
 
 /// 新增進貨（PRD 畫面 04）
-
-/// 廠商的統一名稱（區塊分組、新增進貨的廠商清單共用）：去掉名稱最後的括號說明（大倉捷(退酒) → 大倉捷），
-/// 再照這家店的廠商名稱設定合併別名（德哥 → 阿德水果；ops 0166，見 data/vendor_rules.dart）。只影響畫面，資料不改。
-String vendorGroupName(Purchase p, VendorRules rules) =>
-    normalizeVendorName((p.supplierName ?? '').trim().isNotEmpty ? p.supplierName! : (p.memo ?? ''), rules) ?? '未填廠商';
-
 class PurchaseFormScreen extends StatefulWidget {
-  const PurchaseFormScreen({super.key, required this.membership, this.editing, this.stockReceive});
+  const PurchaseFormScreen(
+      {super.key, required this.membership, this.editing, this.stockReceive});
   final Membership membership;
+
   /// 修改既有的 App 暫記（null＝新增）
   final Purchase? editing;
+
   /// 存好後問要不要把品項加進庫存（0203；測試可以指定，預設只在公版）
   final bool? stockReceive;
   @override
@@ -711,9 +911,19 @@ class PurchaseFormScreen extends StatefulWidget {
 
 /// 新增進貨填到一半的內容
 class _PurchaseDraft {
-  const _PurchaseDraft({required this.requestId, required this.paidBy, this.date, required this.dateTouched, this.category,
-      required this.vendor, required this.amount, required this.isReturn, required this.memo, this.photo,
-      required this.noReceipt, required this.items});
+  const _PurchaseDraft(
+      {required this.requestId,
+      required this.paidBy,
+      this.date,
+      required this.dateTouched,
+      this.category,
+      required this.vendor,
+      required this.amount,
+      required this.isReturn,
+      required this.memo,
+      this.photo,
+      required this.noReceipt,
+      required this.items});
   final String requestId;
   final String paidBy;
   final DateTime? date;
@@ -759,26 +969,31 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   Map<String, String> _displayAs = {}; // 舊類別 → 合併後的類別（0048）
   String _paidBy = 'vendor';
   // 廠商名稱設定（0166）：讀不到資料庫時用以前寫死的
-  late VendorRules _rules = VendorRules.of(widget.membership.storeId, widget.membership.storeName);
+  late VendorRules _rules =
+      VendorRules.of(widget.membership.storeId, widget.membership.storeName);
   // 常用廠商提示（只有公版顯示；兩家店 2026-10-13 起不顯示）
   VendorHints? _hints;
   // 依付款方式隱藏的類別（只有開了 paidByCategories 的店套用；目前是隱城）
   /// 某類別在某付款方式下可自動帶入的預設廠商名稱（依合併後類別比對、排除該付款方式不適用的來源類別；
   /// 店長自己在選的類別設「零用金不帶廠商」也排除，見 autoSupplierNames）
-  List<String> _autoSuppliers(List<Supplier> sups, String category, String paidBy) => autoSupplierNames(
-      sups, _rules, _displayAs, category,
-      petty: paidBy == 'petty_cash', sourceHidden: (c) => _sourceHidden(c, paidBy));
+  List<String> _autoSuppliers(
+          List<Supplier> sups, String category, String paidBy) =>
+      autoSupplierNames(sups, _rules, _displayAs, category,
+          petty: paidBy == 'petty_cash',
+          sourceHidden: (c) => _sourceHidden(c, paidBy));
 
   /// 這個來源類別在某付款方式下要不要排除（合併提示、自動帶入廠商用）：
   /// 隱城依付款方式不提供的類別＋零用金不顯示提示的類別（Codex 審查）
   bool _sourceHidden(String? code, String paidBy) =>
       code != null &&
-      ((StoreFeatures.of(widget.membership.storeName).paidByCategories && (_hiddenCatsByPaidBy[paidBy]?.contains(code) ?? false)) ||
+      ((StoreFeatures.of(widget.membership.storeName).paidByCategories &&
+              (_hiddenCatsByPaidBy[paidBy]?.contains(code) ?? false)) ||
           (paidBy == 'petty_cash' && _rules.pettyHintHide.contains(code)));
 
-  Set<String> get _hiddenCats => StoreFeatures.of(widget.membership.storeName).paidByCategories
-      ? (_hiddenCatsByPaidBy[_paidBy] ?? const <String>{})
-      : const <String>{};
+  Set<String> get _hiddenCats =>
+      StoreFeatures.of(widget.membership.storeName).paidByCategories
+          ? (_hiddenCatsByPaidBy[_paidBy] ?? const <String>{})
+          : const <String>{};
   bool _isReturn = false;
   bool _noReceipt = false; // 沒有照片時一定要勾「缺憑」才能儲存（老闆 2026-10-12）
   bool _saving = false;
@@ -805,14 +1020,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _draftKey = '${AppScope.of(context).repo.currentUserId ?? ''}|${widget.membership.storeId}';
+    _draftKey =
+        '${AppScope.of(context).repo.currentUserId ?? ''}|${widget.membership.storeId}';
     _future = _load();
   }
 
   Future<(List<CostCategory>, List<Supplier>)> _load() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
-    final r = await Future.wait([repo.costCategories(), repo.suppliers(id), repo.businessDate(id)]);
+    final r = await Future.wait(
+        [repo.costCategories(), repo.suppliers(id), repo.businessDate(id)]);
     _rules = await VendorRules.load(repo, id, widget.membership.storeName);
     if (AppConfig.selfSignup) {
       try {
@@ -824,7 +1041,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _date = e.purchaseDate;
       _category = e.categoryCode;
       _vendor.text = e.supplierName ?? '';
-      _amount.text = e.amount.abs() == e.amount.abs().roundToDouble() ? e.amount.abs().toInt().toString() : e.amount.abs().toString();
+      _amount.text = e.amount.abs() == e.amount.abs().roundToDouble()
+          ? e.amount.abs().toInt().toString()
+          : e.amount.abs().toString();
       _isReturn = e.amount < 0;
       _paidBy = e.paidBy;
       _memo.text = e.memo ?? '';
@@ -840,11 +1059,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _members = await repo.memberNames(id);
     } catch (_) {} // 名單讀不到不影響新增
     try {
-      _monthlyVendors = await _recentMonthlyVendors(repo, id, _rules, r[2] as DateTime);
+      _monthlyVendors =
+          await _recentMonthlyVendors(repo, id, _rules, r[2] as DateTime);
     } catch (_) {} // 讀不到時清單只剩「手動新增廠商」
     _sups = r[1] as List<Supplier>;
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
-    _cats = categoriesOfStore(r[0] as List<CostCategory>, id, widget.membership.storeName);
+    _cats = categoriesOfStore(
+        r[0] as List<CostCategory>, id, widget.membership.storeName);
     if (e != null) {
       try {
         _items = withoutDiffLine(await repo.purchaseItems(e.id));
@@ -853,7 +1074,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       }
     }
     // 填表人預設帶入自己的名字（可以改成請款人）
-    if (_memo.text.isEmpty && e == null) _memo.text = widget.membership.displayName;
+    if (_memo.text.isEmpty && e == null)
+      _memo.text = widget.membership.displayName;
     final d = e == null ? _drafts[_draftKey] : null;
     if (d != null) {
       _requestId = d.requestId;
@@ -882,7 +1104,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final h = _hints;
     if (h == null || category == null) return const [];
     final petty = _paidBy == 'petty_cash';
-    return vendorHintsForCategory(petty ? h.petty : h.vendor, _rules, _displayAs, category,
+    return vendorHintsForCategory(
+        petty ? h.petty : h.vendor, _rules, _displayAs, category,
         petty: petty, sourceHidden: (c) => _sourceHidden(c, _paidBy));
   }
 
@@ -891,27 +1114,44 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (list.isEmpty) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 10),
-      child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-        Text('常用廠商', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        for (final n in list)
-          ActionChip(
-            label: Text(n),
-            onPressed: () => setState(() => _vendor.text = n),
-          ),
-      ]),
+      child: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('常用廠商',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            for (final n in list)
+              ActionChip(
+                label: Text(n),
+                onPressed: () => setState(() => _vendor.text = n),
+              ),
+          ]),
     );
   }
 
   String _snap() => [
-        _paidBy, _date?.toIso8601String(), _category, _vendor.text.trim(), _amount.text.trim(), _isReturn, _memo.text.trim(),
-        _photo?.length, _noReceipt, for (final i in _items) '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
+        _paidBy,
+        _date?.toIso8601String(),
+        _category,
+        _vendor.text.trim(),
+        _amount.text.trim(),
+        _isReturn,
+        _memo.text.trim(),
+        _photo?.length,
+        _noReceipt,
+        for (final i in _items)
+          '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
       ].join('\u0001');
 
   /// 新增：填了照片、金額或廠商（跟留草稿同一個條件）；修改：跟打開時不一樣
   bool get _dirty => !_ready || _saved
       ? false
       : widget.editing == null
-          ? _photo != null || _amount.text.trim().isNotEmpty || _vendor.text.trim().isNotEmpty
+          ? _photo != null ||
+              _amount.text.trim().isNotEmpty ||
+              _vendor.text.trim().isNotEmpty
           : _start != null && _snap() != _start;
 
   Future<void> _onBack() async {
@@ -920,7 +1160,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       return;
     }
     if (widget.editing != null) {
-      if (await confirmDiscard(context) && mounted) Navigator.pop(context, true);
+      if (await confirmDiscard(context) && mounted)
+        Navigator.pop(context, true);
       return;
     }
     final pick = await showDialog<String>(
@@ -929,9 +1170,18 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         title: const Text('還沒儲存，要離開嗎？'),
         content: const Text('可以先留著，下次按「新增進貨」會帶回剛剛填的。'),
         actions: [
-          TextButton(key: const Key('purchase-leave-stay'), onPressed: () => Navigator.pop(c), child: const Text('留下來')),
-          TextButton(key: const Key('purchase-leave-drop'), onPressed: () => Navigator.pop(c, 'drop'), child: const Text('不要了')),
-          FilledButton(key: const Key('purchase-leave-keep'), onPressed: () => Navigator.pop(c, 'keep'), child: const Text('先留著')),
+          TextButton(
+              key: const Key('purchase-leave-stay'),
+              onPressed: () => Navigator.pop(c),
+              child: const Text('留下來')),
+          TextButton(
+              key: const Key('purchase-leave-drop'),
+              onPressed: () => Navigator.pop(c, 'drop'),
+              child: const Text('不要了')),
+          FilledButton(
+              key: const Key('purchase-leave-keep'),
+              onPressed: () => Navigator.pop(c, 'keep'),
+              child: const Text('先留著')),
         ],
       ),
     );
@@ -968,12 +1218,24 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   void dispose() {
     // 新增到一半（有照片、金額或廠商）就離開：留著，下次帶回
     if (widget.editing == null && !_saved && _ready) {
-      final has = !_discard && (_photo != null || _amount.text.trim().isNotEmpty || _vendor.text.trim().isNotEmpty);
+      final has = !_discard &&
+          (_photo != null ||
+              _amount.text.trim().isNotEmpty ||
+              _vendor.text.trim().isNotEmpty);
       if (has) {
         _drafts[_draftKey] = _PurchaseDraft(
-          requestId: _requestId, paidBy: _paidBy, date: _date, dateTouched: _dateTouched, category: _category,
-          vendor: _vendor.text, amount: _amount.text, isReturn: _isReturn, memo: _memo.text, photo: _photo,
-          noReceipt: _noReceipt, items: _items);
+            requestId: _requestId,
+            paidBy: _paidBy,
+            date: _date,
+            dateTouched: _dateTouched,
+            category: _category,
+            vendor: _vendor.text,
+            amount: _amount.text,
+            isReturn: _isReturn,
+            memo: _memo.text,
+            photo: _photo,
+            noReceipt: _noReceipt,
+            items: _items);
       } else {
         _drafts.remove(_draftKey);
       }
@@ -992,9 +1254,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   /// - 同一段時間在零用金出現得比月結多（或一樣多）的名字（例：全聯）也排除；兩邊都有、月結比較多的（例：小郭）保留
   /// - 「廠商資料」裡的月結廠商一律列入（只有老闆、店長讀得到；讀不到就略過）
   static final _newReportFormatFrom = DateTime(2026, 9, 1);
-  static Future<List<String>> _recentMonthlyVendors(Repository repo, String storeId, VendorRules rules, DateTime today) async {
-    final months = [for (var i = 0; i < 3; i++) DateTime(today.year, today.month - i, 1)];
-    final lists = await Future.wait(months.map((m) => repo.monthPurchases(storeId, m)));
+  static Future<List<String>> _recentMonthlyVendors(Repository repo,
+      String storeId, VendorRules rules, DateTime today) async {
+    final months = [
+      for (var i = 0; i < 3; i++) DateTime(today.year, today.month - i, 1)
+    ];
+    final lists =
+        await Future.wait(months.map((m) => repo.monthPurchases(storeId, m)));
     final counts = <String, int>{};
     final petty = <String, int>{};
     for (final p in lists.expand((l) => l)) {
@@ -1007,17 +1273,22 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         continue;
       }
       if (p.paidBy != 'vendor') continue;
-      if (p.source == 'import' && p.purchaseDate.isBefore(_newReportFormatFrom)) continue;
+      if (p.source == 'import' && p.purchaseDate.isBefore(_newReportFormatFrom))
+        continue;
       final m = rules.listAlias[n] ?? n;
       counts[m] = (counts[m] ?? 0) + 1;
     }
     counts.removeWhere((v, c) {
       final inPetty = petty.entries
-          .where((x) => x.key == v || x.key.startsWith('$v ') || x.key.startsWith('$v.'))
+          .where((x) =>
+              x.key == v || x.key.startsWith('$v ') || x.key.startsWith('$v.'))
           .fold<int>(0, (a, x) => a + x.value);
       return inPetty > 0 && inPetty >= c;
     });
-    final e = counts.entries.toList()..sort((a, b) => b.value != a.value ? b.value.compareTo(a.value) : a.key.compareTo(b.key));
+    final e = counts.entries.toList()
+      ..sort((a, b) => b.value != a.value
+          ? b.value.compareTo(a.value)
+          : a.key.compareTo(b.key));
     final out = [for (final x in e) x.key];
     try {
       for (final c in await repo.vendorContacts(storeId)) {
@@ -1090,7 +1361,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             onSubmitted: (_) => done(),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
             FilledButton(onPressed: done, child: const Text('確定')),
           ],
         );
@@ -1125,7 +1397,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   /// 從清單選一個名字填進欄位（可搜尋）
-  Future<void> _pick(String title, String note, List<String> names, TextEditingController target) async {
+  Future<void> _pick(String title, String note, List<String> names,
+      TextEditingController target) async {
     FocusScope.of(context).unfocus();
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -1159,7 +1432,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _readFailed = false;
     });
     try {
-      final r = await AppScope.of(context).repo.readSlip(widget.membership.storeId, photo);
+      final r = await AppScope.of(context)
+          .repo
+          .readSlip(widget.membership.storeId, photo);
       if (!mounted || seq != _readSeq) return;
       await _applyReading(r);
     } catch (e) {
@@ -1185,7 +1460,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         filled.add('廠商');
       }
       if (r.total != null && r.total! > 0 && _amount.text.trim().isEmpty) {
-        _amount.text = r.total! == r.total!.roundToDouble() ? r.total!.toInt().toString() : r.total!.toStringAsFixed(2);
+        _amount.text = r.total! == r.total!.roundToDouble()
+            ? r.total!.toInt().toString()
+            : r.total!.toStringAsFixed(2);
         _photoAmount = _amount.text;
         filled.add('金額');
       }
@@ -1195,7 +1472,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         dateNote = '單據日期是 ${d.month}/${d.day}，跟你選的進貨日期不同，請確認。';
       } else if (d != null && _date != null) {
         final today = DateTime.now();
-        final ok = !d.isBefore(DateTime(today.year, today.month - 2, 1)) && !d.isAfter(DateTime(today.year, today.month + 2, 0));
+        final ok = !d.isBefore(DateTime(today.year, today.month - 2, 1)) &&
+            !d.isAfter(DateTime(today.year, today.month + 2, 0));
         if (ok && !isSameDay(d, _date!)) {
           _dateBeforePhoto ??= _date;
           _date = DateTime(d.year, d.month, d.day);
@@ -1218,14 +1496,18 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       }
       _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty;
       _readMsg = [
-        if (filled.isNotEmpty) '已帶入${filled.join('、')}，請對照單據核對。' else if (!_readFailed && !r.demoOnly) '欄位都已經填了，沒有更動。',
+        if (filled.isNotEmpty)
+          '已帶入${filled.join('、')}，請對照單據核對。'
+        else if (!_readFailed && !r.demoOnly)
+          '欄位都已經填了，沒有更動。',
         if (r.items.isNotEmpty)
           AppConfig.selfSignup
               ? '讀到 ${r.items.length} 個品項，列在下面。'
               : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
         if (dateNote != null) dateNote,
         if (r.notes != null && r.notes!.trim().isNotEmpty) r.notes!.trim(),
-        if (_readFailed && (r.notes == null || r.notes!.trim().isEmpty)) '這張照片讀不出內容，請手動輸入或重拍。',
+        if (_readFailed && (r.notes == null || r.notes!.trim().isEmpty))
+          '這張照片讀不出內容，請手動輸入或重拍。',
       ].join('\n');
     });
   }
@@ -1236,7 +1518,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (_photoVendor != null && _vendor.text == _photoVendor) _vendor.clear();
     if (_photoAmount != null && _amount.text == _photoAmount) _amount.clear();
     if (_photoCategory != null && _category == _photoCategory) _category = null;
-    if (_photoDate != null && _date != null && isSameDay(_date!, _photoDate!) && _dateBeforePhoto != null) {
+    if (_photoDate != null &&
+        _date != null &&
+        isSameDay(_date!, _photoDate!) &&
+        _dateBeforePhoto != null) {
       _date = _dateBeforePhoto;
     }
     _photoVendor = _photoAmount = _photoCategory = null;
@@ -1247,7 +1532,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   String _matchVendor(String v) {
     final t = v.trim();
     for (final n in [..._monthlyVendors, ..._sups.map((s) => s.name)]) {
-      if (n.isNotEmpty && (t == n || t.contains(n) || (n.length >= 2 && n.contains(t)))) return n;
+      if (n.isNotEmpty &&
+          (t == n || t.contains(n) || (n.length >= 2 && n.contains(t))))
+        return n;
     }
     return t.length > 60 ? t.substring(0, 60) : t;
   }
@@ -1256,18 +1543,22 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   String? _categoryFor(String label) {
     final m = widget.membership;
     final ok = _cats.where((c) =>
-        c.belongsTo(m.storeId, m.storeName) && c.selectable && !_hiddenCats.contains(c.code));
+        c.belongsTo(m.storeId, m.storeName) &&
+        c.selectable &&
+        !_hiddenCats.contains(c.code));
     return ok.where((c) => c.name == label).firstOrNull?.code ??
         ok.where((c) => c.name.contains(label)).firstOrNull?.code;
   }
 
   Widget _scanCard(List<Supplier> sups) => SectionCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child:
+            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Icon(Icons.photo_camera_outlined, color: AppColors.primary),
             const SizedBox(width: 12),
             const Expanded(
-              child: Text('送貨單／發票照片（必附）', style: TextStyle(fontWeight: FontWeight.w600)),
+              child: Text('送貨單／發票照片（必附）',
+                  style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ]),
           const SizedBox(height: 10),
@@ -1292,17 +1583,22 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           Padding(
             padding: EdgeInsets.only(top: 6),
             child: Text('拍好會自動帶入廠商、日期、金額，請對照單據核對後再存。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
           if (_reading)
             Padding(
               padding: const EdgeInsets.only(top: 10),
               child: Row(children: [
-                const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+                const SizedBox(
+                    width: 16,
+                    height: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2)),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text('正在讀取送貨單…大約 10～20 秒',
-                      style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+                      style: TextStyle(
+                          color: AppColors.primary, fontSize: AppType.small)),
                 ),
               ]),
             )
@@ -1311,41 +1607,61 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               margin: const EdgeInsets.only(top: 10),
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               decoration: BoxDecoration(
-                color: (_readFailed ? AppColors.warn : AppColors.good).withValues(alpha: 0.12),
+                color: (_readFailed ? AppColors.warn : AppColors.good)
+                    .withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppRadius.sm),
               ),
-              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(_readFailed ? Icons.error_outline : Icons.auto_awesome_outlined,
-                    size: 16, color: _readFailed ? AppColors.warn : AppColors.good),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(
+                    _readFailed
+                        ? Icons.error_outline
+                        : Icons.auto_awesome_outlined,
+                    size: 16,
+                    color: _readFailed ? AppColors.warn : AppColors.good),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(_readMsg!,
                       style: TextStyle(
-                          fontSize: AppType.small, height: 1.45, color: _readFailed ? AppColors.warn : AppColors.text)),
+                          fontSize: AppType.small,
+                          height: 1.45,
+                          color:
+                              _readFailed ? AppColors.warn : AppColors.text)),
                 ),
                 if (_readFailed && _photo != null)
-                  TextButton(onPressed: () => _readSlip(_photo!), child: const Text('再讀一次')),
+                  TextButton(
+                      onPressed: () => _readSlip(_photo!),
+                      child: const Text('再讀一次')),
               ]),
             ),
           // 第四份報告 Q27（老闆 2026-12-07 選 B）：公版存檔前看得到、改得到照片讀到的品項；兩家店照 11/13 不顯示
-          if (AppConfig.selfSignup && !_reading && _items.isNotEmpty && (widget.editing == null || _itemsLoaded))
+          if (AppConfig.selfSignup &&
+              !_reading &&
+              _items.isNotEmpty &&
+              (widget.editing == null || _itemsLoaded))
             SlipItemsReview(
               items: withoutDiffLine(_items),
               amount: _amount,
               enabled: !_saving,
               onChanged: (v) => setState(() => _items = v),
             ),
-          if (_photo != null && StoreFeatures.of(widget.membership.storeName).vendorSlips && !_isReturn)
+          if (_photo != null &&
+              StoreFeatures.of(widget.membership.storeName).vendorSlips &&
+              !_isReturn)
             Padding(
               padding: EdgeInsets.only(top: 6),
               child: Text('儲存後，照片會顯示在這筆進貨上，點縮圖可以看大圖。',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
+                  style: TextStyle(
+                      color: AppColors.muted,
+                      fontSize: AppType.small,
+                      height: 1.4)),
             ),
           if (_photo != null) ...[
             const SizedBox(height: 8),
             ClipRRect(
               borderRadius: BorderRadius.circular(AppRadius.sm),
-              child: Image.memory(dataUrlBytes(_photo!), height: 220, fit: BoxFit.contain),
+              child: Image.memory(dataUrlBytes(_photo!),
+                  height: 220, fit: BoxFit.contain),
             ),
             TextButton(
               onPressed: () => setState(() {
@@ -1368,19 +1684,28 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 _noReceipt = v ?? false;
                 if (_noReceipt) _photoErr = null;
               }),
-              title: const Text(AppConfig.selfSignup ? '沒有單據可以拍' : '缺憑（沒有單據可拍）'),
-              subtitle: const Text('沒有照片時一定要勾選才能儲存', style: TextStyle(fontSize: AppType.small)),
+              title:
+                  const Text(AppConfig.selfSignup ? '沒有單據可以拍' : '缺憑（沒有單據可拍）'),
+              subtitle: const Text('沒有照片時一定要勾選才能儲存',
+                  style: TextStyle(fontSize: AppType.small)),
             ),
-          if (_photoErr != null && _photo == null && !_noReceipt) FieldNote(_photoErr!),
+          if (_photoErr != null && _photo == null && !_noReceipt)
+            FieldNote(_photoErr!),
         ]),
       );
 
   /// 同一天、同付款方式、同金額的 App 進貨（還沒被日報表取代的）；查不到或讀取失敗回傳 null
   Future<Purchase?> _findDuplicate(double amount) async {
     try {
-      final list = await AppScope.of(context).repo.monthPurchases(widget.membership.storeId, _date!);
+      final list = await AppScope.of(context)
+          .repo
+          .monthPurchases(widget.membership.storeId, _date!);
       return list
-          .where((p) => !p.fromExcel && isSameDay(p.purchaseDate, _date!) && p.paidBy == _paidBy && p.amount == amount)
+          .where((p) =>
+              !p.fromExcel &&
+              isSameDay(p.purchaseDate, _date!) &&
+              p.paidBy == _paidBy &&
+              p.amount == amount)
           .firstOrNull;
     } catch (_) {
       return null;
@@ -1389,9 +1714,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   // 公版的欄位提示（[_checkInline]）：沒填好的寫在那一欄下面
   String? _catErr, _amountErr, _photoErr;
-  final _catKey = GlobalKey(), _amountKey = GlobalKey(), _photoKey = GlobalKey(), _vendorKey = GlobalKey();
+  final _catKey = GlobalKey(),
+      _amountKey = GlobalKey(),
+      _photoKey = GlobalKey(),
+      _vendorKey = GlobalKey();
+
   /// 月結廠商一定要選是哪一家（掌櫃功能測試 #10：沒選也能存，月底對帳找不到是哪一家）；新增時才檢查（舊資料可能沒有廠商）
-  bool get _vendorMissing => widget.editing == null && _paidBy == 'vendor' && _vendor.text.trim().isEmpty;
+  bool get _vendorMissing =>
+      widget.editing == null &&
+      _paidBy == 'vendor' &&
+      _vendor.text.trim().isEmpty;
   String? _vendorErr;
 
   /// 公版：照片（新增時）、類別、金額一次檢查完，全部寫在各自那一欄下面，捲到最上面那個；都沒問題回傳 true
@@ -1404,28 +1736,39 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _amountErr = raw == null || raw <= 0 ? '請填大於 0 的金額' : null;
       _vendorErr = _vendorMissing ? '月結廠商要選是哪一家' : null;
     });
-    final first = [(_photoErr, _photoKey), (_catErr, _catKey), (_vendorErr, _vendorKey), (_amountErr, _amountKey)]
-        .where((x) => x.$1 != null)
-        .map((x) => x.$2)
-        .firstOrNull;
+    final first = [
+      (_photoErr, _photoKey),
+      (_catErr, _catKey),
+      (_vendorErr, _vendorKey),
+      (_amountErr, _amountKey)
+    ].where((x) => x.$1 != null).map((x) => x.$2).firstOrNull;
     final ctx = first?.currentContext;
-    if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast, alignment: 0.15);
+    if (ctx != null)
+      Scrollable.ensureVisible(ctx, duration: AppMotion.fast, alignment: 0.15);
     return first == null;
   }
 
   /// 存好進貨後問要不要把照片讀到的品項加進庫存（0203，公版）：
   /// 「現在確認」→ 換成加進庫存的畫面（進貨表單照樣回報「存好了」）；「稍後」→ 留在庫存頁的「待入庫」
-  Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines, bool isReturn, String vendor) async {
+  Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines,
+      bool isReturn, String vendor) async {
     final now = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
         title: Text(isReturn ? '要從庫存扣掉嗎？' : '要加進庫存嗎？'),
-        content: Text('這張單讀到 ${lines.length} 項品項。一行一行確認後，庫存就會${isReturn ? '扣掉' : '加上去'}；'
+        content: Text(
+            '這張單讀到 ${lines.length} 項品項。一行一行確認後，庫存就會${isReturn ? '扣掉' : '加上去'}；'
             '沒空可以先按「稍後」，之後在庫存頁的「待入庫」補。'),
         actions: [
-          TextButton(key: const Key('stock-receive-later'), onPressed: () => Navigator.pop(c, false), child: const Text('稍後')),
-          FilledButton(key: const Key('stock-receive-now'), onPressed: () => Navigator.pop(c, true), child: const Text('現在確認')),
+          TextButton(
+              key: const Key('stock-receive-later'),
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('稍後')),
+          FilledButton(
+              key: const Key('stock-receive-now'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('現在確認')),
         ],
       ),
     );
@@ -1439,8 +1782,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         builder: (_) => StockReceiveScreen(
           membership: widget.membership,
           purchaseId: purchaseId,
-          title: '${vendor.isEmpty ? '沒寫廠商' : vendor}・${DateFormat('M/d').format(_date!)}',
-          hints: [for (final it in lines) (it.name.trim(), it.hintProductId, it.hintStockQty)],
+          title:
+              '${vendor.isEmpty ? '沒寫廠商' : vendor}・${DateFormat('M/d').format(_date!)}',
+          hints: [
+            for (final it in lines)
+              (it.name.trim(), it.hintProductId, it.hintStockQty)
+          ],
           afterSave: true,
         ),
       ),
@@ -1489,11 +1836,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('這筆是不是登記過了？'),
-            content: Text('${DateFormat('M/d').format(_date!)} 已經有一筆一樣金額的${_paidBy == 'petty_cash' ? '零用金' : '月結'}進貨：\n'
+            content: Text(
+                '${DateFormat('M/d').format(_date!)} 已經有一筆一樣金額的${_paidBy == 'petty_cash' ? '零用金' : '月結'}進貨：\n'
                 '「${dup.supplierName ?? '沒寫廠商'}」${ntd(dup.amount)}${(dup.memo ?? '').trim().isEmpty ? '' : '（${dup.memo!.trim()} 登記）'}'),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('回去看看')),
-              FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('不是同一筆，照樣新增')),
+              TextButton(
+                  onPressed: () => Navigator.pop(c, false),
+                  child: const Text('回去看看')),
+              FilledButton(
+                  onPressed: () => Navigator.pop(c, true),
+                  child: const Text('不是同一筆，照樣新增')),
             ],
           ),
         );
@@ -1523,7 +1875,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           categoryCode: _category!,
           supplierId: known?.id,
           vendorName: known == null && name.isNotEmpty ? name : null,
-          photoJpeg: widget.editing == null && _photo != null ? dataUrlBytes(_photo!) : null,
+          photoJpeg: widget.editing == null && _photo != null
+              ? dataUrlBytes(_photo!)
+              : null,
           memo: _memo.text,
           amount: isReturn ? -raw : raw,
           paidBy: _paidBy,
@@ -1541,10 +1895,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _saved = true;
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
         if (widget.editing == null) _drafts.remove(_draftKey);
-        showMessage(context, widget.editing != null ? '已修改' : '已新增', top: AppConfig.selfSignup);
+        showMessage(context, widget.editing != null ? '已修改' : '已新增',
+            top: AppConfig.selfSignup);
         // 公版（0203，老闆 2026-12-06）：照片讀到品項的新進貨，存好馬上問要不要加進庫存（店員逐行確認）
-        final stockLines = [for (final it in rows) if (!isDiffLine(it.name) && !it.toStock) it];
-        if ((widget.stockReceive ?? AppConfig.selfSignup) && widget.editing == null && stockLines.isNotEmpty) {
+        final stockLines = [
+          for (final it in rows)
+            if (!isDiffLine(it.name) && !it.toStock) it
+        ];
+        if ((widget.stockReceive ?? AppConfig.selfSignup) &&
+            widget.editing == null &&
+            stockLines.isNotEmpty) {
           await _askReceive(savedId, stockLines, isReturn, name);
           return;
         }
@@ -1572,8 +1932,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         body: FutureBuilder<(List<CostCategory>, List<Supplier>)>(
           future: _future,
           builder: (context, snap) {
-            if (snap.hasError) return ErrorView(message: friendlyError(snap.error!));
-            if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+            if (snap.hasError)
+              return ErrorView(message: friendlyError(snap.error!));
+            if (!snap.hasData)
+              return const Center(child: CircularProgressIndicator());
             final (cats, sups) = snap.data!;
             return ListView(padding: const EdgeInsets.all(16), children: [
               if (widget.editing != null && !_itemsLoaded)
@@ -1585,197 +1947,268 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
                   child: Text('原本的品項明細讀不到，金額、退貨先鎖住，避免金額跟品項明細合計不一致；品項讀到後才能改。',
-                      style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.45)),
+                      style: TextStyle(
+                          color: AppColors.warn,
+                          fontSize: AppType.small,
+                          height: 1.45)),
                 ),
               Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              if (_restored)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
-                  decoration: BoxDecoration(
-                    color: AppColors.primary.withValues(alpha: 0.10),
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                  ),
-                  child: Row(children: [
-                    Expanded(
-                      child: Text('已帶回上次還沒存的內容', style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+                if (_restored)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.fromLTRB(12, 4, 4, 4),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(AppRadius.md),
                     ),
-                    TextButton(onPressed: _saving ? null : _clearDraft, child: const Text('清掉重填')),
-                  ]),
-                ),
-              // 照片放最上面（2026-11-13）：先拍照，下面的欄位會自動帶入，只要核對
-              if (widget.editing == null) ...[KeyedSubtree(key: _photoKey, child: _scanCard(sups)), const SizedBox(height: 16)],
-              // 付款方式：先選月結廠商／零用金，下面的類別選項才會對（老闆 2026-10-12）
-              SegmentedButton<String>(
-                segments: const [
-                  ButtonSegment(value: 'vendor', label: Text('月結廠商'), icon: Icon(Icons.storefront)),
-                  ButtonSegment(value: 'petty_cash', label: Text('零用金'), icon: Icon(Icons.payments_outlined)),
+                    child: Row(children: [
+                      Expanded(
+                        child: Text('已帶回上次還沒存的內容',
+                            style: TextStyle(
+                                color: AppColors.primary,
+                                fontSize: AppType.small)),
+                      ),
+                      TextButton(
+                          onPressed: _saving ? null : _clearDraft,
+                          child: const Text('清掉重填')),
+                    ]),
+                  ),
+                // 照片放最上面（2026-11-13）：先拍照，下面的欄位會自動帶入，只要核對
+                if (widget.editing == null) ...[
+                  KeyedSubtree(key: _photoKey, child: _scanCard(sups)),
+                  const SizedBox(height: 16)
                 ],
-                selected: {_paidBy},
-                onSelectionChanged: widget.editing != null && !widget.membership.isManager
-                    ? null // 付款方式建立後只有老闆、店長能改（資料庫也會擋）
-                    : (v) => setState(() {
-                          final old = _category;
-                          final oldPaid = _paidBy;
-                          _paidBy = v.first;
-                          // 切換付款方式後，若原本選的類別在新付款方式下不提供，就清掉；
-                          // 廠商若是依原類別自動帶入的（例：德哥），一併清掉，不留沒有類別的廠商
-                          if (_hiddenCats.contains(old)) {
-                            _category = null;
-                            final auto = sups.where((s) => s.defaultCategory == old).map((s) => s.name).toList();
-                            if (auto.length == 1 && _vendor.text.trim() == auto.first) _vendor.clear();
-                          } else if (old != null) {
-                            // 類別保留時，重新比對自動帶入的廠商：原付款方式自動帶入、新付款方式不適用的就清掉，
-                            // 再依新付款方式補帶（Codex 審查）
-                            final before = _autoSuppliers(sups, old, oldPaid);
-                            final after = _autoSuppliers(sups, old, _paidBy);
-                            final cur = _vendor.text.trim();
-                            if (before.length == 1 && cur == before.first && !after.contains(cur)) _vendor.clear();
-                            if (_vendor.text.trim().isEmpty && after.length == 1) _vendor.text = after.first;
-                          }
-                        }),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.event),
-                title: const Text('進貨日期'),
-                subtitle: const Text('凌晨 6 點前算前一個營業日', style: TextStyle(fontSize: AppType.small)),
-                trailing: Text(DateFormat('yyyy/M/d').format(_date!), style: const TextStyle(fontSize: AppType.title)),
-                onTap: () async {
-                  final d = await showDatePicker(
-                    context: context,
-                    initialDate: _date!,
-                    firstDate: DateTime(2025),
-                    // 老闆 2026-10-29：可以登記到下個月底（先記下個月的進貨）
-                    lastDate: DateTime(DateTime.now().year, DateTime.now().month + 2, 0),
-                  );
-                  if (d != null) {
-                    setState(() {
-                      _date = d;
-                      _dateTouched = true;
-                    });
-                  }
-                },
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                key: _catKey,
-                value: _category,
-                isExpanded: true,
-                // 拍照自動帶入類別後就不再顯示提示
-                decoration: InputDecoration(labelText: '進貨類別', errorText: _category == null ? _catErr : null),
-                items: [
-                  for (final c in cats.where((c) =>
-                      c.belongsTo(widget.membership.storeId, widget.membership.storeName) &&
-                      // 依付款方式隱藏、停用的類別（0046）不出現；但正在編輯的那筆既有類別仍保留，避免下拉值不在清單內
-                      ((!_hiddenCats.contains(c.code) && c.selectable) || c.code == _category)))
-                    DropdownMenuItem(
-                      value: c.code,
-                      child: Text(
-                        () {
-                          // 零用金付款時：部分類別改顯示名稱、不顯示廠商提示（月結廠商維持原樣）
-                          final petty = _paidBy == 'petty_cash';
-                          final label = (petty ? AppConfig.pettyCashCategoryLabel[c.code] : null) ?? c.name;
-                          // 老闆 2026-10-13：不再顯示常用廠商提示，只有雜項顯示說明
-                          final note = AppConfig.categoryNote[c.code];
-                          return note == null ? label : '$label（$note）';
-                        }(),
-                        overflow: TextOverflow.ellipsis,
+                // 付款方式：先選月結廠商／零用金，下面的類別選項才會對（老闆 2026-10-12）
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(
+                        value: 'vendor',
+                        label: Text('月結廠商'),
+                        icon: Icon(Icons.storefront)),
+                    ButtonSegment(
+                        value: 'petty_cash',
+                        label: Text('零用金'),
+                        icon: Icon(Icons.payments_outlined)),
+                  ],
+                  selected: {_paidBy},
+                  onSelectionChanged: widget.editing != null &&
+                          !widget.membership.isManager
+                      ? null // 付款方式建立後只有老闆、店長能改（資料庫也會擋）
+                      : (v) => setState(() {
+                            final old = _category;
+                            final oldPaid = _paidBy;
+                            _paidBy = v.first;
+                            // 切換付款方式後，若原本選的類別在新付款方式下不提供，就清掉；
+                            // 廠商若是依原類別自動帶入的（例：德哥），一併清掉，不留沒有類別的廠商
+                            if (_hiddenCats.contains(old)) {
+                              _category = null;
+                              final auto = sups
+                                  .where((s) => s.defaultCategory == old)
+                                  .map((s) => s.name)
+                                  .toList();
+                              if (auto.length == 1 &&
+                                  _vendor.text.trim() == auto.first)
+                                _vendor.clear();
+                            } else if (old != null) {
+                              // 類別保留時，重新比對自動帶入的廠商：原付款方式自動帶入、新付款方式不適用的就清掉，
+                              // 再依新付款方式補帶（Codex 審查）
+                              final before = _autoSuppliers(sups, old, oldPaid);
+                              final after = _autoSuppliers(sups, old, _paidBy);
+                              final cur = _vendor.text.trim();
+                              if (before.length == 1 &&
+                                  cur == before.first &&
+                                  !after.contains(cur)) _vendor.clear();
+                              if (_vendor.text.trim().isEmpty &&
+                                  after.length == 1) _vendor.text = after.first;
+                            }
+                          }),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event),
+                  title: const Text('進貨日期'),
+                  subtitle: const Text('凌晨 6 點前算前一個營業日',
+                      style: TextStyle(fontSize: AppType.small)),
+                  trailing: Text(DateFormat('yyyy/M/d').format(_date!),
+                      style: const TextStyle(fontSize: AppType.title)),
+                  onTap: () async {
+                    final d = await showDatePicker(
+                      context: context,
+                      initialDate: _date!,
+                      firstDate: DateTime(2025),
+                      // 老闆 2026-10-29：可以登記到下個月底（先記下個月的進貨）
+                      lastDate: DateTime(
+                          DateTime.now().year, DateTime.now().month + 2, 0),
+                    );
+                    if (d != null) {
+                      setState(() {
+                        _date = d;
+                        _dateTouched = true;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  key: _catKey,
+                  value: _category,
+                  isExpanded: true,
+                  // 拍照自動帶入類別後就不再顯示提示
+                  decoration: InputDecoration(
+                      labelText: '進貨類別',
+                      errorText: _category == null ? _catErr : null),
+                  items: [
+                    for (final c in cats.where((c) =>
+                        c.belongsTo(widget.membership.storeId,
+                            widget.membership.storeName) &&
+                        // 依付款方式隱藏、停用的類別（0046）不出現；但正在編輯的那筆既有類別仍保留，避免下拉值不在清單內
+                        ((!_hiddenCats.contains(c.code) && c.selectable) ||
+                            c.code == _category)))
+                      DropdownMenuItem(
+                        value: c.code,
+                        child: Text(
+                          () {
+                            // 零用金付款時：部分類別改顯示名稱、不顯示廠商提示（月結廠商維持原樣）
+                            final petty = _paidBy == 'petty_cash';
+                            final label = (petty
+                                    ? AppConfig.pettyCashCategoryLabel[c.code]
+                                    : null) ??
+                                c.name;
+                            // 老闆 2026-10-13：不再顯示常用廠商提示，只有雜項顯示說明
+                            final note = AppConfig.categoryNote[c.code];
+                            return note == null ? label : '$label（$note）';
+                          }(),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (v) => setState(() {
+                    _category = v;
+                    _catErr = null;
+                    // 只有一家預設廠商、而且還沒填廠商時自動帶入（例：水果＝德哥）
+                    // 依合併後類別比對；零用金時排除「零用金不帶廠商」來源類別的廠商（與提示一致）
+                    final match = v == null
+                        ? const <String>[]
+                        : _autoSuppliers(sups, v, _paidBy);
+                    if (_vendor.text.trim().isEmpty && match.length == 1)
+                      _vendor.text = match.first;
+                  }),
+                ),
+                // 常用廠商提示（只有公版：照最近半年的進貨＋這家店的廠商名稱設定；點一下帶入廠商）
+                if (AppConfig.selfSignup) _hintChips(),
+                const SizedBox(height: 12),
+                if (_paidBy == 'vendor')
+                  _monthlyVendorField()
+                else
+                  RawAutocomplete<String>(
+                    textEditingController: _vendor,
+                    focusNode: _vendorFocus,
+                    optionsBuilder: (v) {
+                      final q = v.text.trim();
+                      if (q.isEmpty) return const Iterable<String>.empty();
+                      return sups
+                          .map((s) => s.name)
+                          .where((n) => n.contains(q) && n != q)
+                          .take(6);
+                    },
+                    fieldViewBuilder: (context, ctrl, focus, onSubmit) =>
+                        TextField(
+                      controller: ctrl,
+                      focusNode: focus,
+                      maxLength: 60,
+                      decoration: InputDecoration(
+                        labelText: '廠商名稱／品項（選填，自行輸入）',
+                        counterText: '',
                       ),
                     ),
-                ],
-                onChanged: (v) => setState(() {
-                  _category = v;
-                  _catErr = null;
-                  // 只有一家預設廠商、而且還沒填廠商時自動帶入（例：水果＝德哥）
-                  // 依合併後類別比對；零用金時排除「零用金不帶廠商」來源類別的廠商（與提示一致）
-                  final match = v == null ? const <String>[] : _autoSuppliers(sups, v, _paidBy);
-                  if (_vendor.text.trim().isEmpty && match.length == 1) _vendor.text = match.first;
-                }),
-              ),
-              // 常用廠商提示（只有公版：照最近半年的進貨＋這家店的廠商名稱設定；點一下帶入廠商）
-              if (AppConfig.selfSignup) _hintChips(),
-              const SizedBox(height: 12),
-              if (_paidBy == 'vendor') _monthlyVendorField() else RawAutocomplete<String>(
-                textEditingController: _vendor,
-                focusNode: _vendorFocus,
-                optionsBuilder: (v) {
-                  final q = v.text.trim();
-                  if (q.isEmpty) return const Iterable<String>.empty();
-                  return sups.map((s) => s.name).where((n) => n.contains(q) && n != q).take(6);
-                },
-                fieldViewBuilder: (context, ctrl, focus, onSubmit) => TextField(
-                  controller: ctrl,
-                  focusNode: focus,
-                  maxLength: 60,
-                  decoration: InputDecoration(
-                    labelText: '廠商名稱／品項（選填，自行輸入）',
-                    counterText: '',
-                  ),
-                ),
-                optionsViewBuilder: (context, onSelected, options) => Align(
-                  alignment: Alignment.topLeft,
-                  child: Material(
-                    color: AppColors.cardHigh,
-                    borderRadius: BorderRadius.circular(AppRadius.md),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxHeight: 240, maxWidth: 360),
-                      child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
-                        for (final o in options) ListTile(dense: true, title: Text(o), onTap: () => onSelected(o)),
-                      ]),
+                    optionsViewBuilder: (context, onSelected, options) => Align(
+                      alignment: Alignment.topLeft,
+                      child: Material(
+                        color: AppColors.cardHigh,
+                        borderRadius: BorderRadius.circular(AppRadius.md),
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                              maxHeight: 240, maxWidth: 360),
+                          child: ListView(
+                              padding: EdgeInsets.zero,
+                              shrinkWrap: true,
+                              children: [
+                                for (final o in options)
+                                  ListTile(
+                                      dense: true,
+                                      title: Text(o),
+                                      onTap: () => onSelected(o)),
+                              ]),
+                        ),
+                      ),
                     ),
                   ),
+                const SizedBox(height: 12),
+                NumberField.money(
+                  key: _amountKey,
+                  controller: _amount,
+                  enabled: widget.editing == null || _itemsLoaded,
+                  // 退貨不是打負號（試用報告 2026-12-02：負號會被默默吃掉）
+                  negative: '退貨請打開下面的「這是退貨／退單」，金額照樣填正數',
+                  decoration: InputDecoration(
+                    labelText: '金額（元）',
+                    prefixText: '\$ ',
+                    helperText: widget.editing != null && !_itemsLoaded
+                        ? '品項明細讀不到，金額先鎖住'
+                        : null,
+                    // 拍照自動帶入金額後就不再顯示提示
+                    errorText:
+                        (double.tryParse(_amount.text.replaceAll(',', '')) ??
+                                    0) >
+                                0
+                            ? null
+                            : _amountErr,
+                  ),
+                  onChanged: (_) =>
+                      setState(() => _amountErr = null), // 品項明細的差額跟著變
                 ),
-              ),
-              const SizedBox(height: 12),
-              NumberField.money(
-                key: _amountKey,
-                controller: _amount,
-                enabled: widget.editing == null || _itemsLoaded,
-                // 退貨不是打負號（試用報告 2026-12-02：負號會被默默吃掉）
-                negative: '退貨請打開下面的「這是退貨／退單」，金額照樣填正數',
-                decoration: InputDecoration(
-                  labelText: '金額（元）',
-                  prefixText: '\$ ',
-                  helperText: widget.editing != null && !_itemsLoaded ? '品項明細讀不到，金額先鎖住' : null,
-                  // 拍照自動帶入金額後就不再顯示提示
-                  errorText: (double.tryParse(_amount.text.replaceAll(',', '')) ?? 0) > 0 ? null : _amountErr,
-                ),
-                onChanged: (_) => setState(() => _amountErr = null), // 品項明細的差額跟著變
-              ),
-              const SizedBox(height: 8),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('這是退貨／退單'),
-                subtitle: const Text('會以負數記錄，沖減當月成本', style: TextStyle(fontSize: AppType.small)),
-                value: _isReturn,
-                onChanged: widget.editing != null && !_itemsLoaded ? null : (v) => setState(() => _isReturn = v),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: _memo,
-                maxLines: 2,
-                decoration: InputDecoration(
-                  labelText: '填表人／請款人（選填）',
-                  suffixIcon: _members.isEmpty
+                const SizedBox(height: 8),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('這是退貨／退單'),
+                  subtitle: const Text('會以負數記錄，沖減當月成本',
+                      style: TextStyle(fontSize: AppType.small)),
+                  value: _isReturn,
+                  onChanged: widget.editing != null && !_itemsLoaded
                       ? null
-                      : IconButton(
-                          tooltip: '選擇成員',
-                          icon: const Icon(Icons.person_search_outlined),
-                          onPressed: () => _pick('選擇填表人／請款人', '名單來自 App 成員', _members, _memo),
-                        ),
+                      : (v) => setState(() => _isReturn = v),
                 ),
-              ),
-              const SizedBox(height: 12),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _memo,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: '填表人／請款人（選填）',
+                    suffixIcon: _members.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '選擇成員',
+                            icon: const Icon(Icons.person_search_outlined),
+                            onPressed: () => _pick(
+                                '選擇填表人／請款人', '名單來自 App 成員', _members, _memo),
+                          ),
+                  ),
+                ),
+                const SizedBox(height: 12),
               ]),
               const SizedBox(height: 24),
               FilledButton(
                 onPressed: _saving ? null : _save,
-                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(52)),
                 child: _saving
-                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('儲存', style: TextStyle(fontSize: AppType.title)),
+                    ? const SizedBox(
+                        width: 22,
+                        height: 22,
+                        child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('儲存',
+                        style: TextStyle(fontSize: AppType.title)),
               ),
             ]);
           },
@@ -1783,16 +2216,20 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       );
 }
 
-
-bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
-
+bool isSameDay(DateTime a, DateTime b) =>
+    a.year == b.year && a.month == b.month && a.day == b.day;
 
 /// 名字選單（月結廠商、填表人／請款人）：上方搜尋、下方清單
 class _NamePicker extends StatefulWidget {
-  const _NamePicker({required this.title, required this.note, required this.names, this.addLabel});
+  const _NamePicker(
+      {required this.title,
+      required this.note,
+      required this.names,
+      this.addLabel});
   final String title;
   final String note;
   final List<String> names;
+
   /// 有設定時，清單最下面多一列（例：「手動新增廠商」），點了回傳 addSentinel
   final String? addLabel;
   static const addSentinel = '\u0000add';
@@ -1804,41 +2241,62 @@ class _NamePickerState extends State<_NamePicker> {
   String _q = '';
   @override
   Widget build(BuildContext context) {
-    final list = widget.names.where((n) => _q.isEmpty || n.contains(_q)).toList();
+    final list =
+        widget.names.where((n) => _q.isEmpty || n.contains(_q)).toList();
     return SizedBox(
       height: MediaQuery.of(context).size.height * 0.7,
       child: Padding(
-        padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(widget.title, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(widget.title,
+                  style: const TextStyle(
+                      fontSize: AppType.title, fontWeight: FontWeight.w700)),
               const SizedBox(height: 2),
-              Text(widget.note, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+              Text(widget.note,
+                  style: TextStyle(
+                      fontSize: AppType.small, color: AppColors.muted)),
               const SizedBox(height: 8),
               TextField(
-                decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '搜尋', isDense: true),
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(Icons.search),
+                    hintText: '搜尋',
+                    isDense: true),
                 onChanged: (v) => setState(() => _q = v.trim()),
               ),
             ]),
           ),
           Expanded(
             child: list.isEmpty && widget.addLabel == null
-                ? Center(child: Text('沒有符合的名字', style: TextStyle(color: AppColors.muted)))
+                ? Center(
+                    child: Text('沒有符合的名字',
+                        style: TextStyle(color: AppColors.muted)))
                 : ListView.builder(
                     itemCount: list.length + (widget.addLabel == null ? 0 : 1),
                     itemBuilder: (_, i) => i < list.length
-                        ? ListTile(title: Text(list[i]), onTap: () => Navigator.of(context).pop(list[i]))
+                        ? ListTile(
+                            title: Text(list[i]),
+                            onTap: () => Navigator.of(context).pop(list[i]))
                         : Column(mainAxisSize: MainAxisSize.min, children: [
                             if (list.isNotEmpty) const Divider(height: 1),
                             ListTile(
                               key: const Key('name-picker-add'),
-                              leading: Icon(Icons.add, color: AppColors.primary),
+                              leading:
+                                  Icon(Icons.add, color: AppColors.primary),
                               // 公版：搜尋打了字就直接寫要新增的名字（第五份報告 U21）
-                              title: Text(AppConfig.selfSignup && _q.isNotEmpty && !widget.names.contains(_q) ? '新增「$_q」' : widget.addLabel!,
+                              title: Text(
+                                  AppConfig.selfSignup &&
+                                          _q.isNotEmpty &&
+                                          !widget.names.contains(_q)
+                                      ? '新增「$_q」'
+                                      : widget.addLabel!,
                                   style: TextStyle(color: AppColors.primary)),
-                              onTap: () => Navigator.of(context).pop('${_NamePicker.addSentinel}$_q'), // 帶上搜尋字，當作預設名稱
+                              onTap: () => Navigator.of(context).pop(
+                                  '${_NamePicker.addSentinel}$_q'), // 帶上搜尋字，當作預設名稱
                             ),
                           ]),
                   ),

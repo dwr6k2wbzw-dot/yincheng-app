@@ -4,11 +4,13 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'dashboard_screen.dart';
 import 'payables_screen.dart';
 import 'payroll_screen.dart';
+import 'purchases_screen.dart';
 import 'staff_screen.dart';
 
 /// 兩家店下方的「帳務」分頁（老闆 2026-12-08）：原本的進貨分頁改成帳務（進貨併到「進貨與庫存」）。
@@ -20,6 +22,16 @@ class StoreLedgerScreen extends StatefulWidget {
   final Membership membership;
   @override
   State<StoreLedgerScreen> createState() => _StoreLedgerScreenState();
+}
+
+/// 月結廠商的一個類別（酒水、餐食、雜項…）：底下各家廠商（老闆 2026-12-09：跟進貨頁的月結廠商一樣分類、認廠商）
+class _VendorCat {
+  final String code, name;
+  final List<Purchase> items = [];
+  final Map<String, _Vendor> vendors = {};
+  double total = 0;
+  _VendorCat(this.code, this.name);
+  List<_Vendor> get sorted => vendors.values.toList()..sort((a, b) => b.total.compareTo(a.total));
 }
 
 /// 月結廠商一家的加總
@@ -38,7 +50,11 @@ class _LedgerData {
   Set<String>? confirms; // null＝資料庫還沒更新（不顯示開關）
   PayrollReport? payroll;
   bool payrollHidden = false; // 這個店長看不到薪資（ops 0139）
-  List<_Vendor> vendors = const [];
+  List<_VendorCat> vendorCats = const [];
+  Map<String, String> categoryNames = const {};
+  Map<String, String> displayAs = const {};
+  int vendorCount = 0, vendorOpen = 0;
+  double vendorTotal = 0;
   List<PayableItem>? payables; // 只有老闆
 }
 
@@ -116,27 +132,43 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       else
         Future.value(null),
     ]);
+    // 類別名稱、舊類別合併（0048）、廠商名稱設定（0166）：跟「進貨與庫存」同一套
+    final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const []);
+    final rules = await VendorRules.load(repo, _sid, _m.storeName);
     d.confirms = r[0] as Set<String>?;
     d.payroll = r[1] as PayrollReport?;
     d.payrollHidden = !payrollOk;
-    final groups = <String, _Vendor>{};
+    d.categoryNames = {for (final c in costCats) c.code: c.name};
+    d.displayAs = {for (final c in costCats) if (c.displayAs != null) c.code: c.displayAs!};
+    final byCat = <String, _VendorCat>{};
+    final names = <String>{};
     for (final p in r[2] as List<Purchase>) {
-      if (p.paidBy != 'vendor' || p.supersededBy != null || p.excelCovered)
-        continue;
-      final name = (p.supplierName ?? '').trim().isEmpty
-          ? '沒寫廠商'
-          : p.supplierName!.trim();
-      final v = groups.putIfAbsent(name, () => _Vendor(name))
+      if (p.paidBy == 'petty_cash' || !p.counted) continue;
+      final code = d.displayAs[p.categoryCode] ?? p.categoryCode;
+      final cat = byCat.putIfAbsent(code, () => _VendorCat(code, d.categoryNames[code] ?? code))
+        ..items.add(p)
+        ..total += p.amount;
+      final name = vendorGroupName(p, rules);
+      names.add(name);
+      final v = cat.vendors.putIfAbsent(name, () => _Vendor(name))
         ..count += 1
         ..total += p.amount;
+      d.vendorTotal += p.amount;
       if (!p.reconciled) {
         v
           ..open += 1
           ..unpaid += p.amount;
+        d.vendorOpen += 1;
       }
     }
-    d.vendors = groups.values.toList()
-      ..sort((a, b) => b.total.compareTo(a.total));
+    // 類別照設定的順序（跟進貨頁一樣）
+    final order = d.categoryNames.keys.toList();
+    d.vendorCats = byCat.values.toList()
+      ..sort((a, b) {
+        final ia = order.indexOf(a.code), ib = order.indexOf(b.code);
+        return (ia < 0 ? 999 : ia).compareTo(ib < 0 ? 999 : ib);
+      });
+    d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
     return d;
   }
@@ -325,8 +357,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   }
 
   Widget _vendorCard(_LedgerData d) {
-    final total = d.vendors.fold(0.0, (a, v) => a + v.total);
-    final open = d.vendors.fold(0, (a, v) => a + v.open);
+    final empty = d.vendorCats.isEmpty;
     return Card(
       key: const Key('ledger-vendor'),
       child: Padding(
@@ -338,32 +369,65 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             const Text('月結廠商',
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
             const Spacer(),
-            if (d.vendors.isNotEmpty)
-              Text(ntd(total),
+            if (!empty)
+              Text(ntd(d.vendorTotal),
                   style: const TextStyle(fontWeight: FontWeight.w600)),
           ]),
           Text(
-              d.vendors.isEmpty
+              empty
                   ? '${_month.month} 月沒有月結的進貨'
-                  : '${d.vendors.length} 家・${open == 0 ? '全部核銷了' : '$open 筆還沒核銷'}（到「進貨與庫存」核銷）',
+                  : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          if (d.vendors.isNotEmpty) const SizedBox(height: 6),
-          for (final v in d.vendors)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 3),
-              child: Row(children: [
-                Expanded(child: Text(v.name, overflow: TextOverflow.ellipsis)),
-                Text('${v.count} 筆${v.open > 0 ? '・未核銷 ${v.open}' : ''}',
-                    style: TextStyle(
-                        color: v.open > 0 ? AppColors.warn : AppColors.muted,
-                        fontSize: AppType.small)),
-                const SizedBox(width: 10),
-                SizedBox(
-                    width: 88,
-                    child: Text(ntd(v.total), textAlign: TextAlign.right)),
-              ]),
+          for (final c in d.vendorCats) ...[
+            const SizedBox(height: 8),
+            InkWell(
+              key: Key('ledger-vendor-cat-${c.code}'),
+              borderRadius: BorderRadius.circular(AppRadius.xs),
+              onTap: () async {
+                await openVendorCategory(context,
+                    membership: _m,
+                    month: d.month,
+                    code: c.code,
+                    title: c.name,
+                    items: c.items,
+                    categoryNames: d.categoryNames,
+                    displayAs: d.displayAs);
+                // 在明細裡核銷、改過：重讀，開關才照新的數字（Codex P2）
+                if (mounted) _reload();
+              },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(children: [
+                  Expanded(
+                      child: Text(c.name,
+                          style: TextStyle(
+                              color: AppColors.primary,
+                              fontWeight: FontWeight.w600))),
+                  Text(ntd(c.total),
+                      style: TextStyle(
+                          color: AppColors.primary,
+                          fontWeight: FontWeight.w600)),
+                  Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+                ]),
+              ),
             ),
+            for (final v in c.sorted)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 3, 18, 3),
+                child: Row(children: [
+                  Expanded(child: Text(v.name, overflow: TextOverflow.ellipsis)),
+                  Text('${v.count} 筆${v.open > 0 ? '・未核銷 ${v.open}' : ''}',
+                      style: TextStyle(
+                          color: v.open > 0 ? AppColors.warn : AppColors.muted,
+                          fontSize: AppType.small)),
+                  const SizedBox(width: 10),
+                  SizedBox(
+                      width: 88,
+                      child: Text(ntd(v.total), textAlign: TextAlign.right)),
+                ]),
+              ),
+          ],
           _confirmSwitch(d, 'vendor'),
         ]),
       ),
