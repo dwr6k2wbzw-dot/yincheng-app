@@ -30,13 +30,18 @@ String payableTabOf(String kind) => switch (kind) {
     };
 
 /// 這個分頁的那幾筆（其他：固定支出在前、手動加的在後）
-List<PayableItem> payablesInTab(List<PayableItem> items, String tab) => [
+List<PayableItem> payablesInTab(List<PayableItem> items, String tab) {
+  final list = [
+    for (final i in items)
+      if (payableTabOf(i.kind) == tab && i.kind != 'manual') i,
+    if (tab == 'other')
       for (final i in items)
-        if (payableTabOf(i.kind) == tab && i.kind != 'manual') i,
-      if (tab == 'other')
-        for (final i in items)
-          if (i.kind == 'manual') i,
-    ];
+        if (i.kind == 'manual') i,
+  ];
+  // 薪資、廠商：金額從高到低（老闆 2026-12-09）；廠商畫面上再照類別分段（vendorPayableGroups）
+  if (tab == 'salary' || tab == 'vendor') list.sort((a, b) => b.amount.compareTo(a.amount));
+  return list;
+}
 
 class PayableItem {
   final String key;
@@ -287,13 +292,55 @@ List<VendorCategoryPart> vendorCategoryBreakdown(
       ..items.add(p)
       ..total += p.amount;
   }
-  final order = names.keys.toList();
-  final codes = by.keys.toList()
-    ..sort((a, b) {
-      final ia = order.indexOf(a), ib = order.indexOf(b);
-      return (ia < 0 ? 999 : ia).compareTo(ib < 0 ? 999 : ib);
-    });
+  final codes = by.keys.toList()..sort(categoryOrder(cats));
   return [
     for (final c in codes) by[c]!..items.sort((a, b) => a.purchaseDate.compareTo(b.purchaseDate)),
+  ];
+}
+
+/// 類別的先後（老闆 2026-12-09）：酒水 → 餐食 → 雜項（照類別的 costGroup：drink、coffee、food、ramen，其他最後），
+/// 同一組照設定的順序。帳務的月結廠商卡、待匯款的廠商、看各類別明細都用這個
+int Function(String, String) categoryOrder(List<CostCategory> cats) {
+  const rank = {'drink': 0, 'coffee': 1, 'food': 2, 'ramen': 3};
+  final idx = {for (final (i, c) in cats.indexed) c.code: i};
+  final group = {for (final c in cats) c.code: c.costGroup};
+  int r(String code) => rank[group[code]] ?? (group.containsKey(code) ? 4 : 5);
+  return (a, b) {
+    final c = r(a).compareTo(r(b));
+    return c != 0 ? c : (idx[a] ?? 999).compareTo(idx[b] ?? 999);
+  };
+}
+
+/// 待匯款的廠商照類別分段（老闆 2026-12-09：酒水、餐食、雜項，各段金額從高到低）。
+/// 同一家跨類別只列一次，放在這家金額最多的那個類別；找不到進貨的放最後「其他」。
+List<(String, List<PayableItem>)> vendorPayableGroups(
+    List<PayableItem> vendors, List<Purchase> purchases, List<CostCategory> cats, VendorRules rules) {
+  final names = {for (final c in cats) c.code: c.name};
+  final displayAs = {for (final c in cats) if (c.displayAs != null) c.code: c.displayAs!};
+  final sums = <String, Map<String, double>>{};
+  for (final p in purchases) {
+    if (p.paidBy != 'vendor' || !p.counted) continue;
+    final code = displayAs[p.categoryCode] ?? p.categoryCode;
+    final m = sums.putIfAbsent(vendorGroupName(p, rules), () => {});
+    m[code] = (m[code] ?? 0) + p.amount;
+  }
+  final order = categoryOrder(cats);
+  final main = <String, String>{};
+  for (final e in sums.entries) {
+    final codes = e.value.keys.toList()
+      ..sort((a, b) {
+        final c = e.value[b]!.compareTo(e.value[a]!);
+        return c != 0 ? c : order(a, b);
+      });
+    main[e.key] = codes.first;
+  }
+  final by = <String, List<PayableItem>>{};
+  for (final v in vendors) {
+    by.putIfAbsent(main[v.name] ?? '', () => []).add(v);
+  }
+  final codes = by.keys.where((c) => c.isNotEmpty).toList()..sort(order);
+  return [
+    for (final c in codes) (names[c] ?? c, by[c]!..sort((a, b) => b.amount.compareTo(a.amount))),
+    if (by.containsKey('')) ('其他', by['']!..sort((a, b) => b.amount.compareTo(a.amount))),
   ];
 }
