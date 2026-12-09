@@ -149,6 +149,10 @@ if ('serviceWorker' in navigator && location.protocol === 'https:') {
   window.addEventListener('load', function () {
     navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(function () {});
   });
+  // 這次是先用手機裡的上一版打開、新版已經在背景存好（tool/sw.js）：當成有新版，App 沒人操作時自己換（2026-12-09）
+  navigator.serviceWorker.addEventListener('message', function (e) {
+    if (e.data && e.data.type === 'yc-stale') window.ycBuild = 'stale';
+  });
 }
 </script>"""
 s = s.replace("</head>", sw + "\n</head>", 1)
