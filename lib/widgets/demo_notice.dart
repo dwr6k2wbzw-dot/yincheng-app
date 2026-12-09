@@ -59,7 +59,7 @@ class _DemoWelcome extends StatelessWidget {
           ),
           const SizedBox(height: 10),
           // 要留資料就用正式試用（交辦任務 ONBOARDING-01，2026-12-04）
-          Text('要留下資料、讓同事一起用，請用正式試用：30 天免費，資料存在雲端，換手機也看得到。',
+          Text('要留下資料、讓同事一起用，請用正式試用：60 天免費，資料存在雲端，換手機也看得到。',
               style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
         ]),
         actionsOverflowButtonSpacing: 4,

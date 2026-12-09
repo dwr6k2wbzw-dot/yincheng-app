@@ -69,7 +69,7 @@ class TermsConsentRow extends StatelessWidget {
               child: Text.rich(TextSpan(style: style, children: [
                 const TextSpan(text: '我已閱讀並同意'),
                 ...termsLinkSpans(docs, style: style),
-                const TextSpan(text: '。試用 30 天免費，不用先綁信用卡。'),
+                const TextSpan(text: '。試用 60 天免費，不用先綁信用卡。'),
               ])),
             ),
           ),
