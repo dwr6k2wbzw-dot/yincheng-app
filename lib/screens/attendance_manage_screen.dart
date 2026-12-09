@@ -263,6 +263,12 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
       (a.kind == 'missing_out' || a.kind == 'missing_in') && a.personId != null && a.businessDate != null;
 
   Future<void> _amend(AttendanceAnomaly a) async {
+    // 老闆、店長替別人補登：送出就直接核准（實測 12/9：自己補登還要自己再核准一次）。
+    // 店長替自己補登照舊要老闆核准（店長不能審自己的）
+    final role = widget.membership.role;
+    final me = AppScope.of(context).repo.currentUserId;
+    final self = me != null && widget.data.people.any((p) => p.id == a.personId && p.userId == me);
+    final approveNow = role == Role.owner || (role == Role.manager && !self);
     final ok = await showAmendmentForm(context,
         storeId: widget.membership.storeId,
         personId: a.personId!,
@@ -270,11 +276,11 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
         data: widget.data,
         codeTimes: widget.codeTimes,
         date: a.businessDate,
-        punchType: a.kind == 'missing_in' ? 'in' : 'out');
-    if (ok == true && mounted) {
-      showMessage(context, '已送出補登，核准後才算');
-      widget.changed.value++;
-    }
+        punchType: a.kind == 'missing_in' ? 'in' : 'out',
+        approveNow: approveNow);
+    if (ok == null || !mounted) return;
+    showMessage(context, !ok ? '已送出補登，但沒辦法直接核准，請到「待審補登」核准' : approveNow ? '已補登，馬上算數' : '已送出補登，核准後才算');
+    widget.changed.value++;
   }
 
   List<Widget> _actions(AttendanceAnomaly a) => switch (a.kind) {

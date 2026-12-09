@@ -189,8 +189,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     d.vendorCats = byCat.values.toList()..sort((a, b) => order(a.code, b.code));
     d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
+    // 第一次打開是上個月；上個月什麼都沒有（新開的店）就改看這個月（實測 12/9：一進來 11 月整頁空的）
+    if (_firstLoad) {
+      _firstLoad = false;
+      final empty = d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty;
+      final now = bizMonth();
+      if (empty && m == DateTime(now.year, now.month - 1) && mounted) {
+        _month = now;
+        return _load();
+      }
+    }
     return d;
   }
+
+  bool _firstLoad = true;
 
   void _shift(int n) {
     final next = DateTime(_month.year, _month.month + n);

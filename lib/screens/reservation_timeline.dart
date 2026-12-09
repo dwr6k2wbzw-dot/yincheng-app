@@ -239,8 +239,17 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
       return n;
     }
 
+    // 一打開捲到看得到的地方：今天＝現在時間，其他天＝第一組訂位（實測 12/9：從 09:00 開始畫，12:00 的訂位要自己往右滑）
+    final firstStart = [
+      for (final bs in [...byTable.values, unassigned])
+        for (final b in bs) b.start,
+    ].fold<int?>(null, (a, v) => a == null || v < a ? v : a);
     _h ??= ScrollController(
-        initialScrollOffset: widget.isToday ? (x(_now) - 120).clamp(0, double.infinity).toDouble() : 0);
+        initialScrollOffset: widget.isToday
+            ? (x(_now) - 120).clamp(0, double.infinity).toDouble()
+            : firstStart != null
+                ? (x(firstStart) - 40).clamp(0, double.infinity).toDouble()
+                : 0);
 
     Widget label(String a, String b, {Color? color, double height = _rowH}) => Container(
           height: height,
@@ -598,6 +607,22 @@ Future<List<String>?> pickTables(BuildContext context,
                           actions: [
                             TextButton(key: const Key('table-clash-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
                             FilledButton(key: const Key('table-clash-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
+                          ],
+                        ),
+                      );
+                      if (go != true || !c.mounted) return;
+                    }
+                    // 位子不夠（實測 12/9：6 位排進 2 人桌直接成立）：先問一句，可以照樣排（例如加椅子）
+                    final room = chosen.fold<int>(0, (s, t) => s + t.seats);
+                    if (chosen.isNotEmpty && room < party) {
+                      final go = await showDialog<bool>(
+                        context: c,
+                        builder: (d) => AlertDialog(
+                          title: const Text('位子不夠'),
+                          content: Text('這組 $party 位，選的桌只有 $room 個位子。還是要排嗎？'),
+                          actions: [
+                            TextButton(key: const Key('table-room-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
+                            FilledButton(key: const Key('table-room-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
                           ],
                         ),
                       );

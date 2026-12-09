@@ -452,6 +452,14 @@ class DayLimits {
   }
 }
 
+/// 每個時段最多幾組（0219）：店家自己新增超過時先問一句、可以照樣超收（實測 12/9：第 3 組直接成立）。
+/// 跟資料庫一樣：現場客、取消、未到不算
+String? slotOverText(int? maxPerSlot, List<Reservation> others, String time) {
+  if (maxPerSlot == null) return null;
+  final n = others.where((r) => r.active && !r.walkIn && r.time == time).length + 1;
+  return n > maxPerSlot ? '$time 這個時段最多 $maxPerSlot 組（加上這組是 $n 組）' : null;
+}
+
 /// 特殊日期（0052）：整天不開放，或改名額；欄位 null＝照平常
 class ReservationSpecialDay {
   final DateTime day;
