@@ -1,7 +1,9 @@
 // 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出；
 // 一筆一筆標「已匯款」、到期前 3 天小鈴鐺提醒；只有老闆。公版和兩家店都有。
 // 「某個月」＝損益的那個月的帳，下個月付（例：3 月的薪資、3 月的月結進貨，4 月匯）。
+import 'models.dart';
 import 'saas_words.dart';
+import 'vendor_rules.dart';
 
 /// 四種（設定每月幾號付用這四種）
 const payableKinds = ['salary', 'vendor', 'rent', 'fixed'];
@@ -262,3 +264,36 @@ Map<String, String> payableManualErrors({required String name, required String a
   return e;
 }
 
+
+/// 待匯款「看各類別明細」：某家月結廠商這個月照類別分（老闆 2026-12-09：待匯款同一家合併一行，點進去看各類別）
+class VendorCategoryPart {
+  VendorCategoryPart(this.category);
+  final String category;
+  final List<Purchase> items = [];
+  double total = 0;
+}
+
+/// 跟帳務的月結廠商卡同一套：零用金、被取代、日報表已記的不算；類別照設定的順序、舊類別照 displayAs 合併；廠商用 [vendorGroupName]
+List<VendorCategoryPart> vendorCategoryBreakdown(
+    List<Purchase> purchases, List<CostCategory> cats, VendorRules rules, String vendor) {
+  final names = {for (final c in cats) c.code: c.name};
+  final displayAs = {for (final c in cats) if (c.displayAs != null) c.code: c.displayAs!};
+  final by = <String, VendorCategoryPart>{};
+  for (final p in purchases) {
+    if (p.paidBy != 'vendor' || !p.counted) continue;
+    if (vendorGroupName(p, rules) != vendor) continue;
+    final code = displayAs[p.categoryCode] ?? p.categoryCode;
+    by.putIfAbsent(code, () => VendorCategoryPart(names[code] ?? code))
+      ..items.add(p)
+      ..total += p.amount;
+  }
+  final order = names.keys.toList();
+  final codes = by.keys.toList()
+    ..sort((a, b) {
+      final ia = order.indexOf(a), ib = order.indexOf(b);
+      return (ia < 0 ? 999 : ia).compareTo(ib < 0 ? 999 : ib);
+    });
+  return [
+    for (final c in codes) by[c]!..items.sort((a, b) => a.purchaseDate.compareTo(b.purchaseDate)),
+  ];
+}

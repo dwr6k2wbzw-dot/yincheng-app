@@ -1,7 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/payables.dart';
-import 'package:yincheng_ops/data/models.dart' show bizMonth;
+import 'package:yincheng_ops/data/vendor_rules.dart';
+import 'package:yincheng_ops/data/models.dart';
 
 PayableItem _it(String key, String kind, double amount,
         {bool paid = false,
@@ -173,6 +174,49 @@ void main() {
       expect(it.kind, 'rent');
       expect(payableTabOf(it.kind), 'rent');
       expect(it.manualId, isNotNull, reason: '照樣是手動加的（可以改、可以停）');
+    });
+  });
+
+  group('月結廠商：打勾＝已匯款、同一家合併一行（ops 0230，老闆 2026-12-09）', () {
+    test('示範版：校對完列進來，核銷過的也不自動打勾、金額是全部月結進貨', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final m = bizMonth();
+      final last = DateTime(m.year, m.month - 1);
+      await repo.setPayableConfirm(store, last, 'vendor', true);
+      final ven = (await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').toList();
+      expect(ven, isNotEmpty);
+      expect(ven.any((i) => i.paid || i.autoPaid), isFalse, reason: '一進來都不勾');
+      expect(ven.map((i) => i.name).toSet().length, ven.length, reason: '同一家只有一行');
+      expect(ven.every((i) => !i.detail.contains('核銷')), isTrue);
+    });
+
+    test('看各類別明細：同一家不同類別分開、舊類別合併、別家和零用金不算', () {
+      Purchase p(String code, String vendor, double amount, {String paidBy = 'vendor', int day = 3}) => Purchase(
+          id: '$code$vendor$amount',
+          purchaseDate: DateTime(2033, 3, day),
+          categoryCode: code,
+          supplierName: vendor,
+          amount: amount,
+          paidBy: paidBy,
+          reconciled: true,
+          source: 'app');
+      final cats = [
+        CostCategory.full('drink', '酒水', null, costGroup: 'drink', inMiscRate: false),
+        CostCategory.full('food', '餐食', null, costGroup: 'food', inMiscRate: false),
+        CostCategory.full('food2', '舊餐食', null, costGroup: 'food', inMiscRate: false, displayAs: 'food'),
+      ];
+      final parts = vendorCategoryBreakdown([
+        p('food', '東遠', 500, day: 6),
+        p('drink', '東遠', 1000),
+        p('food2', '東遠', 300, day: 2),
+        p('drink', '東遠(退酒)', -200, day: 9),
+        p('drink', '別家', 999),
+        p('drink', '東遠', 50, paidBy: 'petty_cash'),
+      ], cats, VendorRules(const []), '東遠');
+      expect([for (final x in parts) '${x.category}=${x.total.round()}'], ['酒水=800', '餐食=800']);
+      expect(parts[1].items.map((x) => x.purchaseDate.day), [2, 6], reason: '照日期排');
     });
   });
 }
