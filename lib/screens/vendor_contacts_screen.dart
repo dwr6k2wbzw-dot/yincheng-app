@@ -456,7 +456,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
               key: const Key('alias-add-field'),
               controller: _addAlias,
               maxLength: 60,
-              decoration: const InputDecoration(hintText: '例：欣利、欣力', counterText: ''),
+              decoration: const InputDecoration(hintText: '例：大同酒業、大同', counterText: ''),
               onSubmitted: (_) => _addAliasNow(),
             ),
           ),
