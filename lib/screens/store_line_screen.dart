@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
+import '../widgets/line_step_picture.dart';
 import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
 
@@ -486,6 +487,8 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                             color: AppColors.muted,
                             fontSize: AppType.small,
                             height: 1.5)),
+                    // 圖解（老闆 2026-12-10）：畫出那一頁、要點哪裡
+                    if (lineStepPictures[i] case final pic?) LineStepPicture(pic),
                     // 最後一步：接上之後按上面卡片的按鈕（第四份報告 Q29：這裡原本又放一顆一樣的按鈕）；還沒接上先說清楚
                     if (i == storeLineSteps.length - 1)
                       s.connected
@@ -538,6 +541,28 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
     );
   }
 
+  /// 一鍵貼上剛在 LINE 複製的金鑰（老闆 2026-12-10：手機上長按貼上很難按準）
+  Widget _pasteButton(TextEditingController c, String key) => IconButton(
+        key: Key(key),
+        tooltip: '貼上',
+        icon: const Icon(Icons.content_paste, size: 20),
+        onPressed: _busy
+            ? null
+            : () async {
+                final d = await Clipboard.getData(Clipboard.kTextPlain);
+                final t = d?.text?.trim() ?? '';
+                if (!mounted) return;
+                if (t.isEmpty) {
+                  showMessage(context, '剪貼簿是空的：先到 LINE 按複製，再回來按這顆');
+                  return;
+                }
+                setState(() {
+                  c.text = t;
+                  _formError = null;
+                });
+              },
+      );
+
   Widget _form(StoreLineStatus s) {
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -557,8 +582,10 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
           enableSuggestions: false,
           keyboardType: TextInputType.visiblePassword,
           autofillHints: const <String>[],
-          decoration: const InputDecoration(
-              labelText: 'Channel secret', hintText: '32 個英數字（Basic settings）'),
+          decoration: InputDecoration(
+              labelText: 'Channel secret',
+              hintText: '32 個英數字（Basic settings）',
+              suffixIcon: _pasteButton(_secret, 'line-paste-secret')),
           onChanged: (_) => setState(() => _formError = null),
         ),
         const SizedBox(height: 14),
@@ -573,13 +600,16 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
           decoration: InputDecoration(
             labelText: 'Channel access token',
             hintText: 'Messaging API 分頁最下面（long-lived）',
-            suffixIcon: IconButton(
-              tooltip: _show ? '遮住' : '顯示',
-              icon: Icon(_show
-                  ? Icons.visibility_off_outlined
-                  : Icons.visibility_outlined),
-              onPressed: () => setState(() => _show = !_show),
-            ),
+            suffixIcon: Row(mainAxisSize: MainAxisSize.min, children: [
+              _pasteButton(_token, 'line-paste-token'),
+              IconButton(
+                tooltip: _show ? '遮住' : '顯示',
+                icon: Icon(_show
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined),
+                onPressed: () => setState(() => _show = !_show),
+              ),
+            ]),
           ),
           onChanged: (_) => setState(() => _formError = null),
         ),
