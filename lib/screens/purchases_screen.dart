@@ -23,7 +23,6 @@ import 'purchase_quotes_card.dart';
 import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
-import 'vendor_rules_screen.dart';
 import '../data/saas_words.dart';
 
 part 'purchase_extras.dart';
@@ -273,30 +272,17 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                             alignment: Alignment.centerRight,
                             child:
                                 Wrap(alignment: WrapAlignment.end, children: [
-                              // 廠商名稱設定（0166）：只有公版有入口；兩家店照舊
-                              if (AppConfig.selfSignup)
-                                TextButton.icon(
-                                  onPressed: () async {
-                                    await Navigator.push(
-                                      context,
-                                      MaterialPageRoute(
-                                          builder: (_) => VendorRulesScreen(
-                                              membership: widget.membership)),
-                                    );
-                                    if (mounted)
-                                      _reload(quotes: false); // 合併寫法改了，區塊要重新分組
-                                  },
-                                  icon:
-                                      const Icon(Icons.rule_outlined, size: 18),
-                                  label: const Text('廠商名稱設定'),
-                                ),
+                              // 廠商名稱設定收進廠商資料（重測 12/10）；回來重新分組（合併寫法可能改了）
                               TextButton.icon(
-                                onPressed: () => Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                      builder: (_) => VendorContactsScreen(
-                                          membership: widget.membership)),
-                                ),
+                                onPressed: () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                        builder: (_) => VendorContactsScreen(
+                                            membership: widget.membership)),
+                                  );
+                                  if (mounted) _reload(quotes: false);
+                                },
                                 icon: const Icon(Icons.contacts_outlined,
                                     size: 18),
                                 label: const Text('廠商資料'),

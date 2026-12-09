@@ -6,6 +6,8 @@ import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
+import 'attendance_manage_screen.dart' show StaffEditScreen;
+import 'vendor_contacts_screen.dart' show VendorContactFormScreen;
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/month_switcher.dart';
@@ -766,6 +768,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   if ((it.account ?? '').trim().isNotEmpty)
                     CopyButton(text: it.account!.trim(), label: '複製帳號'),
                 ])
+              else if (it.kind == 'vendor' || it.kind == 'salary')
+                // 沒有帳號：直接點過去填（重測 12/10：「到廠商資料填」只是字，點不了）
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('no-account-${it.key}'),
+                    onPressed: () => _fillAccount(it),
+                    icon: const Icon(Icons.account_balance_outlined, size: 18),
+                    label: Text(it.kind == 'vendor' ? '還沒有帳號：到廠商資料填' : '還沒有帳號：到員工資料填'),
+                  ),
+                )
               else
                 Text(_noAccountHint(it.kind),
                     style: TextStyle(
@@ -996,6 +1009,34 @@ class _PayablesScreenState extends State<PayablesScreen> {
         ),
       ),
     );
+  }
+
+  /// 還沒有帳號的那一筆：廠商打開那一家的廠商資料（沒建過就新建、先填好名字），薪資打開那個人的員工資料
+  Future<void> _fillAccount(PayableItem it) async {
+    try {
+      if (it.kind == 'vendor') {
+        final all = await _repo.vendorContacts(_sid);
+        final v = all.where((c) => c.name.trim().toLowerCase() == it.name.trim().toLowerCase()).firstOrNull;
+        if (!mounted) return;
+        await Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) =>
+                VendorContactFormScreen(membership: widget.membership, vendor: v, kind: 'monthly', initialName: it.name)));
+      } else {
+        final pid = it.key.startsWith('pay:') ? it.key.substring(4) : null;
+        final e = (await _repo.staffDirectory(_sid)).where((x) => x.personId == pid).firstOrNull;
+        if (!mounted) return;
+        if (e == null) {
+          showMessage(context, '找不到這個人的員工資料，請到「班表 → 員工資料」填', error: true);
+          return;
+        }
+        await Navigator.of(context)
+            .push(MaterialPageRoute(builder: (_) => StaffEditScreen(membership: widget.membership, entry: e)));
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
+    }
+    if (mounted) _load();
   }
 
   static String _noAccountHint(String kind) => switch (kind) {

@@ -24,7 +24,6 @@ import 'shift_plan_screen.dart';
 import 'store_hours_screen.dart';
 import 'store_info_screen.dart';
 import 'vendor_contacts_screen.dart';
-import 'vendor_rules_screen.dart';
 
 /// 設定（公版，修改清單 #31，老闆 2026-12-06：設定集中一頁）。
 /// 原本訂位設定在訂位頁、排班條件在班表頁、營收欄位在營收頁…分散在各處；這裡照「訂位、班表與人事、帳務」列出全部，
@@ -220,20 +219,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '進貨分成哪幾類、算不算成本率',
               () => _push(CostCategoriesScreen(membership: m))
             ),
-          if (mgr)
-            (
-              'vendorRules',
-              Icons.rule_outlined,
-              '廠商名稱',
-              '同一家廠商不同寫法合併成一個',
-              () => _push(VendorRulesScreen(membership: m))
-            ),
+          // 廠商名稱（合併寫法）收進廠商資料：每一家的「也叫做」，進階設定在廠商資料最下面（重測 12/10）
           if (mgr)
             (
               'vendors',
               Icons.contacts_outlined,
               '廠商資料',
-              '聯絡方式、品項、匯款帳號、結帳日',
+              '聯絡方式、匯款帳號、結帳日、同一家的不同寫法',
               () => _push(VendorContactsScreen(membership: m))
             ),
           if (_owner)
