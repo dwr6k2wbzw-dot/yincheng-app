@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     'hours',
                     () => _repo.storeHours(m.storeId),
                     (h) => h == null
-                        ? Future<void>.sync(() => showMessage(context, '這個功能還在準備中'))
+                        ? Future<void>.sync(() => showMessage(context, '現在讀不到營業時間的設定，請稍後再試', error: true))
                         : _push(StoreHoursScreen(membership: m, hours: h)),
                   )
             ),

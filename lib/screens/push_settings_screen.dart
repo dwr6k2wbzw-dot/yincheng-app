@@ -155,7 +155,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     if (AppConfig.demo) {
       why = '示範版不會真的送通知。正式使用時，在這裡打開就好。';
     } else if (_key == null) {
-      why = '手機通知還在準備中，好了就能打開。';
+      why = '現在讀不到手機通知的設定，請稍後再打開這一頁試試。';
     } else {
       switch (_state) {
         case PushState.ok:

@@ -1,4 +1,4 @@
-// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：準備中、iPhone 要先加到主畫面、被擋掉、
+// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：讀不到金鑰、iPhone 要先加到主畫面、被擋掉、
 // 打開／關掉（先跟瀏覽器要權限再存進資料庫）、同一支手機換帳號、登出一起關掉。
 // App 會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/push_settings_screen_test.dart
@@ -103,9 +103,9 @@ void main() {
     expect(find.text('你的班被換了'), findsOneWidget);
   });
 
-  testWidgets('還沒開推播（沒有公開金鑰）：準備中、開關按不了', (tester) async {
+  testWidgets('讀不到公開金鑰：說稍後再試、開關按不了', (tester) async {
     await _pump(tester, _Repo()..key = null, _Bridge(PushState.ok));
-    expect(find.text('手機通知還在準備中，好了就能打開。'), findsOneWidget);
+    expect(find.text('現在讀不到手機通知的設定，請稍後再打開這一頁試試。'), findsOneWidget);
     expect(_switchEnabled(tester), isFalse);
   });
 

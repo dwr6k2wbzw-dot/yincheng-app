@@ -123,9 +123,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            Text(
-                '連結店裡的雲端，App 每天凌晨 4 點會把帳務整理成一個 Excel 存一份進去；'
-                '連結 Gmail 之後，AI 助理也能幫你找廠商寄來的信（下一批上線）。',
+            Text('連結店裡的雲端，App 每天凌晨 4 點會把帳務整理成一個 Excel 存一份進去。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -139,24 +137,29 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
                 child: Center(child: CircularProgressIndicator()),
               )
             else ...[
-              _card(
-                provider: 'google',
-                icon: Icons.mail_outline,
-                title: 'Google（Gmail＋雲端硬碟）',
-                about: 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。',
-                firstTime: AppConfig.selfSignup
-                    ? null
-                    : '第一次連結時 Google 會說「這個應用程式未經驗證」，這是店裡自己用的 App，按「進階」→「前往」就可以。',
-                ready: _providers.google,
-              ),
-              const SizedBox(height: 12),
-              _card(
-                provider: 'dropbox',
-                icon: Icons.cloud_outlined,
-                title: 'Dropbox',
-                about: '只用 App 專屬的資料夾，看不到你 Dropbox 裡其他的檔案。',
-                ready: _providers.dropbox,
-              ),
+              // 公版：還沒開通的服務整張不顯示（不出現「準備中」按鈕；公版正式上線整理 2026-12-09）；兩家店照舊
+              if (_shows('google', _providers.google))
+                _card(
+                  provider: 'google',
+                  icon: Icons.mail_outline,
+                  title: 'Google（Gmail＋雲端硬碟）',
+                  about: 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。',
+                  firstTime: AppConfig.selfSignup
+                      ? null
+                      : '第一次連結時 Google 會說「這個應用程式未經驗證」，這是店裡自己用的 App，按「進階」→「前往」就可以。',
+                  ready: _providers.google,
+                ),
+              if (_shows('google', _providers.google) &&
+                  _shows('dropbox', _providers.dropbox))
+                const SizedBox(height: 12),
+              if (_shows('dropbox', _providers.dropbox))
+                _card(
+                  provider: 'dropbox',
+                  icon: Icons.cloud_outlined,
+                  title: 'Dropbox',
+                  about: '只用 App 專屬的資料夾，看不到你 Dropbox 裡其他的檔案。',
+                  ready: _providers.dropbox,
+                ),
               const SizedBox(height: 16),
               Text(
                   '備份裡有：每日營收、進貨明細、品項、訂位、班表、員工名冊。'
@@ -171,6 +174,10 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
       ),
     );
   }
+
+  /// 公版：服務沒開通、也還沒連過，這張卡不顯示
+  bool _shows(String provider, bool ready) =>
+      !AppConfig.selfSignup || ready || _link(provider) != null;
 
   Widget _card({
     required String provider,
