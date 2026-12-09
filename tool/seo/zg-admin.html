@@ -160,6 +160,8 @@ button, input, select { font: inherit; }
 .bar:hover i, .bar:focus-visible i { background: var(--color-focus); }
 .bar:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 1px; }
 .axis { display: flex; justify-content: space-between; font-size: var(--text-xs); color: var(--color-muted); font-variant-numeric: tabular-nums; }
+.axis.even { gap: var(--space-3xs); }
+.axis.even span { flex: 1 1 0; text-align: center; }
 .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-xs) var(--space-md); margin: 0; }
 .stats div { display: grid; gap: 0; }
 .stats dt { font-size: var(--text-xs); color: var(--color-muted); }
@@ -407,12 +409,43 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       months.map(function (m) { return '<tr><td>' + esc(m.month) + '</td><td>' + ntd(m.total) + '</td></tr>'; }).join('') +
       days.map(function (d) { return '<tr><td>' + esc(md(d.day)) + '</td><td>' + ntd(d.total) + '</td></tr>'; }).join('') +
       '</tbody></table></details></div>';
-    return actPanel + bookPanel + revPanel;
+    return actPanel + bookPanel + revPanel + morePanels(x.more);
+  }
+  var DOW = ['日', '一', '二', '三', '四', '五', '六'];
+  var EXP = { rent: '租金', utilities: '水電', marketing: '行銷', cleaning: '清潔', misc: '雜支', payroll: '人事' };
+  function pct(v) { return v == null ? '—' : (Math.round(v * 1000) / 10) + '%'; }
+  function ticket(p) { return p && p.guests > 0 ? ntd(Math.round(p.revenue / p.guests)) : '—'; }
+  function morePanels(m) {
+    if (!m) return '<div class="panel"><p class="note">客單、損益、人力這幾格讀不到（0235 可能還沒上線）</p></div>';
+    var pl = m.pl || [], last = pl[0] || {}, cur = pl[1] || {}, wd = m.weekday || [], st = m.staff || {}, ai = m.ai || {};
+    var days = DOW.map(function (n, i) { var w = wd.find(function (x) { return x.dow === i; }); return { n: n, rev: w ? Number(w.revenue) : 0, g: w ? w.guests : 0, d: w ? w.days : 0 }; });
+    var tPanel = '<div class="panel"><h2>客單與來客</h2>' +
+      '<p class="big">' + ticket(cur) + '<small>這個月客單，' + (cur.guests || 0) + ' 位</small></p>' +
+      '<p class="note">上個月客單 ' + ticket(last) + '，' + (last.guests || 0) + ' 位</p>' +
+      bars(days, function (d) { return d.rev; }, function (d) { return '週' + d.n + '平均　' + ntd(d.rev) + '，' + d.g + ' 位（' + d.d + ' 天）'; }, '最近 90 天星期幾的平均營收') +
+      '<div class="axis even">' + DOW.map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div></div>';
+    var exps = cur.expenses || {}, expOther = 0;
+    Object.keys(exps).forEach(function (k) { if (k !== 'payroll') expOther += Number(exps[k]) || 0; });
+    var pPanel = '<div class="panel"><h2>進貨與損益（粗估）</h2>' +
+      '<p class="big">' + ntd(cur.profit) + '<small>這個月</small></p>' +
+      '<dl class="stats">' + stat('營收', ntd(cur.revenue)) + stat('進貨', ntd(cur.purchases)) + stat('成本率', pct(cur.cost_rate)) +
+      stat('雜項', ntd(cur.misc)) + stat('其他支出', ntd(expOther)) + stat('人事', ntd(cur.personnel)) + '</dl>' +
+      '<p class="note">上個月 ' + ntd(last.profit) + '，成本率 ' + pct(last.cost_rate) + '。只算登記的數字，跟店家 App 的本月損益不一定一樣。</p></div>';
+    var pay = last.payroll || {}, payNow = cur.payroll || {};
+    var ps = function (p) { return p.status === 'published' ? '已發布' : (p.people ? '草稿' : '還沒做'); };
+    var sPanel = '<div class="panel"><h2>人力、薪資與 AI</h2>' +
+      '<p class="big">' + (st.full || 0) + '<small>位正職，兼職 ' + (st.part || 0) + ' 位</small></p>' +
+      '<dl class="stats">' + stat('這個月排班', (st.shifts_month || 0) + ' 格') + stat('打卡', (st.punches_month || 0) + ' 次') + stat('打卡人數', (st.punch_people || 0) + ' 位') +
+      stat('上個月應發', ntd(pay.gross)) + stat('公司成本', ntd(pay.cost)) + stat('AI 用量', (ai.used || 0) + '／' + (ai.limit || 600)) + '</dl>' +
+      '<p class="note">上個月薪資' + ps(pay) + '，這個月' + ps(payNow) + (ai.own_ai ? '。有接自己的 AI（不算在用量裡）' : '') + '。</p></div>';
+    return tPanel + pPanel + sPanel;
   }
   async function loadDetail(id) {
     if (details[id] && !details[id].error) return;
-    var r = await sb.rpc('platform_admin_store_detail', { p_store: id });
+    var rs = await Promise.all([sb.rpc('platform_admin_store_detail', { p_store: id }), sb.rpc('platform_admin_store_more', { p_store: id })]);
+    var r = rs[0], r2 = rs[1];
     details[id] = r.error ? { error: r.error.code === 'PGRST202' ? '資料庫還沒有店家明細（0233 還沒上線）' : '讀不到明細：' + (r.error.message || '') } : r.data;
+    if (!r.error) details[id].more = r2.error ? null : r2.data;
     var box = $('m-' + id); if (box) box.innerHTML = moreHtml(id);
   }
   // 長條的提示：滑過或用鍵盤移到那一條時顯示（數字也在「看數字」裡）
@@ -541,7 +574,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-10b';
+  var ADMIN_VERSION = '2026-12-10c';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
