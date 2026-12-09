@@ -1339,6 +1339,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           '點格子可以改。小圓點：橘＝指休／不能上，綠＝可以上，紅＝另一家店有班。紅框＝有問題。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
+        if (_pastDays > 0)
+          Text(
+            _pastDays == 1
+                ? '${_m.month}/1 已經過去，照現在的班表、不重排。'
+                : '${_m.month}/1～${_m.month}/$_pastDays 已經過去，照現在的班表、不重排。',
+            key: const Key('plan-past-note'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+          ),
         const SizedBox(height: 6),
         SectionCard(
           key: _gridKey,
@@ -1395,7 +1403,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       Row(
                         children: [
                           for (var d = 1; d <= _days; d++)
-                            _cell(
+                            // 已經過去的日子不排：只寫上了幾個人、淡色（不是「多排」）
+                            d <= _pastDays
+                                ? _cell('${c.staffed[d]}', gap: gapOf(d), color: AppColors.muted)
+                                : _cell(
                               '${c.staffed[d]}/${need[d]}',
                               gap: gapOf(d),
                               color: c.staffed[d]! < need[d]!
@@ -1417,7 +1428,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                                 final n = markNeed[d]?[code] ?? 0;
                                 final got = c.markStaffed[d]?[code] ?? 0;
                                 return _cell(
-                                  markNeed[d] == null ? '' : '$got/$n',
+                                  markNeed[d] == null || d <= _pastDays ? '' : '$got/$n',
                                   gap: gapOf(d),
                                   color: got < n
                                       ? AppColors.bad
