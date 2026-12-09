@@ -53,6 +53,36 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   String get _storeName => widget.membership.storeName;
   DateTime get _m => widget.month;
   int get _days => DateTime(_m.year, _m.month + 1, 0).day;
+
+  /// 這個月已經過去的日子（今天之前，照營業日）：自動排班不排、不列問題，格子照現在的班表（公版實測 12/9：
+  /// 12/9 排 12 月，12/1～12/8 也排了班，兼職多算 28 小時）。排下個月以後＝0；排已經過完的月份照舊整月排
+  int get _pastDays {
+    final t = bizToday();
+    return t.year == _m.year && t.month == _m.month ? t.day - 1 : 0;
+  }
+
+  /// 這個人過去的日子裡空白（沒排、也不是休）的天數：要上幾天、最少／最多班照剩下的天數比例算
+  int _pastBlank(String id) {
+    var n = 0;
+    for (var d = 1; d <= _pastDays; d++) {
+      final m = _cur!.marks[id]?[d];
+      if (m == null || m.isEmpty) n++;
+    }
+    return n;
+  }
+
+  double _scaled(String id) => _days == 0 ? 1 : (_days - _pastBlank(id)) / _days;
+
+  /// 問題清單拿掉只跟過去日子有關的
+  PlanCheck _dropPast(PlanCheck c) {
+    final past = _pastDays;
+    if (past == 0) return c;
+    return PlanCheck(
+      [for (final i in c.issues) if (i.days.isEmpty || i.days.any((d) => d > past)) i],
+      c.staffed, c.fulls, c.workDays, c.restDays, c.targets, c.score,
+      markStaffed: c.markStaffed,
+    );
+  }
   int _wd(int d) => DateTime(_m.year, _m.month, d).weekday;
   Map<String, double>? get _codeHours =>
       storeCodeHours(_storeName, _cur?.options);
@@ -228,12 +258,16 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             id: p.id,
             name: p.label,
             full: full,
-            offTarget: _cur!.stats[p.id]?.shouldOff ??
-                _off[p.id] ??
-                r?.monthOff ??
-                _defaultOff,
-            minShifts: r?.minShifts,
-            maxShifts: r?.maxShifts,
+            // 過去空白的日子沒上班、也不能再排：要上的天數照剩下的天數比例算（應休換算成整個月的天數）
+            offTarget: _days -
+                (_days -
+                        (_cur!.stats[p.id]?.shouldOff ??
+                            _off[p.id] ??
+                            r?.monthOff ??
+                            _defaultOff)) *
+                    _scaled(p.id),
+            minShifts: r?.minShifts == null ? null : (r!.minShifts! * _scaled(p.id)).round(),
+            maxShifts: r?.maxShifts == null ? null : (r!.maxShifts! * _scaled(p.id)).round(),
             maxConsecutive: r?.maxConsecutive ?? defaultMaxConsecutive,
             noWeekdays: r?.noWeekdays ?? const {},
             marks: ruleMarks.isNotEmpty
@@ -267,9 +301,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   Map<int, Map<String, int>> get _markNeed {
     final codes = _markCodes;
     if (codes.isEmpty) return const {};
+    final past = _pastDays;
     return {
       for (var d = 1; d <= _days; d++)
-        d: () {
+        d: d <= past ? <String, int>{} : () {
           final base = _markNeedOf(_setup!.staffing[_wd(d)], codes);
           final sp = _setup!.specialDays[d];
           return sp == null ? base : scaleMarkNeed(base, sp);
@@ -285,9 +320,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
   Map<int, int> get _need {
     final mk = _markNeed;
+    final past = _pastDays;
     return {
       for (var d = 1; d <= _days; d++)
-        d: mk[d]?.values.fold<int>(0, (a, b) => a + b) ?? _setup!.specialDays[d] ?? _setup!.staffing[_wd(d)]?.need ?? 3,
+        d: d <= past
+            ? 0
+            : mk[d]?.values.fold<int>(0, (a, b) => a + b) ?? _setup!.specialDays[d] ?? _setup!.staffing[_wd(d)]?.need ?? 3,
     };
   }
   Map<int, int> get _minFull {
@@ -304,6 +342,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     for (final p in _people) {
       final row = <int, String>{};
       if (_keep) row.addAll(_cur!.marks[p.id] ?? const {});
+      // 過去的日子照現在的班表、不能改（空白＝留空白）
+      for (var d = 1; d <= _pastDays; d++) {
+        row[d] = _cur!.marks[p.id]?[d] ?? '';
+      }
       for (final d in _locked[p.id] ?? const <int>{}) {
         final m = _entries?[p.id]?[d];
         // 手動清成空白的格子也要鎖住（空字串＝這格留空白、不能排；Codex P2）
@@ -399,14 +441,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         for (final e in res.entries.entries)
           e.key: Map<int, String>.from(e.value),
       };
-      _check = res.check;
+      _check = res.check == null ? null : _dropPast(res.check!);
       _tries = res.tries;
       _dirty = true;
     });
   }
 
   void _validate() {
-    _check = validateSchedule(
+    _check = _dropPast(validateSchedule(
       year: _m.year,
       month: _m.month,
       people: _planPeople(),
@@ -418,7 +460,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       markNeedByDay: _markNeed,
       codeTimes: _codeTimes,
       markLabels: _markLabels,
-    );
+    ));
   }
 
   int get _changed {
@@ -1297,6 +1339,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           '點格子可以改。小圓點：橘＝指休／不能上，綠＝可以上，紅＝另一家店有班。紅框＝有問題。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
+        if (_pastDays > 0)
+          Text(
+            _pastDays == 1
+                ? '${_m.month}/1 已經過去，照現在的班表、不重排。'
+                : '${_m.month}/1～${_m.month}/$_pastDays 已經過去，照現在的班表、不重排。',
+            key: const Key('plan-past-note'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+          ),
         const SizedBox(height: 6),
         SectionCard(
           key: _gridKey,
@@ -1353,7 +1403,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       Row(
                         children: [
                           for (var d = 1; d <= _days; d++)
-                            _cell(
+                            // 已經過去的日子不排：只寫上了幾個人、淡色（不是「多排」）
+                            d <= _pastDays
+                                ? _cell('${c.staffed[d]}', gap: gapOf(d), color: AppColors.muted)
+                                : _cell(
                               '${c.staffed[d]}/${need[d]}',
                               gap: gapOf(d),
                               color: c.staffed[d]! < need[d]!
@@ -1375,7 +1428,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                                 final n = markNeed[d]?[code] ?? 0;
                                 final got = c.markStaffed[d]?[code] ?? 0;
                                 return _cell(
-                                  markNeed[d] == null ? '' : '$got/$n',
+                                  markNeed[d] == null || d <= _pastDays ? '' : '$got/$n',
                                   gap: gapOf(d),
                                   color: got < n
                                       ? AppColors.bad

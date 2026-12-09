@@ -6691,6 +6691,11 @@ class DemoRepository implements Repository {
   Future<void> saveReservationTable(String storeId, ReservationTable t) async {
     _roGuard();
     final list = _demoTables[storeId] ??= [];
+    // 跟正式版資料庫一樣擋重複桌號（reservation_tables_store_name_live／_day）
+    if (list.any((x) => !x.deleted && x.id != t.id && x.name == t.name &&
+        (t.onlyDate == null ? x.onlyDate == null : x.onlyDate != null && sameDay(x.onlyDate!, t.onlyDate!)))) {
+      throw Exception('message: duplicate key value violates unique constraint "reservation_tables_store_name_live",');
+    }
     final i = list.indexWhere((x) => x.id == t.id);
     final old = i >= 0 ? list[i] : null;
     final v = ReservationTable(

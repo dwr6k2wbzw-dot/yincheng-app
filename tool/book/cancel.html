@@ -40,9 +40,11 @@
   const t = new URLSearchParams(location.search).get('t') || '';
   const box = document.getElementById('box');
   const T = (k, ...a) => YCI.t(k, ...a);
-  const status = T('status');
+  let status = T('status');
   YCI.apply(); YCI.mountSwitcher(); document.title = T('myBooking');
   let want = null; // 想改成幾位
+  // 一組最多幾位：跟訂位頁一樣（資料庫 request_party_change 也照這個擋）；讀到之前先用 30，讀到就讓 ＋ 停在上限（實測 12/9：按到 14 位送出才擋）
+  let maxP = 30, maxAsked = false;
   function show(r, msg) {
     const lg = document.getElementById('logo');
     // logo 存在訂位頁資料（0135，以它為準）；資料庫還沒更新（沒有 profile）時才用部署時寫好的那份
@@ -50,6 +52,17 @@
     // 訂位頁配色（ops 0214）：跟訂位頁一樣（資料庫還沒更新就照部署快照，都沒有＝黑金）
     YC.applyTheme(r.slug, (r.profile || (window.YC_PRE || {})[r.slug] || {}).theme);
     if (lf && lg.hidden) { lg.src = YC.asset(lf); lg.hidden = false; document.getElementById('fav').href = YC.asset(lf); }
+    // 店家只開的語言（訂位頁資料 langs）：切換列只留那幾個，客人的語言不在裡面就換回中文（實測 12/9：只開中文還能切英日文）
+    if (r.profile && YCI.restrict(r.profile.langs)) { document.title = T('myBooking'); status = T('status'); }
+    if (r.can_change && !maxAsked && r.slug) {
+      maxAsked = true;
+      YC.rpc('reservation_availability', { p_slug: r.slug }).then((a) => {
+        if (!a || !(a.max_party >= 1)) return;
+        maxP = a.max_party;
+        const pp = document.getElementById('pp');
+        if (pp) { if (want > maxP) want = Math.max(maxP, 1); pp.disabled = want >= maxP; const pv = document.getElementById('pv'); if (pv) pv.textContent = want; }
+      }).catch(() => {});
+    }
     if (want == null) want = r.requested_party && r.party_request_status === 'pending' ? r.requested_party : r.party;
     const pending = r.party_request_status === 'pending';
     // 店名、地址照語言（同訂位頁：大標 title、外語地址 address_i18n；沒填用訂位設定的中文）
@@ -84,9 +97,9 @@
     box.innerHTML = h;
     const pm = document.getElementById('pm'), pp = document.getElementById('pp'), pgo = document.getElementById('pgo');
     if (pm) {
-      const upd = () => { document.getElementById('pv').textContent = want; pgo.disabled = want === r.party && !pending; };
+      const upd = () => { document.getElementById('pv').textContent = want; pgo.disabled = want === r.party && !pending; pp.disabled = want >= maxP; pm.disabled = want <= 1; };
       pm.onclick = () => { if (want > 1) { want--; upd(); } };
-      pp.onclick = () => { if (want < 30) { want++; upd(); } };
+      pp.onclick = () => { if (want < maxP) { want++; upd(); } };
       upd();
       pgo.onclick = async () => {
         pgo.disabled = true; pgo.textContent = T('sending');

@@ -135,48 +135,64 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<NotificationFeed> _load() async {
     final repo = AppScope.of(context).repo;
     final f = await repo.notifications(widget.membership.storeId);
+    // 第一次打開時是未讀的，這次一直標著（重讀之後資料庫已經記成看過，不能拿新的來判斷）；點過的拿掉
+    _unread ??= {for (final n in f.items) if (f.isUnread(n)) n.id};
     // 看過就標已讀；失敗（例如沒網路）不影響顯示
     repo.markNotificationsSeen(widget.membership.storeId).catchError((_) {});
     return f;
   }
 
-  void _tap(AppNotification n) {
+  /// 點過的通知：馬上當成已讀（紅點、粗體拿掉），回來時重讀清單、訂位頁也重讀
+  /// （兩份實測 12/9：從通知點進訂位、同意改人數後返回，清單還寫待確認、紅點還在）
+  final _opened = <int>{};
+  Set<int>? _unread;
+  bool _isUnread(AppNotification n) => (_unread?.contains(n.id) ?? false) && !_opened.contains(n.id);
+
+  Future<void> _tap(AppNotification n) async {
+    setState(() => _opened.add(n.id));
+    await _go(n);
+    if (!mounted) return;
+    if (n.kind == 'reservation') reservationsChanged.value++;
+    setState(() => _future = _load());
+  }
+
+  Future<void> _go(AppNotification n) async {
     switch (n.kind) {
       case 'handover':
       case 'reminder':
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => HandoverScreen(membership: widget.membership, initialTab: n.kind == 'reminder' ? 1 : 0),
         ));
       case 'schedule':
         Navigator.of(context).pop('schedule');
       case 'reservation':
         // 改人數申請（0056）：直接打開那一天的訂位
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ReservationsScreen(membership: widget.membership, initialDay: n.refMonth),
         ));
       case 'change_request':
         // 功能許願（0069）：修改好了、等核准、退回、已上線
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => ChangeRequestsScreen(membership: widget.membership),
         ));
       case 'document':
         // 文件到期提醒（ops 0176）：打開資料庫（最上面「快到期」）
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => StoreDocsScreen(membership: widget.membership),
         ));
       case 'cloud':
         // 雲端備份連續失敗（ops 0225）：打開信箱與雲端
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => CloudLinksScreen(membership: widget.membership),
         ));
       case 'payables':
         // 待匯款快到期（ops 0224）：打開待匯款（一打開就是上個月的帳）
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => PayablesScreen(membership: widget.membership),
         ));
       case 'platform_wish':
         // 許願單（ops 0149）：平台回覆了
-        Navigator.of(context).push(MaterialPageRoute(
+        await Navigator.of(context).push(MaterialPageRoute(
           builder: (_) => PlatformWishesScreen(membership: widget.membership),
         ));
     }
@@ -241,10 +257,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     child: Column(children: [
                       for (final n in f.items)
                         ListTile(
-                          leading: Icon(_icon(n.kind), color: f.isUnread(n) ? AppColors.primary : AppColors.muted),
+                          leading: Icon(_icon(n.kind), color: _isUnread(n) ? AppColors.primary : AppColors.muted),
                           title: Text(
                             n.actorName.isEmpty ? n.title : '${n.title}・${n.actorName}',
-                            style: TextStyle(fontWeight: f.isUnread(n) ? FontWeight.w700 : FontWeight.w400),
+                            style: TextStyle(fontWeight: _isUnread(n) ? FontWeight.w700 : FontWeight.w400),
                           ),
                           subtitle: Text(
                             [if ((n.body ?? '').isNotEmpty) n.body!, _when(n.createdAt)].join('\n'),
@@ -252,7 +268,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: AppType.small),
                           ),
-                          trailing: f.isUnread(n)
+                          trailing: _isUnread(n)
                               ? Container(
                                   width: 8,
                                   height: 8,

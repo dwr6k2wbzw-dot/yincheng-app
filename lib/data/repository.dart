@@ -811,6 +811,7 @@ String friendlyError(Object e) {
   if (msg.contains('daily_revenue_one_per_day')) return '這一天已經有營收紀錄了，請從列表點進去修改。';
   if (msg.contains('Invalid login credentials')) return '帳號或密碼錯誤。';
   if (msg.contains('vendor_slips_store_id_vendor_slip_no_key')) return '這個廠商已經有相同單號的單據了。';
+  if (msg.contains('reservation_tables_store_name_')) return '已經有同樣桌號的桌了，換一個桌號。';
   if (msg.contains('Email not confirmed')) return '這個 Email 還沒確認，請先到信箱點確認連結。';
   if (msg.contains('User already registered') || msg.contains('already been registered')) return '這個 Email 已經有帳號了，請直接登入。';
   if (msg.contains('rate limit')) return '操作太頻繁，請稍後再試。';

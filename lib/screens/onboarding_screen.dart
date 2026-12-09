@@ -163,10 +163,14 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final phone = _phone.text.trim();
     setState(() {
       _err['name'] = name.isEmpty ? '請填訂位頁要顯示的店名' : null;
-      _err['phone'] =
-          phone.isNotEmpty && !RegExp(r'^[0-9+() -]{6,30}$').hasMatch(phone)
+      // 原因講對：只有數字但太短寫「太短」，不是「只能有數字」（實測 12/9：填「1」）
+      _err['phone'] = phone.isEmpty || RegExp(r'^[0-9+() -]{6,30}$').hasMatch(phone)
+          ? null
+          : !RegExp(r'^[0-9+() -]+$').hasMatch(phone)
           ? '電話只能有數字、空白和 + ( ) -'
-          : null;
+          : phone.length < 6
+          ? '電話號碼太短，請填完整（例如 02-2345-6789）'
+          : '電話號碼太長了';
     });
     if (_err['name'] == null && _err['phone'] == null) _go(1);
   }
