@@ -133,6 +133,8 @@ jobs:
           cp tool/seo/google*.html "$RUNNER_TEMP/booking/"
           # 營運 App 連結 Gmail、雲端硬碟、Dropbox 的隱私權說明（Google OAuth 同意畫面要放在授權網域上，2026-12-08）
           cp tool/booking_site/*.html "$RUNNER_TEMP/booking/"
+          # 接到我的 AI 的同意頁（老闆 2026-12-10）：放在 App 外面，Mac 把 App 加入 Dock 也不會被搶走（tool/connect）
+          python3 tool/connect/build.py "$RUNNER_TEMP/booking/connect" https://yfulcyeoqavqarpfnznw.supabase.co sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y "隱城・小城外" "https://dwr6k2wbzw-dot.github.io/${{ github.event.repository.name }}/"
           sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
           grep -q "$site/xcw/" "$RUNNER_TEMP/booking/sitemap.xml"
       - uses: actions/upload-artifact@v7
@@ -223,6 +225,9 @@ jobs:
           rm -rf "$out/legal" && cp -r tool/legal "$out/legal"
           python3 tool/saas_check.py legal "$out/legal"
           rm -rf build/web/saas && cp -a "$out" build/web/saas
+          # 公版的接到我的 AI 同意頁：…/connect/，在公版 App（…/saas/）的範圍外面（tool/connect）
+          python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌櫃" "../saas/" "$SAAS_TURNSTILE"
+          python3 tool/saas_check.py legal build/web/connect
           ls build/web/saas build/web/saas/book
       - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）
         run: |
@@ -277,7 +282,7 @@ jobs:
           cp -a new/. site/
           echo booking.barcitynorth.com > site/CNAME
           touch site/.nojekyll
-          test -f site/xcw/index.html && test -f site/yincheng/index.html && test -f site/cancel.html
+          test -f site/xcw/index.html && test -f site/yincheng/index.html && test -f site/cancel.html && test -f site/connect/index.html
           cd site
           git add -A
           if git diff --cached --quiet; then echo "沒有變更"; exit 0; fi
