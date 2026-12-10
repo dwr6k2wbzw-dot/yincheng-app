@@ -1825,13 +1825,13 @@ class DemoRepository implements Repository {
   }
   // 每家店各自的已讀（三份報告 2026-12-04：在範例咖啡館看過，範例酒吧的未讀也跟著清掉）
   final _notifSeen = <String, DateTime>{};
-  final _notifRead = <int>{};
+  final _notifRead = <int, DateTime>{};
   @override
   Future<NotificationFeed> notifications(String storeId) async {
     // 示範訂位頁（demo/book/）客人訂的位也進小鈴鐺，跟正式版一樣（正式版由資料庫觸發器產生「新訂位」）
     await _pullWebBookings(storeId);
     final web = [...?_webEvents[storeId]];
-    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readIds: {..._notifRead});
+    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
     final now = DateTime.now();
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
@@ -1858,11 +1858,11 @@ class DemoRepository implements Repository {
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readIds: {..._notifRead});
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
   }
 
   @override
-  Future<void> markNotificationRead(int id) async => _notifRead.add(id);
+  Future<void> markNotificationRead(int id) async => _notifRead[id] = DateTime.now();
 
   @override
   Future<void> markNotificationsSeen(String storeId) async =>

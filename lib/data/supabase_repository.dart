@@ -1566,17 +1566,20 @@ class SupabaseRepository implements Repository {
         .toList();
     final seen = (r[1] as Map<String, dynamic>?)?['seen_at'] as String?;
     // 點開過的那幾則（ops 0246；資料庫還沒更新就當沒有）
-    var read = <int>{};
+    var read = <int, DateTime>{};
     if (items.isNotEmpty) {
       try {
         final rows = await _db
             .from('notification_item_reads')
-            .select('notification_id')
+            .select('notification_id, read_at')
             .inFilter('notification_id', [for (final n in items) n.id]);
-        read = {for (final x in rows) (x['notification_id'] as num).toInt()};
+        read = {
+          for (final x in rows)
+            (x['notification_id'] as num).toInt(): DateTime.parse(x['read_at'] as String).toLocal()
+        };
       } catch (_) {}
     }
-    return NotificationFeed(items, seen == null ? null : DateTime.parse(seen).toLocal(), readIds: read);
+    return NotificationFeed(items, seen == null ? null : DateTime.parse(seen).toLocal(), readAt: read);
   }
 
   @override

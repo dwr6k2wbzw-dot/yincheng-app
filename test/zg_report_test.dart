@@ -36,10 +36,13 @@ void main() {
   test('ZG-03 點開過的那則不算未讀，其他照舊', () {
     final a = AppNotification(id: 1, kind: 'handover', title: 'a', actorName: '', createdAt: DateTime(2026, 12, 10));
     final b = AppNotification(id: 2, kind: 'handover', title: 'b', actorName: '', createdAt: DateTime(2026, 12, 10));
-    final f = NotificationFeed([a, b], null, readIds: {1});
+    final f = NotificationFeed([a, b], null, readAt: {1: DateTime(2026, 12, 10, 1)});
     expect(f.isUnread(a), isFalse);
     expect(f.isUnread(b), isTrue);
     expect(f.unreadCount, 1);
+    // 班表通知併進同一則、時間往後：比點開的時間新，再算未讀（Codex P2）
+    final later = AppNotification(id: 1, kind: 'schedule', title: 'a', actorName: '', createdAt: DateTime(2026, 12, 10, 2));
+    expect(NotificationFeed([later], null, readAt: {1: DateTime(2026, 12, 10, 1)}).isUnread(later), isTrue);
   });
 
   test('ZG-08 前台工作台：客人電話遮住中間', () {
