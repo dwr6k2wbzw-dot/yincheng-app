@@ -61,6 +61,12 @@ void main() {
   testWidgets('老闆：打開開關、看到網址和紀錄', (tester) async {
     await _open(tester, Role.owner, (m) => AiConnectScreen(membership: m));
     expect(find.byKey(const Key('ai-connect-url')), findsOneWidget);
+    // 預設看 Claude 的步驟；切到 ChatGPT 換成它的步驟
+    expect(find.textContaining('新增自訂連接器'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-guide-ChatGPT')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('chatgpt.com/plugins'), findsOneWidget);
+    expect(find.textContaining('新增自訂連接器'), findsNothing);
     expect(find.text('還沒有紀錄。'), findsOneWidget);
     final sw = find.byKey(const Key('ai-connect-switch'));
     expect(tester.widget<Switch>(sw).value, isFalse);
