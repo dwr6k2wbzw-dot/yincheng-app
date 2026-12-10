@@ -518,7 +518,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     );
   }
 
-  bool _isClosed(int day) => _closed.contains(DateTime(_month.year, _month.month, day).weekday);
+  // 特別日子有設要人（公休那天另外開）就不算公休，跟自動排班一樣（Codex P2，#412 補審）
+  bool _isClosed(int day) =>
+      _closed.contains(DateTime(_month.year, _month.month, day).weekday) && (_setup?.specialDays[day] ?? 0) <= 0;
   static String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   Map<int, Set<String>> get _taken =>
@@ -2187,9 +2189,15 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                     onPressed: () async {
                       final ctl = code ? t : m;
                       final parts = _norm(ctl.text).split('-');
+                      // 打錯的時間（25:00、18:60）不拿來當起點，改用預設（Codex P2，#414 補審）
                       TimeOfDay at(String v, int h) {
                         final x = v.split(':');
-                        return x.length == 2 ? TimeOfDay(hour: int.tryParse(x[0]) ?? h, minute: int.tryParse(x[1]) ?? 0) : TimeOfDay(hour: h, minute: 0);
+                        final hh = x.length == 2 ? int.tryParse(x[0]) : null;
+                        final mm = x.length == 2 ? int.tryParse(x[1]) : null;
+                        if (hh == null || mm == null || hh < 0 || hh > 23 || mm < 0 || mm > 59) {
+                          return TimeOfDay(hour: h, minute: 0);
+                        }
+                        return TimeOfDay(hour: hh, minute: mm);
                       }
                       String hm(TimeOfDay x) => '${x.hour.toString().padLeft(2, '0')}:${x.minute.toString().padLeft(2, '0')}';
                       final a = await pickTime24(c, at(parts.first, 18), help: '幾點上班');

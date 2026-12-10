@@ -1826,18 +1826,39 @@ class DemoRepository implements Repository {
   // 每家店各自的已讀（三份報告 2026-12-04：在範例咖啡館看過，範例酒吧的未讀也跟著清掉）
   final _notifSeen = <String, DateTime>{};
   final _notifRead = <int, DateTime>{};
+
+  /// 示範通知的 id：跨店唯一、同一件事每次都一樣（交接、提醒照它們自己的 id），
+  /// 點開一則的已讀才不會跑到別家店、別則上（Codex P2，#413 補審）
+  List<AppNotification> _stableIds(String storeId, List<AppNotification> list) => [
+        for (final (i, n) in list.indexed)
+          AppNotification(
+            id: Object.hash(storeId, n.kind, n.kind == 'handover' || n.kind == 'reminder' ? (n.refId ?? '$i') : n.id) & 0x3fffffff,
+            kind: n.kind,
+            title: n.title,
+            body: n.body,
+            refMonth: n.refMonth,
+            refId: n.refId,
+            actorId: n.actorId,
+            actorName: n.actorName,
+            createdAt: n.createdAt,
+          ),
+      ];
+
   @override
   Future<NotificationFeed> notifications(String storeId) async {
     // 示範訂位頁（demo/book/）客人訂的位也進小鈴鐺，跟正式版一樣（正式版由資料庫觸發器產生「新訂位」）
     await _pullWebBookings(storeId);
     final web = [...?_webEvents[storeId]];
-    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
+    if (_fresh) {
+      return NotificationFeed(_stableIds(storeId, web..sort((a, b) => b.createdAt.compareTo(a.createdAt))), _notifSeen[storeId],
+          readAt: {..._notifRead});
+    }
     final now = DateTime.now();
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
     final board = await handoverBoard(storeId);
     var id = 1000;
-    return NotificationFeed([
+    final list = [
       AppNotification(
         id: 3,
         kind: 'schedule',
@@ -1851,14 +1872,16 @@ class DemoRepository implements Repository {
       for (final n in board.notes)
         if (n.authorId != _myUid)
           AppNotification(
-              id: id++, kind: 'handover', title: '新交接', body: n.body, actorName: n.authorName, createdAt: n.createdAt),
+              id: id++, kind: 'handover', title: '新交接', body: n.body, refId: n.id, actorName: n.authorName, createdAt: n.createdAt),
       for (final r in board.reminders)
         if (r.createdBy != _myUid)
         AppNotification(
-            id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
+            id: id++, kind: 'reminder', title: '新提醒', body: r.title, refId: r.id, actorName: _myName, createdAt: r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
+    ];
+    return NotificationFeed(_stableIds(storeId, list..sort((a, b) => b.createdAt.compareTo(a.createdAt))), _notifSeen[storeId],
+        readAt: {..._notifRead});
   }
 
   @override

@@ -47,17 +47,20 @@ class _PlanScreenState extends State<PlanScreen> {
                   : '信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款；要開通付款，按「聯絡開通」，我們會協助你設定。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
           // 已經只能看的店：只有一個要做的事（ZG-01：標題列寫什麼，這裡就是那一顆）
-          if (locked && !selfPayOpen) ...[
-            const SizedBox(height: 10),
-            Text('按「聯絡開通」留下你的需求，我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
-                style: TextStyle(color: AppColors.text, height: 1.5)),
+          // 試用中也要按得到：上面那句叫他按「聯絡開通」（Codex P2，#413 補審）
+          if (!selfPayOpen && s.managed && !s.closing) ...[
+            if (locked) ...[
+              const SizedBox(height: 10),
+              Text('按「聯絡開通」留下你的需求，我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
+                  style: TextStyle(color: AppColors.text, height: 1.5)),
+            ],
             const SizedBox(height: 8),
             OutlinedButton.icon(
               key: const Key('plan-contact'),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
               icon: const Icon(Icons.support_agent_outlined),
-              label: Text(resumeAction),
+              label: const Text('聯絡開通'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
             ),
           ],
