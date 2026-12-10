@@ -4,8 +4,8 @@
 // - 網頁本身：手機裡有就直接打開，背景再拿最新的（2026-12-09）；按「更新」重新載入（網址帶 u=）才先上網拿
 // - 其他小檔案：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的
 // - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡
-// 部署時 74914423 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
-const V = '74914423';
+// 部署時 aba019c1 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
+const V = 'aba019c1';
 const APP = 'yc-app';
 const STATIC = 'yc-static-1';
 
@@ -43,8 +43,8 @@ self.addEventListener('fetch', (event) => {
   const base = new URL(self.registration.scope).pathname;
   if (!url.pathname.startsWith(base)) return;
   const rest = url.pathname.slice(base.length);
-  // preview/：功能許願的預覽版、saas/：公版那一份、demo/：示範版（各有自己的 sw.js）、掌櫃官網 zhanggui.html、平台後台 zg-admin.html，都不經過正式版的暫存
-  if (rest.startsWith('book/') || rest.startsWith('invite/') || rest.startsWith('preview/') || rest.startsWith('saas/') || rest.startsWith('demo/') || rest === 'zhanggui.html' || rest === 'zg-admin.html' || rest === 'version.txt' || rest === 'sw.js') return;
+  // connect/：接到我的 AI 的同意頁（公版用）、preview/：功能許願的預覽版、saas/：公版那一份、demo/：示範版（各有自己的 sw.js）、掌櫃官網 zhanggui.html、平台後台 zg-admin.html，都不經過正式版的暫存
+  if (rest.startsWith('book/') || rest.startsWith('connect/') || rest.startsWith('invite/') || rest.startsWith('preview/') || rest.startsWith('saas/') || rest.startsWith('demo/') || rest === 'zhanggui.html' || rest === 'zg-admin.html' || rest === 'version.txt' || rest === 'sw.js') return;
   const vn = versionedName(url);
   if (vn) { event.respondWith(versioned(event, url, vn)); return; }
   if (url.searchParams.get('v') === V) { event.respondWith(cacheFirst(req, APP)); return; }
