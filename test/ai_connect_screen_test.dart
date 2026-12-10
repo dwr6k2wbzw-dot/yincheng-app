@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/ai_connect.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/ai_connect_screen.dart';
@@ -16,17 +17,23 @@ class _Repo extends DemoRepository {
   _Repo(this.role);
   final Role role;
   bool demoted = false;
+  String redirect = 'https://claude.ai/api/mcp/auth_callback';
+  @override
+  Future<AiAuthRequest> aiAuthRequest(String authorizationId) async =>
+      AiAuthRequest(id: authorizationId, clientName: 'Claude', redirectUri: redirect, scopes: const []);
   @override
   Future<List<Membership>> myMemberships() async =>
       [Membership(storeId: 's1', storeName: '示範酒吧', role: demoted ? Role.staff : role, displayName: '阿本')];
 }
 
-Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m) page, {bool confirmed = true}) async {
+Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m) page,
+    {bool confirmed = true, String? redirect}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
   final repo = _Repo(role);
+  if (redirect != null) repo.redirect = redirect;
   final state = AppState(repo);
   state.memberships = await repo.myMemberships();
   state.current = state.memberships.first;
@@ -143,5 +150,26 @@ void main() {
     expect(await repo.aiGrants(), isEmpty);
     expect(find.text('還沒有。照上面的步驟接好，這裡就會出現。'), findsOneWidget);
     await _drain(tester);
+  });
+
+  testWidgets('同意頁：官方網址（claude.ai）沒有紅字，直接能按允許', (tester) async {
+    await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid5'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai-consent-warn')), findsNothing);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('ai-consent-approve'))).onPressed, isNotNull);
+  });
+
+  testWidgets('攻擊：名字叫 Claude、網址不是官方的 → 紅字，勾了確定才能按允許', (tester) async {
+    await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid6'),
+        redirect: 'https://claude-ai.example.com/callback');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai-consent-warn')), findsOneWidget);
+    expect(find.text('這不是 Claude 或 ChatGPT 官方的網址'), findsOneWidget);
+    expect(find.textContaining('claude-ai.example.com'), findsWidgets);
+    final approve = find.byKey(const Key('ai-consent-approve'));
+    expect(tester.widget<FilledButton>(approve).onPressed, isNull);
+    await tester.tap(find.byKey(const Key('ai-consent-sure')));
+    await tester.pumpAndSettle();
+    expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
   });
 }

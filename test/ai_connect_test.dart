@@ -58,4 +58,17 @@ void main() {
     expect(aiSourceLabel('payroll'), '薪資');
     expect(aiSourceLabel('weird'), 'weird');
   });
+
+  test('官方網址：只認 https、網域完全一樣', () {
+    AiAuthRequest r(String u) => AiAuthRequest(id: 'a', clientName: 'Claude', redirectUri: u, scopes: const []);
+    expect(r('https://claude.ai/api/mcp/auth_callback').isOfficial, isTrue);
+    expect(r('https://chatgpt.com/connector_platform_oauth_redirect').isOfficial, isTrue);
+    expect(r('https://CLAUDE.AI/cb').isOfficial, isTrue);
+    expect(r('http://claude.ai/cb').isOfficial, isFalse);
+    expect(r('https://claude.ai.evil.com/cb').isOfficial, isFalse);
+    expect(r('https://evil-claude.ai/cb').isOfficial, isFalse);
+    expect(r('https://x.claude.ai/cb').isOfficial, isFalse);
+    expect(r('http://localhost:3000/cb').isOfficial, isFalse);
+    expect(r('').isOfficial, isFalse);
+  });
 }

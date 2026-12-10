@@ -8983,7 +8983,13 @@ class DemoRepository implements Repository {
 
   @override
   Future<AiAuthRequest> aiAuthRequest(String authorizationId) async => AiAuthRequest(
-      id: authorizationId, clientName: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', scopes: const []);
+      id: authorizationId,
+      clientName: 'Claude',
+      // 網址帶 authorization_id=unofficial 可以看「不是官方網址」的紅字警告
+      redirectUri: authorizationId == 'unofficial'
+          ? 'https://claude-ai.example.com/callback'
+          : 'https://claude.ai/api/mcp/auth_callback',
+      scopes: const []);
 
   @override
   Future<String> aiAuthDecide(String authorizationId, bool approve) async {

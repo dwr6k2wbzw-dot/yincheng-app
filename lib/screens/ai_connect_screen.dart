@@ -347,6 +347,7 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
   AiAuthRequest? _req;
   Object? _error;
   bool _busy = false;
+  bool _sure = false; // 不是官方網址時，勾了「確定是我自己接的」才能按允許
 
   Repository get _repo => AppScope.of(context).repo;
 
@@ -451,6 +452,48 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
             Text('允許之後會回到 ${r.redirectHost}',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            if (!r.isOfficial) ...[
+              const SizedBox(height: 16),
+              Container(
+                key: const Key('ai-consent-warn'),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.bad),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('這不是 Claude 或 ChatGPT 官方的網址',
+                          style: TextStyle(
+                              color: AppColors.bad,
+                              fontSize: AppType.body,
+                              fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 6),
+                      Text(
+                          'AI 的名字誰都能自己取。官方的會回到 claude.ai 或 chatgpt.com，這個要回到 ${r.redirectHost.isEmpty ? '不明的網址' : r.redirectHost}。'
+                          '不是你剛剛自己在 AI 那邊按連接的，請按「不允許」。',
+                          style: TextStyle(
+                              color: AppColors.text,
+                              fontSize: AppType.small,
+                              height: 1.5)),
+                      const SizedBox(height: 4),
+                      CheckboxListTile(
+                        key: const Key('ai-consent-sure'),
+                        value: _sure,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() => _sure = v ?? false),
+                        contentPadding: EdgeInsets.zero,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        title: Text('我確定是我自己接的',
+                            style: TextStyle(
+                                color: AppColors.text,
+                                fontSize: AppType.small)),
+                      ),
+                    ]),
+              ),
+            ],
             const SizedBox(height: 20),
             SectionCard(
               child: Column(
@@ -500,7 +543,9 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
             if (canApprove || checking)
               FilledButton(
                 key: const Key('ai-consent-approve'),
-                onPressed: _busy || !canApprove ? null : () => _decide(true),
+                onPressed: _busy || !canApprove || (!r.isOfficial && !_sure)
+                    ? null
+                    : () => _decide(true),
                 child: const Text('允許'),
               ),
             const SizedBox(height: 8),
