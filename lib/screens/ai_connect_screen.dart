@@ -118,32 +118,7 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            _muted('在你自己的 Claude 或 ChatGPT 裡直接問這家店的營業額、訂位、班表，'
-                '也可以請它新增訂位、寫交接、登記營收。它能看、能改的，跟你在 App 裡一樣。'),
-            const SizedBox(height: 12),
-            if (_error != null)
-              ErrorView(message: friendlyError(_error!), onRetry: _load)
-            else if (!_loaded)
-              const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 48),
-                  child: Center(child: CircularProgressIndicator()))
-            else if (_enabled == null)
-              _muted('這個功能還沒開通，請稍後再打開這一頁。')
-            else ...[
-              _switchCard(),
-              const SizedBox(height: 12),
-              _urlCard(),
-              const SizedBox(height: 12),
-              _grantsCard(),
-              if (_owner) ...[const SizedBox(height: 12), _logCard()],
-              const SizedBox(height: 16),
-              _muted('你問的問題和查到的資料會傳給那家 AI 公司處理；客人的電話、訂位備註不會給它。'
-                  '試用結束只能看的時候，AI 也只能查、不能改。'),
-            ],
-          ],
-        ),
-      ),
-    );
+            _muted('用你自己的 Claude 或 ChatGPT 查、改這家店的資料，能看、能改的跟你在 App 裡一樣。'),
   }
 
   Widget _switchCard() {
@@ -179,44 +154,67 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
     );
   }
 
+  String _guide = aiConnectGuides.first.name;
+
   Widget _urlCard() {
     final url = aiConnectUrl();
+    final g = aiConnectGuides.firstWhere((x) => x.name == _guide);
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _title('連接網址'),
-        const SizedBox(height: 8),
-        SelectableText(url,
-            key: const Key('ai-connect-url'),
-            style: TextStyle(
-                color: AppColors.text, fontSize: AppType.small, height: 1.4)),
-        const SizedBox(height: 8),
-        CopyButton(key: const Key('ai-connect-copy'), text: url, label: '複製網址'),
-        for (final (name, steps) in aiConnectSteps) ...[
-          const SizedBox(height: 16),
-          Text(name,
-              style: TextStyle(
-                  color: AppColors.primary,
-                  fontSize: AppType.small,
-                  fontWeight: FontWeight.w600)),
-          for (var i = 0; i < steps.length; i++)
-            Padding(
-              padding: const EdgeInsets.only(top: 6),
-              child:
-                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                SizedBox(
-                    width: 20,
-                    child: Text('${i + 1}',
-                        style: TextStyle(
-                            color: AppColors.muted, fontSize: AppType.small))),
-                Expanded(
-                    child: Text(steps[i],
-                        style: TextStyle(
-                            color: AppColors.text,
-                            fontSize: AppType.small,
-                            height: 1.45))),
-              ]),
+        _title('怎麼接'),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: SegmentedButton<String>(
+            key: const Key('ai-guide-pick'),
+            showSelectedIcon: false,
+            segments: [
+              for (final x in aiConnectGuides)
+                ButtonSegment(value: x.name, label: Text(x.name, key: Key('ai-guide-${x.name}'))),
+            ],
+            selected: {_guide},
+            onSelectionChanged: (v) => setState(() => _guide = v.first),
+          ),
+        ),
+        const SizedBox(height: 14),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          decoration: BoxDecoration(
+            color: AppColors.cardHigh,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Text(url,
+                  key: const Key('ai-connect-url'),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
             ),
-        ],
+            CopyButton(key: const Key('ai-connect-copy'), text: url, label: '複製'),
+          ]),
+        ),
+        for (var i = 0; i < g.steps.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Container(
+                width: 22,
+                height: 22,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.line)),
+                child: Text('${i + 1}', style: TextStyle(color: AppColors.text, fontSize: 12)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(g.steps[i],
+                    key: Key('ai-step-$i'),
+                    style: TextStyle(color: AppColors.text, fontSize: AppType.small, height: 1.5)),
+              ),
+            ]),
+          ),
+        _muted(g.after, top: 12),
       ]),
     );
   }

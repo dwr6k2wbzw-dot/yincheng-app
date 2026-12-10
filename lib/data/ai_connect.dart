@@ -142,23 +142,32 @@ String aiSourceLabel(String? source) => switch (source) {
       _ => source ?? '',
     };
 
-/// 怎麼接（照 2026-12 Claude、ChatGPT 的設定畫面）
-const aiConnectSteps = <(String, List<String>)>[
-  (
-    'Claude',
-    [
-      '打開 claude.ai 或 Claude App →「設定」→「連接器」',
-      '按「新增自訂連接器」，名稱打「掌櫃」，網址貼上面那一串',
-      '按「連接」，跳出掌櫃的登入頁，登入後按「允許」',
-      '回到 Claude 對話，直接問「上個月哪天生意最好？」',
-    ]
+/// 怎麼接（照 2026-12 Claude、ChatGPT 的設定畫面；老闆 2026-12-10「清楚、簡化」）。
+/// 第 1 步一律是複製網址（畫面在那一步放複製按鈕）；最後一句是接好之後怎麼用
+class AiConnectGuide {
+  const AiConnectGuide({required this.name, required this.steps, required this.after});
+  final String name;
+  final List<String> steps;
+  final String after;
+}
+
+const aiConnectGuides = <AiConnectGuide>[
+  AiConnectGuide(
+    name: 'Claude',
+    steps: [
+      '複製上面的網址',
+      '打開 claude.ai →「設定」→「連接器」→「新增自訂連接器」，名稱打「掌櫃」、貼上網址',
+      '按「連接」，登入掌櫃、按「允許」',
+    ],
+    after: '接好就能直接問：「上個月哪天生意最好？」',
   ),
-  (
-    'ChatGPT',
-    [
-      'ChatGPT Pro 只能查；Business、Enterprise 才能新增訂位、登記營收',
-      '「設定」→「應用程式」（或「連接器」）→ 建立，網址貼上面那一串',
-      '跳出掌櫃的登入頁，登入後按「允許」',
-    ]
+  AiConnectGuide(
+    name: 'ChatGPT',
+    steps: [
+      '複製上面的網址',
+      '用瀏覽器打開 chatgpt.com/plugins（手機、電腦的 ChatGPT App 裡沒有這個設定）→「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」、貼上網址、驗證方式選 OAuth',
+      '登入掌櫃、按「允許」',
+    ],
+    after: '對話時從輸入框旁的工具選單選「掌櫃」再問',
   ),
 ];
