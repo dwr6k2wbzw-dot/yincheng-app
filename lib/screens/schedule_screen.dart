@@ -26,6 +26,7 @@ import 'shift_people_screen.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
+import '../data/schedule_publish.dart';
 
 /// 班表（隱城、小城外）：一週一張表；最下面是每天人力。
 /// 隱城：記號 V／休／指休／O，正職看「本週休」、兼職看「本週上班」。
@@ -297,6 +298,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       // 只有老闆、店長需要知道（員工、兼職看不到照片辨識）；讀一次就好
       if (_canEdit && !_photoAiLoaded) _repo.shiftPhotoAiMode(_store).then<String?>((v) => v, onError: (_) => null),
     ]);
+    // 公布狀態（ops 0247）：讀不到就不顯示，不擋班表
+    final pub = await _repo.shiftMonthStatus(_store, m).then<ShiftMonthStatus?>((v) => v, onError: (_) => null);
     if (r.length > 3) {
       _photoAi = (r[3] as String?) ?? 'subscription';
       _photoAiLoaded = true;
@@ -310,6 +313,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _leave = r[2] as Map<String, SpecialLeave>?;
       _markTimes = t;
       _comp = c;
+      _pub = pub;
       if (_weekView) {
         // 週檢視跨月：另一個月也重讀（重新整理、改完設定回來時兩個月都要是新的）
         _spill = null;
@@ -318,6 +322,66 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
     }
     return d;
+  }
+
+  /// 這個月的公布狀態（ops 0247）；null＝資料庫還沒更新，不顯示
+  ShiftMonthStatus? _pub;
+
+  /// 班表頂部：公布了沒＋「公布班表」（實測 1210 #9，老闆 2026-12-11）。
+  /// 格子本來就是改了就看得到，公布是通知大家這個月排好了
+  Widget _publishBar(ShiftMonth d) {
+    final s = _pub;
+    if (s == null) return const SizedBox.shrink();
+    final canPublish = _canEdit &&
+        !_month.isBefore(bizMonth()) &&
+        d.people.any((p) => List.generate(31, (i) => i + 1).any((day) => d.mark(p.id, day) != null));
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        Icon(s.published ? Icons.campaign_outlined : Icons.edit_calendar_outlined,
+            size: 18, color: s.published ? AppColors.good : AppColors.warn),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(shiftPublishText(s, _month.month),
+              key: const Key('schedule-publish-status'),
+              style: TextStyle(color: s.published ? AppColors.muted : AppColors.warn, fontSize: AppType.small)),
+        ),
+        if (canPublish)
+          ReadOnlyGate(
+            label: '公布班表',
+            child: TextButton(
+              key: const Key('schedule-publish'),
+              onPressed: _publish,
+              child: Text(s.published ? '再公布一次' : '公布班表'),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _publish() async {
+    final m = _month;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('公布 ${m.month} 月班表？'),
+        content: const Text('大家會收到「班表公布了」的通知（小鈴鐺；有開手機通知的也會收到）。\n'
+            '班表格子本來就看得到，公布是告訴大家這個月排好了；公布後還是可以點格子修改。'),
+        actions: [
+          TextButton(key: const Key('schedule-publish-back'), onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+          FilledButton(key: const Key('schedule-publish-go'), onPressed: () => Navigator.pop(c, true), child: const Text('公布')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _repo.publishShiftMonth(_store, m);
+      if (!mounted) return;
+      showMessage(context, '${m.month} 月班表公布了');
+      _reload();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
   }
 
   // 大括號：箭頭會把 Future 傳回給 setState，偵錯版會報錯（切月份時）
@@ -538,11 +602,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       soft = [for (final i in issues) if (i.level == 1) i.text];
     }
     if (!mounted) return;
+    final kindNote = swapKindNote(pa, p);
     final ok = await _confirm(
         '把這兩格對調？',
         '$what'
             '${setup == null ? '\n\n讀不到指休和另一家店的班（可能沒網路），這次沒辦法先檢查。' : ''}'
-            '${soft.isEmpty ? '' : '\n\n這樣排會違反排班條件：\n${soft.map((t) => '・$t').join('\n')}'}',
+            '${soft.isEmpty ? '' : '\n\n這樣排會違反排班條件：\n${soft.map((t) => '・$t').join('\n')}'}'
+            '${kindNote == null ? '' : '\n\n$kindNote'}',
         '對調');
     if (!ok || !mounted || m0 != _month || _data == null) return;
     setState(() {
@@ -1060,6 +1126,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
                 ]),
+              if (!_weekView) _publishBar(d),
               _todayCard(d),
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
               if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)

@@ -11,6 +11,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'schedule_publish.dart';
 import 'store_hours.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
@@ -366,6 +367,12 @@ abstract class Repository {
   Future<int> applyShiftPlan(String storeId, DateTime month, Map<String, Map<int, String>> plan, {String? expected});
   // 0098：班表版本、排班草稿（只有老闆店長）、盡量不連上幾天、LINE 指休提醒
   Future<String> shiftMonthVersion(String storeId, DateTime month);
+
+  /// 班表公布狀態（ops 0247）；資料庫還沒更新回 null（畫面不顯示）
+  Future<ShiftMonthStatus?> shiftMonthStatus(String storeId, DateTime month);
+
+  /// 公布這個月的班表：發小鈴鐺、手機通知（ops 0247，老闆、店長）
+  Future<void> publishShiftMonth(String storeId, DateTime month);
   Future<ShiftPlanDraft?> shiftPlanDraft(String storeId, DateTime month);
   Future<void> saveShiftPlanDraft(String storeId, DateTime month, Map<String, Map<int, String>> plan, Map<String, Set<int>> locked);
   Future<void> deleteShiftPlanDraft(String storeId, DateTime month);

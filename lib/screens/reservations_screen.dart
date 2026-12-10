@@ -2167,6 +2167,16 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               icon: const Icon(Icons.palette_outlined),
               label: const Text('訂位頁的樣子（logo、封面照、介紹、低消）'),
             ),
+            const SizedBox(height: 8),
+            // 桌位設定的入口也放這裡（實測 1210 #18：原本只在訂位頁右上角「桌位」）
+            OutlinedButton.icon(
+              key: const Key('settings-tables'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => ReservationTablesScreen(
+                      storeId: widget.membership.storeId, storeName: widget.membership.storeName))),
+              icon: const Icon(Icons.table_restaurant_outlined),
+              label: const Text('桌位（新增、一次加一排、併桌）'),
+            ),
           ]),
           // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改。
           // 公版收進標題列的 AI 助理（老闆 2026-12-08「AI 助理只留一個入口」），這裡只留給兩家店

@@ -83,7 +83,8 @@ void main() {
       await tester.tap(find.text('打卡・薪資・員工資料'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理、員工資料、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
-      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizToday())), findsOneWidget);
+      // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
     });
 
     testWidgets('用班別的店：時數說明寫班別名稱，不寫代碼', (tester) async {

@@ -36,6 +36,7 @@ import 'sales_tax.dart';
 import 'saas_words.dart';
 import 'subscription.dart';
 import '../services/clock.dart';
+import 'schedule_publish.dart';
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
@@ -1467,6 +1468,7 @@ class DemoRepository implements Repository {
   }) async {
     _roGuard();
     _planDrafts.remove('$storeId|${month.year}-${month.month}');
+    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
     _demoShifts['${month.year}-${month.month}'] = {
       for (final e in plan.entries) e.key: {...e.value},
     };
@@ -1481,6 +1483,16 @@ class DemoRepository implements Repository {
   }
 
   final _planDrafts = <String, ShiftPlanDraft>{};
+  // 班表公布（ops 0247）：示範版存在記憶體
+  final _published = <String, ShiftMonthStatus>{};
+  @override
+  Future<ShiftMonthStatus?> shiftMonthStatus(String storeId, DateTime month) async =>
+      _published['$storeId|${month.year}-${month.month}'] ?? const ShiftMonthStatus();
+  @override
+  Future<void> publishShiftMonth(String storeId, DateTime month) async {
+    _roGuard();
+    _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
+  }
   int? _preferRun = 5;
   @override
   Future<String> shiftMonthVersion(String storeId, DateTime month) async => '';

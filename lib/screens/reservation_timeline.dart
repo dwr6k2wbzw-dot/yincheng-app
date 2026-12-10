@@ -12,6 +12,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
+import '../widgets/number_field.dart';
 
 /// 訂位時間軸（0061，老闆 2026-10-17，參考 inline）：每張桌一列、橫向是時間，每組訂位一條色塊。
 /// 沒入座的訂位佔到入座為止（同一桌下一組開始前），入座後佔到清桌為止（老闆選「不限，直到清桌」）。
@@ -743,7 +744,10 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     _future ??= _load();
   }
 
-  void _reload() => setState(() => _future = _load());
+  // 大括號：箭頭會把 Future 傳回給 setState，偵錯版會報錯
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<DateTime?> _pickDay(String help, DateTime initial) => showDatePicker(
         context: context,
@@ -896,6 +900,103 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
+  }
+
+  /// 一次新增一排（實測 1210 #18）：前綴＋起迄數字，每天都有的桌；已經有的桌號跳過、存完說哪幾張跳過
+  Future<void> _batch(int nextSort) async {
+    final prefix = TextEditingController(text: 'A');
+    final from = TextEditingController(text: '1');
+    final to = TextEditingController(text: '6');
+    final seats = TextEditingController(text: '2');
+    String? err;
+    ({List<String> add, List<String> skip})? plan() =>
+        batchTablePlan(_all, prefix.text, int.tryParse(from.text.trim()) ?? -1, int.tryParse(to.text.trim()) ?? -1);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        final pl = plan();
+        final preview = pl == null
+            ? '起的數字要比迄小，一次最多 30 張'
+            : pl.add.isEmpty
+                ? '這些桌號都已經有了'
+                : '會新增 ${pl.add.length == 1 ? pl.add.first : '${pl.add.first}～${pl.add.last}'}（${pl.add.length} 張）'
+                    '${pl.skip.isEmpty ? '' : '；${pl.skip.join('、')} 已經有了，會跳過'}';
+        return AlertDialog(
+          title: const Text('一次新增一排桌'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(
+                key: const Key('tables-batch-prefix'),
+                controller: prefix,
+                maxLength: 6,
+                decoration: const InputDecoration(labelText: '桌號開頭（例：A、吧台）'),
+                onChanged: (_) => set(() {}),
+              ),
+              Row(children: [
+                Expanded(
+                    child: NumberField(
+                        key: const Key('tables-batch-from'),
+                        controller: from,
+                        decimals: false,
+                        decoration: const InputDecoration(labelText: '從'),
+                        onChanged: (_) => set(() {}))),
+                const SizedBox(width: 12),
+                Expanded(
+                    child: NumberField(
+                        key: const Key('tables-batch-to'),
+                        controller: to,
+                        decimals: false,
+                        decoration: const InputDecoration(labelText: '到'),
+                        onChanged: (_) => set(() {}))),
+              ]),
+              NumberField(
+                  key: const Key('tables-batch-seats'),
+                  controller: seats,
+                  decimals: false,
+                  decoration: InputDecoration(labelText: '每張最多坐幾位', errorText: err),
+                  onChanged: (_) => set(() => err = null)),
+              const SizedBox(height: 10),
+              Text(preview,
+                  key: const Key('tables-batch-preview'),
+                  style: TextStyle(color: pl == null || pl.add.isEmpty ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+            FilledButton(
+                key: const Key('tables-batch-save'),
+                onPressed: pl == null || pl.add.isEmpty
+                    ? null
+                    : () {
+                        final n = int.tryParse(seats.text.trim());
+                        if (n == null || n < 1 || n > 50) return set(() => err = '請填 1～50 位');
+                        Navigator.pop(c, true);
+                      },
+                child: const Text('新增')),
+          ],
+        );
+      }),
+    );
+    final pl = plan();
+    if (ok != true || pl == null || !mounted) return;
+    final n = int.parse(seats.text.trim());
+    final floor = _guessFloor(prefix.text);
+    var done = 0;
+    try {
+      for (final (i, nm) in pl.add.indexed) {
+        await _repo.saveReservationTable(
+            widget.storeId, ReservationTable(name: nm, seats: n, sort: nextSort + i, floor: floor));
+        done++;
+      }
+      _changed = true;
+      if (mounted) {
+        showMessage(context,
+            '已新增 $done 張桌${pl.skip.isEmpty ? '' : '（${pl.skip.join('、')} 已經有了，跳過）'}，在座位圖 $floor 最下面，可以到座位圖按「排版」拖到想要的位置');
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, '新增到第 ${done + 1} 張時失敗（前 $done 張已存）：${friendlyError(e)}', error: true);
+    }
+    _reload();
   }
 
   /// 垃圾桶：每天都有的桌先問「只有某一天不開」還是「永久刪除」；加開的桌直接問要不要刪
@@ -1054,12 +1155,30 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                 body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
                   Text('時間軸照這裡的順序排。某一天臨時多一張：新增時選「只有一天加開」；某一天不開：點垃圾桶選「只有某一天不開」，其他天都不受影響。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: ReadOnlyGate(
+                      label: '一次新增一排桌',
+                      child: TextButton.icon(
+                        key: const Key('tables-batch'),
+                        onPressed: () => _batch(next),
+                        icon: const Icon(Icons.playlist_add, size: 18),
+                        label: const Text('一次新增一排（例：A1～A6）'),
+                      ),
+                    ),
+                  ),
                   if (extra.isNotEmpty) ...[
                     head('加開的桌（只有那一天）'),
-                    SectionCard(padding: EdgeInsets.zero, child: Column(children: [for (final t in extra) _tile(t, next, const [])])),
+                    SectionCard(
+                        padding: EdgeInsets.zero,
+                        // 點一下的水波紋要畫在卡片上，不然被卡片底色蓋住
+                        child: Material(type: MaterialType.transparency, child: Column(children: [for (final t in extra) _tile(t, next, const [])]))),
                   ],
                   head('每天都有的桌'),
-                  SectionCard(padding: EdgeInsets.zero, child: Column(children: [for (final t in daily) _tile(t, next, offsOf(t))])),
+                  SectionCard(
+                        padding: EdgeInsets.zero,
+                        // 點一下的水波紋要畫在卡片上，不然被卡片底色蓋住
+                        child: Material(type: MaterialType.transparency, child: Column(children: [for (final t in daily) _tile(t, next, offsOf(t))]))),
                 ]),
               );
             },
@@ -1077,3 +1196,15 @@ bool tableNameTaken(List<ReservationTable> all, String name, DateTime? onlyDate,
     (onlyDate == null
         ? x.onlyDate == null
         : x.onlyDate != null && sameDay(x.onlyDate!, onlyDate)));
+
+/// 一次新增一排桌（實測 1210 #18，老闆 2026-12-11）：前綴 A、1 到 6 → A1～A6；每天都有的桌已經有同名的就跳過。
+/// 數字不對（起比迄大、超過 30 張）回 null
+({List<String> add, List<String> skip})? batchTablePlan(List<ReservationTable> all, String prefix, int from, int to) {
+  final p = prefix.trim();
+  if (from < 0 || to < from || to - from + 1 > 30) return null;
+  final names = [for (var i = from; i <= to; i++) '$p$i'];
+  return (
+    add: [for (final n in names) if (!tableNameTaken(all, n, null)) n],
+    skip: [for (final n in names) if (tableNameTaken(all, n, null)) n],
+  );
+}
