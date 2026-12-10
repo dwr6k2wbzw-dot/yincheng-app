@@ -256,6 +256,14 @@ class PayableManual {
 const payableConfirmKinds = ['salary', 'vendor'];
 const payableConfirmLabels = {'salary': '薪資', 'vendor': '月結廠商'};
 
+/// 打開「薪資已校對完」之前要先問的話（第二輪實測 8：薪資還是草稿也照樣打得開）；不用問回 null
+String? salaryConfirmWarning(String? payrollStatus, int month) => payrollStatus == 'published'
+    ? null
+    : payrollStatus == null
+        ? '$month 月的薪資還沒建立。打開之後待匯款的薪資會是 0，確定已經校對完了？'
+        : '$month 月的薪資還是草稿、還沒發布給員工，金額之後可能還會改。確定已經校對完了？';
+
+
 /// 手動加一筆的檢查：回 {欄位: 錯誤}（空的＝可以存）
 Map<String, String> payableManualErrors({required String name, required String amount, required String day}) {
   final e = <String, String>{};

@@ -12,6 +12,7 @@ import '../services/clock.dart';
 import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/time_picker24.dart';
 
 /// 打卡跟班表比對、加班申請（ops 0127，老闆 2026-11-17 六點需求的第 5、6 點）。
 /// ⑤ 比班表早到、晚走、遲到、早退超過 30 分鐘，沒排班有打卡、有排班沒打卡都列異常，可以匯出成報表
@@ -897,17 +898,10 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
   Future<String?> _pickRange(String? current) async {
     TimeOfDay parse(String s) => TimeOfDay(hour: int.parse(s.substring(0, 2)), minute: int.parse(s.substring(3, 5)));
     final parts = current?.split('-');
-    final start = await showTimePicker(
-      context: context,
-      helpText: '上班時間',
-      initialTime: parts == null ? const TimeOfDay(hour: 18, minute: 0) : parse(parts[0]),
-    );
+    final start = await pickTime24(context, parts == null ? const TimeOfDay(hour: 18, minute: 0) : parse(parts[0]), help: '上班時間');
     if (start == null || !mounted) return null;
-    final end = await showTimePicker(
-      context: context,
-      helpText: '下班時間（過午夜照填，例如 00:30）',
-      initialTime: parts == null ? const TimeOfDay(hour: 0, minute: 30) : parse(parts[1]),
-    );
+    final end = await pickTime24(context, parts == null ? const TimeOfDay(hour: 0, minute: 30) : parse(parts[1]),
+        help: '下班時間（過午夜照填，例如 00:30）');
     if (end == null) return null;
     String f(TimeOfDay t) => '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     if (f(start) == f(end)) {

@@ -4174,7 +4174,7 @@ class DemoRepository implements Repository {
           'enabled': true,
           // 公版：訂位頁分頁標題跟 App 一樣叫範例店的名字（兩家店的示範照舊）
           'display_name': AppConfig.selfSignup ? (storeId == 'xc' ? _xcName : _ycName) : '示範店',
-          // ops 0219：每個時段最多幾組（沒設）、公版超過 15 分鐘沒到自動標未到（下面存過的設定會蓋掉）
+          // ops 0219：每個時段最多幾組（沒設）、公版超過 15 分鐘還沒入座標待確認（ops 0244；下面存過的設定會蓋掉）
           'max_groups_per_slot': null,
           'auto_noshow_minutes': AppConfig.selfSignup ? 15 : null,
           if (storeId == _demoNewStoreId) ...{
@@ -6289,7 +6289,7 @@ class DemoRepository implements Repository {
         .toList();
   }
 
-  /// 公版：超過保留時間還沒入座就標未到（同資料庫 ops 0219 的 app.reservation_auto_noshow；示範版在讀清單時做）
+  /// 公版：超過保留時間還沒入座就標待確認（同資料庫 ops 0244 的 app.reservation_auto_noshow；示範版在讀清單時做）
   void _autoNoshow(String storeId) {
     if (!AppConfig.selfSignup) return;
     final min = (_resRow(storeId)?['auto_noshow_minutes'] as num?)?.toInt();
@@ -6298,14 +6298,15 @@ class DemoRepository implements Repository {
     final now = taipeiNow();
     for (var i = 0; i < list.length; i++) {
       final r = list[i];
-      if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null) continue;
+      if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null || r.noshowCheck) continue;
       final at = reservationAt(r);
       if (at == null || !at.add(Duration(minutes: min)).isBefore(now)) continue;
       list[i] = Reservation(
           id: r.id, date: r.date, time: r.time, party: r.party, name: r.name, phone: r.phone, email: r.email, note: r.note,
-          status: 'no_show', source: r.source, ref: r.ref, emailError: r.emailError, createdAt: r.createdAt,
+          status: r.status, source: r.source, ref: r.ref, emailError: r.emailError, createdAt: r.createdAt,
+          requestedParty: r.requestedParty, partyRequestStatus: r.partyRequestStatus,
           lang: r.lang, tableIds: r.tableIds, walkIn: r.walkIn, hiddenAt: r.hiddenAt, importBatchId: r.importBatchId,
-          autoNoshow: true);
+          noshowCheck: true);
     }
   }
 

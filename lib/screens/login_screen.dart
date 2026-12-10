@@ -26,6 +26,9 @@ class _LoginScreenState extends State<LoginScreen> {
   final _code = TextEditingController();
   bool _busy = false;
   bool _signUp = false; // true：第一次使用，建立帳號
+  // 公版建立帳號要勾同意條款（第二輪實測 17：條款寫「勾選同意」，註冊頁卻沒有勾選框）
+  bool _agree = false;
+  String? _agreeErr;
   bool _own = AppConfig.selfSignup; // 公版：自己開店（不用邀請碼）；false＝用邀請碼加入別人的店
   bool _showPw = false;
   bool _showPw2 = false; // 收尾清單 #5：「再輸入一次密碼」自己一個顯示／隱藏
@@ -97,7 +100,7 @@ class _LoginScreenState extends State<LoginScreen> {
   static String? _checkEmail(String v) =>
       v.isEmpty ? '請輸入 Email' : (_emailRe.hasMatch(v) ? null : 'Email 格式不對，例如 name@gmail.com');
 
-  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = null;
+  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = _agreeErr = null;
 
   /// 收尾清單 #5（2026-12-07）：切換「登入／我要開店／我有邀請碼」時，紅字清掉、密碼清空並遮起來（Email 留著，同一個人）
   void _resetForm() {
@@ -128,8 +131,9 @@ class _LoginScreenState extends State<LoginScreen> {
       // 收尾清單 #5：密碼太短時也一起說兩次不一樣（一次列出所有問題）
       _pw2Err = _password.text != _password2.text ? '兩次輸入的密碼不一樣' : null;
       _codeErr = !_own && code.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').length != 10 ? '請輸入老闆給你的 10 碼邀請碼' : null;
+      _agreeErr = AppConfig.selfSignup && !_agree ? '請先勾選同意服務條款和隱私權政策' : null;
     });
-    if ([_emailErr, _pwErr, _pw2Err, _codeErr].any((e) => e != null)) return;
+    if ([_emailErr, _pwErr, _pw2Err, _codeErr, _agreeErr].any((e) => e != null)) return;
     final repo = AppScope.of(context).repo;
     setState(() => _busy = true);
     try {
@@ -279,12 +283,12 @@ class _LoginScreenState extends State<LoginScreen> {
   static final _legalDocs = [
     for (final (t, u) in termsLinks.take(2)) TermsDoc(doc: '', version: '', title: t, url: u),
   ];
-  Widget _legal(String lead) {
+  Widget _legal(String lead, {bool center = true}) {
     final style = TextStyle(fontSize: AppType.small, height: 1.6, color: AppColors.muted);
     return Text.rich(
       TextSpan(style: style, children: [TextSpan(text: lead), ...termsLinkSpans(_legalDocs, style: style)]),
       key: const Key('login-legal'),
-      textAlign: TextAlign.center,
+      textAlign: center ? TextAlign.center : TextAlign.start,
     );
   }
 
@@ -450,7 +454,29 @@ class _LoginScreenState extends State<LoginScreen> {
                       Expanded(child: Text(_formErr!, style: TextStyle(color: AppColors.bad, height: 1.4))),
                     ]),
                   ],
-                  SizedBox(height: !_signUp && AppConfig.selfSignup ? 12 : 24),
+                  if (_signUp && AppConfig.selfSignup) ...[
+                    const SizedBox(height: 12),
+                    Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
+                      Checkbox(
+                        key: const Key('signup-agree'),
+                        value: _agree,
+                        onChanged: _busy
+                            ? null
+                            : (v) => setState(() {
+                                  _agree = v ?? false;
+                                  if (_agree) _agreeErr = null;
+                                }),
+                      ),
+                      Expanded(child: _legal('我已閱讀並同意', center: false)),
+                    ]),
+                    if (_agreeErr != null)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 12),
+                        child: Text(_agreeErr!,
+                            key: const Key('signup-agree-err'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+                      ),
+                  ],
+                  SizedBox(height: !_signUp && AppConfig.selfSignup ? 12 : (_signUp && AppConfig.selfSignup ? 16 : 24)),
                   FilledButton(
                     onPressed: _busy ? null : (_signUp ? _submitSignUp : _submit),
                     style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
@@ -458,10 +484,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
                         : Text(_signUp ? (_own ? '建立帳號' : '建立帳號並加入') : '登入', style: const TextStyle(fontSize: AppType.title)),
                   ),
-                  if (_signUp && AppConfig.selfSignup) ...[
-                    const SizedBox(height: 12),
-                    _legal('建立帳號即表示你同意'),
-                  ],
+
                   // 公版的登入頁直接放「我要開店」「我有邀請碼」（第四批驗收 2026-12-03：要先點「第一次使用」才看得到）
                   if (AppConfig.selfSignup && !_signUp) ...[
                     const SizedBox(height: 20),

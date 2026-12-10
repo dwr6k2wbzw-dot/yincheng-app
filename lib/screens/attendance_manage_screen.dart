@@ -14,6 +14,7 @@ import '../services/clock.dart';
 import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/unsaved_guard.dart';
 import 'staff_leave.dart';
 import 'attendance_check_screen.dart';
 import 'attendance_screen.dart' show showAmendmentForm;
@@ -896,6 +897,15 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   Future<List<PayRate>>? _rates;
   bool _saving = false;
 
+  /// 改了沒存就按返回先問（第三輪實測 #1：電話、身分、到職日改到一半按返回，直接不見）
+  late final String _initial = _snap();
+  String _snap() => [
+        for (final c in [_phone, _ec, _ep, _nid, _bank, _acct]) c.text.trim(),
+        _hire?.toIso8601String() ?? '',
+        _leave?.toIso8601String() ?? '',
+        _payType ?? '',
+      ].join('\u0001');
+
   bool get _owner => widget.membership.role == Role.owner;
 
   /// 到職日：老闆、店長（班表人員資料的寫入權限，ops 0028）
@@ -914,6 +924,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _initial; // 開頁時記下原本的內容
     if (_owner || widget.entry.canSeePay) _rates ??= _repo.payRates(widget.entry.personId);
   }
 
@@ -1204,7 +1215,10 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   @override
   Widget build(BuildContext context) {
     final e = widget.entry;
-    return Scaffold(
+    return UnsavedGuard(
+      dirty: () => _snap() != _initial,
+      busy: _saving,
+      child: Scaffold(
       appBar: AppBar(title: Text(e.name)),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         _binding(),
@@ -1318,6 +1332,6 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         const SizedBox(height: 16),
         FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? '儲存中…' : '儲存')),
       ]),
-    );
+    ));
   }
 }

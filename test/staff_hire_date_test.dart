@@ -114,4 +114,31 @@ void main() {
     await staff.signIn('staff@x', 'x');
     await expectLater(staff.saveHireDate('yc', 'f0', DateTime(2025, 1, 1)), throwsA(anything));
   });
+
+  testWidgets('第三輪實測 #1：改了沒存按返回先問；留下來內容還在，不存離開就回到上一頁', (tester) async {
+    final repo = await signedIn(tester, 'owner@x');
+    await open(tester, repo, Role.owner, await entry(tester, repo, 'f1'));
+    await tester.enterText(find.widgetWithText(TextField, '電話'), '0900000000');
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('還沒儲存，要離開嗎？'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unsaved-stay')));
+    await tester.pumpAndSettle();
+    expect(find.text('0900000000'), findsOneWidget);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('unsaved-leave')));
+    await tester.pumpAndSettle();
+    expect(find.text('開啟'), findsOneWidget);
+    expect((await entry(tester, repo, 'f1')).phone, isNot('0900000000'), reason: '沒存就不會留下來');
+  });
+
+  testWidgets('第三輪實測 #1：沒改就按返回，直接離開不問', (tester) async {
+    final repo = await signedIn(tester, 'owner@x');
+    await open(tester, repo, Role.owner, await entry(tester, repo, 'f1'));
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.text('還沒儲存，要離開嗎？'), findsNothing);
+    expect(find.text('開啟'), findsOneWidget);
+  });
 }

@@ -438,6 +438,14 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
     // 這個時間店裡（或預計）的人數、空桌數
     final seenRes = <String>{};
     var guests = 0, freeTables = 0;
+    // 已經入座、還沒排桌的也算進人數，另外寫幾組還沒排桌（第三輪實測 #8：上面 3 組 5 位、座位圖寫 0 人）
+    final seatedNoTable = unassigned.where((r) {
+      final at = seatedOn(r);
+      return at != null && clearedOn(r) == null && _minuteOf(at) <= m;
+    }).toList();
+    for (final r in seatedNoTable) {
+      if (seenRes.add(r.id)) guests += r.party;
+    }
     for (final t in allTables) {
       final s = states[t.id];
       if (s == null) continue;
@@ -507,6 +515,9 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
                           Text('$guests', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontFeatures: tabular)),
                         ]),
                         Text('空 $freeTables 桌', style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontFeatures: tabular)),
+                        if (seatedNoTable.isNotEmpty)
+                          Text('${seatedNoTable.length} 組入座了還沒排桌',
+                              key: const Key('floor-no-table'), style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
                       ]),
               ),
               if (!_arranging)
@@ -666,7 +677,12 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
 
   /// 時間列：今天有「現在」，之後是每個時段
   Widget _timeBar() {
-    final slots = [for (final s in widget.slots) bizMinute(minutesOf(s))]..sort();
+    // 今天已經過了的時段收起來（第三輪實測 #8；正在看的那個留著）
+    final now = widget.isToday ? _nowMinute : null;
+    final slots = [
+      for (final s in widget.slots)
+        if (now == null || bizMinute(minutesOf(s)) >= now || bizMinute(minutesOf(s)) == _minute) bizMinute(minutesOf(s))
+    ]..sort();
     final chips = <(int?, String)>[
       if (widget.isToday) (null, '現在'),
       for (final s in slots) (s, minuteLabel(s)),
