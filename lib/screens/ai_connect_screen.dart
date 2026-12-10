@@ -119,6 +119,30 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
             _muted('用你自己的 Claude 或 ChatGPT 查、改這家店的資料，能看、能改的跟你在 App 裡一樣。'),
+            const SizedBox(height: 12),
+            if (_error != null)
+              ErrorView(message: friendlyError(_error!), onRetry: _load)
+            else if (!_loaded)
+              const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()))
+            else if (_enabled == null)
+              _muted('這個功能還沒開通，請稍後再打開這一頁。')
+            else ...[
+              _switchCard(),
+              const SizedBox(height: 12),
+              _urlCard(),
+              const SizedBox(height: 12),
+              _grantsCard(),
+              if (_owner) ...[const SizedBox(height: 12), _logCard()],
+              const SizedBox(height: 16),
+              _muted('你問的問題和查到的資料會傳給那家 AI 公司處理；客人的電話、訂位備註不會給它。'
+                  '試用結束只能看的時候，AI 也只能查、不能改。'),
+            ],
+          ],
+        ),
+      ),
+    );
   }
 
   Widget _switchCard() {

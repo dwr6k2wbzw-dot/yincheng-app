@@ -156,16 +156,16 @@ const aiConnectGuides = <AiConnectGuide>[
     name: 'Claude',
     steps: [
       '複製上面的網址',
-      '打開 claude.ai →「設定」→「連接器」→「新增自訂連接器」，名稱打「掌櫃」、貼上網址',
+      '用瀏覽器打開 claude.ai（手機用 Safari 也可以；Claude App 裡加不了）→「設定」→「連接器」→「新增自訂連接器」，名稱打「掌櫃」、貼上網址',
       '按「連接」，登入掌櫃、按「允許」',
     ],
-    after: '接好就能直接問：「上個月哪天生意最好？」',
+    after: '接好之後，手機的 Claude App 也能用，直接問：「上個月哪天生意最好？」',
   ),
   AiConnectGuide(
     name: 'ChatGPT',
     steps: [
       '複製上面的網址',
-      '用瀏覽器打開 chatgpt.com/plugins（手機、電腦的 ChatGPT App 裡沒有這個設定）→「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」、貼上網址、驗證方式選 OAuth',
+      '用瀏覽器打開 chatgpt.com/plugins（ChatGPT App 裡加不了）→「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」、貼上網址、驗證方式選 OAuth',
       '登入掌櫃、按「允許」',
     ],
     after: '對話時從輸入框旁的工具選單選「掌櫃」再問',
