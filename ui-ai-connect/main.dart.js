@@ -162650,7 +162650,7 @@ return new A.aR(A.W(A.a([s,B.aK,A.a9(A.b(q,o,o,o,o,o,A.n(o,o,r.as,o,o,o,o,o,o,o,
 r=t.p
 s=A.a9(A.O(A.a([s,p.RV(n?"\u8001\u95c6\u3001\u5e97\u9577\u90fd\u53ef\u4ee5\u628a\u81ea\u5df1\u7684 AI \u63a5\u4e0a\u9019\u5bb6\u5e97":"\u95dc\u8457\u7684\u6642\u5019\uff0c\u8ab0\u7684 AI \u90fd\u67e5\u4e0d\u5230\u9019\u5bb6\u5e97",4)],r),B.l,B.d,B.f,0,B.j),1)
 return new A.aR(A.W(A.a([s,B.as,A.cuo(o,o,o,o,!1,B.m,o,o,o,B.b9g,o,o,o,p.x.j(0,"switch")?o:new A.b5e(p),o,o,o,o,o,o,o,o,n)],r),B.k,o,B.d,B.f,0,o,o),B.A9,o)},
-bil(){var s,r,q,p,o,n,m,l,k,j=null,i="https://demo.invalid/functions/v1/mcp",h=t.p,g=A.a([A.b("\u9023\u63a5\u7db2\u5740",j,j,j,j,j,A.n(j,j,$.d.as,j,j,j,j,j,j,j,j,15,j,j,B.a2,j,j,!0,j,j,j,j,j,j,j,j),j,j,j),B.p,A.jp(i,B.bbn,A.n(j,j,$.d.as,j,j,j,j,j,j,j,j,14,j,j,j,j,1.4,!0,j,j,j,j,j,j,j,j),j),B.p,new A.od(i,"\u8907\u88fd\u7db2\u5740","\u5df2\u8907\u88fd",!1,B.b8O)],h)
+bil(){var s,r,q,p,o,n,m,l,k,j=null,i="https://\uff08\u958b\u5e97\u5f8c\u662f\u4f60\u81ea\u5df1\u7684\u7db2\u5740\uff09/functions/v1/mcp",h=t.p,g=A.a([A.b("\u9023\u63a5\u7db2\u5740",j,j,j,j,j,A.n(j,j,$.d.as,j,j,j,j,j,j,j,j,15,j,j,B.a2,j,j,!0,j,j,j,j,j,j,j,j),j,j,j),B.p,A.jp(i,B.bbn,A.n(j,j,$.d.as,j,j,j,j,j,j,j,j,14,j,j,j,j,1.4,!0,j,j,j,j,j,j,j,j),j),B.p,new A.od(i,"\u8907\u88fd\u7db2\u5740","\u5df2\u8907\u88fd",!1,B.b8O)],h)
 for(s=0;s<2;++s){r=B.aB7[s]
 q=r.b
 p=$.d
