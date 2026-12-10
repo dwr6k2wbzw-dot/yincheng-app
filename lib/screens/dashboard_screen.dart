@@ -21,7 +21,6 @@ import '../data/weekday_compare.dart';
 import '../theme.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
-import '../widgets/dot_leader.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
@@ -1328,8 +1327,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 2),
-          // 名稱和金額中間點點線，跟帳務頁同一套（unslop 檢查，老闆 2026-12-10）
-          child: LeaderRow(name: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)), trailing: [
+          // 老闆 2026-12-10：本月損益不要點點線，改回原本的樣子（帳務頁照舊有點點線）
+          child: Row(children: [
+            Expanded(child: Text(k, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
             Text(minus ? ntdLess(v) : ntd(v), style: const TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()])),
             // 收尾清單 #6：營收很少時百分比很長（2272.7%），原本固定 58 寬會疊到金額上；至少 58、長了就往左撐，中間固定空 6
             const SizedBox(width: 6),
