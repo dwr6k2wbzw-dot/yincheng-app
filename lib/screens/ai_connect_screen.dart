@@ -232,9 +232,22 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: Text(g.steps[i],
-                    key: Key('ai-step-$i'),
-                    style: TextStyle(color: AppColors.text, fontSize: AppType.small, height: 1.5)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(g.steps[i],
+                      key: Key('ai-step-$i'),
+                      style: TextStyle(color: AppColors.text, fontSize: AppType.small, height: 1.5)),
+                  // 第 2 步：直接打開那個設定頁（老闆 2026-12-10「直接給連結」）
+                  if (i == 1)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: OutlinedButton.icon(
+                        key: Key('ai-open-${g.name}'),
+                        onPressed: () => openExternal(g.link),
+                        icon: const Icon(Icons.open_in_new, size: 18),
+                        label: Text(g.linkLabel),
+                      ),
+                    ),
+                ]),
               ),
             ]),
           ),
