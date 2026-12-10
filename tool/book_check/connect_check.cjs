@@ -30,7 +30,8 @@ async function open(opts) {
     o.consent.push([r.request().headers().authorization, JSON.parse(r.request().postData()).action]);
     json(r, 200, { redirect_url: o.redirect + '?code=xyz&state=s' });
   });
-  await p.route('**/auth/v1/user', (r) => json(r, 200, { id: 'u1', email: 'boss@test.tw', user_metadata: o.mustReset ? { must_reset_password: true } : {} }));
+  await p.route('**/auth/v1/user', (r) => o.userDown ? json(r, 503, { msg: 'down' })
+    : json(r, 200, { id: 'u1', email: 'boss@test.tw', user_metadata: o.mustReset || o.resetLater && o.consent.length === 0 && o.userCalls++ > 0 ? { must_reset_password: true } : {} }));
   await p.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript',
     body: 'window.turnstile={render:function(el,o){setTimeout(function(){o.callback("cf-token")},10);return 1},remove:function(){}};window.zcCaptchaReady&&window.zcCaptchaReady();' }));
   await p.route('**/rest/v1/store_members*', (r) => json(r, 200, o.role ? [{ role: o.role, stores: { name: '示範酒吧' } }] : []));
@@ -114,6 +115,16 @@ const dis = (p, id) => p.evaluate((i) => document.getElementById(i).disabled, id
   ({ b, p } = await open({ logged: true, mustReset: true }));
   check('要先換密碼：不能接', [await txt(p, 'msg-title'), await vis(p, 'v-consent')], ['要先換密碼', false]);
   await b.close();
+
+  // 讀不到帳號資料（503）：停下來，不給允許（Codex P2）
+  ({ b, p } = await open({ logged: true, userDown: true }));
+  check('帳號資料讀不到：不顯示同意畫面', [await txt(p, 'msg-title'), await vis(p, 'v-consent')], ['連不上', false]);
+  await b.close();
+  // 打開時正常，按允許前被重設密碼：不送出
+  r = await open({ logged: true, resetLater: true, userCalls: 0 });
+  await r.p.click('#c-yes'); await r.p.waitForTimeout(300);
+  check('按允許前被重設密碼：不送出、說要先換密碼', [r.o.consent.length, await txt(r.p, 'msg-title')], [0, '要先換密碼']);
+  await r.b.close();
 
   // 沒設 Turnstile：登入不帶驗證；有設：先驗證，token 帶在登入裡（Codex P2）
   r = await open({});

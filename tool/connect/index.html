@@ -191,16 +191,25 @@
     fresh().then(function (ok) { ok ? consent() : show('v-login'); });
   }
 
+  // 帳號狀態：被重設密碼（要先換密碼）的不能接，跟 App 一樣先到 App 換好（Codex P2）；讀不到就停下來，不當作通過
+  function account() {
+    return api('GET', '/auth/v1/user', null, true).then(function (u) {
+      if (u.status === 401 || u.status === 403) return 'login';
+      if (!u.ok || !u.body || !u.body.id) return 'error';
+      return (u.body.user_metadata || {}).must_reset_password === true ? 'reset' : 'ok';
+    }, function () { return 'error'; });
+  }
+  function stopFor(state) {
+    if (state === 'login') { save(null); show('v-login'); return true; }
+    if (state === 'reset') { message('要先換密碼', '這個帳號要先換一組自己的密碼。請先到 ' + C.brand + ' 登入、換好密碼，再回到 AI 那邊重新按「連接」。'); return true; }
+    if (state === 'error') { message('連不上', '讀不到你的帳號資料，請稍後重新整理這一頁。'); return true; }
+    return false;
+  }
+
   function consent() {
     show('v-loading');
-    // 帳號被重設密碼（要先換密碼）的不能接：跟 App 一樣，先到 App 換好密碼（Codex P2）
-    api('GET', '/auth/v1/user', null, true).then(function (u) {
-      if (u.status === 401 || u.status === 403) { save(null); show('v-login'); return null; }
-      var meta = (u.body && u.body.user_metadata) || {};
-      if (meta.must_reset_password === true) {
-        message('要先換密碼', '這個帳號要先換一組自己的密碼。請先到 ' + C.brand + ' 登入、換好密碼，再回到 AI 那邊重新按「連接」。');
-        return null;
-      }
+    account().then(function (state) {
+      if (stopFor(state)) return null;
       return api('GET', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid), null, true);
     }).then(function (r) {
       if (!r) return;
@@ -247,11 +256,15 @@
     };
     fresh().then(function (ok) {
       if (!ok) { show('v-login'); throw new Error('login'); }
-      // 送出前再確認一次身分（開著這頁時可能被改成員工）
-      return approve ? managerStores().then(function (s) { if (!s.length) throw new Error('role'); return go(); }) : go();
+      if (!approve) return go();
+      // 送出前再確認一次帳號狀態、身分（開著這頁時可能被重設密碼、改成員工）
+      return account().then(function (state) {
+        if (state !== 'ok') { busy = false; $('c-no').disabled = false; stopFor(state); throw new Error('stopped'); }
+        return managerStores();
+      }).then(function (s) { if (!s.length) throw new Error('role'); return go(); });
     }).catch(function (e) {
       busy = false; $('c-no').disabled = false;
-      if (e && e.message === 'login') return;
+      if (e && (e.message === 'login' || e.message === 'stopped')) return;
       $('c-err').textContent = e && e.message === 'role' ? '你現在在每家店都不是老闆或店長，不能接。'
         : '沒有送出去，請再按一次；還是不行，請回到 AI 那邊重新按「連接」。';
       $('c-err').hidden = false;
