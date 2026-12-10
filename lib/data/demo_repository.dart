@@ -51,9 +51,13 @@ class DemoRepository implements Repository {
       // 示範咖啡館的外送平台抽 30%（ops 0237）
       _revLines['xc'] = [for (final l in _templateLines('cafe')) l.isDelivery ? l.copyWith(feeRate: () => 30) : l];
       // 範例酒吧月總表用到的分類：建好當下記住 id（老闆之後改名、刪掉也不會找不到；Codex P2）
+      // 範例酒吧也有外送平台（抽 30%），看得到損益的外送抽成、現金溢短收、差額待核對（ops 0237）
+      _revLines['yc']!.add(RevenueLine(
+          id: 'demo-line-${++_lineSeq}', kind: 'pay', name: '外送平台', bucket: 'delivery', sortOrder: 50, feeRate: 30));
       _ycSampleIds = {for (final l in _revLines['yc']!) l.name: l.id};
       final set = RevenueLineSet(_revLines['yc']!);
       _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
+      _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
     }
@@ -3180,6 +3184,42 @@ class DemoRepository implements Repository {
     };
     return RevenueEntry.withLines(
         id: e.id, bizDate: e.bizDate, lines: lines, set: set, guests: e.guests, note: e.note, source: e.source);
+  }
+
+  /// 範例酒吧最近幾天：有幾天外送、有填實點現金，最近一天差額待核對（ops 0237、0197）
+  static List<RevenueEntry> _sampleCashAndDelivery(List<RevenueEntry> list, RevenueLineSet set) {
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final sorted = [...list]..sort((a, b) => b.bizDate.compareTo(a.bizDate));
+    final recent = {for (final e in sorted.take(14)) e.id};
+    final latest = sorted.isEmpty ? null : sorted.first.id;
+    var n = 0;
+    return [
+      for (final e in list)
+        if (!recent.contains(e.id) || e.lines == null)
+          e
+        else
+          () {
+            final k = ++n;
+            final lines = {...e.lines!};
+            final cash = lines[id('現金')] ?? 0;
+            final delivery = k % 3 == 0 ? (cash * 0.2 / 10).round() * 10.0 : 0.0;
+            lines[id('現金')] = cash - delivery;
+            lines[id('外送平台')] = delivery;
+            if (e.id == latest) lines[id('餐食')] = (lines[id('餐食')] ?? 0) - 100;
+            final left = cash - delivery;
+            return RevenueEntry.withLines(
+              id: e.id,
+              bizDate: e.bizDate,
+              lines: lines,
+              set: set,
+              guests: e.guests,
+              note: e.note,
+              source: e.source,
+              gapPending: e.id == latest,
+              cashCounted: k % 5 == 0 ? left - 200 : k % 4 == 0 ? left + 50 : k % 2 == 0 ? left : null,
+            );
+          }(),
+    ];
   }
 
   /// 公版範例店「示範咖啡館」的營收：昨天往回 21 天，照咖啡廳自己的收款方式、營收分類記（每週一公休）。
