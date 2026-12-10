@@ -37,7 +37,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=aba019c1">
+<link rel="stylesheet" href="style.css?v=c1cdabe4">
 
 
 </head>
@@ -75,9 +75,9 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
   <p class="powered" id="powered" hidden></p>
   <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
 </main>
-<script src="common.js?v=aba019c1"></script>
-<script src="i18n.js?v=aba019c1"></script>
-<script src="demo.js?v=aba019c1"></script>
+<script src="common.js?v=c1cdabe4"></script>
+<script src="i18n.js?v=c1cdabe4"></script>
+<script src="demo.js?v=c1cdabe4"></script>
 <script>
 (async function () {
   const slug = new URLSearchParams(location.search).get('s') || document.documentElement.dataset.slug || '';
@@ -196,7 +196,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'];
       const offDay = d.closed;
       const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
-        (tag ? '<small>' + YC.esc(tag.slice(0, 4)) + '</small>' : '') + '</button>';
+        (tag ? '<small>' + YC.esc(tag.slice(0, YCI.lang === 'en' ? 6 : 4)) + '</small>' : '')   + '</button>';
     }
     const closedNote = info.today_closed_at && !byDate[realToday]
       ? '<p class="note">' + YC.esc(T('todayClosed', info.today_closed_at, info.phone || '')) + '</p>' : '';
