@@ -640,6 +640,25 @@ String? attendanceShortNote(PayrollRow r, PayrollEstimateRow? sched) {
 
 /// 發布薪資前要提醒的事（實測 12/9：12/9 就能發布 12 月薪資；兼職 0 小時、$0，班表有 108 小時也沒提醒）。
 /// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班。
+/// 薪資預估（照班表）跟薪資草稿（照打卡／填的時數）不一樣的人（實測 1210 #2：上面預估 60,800、下面草稿 38,000，
+/// 不知道差在哪）。只列草稿、照班表算的時薪／日薪；一樣的不列
+List<String> estimateDraftDiffs(List<PayrollRow> rows, PayrollEstimate? est) {
+  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+  final sched = {for (final s in est?.rows ?? const <PayrollEstimateRow>[]) s.personId: s};
+  final out = <String>[];
+  for (final r in rows) {
+    if (r.exempt || r.hidden || r.missingRate || r.status == 'published') continue;
+    final s = sched[r.personId];
+    if (s == null || s.basis != 'schedule') continue;
+    if (r.payType == 'hourly' && (r.hours ?? 0) != s.schedHours) {
+      out.add('${r.slipName}：預估照班表 ${n(s.schedHours)} 小時，草稿是 ${n(r.hours ?? 0)} 小時');
+    } else if (r.payType == 'daily' && s.days != null && (r.days ?? 0) != s.days) {
+      out.add('${r.slipName}：預估照班表 ${n(s.days!)} 天，草稿是 ${n(r.days ?? 0)} 天');
+    }
+  }
+  return out;
+}
+
 List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {
   String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   final out = <String>[];

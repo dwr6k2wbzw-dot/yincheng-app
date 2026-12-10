@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../data/help_topics.dart';
+import '../data/subscription.dart' show termsLinks, termsUrl;
+import '../services/open_external.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -105,6 +108,17 @@ class _HelpScreenState extends State<HelpScreen> {
                         icon: const Icon(Icons.lightbulb_outline),
                         label: const Text('寫許願單'),
                       ),
+                    ],
+                    // 服務條款、隱私權政策（實測 1210 #27：員工看不到方案頁，App 裡找不到條款）
+                    if (AppConfig.selfSignup) ...[
+                      const SizedBox(height: 12),
+                      Wrap(alignment: WrapAlignment.center, spacing: 4, children: [
+                        for (final (title, url) in termsLinks)
+                          TextButton(
+                              key: Key('help-terms-$url'),
+                              onPressed: () => openExternal(termsUrl(url)),
+                              child: Text(title)),
+                      ]),
                     ],
                   ]),
             ),

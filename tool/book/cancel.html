@@ -80,7 +80,10 @@
         '<p class="note">' + T('changeNote', r.party) + '</p>' +
         '<p class="err" id="perr" hidden></p><button class="primary ghost" id="pgo">' + (pending ? T('editChange') : T('sendChange')) + '</button>';
     }
-    if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>';
+    // 取消前先在頁面上問一次，寫出日期、時段、人數（實測 1210 #1：瀏覽器的 confirm 在 LINE 等 App 內建瀏覽器、自動化工具會被直接略過）
+    if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>' +
+      '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(r.date) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
+      '<button class="primary danger" id="cyes">' + T('cancelYes') + '</button><button class="primary ghost" id="cno">' + T('cancelKeep') + '</button></div>';
     const rows = [];
     if (r.address) {
       const q = encodeURIComponent(r.address.replace(/[（(].*?[）)]/g, '').trim());
@@ -115,16 +118,20 @@
       };
     }
     const go = document.getElementById('go');
-    if (go) go.onclick = async () => {
-      if (!confirm(T('cancelConfirm'))) return;
-      go.disabled = true; go.textContent = T('cancelling');
+    const cfm = document.getElementById('cfm');
+    if (go) go.onclick = () => { go.hidden = true; cfm.hidden = false; };
+    const cno = document.getElementById('cno');
+    if (cno) cno.onclick = () => { cfm.hidden = true; go.hidden = false; };
+    const cyes = document.getElementById('cyes');
+    if (cyes) cyes.onclick = async () => {
+      cyes.disabled = true; cno.disabled = true; cyes.textContent = T('cancelling');
       try {
         const r2 = await YC.rpc('cancel_reservation', { p_token: t });
         show(r2, T('cancelled'));
         YC.mail(t, 'cancel');
       } catch (ex) {
         const e = document.getElementById('err'); e.textContent = YCI.err(ex.message); e.hidden = false;
-        go.disabled = false; go.textContent = T('cancelBtn');
+        cyes.disabled = false; cno.disabled = false; cyes.textContent = T('cancelYes');
       }
     };
   }

@@ -21,6 +21,8 @@ import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
 import '../widgets/read_only.dart';
+import '../widgets/unsaved_guard.dart';
+import '../widgets/time_picker24.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -2145,10 +2147,14 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
     final t = TextEditingController(text: cur?.timeRange ?? '');
     final lb = TextEditingController(text: cur?.label ?? ''); // ops 0196：中文名稱（只在公版）
     String? errM, errT, errL;
+    final init = '${m.text}|${t.text}|${lb.text}';
     final saved = await showDialog<ShiftMarkOption>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        // 打了字按取消、點外面：先問要不要放棄（實測 1210 #15）
+        builder: (c, set) => UnsavedGuard(
+          dirty: () => '${m.text}|${t.text}|${lb.text}' != init,
+          child: AlertDialog(
           title: Text(cur == null
               ? (code ? '新增班別' : '新增時段')
               : (code ? '修改班別' : '修改時段')),
@@ -2172,7 +2178,30 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               decoration: InputDecoration(
                   labelText: '時段',
                   hintText: '例：18:00-00:30（過午夜照寫）',
-                  errorText: errT),
+                  errorText: errT,
+                  // 跟別的地方一樣用 24 小時的選時間（實測 1210 #19）；也可以直接打
+                  suffixIcon: IconButton(
+                    key: const Key('mark-pick-time'),
+                    tooltip: '選時間',
+                    icon: const Icon(Icons.schedule),
+                    onPressed: () async {
+                      final ctl = code ? t : m;
+                      final parts = _norm(ctl.text).split('-');
+                      TimeOfDay at(String v, int h) {
+                        final x = v.split(':');
+                        return x.length == 2 ? TimeOfDay(hour: int.tryParse(x[0]) ?? h, minute: int.tryParse(x[1]) ?? 0) : TimeOfDay(hour: h, minute: 0);
+                      }
+                      String hm(TimeOfDay x) => '${x.hour.toString().padLeft(2, '0')}:${x.minute.toString().padLeft(2, '0')}';
+                      final a = await pickTime24(c, at(parts.first, 18), help: '幾點上班');
+                      if (a == null || !c.mounted) return;
+                      final b = await pickTime24(c, at(parts.length > 1 ? parts[1] : '', 0), help: '幾點下班（比上班早＝隔天）');
+                      if (b == null) return;
+                      set(() {
+                        ctl.text = '${hm(a)}-${hm(b)}';
+                        errT = null;
+                      });
+                    },
+                  )),
             ),
             if (code && AppConfig.selfSignup)
               TextField(
@@ -2187,7 +2216,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
           ]),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(c), child: const Text('取消')),
+                onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
             FilledButton(
               onPressed: () {
                 final mk = code ? m.text.trim().toUpperCase() : _norm(m.text);
@@ -2219,6 +2248,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               child: const Text('儲存'),
             ),
           ],
+        ),
         ),
       ),
     );

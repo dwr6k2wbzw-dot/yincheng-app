@@ -19,6 +19,7 @@ import '../widgets/line_bind_dialog.dart';
 import 'line_notify_events_screen.dart';
 import 'store_line_screen.dart';
 import '../widgets/read_only.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 標題列（小鈴鐺左邊）的「交接・提醒」按鈕（老闆 2026-10-14，原本是總覽最上面的卡片）。
 /// 數字＝今天還沒做的提醒＋未讀交接；打開 App、回到 App、之後每 2 分鐘更新，從交接頁回來也更新。
@@ -208,6 +209,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     var target = n?.target ?? HandoverFor.none;
     // 什麼都沒寫按送出：提示寫在這個面板裡（提示條會被面板蓋住；掌櫃功能測試第二輪 #7：按了沒反應）
     String? emptyErr;
+    // 打了字點外面、往下滑、按取消：先問要不要放棄（實測 1210 #15：點遮罩直接關掉、內容不見）
+    String snap() => '${[for (final t in items) t.text].join('\n')}|${note.text}|$photo|$important';
+    final init = snap();
     return showModalBottomSheet<_HandoverDraft>(
       context: context,
       isScrollControlled: true,
@@ -221,7 +225,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           WidgetsBinding.instance.addPostFrameCallback((_) => focus.last.requestFocus());
         }
 
-        return Padding(
+        return UnsavedGuard(
+          dirty: () => snap() != init,
+          child: Padding(
           padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(c).viewInsets.bottom + 16),
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.85),
@@ -330,7 +336,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                       IconButton(tooltip: '移除照片', onPressed: () => set(() => photo = null), icon: const Icon(Icons.close, size: 18)),
                     ],
                   ],
+                ]),
+                // 取消、送出另起一行：附了照片時一行放不下（390 寬）
+                Row(children: [
                   const Spacer(),
+                  TextButton(key: const Key('handover-sheet-cancel'), onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
+                  const SizedBox(width: 8),
                   FilledButton(
                     onPressed: () {
                       final list = [for (final t in items) t.text.trim()]..removeWhere((x) => x.isEmpty);
@@ -347,6 +358,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   Align(alignment: Alignment.centerRight, child: FieldNote(emptyErr!, key: const Key('handover-empty-err'))),
               ]),
             ),
+          ),
           ),
         );
       }),

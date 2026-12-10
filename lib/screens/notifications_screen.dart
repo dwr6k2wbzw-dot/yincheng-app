@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/reservation_models.dart';
 import '../services/app_update.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -135,14 +136,29 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<NotificationFeed> _load() async {
     final repo = AppScope.of(context).repo;
     final f = await repo.notifications(widget.membership.storeId);
+    // 訂位通知照訂位現在的狀態改寫（核准、婉拒、取消了；實測 1210 #7）；讀不到照原本的字
+    final days = [for (final n in f.items) if (n.kind == 'reservation' && n.refId != null && n.refMonth != null) n.refMonth!];
+    var resv = <String, Reservation>{};
+    if (days.isNotEmpty) {
+      days.sort();
+      try {
+        final list = await repo.reservations(widget.membership.storeId, days.first, days.last);
+        resv = {for (final r in list) r.id: r};
+      } catch (_) {}
+    }
     if (mounted) {
       setState(() {
         _feed = f;
+        _resv = resv;
         _allRead = false;
       });
     }
     return f;
   }
+
+  var _resv = <String, Reservation>{};
+  String? _body(AppNotification n) =>
+      n.kind == 'reservation' && n.refId != null ? reservationNoticeBody(n.title, n.body, _resv[n.refId]) : n.body;
 
   /// 點過的通知：馬上當成已讀（紅點、粗體拿掉），回來時重讀清單、訂位頁也重讀
   /// （兩份實測 12/9：從通知點進訂位、同意改人數後返回，清單還寫待確認、紅點還在）
@@ -295,7 +311,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                             style: TextStyle(fontWeight: _isUnread(n) ? FontWeight.w700 : FontWeight.w400),
                           ),
                           subtitle: Text(
-                            [if ((n.body ?? '').isNotEmpty) n.body!, _when(n.createdAt)].join('\n'),
+                            [if ((_body(n) ?? '').isNotEmpty) _body(n)!, _when(n.createdAt)].join('\n'),
                             maxLines: 3,
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: AppType.small),

@@ -30,6 +30,7 @@ import '../widgets/revenue_mix.dart';
 import 'start_todo.dart';
 import 'pl_settings_screen.dart';
 import 'reservations_screen.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
 class DashboardScreen extends StatefulWidget {
@@ -1779,12 +1780,17 @@ String _ratePct(double rate) {
     final kindShown = AppScope.of(context).repo.breakevenKindReady;
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
+    String snap() => '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind';
+    final init = snap();
     final result = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.card,
+      // 打了字按取消、點外面、往下滑：先問要不要放棄（實測 1210 #15）
       builder: (c) => StatefulBuilder(
-        builder: (c, setSheet) => Padding(
+        builder: (c, setSheet) => UnsavedGuard(
+          dirty: () => snap() != init,
+          child: Padding(
           padding: EdgeInsets.fromLTRB(16, 16, 16, MediaQuery.of(c).viewInsets.bottom + 16),
           child: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1864,7 +1870,7 @@ String _ratePct(double rate) {
               if (item != null)
                 TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('刪除', style: TextStyle(color: AppColors.bad))),
               const Spacer(),
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+              TextButton(onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
               const SizedBox(width: 8),
               FilledButton(
                 onPressed: () {
@@ -1878,6 +1884,7 @@ String _ratePct(double rate) {
             ]),
           ]),
           ),
+        ),
         ),
       ),
     );
@@ -2115,7 +2122,8 @@ String _ratePct(double rate) {
     final sub = v == null
         ? ''
         : d.payrollAuto
-            ? (est!.published ? '自動・已發布薪資' : '自動・薪資預估')
+            // 寫清楚是照班表預估的（實測 1210 #2：跟薪資頁的草稿金額對不起來）
+            ? (est!.published ? '自動・已發布薪資' : '自動・照班表預估')
             : est == null
                 ? '手動輸入'
                 : '預估 ${ntd(est.autoBase)}';

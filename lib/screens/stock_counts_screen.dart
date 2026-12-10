@@ -19,6 +19,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/scroll_hides_fab.dart';
 import '../widgets/read_only.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 盤點（老闆 2026-10-16 重新設計）：
 /// - 目的：只看庫存、低於安全量就提醒（不算成本）
@@ -165,9 +166,10 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
         _future = _load();
       });
 
-  Future<void> _open(Widget screen) async {
+  /// [always]：品項管理回來一律重讀（實測 1210 #16：停用品項後返回，清單、缺貨提醒還留著那一項）
+  Future<void> _open(Widget screen, {bool always = false}) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
-    if (changed == true && mounted) _reload();
+    if ((changed == true || always) && mounted) _reload();
   }
 
   @override
@@ -210,7 +212,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                 style: TextStyle(fontSize: AppType.small, color: AppColors.muted, letterSpacing: 2))),
         if (isMgr)
           TextButton.icon(
-            onPressed: () => _open(ProductsScreen(membership: widget.membership)),
+            onPressed: () => _open(ProductsScreen(membership: widget.membership), always: true),
             icon: const Icon(Icons.tune, size: 18),
             label: const Text('品項管理'),
           ),
@@ -1223,6 +1225,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     ...{..._base, ...widget.categories, _cat}
   ];
 
+  // 改了沒存就按返回先問（實測 1210 #15）
+  String _snap() => '${_name.text}|${_unit.text}|${_par.text}|$_cat|$_cycle';
+  late final String _initSnap;
+
+  @override
+  void initState() {
+    super.initState();
+    _initSnap = _snap(); // 打開時的樣子（不能等到按返回才算）
+  }
+
   // 新增類別（老闆 2026-10-16）：輸入名稱，存了這個品項後就會出現在清單裡
   Future<void> _newCategory() async {
     final ctrl = TextEditingController();
@@ -1289,7 +1301,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           widget.membership.storeId, Product(widget.product?.id ?? '', name, _cat, unit, parLevel: par, countCycle: _cycle),
           // 只有老闆、店長、而且真的改了才寫入（正職、兼職照舊可以改其他欄位）
           setCycle: widget.membership.isManager && _cycle != widget.product?.countCycle);
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      AppScope.of(context).stockRevision.value++; // 別的分頁的庫存清單一起重讀
+      // 新品項還沒有庫存數字：說清楚怎麼出現（實測 1210 #16：存完回「目前庫存」看不到）
+      if (widget.product == null) {
+        showMessage(context, '已新增「$name」。盤點一次${AppConfig.selfSignup ? '（或進貨時加進庫存）' : ''}，就會出現在${AppConfig.selfSignup ? '目前庫存' : '最後盤點量'}');
+      }
+      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         final msg = friendlyError(e);
@@ -1315,7 +1333,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     setState(() => _saving = true);
     try {
       await AppScope.of(context).repo.deactivateProduct(widget.product!.id);
-      if (mounted) Navigator.pop(context, true);
+      if (!mounted) return;
+      AppScope.of(context).stockRevision.value++; // 庫存清單、缺貨提醒馬上拿掉這一項（實測 1210 #16）
+      Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         showMessage(context, friendlyError(e), error: true);
@@ -1327,10 +1347,12 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   @override
   // 儲存／停用進行中不能離開（Codex 審查：避免清單沒更新、重複新增）
   Widget build(BuildContext context) => PopScope(
-      canPop: !_saving && !_catChanged,
-      onPopInvokedWithResult: (didPop, _) {
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _saving) return;
+        if (_snap() != _initSnap && !await confirmDiscard(context)) return;
         // 刪過類別：回上一頁時帶 true，品項管理才會重新讀取
-        if (!didPop && !_saving && _catChanged) Navigator.of(context).pop(true);
+        if (mounted) Navigator.of(context).pop(_catChanged ? true : null);
       },
       child: Scaffold(
         appBar: AppBar(title: Text(widget.product == null ? '新增品項' : '修改品項')),

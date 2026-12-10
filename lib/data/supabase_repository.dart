@@ -3336,16 +3336,25 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async {
-    final rows = await _db
+    const cols = 'id, slot_date, slot_time, party_size, guest_name, phone, email, note, status, source, email_error, created_at, '
+        'requested_party, party_request_status, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref';
+    Future<List<Map<String, dynamic>>> read(String select) => _db
         .from('reservations')
-        .select('id, slot_date, slot_time, party_size, guest_name, phone, email, note, status, source, email_error, created_at, '
-            'requested_party, party_request_status, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref')
+        .select(select)
         .eq('store_id', storeId)
         .gte('slot_date', _day.format(from))
         .lte('slot_date', _day.format(to))
         .order('slot_date')
         .order('slot_time')
         .order('created_at');
+    // 「待確認」（ops 0244 noshow_check）要一起讀，不然畫面永遠不會出現待確認；資料庫還沒有這一欄就不帶
+    List<Map<String, dynamic>> rows;
+    try {
+      rows = await read('$cols, noshow_check');
+    } on PostgrestException catch (e) {
+      if (e.code != '42703') rethrow;
+      rows = await read(cols);
+    }
     return rows.map(Reservation.fromRow).toList();
   }
 
