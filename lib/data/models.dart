@@ -1564,11 +1564,13 @@ class AppNotification {
 }
 
 /// 通知清單（已排除自己做的事）＋上次查看時間；查看時間之後的算未讀
+/// 點開過的那幾則另外記（ops 0246，ZG-03：打開清單不算已讀，點開那一則才算）
 class NotificationFeed {
   final List<AppNotification> items;
   final DateTime? seenAt;
-  NotificationFeed(this.items, this.seenAt);
-  bool isUnread(AppNotification n) => seenAt == null || n.createdAt.isAfter(seenAt!);
+  final Set<int> readIds;
+  NotificationFeed(this.items, this.seenAt, {this.readIds = const {}});
+  bool isUnread(AppNotification n) => (seenAt == null || n.createdAt.isAfter(seenAt!)) && !readIds.contains(n.id);
   int get unreadCount => items.where(isUnread).length;
 }
 

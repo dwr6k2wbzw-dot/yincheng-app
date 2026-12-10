@@ -83,9 +83,9 @@ int _selected(WidgetTester tester) =>
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  testWidgets('老闆：總覽、營收、帳務、進貨與庫存、班表；右上角 AI 助理、交接、通知、⋯（跟兩家店一樣）', (tester) async {
+  testWidgets('老闆：總覽、訂位、營收、帳務、進貨與庫存、班表（ZG-09：訂位放進下方分頁）；右上角 AI 助理、交接、通知、⋯', (tester) async {
     await _pump(tester, Role.owner);
-    expect(_tabs(tester), ['總覽', '營收', '帳務', '進貨與庫存', '班表']);
+    expect(_tabs(tester), ['總覽', '訂位', '營收', '帳務', '進貨與庫存', '班表']);
     final bar = find.byType(AppBar);
     for (final t in ['AI 助理', '更多']) {
       expect(find.descendant(of: bar, matching: find.byTooltip(t)), findsOneWidget, reason: t);
@@ -108,17 +108,18 @@ void main() {
 
   testWidgets('別的畫面要「營收」「進貨」「班表」會切到對的分頁', (tester) async {
     final state = await _pump(tester, Role.owner);
+    // 總覽、訂位、營收、帳務、進貨與庫存、班表（ZG-09 多了訂位）
     state.tabRequest.value = '進貨';
     await tester.pumpAndSettle();
-    expect(_selected(tester), 3);
+    expect(_selected(tester), 4);
     expect(find.byType(PurchasesScreen), findsOneWidget);
     state.tabRequest.value = '班表';
     await tester.pumpAndSettle();
-    expect(_selected(tester), 4);
+    expect(_selected(tester), 5);
     expect(find.byType(ScheduleScreen), findsOneWidget);
     state.tabRequest.value = '營收';
     await tester.pumpAndSettle();
-    expect(_selected(tester), 1);
+    expect(_selected(tester), 2);
     await tester.pumpWidget(const SizedBox());
   });
 

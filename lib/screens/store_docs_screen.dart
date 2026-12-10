@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'store_doc_compare_screen.dart';
 import 'store_doc_detail_screen.dart';
+import '../widgets/read_only.dart';
 
 IconData docKindIcon(String kind) => switch (kind) {
       'contract' => Icons.handshake_outlined,
@@ -149,10 +150,10 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
       ),
       // 一份都沒有時空白頁已經有「上傳第一份」，不要兩顆上傳（修改清單 #39）
       floatingActionButton: _canUpload && docs != null && docs.isNotEmpty
-          ? FloatingActionButton.extended(
+          ? ReadOnlyGate(label: '上傳', child: FloatingActionButton.extended(
               onPressed: _upload,
               icon: const Icon(Icons.upload_file),
-              label: const Text('上傳'))
+              label: const Text('上傳')))
           : null,
       body: _error != null && docs == null
           ? ErrorView(message: _error!, onRetry: _load)

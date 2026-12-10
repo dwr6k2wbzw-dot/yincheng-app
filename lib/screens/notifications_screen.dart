@@ -110,7 +110,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
   }
 }
 
-/// 通知清單：最上面是「有新版本」，其下依時間排列；打開即全部標為已讀（未讀的這次仍標示）
+/// 通知清單：最上面是「有新版本」，其下依時間排列。打開清單不算已讀：點開那一則才算，或按「全部標為已讀」（ZG-03）
 class NotificationsScreen extends StatefulWidget {
   const NotificationsScreen({super.key, required this.membership, required this.update});
   final Membership membership;
@@ -135,25 +135,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   Future<NotificationFeed> _load() async {
     final repo = AppScope.of(context).repo;
     final f = await repo.notifications(widget.membership.storeId);
-    // 第一次打開時是未讀的，這次一直標著（重讀之後資料庫已經記成看過，不能拿新的來判斷）；點過的拿掉
-    _unread ??= {for (final n in f.items) if (f.isUnread(n)) n.id};
-    // 看過就標已讀；失敗（例如沒網路）不影響顯示
-    repo.markNotificationsSeen(widget.membership.storeId).catchError((_) {});
+    if (mounted) {
+      setState(() {
+        _feed = f;
+        _allRead = false;
+      });
+    }
     return f;
   }
 
   /// 點過的通知：馬上當成已讀（紅點、粗體拿掉），回來時重讀清單、訂位頁也重讀
   /// （兩份實測 12/9：從通知點進訂位、同意改人數後返回，清單還寫待確認、紅點還在）
   final _opened = <int>{};
-  Set<int>? _unread;
-  bool _isUnread(AppNotification n) => (_unread?.contains(n.id) ?? false) && !_opened.contains(n.id);
+  NotificationFeed? _feed;
+  bool _allRead = false;
+  bool _isUnread(AppNotification n) => !_allRead && (_feed?.isUnread(n) ?? false) && !_opened.contains(n.id);
+
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<void> _tap(AppNotification n) async {
     setState(() => _opened.add(n.id));
+    // 點開這一則才記已讀（ops 0246）；失敗（沒網路、資料庫還沒更新）不擋打開
+    AppScope.of(context).repo.markNotificationRead(n.id).catchError((_) {});
     await _go(n);
     if (!mounted) return;
     if (n.kind == 'reservation') reservationsChanged.value++;
-    setState(() => _future = _load());
+    _reload();
   }
 
   Future<void> _go(AppNotification n) async {
@@ -211,6 +220,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         _ => Icons.notifications_outlined,
       };
 
+  Future<void> _readAll() async {
+    setState(() => _allRead = true);
+    try {
+      await AppScope.of(context).repo.markNotificationsSeen(widget.membership.storeId);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _allRead = false);
+      showMessage(context, friendlyError(e), error: true);
+      return;
+    }
+    if (mounted) _reload();
+  }
+
   static String _when(DateTime t) {
     final d = DateTime.now().difference(t);
     if (d.inMinutes < 1) return '剛剛';
@@ -221,17 +243,24 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('通知')),
+        appBar: AppBar(title: const Text('通知'), actions: [
+          if (_feed != null && _feed!.items.any(_isUnread))
+            TextButton(
+              key: const Key('notif-read-all'),
+              onPressed: _readAll,
+              child: const Text('全部標為已讀'),
+            ),
+        ]),
         body: FutureBuilder<NotificationFeed>(
           future: _future,
           builder: (context, snap) {
             if (snap.hasError) {
-              return ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()));
+              return ErrorView(message: friendlyError(snap.error!), onRetry: () => _reload());
             }
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final f = snap.data!;
             return RefreshIndicator(
-              onRefresh: () async => setState(() => _future = _load()),
+              onRefresh: () async => _reload(),
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
                 if (widget.update) ...[
                   SectionCard(
@@ -254,7 +283,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 if (f.items.isNotEmpty)
                   SectionCard(
                     padding: EdgeInsets.zero,
-                    child: Column(children: [
+                    // 點一下的水波紋要畫在卡片上，不然被卡片的底色蓋住
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Column(children: [
                       for (final n in f.items)
                         ListTile(
                           leading: Icon(_icon(n.kind), color: _isUnread(n) ? AppColors.primary : AppColors.muted),
@@ -277,12 +309,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           onTap: () => _tap(n),
                         ),
                     ]),
+                    ),
                   ),
                 const SizedBox(height: 12),
                 const InfoLine(
                   icon: null,
                   text: '新訂位、取消訂位、新交接、新提醒、改班表、App 新版本會通知',
-                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表，或 App 有新版本時會通知；自己做的不會通知自己。',
+                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表，或 App 有新版本時會通知；自己做的不會通知自己。點開那一則才算看過，右上角可以全部標為已讀。',
                 ),
               ]),
             );

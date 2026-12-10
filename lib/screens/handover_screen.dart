@@ -18,6 +18,7 @@ import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
 import 'line_notify_events_screen.dart';
 import 'store_line_screen.dart';
+import '../widgets/read_only.dart';
 
 /// 標題列（小鈴鐺左邊）的「交接・提醒」按鈕（老闆 2026-10-14，原本是總覽最上面的卡片）。
 /// 數字＝今天還沒做的提醒＋未讀交接；打開 App、回到 App、之後每 2 分鐘更新，從交接頁回來也更新。
@@ -158,14 +159,28 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     _refreshHandoverLine();
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
     if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
-    // 打開就算讀過（只標一次；失敗不影響畫面）
-    final ids = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(n.id)).map((n) => n.id).toList();
-    _seen.addAll(ids);
-    _repo.markHandoverRead(_store, ids).catchError((_) {});
+    // 打開這頁不算讀過：按「標為已讀」、勾項目、按已處理才算（ChatGPT 驗收 ZG-03，老闆 2026-12-11）
     return b;
   }
 
   void _reload() => setState(() => _future = _load());
+
+  bool _isNew(HandoverNote n) => n.unreadFor(_me) && !_seen.contains(n.id);
+
+  /// 標成我讀過（畫面先拿掉「新」，失敗再放回去）
+  Future<void> _markRead(List<String> ids, {bool quiet = false}) async {
+    ids = [for (final id in ids) if (!_seen.contains(id)) id];
+    if (ids.isEmpty) return;
+    setState(() => _seen.addAll(ids));
+    try {
+      await _repo.markHandoverRead(_store, ids);
+      if (mounted && !quiet) _reload();
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _seen.removeAll(ids));
+      if (!quiet) showMessage(context, friendlyError(e), error: true);
+    }
+  }
 
   Future<void> _run(Future<void> Function() f, {String? ok}) async {
     try {
@@ -418,7 +433,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final muted = it.done || n.resolved;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.sm),
-      onTap: n.resolved ? null : () => _run(() => _repo.setHandoverItemDone(it.id, !it.done)),
+      onTap: n.resolved
+          ? null
+          : () {
+              _markRead([n.id], quiet: true); // 勾了就算看過
+              _run(() => _repo.setHandoverItemDone(it.id, !it.done));
+            },
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -450,7 +470,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
 
   Widget _noteCard(HandoverNote n) {
     final readers = n.readers.entries.where((e) => e.key != n.authorId).map((e) => e.value).where((x) => x.isNotEmpty).toList();
-    final isNew = n.unreadFor(_me) || (_seen.contains(n.id) && !n.resolved);
+    final isNew = _isNew(n);
     final myPerson = _board?.myPersonId(_me);
     final forMe = myPerson != null && n.target.personId == myPerson;
     final target = _targetText(n, myPerson);
@@ -551,13 +571,25 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 ]),
               ),
             ),
+            if (isNew)
+              Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: TextButton(
+                  key: Key('handover-read-${n.id}'),
+                  onPressed: () => _markRead([n.id]),
+                  child: const Text('標為已讀'),
+                ),
+              ),
             n.resolved
                 ? TextButton(onPressed: () => _run(() => _repo.setHandoverResolved(n.id, false)), child: const Text('改回未處理'))
                 : n.itemsLeft > 0
                     // 0060：清單全部勾完才能按已處理
                     ? FilledButton.tonal(onPressed: null, child: Text('還有 ${n.itemsLeft} 項'))
                     : FilledButton.tonal(
-                        onPressed: () => _run(() => _repo.setHandoverResolved(n.id, true), ok: '已標成處理完'),
+                        onPressed: () {
+                          _markRead([n.id], quiet: true);
+                          _run(() => _repo.setHandoverResolved(n.id, true), ok: '已標成處理完');
+                        },
                         child: const Text('已處理'),
                       ),
           ]),
@@ -853,6 +885,16 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     return RefreshIndicator(
       onRefresh: () async => _reload(),
       child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 96), children: [
+        if (b.notes.where(_isNew).length >= 2)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              key: const Key('handover-read-all'),
+              onPressed: () => _markRead([for (final n in b.notes) if (_isNew(n)) n.id]),
+              icon: const Icon(Icons.done_all, size: 18),
+              label: Text('全部標為已讀（${b.notes.where(_isNew).length}）'),
+            ),
+          ),
         if (open.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: 32),
@@ -878,7 +920,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         const InfoLine(
           icon: null,
           text: '大家都能寫、改、刪；全部勾完才能按「已處理」',
-          detail: '大家都能寫交接、修改、刪除；做完一項勾一項，全部勾完才能按「已處理」。勾「重要」的才會發到 LINE 群組。打開這頁就會記錄你已讀。',
+          detail: '大家都能寫交接、修改、刪除；做完一項勾一項，全部勾完才能按「已處理」。勾「重要」的才會發到 LINE 群組。按「標為已讀」、勾項目或按「已處理」才會記錄你已讀。',
         ),
         // LINE 設定放在交接清單下面：每天要看的是交接，設定不用佔最上面（2026-11-10）
         if (_canManage) _lineSwitch(), // 0084：店長也能綁定 LINE（許願改 App）；開關只有老闆
@@ -1214,10 +1256,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       ),
       floatingActionButton: onReminders
           ? (b != null
-              ? FloatingActionButton.extended(
-                  onPressed: () => _editReminder(null, b), icon: const Icon(Icons.add_alarm), label: const Text('新增提醒'))
+              ? ReadOnlyGate(label: '新增提醒', child: FloatingActionButton.extended(
+                  onPressed: () => _editReminder(null, b), icon: const Icon(Icons.add_alarm), label: const Text('新增提醒')))
               : null)
-          : FloatingActionButton.extended(onPressed: _writeHandover, icon: const Icon(Icons.edit_note), label: const Text('寫交接')),
+          : ReadOnlyGate(label: '寫交接', child: FloatingActionButton.extended(onPressed: _writeHandover, icon: const Icon(Icons.edit_note), label: const Text('寫交接'))),
       body: FutureBuilder<HandoverBoard>(
         future: _future,
         builder: (context, snap) {

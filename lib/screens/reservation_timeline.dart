@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/saas_words.dart';
+import '../widgets/read_only.dart';
 
 /// 訂位時間軸（0061，老闆 2026-10-17，參考 inline）：每張桌一列、橫向是時間，每組訂位一條色塊。
 /// 沒入座的訂位佔到入座為止（同一桌下一組開始前），入座後佔到清桌為止（老闆選「不限，直到清桌」）。
@@ -1045,11 +1046,11 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                     child: Text(s, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w700)),
                   );
               return Scaffold(
-                floatingActionButton: FloatingActionButton.extended(
+                floatingActionButton: ReadOnlyGate(label: '新增桌位', child: FloatingActionButton.extended(
                   onPressed: () => _edit(null, next),
                   icon: const Icon(Icons.add),
                   label: const Text('新增桌位'),
-                ),
+                )),
                 body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
                   Text('時間軸照這裡的順序排。某一天臨時多一張：新增時選「只有一天加開」；某一天不開：點垃圾桶選「只有某一天不開」，其他天都不受影響。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

@@ -290,6 +290,14 @@ String reservationStatusText(Reservation r) => r.needsCheck
 /// 還沒到時間就按入座：差超過這麼多分鐘先問一句（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
 const seatEarlyAskMinutes = 60;
 
+/// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
+/// 「0912-345-678」→「0912-***-678」；按「打電話」照樣撥得出去
+String maskPhone(String phone) {
+  final d = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  if (d.length < 7) return d.isEmpty ? phone : '***';
+  return '${d.substring(0, 4)}-***-${d.substring(d.length - 3)}';
+}
+
 /// 離訂位時間還有幾分鐘（同一個營業日才算；別天、時間格式不對回 null）。傳台北牆上時鐘的現在（taipeiNow()）
 int? minutesBeforeSlot(Reservation r, DateTime taipeiWallNow) {
   final at = reservationAt(r);

@@ -70,7 +70,7 @@ void main() {
     expect(find.text(DateFormat('yyyy 年 M 月', 'zh_TW').format(month0)),
         findsOneWidget);
 
-    await tester.tap(find.text('週'));
+    await tester.tap(find.text('連續週'));
     await tester.pumpAndSettle();
     final start0 = sundayOf(bizToday());
     expect(_range(tester), weekRangeText(start0));
@@ -121,7 +121,7 @@ void main() {
     expect(_range(tester), weekRangeText(start0));
 
     // 切回月檢視：看的是那一週所在的月份
-    await tester.tap(find.text('月'));
+    await tester.tap(find.text('本月分週'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('week-range')), findsNothing);
     expect(prefs.getBool('schedule_week_view'), isFalse);

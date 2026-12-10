@@ -14,6 +14,7 @@ import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/month_switcher.dart';
 import '../widgets/number_field.dart';
+import '../widgets/read_only.dart';
 
 /// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出。
 /// 只有老闆（入口只給老闆、資料庫也擋）。看的是「某個月的帳」，下個月付；一打開是上個月的帳。
@@ -371,7 +372,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final on = _confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
     return Card(
-      child: SwitchListTile(
+      child: ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(
         key: Key('payable-confirm-$kind'),
         value: on,
         onChanged: (v) => _setConfirm(kind, v),
@@ -379,7 +380,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         subtitle: Text(
             on ? '已帶進待匯款；之後又改了，這裡會照最新的金額' : '校對完打開，才會把 ${_month.month} 月的$label列在這裡',
             style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
-      ),
+      )),
     );
   }
 
@@ -390,7 +391,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
       out.add(_confirmTile(_tab));
       out.add(const SizedBox(height: 8));
     }
-    if (list.isEmpty) {
+    // 還沒校對完：不是「沒有要匯的」，是還沒列進來（ChatGPT 驗收 ZG-11）
+    final waiting = list.isEmpty && _confirms != null && payableConfirmKinds.contains(_tab) && !_confirms!.contains(_tab);
+    if (waiting) {
+      out.add(Padding(
+        key: const Key('payable-waiting'),
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text(
+            '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.warn, height: 1.5)),
+      ));
+    } else if (list.isEmpty) {
       out.add(Padding(
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
@@ -711,13 +723,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
       key: Key('payable-${it.key}'),
       padding: const EdgeInsets.fromLTRB(4, 8, 12, 10),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Semantics(
+        ReadOnlyGate(
           label: '${it.name}已匯款',
-          child: Checkbox(
-            key: Key('payable-check-${it.key}'),
-            value: it.paid,
-            onChanged:
-                it.autoPaid || busy ? null : (v) => _toggle(it, v ?? false),
+          child: Semantics(
+            label: '${it.name}已匯款',
+            child: Checkbox(
+              key: Key('payable-check-${it.key}'),
+              value: it.paid,
+              onChanged:
+                  it.autoPaid || busy ? null : (v) => _toggle(it, v ?? false),
+            ),
           ),
         ),
         Expanded(

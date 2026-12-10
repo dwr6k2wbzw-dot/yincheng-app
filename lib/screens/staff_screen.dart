@@ -17,6 +17,7 @@ import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
+import '../widgets/read_only.dart';
 
 /// 員工（修改清單 #30，老闆 2026-12-06：成員、班表人員、員工資料合成一份名單；兩家店也一起改）：
 /// 一個人一列，標出 App 帳號、正職兼職、電話與薪資；點人看到班表、App 帳號、員工資料三段。
@@ -1367,12 +1368,12 @@ class _StaffScreenState extends State<StaffScreen> {
         if (AppConfig.selfSignup)
           appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
       ]),
-      floatingActionButton: !showFab ? null : FloatingActionButton.extended(
+      floatingActionButton: !showFab ? null : ReadOnlyGate(label: '新增員工', child: FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: _reordering || _loading ? null : _add,
         icon: const Icon(Icons.person_add_alt_1),
         label: const Text('新增員工'),
-      ),
+      )),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _error != null

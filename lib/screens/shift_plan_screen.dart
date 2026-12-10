@@ -20,6 +20,7 @@ import 'shift_template_picker.dart';
 import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
+import '../widgets/read_only.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -183,11 +184,13 @@ class ShiftPlanCard extends StatelessWidget {
     //     排好後：排班條件、重新自動排改放在班表頁下方的按鈕
     //   * 「填指休」只在下個月以後才有（員工只能填下個月以後）；「自動排班」不排已經過去的月份
     final thisMonth = DateTime(now.year, now.month);
-    final showRequest = !scheduled && !viewMonth.isBefore(next);
+    // 前台工作台（公版店裡的公用帳號）不是一個人，不填個人指休（ChatGPT 驗收 ZG-08）
+    final desk = AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == membership.storeId;
+    final showRequest = !desk && !scheduled && !viewMonth.isBefore(next);
     final showAuto = manager && !scheduled && !viewMonth.isBefore(thisMonth);
     // 看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
     final nextHint =
-        nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
+        desk ? null : nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
     final tiles = <Widget>[
       if (nextHint != null)
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', nextHint,
@@ -204,8 +207,9 @@ class ShiftPlanCard extends StatelessWidget {
             Icons.auto_awesome_outlined,
             '自動排 ${viewMonth.month} 月班表',
             '先出草稿，可以存起來慢慢調；公布後員工才看得到',
-            () => go(ShiftAutoPlanScreen(
-                membership: membership, month: viewMonth, markBg: markBg))),
+            () => storeReadOnly(context)
+                ? showReadOnlyNotice(context)
+                : go(ShiftAutoPlanScreen(membership: membership, month: viewMonth, markBg: markBg))),
       if (manager && showRequest)
         tile(Icons.campaign_outlined, '在 LINE 群組提醒大家填指休',
             '發一則到工作群組（一個月份最多 2 次）', () => _remind(context)),

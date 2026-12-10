@@ -259,6 +259,13 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 const NavigationDestination(
                     icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_outlined), label: '總覽'),
               ),
+              // 公版：訂位是前台天天在用的，放進下方分頁（ChatGPT 驗收 ZG-09，老闆 2026-12-11）；兩家店照舊從總覽的今日訂位進
+              if (widget.saasNav)
+                (
+                  ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+                  const NavigationDestination(
+                      icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
+                ),
               if (m.canSeeRevenue)
                 (
                   RevenueScreen(
@@ -635,6 +642,8 @@ class _StoreSwitcher extends StatelessWidget {
     final multi = state.memberships.length > 1 || canBranch; // 店名旁邊有箭頭＝點了有選單
     const nameStyle = TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading);
     final tagStyle = TextStyle(fontSize: AppType.caption, color: AppColors.primary, fontWeight: AppFont.label);
+    // 公版店裡的公用帳號寫「前台工作台」，不寫「兼職」（ChatGPT 驗收 ZG-08）
+    final roleText = AppConfig.selfSignup && state.kiosk?.storeId == m.storeId ? '前台工作台' : roleLabel(m.role);
     final title = LayoutBuilder(builder: (context, box) {
       // 店名優先（老闆 2026-12-02：手機上店名被擠成「小…」）：放不下時先拿掉身分、範例小標，
       // 還是放不下店名才顯示「…」（長店名不能蓋住右上角的按鈕，試用報告 2026-12-02）
@@ -648,7 +657,7 @@ class _StoreSwitcher extends StatelessWidget {
             ..layout())
           .width;
       final need = (logo != null ? 50 : 0) + textW(m.storeName, nameStyle) + (multi ? 20 : 0);
-      final tags = 8 + textW(roleLabel(m.role), tagStyle) + 16 + (sample ? 6 + textW('範例', tagStyle) + 14 : 0);
+      final tags = 8 + textW(roleText, tagStyle) + 16 + (sample ? 6 + textW('範例', tagStyle) + 14 : 0);
       final showTags = need + tags <= box.maxWidth;
       return Row(mainAxisSize: MainAxisSize.min, children: [
         if (logo != null) ...[
@@ -667,7 +676,7 @@ class _StoreSwitcher extends StatelessWidget {
             decoration: BoxDecoration(
                 border: Border.all(color: AppColors.primary.withValues(alpha: 0.45)),
                 borderRadius: BorderRadius.circular(AppRadius.xs)),
-            child: Text(roleLabel(m.role), style: tagStyle),
+            child: Text(roleText, style: tagStyle),
           ),
           // 示範版的範例店（資料是虛構的）：標「範例」，跟自己開的新店分得出來
           if (sample) ...[
