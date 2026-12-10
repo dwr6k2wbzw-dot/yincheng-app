@@ -37,7 +37,7 @@
       if (date === today) {
         const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
         if (hm >= cut) { todayClosedAt = cut; continue; }
-        slots = slots.filter((t) => t > hm);
+        slots = slots.filter((t) => t < '06:00' || t > hm);
       }
       const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
       const guests = day.reduce((a, b) => a + b.party, 0);
