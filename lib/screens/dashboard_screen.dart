@@ -1412,23 +1412,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
         const SizedBox(height: 10),
         // 排序：租金、人事、進貨、雜項（老闆 2026-10-29）
-        line(_netOfTax && tax > 0 ? '營業收入（未稅）' : '營業收入', revenue, minus: false),
+        // 老闆 2026-12-10：每一列只寫名稱，括號裡的說明（含括號）都拿掉
+        line('營業收入', revenue, minus: false),
         if (tax > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(
-                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}（${d.taxMode!.title}，營收 ÷ ${1 + d.taxMode!.rate} 拆出來，沒扣進項）',
+                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
-        line('租金${rentItems != 0 ? '（含明細 ${ntd(rentItems)}）' : ''}', rent),
-        line('人事${d.payrollAuto && !d.payrollEst!.published ? '（預估）' : ''}${payrollItems != 0 ? '（含明細 ${ntd(payrollItems)}）' : ''}', payroll),
-        line('進貨（不含雜項類）', s.purchaseCost),
+        line('租金', rent),
+        line('人事', payroll),
+        line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.cardFee(s) != 0) ...[
-          line('雜項${miscItems - d.cardFee(s) != 0 ? '（含明細 ${ntd(miscItems - d.cardFee(s))}）' : ''}', misc - d.cardFee(s)),
-          line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+          line('雜項', misc - d.cardFee(s)),
+          line('刷卡手續費', d.cardFee(s)),
         ] else
-          line('雜項${miscItems != 0 ? '（含明細 ${ntd(miscItems)}）' : ''}', misc),
+          line('雜項', misc),
         const SizedBox(height: 2),
         Text('百分比＝占本月營業收入', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const Divider(height: 20),
