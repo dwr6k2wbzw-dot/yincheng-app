@@ -17,6 +17,7 @@ import 'payables_screen.dart';
 import 'payroll_screen.dart';
 import 'purchases_screen.dart';
 import 'staff_screen.dart';
+import '../widgets/read_only.dart';
 
 /// 兩家店下方的「帳務」分頁（老闆 2026-12-08）：原本的進貨分頁改成帳務（進貨併到「進貨與庫存」）。
 /// 一次看一個月（一打開是上個月：月初校對、匯上個月的錢）：
@@ -321,7 +322,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     if (d.confirms == null) return const SizedBox.shrink();
     final on = d.confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
-    return SwitchListTile(
+    return ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(
       key: Key('ledger-confirm-$kind'),
       contentPadding: EdgeInsets.zero,
       value: on,
@@ -337,7 +338,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           style: TextStyle(
               color: on ? AppColors.good : AppColors.muted,
               fontSize: AppType.small)),
-    );
+    ));
   }
 
   Widget _payrollCard(_LedgerData d) {

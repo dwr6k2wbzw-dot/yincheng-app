@@ -106,8 +106,11 @@ class MoreMenuButton extends StatelessWidget {
         // 手機通知（修改清單 #56、ops 0212；只在公版）：打卡平板的公用帳號不給
         if (AppConfig.selfSignup && state.kiosk == null)
           _MoreItem('push', Icons.notifications_active_outlined, '手機通知', () => push(const PushSettingsScreen())),
-        _MoreItem('pwd', Icons.lock_outline, '修改登入密碼', () => push(const ChangePasswordScreen())),
-        _MoreItem('code', Icons.key_outlined, '輸入邀請碼', () => enterInviteCode(context)),
+        // 前台工作台（公版店裡的公用帳號）不放個人帳號的選項（ChatGPT 驗收 ZG-08）；兩家店的打卡平板照舊
+        if (!(AppConfig.selfSignup && state.kiosk != null)) ...[
+          _MoreItem('pwd', Icons.lock_outline, '修改登入密碼', () => push(const ChangePasswordScreen())),
+          _MoreItem('code', Icons.key_outlined, '輸入邀請碼', () => enterInviteCode(context)),
+        ],
         _MoreItem('logout', Icons.logout, '登出', logout),
         // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
         if (state.kiosk == null)

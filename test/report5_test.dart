@@ -79,9 +79,10 @@ void main() {
         });
 
     test('標題列按鈕：只能看的時候寫「付款繼續使用」，試用中寫「看方案」', () {
-      expect(subscriptionBannerAction(s('trial', 'readonly')), '付款繼續使用');
-      expect(subscriptionBannerAction(s('past_due', 'full')), '付款繼續使用');
-      expect(subscriptionBannerAction(s('trial', 'suspended')), '付款繼續使用');
+      // ZG-01：線上付款還沒開放時寫「聯絡開通」，跟方案頁那一顆一樣
+      expect(subscriptionBannerAction(s('trial', 'readonly')), resumeAction);
+      expect(subscriptionBannerAction(s('past_due', 'full')), selfPayOpen ? '更新付款方式' : '聯絡我們');
+      expect(subscriptionBannerAction(s('trial', 'suspended')), resumeAction);
       expect(subscriptionBannerAction(s('trial', 'full')), '看方案');
     });
 
@@ -92,7 +93,7 @@ void main() {
       expect(steps[1].$2, contains('只能看'));
       expect(steps[2].$1, contains('1 月 14 日'));
       expect(steps[2].$2, contains('訂位頁暫停'));
-      expect(steps[3].$1, '付款以後');
+      expect(steps[3].$1, selfPayOpen ? '付款以後' : '聯絡我們開通以後');
     });
 
     test('不是試用中就沒有時間線（方案頁照舊寫「到期沒付款」）', () {

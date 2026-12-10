@@ -16,6 +16,7 @@ import 'staff_screen.dart';
 import 'attendance_hub_screen.dart';
 import 'payroll_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
+import '../widgets/read_only.dart';
 
 /// 班表第一階段：打卡（ops 0109，老闆 2026-11-15；先在隱城試行）；時間一律是伺服器時間。
 /// 2026-11-16 起改成在店裡的打卡用帳號輸入自己的 4 位數密碼（ops 0112），App 不再有掃碼打卡；
@@ -444,7 +445,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('我的出勤')),
-        floatingActionButton: FloatingActionButton.extended(onPressed: _amend, icon: const Icon(Icons.edit_calendar), label: const Text('補登')),
+        floatingActionButton: ReadOnlyGate(label: '補登', child: FloatingActionButton.extended(onPressed: _amend, icon: const Icon(Icons.edit_calendar), label: const Text('補登'))),
         body: FutureBuilder<List<MyAttendanceRecord>>(
           future: _future,
           builder: (context, snap) {

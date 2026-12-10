@@ -41,20 +41,23 @@ class _PlanScreenState extends State<PlanScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('付款方式', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 8),
-          Text('信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款，試用結束前可以在這裡綁定信用卡。',
+          Text(
+              selfPayOpen
+                  ? '信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款，試用結束前可以在這裡綁定信用卡。'
+                  : '信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款；要開通付款，按「聯絡開通」，我們會協助你設定。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
-          // 付款開好前、已經只能看的店：告訴他怎麼找我們（第五份報告 U22；客服管道還沒定，先用許願單）
-          if (locked) ...[
+          // 已經只能看的店：只有一個要做的事（ZG-01：標題列寫什麼，這裡就是那一顆）
+          if (locked && !selfPayOpen) ...[
             const SizedBox(height: 10),
-            Text('要繼續使用，寫許願單告訴我們，會有人協助你開通。',
+            Text('按「聯絡開通」留下你的需求，我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
                 style: TextStyle(color: AppColors.text, height: 1.5)),
             const SizedBox(height: 8),
             OutlinedButton.icon(
               key: const Key('plan-contact'),
               onPressed: () => Navigator.of(context)
                   .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
-              icon: const Icon(Icons.lightbulb_outline),
-              label: const Text('寫許願單'),
+              icon: const Icon(Icons.support_agent_outlined),
+              label: Text(resumeAction),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
             ),
           ],
@@ -116,8 +119,8 @@ class _StatusCard extends StatelessWidget {
             AppColors.bad
           )
         : switch ((s.status, s.access)) {
-      (_, 'suspended') => ('帳號已停用', '資料都還在，只能看、不能新增或修改。付款後馬上恢復。', AppColors.bad),
-      ('trial', 'readonly') => ('試用已經結束', '資料都還在，現在只能看、不能新增或修改。付款後馬上恢復。', AppColors.warn),
+      (_, 'suspended') => ('帳號已停用', '資料都還在，只能看、不能新增或修改。$resumeText。', AppColors.bad),
+      ('trial', 'readonly') => ('試用已經結束', '資料都還在，現在只能看、不能新增或修改。$resumeText。', AppColors.warn),
       ('trial', _) => (
           '免費試用中',
           '${(s.daysLeft ?? 0) <= 0 ? '今天是最後一天' : '還剩 ${s.daysLeft} 天'}'
@@ -283,7 +286,7 @@ class _ManageCard extends StatelessWidget {
             for (final (i, (day, what)) in steps.indexed)
               _Step(key: Key('trial-step-$i'), when: day, what: what, last: i == steps.length - 1),
           ] else
-            const _KV('到期沒付款', '資料都留著；只能看、不能新增或修改，照樣可以匯出。付款後馬上恢復'),
+            _KV('到期沒付款', '資料都留著；只能看、不能新增或修改，照樣可以匯出。$resumeText'),
           const SizedBox(height: 8),
           OutlinedButton.icon(
             onPressed: () => Navigator.of(context)

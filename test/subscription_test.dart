@@ -47,7 +47,7 @@ void main() {
       final o = subscriptionBanner(s, owner: true)!;
       expect(o.warn, isTrue);
       expect(o.text, contains('試用已經結束'));
-      expect(o.text, contains('付款後馬上恢復'));
+      expect(o.text, contains(resumeText)); // 線上付款還沒開放：聯絡我們開通（ZG-01）
       expect(subscriptionBanner(s, owner: false)!.text, contains('請找老闆'));
     });
 
@@ -55,7 +55,7 @@ void main() {
       const grace = SubscriptionStatus(managed: true, status: 'past_due', access: 'full');
       const ro = SubscriptionStatus(managed: true, status: 'past_due', access: 'readonly');
       const off = SubscriptionStatus(managed: true, status: 'past_due', access: 'suspended');
-      expect(subscriptionBanner(grace, owner: true)!.text, contains('更新付款方式'));
+      expect(subscriptionBanner(grace, owner: true)!.text, contains(selfPayOpen ? '更新付款方式' : '聯絡我們處理'));
       expect(subscriptionBanner(ro, owner: true)!.text, contains('扣款沒有成功'));
       expect(subscriptionBanner(off, owner: true)!.text, contains('已停用'));
     });
@@ -65,13 +65,13 @@ void main() {
       final pause = DateTime(2026, 12, 28, 10);
       final running = SubscriptionStatus(managed: true, status: 'trial', access: 'full', daysLeft: 3, bookingPauseAt: pause);
       final ended = SubscriptionStatus(managed: true, status: 'trial', access: 'readonly', daysLeft: 0, bookingPauseAt: pause);
-      expect(bookingPauseText(running, now: now), '試用結束 14 天後（12 月 28 日）客人的線上訂位頁會暫停，付款後恢復。');
+      expect(bookingPauseText(running, now: now), '試用結束 14 天後（12 月 28 日）客人的線上訂位頁會暫停，${selfPayOpen ? '付款' : '開通'}後恢復。');
       expect(bookingPauseText(ended, now: now), '客人的線上訂位頁 12 月 28 日起暫停。');
       expect(bookingPauseText(ended, now: DateTime(2026, 12, 28, 10)), contains('已經暫停'));
       expect(bookingPauseText(const SubscriptionStatus(managed: true, status: 'active')), isNull);
       expect(bookingPauseText(SubscriptionStatus(managed: true, status: 'cancelled', closing: true, bookingPauseAt: pause)), isNull,
           reason: '申請刪除的店另外講（訂位頁已經停了）');
-      expect(subscriptionBanner(ended, owner: true)!.text, allOf(contains('只能看'), contains('線上訂位頁'), contains('付款後馬上恢復')));
+      expect(subscriptionBanner(ended, owner: true)!.text, allOf(contains('只能看'), contains('線上訂位頁'), contains(resumeText)));
       expect(subscriptionBanner(ended, owner: false)!.text, allOf(contains('線上訂位頁'), contains('請找老闆')));
     });
 

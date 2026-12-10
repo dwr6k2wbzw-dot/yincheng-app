@@ -7,6 +7,7 @@ import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/read_only.dart';
 
 /// 進貨類別（ops 0165，公版）：類別跟著店，老闆可以新增、改名、停用。
 /// 不能刪（舊進貨要對得到）；已經有進貨的類別不能改「算在哪一類」（成本率會跟著變），資料庫也會擋。
@@ -80,11 +81,11 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
     floatingActionButton: FutureBuilder<List<CostCategory>>(
       future: _future,
       builder: (context, snap) => snap.hasData && snap.data!.isNotEmpty
-          ? FloatingActionButton.extended(
+          ? ReadOnlyGate(label: '新增類別', child: FloatingActionButton.extended(
               onPressed: () => _edit(null, snap.data!),
               icon: const Icon(Icons.add),
               label: const Text('新增類別'),
-            )
+            ))
           : const SizedBox.shrink(),
     ),
     body: FutureBuilder<List<CostCategory>>(

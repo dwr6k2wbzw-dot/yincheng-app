@@ -25,6 +25,7 @@ import 'shift_plan_screen.dart';
 import 'shift_people_screen.dart';
 import 'staff_screen.dart';
 import '../data/saas_words.dart';
+import '../widgets/read_only.dart';
 
 /// 班表（隱城、小城外）：一週一張表；最下面是每天人力。
 /// 隱城：記號 V／休／指休／O，正職看「本週休」、兼職看「本週上班」。
@@ -1014,6 +1015,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               d.shows(p) || (_weekView && cols.any((c) => c.other && c.data != null && c.data!.shows(p)));
           final full = d.people.where((p) => shows(p) && p.isFull).toList();
           final part = d.people.where((p) => shows(p) && !p.isFull).toList();
+          // 圖例：公版放在週格上面，先知道顏色、數字代表什麼再看格子（ChatGPT 驗收 ZG-10）；兩家店照舊在下面
+          final legend = Wrap(spacing: 12, runSpacing: 4, children: [
+            for (final m in _marks) _legend(_labels[m] ?? m, _markBg(m), _markDesc(m)),
+            if (_ranges.isNotEmpty) _legend('時段', _markBg('18:00-00:30'), '兼職時段'),
+            if (d.people.any((p) => _setup?.requests[p.id]?.keys.any((day) => _cantWork(p, day)) ?? false))
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                _cantDot(),
+                const SizedBox(width: 4),
+                Text('填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+              ]),
+            if (_setup != null)
+              _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
+                  AppConfig.selfSignup ? '紅色「3/4」＝排了 3 人、要 4 人' : '紅色＝比需要的人少'),
+          ]);
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
@@ -1064,6 +1079,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     deadline: _setup?.deadline,
                     markBg: _markBg,
                     onChanged: _reload),
+              if (AppConfig.selfSignup &&
+                  _canEdit &&
+                  isMonthScheduled(d, _setup) &&
+                  !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const Key('replan-top'),
+                    onPressed: () async {
+                      if (storeReadOnly(context)) return showReadOnlyNotice(context);
+                      await Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => ShiftAutoPlanScreen(membership: widget.membership, month: _month, markBg: _markBg)));
+                      _reload();
+                    },
+                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+                    label: Text('重新自動排 ${_month.month} 月'),
+                  ),
+                ),
               const SizedBox(height: 8),
               // 公版：月／週檢視（修改清單 #52）
               if (_allowWeek) ...[
@@ -1071,8 +1104,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   SegmentedButton<bool>(
                     key: const Key('schedule-view'),
                     segments: const [
-                      ButtonSegment(value: false, label: Text('月')),
-                      ButtonSegment(value: true, label: Text('週')),
+                      // ZG-10：「月」其實是這個月分週看，名字照實際寫
+                      ButtonSegment(value: false, label: Text('本月分週')),
+                      ButtonSegment(value: true, label: Text('連續週')),
                     ],
                     selected: {_weekView},
                     showSelectedIcon: false,
@@ -1080,7 +1114,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: Text(_weekView ? '一週七天，可以跨月；左右箭頭換週' : '這個月分週看',
+                    child: Text(_weekView ? '一週七天，可以跨月；左右箭頭換週' : '一次看一週，下面選第幾週',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ),
                 ]),
@@ -1124,21 +1158,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ]),
                 )
               else ...[
+                if (AppConfig.selfSignup) ...[legend, const SizedBox(height: 8)],
                 if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
                 SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
               ],
-              const SizedBox(height: 8),
-              Wrap(spacing: 12, runSpacing: 4, children: [
-                for (final m in _marks) _legend(_labels[m] ?? m, _markBg(m), _markDesc(m)),
-                if (_ranges.isNotEmpty) _legend('時段', _markBg('18:00-00:30'), '兼職時段'),
-                if (d.people.any((p) => _setup?.requests[p.id]?.keys.any((day) => _cantWork(p, day)) ?? false))
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    _cantDot(),
-                    const SizedBox(width: 4),
-                    Text('填了不能上', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
-                  ]),
-                if (_setup != null) _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25), '紅色＝比需要的人少'),
-              ]),
+              if (!AppConfig.selfSignup) ...[const SizedBox(height: 8), legend],
               if (_codeHours != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
@@ -1217,7 +1241,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                 ],
                 // 排好的月份也留一個不顯眼的「重新自動排」（老闆 2026-11-16 同意；會保留已經排好的格子）
-                if (_canEdit &&
+                // 公版放在上面「排班」那一區（ZG-09：本月在最下面、下月在最上面，位置不固定）
+                if (!AppConfig.selfSignup &&
+                    _canEdit &&
                     isMonthScheduled(d, _setup) &&
                     !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
                   (
@@ -1228,6 +1254,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           foregroundColor: AppColors.muted,
                           side: BorderSide(color: AppColors.line)),
                       onPressed: () async {
+                        if (storeReadOnly(context)) return showReadOnlyNotice(context);
                         await Navigator.of(context).push(MaterialPageRoute(
                             builder: (_) =>
                                 ShiftAutoPlanScreen(membership: widget.membership, month: _month, markBg: _markBg)));
@@ -1398,6 +1425,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// 點格子：另一個月的先換成主要的月份；換班中不能跨月（換班的檢查只看一個月的班表）
   void _tapCell(_Col c, ShiftPerson p) {
+    // 只能看的店：格子照樣看得到，點了說原因（ZG-02）
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
     final day = c.day!;
     if (c.other) {
       if (_swapping) {
@@ -1430,7 +1459,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     return LayoutBuilder(builder: (context, box) {
       // 每格左右各有 1px 間距，要先扣掉，不然最右邊一欄會被裁掉（2026-10-29）
       const nameW = 52.0, sumW = 28.0;
-      final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(30.0, 60.0);
+      // 公版電腦版面：格子跟著卡片放大，不要只用一半寬（ChatGPT 驗收 ZG-12）
+      final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(30.0, AppConfig.selfSignup ? 110.0 : 60.0);
       // [speech]：讀螢幕軟體念的一句（人名、日期、班別；修改清單 #40）
       Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border, String? speech, Key? key}) {
         final box = GestureDetector(
@@ -1619,8 +1649,11 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 final short = c.setup != null &&
                     (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null)) &&
                     cd.staffing(day) < dayNeed(cm, day, c.setup);
+                final need = dayNeed(cm, day, c.setup);
                 return cell(
-                  Text('${cd.staffing(day)}',
+                  // 公版：少人的那天直接寫「排了幾人／要幾人」，不用對照圖例（ZG-10）
+                  Text(short && AppConfig.selfSignup ? '${cd.staffing(day)}/$need' : '${cd.staffing(day)}',
+                      semanticsLabel: short ? '${cd.staffing(day)} 人，少 ${need - cd.staffing(day)} 人' : null,
                       style: TextStyle(
                           fontSize: AppType.small,
                           fontWeight: FontWeight.w800,

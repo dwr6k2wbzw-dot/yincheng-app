@@ -1825,12 +1825,13 @@ class DemoRepository implements Repository {
   }
   // 每家店各自的已讀（三份報告 2026-12-04：在範例咖啡館看過，範例酒吧的未讀也跟著清掉）
   final _notifSeen = <String, DateTime>{};
+  final _notifRead = <int, DateTime>{};
   @override
   Future<NotificationFeed> notifications(String storeId) async {
     // 示範訂位頁（demo/book/）客人訂的位也進小鈴鐺，跟正式版一樣（正式版由資料庫觸發器產生「新訂位」）
     await _pullWebBookings(storeId);
     final web = [...?_webEvents[storeId]];
-    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId]);
+    if (_fresh) return NotificationFeed(web..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
     final now = DateTime.now();
     // 交接、提醒照這家店交接頁上真的有的列（第四份報告 Q29：原本固定三則假資料，數字跟交接頁對不起來、
     // 切到別家店也還是同樣幾則）；班表那則照舊
@@ -1857,8 +1858,11 @@ class DemoRepository implements Repository {
             id: id++, kind: 'reminder', title: '新提醒', body: r.title, actorName: _myName, createdAt: r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
-    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId]);
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt)), _notifSeen[storeId], readAt: {..._notifRead});
   }
+
+  @override
+  Future<void> markNotificationRead(int id) async => _notifRead[id] = DateTime.now();
 
   @override
   Future<void> markNotificationsSeen(String storeId) async =>
@@ -3864,8 +3868,32 @@ class DemoRepository implements Repository {
   final _inactive = <String>{}; // 停用的品項（歷史盤點照常顯示名稱）
 
   @override
-  Future<List<StockCount>> stockCounts(String storeId) async =>
-      [for (final c in _counts.reversed) if (_cafeDemo(storeId) == _cafeCountIds.contains(c.id)) c];
+  Future<List<StockCount>> stockCounts(String storeId) async => [
+        for (final c in _counts.reversed) if (_cafeDemo(storeId) == _cafeCountIds.contains(c.id)) c,
+        ..._seedCounts(storeId).map((x) => x.$1),
+      ];
+
+  /// 範例資料一開始就「之前盤過」的那幾項，也要看得到盤點紀錄（ChatGPT 驗收 ZG-06：
+  /// 庫存寫 9 天前盤過，盤點紀錄卻是空的；正式資料庫的最後盤點量本來就是從盤點紀錄算的）。
+  /// 同一天、同一個人盤的算一次，新的在前
+  List<(StockCount, Map<String, double>)> _seedCounts(String storeId) {
+    final mine = {for (final p in _productsOf(storeId)) p.id};
+    final groups = <String, (DateTime, String, Map<String, double>)>{};
+    for (final e in _demoLast.entries) {
+      if (!mine.contains(e.key)) continue;
+      final by = e.value.by ?? '';
+      final k = 'seed-${e.value.date.toIso8601String().substring(0, 10)}-$by';
+      groups.putIfAbsent(k, () => (e.value.date, by, <String, double>{})).$3[e.key] = e.value.qty;
+    }
+    final out = [
+      for (final g in groups.entries)
+        (
+          StockCount(id: g.key, bizDate: g.value.$1, countedBy: g.value.$2, status: CountStatus.submitted, lineCount: g.value.$3.length),
+          g.value.$3
+        )
+    ]..sort((a, b) => b.$1.bizDate.compareTo(a.$1.bizDate));
+    return out;
+  }
 
   @override
   Future<Map<String, StockLevel>> latestStock(String storeId) async {
@@ -4103,7 +4131,11 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<CountLine>> countLines(String countId) async => [
-    for (final e in (_lines[countId] ?? {}).entries)
+    for (final e in (_lines[countId] ??
+            (countId.startsWith('seed-')
+                ? {for (final x in [..._seedCounts('yc'), ..._seedCounts('xc')]) if (x.$1.id == countId) ...x.$2}
+                : const <String, double>{}))
+        .entries)
       () {
         // 範例咖啡館的品項在另一份（Codex 審查：盤點明細找不到咖啡館的品項）
         final p = [..._products, ..._cafeProducts].firstWhere((p) => p.id == e.key);

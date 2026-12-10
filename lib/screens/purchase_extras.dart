@@ -484,15 +484,28 @@ class _PurchaseListScreenState extends State<PurchaseListScreen> {
   late List<Purchase> _items = List.of(widget.items);
   String _filter = 'all';
 
-  static const _filters = [('all', '全部'), ('app', 'App 登記'), ('noreceipt', _noReceiptWord), ('uncounted', '不計入')];
+  static const _filters = [
+    ('all', '全部'),
+    ('counted', '計入'),
+    ('app', 'App 登記'),
+    ('noreceipt', _noReceiptWord),
+    ('uncounted', '不計入'),
+  ];
 
-  /// 「App 登記」「不計入」只有接日報表的店才有意義（公版以 App 登記為準，每一筆都是 App 登記、都計入）
-  List<(String, String)> get _filtersShown => StoreFeatures.of(widget.membership.storeName).excelSynced
-      ? _filters
-      : [for (final f in _filters) if (f.$1 == 'all' || f.$1 == 'noreceipt') f];
+  /// 「App 登記」只有接日報表的店才有意義（公版以 App 登記為準，每一筆都是 App 登記）。
+  /// 「計入／不計入」只要這個月有不計入的就出現（ChatGPT 驗收 ZG-05：摘要 10 筆、明細 11 筆要分得出來）
+  List<(String, String)> get _filtersShown {
+    final synced = StoreFeatures.of(widget.membership.storeName).excelSynced;
+    final hasOut = _items.any((p) => !p.fromExcel && p.excelCovered && !p.superseded);
+    return [
+      for (final f in _filters)
+        if (f.$1 == 'all' || f.$1 == 'noreceipt' || (f.$1 == 'app' && synced) || ((f.$1 == 'counted' || f.$1 == 'uncounted') && hasOut)) f
+    ];
+  }
 
   bool _match(Purchase p) => switch (_filter) {
         'app' => !p.fromExcel && p.counted,
+        'counted' => p.counted,
         'noreceipt' => p.noReceipt,
         'uncounted' => !p.fromExcel && p.excelCovered && !p.superseded,
         // 全部：有算進帳的＋日報表沒有、沒算進去的；已經由日報表同一筆取代的不重複列

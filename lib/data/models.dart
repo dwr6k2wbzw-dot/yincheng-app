@@ -1564,11 +1564,18 @@ class AppNotification {
 }
 
 /// 通知清單（已排除自己做的事）＋上次查看時間；查看時間之後的算未讀
+/// 點開過的那幾則另外記時間（ops 0246，ZG-03：打開清單不算已讀，點開那一則才算）。
+/// 班表通知會併進同一則、時間往後：通知比點開的時間新，就再算未讀（Codex P2）
 class NotificationFeed {
   final List<AppNotification> items;
   final DateTime? seenAt;
-  NotificationFeed(this.items, this.seenAt);
-  bool isUnread(AppNotification n) => seenAt == null || n.createdAt.isAfter(seenAt!);
+  final Map<int, DateTime> readAt;
+  NotificationFeed(this.items, this.seenAt, {this.readAt = const {}});
+  bool isUnread(AppNotification n) {
+    if (seenAt != null && !n.createdAt.isAfter(seenAt!)) return false;
+    final r = readAt[n.id];
+    return r == null || n.createdAt.isAfter(r);
+  }
   int get unreadCount => items.where(isUnread).length;
 }
 

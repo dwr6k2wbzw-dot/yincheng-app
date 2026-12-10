@@ -18,6 +18,7 @@ import 'stock_receive_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/scroll_hides_fab.dart';
+import '../widgets/read_only.dart';
 
 /// 盤點（老闆 2026-10-16 重新設計）：
 /// - 目的：只看庫存、低於安全量就提醒（不算成本）
@@ -178,11 +179,11 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           return ScrollHidesFab(builder: (_, showFab) => Scaffold(
             floatingActionButton: !showFab || data == null || data.$1.isEmpty
                 ? null
-                : FloatingActionButton.extended(
+                : ReadOnlyGate(label: '開始盤點', child: FloatingActionButton.extended(
                     onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2, current: _currentMap(data.$1, data))),
                     icon: const Icon(Icons.fact_check_outlined),
                     label: const Text('開始盤點'),
-                  ),
+                  )),
             body: snap.hasError
                 ? ErrorView(message: friendlyError(snap.error!), onRetry: _reload)
                 : data == null
@@ -1127,11 +1128,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
             if (AppConfig.selfSignup && widget.membership.isManager)
               appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出品項', onPressed: _openImport),
           ]),
-          floatingActionButton: FloatingActionButton.extended(
+          floatingActionButton: ReadOnlyGate(label: '新增品項', child: FloatingActionButton.extended(
             onPressed: () => _edit(null),
             icon: const Icon(Icons.add),
             label: const Text('新增品項'),
-          ),
+          )),
           body: FutureBuilder<List<Product>>(
             future: _future,
             builder: (context, snap) {

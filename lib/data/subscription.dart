@@ -102,7 +102,7 @@ class SubscriptionStatus {
   }
   final b = bookingPauseText(s) ?? '';
   if (s.access == 'suspended') {
-    return (text: owner ? '帳號已停用，資料只能看。$b付款後馬上恢復。' : '這家店的帳號已停用，資料只能看。$b', warn: true);
+    return (text: owner ? '帳號已停用，資料只能看。$b$resumeText。' : '這家店的帳號已停用，資料只能看。$b', warn: true);
   }
   if (s.readOnly) {
     final why = switch (s.status) {
@@ -112,12 +112,12 @@ class SubscriptionStatus {
       _ => '還沒付款',
     };
     return (
-      text: owner ? '$why，現在只能看、不能新增或修改。$b付款後馬上恢復。' : '$why，現在只能看、不能新增或修改。$b請找老闆處理。',
+      text: owner ? '$why，現在只能看、不能新增或修改。$b$resumeText。' : '$why，現在只能看、不能新增或修改。$b請找老闆處理。',
       warn: true
     );
   }
   if (s.status == 'past_due') {
-    return (text: owner ? '這個月扣款沒有成功，請更新付款方式，以免變成只能看。' : '這家店這個月扣款沒有成功，請提醒老闆。', warn: true);
+    return (text: owner ? selfPayOpen ? '這個月扣款沒有成功，請更新付款方式，以免變成只能看。' : '這個月扣款沒有成功，請聯絡我們處理，以免變成只能看。' : '這家店這個月扣款沒有成功，請提醒老闆。', warn: true);
   }
   // 試用最後 7 天才提醒；老闆才看得到（員工不用煩惱付款）
   if (s.trial && owner && (s.daysLeft ?? 99) <= 7) {
@@ -127,12 +127,31 @@ class SubscriptionStatus {
   return null;
 }
 
+/// 客人自己在 App 裡綁卡付款開放了沒有（綠界）。還沒開放時，到期的店要「聯絡開通」，
+/// 畫面不能寫「付款後馬上恢復」這種按不到的承諾（ChatGPT 驗收 ZG-01，2026-12-11）。接好綠界改成 true。
+const selfPayOpen = false;
+
+/// 到期、停用之後怎麼恢復的那一句
+String get resumeText => selfPayOpen ? '付款後馬上恢復' : '聯絡我們開通後馬上恢復';
+
+/// 只能看的時候，要繼續用的那顆按鈕
+String get resumeAction => selfPayOpen ? '付款繼續使用' : '聯絡開通';
+
 /// 標題列那條右邊的按鈕字（第五份報告 U22，老闆 2026-12-07）：只能看的時候寫要做什麼，不只寫「方案」
 String subscriptionBannerAction(SubscriptionStatus s) {
   if (s.closing) return '恢復';
   if (s.branchClosed) return '重新打開';
-  if (s.access == 'suspended' || s.readOnly || s.status == 'past_due') return '付款繼續使用';
+  if (s.access == 'suspended' || s.readOnly) return resumeAction;
+  if (s.status == 'past_due') return selfPayOpen ? '更新付款方式' : '聯絡我們';
   return '看方案';
+}
+
+/// 只能看的時候，點到變灰的寫入按鈕跳出的那一句（ZG-02）。開頭跟資料庫擋下來的一樣，提示條才會多一顆「方案與付款」
+String readOnlyNotice(SubscriptionStatus s) {
+  if (s.closing) return '這家店已經申請刪除，現在只能看、匯出。';
+  if (s.branchClosed) return '這家分店已經關閉，現在只能看、匯出。';
+  if (s.access == 'suspended') return '這家店的帳號已經停用，現在只能看、不能新增或修改。';
+  return '試用已經結束或還沒付款，現在只能看、不能新增或修改。';
 }
 
 /// 資料庫「只能看」擋下來的訊息（ops 0188／0190／0222 的 READONLY：，friendlyError 拿掉代碼之後的字）。
@@ -151,7 +170,7 @@ List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now}) {
     ('到 ${closeDayText(end, now: now)}', '免費試用，所有功能都能用'),
     ('${closeDayText(end, now: now)}試用結束後', '沒付款就變成只能看：不能新增或修改，資料都留著、照樣可以匯出'),
     if (pause != null) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
-    ('付款以後', '馬上恢復，資料一筆都不會少'),
+    (selfPayOpen ? '付款以後' : '聯絡我們開通以後', '馬上恢復，資料一筆都不會少'),
   ];
 }
 
@@ -161,7 +180,7 @@ String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
   if (!s.managed || s.closing || at == null) return null;
   final t = now ?? DateTime.now();
   if (!t.isBefore(at)) return '客人的線上訂位頁已經暫停（客人會看到「請直接聯絡店家」）。';
-  if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，付款後恢復。';
+  if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，${selfPayOpen ? '付款' : '開通'}後恢復。';
   return '客人的線上訂位頁 ${closeDayText(at, now: t)}起暫停。';
 }
 

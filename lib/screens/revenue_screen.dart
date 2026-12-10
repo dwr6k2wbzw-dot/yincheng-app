@@ -21,6 +21,7 @@ import '../services/reservation_xlsx.dart' show reservationXlsxMime;
 import '../services/revenue_xlsx.dart';
 import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
+import '../widgets/read_only.dart';
 
 /// 每日營收：列表＋手動登記／修改。老闆／店長／正職可手動登記暫記（source=app）；
 /// 營收以 Dropbox 日報表為準，匯入同一天會自動覆蓋暫記。Excel 匯入的那筆只有老闆／店長能改。
@@ -224,6 +225,65 @@ class _RevenueScreenState extends State<RevenueScreen> {
     if (saved == true) _reload();
   }
 
+  /// 日結明細（公版，ZG-04）：收款合計、分類合計、差額一眼看完；查帳不用進修改畫面
+  Future<void> _showDay(RevenueEntry e, RevenueLineSet lines) async {
+    final d = _dayCheck(e, lines, widget.membership.storeName);
+    final amounts = e.lines ?? const <String, double>{};
+    final pays = lines.inUse && e.lines != null
+        ? [for (final l in lines.shown('pay', amounts)) if ((amounts[l.id] ?? 0) != 0) (l.name, amounts[l.id]!)]
+        : [('現金', e.cash), ('刷卡', e.creditCard + e.amex)];
+    final edit = _canOpenRow(e);
+    Widget row(String k, String v, {Color? color, bool bold = false, Key? key}) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(children: [
+            Expanded(child: Text(k, style: TextStyle(color: bold ? null : AppColors.muted))),
+            Text(v, key: key, style: TextStyle(color: color, fontWeight: bold ? FontWeight.w700 : null)),
+          ]),
+        );
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('${DateFormat('M/d（E）', 'zh_TW').format(e.bizDate)} 日結',
+                style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text('${e.guests} 位', style: TextStyle(color: AppColors.muted)),
+            const Divider(height: 24),
+            row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
+            for (final (k, v) in pays) row('　$k', ntd(v)),
+            const SizedBox(height: 8),
+            row('分類合計', d.noLines ? '未填分類' : ntd(d.base), bold: true, key: const Key('day-base')),
+            for (final p in d.parts) row('　${p.label}', ntd(p.amount)),
+            if (d.mismatch) ...[
+              const Divider(height: 24),
+              row('差額', ntd(d.gap.round()),
+                  bold: true, color: e.gapPending || e.gapReason == null ? AppColors.warn : null, key: const Key('day-gap')),
+              if (e.gapPending) row('', '待核對', color: AppColors.warn),
+              if (e.gapReason != null) Text('原因：${e.gapReason}', style: TextStyle(color: AppColors.muted)),
+            ],
+            if (edit) ...[
+              const SizedBox(height: 20),
+              ReadOnlyGate(
+                label: '修改',
+                child: OutlinedButton.icon(
+                  key: const Key('day-edit'),
+                  onPressed: () => Navigator.pop(c, true),
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('修改'),
+                ),
+              ),
+            ],
+          ]),
+        ),
+      ),
+    );
+    if (go == true && mounted) _open(entry: e);
+  }
+
   /// 日報表先打好、還沒營業的日子（例：隱城 11/8 員旅，全是 0）不顯示（老闆 2026-11-05）
   static List<RevenueEntry> _shown(List<RevenueEntry> all, DateTime today) => [
         for (final e in all)
@@ -247,27 +307,14 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     _hasToday = data.week.any((e) => DateUtils.isSameDay(e.bizDate, t));
                   }
                   final edit = AppConfig.selfSignup && _hasToday;
-                  final main = FloatingActionButton.extended(
+                  final main = ReadOnlyGate(label: '登記營收', child: FloatingActionButton.extended(
                     heroTag: 'rev-main',
                     onPressed: () => _open(),
                     icon: Icon(edit ? Icons.edit_outlined : Icons.add),
                     label: Text(edit ? '修改今天的營收' : '登記營收'),
-                  );
-                  if (!AppConfig.selfSignup) return main;
-                  // 公版：補登前幾天的入口（修改清單 #39：按鈕只寫今天，不知道可以補登）；從昨天開始，表單裡點日期可以換
-                  final t = bizToday();
-                  return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    FloatingActionButton.extended(
-                      heroTag: 'rev-past',
-                      onPressed: () => _open(startDate: DateTime(t.year, t.month, t.day - 1)),
-                      icon: const Icon(Icons.history, size: 20),
-                      label: const Text('補登前幾天'),
-                      backgroundColor: AppColors.cardHigh,
-                      foregroundColor: AppColors.text,
-                    ),
-                    const SizedBox(height: 10),
-                    main,
-                  ]);
+                  ));
+                  // 公版的「補登前幾天」搬到清單最上面（ChatGPT 驗收 ZG-07：兩顆浮動按鈕疊起來會蓋住當天的資料）
+                  return main;
                 },
               ),
         body: FutureBuilder<_RevenueData>(
@@ -309,6 +356,23 @@ class _RevenueScreenState extends State<RevenueScreen> {
               // 固定佔一格：載入條出現、消失時，下面的卡片位置不變，品項累計才不會被重建、重查
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
               if (banner != null) banner,
+              // 公版：補登前幾天的入口（修改清單 #39：按鈕只寫今天，不知道可以補登）；從昨天開始，表單裡點日期可以換
+              if (AppConfig.selfSignup && _canWrite)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ReadOnlyGate(
+                    label: '補登前幾天',
+                    child: TextButton.icon(
+                      key: const Key('rev-past'),
+                      onPressed: () {
+                        final t = bizToday();
+                        _open(startDate: DateTime(t.year, t.month, t.day - 1));
+                      },
+                      icon: const Icon(Icons.history, size: 18),
+                      label: const Text('補登前幾天'),
+                    ),
+                  ),
+                ),
               if (_canImport) _importEntry(),
               if (_canExportOnly) _exportEntry(),
               // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到昨天和今天，不算星期平均
@@ -362,7 +426,12 @@ class _RevenueScreenState extends State<RevenueScreen> {
                         storeName: widget.membership.storeName,
                         ichef: fromIchef,
                         items: fromIchef ? _itemsFor(day) : null,
-                        onTap: _canOpenRow(e) ? () => _open(entry: e) : null),
+                        // 公版：先看日結明細（收款、分類、差額），要改再按「修改」（ChatGPT 驗收 ZG-04）
+                        onTap: AppConfig.selfSignup
+                            ? () => _showDay(e, data.lines)
+                            : _canOpenRow(e)
+                                ? () => _open(entry: e)
+                                : null),
                   );
                 },
               ),
@@ -389,13 +458,31 @@ class _RevenueData {
   final RevenueLineSet lines;
 }
 
-/// 列表上的差額標記：兩家店照舊「明細不符」；公版寫了原因就寫原因、標了待核對就寫待核對（ops 0197，修改清單 #33）
-String _gapMark(RevenueEntry e) {
+/// 一天的收款合計 vs 分類合計（列表和日結明細同一套）
+/// 當日占比：分母＝各項合計，與總覽的占比條同一算法；小城外的明細含訂金，隱城不含（用各組成項加總，依店別）
+/// 公版：營收分類一個都沒填（只記實收）寫「未填分類」、不標橘色，不是「明細不符」（ChatGPT 報告 ZG-03，老闆 2026-12-07）
+({List<RevenuePart> parts, double base, bool noLines, bool mismatch, double gap}) _dayCheck(
+    RevenueEntry e, RevenueLineSet lines, String storeName) {
+  final amounts = e.lines ?? const <String, double>{};
+  final parts = lines.inUse && e.lines != null
+      ? lineParts(lines, amounts, onlyNonZero: true)
+      : revenueParts(storeName,
+          drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
+  final base = parts.fold<double>(0, (a, p) => a + p.amount);
+  final noLines = AppConfig.selfSignup && base.abs() < 1 && e.received.abs() >= 1;
+  final gap = e.received - base;
+  return (parts: parts, base: base, noLines: noLines, mismatch: !noLines && gap.abs() >= 1, gap: gap);
+}
+
+/// 列表上的差額標記：兩家店照舊「明細不符」；公版寫了原因就寫原因、標了待核對就寫待核對（ops 0197，修改清單 #33）。
+/// 公版連差多少一起寫，不用點進去才知道（ChatGPT 驗收 ZG-04）
+String _gapMark(RevenueEntry e, double gap) {
   if (!AppConfig.selfSignup) return '・明細不符';
-  if (e.gapPending) return '・差額待核對';
+  final amt = ntd(gap.abs().round());
+  if (e.gapPending) return '・差 $amt 待核對';
   final r = e.gapReason;
-  if (r == null) return '・明細不符';
-  return '・差額：${r.characters.length > 14 ? '${r.characters.take(14)}…' : r}';
+  if (r == null) return '・差 $amt';
+  return '・差 $amt：${r.characters.length > 10 ? '${r.characters.take(10)}…' : r}';
 }
 
 class _RevenueTile extends StatelessWidget {
@@ -414,18 +501,13 @@ class _RevenueTile extends StatelessWidget {
     final multi = isMultiLineStore(storeName);
     // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
     final avg = e.guests > 0 ? (multi ? e.drinks + e.food + e.project : e.received) / e.guests : null;
-    // 當日占比：分母＝各項合計，與總覽的占比條同一算法
     final amounts = e.lines ?? const <String, double>{};
     final useLines = lines.inUse && e.lines != null;
-    final parts = useLines
-        ? lineParts(lines, amounts, onlyNonZero: true)
-        : revenueParts(storeName,
-            drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
-    final base = parts.fold<double>(0, (a, p) => a + p.amount);
-    // 收款合計 vs 明細合計：小城外的明細含訂金，隱城不含（用各組成項加總，依店別）
-    // 公版：營收分類一個都沒填（只記實收）寫「未填分類」、不標橘色，不是「明細不符」（ChatGPT 報告 ZG-03，老闆 2026-12-07）
-    final noLines = AppConfig.selfSignup && base.abs() < 1 && e.received.abs() >= 1;
-    final mismatch = !noLines && (e.received - base).abs() >= 1;
+    final d = _dayCheck(e, lines, storeName);
+    final parts = d.parts;
+    final base = d.base;
+    final noLines = d.noLines;
+    final mismatch = d.mismatch;
     double share(double v) => base > 0 ? v / base : 0;
     return InkWell(
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -444,7 +526,7 @@ class _RevenueTile extends StatelessWidget {
                   '${e.guests} 位${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
-                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e) : ''}',
+                  '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
                   style: TextStyle(
                       color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
                       fontSize: AppType.small),

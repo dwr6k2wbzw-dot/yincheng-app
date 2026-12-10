@@ -1565,7 +1565,21 @@ class SupabaseRepository implements Repository {
         .where((n) => me == null || n.actorId != me)
         .toList();
     final seen = (r[1] as Map<String, dynamic>?)?['seen_at'] as String?;
-    return NotificationFeed(items, seen == null ? null : DateTime.parse(seen).toLocal());
+    // 點開過的那幾則（ops 0246；資料庫還沒更新就當沒有）
+    var read = <int, DateTime>{};
+    if (items.isNotEmpty) {
+      try {
+        final rows = await _db
+            .from('notification_item_reads')
+            .select('notification_id, read_at')
+            .inFilter('notification_id', [for (final n in items) n.id]);
+        read = {
+          for (final x in rows)
+            (x['notification_id'] as num).toInt(): DateTime.parse(x['read_at'] as String).toLocal()
+        };
+      } catch (_) {}
+    }
+    return NotificationFeed(items, seen == null ? null : DateTime.parse(seen).toLocal(), readAt: read);
   }
 
   @override
@@ -1586,6 +1600,9 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> markNotificationsSeen(String storeId) =>
       _db.rpc('mark_notifications_seen', params: {'p_store': storeId});
+
+  @override
+  Future<void> markNotificationRead(int id) => _db.rpc('mark_notification_read', params: {'p_id': id});
 
   @override
   Future<void> saveReminder(String storeId, WorkReminder r, {bool isNew = false}) async {

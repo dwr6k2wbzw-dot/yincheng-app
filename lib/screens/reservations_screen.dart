@@ -28,6 +28,7 @@ import 'onboarding_screen.dart';
 import 'reservation_floor.dart';
 import 'reservation_timeline.dart';
 import 'store_hours_screen.dart';
+import '../widgets/read_only.dart';
 
 /// 訂位管理（0050，老闆 2026-10-14）：老闆、店長、正職。客人在公開訂位頁訂位，這裡看清單、標到店／未到／取消、新增電話訂位。
 class ReservationsScreen extends StatefulWidget {
@@ -60,6 +61,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
+
+  /// 前台工作台（公版店裡的公用帳號）：客人電話預設遮住（ZG-08）
+  bool get _maskPhone => AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == _store;
+  String _phoneText(String p) => _maskPhone ? maskPhone(p) : p;
 
   // 列表／時間軸／座位圖記在這台裝置，下次打開照上次的（ChatGPT 報告 ZG-11，老闆 2026-12-07：店長常用列表，每次都要重切）
   // 公版另外取名字：跟兩家店 App 在同一個網域，不然在示範版切成列表，兩家店也跟著切（程式審查 2026-12-08）
@@ -275,17 +280,17 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             floatingActionButton: !showFab || settings == null
                 ? null
                 : _useTimeline || _useFloor
-                    ? FloatingActionButton.extended(
+                    ? ReadOnlyGate(label: '現場客', child: FloatingActionButton.extended(
                         heroTag: 'walkin',
                         onPressed: () => _walkIn(null, null),
                         icon: const Icon(Icons.directions_walk),
                         label: const Text('現場客'),
-                      )
-                    : FloatingActionButton.extended(
+                      ))
+                    : ReadOnlyGate(label: '新增訂位', child: FloatingActionButton.extended(
                         onPressed: () => _add(settings),
                         icon: const Icon(Icons.add),
                         label: Text(AppConfig.selfSignup ? '新增訂位' : '電話訂位'),
-                      ),
+                      )),
             body: _body(snap),
           ));
         },
@@ -709,7 +714,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         Text(
           [
             if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}',
-            r.phone.isEmpty ? '沒留電話' : r.phone,
+            r.phone.isEmpty ? '沒留電話' : _phoneText(r.phone),
             // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
             r.walkIn || (r.source == 'app' && r.name == _walkInName)
                 ? '現場客'
@@ -784,7 +789,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           title: Text('熟客資料・${r.name}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('電話 ${r.phone}・來過 ${g?.visits ?? 0} 次・未到 ${g?.noShows ?? 0} 次',
+              Text('電話 ${_phoneText(r.phone)}・來過 ${g?.visits ?? 0} 次・未到 ${g?.noShows ?? 0} 次',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -864,7 +869,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             // 時間軸點進來也看得到電話與完整備註（老闆 2026-10-23）
             subtitle: Text(
               [
-                r.phone.isEmpty ? '沒留電話' : r.phone,
+                r.phone.isEmpty ? '沒留電話' : _phoneText(r.phone),
                 if ((r.note ?? '').trim().isNotEmpty) '備註：${r.note!.trim()}',
               ].join('\n'),
               style: const TextStyle(fontSize: AppType.small),
@@ -896,7 +901,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           if (r.status == 'arrived' && r.clearedAt != null)
             ListTile(leading: const Icon(Icons.undo), title: const Text('取消清桌（客人還在）'), onTap: () => Navigator.pop(c, 'unclear')),
           if (r.phone.isNotEmpty)
-            ListTile(leading: const Icon(Icons.call), title: Text('打電話 ${r.phone}'), onTap: () => Navigator.pop(c, 'call')),
+            ListTile(leading: const Icon(Icons.call), title: Text('打電話 ${_phoneText(r.phone)}'), onTap: () => Navigator.pop(c, 'call')),
           if (r.status != 'arrived')
             ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('入座（已到店）'), onTap: () => Navigator.pop(c, 'arrived')),
           if (r.status != 'no_show')
@@ -2837,11 +2842,11 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(title: const Text('特殊日期')),
-        floatingActionButton: FloatingActionButton.extended(
+        floatingActionButton: ReadOnlyGate(label: '新增日期', child: FloatingActionButton.extended(
           onPressed: () => _edit(null),
           icon: const Icon(Icons.add),
           label: const Text('新增日期'),
-        ),
+        )),
         body: FutureBuilder<List<ReservationSpecialDay>>(
           future: _future,
           builder: (context, snap) {

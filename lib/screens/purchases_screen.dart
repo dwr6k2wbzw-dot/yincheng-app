@@ -24,6 +24,7 @@ import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
 import '../data/saas_words.dart';
+import '../widgets/read_only.dart';
 
 part 'purchase_extras.dart';
 
@@ -219,11 +220,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       builder: (_, showFab) => Scaffold(
             floatingActionButton: !showFab
                 ? null
-                : FloatingActionButton.extended(
+                : ReadOnlyGate(label: '新增進貨', child: FloatingActionButton.extended(
                     onPressed: _add,
                     icon: const Icon(Icons.add),
                     label: const Text('新增進貨'),
-                  ),
+                  )),
             body:
                 FutureBuilder<(List<Purchase>, Map<String, String>, DateTime?)>(
               future: _future,
@@ -321,7 +322,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                                 .canSeeMoney(widget.membership) ||
                             !AppConfig.selfSignup)
                           Text(
-                              '本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，共 ${list.length} 筆',
+                              // 明細裡還有不計入的（日報表已經記過那幾天）：摘要先說，跟「依日期看每一筆」對得起來（ZG-05）
+                              '本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，計入 ${list.length} 筆'
+                              '${covered.isEmpty ? '' : '，另有 ${covered.length} 筆不計入（日報表已經記過那幾天）'}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   color: AppColors.muted,
