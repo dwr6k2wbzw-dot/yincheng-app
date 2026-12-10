@@ -53,4 +53,19 @@ void main() {
       expect(all, contains(now), reason: now);
     }
   });
+
+  test('營業時間、公休、設定頁的常見問題找得到（老闆 2026-12-10：AI 答不出營業時間在哪裡改）', () {
+    expect([for (final f in searchFaq('營業時間')) f.$1], contains('營業時間、公休在哪裡改？'));
+    expect([for (final f in searchFaq('幾點開')) f.$1], contains('營業時間、公休在哪裡改？'));
+    expect([for (final f in searchFaq('店休')) f.$1], contains('營業時間、公休在哪裡改？'));
+    expect([for (final f in searchFaq('桌號')) f.$1], contains('桌號在哪裡設？'));
+    expect([for (final f in searchFaq('供應商帳號')) f.$1], contains('廠商的電話、匯款帳號在哪裡填？'));
+    expect([for (final f in searchFaq('費用')) f.$1], contains('月費多少？試用還剩幾天？怎麼加分店？'));
+    expect([for (final f in searchFaq('備份')) f.$1], contains('資料可以匯出或備份嗎？'));
+    final all = [for (final (q, a) in helpFaq) '$q$a'].join('\n');
+    // 跟設定頁上的名字一樣
+    for (final now in ['設定 → 營業時間與公休」', '設定 → 訂位設定」', '設定 → 訂位頁的樣子」', '設定 → 桌位」', '設定 → 廠商資料」', '設定 → 收款方式與營收分類」', '設定 → LINE 群組通知」', '⋯ → 方案與付款」', '⋯ → 匯出資料」']) {
+      expect(all, contains(now), reason: now);
+    }
+  });
 }
