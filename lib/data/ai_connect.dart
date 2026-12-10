@@ -18,6 +18,9 @@ String? authorizationIdOf(Uri u) {
   return RegExp(r'^[A-Za-z0-9_\-]+$').hasMatch(id) ? id : null;
 }
 
+/// Claude、ChatGPT 官方轉回去的網域（同意頁用來判斷要不要顯示紅字警告）
+const officialAiHosts = {'claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com'};
+
 /// 外面的 AI 要的授權（同意頁顯示用）
 class AiAuthRequest {
   const AiAuthRequest({
@@ -38,6 +41,14 @@ class AiAuthRequest {
 
   /// 轉回去的網站（給人看：claude.ai、chatgpt.com…）
   String get redirectHost => Uri.tryParse(redirectUri)?.host ?? redirectUri;
+
+  /// 轉回去的是 Claude、ChatGPT 官方網站（https、網域完全一樣）。
+  /// AI 的名字誰都能自己取（動態註冊），所以只認轉回去的網址；不是官方的，同意頁顯示紅字、要多勾一次。
+  bool get isOfficial {
+    final u = Uri.tryParse(redirectUri);
+    if (u == null || u.scheme != 'https') return false;
+    return officialAiHosts.contains(u.host.toLowerCase());
+  }
 
   factory AiAuthRequest.fromJson(String id, Map<String, dynamic> j) {
     final client = j['client'] is Map
