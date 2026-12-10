@@ -71,9 +71,12 @@ List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entrie
   final byAuto = {for (final a in sorted) if (a.autoKind != null) a.autoKind!: a};
   final buckets = <String, List<PlEntry>>{};
   final orphan = <PlEntry>[];
+  final own = <String, List<PlEntry>>{}; // 自動算、沒有對應科目的（外送抽成、現金溢短收，ops 0237）：自己一列
   for (final e in entries) {
     final a = e.accountId != null ? byId[e.accountId] : (e.autoKind != null ? byAuto[e.autoKind] : null);
-    if (a == null) {
+    if (a == null && e.accountId == null && const {'delivery_fee', 'cash_short'}.contains(e.autoKind)) {
+      if (e.amount != 0) own.putIfAbsent(e.label, () => []).add(e);
+    } else if (a == null) {
       if (e.amount != 0) orphan.add(e);
     } else {
       buckets.putIfAbsent(a.id, () => []).add(e);
@@ -93,6 +96,7 @@ List<PlAccountRow> groupByAccount(List<PlAccount> accounts, List<PlEntry> entrie
     // 只列這一區有金額的科目
     for (final a in sorted)
       if ((buckets[a.id] ?? const []).any((e) => e.amount != 0)) row(a.name, buckets[a.id]!),
+    for (final e in own.entries) row(e.key, e.value),
     if (orphan.isNotEmpty) row('未選科目', orphan),
   ];
 }
@@ -154,6 +158,8 @@ AccountStatement accountStatementOf({
   required double? payrollBase,
   required double? rentBase,
   required double cardFee,
+  double deliveryFee = 0,
+  double cashShort = 0,
   required List<ExpenseItem> items,
   required List<RecurringExpenseItem> recurring,
   List<String> warnings = const [],
@@ -163,6 +169,14 @@ AccountStatement accountStatementOf({
   final misc = <PlEntry>[
     PlEntry(autoKind: 'purchase_misc', label: '進貨雜項', amount: summary.miscCost),
     if (cardFee != 0) PlEntry(autoKind: 'card_fee', label: '刷卡手續費', amount: cardFee),
+    // 外送抽成（ops 0237）：有「外送平台抽成」科目就放那裡，沒有就自己一列；現金溢短收自己一列（溢收是負的）
+    if (deliveryFee != 0)
+      PlEntry(
+          accountId: accounts.where((a) => a.name == '外送平台抽成').firstOrNull?.id,
+          autoKind: 'delivery_fee',
+          label: '外送抽成',
+          amount: deliveryFee),
+    if (cashShort != 0) PlEntry(autoKind: 'cash_short', label: cashShort > 0 ? '現金短收' : '現金溢收', amount: cashShort),
   ];
   final rent = <PlDetail>[
     if (rentBase != null) PlDetail(baseLabel(accounts, 'rent_base', '租金'), rentBase),

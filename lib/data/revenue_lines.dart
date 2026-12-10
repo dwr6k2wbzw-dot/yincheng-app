@@ -2,7 +2,7 @@
 ///
 /// 公版的店建店時照店型帶入（酒吧：現金、信用卡、行動支付、訂金／酒水、餐食；咖啡廳：…／飲品、甜點、輕食、零售），
 /// 老闆可以改名、新增、停用、排順序。每一個都要說算在哪一格：
-///   收款方式：cash 一般收款／card 算刷卡手續費（刷卡手續費＝刷卡類合計 × 費率）
+///   收款方式：cash 一般收款／card 算刷卡手續費（刷卡手續費＝刷卡類合計 × 費率）／delivery 外送平台（抽成＝金額 × 抽成 %，ops 0237）
 ///   營收分類：drink 飲料那一組成本率／food 餐點那一組成本率／other 不算成本率
 /// 資料庫照「算在哪一格」把每天的金額加總寫回原本的固定欄位（cash、credit_card、drinks_revenue、food_revenue、
 /// other_revenue），所以成本率、損益、薪資預估的算法都不用改。
@@ -20,6 +20,9 @@ class RevenueLine {
   final String bucket;
   final int sortOrder;
   final bool active;
+
+  /// 外送平台的抽成 %（ops 0237，只有 bucket delivery 才有；null＝還沒填）
+  final double? feeRate;
   const RevenueLine({
     required this.id,
     required this.kind,
@@ -27,9 +30,11 @@ class RevenueLine {
     required this.bucket,
     this.sortOrder = 0,
     this.active = true,
+    this.feeRate,
   });
 
   bool get isPay => kind == 'pay';
+  bool get isDelivery => kind == 'pay' && bucket == 'delivery';
 
   factory RevenueLine.fromRow(Map<String, dynamic> r) => RevenueLine(
     id: r['id'] as String,
@@ -38,6 +43,7 @@ class RevenueLine {
     bucket: r['bucket'] as String,
     sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
     active: r['active'] as bool? ?? true,
+    feeRate: (r['fee_rate'] as num?)?.toDouble(),
   );
 
   Map<String, dynamic> toRow() => {
@@ -47,15 +53,17 @@ class RevenueLine {
     'bucket': bucket,
     'sort_order': sortOrder,
     'active': active,
+    'fee_rate': feeRate,
   };
 
-  RevenueLine copyWith({String? name, String? bucket, bool? active, int? sortOrder}) => RevenueLine(
+  RevenueLine copyWith({String? name, String? bucket, bool? active, int? sortOrder, double? Function()? feeRate}) => RevenueLine(
     id: id,
     kind: kind,
     name: name ?? this.name,
     bucket: bucket ?? this.bucket,
     sortOrder: sortOrder ?? this.sortOrder,
     active: active ?? this.active,
+    feeRate: feeRate != null ? feeRate() : this.feeRate,
   );
 }
 
@@ -111,6 +119,36 @@ class RevenueLineSet {
 
   /// 營收分類合計（明細合計）
   double saleTotal(Map<String, double> a) => _sum('sale', a);
+
+  /// 收銀機的現金：叫「現金」的一般收款，沒有就排最前面的一般收款（跟資料庫 0237 同一套）
+  RevenueLine? get drawerLine {
+    final cash = [for (final l in pay) if (l.bucket == 'cash') l];
+    if (cash.isEmpty) return null;
+    for (final l in cash) {
+      if (l.name == '現金') return l;
+    }
+    return cash.firstWhere((l) => l.active, orElse: () => cash.first);
+  }
+
+  /// 應有現金：收銀機那一個收款方式的金額（外送、刷卡都不算）
+  double cashExpected(Map<String, double> a) {
+    final d = drawerLine;
+    return d == null ? 0 : (a[d.id] ?? 0);
+  }
+
+  /// 這天外送平台的抽成：每個外送平台 金額 × 抽成 %（四捨五入到小數兩位，跟資料庫同一套）
+  double deliveryFee(Map<String, double> a) {
+    double fee = 0;
+    for (final e in a.entries) {
+      final l = byId(e.key);
+      if (l == null || !l.isDelivery) continue;
+      fee += (e.value * (l.feeRate ?? 0)).round() / 100;
+    }
+    return fee;
+  }
+
+  /// 有沒有外送平台（使用中的）
+  bool get hasDelivery => pay.any((l) => l.isDelivery && l.active);
 
   RevenueBuckets buckets(Map<String, double> a) {
     double cash = 0, card = 0, drink = 0, food = 0, other = 0;
@@ -174,7 +212,11 @@ Map<String, String> costGroupLabelsFor(String? storeKind) {
 }
 
 /// 收款方式算在哪一格（給人看的）
-String payBucketLabel(String bucket) => bucket == 'card' ? '算刷卡手續費' : '一般收款';
+String payBucketLabel(String bucket) => switch (bucket) {
+  'card' => '算刷卡手續費',
+  'delivery' => '外送平台（算抽成）',
+  _ => '一般收款',
+};
 
 /// 營收分類算在哪一格（給人看的）
 String saleBucketLabel(String bucket, String? storeKind) {
@@ -195,8 +237,8 @@ List<({String kind, String name, String bucket})> revenueLineTemplate(String? st
   ];
   const card = [('現金', 'cash'), ('信用卡', 'card'), ('行動支付', 'card')];
   return switch (storeKind) {
-    'cafe' => of([...card, ('外送平台', 'cash')], [('飲品', 'drink'), ('甜點', 'food'), ('輕食', 'food'), ('零售', 'other')]),
-    'restaurant' => of([...card, ('外送平台', 'cash')], [('餐點', 'food'), ('飲料', 'drink')]),
+    'cafe' => of([...card, ('外送平台', 'delivery')], [('飲品', 'drink'), ('甜點', 'food'), ('輕食', 'food'), ('零售', 'other')]),
+    'restaurant' => of([...card, ('外送平台', 'delivery')], [('餐點', 'food'), ('飲料', 'drink')]),
     'other' => of(card, [('飲料', 'drink'), ('餐點', 'food')]),
     _ => of([...card, ('訂金', 'cash')], [('酒水', 'drink'), ('餐食', 'food')]),
   };

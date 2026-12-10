@@ -148,6 +148,8 @@ abstract class Repository {
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60});
   /// 指定期間（含頭尾）的每日營收，新到舊；營收頁換月份用
   Future<List<RevenueEntry>> revenueEntriesBetween(String storeId, DateTime from, DateTime to);
+  /// 標了「差額待核對」的營業日（ops 0197；公版總覽的提醒條，新到舊、最多 62 天）。兩家店回空的
+  Future<List<DateTime>> revenueGapPendingDays(String storeId);
   /// 最早一筆每日營收的營業日；還沒有任何紀錄回 null（營收頁月份最早切到哪）
   Future<DateTime?> firstRevenueDate(String storeId);
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate);
@@ -235,7 +237,7 @@ abstract class Repository {
   RevenueLineSet? peekRevenueLines(String storeId);
   /// 新增（[id] 空白）或修改一個；回傳 id。只有老闆；已經有營收用到的不能改算在哪一格
   Future<String> saveRevenueLine(String storeId,
-      {String? id, required String kind, required String name, required String bucket, bool active = true});
+      {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate});
   /// 刪掉一個（只有沒有營收用到的；用到的請停用）
   Future<void> deleteRevenueLine(String id);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序

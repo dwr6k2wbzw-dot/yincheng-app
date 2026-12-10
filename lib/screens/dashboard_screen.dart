@@ -131,8 +131,18 @@ class _DashboardData {
   /// 當月刷卡手續費＝刷卡金額 × 費率（歸雜項）。
   /// 若該月已有手動輸入的「刷卡手續費」明細，則自動費用不計（避免與舊資料重複計算）。
   double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : s.card * cardFeeRate;
-  /// 老闆視角：加進雜項的手動金額＝一次性雜項＋每月固定雜項＋刷卡手續費
-  double ownerMiscAdd(MonthlySummary s) => itemsOf('misc') + recurringOf('misc') + cardFee(s);
+  /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
+  /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
+  bool get hasManualDeliveryFee => items.any((e) => const {'外送抽成', '外送平台抽成'}.contains(e.name.trim()));
+  double deliveryFee(MonthlySummary s) => hasManualDeliveryFee ? 0 : s.deliveryFee;
+  /// 現金短收（正＝少了、要扣；負＝溢收）：只算有填實點現金的日子（ops 0237，公版）
+  double cashShort(MonthlySummary s) => -s.cashDiff;
+  /// 自動進雜項的：刷卡手續費＋外送抽成＋現金短收（溢收是負的）
+  double autoMisc(MonthlySummary s) => cardFee(s) + deliveryFee(s) + cashShort(s);
+  /// 老闆視角：加進雜項的手動金額＝一次性雜項＋每月固定雜項＋刷卡手續費＋外送抽成（現金溢短收不算雜項成本率）
+  /// 標了「差額待核對」的營業日（ops 0197；公版總覽的提醒條，老闆 2026-12-10）
+  List<DateTime> gapDays = const [];
+  double ownerMiscAdd(MonthlySummary s) => itemsOf('misc') + recurringOf('misc') + cardFee(s) + deliveryFee(s);
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
@@ -263,6 +273,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final linesF = widget.membership.isManager
           ? repo.breakevenLines(id).then<BreakevenLines?>((v) => v, onError: (_) => null)
           : Future<BreakevenLines?>.value(null);
+      // 差額待核對的日子（ops 0197，只有公版）：讀不到就不顯示提醒條
+      final gapF = AppConfig.selfSignup
+          ? repo.revenueGapPendingDays(id).then<List<DateTime>>((v) => v, onError: (_) => const <DateTime>[])
+          : Future<List<DateTime>>.value(const []);
       // 全部同時查（原本老闆要一個等一個查 5 次）
       final r = await Future.wait<dynamic>([
         // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
@@ -299,6 +313,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.lineSet = r[2] as RevenueLineSet;
       d.prev = months.sublist(1);
       d.lines = await linesF;
+      d.gapDays = await gapF;
       if (_isOwner) {
         d.fixed = r[3] as FixedCosts;
         d.items = r[4] as List<ExpenseItem>;
@@ -374,7 +389,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           revenue: s.revenue,
           purchaseCost: s.purchaseCost,
           miscCost: s.miscCost,
-          cardFee: m.hasManualCardFee ? m.items.where(isManualCardFee).fold(0.0, (a, e) => a + e.amount) : m.cardFee(s),
+          // 外送抽成跟刷卡手續費一樣跟著營收變（ops 0237）
+          cardFee: (m.hasManualCardFee ? m.items.where(isManualCardFee).fold(0.0, (a, e) => a + e.amount) : m.cardFee(s)) + m.deliveryFee(s),
           autoRent: m.rentAuto ? (m.rentBase ?? 0) : 0,
           fixedRent: m.rentAuto ? null : m.rentBase,
           // 薪資預估裡一個算得到的人都沒有＝沒有人事資料，不當成 0 元（審查 P2）
@@ -954,11 +970,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             InfoLine(icon: null, padding: EdgeInsets.zero, text: '怎麼算的', detail: costNote),
           ]),
         );
+      final gap = _gapBanner(d);
       // 公版電腦版面（修改清單 #55）：左邊營收與來客，右邊訂位、成本率、損益
       if (isDesktop(context)) {
         return [
           monthRow,
           const SizedBox(height: 6),
+          if (gap != null) ...[gap, const SizedBox(height: 14)],
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(
               flex: 3,
@@ -984,6 +1002,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return [
         monthRow,
         const SizedBox(height: 6),
+        if (gap != null) ...[gap, const SizedBox(height: 14)],
         reservation,
         const SizedBox(height: 14),
         revenueCard,
@@ -1296,11 +1315,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 損益用的營業收入：切到未稅就扣掉預估營業稅
   double _plRevenue(_DashboardData d, MonthlySummary s) => _netOfTax ? s.revenue - _taxOf(d, s) : s.revenue;
 
+  /// 有幾天日結差額標了待核對（ops 0197，老闆 2026-12-10）：點了切到營收頁（列表上那幾天寫「差額待核對」）
+  Widget? _gapBanner(_DashboardData d) {
+    if (!AppConfig.selfSignup || d.gapDays.isEmpty) return null;
+    final n = d.gapDays.length;
+    final first = d.gapDays.last; // 最早那天
+    return Material(
+      key: const Key('gap-banner'),
+      color: AppColors.card,
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: () => AppScope.of(context).tabRequest.value = '營收',
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 10, 12),
+          child: Row(children: [
+            Icon(Icons.error_outline, size: 20, color: AppColors.warn),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                n == 1 ? '${dateText(first)}的日結差額待核對' : '有 $n 天日結差額待核對，最早是 ${dateText(first)}',
+                style: const TextStyle(fontSize: AppType.small, height: 1.4),
+              ),
+            ),
+            Text('去看', style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+            Icon(Icons.chevron_right, size: 18, color: AppColors.primary),
+          ]),
+        ),
+      ),
+    );
+  }
+
   /// 本月損益（與 _profitCard 同一算法）
   double _profitOf(_DashboardData d, MonthlySummary s) {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
-    final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.cardFee(s);
+    final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
     return _plRevenue(d, s) - s.purchaseCost - misc - rent - payroll;
   }
 
@@ -1316,7 +1366,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 手動支出明細（一次性＋每月固定）＋刷卡手續費：加在既有租金／人事之上；雜項＝進貨雜項＋手動雜項＋刷卡手續費
     final rentItems = d.itemsOf('rent') + d.recurringOf('rent');
     final payrollItems = d.itemsOf('payroll') + d.recurringOf('payroll');
-    final miscItems = d.itemsOf('misc') + d.recurringOf('misc') + d.cardFee(s);
+    final miscItems = d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
     final rent = (d.rentBase ?? 0) + rentItems;
     final payroll = (d.payrollBase ?? 0) + payrollItems;
     final misc = s.miscCost + miscItems;
@@ -1425,9 +1475,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         line('人事', payroll),
         line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
-        if (AppConfig.selfSignup && d.cardFee(s) != 0) ...[
-          line('雜項', misc - d.cardFee(s)),
-          line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+        if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
+          line('雜項', misc - d.autoMisc(s)),
+          if (d.cardFee(s) != 0) line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+          // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
+          if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
+          if (d.cashShort(s) > 0) line('現金短收', d.cashShort(s)),
+          if (d.cashShort(s) < 0) line('現金溢收', -d.cashShort(s), minus: false),
         ] else
           line('雜項', misc),
         const SizedBox(height: 2),
@@ -1490,7 +1544,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final cardFee = d.cardFee(s);
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
-    final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + cardFee;
+    final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
     final parts = d.lineSet.inUse && s.lineAmounts != null
         ? lineParts(d.lineSet, s.lineAmounts!)
         : revenueParts(widget.membership.storeName,
@@ -1515,6 +1569,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       miscDetail: [
         pl.PlLine('進貨雜項', s.miscCost, '雜項類進貨'),
         if (cardFee != 0) pl.PlLine('刷卡手續費', cardFee, '刷卡 ${ntd(s.card)} × ${_ratePct(d.cardFeeRate)}%'),
+        if (d.deliveryFee(s) != 0) pl.PlLine('外送抽成', d.deliveryFee(s), '外送平台金額 × 抽成 %'),
+        if (d.cashShort(s) != 0)
+          pl.PlLine(d.cashShort(s) > 0 ? '現金短收' : '現金溢收', d.cashShort(s), '實點現金 − 應有現金（${s.cashDays} 天）'),
         ...detail('misc', null, ''),
       ],
       rentDetail: detail('rent', d.rentBase, _rentBaseLabel),
@@ -1549,6 +1606,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       payrollBase: d.payrollBase,
       rentBase: d.rentBase,
       cardFee: d.cardFee(s),
+      deliveryFee: d.deliveryFee(s),
+      cashShort: d.cashShort(s),
       items: d.items,
       recurring: d.recurring,
       lineSet: d.lineSet,
