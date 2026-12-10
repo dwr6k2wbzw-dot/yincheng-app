@@ -340,8 +340,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 薪資預估（ops 0129）：薪率×班表；過完的月份草稿有填就用草稿的；發布後另外顯示實際應發
-  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false}) {
+  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false, _MonthData? draft}) {
     final visible = e.counted;
+    // 這個月已經有薪資草稿：預估（照班表）跟草稿（照打卡／填的時數）並排寫清楚，差在哪一行一行列（實測 1210 #2）
+    final r = draft?.report;
+    final draftGross = r == null || r.status == null || r.published
+        ? null
+        : draft!.rows.where((x) => !x.hidden && !x.exempt).fold<double>(0, (a, x) => a + (x.gross ?? 0));
+    final diffs = draftGross == null ? const <String>[] : estimateDraftDiffs(draft!.rows, e);
     Widget part(String type, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('$label・${e.countOf(type)} 人', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
@@ -352,7 +358,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Expanded(child: Text('${month.month} 月薪資預估', style: TextStyle(color: AppColors.muted))),
+          Expanded(child: Text('${month.month} 月薪資預估（照班表）', style: TextStyle(color: AppColors.muted))),
           if (e.published) Text('已發布', style: TextStyle(color: AppColors.good, fontSize: AppType.small)),
         ]),
         const SizedBox(height: 2),
@@ -360,10 +366,24 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (e.actualTotal != null)
           Text('實際應發 ${ntd(e.actualTotal!)}',
               style: TextStyle(color: AppColors.good, fontSize: AppType.small, fontFeatures: tabular)),
+        if (draftGross != null && !e.hasHidden)
+          Padding(
+            key: const Key('payroll-draft-vs-estimate'),
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                (draftGross - e.total).abs() < 1
+                    ? '薪資草稿應發 ${ntd(draftGross)}，跟預估一樣'
+                    : '薪資草稿應發 ${ntd(draftGross)}（照打卡、填的時數），跟預估差 ${ntd((e.total - draftGross).abs())}'
+                        '${diffs.isEmpty ? '' : '：\n${diffs.join('\n')}'}',
+                style: TextStyle(
+                    color: (draftGross - e.total).abs() < 1 ? AppColors.muted : AppColors.warn,
+                    fontSize: AppType.small,
+                    height: 1.5)),
+          ),
         const SizedBox(height: 10),
         Row(children: [part('monthly', '月薪'), part('daily', '日薪'), part('hourly', '時薪')]),
         const SizedBox(height: 10),
-        Text('應發＝扣勞健保前。月薪算整月，日薪、時薪照班表的天數、時數；月份過完、薪資有填的改用填的。',
+        Text('應發＝扣勞健保前。月薪算整月，日薪、時薪照班表的天數、時數；月份過完、薪資有填的改用填的；發布後改用實際應發。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         if (_owner)
           Padding(
@@ -517,7 +537,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ]),
         const SizedBox(height: 8),
         Wrap(spacing: 24, runSpacing: 8, children: [
-          _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : '待補齊薪資資料')),
+          // 一個要計薪的人都沒有：不是「待補齊」（實測 1210 #26）
+          _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
           if (r.costTotal != null) _figure('人事成本', ntd(r.costTotal!)),
           _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
           _figure('人事成本率', pct(r.costRate)),
@@ -760,7 +781,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ],
-              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked), const SizedBox(height: 8)],
+              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked, draft: d), const SizedBox(height: 8)],
               if (d.report.status == null)
                 SectionCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

@@ -1536,6 +1536,8 @@ class AppNotification {
   final String title;
   final String? body;
   final DateTime? refMonth;
+  /// 訂位、交接、提醒的 id（訂位通知用來讀最新狀態，實測 1210 #7）
+  final String? refId;
   final String? actorId;
   final String actorName;
   final DateTime createdAt;
@@ -1545,6 +1547,7 @@ class AppNotification {
     required this.title,
     this.body,
     this.refMonth,
+    this.refId,
     this.actorId,
     this.actorName = '',
     required this.createdAt,
@@ -1556,6 +1559,7 @@ class AppNotification {
         // 0092 網路訂位沒有來源寫「來源 不明」：客人是直接打開訂位頁訂的，寫「訂位頁」（實測 12/9）
         body: (r['body'] as String?)?.replaceAll('・來源 不明', '・來源 訂位頁'),
         refMonth: r['ref_month'] == null ? null : DateTime.parse(r['ref_month'] as String),
+        refId: r['ref_id'] as String?,
         actorId: r['actor_id'] as String?,
         // 功能許願的通知：Claude 一律顯示成「後臺」（老闆 2026-10-27）
         actorName: (r['actor_name'] as String? ?? '').replaceAll('Claude', '後臺'),

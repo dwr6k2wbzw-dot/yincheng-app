@@ -580,7 +580,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           ),
         () {
           // 每天名額（0052）：組數、人數、大桌
-          final lim = settings.limitsFor(_day, _special);
+          // 只用正在看的這天的特殊日期：換日期讀到一半時 _special 還是上一天的（實測 1210 #12：切回 12/10 閃出特殊日期）
+          final sp = _special != null && DateUtils.isSameDay(_special!.day, _day) ? _special : null;
+          final lim = settings.limitsFor(_day, sp);
           // 名額只算訂位，不算現場客（跟資料庫口徑一致；健檢 2026-11-01 Bug 2）
           final booked = active.where((r) => !r.walkIn).toList();
           final walkIns = active.length - booked.length;
@@ -611,8 +613,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 Text('這天不開放線上訂位${lim.note == null ? '' : '（${lim.note}）'}',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
               else
-                Text('${lim.largeSize} 位以上：${cap(large, lim.maxLarge)} 組${_special != null ? '・這天是特殊日期' : ''}',
+                Text('${lim.largeSize} 位以上：${cap(large, lim.maxLarge)} 組',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (!lim.closed && sp != null)
+                Text(specialDayText(sp),
+                    key: const Key('res-special-day'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
               // 0091 網路訂位從哪裡來（Google／IG／FB…）
               () {
                 final web = booked.where((r) => r.source == 'web').toList();
@@ -663,11 +668,18 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             if (_useTimeline || _useFloor) ...[
               const SizedBox(width: 8),
               // 三個分頁後放不下文字按鈕，改成圖示（長按有說明）；列表模式的右下角大按鈕才是電話訂位
-              IconButton.outlined(
-                key: const Key('res-add-icon'),
-                tooltip: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
-                onPressed: () => _add(settings),
-                icon: const Icon(Icons.add_call, size: 20),
+              // 說明浮在按鈕上面，不要往下蓋住時間軸的時間（實測 1210 #27：遮到 02:00）
+              Tooltip(
+                message: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
+                preferBelow: false,
+                child: ReadOnlyGate(
+                  label: AppConfig.selfSignup ? '新增訂位' : '電話訂位',
+                  child: IconButton.outlined(
+                    key: const Key('res-add-icon'),
+                    onPressed: () => _add(settings),
+                    icon: const Icon(Icons.add_call, size: 20),
+                  ),
+                ),
               ),
             ],
           ]);
@@ -904,7 +916,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             ListTile(leading: const Icon(Icons.call), title: Text('打電話 ${_phoneText(r.phone)}'), onTap: () => Navigator.pop(c, 'call')),
           if (r.status != 'arrived')
             ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('入座（已到店）'), onTap: () => Navigator.pop(c, 'arrived')),
-          if (r.status != 'no_show')
+          // 已經入座（含清桌）、現場客不會是未到（實測 1210 #13）；入座按錯的先「改回已確認」
+          if (r.status != 'no_show' && r.status != 'arrived' && r.seatedAt == null && !r.walkIn && !(r.source == 'app' && r.name == _walkInName))
             ListTile(leading: const Icon(Icons.person_off_outlined), title: const Text('未到（no-show）'), onTap: () => Navigator.pop(c, 'no_show')),
           if (r.status != 'confirmed' && !r.walkIn)
             ListTile(leading: const Icon(Icons.undo), title: const Text('改回已確認'), onTap: () => Navigator.pop(c, 'confirmed')),
@@ -1402,6 +1415,27 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     if (phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8) {
       showMessage(context, '電話看起來不完整（可以留空白）', error: true);
       return;
+    }
+    // 時間已經過了、人數特別多：先問一句（實測 1210 #22）；現場客本來就是現在，不問；改訂位沒動日期時間、人數不問
+    final ex0 = widget.existing;
+    final changed = ex0 == null || !sameDay(ex0.date, date) || ex0.time != time || ex0.party != party;
+    final warns = raw == _walkInName || !changed ? const <String>[] : reservationEntryWarnings(date, time, party, taipeiNow());
+    if (warns.isNotEmpty) {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('確認一下'),
+          content: Text(warns.join('\n')),
+          actions: [
+            TextButton(key: const Key('res-entry-back'), onPressed: () => Navigator.pop(c, false), child: const Text('回去改')),
+            FilledButton(
+                key: const Key('res-entry-go'),
+                onPressed: () => Navigator.pop(c, true),
+                child: Text(_editing ? '還是儲存' : '還是新增')),
+          ],
+        ),
+      );
+      if (ok != true || !mounted) return;
     }
     setState(() => _saving = true);
     final repo = AppScope.of(context).repo;

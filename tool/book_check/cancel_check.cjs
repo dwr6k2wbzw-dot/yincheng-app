@@ -37,6 +37,22 @@ const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.
     check('三種語言都開：照舊可以切', await visibleLangs(p), ['zh', 'en', 'ja']);
     await b.close();
   }
+  // 實測 1210 #1：取消前在頁面上問一次（寫日期、時段、人數），按「不要取消」不會送出
+  {
+    const { b, p } = await open(['zh'], 4, 'zh-TW');
+    let cancelled = 0;
+    await p.route('**/rest/v1/rpc/cancel_reservation', (r) => { cancelled++; r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...booking(['zh']), status: 'cancelled', can_cancel: false, can_change: false }) }); });
+    await p.click('#go');
+    check('按取消：先出現確認', await p.isVisible('#cfm'), true);
+    check('確認寫出日期時段人數', /19:00/.test(await p.textContent('#cfmText')) && /2 位/.test(await p.textContent('#cfmText')), true);
+    await p.click('#cno');
+    check('按不要取消：沒有送出、按鈕回來', [cancelled, await p.isVisible('#go')], [0, true]);
+    await p.click('#go');
+    await p.click('#cyes');
+    await p.waitForTimeout(300);
+    check('按確定取消才送出', cancelled, 1);
+    await b.close();
+  }
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();

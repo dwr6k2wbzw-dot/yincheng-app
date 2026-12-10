@@ -14,6 +14,7 @@ import '../services/clock.dart';
 import '../services/pl_export.dart' as pl;
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import '../widgets/unsaved_guard.dart';
 import 'staff_leave.dart';
 import 'attendance_check_screen.dart';
@@ -1119,9 +1120,12 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                   if (x != null) set(() => from = x);
                 },
               ),
-              TextField(
+              // 負號、字母打了不收、欄位下面說原因（實測 1210 #14：-5000 打得進去）；時薪可以有小數
+              NumberField(
                   controller: amount,
-                  keyboardType: TextInputType.number,
+                  decimals: true,
+                  grouping: false,
+                  negative: '金額不能是負數',
                   onChanged: (_) => set(() => amountErr = null),
                   decoration: InputDecoration(
                       labelText: '金額',
@@ -1129,14 +1133,15 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                       helperText: wageNote(),
                       helperMaxLines: 3,
                       helperStyle: TextStyle(color: AppColors.warn))),
-              TextField(
+              NumberField(
                   controller: insured,
-                  keyboardType: TextInputType.number,
+                  grouping: false,
                   onChanged: (_) => insuredErr == null ? null : set(() => insuredErr = null),
                   decoration: InputDecoration(labelText: '投保薪資級距（可空白）', errorText: insuredErr)),
-              TextField(
+              NumberField(
                   controller: pension,
-                  keyboardType: TextInputType.number,
+                  decimals: true,
+                  grouping: false,
                   onChanged: (_) => pensionErr == null ? null : set(() => pensionErr = null),
                   decoration: InputDecoration(labelText: '勞退自提 %（0～6）', errorText: pensionErr)),
             ]),

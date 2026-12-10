@@ -290,6 +290,26 @@ String reservationStatusText(Reservation r) => r.needsCheck
 /// 還沒到時間就按入座：差超過這麼多分鐘先問一句（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
 const seatEarlyAskMinutes = 60;
 
+/// 訂位通知寫的是發出當下的狀態（「改人數申請…，待確認」）；之後核准、婉拒、取消了，
+/// 清單照訂位現在的狀態改寫（實測 1210 #7）。訂位讀不到（刪了、不在範圍）照原本的字
+String? reservationNoticeBody(String title, String? body, Reservation? r) {
+  if (body == null || r == null) return body;
+  final String? now = r.status == 'cancelled'
+      ? '已取消'
+      : title == '改人數申請'
+          ? switch (r.partyRequestStatus) {
+              'approved' => '已核准',
+              'rejected' => '已婉拒',
+              // 申請被清掉：還是已確認＝客人自己撤回；入座、未到時店家沒處理就清掉了，不改字
+              null => r.status == 'confirmed' ? '客人已撤回' : null,
+              _ => null,
+            }
+          : null;
+  if (now == null) return body;
+  if (body.endsWith('，待確認')) return '${body.substring(0, body.length - 4)}，$now';
+  return '$body（$now）';
+}
+
 /// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
 /// 「0912-345-678」→「0912-***-678」；按「打電話」照樣撥得出去
 String maskPhone(String phone) {
@@ -304,6 +324,24 @@ int? minutesBeforeSlot(Reservation r, DateTime taipeiWallNow) {
   if (at == null || !isSameBizDay(r.date, taipeiWallNow)) return null;
   final now = DateTime.utc(taipeiWallNow.year, taipeiWallNow.month, taipeiWallNow.day, taipeiWallNow.hour, taipeiWallNow.minute);
   return at.difference(now).inMinutes;
+}
+
+/// 店家新增／改訂位時先問一句的事（實測 1210 #22：選昨天直接建立成功、人數 999 直接套用）：
+/// 時間已經過了（補登）、一組超過 [bigParty] 位。[slotTime] 是「HH:mm」，早上 6 點前算營業日的隔天凌晨
+const bigParty = 50;
+List<String> reservationEntryWarnings(DateTime date, String slotTime, int party, DateTime taipeiWallNow) {
+  final out = <String>[];
+  final p = slotTime.split(':');
+  final h = p.isEmpty ? null : int.tryParse(p[0]);
+  final m = p.length < 2 ? null : int.tryParse(p[1]);
+  if (h != null && m != null) {
+    var at = DateTime.utc(date.year, date.month, date.day, h, m);
+    if (h < 6) at = at.add(const Duration(days: 1));
+    final now = DateTime.utc(taipeiWallNow.year, taipeiWallNow.month, taipeiWallNow.day, taipeiWallNow.hour, taipeiWallNow.minute);
+    if (at.isBefore(now)) out.add('${date.month}/${date.day} $slotTime 已經過了，這筆是補登過去的訂位');
+  }
+  if (party > bigParty) out.add('一組 $party 位，比平常多很多，確認沒有打錯');
+  return out;
 }
 
 /// 訂位那一刻（台北牆上時鐘；早上 6 點前的時段算營業日的隔天凌晨）；時間格式不對回 null
@@ -507,6 +545,17 @@ class ReservationSpecialDay {
         maxLarge: (r['max_large'] as num?)?.toInt(),
         note: r['note'] as String?,
       );
+}
+
+/// 訂位頁上「這天是特殊日期」那一句，寫出這天的名額（實測 1210 #12：原本只寫特殊日期，看不出設了什麼）
+String specialDayText(ReservationSpecialDay s) {
+  final caps = [
+    if (s.maxGroups != null) '最多 ${s.maxGroups} 組',
+    if (s.maxGuests != null) '最多 ${s.maxGuests} 位',
+    if (s.maxLarge != null) '大桌最多 ${s.maxLarge} 組',
+  ];
+  final note = (s.note ?? '').trim();
+  return '這天是特殊日期${caps.isEmpty ? '' : '（${caps.join('、')}）'}${note.isEmpty ? '' : '：$note'}';
 }
 
 /// 熟客資料（0052）：以電話數字對回
