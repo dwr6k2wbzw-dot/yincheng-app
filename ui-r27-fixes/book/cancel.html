@@ -13,7 +13,7 @@
 <meta name="robots" content="noindex"><script>window.YC_SAAS=1;</script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=3af5d4ff">
+<link rel="stylesheet" href="style.css?v=accabf2a">
 </head>
 <body>
 <main>
@@ -25,9 +25,9 @@
   <p class="powered" id="powered" hidden></p>
   <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
 </main>
-<script src="common.js?v=3af5d4ff"></script>
-<script src="i18n.js?v=3af5d4ff"></script>
-<script src="demo.js?v=3af5d4ff"></script>
+<script src="common.js?v=accabf2a"></script>
+<script src="i18n.js?v=accabf2a"></script>
+<script src="demo.js?v=accabf2a"></script>
 <script>
 (async function () {
   const t = new URLSearchParams(location.search).get('t') || '';
@@ -66,7 +66,9 @@
         '<p class="note">' + T('changeNote', r.party) + '</p>' +
         '<p class="err" id="perr" hidden></p><button class="primary ghost" id="pgo">' + (pending ? T('editChange') : T('sendChange')) + '</button>';
     }
-    if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>';
+    if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>' +
+      '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(r.date) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
+      '<button class="primary danger" id="cyes">' + T('cancelYes') + '</button><button class="primary ghost" id="cno">' + T('cancelKeep') + '</button></div>';
     const rows = [];
     if (r.address) {
       const q = encodeURIComponent(r.address.replace(/[（(].*?[）)]/g, '').trim());
@@ -100,16 +102,20 @@
       };
     }
     const go = document.getElementById('go');
-    if (go) go.onclick = async () => {
-      if (!confirm(T('cancelConfirm'))) return;
-      go.disabled = true; go.textContent = T('cancelling');
+    const cfm = document.getElementById('cfm');
+    if (go) go.onclick = () => { go.hidden = true; cfm.hidden = false; };
+    const cno = document.getElementById('cno');
+    if (cno) cno.onclick = () => { cfm.hidden = true; go.hidden = false; };
+    const cyes = document.getElementById('cyes');
+    if (cyes) cyes.onclick = async () => {
+      cyes.disabled = true; cno.disabled = true; cyes.textContent = T('cancelling');
       try {
         const r2 = await YC.rpc('cancel_reservation', { p_token: t });
         show(r2, T('cancelled'));
         YC.mail(t, 'cancel');
       } catch (ex) {
         const e = document.getElementById('err'); e.textContent = YCI.err(ex.message); e.hidden = false;
-        go.disabled = false; go.textContent = T('cancelBtn');
+        cyes.disabled = false; cno.disabled = false; cyes.textContent = T('cancelYes');
       }
     };
   }
