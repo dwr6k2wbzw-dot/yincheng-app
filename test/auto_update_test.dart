@@ -118,37 +118,76 @@ void main() {
     });
   });
 
-  group('自動換新版', () {
-    testWidgets('有新版、2 分鐘沒碰：自己換，帶著現在的分頁', (tester) async {
+  group('自動換新版（只在打開時換，老闆 2026-12-10）', () {
+    Future<void> away(WidgetTester tester, _Fake f, Duration d) async {
+      await _lifecycle(tester, [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused
+      ]);
+      f.t = f.t.add(d); // 在背景（計時器沒在走）
+      await _lifecycle(tester, [
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed
+      ]);
+    }
+
+    Future<void> twoSeconds(WidgetTester tester, _Fake f) async {
+      f.t = f.t.add(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 2));
+    }
+
+    testWidgets('用到一半、放著不動：不問、不換', (tester) async {
+      final f = await _pump(tester);
+      await _wait(tester, f, const Duration(minutes: 30));
+      expect(f.checks, 0);
+      expect(f.reloads, isEmpty);
+    });
+
+    testWidgets('從背景切回來：馬上問；2 秒內沒人碰就換，帶著現在的分頁', (tester) async {
       shownTab.value = '訂位';
       final f = await _pump(tester);
-      await _wait(tester, f, const Duration(seconds: 90));
-      expect(f.reloads, isEmpty, reason: '還不到 2 分鐘');
-      await _wait(tester, f, const Duration(seconds: 30));
+      await away(tester, f, const Duration(minutes: 10));
+      expect(f.fresh, [true]);
+      expect(f.reloads, isEmpty, reason: '先等 2 秒，還沒送完的存檔先送完');
+      await twoSeconds(tester, f);
       expect(f.reloads, ['訂位']);
-      await _wait(tester, f, const Duration(minutes: 5));
-      expect(f.reloads, hasLength(1), reason: '已經在重新載入，不再換');
     });
 
-    testWidgets('沒有新版：不換，2 分鐘問一次', (tester) async {
-      final f = await _pump(tester)
-        ..hasNew = false;
-      await _wait(tester, f, const Duration(minutes: 6));
-      expect(f.reloads, isEmpty);
-      expect(f.checks, 3);
-    });
-
-    testWidgets('剛碰過：從最後一次碰算 2 分鐘', (tester) async {
+    testWidgets('只切出去一下（不到 2 分鐘）：不換', (tester) async {
       final f = await _pump(tester);
-      await _wait(tester, f, const Duration(seconds: 90));
-      await tester.tap(find.text('主畫面'));
-      await _wait(tester, f, const Duration(seconds: 90));
+      await away(tester, f, const Duration(seconds: 30));
+      await twoSeconds(tester, f);
       expect(f.reloads, isEmpty);
-      await _wait(tester, f, const Duration(seconds: 60));
+      await _wait(tester, f, const Duration(minutes: 10));
+      expect(f.reloads, isEmpty, reason: '用到一半不換');
+    });
+
+    testWidgets('切回來馬上點了畫面：這次不換，下次打開再換', (tester) async {
+      final f = await _pump(tester);
+      await away(tester, f, const Duration(minutes: 10));
+      f.t = f.t.add(const Duration(seconds: 1));
+      await tester.tap(find.text('主畫面'));
+      await twoSeconds(tester, f);
+      expect(f.reloads, isEmpty);
+      await _wait(tester, f, const Duration(minutes: 10));
+      expect(f.reloads, isEmpty);
+      await away(tester, f, const Duration(minutes: 5));
+      await twoSeconds(tester, f);
       expect(f.reloads, hasLength(1));
     });
 
-    testWidgets('開著對話框（或另外開的頁面）：不換；關掉之後才換', (tester) async {
+    testWidgets('沒有新版：不換', (tester) async {
+      final f = await _pump(tester)
+        ..hasNew = false;
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
+      expect(f.checks, 1);
+      expect(f.reloads, isEmpty);
+    });
+
+    testWidgets('開著對話框（或另外開的頁面）：不換', (tester) async {
       final f = await _pump(tester,
           home: Scaffold(
             body: Builder(
@@ -162,89 +201,41 @@ void main() {
           ));
       await tester.tap(find.text('打開'));
       await tester.pumpAndSettle();
-      await _wait(tester, f, const Duration(minutes: 5));
+      f.t = f.t.add(const Duration(minutes: 3));
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
       expect(f.reloads, isEmpty);
-      f.nav.currentState!.pop();
-      await tester.pumpAndSettle();
-      await _wait(tester, f, const Duration(seconds: 30));
-      expect(f.reloads, hasLength(1));
     });
 
     testWidgets('游標在輸入框裡：不換', (tester) async {
       final f = await _pump(tester,
           home: const Scaffold(body: TextField(autofocus: true)));
       await tester.pump();
-      await _wait(tester, f, const Duration(minutes: 5));
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
       expect(f.reloads, isEmpty);
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump();
-      await _wait(tester, f, const Duration(seconds: 30));
-      expect(f.reloads, hasLength(1));
     });
 
     testWidgets('登入、建店填到一半：不換', (tester) async {
-      var filled = true;
-      bool form() => filled;
+      bool form() => true;
       autoUpdateBlockers.add(form);
       final f = await _pump(tester);
-      await _wait(tester, f, const Duration(minutes: 5));
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
       expect(f.reloads, isEmpty);
-      filled = false;
-      await _wait(tester, f, const Duration(seconds: 30));
-      expect(f.reloads, hasLength(1));
     });
 
-    testWidgets('這個新版剛自動換過（載回來還是舊的）：不一直試，2 分鐘後再問', (tester) async {
+    testWidgets('這個新版剛自動換過（載回來還是舊的）：這次不再試，下次打開再問', (tester) async {
       final f = await _pump(tester)
         ..reloadOk = false;
-      await _wait(tester, f, const Duration(minutes: 2));
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
       expect(f.reloads, hasLength(1));
-      await _wait(tester, f, const Duration(seconds: 90));
+      await _wait(tester, f, const Duration(minutes: 10));
       expect(f.reloads, hasLength(1));
-      await _wait(tester, f, const Duration(seconds: 30));
+      await away(tester, f, const Duration(minutes: 10));
+      await twoSeconds(tester, f);
       expect(f.reloads, hasLength(2));
-    });
-
-    testWidgets('從背景切回來：馬上問；2 秒內沒人碰就換', (tester) async {
-      final f = await _pump(tester);
-      await _lifecycle(tester, [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused
-      ]);
-      f.t = f.t.add(const Duration(minutes: 10)); // 在背景 10 分鐘（計時器沒在走）
-      await _lifecycle(tester, [
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed
-      ]);
-      expect(f.fresh, contains(true));
-      expect(f.reloads, isEmpty, reason: '先等 2 秒，還沒送完的存檔先送完');
-      f.t = f.t.add(const Duration(seconds: 2));
-      await tester.pump(const Duration(seconds: 2));
-      expect(f.reloads, hasLength(1));
-    });
-
-    testWidgets('從背景切回來、馬上點了畫面：不換，等 2 分鐘沒碰', (tester) async {
-      final f = await _pump(tester);
-      await _lifecycle(tester, [
-        AppLifecycleState.inactive,
-        AppLifecycleState.hidden,
-        AppLifecycleState.paused
-      ]);
-      f.t = f.t.add(const Duration(minutes: 10));
-      await _lifecycle(tester, [
-        AppLifecycleState.hidden,
-        AppLifecycleState.inactive,
-        AppLifecycleState.resumed
-      ]);
-      f.t = f.t.add(const Duration(seconds: 1));
-      await tester.tap(find.text('主畫面'));
-      f.t = f.t.add(const Duration(seconds: 1));
-      await tester.pump(const Duration(seconds: 1));
-      expect(f.reloads, isEmpty);
-      await _wait(tester, f, const Duration(minutes: 2, seconds: 30));
-      expect(f.reloads, hasLength(1));
     });
 
     testWidgets('示範版（關掉）：不問、不換', (tester) async {

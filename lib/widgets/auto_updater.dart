@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -7,10 +5,11 @@ import '../data/auto_update.dart';
 import '../data/data_changes.dart';
 
 /// 自動更新（老闆 2026-12-08「客戶端有辦法做到自動更新嗎？不要手動按更新」；兩家店和公版都有，示範版沒有）：
-/// 每 2 分鐘、從背景切回來時問一次有沒有新版；有的話等不會打斷人的時候自己重新載入：
-/// 只有主畫面（沒有另外開的頁面、對話框、選單）、沒有在打字、沒有填到一半、2 分鐘沒碰（在背景的時間也算）。
-/// 從背景切回來先等 2 秒（還沒送完的存檔先送完），這 2 秒內沒人碰才換。
-/// 換不了（一直有人在用、開著別的頁面）就照舊由小鈴鐺提醒「App 有新版本」。
+/// 老闆 2026-12-10「為什麼 App 會沒事一段時間自己跳更新」→ 選「只在打開時換」：用到一半不換，
+/// 只有從背景切回來（重新打開）時問一次有沒有新版，有的話：
+/// 只有主畫面（沒有另外開的頁面、對話框、選單）、沒有在打字、沒有填到一半、在背景夠久（2 分鐘），
+/// 切回來先等 2 秒（還沒送完的存檔先送完），這 2 秒內沒人碰才換。
+/// 換不了就等下一次打開；平常照舊由小鈴鐺提醒「App 有新版本」。完全關掉再打開本來就是新版。
 class AutoUpdater extends StatefulWidget {
   const AutoUpdater({
     super.key,
@@ -43,9 +42,7 @@ class AutoUpdater extends StatefulWidget {
 }
 
 class _AutoUpdaterState extends State<AutoUpdater> with WidgetsBindingObserver {
-  Timer? _timer;
   late DateTime _touched; // 最後一次有人碰畫面（打開的時候算一次）
-  DateTime? _checked;
   bool _pending = false;
   bool _checking = false;
   bool _reloading = false;
@@ -65,12 +62,10 @@ class _AutoUpdaterState extends State<AutoUpdater> with WidgetsBindingObserver {
     if (!widget.enabled) return;
     WidgetsBinding.instance.addObserver(this);
     HardwareKeyboard.instance.addHandler(_onKey);
-    _timer = Timer.periodic(const Duration(seconds: 30), (_) => _tick());
   }
 
   @override
   void dispose() {
-    _timer?.cancel();
     if (widget.enabled) {
       WidgetsBinding.instance.removeObserver(this);
       HardwareKeyboard.instance.removeHandler(_onKey);
@@ -89,18 +84,11 @@ class _AutoUpdaterState extends State<AutoUpdater> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s != AppLifecycleState.resumed) return;
     final back = widget.now();
+    _pending = false; // 每次打開重新問
     _check(fresh: true)
         .then((_) => Future<void>.delayed(const Duration(seconds: 2), () {
               if (mounted && !_touched.isAfter(back)) _tryReload();
             }));
-  }
-
-  Future<void> _tick() async {
-    final last = _checked;
-    final due =
-        last == null || widget.now().difference(last) >= autoUpdateCheckEvery;
-    if (!_pending && due) await _check();
-    _tryReload();
   }
 
   Future<void> _check({bool fresh = false}) async {
@@ -111,7 +99,6 @@ class _AutoUpdaterState extends State<AutoUpdater> with WidgetsBindingObserver {
     } catch (_) {
       _pending = false;
     } finally {
-      _checked = widget.now();
       _checking = false;
     }
   }
@@ -136,12 +123,10 @@ class _AutoUpdaterState extends State<AutoUpdater> with WidgetsBindingObserver {
     if (!safe) return;
     if (widget.reload(shownTab.value)) {
       _reloading = true; // 正在重新載入：不再問、不再換
-      _timer?.cancel();
       return;
     }
-    // 換不了（這個新版剛自動換過、載回來還是舊的）：2 分鐘後再問，平常交給小鈴鐺
+    // 換不了（這個新版剛自動換過、載回來還是舊的）：等下一次打開，平常交給小鈴鐺
     _pending = false;
-    _checked = widget.now();
   }
 
   @override
