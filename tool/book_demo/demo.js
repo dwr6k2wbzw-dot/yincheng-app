@@ -44,7 +44,7 @@
         const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
         // 過了當天截止：今天不列（同正式的 reservation_first_day），回截止時間（ops 0219）
         if (hm >= cut) { todayClosedAt = cut; continue; }
-        slots = slots.filter((t) => t > hm);
+        slots = slots.filter((t) => t < '06:00' || t > hm); // 早上 6 點前的時段是今晚之後的凌晨（ops 0239）
       }
       // 這天的訂位：訂位頁送出的＋App 那邊的（電話訂位、範例店的；現場客、匯入的不算，App 寫在 c.app）
       const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];

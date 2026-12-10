@@ -2,6 +2,10 @@
 /// 兩家店沒有訂閱紀錄（managed=false），畫面上什麼都不顯示。
 library;
 
+/// 登入頁、開店註冊頁寫的試用和月費（正式版第二輪實測 12/10 #6）。
+/// 改試用天數或價錢，資料庫 trial_days／price_first_store／price_extra_store 和條款要一起改
+const signupOfferText = '免費試用 60 天，不用綁信用卡；之後每月 \$990，分店每家 \$690';
+
 class SubscriptionStatus {
   const SubscriptionStatus({
     required this.managed,
@@ -17,6 +21,8 @@ class SubscriptionStatus {
     this.closing = false,
     this.deleteAfter,
     this.bookingPauseAt,
+    this.branchClosed = false,
+    this.openStores,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -42,9 +48,15 @@ class SubscriptionStatus {
   /// 客人線上訂位頁哪一刻起暫停（ops 0192：試用到期 14 天後、扣款失敗 21 天後、停權馬上；null＝不會暫停）
   final DateTime? bookingPauseAt;
 
+  /// 這家分店關閉了（ops 0240）：只能看、月費不算；老闆可以在「方案與付款」重新打開
+  final bool branchClosed;
+
+  /// 帳號底下還開著幾家（ops 0240；資料庫還沒更新是 null）
+  final int? openStores;
+
   static const none = SubscriptionStatus(managed: false);
 
-  bool get readOnly => managed && access != 'full';
+  bool get readOnly => managed && (access != 'full' || branchClosed);
   bool get trial => status == 'trial';
 
   factory SubscriptionStatus.fromJson(Map<String, dynamic> j) {
@@ -64,6 +76,8 @@ class SubscriptionStatus {
       closing: j['closing'] == true,
       deleteAfter: d(j['delete_after']),
       bookingPauseAt: d(j['booking_pause_at']),
+      branchClosed: j['branch_closed'] == true,
+      openStores: i(j['open_stores']),
     );
   }
 }
@@ -76,6 +90,13 @@ class SubscriptionStatus {
     final when = s.deleteAfter == null ? '' : '，${closeDayText(s.deleteAfter!)}會刪除所有資料';
     return (
       text: owner ? '這家店已經申請刪除$when。要繼續用，到「方案與付款」恢復。' : '這家店已經申請刪除$when，現在只能看。',
+      warn: true
+    );
+  }
+  // 關閉的分店（ops 0240）
+  if (s.branchClosed) {
+    return (
+      text: owner ? '這家分店已經關閉，現在只能看、匯出。要再用，到「方案與付款」重新打開。' : '這家分店已經關閉，現在只能看。',
       warn: true
     );
   }
@@ -109,6 +130,7 @@ class SubscriptionStatus {
 /// 標題列那條右邊的按鈕字（第五份報告 U22，老闆 2026-12-07）：只能看的時候寫要做什麼，不只寫「方案」
 String subscriptionBannerAction(SubscriptionStatus s) {
   if (s.closing) return '恢復';
+  if (s.branchClosed) return '重新打開';
   if (s.access == 'suspended' || s.readOnly || s.status == 'past_due') return '付款繼續使用';
   return '看方案';
 }
@@ -116,7 +138,8 @@ String subscriptionBannerAction(SubscriptionStatus s) {
 /// 資料庫「只能看」擋下來的訊息（ops 0188／0190／0222 的 READONLY：，friendlyError 拿掉代碼之後的字）。
 /// 提示條看到這種就多一顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）
 bool isReadOnlyMessage(String msg) =>
-    msg.startsWith('試用已經結束') || msg.startsWith('這家店的帳號已經停用') || msg.startsWith('這家店已經申請刪除');
+    msg.startsWith('試用已經結束') || msg.startsWith('這家店的帳號已經停用') || msg.startsWith('這家店已經申請刪除') ||
+    msg.startsWith('這家分店已經關閉');
 
 /// 試用到期後會怎樣，照日子排一條（第五份報告 U23）：試用結束 → 只能看 → 14 天後訂位頁暫停 → 付款馬上恢復。
 /// 不是試用中、或還不知道試用哪天結束回空的

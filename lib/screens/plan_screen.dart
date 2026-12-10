@@ -88,6 +88,11 @@ class _PlanScreenState extends State<PlanScreen> {
           ]),
         ),
         // 刪除店家（ops 0190，#13）：放在最下面；申請了之後這裡變成「恢復」
+        // 只關這一家分店（ops 0240，正式版第二輪實測 #5）：還有別家開著才出現；關了之後變成「重新打開」
+        if (s.managed && !s.closing && (s.branchClosed || (s.openStores ?? s.storeCount) > 1)) ...[
+          const SizedBox(height: 24),
+          _BranchCard(s: s, membership: widget.membership),
+        ],
         if (s.managed) ...[
           const SizedBox(height: 24),
           _CloseCard(s: s, membership: widget.membership),
@@ -361,6 +366,81 @@ class _AiQuotaCardState extends State<_AiQuotaCard> {
   }
 }
 
+/// 關閉這家分店／重新打開（ops 0240）
+class _BranchCard extends StatefulWidget {
+  const _BranchCard({required this.s, required this.membership});
+  final SubscriptionStatus s;
+  final Membership membership;
+  @override
+  State<_BranchCard> createState() => _BranchCardState();
+}
+
+class _BranchCardState extends State<_BranchCard> {
+  bool _busy = false;
+
+  Future<void> _reopen() async {
+    final state = AppScope.of(context);
+    setState(() => _busy = true);
+    try {
+      await state.repo.reopenBranch(widget.membership.storeId);
+      await state.loadSubscription();
+      if (mounted) showMessage(context, '已經重新打開，月費照算這一家。');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _close() async {
+    final state = AppScope.of(context);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => _CloseDialog(membership: widget.membership, storeCount: 1, branch: true),
+    );
+    await state.loadSubscription();
+    if (ok == true && mounted) showMessage(context, '這家分店已經關閉，月費不再算這一家。');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final closed = widget.s.branchClosed;
+    final name = widget.membership.storeName;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text(closed ? '重新打開這家分店' : '關閉這家分店',
+              style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          Text(
+              closed
+                  ? '「$name」已經關閉，現在只能看、匯出，月費不算這一家。重新打開之後照常使用，月費多算 \$${widget.s.priceExtra ?? 690}。'
+                  : '只關「$name」，其他店照常。關了之後這家只能看、匯出，線上訂位停止，月費少算 \$${widget.s.priceExtra ?? 690}；資料留著，之後可以重新打開。',
+              style: TextStyle(color: AppColors.muted, height: 1.5)),
+          const SizedBox(height: 12),
+          if (closed)
+            FilledButton(
+              key: const Key('branch-reopen'),
+              onPressed: _busy ? null : _reopen,
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('重新打開'),
+            )
+          else
+            OutlinedButton(
+              key: const Key('branch-close'),
+              onPressed: _busy ? null : _close,
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              child: const Text('關閉這家分店…'),
+            ),
+        ]),
+      ),
+    );
+  }
+}
+
 /// 刪除店家／恢復（ops 0190，#13；只有老闆進得來這一頁）
 class _CloseCard extends StatefulWidget {
   const _CloseCard({required this.s, required this.membership});
@@ -442,9 +522,12 @@ class _CloseCardState extends State<_CloseCard> {
 
 /// 確認刪除：一定要打完整的店名（打錯、沒打都按不下去），錯誤寫在對話框裡（提示條會被遮罩蓋住）
 class _CloseDialog extends StatefulWidget {
-  const _CloseDialog({required this.membership, required this.storeCount});
+  const _CloseDialog({required this.membership, required this.storeCount, this.branch = false});
   final Membership membership;
   final int storeCount;
+
+  /// true＝只關閉這家分店（ops 0240），成功回 true
+  final bool branch;
   @override
   State<_CloseDialog> createState() => _CloseDialogState();
 }
@@ -470,7 +553,13 @@ class _CloseDialogState extends State<_CloseDialog> {
       _error = null;
     });
     try {
-      final until = await AppScope.of(context).repo.closeOrg(widget.membership.storeId, _name.text.trim());
+      final repo = AppScope.of(context).repo;
+      if (widget.branch) {
+        await repo.closeBranch(widget.membership.storeId, _name.text.trim());
+        if (mounted) nav.pop(true);
+        return;
+      }
+      final until = await repo.closeOrg(widget.membership.storeId, _name.text.trim());
       // 只關這個對話框：它已經不在了就不要 pop（會把下面那一頁關掉）
       if (mounted) nav.pop(until);
     } catch (e) {
@@ -490,13 +579,17 @@ class _CloseDialogState extends State<_CloseDialog> {
     return PopScope(
       canPop: !_busy,
       child: AlertDialog(
-      title: const Text('刪除店家'),
+      title: Text(widget.branch ? '關閉這家分店' : '刪除店家'),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(widget.storeCount > 1 ? '這個帳號底下全部 ${widget.storeCount} 家店（含分店）會一起刪除：' : '「$name」會刪除：',
+          Text(widget.branch
+                  ? '只關閉「$name」，其他店照常：'
+                  : widget.storeCount > 1 ? '這個帳號底下全部 ${widget.storeCount} 家店（含分店）會一起刪除：' : '「$name」會刪除：',
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 4),
-          for (final t in const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '資料保留 90 天，可以匯出、也可以回來恢復', '90 天後全部刪掉，救不回來'])
+          for (final t in widget.branch
+              ? const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '月費不再算這一家', '資料留著，之後可以在這裡重新打開']
+              : const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '資料保留 90 天，可以匯出、也可以回來恢復', '90 天後全部刪掉，救不回來'])
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -519,13 +612,13 @@ class _CloseDialogState extends State<_CloseDialog> {
         ]),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: const Text('不刪了')),
+        TextButton(onPressed: _busy ? null : () => Navigator.pop(context), child: Text(widget.branch ? '不關了' : '不刪了')),
         FilledButton(
           onPressed: _match && !_busy ? _submit : null,
           style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
           child: _busy
               ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('刪除'),
+              : Text(widget.branch ? '關閉' : '刪除'),
         ),
       ],
       ),

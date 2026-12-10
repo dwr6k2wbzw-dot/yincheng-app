@@ -3064,6 +3064,13 @@ class SupabaseRepository implements Repository {
   Future<void> undoCloseOrg(String storeId) async => await _db.rpc('org_close_undo', params: {'p_store': storeId});
 
   @override
+  Future<void> closeBranch(String storeId, String confirmName) async =>
+      await _db.rpc('store_close_branch', params: {'p_store': storeId, 'p_confirm': confirmName});
+
+  @override
+  Future<void> reopenBranch(String storeId) async => await _db.rpc('store_reopen_branch', params: {'p_store': storeId});
+
+  @override
   Future<AccountDeleteCheck> accountDeleteCheck() async {
     try {
       final r = await _db.rpc('account_delete_check');
