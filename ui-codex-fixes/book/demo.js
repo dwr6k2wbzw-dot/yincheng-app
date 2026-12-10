@@ -1,0 +1,199 @@
+(function () {
+  const KEY = 'flutter.zg_demo_booking';
+  const BOOKED = 'flutter.zg_demo_booked';
+  const read = (k, d) => {
+    try {
+      const v = localStorage.getItem(k);
+      if (v == null) return d;
+      let x = JSON.parse(v);
+      if (typeof x === 'string') x = JSON.parse(x);
+      return x == null ? d : x;
+    } catch (_) { return d; }
+  };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(JSON.stringify(v))); } catch (_) {} };
+  const fail = (m) => { throw new Error(m); };
+  const tp = () => new Date(Date.now() + 8 * 3600e3);
+  const isoDay = (d) => d.toISOString().slice(0, 10);
+  const conf = (slug) => read(KEY, {})[slug] || fail('找不到這家店的訂位頁');
+  const booked = () => read(BOOKED, []);
+
+  function availability(slug) {
+    const c = conf(slug), s = c.settings || {};
+    const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
+    const mine = booked().filter((b) => b.slug === slug && (b.session || null) === (c.session || null) &&
+      (b.status === 'confirmed' || b.status === 'arrived'));
+    const days = [];
+    let todayClosedAt = null;
+    for (let i = 0; i < (s.days_ahead || 14); i++) {
+      const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
+      const date = isoDay(d), dow = d.getUTCDay() || 7;
+      const sp = (c.special || {})[date] || {};
+      const closed = (s.closed_weekdays || []).includes(dow) || sp.closed === true;
+      const cap = (k, base) => (sp[k] != null ? sp[k] : base);
+      const maxGroups = cap('max_groups', s.max_groups_per_day), maxGuests = cap('max_guests', s.max_guests_per_day);
+      const maxLarge = cap('max_large', s.max_large_groups_per_day), large = s.large_party_size || 4;
+      const wk = (s.weekday_slot_times || {})[String(dow)];
+      let slots = ((wk && wk.length) ? wk : (s.slot_times || [])).map((t) => String(t).slice(0, 5));
+      if (date === today) {
+        const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
+        if (hm >= cut) { todayClosedAt = cut; continue; }
+        slots = slots.filter((t) => t < '06:00' || t > hm);
+      }
+      const day = [...mine.filter((b) => b.date === date), ...((c.app || {})[date] || []).map((party) => ({ party }))];
+      const guests = day.reduce((a, b) => a + b.party, 0);
+      const perSlot = s.max_groups_per_slot;
+      const slotGroups = (t) => mine.filter((b) => b.date === date && b.time === t).length + (((c.app_slots || {})[date] || {})[t] || 0);
+      const gLeft = maxGroups == null ? null : Math.max(0, maxGroups - day.length);
+      const pLeft = maxGuests == null ? null : Math.max(0, maxGuests - guests);
+      days.push({
+        date, closed,
+        groups_left: maxGroups == null ? null : Math.max(0, maxGroups - day.length),
+        guests_left: maxGuests == null ? null : Math.max(0, maxGuests - guests),
+        large_left: maxLarge == null ? null : Math.max(0, maxLarge - day.filter((b) => b.party >= large).length),
+        slots: closed ? [] : slots.map((t) => ({
+          time: t,
+          left: gLeft === 0 || (perSlot != null && slotGroups(t) >= perSlot) ? 0 : (pLeft ?? (s.max_party || 6)),
+        })),
+      });
+    }
+    return {
+      enabled: s.enabled !== false, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
+      contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null,
+      max_party: s.max_party || 6, large_party_size: s.large_party_size || 4, days, profile: c.profile || {},
+      hold_minutes: s.auto_noshow_minutes || null, today_closed_at: todayClosedAt,
+    };
+  }
+
+  function view(r) {
+    const c = read(KEY, {})[r.slug] || {}, s = c.settings || {};
+    const tpNow = tp(), future = r.date > isoDay(tpNow) || (r.date === isoDay(tpNow) && r.time > tpNow.toISOString().slice(11, 16));
+    return {
+      ...r, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
+      contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null, profile: c.profile || {},
+      can_cancel: r.status === 'confirmed' && future, can_change: r.status === 'confirmed' && future,
+    };
+  }
+
+  function update(token, f) {
+    const list = booked(), i = list.findIndex((b) => b.token === token);
+    if (i < 0) fail('找不到這筆訂位，請從確認信重新點開');
+    f(list[i]);
+    write(BOOKED, list);
+    return view(list[i]);
+  }
+
+  const calls = {
+    reservation_availability: (a) => availability(a.p_slug),
+    book_reservation: (a) => {
+      const info = availability(a.p_slug);
+      const session = conf(a.p_slug).session || null;
+      if (!info.enabled) fail('目前暫停線上訂位');
+      const day = info.days.find((d) => d.date === a.p_date);
+      if (!day) fail('只能訂 ' + info.days.length + ' 天內的位子');
+      if (day.closed) fail('這天不開放線上訂位');
+      if (!day.slots.some((x) => x.time === a.p_time)) fail('這個時段不開放，請選別的時間');
+      if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
+      const phoneDigits = String(a.p_phone || '').replace(/[^0-9+]/g, '');
+      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) && (phoneDigits.length < 8 || phoneDigits.length > 20)) {
+        fail('請填寫正確的電話');
+      }
+      const em = String(a.p_email || '').trim();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) || em.length > 120) fail('請填寫正確的 Email（確認信會寄到這裡）');
+      if (day.groups_left != null && day.groups_left < 1) fail('這天的訂位已滿，請選其他日期或來電');
+      if (day.guests_left != null && day.guests_left < a.p_party) {
+        fail(day.guests_left < 1 ? '這天的訂位已滿，請選其他日期或來電' : '這天只剩 ' + day.guests_left + ' 位');
+      }
+      if (a.p_party >= info.large_party_size && day.large_left != null && day.large_left < 1) {
+        fail(info.large_party_size + ' 位以上的訂位已滿');
+      }
+      if (day.slots.some((x) => x.time === a.p_time && x.left === 0)) fail('這個時段已經訂滿了，請選別的時段或直接來電');
+      const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
+      const digits = String(a.p_phone || '').replace(/\D/g, ''), email = String(a.p_email || '').trim().toLowerCase();
+      const mine = booked().filter((b) => b.slug === a.p_slug && (b.session || null) === session && b.status === 'confirmed' &&
+        (b.date > today || (b.date === today && b.time > hm)) &&
+        ((digits && String(b.phone || '').replace(/\D/g, '') === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
+      if (mine.length >= 2) fail('這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
+      if (mine.some((b) => b.date === a.p_date && b.time === a.p_time)) fail('這個時段已經有你的訂位了，不用再訂一次；要改人數請用確認信裡的連結，或直接聯絡店家');
+      const list = booked();
+      const r = {
+        token: crypto.randomUUID(), slug: a.p_slug, session, date: a.p_date, time: a.p_time, party: a.p_party,
+        name: a.p_name, phone: a.p_phone || null, email: a.p_email || null, note: a.p_note || null, lang: a.p_lang || 'zh',
+        ref: a.p_ref || null, at: new Date().toISOString(), status: 'confirmed', party_request_status: null, requested_party: null,
+      };
+      list.push(r);
+      write(BOOKED, list.slice(-50));
+      return { token: r.token, display_name: info.display_name, date: r.date, time: r.time, party: r.party, name: r.name };
+    },
+    reservation_by_token: (a) => {
+      const r = booked().find((b) => b.token === a.p_token);
+      return r ? view(r) : null;
+    },
+    cancel_reservation: (a) => update(a.p_token, (r) => {
+      if (r.status !== 'confirmed') fail('找不到可以取消的訂位');
+      r.status = 'cancelled';
+    }),
+    request_party_change: (a) => update(a.p_token, (r) => {
+      const max = ((conf(r.slug).settings || {}).max_party) || 6;
+      if (!a.p_party || a.p_party < 1 || a.p_party > max) fail('線上一組最多 ' + max + ' 位，更多人數請直接聯絡店家');
+      if (a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
+      r.party_request_status = 'pending'; r.requested_party = a.p_party;
+    }),
+  };
+
+  YC.rpc = async (fn, args) => {
+    await new Promise((ok) => setTimeout(ok, 250));
+    const f = calls[fn];
+    if (!f) fail('示範版沒有這個功能');
+    return f(args || {});
+  };
+  YC.mail = async () => false;
+  YC.captcha = async () => fail('CAPTCHA_REQUIRED');
+
+  const TXT = {
+    zh: {
+      bar: '示範訂位頁・送出不會真的訂位，也不會寄信',
+      mail: '示範版不會寄確認信。這筆訂位只存在這個瀏覽器，回到示範版 App 的「訂位」就看得到。',
+      email: 'Email（必填，示範版不會寄信）',
+      mailing: '示範版不會寄確認信',
+      manage: (url) => '要更改人數或取消，<a href="' + url + '">點這裡</a>（正式版會把這個連結附在確認信裡；更改人數需經店家確認）。',
+      pending: (n) => '已申請改為 ' + n + ' 位，等待店家確認（回到示範版 App 的「訂位」就看得到這筆申請）。',
+    },
+    en: {
+      bar: 'Demo booking page · nothing is actually booked or emailed',
+      mail: 'The demo does not send emails. This booking is only kept in this browser; you can see it under Reservations in the demo app.',
+      email: 'Email (required, the demo sends no email)',
+      mailing: 'The demo does not send a confirmation email',
+      manage: (url) => 'To change the party size or cancel, <a href="' + url + '">tap here</a> (the real version puts this link in the confirmation email; party size changes need our confirmation).',
+      pending: (n) => 'You asked to change to ' + n + ' guests. Waiting for the shop to confirm (you can see the request under Reservations in the demo app).',
+    },
+    ja: {
+      bar: 'デモ予約ページ・実際には予約されず、メールも送信されません',
+      mail: 'デモ版ではメールは送信されません。このご予約はこのブラウザにのみ保存され、デモアプリの「予約」で確認できます。',
+      email: 'メール（必須・デモ版では送信されません）',
+      mailing: 'デモ版では確認メールは送信されません',
+      manage: (url) => '人数の変更やキャンセルは<a href="' + url + '">こちら</a>から（正式版ではこのリンクを確認メールに記載します。人数変更はお店の確認が必要です）。',
+      pending: (n) => n + '名への変更を申請しました。お店の確認待ちです（デモアプリの「予約」で確認できます）。',
+    },
+  };
+  const tx = () => TXT[YCI.lang] || TXT.zh;
+  const t0 = YCI.t.bind(YCI);
+  YCI.t = (k, ...a) => {
+    const d = tx();
+    if (k === 'mailLate') return d.mail;
+    if (k === 'mailing') return d.mailing;
+    if (k === 'email') return d.email;
+    if (k === 'manageHint') return d.manage(...a);
+    if (k === 'pending') return d.pending(...a);
+    if (k === 'demoBar') return d.bar;
+    return t0(k, ...a);
+  };
+  const bar = document.createElement('div');
+  bar.className = 'demo-bar';
+  bar.setAttribute('role', 'note');
+  bar.dataset.i18n = 'demoBar';
+  bar.textContent = tx().bar;
+  bar.style.cssText = 'margin:0 auto 14px;max-width:560px;padding:8px 14px;border-radius:12px;border:1px solid rgba(211,177,110,.55);' +
+    'color:#D3B16E;font-size:13px;line-height:1.5;text-align:center;letter-spacing:.02em;';
+  const head = document.querySelector('header.brand');
+  if (head) head.after(bar); else if (document.querySelector('main')) document.querySelector('main').prepend(bar);
+})();
