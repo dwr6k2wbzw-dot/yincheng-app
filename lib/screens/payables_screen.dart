@@ -7,6 +7,7 @@ import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
+import '../widgets/salary_confirm.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'vendor_contacts_screen.dart' show VendorContactFormScreen;
 import '../widgets/common.dart';
@@ -343,6 +344,19 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   /// 薪資、月結廠商「已校對完」（ops 0227）：打開才帶進待匯款
   Future<void> _setConfirm(String kind, bool on) async {
+    // 薪資還是草稿就打開：先問一句（第二輪實測 8）
+    if (on && kind == 'salary') {
+      String? status;
+      try {
+        status = (await _repo.payrollReport(_sid, _month)).status;
+      } catch (_) {
+        status = 'published'; // 讀不到就不擋
+      }
+      if (!mounted) return;
+      final w = salaryConfirmWarning(status, _month.month);
+      if (w != null && !await askSalaryConfirm(context, w)) return;
+      if (!mounted) return;
+    }
     try {
       await _repo.setPayableConfirm(_sid, _month, kind, on);
       if (!mounted) return;

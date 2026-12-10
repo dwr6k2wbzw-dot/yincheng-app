@@ -9,6 +9,7 @@ import '../data/repository.dart';
 import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/time_picker24.dart';
 import 'attendance_check_screen.dart' show MyOvertimeSection;
 import 'attendance_manage_screen.dart';
 import 'staff_screen.dart';
@@ -653,10 +654,10 @@ class _AmendmentFormState extends State<_AmendmentForm> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.schedule, color: noTime ? AppColors.bad : null),
-          title: Text(_time == null ? '選時間（必填）' : '${punchTypeLabel(_type)} ${_time!.format(context)}${_fromSchedule ? '（班表帶入）' : ''}',
+          title: Text(_time == null ? '選時間（必填）' : '${punchTypeLabel(_type)} ${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}${_fromSchedule ? '（班表帶入）' : ''}',
               style: noTime ? TextStyle(color: AppColors.bad) : null),
           onTap: () async {
-            final t = await showTimePicker(context: context, initialTime: _time ?? const TimeOfDay(hour: 18, minute: 0));
+            final t = await pickTime24(context, _time ?? const TimeOfDay(hour: 18, minute: 0));
             if (t != null) setState(() { _time = t; _fromSchedule = false; _error = null; });
           },
           trailing: sched == null ? null : TextButton(onPressed: _prefill, child: const Text('從班表帶入')),

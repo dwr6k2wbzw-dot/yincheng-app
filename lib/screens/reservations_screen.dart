@@ -20,6 +20,7 @@ import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 import '../widgets/scroll_hides_fab.dart';
 import '../widgets/unsaved_guard.dart';
+import '../widgets/time_picker24.dart';
 import 'booking_assistant_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
@@ -605,7 +606,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 Text('這天不開放線上訂位${lim.note == null ? '' : '（${lim.note}）'}',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
               else
-                Text('${lim.largeSize} 位以上：${cap(large, lim.maxLarge)} 組${_special != null ? '・今天是特殊日期' : ''}',
+                Text('${lim.largeSize} 位以上：${cap(large, lim.maxLarge)} 組${_special != null ? '・這天是特殊日期' : ''}',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               // 0091 網路訂位從哪裡來（Google／IG／FB…）
               () {
@@ -690,7 +691,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     final cleared = r.status == 'arrived' && r.clearedAt != null;
     // 過了訂位時間 15 分鐘還沒入座：標橘色「晚 N 分鐘」（第五份報告 U15）
     final late = reservationLateMinutes(r, taipeiNow());
-    final color = cleared ? AppColors.muted : late != null ? AppColors.warn : switch (r.status) {
+    final color = cleared ? AppColors.muted : late != null || r.needsCheck ? AppColors.warn : switch (r.status) {
       'arrived' => AppColors.good,
       'no_show' => AppColors.bad,
       'cancelled' => AppColors.muted,
@@ -742,8 +743,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
         decoration: BoxDecoration(color: color.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(AppRadius.sm)),
-        child: Text(cleared ? '已清桌' : late != null ? reservationLateLabel(late) : reservationStatusText(r),
-            style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null ? FontWeight.w600 : null)),
+        child: Text(cleared ? '已清桌' : r.needsCheck ? reservationStatusText(r) : late != null ? reservationLateLabel(late) : reservationStatusText(r),
+            style: TextStyle(color: color, fontSize: AppType.small, fontWeight: late != null || r.needsCheck ? FontWeight.w600 : null)),
       ),
     );
   }
@@ -1048,6 +1049,24 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         ),
       );
       if (ok != true || !mounted) return;
+    }
+    // 今天的訂位，離訂位時間還超過一小時就按入座：先問（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
+    if (v == 'arrived' && r.status != 'arrived' && isSameBizDay(r.date)) {
+      final left = minutesBeforeSlot(r, taipeiNow());
+      if (left != null && left > seatEarlyAskMinutes) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text('這組訂 ${r.time}，還沒到時間'),
+            content: Text('${r.name}・${r.party} 位\n離訂位時間還有 ${left ~/ 60} 小時 ${left % 60} 分。確定客人已經到了？'),
+            actions: [
+              TextButton(key: const Key('seat-early-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+              FilledButton(key: const Key('seat-early-go'), onPressed: () => Navigator.pop(c, true), child: const Text('已經到了，入座')),
+            ],
+          ),
+        );
+        if (ok != true || !mounted) return;
+      }
     }
     // 從「取消／未到」改回有效：先檢查那個時段還有沒有名額（Codex 審查）
     if (!r.active && (v == 'confirmed' || v == 'arrived')) {
@@ -1686,7 +1705,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   late final _largeSize = TextEditingController(text: '${widget.settings.largePartySize}');
   late final _largeMax = TextEditingController(text: widget.settings.maxLargePerDay?.toString() ?? '');
   late final _noshow = TextEditingController(text: '${widget.settings.noshowBlockCount}');
-  // ops 0219：每個時段最多幾組（空白＝不限）；公版超過幾分鐘沒到自動標未到（空白＝不自動）
+  // ops 0219：每個時段最多幾組（空白＝不限）；公版超過幾分鐘還沒入座標待確認（ops 0244，空白＝不標）
   late final _slotGroups = TextEditingController(text: widget.settings.maxGroupsPerSlot?.toString() ?? '');
   late final _autoNoshow = TextEditingController(text: widget.settings.autoNoshowMinutes?.toString() ?? '');
   bool get _showAutoNoshow => AppConfig.selfSignup && widget.settings.autoNoshowSupported;
@@ -1726,11 +1745,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   Future<void> _addSlot([List<String>? target]) async {
     final list = target ?? _slots;
     final last = list.isEmpty ? '19:00' : list.last;
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: minutesOf(last) ~/ 60, minute: minutesOf(last) % 60),
-      helpText: '新增訂位時段',
-    );
+    final t = await pickTime24(context, TimeOfDay(hour: minutesOf(last) ~/ 60, minute: minutesOf(last) % 60), help: '新增訂位時段');
     if (t == null || !mounted) return;
     final v = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
     if (list.contains(v)) {
@@ -1782,10 +1797,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   }
 
   Future<void> _pick(String current, void Function(String) set) async {
-    final t = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: minutesOf(current) ~/ 60, minute: minutesOf(current) % 60),
-    );
+    final t = await pickTime24(context, TimeOfDay(hour: minutesOf(current) ~/ 60, minute: minutesOf(current) % 60));
     if (t != null) setState(() => set('${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}'));
   }
 
@@ -1812,7 +1824,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
       return;
     }
     if (_showAutoNoshow && bad(_autoNoshow, 5, 240)) {
-      showMessage(context, '自動標未到請填 5～240 分鐘（空白＝不自動標）', error: true);
+      showMessage(context, '待確認請填 5～240 分鐘（空白＝不標）', error: true);
       return;
     }
     final largeSize = int.tryParse(_largeSize.text.trim());
@@ -2032,8 +2044,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   controller: _autoNoshow,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                      labelText: '超過幾分鐘還沒到，自動標「未到」',
-                      helperText: '空白＝不自動。訂位頁會寫「座位保留 N 分鐘」；自動標的不算進上面的未到次數，標錯了點那一筆改回來',
+                      labelText: '超過幾分鐘還沒入座，標成「待確認」',
+                      helperText: '空白＝不標。訂位頁會寫「座位保留 N 分鐘」。待確認的不會記成未到：來了按入座、沒來標未到；隔天早上 11 點還沒處理的，小鈴鐺會提醒一次',
                       helperMaxLines: 3)),
             ],
             if (_showBurst) ...[
@@ -2213,13 +2225,17 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
   }
 
   /// 卡片下方的動態列：紅點＋最新一則＋共幾則
-  Widget _eventsLine({bool compact = false}) {
+  /// 點這一列打開最新那筆的日期（第三輪實測 #6：卡片本身固定開今天）
+  Widget _eventsLine({bool compact = false, void Function(DateTime? day)? onOpen}) {
     final u = _unread;
     if (u.isEmpty) return const SizedBox.shrink();
     final e = u.first;
     final color = e.title == '訂位取消' ? AppColors.bad : (e.title == '改人數申請' ? AppColors.warn : AppColors.good);
-    return Padding(
-      padding: EdgeInsets.only(top: compact ? 6 : 10),
+    return InkWell(
+      key: const Key('res-card-event'),
+      onTap: onOpen == null ? null : () => onOpen(e.refMonth),
+      child: Padding(
+      padding: EdgeInsets.only(top: compact ? 6 : 10, bottom: 4),
       child: Row(children: [
         Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 6),
@@ -2234,8 +2250,9 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
             decoration: BoxDecoration(color: AppColors.bad, borderRadius: BorderRadius.circular(AppRadius.sm)),
             child: Text('${u.length}', style: const TextStyle(fontSize: AppType.caption, color: Colors.white, fontWeight: FontWeight.w600)),
           ),
+        if (onOpen != null) Icon(Icons.chevron_right, size: 16, color: color),
       ]),
-    );
+    ));
   }
 
   DateTime _today() => widget.today?.call() ?? _ReservationsScreenState._today();
@@ -2283,11 +2300,9 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                       : '今天 ${list.length} 組・$guests 位';
           // 下一組：還沒到店、時間還沒到的最早時段（過了時間還沒來的不算，掌櫃功能測試 #3）
           final waiting = [for (final r in upcomingReservations(list, taipeiNow())) r.time];
-          Future<void> open() async {
-            // 有新動態：直接跳到最新那筆的日期；點開就算看過
-            final u = _unread;
-            final day = u.isNotEmpty ? u.first.refMonth : null;
-            if (u.isNotEmpty) await _markSeen();
+          // 卡片固定打開今天；點下面的新動態那一列才跳到那筆的日期、算看過（第三輪實測 #6）
+          Future<void> open([DateTime? day, bool seen = false]) async {
+            if (seen && _unread.isNotEmpty) await _markSeen();
             if (!context.mounted) return;
             await Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => ReservationsScreen(membership: widget.membership, initialDay: day),
@@ -2306,7 +2321,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
               borderRadius: BorderRadius.circular(AppRadius.lg),
               child: InkWell(
                 borderRadius: BorderRadius.circular(AppRadius.lg),
-                onTap: open,
+                onTap: () => open(),
                 child: Padding(
                   padding: const EdgeInsets.all(16),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.center, children: [
@@ -2329,7 +2344,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                       Text(ready ? '還沒有訂位' : sub, style: TextStyle(fontSize: AppType.body, color: AppColors.muted)),
                     if (waiting.isNotEmpty)
                       Text('下一組 ${waiting.first}', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted, fontFeatures: tabular)),
-                    _eventsLine(compact: true),
+                    _eventsLine(compact: true, onOpen: (d) => open(d, true)),
                   ]),
                 ),
               ),
@@ -2339,7 +2354,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
             padding: EdgeInsets.zero,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.lg),
-              onTap: open,
+              onTap: () => open(),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -2368,7 +2383,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                   else
                     Icon(Icons.chevron_right, color: AppColors.muted),
                 ]),
-                _eventsLine(),
+                _eventsLine(onOpen: (d) => open(d, true)),
                 ]),
               ),
             ),

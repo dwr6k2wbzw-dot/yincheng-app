@@ -258,6 +258,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
   late String? _personId = widget.personId; // 正在填誰的
   final _writes = SerialWrites(); // 連點時照點的順序一筆一筆寫
   Map<int, Set<String>>? _takenDb; // ops 0137：哪幾天已經有正職指休（null＝資料庫還沒更新）
+  Set<int> _closed = const {}; // 每週公休（1＝週一…7＝週日；公版「營業時間與公休」，兩家店沒有）
+  Map<String, SpecialLeave>? _leave; // 特休還剩幾天（ops 0138；讀不到＝null，改看班表的累計）
   Object? _error;
   bool _loading = true;
 
@@ -283,6 +285,11 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         _repo.shiftMonth(_store, _month),
         shiftPlanSetupWithHours(_repo, _store, _month),
         _repo.shiftOffTaken(_store, _month),
+        // 第三輪實測 #4：公休日不能劃指休、特休；特休不夠先問（跟班表格子一樣）
+        AppConfig.selfSignup
+            ? _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null)
+            : Future<StoreHours?>.value(null),
+        _repo.specialLeaveStatus(_store, _month).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
       ]);
       final sm = r[0] as ShiftMonth;
       final me = sm.people
@@ -293,6 +300,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         _sm = sm;
         _setup = r[1] as ShiftPlanSetup;
         _takenDb = r[2] as Map<int, Set<String>>?;
+        _closed = {...?(r[3] as StoreHours?)?.closed};
+        _leave = r[4] as Map<String, SpecialLeave>?;
         // 帶進來的人已經不在名單上（隱藏了）：照平常的預選
         if (!sm.people.any((p) => p.active && p.id == _personId)) _personId = null;
         _personId ??= me?.id ??
@@ -341,6 +350,11 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       return;
     }
     final cur = _setup!.requests[p.id]?[day];
+    // 公休那天店沒開，不用填（之前填過的還是可以取消）
+    if (_isClosed(day) && cur == null) {
+      showMessage(context, '${_month.month}/$day 是公休日，不用填');
+      return;
+    }
     // 正職：想休 → 想上班 → 取消；兼職：可以上 → 不能上 → 取消
     // 老闆、店長替正職填時多一個「特休」（ops 0138；員工不能自己劃特休）
     final order = _planFull(p, _setup)
@@ -357,6 +371,31 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       if (next == cur) return;
     } else {
       next = order[(order.indexOf(cur) + 1) % order.length];
+    }
+    // 特休不夠還要劃：先問一句（跟班表格子一樣，第三輪實測 #4）
+    if (next == 'special' && cur != 'special') {
+      final total = _leave != null ? _leave![p.id]?.balance : _sm!.stats[p.id]?.specialTotal;
+      if (total != null) {
+        // 這個月已經填了、還沒排進班表的特休也要扣
+        final pending = (_setup!.requests[p.id] ?? const {}).entries
+            .where((e) => e.value == 'special' && _sm!.marks[p.id]?[e.key] != '特休')
+            .length;
+        final left = total - pending;
+        if (left < 1) {
+          final go = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              title: const Text('特休不夠'),
+              content: Text('${p.label} 剩 ${_num(left)} 天特休，劃了會變成 ${_num(left - 1)} 天。還是要劃嗎？'),
+              actions: [
+                TextButton(key: const Key('leave-short-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+                FilledButton(key: const Key('leave-short-go'), onPressed: () => Navigator.pop(c, true), child: const Text('還是劃')),
+              ],
+            ),
+          );
+          if (go != true || !mounted) return;
+        }
+      }
     }
     // ops 0137／0150：同一天最多幾位正職指休、每月最多幾天（每家店自己設）；員工直接擋，老闆店長提醒後可以超過
     if (next == 'off' && _planFull(p, _setup)) {
@@ -472,6 +511,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       ),
     );
   }
+
+  bool _isClosed(int day) => _closed.contains(DateTime(_month.year, _month.month, day).weekday);
+  static String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   Map<int, Set<String>> get _taken =>
       offTakenDays(fromDb: _takenDb, people: _sm?.people ?? const [], setup: _setup ?? const ShiftPlanSetup());
@@ -626,6 +668,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       ]);
 
   Widget _dayCell(int d, String? kind, int others, String? note, {bool taken = false}) {
+    final closed = _isClosed(d) && kind == null;
     final bg = kind == 'off'
         ? const Color(0xFFE0A34A).withValues(alpha: 0.85)
         : kind == 'special'
@@ -638,9 +681,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       child: Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(
-          color: bg,
+          color: closed ? AppColors.cardHigh.withValues(alpha: 0.5) : bg,
           borderRadius: BorderRadius.circular(AppRadius.sm),
-          border: bg == null ? Border.all(color: AppColors.cardHigh) : null,
+          border: bg == null && !closed ? Border.all(color: AppColors.cardHigh) : null,
         ),
         child: Stack(children: [
           Center(
@@ -648,9 +691,11 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
               Text('$d',
                   style: TextStyle(
                       fontWeight: FontWeight.w700,
-                      color: _open ? null : AppColors.muted)),
+                      color: _open && !closed ? null : AppColors.muted)),
               Text(
-                  kind == 'special'
+                  closed
+                      ? '公休'
+                      : kind == 'special'
                       ? '特休'
                       : kind == 'off'
                       ? (_person == null || _planFull(_person!, _setup)
@@ -1372,6 +1417,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         const SizedBox(height: 6),
         for (var w = 1; w <= 7; w++)
           () {
+            if (_closedWd.contains(w)) return _closedRow(w);
             final m = _markNeedOf(_staff[w], names);
             final total = m.values.fold(0, (a, b) => a + b);
             final parts = [for (final e in m.entries) if (e.value > 0) '${lab[e.key]} ${e.value}'];
@@ -1395,6 +1441,20 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       ]),
     );
   }
+
+  /// 每週公休（公版「營業時間與公休」）：這天不排人，人數不能在這裡改（第一輪實測 7：週一公休還列要幾個人）
+  Set<int> get _closedWd => AppConfig.selfSignup ? {...?_hours?.closed} : const {};
+
+  Widget _closedRow(int w) => ConstrainedBox(
+        key: Key('staff-closed-$w'),
+        constraints: const BoxConstraints(minHeight: 48),
+        child: Row(children: [
+          SizedBox(width: 44, child: Text(_wdName(w), style: TextStyle(color: AppColors.muted))),
+          Expanded(
+              child: Text('公休，不排人（在「營業時間與公休」改）',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+        ]),
+      );
 
   Future<void> _editMarkDay(int w, List<ShiftMarkOption> codes) async {
     final m = _markNeedOf(_staff[w], [for (final c in codes) c.mark]);
@@ -1545,6 +1605,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                       fontSize: AppType.small)),
                               const SizedBox(height: 6),
                               for (var w = 1; w <= 7; w++)
+                                if (_closedWd.contains(w))
+                                  _closedRow(w)
+                                else
                                 Row(children: [
                                   SizedBox(width: 44, child: Text(_wdName(w))),
                                   Expanded(
@@ -2092,7 +2155,12 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 autofocus: cur == null,
                 textCapitalization: TextCapitalization.characters,
                 decoration: InputDecoration(
-                    labelText: '班別代碼', hintText: AppConfig.selfSignup ? '例：AM、PM、D' : '例：B、BH、RBK', errorText: errM),
+                    labelText: '班別代碼',
+                    hintText: AppConfig.selfSignup ? '例：AM、PM、D' : '例：B、BH、RBK',
+                    // 第三輪實測 #7：老闆不知道為什麼要取代碼
+                    helperText: AppConfig.selfSignup ? '班表格子裡顯示的縮寫，大寫英文開頭、最多 4 碼' : null,
+                    helperMaxLines: 2,
+                    errorText: errM),
               ),
             TextField(
               controller: code ? t : m,

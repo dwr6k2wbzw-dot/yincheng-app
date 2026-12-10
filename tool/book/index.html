@@ -243,7 +243,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       const offDay = d.closed;  // 已滿的日子仍可點，讓客人看到另一家店有沒有位子（老闆 2026-10-18）
       const tag = d.closed ? (YCI.lang === 'zh' && d.note ? d.note : T('closed')) : full ? T('full') : '';
       h += '<button type="button" class="cd' + isToday + (full ? ' full' : '') + (iso === day ? ' on' : '') + '" data-d="' + iso + '"' + (offDay ? ' disabled' : '') + '>' + dd +
-        (tag ? '<small>' + YC.esc(tag.slice(0, 4)) + '</small>' : '') + '</button>';
+        (tag ? '<small>' + YC.esc(tag.slice(0, YCI.lang === 'en' ? 6 : 4)) + '</small>' : '')  /* 英文 4 個字只剩「Clos」（第二輪實測 18） */ + '</button>';
     }
     // ops 0219：過了當天截止時間，今天不在可訂的日子裡 → 說清楚、附電話
     const closedNote = info.today_closed_at && !byDate[realToday]

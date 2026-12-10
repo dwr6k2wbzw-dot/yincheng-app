@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/payables.dart';
@@ -8,6 +9,7 @@ import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
+import '../widgets/salary_confirm.dart';
 import '../widgets/common.dart';
 import '../widgets/dot_leader.dart';
 import 'dashboard_screen.dart';
@@ -212,8 +214,13 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     });
   }
 
-  Future<void> _setConfirm(DateTime month, String kind, bool on) async {
+  Future<void> _setConfirm(DateTime month, String kind, bool on, {String? payrollStatus}) async {
     if (_busy.contains(kind)) return;
+    if (on && kind == 'salary') {
+      final w = salaryConfirmWarning(payrollStatus, month.month);
+      if (w != null && !await askSalaryConfirm(context, w)) return;
+      if (!mounted) return;
+    }
     setState(() => _busy.add(kind));
     try {
       await _repo.setPayableConfirm(_sid, month, kind, on);
@@ -320,7 +327,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       value: on,
       onChanged: !enabled || _busy.contains(kind) || d.month != _month
           ? null
-          : (v) => _setConfirm(d.month, kind, v),
+          : (v) => _setConfirm(d.month, kind, v, payrollStatus: d.payroll?.status),
       title: Text('${_month.month} 月$label已校對完',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
@@ -504,7 +511,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                                 : '還沒匯 ${unpaid.length} 筆・${ntd(sum)}',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.small)),
-                    Text('薪資、月結廠商校對完自動帶入；租金和其他的在裡面手動加',
+                    Text(
+                        AppConfig.selfSignup
+                            // 公版：每月固定的租金自己列進去（ops 0241，第三輪實測 #9）
+                            ? '薪資、月結廠商校對完自動帶入；每月固定的租金也會自己出現，其他的在裡面手動加'
+                            : '薪資、月結廠商校對完自動帶入；租金和其他的在裡面手動加',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.caption)),
                   ]),

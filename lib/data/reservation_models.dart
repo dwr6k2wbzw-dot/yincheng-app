@@ -1,4 +1,5 @@
 import '../config.dart';
+import 'models.dart' show isSameBizDay;
 
 /// 訂位（0050）：客人在公開訂位頁訂、員工在 App 管理
 class ReservationSettings {
@@ -182,6 +183,8 @@ class Reservation {
   final DateTime? hiddenAt; // 0064 已取消的訂位被滑掉隱藏（大家都看不到，資料還在）
   final String? importBatchId; // 0148 從舊系統匯入的是哪一批（只有匯出時讀）
   final bool autoNoshow; // ops 0219（公版）：超過保留時間系統自動標的未到（不算進未到次數）
+  /// ops 0244（公版）：過了訂位時間還沒入座，等店家確認來了還是沒來（狀態照舊是已確認）
+  final bool noshowCheck;
   const Reservation({
     required this.id,
     required this.date,
@@ -206,6 +209,7 @@ class Reservation {
     this.hiddenAt,
     this.importBatchId,
     this.autoNoshow = false,
+    this.noshowCheck = false,
   });
   factory Reservation.fromRow(Map<String, dynamic> r) => Reservation(
         id: r['id'] as String,
@@ -231,6 +235,7 @@ class Reservation {
         hiddenAt: r['hidden_at'] == null ? null : DateTime.parse(r['hidden_at'] as String).toLocal(),
         importBatchId: r['import_batch_id'] as String?,
         autoNoshow: r['auto_noshow'] as bool? ?? false,
+        noshowCheck: r['noshow_check'] as bool? ?? false,
       );
 
   /// 0091 來源顯示名稱（網路訂位才有；null＝不知道從哪裡來）
@@ -263,16 +268,35 @@ class Reservation {
         importBatchId: importBatchId,
         // 改了狀態就不算自動標的（同資料庫 0219 的觸發器）
         autoNoshow: status != null && status != this.status ? false : autoNoshow,
+        // 改了狀態、按入座就不用再確認（同資料庫 0244 的觸發器）
+        noshowCheck: (status != null && status != this.status) || (seatedAt != null && this.seatedAt == null) ? false : noshowCheck,
       );
   bool get partyPending => partyRequestStatus == 'pending' && requestedParty != null && status == 'confirmed';
   bool get active => status == 'confirmed' || status == 'arrived';
+
+  /// 待確認：過了時間還沒入座、店家還沒說來了還是沒來（ops 0244）
+  bool get needsCheck => noshowCheck && status == 'confirmed' && seatedAt == null;
 }
 
 const reservationStatusLabel = {'confirmed': '已確認', 'arrived': '已入座', 'no_show': '未到', 'cancelled': '已取消'};
 
 /// 狀態的字：系統自動標的未到寫「未到（自動）」（ops 0219，公版）
-String reservationStatusText(Reservation r) =>
-    r.status == 'no_show' && r.autoNoshow ? '未到（自動）' : (reservationStatusLabel[r.status] ?? r.status);
+String reservationStatusText(Reservation r) => r.needsCheck
+    ? '待確認'
+    : r.status == 'no_show' && r.autoNoshow
+        ? '未到（自動）'
+        : (reservationStatusLabel[r.status] ?? r.status);
+
+/// 還沒到時間就按入座：差超過這麼多分鐘先問一句（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
+const seatEarlyAskMinutes = 60;
+
+/// 離訂位時間還有幾分鐘（同一個營業日才算；別天、時間格式不對回 null）。傳台北牆上時鐘的現在（taipeiNow()）
+int? minutesBeforeSlot(Reservation r, DateTime taipeiWallNow) {
+  final at = reservationAt(r);
+  if (at == null || !isSameBizDay(r.date, taipeiWallNow)) return null;
+  final now = DateTime.utc(taipeiWallNow.year, taipeiWallNow.month, taipeiWallNow.day, taipeiWallNow.hour, taipeiWallNow.minute);
+  return at.difference(now).inMinutes;
+}
 
 /// 訂位那一刻（台北牆上時鐘；早上 6 點前的時段算營業日的隔天凌晨）；時間格式不對回 null
 DateTime? reservationAt(Reservation r) {
