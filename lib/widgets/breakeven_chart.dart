@@ -31,6 +31,16 @@ String? targetGapText({required double revenue, required double? target, require
   return gap > 0 ? '$pre距營業額目標還差 $amount' : '$pre超過營業額目標 $amount';
 }
 
+/// 公版金額下面那一行：目標、達成、還差（或超過）濃縮成一句（unslop 檢查，老闆 2026-12-10）
+/// 例：「目標 $480,000・達成 35.4%・還差 $309,970」；已經結束的月份「整月達成」
+String? targetSummaryText({required double revenue, required double? target, required bool monthEnded}) {
+  if (target == null) return null;
+  final gap = (target - revenue).round();
+  final rate = target == 0 ? '' : '・${monthEnded ? '整月' : ''}達成 ${pct(revenue / target)}';
+  final tail = gap == 0 ? '・剛好達到' : (gap > 0 ? '・還差 ${ntd(gap)}' : '・超過 ${ntd(-gap)}');
+  return '目標 ${ntd(target)}$rate$tail';
+}
+
 /// 達標金點離過打平圈太近（例如月初第一天同時跨過兩條線）就往旁邊挪，兩個記號都看得到
 Offset separateMarker(Offset ring, Offset dot, double width, {double gap = 9}) {
   if ((dot - ring).distance >= gap) return dot;
