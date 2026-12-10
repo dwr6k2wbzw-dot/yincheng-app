@@ -655,6 +655,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   // 日結差額（ops 0197，修改清單 #33；只有公版）：差額原因、先標待核對
   final _gapReason = TextEditingController();
   bool _gapPending = false;
+  // 打烊實點現金（ops 0237，只有用自己分類的店）：跟「現金」那一格比，算溢收／短收
+  final _cashCount = TextEditingController();
   /// 用自己分類的店（ops 0185）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
   RevenueLineSet _lineSet = RevenueLineSet.empty;
   final _lc = <String, TextEditingController>{};
@@ -683,6 +685,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         _note.text,
         _gapReason.text,
         '$_gapPending',
+        _cashCount.text,
       ].join('|');
 
   @override
@@ -693,6 +696,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     for (final c in _c.values) {
       c.addListener(() => setState(() {}));
     }
+    _cashCount.addListener(() => setState(() {}));
     _init();
   }
 
@@ -706,6 +710,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     _note.dispose();
     _gapReason.dispose();
+    _cashCount.dispose();
     super.dispose();
   }
 
@@ -780,6 +785,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _note.text = '';
       _gapReason.text = '';
       _gapPending = false;
+      _cashCount.text = '';
     }
     await _loadIchefCash(d);
     _start = _snap();
@@ -833,6 +839,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _note.text = e.note ?? '';
     _gapReason.text = e.gapReason ?? '';
     _gapPending = e.gapPending;
+    _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
   }
 
   bool get _multi => isMultiLineStore(widget.membership.storeName);
@@ -856,6 +863,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           guests: _v('guests').round(),
           note: _note.text,
           source: _existing?.source ?? 'app',
+          cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
         )
       : RevenueEntry(
         id: _existing?.id,
@@ -1133,11 +1141,52 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ]),
       ...grid(_lineSet.shown('pay', amounts)),
       if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
+      ..._cashCountFields(),
       const SizedBox(height: 12),
       _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
       const _Label('營業收入明細'),
       ...grid(_lineSet.shown('sale', amounts)),
+    ];
+  }
+
+  /// 打烊實點現金、溢收／短收、外送抽成（ops 0237，只有用自己分類的店）
+  List<Widget> _cashCountFields() {
+    final drawer = _lineSet.drawerLine;
+    final d = _draft;
+    final fee = d.deliveryFee ?? 0;
+    final diff = d.cashDiff;
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
+    return [
+      if (fee > 0) ...[
+        const SizedBox(height: 8),
+        Text('外送抽成 ${ntd(fee)}（記在本月損益）', key: const Key('delivery-fee-note'), style: muted),
+      ],
+      if (drawer != null) ...[
+        const SizedBox(height: 12),
+        _pair(
+          NumberField.money(
+            key: const Key('cash-counted'),
+            controller: _cashCount,
+            enabled: !_readOnly,
+            decoration: const InputDecoration(labelText: '實點現金', prefixText: '\$ ', hintText: '選填'),
+          ),
+          InputDecorator(
+            key: const Key('cash-diff'),
+            decoration: InputDecoration(labelText: diff == null ? '應有現金' : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
+                border: InputBorder.none),
+            child: Text(
+              diff == null ? ntd(d.cashExpected ?? 0) : ntd(diff.abs()),
+              style: TextStyle(
+                  fontSize: AppType.title,
+                  fontFeatures: tabular,
+                  color: diff != null && diff < 0 ? AppColors.bad : null),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text('打烊點收銀機的現金填這裡，跟「${drawer.name}」比；多的、少的記進本月損益', style: muted),
+      ],
     ];
   }
 

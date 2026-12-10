@@ -317,7 +317,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('lines').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
+        _db.from('v_monthly_revenue_lines').select('lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
     ]);
     return _remember(_ck('summary', [storeId, _mk(month)]), r, (raw) => _summaryOf(raw as List, month));
   }
@@ -329,7 +329,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).inFilter('period_month', keys),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).inFilter('period_month', keys),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('period_month, lines').eq('store_id', storeId).inFilter('period_month', keys),
+        _db.from('v_monthly_revenue_lines').select('period_month, lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).inFilter('period_month', keys),
     ]);
     Map<String, dynamic>? pick(List<dynamic> rows, String key) {
       for (final x in rows) {
@@ -397,7 +397,7 @@ class SupabaseRepository implements Repository {
       'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       // ops 0197：差額原因、待核對（也只有公版）
-      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending' : ''}';
+      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {
@@ -409,6 +409,19 @@ class SupabaseRepository implements Repository {
         .order('biz_date', ascending: false)
         .limit(limit);
     return rows.map(RevenueEntry.fromRow).toList();
+  }
+
+  @override
+  Future<List<DateTime>> revenueGapPendingDays(String storeId) async {
+    if (!AppConfig.selfSignup) return const [];
+    final rows = await _db
+        .from('daily_revenue')
+        .select('biz_date')
+        .eq('store_id', storeId)
+        .eq('gap_pending', true)
+        .order('biz_date', ascending: false)
+        .limit(62);
+    return [for (final r in rows) toDate(r['biz_date'])!];
   }
 
   @override
@@ -998,7 +1011,7 @@ class SupabaseRepository implements Repository {
   Future<RevenueLineSet> revenueLines(String storeId) async {
     // 隱城、小城外那一份沒有這個功能（資料庫也不會有它們的分類），不多送請求
     if (!_linesBuild) return RevenueLineSet.empty;
-    final rows = await _db.from('revenue_lines').select('id, kind, name, bucket, sort_order, active').eq('store_id', storeId);
+    final rows = await _db.from('revenue_lines').select('id, kind, name, bucket, sort_order, active, fee_rate').eq('store_id', storeId);
     return _remember(_ck('rlines', [storeId]), rows, _parseLines);
   }
 
@@ -1008,7 +1021,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<String> saveRevenueLine(String storeId,
-      {String? id, required String kind, required String name, required String bucket, bool active = true}) async {
+      {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate}) async {
     final r = await _db.rpc('revenue_line_save', params: {
       'p_store': storeId,
       'p_id': id,
@@ -1016,6 +1029,8 @@ class SupabaseRepository implements Repository {
       'p_name': name,
       'p_bucket': bucket,
       'p_active': active,
+      // 外送平台才送抽成 %（ops 0237）；其他照舊 6 個參數
+      if (bucket == 'delivery') 'p_fee_rate': feeRate,
     });
     return r as String;
   }

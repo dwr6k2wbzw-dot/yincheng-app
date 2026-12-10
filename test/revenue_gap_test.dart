@@ -21,7 +21,7 @@ void main() {
     expect(g.gapPending, isTrue);
     expect((g.cash, g.drinks, g.note), (1000.0, 900.0, '雨天'));
     expect(e.withGap(reason: '   ').gapReason, isNull);
-    expect(g.gapValues(), {'gap_reason': '招待 1 杯', 'gap_pending': true});
+    expect(g.gapValues(), {'gap_reason': '招待 1 杯', 'gap_pending': true, 'cash_counted': null});
     // 固定欄位送出的內容不含標記（只有公版另外送 gapValues）
     expect(g.toValues().containsKey('gap_reason'), isFalse);
   });

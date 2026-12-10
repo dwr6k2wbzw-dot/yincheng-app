@@ -7,6 +7,7 @@ import '../data/repository.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 
 /// 營收分類與收款方式（ops 0185，公版；只有老闆）。
 /// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
@@ -319,6 +320,7 @@ class _LineTile extends StatelessWidget {
         ? payBucketLabel(line.bucket)
         : saleBucketLabel(line.bucket, storeKind);
     final card = line.isPay && line.bucket == 'card';
+    final fee = line.isDelivery && line.feeRate != null ? '・抽成 ${_RevenueLineSheetState._rateText(line.feeRate)}%' : '';
     return Material(
       color: AppColors.card,
       borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -345,7 +347,7 @@ class _LineTile extends StatelessWidget {
                         const SizedBox(width: 4),
                       ],
                       Flexible(
-                          child: Text(sub,
+                          child: Text('$sub$fee',
                               style: TextStyle(
                                   color: AppColors.muted,
                                   fontSize: AppType.small))),
@@ -384,7 +386,12 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
   late String _bucket =
       widget.line?.bucket ?? (widget.kind == 'pay' ? 'cash' : 'food');
   late bool _active = widget.line?.active ?? true;
+  // 外送平台的抽成 %（ops 0237）
+  late final _fee = TextEditingController(text: _rateText(widget.line?.feeRate));
   bool _saving = false, _deleting = false;
+
+  static String _rateText(double? r) =>
+      r == null ? '' : (r == r.roundToDouble() ? r.toInt().toString() : r.toString());
   String? _error;
 
   bool get _isNew => widget.line == null;
@@ -394,6 +401,7 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
   @override
   void dispose() {
     _name.dispose();
+    _fee.dispose();
     super.dispose();
   }
 
@@ -406,6 +414,11 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
     final same = widget.existing.where((l) => l.name == n && l.id != widget.line?.id).firstOrNull;
     if (same != null) {
       return same.kind == widget.kind ? '已經有同名的$_what了' : '「$n」已經是${same.kind == 'pay' ? '收款方式' : '營收分類'}的名字，請換一個';
+    }
+    if (_bucket == 'delivery' && _fee.text.trim().isNotEmpty) {
+      final r = double.tryParse(_fee.text.trim());
+      if (r == null || r < 0 || r > 100) return '抽成要 0～100%';
+      if ((r * 100).round() != r * 100) return '抽成最多兩位小數';
     }
     return null;
   }
@@ -428,6 +441,7 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
             name: _name.text.trim(),
             bucket: _bucket,
             active: _active,
+            feeRate: _bucket == 'delivery' ? double.tryParse(_fee.text.trim()) : null,
           );
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -514,18 +528,48 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
                 },
               ),
               const SizedBox(height: 4),
-              if (_pay)
-                SwitchListTile(
-                  key: const Key('line-card'),
-                  contentPadding: EdgeInsets.zero,
-                  value: _bucket == 'card',
-                  onChanged: busy
-                      ? null
-                      : (v) => setState(() => _bucket = v ? 'card' : 'cash'),
-                  title: const Text('算刷卡手續費'),
-                  subtitle: Text('信用卡、行動支付這類要付手續費的。損益表的刷卡手續費＝這些加起來 × 費率',
-                      style: muted),
-                )
+              if (_pay) ...[
+                Text('算在哪一種', style: muted),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final (b, label) in [
+                    ('cash', '一般收款'),
+                    ('card', '算刷卡手續費'),
+                    ('delivery', '外送平台'),
+                  ])
+                    SelectChip(
+                      key: Key('line-pay-$b'),
+                      label: Text(label),
+                      selected: _bucket == b,
+                      onSelected: busy ? null : (_) => setState(() => _bucket = b),
+                    ),
+                ]),
+                const SizedBox(height: 8),
+                Text(
+                    switch (_bucket) {
+                      'card' => '信用卡、行動支付這類要付手續費的。損益表的刷卡手續費＝這些加起來 × 費率',
+                      'delivery' => 'Uber Eats、foodpanda 這類會抽成的。損益表的外送抽成＝每天的金額 × 抽成 %',
+                      _ => '現金、匯款這類不用付手續費的',
+                    },
+                    style: muted),
+                if (_bucket == 'delivery') ...[
+                  const SizedBox(height: 12),
+                  NumberField(
+                    key: const Key('line-fee'),
+                    controller: _fee,
+                    decimals: true,
+                    maxDigits: 5,
+                    tooLong: '抽成最多到小數兩位',
+                    grouping: false,
+                    decoration: const InputDecoration(labelText: '抽成', suffixText: '%', hintText: '例如 30'),
+                    onChanged: (_) {
+                      if (_error != null) setState(() => _error = null);
+                    },
+                  ),
+                  const SizedBox(height: 4),
+                  Text('改了抽成，從之後新增、修改過的那幾天開始照新的算；以前的日子不變', style: muted),
+                ],
+              ]
               else ...[
                 Text('成本率算在', style: muted),
                 const SizedBox(height: 8),
@@ -560,7 +604,9 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
                 ),
               if (!_isNew) ...[
                 const SizedBox(height: 4),
-                Text('已經有營收用到的，只能改名字和停用。', style: muted),
+                Text(_pay
+                    ? '已經有營收用到的，只能改名字、停用，一般收款和外送平台可以互換。'
+                    : '已經有營收用到的，只能改名字和停用。', style: muted),
               ],
               const SizedBox(height: 16),
               FilledButton(

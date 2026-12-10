@@ -132,9 +132,9 @@ void main() {
         .join(',');
     test('收款方式、營收分類', () {
       expect(lines('cafe'),
-          'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/cash,sale:飲品/drink,sale:甜點/food,sale:輕食/food,sale:零售/other');
+          'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/delivery,sale:飲品/drink,sale:甜點/food,sale:輕食/food,sale:零售/other');
       expect(lines('restaurant'),
-          'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/cash,sale:餐點/food,sale:飲料/drink');
+          'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/delivery,sale:餐點/food,sale:飲料/drink');
       expect(lines('other'),
           'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,sale:飲料/drink,sale:餐點/food');
       expect(lines('bar'),

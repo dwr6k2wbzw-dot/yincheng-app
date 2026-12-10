@@ -84,6 +84,10 @@ class MonthlySummary {
   final bool hasCostRecords;
   /// 用自己分類的店（ops 0185）：這個月每個收款方式、營收分類的合計 {id: 金額}；其他店 null
   final Map<String, double>? lineAmounts;
+  /// 用自己分類的店（ops 0237）：這個月外送平台抽成合計、現金溢短收合計（溢收正、短收負）、有填實點現金的天數
+  final double deliveryFee;
+  final double cashDiff;
+  final int cashDays;
   MonthlySummary({
     required this.month,
     required this.revenue,
@@ -111,6 +115,9 @@ class MonthlySummary {
     this.totalCost = 0,
     this.hasCostRecords = false,
     this.lineAmounts,
+    this.deliveryFee = 0,
+    this.cashDiff = 0,
+    this.cashDays = 0,
   });
 }
 
@@ -587,6 +594,9 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       totalCost: _d(cost?['drink_cost']) + _d(cost?['food_cost']) + _d(cost?['coffee_cost']) + _d(cost?['ramen_cost']),
       hasCostRecords: cost?['has_cost_records'] as bool? ?? false,
       lineAmounts: lines == null ? null : linesFromJson(lines['lines']) ?? const {},
+      deliveryFee: (lines?['delivery_fee'] as num?)?.toDouble() ?? 0,
+      cashDiff: (lines?['cash_diff'] as num?)?.toDouble() ?? 0,
+      cashDays: (lines?['cash_days'] as num?)?.toInt() ?? 0,
     );
 
 DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
@@ -621,6 +631,11 @@ class RevenueEntry {
   /// 收款合計跟明細對不上時的差額原因、待核對（ops 0197，修改清單 #33；只有公版讀寫）
   final String? gapReason;
   final bool gapPending;
+  /// 打烊實點現金（ops 0237，只有公版；null＝沒填）
+  final double? cashCounted;
+  /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
+  final double? cashExpected;
+  final double? deliveryFee;
   RevenueEntry({
     this.id,
     required this.bizDate,
@@ -641,7 +656,13 @@ class RevenueEntry {
     this.fileImportId,
     this.gapReason,
     this.gapPending = false,
+    this.cashCounted,
+    this.cashExpected,
+    this.deliveryFee,
   });
+
+  /// 現金溢收（正）／短收（負）：有填實點現金才有
+  double? get cashDiff => cashCounted == null || cashExpected == null ? null : cashCounted! - cashExpected!;
 
   /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0185 的觸發器同一套）
   factory RevenueEntry.withLines({
@@ -655,6 +676,7 @@ class RevenueEntry {
     String? fileImportId,
     String? gapReason,
     bool gapPending = false,
+    double? cashCounted,
   }) {
     final b = set.buckets(lines);
     return RevenueEntry(
@@ -672,6 +694,9 @@ class RevenueEntry {
       fileImportId: fileImportId,
       gapReason: gapReason,
       gapPending: gapPending,
+      cashCounted: cashCounted,
+      cashExpected: set.cashExpected(lines),
+      deliveryFee: set.deliveryFee(lines),
     );
   }
 
@@ -696,10 +721,13 @@ class RevenueEntry {
         fileImportId: fileImportId,
         gapReason: (reason?.trim().isEmpty ?? true) ? null : reason!.trim(),
         gapPending: pending,
+        cashCounted: cashCounted,
+        cashExpected: cashExpected,
+        deliveryFee: deliveryFee,
       );
 
-  /// 差額標記要送的欄位（ops 0197；只有公版送）
-  Map<String, dynamic> gapValues() => {'gap_reason': gapReason, 'gap_pending': gapPending};
+  /// 差額標記（ops 0197）、實點現金（ops 0237）要送的欄位；只有公版送
+  Map<String, dynamic> gapValues() => {'gap_reason': gapReason, 'gap_pending': gapPending, 'cash_counted': cashCounted};
 
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
@@ -727,6 +755,9 @@ class RevenueEntry {
         fileImportId: r['file_import_id'] as String?,
         gapReason: r['gap_reason'] as String?,
         gapPending: r['gap_pending'] == true,
+        cashCounted: (r['cash_counted'] as num?)?.toDouble(),
+        cashExpected: (r['cash_expected'] as num?)?.toDouble(),
+        deliveryFee: (r['delivery_fee'] as num?)?.toDouble(),
       );
 
   /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）

@@ -48,11 +48,16 @@ class DemoRepository implements Repository {
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
       _revLines['yc'] = _templateLines('bar');
-      _revLines['xc'] = _templateLines('cafe');
+      // 示範咖啡館的外送平台抽 30%（ops 0237）
+      _revLines['xc'] = [for (final l in _templateLines('cafe')) l.isDelivery ? l.copyWith(feeRate: () => 30) : l];
       // 範例酒吧月總表用到的分類：建好當下記住 id（老闆之後改名、刪掉也不會找不到；Codex P2）
+      // 範例酒吧也有外送平台（抽 30%），看得到損益的外送抽成、現金溢短收、差額待核對（ops 0237）
+      _revLines['yc']!.add(RevenueLine(
+          id: 'demo-line-${++_lineSeq}', kind: 'pay', name: '外送平台', bucket: 'delivery', sortOrder: 50, feeRate: 30));
       _ycSampleIds = {for (final l in _revLines['yc']!) l.name: l.id};
       final set = RevenueLineSet(_revLines['yc']!);
       _revenue['yc'] = [for (final e in _revenue['yc']!) _sampleToLines(e, set)];
+      _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
     }
@@ -2333,6 +2338,11 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<List<DateTime>> revenueGapPendingDays(String storeId) async => !AppConfig.selfSignup
+      ? const []
+      : [for (final e in await revenueEntries(storeId)) if (e.gapPending) e.bizDate].take(62).toList();
+
+  @override
   Future<List<RevenueEntry>> revenueEntriesBetween(
     String storeId,
     DateTime from,
@@ -3063,6 +3073,10 @@ class DemoRepository implements Repository {
               for (final e in rev)
                 for (final l in (e.lines ?? const <String, double>{}).entries) l.key: 0.0,
             }.map((k, _) => MapEntry(k, rev.fold<double>(0, (a, e) => a + (e.lines?[k] ?? 0)))),
+      // ops 0237：外送抽成、現金溢短收（同資料庫 v_monthly_revenue_lines）
+      deliveryFee: rs((e) => e.deliveryFee ?? 0),
+      cashDiff: rs((e) => e.cashDiff ?? 0),
+      cashDays: rev.where((e) => e.cashDiff != null).length,
     );
   }
 
@@ -3172,6 +3186,42 @@ class DemoRepository implements Repository {
         id: e.id, bizDate: e.bizDate, lines: lines, set: set, guests: e.guests, note: e.note, source: e.source);
   }
 
+  /// 範例酒吧最近幾天：有幾天外送、有填實點現金，最近一天差額待核對（ops 0237、0197）
+  static List<RevenueEntry> _sampleCashAndDelivery(List<RevenueEntry> list, RevenueLineSet set) {
+    String id(String name) => set.all.firstWhere((l) => l.name == name).id;
+    final sorted = [...list]..sort((a, b) => b.bizDate.compareTo(a.bizDate));
+    final recent = {for (final e in sorted.take(14)) e.id};
+    final latest = sorted.isEmpty ? null : sorted.first.id;
+    var n = 0;
+    return [
+      for (final e in list)
+        if (!recent.contains(e.id) || e.lines == null)
+          e
+        else
+          () {
+            final k = ++n;
+            final lines = {...e.lines!};
+            final cash = lines[id('現金')] ?? 0;
+            final delivery = k % 3 == 0 ? (cash * 0.2 / 10).round() * 10.0 : 0.0;
+            lines[id('現金')] = cash - delivery;
+            lines[id('外送平台')] = delivery;
+            if (e.id == latest) lines[id('餐食')] = (lines[id('餐食')] ?? 0) - 100;
+            final left = cash - delivery;
+            return RevenueEntry.withLines(
+              id: e.id,
+              bizDate: e.bizDate,
+              lines: lines,
+              set: set,
+              guests: e.guests,
+              note: e.note,
+              source: e.source,
+              gapPending: e.id == latest,
+              cashCounted: k % 5 == 0 ? left - 200 : k % 4 == 0 ? left + 50 : k % 2 == 0 ? left : null,
+            );
+          }(),
+    ];
+  }
+
   /// 公版範例店「示範咖啡館」的營收：昨天往回 21 天，照咖啡廳自己的收款方式、營收分類記（每週一公休）。
   /// 總覽、營收頁、損益都從這些算（跟自己開的店一樣），數字前後對得上。
   static List<RevenueEntry> _cafeSampleRevenue(RevenueLineSet set) {
@@ -3199,11 +3249,15 @@ class DemoRepository implements Repository {
                 id('外送平台'): delivery,
                 id('飲品'): drinks,
                 id('甜點'): dessert,
-                id('輕食'): total - drinks - dessert - retail,
+                // 第 2 天輕食少記 100（範例：日結差額待核對，ops 0197）
+                id('輕食'): total - drinks - dessert - retail - (i == 2 ? 100 : 0),
                 id('零售'): retail,
               },
               set: set,
               guests: guests,
+              gapPending: i == 2,
+              // 範例的實點現金（ops 0237）：有幾天少了一點、有一天多了一點
+              cashCounted: i % 5 == 0 ? cash - 20 : i % 7 == 0 ? cash + 10 : i % 3 == 1 ? cash : null,
             );
           }(),
     ];
@@ -3260,6 +3314,7 @@ class DemoRepository implements Repository {
       fileImportId: e.fileImportId,
       gapReason: e.gapReason,
       gapPending: e.gapPending,
+      cashCounted: e.cashCounted,
     );
   }
 
@@ -3282,14 +3337,18 @@ class DemoRepository implements Repository {
 
   @override
   Future<String> saveRevenueLine(String storeId,
-      {String? id, required String kind, required String name, required String bucket, bool active = true}) async {
+      {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 200));
     _lineOwnerCheck(storeId);
+    final rate = bucket == 'delivery' ? feeRate : null;
+    if (rate != null && (rate < 0 || rate > 100 || (rate * 100).round() != rate * 100)) {
+      throw Exception('message: REVENUE_LINE_FEE：抽成要 0～100%，最多兩位小數');
+    }
     final list = _linesOf(storeId);
     final n = name.trim();
     if (n.isEmpty || n.length > 12) throw Exception('message: REVENUE_LINE_NAME：名稱要 1～12 個字');
-    final okBucket = kind == 'pay' ? const ['cash', 'card'].contains(bucket) : const ['drink', 'food', 'other'].contains(bucket);
+    final okBucket = kind == 'pay' ? const ['cash', 'card', 'delivery'].contains(bucket) : const ['drink', 'food', 'other'].contains(bucket);
     if (!okBucket) throw Exception('message: REVENUE_LINE_BUCKET：請選算在哪一格');
     if (list.isEmpty) throw Exception('message: REVENUE_LINES_UNSET：這家店還沒有換成自己的營收分類');
     if (list.any((l) => l.name == n && l.id != id)) {
@@ -3300,7 +3359,7 @@ class DemoRepository implements Repository {
         throw Exception('message: REVENUE_LINE_LIMIT：收款方式、營收分類各最多 20 個');
       }
       final top = list.where((l) => l.kind == kind).fold<int>(0, (a, l) => l.sortOrder > a ? l.sortOrder : a);
-      final l = RevenueLine(id: 'demo-line-${++_lineSeq}', kind: kind, name: n, bucket: bucket, sortOrder: top + 10, active: active);
+      final l = RevenueLine(id: 'demo-line-${++_lineSeq}', kind: kind, name: n, bucket: bucket, sortOrder: top + 10, active: active, feeRate: rate);
       list.add(l);
       return l.id;
     }
@@ -3308,13 +3367,15 @@ class DemoRepository implements Repository {
     if (i < 0) throw Exception('message: 找不到這個收款方式或營收分類');
     final old = list[i];
     if (old.kind != kind) throw Exception('message: REVENUE_LINE_KIND：收款方式、營收分類不能互換');
-    if (bucket != old.bucket && _lineUsed(storeId, id)) {
+    // 一般收款 ↔ 外送平台：都算在一般那一格，用過也可以換（同資料庫 0237）
+    const cashLike = ['cash', 'delivery'];
+    if (bucket != old.bucket && _lineUsed(storeId, id) && !(cashLike.contains(bucket) && cashLike.contains(old.bucket))) {
       throw Exception('message: REVENUE_LINE_BUCKET_USED：已經有營收用到，不能改算在哪一格（成本率會跟著變）；可以停用後新增一個');
     }
     if (old.active && !active && !list.any((l) => l.kind == kind && l.active && l.id != id)) {
       throw Exception('message: REVENUE_LINE_LAST：使用中的收款方式、營收分類各至少要留一個');
     }
-    list[i] = old.copyWith(name: n, bucket: bucket, active: active);
+    list[i] = old.copyWith(name: n, bucket: bucket, active: active, feeRate: () => rate);
     return id;
   }
 
