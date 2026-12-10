@@ -343,6 +343,13 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     try {
+      if (approve) {
+        // 送出前再跟資料庫確認一次身分（Codex P2：手機裡存的店家清單可能是舊的）
+        final fresh = await _repo.myMemberships();
+        if (!fresh.any((m) => m.isManager)) {
+          throw Exception('message: 你現在在每家店都不是老闆或店長，不能接,');
+        }
+      }
       final url = await _repo.aiAuthDecide(widget.authorizationId, approve);
       if (!mounted) return;
       if (url.isEmpty) {
@@ -363,8 +370,9 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
   @override
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
-    final canApprove = state.memberships
-        .any((m) => m.role == Role.owner || m.role == Role.manager);
+    // 身分還沒跟資料庫確認完（先用手機裡存的清單打開的）不給按允許
+    final checking = !state.rolesConfirmed;
+    final canApprove = !checking && state.memberships.any((m) => m.isManager);
     final stores = [
       for (final m in state.memberships)
         if (m.role == Role.owner || m.role == Role.manager) m.storeName,
@@ -439,7 +447,12 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                     color: AppColors.muted,
                     fontSize: AppType.small,
                     height: 1.5)),
-            if (!canApprove) ...[
+            if (checking) ...[
+              const SizedBox(height: 12),
+              Text('正在確認你的身分…',
+                  key: const Key('ai-consent-checking'),
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            ] else if (!canApprove) ...[
               const SizedBox(height: 12),
               Text('你在每家店都不是老闆或店長，不能接。',
                   key: const Key('ai-consent-no-role'),
@@ -449,10 +462,10 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                       height: 1.5)),
             ],
             const SizedBox(height: 24),
-            if (canApprove)
+            if (canApprove || checking)
               FilledButton(
                 key: const Key('ai-consent-approve'),
-                onPressed: _busy ? null : () => _decide(true),
+                onPressed: _busy || !canApprove ? null : () => _decide(true),
                 child: const Text('允許'),
               ),
             const SizedBox(height: 8),

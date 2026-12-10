@@ -15,12 +15,13 @@ import 'package:yincheng_ops/theme.dart';
 class _Repo extends DemoRepository {
   _Repo(this.role);
   final Role role;
+  bool demoted = false;
   @override
   Future<List<Membership>> myMemberships() async =>
-      [Membership(storeId: 's1', storeName: '示範酒吧', role: role, displayName: '阿本')];
+      [Membership(storeId: 's1', storeName: '示範酒吧', role: demoted ? Role.staff : role, displayName: '阿本')];
 }
 
-Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m) page) async {
+Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m) page, {bool confirmed = true}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
   tester.view.devicePixelRatio = 3;
@@ -29,6 +30,7 @@ Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m
   final state = AppState(repo);
   state.memberships = await repo.myMemberships();
   state.current = state.memberships.first;
+  state.rolesConfirmed = confirmed;
   await tester.pumpWidget(AppScope(
       state: state,
       child: MaterialApp(
@@ -94,6 +96,22 @@ void main() {
     await _open(tester, Role.staff, (_) => const AiConsentScreen(authorizationId: 'aid2'));
     expect(find.byKey(const Key('ai-consent-approve')), findsNothing);
     expect(find.byKey(const Key('ai-consent-no-role')), findsOneWidget);
+  });
+
+  testWidgets('身分還沒確認完：允許按不下去', (tester) async {
+    await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid3'), confirmed: false);
+    expect(find.byKey(const Key('ai-consent-checking')), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('ai-consent-approve'))).onPressed, isNull);
+  });
+
+  testWidgets('手機裡存的是老闆，資料庫說已經不是：按允許也不送', (tester) async {
+    final repo = await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid4'));
+    repo.demoted = true;
+    await tester.tap(find.byKey(const Key('ai-consent-approve')));
+    await tester.pumpAndSettle();
+    expect(await repo.aiGrants(), isEmpty);
+    expect(find.textContaining('不是老闆或店長'), findsWidgets);
+    await _drain(tester);
   });
 
   testWidgets('設定頁：中斷接上的 AI', (tester) async {
