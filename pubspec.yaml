@@ -12,6 +12,7 @@ dependencies:
   flutter_localizations:
     sdk: flutter
   supabase_flutter: ^2.8.0
+  http: any  # 接到我的 AI（ops 0238）：Supabase Auth 的授權同意、已接上的 AI（supabase_flutter 沒有包這幾個）
   intl: any  # 由 flutter_localizations 決定版本
   uuid: ^4.4.0
   shared_preferences: ^2.2.3

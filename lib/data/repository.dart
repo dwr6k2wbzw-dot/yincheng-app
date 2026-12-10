@@ -1,3 +1,4 @@
+import 'ai_connect.dart';
 import 'shift_off_rules.dart';
 import 'dart:typed_data';
 
@@ -752,6 +753,22 @@ abstract class Repository {
   Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target);
   /// 拆開（取消合併）
   Future<void> clearPayableVendorMerge(String storeId, String name);
+
+  // ---------------- 接到我的 AI（ops 0238，兩家店和公版）----------------
+  /// 這家店有沒有打開（老闆、店長讀得到）；null＝資料庫還沒更新
+  Future<bool?> aiConnectEnabled(String storeId);
+  /// 打開／關掉（只有老闆）
+  Future<void> setAiConnectEnabled(String storeId, bool enabled);
+  /// 最近外面的 AI 用了什麼（只有老闆）
+  Future<List<AiConnectLog>> aiConnectLog(String storeId);
+  /// 這個帳號允許過的 AI
+  Future<List<AiGrant>> aiGrants();
+  /// 中斷一個 AI（之後要重新允許才能用）
+  Future<void> revokeAiGrant(String clientId);
+  /// 同意頁：外面的 AI 要什麼
+  Future<AiAuthRequest> aiAuthRequest(String authorizationId);
+  /// 同意頁：允許／拒絕，回要轉回去的網址
+  Future<String> aiAuthDecide(String authorizationId, bool approve);
 
   // ---------------- 信箱與雲端（ops 0225，只有老闆）----------------
   Future<List<CloudLink>> cloudLinks(String storeId);

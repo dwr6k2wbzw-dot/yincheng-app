@@ -1,3 +1,4 @@
+import 'ai_connect.dart';
 import 'store_docs.dart';
 import 'shift_off_rules.dart';
 
@@ -8919,6 +8920,49 @@ class DemoRepository implements Repository {
 
   void _cloudOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 信箱與雲端只有老闆能設定,');
+  }
+
+  // ---------------- 接到我的 AI（ops 0238）：示範版不連外面的 AI，開關存在記憶體 ----------------
+  final _aiConnect = <String, bool>{};
+  final _aiGrants = <AiGrant>[];
+
+  @override
+  Future<bool?> aiConnectEnabled(String storeId) async => _aiConnect[storeId] ?? false;
+
+  @override
+  Future<void> setAiConnectEnabled(String storeId, bool enabled) async {
+    _roGuard();
+    if (_isManager || _staffAt(storeId)) throw Exception('message: 只有老闆能打開或關掉「接到我的 AI」,');
+    _aiConnect[storeId] = enabled;
+  }
+
+  @override
+  Future<List<AiConnectLog>> aiConnectLog(String storeId) async {
+    if (!(_aiConnect[storeId] ?? false)) return const [];
+    final now = DateTime.now();
+    return [
+      AiConnectLog(at: now.subtract(const Duration(minutes: 12)), tool: 'query', write: false, detail: 'revenue', userName: '示範老闆'),
+      AiConnectLog(at: now.subtract(const Duration(minutes: 11)), tool: 'create_reservation', write: true, detail: '週六 20:00 4 位', userName: '示範老闆'),
+    ];
+  }
+
+  @override
+  Future<List<AiGrant>> aiGrants() async => List.of(_aiGrants);
+
+  @override
+  Future<void> revokeAiGrant(String clientId) async => _aiGrants.removeWhere((g) => g.clientId == clientId);
+
+  @override
+  Future<AiAuthRequest> aiAuthRequest(String authorizationId) async => AiAuthRequest(
+      id: authorizationId, clientName: 'Claude', redirectUri: 'https://claude.ai/api/mcp/auth_callback', scopes: const []);
+
+  @override
+  Future<String> aiAuthDecide(String authorizationId, bool approve) async {
+    if (approve) {
+      _aiGrants.removeWhere((g) => g.clientId == 'demo-claude');
+      _aiGrants.add(AiGrant(clientId: 'demo-claude', name: 'Claude', grantedAt: DateTime.now()));
+    }
+    return '';
   }
 
   @override

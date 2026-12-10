@@ -1,3 +1,5 @@
+import 'ai_connect.dart';
+import 'package:http/http.dart' as http;
 import 'shift_off_rules.dart';
 import 'dart:convert';
 import 'dart:typed_data';
@@ -3961,6 +3963,83 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('payroll_my_slips', params: {'p_store': storeId})).map(PayrollSlip.fromRow).toList();
 
   // ---------------- 整月待匯款（ops 0224）----------------
+  // ---------------- 接到我的 AI（ops 0238）----------------
+  @override
+  Future<bool?> aiConnectEnabled(String storeId) async {
+    try {
+      final r = await _db.from('mcp_settings').select('enabled').eq('store_id', storeId).maybeSingle();
+      return r?['enabled'] == true;
+    } on PostgrestException catch (e) {
+      // 資料庫還沒有這張表：當成還沒有這個功能
+      if (e.code == '42P01' || e.code == 'PGRST205') return null;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> setAiConnectEnabled(String storeId, bool enabled) =>
+      _db.rpc('mcp_set_enabled', params: {'p_store': storeId, 'p_enabled': enabled});
+
+  @override
+  Future<List<AiConnectLog>> aiConnectLog(String storeId) async {
+    final rows = await _db.rpc('mcp_log_list', params: {'p_store': storeId, 'p_limit': 50});
+    return [for (final r in (rows as List)) AiConnectLog.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  // Supabase Auth 的授權 API（supabase_flutter 沒有包）：帶自己的登入
+  Future<dynamic> _authApi(String method, String path, {Map<String, dynamic>? body}) async {
+    final token = _db.auth.currentSession?.accessToken;
+    if (token == null) throw Exception('message: 請先登入,');
+    final uri = Uri.parse('${AppConfig.supabaseUrl}/auth/v1$path');
+    final headers = {'Authorization': 'Bearer $token', 'apikey': AppConfig.supabaseKey, 'Content-Type': 'application/json'};
+    final http.Response r = switch (method) {
+      'POST' => await http.post(uri, headers: headers, body: jsonEncode(body ?? {})),
+      'DELETE' => await http.delete(uri, headers: headers),
+      _ => await http.get(uri, headers: headers),
+    };
+    final txt = utf8.decode(r.bodyBytes);
+    if (r.statusCode >= 400) {
+      String msg = '';
+      try {
+        final j = jsonDecode(txt);
+        msg = (j is Map ? (j['msg'] ?? j['message'] ?? j['error_description'] ?? j['error']) : null)?.toString() ?? '';
+      } catch (_) {}
+      if (r.statusCode == 404 && msg.contains('disabled')) throw Exception('message: 這個環境還沒打開「接到我的 AI」的登入,');
+      throw Exception('message: ${msg.isEmpty ? '暫時連不上，請稍後再試' : msg},');
+    }
+    return txt.isEmpty ? null : jsonDecode(txt);
+  }
+
+  @override
+  Future<List<AiGrant>> aiGrants() async {
+    try {
+      final j = await _authApi('GET', '/user/oauth/grants');
+      return [for (final g in (j is List ? j : const [])) AiGrant.fromJson(Map<String, dynamic>.from(g as Map))];
+    } catch (e) {
+      if ('$e'.contains('還沒打開')) return const [];
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> revokeAiGrant(String clientId) =>
+      _authApi('DELETE', '/user/oauth/grants?client_id=${Uri.encodeQueryComponent(clientId)}');
+
+  @override
+  Future<AiAuthRequest> aiAuthRequest(String authorizationId) async {
+    final j = await _authApi('GET', '/oauth/authorizations/${Uri.encodeComponent(authorizationId)}');
+    return AiAuthRequest.fromJson(authorizationId, Map<String, dynamic>.from(j as Map));
+  }
+
+  @override
+  Future<String> aiAuthDecide(String authorizationId, bool approve) async {
+    final j = await _authApi('POST', '/oauth/authorizations/${Uri.encodeComponent(authorizationId)}/consent',
+        body: {'action': approve ? 'approve' : 'deny'});
+    final url = (j is Map ? j['redirect_url'] : null) as String?;
+    if (url == null || url.isEmpty) throw Exception('message: 沒有拿到要回去的網址，請回到 AI 那邊重新連接,');
+    return url;
+  }
+
   // ---------------- 信箱與雲端（ops 0225）----------------
   @override
   Future<List<CloudLink>> cloudLinks(String storeId) async {
