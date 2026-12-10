@@ -278,3 +278,13 @@ List<String> draftConflicts({
 String issuesTitle(int problems, int reminders) => problems == 0
     ? '提醒（$reminders）'
     : (reminders == 0 ? '問題清單（$problems）' : '問題清單（$problems）・提醒（$reminders）');
+
+
+/// 換班時正職、兼職互換的提醒（實測 1210 #11，老闆 2026-12-11 選「先提醒再讓他決定」，不擋）。
+/// 同一個人換自己兩天、或兩個人身分一樣：回 null
+String? swapKindNote(ShiftPerson a, ShiftPerson b) {
+  if (a.id == b.id || a.isFull == b.isFull) return null;
+  final full = a.isFull ? a : b, part = a.isFull ? b : a;
+  return '${full.label}是正職、${part.label}是兼職：對調後正職會排到兼職的時段、兼職會排到正職的班別，'
+      '薪資照各自的計薪方式算。確定要這樣換嗎？';
+}

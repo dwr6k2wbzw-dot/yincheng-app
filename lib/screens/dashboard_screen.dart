@@ -12,6 +12,7 @@ import '../data/breakeven_auto.dart';
 import '../data/rent_base.dart';
 import '../data/sales_tax.dart';
 import '../data/month_compare.dart';
+import '../data/mid_month.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pl_statement.dart';
@@ -1429,6 +1430,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Text(ofRevenue(profit),
               style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.figure, color: profit >= 0 ? AppColors.good : AppColors.bad, fontFeatures: tabular)),
         ]),
+        if (midMonthNote(s.month, bizToday()) case final note?)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(note, key: const Key('pl-midmonth'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
         if (AppConfig.selfSignup && d.accounts.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),

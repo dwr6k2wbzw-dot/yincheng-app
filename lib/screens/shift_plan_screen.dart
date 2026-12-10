@@ -23,6 +23,7 @@ import '../data/start_todo.dart' show markStaffingConfirmed;
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/time_picker24.dart';
+import '../data/shift_code_auto.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -2167,8 +2168,10 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 decoration: InputDecoration(
                     labelText: '班別代碼',
                     hintText: AppConfig.selfSignup ? '例：AM、PM、D' : '例：B、BH、RBK',
-                    // 第三輪實測 #7：老闆不知道為什麼要取代碼
-                    helperText: AppConfig.selfSignup ? '班表格子裡顯示的縮寫，大寫英文開頭、最多 4 碼' : null,
+                    // 第三輪實測 #7：老闆不知道為什麼要取代碼；實測 1210 #21：新增時不填會自動取一個
+                    helperText: cur == null
+                        ? '班表格子裡顯示的縮寫；不填會照上班時間自動取（例：N、N2）'
+                        : (AppConfig.selfSignup ? '班表格子裡顯示的縮寫，大寫英文開頭、最多 4 碼' : null),
                     helperMaxLines: 2,
                     errorText: errM),
               ),
@@ -2219,8 +2222,14 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
             FilledButton(
               onPressed: () {
-                final mk = code ? m.text.trim().toUpperCase() : _norm(m.text);
                 final tr = code ? _norm(t.text) : null;
+                // 新增班別沒填代碼：照上班時間自動取一個，不撞已有的（實測 1210 #21）
+                final typed = m.text.trim().toUpperCase();
+                final mk = code
+                    ? (typed.isEmpty && cur == null
+                        ? autoShiftCode([for (final x in _o?.items ?? const <ShiftMarkOption>[]) x.mark], tr!)
+                        : typed)
+                    : _norm(m.text);
                 errM = null;
                 errT = null;
                 errL = null;

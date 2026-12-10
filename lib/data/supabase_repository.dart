@@ -31,6 +31,7 @@ import 'shift_links.dart';
 import 'staff_import.dart';
 import 'staff_order.dart';
 import 'store_docs.dart';
+import 'schedule_publish.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
@@ -1833,6 +1834,21 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> shiftMonthVersion(String storeId, DateTime month) async =>
       '${await _db.rpc('shift_month_version', params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}) ?? ''}';
+
+  @override
+  Future<ShiftMonthStatus?> shiftMonthStatus(String storeId, DateTime month) async {
+    try {
+      final r = await _db.rpc('shift_month_status',
+          params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))});
+      return r is Map<String, dynamic> ? ShiftMonthStatus.fromJson(r) : null;
+    } catch (_) {
+      return null; // 資料庫還沒 0247、讀不到：不顯示
+    }
+  }
+
+  @override
+  Future<void> publishShiftMonth(String storeId, DateTime month) =>
+      _db.rpc('shift_month_publish', params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))});
 
   @override
   Future<ShiftPlanDraft?> shiftPlanDraft(String storeId, DateTime month) async {

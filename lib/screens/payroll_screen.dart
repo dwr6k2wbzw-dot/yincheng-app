@@ -21,8 +21,9 @@ import '../services/pl_export.dart' as pl;
 /// 薪資頁一打開看哪個月：上個月（月初做上個月的薪資）
 DateTime payrollDefaultMonth(DateTime today) => DateTime(today.year, today.month - 1, 1);
 
-/// 班表頁打卡卡片的薪資按鈕：寫打開會看到幾月（ChatGPT 報告 ZG-12：12 月點進去是 11 月，看不出來）
-String payrollEntryLabel(DateTime today) => '${payrollDefaultMonth(today).month} 月薪資';
+/// 班表頁打卡卡片的薪資按鈕：跟著班表正在看的月份，看 12 月班表就是 12 月薪資、打開也是 12 月
+/// （實測 1210 #20，老闆 2026-12-11 改的；原本 12/7 決定寫上個月）
+String payrollEntryLabel(DateTime month) => '${month.month} 月薪資';
 
 class PayrollScreen extends StatefulWidget {
   const PayrollScreen(
