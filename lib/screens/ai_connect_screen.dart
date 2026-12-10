@@ -1,0 +1,482 @@
+import 'package:flutter/material.dart';
+
+import '../app_state.dart';
+import '../data/ai_connect.dart';
+import '../data/models.dart';
+import '../data/repository.dart';
+import '../services/open_external.dart';
+import '../theme.dart';
+import '../widgets/common.dart';
+import '../widgets/copy_button.dart';
+
+/// 外面的 AI 要接上時，Supabase 把人帶回 App（網址帶 ?authorization_id=）：主畫面讀到店家清單就打開同意頁
+String? pendingAiAuth = authorizationIdOf(Uri.base);
+
+/// 接到我的 AI（ops 0238，老闆 2026-12-10；兩家店和公版，老闆、店長）
+class AiConnectScreen extends StatefulWidget {
+  const AiConnectScreen({super.key, required this.membership});
+  final Membership membership;
+
+  @override
+  State<AiConnectScreen> createState() => _AiConnectScreenState();
+}
+
+class _AiConnectScreenState extends State<AiConnectScreen> {
+  bool? _enabled;
+  bool _loaded = false;
+  List<AiGrant> _grants = const [];
+  List<AiConnectLog> _log = const [];
+  Object? _error;
+  final _busy = <String>{};
+
+  String get _sid => widget.membership.storeId;
+  bool get _owner => widget.membership.role == Role.owner;
+  Repository get _repo => AppScope.of(context).repo;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final enabled = await _repo.aiConnectEnabled(_sid);
+      final grants = await _repo.aiGrants();
+      final log = _owner && enabled != null
+          ? await _repo.aiConnectLog(_sid)
+          : const <AiConnectLog>[];
+      if (!mounted) return;
+      setState(() {
+        _enabled = enabled;
+        _grants = grants;
+        _log = log;
+        _loaded = true;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _run(String key, Future<void> Function() f,
+      {String? done}) async {
+    if (_busy.contains(key)) return;
+    setState(() => _busy.add(key));
+    try {
+      await f();
+      if (done != null && mounted) showMessage(context, done, top: true);
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy.remove(key));
+    }
+  }
+
+  Future<void> _revoke(AiGrant g) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('中斷「${g.name}」？'),
+        content: const Text('中斷之後它就查不到、也改不了你的店；要再用，回到那個 AI 重新連接、按允許。'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(c, false),
+              child: const Text('取消')),
+          FilledButton(
+              key: const Key('ai-revoke-go'),
+              onPressed: () => Navigator.pop(c, true),
+              child: const Text('中斷')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    await _run('revoke-${g.clientId}', () => _repo.revokeAiGrant(g.clientId),
+        done: '已經中斷');
+  }
+
+  Widget _muted(String t, {double top = 0}) => Padding(
+        padding: EdgeInsets.only(top: top),
+        child: Text(t,
+            style: TextStyle(
+                color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+      );
+
+  Widget _title(String t) => Text(t,
+      style: TextStyle(
+          color: AppColors.text,
+          fontSize: AppType.body,
+          fontWeight: FontWeight.w600));
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('接到我的 AI')),
+      body: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          children: [
+            _muted('在你自己的 Claude 或 ChatGPT 裡直接問這家店的營業額、訂位、班表，'
+                '也可以請它新增訂位、寫交接、登記營收。它能看、能改的，跟你在 App 裡一樣。'),
+            const SizedBox(height: 12),
+            if (_error != null)
+              ErrorView(message: friendlyError(_error!), onRetry: _load)
+            else if (!_loaded)
+              const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 48),
+                  child: Center(child: CircularProgressIndicator()))
+            else if (_enabled == null)
+              _muted('這個功能還沒開通，請稍後再打開這一頁。')
+            else ...[
+              _switchCard(),
+              const SizedBox(height: 12),
+              _urlCard(),
+              const SizedBox(height: 12),
+              _grantsCard(),
+              if (_owner) ...[const SizedBox(height: 12), _logCard()],
+              const SizedBox(height: 16),
+              _muted('你問的問題和查到的資料會傳給那家 AI 公司處理；客人的電話、訂位備註不會給它。'
+                  '試用結束只能看的時候，AI 也只能查、不能改。'),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _switchCard() {
+    final on = _enabled == true;
+    if (!_owner) {
+      return SectionCard(
+        child: Row(children: [
+          Icon(on ? Icons.check_circle_outline : Icons.block,
+              color: on ? AppColors.primary : AppColors.muted),
+          const SizedBox(width: 12),
+          Expanded(child: _title(on ? '老闆已經打開，這家店可以接' : '老闆還沒打開這家店，打開後才能接')),
+        ]),
+      );
+    }
+    return SectionCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _title('讓這家店可以接'),
+            _muted(on ? '老闆、店長都可以把自己的 AI 接上這家店' : '關著的時候，誰的 AI 都查不到這家店', top: 4),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Switch(
+          key: const Key('ai-connect-switch'),
+          value: on,
+          onChanged: _busy.contains('switch')
+              ? null
+              : (v) => _run('switch', () => _repo.setAiConnectEnabled(_sid, v), done: v ? '已經打開' : '已經關掉'),
+        ),
+      ]),
+    );
+  }
+
+  Widget _urlCard() {
+    final url = aiConnectUrl();
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _title('連接網址'),
+        const SizedBox(height: 8),
+        SelectableText(url,
+            key: const Key('ai-connect-url'),
+            style: TextStyle(
+                color: AppColors.text, fontSize: AppType.small, height: 1.4)),
+        const SizedBox(height: 8),
+        CopyButton(key: const Key('ai-connect-copy'), text: url, label: '複製網址'),
+        for (final (name, steps) in aiConnectSteps) ...[
+          const SizedBox(height: 16),
+          Text(name,
+              style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: AppType.small,
+                  fontWeight: FontWeight.w600)),
+          for (var i = 0; i < steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child:
+                  Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                SizedBox(
+                    width: 20,
+                    child: Text('${i + 1}',
+                        style: TextStyle(
+                            color: AppColors.muted, fontSize: AppType.small))),
+                Expanded(
+                    child: Text(steps[i],
+                        style: TextStyle(
+                            color: AppColors.text,
+                            fontSize: AppType.small,
+                            height: 1.45))),
+              ]),
+            ),
+        ],
+      ]),
+    );
+  }
+
+  Widget _grantsCard() => SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _title('你接上的 AI'),
+          if (_grants.isEmpty)
+            _muted('還沒有。照上面的步驟接好，這裡就會出現。', top: 6)
+          else
+            for (final g in _grants)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(children: [
+                  Expanded(
+                    child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(g.name,
+                              style: TextStyle(
+                                  color: AppColors.text,
+                                  fontSize: AppType.body)),
+                          if (g.grantedAt != null)
+                            _muted('${dateText(g.grantedAt!)}允許'),
+                        ]),
+                  ),
+                  TextButton(
+                    key: Key('ai-revoke-${g.clientId}'),
+                    onPressed: _busy.contains('revoke-${g.clientId}')
+                        ? null
+                        : () => _revoke(g),
+                    child: const Text('中斷'),
+                  ),
+                ]),
+              ),
+        ]),
+      );
+
+  Widget _logCard() => SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _title('最近 AI 做了什麼'),
+          if (_log.isEmpty)
+            _muted('還沒有紀錄。', top: 6)
+          else
+            for (final l in _log.take(30))
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: 92,
+                        child: Text('${dateText(l.at)} ${_hm(l.at)}',
+                            style: TextStyle(
+                                color: AppColors.muted,
+                                fontSize: AppType.small)),
+                      ),
+                      Expanded(
+                        child: Text(
+                          [
+                            if (l.userName.isNotEmpty) l.userName,
+                            l.toolLabel,
+                            if (l.tool == 'query')
+                              aiSourceLabel(l.detail)
+                            else if ((l.detail ?? '').isNotEmpty)
+                              l.detail!,
+                          ].join('・'),
+                          style: TextStyle(
+                              color: l.write ? AppColors.primary : AppColors.text,
+                              fontSize: AppType.small,
+                              height: 1.4),
+                        ),
+                      ),
+                    ]),
+              ),
+        ]),
+      );
+}
+
+String _hm(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+/// 外面的 AI 要接上：問這個人要不要允許（只有在某家店當老闆或店長的人才能允許）
+class AiConsentScreen extends StatefulWidget {
+  const AiConsentScreen({super.key, required this.authorizationId});
+  final String authorizationId;
+
+  @override
+  State<AiConsentScreen> createState() => _AiConsentScreenState();
+}
+
+class _AiConsentScreenState extends State<AiConsentScreen> {
+  AiAuthRequest? _req;
+  Object? _error;
+  bool _busy = false;
+
+  Repository get _repo => AppScope.of(context).repo;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await _repo.aiAuthRequest(widget.authorizationId);
+      if (!mounted) return;
+      final again = r.alreadyApproved;
+      if (again != null && again.isNotEmpty) {
+        goTo(again); // 之前已經允許過：直接回去
+        return;
+      }
+      setState(() {
+        _req = r;
+        _error = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _decide(bool approve) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (approve) {
+        // 送出前再跟資料庫確認一次身分（Codex P2：手機裡存的店家清單可能是舊的）
+        final fresh = await _repo.myMemberships();
+        if (!fresh.any((m) => m.isManager)) {
+          throw Exception('message: 你現在在每家店都不是老闆或店長，不能接,');
+        }
+      }
+      final url = await _repo.aiAuthDecide(widget.authorizationId, approve);
+      if (!mounted) return;
+      if (url.isEmpty) {
+        // 示範版：沒有要回去的地方
+        Navigator.of(context).pop();
+        showMessage(context, approve ? '已經允許（示範）' : '已經拒絕（示範）', top: true);
+        return;
+      }
+      goTo(url);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _busy = false);
+        showMessage(context, friendlyError(e), error: true);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    // 身分還沒跟資料庫確認完（先用手機裡存的清單打開的）不給按允許
+    final checking = !state.rolesConfirmed;
+    final canApprove = !checking && state.memberships.any((m) => m.isManager);
+    final stores = [
+      for (final m in state.memberships)
+        if (m.role == Role.owner || m.role == Role.manager) m.storeName,
+    ];
+    final r = _req;
+    Widget line(String t) => Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+                padding: const EdgeInsets.only(top: 7),
+                child: Icon(Icons.circle, size: 5, color: AppColors.muted)),
+            const SizedBox(width: 10),
+            Expanded(
+                child: Text(t,
+                    style: TextStyle(
+                        color: AppColors.text,
+                        fontSize: AppType.small,
+                        height: 1.5))),
+          ]),
+        );
+    return Scaffold(
+      appBar: AppBar(title: const Text('接到我的 AI')),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 32),
+        children: [
+          if (_error != null)
+            ErrorView(message: friendlyError(_error!), onRetry: _load)
+          else if (r == null)
+            const Padding(
+                padding: EdgeInsets.symmetric(vertical: 48),
+                child: Center(child: CircularProgressIndicator()))
+          else ...[
+            Text('「${r.clientName}」想接上你的帳號',
+                key: const Key('ai-consent-title'),
+                style: TextStyle(
+                    color: AppColors.text,
+                    fontSize: AppType.title,
+                    fontWeight: FontWeight.w600,
+                    height: 1.35)),
+            const SizedBox(height: 6),
+            Text('允許之後會回到 ${r.redirectHost}',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 20),
+            SectionCard(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('它可以',
+                        style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: AppType.small,
+                            fontWeight: FontWeight.w600)),
+                    line('查營業額、訂位、班表、進貨、庫存這些資料，範圍跟你在 App 裡一樣'),
+                    line('照你的話新增、修改訂位，寫交接、加提醒、登記營收'),
+                    line(stores.isEmpty
+                        ? '只能用在你當老闆或店長的店'
+                        : '用在：${stores.join('、')}（老闆有打開的店才行）'),
+                    const SizedBox(height: 12),
+                    Text('它不會',
+                        style: TextStyle(
+                            color: AppColors.primary,
+                            fontSize: AppType.small,
+                            fontWeight: FontWeight.w600)),
+                    line('看到客人的電話、訂位備註'),
+                    line('刪除資料、改權限、碰付款'),
+                  ]),
+            ),
+            const SizedBox(height: 12),
+            Text('隨時可以到右上角 ⋯ →「接到我的 AI」中斷。',
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    height: 1.5)),
+            if (checking) ...[
+              const SizedBox(height: 12),
+              Text('正在確認你的身分…',
+                  key: const Key('ai-consent-checking'),
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            ] else if (!canApprove) ...[
+              const SizedBox(height: 12),
+              Text('你在每家店都不是老闆或店長，不能接。',
+                  key: const Key('ai-consent-no-role'),
+                  style: TextStyle(
+                      color: AppColors.bad,
+                      fontSize: AppType.small,
+                      height: 1.5)),
+            ],
+            const SizedBox(height: 24),
+            if (canApprove || checking)
+              FilledButton(
+                key: const Key('ai-consent-approve'),
+                onPressed: _busy || !canApprove ? null : () => _decide(true),
+                child: const Text('允許'),
+              ),
+            const SizedBox(height: 8),
+            OutlinedButton(
+              key: const Key('ai-consent-deny'),
+              onPressed: _busy ? null : () => _decide(false),
+              child: const Text('不允許'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

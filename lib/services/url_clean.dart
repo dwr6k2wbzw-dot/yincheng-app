@@ -38,3 +38,14 @@ void dropCloudParams() {
     _replaceState(null, ''.toJS, clean.toJS);
   } catch (_) {}
 }
+
+/// 網址拿掉 authorization_id（外面的 AI 要接上時帶過來的，ops 0238）：重新整理不會又跳同意頁
+void dropAiAuthParam() {
+  try {
+    final u = Uri.base;
+    if (!u.queryParameters.containsKey('authorization_id')) return;
+    final q = Map.of(u.queryParameters)..remove('authorization_id');
+    final clean = '${u.origin}${u.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
+    _replaceState(null, ''.toJS, clean.toJS);
+  } catch (_) {}
+}

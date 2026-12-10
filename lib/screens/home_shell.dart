@@ -22,13 +22,14 @@ import 'platform_admin_wishes_screen.dart';
 import 'payables_screen.dart';
 import 'cloud_links_screen.dart';
 import '../services/home_icon.dart';
-import '../services/url_clean.dart' show dropCloudParams;
+import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams;
 import 'plan_screen.dart';
 import 'platform_wishes_screen.dart';
 import 'store_ai_screen.dart';
 import 'ledger_screen.dart';
 import 'store_ledger_screen.dart';
 import 'more_screen.dart';
+import 'ai_connect_screen.dart';
 import 'reservations_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
@@ -161,6 +162,17 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           }
         });
       }
+    }
+    // 外面的 AI 要接上（ops 0238）：登入、讀到店家清單後打開同意頁
+    final aid = pendingAiAuth;
+    if (aid != null && !state.loading && state.memberships.isNotEmpty) {
+      pendingAiAuth = null;
+      dropAiAuthParam();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiConsentScreen(authorizationId: aid)));
+        }
+      });
     }
     final link = inviteLinkCode;
     if (link != null && !state.loading && state.error == null) {
@@ -328,6 +340,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: m)));
                           return;
                         }
+                        if (v == 'aiConnect') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiConnectScreen(membership: m)));
+                          return;
+                        }
                         if (v == 'members') {
                           // 老闆 2026-12-06：這裡叫「邀請成員」、直接打開邀請；員工名單在班表頁「員工」、打卡卡片「員工資料」
                           await openInviteScreen(context, m);
@@ -416,6 +432,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               key: Key('menu-cloud'),
                               value: 'cloud',
                               child: ListTile(leading: Icon(Icons.cloud_sync_outlined), title: Text('信箱與雲端'))),
+                        // 接到我的 AI（ops 0238，老闆 2026-12-10）：老闆、店長
+                        if (m.role == Role.owner || m.role == Role.manager)
+                          const PopupMenuItem(
+                              key: Key('menu-ai-connect'),
+                              value: 'aiConnect',
+                              child: ListTile(leading: Icon(Icons.hub_outlined), title: Text('接到我的 AI'))),
                         // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
                         if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
                           const PopupMenuItem(

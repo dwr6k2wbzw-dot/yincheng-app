@@ -1,0 +1,139 @@
+// 接到我的 AI（ops 0238）：設定頁、同意頁（示範版）。App 會載入網頁專用的程式，要用瀏覽器跑：
+//   flutter test --platform chrome test/ai_connect_screen_test.dart
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/ai_connect_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+class _Repo extends DemoRepository {
+  _Repo(this.role);
+  final Role role;
+  bool demoted = false;
+  @override
+  Future<List<Membership>> myMemberships() async =>
+      [Membership(storeId: 's1', storeName: '示範酒吧', role: demoted ? Role.staff : role, displayName: '阿本')];
+}
+
+Future<_Repo> _open(WidgetTester tester, Role role, Widget Function(Membership m) page, {bool confirmed = true}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  final repo = _Repo(role);
+  final state = AppState(repo);
+  state.memberships = await repo.myMemberships();
+  state.current = state.memberships.first;
+  state.rolesConfirmed = confirmed;
+  await tester.pumpWidget(AppScope(
+      state: state,
+      child: MaterialApp(
+        theme: buildTheme(StorePalette.gold),
+        home: Builder(
+          builder: (c) => Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const Key('go'),
+                onPressed: () => Navigator.of(c).push(MaterialPageRoute(builder: (_) => page(state.current!))),
+                child: const Text('go'),
+              ),
+            ),
+          ),
+        ),
+      )));
+  await tester.tap(find.byKey(const Key('go')));
+  await tester.pumpAndSettle();
+  return repo;
+}
+
+Future<void> _drain(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('老闆：打開開關、看到網址和紀錄', (tester) async {
+    await _open(tester, Role.owner, (m) => AiConnectScreen(membership: m));
+    expect(find.byKey(const Key('ai-connect-url')), findsOneWidget);
+    expect(find.text('還沒有紀錄。'), findsOneWidget);
+    final sw = find.byKey(const Key('ai-connect-switch'));
+    expect(tester.widget<Switch>(sw).value, isFalse);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(sw).value, isTrue);
+    expect(find.text('示範老闆・新增訂位・週六 20:00 4 位'), findsOneWidget);
+    expect(find.text('示範老闆・查資料・營業額'), findsOneWidget);
+    await _drain(tester);
+  });
+
+  testWidgets('店長：沒有開關，只寫老闆有沒有打開；沒有紀錄', (tester) async {
+    await _open(tester, Role.manager, (m) => AiConnectScreen(membership: m));
+    expect(find.byKey(const Key('ai-connect-switch')), findsNothing);
+    expect(find.text('老闆還沒打開這家店，打開後才能接'), findsOneWidget);
+    expect(find.text('最近 AI 做了什麼'), findsNothing);
+  });
+
+  testWidgets('同意頁：允許之後，設定頁看得到、可以中斷', (tester) async {
+    final repo = await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid1'));
+    expect(find.text('「Claude」想接上你的帳號'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-consent-approve')));
+    await tester.pumpAndSettle();
+    expect(await repo.aiGrants(), hasLength(1));
+    await _drain(tester);
+
+    await tester.tap(find.byKey(const Key('go')));
+    await tester.pumpAndSettle();
+    expect(find.byType(AiConsentScreen), findsOneWidget);
+  });
+
+  testWidgets('正職：同意頁不能允許', (tester) async {
+    await _open(tester, Role.staff, (_) => const AiConsentScreen(authorizationId: 'aid2'));
+    expect(find.byKey(const Key('ai-consent-approve')), findsNothing);
+    expect(find.byKey(const Key('ai-consent-no-role')), findsOneWidget);
+  });
+
+  testWidgets('身分還沒確認完：允許按不下去', (tester) async {
+    await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid3'), confirmed: false);
+    expect(find.byKey(const Key('ai-consent-checking')), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('ai-consent-approve'))).onPressed, isNull);
+  });
+
+  testWidgets('手機裡存的是老闆，資料庫說已經不是：按允許也不送', (tester) async {
+    final repo = await _open(tester, Role.owner, (_) => const AiConsentScreen(authorizationId: 'aid4'));
+    repo.demoted = true;
+    await tester.tap(find.byKey(const Key('ai-consent-approve')));
+    await tester.pumpAndSettle();
+    expect(await repo.aiGrants(), isEmpty);
+    expect(find.textContaining('不是老闆或店長'), findsWidgets);
+    await _drain(tester);
+  });
+
+  testWidgets('設定頁：中斷接上的 AI', (tester) async {
+    final repo = _Repo(Role.owner);
+    await repo.aiAuthDecide('x', true);
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390 * 3, 1400 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState(repo);
+    state.memberships = await repo.myMemberships();
+    state.current = state.memberships.first;
+    await tester.pumpWidget(AppScope(
+        state: state,
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: AiConnectScreen(membership: state.current!))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-revoke-demo-claude')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-revoke-go')));
+    await tester.pumpAndSettle();
+    expect(await repo.aiGrants(), isEmpty);
+    expect(find.text('還沒有。照上面的步驟接好，這裡就會出現。'), findsOneWidget);
+    await _drain(tester);
+  });
+}
