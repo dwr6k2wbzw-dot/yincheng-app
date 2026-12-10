@@ -15,7 +15,7 @@
   這頁自己登入（跟 App 分開記）、列出 AI 要的權限、按允許才回到 AI 那邊。
   建置時把下面 ZC 的 __…__ 換成那個環境的值（deploy.yml）；檢查 tool/book_check/connect_check.cjs。
 -->
-<script>window.ZC = { url: '__SB_URL__', key: '__SB_KEY__', brand: '__BRAND__', app: '__APP__' };</script>
+<script>window.ZC = { url: '__SB_URL__', key: '__SB_KEY__', brand: '__BRAND__', app: '__APP__', turnstile: '__TURNSTILE__' };</script>
 <style>
   :root {
     --bg: #0A0A09; --card: #161512; --high: #211E19; --line: #2B2822;
@@ -81,6 +81,7 @@
     <form id="login-form" novalidate>
       <input id="email" type="email" autocomplete="username" placeholder="Email" required>
       <input id="password" type="password" autocomplete="current-password" placeholder="密碼" required>
+      <div id="cf"></div>
       <p class="err" id="login-err" hidden></p>
       <button class="primary" id="login-btn" type="submit">登入</button>
     </form>
@@ -192,7 +193,17 @@
 
   function consent() {
     show('v-loading');
-    api('GET', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid), null, true).then(function (r) {
+    // 帳號被重設密碼（要先換密碼）的不能接：跟 App 一樣，先到 App 換好密碼（Codex P2）
+    api('GET', '/auth/v1/user', null, true).then(function (u) {
+      if (u.status === 401 || u.status === 403) { save(null); show('v-login'); return null; }
+      var meta = (u.body && u.body.user_metadata) || {};
+      if (meta.must_reset_password === true) {
+        message('要先換密碼', '這個帳號要先換一組自己的密碼。請先到 ' + C.brand + ' 登入、換好密碼，再回到 AI 那邊重新按「連接」。');
+        return null;
+      }
+      return api('GET', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid), null, true);
+    }).then(function (r) {
+      if (!r) return;
       if (r.status === 401 || r.status === 403) { save(null); show('v-login'); return; }
       if (!r.ok || !r.body) {
         message('這次連接已經失效', '可能放太久了（10 分鐘內要按允許）。請回到 Claude 或 ChatGPT 重新按一次「連接」。');
@@ -252,6 +263,32 @@
   $('c-no').onclick = function () { decide(false); };
   $('switch').onclick = function () { save(null); $('password').value = ''; show(aid ? 'v-login' : 'v-msg'); };
 
+  // 登入前的機器人驗證（公版有設 site key 才有；跟 App 一樣用 Cloudflare Turnstile，Codex P2）
+  var cfWid = null;
+  function captcha() {
+    if (!C.turnstile) return Promise.resolve(null);
+    return new Promise(function (ok, bad) {
+      var done = false, timer = setTimeout(function () { end('驗證逾時，請再試一次'); }, 90000);
+      function end(err, t) {
+        if (done) return; done = true; clearTimeout(timer);
+        try { if (cfWid !== null && window.turnstile) window.turnstile.remove(cfWid); } catch (e) {}
+        cfWid = null; err ? bad(new Error(err)) : ok(t);
+      }
+      function render() {
+        cfWid = window.turnstile.render('#cf', { sitekey: C.turnstile, action: 'auth', theme: 'dark', language: 'zh-tw',
+          callback: function (t) { end(null, t); },
+          'error-callback': function () { end('驗證沒有通過，請再試一次'); },
+          'expired-callback': function () { end('驗證逾時，請再試一次'); } });
+      }
+      if (window.turnstile) { render(); return; }
+      window.zcCaptchaReady = render;
+      var sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=zcCaptchaReady';
+      sc.async = true; sc.onerror = function () { end('驗證程式下載失敗，請檢查網路'); };
+      document.head.appendChild(sc);
+    });
+  }
+
   $('login-form').onsubmit = function (ev) {
     ev.preventDefault();
     var email = $('email').value.trim(), pw = $('password').value, err = $('login-err');
@@ -259,13 +296,17 @@
     if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Email 格式不對'; err.hidden = false; return; }
     if (!pw) { err.textContent = '請輸入密碼'; err.hidden = false; return; }
     $('login-btn').disabled = true;
-    api('POST', '/auth/v1/token?grant_type=password', { email: email, password: pw }).then(function (r) {
+    captcha().then(function (t) {
+      var body = { email: email, password: pw };
+      if (t) body.gotrue_meta_security = { captcha_token: t };
+      return api('POST', '/auth/v1/token?grant_type=password', body);
+    }, function (e) { return { ok: false, status: 0, body: null, msg: e.message }; }).then(function (r) {
       $('login-btn').disabled = false;
       if (!r.ok) {
         var code = r.body && (r.body.error_code || r.body.error);
         err.textContent = code === 'invalid_credentials' || code === 'invalid_grant' ? 'Email 或密碼不對'
           : code === 'email_not_confirmed' ? '這個 Email 還沒驗證，請先到信箱點驗證信'
-          : r.status === 429 ? '試太多次了，請等一下再試' : '登入沒成功，請再試一次';
+          : r.msg ? r.msg : r.status === 429 ? '試太多次了，請等一下再試' : '登入沒成功，請再試一次';
         err.hidden = false; return;
       }
       save(fromToken(r.body)); $('password').value = '';

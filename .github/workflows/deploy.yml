@@ -226,7 +226,7 @@ jobs:
           python3 tool/saas_check.py legal "$out/legal"
           rm -rf build/web/saas && cp -a "$out" build/web/saas
           # 公版的接到我的 AI 同意頁：…/connect/，在公版 App（…/saas/）的範圍外面（tool/connect）
-          python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌櫃" "../saas/"
+          python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌櫃" "../saas/" "$SAAS_TURNSTILE"
           python3 tool/saas_check.py legal build/web/connect
           ls build/web/saas build/web/saas/book
       - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）

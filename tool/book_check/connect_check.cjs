@@ -1,21 +1,24 @@
 // 接到我的 AI 的同意頁（tool/connect）：登入、官方網址／假冒的紅字、不是老闆店長、允許後回到 AI、過期、之前允許過
 // 用法：python3 tool/connect/build.py /tmp/cn/connect https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/
+//       python3 tool/connect/build.py /tmp/cn/connect-cf https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/ 0x4AAAAtest
 //       cd /tmp/cn && python3 -m http.server 8767 &   然後 node tool/book_check/connect_check.cjs（PORT= 可改埠號）
 const { chromium } = require('playwright');
 const port = process.env.PORT || 8767;
 const base = `http://localhost:${port}/connect/`;
+const baseCf = `http://localhost:${port}/connect-cf/`; // 有設 Turnstile site key 的那一份
 let pass = 0, fail = 0;
 const check = (name, got, want) => { const y = JSON.stringify(got) === JSON.stringify(want); y ? pass++ : fail++; console.log((y ? 'PASS ' : 'FAIL ') + name + (y ? '' : '  got=' + JSON.stringify(got) + ' want=' + JSON.stringify(want))); };
 const json = (r, status, body) => r.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
 const tok = { access_token: 'AT', refresh_token: 'RT', expires_in: 3600, user: { id: 'u1', email: 'boss@test.tw' } };
 
 async function open(opts) {
-  const o = Object.assign({ redirect: 'https://claude.ai/api/mcp/auth_callback', role: 'owner', auth: 200, consent: [], logged: false }, opts);
+  const o = Object.assign({ redirect: 'https://claude.ai/api/mcp/auth_callback', role: 'owner', auth: 200, consent: [], logged: false, logins: [] }, opts);
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, locale: 'zh-TW' });
   if (o.logged) await p.addInitScript(() => { localStorage.setItem('zc_session:https://abc.supabase.co', JSON.stringify({ access_token: 'AT', refresh_token: 'RT', expires_at: Date.now() + 3e6, email: 'boss@test.tw', uid: 'u1' })); });
   await p.route('**/auth/v1/token?grant_type=password', async (r) => {
     const b2 = JSON.parse(r.request().postData());
+    o.logins.push(b2);
     b2.password === 'right' ? json(r, 200, tok) : json(r, 400, { error_code: 'invalid_credentials' });
   });
   await p.route('**/auth/v1/oauth/authorizations/*', (r) => {
@@ -27,9 +30,12 @@ async function open(opts) {
     o.consent.push([r.request().headers().authorization, JSON.parse(r.request().postData()).action]);
     json(r, 200, { redirect_url: o.redirect + '?code=xyz&state=s' });
   });
+  await p.route('**/auth/v1/user', (r) => json(r, 200, { id: 'u1', email: 'boss@test.tw', user_metadata: o.mustReset ? { must_reset_password: true } : {} }));
+  await p.route('https://challenges.cloudflare.com/**', (r) => r.fulfill({ status: 200, contentType: 'application/javascript',
+    body: 'window.turnstile={render:function(el,o){setTimeout(function(){o.callback("cf-token")},10);return 1},remove:function(){}};window.zcCaptchaReady&&window.zcCaptchaReady();' }));
   await p.route('**/rest/v1/store_members*', (r) => json(r, 200, o.role ? [{ role: o.role, stores: { name: '示範酒吧' } }] : []));
   await p.route(/^https:\/\/(claude\.ai|evil\.example\.com)\//, (r) => r.fulfill({ status: 200, contentType: 'text/html', body: '<p>back</p>' }));
-  await p.goto(base + (o.aid === false ? '' : '?authorization_id=aid1'), { waitUntil: 'load' });
+  await p.goto((o.cf ? baseCf : base) + (o.aid === false ? '' : '?authorization_id=aid1'), { waitUntil: 'load' });
   await p.waitForTimeout(300);
   return { b, p, o };
 }
@@ -102,6 +108,22 @@ const dis = (p, id) => p.evaluate((i) => document.getElementById(i).disabled, id
   r = await open({ logged: true, already: true });
   await r.p.waitForURL(/claude\.ai/, { timeout: 5000 }).catch(() => {});
   check('之前允許過：直接回去', r.p.url(), 'https://claude.ai/api/mcp/auth_callback?code=old');
+  await r.b.close();
+
+  // 帳號要先換密碼（被重設過）：不能接（Codex P2）
+  ({ b, p } = await open({ logged: true, mustReset: true }));
+  check('要先換密碼：不能接', [await txt(p, 'msg-title'), await vis(p, 'v-consent')], ['要先換密碼', false]);
+  await b.close();
+
+  // 沒設 Turnstile：登入不帶驗證；有設：先驗證，token 帶在登入裡（Codex P2）
+  r = await open({});
+  await r.p.fill('#email', 'boss@test.tw'); await r.p.fill('#password', 'right'); await r.p.click('#login-btn'); await r.p.waitForTimeout(300);
+  check('沒設驗證：登入不帶 token', r.o.logins.map((x) => x.gotrue_meta_security || null), [null]);
+  await r.b.close();
+  r = await open({ cf: true });
+  await r.p.fill('#email', 'boss@test.tw'); await r.p.fill('#password', 'right'); await r.p.click('#login-btn'); await r.p.waitForTimeout(500);
+  check('有設驗證：登入帶 captcha_token', r.o.logins.map((x) => x.gotrue_meta_security || null), [{ captcha_token: 'cf-token' }]);
+  check('有設驗證：登入後到同意畫面', await vis(r.p, 'v-consent'), true);
   await r.b.close();
 
   // 換帳號
