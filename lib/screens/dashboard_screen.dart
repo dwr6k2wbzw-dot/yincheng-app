@@ -1412,7 +1412,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ],
         const SizedBox(height: 10),
         // 排序：租金、人事、進貨、雜項（老闆 2026-10-29）
-        // 老闆 2026-12-10：每一列只寫名稱，括號裡的說明（含括號）都拿掉
+        // 老闆 2026-12-10：每一列只寫名稱，括號裡的說明（含括號）都拿掉；刷卡手續費的「自動 N%」留著
         line('營業收入', revenue, minus: false),
         if (tax > 0)
           Padding(
@@ -1427,7 +1427,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.cardFee(s) != 0) ...[
           line('雜項', misc - d.cardFee(s)),
-          line('刷卡手續費', d.cardFee(s)),
+          line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
         ] else
           line('雜項', misc),
         const SizedBox(height: 2),
