@@ -8,7 +8,8 @@ library;
 import '../config.dart';
 
 /// 給外面的 AI 貼的接口網址
-String aiConnectUrl() => '${AppConfig.supabaseUrl}/functions/v1/mcp';
+/// 示範版沒有自己的接口：給一串看得出是範例的網址
+String aiConnectUrl() => AppConfig.demo ? 'https://（開店後是你自己的網址）/functions/v1/mcp' : '${AppConfig.supabaseUrl}/functions/v1/mcp';
 
 /// 網址上的 authorization_id（外面的 AI 要登入時，Supabase 帶過來的）；沒有回 null
 String? authorizationIdOf(Uri u) {
