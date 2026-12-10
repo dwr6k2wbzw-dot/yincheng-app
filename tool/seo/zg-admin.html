@@ -424,13 +424,15 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       '<p class="note">上個月客單 ' + ticket(last) + '，' + (last.guests || 0) + ' 位</p>' +
       bars(days, function (d) { return d.rev; }, function (d) { return '週' + d.n + '平均　' + ntd(d.rev) + '，' + d.g + ' 位（' + d.d + ' 天）'; }, '最近 90 天星期幾的平均營收') +
       '<div class="axis even">' + DOW.map(function (n) { return '<span>' + n + '</span>'; }).join('') + '</div></div>';
-    var exps = cur.expenses || {}, expOther = 0;
-    Object.keys(exps).forEach(function (k) { if (k !== 'payroll') expOther += Number(exps[k]) || 0; });
+    var exps = cur.expenses || {}, expOther = Number(cur.other_fixed) || 0;
+    Object.keys(exps).forEach(function (k) { if (k !== 'payroll' && k !== 'rent') expOther += Number(exps[k]) || 0; });
+    var rent = cur.rent || {}, lastRent = last.rent || {};
+    var rentNote = cur.rent == null ? '' : (rent.by_bar_rate ? '這個月租金照酒吧營收比例算。' : (Number(rent.total) ? '' : '這個月還沒登租金。'));
     var pPanel = '<div class="panel"><h2>進貨與損益（粗估）</h2>' +
       '<p class="big">' + ntd(cur.profit) + '<small>這個月</small></p>' +
       '<dl class="stats">' + stat('營收', ntd(cur.revenue)) + stat('進貨', ntd(cur.purchases)) + stat('成本率', pct(cur.cost_rate)) +
-      stat('雜項', ntd(cur.misc)) + stat('其他支出', ntd(expOther)) + stat('人事', ntd(cur.personnel)) + '</dl>' +
-      '<p class="note">上個月 ' + ntd(last.profit) + '，成本率 ' + pct(last.cost_rate) + '。只算登記的數字，跟店家 App 的本月損益不一定一樣。</p></div>';
+      stat('租金', cur.rent == null ? '—' : ntd(rent.total)) + stat('其他支出', ntd(expOther)) + stat('人事', ntd(cur.personnel)) + '</dl>' +
+      '<p class="note">' + rentNote + '進貨含雜項 ' + ntd(cur.misc) + '。上個月 ' + ntd(last.profit) + '，租金 ' + (last.rent == null ? '—' : ntd(lastRent.total)) + '，成本率 ' + pct(last.cost_rate) + '。只算登記的數字，跟店家 App 的本月損益不一定一樣。</p></div>';
     var pay = last.payroll || {}, payNow = cur.payroll || {};
     var ps = function (p) { return p.status === 'published' ? '已發布' : (p.people ? '草稿' : '還沒做'); };
     var sPanel = '<div class="panel"><h2>人力、薪資與 AI</h2>' +
@@ -574,7 +576,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-10c';
+  var ADMIN_VERSION = '2026-12-10d';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
