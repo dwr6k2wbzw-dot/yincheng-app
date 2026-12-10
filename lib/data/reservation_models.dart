@@ -503,3 +503,9 @@ class GuestStats {
 String phoneDigitsOf(String phone) => phone.replaceAll(RegExp(r'[^0-9]'), '');
 
 const guestTagPresets = ['VIP', '熟客', '吧台', '生日', '過敏', '素食', '不吃辣'];
+
+
+/// 座位圖／時間軸點空白處：今天、點到現在或已經過去的時間（含之後 15 分鐘內）＝登記現場客（跟右下角「現場客」一樣），
+/// 之後的時段或別天＝新增訂位。實測 12/10：12:40 點在 12 點多那一格，原本只認前後 15 分鐘，跑去新增訂位、時間變 18:30、存成已確認。
+/// [minute]、[nowMinute] 都是營業日的分鐘（凌晨算 24 點以後，bizMinute）
+bool tapIsWalkIn({required bool today, required int minute, required int nowMinute}) => today && minute <= nowMinute + 15;

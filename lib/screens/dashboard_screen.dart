@@ -124,6 +124,8 @@ class _DashboardData {
   }
 
   double itemsOf(String category) => items.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amount);
+  /// 帳務「其他支出」裡的租金（這個月記的＋每月固定）
+  double get rentFromExpenses => itemsOf('rent') + recurringOf('rent');
   double recurringOf(String category) =>
       recurring.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amountFor(month));
   /// 這個月有沒有舊版手動輸入的「刷卡手續費」明細（0037 舊 UI 可能已輸入過）
@@ -1373,7 +1375,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final tax = _taxOf(d, s);
     final revenue = _plRevenue(d, s);
     final profit = revenue - s.purchaseCost - misc - rent - payroll;
-    final missing = [if (d.rentBase == null) '租金', if (d.payrollBase == null) '人事'];
+    // 帳務「其他支出」已經有租金（每月固定或這個月記的）就不算沒輸入（實測 12/10：扣了 $30,000 還寫尚未輸入租金）
+    final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '租金', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
@@ -1493,6 +1496,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // 公版一律叫「租金」（修改清單 #27：科目名稱、卡片、說明各叫各的）
             _fixedItem(d, 'rent', d.accounts.isEmpty || AppConfig.selfSignup ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
                 d.rentBase, s.revenue,
+                fromExpenses: d.rentBase == null ? d.rentFromExpenses : 0,
                 autoNote: d.rentAuto
                     ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%'
                     : d.rentCarriedFrom != null
@@ -1577,7 +1581,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       rentDetail: detail('rent', d.rentBase, _rentBaseLabel),
       payrollDetail: detail('payroll', d.payrollBase, d.payrollBaseLabel),
       warnings: [
-        if (d.rentBase == null) '尚未輸入租金',
+        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -1613,7 +1617,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       lineSet: d.lineSet,
       storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,
       warnings: [
-        if (d.rentBase == null && d.itemsOf('rent') + d.recurringOf('rent') == 0) '尚未輸入租金',
+        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -2048,10 +2052,28 @@ String _ratePct(double rate) {
     }
   }
 
-  Widget _fixedItem(_DashboardData d, String category, String label, double? v, double revenue, {String? autoNote}) => Expanded(
+  /// [fromExpenses]：沒填租金、但帳務「其他支出」有租金時，顯示那個金額（不再寫尚未輸入）
+  Widget _fixedItem(_DashboardData d, String category, String label, double? v0, double revenue,
+          {String? autoNote, double fromExpenses = 0}) =>
+      _fixedItemBody(d, category, label, v0 ?? (fromExpenses > 0 ? fromExpenses : null), revenue,
+          autoNote: v0 == null && fromExpenses > 0 ? null : autoNote, expenseNote: v0 == null && fromExpenses > 0);
+
+  Widget _fixedItemBody(_DashboardData d, String category, String label, double? v, double revenue,
+          {String? autoNote, bool expenseNote = false}) => Expanded(
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.md),
-          onTap: autoNote != null ? () => _explainRentAuto(d, label) : () => _editFixed(d.month, category, label, v),
+          onTap: expenseNote
+              ? () => showDialog<void>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: Text(label),
+                      content: Text('這個月的租金 ${ntd(v ?? 0)} 已經記在帳務的「其他支出」，損益已經扣了。\n\n要改金額，請到下方「帳務」→ 其他支出。'),
+                      actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
+                    ),
+                  )
+              : autoNote != null
+                  ? () => _explainRentAuto(d, label)
+                  : () => _editFixed(d.month, category, label, v),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.md)),
@@ -2069,6 +2091,7 @@ String _ratePct(double rate) {
               Text(v == null ? '' : '占營收 ${revenue > 0 ? pct(v / revenue) : '—'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (autoNote != null) Text(autoNote, style: TextStyle(color: AppColors.primary, fontSize: AppType.caption)),
+              if (expenseNote) Text('照帳務的其他支出', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
             ]),
           ),
         ),

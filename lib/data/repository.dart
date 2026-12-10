@@ -811,6 +811,10 @@ abstract class Repository {
   Future<DateTime> closeOrg(String storeId, String confirmName);
   /// 保留期間內恢復成申請前的狀態
   Future<void> undoCloseOrg(String storeId);
+  /// 只關閉這一家分店（ops 0240；要打完整店名確認）：只能看、月費不算這一家
+  Future<void> closeBranch(String storeId, String confirmName);
+  /// 重新打開關閉的分店（ops 0240）
+  Future<void> reopenBranch(String storeId);
   /// 能不能刪除自己的帳號、擋在哪裡（兩家店那一份、資料庫還沒更新 → allowed＝false）
   Future<AccountDeleteCheck> accountDeleteCheck();
   /// 刪除自己的帳號（雲端程式 delete-account）；成功之後要登出。失敗丟 AccountDeleteError

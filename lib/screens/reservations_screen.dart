@@ -1194,14 +1194,15 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     _reload();
   }
 
-  /// 座位圖／時間軸點空桌：看的是「現在」就登記現場客；看的是別的時段（或別天）就開電話訂位、帶入時段與桌號
+  /// 座位圖／時間軸點空桌：今天、現在或已經過去的時間就登記現場客（跟右下角「現場客」一樣：現在時間、直接入座）；
+  /// 之後的時段（或別天）就開電話訂位、帶入時段與桌號
   /// （健檢 2026-11-01 Bug 5：以前選 21:00 點空桌，會被當成現在入座）
   Future<void> _tapEmpty(ReservationSettings s, ReservationTable? table, int minute) async {
     final nowMin = () {
       final n = taipeiNow();
       return bizMinute(n.hour * 60 + n.minute);
     }();
-    final isNow = _day == _today() && (minute - nowMin).abs() <= 15;
+    final isNow = tapIsWalkIn(today: _day == _today(), minute: minute, nowMinute: nowMin);
     if (isNow) return _walkIn(table, minute);
     // 時間軸畫得到隔天早上 6 點以後，那一段屬於下一個營業日（Codex 審查 PR #137）
     final (day, time) = slotFromTimeline(_day, minute);

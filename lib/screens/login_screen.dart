@@ -376,6 +376,13 @@ class _LoginScreenState extends State<LoginScreen> {
                                 if (_own) consumeInviteLinkCode();
                               }),
                     ),
+                    if (_own) ...[
+                      const SizedBox(height: 10),
+                      Text(signupOfferText,
+                          key: const Key('signup-offer'),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                    ],
                     const SizedBox(height: 16),
                   ],
                   TextField(
@@ -489,7 +496,12 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ]),
-                    const SizedBox(height: 24),
+                    const SizedBox(height: 10),
+                    Text(signupOfferText,
+                        key: const Key('login-offer'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                    const SizedBox(height: 20),
                     _legal('使用前請先看'),
                   ] else if (!AppConfig.demo || AppConfig.selfSignup) ...[
                     const SizedBox(height: 12),

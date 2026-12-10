@@ -5235,7 +5235,7 @@ class DemoRepository implements Repository {
     final q = Uri.base.queryParameters['trial'];
     final ended = q == 'ended';
     final days = ended ? 0 : (int.tryParse(q ?? '') ?? (storeId == 'demo-new' ? 60 : 53)).clamp(0, 60); // 試用 60 天（老闆 2026-12-10，ops 0234）
-    final owners = mine.where((x) => x.role == Role.owner).length;
+    final owners = mine.where((x) => x.role == Role.owner && !_demoClosedBranches.contains(x.storeId)).length;
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
     final trialEnds = DateTime.now().add(Duration(days: ended ? -1 : days));
@@ -5252,6 +5252,8 @@ class DemoRepository implements Repository {
       priceFirst: owner ? 990 : null,
       priceExtra: owner ? 690 : null,
       monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+      branchClosed: _demoClosedBranches.contains(storeId),
+      openStores: owners < 1 ? 1 : owners,
     );
   }
 
@@ -5268,6 +5270,33 @@ class DemoRepository implements Repository {
       throw Exception('message: CLOSE_CONFIRM：請輸入完整的店名「${m.storeName}」，確認要刪除');
     }
     return _demoCloseUntil = DateTime.now().add(const Duration(days: 90));
+  }
+
+  // 關閉分店（ops 0240，示範）：只改狀態（標題列那條、月費），示範版不擋寫入
+  final _demoClosedBranches = <String>{};
+
+  @override
+  Future<void> closeBranch(String storeId, String confirmName) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final mine = await myMemberships();
+    final m = mine.where((x) => x.storeId == storeId).firstOrNull;
+    if (m == null || m.role != Role.owner) throw Exception('message: BRANCH_CLOSE_OWNER：只有老闆能關閉分店');
+    if (_demoCloseUntil != null) throw Exception('message: BRANCH_CLOSE_CLOSING：整個帳號已經申請刪除了');
+    if (_demoClosedBranches.contains(storeId)) throw Exception('message: BRANCH_CLOSE_ALREADY：這家分店已經關閉了');
+    final open = mine.where((x) => x.role == Role.owner && !_demoClosedBranches.contains(x.storeId)).length;
+    if (open <= 1) {
+      throw Exception('message: BRANCH_CLOSE_LAST：這是最後一家開著的店，不能只關這一家；不用了請在「方案與付款」刪除店家');
+    }
+    if (confirmName.trim() != m.storeName) {
+      throw Exception('message: BRANCH_CLOSE_CONFIRM：請輸入完整的店名「${m.storeName}」，確認要關閉');
+    }
+    _demoClosedBranches.add(storeId);
+  }
+
+  @override
+  Future<void> reopenBranch(String storeId) async {
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (!_demoClosedBranches.remove(storeId)) throw Exception('message: BRANCH_CLOSE_OPEN：這家分店本來就開著');
   }
 
   @override
@@ -9209,6 +9238,16 @@ class DemoRepository implements Repository {
           total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
           bank: c?.bank, account: c?.account));
     }
+    }
+    // 公版：每月固定的租金自己列進租金分頁（ops 0241；兩家店照舊手動）
+    if (AppConfig.selfSignup) {
+      for (final r in _recurring[storeId] ?? const <RecurringExpenseItem>[]) {
+        if (r.category != 'rent' || r.notStartedBy(m)) continue;
+        final amt = r.amountFor(m);
+        if (amt.round() <= 0) continue;
+        final note = (r.note ?? '').trim();
+        out.add(item('rec:${r.id}', 'rent', r.name, '每月固定${note.isEmpty ? '' : '・$note'}', amt, _payDay(pay, st.rentDay)));
+      }
     }
     // 手動加的（ops 0226）
     for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {

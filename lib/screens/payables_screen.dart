@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
@@ -444,7 +445,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
         padding: const EdgeInsets.only(top: 6),
         child: Text(
             _tab == 'rent'
-                ? '租金不會自己帶入：店面租金、停車位…加在這裡，可以設每個月都有。'
+                // 公版：帳務「其他支出」設成每月固定的租金會自己帶入（ops 0241）；兩家店照舊手動
+                ? (AppConfig.selfSignup
+                    ? '帳務「其他支出」設成每月固定的租金會自己出現；其他要匯的（停車位、押金…）加在這裡。'
+                    : '租金不會自己帶入：店面租金、停車位…加在這裡，可以設每個月都有。')
                 : '薪資、月結廠商以外要匯的錢（水電、勞健保費、營業稅、還借款…）加在這裡，可以設每個月都有。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
       ));

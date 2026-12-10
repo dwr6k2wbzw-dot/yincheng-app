@@ -63,9 +63,11 @@ void main() {
     expect(find.byKey(const Key('ai-connect-url')), findsOneWidget);
     // 預設看 Claude 的步驟；切到 ChatGPT 換成它的步驟
     expect(find.textContaining('新增自訂連接器'), findsOneWidget);
+    expect(find.byKey(const Key('ai-open-Claude')), findsOneWidget);
     await tester.tap(find.byKey(const Key('ai-guide-ChatGPT')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('chatgpt.com/plugins'), findsOneWidget);
+    expect(find.byKey(const Key('ai-open-ChatGPT')), findsOneWidget);
+    expect(find.text('打開 chatgpt.com/plugins'), findsOneWidget);
     expect(find.textContaining('新增自訂連接器'), findsNothing);
     expect(find.text('還沒有紀錄。'), findsOneWidget);
     final sw = find.byKey(const Key('ai-connect-switch'));
