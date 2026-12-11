@@ -763,6 +763,9 @@ abstract class Repository {
   Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target);
   /// 拆開（取消合併）
   Future<void> clearPayableVendorMerge(String storeId, String name);
+  /// 手動加的那幾筆附的原信件連結（ops 0248，只有老闆）：[month] 那個月的帳 → {'man:<id>': 網址}。
+  /// 目前只有兩家店的世代現金匯回由每天的例行檢查寫入；資料庫還沒 0248 時丟錯，畫面當沒有
+  Future<Map<String, String>> payableLinks(String storeId, DateTime month);
 
   // ---------------- 接到我的 AI（ops 0238，兩家店和公版）----------------
   /// 這家店有沒有打開（老闆、店長讀得到）；null＝資料庫還沒更新
@@ -848,6 +851,8 @@ String friendlyError(Object e) {
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');
   }
+  // 雲端程式還寫「AI 設定」：那一頁 2026-12-11 合進「AI」頁（老闆）
+  if (msg.contains('「AI 設定」')) return msg.replaceAll('「AI 設定」', '「AI → App 用我的金鑰」');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

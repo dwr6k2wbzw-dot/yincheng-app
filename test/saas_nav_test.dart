@@ -126,7 +126,7 @@ void main() {
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
     await _openMenu(tester);
-    for (final k in ['settings', 'members', 'store', 'plan', 'cloud', 'export', 'aiSettings', 'line', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
+    for (final k in ['settings', 'members', 'store', 'plan', 'cloud', 'export', 'aiHub', 'line', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
       expect(find.byKey(Key('more-$k')), findsOneWidget, reason: k);
     }
     // AI 助理只留標題列那一個；待匯款在帳務分頁

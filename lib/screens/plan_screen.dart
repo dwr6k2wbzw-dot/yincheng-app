@@ -364,7 +364,7 @@ class _AiQuotaCardState extends State<_AiQuotaCard> {
                     color: u.left == 0 ? AppColors.bad : null)),
           ],
           const SizedBox(height: 8),
-          Text('在「AI 設定」接自己的 AI 就不算次數，費用直接付給那家公司。',
+          Text('在「右上角 ⋯ → AI → App 用我的金鑰」接自己的 AI 就不算次數，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
       ),

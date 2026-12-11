@@ -4995,7 +4995,7 @@ class DemoRepository implements Repository {
     final info = storeAiInfo(provider);
     final problem = storeAiModelProblem(model) ?? storeAiKeyProblem(key);
     if (problem != null) return StoreAiResult.fail(problem);
-    if (key.contains('bad')) return StoreAiResult.fail('${info.label} 的金鑰無效或沒有權限，請到「AI 設定」檢查金鑰');
+    if (key.contains('bad')) return StoreAiResult.fail('${info.label} 的金鑰無效或沒有權限，請到「AI → App 用我的金鑰」檢查金鑰');
     final k = key.trim();
     _storeAi[storeId] = StoreAiSetting(
       provider: provider,
@@ -9111,7 +9111,47 @@ class DemoRepository implements Repository {
   }
 
   // ---------------- 待匯款手動加的（ops 0226）----------------
-  final _payableManual = <String, List<PayableManual>>{};
+  // 兩家店的示範：上個月的帳先放兩筆世代現金匯回（租金分頁，附原信件連結，ops 0248）；公版不放。
+  // 放在隱城（yc）：示範的老闆帳號在小城外（xc）是正職，看不到待匯款（_staffAt）
+  late final _payableManual = <String, List<PayableManual>>{
+    if (!AppConfig.selfSignup) 'yc': _demoSedaiRows(),
+  };
+  // 手動那一筆的原信件連結（ops 0248）：'man:<id>' → 網址
+  final _payableLinks = <String, String>{};
+
+  List<PayableManual> _demoSedaiRows() {
+    final b = bizMonth();
+    final m = DateTime(b.year, b.month - 1);
+    final rows = [
+      for (final (i, d, amt) in [(1, 9, 24801.0), (2, 16, 19999.0)])
+        PayableManual(
+          id: 'demo-sedai-$i',
+          name: '世代現金匯回 城${m.month}$i（${m.month}/$d前）',
+          amount: amt,
+          payDay: 10,
+          fromMonth: m,
+          untilMonth: m,
+          payee: '世代街區',
+          note: '備註城${m.month}$i',
+          category: 'rent',
+        ),
+    ];
+    for (final r in rows) {
+      _payableLinks['man:${r.id}'] = 'https://mail.google.com/mail/u/0/#inbox';
+    }
+    return rows;
+  }
+
+  @override
+  Future<Map<String, String>> payableLinks(String storeId, DateTime month) async {
+    _payablesOwner(storeId);
+    final m = DateTime(month.year, month.month);
+    return {
+      for (final x in _payableManual[storeId] ?? const <PayableManual>[])
+        if (_payableLinks['man:${x.id}'] case final url?)
+          if (!x.fromMonth!.isAfter(m) && (x.untilMonth == null || !x.untilMonth!.isBefore(m))) 'man:${x.id}': url,
+    };
+  }
   var _payableManualSeq = 0;
 
   @override

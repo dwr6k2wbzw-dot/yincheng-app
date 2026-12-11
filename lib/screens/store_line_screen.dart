@@ -432,7 +432,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
           icon: null,
           text: '訂位異常通知會用這個帳號私訊老闆',
           detail: '接上自己的帳號之後，私訊也走這個帳號：訂位頁或線上訂位出問題時，私訊透過這個帳號綁定的老闆（用的是你這個帳號的訊息則數，平台的帳號不會再私訊你）。'
-              '老闆、店長私訊這個帳號也能問店裡的事，只回答這家店；要用 AI 回答，這家店要接自己的 Claude（AI 設定）。'
+              '老闆、店長私訊這個帳號也能問店裡的事，只回答這家店；要用 AI 回答，這家店要接自己的 Claude（右上角 ⋯ → AI → App 用我的金鑰）。'
               '解除這個官方帳號時，私訊綁定會一起解除。',
         ),
         const SizedBox(height: 10),

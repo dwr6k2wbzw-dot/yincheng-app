@@ -1,4 +1,4 @@
-import 'ai_connect_screen.dart';
+import 'ai_hub_screen.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -24,7 +24,6 @@ import 'platform_wishes_screen.dart';
 import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
-import 'store_ai_screen.dart';
 import 'store_docs_screen.dart';
 import 'store_info_screen.dart';
 import 'store_line_screen.dart';
@@ -80,9 +79,8 @@ class MoreMenuButton extends StatelessWidget {
       ],
       [
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
-        if (owner) _MoreItem('aiSettings', Icons.memory_outlined, 'AI 設定', () => push(StoreAiScreen(membership: m))),
-        // 接到我的 AI（ops 0238，老闆 2026-12-10）：老闆、店長
-        if (mgr) _MoreItem('aiConnect', Icons.hub_outlined, '接到我的 AI', () => push(AiConnectScreen(membership: m))),
+        // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
+        if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI', () => push(AiHubScreen(membership: m))),
         if (owner) _MoreItem('line', Icons.forum_outlined, 'LINE 官方帳號', () => push(StoreLineScreen(membership: m))),
         _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m))),
         if (mgr) _MoreItem('wish', Icons.lightbulb_outline, '許願單', () => push(PlatformWishesScreen(membership: m))),

@@ -8,6 +8,7 @@ import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../widgets/salary_confirm.dart';
+import '../services/open_external.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'vendor_contacts_screen.dart' show VendorContactFormScreen;
 import '../widgets/common.dart';
@@ -37,6 +38,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
   Set<String>? _confirms;
   /// 同一個收款人合併（ops 0231）；null＝資料庫還沒更新，不顯示合併按鈕
   List<PayableVendorMerge>? _merges;
+  /// 手動那幾筆附的原信件連結（ops 0248，只有兩家店）：'man:<id>' → 網址；讀不到＝空的
+  Map<String, String> _links = const {};
   Map<String, String> get _payee => payeeMapFor(_merges ?? const [], _month);
   Object? _error;
   final _busy = <String>{};
@@ -68,6 +71,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _repo.payablesMonth(_sid, m),
         _repo.payableConfirms(_sid, m).then<Set<String>?>((v) => v, onError: (_) => null),
         _repo.payableVendorMerges(_sid).then<List<PayableVendorMerge>?>((v) => v, onError: (_) => null),
+        // 原信件連結只有兩家店（世代現金匯回由每天的例行檢查寫入）；資料庫還沒 0248 就當沒有
+        if (AppConfig.selfSignup)
+          Future<Map<String, String>>.value(const {})
+        else
+          _repo.payableLinks(_sid, m).then<Map<String, String>>((v) => v, onError: (_) => const <String, String>{}),
       ]);
       if (!mounted || m != _month) return;
       final items = r[0] as List<PayableItem>;
@@ -87,6 +95,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _items = items;
         _confirms = r[1] as Set<String>?;
         _merges = r[2] as List<PayableVendorMerge>?;
+        _links = r[3] as Map<String, String>;
         _vendorCtx = ctx;
       });
     } catch (e) {
@@ -816,6 +825,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 Text(_noAccountHint(it.kind),
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
+              if (_links[it.key] case final url?)
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    key: Key('payable-source-${it.key}'),
+                    onPressed: () => openExternal(url),
+                    icon: const Icon(Icons.mail_outline, size: 18),
+                    label: const Text('看原信件'),
+                  ),
+                ),
               if (it.manualId != null)
                 Align(
                   alignment: Alignment.centerLeft,
