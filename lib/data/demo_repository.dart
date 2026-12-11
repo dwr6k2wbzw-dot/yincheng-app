@@ -9039,8 +9039,35 @@ class DemoRepository implements Repository {
     final now = DateTime.now();
     return [
       AiConnectLog(at: now.subtract(const Duration(minutes: 12)), tool: 'query', write: false, detail: 'revenue', userName: '示範老闆'),
-      AiConnectLog(at: now.subtract(const Duration(minutes: 11)), tool: 'create_reservation', write: true, detail: '週六 20:00 4 位', userName: '示範老闆'),
+      AiConnectLog(at: now.subtract(const Duration(minutes: 11)), tool: 'create_reservation', write: true, detail: '週六 20:00 4 位', userName: '示範老闆',
+          id: 1, changes: 1, undoneAt: _aiUndone[1]),
+      AiConnectLog(at: now.subtract(const Duration(minutes: 6)), tool: 'write_rows', write: true, detail: 'products 修改 1 筆', userName: '示範老闆',
+          id: 2, changes: 1, undoneAt: _aiUndone[2]),
     ];
+  }
+
+  // 示範版：AI 改過的兩次（改回只記在記憶體）
+  final _aiUndone = <int, DateTime>{};
+
+  @override
+  Future<List<AiCallChange>> aiCallChanges(int callId) async => switch (callId) {
+        1 => [
+            AiCallChange(id: 11, table: 'reservations', op: 'INSERT', undoneAt: _aiUndone[1],
+                newRow: const {'guest_name': '王先生', 'party_size': 4, 'slot_time': '20:00'}),
+          ],
+        2 => [
+            AiCallChange(id: 21, table: 'products', op: 'UPDATE', undoneAt: _aiUndone[2],
+                oldRow: const {'name': '琴酒', 'par_level': 2}, newRow: const {'name': '琴酒', 'par_level': 4}),
+          ],
+        _ => const [],
+      };
+
+  @override
+  Future<({int done, int skipped})> undoAiCall(int callId) async {
+    _roGuard();
+    if (_aiUndone.containsKey(callId)) throw Exception('message: 這一次已經改回過了,');
+    _aiUndone[callId] = DateTime.now();
+    return (done: 1, skipped: 0);
   }
 
   @override

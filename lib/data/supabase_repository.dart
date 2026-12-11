@@ -4035,6 +4035,18 @@ class SupabaseRepository implements Repository {
     return [for (final r in (rows as List)) AiConnectLog.fromRow(Map<String, dynamic>.from(r as Map))];
   }
 
+  @override
+  Future<List<AiCallChange>> aiCallChanges(int callId) async {
+    final rows = await _db.rpc('mcp_call_changes', params: {'p_call': callId});
+    return [for (final r in (rows as List)) AiCallChange.fromRow(Map<String, dynamic>.from(r as Map))];
+  }
+
+  @override
+  Future<({int done, int skipped})> undoAiCall(int callId) async {
+    final r = Map<String, dynamic>.from(await _db.rpc('mcp_undo', params: {'p_call': callId}) as Map);
+    return (done: (r['done'] as num?)?.toInt() ?? 0, skipped: (r['skipped'] as num?)?.toInt() ?? 0);
+  }
+
   // Supabase Auth 的授權 API（supabase_flutter 沒有包）：帶自己的登入
   Future<dynamic> _authApi(String method, String path, {Map<String, dynamic>? body}) async {
     final token = _db.auth.currentSession?.accessToken;

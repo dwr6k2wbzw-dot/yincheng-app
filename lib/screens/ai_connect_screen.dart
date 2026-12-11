@@ -7,7 +7,10 @@ import '../data/repository.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../data/data_changes.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/format.dart';
+import '../widgets/read_only.dart';
 
 /// 外面的 AI 要接上時，Supabase 把人帶回 App（網址帶 ?authorization_id=）：主畫面讀到店家清單就打開同意頁
 String? pendingAiAuth = authorizationIdOf(Uri.base);
@@ -121,7 +124,7 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            _muted('用你自己的 Claude 或 ChatGPT 查、改這家店的資料，能看、能改的跟你在 App 裡一樣。'),
+            _muted('用你自己的 Claude 或 ChatGPT 查、新增、修改、刪除這家店的資料，能動的範圍跟你在 App 裡一樣；每一次改了什麼都會記下來，老闆在這頁下面「最近 AI 做了什麼」點進去可以改回。'),
             const SizedBox(height: 12),
             if (_error != null)
               ErrorView(message: friendlyError(_error!), onRetry: _load)
@@ -300,7 +303,12 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
             _muted('還沒有紀錄。', top: 6)
           else
             for (final l in _log.take(30))
-              Padding(
+              _logRow(l),
+        ]),
+      );
+
+  Widget _logRow(AiConnectLog l) {
+    final row = Padding(
                 padding: const EdgeInsets.only(top: 8),
                 child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -328,10 +336,148 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
                               height: 1.4),
                         ),
                       ),
+                      if (l.hasChanges)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: Text(l.undoneAt != null ? '已改回' : '改了 ${l.changes} 筆 ›',
+                              style: TextStyle(
+                                  color: l.undoneAt != null ? AppColors.muted : AppColors.primary,
+                                  fontSize: AppType.small,
+                                  fontWeight: FontWeight.w600)),
+                        ),
                     ]),
-              ),
-        ]),
-      );
+              );
+    if (!l.hasChanges) return row;
+    return InkWell(
+      key: Key('ai-log-${l.id}'),
+      onTap: () => _openChanges(l),
+      child: ConstrainedBox(constraints: const BoxConstraints(minHeight: 44), child: row),
+    );
+  }
+
+  /// 這一次 AI 改了什麼；還沒改回的可以一鍵改回（ops 0250）
+  Future<void> _openChanges(AiConnectLog l) async {
+    final undone = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => _AiCallSheet(log: l, repo: _repo),
+    );
+    if (undone == true) await _load();
+  }
+}
+
+class _AiCallSheet extends StatefulWidget {
+  const _AiCallSheet({required this.log, required this.repo});
+  final AiConnectLog log;
+  final Repository repo;
+  @override
+  State<_AiCallSheet> createState() => _AiCallSheetState();
+}
+
+class _AiCallSheetState extends State<_AiCallSheet> {
+  List<AiCallChange>? _rows;
+  Object? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await widget.repo.aiCallChanges(widget.log.id!);
+      if (mounted) setState(() => _rows = r);
+    } catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _undo() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('改回這一次？'),
+        content: const Text('AI 這一次新增的會刪掉、改的放回原本的樣子、刪掉的放回來。之後又被人改過的那幾筆不會動。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+          FilledButton(key: const Key('ai-undo-go'), onPressed: () => Navigator.pop(c, true), child: const Text('改回')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final r = await widget.repo.undoAiCall(widget.log.id!);
+      if (!mounted) return;
+      markOverviewDataChanged();
+      Navigator.pop(context, true);
+      showMessage(context, r.skipped == 0 ? '已改回 ${r.done} 筆' : '已改回 ${r.done} 筆，${r.skipped} 筆沒有動（之後又被改過或沒辦法改回）',
+          top: true);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = widget.log;
+    final rows = _rows;
+    final note = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
+    return SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.8),
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          children: [
+            Text('${l.userName.isEmpty ? '' : '${l.userName}・'}${l.toolLabel}',
+                style: TextStyle(color: AppColors.text, fontSize: AppType.body, fontWeight: FontWeight.w600)),
+            Padding(
+              padding: const EdgeInsets.only(top: 4, bottom: 12),
+              child: Text('${dateText(l.at)} ${_hm(l.at)}${l.undoneAt != null ? '・${dateText(l.undoneAt!)} ${_hm(l.undoneAt!)} 已改回' : ''}',
+                  style: note),
+            ),
+            if (_error != null)
+              Text(friendlyError(_error!), style: TextStyle(color: AppColors.bad, fontSize: AppType.small))
+            else if (rows == null)
+              const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator()))
+            else ...[
+              for (final c in rows)
+                Padding(
+                  key: Key('ai-change-${c.id}'),
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${c.opLabel}・${c.title}',
+                        style: TextStyle(
+                            color: c.undoneAt != null ? AppColors.muted : AppColors.text,
+                            fontSize: AppType.small,
+                            fontWeight: FontWeight.w600,
+                            height: 1.4,
+                            decoration: c.undoneAt != null ? TextDecoration.lineThrough : null)),
+                    for (final d in c.diffs) Text(d, style: note),
+                    if ((c.undoNote ?? '').isNotEmpty) Text(c.undoNote!, style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
+                  ]),
+                ),
+              const SizedBox(height: 8),
+              if (l.undoneAt == null)
+                ReadOnlyGate(
+                  child: FilledButton(
+                    key: const Key('ai-undo'),
+                    onPressed: _busy ? null : _undo,
+                    child: Text(_busy ? '改回中…' : '改回這一次'),
+                  ),
+                ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 String _hm(DateTime t) =>
@@ -507,8 +653,8 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                             color: AppColors.primary,
                             fontSize: AppType.small,
                             fontWeight: FontWeight.w600)),
-                    line('查營業額、訂位、班表、進貨、庫存這些資料，範圍跟你在 App 裡一樣'),
-                    line('照你的話新增、修改訂位，寫交接、加提醒、登記營收'),
+                    line('照你的話查、新增、修改、刪除店裡的資料（訂位、營收、進貨、班表、薪資、成員…），範圍跟你在 App 裡一樣'),
+                    line('每一次改了什麼都會記下來，老闆可以在 App 一鍵改回'),
                     line(stores.isEmpty
                         ? '只能用在你當老闆或店長的店'
                         : '用在：${stores.join('、')}（老闆有打開的店才行）'),
@@ -518,12 +664,12 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                             color: AppColors.primary,
                             fontSize: AppType.small,
                             fontWeight: FontWeight.w600)),
-                    line('看到客人的電話、訂位備註'),
-                    line('刪除資料、改權限、碰付款'),
+                    line('看到電話、Email、身分證、銀行帳號這些個資'),
+                    line('打開或關掉這個連接、刪店、新增分店、付款、碰登入密碼和金鑰'),
                   ]),
             ),
             const SizedBox(height: 12),
-            Text('隨時可以到右上角 ⋯ →「接到我的 AI」中斷。',
+            Text('隨時可以到右上角 ⋯ →「AI」中斷。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
