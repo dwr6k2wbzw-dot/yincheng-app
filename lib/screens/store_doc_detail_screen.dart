@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
 import '../services/clock.dart';
+import '../data/gmail_link.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -541,7 +542,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
       const SizedBox(width: 12),
       Expanded(
         child: OutlinedButton.icon(
-            onPressed: () => openExternal(link),
+            onPressed: () => openExternal(gmailOpenUrl(link)),
             icon: const Icon(Icons.mail_outline, size: 18),
             label: const Text('原信件')),
       ),
