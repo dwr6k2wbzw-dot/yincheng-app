@@ -4176,6 +4176,16 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<Map<String, String>> payableLinks(String storeId, DateTime month) async {
+    final rows = _rpcRows(await _db.rpc('payable_links',
+        params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}));
+    return {
+      for (final r in rows)
+        if (r['item_key'] is String && r['url'] is String) r['item_key'] as String: r['url'] as String,
+    };
+  }
+
+  @override
   Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target) =>
       _db.rpc('payable_vendor_merge_set', params: {
         'p_store': storeId,
