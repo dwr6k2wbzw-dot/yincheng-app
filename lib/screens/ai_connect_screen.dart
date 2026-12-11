@@ -410,10 +410,10 @@ class _AiCallSheetState extends State<_AiCallSheet> {
     setState(() => _busy = true);
     try {
       final r = await widget.repo.undoAiCall(widget.log.id!);
-      if (!mounted) return;
-      // 營收、進貨、班表這些分頁看過的留著舊資料：叫它們重讀（Codex P2）
+      // 營收、進貨、班表這些分頁看過的留著舊資料：叫它們重讀（Codex P2；面板先被關掉也要叫）
       markOverviewDataChanged();
       markSettingsChanged();
+      if (!mounted) return;
       Navigator.pop(context, true);
       showMessage(context, r.skipped == 0 ? '已改回 ${r.done} 筆' : '已改回 ${r.done} 筆，${r.skipped} 筆沒有動（之後又被改過或沒辦法改回）',
           top: true);
