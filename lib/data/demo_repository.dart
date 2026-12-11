@@ -9111,9 +9111,10 @@ class DemoRepository implements Repository {
   }
 
   // ---------------- 待匯款手動加的（ops 0226）----------------
-  // 兩家店的示範：小城外上個月的帳先放兩筆世代現金匯回（租金分頁，附原信件連結，ops 0248）；公版不放
+  // 兩家店的示範：上個月的帳先放兩筆世代現金匯回（租金分頁，附原信件連結，ops 0248）；公版不放。
+  // 放在隱城（yc）：示範的老闆帳號在小城外（xc）是正職，看不到待匯款（_staffAt）
   late final _payableManual = <String, List<PayableManual>>{
-    if (!AppConfig.selfSignup) 'xc': _demoSedaiRows(),
+    if (!AppConfig.selfSignup) 'yc': _demoSedaiRows(),
   };
   // 手動那一筆的原信件連結（ops 0248）：'man:<id>' → 網址
   final _payableLinks = <String, String>{};
