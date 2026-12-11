@@ -4237,12 +4237,28 @@ class SupabaseRepository implements Repository {
       });
 
   // ---------------- 文件庫（ops 0176）----------------
-  static const _docCols = 'id, store_id, title, kind, visibility, storage_path, file_name, mime, bytes, source, status, error, '
+  static const _docColsBase = 'id, store_id, title, kind, visibility, storage_path, file_name, mime, bytes, source, status, error, '
       'summary, key_points, vendor_name, valid_until, page_count, uploaded_by, created_at';
+  // 對帳單的月份、原信件連結（ops 0248）；資料庫還沒套用時退回舊欄位（App 比資料庫早上線也不壞）
+  static const _docCols = '$_docColsBase, period, source_link';
+  bool _docColsOld = false;
+
+  Future<List<Map<String, dynamic>>> _docSelect(
+      Future<List<Map<String, dynamic>>> Function(String cols) q) async {
+    if (!_docColsOld) {
+      try {
+        return await q(_docCols);
+      } on PostgrestException catch (e) {
+        if (e.code != '42703') rethrow;
+        _docColsOld = true;
+      }
+    }
+    return q(_docColsBase);
+  }
 
   @override
   Future<List<StoreDoc>> storeDocs(String storeId) async {
-    final rows = await _db.from('store_documents').select(_docCols).eq('store_id', storeId).order('created_at', ascending: false);
+    final rows = await _docSelect((c) => _db.from('store_documents').select(c).eq('store_id', storeId).order('created_at', ascending: false));
     return [for (final r in rows) StoreDoc.fromJson(r)];
   }
 

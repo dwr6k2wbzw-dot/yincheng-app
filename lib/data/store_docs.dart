@@ -17,8 +17,21 @@ const docKindLabel = {
   'warranty': '保固',
   'insurance': '保險',
   'license': '證照',
+  'statement': '對帳單',
   'other': '其他',
 };
+
+/// 清單上能篩的種類：上傳時能選的（docKinds）加上信箱自動存進來的對帳單（ops 0248，老闆 2026-12-11）
+/// 對帳單只從信件來，上傳和修改不能選，所以不放進 docKinds（公版的上傳畫面不變）
+const docListKinds = [
+  'contract',
+  'quote',
+  'warranty',
+  'insurance',
+  'license',
+  'statement',
+  'other'
+];
 
 /// 誰看得到（資料庫 visibility）
 const docVisibilities = ['owner', 'manager', 'staff', 'all'];
@@ -95,6 +108,8 @@ class StoreDoc {
     this.pageCount,
     this.uploadedBy,
     required this.createdAt,
+    this.period,
+    this.sourceLink,
   });
   final String id;
   final String storeId;
@@ -116,9 +131,23 @@ class StoreDoc {
   final String? uploadedBy;
   final DateTime createdAt;
 
+  /// 對帳單是哪個月的（每月 1 號；ops 0248）。一般文件是 null
+  final DateTime? period;
+
+  /// 從信件存進來的原信件連結（Gmail；ops 0248）
+  final String? sourceLink;
+
   bool get reading => status == 'reading' || status == 'pending';
   bool get failed => status == 'failed';
   bool get isImage => (mime ?? '').startsWith('image/');
+  bool get isStatement => kind == 'statement';
+  bool get fromEmail => source == 'email';
+
+  /// 原信件連結只認 Gmail 網址（資料庫也只收這種）
+  String? get mailLink =>
+      sourceLink != null && sourceLink!.startsWith('https://mail.google.com/')
+          ? sourceLink
+          : null;
   String get kindLabel => docKindLabel[kind] ?? '其他';
   String get visibilityLabel => docVisibilityLabel[visibility] ?? visibility;
 
@@ -144,7 +173,29 @@ class StoreDoc {
         pageCount: (r['page_count'] as num?)?.toInt(),
         uploadedBy: r['uploaded_by'] as String?,
         createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+        period: _date(r['period']),
+        sourceLink: r['source_link'] as String?,
       );
+}
+
+/// 對帳單的排序：月份新的在上面；同一個月照存進來的時間
+int compareStatements(StoreDoc a, StoreDoc b) {
+  final pa = a.period ?? DateTime(a.createdAt.year, a.createdAt.month);
+  final pb = b.period ?? DateTime(b.createdAt.year, b.createdAt.month);
+  final c = pb.compareTo(pa);
+  return c != 0 ? c : b.createdAt.compareTo(a.createdAt);
+}
+
+/// 對帳單的月份文字：2026年11月
+String statementMonthText(StoreDoc d) {
+  final p = d.period ?? DateTime(d.createdAt.year, d.createdAt.month);
+  return '${p.year}年${p.month}月';
+}
+
+/// 全部清單裡對帳單收成一列：份數、最新那份（沒有對帳單回 null）
+({int count, StoreDoc latest})? statementGroup(List<StoreDoc> docs) {
+  final s = [for (final d in docs) if (d.isStatement) d]..sort(compareStatements);
+  return s.isEmpty ? null : (count: s.length, latest: s.first);
 }
 
 class DocDate {

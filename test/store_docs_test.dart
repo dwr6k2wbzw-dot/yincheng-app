@@ -191,4 +191,71 @@ void main() {
       expect(s.label, '租約 第 4 頁');
     });
   });
+
+  group('對帳單（ops 0248）', () {
+    StoreDoc st(String id, String? period, {DateTime? at, String? link}) =>
+        StoreDoc.fromJson({
+          'id': id,
+          'store_id': 's',
+          'title': '世代 對帳單',
+          'kind': 'statement',
+          'visibility': 'owner',
+          'storage_path': 's/$id.pdf',
+          'source': 'email',
+          'status': 'ready',
+          'created_at': (at ?? DateTime.utc(2026, 12, 2, 7)).toIso8601String(),
+          'period': period,
+          'source_link': link,
+        });
+
+    test('讀進月份、原信件；只認 Gmail 網址', () {
+      final a = st('a', '2026-11-01',
+          link: 'https://mail.google.com/mail/?authuser=x#all/abc');
+      expect(a.isStatement, isTrue);
+      expect(a.fromEmail, isTrue);
+      expect(a.period, DateTime(2026, 11, 1));
+      expect(statementMonthText(a), '2026年11月');
+      expect(a.mailLink, startsWith('https://mail.google.com/'));
+      expect(st('b', '2026-10-01', link: 'https://evil.example/x').mailLink,
+          isNull);
+      // 舊資料庫沒有這兩欄：照樣讀得出來
+      final old = StoreDoc.fromJson({
+        'id': 'o', 'store_id': 's', 'title': 't', 'kind': 'quote',
+        'visibility': 'staff', 'storage_path': 's/o.pdf',
+        'created_at': '2026-11-01T00:00:00Z',
+      });
+      expect(old.period, isNull);
+      expect(old.mailLink, isNull);
+      expect(old.isStatement, isFalse);
+    });
+
+    test('排序：月份新的在上面，不管哪天存進來', () {
+      final list = [
+        st('dec', '2025-12-01', at: DateTime.utc(2026, 12, 11)),
+        st('nov', '2026-11-01', at: DateTime.utc(2026, 12, 2)),
+        st('jun', '2026-06-01', at: DateTime.utc(2026, 12, 11)),
+      ]..sort(compareStatements);
+      expect([for (final d in list) d.id], ['nov', 'jun', 'dec']);
+    });
+
+    test('全部清單收成一列：份數、最新那份；沒有對帳單回 null', () {
+      final g = statementGroup([
+        doc('q'),
+        st('a', '2026-10-01'),
+        st('b', '2026-11-01'),
+      ])!;
+      expect(g.count, 2);
+      expect(g.latest.id, 'b');
+      expect(statementGroup([doc('q')]), isNull);
+    });
+
+    test('上傳、修改選不到對帳單；清單篩得到', () {
+      expect(docKinds, isNot(contains('statement')));
+      expect(docListKinds, contains('statement'));
+      expect(docKindLabel['statement'], '對帳單');
+      for (final k in docKinds) {
+        expect(docListKinds, contains(k));
+      }
+    });
+  });
 }
