@@ -1,13 +1,8 @@
 // 進貨頁的延伸（老闆 2026-11-13，進貨與庫存改善第一版）：
-// - 點任何一筆都能看內容（照片、日期、類別…），App 登記的可以複製成日報表那一列
+// - 點任何一筆都能看內容（照片、日期、類別…）
 // - 依日期看每一筆（可篩 App 登記、缺憑、不計入）
 // - 待確認清單（只有老闆、店長）：App 有記、跟日報表對不太上的進貨
 part of 'purchases_screen.dart';
-
-Future<void> copyDailyReportRow(BuildContext context, DateTime date, String category, String memo, double amount) async {
-  await Clipboard.setData(ClipboardData(text: dailyReportRow(date, category, memo, amount)));
-  if (context.mounted) showMessage(context, '已複製。到日報表點「日期」那一格貼上，會填好日期、類別、摘要、金額');
-}
 
 Widget _kv(String k, String v, {Color? color}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
@@ -17,7 +12,7 @@ Widget _kv(String k, String v, {Color? color}) => Padding(
       ]),
     );
 
-/// 點一筆進貨：先看內容，再決定要不要修改、刪除、複製。回傳 'edited'／'deleted'／null
+/// 點一筆進貨：先看內容，再決定要不要修改、刪除。回傳 'edited'／'deleted'／null
 Future<String?> purchaseTapped(BuildContext context, Membership membership, Purchase p, String categoryName) async {
   final repo = AppScope.of(context).repo;
   final mine = p.createdBy != null && p.createdBy == repo.currentUserId;
@@ -104,14 +99,6 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
                 style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               ),
             ),
-          // 還沒進日報表的 App 進貨：一鍵複製成日報表那一列，不用再打一次
-          if (!p.fromExcel && !p.superseded)
-            OutlinedButton.icon(
-              onPressed: () => Navigator.pop(c, 'copy'),
-              icon: const Icon(Icons.copy_all_outlined, size: 18),
-              label: const Text('複製成日報表那一列'),
-              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-            ),
           if (allowed)
             Row(children: [
               if (!locked)
@@ -148,10 +135,6 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
       if (context.mounted) showMessage(context, friendlyError(e), error: true);
       return null;
     }
-  }
-  if (act == 'copy') {
-    await copyDailyReportRow(context, p.purchaseDate, categoryName, p.supplierName ?? '', p.amount);
-    return null;
   }
   if (act == 'edit') {
     final saved = await Navigator.push<bool>(
@@ -401,19 +384,13 @@ class _PurchaseMatchScreenState extends State<PurchaseMatchScreen> {
         const SizedBox(height: 10),
         _side('App', m.appDate, m.appName, m.appCategory),
         const SizedBox(height: 6),
-        Row(children: [
-          Expanded(
-            child: TextButton.icon(
-              onPressed: () => copyDailyReportRow(context, m.appDate, m.appCategory, m.appName, m.amount),
-              icon: const Icon(Icons.copy_all_outlined, size: 18),
-              label: const Text('複製成日報表那一列'),
-            ),
-          ),
-          TextButton(
+        Align(
+          alignment: Alignment.centerRight,
+          child: TextButton(
             onPressed: busy ? null : () => _do([m.appId], () => repo.dismissUnmatchedPurchase(m.appId), '好，這筆不再提醒'),
             child: const Text('知道了'),
           ),
-        ]),
+        ),
       ]),
     );
   }
