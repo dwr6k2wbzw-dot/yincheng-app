@@ -1,6 +1,6 @@
 // ChatGPT 驗收報告（2026-12-11）畫面的部分。交接、通知頁會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/zg_report_screen_test.dart
-// ZG-02 只能看的時候寫入按鈕變灰、點了說原因；ZG-03 打開通知、交接不算已讀，點開那一則／按「標為已讀」才算。
+// ZG-02 只能看的時候寫入按鈕變灰、點了說原因；已讀：老闆 2026-12-11 中午改回點進通知、交接頁就全部算已讀。
 @TestOn('browser')
 library;
 
@@ -85,24 +85,15 @@ void main() {
     expect(opened, 1);
   });
 
-  testWidgets('ZG-03 交接：打開這頁不記已讀；按「標為已讀」才記那一則', (tester) async {
+  // 老闆 2026-12-11 中午改回：點進交接、通知頁就全部算已讀
+  testWidgets('交接：打開這頁就記已讀', (tester) async {
     final repo = await _pump(tester, HandoverScreen(membership: _m));
-    expect(repo.handoverReads, isEmpty, reason: '打開不算讀過');
-    expect(find.text('新'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('handover-read-seed-note')));
-    await tester.pumpAndSettle();
-    expect(repo.handoverReads, [
-      ['seed-note']
-    ]);
-    expect(find.text('新'), findsNothing);
+    expect(repo.handoverReads.expand((x) => x), contains('seed-note'));
+    expect(find.byKey(const Key('handover-read-seed-note')), findsNothing);
   });
 
-  testWidgets('ZG-03 通知：打開清單不記；點那一則只記那一則；「全部標為已讀」才整份記', (tester) async {
+  testWidgets('通知：打開這頁就整份記成看過，沒有「全部標為已讀」', (tester) async {
     final repo = await _pump(tester, NotificationsScreen(membership: _m, update: false));
-    expect(repo.seenAll, 0, reason: '打開不算看過');
-    expect(repo.itemReads, isEmpty);
-    await tester.tap(find.byKey(const Key('notif-read-all')));
-    await tester.pumpAndSettle();
     expect(repo.seenAll, 1);
     expect(find.byKey(const Key('notif-read-all')), findsNothing);
   });
