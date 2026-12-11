@@ -8,6 +8,7 @@ import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../widgets/salary_confirm.dart';
+import '../data/gmail_link.dart';
 import '../services/open_external.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'vendor_contacts_screen.dart' show VendorContactFormScreen;
@@ -830,7 +831,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
                     key: Key('payable-source-${it.key}'),
-                    onPressed: () => openExternal(url),
+                    onPressed: () => openExternal(gmailOpenUrl(url)),
                     icon: const Icon(Icons.mail_outline, size: 18),
                     label: const Text('看原信件'),
                   ),
