@@ -9,7 +9,6 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/data_changes.dart';
 import '../widgets/copy_button.dart';
-import '../widgets/format.dart';
 import '../widgets/read_only.dart';
 
 /// 外面的 AI 要接上時，Supabase 把人帶回 App（網址帶 ?authorization_id=）：主畫面讀到店家清單就打開同意頁
@@ -412,7 +411,9 @@ class _AiCallSheetState extends State<_AiCallSheet> {
     try {
       final r = await widget.repo.undoAiCall(widget.log.id!);
       if (!mounted) return;
+      // 營收、進貨、班表這些分頁看過的留著舊資料：叫它們重讀（Codex P2）
       markOverviewDataChanged();
+      markSettingsChanged();
       Navigator.pop(context, true);
       showMessage(context, r.skipped == 0 ? '已改回 ${r.done} 筆' : '已改回 ${r.done} 筆，${r.skipped} 筆沒有動（之後又被改過或沒辦法改回）',
           top: true);
