@@ -9550,7 +9550,8 @@ class DemoRepository implements Repository {
         id: d.id, storeId: d.storeId, title: title ?? d.title, kind: kind ?? d.kind, visibility: visibility ?? d.visibility,
         storagePath: d.storagePath, fileName: d.fileName, mime: d.mime, bytes: d.bytes, source: d.source, status: status ?? d.status,
         summary: summary ?? d.summary, keyPoints: keyPoints ?? d.keyPoints, vendorName: vendorName ?? d.vendorName,
-        validUntil: clearUntil ? null : (validUntil ?? d.validUntil), pageCount: d.pageCount, createdAt: d.createdAt,
+        validUntil: clearUntil ? null : (validUntil ?? d.validUntil), pageCount: d.pageCount, uploadedBy: d.uploadedBy,
+        createdAt: d.createdAt, period: d.period, sourceLink: d.sourceLink,
       );
 
   void _replaceDoc(StoreDoc n) {
