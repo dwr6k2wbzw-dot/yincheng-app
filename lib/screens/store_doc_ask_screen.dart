@@ -14,7 +14,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
 import 'assistant_chat_screen.dart';
-import 'store_ai_screen.dart';
+import 'ai_hub_screen.dart';
 import 'store_doc_detail_screen.dart';
 
 /// 問資料（ops 0176）：打字或說話問，AI 只用你看得到的文件（＋最近的進貨價格）回答，附上是哪份文件、第幾頁。
@@ -123,7 +123,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
 
   Future<void> _openAiSettings() async {
     await Navigator.of(context).push(MaterialPageRoute(
-        builder: (_) => StoreAiScreen(membership: widget.membership)));
+        builder: (_) => AiHubScreen(membership: widget.membership, initialTab: 1)));
     if (mounted) _loadAi();
   }
 

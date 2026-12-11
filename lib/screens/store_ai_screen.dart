@@ -16,8 +16,11 @@ import '../widgets/common.dart';
 /// 金鑰先實際測過才存，存進加密保管庫；之後畫面上只看得到末 4 碼。
 /// 接了之後，訂位助理、排班助理、送貨單辨識、班表照片辨識都改用店家的 AI，不受平台每天次數限制。
 class StoreAiScreen extends StatefulWidget {
-  const StoreAiScreen({super.key, required this.membership});
+  const StoreAiScreen({super.key, required this.membership, this.embedded = false});
   final Membership membership;
+
+  /// 放在「AI」頁裡（`AiHubScreen`）：不另外放標題列，上面多一句說明
+  final bool embedded;
   @override
   State<StoreAiScreen> createState() => _StoreAiScreenState();
 }
@@ -190,7 +193,7 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('AI 設定')),
+      appBar: widget.embedded ? null : AppBar(title: const Text('AI 設定')),
       body: !_loaded
           ? (_loadError != null
                 ? ErrorView(message: _loadError!, onRetry: _load)
@@ -198,6 +201,12 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
           : ListView(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
               children: [
+                if (widget.embedded)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Text('App 裡的 AI（AI 助理、送貨單和班表照片辨識）改用你自己的 Claude、ChatGPT 或 Gemini 金鑰。',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                  ),
                 _StatusCard(
                   current: _current,
                   busy: _busy,

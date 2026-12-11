@@ -14,8 +14,11 @@ String? pendingAiAuth = authorizationIdOf(Uri.base);
 
 /// 接到我的 AI（ops 0238，老闆 2026-12-10；兩家店和公版，老闆、店長）
 class AiConnectScreen extends StatefulWidget {
-  const AiConnectScreen({super.key, required this.membership});
+  const AiConnectScreen({super.key, required this.membership, this.embedded = false});
   final Membership membership;
+
+  /// 放在「AI」頁裡（`AiHubScreen`）：不另外放標題列
+  final bool embedded;
 
   @override
   State<AiConnectScreen> createState() => _AiConnectScreenState();
@@ -112,7 +115,7 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('接到我的 AI')),
+      appBar: widget.embedded ? null : AppBar(title: const Text('接到我的 AI')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(

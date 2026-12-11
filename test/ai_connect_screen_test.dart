@@ -11,6 +11,7 @@ import 'package:yincheng_ops/data/ai_connect.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/ai_connect_screen.dart';
+import 'package:yincheng_ops/screens/ai_hub_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 class _Repo extends DemoRepository {
@@ -171,5 +172,21 @@ void main() {
     await tester.tap(find.byKey(const Key('ai-consent-sure')));
     await tester.pumpAndSettle();
     expect(tester.widget<FilledButton>(approve).onPressed, isNotNull);
+  });
+
+  // 老闆 2026-12-11：「接到我的 AI」「AI 設定」合成一頁「AI」
+  testWidgets('AI 頁：老闆兩個分頁，切過去看得到金鑰那一塊', (tester) async {
+    await _open(tester, Role.owner, (m) => AiHubScreen(membership: m));
+    expect(find.byKey(const Key('ai-tab-connect')), findsOneWidget);
+    expect(find.byKey(const Key('ai-connect-url')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-tab-key')));
+    await _drain(tester);
+    expect(find.textContaining('改用你自己的 Claude、ChatGPT 或 Gemini 金鑰'), findsOneWidget);
+  });
+
+  testWidgets('AI 頁：店長只有「在我的 Claude／ChatGPT 裡用」，沒有分頁', (tester) async {
+    await _open(tester, Role.manager, (m) => AiHubScreen(membership: m));
+    expect(find.byKey(const Key('ai-tab-key')), findsNothing);
+    expect(find.text('AI'), findsOneWidget);
   });
 }
