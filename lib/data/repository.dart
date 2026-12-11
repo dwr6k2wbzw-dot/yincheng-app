@@ -848,6 +848,8 @@ String friendlyError(Object e) {
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');
   }
+  // 雲端程式還寫「AI 設定」：那一頁 2026-12-11 合進「AI」頁（老闆）
+  if (msg.contains('「AI 設定」')) return msg.replaceAll('「AI 設定」', '「AI → App 用我的金鑰」');
   if (msg.contains('duplicate key') && msg.contains('client_request')) return '這筆已經送出過了，不會重複新增。';
   if (msg.contains('row-level security')) return '沒有權限執行這個動作。';
   if (msg.contains('function public.payroll_')) return '資料庫還沒更新到薪資版本，請等老闆核准上線。';

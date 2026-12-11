@@ -4995,7 +4995,7 @@ class DemoRepository implements Repository {
     final info = storeAiInfo(provider);
     final problem = storeAiModelProblem(model) ?? storeAiKeyProblem(key);
     if (problem != null) return StoreAiResult.fail(problem);
-    if (key.contains('bad')) return StoreAiResult.fail('${info.label} 的金鑰無效或沒有權限，請到「AI 設定」檢查金鑰');
+    if (key.contains('bad')) return StoreAiResult.fail('${info.label} 的金鑰無效或沒有權限，請到「AI → App 用我的金鑰」檢查金鑰');
     final k = key.trim();
     _storeAi[storeId] = StoreAiSetting(
       provider: provider,
