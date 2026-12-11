@@ -11,7 +11,10 @@ import 'data/demo_repository.dart';
 import 'data/repository.dart';
 import 'data/row_cache.dart';
 import 'data/supabase_repository.dart';
+import 'data/models.dart';
 import 'screens/attendance_screen.dart';
+import 'screens/store_doc_detail_screen.dart';
+import 'screens/store_docs_screen.dart';
 import 'screens/change_password_screen.dart';
 import 'screens/home_shell.dart';
 import 'screens/kiosk_screen.dart';
@@ -72,6 +75,21 @@ Future<void> main() async {
     // 剛自動更新完（或按了小鈴鐺的「更新」）：回到更新前那一頁（老闆 2026-12-08）
     final updated = takeUpdated();
     final state = AppState(repo);
+    // 只在預覽分支：直接打開小城外的文件庫截圖（不合併）
+    final shot = Uri.base.queryParameters['shot'];
+    if (AppConfig.demo && shot != null) {
+      if (Uri.base.queryParameters['light'] == '1') AppColors.p = StorePalette.light;
+      final m = Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '老闆');
+      runApp(AppScope(
+          state: state,
+          child: MaterialApp(
+              debugShowCheckedModeBanner: false,
+              theme: buildTheme(AppColors.p),
+              home: shot == 'detail'
+                  ? StoreDocDetailScreen(membership: m, docId: 'xc-st1')
+                  : StoreDocsScreen(membership: m, initialKind: shot == 'stmt' ? 'statement' : ''))));
+      return;
+    }
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
     runApp(YinchengApp(state: state, updatedToast: updated?.ok ?? false));
   } catch (e) {

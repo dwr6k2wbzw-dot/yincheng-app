@@ -32,8 +32,9 @@ IconData docKindIcon(String kind) => switch (kind) {
 /// 上傳後 AI 讀出重點、到期日、報價品項；可以用問的（打字或說話）、比價、到期前提醒。
 /// 看得到哪些文件由資料庫決定（每份文件設誰看得到）；上傳、修改只有老闆、店長。
 class StoreDocsScreen extends StatefulWidget {
-  const StoreDocsScreen({super.key, required this.membership});
+  const StoreDocsScreen({super.key, required this.membership, this.initialKind = ''});
   final Membership membership;
+  final String initialKind;
   @override
   State<StoreDocsScreen> createState() => _StoreDocsScreenState();
 }
@@ -43,7 +44,7 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
   List<DocDate> _dates = const [];
   List<DocQuoteItem> _items = const [];
   String? _error;
-  String _kind = '';
+  late String _kind = widget.initialKind;
   bool _started = false;
   Timer? _poll;
   DateTime? _pollUntil;
