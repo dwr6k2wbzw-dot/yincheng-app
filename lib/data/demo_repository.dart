@@ -445,7 +445,7 @@ class DemoRepository implements Repository {
       !_isStaff && !_signedUpHere && _email.contains('manager'); // 示範店長＝班表上的阿凱（p1），看不到自己那列
   /// 照「這家店的身分」判斷（同 myMemberships）：範例咖啡館（xc）裡示範帳號一律是正職、打卡用帳號是兼職。
   /// 試用報告 2026-12-04：在範例咖啡館當正職，班表頁卻有「員工資料」「薪資」、看得到全店名冊（正式版看的是那家店的身分）
-  bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew);
+  bool _staffAt(String storeId) => _isStaff || _isKiosk || (storeId == 'xc' && !_isNew && Uri.base.queryParameters['shot'] == null);
   bool get _isKiosk =>
       !_signedUpHere && _email.contains('kiosk'); // 示範打卡用帳號（兼職權限）：帳號含 kiosk（含 xc＝小城外）
 
