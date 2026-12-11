@@ -227,12 +227,3 @@ String? Function(String) quoteGroupOf(List<CostCategory> cats) {
     };
   };
 }
-
-/// 複製成日報表那一列：日期、類別、摘要、金額（用 Tab 分開，貼到日報表「日期」那一格會分到四格）。
-/// 兩家店的日報表 9 月起都是 B 日期、C 類別、D 摘要、E 金額（月結、零用金相同）。
-String dailyReportRow(DateTime date, String category, String memo, double amount) => [
-      '${date.month}/${date.day}',
-      category,
-      memo.trim(),
-      amount == amount.roundToDouble() ? amount.toInt().toString() : amount.toStringAsFixed(2),
-    ].join('\t');

@@ -4,11 +4,6 @@ import 'package:yincheng_ops/data/purchase_items_math.dart';
 import 'package:yincheng_ops/data/stock_math.dart';
 
 void main() {
-  test('複製成日報表那一列：日期、類別、摘要、金額用 Tab 分開', () {
-    expect(dailyReportRow(DateTime(2026, 11, 3), '雜項', ' 小北 3M手套 ', 290), '11/3\t雜項\t小北 3M手套\t290');
-    expect(dailyReportRow(DateTime(2026, 11, 12), '酒水', '示範酒商', -580.5), '11/12\t酒水\t示範酒商\t-580.50');
-  });
-
   test('打數量：小數四捨五入到 0.1，不合理的不收', () {
     expect(parseQty('3'), 3);
     expect(parseQty(' 3.44 '), 3.4);
