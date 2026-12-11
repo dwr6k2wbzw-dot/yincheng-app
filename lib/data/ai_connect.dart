@@ -105,12 +105,27 @@ class AiConnectLog {
       required this.tool,
       required this.write,
       this.detail,
-      this.userName = ''});
+      this.userName = '',
+      this.id,
+      this.changes = 0,
+      this.undoneAt});
   final DateTime at;
   final String tool;
   final bool write;
   final String? detail;
   final String userName;
+
+  /// 這一次呼叫的編號（ops 0250；資料庫還沒更新時是 null）
+  final int? id;
+
+  /// 這一次改了幾列資料（ops 0250）
+  final int changes;
+
+  /// 老闆按「改回」的時間
+  final DateTime? undoneAt;
+
+  /// 有改到資料、可以看改了什麼、改回
+  bool get hasChanges => id != null && changes > 0;
 
   factory AiConnectLog.fromRow(Map<String, dynamic> r) => AiConnectLog(
         at: DateTime.parse(r['created_at'] as String).toLocal(),
@@ -118,6 +133,9 @@ class AiConnectLog {
         write: r['write'] == true,
         detail: r['detail'] as String?,
         userName: (r['user_name'] as String?) ?? '',
+        id: (r['id'] as num?)?.toInt(),
+        changes: (r['changes'] as num?)?.toInt() ?? 0,
+        undoneAt: DateTime.tryParse((r['undone_at'] as String?) ?? '')?.toLocal(),
       );
 
   /// 給人看的動作名稱
@@ -132,8 +150,154 @@ String aiToolLabel(String tool) => switch (tool) {
       'add_handover' => '寫交接',
       'add_reminder' => '加提醒',
       'record_revenue' => '登記營收',
+      'describe_data' => '看有哪些資料',
+      'read_rows' => '讀資料',
+      'write_rows' => '改資料',
+      'call_function' => '做 App 裡的動作',
       _ => tool,
     };
+
+/// AI 改過的一列（ops 0250，老闆看、改回用）
+class AiCallChange {
+  const AiCallChange(
+      {required this.id,
+      required this.table,
+      required this.op,
+      this.oldRow,
+      this.newRow,
+      this.undoneAt,
+      this.undoNote});
+  final int id;
+  final String table;
+
+  /// INSERT／UPDATE／DELETE
+  final String op;
+  final Map<String, dynamic>? oldRow;
+  final Map<String, dynamic>? newRow;
+  final DateTime? undoneAt;
+  final String? undoNote;
+
+  factory AiCallChange.fromRow(Map<String, dynamic> r) => AiCallChange(
+        id: (r['id'] as num).toInt(),
+        table: r['table_name'] as String,
+        op: r['op'] as String,
+        oldRow: r['old_row'] is Map ? Map<String, dynamic>.from(r['old_row'] as Map) : null,
+        newRow: r['new_row'] is Map ? Map<String, dynamic>.from(r['new_row'] as Map) : null,
+        undoneAt: DateTime.tryParse((r['undone_at'] as String?) ?? '')?.toLocal(),
+        undoNote: r['undo_note'] as String?,
+      );
+
+  String get opLabel => switch (op) { 'INSERT' => '新增', 'DELETE' => '刪除', _ => '修改' };
+
+  /// 這一列是什麼（「訂位：王先生」）
+  String get title {
+    final row = newRow ?? oldRow ?? const <String, dynamic>{};
+    String? name;
+    for (final k in const ['title', 'guest_name', 'name', 'display_name', 'item_name', 'vendor', 'body', 'mark']) {
+      final v = row[k];
+      if (v is String && v.trim().isNotEmpty) {
+        name = v.trim();
+        break;
+      }
+    }
+    final t = aiTableLabel(table);
+    return name == null ? t : '$t：${name.length > 24 ? '${name.substring(0, 24)}…' : name}';
+  }
+
+  /// 修改：改了哪幾欄（「人數 4 → 6」），最多 4 個
+  List<String> get diffs {
+    if (op != 'UPDATE' || oldRow == null || newRow == null) return const [];
+    final out = <String>[];
+    for (final k in newRow!.keys) {
+      if (const {'updated_at', 'updated_by', 'created_at'}.contains(k)) continue;
+      final a = oldRow![k], b = newRow![k];
+      if ('$a' == '$b') continue;
+      out.add('${aiColumnLabel(k)} ${_short(a)} → ${_short(b)}');
+      if (out.length == 4) break;
+    }
+    return out;
+  }
+
+  static String _short(Object? v) {
+    if (v == null || v == '') return '（空白）';
+    final s = v is Map || v is List ? '…' : '$v';
+    return s.length > 20 ? '${s.substring(0, 20)}…' : s;
+  }
+}
+
+/// 資料表的中文（常見的；其他照原名）
+String aiTableLabel(String t) => const {
+      'reservations': '訂位',
+      'reservation_settings': '訂位設定',
+      'reservation_tables': '桌位',
+      'reservation_special_days': '訂位特殊日期',
+      'daily_revenue': '營收',
+      'purchases': '進貨',
+      'purchase_items': '進貨品項',
+      'expenses': '支出',
+      'expense_items': '支出項目',
+      'products': '品項',
+      'stock_counts': '盤點',
+      'stock_count_lines': '盤點明細',
+      'suppliers': '廠商',
+      'vendor_contacts': '廠商資料',
+      'shift_entries': '班表',
+      'shift_people': '班表人員',
+      'shift_requests': '指休',
+      'shift_staffing': '排班人力',
+      'shift_settings': '排班設定',
+      'shift_mark_options': '班別',
+      'handover_notes': '交接',
+      'handover_items': '交接待辦',
+      'work_reminders': '提醒',
+      'reminder_done': '提醒完成',
+      'app_notifications': '通知',
+      'store_members': '成員',
+      'staff_pay_rates': '薪資設定',
+      'payroll_entries': '薪資',
+      'payroll_months': '薪資月份',
+      'attendance_punches': '打卡',
+      'payable_marks': '已匯款',
+      'payable_manual': '待匯款',
+      'store_settings': '店家設定',
+      'stores': '店家',
+      'store_documents': '文件',
+      'revenue_lines': '營收分類',
+      'cost_categories': '進貨類別',
+      'pl_accounts': '損益科目',
+      'booking_profiles': '訂位頁',
+    }[t] ??
+    t;
+
+/// 欄位的中文（常見的；其他照原名）
+String aiColumnLabel(String c) => const {
+      'title': '標題',
+      'name': '名稱',
+      'guest_name': '客人',
+      'party_size': '人數',
+      'slot_date': '日期',
+      'slot_time': '時間',
+      'status': '狀態',
+      'note': '備註',
+      'amount': '金額',
+      'qty': '數量',
+      'price': '單價',
+      'category': '類別',
+      'vendor': '廠商',
+      'mark': '班別',
+      'work_date': '日期',
+      'role': '身分',
+      'active': '啟用',
+      'detail': '內容',
+      'body': '內容',
+      'repeat': '重複',
+      'due_date': '日期',
+      'biz_date': '營業日',
+      'guests': '來客數',
+      'hourly_rate': '時薪',
+      'monthly_salary': '月薪',
+    }[c] ??
+    c;
 
 /// 查資料那一種的中文（紀錄的 detail 是 source）
 String aiSourceLabel(String? source) => switch (source) {

@@ -774,6 +774,10 @@ abstract class Repository {
   Future<void> setAiConnectEnabled(String storeId, bool enabled);
   /// 最近外面的 AI 用了什麼（只有老闆）
   Future<List<AiConnectLog>> aiConnectLog(String storeId);
+  /// 某一次 AI 改了哪幾列（ops 0250，只有老闆）
+  Future<List<AiCallChange>> aiCallChanges(int callId);
+  /// 把某一次 AI 的修改改回去（ops 0250，只有老闆）：回改回幾列、幾列沒動
+  Future<({int done, int skipped})> undoAiCall(int callId);
   /// 這個帳號允許過的 AI
   Future<List<AiGrant>> aiGrants();
   /// 中斷一個 AI（之後要重新允許才能用）

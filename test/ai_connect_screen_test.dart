@@ -189,4 +189,25 @@ void main() {
     expect(find.byKey(const Key('ai-tab-key')), findsNothing);
     expect(find.text('AI'), findsOneWidget);
   });
+
+  // 0250 接到我的 AI 全面開放（老闆 2026-12-11）：AI 改過的看得到、一鍵改回
+  testWidgets('老闆：點紀錄看 AI 改了什麼、改回這一次', (tester) async {
+    await _open(tester, Role.owner, (m) => AiConnectScreen(membership: m));
+    await tester.tap(find.byKey(const Key('ai-connect-switch')));
+    await tester.pumpAndSettle();
+    expect(find.text('改了 1 筆 ›'), findsNWidgets(2));
+    await tester.ensureVisible(find.byKey(const Key('ai-log-2')));
+    await tester.tap(find.byKey(const Key('ai-log-2')));
+    await tester.pumpAndSettle();
+    expect(find.text('修改・品項：琴酒'), findsOneWidget);
+    expect(find.text('par_level 2 → 4'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('ai-undo')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('ai-undo-go')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('ai-undo')), findsNothing);
+    expect(find.text('已改回'), findsOneWidget);
+    expect(find.text('改了 1 筆 ›'), findsOneWidget);
+    await _drain(tester);
+  });
 }
