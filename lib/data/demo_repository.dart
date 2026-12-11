@@ -9111,7 +9111,46 @@ class DemoRepository implements Repository {
   }
 
   // ---------------- 待匯款手動加的（ops 0226）----------------
-  final _payableManual = <String, List<PayableManual>>{};
+  // 兩家店的示範：小城外上個月的帳先放兩筆世代現金匯回（租金分頁，附原信件連結，ops 0248）；公版不放
+  late final _payableManual = <String, List<PayableManual>>{
+    if (!AppConfig.selfSignup) 'xc': _demoSedaiRows(),
+  };
+  // 手動那一筆的原信件連結（ops 0248）：'man:<id>' → 網址
+  final _payableLinks = <String, String>{};
+
+  List<PayableManual> _demoSedaiRows() {
+    final b = bizMonth();
+    final m = DateTime(b.year, b.month - 1);
+    final rows = [
+      for (final (i, d, amt) in [(1, 9, 24801.0), (2, 16, 19999.0)])
+        PayableManual(
+          id: 'demo-sedai-$i',
+          name: '世代現金匯回 城${m.month}$i（${m.month}/$d前）',
+          amount: amt,
+          payDay: 10,
+          fromMonth: m,
+          untilMonth: m,
+          payee: '世代街區',
+          note: '備註城${m.month}$i',
+          category: 'rent',
+        ),
+    ];
+    for (final r in rows) {
+      _payableLinks['man:${r.id}'] = 'https://mail.google.com/mail/u/0/#inbox';
+    }
+    return rows;
+  }
+
+  @override
+  Future<Map<String, String>> payableLinks(String storeId, DateTime month) async {
+    _payablesOwner(storeId);
+    final m = DateTime(month.year, month.month);
+    return {
+      for (final x in _payableManual[storeId] ?? const <PayableManual>[])
+        if (_payableLinks['man:${x.id}'] case final url?)
+          if (!x.fromMonth!.isAfter(m) && (x.untilMonth == null || !x.untilMonth!.isBefore(m))) 'man:${x.id}': url,
+    };
+  }
   var _payableManualSeq = 0;
 
   @override

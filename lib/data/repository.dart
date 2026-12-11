@@ -763,6 +763,9 @@ abstract class Repository {
   Future<void> setPayableVendorMerge(String storeId, DateTime month, String name, String target);
   /// 拆開（取消合併）
   Future<void> clearPayableVendorMerge(String storeId, String name);
+  /// 手動加的那幾筆附的原信件連結（ops 0248，只有老闆）：[month] 那個月的帳 → {'man:<id>': 網址}。
+  /// 目前只有兩家店的世代現金匯回由每天的例行檢查寫入；資料庫還沒 0248 時丟錯，畫面當沒有
+  Future<Map<String, String>> payableLinks(String storeId, DateTime month);
 
   // ---------------- 接到我的 AI（ops 0238，兩家店和公版）----------------
   /// 這家店有沒有打開（老闆、店長讀得到）；null＝資料庫還沒更新
