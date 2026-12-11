@@ -21,7 +21,7 @@ const docKindLabel = {
   'other': '其他',
 };
 
-/// 清單上能篩的種類：上傳時能選的（docKinds）加上信箱自動存進來的對帳單（ops 0248，老闆 2026-12-11）
+/// 清單上能篩的種類：上傳時能選的（docKinds）加上信箱自動存進來的對帳單（ops 0249，老闆 2026-12-11）
 /// 對帳單只從信件來，上傳和修改不能選，所以不放進 docKinds（公版的上傳畫面不變）
 const docListKinds = [
   'contract',
@@ -131,10 +131,10 @@ class StoreDoc {
   final String? uploadedBy;
   final DateTime createdAt;
 
-  /// 對帳單是哪個月的（每月 1 號；ops 0248）。一般文件是 null
+  /// 對帳單是哪個月的（每月 1 號；ops 0249）。一般文件是 null
   final DateTime? period;
 
-  /// 從信件存進來的原信件連結（Gmail；ops 0248）
+  /// 從信件存進來的原信件連結（Gmail；ops 0249）
   final String? sourceLink;
 
   bool get reading => status == 'reading' || status == 'pending';

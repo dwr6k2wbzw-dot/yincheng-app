@@ -4239,7 +4239,7 @@ class SupabaseRepository implements Repository {
   // ---------------- 文件庫（ops 0176）----------------
   static const _docColsBase = 'id, store_id, title, kind, visibility, storage_path, file_name, mime, bytes, source, status, error, '
       'summary, key_points, vendor_name, valid_until, page_count, uploaded_by, created_at';
-  // 對帳單的月份、原信件連結（ops 0248）；資料庫還沒套用時退回舊欄位（App 比資料庫早上線也不壞）
+  // 對帳單的月份、原信件連結（ops 0249）；資料庫還沒套用時退回舊欄位（App 比資料庫早上線也不壞）
   static const _docCols = '$_docColsBase, period, source_link';
   bool _docColsOld = false;
 

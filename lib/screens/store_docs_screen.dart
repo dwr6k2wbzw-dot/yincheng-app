@@ -388,7 +388,7 @@ class _DocTile extends StatelessWidget {
   }
 }
 
-/// 對帳單一列：左邊月份章（11月／2026），右邊名稱、收到日（ops 0248）
+/// 對帳單一列：左邊月份章（11月／2026），右邊名稱、收到日（ops 0249）
 class _StatementTile extends StatelessWidget {
   const _StatementTile({required this.doc, required this.onTap});
   final StoreDoc doc;

@@ -528,7 +528,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
     ]);
   }
 
-  // 對帳單（ops 0248）：看原檔、回到原信件。AI 沒讀過對帳單，「問這份」問不出東西，所以不放
+  // 對帳單（ops 0249）：看原檔、回到原信件。AI 沒讀過對帳單，「問這份」問不出東西，所以不放
   Widget _statementButtons(StoreDoc d) {
     final link = d.mailLink;
     final file = FilledButton.icon(

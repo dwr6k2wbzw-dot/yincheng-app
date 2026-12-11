@@ -192,7 +192,7 @@ void main() {
     });
   });
 
-  group('對帳單（ops 0248）', () {
+  group('對帳單（ops 0249）', () {
     StoreDoc st(String id, String? period, {DateTime? at, String? link}) =>
         StoreDoc.fromJson({
           'id': id,
