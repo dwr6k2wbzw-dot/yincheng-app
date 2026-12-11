@@ -24,6 +24,7 @@ IconData docKindIcon(String kind) => switch (kind) {
       'warranty' => Icons.verified_outlined,
       'insurance' => Icons.shield_outlined,
       'license' => Icons.badge_outlined,
+      'statement' => Icons.receipt_long_outlined,
       _ => Icons.description_outlined,
     };
 
@@ -130,12 +131,32 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
             for (final d in docs)
               if (_kind.isEmpty || d.kind == _kind) d
           ];
+    // 對帳單：月份新的在上面（老闆 2026-12-11）
+    if (_kind == 'statement') shown.sort(compareStatements);
     final kinds = docs == null
         ? const <String>[]
         : [
-            for (final k in docKinds)
+            for (final k in docListKinds)
               if (docs.any((d) => d.kind == k)) k
           ];
+    // 全部：每月的對帳單收成一列，點了看全部對帳單（不然一年 12 份會把合約、報價單擠下去）
+    final group = _kind.isEmpty && docs != null ? statementGroup(docs) : null;
+    final rows = <Widget>[];
+    var groupShown = false;
+    for (final d in shown) {
+      if (group != null && group.count > 1 && d.isStatement) {
+        if (groupShown) continue;
+        groupShown = true;
+        rows.add(_StatementGroupTile(
+            count: group.count,
+            latest: group.latest,
+            onTap: () => setState(() => _kind = 'statement')));
+        continue;
+      }
+      rows.add(d.isStatement
+          ? _StatementTile(doc: d, onTap: () => _openDoc(d))
+          : _DocTile(doc: d, onTap: () => _openDoc(d)));
+    }
     final upcoming = docs == null
         ? const <(DocDate, StoreDoc)>[]
         : upcomingDocDates(_dates, docs, taipeiNow());
@@ -211,13 +232,13 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
                         SectionCard(
                           padding: const EdgeInsets.symmetric(vertical: 4),
                           child: Column(children: [
-                            for (final (i, d) in shown.indexed) ...[
+                            for (final (i, row) in rows.indexed) ...[
                               if (i > 0)
                                 Divider(
                                     height: 1,
                                     color: AppColors.line,
                                     indent: 64),
-                              _DocTile(doc: d, onTap: () => _openDoc(d)),
+                              row,
                             ],
                           ]),
                         ),
@@ -361,6 +382,137 @@ class _DocTile extends StatelessWidget {
                     fontWeight: AppFont.label))
           else
             Icon(Icons.chevron_right, color: AppColors.muted),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 對帳單一列：左邊月份章（11月／2026），右邊名稱、收到日（ops 0249）
+class _StatementTile extends StatelessWidget {
+  const _StatementTile({required this.doc, required this.onTap});
+  final StoreDoc doc;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final p = doc.period ?? DateTime(doc.createdAt.year, doc.createdAt.month);
+    final meta = [
+      doc.fromEmail
+          ? '${DateFormat('M/d').format(doc.createdAt)} 從信箱存入'
+          : '${DateFormat('M/d').format(doc.createdAt)} 上傳',
+      doc.visibilityLabel,
+    ].join('・');
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+        child: Row(children: [
+          _MonthBadge(month: p.month, year: p.year),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(doc.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: AppType.body, fontWeight: AppFont.label)),
+              const SizedBox(height: 2),
+              Text(meta,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: AppColors.muted, fontSize: AppType.small)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Icon(Icons.chevron_right, color: AppColors.muted),
+        ]),
+      ),
+    );
+  }
+}
+
+class _MonthBadge extends StatelessWidget {
+  const _MonthBadge({required this.month, required this.year});
+  final int month;
+  final int year;
+  @override
+  Widget build(BuildContext context) => Container(
+        width: 36,
+        height: 40,
+        decoration: BoxDecoration(
+            color: AppColors.cardHigh,
+            borderRadius: BorderRadius.circular(AppRadius.sm)),
+        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Text('$month月',
+              style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: AppType.small,
+                  fontWeight: AppFont.heading,
+                  height: 1.1)),
+          Text('$year',
+              style: TextStyle(
+                  color: AppColors.muted,
+                  fontSize: AppType.caption,
+                  height: 1.2,
+                  fontFeatures: const [FontFeature.tabularFigures()])),
+        ]),
+      );
+}
+
+/// 全部清單裡的對帳單：收成一列「世代對帳單・12 份・最新 2026年11月」，點了切到對帳單
+class _StatementGroupTile extends StatelessWidget {
+  const _StatementGroupTile(
+      {required this.count, required this.latest, required this.onTap});
+  final int count;
+  final StoreDoc latest;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    // 名稱去掉月份：「世代 2026年11月 對帳單」→「世代對帳單」
+    final name = latest.title
+        .replaceAll(RegExp(r'\s*\d{4}年\d{1,2}月\s*'), '')
+        .trim();
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+        child: Row(children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+                color: AppColors.cardHigh,
+                borderRadius: BorderRadius.circular(AppRadius.sm)),
+            child: Icon(Icons.receipt_long_outlined,
+                size: 20, color: AppColors.primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name.isEmpty ? '對帳單' : name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: AppType.body, fontWeight: AppFont.label)),
+              const SizedBox(height: 2),
+              Text('最新 ${statementMonthText(latest)}・每月自動存入',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      color: AppColors.muted, fontSize: AppType.small)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Text('$count 份',
+              style: TextStyle(
+                  color: AppColors.primary,
+                  fontSize: AppType.caption,
+                  fontWeight: AppFont.label)),
+          const SizedBox(width: 2),
+          Icon(Icons.chevron_right, color: AppColors.muted),
         ]),
       ),
     );

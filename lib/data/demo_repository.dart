@@ -9510,6 +9510,19 @@ class DemoRepository implements Repository {
           summary: '製冰機原廠保固一年，壓縮機三年。', points: ['保固到期前可免費保養一次', '報修電話在背面'], mime: 'image/jpeg', ago: 90),
       d('ins', '營業責任險保單', 'insurance', 'owner', vendor: '示範產險', until: inDays(95),
           summary: '公共意外責任險，每年續保一次。', points: ['保額 500 萬', '每年續保'], ago: 60),
+      // 小城外：世代每月的對帳單從信箱自動存進來（ops 0249，老闆 2026-12-11）；公版範例沒有
+      if (!AppConfig.selfSignup && storeId == 'xc')
+        for (var i = 1; i <= 12; i++)
+          () {
+            final p = DateTime(now.year, now.month - i);
+            final got = DateTime(p.year, p.month + 1, 2, 15, 30);
+            return StoreDoc(
+              id: '$storeId-st$i', storeId: storeId, title: '世代 ${p.year}年${p.month}月 對帳單', kind: 'statement',
+              visibility: 'owner', storagePath: '$storeId/st$i.pdf', fileName: '小城外${p.month}月份對帳單.pdf',
+              mime: 'application/pdf', bytes: 150000 + i * 731, source: 'email', status: 'ready',
+              createdAt: got, period: p, sourceLink: 'https://mail.google.com/mail/?authuser=0#all/demo$i',
+            );
+          }(),
     ];
     _docDates[storeId] = [
       DocDate(id: 1, docId: '$storeId-lease', label: '續約通知期限', dueDate: inDays(31), source: 'ai'),
@@ -9577,7 +9590,8 @@ class DemoRepository implements Repository {
         id: d.id, storeId: d.storeId, title: title ?? d.title, kind: kind ?? d.kind, visibility: visibility ?? d.visibility,
         storagePath: d.storagePath, fileName: d.fileName, mime: d.mime, bytes: d.bytes, source: d.source, status: status ?? d.status,
         summary: summary ?? d.summary, keyPoints: keyPoints ?? d.keyPoints, vendorName: vendorName ?? d.vendorName,
-        validUntil: clearUntil ? null : (validUntil ?? d.validUntil), pageCount: d.pageCount, createdAt: d.createdAt,
+        validUntil: clearUntil ? null : (validUntil ?? d.validUntil), pageCount: d.pageCount, uploadedBy: d.uploadedBy,
+        createdAt: d.createdAt, period: d.period, sourceLink: d.sourceLink,
       );
 
   void _replaceDoc(StoreDoc n) {

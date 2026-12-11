@@ -293,6 +293,9 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                         children: [
                           _header(d),
                           const SizedBox(height: 16),
+                          if (d.isStatement)
+                            _statementButtons(d)
+                          else
                           Row(children: [
                             Expanded(
                               child: OutlinedButton.icon(
@@ -380,6 +383,10 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                             ),
                             const SizedBox(height: 20),
                           ],
+                          if (d.isStatement) ...[
+                            const _Title('來源'),
+                            _statementSource(d),
+                          ] else ...[
                           _Title('提醒日期',
                               action: _canEdit ? () => _editDate() : null,
                               actionIcon: Icons.add),
@@ -408,6 +415,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                                     ],
                                   ]),
                           ),
+                          ],
                           if (_items.isNotEmpty || d.kind == 'quote') ...[
                             const SizedBox(height: 20),
                             _Title('報價品項',
@@ -481,7 +489,9 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
       d.visibilityLabel,
       if (d.pageCount != null && d.pageCount! > 1) '${d.pageCount} 頁',
       if (d.bytes != null) fileSizeText(d.bytes),
-      '${DateFormat('yyyy/M/d').format(d.createdAt)} 上傳${d.source == 'line' ? '（LINE）' : ''}',
+      d.fromEmail
+          ? '${DateFormat('yyyy/M/d').format(d.createdAt)} 收到（信件）'
+          : '${DateFormat('yyyy/M/d').format(d.createdAt)} 上傳${d.source == 'line' ? '（LINE）' : ''}',
     ].join('・');
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Container(
@@ -517,6 +527,43 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
       ),
     ]);
   }
+
+  // 對帳單（ops 0249）：看原檔、回到原信件。AI 沒讀過對帳單，「問這份」問不出東西，所以不放
+  Widget _statementButtons(StoreDoc d) {
+    final link = d.mailLink;
+    final file = FilledButton.icon(
+        onPressed: _openFile,
+        icon: const Icon(Icons.open_in_new, size: 18),
+        label: const Text('看原檔'));
+    if (link == null) return SizedBox(width: double.infinity, child: file);
+    return Row(children: [
+      Expanded(child: file),
+      const SizedBox(width: 12),
+      Expanded(
+        child: OutlinedButton.icon(
+            onPressed: () => openExternal(link),
+            icon: const Icon(Icons.mail_outline, size: 18),
+            label: const Text('原信件')),
+      ),
+    ]);
+  }
+
+  Widget _statementSource(StoreDoc d) => SectionCard(
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(d.fromEmail ? Icons.mark_email_read_outlined : Icons.upload_file,
+              size: 20, color: AppColors.muted),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              d.fromEmail
+                  ? '${statementMonthText(d)}的對帳單，${DateFormat('M/d').format(d.createdAt)} 從信箱自動存進來。之後每個月收到新的也會自動存。'
+                  : '${statementMonthText(d)}的對帳單。',
+              style: TextStyle(
+                  color: AppColors.text, fontSize: AppType.small, height: 1.6),
+            ),
+          ),
+        ]),
+      );
 
   Widget _banner(IconData icon, String text, Color color,
           {bool spinner = false, Widget? action}) =>
@@ -700,7 +747,10 @@ class _InfoEditorState extends State<_InfoEditor> {
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
                 Wrap(spacing: 8, children: [
-                  for (final k in docKinds)
+                  for (final k in [
+                    ...docKinds,
+                    if (widget.doc.kind == 'statement') 'statement'
+                  ])
                     SelectChip(
                         label: Text(docKindLabel[k]!),
                         selected: _kind == k,
