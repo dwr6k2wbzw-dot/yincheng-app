@@ -121,5 +121,6 @@ void main() {
     expect(find.textContaining('阿明・上班').evaluate().isNotEmpty || find.textContaining('・上班').evaluate().isNotEmpty, isTrue,
         reason: '確認＝照原本記的上班');
     expect(find.text('其實是下班'), findsOneWidget, reason: '回到上班，再按一次就是改成下班（不會指錯方向）');
+    expect(find.textContaining('目前：漏打下班'), findsOneWidget, reason: '回到上班，原本的漏打下班照樣成立');
   });
 }

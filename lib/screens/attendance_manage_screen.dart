@@ -662,8 +662,11 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
       showMessage(context, confirm ? '已確認' : '已標不採用');
       setState(() {
         _decision = confirm ? 'confirmed' : 'rejected';
-        if (confirm) _type = _rawType; // 確認＝照原本記的類別（更正過的也改回；Codex P2）
-        _changed = true;
+        // 確認＝照原本記的類別（更正過的也改回）；回到原本的類別，原本的漏打下班照樣成立（Codex P2）
+        if (confirm) {
+          _type = _rawType;
+          _changed = false;
+        }
         _future = _load();
       });
     } catch (e) {
@@ -687,7 +690,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
       setState(() {
         _decision = revert ? 'confirmed' : (to == 'in' ? 'as_in' : 'as_out');
         _type = to;
-        _changed = true;
+        _changed = !revert;
         _future = _load();
       });
     } catch (e) {
@@ -696,7 +699,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
   }
 
   String? _type; // 這次更正後的類別（畫面上先更新）
-  bool _changed = false; // 這次審過、改過：原本的「漏打下班」不一定還成立，不再照它寫（Codex P2）
+  bool _changed = false; // 這次改過上下班：原本的「漏打下班」不一定還成立，不再照它寫（Codex P2）
 
   /// 原始記的類別：匯出給的是更正後的，更正過就反過來
   String get _rawType {
