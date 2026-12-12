@@ -78,9 +78,12 @@ class _SlowKioskRepo extends DemoRepository {
 /// 一小時內錯太多次：伺服器鎖到整點（測畫面不會一分鐘就放開）
 class _HourLockRepo extends DemoRepository {
   final until = DateTime.now().add(const Duration(minutes: 40));
-  @override
-  Future<PinPunchResult> pinPunch(String pin) async =>
+  PinPunchResult get _locked =>
       PinPunchResult(result: 'locked', lockedUntil: until, message: '這台打錯太多次，暫停到 12:00；急著打卡請找店長補登');
+  @override
+  Future<PinPunchResult> pinPunch(String pin, {String? type}) async => _locked;
+  @override
+  Future<PinPunchResult?> pinCheck(String pin) async => _locked;
 }
 
 String _selectedTab(WidgetTester tester) {
@@ -185,19 +188,27 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
 
-    testWidgets('密碼對：大字顯示姓名、上班、時間，4 秒後回到鍵盤；再打一次是下班', (tester) async {
+    testWidgets('密碼對：先選上班／下班（猜的那顆先亮），大字顯示姓名、上班、時間，4 秒後回到鍵盤；再打一次猜下班（ops 0254）', (tester) async {
       await open(tester);
       await _type(tester, '2580');
       expect(find.text(_zhe), findsOneWidget);
+      expect(find.byKey(const Key('punch-in')), findsOneWidget);
+      expect(tester.widget(find.byKey(const Key('punch-in'))), isA<FilledButton>(), reason: '系統猜上班，那顆先亮');
+      expect(tester.widget(find.byKey(const Key('punch-out'))), isA<OutlinedButton>());
+      expect(find.text('2580'), findsNothing, reason: '畫面上不顯示密碼');
+      await tester.tap(find.byKey(const Key('punch-in')));
+      await _settle(tester);
       expect(find.text('上班'), findsOneWidget);
       expect(find.textContaining(RegExp(r'^\d\d:\d\d$')), findsOneWidget);
-      expect(find.text('2580'), findsNothing, reason: '畫面上不顯示密碼');
       await tester.pump(const Duration(seconds: 3));
       expect(find.text('上班'), findsOneWidget, reason: '還沒到 4 秒');
       await tester.pump(const Duration(milliseconds: 1100));
       await _settle(tester);
       expect(find.text('輸入你的 4 位數打卡密碼'), findsOneWidget);
       await _type(tester, '2580');
+      expect(tester.widget(find.byKey(const Key('punch-out'))), isA<FilledButton>(), reason: '上過班了，猜下班');
+      await tester.tap(find.byKey(const Key('punch-out')));
+      await _settle(tester);
       expect(find.text('下班'), findsOneWidget);
       // 點一下馬上回鍵盤
       await tester.tap(find.text('下班'));
@@ -206,6 +217,26 @@ void main() {
       // 另一個人輸入他自己的密碼，打到他
       await _type(tester, '3691');
       expect(find.text(_yu), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets('忘了打上班：猜的是上班，自己按下班就記下班；不是我可以回鍵盤；20 秒沒按回鍵盤（ops 0254）', (tester) async {
+      final repo = await open(tester);
+      await _type(tester, '2580');
+      await tester.tap(find.byKey(const Key('punch-cancel')));
+      await _settle(tester);
+      expect(find.text('輸入你的 4 位數打卡密碼'), findsOneWidget, reason: '不是我：回鍵盤，沒有打卡');
+      expect((await repo.attendanceExport('yc', DateTime(2000), DateTime(2100))).where((r) => r.source == 'pin'), isEmpty);
+      await _type(tester, '2580');
+      await tester.pump(PinPunchScreen.choiceTimeout);
+      await _settle(tester);
+      expect(find.text('輸入你的 4 位數打卡密碼'), findsOneWidget, reason: '20 秒沒按：回鍵盤');
+      await _type(tester, '2580');
+      await tester.tap(find.byKey(const Key('punch-out')));
+      await _settle(tester);
+      expect(find.text('下班'), findsOneWidget);
+      final rows = (await repo.attendanceExport('yc', DateTime(2000), DateTime(2100))).where((r) => r.source == 'pin');
+      expect(rows.map((r) => r.punchType), ['out'], reason: '記成員工按的下班，不是系統猜的上班');
       await tester.pumpWidget(const SizedBox());
     });
 

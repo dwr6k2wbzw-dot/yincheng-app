@@ -10,6 +10,8 @@ import '../services/clock.dart';
 import '../theme.dart';
 
 /// 打卡用帳號的第一頁（ops 0112；0131 起只輸入自己的 4 位數密碼就打卡，不用點名字，同店密碼不會重複）。
+/// ops 0254（老闆 2026-12-12）：輸入密碼後先核對，出現「上班」「下班」兩顆大按鈕（系統猜的那顆先亮），
+/// 員工自己按才記；原本系統自己猜，忘了打上班的人下班時被記成上班。資料庫還沒 0254 時照舊一輸入就打卡。
 /// 時間一律是伺服器時間；打卡成功大字顯示姓名、上班／下班、時間，4 秒後回到鍵盤。
 /// 平板上公用帳號是滿版（老闆 2026-11-18），鍵盤跟字照螢幕大小放大。
 class PinPunchScreen extends StatefulWidget {
@@ -19,6 +21,9 @@ class PinPunchScreen extends StatefulWidget {
 
   /// 輸入到一半多久沒動作就清掉（免得下一個人接著別人輸入一半的密碼）
   static const idleClear = Duration(seconds: 30);
+
+  /// 選上班／下班的畫面多久沒按就回到鍵盤（下一個人不會按到別人的）
+  static const choiceTimeout = Duration(seconds: 20);
   @override
   State<PinPunchScreen> createState() => _PinPunchScreenState();
 }
@@ -27,16 +32,18 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
   String _pin = '';
   bool _busy = false;
   PinPunchResult? _done; // 打卡成功：大字顯示，時間到回鍵盤
+  PinPunchResult? _choice; // 密碼對了：選上班／下班
   String? _msg; // 密碼不對、連不上
   DateTime? _lockEnd; // 連錯 5 次：這台手機的時間，倒數用
   bool _longLock = false; // 一小時內錯太多次：鎖到整點，顯示伺服器的「找店長補登」
-  Timer? _back, _tick, _idle;
+  Timer? _back, _tick, _idle, _choiceTimer;
 
   @override
   void dispose() {
     _back?.cancel();
     _tick?.cancel();
     _idle?.cancel();
+    _choiceTimer?.cancel();
     super.dispose();
   }
 
@@ -73,12 +80,13 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
     _touch();
   }
 
+  /// 輸入 4 位數：先核對密碼（不記打卡），對了才出現上班／下班
   Future<void> _submit() async {
     setState(() => _busy = true);
     _idle?.cancel();
-    PinPunchResult r;
+    PinPunchResult? c;
     try {
-      r = await AppScope.of(context).repo.pinPunch(_pin);
+      c = await AppScope.of(context).repo.pinCheck(_pin);
     } catch (e) {
       if (!mounted) return;
       setState(() {
@@ -89,9 +97,57 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
       return;
     }
     if (!mounted) return;
+    if (c == null) return _punch(null); // 資料庫還沒 0254：照舊直接打卡
+    final check = c;
+    if (!check.checked) {
+      setState(() {
+        _busy = false;
+        _pin = '';
+        _msg = check.message;
+        if (check.locked) _startLock(check.lockedUntil);
+      });
+      return;
+    }
+    setState(() {
+      _busy = false;
+      _msg = null;
+      _choice = check;
+    });
+    _choiceTimer?.cancel();
+    _choiceTimer = Timer(PinPunchScreen.choiceTimeout, _cancelChoice);
+  }
+
+  void _cancelChoice() {
+    _choiceTimer?.cancel();
+    if (!mounted || _busy) return;
+    setState(() {
+      _choice = null;
+      _pin = '';
+    });
+  }
+
+  /// [type] 'in'／'out'＝員工按的；null＝系統判斷（舊資料庫）
+  Future<void> _punch(String? type) async {
+    _choiceTimer?.cancel();
+    setState(() => _busy = true);
+    PinPunchResult r;
+    try {
+      r = await AppScope.of(context).repo.pinPunch(_pin, type: type);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _pin = '';
+        _choice = null;
+        _msg = friendlyError(e);
+      });
+      return;
+    }
+    if (!mounted) return;
     setState(() {
       _busy = false;
       _pin = '';
+      _choice = null;
       if (r.ok) {
         _done = r;
         _msg = null;
@@ -149,8 +205,10 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
         Text('其他功能照常可以用（下方分頁）', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
       ]);
     }
-    final done = _done;
-    return done != null ? _success(z, done) : _keypad(z, k);
+    final done = _done, choice = _choice;
+    if (done != null) return _success(z, done);
+    if (choice != null) return _chooser(z, choice);
+    return _keypad(z, k);
   }
 
   Widget _centered(double z, List<Widget> children) => Center(
@@ -190,6 +248,47 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ]),
     );
+  }
+
+  /// 密碼對了：自己按上班或下班（系統猜的那顆先亮）
+  Widget _chooser(double z, PinPunchResult c) {
+    final guess = c.punchType ?? 'in';
+    Widget pick(String type) {
+      final label = Text(punchTypeLabel(type), style: TextStyle(fontSize: AppType.display * z, fontWeight: AppFont.heading));
+      final style = ButtonStyle(minimumSize: WidgetStatePropertyAll(Size(0, 96 * z)));
+      final onTap = _busy ? null : () => _punch(type);
+      return Expanded(
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 6 * z),
+          child: type == guess
+              ? FilledButton(key: Key('punch-$type'), style: style, onPressed: onTap, child: label)
+              : OutlinedButton(key: Key('punch-$type'), style: style, onPressed: onTap, child: label),
+        ),
+      );
+    }
+
+    return _centered(z, [
+      Text(c.personName ?? '', textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.hero * z, fontWeight: AppFont.heading)),
+      SizedBox(height: 6 * z),
+      Text('你要打上班還是下班？', style: TextStyle(color: AppColors.muted, fontSize: AppType.body * z)),
+      if (c.message.isNotEmpty) ...[
+        SizedBox(height: 8 * z),
+        Text(c.message, key: const Key('punch-recent'), textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn, fontSize: AppType.body * z)),
+      ],
+      SizedBox(height: 24 * z),
+      Row(children: [pick('in'), pick('out')]),
+      SizedBox(
+        height: 56 * z,
+        child: Center(
+          child: _busy ? const SizedBox(width: 24, height: 24, child: CircularProgressIndicator(strokeWidth: 2)) : null,
+        ),
+      ),
+      TextButton(
+        key: const Key('punch-cancel'),
+        onPressed: _busy ? null : _cancelChoice,
+        child: Text('不是我，重新輸入', style: TextStyle(fontSize: AppType.body * z)),
+      ),
+    ]);
   }
 
   /// 輸入自己的密碼就打卡
