@@ -65,6 +65,8 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-departed')));
     await _settle(tester);
     expect(find.byKey(const Key('staff-person-p3')), findsOneWidget);
+    final t = tester.widget<ListTile>(find.byKey(const Key('staff-person-p3')));
+    expect((t.subtitle as Text).textSpan!.toPlainText(), isNot(contains('還沒對應')), reason: '離職的人不用再對應帳號');
     expect(find.textContaining('有人離職：點他選「離職」'), findsOneWidget, reason: '下面的說明也改了');
     expect(find.textContaining('人員不會被刪除'), findsNothing);
     await tester.pumpWidget(const SizedBox());

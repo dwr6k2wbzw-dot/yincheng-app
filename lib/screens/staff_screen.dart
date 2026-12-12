@@ -996,11 +996,14 @@ class _StaffScreenState extends State<StaffScreen> {
               if (e?.leaveDate case final d?)
                 leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
               if (linkSummary(p, _linkStores) case final l?) l,
-              if (p.fullName == null) '沒填全名',
+              if (p.fullName == null && !_departed(p)) '沒填全名',
             ].join('・')),
             // 帳號還沒對應、還沒生效：只有這一段標顏色（點人就能對應）
             TextSpan(
-                text: _departed(p) && m != null && m.active ? '・App 帳號還能登入' : '・$account',
+                // 已離職：沒帳號就不寫「還沒對應」（不用再對應）；帳號還能登入才提醒
+                text: _departed(p)
+                    ? (m == null ? '' : (m.active ? '・App 帳號還能登入' : '・App 帳號已停用'))
+                    : '・$account',
                 style: (p.active && (p.userId == null || !p.userVerified)) || (_departed(p) && m != null && m.active)
                     ? TextStyle(color: AppColors.warn)
                     : null),
