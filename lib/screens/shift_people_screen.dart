@@ -7,6 +7,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/format.dart';
+import 'staff_leave.dart';
 import 'staff_screen.dart';
 
 /// 排班人員（班表頁的按鈕，老闆 2026-12-06）：每個人排班時是正職還是兼職、要不要加入排班。
@@ -32,10 +33,17 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
 
   Future<void> _load() async {
     try {
-      final d = await AppScope.of(context).repo.shiftMonth(widget.membership.storeId, DateTime.now());
+      final repo = AppScope.of(context).repo;
+      final d = await repo.shiftMonth(widget.membership.storeId, DateTime.now());
+      // 已經離職（最後工作日過了）的人不列（老闆 2026-12-12）；讀不到員工資料就照舊全列
+      final dir = await repo.staffDirectory(widget.membership.storeId).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
+      final today = bizToday();
       if (!mounted) return;
       setState(() {
-        _people = d.people;
+        _people = [
+          for (final p in d.people)
+            if (!isDeparted(dir?.where((e) => e.personId == p.id).firstOrNull, today)) p
+        ];
         _error = null;
       });
     } catch (e) {
@@ -146,7 +154,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
                     text: '正職兼職、排不排班，點了馬上存',
                     detail: '正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段）。'
                         '「只來支援」＝在這家店能打卡、你可以手動排他，自動排班不會排他。'
-                        '「不排班」不會刪掉這個人，之後可以再改回來。',
+                        '「不排班」不會刪掉這個人，之後可以再改回來。已經離職的人不列在這裡（到員工資料看）。',
                   ),
                   for (final p in people) _row(p),
                   if (people.isEmpty)
