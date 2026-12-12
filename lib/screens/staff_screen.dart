@@ -922,7 +922,7 @@ class _StaffScreenState extends State<StaffScreen> {
           ownerStores: ownerStores,
           people: [
             for (final p in _people)
-              if (p.userId == null) p
+              if (p.userId == null && !_departed(p)) p
           ],
           person: person,
           invites: _invites),
@@ -937,6 +937,20 @@ class _StaffScreenState extends State<StaffScreen> {
   MemberInfo? _memberOf(String? userId) =>
       userId == null ? null : _members.where((m) => m.userId == userId).firstOrNull;
   StaffEntry? _entryOf(String personId) => _staff?.where((e) => e.personId == personId).firstOrNull;
+
+  /// 兩家店：最後工作日已經過了＝離職，收進最下面「已離職」（老闆 2026-12-12；資料都留著，見 staff_leave.dart）
+  bool _departed(ShiftPerson p) => leaveRemovesFromList && isDeparted(_entryOf(p.id), bizToday());
+
+  /// 設定離職之後重讀名單，回傳他是不是已經收進「已離職」
+  Future<bool> _reloadAndCheckDeparted(ShiftPerson p) async {
+    await _loadAll();
+    return isDeparted(_entryOf(p.id), bizToday());
+  }
+
+  /// 設定離職、讓他復職：老闆、店長（同員工資料頁的「設定離職…」）
+  bool get _canLeave => _isOwner || widget.membership.role == Role.manager;
+
+  bool _showDeparted = false; // 「已離職」展開了沒
 
   /// 這個人的帳號誰能改對應：老闆；店長替別人、還沒生效的（同班表人員原本的規則，0125）
   bool _canAssign(ShiftPerson p) => _accounts.isNotEmpty && (_isOwner || (!p.userVerified && !_mine(p)));
@@ -978,15 +992,18 @@ class _StaffScreenState extends State<StaffScreen> {
                 text: [
               p.isFull ? '正職' : '兼職',
               if (p.roleCode != null) p.roleCode!,
-              if (!p.active) '已隱藏',
-              if (e?.leaveDate != null) '已離職',
+              if (!p.active && !_departed(p)) '已隱藏',
+              if (e?.leaveDate case final d?)
+                leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
               if (linkSummary(p, _linkStores) case final l?) l,
               if (p.fullName == null) '沒填全名',
             ].join('・')),
             // 帳號還沒對應、還沒生效：只有這一段標顏色（點人就能對應）
             TextSpan(
-                text: '・$account',
-                style: p.active && (p.userId == null || !p.userVerified) ? TextStyle(color: AppColors.warn) : null),
+                text: _departed(p) && m != null && m.active ? '・App 帳號還能登入' : '・$account',
+                style: (p.active && (p.userId == null || !p.userVerified)) || (_departed(p) && m != null && m.active)
+                    ? TextStyle(color: AppColors.warn)
+                    : null),
             if ([
               if (e?.phone != null) e!.phone!,
               if (e != null && e.canSeePay && e.rateAmount != null)
@@ -1038,6 +1055,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final e = _entryOf(p.id);
     final peers = _isOwner && _linkStores.isNotEmpty ? linkedPeers(p, _linkStores) : const <ShiftLinkPeer>[];
     final canLink = _isOwner && linkableStores(p, _linkStores).isNotEmpty;
+    final departed = _departed(p);
     final action = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
@@ -1049,7 +1067,15 @@ class _StaffScreenState extends State<StaffScreen> {
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
             Text(p.label, style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
             const SizedBox(height: 2),
-            Text([p.isFull ? '正職' : '兼職', if (p.roleCode != null) p.roleCode!, if (!p.active) '不顯示在班表'].join('・'),
+            Text(
+                [
+                  p.isFull ? '正職' : '兼職',
+                  if (p.roleCode != null) p.roleCode!,
+                  if (departed)
+                    '已離職（最後工作日 ${DateFormat('yyyy/M/d').format(e!.leaveDate!)}）'
+                  else if (!p.active)
+                    '不顯示在班表',
+                ].join('・'),
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             _sheetLabel('班表'),
             ListTile(
@@ -1084,7 +1110,9 @@ class _StaffScreenState extends State<StaffScreen> {
                 onTap: () => Navigator.pop(c, 'link'),
               ),
             _sheetLabel('App 帳號'),
-            if (p.userId == null) ...[
+            if (p.userId == null && departed)
+              Text('沒有 App 帳號', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
+            else if (p.userId == null) ...[
               ListTile(
                 key: const Key('staff-sheet-invite'),
                 contentPadding: EdgeInsets.zero,
@@ -1160,6 +1188,30 @@ class _StaffScreenState extends State<StaffScreen> {
                 onTap: () => Navigator.pop(c, 'hr'),
               ),
             ],
+            // 兩家店：離職＝從名單拿掉，舊資料都留著（老闆 2026-12-12）
+            if (leaveRemovesFromList && _canLeave && e != null) ...[
+              _sheetLabel('離職'),
+              if (e.leaveDate == null)
+                ListTile(
+                  key: const Key('staff-sheet-leave'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.logout, color: AppColors.bad),
+                  title: Text('離職', style: TextStyle(color: AppColors.bad)),
+                  subtitle: const Text('從員工名單拿掉；以前的班表、打卡、薪資都留著', style: TextStyle(fontSize: AppType.small)),
+                  onTap: () => Navigator.pop(c, 'leave'),
+                )
+              else
+                ListTile(
+                  key: const Key('staff-sheet-rejoin'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.undo),
+                  title: Text(departed ? '讓他復職，回到名單' : '取消離職'),
+                  subtitle: Text(
+                      departed ? '回到員工名單和排班選單' : '最後工作日 ${DateFormat('M/d').format(e.leaveDate!)}；取消後照常排班',
+                      style: const TextStyle(fontSize: AppType.small)),
+                  onTap: () => Navigator.pop(c, 'rejoin'),
+                ),
+            ],
           ]),
         ),
       ),
@@ -1177,6 +1229,27 @@ class _StaffScreenState extends State<StaffScreen> {
         await _assign(p);
       case 'member':
         if (m != null) await _editMember(m);
+      case 'leave':
+        if (e == null) return;
+        final done = await showStaffLeaveFlow(context,
+            membership: widget.membership,
+            entry: e,
+            pin: _pins?[p.id],
+            accountUserId: p.userId,
+            accountActive: m?.active,
+            canStopAccount: _canManageMember(m));
+        if (!done || !mounted) return;
+        final gone = await _reloadAndCheckDeparted(p);
+        if (mounted) showMessage(context, gone ? '已離職，移到最下面「已離職」' : '已設定最後工作日，過了那天會從名單拿掉');
+      case 'rejoin':
+        if (e == null) return;
+        final ok = await rejoinStaff(context, membership: widget.membership, entry: e, person: p);
+        if (!mounted || !ok) return;
+        await _loadAll();
+        if (mounted) {
+          showMessage(context,
+              m != null && !m.active ? '已回到員工名單；App 帳號停權了，要用的話點他選「修改身分、停權」恢復' : '已回到員工名單');
+        }
       case 'hr':
         if (e == null) return;
         await Navigator.of(context).push(MaterialPageRoute(
@@ -1190,7 +1263,7 @@ class _StaffScreenState extends State<StaffScreen> {
   Future<void> _openAccount(MemberInfo m) async {
     final free = [
       for (final p in _people)
-        if (p.userId == null) p
+        if (p.userId == null && !_departed(p)) p
     ];
     // 店長不能對應自己的帳號（0125）
     final canBind = m.active && (_isOwner || m.userId != _me);
@@ -1357,6 +1430,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final accountsOnly = _members.where((m) => m.active && !bound.contains(m.userId)).toList();
     final stopped = _members.where((m) => !m.active && !bound.contains(m.userId)).toList();
     final active = _people.where((p) => p.active).toList();
+    final departed = _people.where(_departed).toList();
     final noAccount = active.where((p) => p.userId == null || !p.userVerified).length;
     final noFull = active.where((p) => p.fullName == null).length;
     final me = _me;
@@ -1437,7 +1511,8 @@ class _StaffScreenState extends State<StaffScreen> {
                         ],
                       )
                     else
-                      for (final p in _people) _personTile(p),
+                      for (final p in _people)
+                        if (!_departed(p)) _personTile(p),
                     if (accountsOnly.isNotEmpty) ...[
                       _header('有 App 帳號、不在班表上（${accountsOnly.length}）'),
                       for (final m in accountsOnly) _accountTile(m),
@@ -1474,9 +1549,27 @@ class _StaffScreenState extends State<StaffScreen> {
                             const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆', style: TextStyle(fontSize: AppType.small)),
                       ),
                     ],
+                    // 兩家店：離職的人收在這裡（預設收起來），點開可以看、讓他復職、停用帳號
+                    if (departed.isNotEmpty) ...[
+                      const SizedBox(height: 4),
+                      ListTile(
+                        key: const Key('staff-departed'),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+                        title: Text('已離職（${departed.length}）',
+                            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                        trailing: Icon(_showDeparted ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                        onTap: () => setState(() => _showDeparted = !_showDeparted),
+                      ),
+                      if (_showDeparted) for (final p in departed) _personTile(p),
+                    ],
                     const SizedBox(height: 12),
                     Text(
-                        swBind('人員不會被刪除（避免舊班表對不上）；不用了就點人關掉「顯示在班表」。\n'
+                        leaveRemovesFromList
+                            ? '有人離職：點他選「離職」，他就會從名單拿掉；以前的班表、打卡、薪資都留著，舊班表上照樣有他的名字。'
+                                '只是暫時不排班（例如請長假），點他關掉「顯示在班表」就好。\n'
+                                '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
+                                '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'
+                            : swBind('人員不會被刪除（避免舊班表對不上）；不用了就點人關掉「顯示在班表」。\n'
                             '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
                             '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'),
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

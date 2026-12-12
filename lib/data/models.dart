@@ -1146,6 +1146,20 @@ class ShiftPerson {
       userVerified: userVerified,
       linkId: linkId);
 
+  /// 離職的人回到名單（lib/screens/staff_leave.dart 的 rejoinStaff）
+  ShiftPerson asActive() => ShiftPerson(
+      id: id,
+      name: name,
+      fullName: fullName,
+      kind: kind,
+      sortOrder: sortOrder,
+      hireDate: hireDate,
+      active: true,
+      roleCode: roleCode,
+      userId: userId,
+      userVerified: userVerified,
+      linkId: linkId);
+
   /// 顯示用：有全名只顯示全名（老闆 2026-11-18）
   String get label => personLabel(name, fullName);
 
