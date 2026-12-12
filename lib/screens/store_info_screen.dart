@@ -213,7 +213,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
           const SizedBox(height: 8),
           if (_owner) ...[
             Divider(height: 1, color: AppColors.line),
-            _link(Icons.tune, '訂位設定', '時段、名額、公休',
+            _link(Icons.tune, '訂位設定', '時段、名額',
                 () => _push(ReservationSettingsScreen(membership: m, settings: rs))),
             _link(Icons.palette_outlined, '訂位頁的樣子', '改 logo、封面照、大標、低消',
                 () => _push(BookingPageScreen(membership: m, settings: rs))),

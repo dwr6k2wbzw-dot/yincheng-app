@@ -129,7 +129,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'booking',
               Icons.tune,
               '訂位設定',
-              '時段、每天名額、公休、暫停線上訂位',
+              '時段、每天名額、暫停線上訂位',
               () => _withBooking(
                   'booking',
                   (rs) =>
