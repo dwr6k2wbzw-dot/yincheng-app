@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 
-/// 排班的業態範本（ops 0152，只有公版）：開店時選，帶入每天要幾人、班別／時段、排班設定，之後店長自己改。
+/// 排班的業態範本（ops 0152，只有公版）：開店時選，帶入每天要幾人、班別與上班時間、排班設定，之後店長自己改。
 /// 內容跟資料庫 app.shift_template(kind) 一樣（那邊才是真的寫入；這裡只給畫面顯示），要改兩邊一起改。
 class ShiftTemplate {
   final String kind;
@@ -137,7 +137,7 @@ const shiftTemplates = <ShiftTemplate>[
 
 const defaultShiftTemplate = 'other';
 
-/// 排班條件頁的「套用業態範本」：只有公版、只有老闆、這家店還沒有人力也沒有班別／時段
+/// 排班條件頁的「套用業態範本」：只有公版、只有老闆、這家店還沒有人力也沒有班別與上班時間
 bool showApplyTemplate({
   required bool isOwner,
   required bool staffingEmpty,

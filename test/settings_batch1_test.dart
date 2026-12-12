@@ -60,19 +60,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('薪資設定：改薪資單抬頭，存好畫面上換成新的', (tester) async {
+  testWidgets('薪資設定：只有加班費算法（薪資單抬頭在店家資料）', (tester) async {
     final repo = await _repo(tester);
     await tester.pumpWidget(_wrap(repo, PayrollSettingsScreen(membership: _owner)));
     await _settle(tester);
     expect(find.byKey(const Key('payset-ot')), findsOneWidget);
-    await tester.tap(find.byKey(const Key('payset-company')));
-    await _settle(tester);
-    await tester.enterText(find.byType(TextField), '測試股份有限公司');
-    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
-    await _settle(tester);
-    expect(find.text('測試股份有限公司'), findsOneWidget);
-    final s = (await tester.runAsync(() => repo.payrollSettings('yc')))!;
-    expect(s.companyName, '測試股份有限公司');
+    expect(find.byKey(const Key('payset-company')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -1728,16 +1728,13 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   late final String _start = _snap();
   String _snap() => [
         _enabled, _slots.join(','), _wdSlots.entries.map((e) => '${e.key}:${e.value.join(',')}').join(';'), _cutoff,
-        // 公版的公休在「營業時間與公休」改、改了馬上存好，不算這一頁沒存的修改
-        if (!AppConfig.selfSignup) (_closedDays.toList()..sort()).join(','),
-        for (final c in [_address, _phone, _name, _groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _slotGroups,
+        // 公休在「營業時間與公休」改、改了馬上存好，不算這一頁沒存的修改（ops 0253 起兩家店也是）
+        // 店名、地址、電話在「店家資料」改（老闆 2026-12-12）
+        for (final c in [_groups, _guestsDay, _largeSize, _largeMax, _noshow, _burst, _slotGroups,
           _autoNoshow, _party, _days, _contact, ..._contactI18n.values])
           c.text,
       ].join('|');
-  late final _address = TextEditingController(text: widget.settings.address ?? '');
-  late final _phone = TextEditingController(text: widget.settings.phone ?? '');
   late String _cutoff = widget.settings.sameDayCutoff;
-  late final _name = TextEditingController(text: widget.settings.displayName);
   // 0052 每天名額（空白＝不限）、大桌、每週公休、未到擋線上訂位
   late final _groups = TextEditingController(text: widget.settings.maxGroupsPerDay?.toString() ?? '');
   late final _guestsDay = TextEditingController(text: widget.settings.maxGuestsPerDay?.toString() ?? '');
@@ -1850,10 +1847,6 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     }
     final party = int.tryParse(_party.text.trim());
     final days = int.tryParse(_days.text.trim());
-    if (_name.text.trim().isEmpty) {
-      showMessage(context, '請填店名', error: true);
-      return;
-    }
     if (bad(_groups, 1, 500) || bad(_guestsDay, 1, 2000) || bad(_largeMax, 0, 500)) {
       showMessage(context, '每天名額請填數字（空白＝不限）', error: true);
       return;
@@ -1907,11 +1900,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     try {
       await AppScope.of(context).repo.saveReservationSettings(widget.membership.storeId, {
         'enabled': _enabled,
-        'display_name': _name.text.trim(),
         'slot_times': _slots,
         'weekday_slot_times': {for (final e in _wdSlots.entries) '${e.key}': e.value},
-        'address': _address.text.trim().isEmpty ? null : _address.text.trim(),
-        'phone': _phone.text.trim().isEmpty ? null : _phone.text.trim(),
         'same_day_cutoff': _cutoff,
         'max_groups_per_day': opt(_groups),
         'max_guests_per_day': opt(_guestsDay),
@@ -1979,13 +1969,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),
-            TextField(controller: _name, maxLength: 40, decoration: const InputDecoration(labelText: '訂位頁顯示的店名', counterText: '')),
-            const SizedBox(height: 8),
-            TextField(controller: _address, maxLength: 200, maxLines: 2, minLines: 1,
-                decoration: const InputDecoration(labelText: '地址（訂位頁、確認信顯示，可點開地圖）', counterText: '')),
-            const SizedBox(height: 8),
-            TextField(controller: _phone, maxLength: 30, keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: '電話（訂位頁可直接撥打）', counterText: '')),
+            // 訂位頁上的店名、地址、電話在「店家資料」改（老闆 2026-12-12：同一件事只在一個地方改）
+            _hint('訂位頁上的店名、地址、電話：在「設定 → 店家資料」改'),
           ]),
           _section(icon: Icons.schedule, title: '訂位時段', children: [
             Row(children: [
@@ -2101,10 +2086,9 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
           ]),
           _section(icon: Icons.event_busy_outlined, title: '公休與特殊日期', children: [
             // 公版（ops 0215，修改清單 #37）：這裡的公休跟「營業時間與公休」同一個，自動排班也照這裡不排人
-            _hint(AppConfig.selfSignup ? '每週固定公休（不開放線上訂位，自動排班也不排人）' : '每週固定公休（不開放線上訂位）'),
+            _hint('每週固定公休（不開放線上訂位，自動排班也不排人）'),
             const SizedBox(height: 6),
-            // 公版：公休只在「營業時間與公休」改一個地方（重測 12/10：兩邊都能改，看起來像兩個不同的設定）
-            if (AppConfig.selfSignup)
+            // 公休只在「營業時間與公休」改一個地方（重測 12/10；ops 0253 起兩家店也是）
               Row(children: [
                 Expanded(child: Text(StoreHours(closed: _closedDays.toList()..sort()).closedText)),
                 TextButton(
@@ -2112,21 +2096,12 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   onPressed: _openHours,
                   child: const Text('到「營業時間與公休」改'),
                 ),
-              ])
-            else
-            Wrap(spacing: 6, runSpacing: 6, children: [
-              for (var i = 1; i <= 7; i++)
-                SelectChip(
-                  label: Text('週${const ['一', '二', '三', '四', '五', '六', '日'][i - 1]}'),
-                  selected: _closedDays.contains(i),
-                  onSelected: (v) => setState(() => v ? _closedDays.add(i) : _closedDays.remove(i)),
-                ),
-            ]),
+              ]),
             const SizedBox(height: 12),
             OutlinedButton.icon(
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
               icon: const Icon(Icons.event_busy_outlined),
-              label: const Text('特殊日期（公休、包場、改名額）'),
+              label: const Text('特殊日期（包場、改名額；某一天公休也在這裡）'),
             ),
           ]),
           _section(icon: Icons.web_outlined, title: '訂位頁與確認信', children: [

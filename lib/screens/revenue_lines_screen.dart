@@ -38,12 +38,16 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
     _load();
   }
 
+  double? _rate; // 刷卡手續費率（老闆 2026-12-12：從損益設定搬到這裡，跟「算刷卡手續費」的收款方式放一起）
+
   Future<void> _load() async {
     try {
       final s = await _repo.revenueLines(widget.membership.storeId);
+      final r = await _repo.cardFeeRate(widget.membership.storeId).then<double?>((v) => v, onError: (_) => null);
       if (mounted) {
         setState(() {
           _set = s;
+          _rate = r;
           _error = null;
         });
       }
@@ -141,6 +145,20 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                               onTap: (l) => _edit('pay', l),
                               onReorder: (a, b) => _reorder('pay', a, b),
                             ),
+                            if (_rate != null)
+                              Material(
+                                type: MaterialType.transparency,
+                                child: ListTile(
+                                  key: const Key('card-fee-rate'),
+                                  contentPadding: EdgeInsets.zero,
+                                  leading: Icon(Icons.percent, color: AppColors.primary),
+                                  title: Text('刷卡手續費率 ${_pctText(_rate!)}%'),
+                                  subtitle: Text('標「算刷卡手續費」的收款加起來 × 這個費率，每個月自動算進雜項',
+                                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                                  trailing: const Icon(Icons.chevron_right),
+                                  onTap: _editRate,
+                                ),
+                              ),
                             const SizedBox(height: 28),
                             _LineSection(
                               key: const Key('section-sale'),
@@ -163,6 +181,53 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                         ),
                       ),
       );
+
+  static String _pctText(double r) {
+    final v = (r * 10000).round() / 100;
+    return v == v.roundToDouble() ? v.toStringAsFixed(0) : v.toString();
+  }
+
+  Future<void> _editRate() async {
+    final c = TextEditingController(text: _pctText(_rate ?? 0.02));
+    String? err;
+    final v = await showDialog<double>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => AlertDialog(
+          title: const Text('刷卡手續費率'),
+          content: TextField(
+            controller: c,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            onChanged: (_) => err == null ? null : set(() => err = null),
+            decoration: InputDecoration(labelText: '費率', suffixText: '%', errorText: err, helperText: '例如 2 或 1.91'),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
+            FilledButton(
+                onPressed: () {
+                  final x = double.tryParse(c.text.trim());
+                  if (x == null || x < 0 || x > 100) {
+                    set(() => err = '請填 0～100 的數字（單位 %）');
+                    return;
+                  }
+                  Navigator.pop(d, (x * 100).round() / 10000);
+                },
+                child: const Text('儲存')),
+          ],
+        ),
+      ),
+    );
+    if (v == null || !mounted) return;
+    try {
+      await _repo.saveCardFeeRate(widget.membership.storeId, v);
+      markOverviewDataChanged();
+      if (mounted) showMessage(context, '已儲存刷卡手續費率');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+    _load();
+  }
 
   String _groupNote() {
     final n = costGroupNames(_kind);

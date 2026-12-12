@@ -1099,7 +1099,7 @@ class SupabaseRepository implements Repository {
           .order('created_at', ascending: false)
           .limit(1)
           .then((v) => v, onError: (_) => <Map<String, dynamic>>[]),
-      // 班別／時段清單（0075）：班別時數只看這份清單（App 不再內建），讀不到就整個報錯重試，不拿空的清單算時數
+      // 班別與上班時間清單（0075）：班別時數只看這份清單（App 不再內建），讀不到就整個報錯重試，不拿空的清單算時數
       // 0113 多 hidden；資料庫還沒更新時退回舊欄位
       // 0196 多 label（班別中文名稱）；資料庫還沒更新時退回舊欄位
       _db
@@ -1925,20 +1925,20 @@ class SupabaseRepository implements Repository {
       await _db.from('shift_mark_options').insert({...v, 'store_id': storeId});
     } else {
       final rows = await _db.from('shift_mark_options').update(v).eq('id', o.id).select('id');
-      if (rows.isEmpty) throw Exception('message: 沒有權限修改班別／時段,');
+      if (rows.isEmpty) throw Exception('message: 沒有權限修改班別與上班時間,');
     }
   }
 
   @override
   Future<void> deleteShiftMarkOption(String id) async {
     final rows = await _db.from('shift_mark_options').delete().eq('id', id).select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限刪除班別／時段,');
+    if (rows.isEmpty) throw Exception('message: 沒有權限刪除班別與上班時間,');
   }
 
   @override
   Future<void> setShiftMarkOptionHidden(String id, bool hidden) async {
     final rows = await _db.from('shift_mark_options').update({'hidden': hidden}).eq('id', id).select('id');
-    if (rows.isEmpty) throw Exception('message: 沒有權限修改班別／時段,');
+    if (rows.isEmpty) throw Exception('message: 沒有權限修改班別與上班時間,');
   }
 
   @override

@@ -88,7 +88,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   bool get _owner => widget.membership.role == Role.owner;
   String get _store => widget.membership.storeId;
 
-  /// 公版、班表用「上班（V）」記號的店：沒設時間的班可以直接在這一頁設（用班別代碼的店，時間在「班別／時段」）
+  /// 公版、班表用「上班（V）」記號的店：沒設時間的班可以直接在這一頁設（用班別代碼的店，時間在「班別與上班時間」）
   bool get _setTimesHere => AppConfig.selfSignup && !StoreFeatures.of(widget.membership.storeName).shiftCodes;
 
   Future<_MonthData> _load() async {

@@ -1200,7 +1200,7 @@ class ShiftPerson {
       supportOnly: v);
 }
 
-/// 班別／時段清單的一項（0075）：kind code＝班別（例 B＝17:00-00:30）、range＝兼職時段
+/// 班別與上班時間清單的一項（0075）：kind code＝班別（例 B＝17:00-00:30）、range＝兼職時段
 class ShiftMarkOption {
   final String id;
   final String kind;
@@ -1387,7 +1387,7 @@ class ShiftMonth {
   final Map<String, ShiftStats> stats; // 人 → 手動填的數字
   final List<ShiftPhoto> photos; // 原始班表照片（0070 起一個月可以多張，依上傳順序）
   final ShiftDraft? draft; // 照片辨識草稿（只有老闆／店長讀得到；沒有或已處理是 null）
-  final ShiftOptions? options; // 班別／時段清單（0075）
+  final ShiftOptions? options; // 班別與上班時間清單（0075）
   ShiftMonth(this.month, this.people, this.marks, this.notes, this.stats, this.photos, [this.draft, this.options]);
 
   int get days => DateTime(month.year, month.month + 1, 0).day;

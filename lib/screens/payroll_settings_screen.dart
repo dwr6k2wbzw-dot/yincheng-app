@@ -107,7 +107,7 @@ Future<String?> askPayrollCompany(
   return ok == true ? c.text.trim() : null;
 }
 
-/// 設定 → 薪資設定（老闆 2026-12-12：原本要打開某個月的薪資才改得到）。只有老闆
+/// 設定 → 薪資設定（老闆 2026-12-12：原本要打開某個月的薪資才改得到）。只有老闆。薪資單抬頭在「店家資料」
 class PayrollSettingsScreen extends StatefulWidget {
   const PayrollSettingsScreen({super.key, required this.membership});
   final Membership membership;
@@ -193,26 +193,6 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                                   () => repo.setPayrollOvertime(
                                       store, v.mode, v.rate),
                                   '已儲存加班費算法');
-                            },
-                          ),
-                          Divider(height: 1, indent: 16, color: AppColors.line),
-                          ListTile(
-                            key: const Key('payset-company'),
-                            enabled: !_busy,
-                            title: const Text('薪資單抬頭'),
-                            subtitle: Text(
-                                s.companyName ??
-                                    '還沒填公司登記全名（現在用店名「${widget.membership.storeName}」）',
-                                style: s.companyName == null
-                                    ? TextStyle(color: AppColors.warn)
-                                    : null),
-                            trailing: const Icon(Icons.chevron_right),
-                            onTap: () async {
-                              final name = await askPayrollCompany(context, s);
-                              if (name == null) return;
-                              await _save(
-                                  () => repo.setPayrollCompany(store, name),
-                                  name.isEmpty ? '已清掉，薪資單抬頭改回店名' : '已儲存薪資單抬頭');
                             },
                           ),
                         ])),

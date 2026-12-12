@@ -136,7 +136,7 @@ void main() {
     await tester.tap(find.byKey(const Key('more-settings')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    for (final t in ['訂位設定', '訂位頁的樣子', '桌位', '員工', '排班條件', '班別／時段', '薪資設定', '打卡', '廠商資料', '損益設定']) {
+    for (final t in ['訂位設定', '訂位頁的樣子', '桌位', '員工', '排班條件', '班別與上班時間', '薪資設定', '打卡', '廠商資料', '損益設定']) {
       await tester.scrollUntilVisible(find.text(t), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text(t), findsWidgets, reason: t);
     }

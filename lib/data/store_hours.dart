@@ -1,8 +1,8 @@
 // 營業時間與公休（ops 0215，修改清單 #37，老闆 2026-12-07；只在公版）：設一次，訂位和班表共用。
 // 公休跟訂位設定的「每週公休」是同一個（資料庫兩邊同步）；自動排班遇到公休那天不排人。
-import '../config.dart';
 import 'booking_profile.dart';
 import 'repository.dart';
+import 'reservation_models.dart';
 import 'shift_planner.dart';
 
 const _weekdayNames = ['一', '二', '三', '四', '五', '六', '日'];
@@ -108,13 +108,43 @@ ShiftPlanSetup setupWithClosed(ShiftPlanSetup s, Iterable<int> closed) {
 /// 排班條件頁（改每天要幾人）不要用這個，不然會把公休那天的 0 人存回去。
 Future<ShiftPlanSetup> shiftPlanSetupWithHours(Repository repo, String storeId, DateTime month) async {
   final s = await repo.shiftPlanSetup(storeId, month);
-  if (!AppConfig.selfSignup) return s;
+  // ops 0253 起兩家店也有營業時間與公休（老闆 2026-12-12）
+  var out = s;
   try {
     final h = await repo.storeHours(storeId);
-    return h == null ? s : setupWithClosed(s, h.closed);
-  } catch (_) {
-    return s;
-  }
+    if (h != null) out = setupWithClosed(out, h.closed);
+  } catch (_) {}
+  // 某一天公休（訂位的特殊日期標了公休）：那天也不排人（老闆 2026-12-12「設公休那天兩邊一起」）；
+  // 排班條件的特別日子有設要幾人的，照特別日子（公休那天另外開）
+  try {
+    final first = DateTime(month.year, month.month);
+    final last = DateTime(month.year, month.month + 1, 0);
+    final days = await repo.specialDays(storeId, first, last);
+    out = setupWithClosedDays(out, [
+      for (final d in days)
+        if (isClosedDay(d) && d.day.year == month.year && d.day.month == month.month) d.day.day
+    ]);
+  } catch (_) {}
+  return out;
+}
+
+/// 某一天公休：那幾天當作要 0 人（特別日子已經設了要幾人的不動）
+ShiftPlanSetup setupWithClosedDays(ShiftPlanSetup s, Iterable<int> days) {
+  final add = {for (final d in days) if (!s.specialDays.containsKey(d)) d: 0};
+  if (add.isEmpty) return s;
+  return ShiftPlanSetup(
+    partWeekdayMarks: s.partWeekdayMarks,
+    offPerDay: s.offPerDay,
+    offMonthMax: s.offMonthMax,
+    preferRun: s.preferRun,
+    otherStoreDays: s.otherStoreDays,
+    pairRules: s.pairRules,
+    staffing: s.staffing,
+    specialDays: {...s.specialDays, ...add},
+    deadline: s.deadline,
+    rules: s.rules,
+    requests: s.requests,
+  );
 }
 
 /// 訂位時段落在營業時間外的（掌櫃功能測試第二輪 #2：開門改成 20:00，客人還訂得到 19:00、19:30）。
@@ -154,3 +184,28 @@ Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
   };
 }
 
+
+/// 某一天「公休」（不是包場）：訂位的特殊日期不開放、說明寫「公休」（營業時間與公休那一頁加的都是這樣）。
+/// 包場、只是停掉線上訂位的日子照樣有營業，自動排班照排（Codex P2）
+bool isClosedDay(ReservationSpecialDay d) => d.closed && (d.note?.contains('公休') ?? false);
+
+/// 設成公休時的說明：原本有寫別的（例如「節日限定菜單」）就留著、前面加「公休・」（Codex P2）。
+/// 加了會超過 100 字（資料庫上限）就回 null：不截掉原文，請老闆先把那天的說明改短
+String? closedNote(String? cur) {
+  final c = cur?.trim() ?? '';
+  if (c.contains('公休')) return c;
+  if (c.isEmpty) return '公休';
+  final v = '公休・$c';
+  return v.length > 100 ? null : v;
+}
+
+/// 取消公休後要留的說明：拿掉 [closedNote] 加的「公休」，原本自己寫的放回去；沒有就是 null
+String? reopenedNote(String? cur) {
+  final c = cur?.trim() ?? '';
+  if (c.isEmpty || c == '公休') return null;
+  if (c.startsWith('公休・')) {
+    final rest = c.substring(3).trim();
+    return rest.isEmpty ? null : rest;
+  }
+  return c;
+}

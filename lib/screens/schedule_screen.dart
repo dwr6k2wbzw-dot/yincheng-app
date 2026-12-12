@@ -44,7 +44,7 @@ class ScheduleScreen extends StatefulWidget {
 const _offColor = Color(0xFFE0A34A);
 const _assignedColor = Color(0xFFE5735F);
 
-/// 班表格子的底色（設定頁打開「班別／時段」也用同一套，修改清單 #31）
+/// 班表格子的底色（設定頁打開「班別與上班時間」也用同一套，修改清單 #31）
 Color? scheduleMarkBg(String? m) => _markBg(m);
 
 Color? _markBg(String? m) => switch (m) {
@@ -1272,7 +1272,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         _reload();
                       },
                       icon: const Icon(Icons.schedule_outlined),
-                      label: const Text('班別／時段'),
+                      label: const Text('班別與上班時間'),
                     ),
                     false
                   ),
@@ -1411,7 +1411,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 「今天」跟交接、提醒一樣以早上 6 點換日（凌晨還在營業時不會跳到隔天；2026-11-13）
     final now = bizToday();
     if (now.year != _month.year || now.month != _month.month) return const SizedBox.shrink();
-    // 有班別／時段的店，名字後面帶班別（V、O 不用寫）
+    // 有班別與上班時間的店，名字後面帶班別（V、O 不用寫）
     final on = d.people.where((p) => d.shows(p) && ShiftMonth.isOn(d.mark(p.id, now.day))).map((p) {
       final m = d.mark(p.id, now.day)!;
       return (m == 'V' || m == 'O') ? p.shortLabel : '${p.shortLabel}（${_codeTimes[m] == null ? m : '${_labels[m] ?? m} ${_codeTimes[m]}'}）';

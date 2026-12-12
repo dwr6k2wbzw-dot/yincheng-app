@@ -2,13 +2,18 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../config.dart';
 import '../data/repository.dart';
+import '../data/reservation_models.dart';
+import '../widgets/format.dart';
+import '../services/open_external.dart';
 import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 營業時間與公休（ops 0215，修改清單 #37，只在公版）：設一次，訂位和排班一起用。
+/// 營業時間與公休（ops 0215，修改清單 #37；ops 0253 起兩家店也有）：設一次，訂位和排班一起用。
 /// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
+/// 某一天公休（老闆 2026-12-12「設公休那天兩邊一起」）：存在訂位的特殊日期（不開放線上訂位），自動排班那天也不排人。
 class StoreHoursScreen extends StatefulWidget {
   const StoreHoursScreen(
       {super.key, required this.membership, required this.hours});
@@ -27,6 +32,189 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
   String? _closedErr;
 
   bool get _owner => widget.membership.role == Role.owner;
+
+  // 某一天公休：今天起半年內的（訂位的特殊日期裡標了公休的）
+  List<ReservationSpecialDay>? _days;
+  String? _daysError;
+  bool _daysBusy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDays());
+  }
+
+  Future<void> _loadDays() async {
+    final today = bizToday();
+    try {
+      final all = await AppScope.of(context)
+          .repo
+          .specialDays(widget.membership.storeId, today, today.add(const Duration(days: 366)));
+      if (!mounted) return;
+      setState(() {
+        _days = [for (final d in all) if (isClosedDay(d)) d]..sort((a, b) => a.day.compareTo(b.day));
+        _daysError = null;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _daysError = friendlyError(e));
+    }
+  }
+
+  Future<void> _addDay() async {
+    final today = bizToday();
+    final day = await showDatePicker(
+        context: context,
+        initialDate: today,
+        firstDate: today,
+        lastDate: today.add(const Duration(days: 365)),
+        helpText: '哪一天公休');
+    if (day == null || !mounted) return;
+    final repo = AppScope.of(context).repo;
+    // 那天已經有確認的訂位：先列出來提醒要通知客人（訂位的特殊日期同一套；Codex P2）
+    List<Reservation> booked = const [];
+    try {
+      booked = [
+        for (final r in await repo.reservations(widget.membership.storeId, day, day))
+          if (r.status == 'confirmed') r
+      ]..sort((a, b) => a.time.compareTo(b.time));
+    } catch (_) {}
+    if (!mounted) return;
+    // 那天原本的說明太長、加上「公休・」會超過上限：不截掉原文，請先改短（Codex P2）
+    final curDay = await repo
+        .specialDays(widget.membership.storeId, day, day)
+        .then((v) => v.where((d) => isSameDay(d.day, day)).firstOrNull, onError: (_) => null);
+    if (!mounted) return;
+    if (closedNote(curDay?.note) == null) {
+      showMessage(context, '${dateText(day)} 在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
+      return;
+    }
+    if (booked.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('這天已經有 ${booked.length} 組訂位'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('設成公休之後，這幾組不會自動取消，記得通知客人：'),
+              const SizedBox(height: 8),
+              for (final r in booked)
+                ListTile(
+                  key: Key('hours-day-booked-${r.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text('${r.time}・${r.name}・${r.party} 位'),
+                  subtitle: r.phone.trim().isEmpty ? null : Text(r.phone),
+                  trailing: r.phone.trim().isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '打電話給 ${r.name}',
+                          icon: const Icon(Icons.call_outlined),
+                          onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
+                        ),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要設成公休')),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
+    setState(() => _daysBusy = true);
+    try {
+      // 那天原本有設包場、改名額：照舊留著，只把「公休」打開
+      final cur = (await repo.specialDays(widget.membership.storeId, day, day))
+          .where((d) => isSameDay(d.day, day))
+          .firstOrNull;
+      await repo.saveSpecialDay(
+          widget.membership.storeId,
+          ReservationSpecialDay(
+              day: day,
+              closed: true,
+              maxGroups: cur?.maxGroups,
+              maxGuests: cur?.maxGuests,
+              maxLarge: cur?.maxLarge,
+              note: closedNote(cur?.note) ?? cur?.note));
+      if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _daysBusy = false);
+    }
+    await _loadDays();
+  }
+
+  Future<void> _removeDay(ReservationSpecialDay d) async {
+    final repo = AppScope.of(context).repo;
+    setState(() => _daysBusy = true);
+    try {
+      final restored = reopenedNote(d.note);
+      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
+      if (other) {
+        await repo.saveSpecialDay(
+            widget.membership.storeId,
+            ReservationSpecialDay(
+                day: d.day,
+                maxGroups: d.maxGroups,
+                maxGuests: d.maxGuests,
+                maxLarge: d.maxLarge,
+                note: restored));
+      } else {
+        await repo.deleteSpecialDay(widget.membership.storeId, d.day);
+      }
+      if (mounted) showMessage(context, '${dateText(d.day)} 不公休了');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _daysBusy = false);
+    }
+    await _loadDays();
+  }
+
+  Widget _daysCard() {
+    final days = _days;
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('某一天公休', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('臨時公休、過年：那天不開放線上訂位，自動排班也不排人。改了馬上存。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        const SizedBox(height: 8),
+        if (_daysError != null)
+          Text(_daysError!, style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
+        else if (days == null)
+          const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
+        else if (days.isEmpty)
+          Text('一年內沒有', style: TextStyle(color: AppColors.muted))
+        else
+          for (final d in days)
+            Row(key: Key('hours-day-${d.day.month}-${d.day.day}'), children: [
+              Expanded(
+                  child: Text(
+                      '${dateText(d.day)}（${weekdayName(d.day.weekday)}）${d.note != null && d.note != '公休' ? '・${d.note}' : ''}')),
+              if (_owner)
+                TextButton(
+                  onPressed: _daysBusy ? null : () => _removeDay(d),
+                  child: const Text('不公休了'),
+                ),
+            ]),
+        if (_owner) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('hours-day-add'),
+            onPressed: _daysBusy ? null : _addDay,
+            icon: const Icon(Icons.event_busy_outlined, size: 18),
+            label: const Text('加一天公休'),
+          ),
+        ],
+        const SizedBox(height: 8),
+        Text('包場、某天改訂位名額：在「訂位設定」的特殊日期。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+      ]),
+    );
+  }
 
   static String _hm(TimeOfDay t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -128,7 +316,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Text('設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人；客人訂位頁上的營業時間也會跟著改。',
+            Text(
+                AppConfig.selfSignup
+                    ? '設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人；客人訂位頁上的營業時間也會跟著改。'
+                    : '設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人。（訂位頁上寫的營業時間在「訂位頁的樣子」改）',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -164,7 +355,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                     ]),
                     if (_closedErr != null) FieldNote(_closedErr!),
                     const SizedBox(height: 8),
-                    Text('跟「訂位設定」的每週公休是同一個，改哪邊都會一起變。臨時公休、包場請到訂位的「特殊日期」。',
+                    Text('跟「訂位設定」的每週公休是同一個。某一天公休在下面。',
                         style: TextStyle(
                             color: AppColors.muted,
                             fontSize: AppType.small,
@@ -223,7 +414,11 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 child: Text(_saving ? '儲存中…' : '儲存'),
               ),
             ],
+            const SizedBox(height: 20),
+            _daysCard(),
           ]),
     );
   }
 }
+
+bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;

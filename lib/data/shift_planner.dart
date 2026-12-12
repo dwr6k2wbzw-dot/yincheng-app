@@ -24,10 +24,10 @@ class ShiftRule {
   final int? maxShifts; // 每月最多上幾天
   final int? maxConsecutive; // 最多連上幾天（沒填＝6）
   final Set<int> noWeekdays; // 固定不排（1＝週一…7＝週日）
-  final List<String> marks; // 上班時排的記號／班別／時段（第一個優先）
+  final List<String> marks; // 上班時排的記號／班別與上班時間（第一個優先）
   final String? note;
   final bool planAsPart; // 0074：班表上是正職，但排班時跟兼職一樣（不照應休、沒上班留空白）
-  final Map<int, String> weekdayMarks; // 0098：依星期的班別／時段（1＝週一…7＝週日），沒設的星期用 marks 第一個
+  final Map<int, String> weekdayMarks; // 0098：依星期的班別與上班時間（1＝週一…7＝週日），沒設的星期用 marks 第一個
   final bool markCantWork; // 0186：正職也在班表標出填了「不能上」的日子（兼職一律標）
   const ShiftRule({
     required this.personId,
@@ -462,7 +462,7 @@ String partWeekdaySummary(Map<int, String> m) {
 }
 
 /// 自動排班時這個人依星期用的班別（0174），一天一天看：
-/// * 兼職個人指定了那天的班別／時段（不是 V）→ 照個人的。
+/// * 兼職個人指定了那天的班別與上班時間（不是 V）→ 照個人的。
 /// * 個人指定那天 V → 換成那天的兼職預設時段（沒設就照舊 V）。
 /// * 那天沒指定、平常班別也沒指定或是 V → 用那天的兼職預設時段。
 /// 正職（含「排班時當兼職」的正職）不套用。停用的班別不用；預設時段只用 valid 裡還在清單上的（停用、刪掉、改名的不用）。
@@ -1577,7 +1577,7 @@ class RuleSuggestion {
   final Set<int> noWeekdays; // 過去從來沒上過的星期
   final int? minShifts;
   final int? maxShifts;
-  final Map<int, String> weekdayMarks; // 每個星期最常排的班別／時段
+  final Map<int, String> weekdayMarks; // 每個星期最常排的班別與上班時間
   final int worked; // 這段期間一共上了幾天
   const RuleSuggestion(this.noWeekdays, this.minShifts, this.maxShifts, this.weekdayMarks, this.worked);
 }

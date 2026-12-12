@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/payroll.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
@@ -11,10 +12,12 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
+import 'payroll_settings_screen.dart' show askPayrollCompany;
 import 'reservations_screen.dart';
 
-/// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料）。
-/// 一頁看到店名、類型、客人看到的地址電話與訂位網址；要改的連到原本改的地方。
+/// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料；2026-12-12 起兩家店也有）。
+/// 一頁看到、也在這裡改：店名、類型、客人看到的店名地址電話（存在訂位設定）、訂位網址、損益表抬頭、薪資單抬頭
+/// （老闆 2026-12-12「店名、地址、電話、抬頭都放店家資料」：原本分在訂位設定、損益設定、薪資四個地方）。
 /// 店名：公版的老闆可以自己改（ops 0202，30 天內最多 3 次），店長、員工只能看。
 class StoreInfoScreen extends StatefulWidget {
   const StoreInfoScreen({super.key, required this.membership});
@@ -25,8 +28,11 @@ class StoreInfoScreen extends StatefulWidget {
 
 class _StoreInfoScreenState extends State<StoreInfoScreen> {
   ReservationSettings? _rs;
+  String? _plTitle;
+  PayrollSettings? _pay;
   bool _loading = true;
   String? _err;
+  bool _saving = false;
 
   bool get _owner => widget.membership.role == Role.owner;
 
@@ -38,12 +44,19 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
 
   Future<void> _load() async {
     try {
-      final rs = await AppScope.of(context)
-          .repo
-          .reservationSettings(widget.membership.storeId);
+      final repo = AppScope.of(context).repo;
+      final store = widget.membership.storeId;
+      final rs = await repo.reservationSettings(store);
+      // 抬頭只有老闆看得到、改得到；讀不到不擋這一頁
+      final pl = _owner ? await repo.plTitle(store).then<String?>((v) => v, onError: (_) => null) : null;
+      final pay = _owner
+          ? await repo.payrollSettings(store).then<PayrollSettings?>((v) => v, onError: (_) => null)
+          : null;
       if (mounted) {
         setState(() {
           _rs = rs;
+          _plTitle = pl;
+          _pay = pay;
           _loading = false;
           _err = null;
         });
@@ -125,7 +138,8 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                               _row('類型', kind.isEmpty ? '—' : kind),
                               _row('你的身分', roleLabel(m.role)),
                               const SizedBox(height: 4),
-                              if (_owner && !sample)
+                              // 日報表同步的店（兩家店）店名是日報表、iCHEF 的鑰匙，資料庫也擋（0202）
+                              if (_owner && !sample && !StoreFeatures.of(m.storeName).excelSynced)
                                 Align(
                                   alignment: Alignment.centerLeft,
                                   child: TextButton.icon(
@@ -138,12 +152,18 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                               else
                                 InfoLine(
                                   icon: null,
-                                  text: sample ? '範例店的店名不能改' : '店名只有老闆能改',
+                                  text: sample
+                                      ? '範例店的店名不能改'
+                                      : (StoreFeatures.of(m.storeName).excelSynced ? '店名要改請找後台（日報表、iCHEF 都靠店名對應）' : '店名只有老闆能改'),
                                 ),
                             ]),
                       ),
                       const SizedBox(height: 12),
                       _customerCard(),
+                      if (_owner) ...[
+                        const SizedBox(height: 12),
+                        _titlesCard(m),
+                      ],
                     ]),
     );
   }
@@ -180,18 +200,153 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
               rs.address?.trim().isNotEmpty == true ? rs.address! : '還沒填'),
           _row('電話', rs.phone?.trim().isNotEmpty == true ? rs.phone! : '還沒填'),
           _row('訂位網址', reservationPageUrl(rs.slug), selectable: true),
+          if (_owner)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('store-edit-contact'),
+                onPressed: _saving ? null : () => _editContact(rs, m),
+                icon: const Icon(Icons.edit_outlined, size: 20),
+                label: const Text('改店名、地址、電話'),
+              ),
+            ),
           const SizedBox(height: 8),
           if (_owner) ...[
             Divider(height: 1, color: AppColors.line),
-            _link(Icons.tune, '訂位設定', '改地址、電話、時段、名額',
+            _link(Icons.tune, '訂位設定', '時段、名額',
                 () => _push(ReservationSettingsScreen(membership: m, settings: rs))),
             _link(Icons.palette_outlined, '訂位頁的樣子', '改 logo、封面照、大標、低消',
                 () => _push(BookingPageScreen(membership: m, settings: rs))),
           ] else
-            Text('地址、電話由老闆在訂位設定修改',
+            Text('店名、地址、電話由老闆在這裡修改',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ],
+      ]),
+    );
+  }
+
+  /// 改客人看到的店名、地址、電話（存在訂位設定；原本在訂位設定裡改）
+  Future<void> _editContact(ReservationSettings rs, Membership m) async {
+    final name = TextEditingController(text: rs.displayName);
+    final addr = TextEditingController(text: rs.address ?? '');
+    final phone = TextEditingController(text: rs.phone ?? '');
+    String? nameErr;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('客人看到的店名、地址、電話'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(
+                  key: const Key('contact-name'),
+                  controller: name,
+                  maxLength: 40,
+                  onChanged: (_) => nameErr == null ? null : set(() => nameErr = null),
+                  decoration: InputDecoration(labelText: '訂位頁顯示的店名', counterText: '', errorText: nameErr)),
+              const SizedBox(height: 8),
+              TextField(
+                  key: const Key('contact-address'),
+                  controller: addr,
+                  maxLength: 200,
+                  maxLines: 2,
+                  minLines: 1,
+                  decoration: const InputDecoration(labelText: '地址（訂位頁、確認信顯示，可點開地圖）', counterText: '')),
+              const SizedBox(height: 8),
+              TextField(
+                  key: const Key('contact-phone'),
+                  controller: phone,
+                  maxLength: 30,
+                  keyboardType: TextInputType.phone,
+                  decoration: const InputDecoration(labelText: '電話（訂位頁可直接撥打）', counterText: '')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+            FilledButton(
+                onPressed: () {
+                  if (name.text.trim().isEmpty) {
+                    set(() => nameErr = '請填店名');
+                    return;
+                  }
+                  Navigator.pop(c, true);
+                },
+                child: const Text('儲存')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return;
+    await _saveWith(
+        () => AppScope.of(context).repo.saveReservationSettings(m.storeId, {
+              'display_name': name.text.trim(),
+              'address': addr.text.trim().isEmpty ? null : addr.text.trim(),
+              'phone': phone.text.trim().isEmpty ? null : phone.text.trim(),
+            }),
+        '已儲存');
+  }
+
+  Future<void> _saveWith(Future<void> Function() f, String done) async {
+    setState(() => _saving = true);
+    try {
+      await f();
+      if (mounted) showMessage(context, done);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+    await _load();
+  }
+
+  Future<void> _editPlTitle(Membership m) async {
+    final c = TextEditingController(text: _plTitle ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('損益表抬頭'),
+        content: TextField(
+          controller: c,
+          autofocus: true,
+          maxLength: 40,
+          decoration: InputDecoration(
+              labelText: '損益表抬頭',
+              hintText: m.storeName,
+              helperText: '匯出的損益表最上面用這個名字（例：一店、二店）；空白＝用店名。',
+              helperMaxLines: 3),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('儲存')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final t = c.text.trim();
+    await _saveWith(() => AppScope.of(context).repo.savePlTitle(m.storeId, t.isEmpty ? null : t), '已儲存損益表抬頭');
+  }
+
+  /// 抬頭（只有老闆）：損益表、薪資單最上面的名字
+  Widget _titlesCard(Membership m) {
+    final pay = _pay;
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('抬頭', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('匯出的損益表、薪資單最上面的名字', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 6),
+        _link(Icons.account_balance_outlined, '損益表抬頭',
+            (_plTitle ?? '').trim().isEmpty ? '還沒填（用店名「${m.storeName}」）' : _plTitle!,
+            () => _editPlTitle(m)),
+        if (pay != null)
+          _link(Icons.request_quote_outlined, '薪資單抬頭',
+              pay.companyName ?? '還沒填公司登記全名（用店名「${m.storeName}」）', () async {
+            final name = await askPayrollCompany(context, pay);
+            if (name == null || !mounted) return;
+            await _saveWith(() => AppScope.of(context).repo.setPayrollCompany(m.storeId, name),
+                name.isEmpty ? '已清掉，薪資單抬頭改回店名' : '已儲存薪資單抬頭');
+          }),
       ]),
     );
   }

@@ -124,7 +124,7 @@ abstract class Repository {
   Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind});
   /// 改店名（ops 0202，只有公版、只有那家店的老闆；30 天內最多 3 次）。回傳存好的店名（前後空白拿掉）
   Future<String> renameStore(String storeId, String name);
-  /// 排班的業態範本（ops 0152，只有老闆、只有全新的店）：帶入每天要幾人、班別／時段、排班設定
+  /// 排班的業態範本（ops 0152，只有老闆、只有全新的店）：帶入每天要幾人、班別與上班時間、排班設定
   Future<void> applyShiftTemplate(String storeId, String kind);
   Future<String> createInvite(List<String> storeIds, Role role, String name);
   /// 邀請時一起決定班表（ops 0204，修改清單 #30）：mode＝new 加入後新增到班表（預設）／person 對到班表上
@@ -333,7 +333,7 @@ abstract class Repository {
   Future<int> applyShiftDraft(ShiftDraft d);
   Future<void> dismissShiftDraft(String draftId);
   Future<String> shiftPhotoUrl(String path);
-  /// 班別／時段清單（0075）：id 空白＝新增
+  /// 班別與上班時間清單（0075）：id 空白＝新增
   Future<void> saveShiftMarkOption(String storeId, ShiftMarkOption o);
   Future<void> deleteShiftMarkOption(String id);
   /// 0113：停用／恢復班別（排過的班別不能刪、不能改時段）

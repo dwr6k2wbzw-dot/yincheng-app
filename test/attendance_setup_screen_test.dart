@@ -102,8 +102,8 @@ void main() {
     expect(tester.widget<SwitchListTile>(find.byKey(const Key('setup-enable'))).onChanged, isNull);
     expect(find.text('打卡平板只有老闆能設定。'), findsOneWidget);
     expect(find.text('設定店裡的打卡平板'), findsNothing);
-    // 用班別代碼的店：班的時間到班表的「班別／時段」設
-    expect(find.textContaining('班別／時段'), findsOneWidget);
+    // 用班別代碼的店：班的時間到班表的「班別與上班時間」設
+    expect(find.textContaining('班別與上班時間'), findsOneWidget);
   });
 
   testWidgets('全部做好：打卡設定好了', (tester) async {
