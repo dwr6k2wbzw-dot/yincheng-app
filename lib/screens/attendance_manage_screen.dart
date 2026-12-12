@@ -731,11 +731,15 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
             if (!corrected)
               FilledButton.tonal(onPressed: current == 'confirmed' ? null : () => _review(true), child: Text(current == null ? '確認' : '改成確認')),
             OutlinedButton(onPressed: current == 'rejected' ? null : () => _review(false), child: Text(current == null ? '不採用' : '改成不採用')),
-            OutlinedButton(
-                key: const Key('punch-detail-flip'),
-                onPressed: () => _flip(other, corrected),
-                child: Text(corrected ? '改回${punchTypeLabel(other)}' : '其實是${punchTypeLabel(other)}')),
           ]),
+        ],
+        // 上下班記反了：確認過的也能改（Codex P2），不採用的不用改
+        if (current != 'rejected') ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+              key: const Key('punch-detail-flip'),
+              onPressed: () => _flip(other, corrected),
+              child: Text(corrected ? '改回${punchTypeLabel(other)}' : '其實是${punchTypeLabel(other)}')),
           const SizedBox(height: 4),
           Text('要寫原因；店長不能審自己的打卡（老闆可以）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ],

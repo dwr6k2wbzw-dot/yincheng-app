@@ -7469,7 +7469,8 @@ class DemoRepository implements Repository {
       // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
       // 店長在異常清單按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
-      if (!_amendFixed.containsKey('f0|out') && _lastReview('demo0') != 'rejected')
+      // 改成下班之後，要補的是上班（Codex P2：補了上班要不再列）
+      if (!_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
       AttendanceAnomaly(
         kind: _lastReview('demo0') == 'as_out' ? 'missing_in' : 'missing_out',
         businessDate: _mingMissDay,
@@ -7536,9 +7537,12 @@ class DemoRepository implements Repository {
           personId: 'f0',
           personName: _dn('f0', '阿明'),
           businessDate: md,
-          inAt: DateTime(md.year, md.month, md.day, 18),
-          outAt: _amendFixed['f0|out'],
-          minutes: _amendFixed['f0|out']?.difference(DateTime(md.year, md.month, md.day, 18)).inMinutes,
+          // 18:00 那筆改成下班（ops 0254）：補了上班才配得成一段
+          inAt: _lastReview('demo0') == 'as_out' ? _amendFixed['f0|in'] : DateTime(md.year, md.month, md.day, 18),
+          outAt: _lastReview('demo0') == 'as_out' ? DateTime(md.year, md.month, md.day, 18) : _amendFixed['f0|out'],
+          minutes: _lastReview('demo0') == 'as_out'
+              ? (_amendFixed['f0|in'] == null ? null : DateTime(md.year, md.month, md.day, 18).difference(_amendFixed['f0|in']!).inMinutes)
+              : _amendFixed['f0|out']?.difference(DateTime(md.year, md.month, md.day, 18)).inMinutes,
         ),
       if (_inDays(d, from, to))
         AttendanceSession(
@@ -7949,6 +7953,19 @@ class DemoRepository implements Repository {
           flags: '',
           counted: true,
           punchId: 'demo0-out',
+        ),
+      if (_amendFixed['f0|in'] case final inAt?)
+        AttendanceExportRow(
+          businessDate: _mingMissDay,
+          personName: _dn('f0', '阿明'),
+          punchType: 'in',
+          punchedAt: inAt,
+          storeName: _ycName,
+          source: 'amendment',
+          status: 'ok',
+          flags: '',
+          counted: true,
+          punchId: 'demo0-in',
         ),
       AttendanceExportRow(
         businessDate: d,
