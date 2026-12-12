@@ -1129,13 +1129,18 @@ class _StaffScreenState extends State<StaffScreen> {
               leading: const Icon(Icons.edit_calendar_outlined),
               title: Text('全名：${p.fullName ?? '還沒填'}'),
               // 班表、各畫面一律顯示全名；暱稱只給照片辨識、排班用（第四份報告 Q25：原本寫「暱稱・顯示在班表」像是班表顯示暱稱）
+              // 老闆 2026-12-12：正職兼職、排不排班只在這裡改，寫出來讓人知道點這裡改
               subtitle: Text(
                   [
+                    [
+                      p.isFull ? '正職' : '兼職',
+                      switch (staffShiftMode(p)) { 'support' => '只來支援', 'off' => '不排班', _ => '排班' },
+                    ].join('・'),
                     p.fullName == null || p.fullName!.isEmpty
                         ? '暱稱：${p.name}（還沒填全名，畫面上先顯示暱稱）'
                         : '暱稱：${p.name}（照片辨識、排班用；畫面上顯示全名）',
-                    if (!p.active) '不排班',
-                  ].join('・'),
+                    '點這裡改名字、正職兼職、排不排班',
+                  ].join('\n'),
                   style: const TextStyle(fontSize: AppType.small)),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.pop(c, 'edit'),
