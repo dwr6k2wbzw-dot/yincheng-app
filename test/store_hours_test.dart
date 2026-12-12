@@ -1,4 +1,4 @@
-// 營業時間與公休（ops 0215，修改清單 #37，公版）：摘要文字、公休那天自動排班不排人、兩家店不能在這裡改
+// 營業時間與公休（ops 0215，修改清單 #37，公版）：摘要文字、公休那天自動排班不排人、兩家店也能改（ops 0253）
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -105,12 +105,11 @@ void main() {
     });
   });
 
-  test('兩家店不能在這裡改（照舊在訂位設定、班表各自設）', () async {
+  test('兩家店也能改（ops 0253，老闆 2026-12-12）', () async {
     final repo = DemoRepository();
-    expect(
-        () => repo.setStoreHours('yc',
-            closed: [1], open: '18:00', close: '02:00'),
-        throwsException);
+    await repo.signIn('owner@x', 'x');
+    final h = await repo.setStoreHours('yc', closed: [1], open: '18:00', close: '02:00');
+    expect(h.closed, [1]);
   });
 
   test('資料庫擋下來的訊息：拿掉代碼只留中文（程式審查 2026-12-08）', () {
