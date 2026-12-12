@@ -31,7 +31,6 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
 
   Future<void> _setMode(ShiftPerson p, bool on) async {
     final np = withShiftMode(p, on);
-    final before = _people;
     setState(() {
       _saving.add(p.id);
       _people = [for (final x in _people!) x.id == p.id ? np : x];
@@ -40,7 +39,8 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
       await AppScope.of(context).repo.saveShiftPerson(widget.membership.storeId, np);
     } catch (e) {
       if (!mounted) return;
-      setState(() => _people = before);
+      // 只把存失敗的那個人改回去（別人同時改好的不動；Codex P2）
+      setState(() => _people = [for (final x in _people!) x.id == p.id ? p : x]);
       showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _saving.remove(p.id));
