@@ -220,7 +220,7 @@ void regressions() {
   check('[檢查器] 缺人的日子就算缺人也要列缺正職', k.issues.any((i) => i.code == 'noFull' && i.days.contains(20)) && k.issues.any((i) => i.code == 'short' && i.days.contains(20)));
   check('[檢查器] 有問題的格子會標出來', k.badCells.containsKey('a|10') && k.badCells.containsKey('b|5'));
   k = chk([a, b], {'a': {1: 'V'}, 'b': {2: 'V', 3: 'V'}}, need: {for (var d = 1; d <= days; d++) d: d == 1 ? 0 : 1}, mf: const {});
-  check('[檢查器] 不用排人的日子排了人會提醒', k.issues.any((i) => i.code == 'over' && i.days.contains(1)));
+  check('[檢查器] 不用排人的日子排了人＝要處理的問題（GPT63-03）', k.issues.any((i) => i.code == 'closedWork' && i.level == 1 && i.days.contains(1)) && !k.clean);
   k = chk([a, c], {'a': {8: 'V'}, 'c': {8: 'V', 9: 'V'}}, rules: const [PairRule(a: 'c', b: 'a', kind: 'with')]);
   check('[檢查器] 要一起上卻沒一起', k.issues.any((i) => i.code == 'pair' && i.days.length == 1 && i.days.first == 9));
   final clean = planShifts(year: y, month: mo, people: [

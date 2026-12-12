@@ -618,6 +618,28 @@ Set<String> missingOutPunchIds(List<AttendanceExportRow> rows, DateTime now) => 
           (key: '${r.storeName}|${r.personName}', id: r.punchId, type: r.punchType, at: r.punchedAt),
     ], now);
 
+/// 漏打上班（GPT63-05：店長把那筆改成下班之後，原始紀錄還寫「正常・計入工時」）：下班卡之前 14 小時內
+/// 沒有同一個人的上班卡（前一筆也是下班也算）。規則、不看的卡跟 [missingOutPunchIds] 一樣。
+Set<String> missingInPunchIds(List<AttendanceExportRow> rows) {
+  final byPerson = <String, List<AttendanceExportRow>>{};
+  for (final r in rows) {
+    if (r.review == 'rejected' || (r.flags.split(' ').contains('duplicate') && !reviewKeeps(r.review))) continue;
+    byPerson.putIfAbsent('${r.storeName}|${r.personName}', () => []).add(r);
+  }
+  final missing = <String>{};
+  for (final list in byPerson.values) {
+    list.sort((a, b) => a.punchedAt.compareTo(b.punchedAt));
+    for (var i = 0; i < list.length; i++) {
+      final r = list[i];
+      if (r.punchType != 'out') continue;
+      final prev = i > 0 ? list[i - 1] : null;
+      if (prev != null && prev.punchType == 'in' && !prev.punchedAt.isBefore(r.punchedAt.subtract(const Duration(hours: 14)))) continue;
+      missing.add(r.punchId);
+    }
+  }
+  return missing;
+}
+
 /// 我的出勤（本人）：同一套規則，只看打卡（補登申請不算）
 Set<String> myMissingOutIds(List<MyAttendanceRecord> rows, DateTime now) => _missingOut([
       for (final r in rows)

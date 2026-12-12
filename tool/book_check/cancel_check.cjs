@@ -10,11 +10,11 @@ const tok = '11111111-2222-3333-4444-555555555555';
 const booking = (langs) => ({ slug: 'shop', date: '2099-11-18', time: '19:00', party: 2, name: '測試 先生', status: 'confirmed', display_name: '測試店',
   can_change: true, can_cancel: true, profile: { langs } });
 
-async function open(langs, maxParty, locale) {
+async function open(langs, maxParty, locale, extra = {}) {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME, args: ['--no-sandbox'] } : {});
   const p = await b.newPage({ viewport: { width: 390, height: 844 }, locale, timezoneId: 'Asia/Taipei' });
   await p.route('**/rest/v1/rpc/reservation_availability', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...base, max_party: maxParty }) }));
-  await p.route('**/rest/v1/rpc/reservation_by_token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(booking(langs)) }));
+  await p.route('**/rest/v1/rpc/reservation_by_token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...booking(langs), ...extra }) }));
   await p.route('**/fonts.g*/**', (r) => r.abort());
   await p.goto('http://localhost:' + (process.env.PORT || 8766) + '/cancel.html?t=' + tok, { waitUntil: 'networkidle' });
   await p.waitForTimeout(500);
@@ -51,6 +51,17 @@ const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.
     await p.click('#cyes');
     await p.waitForTimeout(300);
     check('按確定取消才送出', cancelled, 1);
+    await b.close();
+  }
+  // GPT63-06：申請改人數後取消，不再寫「已申請改為 3 位，等待店家確認」
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW', { requested_party: 3, party_request_status: 'pending' });
+    check('還有效的訂位：寫等待店家確認', /已申請改為 3 位/.test(await p.textContent('#box')), true);
+    await b.close();
+  }
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW', { requested_party: 3, party_request_status: 'pending', status: 'cancelled', can_change: false, can_cancel: false });
+    check('取消了：不再寫改人數等待店家確認', /已申請改為/.test(await p.textContent('#box')), false);
     await b.close();
   }
   console.log(`\n${pass} pass / ${fail} fail`);

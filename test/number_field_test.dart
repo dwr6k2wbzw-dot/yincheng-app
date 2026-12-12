@@ -81,6 +81,26 @@ void main() {
       expect(type(cur, '5').text, '6005');
     });
 
+    // GPT63-01、07：營收打 -500 變成 500、盤點打 -3 變成 3
+    test('一個字一個字打 -500 → 空白，不會變成 500', () {
+      expect(type(at(''), '-500').text, '');
+      expect(problems, ['不能打負號', '不能打負號，後面的數字沒有打進去', '不能打負號，後面的數字沒有打進去', '不能打負號，後面的數字沒有打進去']);
+    });
+
+    test('負號擋下後刪字或過 4 秒就照常打；小數欄（盤點）也擋', () {
+      var cur = type(at(''), '-');
+      now = now.add(const Duration(seconds: 5));
+      expect(type(cur, '3').text, '3');
+      final d = NumberInputGuard(onProblem: problems.add, decimals: true, negative: '庫存不能打負號', now: () => now);
+      var c2 = at('');
+      for (final ch in '-3.5'.split('')) {
+        final o = c2.selection.baseOffset;
+        c2 = d.formatEditUpdate(c2, at(c2.text.substring(0, o) + ch + c2.text.substring(o), o + 1));
+      }
+      expect(c2.text, ''); // 負號後面的 3.5 都不收，不會變成 .5
+      expect(problems.last, '庫存不能打負號，後面的數字沒有打進去');
+    });
+
     test('可以有小數的欄位照常', () {
       final d = NumberInputGuard(onProblem: problems.add, decimals: true);
       var cur = at('');
