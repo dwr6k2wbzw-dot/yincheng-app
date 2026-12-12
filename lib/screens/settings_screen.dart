@@ -12,7 +12,7 @@ import 'attendance_hub_screen.dart';
 import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
 import 'cost_categories_screen.dart';
-import 'line_notify_events_screen.dart';
+import 'line_hub_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart';
 import 'pl_settings_screen.dart';
@@ -261,13 +261,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
       (
         '通知',
         [
-          if (_owner)
+          // LINE 集中一頁（老闆 2026-12-12）：官方帳號、群組、要發哪些通知、私訊助理
+          if (mgr)
             (
-              'lineEvents',
+              'line',
               Icons.forum_outlined,
-              'LINE 群組通知',
-              '哪些事要發到店裡的 LINE 群組（要先接 LINE 官方帳號）',
-              () => _push(LineNotifyEventsScreen(membership: m))
+              'LINE',
+              _owner
+                  ? (features.excelSynced ? '綁定店裡的 LINE 群組、重要交接、私訊助理' : '綁定店裡的 LINE 群組、要發哪些通知、私訊助理')
+                  : '綁定我的 LINE 私訊助理',
+              () => _push(LineHubScreen(membership: m))
             ),
         ]
       ),

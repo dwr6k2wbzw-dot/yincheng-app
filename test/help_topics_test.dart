@@ -64,7 +64,7 @@ void main() {
     expect([for (final f in searchFaq('備份')) f.$1], contains('資料可以匯出或備份嗎？'));
     final all = [for (final (q, a) in helpFaq) '$q$a'].join('\n');
     // 跟設定頁上的名字一樣
-    for (final now in ['設定 → 營業時間與公休」', '設定 → 訂位設定」', '設定 → 訂位頁的樣子」', '設定 → 桌位」', '設定 → 廠商資料」', '設定 → 收款方式與營收分類」', '設定 → LINE 群組通知」', '⋯ → 方案與付款」', '⋯ → 匯出資料」']) {
+    for (final now in ['設定 → 營業時間與公休」', '設定 → 訂位設定」', '設定 → 訂位頁的樣子」', '設定 → 桌位」', '設定 → 廠商資料」', '設定 → 收款方式與營收分類」', '設定 → LINE」', '⋯ → 方案與付款」', '⋯ → 匯出資料」']) {
       expect(all, contains(now), reason: now);
     }
   });
