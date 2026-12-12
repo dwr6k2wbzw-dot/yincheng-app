@@ -13,6 +13,7 @@ import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
+import 'package:yincheng_ops/screens/shift_people_screen.dart';
 import 'package:yincheng_ops/screens/staff_leave.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -69,6 +70,18 @@ void main() {
     expect(find.byKey(const Key('staff-check-p3-App 帳號-todo')), findsNothing, reason: '離職的人不用再對應帳號');
     expect(find.textContaining('有人離職：點他選「離職」'), findsOneWidget, reason: '下面的說明也改了');
     expect(find.textContaining('人員不會被刪除'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('排班人員：已經離職的人不列（老闆 2026-12-12）', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.saveStaffHr('yc', 'p3', leaveDate: _yesterday()));
+    await tester.runAsync(() => repo.saveStaffHr('yc', 'p2', leaveDate: bizToday()));
+    await tester.pumpWidget(_wrap(repo, ShiftPeopleScreen(membership: _m)));
+    await _settle(tester);
+    expect(find.byKey(const Key('shift-mode-p3')), findsNothing, reason: '最後工作日過了');
+    expect(find.byKey(const Key('shift-mode-p2')), findsOneWidget, reason: '最後工作日是今天：還在');
+    expect(find.byKey(const Key('shift-mode-p1')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
