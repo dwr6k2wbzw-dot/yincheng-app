@@ -147,4 +147,17 @@ void main() {
     expect(find.byKey(const Key('setup_stale_banner')), findsNothing);
     expect(find.text('打卡開著'), findsOneWidget);
   });
+
+  testWidgets('還沒有密碼的人一次產生：一人一組，只顯示這一次（老闆 2026-12-12）', (tester) async {
+    await _open(tester);
+    await tester.ensureVisible(find.text('幫還沒有的人一次產生'));
+    await tester.tap(find.text('幫還沒有的人一次產生'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('打卡密碼產生好了'), findsOneWidget);
+    expect(find.text('只顯示這一次。複製下來，個別傳給每個人。'), findsOneWidget);
+    expect(find.text('複製全部'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

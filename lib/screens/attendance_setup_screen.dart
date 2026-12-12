@@ -10,6 +10,7 @@ import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/attendance_settings.dart';
+import '../widgets/copy_button.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'staff_screen.dart';
 import 'kiosk_setup_sheet.dart';
@@ -109,6 +110,62 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
   Future<void> _times() async {
     final changed = await editShiftMarkTimes(context, _store);
     if (changed) await _load();
+  }
+
+  /// 還沒有密碼的人一次產生（老闆 2026-12-12「打卡設定簡單」）：一人一組，結果只顯示這一次
+  Future<void> _pinsAll(List<SetupPerson> people) async {
+    final done = <(String, String)>[];
+    final failed = <String>[];
+    setState(() => _busy = true);
+    try {
+      for (final p in people) {
+        try {
+          final r = await _repo.pinSet(p.id, null);
+          if (r.ok && r.pin != null) {
+            done.add((p.name, r.pin!));
+          } else {
+            failed.add('${p.name}（${r.message}）');
+          }
+        } catch (e) {
+          failed.add('${p.name}（${friendlyError(e)}）');
+        }
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    final text = [for (final (n, pin) in done) '$n：$pin'].join('\n');
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('打卡密碼產生好了'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final (n, pin) in done)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Row(children: [
+                  Expanded(child: Text(n)),
+                  SelectableText(pin,
+                      style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.figure, letterSpacing: 4)),
+                ]),
+              ),
+            if (failed.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text('沒產生到：${failed.join('、')}', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            ],
+            const SizedBox(height: 8),
+            Text('只顯示這一次。複製下來，個別傳給每個人。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ),
+        actions: [
+          if (done.isNotEmpty) CopyButton(text: text, label: '複製全部'),
+          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('好了')),
+        ],
+      ),
+    );
+    await _load();
   }
 
   void _staff() => Navigator.of(context)
@@ -259,7 +316,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
           Text(
             s.ready
                 ? '員工可以在店裡的平板輸入密碼打卡了。遲到、早退、漏打會列在出勤管理的「異常」。'
-                : '照順序做完 5 項就能打卡；最下面的「員工連結手機帳號」是建議做，不算在 5 項裡。',
+                : '照順序做完 5 項就能打卡。',
             style: TextStyle(
               color: AppColors.muted,
               fontSize: AppType.small,
@@ -430,8 +487,10 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
       children: [
         _note('還沒有密碼：${s.noPin.map((p) => p.name.isEmpty ? '（沒有名字）' : p.name).join('、')}'),
         const SizedBox(height: 8),
-        _note('到「員工」點那個人，按「打卡密碼」幫他產生；有 App 的員工也可以在自己手機的班表頁自己設。'),
+        _note('按下面一次幫他們產生，一人一組、只顯示這一次；也可以到「員工」點那個人個別設。'),
         const SizedBox(height: 10),
+        _button('幫還沒有的人一次產生', Icons.pin_outlined, () => _pinsAll(s.noPin)),
+        const SizedBox(height: 8),
         _button('到員工', Icons.badge_outlined, _staff, tonal: true),
       ],
     );
