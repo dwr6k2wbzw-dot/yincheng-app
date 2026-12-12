@@ -143,7 +143,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
                   provider: 'google',
                   icon: Icons.mail_outline,
                   title: 'Google（Gmail＋雲端硬碟）',
-                  about: 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌櫃的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱（只讀）。',
+                  about: 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌櫃的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱、把信和附件存進文件庫（Gmail 照舊只讀）。',
                   firstTime: AppConfig.selfSignup
                       ? null
                       : '第一次連結時 Google 會說「這個應用程式未經驗證」，這是店裡自己用的 App，按「進階」→「前往」就可以。',

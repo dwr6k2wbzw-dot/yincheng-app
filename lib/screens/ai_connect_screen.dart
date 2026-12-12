@@ -657,7 +657,7 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                     line('照你的話查、新增、修改、刪除店裡的資料（訂位、營收、進貨、班表、薪資、成員…），範圍跟你在 App 裡一樣'),
                     line('每一次改了什麼都會記下來，老闆可以在 App 一鍵改回'),
                     // ops 0256：讀店家信箱（只讀、只有老闆）
-                    line('老闆：讀這家店在「信箱與雲端」連好的 Gmail（只讀，不會寄信、刪信）'),
+                    line('老闆：讀這家店在「信箱與雲端」連好的 Gmail，也能照你的意思把信和附件存進這家店的文件庫（Gmail 只讀，不會寄信、刪信）'),
                     line(stores.isEmpty
                         ? '只能用在你當老闆或店長的店'
                         : '用在：${stores.join('、')}（老闆有打開的店才行）'),
