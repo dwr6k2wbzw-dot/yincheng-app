@@ -166,7 +166,10 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
       body: _error != null
           ? ErrorView(
               message: friendlyError(_error!),
-              onRetry: () => setState(() => _error = null))
+              onRetry: () {
+                setState(() => _error = null);
+                _load();
+              })
           : s == null
               ? const Center(child: CircularProgressIndicator())
               : ListView(
