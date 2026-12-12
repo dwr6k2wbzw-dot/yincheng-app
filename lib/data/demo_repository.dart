@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'ai_connect.dart';
 import 'store_docs.dart';
 import 'shift_off_rules.dart';
@@ -8094,6 +8095,7 @@ class DemoRepository implements Repository {
 
   // 示範打卡密碼（虛構）：阿哲 2580、小魚 3691；阿明（示範員工自己）還沒設，班表頁會請他先設定。正式資料庫只存雜湊
   final _pins = <String, String>{'f2': '2580', 'p0': '3691'};
+  final _pinRandom = math.Random();
   final _pinLast = <String, String>{}; // 每個人上一次打的是上班還是下班
   final _pinPunches = <AttendanceExportRow>[];
   int _pinFails = 0;
@@ -8237,7 +8239,8 @@ class DemoRepository implements Repository {
     while (v == null ||
         isWeakPunchPin(v) ||
         _pins.entries.any((e) => e.key != personId && e.value == v)) {
-      v = (1000 + DateTime.now().microsecond % 9000).toString();
+      // 瀏覽器的時間沒有微秒（一直是 0）：原本永遠是 1000，第二個人就卡住；改用亂數
+      v = (1000 + _pinRandom.nextInt(9000)).toString();
     }
     _pins[personId] = v;
     return PinSetResult(result: 'ok', pin: pin == null ? v : null);

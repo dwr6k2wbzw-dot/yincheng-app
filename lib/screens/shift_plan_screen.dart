@@ -1541,7 +1541,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     final r = _setup!.rules[p.id];
     if (r == null || r.isEmpty) return '沒設（照預設排）';
     return [
-      if (p.isFull && r.planAsPart) '排班時當兼職',
+      if (p.isFull && r.planAsPart) '像兼職那樣排',
       if (p.isFull && !r.planAsPart && r.monthOff != null)
         '每月休 ${_n(r.monthOff!)} 天',
       if (r.minShifts != null || r.maxShifts != null)
@@ -1967,9 +1967,9 @@ class _RuleEditorState extends State<_RuleEditor> {
             if (p.isFull)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('排班時當兼職'),
+                title: const Text('不照每月休幾天排（像兼職那樣排）'),
                 subtitle: const Text(
-                    '班表上還是正職；自動排班不照應休，照最少／最多天數和填的「可以上」排，沒上班的日子留空白',
+                    '他還是正職。打開後自動排班不看「這個月休幾天」，照最少／最多上幾天和他填的「可以上」排，沒上班的日子留空白',
                     style: TextStyle(fontSize: AppType.small)),
                 value: _asPart,
                 onChanged: (v) => setState(() => _asPart = v),
