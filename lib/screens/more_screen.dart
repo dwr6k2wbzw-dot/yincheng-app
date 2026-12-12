@@ -25,7 +25,6 @@ import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_docs_screen.dart';
-import 'store_info_screen.dart';
 import 'store_line_screen.dart';
 
 /// 公版右上角的「⋯」選單（老闆 2026-12-09：公版的版面跟兩家店一樣，原本下方的「更多」分頁收回這裡）。
@@ -69,7 +68,7 @@ class MoreMenuButton extends StatelessWidget {
       [
         if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(SettingsScreen(membership: m))),
         if (mgr) _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m))),
-        if (mgr) _MoreItem('store', Icons.storefront_outlined, '店家資料', () => push(StoreInfoScreen(membership: m))),
+        // 店家資料在「設定」裡（老闆 2026-12-12：同一個設定只留一個入口）
         if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
         // 信箱與雲端：公版只在有雲端服務開通時才列（ensureCloudAvailable）

@@ -13,6 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
+import 'payroll_settings_screen.dart';
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 
@@ -261,82 +262,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   Future<void> _editOvertime(PayrollSettings s) async {
-    var mode = s.otMode;
-    final rate = TextEditingController(text: _n(s.otRate));
-    String? err;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: const Text('加班費算法（月薪制）'),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            RadioGroup<String>(
-              groupValue: mode,
-              onChanged: (v) => set(() => mode = v!),
-              child: const Column(children: [
-                RadioListTile(contentPadding: EdgeInsets.zero, value: 'fixed', title: Text('固定時薪')),
-                RadioListTile(
-                    contentPadding: EdgeInsets.zero,
-                    value: 'lsa',
-                    title: Text('依勞基法計算'),
-                    subtitle: Text('月薪÷240，每次前 2 小時 ×1.34、第 3 小時起 ×1.67')),
-              ]),
-            ),
-            if (mode == 'fixed')
-              TextField(
-                  controller: rate,
-                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                  onChanged: (_) => err == null ? null : set(() => err = null),
-                  decoration: InputDecoration(labelText: '加班時薪', errorText: err)),
-            const SizedBox(height: 8),
-            Text('改了之後按「重新帶入」才會套用到還沒發布的月份', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
-            FilledButton(
-                onPressed: () {
-                  final v = double.tryParse(rate.text.trim());
-                  if (mode == 'fixed' && (v == null || v <= 0)) {
-                    set(() => err = '請填大於 0 的數字（例如 200）');
-                    return;
-                  }
-                  Navigator.pop(d, true);
-                },
-                child: const Text('儲存')),
-          ],
-        ),
-      ),
-    );
-    final r = double.tryParse(rate.text.trim());
-    if (ok != true || (mode == 'fixed' && (r == null || r <= 0))) return;
-    await _run(() => _repo.setPayrollOvertime(_store, mode, mode == 'fixed' ? r! : s.otRate), '已儲存加班費算法');
+    final v = await askPayrollOvertime(context, s);
+    if (v == null) return;
+    await _run(() => _repo.setPayrollOvertime(_store, v.mode, v.rate), '已儲存加班費算法');
   }
 
   /// 薪資單抬頭用的公司登記全名（只有老闆能改；空白＝用店名）
   Future<void> _editCompany(PayrollSettings s) async {
-    final c = TextEditingController(text: s.companyName ?? '');
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('薪資單抬頭'),
-        content: TextField(
-          controller: c,
-          autofocus: true,
-          maxLength: 60,
-          decoration: const InputDecoration(
-              labelText: '公司登記全名',
-              hintText: '例如：○○股份有限公司',
-              helperText: '請填跟扣繳憑單上一樣的公司全名。留空白＝薪資單抬頭用店名。',
-              helperMaxLines: 3),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('儲存')),
-        ],
-      ),
-    );
-    final name = c.text.trim();
-    if (ok != true) return;
+    final name = await askPayrollCompany(context, s);
+    if (name == null) return;
     await _run(() => _repo.setPayrollCompany(_store, name), name.isEmpty ? '已清掉，薪資單抬頭改回店名' : '已儲存薪資單抬頭');
   }
 

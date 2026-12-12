@@ -15,12 +15,14 @@ import 'booking_page_screen.dart';
 import 'cost_categories_screen.dart';
 import 'line_notify_events_screen.dart';
 import 'onboarding_screen.dart';
+import 'payroll_settings_screen.dart';
 import 'pl_settings_screen.dart';
 import 'reservation_timeline.dart';
 import 'reservations_screen.dart';
 import 'revenue_lines_screen.dart';
 import 'schedule_screen.dart' show scheduleMarkBg;
 import 'shift_plan_screen.dart';
+import 'staff_screen.dart';
 import 'store_hours_screen.dart';
 import 'store_info_screen.dart';
 import 'vendor_contacts_screen.dart';
@@ -165,6 +167,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
       (
           '班表與人事',
           [
+            // 員工（老闆 2026-12-12：設定集中一頁）：新增員工、正職兼職、App 帳號、打卡密碼、薪資都在這裡
+            if (mgr)
+              (
+                'staff',
+                Icons.badge_outlined,
+                '員工',
+                '新增員工、App 帳號、打卡密碼、時薪月薪',
+                () => _push(StaffScreen(membership: m))
+              ),
             if (mgr && features.schedule)
               (
                 'rules',
@@ -189,6 +200,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '有哪些班、幾點到幾點',
                 () => _push(ShiftMarkOptionsScreen(
                     membership: m, markBg: scheduleMarkBg))
+              ),
+            // 薪資設定（老闆 2026-12-12：原本要打開某個月的薪資才改得到）
+            if (_owner)
+              (
+                'payroll',
+                Icons.request_quote_outlined,
+                '薪資設定',
+                '加班費算法、薪資單抬頭',
+                () => _push(PayrollSettingsScreen(membership: m))
               ),
             if (mgr)
               (
