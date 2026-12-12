@@ -46,7 +46,8 @@ const bottom = async () => { await p.mouse.move(W / 2, H / 2); for (let k = 0; k
 try {
   await shot('home');
   await tap('班表', { minY: H - 110, scroll: false });
-  await tap('員工資料', { exact: true });
+  await tap('排班人員');
+  await tap('到員工資料');
   await shot('staff-list');
   await bottom();
   await shot('staff-footer');
