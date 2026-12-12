@@ -38,7 +38,7 @@ String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
         switch (r.source) { 'amendment' => '補登', 'pin' => '密碼', _ => 'QR' },
         r.status == 'pending' ? '待確認' : '正常',
         r.flags.split(' ').where((f) => f.isNotEmpty).map(punchFlagLabel).join('、'),
-        switch (r.review) { 'confirmed' => '已確認', 'rejected' => '不採用', _ => '' },
+        switch (r.review) { 'confirmed' => '已確認', 'rejected' => '不採用', 'as_in' => '改成上班', 'as_out' => '改成下班', _ => '' },
         r.reviewReason,
         r.amendmentReason,
         r.counted && missing.contains(r.punchId) ? '漏打下班（這段不計入工時，要補登下班）' : r.countedLabel,

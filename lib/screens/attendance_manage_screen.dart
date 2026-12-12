@@ -250,12 +250,6 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     }
   }
 
-  Future<void> _review(AttendanceAnomaly a, bool confirm) async {
-    final reason = await _askReason(context, confirm ? '確認這筆打卡算數' : '這筆打卡不採用');
-    if (reason == null) return;
-    await _run(() => _repo.reviewPunch(a.punchId!, confirm, reason), confirm ? '已確認' : '已標不採用');
-  }
-
   Future<void> _decide(AttendanceAnomaly a, bool approve) async {
     String? note;
     if (!approve) {
@@ -297,17 +291,45 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
     widget.changed.value++;
   }
 
+  /// 一鍵處理（老闆 2026-12-12「每筆只選一個動作」，ops 0254）：原因自動寫好，原始打卡不動、記在異動紀錄
+  static const _byInbox = '（店長在異常清單處理）';
+
+  Future<void> _keep(AttendanceAnomaly a) => _run(() => _repo.reviewPunch(a.punchId!, true, '算數$_byInbox'), '已算數');
+
+  Future<void> _drop(AttendanceAnomaly a) =>
+      _run(() => _repo.reviewPunch(a.punchId!, false, '多按的$_byInbox'), a.kind == 'duplicate' ? '已刪除重複' : '已標多按的，不算');
+
+  /// 漏打下班的那筆上班卡其實是下班（忘了打上班，離開時打的卡被當成上班）；漏打上班反過來
+  Future<void> _flip(AttendanceAnomaly a) {
+    final to = a.kind == 'missing_out' ? 'out' : 'in';
+    return _run(() => _repo.correctPunchType(a.punchId!, to, '其實是${punchTypeLabel(to)}$_byInbox'),
+        '已改成${punchTypeLabel(to)}${to == 'out' ? '，接著補上班時間' : '，接著補下班時間'}');
+  }
+
   List<Widget> _actions(AttendanceAnomaly a) => switch (a.kind) {
         'pending' || 'duplicate' when a.punchId != null => [
-            TextButton(onPressed: () => _review(a, true), child: const Text('確認')),
-            TextButton(onPressed: () => _review(a, false), child: const Text('不採用')),
+            TextButton(key: Key('anomaly-keep-${a.punchId}'), onPressed: () => _keep(a), child: const Text('算數')),
+            TextButton(
+                key: Key('anomaly-drop-${a.punchId}'),
+                onPressed: () => _drop(a),
+                child: Text(a.kind == 'duplicate' ? '刪除重複' : '不採用')),
           ],
         'amendment' when a.amendmentId != null => [
             TextButton(onPressed: () => _decide(a, true), child: const Text('核准')),
             TextButton(onPressed: () => _decide(a, false), child: const Text('退回')),
           ],
         _ when _canAmend(a) => [
-            TextButton(key: Key('anomaly-amend-${a.personId}'), onPressed: () => _amend(a), child: const Text('替他補登')),
+            if (a.punchId != null) ...[
+              TextButton(
+                  key: Key('anomaly-flip-${a.punchId}'),
+                  onPressed: () => _flip(a),
+                  child: Text(a.kind == 'missing_out' ? '其實是下班' : '其實是上班')),
+              TextButton(key: Key('anomaly-drop-${a.punchId}'), onPressed: () => _drop(a), child: const Text('多按的，不算')),
+            ],
+            TextButton(
+                key: Key('anomaly-amend-${a.personId}'),
+                onPressed: () => _amend(a),
+                child: Text(a.kind == 'missing_out' ? '補下班時間' : '補上班時間')),
           ],
         _ => const [],
       };
@@ -334,8 +356,10 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
               InfoLine(
                   text: '店長每天看一次：漏打、待確認、待審補登、跟班表差超過 $grace 分鐘',
                   icon: Icons.info_outline,
-                  detail: '補登：本人在「我的出勤」申請，或店長點漏打卡那一張「替他補登」；店長核准才算（店長自己送的要老闆核准）；${set.amendRuleLabel}。核准時對照班表時間，差超過 $grace 分鐘標紅。'
-                      '確認／不採用都要寫原因，會記在異動紀錄。店長不能審自己的打卡和補登（老闆可以）。原始打卡不會被改掉，「不採用」只是不算。已經審過的要改，到「原始紀錄」點那一筆重新審核。'),
+                  detail: '每一筆按一個就好：漏打下班的那筆如果其實是離開時打的，按「其實是下班」，再補上班時間；多按的按「多按的，不算」；'
+                      '真的忘了打就按「補下班時間」（老闆、店長替別人補，送出就算數）。10 分鐘內重複按的：「算數」或「刪除重複」。'
+                      '本人也可以在「我的出勤」申請補登；${set.amendRuleLabel}。核准時對照班表時間，差超過 $grace 分鐘標紅。'
+                      '按的都會記在異動紀錄；原始打卡不會被改掉。店長不能處理自己的打卡（老闆可以）。已經處理過的要改，到「原始紀錄」點那一筆重新審核。'),
               if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: _reload),
               if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
               if (snap.hasData && list.isEmpty && off.isEmpty)
@@ -365,7 +389,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                             ].join('・'),
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                         if (a.kind == 'amendment') _planLine(a, times, grace),
-                        Row(mainAxisAlignment: MainAxisAlignment.end, children: _actions(a)),
+                        Wrap(alignment: WrapAlignment.end, children: _actions(a)),
                       ]),
                     ),
                     ),
@@ -645,20 +669,49 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
     }
   }
 
+  /// 改成另一種（ops 0254）：更正過的再按＝改回原本的（確認）
+  Future<void> _flip(String to, bool revert) async {
+    final reason = await _askReason(context, revert ? '改回${punchTypeLabel(to)}' : '這筆其實是${punchTypeLabel(to)}');
+    if (reason == null || !mounted) return;
+    try {
+      if (revert) {
+        await _repo.reviewPunch(widget.row.punchId, true, reason);
+      } else {
+        await _repo.correctPunchType(widget.row.punchId, to, reason);
+      }
+      widget.onReviewed?.call();
+      if (!mounted) return;
+      showMessage(context, '已改成${punchTypeLabel(to)}');
+      setState(() {
+        _decision = revert ? 'confirmed' : (to == 'in' ? 'as_in' : 'as_out');
+        _type = to;
+        _future = _load();
+      });
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  String? _type; // 這次更正後的類別（畫面上先更新）
+
   @override
   Widget build(BuildContext context) {
     final r = widget.row;
     final current = _decision ?? r.review;
+    final type = _type ?? r.punchType;
+    final corrected = current == 'as_in' || current == 'as_out';
+    final other = type == 'in' ? 'out' : 'in';
     return Scaffold(
       appBar: AppBar(title: const Text('打卡紀錄')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-        Text('${r.personName}・${punchTypeLabel(r.punchType)}', style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+        Text('${r.personName}・${punchTypeLabel(type)}', style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
         Text('${_mdHm(r.punchedAt)}・${r.storeName}・營業日 ${_md.format(r.businessDate)}', style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         Text(switch (current) {
           _ when widget.missingOut && current != 'rejected' => '目前：漏打下班（這段不計入工時，要本人補登下班）',
           'confirmed' => '目前：已確認（計入工時）',
           'rejected' => '目前：不採用（不計入工時）',
+          'as_in' || 'as_out' => '目前：店長改成${punchTypeLabel(type)}（計入工時；原本記成${punchTypeLabel(other)}）',
           _ => r.status == 'pending'
               ? '目前：待確認（確認前不計入工時）'
               : r.source == 'amendment'
@@ -675,9 +728,18 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
         if (!(r.source == 'amendment' || current == 'confirmed')) ...[
           const SizedBox(height: 8),
           Wrap(spacing: 8, children: [
-            FilledButton.tonal(onPressed: current == 'confirmed' ? null : () => _review(true), child: Text(current == null ? '確認' : '改成確認')),
+            if (!corrected)
+              FilledButton.tonal(onPressed: current == 'confirmed' ? null : () => _review(true), child: Text(current == null ? '確認' : '改成確認')),
             OutlinedButton(onPressed: current == 'rejected' ? null : () => _review(false), child: Text(current == null ? '不採用' : '改成不採用')),
           ]),
+        ],
+        // 上下班記反了：確認過的也能改（Codex P2），不採用的不用改
+        if (current != 'rejected') ...[
+          const SizedBox(height: 8),
+          OutlinedButton(
+              key: const Key('punch-detail-flip'),
+              onPressed: () => _flip(other, corrected),
+              child: Text(corrected ? '改回${punchTypeLabel(other)}' : '其實是${punchTypeLabel(other)}')),
           const SizedBox(height: 4),
           Text('要寫原因；店長不能審自己的打卡（老闆可以）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ],
@@ -792,7 +854,7 @@ class _KioskTabState extends State<_KioskTab> {
           const InfoLine(
               text: '店裡共用的帳號登入，第一頁就是密碼打卡',
               icon: Icons.info_outline,
-              detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼就打卡（同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。'
+              detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼，再按「上班」或「下班」（系統猜的那顆先亮；同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。10 分鐘內再按同一種算重複，等你確認。'
                   '打卡密碼：「新增員工」時自動產生，同一個人各家店都一樣；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (_owner)

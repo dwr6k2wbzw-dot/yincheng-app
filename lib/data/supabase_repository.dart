@@ -3713,6 +3713,10 @@ class SupabaseRepository implements Repository {
       params: {'p_punch': punchId, 'p_decision': confirm ? 'confirmed' : 'rejected', 'p_reason': reason});
 
   @override
+  Future<void> correctPunchType(String punchId, String type, String reason) => _db.rpc('attendance_review_punch',
+      params: {'p_punch': punchId, 'p_decision': type == 'in' ? 'as_in' : 'as_out', 'p_reason': reason});
+
+  @override
   Future<List<PunchHistoryEntry>> punchHistory(String punchId) async =>
       _rpcRows(await _db.rpc('attendance_punch_history', params: {'p_punch': punchId})).map(PunchHistoryEntry.fromRow).toList();
 
@@ -3827,8 +3831,19 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<PinPunchResult> pinPunch(String pin) async =>
-      PinPunchResult.fromRow(_rpcOne(await _db.rpc('attendance_pin_punch', params: {'p_pin': pin})));
+  Future<PinPunchResult> pinPunch(String pin, {String? type}) async => PinPunchResult.fromRow(
+      _rpcOne(await _db.rpc('attendance_pin_punch', params: {'p_pin': pin, if (type != null) 'p_type': type})));
+
+  @override
+  Future<PinPunchResult?> pinCheck(String pin) async {
+    try {
+      return PinPunchResult.fromRow(_rpcOne(await _db.rpc('attendance_pin_check', params: {'p_pin': pin})));
+    } on PostgrestException catch (e) {
+      // 資料庫還沒 0254：照舊一按就打卡
+      if (e.code == 'PGRST202' || e.code == '42883') return null;
+      rethrow;
+    }
+  }
 
   @override
   Future<List<PinStatus>?> pinStatus(String storeId) async {

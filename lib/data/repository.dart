@@ -652,6 +652,9 @@ abstract class Repository {
   Future<void> decideAmendment(String id, bool approve, {String? note});
   /// 待確認的打卡：確認或不採用（要原因，可以再改）
   Future<void> reviewPunch(String punchId, bool confirm, String reason);
+
+  /// 店長更正上下班（ops 0254）：[type] 'in'／'out'；原始打卡不動，算的時候照更正的
+  Future<void> correctPunchType(String punchId, String type, String reason);
   /// 一筆打卡的完整歷程（老闆、店長）：補登、每一次確認／不採用
   Future<List<PunchHistoryEntry>> punchHistory(String punchId);
   /// 補登可以選的人（老闆、店長）：這家店的人＋期間前後 31 天內來支援過的別家店員工
@@ -691,7 +694,11 @@ abstract class Repository {
   /// 登入的帳號是打卡用帳號就回它的店；不是（或資料庫還沒更新）回 null
   Future<KioskMine?> kioskMine();
   /// 打卡用帳號：輸入自己的 4 位數密碼打卡（ops 0131：靠密碼認人，時間是伺服器時間）
-  Future<PinPunchResult> pinPunch(String pin);
+  /// [type] 'in'／'out'＝員工自己按的（ops 0254）；null＝照舊讓系統判斷
+  Future<PinPunchResult> pinPunch(String pin, {String? type});
+
+  /// 只核對密碼（ops 0254）：回名字和系統猜的上班／下班，不記打卡；資料庫還沒有這個功能回 null
+  Future<PinPunchResult?> pinCheck(String pin);
   /// 打卡密碼有沒有設定（看不到密碼本身）；資料庫還沒更新回 null
   Future<List<PinStatus>?> pinStatus(String storeId);
   /// 設定／重設打卡密碼；pin 是 null＝隨機產生（只在回傳這次看得到）
