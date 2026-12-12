@@ -188,3 +188,23 @@ Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
 /// 某一天「公休」（不是包場）：訂位的特殊日期不開放、說明寫「公休」（營業時間與公休那一頁加的都是這樣）。
 /// 包場、只是停掉線上訂位的日子照樣有營業，自動排班照排（Codex P2）
 bool isClosedDay(ReservationSpecialDay d) => d.closed && (d.note?.contains('公休') ?? false);
+
+/// 設成公休時的說明：原本有寫別的（例如「節日限定菜單」）就留著、前面加「公休・」（Codex P2）；最多 100 字
+String closedNote(String? cur) {
+  final c = cur?.trim() ?? '';
+  if (c.contains('公休')) return c;
+  if (c.isEmpty) return '公休';
+  final v = '公休・$c';
+  return v.length > 100 ? v.substring(0, 100) : v;
+}
+
+/// 取消公休後要留的說明：拿掉 [closedNote] 加的「公休」，原本自己寫的放回去；沒有就是 null
+String? reopenedNote(String? cur) {
+  final c = cur?.trim() ?? '';
+  if (c.isEmpty || c == '公休') return null;
+  if (c.startsWith('公休・')) {
+    final rest = c.substring(3).trim();
+    return rest.isEmpty ? null : rest;
+  }
+  return c;
+}

@@ -127,7 +127,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               maxGroups: cur?.maxGroups,
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
-              note: (cur?.note?.contains('公休') ?? false) ? cur!.note : '公休'));
+              note: closedNote(cur?.note)));
       if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -141,8 +141,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     final repo = AppScope.of(context).repo;
     setState(() => _daysBusy = true);
     try {
-      final customNote = d.note != null && d.note!.trim().isNotEmpty && d.note!.trim() != '公休';
-      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || customNote;
+      final restored = reopenedNote(d.note);
+      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
       if (other) {
         await repo.saveSpecialDay(
             widget.membership.storeId,
@@ -151,7 +151,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 maxGroups: d.maxGroups,
                 maxGuests: d.maxGuests,
                 maxLarge: d.maxLarge,
-                note: d.note == '公休' ? null : d.note));
+                note: restored));
       } else {
         await repo.deleteSpecialDay(widget.membership.storeId, d.day);
       }
