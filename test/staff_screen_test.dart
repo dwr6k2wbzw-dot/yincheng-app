@@ -110,6 +110,11 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
     expect(find.byType(StaffAddScreen), findsOneWidget, reason: '不用先選邀請還是只加到班表');
+    // 老闆 2026-12-12 晚上：另一家店的選項拿掉、只分排班／不排班
+    expect(find.byKey(const Key('staff-add-store-xc')), findsNothing);
+    expect(find.text('不在這家'), findsNothing);
+    expect(find.text('只來支援'), findsNothing);
+    expect(find.descendant(of: find.byKey(const Key('staff-add-store-yc')), matching: find.text('不排班')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('staff-add-name')), '新同事');
     await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
     await tester.tap(find.byKey(const Key('staff-add-go')));
@@ -157,19 +162,17 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('修改人員：排班／只來支援／不排班在這裡改（老闆 2026-12-12 只在一個地方改）', (tester) async {
+  testWidgets('修改人員：排不排班不在這裡改（老闆 2026-12-12 晚上改回排班人員），存了不會動到', (tester) async {
     final (repo, store) = await _openFresh(tester);
     await tester.tap(find.text('小王'));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-sheet-edit')));
     await _settle(tester);
-    await tester.tap(find.descendant(of: find.byKey(const Key('staff-edit-mode')), matching: find.text('只來支援')));
-    await _settle(tester);
+    expect(find.byKey(const Key('staff-edit-mode')), findsNothing);
     await tester.tap(find.widgetWithText(FilledButton, '儲存'));
     await _settle(tester);
     final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people.singleWhere((p) => p.name == '小王');
-    expect((p.active, p.supportOnly), (true, true));
-    expect(_subtitle(tester, 'staff-person-${p.id}'), contains('只來支援'));
+    expect((p.active, p.supportOnly), (true, false));
     await tester.pumpWidget(const SizedBox());
   });
 

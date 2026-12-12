@@ -275,14 +275,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 薪資預估（ops 0129）：薪率×班表；過完的月份草稿有填就用草稿的；發布後另外顯示實際應發
-  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false, _MonthData? draft}) {
+  Widget _estimateCard(DateTime month, PayrollEstimate e, {bool locked = false}) {
     final visible = e.counted;
-    // 這個月已經有薪資草稿：預估（照班表）跟草稿（照打卡／填的時數）並排寫清楚，差在哪一行一行列（實測 1210 #2）
-    final r = draft?.report;
-    final draftGross = r == null || r.status == null || r.published
-        ? null
-        : draft!.rows.where((x) => !x.hidden && !x.exempt).fold<double>(0, (a, x) => a + (x.gross ?? 0));
-    final diffs = draftGross == null ? const <String>[] : estimateDraftDiffs(draft!.rows, e);
     Widget part(String type, String label) => Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('$label・${e.countOf(type)} 人', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
@@ -301,20 +295,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (e.actualTotal != null)
           Text('實際應發 ${ntd(e.actualTotal!)}',
               style: TextStyle(color: AppColors.good, fontSize: AppType.small, fontFeatures: tabular)),
-        if (draftGross != null && !e.hasHidden)
-          Padding(
-            key: const Key('payroll-draft-vs-estimate'),
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(
-                (draftGross - e.total).abs() < 1
-                    ? '薪資草稿應發 ${ntd(draftGross)}，跟預估一樣'
-                    : '薪資草稿應發 ${ntd(draftGross)}（照打卡、填的時數），跟預估差 ${ntd((e.total - draftGross).abs())}'
-                        '${diffs.isEmpty ? '' : '：\n${diffs.join('\n')}'}',
-                style: TextStyle(
-                    color: (draftGross - e.total).abs() < 1 ? AppColors.muted : AppColors.warn,
-                    fontSize: AppType.small,
-                    height: 1.5)),
-          ),
         const SizedBox(height: 10),
         Row(children: [part('monthly', '月薪'), part('daily', '日薪'), part('hourly', '時薪')]),
         const SizedBox(height: 10),
@@ -644,17 +624,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   if (r.insurance + r.deduction + r.extras.deduction != 0)
                     _noBreak('支出 −${ntd(r.insurance + r.deduction + r.extras.deduction)}'),
                 ].join('・'));
-    // 打卡比班表少很多：寫出來請老闆確認（掌櫃功能測試 #11）
-    final short = published ? null : attendanceShortNote(r, sched);
-    final shortLine = short == null
-        ? null
-        : Text(short, style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: AppFont.label));
     return ListTile(
       contentPadding: EdgeInsets.zero,
       title: Text(r.name),
       // 還沒有這個月薪資列的人（缺人、不計薪）只顯示狀態
       subtitle: !edited
-          ? (shortLine == null ? info : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [info, shortLine]))
+          ? info
           : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [info, _tag('已手動調整')]),
               Text('原始帶入 ${auto == null ? '無' : '${_n(auto)} $unit'}',
@@ -716,7 +691,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ],
-              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked, draft: d), const SizedBox(height: 8)],
+              if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked), const SizedBox(height: 8)],
               if (d.report.status == null)
                 SectionCard(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
