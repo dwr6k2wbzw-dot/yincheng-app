@@ -157,6 +157,22 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('修改人員：排班／只來支援／不排班在這裡改（老闆 2026-12-12 只在一個地方改）', (tester) async {
+    final (repo, store) = await _openFresh(tester);
+    await tester.tap(find.text('小王'));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-sheet-edit')));
+    await _settle(tester);
+    await tester.tap(find.descendant(of: find.byKey(const Key('staff-edit-mode')), matching: find.text('只來支援')));
+    await _settle(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await _settle(tester);
+    final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!.people.singleWhere((p) => p.name == '小王');
+    expect((p.active, p.supportOnly), (true, true));
+    expect(_subtitle(tester, 'staff-person-${p.id}'), contains('只來支援'));
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('點人打開員工資料；店長看不到修改身分、停權', (tester) async {
     await _open(tester, 'manager@x', Role.manager);
     await tester.tap(find.text('王凱文'));

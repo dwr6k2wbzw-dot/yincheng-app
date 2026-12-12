@@ -409,7 +409,8 @@ class _StaffScreenState extends State<StaffScreen> {
     final order = TextEditingController(text: '${p?.sortOrder ?? (_people.length + 1) * 10}');
     var kind = p?.kind ?? newKind;
     final role = TextEditingController(text: p?.roleCode ?? '');
-    var active = p?.active ?? true;
+    // 排班／只來支援／不排班：只在這裡改（老闆 2026-12-12「正職兼職、排不排班只在一個地方改」）
+    var mode = p == null ? 'on' : staffShiftMode(p);
     String? errName;
     // 已經對應好的：店長不能改；店長自己那一列也不能動
     final locked = p != null && !_isOwner && (p.userVerified || _mine(p));
@@ -454,13 +455,28 @@ class _StaffScreenState extends State<StaffScreen> {
                     controller: order,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: '排在第幾個', helperText: '數字小的排在班表上面', helperMaxLines: 2)),
-              if (p != null)
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
-                  title: const Text('顯示在班表'),
-                  value: active,
-                  onChanged: (v) => set(() => active = v),
+              if (p != null) ...[
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: SegmentedButton<String>(
+                    key: const Key('staff-edit-mode'),
+                    showSelectedIcon: false,
+                    segments: const [
+                      ButtonSegment(value: 'on', label: Text('排班')),
+                      ButtonSegment(value: 'support', label: Text('只來支援')),
+                      ButtonSegment(value: 'off', label: Text('不排班')),
+                    ],
+                    selected: {mode},
+                    onSelectionChanged: (v) => set(() => mode = v.first),
+                  ),
                 ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Text(staffShiftModeNote(mode),
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ),
+              ],
               if (p != null && _accounts.isNotEmpty && !locked)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -515,10 +531,12 @@ class _StaffScreenState extends State<StaffScreen> {
         kind: kind,
         sortOrder: int.tryParse(order.text) ?? 0,
         hireDate: p?.hireDate,
-        active: active,
+        active: mode != 'off',
         roleCode: role.text.trim().isEmpty ? null : role.text.trim(),
         userId: p?.userId,
-        supportOnly: p?.supportOnly ?? false);
+        userVerified: p?.userVerified ?? false,
+        linkId: p?.linkId,
+        supportOnly: mode == 'support');
     try {
       await repo.saveShiftPerson(_store, np, isNew: p == null);
     } catch (e) {
@@ -542,7 +560,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       userId: p.userId,
                       userVerified: p.userVerified,
                       linkId: p.linkId,
-                      supportOnly: p.supportOnly)
+                      supportOnly: np.supportOnly)
                   : x
           ]);
     }
@@ -1101,7 +1119,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   if (departed)
                     '已離職（最後工作日 ${DateFormat('yyyy/M/d').format(e!.leaveDate!)}）'
                   else if (!p.active)
-                    '不顯示在班表',
+                    '不排班',
                 ].join('・'),
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             _sheetLabel('班表'),
@@ -1116,7 +1134,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     p.fullName == null || p.fullName!.isEmpty
                         ? '暱稱：${p.name}（還沒填全名，畫面上先顯示暱稱）'
                         : '暱稱：${p.name}（照片辨識、排班用；畫面上顯示全名）',
-                    if (!p.active) '不顯示在班表',
+                    if (!p.active) '不排班',
                   ].join('・'),
                   style: const TextStyle(fontSize: AppType.small)),
               trailing: const Icon(Icons.chevron_right),

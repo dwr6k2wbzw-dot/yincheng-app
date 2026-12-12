@@ -174,26 +174,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   detail:
                       '打卡紀錄本身不能改也不能刪（勞基法要保存 5 年）。這裡改的是規則：之後的異常清單、比對班表、補登核准照新的規則算。',
                 ),
-                _section(
-                  icon: Icons.fingerprint,
-                  title: '打卡',
-                  children: [
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      value: d.enabled,
-                      onChanged: _canEdit && !_busy
-                          ? (v) =>
-                              setState(() => _draft = d.copyWith(enabled: v))
-                          : null,
-                      title: const Text('開放打卡'),
-                      subtitle: Text(
-                          d.enabled
-                              ? '員工用店裡的打卡平板輸入自己的密碼打卡'
-                              : '還沒開放：員工、薪資照常可以用',
-                          style: const TextStyle(fontSize: AppType.small)),
-                    ),
-                  ],
-                ),
+                // 開放打卡只留一個開關，在「開始使用」（老闆 2026-12-12）
                 _section(
                   icon: Icons.rule,
                   title: '跟班表比對',

@@ -62,27 +62,31 @@ void main() {
     final repo = await _open(tester, s: _fresh);
     expect(find.text('還差 5 項就能開始打卡'), findsOneWidget);
     expect(find.text('0／5'), findsOneWidget);
-    for (final t in ['打開打卡', '打卡用帳號（店裡的平板）', '員工對應 App 帳號（建議）', '打卡密碼', '班的時間', '試打一次卡']) {
+    // 老闆 2026-12-12：密碼、App 帳號在「新增員工」就做好，這裡只看；不再有「員工對應 App 帳號」那一步
+    for (final t in ['開放打卡', '店裡的打卡平板', '每個人的打卡密碼', '班的時間', '試打一次卡']) {
       expect(find.text(t), findsWidgets, reason: t);
     }
-    expect(find.text('王阿A'), findsNWidgets(2)); // 沒對應、沒密碼各一次
-    expect(find.text('還沒設「V」（上班）是幾點到幾點。'), findsOneWidget);
-    await tester.tap(find.widgetWithText(FilledButton, '打開打卡'));
+    expect(find.textContaining('對應'), findsNothing);
+    expect(find.text('還沒有密碼：王阿A、小B'), findsOneWidget);
+    expect(find.textContaining('是幾點到幾點'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('setup-enable')));
     await tester.pumpAndSettle();
     expect(repo.enabled, 1);
-    expect(find.text('已經打開'), findsOneWidget); // 重新讀了一次（示範資料：隱城已打開）
+    expect(find.text('打卡開著'), findsOneWidget); // 重新讀了一次（示範資料：隱城已打開）
   });
 
   testWidgets('老闆產生平板邀請碼：顯示代碼與在平板上要做的步驟，關掉後顯示期限', (tester) async {
     await _open(tester);
-    await tester.tap(find.text('產生平板用的邀請碼'));
+    await tester.tap(find.text('設定店裡的打卡平板'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('kiosk-setup-account')), findsOneWidget, reason: '兩種設法在同一個地方選');
+    await tester.tap(find.byKey(const Key('kiosk-setup-invite')));
     await tester.pumpAndSettle();
     expect(find.text('平板用的邀請碼'), findsOneWidget);
     expect(find.text('KIOSK-28DEM'), findsOneWidget);
     expect(find.textContaining('我有邀請碼'), findsOneWidget);
     await tester.tap(find.text('好了'));
     await tester.pumpAndSettle();
-    expect(find.text('重新產生邀請碼'), findsOneWidget);
     expect(find.textContaining('前在平板上輸入有效'), findsOneWidget);
   });
 
@@ -94,9 +98,10 @@ void main() {
       shiftCodes: true,
       hasTime: false,
     ), role: Role.manager);
-    expect(find.text('要請老闆打開。'), findsOneWidget);
-    expect(find.text('打卡用帳號只有老闆能設定。'), findsOneWidget);
-    expect(find.widgetWithText(FilledButton, '打開打卡'), findsNothing);
+    expect(find.text('只有老闆能開關'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('setup-enable'))).onChanged, isNull);
+    expect(find.text('打卡平板只有老闆能設定。'), findsOneWidget);
+    expect(find.text('設定店裡的打卡平板'), findsNothing);
     // 用班別代碼的店：班的時間到班表的「班別／時段」設
     expect(find.textContaining('班別／時段'), findsOneWidget);
   });
@@ -124,13 +129,13 @@ void main() {
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(find.text('打卡開始使用'), findsOneWidget);
-    expect(find.text('打開打卡'), findsOneWidget);
+    expect(find.text('開放打卡'), findsOneWidget);
   });
 
   testWidgets('已經有進度、之後重新整理失敗：照樣顯示上次的進度，上面標出沒更新到並可重試', (tester) async {
     final repo = await _open(tester, s: _fresh);
     repo.offline = true; // 打開打卡成功，但之後重新讀進度失敗
-    await tester.tap(find.widgetWithText(FilledButton, '打開打卡'));
+    await tester.tap(find.byKey(const Key('setup-enable')));
     await tester.pumpAndSettle();
     expect(repo.enabled, 1);
     expect(find.byKey(const Key('setup_stale_banner')), findsOneWidget);
@@ -140,6 +145,6 @@ void main() {
     await tester.tap(find.widgetWithText(TextButton, '重試'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('setup_stale_banner')), findsNothing);
-    expect(find.text('已經打開'), findsOneWidget);
+    expect(find.text('打卡開著'), findsOneWidget);
   });
 }

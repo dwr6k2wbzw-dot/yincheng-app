@@ -10,8 +10,8 @@ import '../widgets/format.dart';
 import 'staff_leave.dart';
 import 'staff_screen.dart';
 
-/// 排班人員（班表頁的按鈕，老闆 2026-12-06）：每個人排班時是正職還是兼職、要不要加入排班。
-/// 名字、App 帳號、電話薪資在「員工資料」（staff_screen.dart）；這一頁只管排班會用到的開關，改了馬上存。
+/// 排班人員（班表頁的按鈕，老闆 2026-12-06）：誰排班、正職還是兼職，只看。
+/// 老闆 2026-12-12「正職兼職、排不排班只在一個地方改」：要改到「員工」（staff_screen.dart）點那個人。
 class ShiftPeopleScreen extends StatefulWidget {
   const ShiftPeopleScreen({super.key, required this.membership});
   final Membership membership;
@@ -23,7 +23,6 @@ class ShiftPeopleScreen extends StatefulWidget {
 class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   List<ShiftPerson>? _people;
   Object? _error;
-  final _saving = <String>{};
 
   @override
   void didChangeDependencies() {
@@ -51,86 +50,27 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
     }
   }
 
-  /// 只改排班身份、加入排班；其他欄位照原本的送回去（示範版照整筆存，帳號、連結不能掉）
-  Future<void> _save(ShiftPerson p, {String? kind, bool? active, bool? support}) async {
-    if (_saving.contains(p.id)) return;
-    final np = ShiftPerson(
-        id: p.id,
-        name: p.name,
-        fullName: p.fullName,
-        kind: kind ?? p.kind,
-        sortOrder: p.sortOrder,
-        hireDate: p.hireDate,
-        active: active ?? p.active,
-        roleCode: p.roleCode,
-        userId: p.userId,
-        userVerified: p.userVerified,
-        linkId: p.linkId,
-        supportOnly: support ?? p.supportOnly);
-    setState(() {
-      _saving.add(p.id);
-      _people = [for (final x in _people!) x.id == p.id ? np : x];
-    });
-    final repo = AppScope.of(context).repo;
-    try {
-      await repo.saveShiftPerson(widget.membership.storeId, np);
-    } catch (e) {
-      if (mounted) {
-        showMessage(context, friendlyError(e), error: true);
-        setState(() => _people = [for (final x in _people!) x.id == p.id ? p : x]);
-      }
-    } finally {
-      if (mounted) setState(() => _saving.remove(p.id));
-    }
+  Future<void> _openStaff() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)));
+    if (mounted) _load();
   }
 
+  /// 只看（老闆 2026-12-12「正職兼職、排不排班只在一個地方改」）：要改點了到員工
   Widget _row(ShiftPerson p) {
-    final busy = _saving.contains(p.id);
-    return Padding(
+    final mode = staffShiftMode(p);
+    return ListTile(
       key: Key('shift-person-${p.id}'),
-      padding: const EdgeInsets.only(bottom: 8),
-      child: SectionCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(
-              child: Text(p.label,
-                  style: TextStyle(
-                      fontSize: AppType.title, fontWeight: AppFont.heading, color: p.active ? null : AppColors.muted)),
-            ),
-            SegmentedButton<String>(
-              key: Key('shift-kind-${p.id}'),
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'full', label: Text('正職')),
-                ButtonSegment(value: 'part', label: Text('兼職')),
-              ],
-              selected: {p.kind},
-              onSelectionChanged: busy ? null : (v) => _save(p, kind: v.first),
-            ),
-          ]),
-          const SizedBox(height: 10),
-          // ops 0252（老闆 2026-12-12「設定改簡單易懂」）：原本的「加入排班」開關改成三選一
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<String>(
-              key: Key('shift-mode-${p.id}'),
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(value: 'on', label: Text('排班')),
-                ButtonSegment(value: 'support', label: Text('只來支援')),
-                ButtonSegment(value: 'off', label: Text('不排班')),
-              ],
-              selected: {staffShiftMode(p)},
-              onSelectionChanged: busy
-                  ? null
-                  : (v) => _save(p, active: v.first != 'off', support: v.first == 'support'),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(staffShiftModeNote(staffShiftMode(p)),
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        ]),
-      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
+      title: Text(p.label, style: TextStyle(color: mode == 'off' ? AppColors.muted : null)),
+      subtitle: Text(
+          [
+            p.isFull ? '正職' : '兼職',
+            switch (mode) { 'support' => '只來支援', 'off' => '不排班', _ => '排班' },
+          ].join('・'),
+          key: Key('shift-mode-${p.id}'),
+          style: const TextStyle(fontSize: AppType.small)),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: _openStaff,
     );
   }
 
@@ -151,27 +91,35 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
                   const InfoLine(
                     icon: Icons.info_outline,
-                    text: '正職兼職、排不排班，點了馬上存',
+                    text: '這裡只看誰排班；要改到「員工」',
                     detail: '正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段）。'
                         '「只來支援」＝在這家店能打卡、你可以手動排他，自動排班不會排他。'
-                        '「不排班」不會刪掉這個人，之後可以再改回來。已經離職的人不列在這裡（到員工資料看）。',
+                        '要改正職兼職、排不排班，到「員工」點那個人改（同一個地方改，不會兩邊不一樣）。已經離職的人不列在這裡。',
                   ),
-                  for (final p in people) _row(p),
+                  if (people.isNotEmpty)
+                    SectionCard(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: Column(children: [
+                          for (final (i, p) in people.indexed) ...[
+                            if (i > 0) Divider(height: 1, indent: 16, color: AppColors.line),
+                            _row(p),
+                          ],
+                        ]),
+                      ),
+                    ),
                   if (people.isEmpty)
                     Padding(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       child: Text('還沒有人。', style: TextStyle(color: AppColors.muted)),
                     ),
-                  const SizedBox(height: 4),
+                  const SizedBox(height: 12),
                   OutlinedButton.icon(
                     key: const Key('shift-people-staff'),
-                    onPressed: () async {
-                      await Navigator.of(context)
-                          .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)));
-                      if (mounted) _load();
-                    },
+                    onPressed: _openStaff,
                     icon: const Icon(Icons.badge_outlined),
-                    label: const Text('新增員工、改名字、App 帳號：到員工資料'),
+                    label: const Text('要改：到「員工」點那個人'),
                   ),
                 ]),
     );

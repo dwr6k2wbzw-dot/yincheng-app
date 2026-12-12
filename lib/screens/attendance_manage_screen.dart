@@ -20,6 +20,7 @@ import 'staff_leave.dart';
 import 'attendance_check_screen.dart';
 import 'attendance_screen.dart' show showAmendmentForm;
 import 'kiosk_screen.dart' show kioskIdPref;
+import 'kiosk_setup_sheet.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 import '../data/saas_words.dart';
 
@@ -756,50 +757,9 @@ class _KioskTabState extends State<_KioskTab> {
     if (ok == true && mounted) await _openKiosk();
   }
 
-  /// 老闆：選一個店裡共用的帳號設成打卡用帳號（ops 0112）。權限照舊，登入後第一頁多一個密碼打卡
+  /// 設定店裡的打卡平板：跟打卡「開始使用」同一個（老闆 2026-12-12「打卡平板只留一種設法」）
   Future<void> _setAccount() async {
-    final List<KioskAccountCandidate> list;
-    try {
-      list = await _repo.kioskAccountCandidates(widget.membership.storeId);
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-      return;
-    }
-    if (!mounted) return;
-    final pick = await showDialog<KioskAccountCandidate>(
-      context: context,
-      builder: (d) => AlertDialog(
-        title: const Text('設定打卡用帳號'),
-        content: SizedBox(
-          width: 400,
-          child: ListView(shrinkWrap: true, children: [
-            const Text('選店裡共用的帳號。原本能用的功能都不變，登入後第一頁多一個「打卡」，員工輸入自己的 4 位數密碼打卡。這個帳號不能連到員工資料，也不能幫自己打卡。'),
-            const SizedBox(height: 8),
-            if (list.isEmpty) Text('這家店沒有可以選的帳號（老闆、店長不能設）', style: TextStyle(color: AppColors.muted)),
-            for (final c in list)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                enabled: c.blocked == null,
-                title: Text(c.displayName),
-                subtitle: Text(c.blocked ?? roleLabel(roleFrom(c.role))),
-                onTap: c.blocked == null ? () => Navigator.pop(d, c) : null,
-              ),
-          ]),
-        ),
-        actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消'))],
-      ),
-    );
-    if (pick == null || !mounted) return;
-    try {
-      await _repo.setKioskAccount(widget.membership.storeId, pick.userId);
-      if (!mounted) return;
-      showMessage(context, '已把「${pick.displayName}」設成打卡用帳號');
-      setState(() {
-        _future = _load();
-      });
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    }
+    if (await showKioskSetup(context, widget.membership) && mounted) setState(() => _future = _load());
   }
 
   Future<void> _disable(KioskInfo k) async {
@@ -833,11 +793,11 @@ class _KioskTabState extends State<_KioskTab> {
               text: '店裡共用的帳號登入，第一頁就是密碼打卡',
               icon: Icons.info_outline,
               detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼就打卡（同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。'
-                  '打卡密碼：員工第一次在班表的打卡卡片自己設（4 位數、不能太好猜）；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),
+                  '打卡密碼：「新增員工」時自動產生，同一個人各家店都一樣；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (_owner)
               FilledButton.icon(
-                  onPressed: _setAccount, icon: const Icon(Icons.person_pin_outlined), label: const Text('設定打卡用帳號')),
+                  onPressed: _setAccount, icon: const Icon(Icons.tablet_mac_outlined), label: const Text('設定店裡的打卡平板')),
             if (_thisDevice != null)
               OutlinedButton.icon(
                 onPressed: _confirmOpenKiosk,
