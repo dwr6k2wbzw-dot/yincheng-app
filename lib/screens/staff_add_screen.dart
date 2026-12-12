@@ -145,6 +145,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       TextField(
         key: const Key('staff-add-name'),
         controller: _name,
+        enabled: !_busy,
         autofocus: true,
         maxLength: 40,
         textInputAction: TextInputAction.done,
@@ -281,17 +282,25 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   @override
   Widget build(BuildContext context) {
     final done = _done;
-    return UnsavedGuard(
-      dirty: _dirty,
-      busy: _busy,
-      child: Scaffold(
+    final page = Scaffold(
         appBar: AppBar(
           title: Text(done == null ? '新增員工' : '新增好了'),
           // 新增好了：返回＝完成（名單要重讀）
           leading: done == null ? null : BackButton(onPressed: () => Navigator.of(context).pop(true)),
         ),
-        body: done == null ? _form() : _result(done),
-      ),
-    );
+        // 送出中整份表單不能改（結果頁照送出的內容顯示；Codex P2）
+        body: done == null ? AbsorbPointer(absorbing: _busy, child: _form()) : _result(done),
+      );
+    // 新增好了：任何返回（含手機的返回鍵）都當作完成
+    if (done != null) {
+      return PopScope<Object?>(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) Navigator.of(context).pop(true);
+        },
+        child: page,
+      );
+    }
+    return UnsavedGuard(dirty: _dirty, busy: _busy, child: page);
   }
 }

@@ -1420,9 +1420,10 @@ class _StaffScreenState extends State<StaffScreen> {
 
   /// 新增員工（ops 0252，老闆 2026-12-12）：一頁填完，自動產生打卡密碼、要 App 就產生邀請碼（他加入自動對上）
   Future<void> _add() async {
-    final added = await Navigator.of(context).push<bool>(
+    await Navigator.of(context).push<bool>(
         MaterialPageRoute(builder: (_) => StaffAddScreen(current: widget.membership)));
-    if (added == true && mounted) await _loadAll();
+    // 不管從哪裡離開（完成、返回、手機的返回鍵）都重讀（Codex P2）
+    if (mounted) await _loadAll();
   }
 
   @override
