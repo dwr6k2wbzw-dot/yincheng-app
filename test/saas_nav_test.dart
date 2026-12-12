@@ -126,16 +126,18 @@ void main() {
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
     await _openMenu(tester);
-    for (final k in ['settings', 'members', 'store', 'plan', 'cloud', 'export', 'aiHub', 'line', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
+    for (final k in ['settings', 'members', 'plan', 'cloud', 'export', 'aiHub', 'line', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
       expect(find.byKey(Key('more-$k')), findsOneWidget, reason: k);
     }
-    // AI 助理只留標題列那一個；待匯款在帳務分頁
+    // AI 助理只留標題列那一個；待匯款在帳務分頁；店家資料在設定裡（老闆 2026-12-12）
+    expect(find.byKey(const Key('more-store')), findsNothing);
     expect(find.byKey(const Key('more-ai')), findsNothing);
     expect(find.byKey(const Key('more-payables')), findsNothing);
     await tester.tap(find.byKey(const Key('more-settings')));
     await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
-    for (final t in ['訂位設定', '訂位頁的樣子', '桌位', '排班條件', '班別／時段', '打卡', '廠商資料', '損益設定']) {
+    for (final t in ['訂位設定', '訂位頁的樣子', '桌位', '員工', '排班條件', '班別／時段', '薪資設定', '打卡', '廠商資料', '損益設定']) {
+      await tester.scrollUntilVisible(find.text(t), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text(t), findsWidgets, reason: t);
     }
     await tester.pumpWidget(const SizedBox());

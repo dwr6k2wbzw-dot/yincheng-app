@@ -174,7 +174,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                   children: [
                       SectionCard(
                         padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Column(children: [
+                        child: Material(type: MaterialType.transparency, child: Column(children: [
                           ListTile(
                             key: const Key('payset-ot'),
                             enabled: !_busy,
@@ -212,7 +212,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                                   name.isEmpty ? '已清掉，薪資單抬頭改回店名' : '已儲存薪資單抬頭');
                             },
                           ),
-                        ]),
+                        ])),
                       ),
                       const SizedBox(height: 8),
                       const InfoLine(
