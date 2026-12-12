@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 import 'shift_template_picker.dart';
+import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'store_hours_screen.dart';
 import '../data/saas_words.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
@@ -293,9 +294,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         shiftPlanSetupWithHours(_repo, _store, _month),
         _repo.shiftOffTaken(_store, _month),
         // 第三輪實測 #4：公休日不能劃指休、特休；特休不夠先問（跟班表格子一樣）
-        AppConfig.selfSignup
-            ? _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null)
-            : Future<StoreHours?>.value(null),
+        // ops 0253 起兩家店也有營業時間與公休
+        _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null),
         _repo.specialLeaveStatus(_store, _month).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
       ]);
       final sm = r[0] as ShiftMonth;
@@ -758,7 +758,7 @@ class ShiftRulesScreen extends StatefulWidget {
 
 class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   ShiftPlanSetup? _setup;
-  // 班別／時段清單：一開始用班表頁傳進來的，套用業態範本之後重讀（Codex P2）
+  // 班別與上班時間清單：一開始用班表頁傳進來的，套用業態範本之後重讀（Codex P2）
   late ShiftOptions? _options = widget.options;
   Map<int, StaffingNeed> _staff = {};
   final Set<int> _staffEdited = {}; // 還沒存的每日人力修改是哪幾天（星期）
@@ -782,11 +782,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     try {
       final s = await _repo.shiftPlanSetup(_store, widget.month);
       StoreHours? h;
-      if (AppConfig.selfSignup) {
-        try {
-          h = await _repo.storeHours(_store);
-        } catch (_) {} // 讀不到就不顯示，不擋排班條件
-      }
+      try {
+        h = await _repo.storeHours(_store); // ops 0253 起兩家店也有
+      } catch (_) {} // 讀不到就不顯示，不擋排班條件
       if (!mounted) return; // 「存好再離開」：存完畫面已經關了
       setState(() {
         _setup = s;
@@ -835,7 +833,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       markOverviewDataChanged(); // 範本也會帶入每天的人數：新手待辦跟著打勾
       await _refreshAfterTemplate();
       if (mounted) {
-        showMessage(context, '已套用「${shiftTemplates.firstWhere((t) => t.kind == kind).label}」範本，班別／時段也一起帶入了');
+        showMessage(context, '已套用「${shiftTemplates.firstWhere((t) => t.kind == kind).label}」範本，班別與上班時間也一起帶入了');
       }
       _load();
     } catch (e) {
@@ -1164,7 +1162,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     }
   }
 
-  /// 0174 兼職的預設上班時段（依星期）：自動排班時，兼職沒指定班別／時段（或指定 V）就排這裡的時段
+  /// 0174 兼職的預設上班時段（依星期）：自動排班時，兼職沒指定班別與上班時間（或指定 V）就排這裡的時段
   Future<void> _editPartWeekdayMarks() async {
     final marks = {...?_setup!.partWeekdayMarks};
     // 下拉選單不能有兩個一樣的選項：用集合去掉重複，已經停用或不在清單上的目前值也留著
@@ -1199,7 +1197,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               const SizedBox(height: 8),
               Text(
                   choices.isEmpty
-                      ? '時段清單還沒有時段，先到「班別／時段清單」新增。'
+                      ? '時段清單還沒有時段，先到「班別與上班時間清單」新增。'
                       : '自動排班排到兼職時，排這裡那天的時段；個人排班條件指定了時段的照個人的。排好後每一格還是可以點開改。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
@@ -2021,10 +2019,10 @@ class _RuleEditorState extends State<_RuleEditor> {
                 ),
             ]),
             const SizedBox(height: 16),
-            Text('上班排哪些班別／時段（照點的順序，第一個優先）',
+            Text('上班排哪些班別與上班時間（照點的順序，第一個優先）',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
-                '沒選＝${_defaultMarks(widget.storeName, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別／時段」恢復或新增）')}（有上個月的班就照上個月最常排的）',
+                '沒選＝${_defaultMarks(widget.storeName, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別與上班時間」恢復或新增）')}（有上個月的班就照上個月最常排的）',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 6),
@@ -2045,7 +2043,7 @@ class _RuleEditorState extends State<_RuleEditor> {
             ]),
             if (_choices.length > 1) ...[
               const SizedBox(height: 16),
-              const Text('依星期排不同的班別／時段',
+              const Text('依星期排不同的班別與上班時間',
                   style: TextStyle(fontWeight: FontWeight.w600)),
               Text(AppConfig.selfSignup ? '例如週五六排晚班、其他天排早班。沒設的星期用上面的第一個。' : '例如週五六排 BH、其他天排 B。沒設的星期用上面的第一個。',
                   style: TextStyle(
@@ -2095,7 +2093,7 @@ class _RuleEditorState extends State<_RuleEditor> {
 }
 
 // =====================================================================
-// 班別／時段清單（0075，老闆 2026-10-28：兩家店都可以新增、刪除）
+// 班別與上班時間清單（0075，老闆 2026-10-28：兩家店都可以新增、刪除）
 // =====================================================================
 class ShiftMarkOptionsScreen extends StatefulWidget {
   const ShiftMarkOptionsScreen(
@@ -2397,7 +2395,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
   Widget build(BuildContext context) {
     final o = _o;
     return Scaffold(
-      appBar: AppBar(title: const Text('班別／時段')),
+      appBar: AppBar(title: const Text('班別與上班時間')),
       body: _error != null
           ? ErrorView(message: friendlyError(_error!), onRetry: _load)
           : o == null
@@ -2410,6 +2408,25 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                                   color: AppColors.muted,
                                   fontSize: AppType.small)),
                           const SizedBox(height: 10),
+                          // 不用班別代碼的店（班表上寫 V、O）：V、O 幾點到幾點也在這一頁設（老闆 2026-12-12「班別和上班時間合成一頁」）
+                          if (!StoreFeatures.of(_storeName).shiftCodes) ...[
+                            SectionCard(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                const Text('上班（V）、O 幾點到幾點', style: TextStyle(fontWeight: FontWeight.w600)),
+                                const SizedBox(height: 4),
+                                Text('打卡比對遲到早退、薪資算時數都照這個。平常一組，週五六可以另外設。',
+                                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                                const SizedBox(height: 8),
+                                OutlinedButton.icon(
+                                  key: const Key('marks-vo-times'),
+                                  onPressed: () => editShiftMarkTimes(context, _store),
+                                  icon: const Icon(Icons.schedule, size: 18),
+                                  label: const Text('設定 V、O 的時間'),
+                                ),
+                              ]),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
                           _section(
                               '班別',
                               '點格子排班時可以選的班別代碼（例 B＝17:00-00:30）${StoreFeatures.of(_storeName).shiftCodes ? '；時數照時段算' : ''}',

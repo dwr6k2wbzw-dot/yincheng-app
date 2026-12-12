@@ -44,7 +44,7 @@ class AttendanceSetupStatus {
   final List<SetupPerson> unbound;
   final List<SetupPerson> noPin;
 
-  /// 用班別代碼的店（班的時間在班表的「班別／時段」設）；關＝V／O 記號
+  /// 用班別代碼的店（班的時間在班表的「班別與上班時間」設）；關＝V／O 記號
   final bool shiftCodes;
   final bool hasTime;
 

@@ -297,7 +297,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 : (usual.isNotEmpty
                     ? usual
                     : _defaultMarks(_storeName, full, _cur!.options)),
-            // 兼職沒指定班別／時段（或指定 V）的星期照店家的兼職預設時段（0174）
+            // 兼職沒指定班別與上班時間（或指定 V）的星期照店家的兼職預設時段（0174）
             weekdayMarks: planWeekdayMarks(
               part: !p.isFull,
               ruleMarks: ruleMarks,
@@ -395,7 +395,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   List<PlanIssue> _precheck() => [
         for (final p in _planPeople())
           if (p.marks.isEmpty)
-            PlanIssue('noMark', 0, '${p.name} 沒有可以排的班別（班別都停用了），請到「班別／時段」恢復或新增一個',
+            PlanIssue('noMark', 0, '${p.name} 沒有可以排的班別（班別都停用了），請到「班別與上班時間」恢復或新增一個',
                 personId: p.id),
         ..._precheckCore(),
       ];

@@ -509,7 +509,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
       if (!s.done(SetupStep.times)) {
         parts
           ..add(const SizedBox(height: 8))
-          ..add(_note('到「班表」頁按「班別／時段」，替每個班別填上時段。'));
+          ..add(_note('到「班表」頁按「班別與上班時間」，替每個班別填上時段。'));
       }
     } else {
       parts

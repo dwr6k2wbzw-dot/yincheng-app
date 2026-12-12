@@ -2093,7 +2093,7 @@ class DemoRepository implements Repository {
         ..add(MemberInfo(userId: 'demo-user', displayName: displayName.trim(), role: Role.owner, active: true, email: _email));
     }
     if (kind != null) {
-      // 示範：新店照範本帶入（同資料庫 0152：人力、班別／時段、設定，打開班表分頁）
+      // 示範：新店照範本帶入（同資料庫 0152：人力、班別與上班時間、設定，打開班表分頁）
       _staffing = {};
       _markOpts.clear();
       await applyShiftTemplate('demo-new', kind);
@@ -5176,7 +5176,7 @@ class DemoRepository implements Repository {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改營業時間與公休,');
-    if (!AppConfig.selfSignup) throw Exception('message: 這家店的公休、營業時間在訂位設定和班表各自設定,');
+    // ops 0253 起兩家店也能改（訂位頁手寫的營業時間那一列不動：_syncHoursRow 只在公版）
     final c = closed.toSet().toList()..sort();
     if (c.any((d) => d < 1 || d > 7)) throw Exception('message: STORE_HOURS_DAY：公休要選星期一到星期日,');
     if (c.length >= 7) throw Exception('message: STORE_HOURS_ALL_CLOSED：不能每天都公休,');

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../data/store_features.dart';
 import '../data/sales_tax.dart';
 import '../data/pl_template.dart';
 import '../data/repository.dart';
@@ -387,11 +388,6 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       setState(() => _basicError = '手續費率請填 0～100 的數字（單位 %，例如 2 或 1.91）');
       return;
     }
-    final title = _titleCtl.text.trim();
-    if (title.length > 40) {
-      setState(() => _basicError = '損益表抬頭最多 40 個字');
-      return;
-    }
     setState(() {
       _busy = true;
       _basicError = null;
@@ -399,7 +395,6 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     try {
       final rate = (v * 100).round() / 10000;
       if (rate != _rate) await _repo.saveCardFeeRate(_store, rate);
-      if (title != (_title ?? '')) await _repo.savePlTitle(_store, title);
       if (!mounted) return;
       showMessage(context, '已儲存');
     } catch (e) {
@@ -645,8 +640,11 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 children: [
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                   const SizedBox(height: 12),
-                  _basicsCard(),
-                  const SizedBox(height: 12),
+                  // 損益表抬頭在「店家資料」（老闆 2026-12-12）；公版的手續費率在「收款方式與營收分類」
+                  if (StoreFeatures.of(widget.membership.storeName).excelSynced) ...[
+                    _basicsCard(),
+                    const SizedBox(height: 12),
+                  ],
                   _taxCard(),
                   const SizedBox(height: 12),
                   _recurringCard(),
@@ -837,7 +835,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
 
   Widget _basicsCard() => SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('手續費率與抬頭',
+          const Text('刷卡手續費率',
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 14),
@@ -851,20 +849,6 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           ),
           const SizedBox(height: 4),
           Text('每個月的刷卡金額 × 這個費率，自動算進雜項（不用每月輸入）。',
-              style: TextStyle(
-                  color: AppColors.muted,
-                  fontSize: AppType.caption,
-                  height: 1.5)),
-          const SizedBox(height: 14),
-          TextField(
-            controller: _titleCtl,
-            enabled: !_busy,
-            maxLength: 40,
-            decoration: InputDecoration(
-                labelText: '損益表抬頭', hintText: widget.membership.storeName),
-            onChanged: (_) => setState(() => _basicError = null),
-          ),
-          Text('匯出的損益表最上面用這個名字（例：一店、二店）；空白＝用店名。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.caption,

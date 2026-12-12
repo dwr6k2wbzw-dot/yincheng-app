@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -101,16 +100,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'store',
               Icons.storefront_outlined,
               '店家資料',
-              '店名、地址、電話、訂位網址',
+              '店名、地址、電話、訂位網址、抬頭',
               () => _push(StoreInfoScreen(membership: m))
             ),
           // 修改清單 #37（ops 0215，只在公版）：營業時間與公休設一次，訂位和排班一起用；店長看得到、只有老闆能改
-          if (mgr && AppConfig.selfSignup)
+          // ops 0253 起兩家店也有（老闆 2026-12-12）
+          if (mgr)
             (
               'hours',
               Icons.door_front_door_outlined,
               '營業時間與公休',
-              '設一次，訂位和排班一起用',
+              '每週公休、某一天公休；訂位和排班一起用',
               () => _load(
                     'hours',
                     () => _repo.storeHours(m.storeId),
@@ -196,7 +196,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               (
                 'marks',
                 Icons.schedule_outlined,
-                '班別／時段',
+                '班別與上班時間',
                 '有哪些班、幾點到幾點',
                 () => _push(ShiftMarkOptionsScreen(
                     membership: m, markBg: scheduleMarkBg))
@@ -207,7 +207,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'payroll',
                 Icons.request_quote_outlined,
                 '薪資設定',
-                '加班費算法、薪資單抬頭',
+                '加班費算法',
                 () => _push(PayrollSettingsScreen(membership: m))
               ),
             if (mgr)
@@ -253,7 +253,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'pl',
               Icons.account_balance_outlined,
               '損益設定',
-              '會計科目、損益表抬頭',
+              features.excelSynced ? '會計科目、刷卡手續費率、每月固定支出' : '會計科目、每月固定支出、營業稅',
               () => _push(PlSettingsScreen(membership: m))
             ),
         ]

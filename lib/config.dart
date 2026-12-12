@@ -34,7 +34,7 @@ class AppConfig {
 
   // 每家店的功能開關（班表分頁、以日報表為準、營收四項、銷貨單…）改放資料庫（0116），見 data/store_features.dart
 
-  // 班表的記號、班別時段與時數不寫在這裡：記號看功能開關 shiftCodes，班別／時段在資料庫 shift_mark_options（見 data/shift_marks.dart）
+  // 班表的記號、班別時段與時數不寫在這裡：記號看功能開關 shiftCodes，班別與上班時間在資料庫 shift_mark_options（見 data/shift_marks.dart）
 
   /// 進貨類別的顯示順序（老闆指定；沒列到的照原本順序排在後面）
   static const categoryOrder = [
