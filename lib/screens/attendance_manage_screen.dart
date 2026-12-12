@@ -913,7 +913,8 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   bool get _canEditHire => _owner || widget.membership.role == Role.manager;
 
   /// 離職日看開頁時的資料決定要不要顯示，編輯中清掉不會整行消失
-  bool get _showLeave => widget.entry.showsLeaveDate;
+  // 兩家店（老闆 2026-12-12）：還沒設離職日的一律用「設定離職…」（關掉顯示在班表的人也是），設好的才直接改日期
+  bool get _showLeave => leaveRemovesFromList ? widget.entry.leaveDate != null : widget.entry.showsLeaveDate;
 
   /// 薪率、計薪方式：老闆全部；店長改別人的（ops 0110），自己的只能看（比照第一階段自審規則）
   bool get _canEditPay =>
@@ -1249,7 +1250,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                 },
         ),
         // 離職：一個入口（兩份實測 12/9）——選最後工作日，之後的班一起清掉、提醒停帳號
-        if (!_showLeave && _canEditHire && widget.entry.active)
+        if (!_showLeave && _canEditHire && (widget.entry.active || leaveRemovesFromList))
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
