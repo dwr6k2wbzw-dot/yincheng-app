@@ -6,6 +6,8 @@ import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
+import '../data/staff_add.dart';
+import 'staff_add_screen.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/shift_links.dart';
@@ -515,7 +517,8 @@ class _StaffScreenState extends State<StaffScreen> {
         hireDate: p?.hireDate,
         active: active,
         roleCode: role.text.trim().isEmpty ? null : role.text.trim(),
-        userId: p?.userId);
+        userId: p?.userId,
+        supportOnly: p?.supportOnly ?? false);
     try {
       await repo.saveShiftPerson(_store, np, isNew: p == null);
     } catch (e) {
@@ -538,7 +541,8 @@ class _StaffScreenState extends State<StaffScreen> {
                       roleCode: np.roleCode,
                       userId: p.userId,
                       userVerified: p.userVerified,
-                      linkId: p.linkId)
+                      linkId: p.linkId,
+                      supportOnly: p.supportOnly)
                   : x
           ]);
     }
@@ -591,7 +595,8 @@ class _StaffScreenState extends State<StaffScreen> {
                 roleCode: p.roleCode,
                 userId: p.userId,
                 userVerified: p.userVerified, // 示範版會照這個存：不帶的話拖一下帳號就變成還沒生效（Codex P2）
-                linkId: p.linkId));
+                linkId: p.linkId,
+                supportOnly: p.supportOnly));
       }
       final d = await repo.shiftMonth(_store, DateTime.now());
       if (mounted) setState(() => _people = d.people);
@@ -978,56 +983,69 @@ class _StaffScreenState extends State<StaffScreen> {
         child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       );
 
-  /// 班表上的一個人：正職兼職、App 帳號、電話與薪資（看得到的才寫）
+  /// 班表上的一個人：上面一行（正職兼職、排班方式…），下面三個勾 App 帳號・打卡密碼・薪資（老闆 2026-12-12「白話、一眼看懂」）
   Widget _personTile(ShiftPerson p) {
     final m = _memberOf(p.userId);
     final e = _entryOf(p.id);
     final pending = p.userId == null ? pendingInviteFor(_invites, p.id) : null;
-    final account = p.userId == null
-        ? (pending != null
-            ? pendingInviteNote(pending) // 已經發過邀請碼、等他加入（第四份報告 Q25）
-            : swBind('還沒對應 App 帳號'))
-        : 'App：${m == null ? _accountName(p) : roleLabel(m.role)}${p.userVerified ? '' : '（還沒生效）'}';
+    final gone = _departed(p);
+    final exempt = _exempt?.contains(p.id) ?? false;
+    final checks = gone
+        ? const <StaffCheck>[]
+        : staffChecks(
+            p: p,
+            hasAccount: p.userId != null && p.userVerified,
+            invited: pending != null,
+            hasPin: exempt ? null : _pins?[p.id]?.hasPin,
+            hasPay: e != null && e.canSeePay ? e.rateAmount != null : null,
+          );
     return ListTile(
       key: Key('staff-person-${p.id}'),
       title: Text('${p.label}${p.userId != null && p.userId == _me ? '（你）' : ''}',
           style: TextStyle(color: p.active ? null : AppColors.muted)),
-      subtitle: Text.rich(
-          TextSpan(children: [
-            TextSpan(
-                text: [
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            [
               p.isFull ? '正職' : '兼職',
               if (p.roleCode != null) p.roleCode!,
-              if (!p.active && !_departed(p)) '已隱藏',
+              if (p.active && p.supportOnly) '只來支援',
+              if (!p.active && !gone) '不排班',
               if (e?.leaveDate case final d?)
                 leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
               if (linkSummary(p, _linkStores) case final l?) l,
-              if (p.fullName == null && !_departed(p)) '沒填全名',
-            ].join('・')),
-            // 帳號還沒對應、還沒生效：只有這一段標顏色（點人就能對應）
-            TextSpan(
-                // 已離職：沒帳號就不寫「還沒對應」（不用再對應）；帳號還能登入才提醒
-                text: _departed(p)
-                    ? (m == null ? '' : (m.active ? '・App 帳號還能登入' : '・App 帳號已停用'))
-                    : '・$account',
-                style: (p.active && (p.userId == null || !p.userVerified)) || (_departed(p) && m != null && m.active)
-                    ? TextStyle(color: AppColors.warn)
-                    : null),
-            if ([
-              if (e?.phone != null) e!.phone!,
-              if (e != null && e.canSeePay && e.rateAmount != null)
-                '${payTypeLabel(e.ratePayType)} ${ntd(e.rateAmount!)}',
-              if (_exempt?.contains(p.id) ?? false)
-                '不用打卡'
-              else if (_pins?[p.id] case final pin?)
-                pin.hasPin ? '打卡密碼已設定' : '打卡密碼未設定',
-            ].join('・')
-                case final rest when rest.isNotEmpty)
-              TextSpan(text: '\n$rest'),
-            // 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）
-            if (_wageNote(e) case final w?) TextSpan(text: '\n$w', style: TextStyle(color: AppColors.warn)),
+              if (m != null && !gone) 'App：${roleLabel(m.role)}',
+              if (exempt && !gone) '不用打卡',
+              if (gone && m != null) m.active ? 'App 帳號還能登入' : 'App 帳號已停用',
+            ].join('・'),
+            style: TextStyle(
+                fontSize: AppType.small,
+                color: gone && m != null && m.active ? AppColors.warn : null)),
+        if (checks.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Wrap(spacing: 12, runSpacing: 4, children: [
+            for (final c in checks)
+              Semantics(
+                key: Key('staff-check-${p.id}-${c.label}-${c.done ? 'ok' : 'todo'}'),
+                label: '${c.label}${c.done ? '已完成' : '還沒好'}',
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(c.done ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 16, color: c.done ? AppColors.good : (p.active ? AppColors.warn : AppColors.muted)),
+                  const SizedBox(width: 4),
+                  Text(c.label,
+                      style: TextStyle(
+                          fontSize: AppType.small, color: c.done ? null : (p.active ? AppColors.warn : AppColors.muted))),
+                ]),
+              ),
           ]),
-          style: const TextStyle(fontSize: AppType.small)),
+          if (pending != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(pendingInviteNote(pending), style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+            ),
+        ],
+        // 公版：現在的薪資低於最低工資、或下一次調整後會低於（#17）
+        if (_wageNote(e) case final w?) Text(w, style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
+      ]),
       trailing: const Icon(Icons.chevron_right),
       // 拖曳的順序還在存：先不開（存順序會一起送這個人的資料，同時改會被蓋掉；Codex P2）
       onTap: _reordering ? null : () => _openPerson(p),
@@ -1400,34 +1418,12 @@ class _StaffScreenState extends State<StaffScreen> {
     await _loadAll();
   }
 
+  /// 新增員工（ops 0252，老闆 2026-12-12）：一頁填完，自動產生打卡密碼、要 App 就產生邀請碼（他加入自動對上）
   Future<void> _add() async {
-    final choice = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: AppColors.card,
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          ListTile(
-            key: const Key('staff-add-invite'),
-            leading: const Icon(Icons.send_outlined),
-            title: const Text('邀請他用 App'),
-            subtitle: Text(swBind('產生邀請碼；他加入就出現在班表、對應好帳號'), style: TextStyle(fontSize: AppType.small)),
-            onTap: () => Navigator.pop(c, 'invite'),
-          ),
-          ListTile(
-            key: const Key('staff-add-person'),
-            leading: const Icon(Icons.person_add_alt_1),
-            title: const Text('只加到班表（不用 App）'),
-            subtitle: const Text('不用 App 的兼職：店裡的平板照樣能用密碼打卡', style: TextStyle(fontSize: AppType.small)),
-            onTap: () => Navigator.pop(c, 'person'),
-          ),
-          const SizedBox(height: 8),
-        ]),
-      ),
-    );
-    if (!mounted) return;
-    if (choice == 'invite') await _invite();
-    if (choice == 'person') await _edit(null, newKind: 'part');
+    await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => StaffAddScreen(current: widget.membership)));
+    // 不管從哪裡離開（完成、返回、手機的返回鍵）都重讀（Codex P2）
+    if (mounted) await _loadAll();
   }
 
   @override
@@ -1471,10 +1467,9 @@ class _StaffScreenState extends State<StaffScreen> {
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
                     InfoLine(
                       icon: Icons.info_outline,
-                      text: '一個人一列：班表、App 帳號、員工資料都在這裡',
-                      detail: swBind('點人可以改名字和正職兼職、邀請他用 App 或對應他的帳號、打開電話和薪資。'
-                          '不用 App 的兼職也可以放進來，店裡的平板照樣能用密碼打卡；'
-                          '對應好帳號，他的手機才看得到自己的出勤、薪資單。'),
+                      text: '每個人下面三個勾：App 帳號、打卡密碼、薪資',
+                      detail: '還沒勾的點那個人就能補上。不用 App 也沒關係，有打卡密碼就能在店裡的平板打卡；'
+                          '有 App 帳號，他的手機才看得到自己的班表、出勤和薪資單。',
                     ),
                     if (noAccount > 0 || noFull > 0)
                       Padding(
@@ -1486,7 +1481,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             Expanded(
                               child: Text(
                                   [
-                                    if (noAccount > 0) swBind('$noAccount 位還沒對應 App 帳號（平板照樣能打卡；對應好，他的手機才看得到自己的出勤、薪資單）'),
+                                    if (noAccount > 0) '$noAccount 位還沒有 App 帳號（平板照樣能打卡）',
                                     if (noFull > 0) '$noFull 位還沒填全名',
                                   ].join('\n'),
                                   style: const TextStyle(fontSize: AppType.small)),

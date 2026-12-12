@@ -21,7 +21,7 @@ Future<void> _settle(WidgetTester tester) async {
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  testWidgets('改排班身份、關掉加入排班：馬上存，其他資料不變', (tester) async {
+  testWidgets('改排班身份、排班方式（只來支援、不排班）：馬上存，其他資料不變', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;
@@ -47,10 +47,16 @@ void main() {
     final before = await person();
     await tester.tap(find.descendant(of: find.byKey(Key('shift-kind-${before.id}')), matching: find.text('正職')));
     await _settle(tester);
-    await tester.tap(find.byKey(Key('shift-active-${before.id}')));
+    // 排班／只來支援／不排班（ops 0252）
+    final mode = find.byKey(Key('shift-mode-${before.id}'));
+    await tester.tap(find.descendant(of: mode, matching: find.text('只來支援')));
     await _settle(tester);
-    final after = await person();
-    expect((after.kind, after.active), ('full', false));
+    var after = await person();
+    expect((after.kind, after.active, after.supportOnly), ('full', true, true));
+    await tester.tap(find.descendant(of: mode, matching: find.text('不排班')));
+    await _settle(tester);
+    after = await person();
+    expect((after.active, after.supportOnly), (false, false));
     expect((after.name, after.fullName, after.sortOrder), (before.name, before.fullName, before.sortOrder));
     await tester.pumpWidget(const SizedBox());
   });

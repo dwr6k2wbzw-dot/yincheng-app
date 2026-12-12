@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../data/models.dart';
+import '../data/staff_add.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -43,7 +44,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   }
 
   /// 只改排班身份、加入排班；其他欄位照原本的送回去（示範版照整筆存，帳號、連結不能掉）
-  Future<void> _save(ShiftPerson p, {String? kind, bool? active}) async {
+  Future<void> _save(ShiftPerson p, {String? kind, bool? active, bool? support}) async {
     if (_saving.contains(p.id)) return;
     final np = ShiftPerson(
         id: p.id,
@@ -56,7 +57,8 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
         roleCode: p.roleCode,
         userId: p.userId,
         userVerified: p.userVerified,
-        linkId: p.linkId);
+        linkId: p.linkId,
+        supportOnly: support ?? p.supportOnly);
     setState(() {
       _saving.add(p.id);
       _people = [for (final x in _people!) x.id == p.id ? np : x];
@@ -98,19 +100,27 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
               onSelectionChanged: busy ? null : (v) => _save(p, kind: v.first),
             ),
           ]),
-          // SectionCard 有底色：開關要包一層透明的 Material，點的水波紋才看得到
-          Material(
-            type: MaterialType.transparency,
-            child: SwitchListTile(
-              key: Key('shift-active-${p.id}'),
-              contentPadding: EdgeInsets.zero,
-              value: p.active,
-              onChanged: busy ? null : (v) => _save(p, active: v),
-              title: const Text('加入排班'),
-              subtitle: Text(p.active ? '會出現在班表、自動排班會排他' : '不出現在班表、自動排班不排他（已經排好的月份照樣顯示）',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 10),
+          // ops 0252（老闆 2026-12-12「設定改簡單易懂」）：原本的「加入排班」開關改成三選一
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              key: Key('shift-mode-${p.id}'),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'on', label: Text('排班')),
+                ButtonSegment(value: 'support', label: Text('只來支援')),
+                ButtonSegment(value: 'off', label: Text('不排班')),
+              ],
+              selected: {staffShiftMode(p)},
+              onSelectionChanged: busy
+                  ? null
+                  : (v) => _save(p, active: v.first != 'off', support: v.first == 'support'),
             ),
           ),
+          const SizedBox(height: 6),
+          Text(staffShiftModeNote(staffShiftMode(p)),
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
       ),
     );
@@ -133,9 +143,10 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
                   const InfoLine(
                     icon: Icons.info_outline,
-                    text: '排班身份、加入排班，改了馬上存',
+                    text: '正職兼職、排不排班，點了馬上存',
                     detail: '正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段）。'
-                        '不排班的人關掉「加入排班」，人員不會刪除，之後可以再打開。',
+                        '「只來支援」＝在這家店能打卡、你可以手動排他，自動排班不會排他。'
+                        '「不排班」不會刪掉這個人，之後可以再改回來。',
                   ),
                   for (final p in people) _row(p),
                   if (people.isEmpty)

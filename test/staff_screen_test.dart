@@ -12,6 +12,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
+import 'package:yincheng_ops/screens/staff_add_screen.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -59,8 +60,11 @@ Future<(DemoRepository, String)> _openFresh(WidgetTester tester) async {
 }
 
 String _subtitle(WidgetTester tester, String key) {
-  final t = tester.widget<ListTile>(find.byKey(Key(key)));
-  return (t.subtitle as Text).textSpan!.toPlainText();
+  // 員工卡：上面一行身分，下面三個勾（ops 0252）
+  return tester
+      .widgetList<Text>(find.descendant(of: find.byKey(Key(key)), matching: find.byType(Text)))
+      .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+      .join('\n');
 }
 
 void main() {
@@ -69,7 +73,8 @@ void main() {
   testWidgets('一份名單：班表上的人寫 App 帳號對應了沒；有帳號、不在班表上的另外列', (tester) async {
     await _open(tester, 'owner@x', Role.owner);
     expect(find.text('員工・隱城'), findsOneWidget);
-    expect(_subtitle(tester, 'staff-person-f1'), contains('還沒對應 App 帳號'));
+    expect(find.byKey(const Key('staff-check-f1-App 帳號-todo')), findsOneWidget, reason: '還沒有 App 帳號：沒打勾');
+    expect(find.byKey(const Key('staff-check-p1-App 帳號-ok')), findsOneWidget);
     expect(_subtitle(tester, 'staff-person-p1'), contains('App：店長'));
     expect(find.text('有 App 帳號、不在班表上（1）'), findsOneWidget);
     expect(find.byKey(const Key('staff-account-u3')), findsOneWidget, reason: '示範員工有帳號、還沒對應到班表上的人');
@@ -100,24 +105,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('新增員工 → 邀請：預設加入後新增到班表；選不排班就不放進班表', (tester) async {
+  testWidgets('新增員工：一頁填完，產生打卡密碼和邀請碼，名單上馬上看得到（ops 0252）', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
-    expect(find.byKey(const Key('staff-add-person')), findsOneWidget, reason: '不用 App 的人也能只加到班表');
-    await tester.tap(find.byKey(const Key('staff-add-invite')));
+    expect(find.byType(StaffAddScreen), findsOneWidget, reason: '不用先選邀請還是只加到班表');
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '新同事');
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
     await _settle(tester);
-    await tester.enterText(find.byType(TextField).first, '新同事');
-    await tester.tap(find.text('不排班'));
-    await _settle(tester);
-    await tester.ensureVisible(find.text('產生邀請碼'));
-    await tester.tap(find.text('產生邀請碼'));
-    await _settle(tester);
+    final pin = tester.widget<SelectableText>(find.byKey(const Key('staff-add-pin'))).data!;
+    expect(pin, matches(RegExp(r'^\d{4}$')));
+    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
-    expect((invite.displayName, invite.role, invite.shiftMode), ('新同事', Role.parttime, 'none'));
-    await tester.tap(find.text('完成'));
+    expect((invite.displayName, invite.role), ('新同事', Role.parttime), reason: '兼職預設 App 身分是兼職');
+    await tester.tap(find.byKey(const Key('staff-add-done')));
     await _settle(tester);
-    expect(find.textContaining('不排班'), findsWidgets);
+    expect(find.byType(StaffScreen), findsOneWidget);
+    expect(find.text('新同事'), findsWidgets, reason: '名單上有他（等待加入的邀請也寫他的名字）');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -170,14 +175,20 @@ void main() {
     expect(find.text('修改身分、停權、重設密碼'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('只加到班表的人：存好點開就能填員工資料（Codex P2）', (tester) async {
-    await _openFresh(tester);
+  testWidgets('不用 App 的人：關掉「讓他用手機 App」，只產生打卡密碼；點開就能填員工資料', (tester) async {
+    final (repo, store) = await _openFresh(tester);
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
-    await tester.tap(find.byKey(const Key('staff-add-person')));
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '林新人');
+    await tester.tap(find.byKey(const Key('staff-add-app')));
     await _settle(tester);
-    await tester.enterText(find.widgetWithText(TextField, '全名'), '林新人');
-    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-pin')), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-code')), findsNothing);
+    expect((await tester.runAsync(() => repo.openInvites(store)))!, isEmpty);
+    await tester.tap(find.byKey(const Key('staff-add-done')));
     await _settle(tester);
     await tester.tap(find.text('林新人'));
     await _settle(tester);

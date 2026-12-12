@@ -165,7 +165,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   List<ShiftPerson> get _people {
-    final ps = _cur!.people.where((p) => p.active && _leaveAfter(p.id) != 0).toList();
+    // 只來支援的人（ops 0252）：自動排班不排他；這個月已經手動排了班的才列進來，那幾格照舊、算進人力（Codex P2）
+    bool hasShift(ShiftPerson p) => (_cur!.marks[p.id] ?? const {}).values.any((m) => m.isNotEmpty);
+    final ps = _cur!.people
+        .where((p) => p.active && (!p.supportOnly || hasShift(p)) && _leaveAfter(p.id) != 0)
+        .toList();
     return [...ps.where((p) => p.isFull), ...ps.where((p) => !p.isFull)];
   }
 
@@ -363,6 +367,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       // 過去的日子照現在的班表、不能改（空白＝留空白）
       for (var d = 1; d <= _pastDays; d++) {
         row[d] = _cur!.marks[p.id]?[d] ?? '';
+      }
+      // 只來支援：整個月照現在的班表（手動排的留著、其他天不排）
+      if (p.supportOnly) {
+        for (var d = 1; d <= _days; d++) {
+          row[d] = _cur!.marks[p.id]?[d] ?? '';
+        }
       }
       // 最後工作日之後：不排
       final leave = _leaveAfter(p.id);

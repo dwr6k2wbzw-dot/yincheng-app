@@ -1113,6 +1113,7 @@ class ShiftPerson {
   final String? userId; // 對應的 App 帳號（0125：由老闆、店長指定）
   final bool userVerified; // 對應已經生效（老闆指定、店長替別人指定）；0125 之前自己選的要重新指定一次才算
   final String? linkId; // 0098：兩家店是同一個人（同一個 link_id）；連結只有老闆能做（shift_link_people）
+  final bool supportOnly; // ops 0252：只來支援＝在名單上、能打卡，自動排班不排他（手動排的照舊）
   ShiftPerson(
       {required this.id,
       required this.name,
@@ -1124,7 +1125,8 @@ class ShiftPerson {
       this.roleCode,
       this.userId,
       this.userVerified = false,
-      this.linkId}) {
+      this.linkId,
+      this.supportOnly = false}) {
     if (id.isNotEmpty) {
       rememberPersonLabel(id, label);
       rememberPersonFullName(id, shortLabel);
@@ -1144,7 +1146,8 @@ class ShiftPerson {
       roleCode: roleCode,
       userId: userId,
       userVerified: userVerified,
-      linkId: linkId);
+      linkId: linkId,
+      supportOnly: supportOnly);
 
   /// 離職的人回到名單（lib/screens/staff_leave.dart 的 rejoinStaff）
   ShiftPerson asActive() => ShiftPerson(
@@ -1158,7 +1161,8 @@ class ShiftPerson {
       roleCode: roleCode,
       userId: userId,
       userVerified: userVerified,
-      linkId: linkId);
+      linkId: linkId,
+      supportOnly: supportOnly);
 
   /// 顯示用：有全名只顯示全名（老闆 2026-11-18）
   String get label => personLabel(name, fullName);
@@ -1177,7 +1181,23 @@ class ShiftPerson {
         userId: r['user_id'] as String?,
         userVerified: r['user_verified_at'] != null,
         linkId: r['link_id'] as String?,
+        supportOnly: r['support_only'] as bool? ?? false,
       );
+
+  /// 改「這家店排班／只來支援」（ops 0252）
+  ShiftPerson withSupportOnly(bool v) => ShiftPerson(
+      id: id,
+      name: name,
+      fullName: fullName,
+      kind: kind,
+      sortOrder: sortOrder,
+      hireDate: hireDate,
+      active: active,
+      roleCode: roleCode,
+      userId: userId,
+      userVerified: userVerified,
+      linkId: linkId,
+      supportOnly: v);
 }
 
 /// 班別／時段清單的一項（0075）：kind code＝班別（例 B＝17:00-00:30）、range＝兼職時段
