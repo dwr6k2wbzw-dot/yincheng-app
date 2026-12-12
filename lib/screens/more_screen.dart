@@ -25,7 +25,6 @@ import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_docs_screen.dart';
-import 'store_line_screen.dart';
 
 /// 公版右上角的「⋯」選單（老闆 2026-12-09：公版的版面跟兩家店一樣，原本下方的「更多」分頁收回這裡）。
 /// 這家店（設定、員工、方案…）、進階功能（AI、LINE、文件庫、許願單）、幫助、帳號；這個身分不能用的不列。
@@ -80,7 +79,7 @@ class MoreMenuButton extends StatelessWidget {
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI', () => push(AiHubScreen(membership: m))),
-        if (owner) _MoreItem('line', Icons.forum_outlined, 'LINE 官方帳號', () => push(StoreLineScreen(membership: m))),
+        // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m))),
         if (mgr) _MoreItem('wish', Icons.lightbulb_outline, '許願單', () => push(PlatformWishesScreen(membership: m))),
         if (state.platformAdmin)

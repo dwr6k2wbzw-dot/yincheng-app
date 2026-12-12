@@ -105,7 +105,7 @@ class _LineNotifyEventsScreenState extends State<LineNotifyEventsScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('LINE 群組通知')),
+        appBar: AppBar(title: const Text('要發哪些通知')),
         body: _saved == null
             ? (_loadError != null
                 ? ErrorView(message: _loadError!, onRetry: _load)
