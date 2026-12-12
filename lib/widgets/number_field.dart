@@ -123,10 +123,20 @@ class NumberInputGuard extends TextInputFormatter {
       // 負號也一樣：打 -500 不能變成 500（GPT63-01、07：營收、盤點打負數，負號被擋、後面的 500 照收，
       // 日結、庫存默默變成正數）
       final minus = why == negative && halfWidthNumber(newValue.text).contains('-');
-      if ((why == numberIntegerOnly || minus) && oldValue.selection.isCollapsed) {
-        _cutAt = oldValue.selection.baseOffset;
+      final sel = oldValue.selection;
+      if ((why == numberIntegerOnly || minus) && sel.isValid) {
         _cutUntil = _now().add(_cutFor);
         _cutWhy = minus ? '$negative，後面的數字沒有打進去' : numberFractionDropped;
+        if (!sel.isCollapsed) {
+          // 選取了原本的數字再打負號（GPT63B-01～04：全選 123 打 -500，負號被擋、選取還在，
+          // 接著的 5 蓋掉原值、存成 500）：選取的字照打字的意思拿掉，後面的數字也不收，欄位留空白
+          final start = sel.start, end = sel.end;
+          _cutAt = start;
+          onProblem(why);
+          return TextEditingValue(
+              text: oldValue.text.replaceRange(start, end, ''), selection: TextSelection.collapsed(offset: start));
+        }
+        _cutAt = sel.baseOffset;
       }
       onProblem(why);
       return oldValue;

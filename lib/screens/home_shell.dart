@@ -351,7 +351,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                         if (v == 'members') {
                           // 老闆 2026-12-12：「邀請成員」換成「新增員工」，一頁填完（名字、哪幾家店、要不要 App、打卡密碼）
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => StaffAddScreen(current: m)));
+                              .push(MaterialPageRoute(builder: (_) => StaffAddScreen(current: m)))
+                              .then((_) => markSettingsChanged()); // 班表換新名單（GPT63B-09）
                           return;
                         }
                         if (v == 'settings') {

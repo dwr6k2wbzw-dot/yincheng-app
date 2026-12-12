@@ -18,8 +18,11 @@ import '../widgets/unsaved_guard.dart';
 /// 按「新增」就建立每家店的人、連成同一個人、產生一組各店通用的打卡密碼、要 App 就產生邀請碼（他加入自動對上）。
 /// 回傳 true＝有新增。
 class StaffAddScreen extends StatefulWidget {
-  const StaffAddScreen({super.key, required this.current});
+  const StaffAddScreen({super.key, required this.current, this.takenNames = const []});
   final Membership current;
+
+  /// 這家店已經有的名字（全名、班表上的稱呼）：同名的不收（GPT63B-14）
+  final List<String> takenNames;
 
   @override
   State<StaffAddScreen> createState() => _StaffAddScreenState();
@@ -52,9 +55,21 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _kind != 'part' || !_app);
 
   Future<void> _create() async {
-    final problem = staffAddProblem(name: _name.text, stores: _stores);
+    if (_busy) return;
+    var taken = widget.takenNames;
+    if (taken.isEmpty && _name.text.trim().isNotEmpty) {
+      setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
+      // 從右上角 ⋯ 直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
+      try {
+        final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, DateTime.now());
+        taken = [for (final p in m.people) ...[p.name, if (p.fullName != null) p.fullName!]];
+      } catch (_) {}
+      if (!mounted) return;
+      setState(() => _busy = false);
+    }
+    final problem = staffAddProblem(name: _name.text, stores: _stores, taken: taken);
     setState(() {
-      _nameErr = _name.text.trim().isEmpty ? '請填名字' : null;
+      _nameErr = problem == '請填名字' || (problem?.startsWith('已經有一位') ?? false) ? problem : null;
       _storeErr = problem == '請至少選一家店' ? problem : null;
     });
     if (problem != null) return;

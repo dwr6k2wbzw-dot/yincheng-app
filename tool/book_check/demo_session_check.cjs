@@ -113,6 +113,8 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   store['flutter.zg_demo_booked'] = enc([]);
   check('電話太短被擋（同正式）', (await book({ p_phone: '123' })).error, '請填寫正確的電話');
   check('電話整串同一個數字被擋（同正式 0255，GPT63-08）', (await book({ p_phone: '0000000000' })).error, '請填寫正確的電話');
+  check('電話只有加號被擋（同正式 0258，GPT63B-05）', (await book({ p_phone: '++++++++' })).error, '請填寫正確的電話');
+  check('加號只能在最前面（同正式 0258）', (await book({ p_phone: '0912+345678' })).error, '請填寫正確的電話');
   check('Email 格式不對被擋（同正式）', (await book({ p_email: 'a@b' })).error, '請填寫正確的 Email（確認信會寄到這裡）');
   check('英文訂位可以不填電話', typeof (await book({ p_phone: '', p_lang: 'en' })).token, 'string');
   const r6 = await book();

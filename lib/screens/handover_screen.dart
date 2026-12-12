@@ -957,6 +957,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       assignOnShift: assign == 'shift',
       assignPersonId: assign.isEmpty || assign == 'shift' ? null : assign,
       active: active,
+      createdBy: r?.createdBy,
     );
     await _run(() => _repo.saveReminder(_store, x, isNew: r == null), ok: r == null ? '已新增提醒' : '已儲存');
   }

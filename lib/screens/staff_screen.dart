@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/invite_link.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
@@ -219,7 +220,18 @@ class _StaffScreenState extends State<StaffScreen> {
   void _reload() => _loadAll();
 
   /// 一次讀齊：班表上的人、App 帳號、等待加入的邀請、員工資料（看不到的部分讀不到就略過）
+  /// 讀了幾次：第一次是打開，之後都是改過東西（新增、改名、離職…）重讀的
+  int _loads = 0;
+
+  @override
+  void dispose() {
+    // GPT63B-09：新增、改名、離職之後回到班表，班表要換新名單（原本要換一次月份才看得到）
+    if (_loads > 1) markSettingsChanged();
+    super.dispose();
+  }
+
   Future<void> _loadAll() async {
+    _loads++;
     final repo = AppScope.of(context).repo;
     final store = _store;
     try {
@@ -1420,7 +1432,10 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 新增員工（ops 0252，老闆 2026-12-12）：一頁填完，自動產生打卡密碼、要 App 就產生邀請碼（他加入自動對上）
   Future<void> _add() async {
     await Navigator.of(context).push<bool>(
-        MaterialPageRoute(builder: (_) => StaffAddScreen(current: widget.membership)));
+        MaterialPageRoute(
+            builder: (_) => StaffAddScreen(
+                current: widget.membership,
+                takenNames: [for (final p in _people) ...[p.name, if (p.fullName != null) p.fullName!]])));
     // 不管從哪裡離開（完成、返回、手機的返回鍵）都重讀（Codex P2）
     if (mounted) await _loadAll();
   }
