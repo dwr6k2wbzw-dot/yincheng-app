@@ -13,13 +13,16 @@ List<String> _strs(dynamic v) => v == null ? const [] : [for (final x in v as Li
 
 String punchTypeLabel(String t) => t == 'in' ? '上班' : '下班';
 
+/// 店長審過、算數的結果：確認，或更正成上班／下班（ops 0254：更正也等於確認）
+bool reviewKeeps(String? review) => review == 'confirmed' || review == 'as_in' || review == 'as_out';
+
 /// 待確認原因（資料庫 attendance_punches.flags）
 String punchFlagLabel(String f) => switch (f) {
       'code_expired' => 'QR 碼過期',
       'code_invalid' => 'QR 碼不對',
       'kiosk_inactive' => '打卡機已停用',
       'cross_store' => '跨店支援',
-      'duplicate' => '2 分鐘內重複掃',
+      'duplicate' => '10 分鐘內重複按',
       _ => f,
     };
 
@@ -247,6 +250,9 @@ class PinPunchResult {
   });
   bool get ok => result == 'ok';
   bool get locked => result == 'locked';
+
+  /// ops 0254：只核對密碼（attendance_pin_check）：密碼對了，punchType 是系統猜的、message 寫剛剛打過什麼
+  bool get checked => result == 'check';
   bool get pending => status == 'pending';
   factory PinPunchResult.fromRow(Map<String, dynamic> r) => PinPunchResult(
         result: r['result'] as String,
@@ -421,6 +427,8 @@ class MyAttendanceRecord {
     }
     if (review == 'confirmed') return '店長已確認';
     if (review == 'rejected') return '店長不採用';
+    if (review == 'as_in') return '店長改成上班';
+    if (review == 'as_out') return '店長改成下班';
     return status == 'pending' ? '待確認' : '正常';
   }
 }
@@ -606,14 +614,14 @@ DateTime taipeiInstant(DateTime bizDate, int hour, int minute) =>
 /// 匯出沒有人的 id，用店名＋名字分人。
 Set<String> missingOutPunchIds(List<AttendanceExportRow> rows, DateTime now) => _missingOut([
       for (final r in rows)
-        if (r.review != 'rejected' && !r.flags.split(' ').contains('duplicate'))
+        if (r.review != 'rejected' && (!r.flags.split(' ').contains('duplicate') || reviewKeeps(r.review)))
           (key: '${r.storeName}|${r.personName}', id: r.punchId, type: r.punchType, at: r.punchedAt),
     ], now);
 
 /// 我的出勤（本人）：同一套規則，只看打卡（補登申請不算）
 Set<String> myMissingOutIds(List<MyAttendanceRecord> rows, DateTime now) => _missingOut([
       for (final r in rows)
-        if (r.isPunch && r.review != 'rejected' && !r.flags.contains('duplicate'))
+        if (r.isPunch && r.review != 'rejected' && (!r.flags.contains('duplicate') || reviewKeeps(r.review)))
           (key: r.storeName, id: r.id, type: r.punchType, at: r.at),
     ], now);
 
@@ -677,7 +685,7 @@ class PunchHistoryEntry {
         'amendment_approve' => '核准補登',
         'amendment_reject' => '退回補登',
         'amendment_cancel' => '取消補登',
-        'review' => decision == 'confirmed' ? '確認' : decision == 'rejected' ? '不採用' : '審核',
+        'review' => switch (decision) { 'confirmed' => '確認', 'rejected' => '不採用', 'as_in' => '改成上班', 'as_out' => '改成下班', _ => '審核' },
         _ => action,
       };
 }

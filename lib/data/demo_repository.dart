@@ -7389,6 +7389,21 @@ class DemoRepository implements Repository {
       );
   }
 
+  @override
+  Future<void> correctPunchType(String punchId, String type, String reason) async {
+    _roGuard();
+    (_reviews[punchId] ??= []).add(
+      PunchHistoryEntry(
+        at: DateTime.now(),
+        action: 'review',
+        // 改成跟原始一樣＝改回原本的（跟正式版 ops 0254 一樣記成確認）；示範的兩筆原本都是上班
+        decision: (punchId == 'demo0' || punchId == 'demo2') && type == 'in' ? 'confirmed' : (type == 'in' ? 'as_in' : 'as_out'),
+        reason: reason,
+        actorName: '示範',
+      ),
+    );
+  }
+
   String? _lastReview(String id) => _reviews[id]?.lastOrNull?.decision;
 
   @override
@@ -7453,16 +7468,17 @@ class DemoRepository implements Repository {
     for (final a in [
       // 漏打下班的是阿明昨天 18:00 那筆（跟出勤、原始紀錄、匯出同一筆；掌櫃功能測試 #21：原本寫小安，
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
-      if (!_amendFixed.containsKey('f0|out'))
+      // 店長在異常清單按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
+      if (!_amendFixed.containsKey('f0|out') && _lastReview('demo0') != 'rejected')
       AttendanceAnomaly(
-        kind: 'missing_out',
+        kind: _lastReview('demo0') == 'as_out' ? 'missing_in' : 'missing_out',
         businessDate: _mingMissDay,
         personId: 'f0',
         personName: _dn('f0', '阿明'),
         punchId: 'demo0',
         at: _at(_mingMissDay, '18:00'),
-        punchType: 'in',
-        detail: '上班後 14 小時內沒有下班',
+        punchType: _lastReview('demo0') == 'as_out' ? 'out' : 'in',
+        detail: _lastReview('demo0') == 'as_out' ? '下班前 14 小時內沒有上班' : '上班後 14 小時內沒有下班',
       ),
       // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
       if (_lastReview('demo2') == null)
@@ -7911,7 +7927,7 @@ class DemoRepository implements Repository {
       AttendanceExportRow(
         businessDate: _mingMissDay,
         personName: _dn('f0', '阿明'),
-        punchType: 'in',
+        punchType: _lastReview('demo0') == 'as_out' ? 'out' : 'in',
         punchedAt: _at(_mingMissDay, '18:00'),
         storeName: _ycName,
         source: 'qr',
@@ -7944,7 +7960,7 @@ class DemoRepository implements Repository {
         status: 'pending',
         flags: 'code_expired',
         review: demo2,
-        counted: demo2 == 'confirmed',
+        counted: reviewKeeps(demo2),
         punchId: 'demo2',
       ),
       for (final r in _att.where((r) => r.isPunch))
@@ -7959,7 +7975,7 @@ class DemoRepository implements Repository {
           flags: r.flags.join(' '),
           review: _lastReview(r.id),
           counted:
-              _lastReview(r.id) == 'confirmed' ||
+              reviewKeeps(_lastReview(r.id)) ||
               (r.status == 'ok' && _lastReview(r.id) != 'rejected'),
           punchId: r.id,
         ),
@@ -8121,7 +8137,13 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<PinPunchResult> pinPunch(String pin) async {
+  Future<PinPunchResult?> pinCheck(String pin) => _pinPunch(pin, 'check');
+
+  @override
+  Future<PinPunchResult> pinPunch(String pin, {String? type}) async => (await _pinPunch(pin, type))!;
+
+  /// [type]：'check'＝只核對密碼、回系統猜的；'in'／'out'＝員工自己按的；null＝系統判斷（ops 0254）
+  Future<PinPunchResult?> _pinPunch(String pin, String? type) async {
     if (!_isKiosk) throw Exception('message: 只有店裡的打卡用帳號可以用密碼打卡,');
     if (_kioskXc) throw Exception('message: $_xcName打卡尚未開啟,');
     final now = DateTime.now();
@@ -8161,14 +8183,18 @@ class DemoRepository implements Repository {
     }
     final name = active[personId]!;
     _pinFails = 0;
-    final type = _pinLast[personId] == 'in' ? 'out' : 'in';
-    _pinLast[personId] = type;
+    final guess = _pinLast[personId] == 'in' ? 'out' : 'in';
+    if (type == 'check') {
+      return PinPunchResult(result: 'check', personName: name, punchType: guess, remaining: 5);
+    }
+    final punchType = type ?? guess;
+    _pinLast[personId] = punchType;
     final biz = DateTime(now.year, now.month, now.day - (now.hour < 6 ? 1 : 0));
     _pinPunches.add(
       AttendanceExportRow(
         businessDate: biz,
         personName: name,
-        punchType: type,
+        punchType: punchType,
         punchedAt: now,
         storeName: _ycName,
         source: 'pin',
@@ -8181,7 +8207,7 @@ class DemoRepository implements Repository {
     return PinPunchResult(
       result: 'ok',
       personName: name,
-      punchType: type,
+      punchType: punchType,
       punchedAt: now,
       status: 'ok',
       remaining: 5,
