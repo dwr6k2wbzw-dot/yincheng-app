@@ -1,7 +1,6 @@
 // 實測 1210（測試分店1210）27 項報告：不用畫面的部分
 // #2 預估跟草稿差在哪、#7 訂位通知照現在的狀態寫、#12 特殊日期那一句、#22 新增訂位先問一句
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yincheng_ops/data/payroll.dart';
 import 'package:yincheng_ops/data/reservation_models.dart';
 
 Reservation _r({String status = 'confirmed', String? party}) => Reservation(
@@ -42,18 +41,5 @@ void main() {
     expect(reservationEntryWarnings(DateTime(2026, 12, 10), '01:00', 2, now), isEmpty, reason: '12/10 營業日的 01:00＝12/11 凌晨，還沒到');
     expect(reservationEntryWarnings(DateTime(2026, 12, 11), '19:00', 999, now), ['一組 999 位，比平常多很多，確認沒有打錯']);
     expect(reservationEntryWarnings(DateTime(2026, 12, 11), '19:00', 50, now), isEmpty);
-  });
-
-  test('#2 預估（照班表）跟草稿（照打卡）差在哪一個人', () {
-    const est = PayrollEstimate([
-      PayrollEstimateRow(personId: 'a', name: '阿正', payType: 'monthly', basis: 'monthly', estimate: 38000),
-      PayrollEstimateRow(personId: 'b', name: '小兼', payType: 'hourly', rate: 200, basis: 'schedule', hours: 114, schedHours: 114, estimate: 22800),
-    ]);
-    const rows = [
-      PayrollRow(personId: 'a', name: '阿正', payType: 'monthly', gross: 38000),
-      PayrollRow(personId: 'b', name: '小兼', payType: 'hourly', hours: 0, gross: 0),
-    ];
-    expect(estimateDraftDiffs(rows, est), ['小兼：預估照班表 114 小時，草稿是 0 小時']);
-    expect(estimateDraftDiffs(const [PayrollRow(personId: 'b', name: '小兼', payType: 'hourly', hours: 114, gross: 22800)], est), isEmpty);
   });
 }

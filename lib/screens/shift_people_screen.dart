@@ -7,11 +7,13 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/format.dart';
+import '../widgets/read_only.dart';
 import 'staff_leave.dart';
 import 'staff_screen.dart';
 
-/// 排班人員（班表頁的按鈕，老闆 2026-12-06）：誰排班、正職還是兼職，只看。
-/// 老闆 2026-12-12「正職兼職、排不排班只在一個地方改」：要改到「員工」（staff_screen.dart）點那個人。
+/// 排班人員（班表頁的按鈕，老闆 2026-12-06）：每個人排班／不排班在這裡切。
+/// 老闆 2026-12-12 晚上：排不排班改回在這裡改、只分排班／不排班（不排班＝能打卡、自動排班不排他）；
+/// 正職兼職、名字到「員工」（staff_screen.dart）點那個人改。
 class ShiftPeopleScreen extends StatefulWidget {
   const ShiftPeopleScreen({super.key, required this.membership});
   final Membership membership;
@@ -23,6 +25,27 @@ class ShiftPeopleScreen extends StatefulWidget {
 class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   List<ShiftPerson>? _people;
   Object? _error;
+  final _saving = <String>{};
+
+  bool get _canEdit => widget.membership.role == Role.owner || widget.membership.role == Role.manager;
+
+  Future<void> _setMode(ShiftPerson p, bool on) async {
+    final np = withShiftMode(p, on);
+    setState(() {
+      _saving.add(p.id);
+      _people = [for (final x in _people!) x.id == p.id ? np : x];
+    });
+    try {
+      await AppScope.of(context).repo.saveShiftPerson(widget.membership.storeId, np);
+    } catch (e) {
+      if (!mounted) return;
+      // 只把存失敗的那個人改回去（別人同時改好的不動；Codex P2）
+      setState(() => _people = [for (final x in _people!) x.id == p.id ? p : x]);
+      showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _saving.remove(p.id));
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -55,22 +78,34 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
     if (mounted) _load();
   }
 
-  /// 只看（老闆 2026-12-12「正職兼職、排不排班只在一個地方改」）：要改點了到員工
   Widget _row(ShiftPerson p) {
     final mode = staffShiftMode(p);
-    return ListTile(
+    return Padding(
       key: Key('shift-person-${p.id}'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16),
-      title: Text(p.label, style: TextStyle(color: mode == 'off' ? AppColors.muted : null)),
-      subtitle: Text(
-          [
-            p.isFull ? '正職' : '兼職',
-            switch (mode) { 'support' => '只來支援', 'off' => '不排班', _ => '排班' },
-          ].join('・'),
-          key: Key('shift-mode-${p.id}'),
-          style: const TextStyle(fontSize: AppType.small)),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: _openStaff,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(p.label, style: TextStyle(color: mode == 'off' ? AppColors.muted : null)),
+            Text(p.isFull ? '正職' : '兼職',
+                key: Key('shift-kind-${p.id}'),
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ),
+        ReadOnlyGate(
+          label: '${p.label} 排不排班',
+          child: SegmentedButton<String>(
+            key: Key('shift-mode-${p.id}'),
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'on', label: Text('排班')),
+              ButtonSegment(value: 'off', label: Text('不排班')),
+            ],
+            selected: {mode},
+            onSelectionChanged: !_canEdit || _saving.contains(p.id) ? null : (v) => _setMode(p, v.first == 'on'),
+          ),
+        ),
+      ]),
     );
   }
 
@@ -91,10 +126,9 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
                   const InfoLine(
                     icon: Icons.info_outline,
-                    text: '這裡只看誰排班；要改到「員工」',
-                    detail: '正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段）。'
-                        '「只來支援」＝在這家店能打卡、你可以手動排他，自動排班不會排他。'
-                        '要改正職兼職、排不排班，到「員工」點那個人改（同一個地方改，不會兩邊不一樣）。已經離職的人不列在這裡。',
+                    text: '不排班＝照樣能打卡，自動排班不排他',
+                    detail: '改了馬上存。不排班的人你還是可以在班表上手動排他。正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段），要改到「員工」點那個人。'
+                        '已經離職的人不列在這裡。',
                   ),
                   if (people.isNotEmpty)
                     SectionCard(
@@ -119,7 +153,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
                     key: const Key('shift-people-staff'),
                     onPressed: _openStaff,
                     icon: const Icon(Icons.badge_outlined),
-                    label: const Text('要改：到「員工」點那個人'),
+                    label: const Text('改名字、正職兼職：到「員工」'),
                   ),
                 ]),
     );

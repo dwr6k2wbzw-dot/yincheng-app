@@ -409,8 +409,6 @@ class _StaffScreenState extends State<StaffScreen> {
     final order = TextEditingController(text: '${p?.sortOrder ?? (_people.length + 1) * 10}');
     var kind = p?.kind ?? newKind;
     final role = TextEditingController(text: p?.roleCode ?? '');
-    // 排班／只來支援／不排班：只在這裡改（老闆 2026-12-12「正職兼職、排不排班只在一個地方改」）
-    var mode = p == null ? 'on' : staffShiftMode(p);
     String? errName;
     // 已經對應好的：店長不能改；店長自己那一列也不能動
     final locked = p != null && !_isOwner && (p.userVerified || _mine(p));
@@ -455,28 +453,6 @@ class _StaffScreenState extends State<StaffScreen> {
                     controller: order,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: '排在第幾個', helperText: '數字小的排在班表上面', helperMaxLines: 2)),
-              if (p != null) ...[
-                const SizedBox(height: 12),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<String>(
-                    key: const Key('staff-edit-mode'),
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(value: 'on', label: Text('排班')),
-                      ButtonSegment(value: 'support', label: Text('只來支援')),
-                      ButtonSegment(value: 'off', label: Text('不排班')),
-                    ],
-                    selected: {mode},
-                    onSelectionChanged: (v) => set(() => mode = v.first),
-                  ),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: Text(staffShiftModeNote(mode),
-                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                ),
-              ],
               if (p != null && _accounts.isNotEmpty && !locked)
                 Align(
                   alignment: Alignment.centerLeft,
@@ -531,12 +507,13 @@ class _StaffScreenState extends State<StaffScreen> {
         kind: kind,
         sortOrder: int.tryParse(order.text) ?? 0,
         hireDate: p?.hireDate,
-        active: mode != 'off',
+        // 排不排班在「排班人員」改（老闆 2026-12-12 晚上改回去），這裡照原本的
+        active: p?.active ?? true,
         roleCode: role.text.trim().isEmpty ? null : role.text.trim(),
         userId: p?.userId,
         userVerified: p?.userVerified ?? false,
         linkId: p?.linkId,
-        supportOnly: mode == 'support');
+        supportOnly: p?.supportOnly ?? false);
     try {
       await repo.saveShiftPerson(_store, np, isNew: p == null);
     } catch (e) {
@@ -1026,8 +1003,7 @@ class _StaffScreenState extends State<StaffScreen> {
             [
               p.isFull ? '正職' : '兼職',
               if (p.roleCode != null) p.roleCode!,
-              if (p.active && p.supportOnly) '只來支援',
-              if (!p.active && !gone) '不排班',
+              if (staffShiftMode(p) == 'off' && !gone) '不排班',
               if (e?.leaveDate case final d?)
                 leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
               if (linkSummary(p, _linkStores) case final l?) l,
@@ -1129,17 +1105,17 @@ class _StaffScreenState extends State<StaffScreen> {
               leading: const Icon(Icons.edit_calendar_outlined),
               title: Text('全名：${p.fullName ?? '還沒填'}'),
               // 班表、各畫面一律顯示全名；暱稱只給照片辨識、排班用（第四份報告 Q25：原本寫「暱稱・顯示在班表」像是班表顯示暱稱）
-              // 老闆 2026-12-12：正職兼職、排不排班只在這裡改，寫出來讓人知道點這裡改
+              // 排不排班在「排班人員」改（老闆 2026-12-12 晚上改回去）
               subtitle: Text(
                   [
                     [
                       p.isFull ? '正職' : '兼職',
-                      switch (staffShiftMode(p)) { 'support' => '只來支援', 'off' => '不排班', _ => '排班' },
+                      staffShiftMode(p) == 'off' ? '不排班' : '排班',
                     ].join('・'),
                     p.fullName == null || p.fullName!.isEmpty
                         ? '暱稱：${p.name}（還沒填全名，畫面上先顯示暱稱）'
                         : '暱稱：${p.name}（照片辨識、排班用；畫面上顯示全名）',
-                    '點這裡改名字、正職兼職、排不排班',
+                    '點這裡改名字、正職兼職（排不排班在「班表 → 排班人員」改）',
                   ].join('\n'),
                   style: const TextStyle(fontSize: AppType.small)),
               trailing: const Icon(Icons.chevron_right),
@@ -1593,10 +1569,10 @@ class _StaffScreenState extends State<StaffScreen> {
                     Text(
                         leaveRemovesFromList
                             ? '有人離職：點他選「離職」，他就會從名單拿掉；以前的班表、打卡、薪資都留著，舊班表上照樣有他的名字。'
-                                '只是暫時不排班（例如請長假），點他關掉「顯示在班表」就好。\n'
+                                '只是暫時不排班（例如請長假），到「班表 → 排班人員」把他改成「不排班」。\n'
                                 '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
                                 '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'
-                            : swBind('人員不會被刪除（避免舊班表對不上）；不用了就點人關掉「顯示在班表」。\n'
+                            : swBind('人員不會被刪除（避免舊班表對不上）；暫時不排班到「班表 → 排班人員」改成「不排班」。\n'
                             '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
                             '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'),
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

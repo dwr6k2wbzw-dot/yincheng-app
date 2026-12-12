@@ -1,17 +1,17 @@
 import 'models.dart';
 
 /// 員工設定簡化（ops 0252，老闆 2026-12-12「邀請、對應帳號、加入排班這些設定改成簡單易懂」）。
-/// 一個入口「新增員工」：名字、正職兼職、在哪幾家店（排班／只來支援）、要不要 App 帳號，
+/// 一個入口「新增員工」：名字、正職兼職、排不排班、要不要 App 帳號，
 /// 一次建立好每家店的人、連成同一個人、產生一組各店通用的打卡密碼、要的話產生邀請碼（他加入就自動對上）。
 
-/// 這家店對這個人：排班／只來支援／不排班
-String staffShiftMode(ShiftPerson p) => !p.active ? 'off' : (p.supportOnly ? 'support' : 'on');
+/// 這家店對這個人：排班／不排班（老闆 2026-12-12 晚上：只分這兩種）。
+/// 不排班＝資料庫的 support_only（能打卡、可以手動排，自動排班不排他）；以前停用（active＝false）的也算不排班。
+String staffShiftMode(ShiftPerson p) => p.active && !p.supportOnly ? 'on' : 'off';
 
-String staffShiftModeNote(String mode) => switch (mode) {
-      'support' => '能在這家店打卡，你可以手動排他；自動排班不排他',
-      'off' => '不在班表上、不能打卡（已經排好的月份照樣顯示）',
-      _ => '出現在班表、能打卡，自動排班會排他',
-    };
+String staffShiftModeNote(String mode) => mode == 'off' ? '能打卡、你可以手動排他；自動排班不排他' : '能打卡，自動排班會排他';
+
+/// 排班人員頁切排班／不排班要存的樣子：排班＝回到名單、自動排班排他；不排班＝只來支援（停用的人維持停用）
+ShiftPerson withShiftMode(ShiftPerson p, bool on) => on ? p.asActive().withSupportOnly(false) : p.withSupportOnly(true);
 
 /// 新增員工的結果：每家店是哪一個人、打卡密碼（只有這一次看得到）、邀請碼
 class StaffCreateResult {
@@ -60,11 +60,3 @@ List<StaffCheck> staffChecks({
       if (hasPin != null) StaffCheck('打卡密碼', hasPin, '點這裡產生'),
       if (hasPay != null) StaffCheck('薪資', hasPay, '點這裡填'),
     ];
-
-/// 新增員工可以一起加的店：店長只有目前這家；老闆是自己當老闆的所有店（同一間公司才能連成同一個人，
-/// 資料庫 staff_create 也會擋）。目前這家一定排第一。
-List<Membership> staffAddStores(Membership current, List<Membership> all) {
-  if (current.role != Role.owner) return [current];
-  final owned = all.where((m) => m.role == Role.owner && m.storeId != current.storeId).toList();
-  return [current, ...owned];
-}

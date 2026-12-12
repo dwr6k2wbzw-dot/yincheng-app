@@ -406,6 +406,9 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                             height: 1.5)),
                   ]),
             ),
+            const SizedBox(height: 20),
+            _daysCard(),
+            // 儲存放最下面（老闆 2026-12-12 晚上）；某一天公休改了馬上存，這顆存上面的每週公休、營業時間
             if (_owner) ...[
               const SizedBox(height: 20),
               FilledButton(
@@ -414,8 +417,6 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                 child: Text(_saving ? '儲存中…' : '儲存'),
               ),
             ],
-            const SizedBox(height: 20),
-            _daysCard(),
           ]),
     );
   }
