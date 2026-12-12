@@ -94,7 +94,7 @@ void main() {
     expect(find.widgetWithText(TextField, '特休 ${bizMonth().month} 月底改成剩幾天'), findsOneWidget);
   });
 
-  testWidgets('員工：全名、暱稱都沒填就按儲存，留在視窗裡提示；填了才存', (tester) async {
+  testWidgets('員工：沒填名字就按新增，留在這一頁提示；填了才建立', (tester) async {
     final repo = await signIn(tester);
     await pump(tester, repo, ScheduleScreen(membership: _owner));
     // 修改清單 #30：班表頁「排班人員」只管排班身份、加入排班；新增員工在員工資料，先選「只加到班表」
@@ -105,20 +105,22 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('staff-add-person')));
+    // 新增員工一頁填完（ops 0252）：沒填名字按新增，留在這一頁、名字下面寫原因
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
     await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
-    await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsOneWidget, reason: '沒填名字不能關掉視窗當作存好了');
-    expect(find.text('請填全名'), findsOneWidget);
+    expect(find.text('請填名字'), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-pin')), findsNothing);
 
-    await tester.enterText(find.widgetWithText(TextField, '全名'), '測試新人');
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '測試新人');
     await tester.pumpAndSettle();
-    expect(find.text('請填全名'), findsNothing);
-    await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+    expect(find.text('請填名字'), findsNothing);
+    await tester.tap(find.byKey(const Key('staff-add-go')));
     await tester.pumpAndSettle();
-    expect(find.byType(AlertDialog), findsNothing);
-    expect(find.text('測試新人'), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-pin')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('staff-add-done')));
+    await tester.pumpAndSettle();
+    expect(find.text('測試新人'), findsWidgets);
   });
 
   testWidgets('排上班被指休擋下：視窗上可以直接去「填指休」，而且先選好那個人', (tester) async {

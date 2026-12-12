@@ -19,6 +19,7 @@ import 'help_topics.dart' show searchFaq;
 import 'insurance.dart' show calcInsurance;
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'staff_add.dart';
 import 'store_hours.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
@@ -805,6 +806,7 @@ class DemoRepository implements Repository {
       userId: p.userId,
       userVerified: p.userVerified,
       linkId: p.linkId,
+      supportOnly: e.supportOnly,
     );
   }
   final _sampleShiftLog = <String, List<ShiftChange>>{};
@@ -818,7 +820,8 @@ class DemoRepository implements Repository {
     if (_demoSort.isEmpty) return [...l.where((p) => p.isFull), ...l.where((p) => !p.isFull)];
     ShiftPerson withOrder(ShiftPerson p, int o) => ShiftPerson(
         id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: o, hireDate: p.hireDate,
-        active: p.active, roleCode: p.roleCode, userId: p.userId, userVerified: p.userVerified, linkId: p.linkId);
+        active: p.active, roleCode: p.roleCode, userId: p.userId, userVerified: p.userVerified, linkId: p.linkId,
+        supportOnly: p.supportOnly);
     final out = [for (final p in l) _demoSort[p.id] == null ? p : withOrder(p, _demoSort[p.id]!)];
     final idx = {for (final (i, p) in out.indexed) p.id: i};
     out.sort((a, b) {
@@ -950,7 +953,8 @@ class DemoRepository implements Repository {
     if (!_fresh) return;
     ShiftPerson withUser(ShiftPerson p, String? u) => ShiftPerson(
         id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: p.hireDate,
-        active: p.active, roleCode: p.roleCode, userId: u, userVerified: u != null);
+        active: p.active, roleCode: p.roleCode, userId: u, userVerified: u != null, linkId: p.linkId,
+        supportOnly: p.supportOnly);
     ShiftPerson? next(ShiftPerson p) => p.id == personId
         ? withUser(p, userId)
         : (userId != null && p.userId == userId ? withUser(p, null) : null); // 同一個帳號原本對應別人：先解除
@@ -1164,6 +1168,10 @@ class DemoRepository implements Repository {
         sortOrder: i < 0 ? 100 + list.length : p.sortOrder,
         active: p.active,
         hireDate: p.hireDate,
+        userId: p.userId,
+        userVerified: p.userVerified,
+        linkId: p.linkId,
+        supportOnly: p.supportOnly,
       );
       if (i < 0) {
         list.add(row);
@@ -1190,6 +1198,8 @@ class DemoRepository implements Repository {
       hireDate: p.hireDate,
       userId: p.userId,
       userVerified: p.userVerified,
+      linkId: p.linkId,
+      supportOnly: p.supportOnly,
     );
     final k = _demoStaffPeople.indexWhere((x) => x.p.id == row.id);
     if (k >= 0) {
@@ -2137,6 +2147,53 @@ class DemoRepository implements Repository {
         shiftMode: mode,
         shiftPersonId: personId);
     return code;
+  }
+
+  @override
+  Future<StaffCreateResult> staffCreate(
+      {required String fullName,
+      required String kind,
+      required List<String> stores,
+      List<String> support = const [],
+      Role? role,
+      bool pin = true}) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 只有老闆或店長可以新增員工,');
+    final full = fullName.trim();
+    if (full.isEmpty) throw Exception('message: 請填名字,');
+    final all = [...stores, ...support.where((s) => !stores.contains(s))];
+    if (all.isEmpty) throw Exception('message: 請至少勾一家店,');
+    final link = all.length > 1 ? 'lk${++_seq}' : null;
+    final people = <String, String>{};
+    for (final s in all) {
+      // 暱稱同一家店不能重複：後面加 2、3…（同正式版）
+      final base = full.length > 20 ? full.substring(0, 20) : full;
+      var nick = base;
+      for (var n = 2;; n++) {
+        try {
+          await saveShiftPerson(
+              s,
+              ShiftPerson(id: '', name: nick, fullName: full, kind: kind, linkId: link, supportOnly: support.contains(s)),
+              isNew: true);
+          break;
+        } catch (e) {
+          if (!'$e'.contains('duplicate') || n > 20) rethrow;
+          nick = '${base.length > 18 ? base.substring(0, 18) : base}$n';
+        }
+      }
+      final made = (await shiftMonth(s, DateTime.now())).people.where((p) => p.name == nick).lastOrNull;
+      if (made != null) people[s] = made.id;
+    }
+    String? thePin;
+    if (pin && people.isNotEmpty) {
+      final first = people.values.first;
+      thePin = (await pinSet(first, null)).pin;
+      for (final id in people.values) {
+        if (thePin != null) _pins[id] = thePin;
+      }
+    }
+    final code = role == null ? null : await createInvite(all, role, full);
+    return StaffCreateResult(people: people, pin: thePin, code: code);
   }
 
   @override

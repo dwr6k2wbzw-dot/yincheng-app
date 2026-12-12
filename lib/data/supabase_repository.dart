@@ -16,6 +16,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'staff_add.dart';
 import 'store_hours.dart';
 import 'account_delete.dart';
 import 'sales_tax.dart';
@@ -238,6 +239,25 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> createInvite(List<String> storeIds, Role role, String name) async =>
       await _db.rpc('create_invite', params: {'p_stores': storeIds, 'p_role': role.name, 'p_name': name}) as String;
+  @override
+  Future<StaffCreateResult> staffCreate(
+      {required String fullName,
+      required String kind,
+      required List<String> stores,
+      List<String> support = const [],
+      Role? role,
+      bool pin = true}) async {
+    final r = await _db.rpc('staff_create', params: {
+      'p_full_name': fullName,
+      'p_kind': kind,
+      'p_stores': stores,
+      'p_support': support,
+      'p_role': role?.name,
+      'p_pin': pin,
+    });
+    return StaffCreateResult.fromJson(Map<String, dynamic>.from(r as Map));
+  }
+
   @override
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name,
       {String mode = 'new', String? personId}) async {
@@ -1199,6 +1219,8 @@ class SupabaseRepository implements Repository {
       'hire_date': p.hireDate == null ? null : _day.format(p.hireDate!),
       'active': p.active,
       'role_code': (p.roleCode?.trim().isEmpty ?? true) ? null : p.roleCode!.trim(),
+      // ops 0252：只來支援（自動排班不排他）
+      'support_only': p.supportOnly,
     };
     if (isNew) {
       await _db.from('shift_people').insert({...v, 'store_id': storeId});

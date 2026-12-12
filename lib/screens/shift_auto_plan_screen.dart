@@ -165,7 +165,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   List<ShiftPerson> get _people {
-    final ps = _cur!.people.where((p) => p.active && _leaveAfter(p.id) != 0).toList();
+    // 只來支援的人（ops 0252）：自動排班不排他，手動排的照舊
+    final ps = _cur!.people.where((p) => p.active && !p.supportOnly && _leaveAfter(p.id) != 0).toList();
     return [...ps.where((p) => p.isFull), ...ps.where((p) => !p.isFull)];
   }
 

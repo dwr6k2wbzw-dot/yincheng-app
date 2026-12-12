@@ -866,7 +866,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
       }
       if (hire != p.hireDate) {
-        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId));
+        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId, supportOnly: p.supportOnly));
       }
       _reload();
     } catch (e) {

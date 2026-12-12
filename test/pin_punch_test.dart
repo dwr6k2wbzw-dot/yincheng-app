@@ -283,8 +283,11 @@ void main() {
 
     testWidgets('老闆：員工資料看得到設了沒、看不到密碼；太好猜的被擋、不能跟別人同一組，隨機產生只顯示一次', (tester) async {
       final repo = await openStaff(tester, 'owner@x', Role.owner);
-      expect(find.textContaining('打卡密碼已設定'), findsNWidgets(2)); // 阿哲、小魚
-      expect(find.textContaining('打卡密碼未設定'), findsWidgets);
+      Finder check(String end) => find.byWidgetPredicate((w) => w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('staff-check-') &&
+          (w.key! as ValueKey<String>).value.endsWith(end));
+      expect(check('-打卡密碼-ok'), findsNWidgets(2)); // 阿哲、小魚
+      expect(check('-打卡密碼-todo'), findsWidgets);
       expect(find.textContaining('2580'), findsNothing);
       await openEntry(tester, '陳怡安');
       expect(find.text('打卡密碼：未設定'), findsOneWidget);

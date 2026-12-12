@@ -11,6 +11,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'staff_add.dart';
 import 'schedule_publish.dart';
 import 'store_hours.dart';
 import 'account_delete.dart';
@@ -129,6 +130,16 @@ abstract class Repository {
   /// 邀請時一起決定班表（ops 0204，修改清單 #30）：mode＝new 加入後新增到班表（預設）／person 對到班表上
   /// 已經有、還沒對應帳號的 [personId]（只能一家店）／none 不排班。用碼加入就自動對應、直接生效
   Future<String> createStaffInvite(List<String> storeIds, Role role, String name, {String mode = 'new', String? personId});
+
+  /// 新增員工一次搞定（ops 0252）：每家店建立一個人（排班／只來支援）、連成同一個人、
+  /// 產生一組各店通用的打卡密碼（pin: true）、要 App 帳號（role 有給）就產生邀請碼（他加入自動對上）
+  Future<StaffCreateResult> staffCreate(
+      {required String fullName,
+      required String kind,
+      required List<String> stores,
+      List<String> support = const [],
+      Role? role,
+      bool pin = true});
   Future<List<MemberInfo>> storeMembers(String storeId);
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
