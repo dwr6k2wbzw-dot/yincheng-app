@@ -55,6 +55,15 @@ void main() {
     expect(isClosedDay(ReservationSpecialDay(day: d, note: '公休')), isFalse);
   });
 
+  test('設公休保留原本的說明、取消公休放回去（Codex P2）', () {
+    expect(closedNote(null), '公休');
+    expect(closedNote('節日限定菜單'), '公休・節日限定菜單');
+    expect(closedNote('過年公休'), '過年公休');
+    expect(reopenedNote('公休・節日限定菜單'), '節日限定菜單');
+    expect(reopenedNote('公休'), isNull);
+    expect(reopenedNote('過年公休'), '過年公休');
+  });
+
   testWidgets('店家資料：兩家店改不了店名；客人看到的店名地址電話、抬頭都在這裡改', (tester) async {
     final repo = await _repo(tester);
     await tester.pumpWidget(_wrap(repo, StoreInfoScreen(membership: _owner)));
