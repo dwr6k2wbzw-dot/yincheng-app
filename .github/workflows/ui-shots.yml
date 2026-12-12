@@ -45,8 +45,6 @@ jobs:
           mkdir -p shots && cd shots && npm init -y >/dev/null && npm i playwright@1.48.2 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           cp ../new/tool/ui_shots/shoot.mjs .
           for d in new old; do node shoot.mjs "http://localhost:8080/$d/?auto=1" "out/$d"; done
-          # 新版的操作流程截圖（tool/ui_shots/flow_*.mjs，有才跑；失敗不擋）
-          for f in ../new/tool/ui_shots/flow_*.mjs; do [ -f "$f" ] || continue; cp "$f" .; n=$(basename "$f" .mjs); node "$n.mjs" "http://localhost:8080/new/?auto=1" "out/$n" || true; done
           ls out/*
       - name: 放到 ui-shots 分支
         run: |
