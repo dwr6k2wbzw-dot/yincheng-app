@@ -90,4 +90,36 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(find.byKey(const Key('anomaly-keep-demo2')), findsNothing);
   });
+
+  testWidgets('原始紀錄：漏打下班那筆按「其實是下班」→ 不再寫漏打下班；改成不採用再改成確認 → 回到上班（Codex P2）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+    final row = (await tester.runAsync(() => repo.attendanceExport('yc', DateTime(2000), DateTime(2100))))!
+        .firstWhere((r) => r.punchId == 'demo0');
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(800, 1400);
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PunchDetailScreen(row: row, missingOut: true))));
+    await tester.pumpAndSettle();
+    Future<void> reason(String button) async {
+      await tester.tap(find.text(button));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), '測試原因');
+      await tester.tap(find.widgetWithText(FilledButton, '確定'));
+      await tester.pumpAndSettle();
+    }
+
+    expect(find.textContaining('目前：漏打下班'), findsOneWidget);
+    await reason('其實是下班');
+    expect(find.textContaining('目前：漏打下班'), findsNothing);
+    expect(find.textContaining('目前：店長改成下班'), findsOneWidget);
+    await reason('改成不採用');
+    await reason('改成確認');
+    expect(find.textContaining('阿明・上班').evaluate().isNotEmpty || find.textContaining('・上班').evaluate().isNotEmpty, isTrue,
+        reason: '確認＝照原本記的上班');
+    expect(find.text('其實是下班'), findsOneWidget, reason: '回到上班，再按一次就是改成下班（不會指錯方向）');
+  });
 }

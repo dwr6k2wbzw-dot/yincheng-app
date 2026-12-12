@@ -662,6 +662,8 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
       showMessage(context, confirm ? '已確認' : '已標不採用');
       setState(() {
         _decision = confirm ? 'confirmed' : 'rejected';
+        if (confirm) _type = _rawType; // 確認＝照原本記的類別（更正過的也改回；Codex P2）
+        _changed = true;
         _future = _load();
       });
     } catch (e) {
@@ -685,6 +687,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
       setState(() {
         _decision = revert ? 'confirmed' : (to == 'in' ? 'as_in' : 'as_out');
         _type = to;
+        _changed = true;
         _future = _load();
       });
     } catch (e) {
@@ -693,6 +696,14 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
   }
 
   String? _type; // 這次更正後的類別（畫面上先更新）
+  bool _changed = false; // 這次審過、改過：原本的「漏打下班」不一定還成立，不再照它寫（Codex P2）
+
+  /// 原始記的類別：匯出給的是更正後的，更正過就反過來
+  String get _rawType {
+    final r = widget.row;
+    final corrected = r.review == 'as_in' || r.review == 'as_out';
+    return corrected ? (r.punchType == 'in' ? 'out' : 'in') : r.punchType;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -708,7 +719,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
         Text('${_mdHm(r.punchedAt)}・${r.storeName}・營業日 ${_md.format(r.businessDate)}', style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         Text(switch (current) {
-          _ when widget.missingOut && current != 'rejected' => '目前：漏打下班（這段不計入工時，要本人補登下班）',
+          _ when widget.missingOut && !_changed && current != 'rejected' => '目前：漏打下班（這段不計入工時，要本人補登下班）',
           'confirmed' => '目前：已確認（計入工時）',
           'rejected' => '目前：不採用（不計入工時）',
           'as_in' || 'as_out' => '目前：店長改成${punchTypeLabel(type)}（計入工時；原本記成${punchTypeLabel(other)}）',
@@ -718,7 +729,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
                   ? '目前：補登已核准（計入工時）'
                   : '目前：正常（計入工時）',
         }, style: TextStyle(
-            color: widget.missingOut && current != 'rejected'
+            color: widget.missingOut && !_changed && current != 'rejected'
                 ? AppColors.bad
                 : current == null && r.status == 'pending'
                     ? AppColors.warn
