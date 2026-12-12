@@ -55,6 +55,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
   /// 能不能「改」由表單判斷（Excel 匯入的那筆正職只能看，見 RevenueFormScreen._readOnly）
   bool _canOpenRow(RevenueEntry e) => _canWrite;
 
+  /// 這一天點進去改得了嗎：匯入的資料只有老闆、店長能改（GPT63B-10：正職在日結明細看到「修改」，按進去才說不能改；
+  /// 跟修改頁的 `_readOnly` 同一套）
+  bool _canEditRow(RevenueEntry e) => _canOpenRow(e) && !(e.source == 'import' && !widget.membership.isManager);
+
   /// 營收搬家（ops 0168）：老闆、店長匯入過去的營收、匯出。老闆 2026-11-27：公版功能只在公版（自助註冊那一份）出現，
   /// 隱城／小城外這一份畫面不變
   bool get _canImport => AppConfig.selfSignup && widget.membership.isManager;
@@ -232,7 +236,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
     final pays = lines.inUse && e.lines != null
         ? [for (final l in lines.shown('pay', amounts)) if ((amounts[l.id] ?? 0) != 0) (l.name, amounts[l.id]!)]
         : [('現金', e.cash), ('刷卡', e.creditCard + e.amex)];
-    final edit = _canOpenRow(e);
+    final edit = _canEditRow(e);
     Widget row(String k, String v, {Color? color, bool bold = false, Key? key}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(children: [

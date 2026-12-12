@@ -34,11 +34,17 @@ class StaffCreateResult {
 enum StaffStoreMode { none, schedule, support }
 
 /// 送出前檢查：回錯誤訊息（null＝可以送）
-String? staffAddProblem({required String name, required Map<String, StaffStoreMode> stores}) {
+String? staffAddProblem({required String name, required Map<String, StaffStoreMode> stores, Iterable<String> taken = const []}) {
   if (name.trim().isEmpty) return '請填名字';
+  final n = name.trim();
+  // GPT63B-14：同名的兩個人在班表上分不出來（打卡、薪資也容易對錯人）
+  if (taken.any((t) => t.trim() == n)) return staffNameTaken(n);
   if (!stores.values.any((m) => m != StaffStoreMode.none)) return '請至少選一家店';
   return null;
 }
+
+/// 新增員工的名字跟這家店已經有的人一樣時說的話
+String staffNameTaken(String name) => '已經有一位「$name」了，同名的請在名字後面加上區別（例如：${name}B）';
 
 /// 員工卡的三項：App 帳號、打卡密碼、薪資（null＝這個人不用、或我看不到）
 class StaffCheck {

@@ -312,6 +312,17 @@ String? reservationNoticeBody(String title, String? body, Reservation? r) {
 
 /// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
 /// 「0912-345-678」→「0912-***-678」；按「打電話」照樣撥得出去
+/// 店家新增／改訂位時電話哪裡不對（GPT63B-13：後台可以存 0000000000，客人訂位頁會擋）：
+/// 不到 8 個數字、整串同一個數字。沒填回 null（電話可以不填）；跟原本一樣（舊資料）不擋。
+String? reservationPhoneProblem(String phone, {String? original}) {
+  final p = phone.trim();
+  if (p.isEmpty || p == (original ?? '').trim()) return null;
+  final digits = p.replaceAll(RegExp(r'[^0-9]'), '');
+  if (digits.length < 8) return '電話看起來不完整';
+  if (RegExp(r'^(\d)\1*$').hasMatch(digits)) return '電話看起來不對（整串同一個數字）';
+  return null;
+}
+
 String maskPhone(String phone) {
   final d = phone.replaceAll(RegExp(r'[^0-9]'), '');
   if (d.length < 7) return d.isEmpty ? phone : '***';

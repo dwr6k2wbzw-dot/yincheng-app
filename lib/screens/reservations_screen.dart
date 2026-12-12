@@ -1351,9 +1351,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       _nameErr = _needTitle(raw, title)
           ? '請選先生或小姐'
           : (name.isEmpty ? '請填姓名' : null);
-      _phoneErr = phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8
-          ? '電話看起來不完整'
-          : (phone.isEmpty && email.isEmpty && !walkIn ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
+      _phoneErr = reservationPhoneProblem(phone, original: widget.existing?.phone) ??
+          (phone.isEmpty && email.isEmpty && !walkIn ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
     });
     final first = [(_timeErr, _timeKey), (_nameErr, _nameKey), (_phoneErr, _phoneKey)]
         .where((x) => x.$1 != null)
@@ -1412,8 +1411,9 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       return;
     }
     // 電話可以不填（老闆 2026-10-17）；有填就要像電話
-    if (phone.isNotEmpty && phone.replaceAll(RegExp(r'[^0-9]'), '').length < 8) {
-      showMessage(context, '電話看起來不完整（可以留空白）', error: true);
+    final phoneWhy = reservationPhoneProblem(phone, original: widget.existing?.phone);
+    if (phoneWhy != null) {
+      showMessage(context, '$phoneWhy（可以留空白）', error: true);
       return;
     }
     // 時間已經過了、人數特別多：先問一句（實測 1210 #22）；現場客本來就是現在，不問；改訂位沒動日期時間、人數不問

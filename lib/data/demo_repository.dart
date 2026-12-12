@@ -1933,7 +1933,8 @@ class DemoRepository implements Repository {
       assignPersonId: r.assignPersonId,
       assignOnShift: r.assignOnShift,
       active: r.active,
-      createdBy: isNew ? currentUserId : r.createdBy,
+      // 建立者照原本那一筆（GPT63B-07：改的時候畫面送的 createdBy 是空的，改一次之後就不能再改、刪）
+      createdBy: isNew ? currentUserId : (_reminders.where((e) => e.id == r.id).firstOrNull?.createdBy ?? r.createdBy),
     );
     _reminders.removeWhere((e) => e.id == x.id);
     _reminders.add(x);
@@ -4658,7 +4659,9 @@ class DemoRepository implements Repository {
     List<AssistTurn> history,
   ) async {
     await Future<void>.delayed(const Duration(milliseconds: 600));
-    final p = (await bookingProfile(storeId))!;
+    // GPT63B-06：剛開的店還沒有訂位頁，原本這裡 null 直接出錯（連問營業額都回程式錯誤）
+    final p = await bookingProfile(storeId);
+    if (p == null) return const AssistReply(reply: '這家店還沒設定線上訂位，先到「訂位」→「訂位設定」打開線上訂位。');
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
     String iso(DateTime d) => d.toIso8601String().substring(0, 10);
@@ -9965,6 +9968,19 @@ class DemoRepository implements Repository {
           '${[for (final r in rows.take(3)) '・${r.name} ${hr(h(r))} 小時（${r.schedDays} 天）'].join('\n')}\n'
           '照這個月的班表時數算（還沒打卡的照排班時間）。',
           [data('薪資預估 ${today.month} 月')]);
+    }
+    // GPT63B-08：問「今天／昨天營業額」原本回全部日子的合計；營業日照凌晨 6 點切（assistantToday）
+    final dayBack = q.contains('今天') || q.contains('今日') ? 0 : (q.contains('昨天') ? 1 : null);
+    if (dayBack != null && has(['營業額', '營收', '生意', '收入', '做了多少'])) {
+      final d = DateTime(today.year, today.month, today.day).subtract(Duration(days: dayBack));
+      final e = _revList(storeId).where((e) => sameDay(e.bizDate, d) && e.received > 0).firstOrNull;
+      final label = '${md(d)}（${wd[d.weekday]}）';
+      if (e == null) {
+        return DocAnswer('$label還沒有登記營收${dayBack == 0 ? '（今天還沒日結）' : ''}。日結登記之後再問我。', [data('營業額 ${md(d)}')]);
+      }
+      return DocAnswer(
+          '$label營業額 ${_n0(e.received)} 元${e.guests > 0 ? '，來客 ${e.guests} 位，客單價 ${_n0(e.received / e.guests)} 元' : ''}。',
+          [data('營業額 ${md(d)}')]);
     }
     if (has(['營業額', '營收', '生意', '賺', '星期', '週一', '週二', '週三', '週四', '週五', '週六', '週日', '禮拜'])) {
       final rev = [for (final e in _revList(storeId)) if (e.received > 0) e]..sort((a, b) => a.bizDate.compareTo(b.bizDate));

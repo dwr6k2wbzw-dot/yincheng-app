@@ -101,6 +101,31 @@ void main() {
       expect(problems.last, '庫存不能打負號，後面的數字沒有打進去');
     });
 
+    // GPT63B-01～04：先填 123、全選，再一個字一個字打 -500 → 存成 500
+    test('全選原本的數字再打 -500 → 空白，不會變成 500；盤點、安全量（小數欄）也一樣', () {
+      TextEditingValue typeSel(NumberInputGuard guard, TextEditingValue cur, String chars) {
+        for (final ch in chars.split('')) {
+          final s0 = cur.selection.start, e0 = cur.selection.end;
+          cur = guard.formatEditUpdate(cur,
+              TextEditingValue(text: cur.text.replaceRange(s0, e0, ch), selection: TextSelection.collapsed(offset: s0 + 1)));
+        }
+        return cur;
+      }
+
+      const all = TextEditingValue(text: '123', selection: TextSelection(baseOffset: 0, extentOffset: 3));
+      expect(typeSel(g, all, '-500').text, '');
+      expect(problems.first, '不能打負號');
+      expect(problems.skip(1), everyElement('不能打負號，後面的數字沒有打進去'));
+      final d = NumberInputGuard(onProblem: problems.add, decimals: true, negative: '庫存不能打負號', now: () => now);
+      expect(typeSel(d, const TextEditingValue(text: '6', selection: TextSelection(baseOffset: 0, extentOffset: 1)), '-3.5').text, '');
+      // 只選了一部分：選的那段拿掉，後面的數字也不收
+      final p = NumberInputGuard(onProblem: problems.add, now: () => now);
+      expect(typeSel(p, const TextEditingValue(text: '1234', selection: TextSelection(baseOffset: 1, extentOffset: 3)), '-9').text, '14');
+      // 全選打正數照常蓋掉
+      final q = NumberInputGuard(onProblem: problems.add, now: () => now);
+      expect(typeSel(q, all, '45').text, '45');
+    });
+
     test('可以有小數的欄位照常', () {
       final d = NumberInputGuard(onProblem: problems.add, decimals: true);
       var cur = at('');
