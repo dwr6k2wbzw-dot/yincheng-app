@@ -559,6 +559,7 @@ class DemoRepository implements Repository {
     _pins.clear();
     _pinLast.clear();
     _pinPunches.clear();
+    _pinPerson.clear();
     _punchExempt.clear();
     _payRows.clear();
     _payStatus.clear();
@@ -3813,6 +3814,8 @@ class DemoRepository implements Repository {
             paidBy: p.paidBy,
             reconciled: false,
             source: 'app',
+            // 建立者：正職能改、刪自己新增的（GPT63-04：示範版沒記，正職點自己剛建的進貨沒有修改、刪除）
+            createdBy: currentUserId,
             // 勾「沒有單據可以拍」要記下來（第四份報告 Q19：示範版沒存，「沒單據」篩選找不到；正式版送 p_no_receipt）
             noReceipt: p.noReceipt && p.photoJpeg == null,
           ),
@@ -3952,6 +3955,10 @@ class DemoRepository implements Repository {
       paidBy: p.paidBy,
       reconciled: reconciled,
       source: p.source,
+      createdBy: p.createdBy, // 核銷不改建立者、沒單據、照片、算到下個月
+      nextMonth: p.nextMonth,
+      noReceipt: p.noReceipt,
+      photoPath: p.photoPath,
     );
   }
 
@@ -7397,7 +7404,10 @@ class DemoRepository implements Repository {
         at: DateTime.now(),
         action: 'review',
         // 改成跟原始一樣＝改回原本的（跟正式版 ops 0254 一樣記成確認）；示範的兩筆原本都是上班
-        decision: (punchId == 'demo0' || punchId == 'demo2') && type == 'in' ? 'confirmed' : (type == 'in' ? 'as_in' : 'as_out'),
+        decision: type == (_pinPunches.where((r) => r.punchId == punchId).firstOrNull?.punchType ??
+                    ((punchId == 'demo0' || punchId == 'demo2') ? 'in' : null))
+            ? 'confirmed'
+            : (type == 'in' ? 'as_in' : 'as_out'),
         reason: reason,
         actorName: '示範',
       ),
@@ -7462,7 +7472,8 @@ class DemoRepository implements Repository {
     String storeId,
     DateTime from,
     DateTime to,
-  ) async => _fresh ? [] : [
+  ) async => [
+    // 剛建的店（_fresh）沒有範例的那幾筆，只有自己打的卡（Codex P2：重複按的也要列出來）
     // 照選的期間過濾、時間固定在那天幾點（第四份報告 Q29：原本選哪個期間都一樣，時間每次打開都跟著現在往後跑；
     // 小魚那筆跟原始紀錄、出勤一樣是昨天 19:02）
     for (final a in [
@@ -7470,7 +7481,7 @@ class DemoRepository implements Repository {
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
       // 店長在異常清單按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
       // 改成下班之後，要補的是上班（Codex P2：補了上班要不再列）
-      if (!_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
+      if (!_fresh && !_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
       AttendanceAnomaly(
         kind: _lastReview('demo0') == 'as_out' ? 'missing_in' : 'missing_out',
         businessDate: _mingMissDay,
@@ -7482,7 +7493,7 @@ class DemoRepository implements Repository {
         detail: _lastReview('demo0') == 'as_out' ? '下班前 14 小時內沒有上班' : '上班後 14 小時內沒有下班',
       ),
       // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
-      if (_lastReview('demo2') == null)
+      if (!_fresh && _lastReview('demo2') == null)
       AttendanceAnomaly(
         kind: 'pending',
         businessDate: _daysAgo(1),
@@ -7493,6 +7504,20 @@ class DemoRepository implements Repository {
         punchType: 'in',
         detail: 'QR 碼過期',
       ),
+    // 密碼打卡 10 分鐘內重複按的（GPT63-02）：審過就不列
+    for (final r in _pinPunches)
+      if (r.flags == 'duplicate' && _lastReview(r.punchId) == null)
+        AttendanceAnomaly(
+          kind: 'duplicate',
+          businessDate: r.businessDate,
+          personId: _pinPerson[r.punchId],
+          personName: r.personName,
+          punchId: r.punchId,
+          at: r.punchedAt,
+          punchType: r.punchType,
+          detail: '10 分鐘內重複按',
+        ),
+    if (!_fresh)
     for (final a in _att.where(
       (r) => r.kind == 'amendment' && r.status == 'pending',
     ))
@@ -7924,7 +7949,7 @@ class DemoRepository implements Repository {
     DateTime from,
     DateTime to,
   ) async {
-    if (_fresh) return [..._pinPunches];
+    if (_fresh) return _pinRows;
     final d = _daysAgo(1);
     final demo2 = _lastReview('demo2');
     return [
@@ -7996,7 +8021,7 @@ class DemoRepository implements Repository {
               (r.status == 'ok' && _lastReview(r.id) != 'rejected'),
           punchId: r.id,
         ),
-      ..._pinPunches,
+      ..._pinRows,
     ];
   }
 
@@ -8131,6 +8156,32 @@ class DemoRepository implements Repository {
   final _pinRandom = math.Random();
   final _pinLast = <String, String>{}; // 每個人上一次打的是上班還是下班
   final _pinPunches = <AttendanceExportRow>[];
+  final _pinPerson = <String, String>{}; // 密碼打卡那筆是誰（personId）
+
+  /// 密碼打卡那筆現在算上班還下班（店長更正過照更正的）
+  String _pinType(AttendanceExportRow r) => switch (_lastReview(r.punchId)) {
+        'as_in' => 'in',
+        'as_out' => 'out',
+        _ => r.punchType,
+      };
+
+  /// 密碼打卡照最新的審核（確認、不採用、改上下班）：跟 QR 那幾筆一樣
+  List<AttendanceExportRow> get _pinRows => [
+        for (final r in _pinPunches)
+          AttendanceExportRow(
+            businessDate: r.businessDate,
+            personName: r.personName,
+            punchType: _pinType(r),
+            punchedAt: r.punchedAt,
+            storeName: r.storeName,
+            source: r.source,
+            status: r.status,
+            flags: r.flags,
+            review: _lastReview(r.punchId),
+            counted: reviewKeeps(_lastReview(r.punchId)) || (r.status == 'ok' && _lastReview(r.punchId) != 'rejected'),
+            punchId: r.punchId,
+          ),
+      ];
   int _pinFails = 0;
   DateTime? _pinLockedUntil;
 
@@ -8201,12 +8252,25 @@ class DemoRepository implements Repository {
     final name = active[personId]!;
     _pinFails = 0;
     final guess = _pinLast[personId] == 'in' ? 'out' : 'in';
+    // 跟正式版 ops 0254 一樣：10 分鐘內再按同一種＝重複，先記下來等店長確認、不計入工時
+    // （GPT63-02：示範版同一分鐘按兩次上班，兩筆都算正常）。上一筆照店長更正後的類別
+    final prev = _pinPunches.where((r) => _pinPerson[r.punchId] == personId).lastOrNull;
+    final prevType = prev == null ? null : _pinType(prev);
+    final recent = prev != null && now.difference(prev.punchedAt) < const Duration(minutes: 10);
     if (type == 'check') {
-      return PinPunchResult(result: 'check', personName: name, punchType: guess, remaining: 5);
+      return PinPunchResult(
+          result: 'check',
+          personName: name,
+          punchType: guess,
+          remaining: 5,
+          message: recent ? '${now.difference(prev.punchedAt).inMinutes} 分鐘前打過${punchTypeLabel(prevType!)}卡' : '');
     }
-    final punchType = type ?? guess;
+    final dup = recent && (type == null || type == prevType);
+    final punchType = dup ? prevType! : type ?? guess;
     _pinLast[personId] = punchType;
     final biz = DateTime(now.year, now.month, now.day - (now.hour < 6 ? 1 : 0));
+    final id = 'pin${_seq++}';
+    _pinPerson[id] = personId;
     _pinPunches.add(
       AttendanceExportRow(
         businessDate: biz,
@@ -8215,10 +8279,10 @@ class DemoRepository implements Repository {
         punchedAt: now,
         storeName: _ycName,
         source: 'pin',
-        status: 'ok',
-        flags: '',
-        counted: true,
-        punchId: 'pin${_seq++}',
+        status: dup ? 'pending' : 'ok',
+        flags: dup ? 'duplicate' : '',
+        counted: !dup,
+        punchId: id,
       ),
     );
     return PinPunchResult(
@@ -8226,8 +8290,10 @@ class DemoRepository implements Repository {
       personName: name,
       punchType: punchType,
       punchedAt: now,
-      status: 'ok',
+      status: dup ? 'pending' : 'ok',
+      flags: dup ? const ['duplicate'] : const [],
       remaining: 5,
+      message: dup ? '10 分鐘內打過了，這筆先記下來，等店長確認' : '',
     );
   }
 

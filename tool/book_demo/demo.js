@@ -103,9 +103,12 @@
       if (day.closed) fail('這天不開放線上訂位');
       if (!day.slots.some((x) => x.time === a.p_time)) fail('這個時段不開放，請選別的時間');
       if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
-      // 聯絡資料（同正式 book_reservation：電話 8～20 碼，英文日文可以不填；Email 要有 @ 和 .；掌櫃功能測試 #9）
+      // 聯絡資料（同正式 book_reservation：電話 8～20 碼、不能整串同一個數字（ops 0255，GPT63-08），英文日文可以不填；
+      // Email 要有 @ 和 .；掌櫃功能測試 #9）
       const phoneDigits = String(a.p_phone || '').replace(/[^0-9+]/g, '');
-      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) && (phoneDigits.length < 8 || phoneDigits.length > 20)) {
+      const onlyDigits = phoneDigits.replace(/\D/g, '');
+      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) &&
+          (phoneDigits.length < 8 || phoneDigits.length > 20 || /^(\d)\1*$/.test(onlyDigits))) {
         fail('請填寫正確的電話');
       }
       const em = String(a.p_email || '').trim();

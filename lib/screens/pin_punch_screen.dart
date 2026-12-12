@@ -273,7 +273,8 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
       Text('你要打上班還是下班？', style: TextStyle(color: AppColors.muted, fontSize: AppType.body * z)),
       if (c.message.isNotEmpty) ...[
         SizedBox(height: 8 * z),
-        Text(c.message, key: const Key('punch-recent'), textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn, fontSize: AppType.body * z)),
+        // 不到 1 分鐘資料庫寫「0 分鐘前」，畫面上寫「剛剛」
+        Text(c.message.replaceFirst(RegExp(r'^0 分鐘前'), '剛剛'), key: const Key('punch-recent'), textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn, fontSize: AppType.body * z)),
       ],
       SizedBox(height: 24 * z),
       Row(children: [pick('in'), pick('out')]),

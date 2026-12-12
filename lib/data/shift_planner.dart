@@ -742,7 +742,11 @@ PlanCheck validateSchedule({
         issues.add(PlanIssue('short', 2, '${dl(d)}少 ${need - s} 人$offNote', days: [d]));
       } else if (s > need) {
         over += s - need;
-        issues.add(PlanIssue('over', 3, need == 0 ? '${dl(d)}不用排人卻排了 $s 人' : '${dl(d)}多排 ${s - need} 人（要 $need 人）', days: [d]));
+        // 不用排人（公休、或那天設 0 人）卻有人上班：列成要處理的問題，不能說「沒有問題」
+        // （GPT63-03：已經排好班才加公休，保留已排好的格子，兩個人照樣上班，結論卻寫沒有問題）
+        issues.add(need == 0
+            ? PlanIssue('closedWork', 1, '${dl(d)}公休（不用排人）卻排了 $s 人上班：要營業就把那天改回營業，不然請清掉那幾格', days: [d])
+            : PlanIssue('over', 3, '${dl(d)}多排 ${s - need} 人（要 $need 人）', days: [d]));
       }
     } else {
       // 照班別設人數：每個班別各自算（兼職的時段算進最像的班別）

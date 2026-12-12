@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
@@ -17,6 +16,7 @@ import 'stock_order_screen.dart';
 import 'stock_receive_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
@@ -530,11 +530,13 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
           Text(widget.last == null ? '還沒盤過' : '上次 ${fmtQty(widget.last!.qty)} ${p.unit}・${countAge(widget.last)}',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 14),
-          TextField(
+          // 打 -3 不能變成 3（GPT63-07）：負號後面的數字也不收、欄位下面說原因
+          NumberField(
             controller: _ctrl,
             autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+            decimals: true,
+            grouping: false,
+            negative: '庫存不能打負號',
             style: const TextStyle(fontSize: AppType.display, fontFeatures: tabular),
             decoration: InputDecoration(
               labelText: '現在有多少',
@@ -710,11 +712,12 @@ class _StockCountScreenState extends State<StockCountScreen> {
 
           return AlertDialog(
             title: Text(p.name),
-            content: TextField(
+            content: NumberField(
               controller: ctrl,
               autofocus: true,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+              decimals: true,
+              grouping: false,
+              negative: '庫存不能打負號',
               decoration: InputDecoration(
                 labelText: '現在有多少',
                 suffixText: p.unit,
@@ -1390,10 +1393,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   label: Text(u), selected: _unit.text.trim() == u, onSelected: (_) => setState(() => _unit.text = u)),
           ]),
           const SizedBox(height: 14),
-          TextField(
+          NumberField(
             controller: _par,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+            decimals: true,
+            grouping: false,
+            negative: '安全量不能打負號',
             decoration: const InputDecoration(labelText: '安全量（選填，低於這個數量就提醒）'),
           ),
           if (widget.membership.isManager) ...[

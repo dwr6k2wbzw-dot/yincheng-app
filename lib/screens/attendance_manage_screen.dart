@@ -571,9 +571,19 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
         _future = _load();
       });
 
+  /// 多讀前一天：前一個營業日晚上的上班卡，配今天早上的下班卡（Codex P2：不然看「今天」時下班卡變成漏打上班）。
+  /// 畫面上只列選的期間。
   Future<List<AttendanceExportRow>> _load() {
     final d = _rangeDates(_range);
-    return AppScope.of(context).repo.attendanceExport(widget.membership.storeId, d.from, d.to);
+    return AppScope.of(context).repo.attendanceExport(
+        widget.membership.storeId, d.from.subtract(const Duration(days: 1)), d.to);
+  }
+
+  /// 選的期間裡的（照營業日）
+  List<AttendanceExportRow> _shown(List<AttendanceExportRow> all) {
+    final f = _rangeDates(_range).from;
+    final from = DateTime(f.year, f.month, f.day);
+    return [for (final r in all) if (!DateTime(r.businessDate.year, r.businessDate.month, r.businessDate.day).isBefore(from)) r];
   }
 
   @override
@@ -586,6 +596,7 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
           builder: (context, snap) {
             // 漏打下班（老闆 2026-11-18：不能顯示「正常」）
             final missing = snap.hasData ? missingOutPunchIds(snap.data!, DateTime.now()) : const <String>{};
+            final missingIn = snap.hasData ? missingInPunchIds(snap.data!) : const <String>{};
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
             _rangeChips(_range, (r) => setState(() {
                   _range = r;
@@ -597,35 +608,40 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
                 detail: '已確認、不採用的也可以再改，每一次都要寫原因，舊的審核留在歷程裡，以最新一次為準。原始打卡本身不能改。'),
             if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load())),
             if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
-            if (snap.hasData && snap.data!.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('這段期間沒有打卡'))),
+            if (snap.hasData && _shown(snap.data!).isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('這段期間沒有打卡'))),
             if (snap.hasData)
-              for (final r in snap.data!.reversed)
-                _rawTile(r, missing.contains(r.punchId)),
+              for (final r in _shown(snap.data!).reversed)
+                _rawTile(r, missing.contains(r.punchId), missingIn.contains(r.punchId)),
           ]);
           },
         ),
       );
   }
 
-  Widget _rawTile(AttendanceExportRow r, bool missingOut) => ListTile(
+  Widget _rawTile(AttendanceExportRow r, bool missingOut, [bool missingIn = false]) {
+    final miss = missingOut || missingIn;
+    return ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(r.source == 'amendment' ? Icons.edit_calendar : (r.source == 'pin' ? Icons.dialpad : Icons.qr_code_2),
-                      color: missingOut ? AppColors.bad : r.awaitingReview ? AppColors.warn : (r.counted ? AppColors.good : AppColors.muted)),
+                      color: miss ? AppColors.bad : r.awaitingReview ? AppColors.warn : (r.counted ? AppColors.good : AppColors.muted)),
                   title: Text('${r.personName}・${punchTypeLabel(r.punchType)} ${_mdHm(r.punchedAt)}'),
                   subtitle: Text([
                     if (r.storeName != widget.membership.storeName) r.storeName,
                     if (missingOut) '漏打下班（這段不計入工時，要補登下班）'
+                    else if (missingIn) '漏打上班（這段不計入工時，要補登上班）'
                     else if (!r.awaitingReview) rawReviewLabel(r), // 待確認已寫在最後的「待確認（不計入工時）」
                     if (r.flags.isNotEmpty) r.flags.split(' ').where((f) => f.isNotEmpty).map(punchFlagLabel).join('、'),
-                    if (!missingOut) r.countedLabel,
-                  ].join('・'), style: missingOut ? TextStyle(color: AppColors.bad) : null),
+                    if (!miss) r.countedLabel,
+                  ].join('・'), style: miss ? TextStyle(color: AppColors.bad) : null),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
                     // 審核成功就通知出勤、異常分頁一起更新（這個分頁也會重新讀取）
                     await Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => PunchDetailScreen(row: r, missingOut: missingOut, onReviewed: () => widget.changed.value++)));
+                        builder: (_) => PunchDetailScreen(
+                            row: r, missingOut: missingOut, missingIn: missingIn, onReviewed: () => widget.changed.value++)));
                   },
                 );
+  }
 }
 
 String rawReviewLabel(AttendanceExportRow r) => switch (r.review) {
@@ -636,10 +652,12 @@ String rawReviewLabel(AttendanceExportRow r) => switch (r.review) {
 
 /// 一筆打卡：歷程（打卡、補登、每一次審核）＋重新審核
 class PunchDetailScreen extends StatefulWidget {
-  const PunchDetailScreen({super.key, required this.row, this.missingOut = false, this.onReviewed});
+  const PunchDetailScreen({super.key, required this.row, this.missingOut = false, this.missingIn = false, this.onReviewed});
   final AttendanceExportRow row;
   /// 這筆上班卡之後沒有下班卡（漏打下班）
   final bool missingOut;
+  /// 這筆下班卡之前沒有上班卡（漏打上班，GPT63-05）
+  final bool missingIn;
   final VoidCallback? onReviewed;
   @override
   State<PunchDetailScreen> createState() => _PunchDetailScreenState();
@@ -722,7 +740,12 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
         Text('${_mdHm(r.punchedAt)}・${r.storeName}・營業日 ${_md.format(r.businessDate)}', style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         Text(switch (current) {
+          // 在這裡改過上下班（含改回原本的）：配不配得成一段要前後一起看，不寫「計入工時」（GPT63-05）
+          _ when type != r.punchType && current != 'rejected' => corrected
+              ? '目前：店長改成${punchTypeLabel(type)}（原本記成${punchTypeLabel(other)}）。有沒有計入工時要看前後有沒有配成一段，回上一頁看'
+              : '目前：改回${punchTypeLabel(type)}。有沒有計入工時要看前後有沒有配成一段，回上一頁看',
           _ when widget.missingOut && !_changed && current != 'rejected' => '目前：漏打下班（這段不計入工時，要本人補登下班）',
+          _ when widget.missingIn && !_changed && current != 'rejected' => '目前：漏打上班（這段不計入工時，要補登上班）',
           'confirmed' => '目前：已確認（計入工時）',
           'rejected' => '目前：不採用（不計入工時）',
           'as_in' || 'as_out' => '目前：店長改成${punchTypeLabel(type)}（計入工時；原本記成${punchTypeLabel(other)}）',
@@ -732,7 +755,7 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
                   ? '目前：補登已核准（計入工時）'
                   : '目前：正常（計入工時）',
         }, style: TextStyle(
-            color: widget.missingOut && !_changed && current != 'rejected'
+            color: (widget.missingOut || widget.missingIn) && !_changed && type == r.punchType && current != 'rejected'
                 ? AppColors.bad
                 : current == null && r.status == 'pending'
                     ? AppColors.warn

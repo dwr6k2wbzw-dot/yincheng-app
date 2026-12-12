@@ -84,19 +84,22 @@ class NumberInputGuard extends TextInputFormatter {
   final String? tooLong;
   final DateTime Function() _now;
 
-  /// 小數點被擋下的位置；接著在這裡打的數字也不收，到 [_cutUntil] 為止
+  /// 小數點（或負號）被擋下的位置；接著在這裡打的數字也不收，到 [_cutUntil] 為止
   int? _cutAt;
   DateTime? _cutUntil;
+
+  /// 接著打的數字不收時說的話（小數點：[numberFractionDropped]；負號：「不能打負號，後面的數字沒有打進去」）
+  String _cutWhy = numberFractionDropped;
 
   static const _cutFor = Duration(seconds: 4);
 
   /// 這次的修改是不是「在 [at] 這個位置只插進了數字」（游標本來就停在那裡、沒有選取）
-  static bool _digitsInsertedAt(TextEditingValue oldValue, TextEditingValue newValue, int at) {
+  static bool _digitsInsertedAt(TextEditingValue oldValue, TextEditingValue newValue, int at, {bool anyNumber = false}) {
     final o = oldValue.text, n = halfWidthNumber(newValue.text);
     if (!oldValue.selection.isCollapsed || oldValue.selection.baseOffset != at) return false;
     if (n.length <= o.length || at > o.length) return false;
     if (!n.startsWith(o.substring(0, at)) || !n.endsWith(o.substring(at))) return false;
-    return RegExp(r'^[0-9]+$').hasMatch(n.substring(at, n.length - (o.length - at)));
+    return RegExp(anyNumber ? r'^[0-9.,]+$' : r'^[0-9]+$').hasMatch(n.substring(at, n.length - (o.length - at)));
   }
 
   @override
@@ -105,9 +108,11 @@ class NumberInputGuard extends TextInputFormatter {
     final cut = _cutAt;
     if (cut != null) {
       final until = _cutUntil;
-      if (until != null && _now().isBefore(until) && _digitsInsertedAt(oldValue, newValue, cut)) {
-        _cutUntil = _now().add(_cutFor); // 還在打小數點後面：繼續擋
-        onProblem(numberFractionDropped);
+      // 負號後面：數字、小數點、逗號都不收（-3.5 不能變成 .5）
+      final anyNumber = _cutWhy != numberFractionDropped;
+      if (until != null && _now().isBefore(until) && _digitsInsertedAt(oldValue, newValue, cut, anyNumber: anyNumber)) {
+        _cutUntil = _now().add(_cutFor); // 還在打小數點（負號）後面：繼續擋
+        onProblem(_cutWhy);
         return oldValue;
       }
       _cutAt = null; // 刪了字、移了游標、打了別的，或過了 4 秒：照常
@@ -115,9 +120,13 @@ class NumberInputGuard extends TextInputFormatter {
     final why = numberEditProblem(oldValue.text, newValue.text,
         decimals: decimals, negative: negative, maxDigits: maxDigits, grouping: grouping, tooLong: tooLong);
     if (why != null) {
-      if (why == numberIntegerOnly && oldValue.selection.isCollapsed) {
+      // 負號也一樣：打 -500 不能變成 500（GPT63-01、07：營收、盤點打負數，負號被擋、後面的 500 照收，
+      // 日結、庫存默默變成正數）
+      final minus = why == negative && halfWidthNumber(newValue.text).contains('-');
+      if ((why == numberIntegerOnly || minus) && oldValue.selection.isCollapsed) {
         _cutAt = oldValue.selection.baseOffset;
         _cutUntil = _now().add(_cutFor);
+        _cutWhy = minus ? '$negative，後面的數字沒有打進去' : numberFractionDropped;
       }
       onProblem(why);
       return oldValue;
@@ -146,6 +155,7 @@ class NumberField extends StatefulWidget {
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
+    this.style,
   });
 
   /// 金額欄：不收小數、負號，最多 [moneyMaxDigits] 位數（[grouping] 照存檔會不會拿掉逗號決定）
@@ -160,6 +170,7 @@ class NumberField extends StatefulWidget {
     this.textInputAction,
     this.onChanged,
     this.onSubmitted,
+    this.style,
   })  : decimals = false,
         maxDigits = moneyMaxDigits,
         tooLong = moneyTooLong;
@@ -184,6 +195,9 @@ class NumberField extends StatefulWidget {
   final TextInputAction? textInputAction;
   final ValueChanged<String>? onChanged;
   final ValueChanged<String>? onSubmitted;
+
+  /// 字的樣式（盤點的大字）；沒給照 TextField 預設
+  final TextStyle? style;
 
   @override
   State<NumberField> createState() => _NumberFieldState();
@@ -236,6 +250,7 @@ class _NumberFieldState extends State<NumberField> {
         keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),
         textInputAction: widget.textInputAction,
         inputFormatters: [_guard],
+        style: widget.style,
         // 這一次打錯的原因優先；沒有就照畫面本來給的（例如存檔檢查的錯）
         decoration: widget.decoration.copyWith(
           errorText: _problem ?? widget.decoration.errorText,
