@@ -55,14 +55,17 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _kind != 'part' || !_app);
 
   Future<void> _create() async {
+    if (_busy) return;
     var taken = widget.takenNames;
     if (taken.isEmpty && _name.text.trim().isNotEmpty) {
+      setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
       // 從右上角 ⋯ 直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
       try {
         final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, DateTime.now());
         taken = [for (final p in m.people) ...[p.name, if (p.fullName != null) p.fullName!]];
       } catch (_) {}
       if (!mounted) return;
+      setState(() => _busy = false);
     }
     final problem = staffAddProblem(name: _name.text, stores: _stores, taken: taken);
     setState(() {

@@ -783,6 +783,9 @@ class _PunchDetailScreenState extends State<PunchDetailScreen> {
             '目前：${corrected ? '店長改成${punchTypeLabel(type)}，' : ''}漏打下班（這段不計入工時，要本人補登下班）',
           _ when _fresh != null && current != 'rejected' && _missIn =>
             '目前：${corrected ? '店長改成${punchTypeLabel(type)}，' : ''}漏打上班（這段不計入工時，要補登上班）',
+          // 上班卡：14 小時內還沒下班不算漏打（可能還在上班），配到下班卡才計入工時（Codex P2）
+          _ when _fresh != null && current != 'rejected' && type == 'in' =>
+            '目前：${corrected ? '店長改成上班（原本記成下班）' : '上班'}。有配到下班卡就計入工時；還在上班的，下班打卡後才算',
           _ when _fresh != null && current != 'rejected' => corrected
               ? '目前：店長改成${punchTypeLabel(type)}（計入工時；原本記成${punchTypeLabel(other)}）'
               : '目前：${punchTypeLabel(type)}（計入工時）',
