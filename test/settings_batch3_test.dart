@@ -59,6 +59,7 @@ void main() {
     expect(closedNote(null), '公休');
     expect(closedNote('節日限定菜單'), '公休・節日限定菜單');
     expect(closedNote('過年公休'), '過年公休');
+    expect(closedNote('長' * 98), isNull, reason: '加了會超過 100 字：不截掉原文');
     expect(reopenedNote('公休・節日限定菜單'), '節日限定菜單');
     expect(reopenedNote('公休'), isNull);
     expect(reopenedNote('過年公休'), '過年公休');

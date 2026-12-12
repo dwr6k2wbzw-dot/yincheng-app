@@ -79,6 +79,15 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       ]..sort((a, b) => a.time.compareTo(b.time));
     } catch (_) {}
     if (!mounted) return;
+    // 那天原本的說明太長、加上「公休・」會超過上限：不截掉原文，請先改短（Codex P2）
+    final curDay = await repo
+        .specialDays(widget.membership.storeId, day, day)
+        .then((v) => v.where((d) => isSameDay(d.day, day)).firstOrNull, onError: (_) => null);
+    if (!mounted) return;
+    if (closedNote(curDay?.note) == null) {
+      showMessage(context, '${dateText(day)} 在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
+      return;
+    }
     if (booked.isNotEmpty) {
       final go = await showDialog<bool>(
         context: context,
@@ -117,7 +126,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     try {
       // 那天原本有設包場、改名額：照舊留著，只把「公休」打開
       final cur = (await repo.specialDays(widget.membership.storeId, day, day))
-          .where((d) => d.day.year == day.year && d.day.month == day.month && d.day.day == day.day)
+          .where((d) => isSameDay(d.day, day))
           .firstOrNull;
       await repo.saveSpecialDay(
           widget.membership.storeId,
@@ -127,7 +136,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               maxGroups: cur?.maxGroups,
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
-              note: closedNote(cur?.note)));
+              note: closedNote(cur?.note) ?? cur?.note));
       if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -411,3 +420,5 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     );
   }
 }
+
+bool isSameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
