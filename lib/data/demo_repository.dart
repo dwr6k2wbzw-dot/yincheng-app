@@ -7472,7 +7472,8 @@ class DemoRepository implements Repository {
     String storeId,
     DateTime from,
     DateTime to,
-  ) async => _fresh ? [] : [
+  ) async => [
+    // 剛建的店（_fresh）沒有範例的那幾筆，只有自己打的卡（Codex P2：重複按的也要列出來）
     // 照選的期間過濾、時間固定在那天幾點（第四份報告 Q29：原本選哪個期間都一樣，時間每次打開都跟著現在往後跑；
     // 小魚那筆跟原始紀錄、出勤一樣是昨天 19:02）
     for (final a in [
@@ -7480,7 +7481,7 @@ class DemoRepository implements Repository {
       // 小安昨天在打卡比對卻有 18:02 上班、02:05 下班）
       // 店長在異常清單按「其實是下班」（ops 0254）→ 變成漏打上班；「多按的」（不採用）→ 不列
       // 改成下班之後，要補的是上班（Codex P2：補了上班要不再列）
-      if (!_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
+      if (!_fresh && !_amendFixed.containsKey(_lastReview('demo0') == 'as_out' ? 'f0|in' : 'f0|out') && _lastReview('demo0') != 'rejected')
       AttendanceAnomaly(
         kind: _lastReview('demo0') == 'as_out' ? 'missing_in' : 'missing_out',
         businessDate: _mingMissDay,
@@ -7492,7 +7493,7 @@ class DemoRepository implements Repository {
         detail: _lastReview('demo0') == 'as_out' ? '下班前 14 小時內沒有上班' : '上班後 14 小時內沒有下班',
       ),
       // 確認或不採用過就不再列（三份報告 2026-12-04：按了確認還留在待確認；正式版也是審過就不列）
-      if (_lastReview('demo2') == null)
+      if (!_fresh && _lastReview('demo2') == null)
       AttendanceAnomaly(
         kind: 'pending',
         businessDate: _daysAgo(1),
@@ -7516,6 +7517,7 @@ class DemoRepository implements Repository {
           punchType: r.punchType,
           detail: '10 分鐘內重複按',
         ),
+    if (!_fresh)
     for (final a in _att.where(
       (r) => r.kind == 'amendment' && r.status == 'pending',
     ))
