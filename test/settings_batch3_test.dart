@@ -47,6 +47,14 @@ void main() {
     expect(identical(setupWithClosedDays(s, const []), s), isTrue);
   });
 
+  test('只有寫「公休」的才停排人；包場（也不開放線上訂位）照樣排（Codex P2）', () {
+    final d = DateTime(2027, 1, 5);
+    expect(isClosedDay(ReservationSpecialDay(day: d, closed: true, note: '公休')), isTrue);
+    expect(isClosedDay(ReservationSpecialDay(day: d, closed: true, note: '包場')), isFalse);
+    expect(isClosedDay(ReservationSpecialDay(day: d, closed: true)), isFalse);
+    expect(isClosedDay(ReservationSpecialDay(day: d, note: '公休')), isFalse);
+  });
+
   testWidgets('店家資料：兩家店改不了店名；客人看到的店名地址電話、抬頭都在這裡改', (tester) async {
     final repo = await _repo(tester);
     await tester.pumpWidget(_wrap(repo, StoreInfoScreen(membership: _owner)));
