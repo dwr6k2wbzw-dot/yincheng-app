@@ -3,7 +3,6 @@ import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
@@ -13,7 +12,6 @@ import '../widgets/time_picker24.dart';
 import 'attendance_check_screen.dart' show MyOvertimeSection;
 import 'attendance_manage_screen.dart';
 import 'staff_screen.dart';
-import 'attendance_hub_screen.dart';
 import 'payroll_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 import '../widgets/read_only.dart';
@@ -256,14 +254,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   child: const Text('員工資料'),
                 ),
               ..._payrollButtons(me),
-              // 打卡設定（ops 0163）：公版的老闆在這裡打開打卡
-              if (AppConfig.selfSignup && _owner)
-                FilledButton.tonal(
-                  onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute(builder: (_) => AttendanceHubScreen(membership: widget.membership, initialTab: 1)))
-                      .then((_) => _reload()),
-                  child: const Text('打卡設定'),
-                ),
+              // 打卡設定在 右上角 ⋯ → 設定 → 打卡（老闆 2026-12-12：同一個設定只留一個入口）
             ]),
           ],
         ]),

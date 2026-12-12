@@ -33,7 +33,7 @@ String? accountDeleteBlockText(AccountDeleteCheck c) {
   if (!c.allowed) return '這裡不能自己刪除帳號，請找老闆處理。';
   final kiosk = c.blockers.where((b) => b.reason == 'kiosk').toList();
   if (kiosk.isNotEmpty) {
-    return '這是「${kiosk.first.storeName}」打卡平板用的帳號。請老闆先在「打卡設定」取消，才能刪除。';
+    return '這是「${kiosk.first.storeName}」打卡平板用的帳號。請老闆先在「右上角 ⋯ → 設定 → 打卡」取消，才能刪除。';
   }
   final owner = [
     for (final n in {for (final b in c.blockers) if (b.reason == 'owner') b.storeName}) '「$n」',
