@@ -5,27 +5,22 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/staff_add.dart';
 
 void main() {
-  final yc = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '老闆');
-  final xc = Membership(storeId: 'xc', storeName: '小城外', role: Role.owner, displayName: '老闆');
-  final other = Membership(storeId: 'o', storeName: '別家', role: Role.staff, displayName: '老闆');
-
-  test('可以一起加的店：老闆是自己當老闆的店，目前這家排第一；店長只有這一家', () {
-    expect(staffAddStores(xc, [yc, xc, other]).map((m) => m.storeId), ['xc', 'yc']);
-    final mgr = Membership(storeId: 'yc', storeName: '隱城', role: Role.manager, displayName: '店長');
-    expect(staffAddStores(mgr, [mgr, xc]).map((m) => m.storeId), ['yc']);
-  });
-
   test('送出前檢查：要名字、至少一家店（只來支援也算）', () {
     expect(staffAddProblem(name: ' ', stores: {'yc': StaffStoreMode.schedule}), '請填名字');
     expect(staffAddProblem(name: '小美', stores: {'yc': StaffStoreMode.none}), '請至少選一家店');
     expect(staffAddProblem(name: '小美', stores: {'yc': StaffStoreMode.support}), isNull);
   });
 
-  test('排班方式：排班／只來支援／不排班', () {
+  test('排班方式只分排班／不排班（老闆 2026-12-12 晚上）：不排班＝能打卡、自動排班不排', () {
     final p = ShiftPerson(id: 'a', name: '小美', kind: 'part');
     expect(staffShiftMode(p), 'on');
-    expect(staffShiftMode(p.withSupportOnly(true)), 'support');
-    expect(staffShiftMode(p.asInactive()), 'off');
+    expect(staffShiftMode(p.withSupportOnly(true)), 'off');
+    expect(staffShiftMode(p.asInactive()), 'off', reason: '以前停用的也算不排班');
+    final off = withShiftMode(p, false);
+    expect((off.active, off.supportOnly), (true, true), reason: '不排班照樣在名單上、能打卡');
+    final on = withShiftMode(p.asInactive().withSupportOnly(true), true);
+    expect((on.active, on.supportOnly), (true, false));
+    expect(withShiftMode(p.asInactive(), false).active, isFalse, reason: '停用的人改不排班維持停用');
   });
 
   test('員工卡三個勾：看不到薪資、不用打卡的不列那一格', () {

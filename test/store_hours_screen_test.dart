@@ -68,6 +68,7 @@ void main() {
     await tester.pump();
     expect(find.text('還沒設定'), findsOneWidget);
 
+    await tester.ensureVisible(find.byKey(const Key('hours-save')));
     await tester.tap(find.byKey(const Key('hours-save')));
     await tester.pumpAndSettle();
     expect(repo.saved, hasLength(1));
@@ -83,6 +84,7 @@ void main() {
         const StoreHours(closed: [1, 2, 3, 4, 5, 6], saas: true));
     await tester.tap(find.byKey(const Key('hours-closed-7')));
     await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('hours-save')));
     await tester.tap(find.byKey(const Key('hours-save')));
     await tester.pump();
     expect(find.text('不能每天都公休'), findsOneWidget);

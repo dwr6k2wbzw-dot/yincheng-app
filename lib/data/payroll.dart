@@ -621,44 +621,8 @@ ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstima
   return ScheduleFill(v, exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed);
 }
 
-/// 打卡比班表少很多（掌櫃功能測試 #11，兩家店也是）：員工漏打卡就會少領，在那個人旁邊寫出來請老闆確認。
-/// 日薪：少 2 天以上而且不到班表的八成；時薪：少 8 小時以上而且不到八成。手動改過天數／時數的不提醒（老闆已經看過了）
-String? attendanceShortNote(PayrollRow r, PayrollEstimateRow? sched) {
-  if (sched == null) return null;
-  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-  if (r.payType == 'daily' && !r.daysEdited && r.autoDays != null) {
-    final s = sched.schedDays.toDouble(), a = r.autoDays!;
-    if (s - a >= 2 && a < s * 0.8) return '班表 ${n(s)} 天、打卡 ${n(a)} 天，請確認有沒有漏打卡';
-  }
-  if (r.payType == 'hourly' && !r.hoursEdited && r.autoHours != null) {
-    final s = sched.schedHours, a = r.autoHours!;
-    if (s - a >= 8 && a < s * 0.8) return '班表 ${n(s)} 小時、打卡 ${n(a)} 小時，請確認有沒有漏打卡';
-  }
-  return null;
-}
-
-
 /// 發布薪資前要提醒的事（實測 12/9：12/9 就能發布 12 月薪資；兼職 0 小時、$0，班表有 108 小時也沒提醒）。
 /// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班。
-/// 薪資預估（照班表）跟薪資草稿（照打卡／填的時數）不一樣的人（實測 1210 #2：上面預估 60,800、下面草稿 38,000，
-/// 不知道差在哪）。只列草稿、照班表算的時薪／日薪；一樣的不列
-List<String> estimateDraftDiffs(List<PayrollRow> rows, PayrollEstimate? est) {
-  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-  final sched = {for (final s in est?.rows ?? const <PayrollEstimateRow>[]) s.personId: s};
-  final out = <String>[];
-  for (final r in rows) {
-    if (r.exempt || r.hidden || r.missingRate || r.status == 'published') continue;
-    final s = sched[r.personId];
-    if (s == null || s.basis != 'schedule') continue;
-    if (r.payType == 'hourly' && (r.hours ?? 0) != s.schedHours) {
-      out.add('${r.slipName}：預估照班表 ${n(s.schedHours)} 小時，草稿是 ${n(r.hours ?? 0)} 小時');
-    } else if (r.payType == 'daily' && s.days != null && (r.days ?? 0) != s.days) {
-      out.add('${r.slipName}：預估照班表 ${n(s.days!)} 天，草稿是 ${n(r.days ?? 0)} 天');
-    }
-  }
-  return out;
-}
-
 List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {
   String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   final out = <String>[];

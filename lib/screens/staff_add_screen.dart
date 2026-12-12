@@ -13,7 +13,8 @@ import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 
 /// 新增員工（ops 0252，老闆 2026-12-12「邀請、對應帳號、加入排班這些設定改成簡單易懂」）：
-/// 一頁填完：名字、正職兼職、在哪幾家店（排班／只來支援）、要不要 App 帳號。
+/// 一頁填完：名字、正職兼職、排不排班、要不要 App 帳號。
+/// 老闆 2026-12-12 晚上：只加到目前這家店（另一家店的選項拿掉），排班方式只分排班／不排班（不排班＝能打卡、自動排班不排他）。
 /// 按「新增」就建立每家店的人、連成同一個人、產生一組各店通用的打卡密碼、要 App 就產生邀請碼（他加入自動對上）。
 /// 回傳 true＝有新增。
 class StaffAddScreen extends StatefulWidget {
@@ -40,9 +41,8 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_choices.isNotEmpty) return;
-    _choices = staffAddStores(widget.current, AppScope.of(context).memberships);
-    _stores = {for (final s in _choices) s.storeId: StaffStoreMode.none};
-    _stores[widget.current.storeId] = StaffStoreMode.schedule;
+    _choices = [widget.current];
+    _stores = {widget.current.storeId: StaffStoreMode.schedule};
   }
 
   List<Membership> _storeChoices() => _choices;
@@ -124,7 +124,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             showSelectedIcon: false,
             segments: [
               const ButtonSegment(value: StaffStoreMode.schedule, label: Text('排班')),
-              const ButtonSegment(value: StaffStoreMode.support, label: Text('只來支援')),
+              const ButtonSegment(value: StaffStoreMode.support, label: Text('不排班')),
               if (!only) const ButtonSegment(value: StaffStoreMode.none, label: Text('不在這家')),
             ],
             selected: {mode},
@@ -168,10 +168,10 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
           onSelectionChanged: (v) => setState(() => _kind = v.first),
         ),
       ),
-      _section(only ? '在這家店' : '在哪幾家店上班'),
+      _section(only ? '排不排班' : '在哪幾家店上班'),
       for (final s in stores) _storeRow(s, only: only),
       if (_storeErr != null) FieldNote(_storeErr!),
-      Text('只來支援＝能打卡、你可以手動排他，自動排班不會排他', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      Text(staffShiftModeNote(_stores[widget.current.storeId] == StaffStoreMode.support ? 'off' : 'on'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       _section('手機 App'),
       SwitchListTile(
         key: const Key('staff-add-app'),
@@ -228,7 +228,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
           [
             _storeNames,
             if (_stores.values.contains(StaffStoreMode.support))
-              '只來支援：${[
+              '不排班：${[
                 for (final s in _storeChoices())
                   if (_stores[s.storeId] == StaffStoreMode.support) s.storeName
               ].join('、')}',
