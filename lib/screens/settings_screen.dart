@@ -267,7 +267,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'line',
               Icons.forum_outlined,
               'LINE',
-              _owner ? '綁定店裡的 LINE 群組、要發哪些通知、私訊助理' : '綁定我的 LINE 私訊助理',
+              _owner
+                  ? (features.excelSynced ? '綁定店裡的 LINE 群組、重要交接、私訊助理' : '綁定店裡的 LINE 群組、要發哪些通知、私訊助理')
+                  : '綁定我的 LINE 私訊助理',
               () => _push(LineHubScreen(membership: m))
             ),
         ]
