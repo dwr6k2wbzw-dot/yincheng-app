@@ -38,14 +38,15 @@ void main() {
           });
       expect(c.issues.where((i) => i.days.contains(15)).map((i) => (i.code, i.level)), contains(('over', 3)));
     });
-    test('照班別設人數：每個班別都是 0 人卻有人上班 → 要處理的問題', () {
+    // 照班別設人數的店：公休那天各班別加總是 0（排班畫面的 _need 也是 0），走同一條
+    test('照班別設人數：公休那天（各班別 0 人）有人上班 → 要處理的問題', () {
       final c = validateSchedule(
           year: 2026,
           month: 12,
           people: [
             const PlanPerson(id: 'a', name: '甲', full: true, marks: ['L']),
           ],
-          needByDay: {for (var d = 1; d <= 31; d++) d: 1},
+          needByDay: {for (var d = 1; d <= 31; d++) d: d == 14 ? 0 : 1},
           minFullByDay: const {},
           entries: {
             'a': {14: 'L'},

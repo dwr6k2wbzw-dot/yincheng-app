@@ -771,10 +771,7 @@ PlanCheck validateSchedule({
       }
       final extra = [for (final c in mn.keys) if (cov[c]! > mn[c]!) c];
       final ov = extra.fold<int>(0, (a, c) => a + cov[c]! - mn[c]!) + other;
-      if (s > 0 && mn.values.every((n) => n == 0)) {
-        over += ov;
-        issues.add(PlanIssue('closedWork', 1, '${dl(d)}公休（不用排人）卻排了 $s 人上班：要營業就把那天改回營業，不然請清掉那幾格', days: [d]));
-      } else if (ov > 0) {
+      if (ov > 0) {
         over += ov;
         issues.add(PlanIssue('over', 3,
             '${dl(d)}多排：${[for (final c in extra) '${ml(c)} ${cov[c]! - mn[c]!} 人', if (other > 0) '不在要排的班別 $other 人'].join('、')}', days: [d]));
