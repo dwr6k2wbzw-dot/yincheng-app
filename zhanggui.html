@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>掌櫃：餐廳、酒吧、咖啡店的營運 App</title>
+<meta name="description" content="訂位、班表、打卡、薪資、進貨和月損益放在同一個 App。免費試用 60 天，不用綁信用卡。">
+<link rel="canonical" href="https://dwr6k2wbzw-dot.github.io/yincheng-app/zhanggui.html">
+<link rel="icon" href="./saas/favicon.png">
+<link rel="apple-touch-icon" href="./saas/icons/zg-touch-180.png">
+<meta name="theme-color" content="#F7F4F1">
+<meta property="og:type" content="website">
+<meta property="og:title" content="掌櫃：餐廳、酒吧、咖啡店的營運 App">
+<meta property="og:description" content="訂位、班表、打卡、薪資、進貨和月損益放在同一個 App。免費試用 60 天，不用綁信用卡。">
+<meta property="og:url" content="https://dwr6k2wbzw-dot.github.io/yincheng-app/zhanggui.html">
+<meta property="og:locale" content="zh_TW">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* Hallmark · shape: Workbench (desk hero, three named moments, the price on the board) · genre: modern-minimal · theme: Coral (deal 1/3, seed booking-rota-ledger-app-fdba·668892ce·2026-12-11·r0) · job: sign up · draw: manual
+ * hero: Stage, head on the left five columns, the desk on the right seven · nav: edge-aligned, the mark, three anchors, sign in, one action · footer: the mark over one line of company facts and the legal links · imagery: the product built as stationery (demo data, labelled once) · signature: the month closed on a cotton ledger sheet with the seal-red 已結帳 pressed in
+ * axes: light/grotesk-sans/warm · posture: restrained · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R3 V4 · weakest: R, the three moments share the sheet-beside-text rhythm, so the booking moment shows two papers side by side, the roster is a full-width card and the money moment flips the text to the right */
+/* Hallmark · waive F4: the second hero action is the Coral letterpress card on cotton, the theme's quiet control, not a second ink primary · waive 42: the nav keeps the mark, three anchors, sign in and one action because the job is sign up and returning owners need 登入 */
+/* Hallmark · answered: fonts, General Sans cannot load in this preview, so Noto Sans TC carries display and body with Geist Mono figures; CJK headings sit at 600 with tracking 0 */
+
+:root {
+  color-scheme: light;
+  --space-3xs: 2px; --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-ml: 20px; --space-lg: 24px; --space-lx: 32px; --space-xl: 40px; --space-2xl: 64px; --space-3xl: 96px; --space-4xl: 144px;
+  --text-xs: 0.8125rem; --text-sm: 0.875rem; --text-md: 1.0625rem; --text-lg: 1.25rem; --text-xl: 1.5625rem; --text-2xl: 1.953rem;
+  --text-display: clamp(2.5rem, 3.6vw + 1rem, 4.5rem);
+  --text-section: clamp(1.875rem, 1.8vw + 1rem, 3rem); --text-title: clamp(1.125rem, 0.5vw + 0.9rem, 1.375rem); --text-lead: clamp(1.0625rem, 0.3vw + 1rem, 1.3125rem);
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms; --dur-short: 220ms; --dur-long: 900ms;
+  --container: 1280px; --gutter: 56px; --gap-columns: 32px; --section-gap: 152px;
+  --z-raised: 10; --z-sticky-nav: 300;
+  --color-paper: oklch(97% 0.006 55); --color-paper-2: oklch(94.5% 0.007 55); --color-paper-3: oklch(91.5% 0.009 55);
+  --color-ink: oklch(21% 0.012 38); --color-ink-2: oklch(29% 0.013 40); --color-muted: oklch(47% 0.013 45);
+  --color-rule: oklch(87% 0.009 55); --color-rule-2: oklch(81% 0.011 55);
+  --color-accent: oklch(70% 0.12 30); --color-accent-ink: oklch(21% 0.012 38); --color-accent-2: oklch(47% 0.155 29); --color-focus: oklch(50% 0.17 30);
+  --color-cotton: oklch(98.8% 0.0045 80); --color-desk: oklch(94.3% 0.008 64); --color-print: oklch(23% 0.012 38);
+  --color-board: oklch(19% 0.01 45); --color-board-2: oklch(25% 0.011 45); --color-board-type: oklch(95.5% 0.012 80); --color-board-muted: oklch(72% 0.012 70); --color-board-rule: oklch(34% 0.012 45);
+  --color-paid: oklch(46.5% 0.155 29);
+  --color-logo-ground: #141210; --color-logo-line: #EFE7D8; --color-logo-seal: #B32A1E;
+  --tex-cotton: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='a'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.011' numOctaves='3' seed='4'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.36 0 0 0 0 0.3 0 0 0 0.07 0'/%3E%3C/filter%3E%3Cfilter id='b'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.92' numOctaves='2' seed='9' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.4 0 0 0 0 0.34 0 0 0 0 0.28 0 0 0 0.09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23a)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23b)'/%3E%3C/svg%3E");
+  --tex-desk: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='360' height='360'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.018' numOctaves='4' seed='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.38 0 0 0 0 0.32 0 0 0 0 0.26 0 0 0 0.09 0'/%3E%3C/filter%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='2' seed='5' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.35 0 0 0 0 0.3 0 0 0 0 0.25 0 0 0 0.07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23f)'/%3E%3Crect width='100%25' height='100%25' filter='url(%23g)'/%3E%3C/svg%3E");
+  --shade: 32% 0.03 50; --lit: 100% 0.005 80; --deep: 7% 0.01 40;
+  --font-display: "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", ui-sans-serif, system-ui, sans-serif; --font-body: var(--font-display);
+  --font-outlier: "Geist Mono", ui-monospace, "SFMono-Regular", monospace;
+  --radius-input: 6px; --radius-stock: 8px; --radius-groove: 12px;
+  --edge-stock: inset 0 1px 0 oklch(var(--lit) / 0.9), inset 0 -1px 0 oklch(var(--shade) / 0.07), 0 0 0 0.5px oklch(var(--shade) / 0.22), 0 1px 0 oklch(var(--shade) / 0.12);
+  --cast-stock: 6px 5px 10px -6px oklch(var(--shade) / 0.3); --cast-stock-lift: 12px 10px 18px -8px oklch(var(--shade) / 0.3);
+  --cast-desk: 10px 12px 24px -10px oklch(var(--shade) / 0.32), 2px 3px 6px -3px oklch(var(--shade) / 0.18);
+  --cast-deep: 14px 16px 30px -12px oklch(var(--deep) / 0.7);
+  --press-groove: inset 1px 1.5px 2px oklch(var(--shade) / 0.16), inset -1px -1px 0 oklch(var(--lit) / 0.9), 0 0 0 0.5px oklch(var(--shade) / 0.2);
+  --display-weight: 600;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+html, body { overflow-x: clip; }
+html { scrollbar-color: var(--color-muted) var(--color-paper); scroll-behavior: smooth; scroll-padding-top: 88px; }
+body { margin: 0; background: var(--color-paper); color: var(--color-ink); font-family: var(--font-body); font-size: var(--text-md); line-height: 1.65; -webkit-font-smoothing: antialiased; line-break: strict; font-feature-settings: "palt" 0; }
+::selection { background: color-mix(in oklab, var(--color-accent) 26%, transparent); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; }
+a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 0.22em; text-decoration-color: var(--color-rule-2); transition: text-decoration-color var(--dur-micro) var(--ease-out); }
+a:hover { text-decoration-color: var(--color-accent-2); }
+h1, h2, h3 { margin: 0; font-family: var(--font-display); font-weight: var(--display-weight); font-synthesis: none; letter-spacing: 0; line-height: 1.22; overflow-wrap: break-word; min-width: 0; text-wrap: balance; }
+h1 { font-size: var(--text-display); line-height: 1.16; max-width: 11em; }
+h2 { font-size: var(--text-section); max-width: 14em; }
+h3 { font-size: var(--text-title); line-height: 1.4; }
+p { margin: 0; text-wrap: pretty; }
+img, svg { display: block; }
+.container { width: 100%; max-width: var(--container); margin-inline: auto; padding-inline: var(--gutter); }
+.fig { font-family: var(--font-outlier); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* logo, direction B: the counter with the seal-red dot */
+.mark { display: inline-flex; align-items: center; gap: var(--space-sm); text-decoration: none; font-weight: 600; font-size: 1.1875rem; color: var(--color-ink); }
+.mark svg { width: 32px; height: 32px; border-radius: 7px; }
+.mark .g { fill: var(--color-logo-ground); } .mark .l { fill: var(--color-logo-line); } .mark .ls { stroke: var(--color-logo-line); } .mark .s { fill: var(--color-logo-seal); }
+
+/* controls: letterpress cards */
+.btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-xs); min-height: 48px; padding: 0 var(--space-lg); border: 0; border-radius: var(--radius-stock); font-weight: 500; font-size: var(--text-md); text-decoration: none; cursor: pointer; white-space: nowrap; transition: transform var(--dur-short) var(--ease-out), box-shadow var(--dur-short) var(--ease-out), background-color var(--dur-short) var(--ease-out); }
+.btn--ink { background-color: var(--color-board); color: var(--color-board-type); text-shadow: 0 -0.75px 0 var(--color-ink); box-shadow: inset 0 1px 0 oklch(var(--lit) / 0.08), var(--cast-stock); }
+.btn--ink:hover { background-color: var(--color-board-2); }
+.btn--card { background-color: var(--color-cotton); background-image: linear-gradient(100deg, var(--color-cotton), transparent 45%), var(--tex-cotton); color: var(--color-print); text-shadow: 0.5px 0.75px 0 var(--color-cotton); box-shadow: var(--edge-stock), var(--cast-stock); }
+.btn:hover { transform: translateY(-1px); box-shadow: var(--edge-stock), var(--cast-stock-lift); }
+.btn--ink:hover { box-shadow: inset 0 1px 0 oklch(var(--lit) / 0.1), var(--cast-stock-lift); }
+.btn:active { transform: translateY(1px); box-shadow: var(--edge-stock), 2px 2px 4px -3px oklch(var(--shade) / 0.3); }
+.btn:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 3px; transition: none; }
+.btn--sm { min-height: 40px; padding: 0 var(--space-md); font-size: var(--text-sm); }
+.terms { font-size: var(--text-sm); color: var(--color-muted); }
+
+/* surfaces */
+.desk { background-color: var(--color-desk); background-image: radial-gradient(80% 110% at 0% 25%, var(--color-cotton), transparent 64%), var(--tex-desk); }
+.stock { background-color: var(--color-cotton); background-image: linear-gradient(100deg, var(--color-cotton), transparent 45%), var(--tex-cotton); color: var(--color-print); border-radius: 3px; box-shadow: var(--edge-stock), var(--cast-desk); }
+
+/* the pressed seal: the one settled state */
+.seal { display: inline-grid; justify-items: center; gap: 0.08em; padding: 0.32em 0.6em 0.26em; border: 0.14em solid var(--color-paid); border-radius: 0.3em; color: var(--color-paid); font-weight: 700; line-height: 1.05; letter-spacing: 0.08em; filter: url(#ink); mix-blend-mode: multiply; opacity: 0.92; }
+.seal b { font-weight: 700; font-size: 1em; }
+.seal small { font-family: var(--font-outlier); font-weight: 500; font-size: 0.42em; letter-spacing: 0; }
+
+/* nav */
+.nav { position: sticky; top: 0; z-index: var(--z-sticky-nav); background: color-mix(in oklab, var(--color-paper) 88%, transparent); backdrop-filter: blur(10px); border-bottom: 1px solid color-mix(in oklab, var(--color-rule) 70%, transparent); }
+.nav .container { display: flex; align-items: center; gap: var(--space-xl); min-height: 68px; }
+.nav ul { display: flex; gap: var(--space-lg); margin: 0; padding: 0; list-style: none; font-size: var(--text-sm); color: var(--color-ink-2); }
+.nav ul a { text-decoration: none; padding: var(--space-xs) 0; }
+.nav ul a:hover { text-decoration: underline; text-decoration-color: var(--color-accent-2); }
+.nav .end { margin-left: auto; display: flex; align-items: center; gap: var(--space-lg); font-size: var(--text-sm); }
+.nav .end > a:not(.btn) { text-decoration: none; }
+.nav .end > a:not(.btn):hover { text-decoration: underline; }
+
+/* hero */
+.hero { border-bottom: 1px solid var(--color-rule); }
+.hero .container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap-columns); align-items: center; min-height: min(760px, calc(100svh - 68px)); padding-block: var(--space-2xl); }
+.hero-copy { grid-column: 1 / span 5; display: grid; gap: var(--space-lg); }
+.hero-copy .lead { font-size: var(--text-lead); line-height: 1.7; color: var(--color-ink-2); max-width: 24em; }
+.actions { display: flex; flex-wrap: wrap; gap: var(--space-sm); margin-top: var(--space-xs); }
+.hero-scene { grid-column: 6 / span 7; }
+.demo-note { margin-top: var(--space-sm); font-size: var(--text-xs); color: var(--color-muted); text-align: right; }
+
+/* the desk scene, sized from one unit so it scales whole */
+.scene { position: relative; container-type: inline-size; aspect-ratio: 10 / 8.4; }
+.scene > * { position: absolute; }
+.ledger { left: 0; top: 6%; width: 54%; height: 90%; padding: 5.2cqi 4.6cqi; transform: rotate(-1.2deg); font-size: 2.05cqi; line-height: 1.5; display: flex; flex-direction: column; }
+.ledger header { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: 2.2cqi; border-bottom: 0.25cqi solid var(--color-print); }
+.ledger header strong { font-size: 3.1cqi; font-weight: 600; }
+.ledger header span { color: var(--color-muted); font-size: 1.7cqi; }
+.ledger dl { margin: 1.6cqi 0 0; display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+.ledger dt, .ledger dd { margin: 0; padding: 1.25cqi 0; border-bottom: 1px solid var(--color-rule); }
+.ledger dd { text-align: right; }
+.ledger .rate { color: var(--color-muted); font-size: 1.6cqi; margin-left: 1cqi; }
+.ledger .tot { border-bottom: 0; border-top: 0.25cqi double var(--color-print); padding-top: 1.8cqi; font-weight: 600; font-size: 2.4cqi; }
+.ledger .seal-wrap { margin-top: auto; align-self: flex-start; font-size: 4.6cqi; transform: rotate(-9deg); transform-origin: 60% 50%; }
+
+.slip { right: 0; top: 0; width: 38%; padding: 3.4cqi 3.4cqi 3cqi; transform: rotate(2.6deg); font-size: 1.9cqi; line-height: 1.45; }
+.slip .k { color: var(--color-muted); font-size: 1.55cqi; }
+.slip .when { font-size: 3.6cqi; font-weight: 600; margin: 0.6cqi 0 1.6cqi; display: block; }
+.slip .row { display: flex; justify-content: space-between; gap: 2cqi; padding: 1cqi 0; border-top: 1px dashed var(--color-rule-2); }
+.slip .src { margin-top: 1.6cqi; font-size: 1.55cqi; color: var(--color-muted); }
+
+.roster { right: 1%; bottom: 3%; width: 52%; padding: 3cqi 3.2cqi 3.2cqi; transform: rotate(-2deg); font-size: 1.7cqi; border-radius: 4px; }
+.roster .t { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 1.8cqi; }
+.roster .t strong { font-size: 2.3cqi; font-weight: 600; }
+.roster .t span { color: var(--color-muted); font-size: 1.5cqi; }
+.grid7 { display: grid; grid-template-columns: 7.4cqi repeat(7, minmax(0, 1fr)); gap: 0.55cqi; text-align: center; }
+.grid7 > span { padding: 0.75cqi 0; border-radius: 0.5cqi; }
+.grid7 .h { color: var(--color-muted); font-size: 1.45cqi; }
+.grid7 .n { text-align: left; font-weight: 500; }
+.grid7 .w { background: var(--color-paper-2); box-shadow: var(--press-groove); }
+.grid7 .e { background: var(--color-paper-3); box-shadow: var(--press-groove); }
+.grid7 .o { color: var(--color-muted); }
+
+/* hero entrance: the job plays once on the desk */
+@keyframes lay { from { opacity: 0; transform: translate(var(--fx, 0), var(--fy, 24px)) rotate(var(--fr, 0deg)); } }
+@keyframes press { 0% { opacity: 0; transform: rotate(-9deg) scale(1.35); } 60% { opacity: 1; transform: rotate(-9deg) scale(0.96); } 100% { opacity: 1; transform: rotate(-9deg) scale(1); } }
+.ledger { animation: lay var(--dur-long) var(--ease-out) 0.15s both; --fx: -30px; --fy: 24px; --fr: -1.2deg; }
+.slip { animation: lay var(--dur-long) var(--ease-out) 0.55s both; --fx: 40px; --fy: -16px; --fr: 2.6deg; }
+.roster { animation: lay var(--dur-long) var(--ease-out) 0.9s both; --fx: 36px; --fy: 28px; --fr: -2deg; }
+.ledger .seal-wrap { animation: press 480ms var(--ease-out) 1.9s both; }
+
+/* sections */
+section { scroll-margin-top: 80px; }
+.band { padding-block: var(--section-gap) 0; }
+.split { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap-columns); align-items: center; }
+.copy { display: grid; gap: var(--space-md); align-content: start; }
+.copy p { color: var(--color-ink-2); max-width: 26em; }
+.copy .name { font-size: var(--text-sm); color: var(--color-accent-2); font-weight: 500; }
+
+/* booking: the guest's page beside your night */
+.book .copy { grid-column: 1 / span 4; }
+.book .pair { grid-column: 5 / span 8; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--space-lg); align-items: start; padding: var(--space-xl); border-radius: 6px; }
+.guest { padding: 0; overflow: hidden; }
+.guest .cover { height: 76px; background: var(--color-board); color: var(--color-board-type); display: flex; align-items: flex-end; padding: var(--space-sm) var(--space-ml); font-weight: 600; font-size: var(--text-lg); }
+.guest .body { padding: var(--space-md) var(--space-ml) var(--space-ml); display: grid; gap: var(--space-md); font-size: var(--text-sm); }
+.field { display: grid; gap: var(--space-2xs); }
+.field .k { color: var(--color-muted); font-size: var(--text-xs); }
+.field .v { padding: var(--space-xs) var(--space-sm); border: 1px solid var(--color-rule-2); border-radius: var(--radius-input); background: var(--color-cotton); }
+.chips { display: flex; flex-wrap: wrap; gap: var(--space-xs); }
+.chips span { padding: var(--space-2xs) var(--space-sm); border-radius: var(--radius-input); box-shadow: var(--press-groove); background: var(--color-paper-2); font-size: var(--text-xs); }
+.chips .on { background: var(--color-board); color: var(--color-board-type); box-shadow: var(--cast-stock); }
+.guest .send { min-height: 40px; border-radius: var(--radius-stock); background: var(--color-board); color: var(--color-board-type); display: grid; place-items: center; font-weight: 500; }
+.guest .langs { color: var(--color-muted); font-size: var(--text-xs); text-align: center; }
+.night { padding: var(--space-ml) var(--space-lg) var(--space-lg); font-size: var(--text-sm); transform: rotate(0.8deg); }
+.night .t { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: var(--space-sm); border-bottom: 2px solid var(--color-print); margin-bottom: var(--space-xs); }
+.night .t strong { font-weight: 600; font-size: var(--text-md); }
+.night .t span { color: var(--color-muted); font-size: var(--text-xs); }
+.tl { display: grid; grid-template-columns: 3.4em minmax(0, 1fr); }
+.tl > span { padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-rule); }
+.tl .time { color: var(--color-muted); font-size: var(--text-xs); padding-top: var(--space-sm); }
+.tl .slot { display: flex; gap: var(--space-xs); flex-wrap: wrap; }
+.res { padding: var(--space-2xs) var(--space-xs); border-radius: 4px; background: var(--color-paper-2); box-shadow: var(--press-groove); font-size: var(--text-xs); white-space: nowrap; }
+.res.new { background: var(--color-cotton); box-shadow: var(--edge-stock), var(--cast-stock); outline: 1.5px solid var(--color-print); outline-offset: -1.5px; font-weight: 500; }
+
+/* roster: the week as one card */
+.rota .copy { grid-column: 1 / span 5; }
+.rota .note { grid-column: 7 / span 6; display: grid; gap: var(--space-md); align-self: end; }
+.rota .note p { color: var(--color-ink-2); }
+.rota-card { margin-top: var(--space-2xl); padding: var(--space-lx) var(--space-lx) var(--space-lx); font-size: var(--text-sm); }
+.rota-card .t { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: var(--space-ml); gap: var(--space-md); flex-wrap: wrap; }
+.rota-card .t strong { font-size: var(--text-lg); font-weight: 600; }
+.rota-card .t span { color: var(--color-muted); font-size: var(--text-xs); }
+.week { display: grid; grid-template-columns: 7.5em repeat(7, minmax(0, 1fr)); gap: var(--space-xs); }
+.week > span { padding: var(--space-xs) var(--space-2xs); border-radius: 5px; text-align: center; font-size: var(--text-sm); }
+.week .h { color: var(--color-muted); font-size: var(--text-xs); padding-block: var(--space-2xs); }
+.week .n { text-align: left; font-weight: 500; padding-left: 0; }
+.week .n small { display: block; color: var(--color-muted); font-weight: 400; font-size: var(--text-xs); }
+.week .w { background: var(--color-paper-2); box-shadow: var(--press-groove); }
+.week .e { background: var(--color-paper-3); box-shadow: var(--press-groove); }
+.week .o { color: var(--color-muted); }
+.week .sw { background: var(--color-cotton); box-shadow: var(--edge-stock), var(--cast-stock); outline: 1.5px dashed var(--color-print); outline-offset: -1.5px; }
+.week .need { color: var(--color-muted); font-size: var(--text-xs); }
+.punch { display: flex; gap: var(--space-lg); flex-wrap: wrap; margin-top: var(--space-lg); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); color: var(--color-muted); font-size: var(--text-xs); }
+.punch b { color: var(--color-print); font-weight: 500; }
+
+/* money: payables on a sheet, settled with the seal */
+.money .sheetcol { grid-column: 1 / span 6; }
+.money .copy { grid-column: 8 / span 5; }
+.payables { padding: var(--space-lx) var(--space-lx) var(--space-lx); transform: rotate(-0.8deg); font-size: var(--text-sm); position: relative; }
+.payables .t { display: flex; justify-content: space-between; align-items: baseline; padding-bottom: var(--space-sm); border-bottom: 2px solid var(--color-print); }
+.payables .t strong { font-size: var(--text-lg); font-weight: 600; }
+.payables .t span { color: var(--color-muted); font-size: var(--text-xs); }
+.pay { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--space-2xs) var(--space-ml); align-items: center; }
+.pay > span { padding: var(--space-sm) 0; border-bottom: 1px solid var(--color-rule); }
+.pay .due { color: var(--color-muted); font-size: var(--text-xs); }
+.pay .amt { text-align: right; }
+.pay .done { color: var(--color-muted); text-decoration: line-through; text-decoration-color: var(--color-rule-2); }
+.payables .seal-wrap { position: absolute; right: 28px; top: 74px; font-size: 1.6rem; transform: rotate(-10deg); }
+.pl { margin-top: var(--space-lg); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-md); padding-top: var(--space-md); border-top: 1px solid var(--color-rule); }
+.pl span { display: grid; gap: var(--space-3xs); color: var(--color-muted); font-size: var(--text-xs); }
+.pl b { color: var(--color-print); font-size: var(--text-lg); font-weight: 500; }
+
+/* the rest, as a ruled index */
+.more h2 { margin-bottom: var(--space-xl); }
+.index { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--gap-columns); margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-print); }
+.index li { display: grid; gap: var(--space-xs); padding: var(--space-lg) 0 var(--space-lg); border-bottom: 1px solid var(--color-rule); }
+.index h3 { font-size: var(--text-md); font-weight: 600; }
+.index p { color: var(--color-ink-2); font-size: var(--text-sm); }
+
+/* price on the board */
+.board { margin-top: var(--section-gap); background: var(--color-board); color: var(--color-board-type); }
+.board .container { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: var(--gap-columns); padding-block: var(--space-3xl); align-items: center; }
+.price { grid-column: 1 / span 5; }
+.price .label { color: var(--color-board-muted); font-size: var(--text-sm); }
+.price .big { display: flex; align-items: flex-start; gap: var(--space-sm); margin: var(--space-xs) 0 var(--space-xs); line-height: 0.86; }
+.price .cur { font-size: var(--text-title); font-weight: 500; padding-top: 0.5em; color: var(--color-board-muted); }
+.price .num { font-variant-numeric: tabular-nums; font-family: var(--font-outlier); font-weight: 500; font-size: clamp(6rem, 11vw, 10.5rem); letter-spacing: -0.06em; }
+.price .unit { color: var(--color-board-muted); font-size: var(--text-md); }
+.includes { grid-column: 6 / span 4; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--color-board-rule); }
+.includes li { display: flex; justify-content: space-between; gap: var(--space-md); padding: var(--space-md) 0; border-bottom: 1px solid var(--color-board-rule); font-size: var(--text-sm); }
+.includes li span:last-child { color: var(--color-board-muted); text-align: right; }
+.offer { grid-column: 10 / span 3; padding: var(--space-lg) var(--space-lg) var(--space-lg); display: grid; gap: var(--space-md); box-shadow: var(--edge-stock), var(--cast-deep); transform: rotate(1.5deg); }
+.offer strong { font-size: var(--text-xl); font-weight: 600; line-height: 1.3; }
+.offer p { font-size: var(--text-sm); color: var(--color-muted); }
+.offer .btn { width: 100%; }
+
+/* questions */
+.faq .split { align-items: start; }
+.faq h2 { grid-column: 1 / span 4; }
+.qs { grid-column: 6 / span 7; border-top: 1px solid var(--color-print); }
+.qs details { border-bottom: 1px solid var(--color-rule); }
+.qs summary { display: flex; justify-content: space-between; align-items: center; gap: var(--space-md); padding: var(--space-ml) 0; cursor: pointer; list-style: none; font-weight: 500; font-size: var(--text-md); }
+.qs summary::-webkit-details-marker { display: none; }
+.qs summary::after { content: ""; flex: none; width: 10px; height: 10px; border-right: 1.5px solid var(--color-ink-2); border-bottom: 1.5px solid var(--color-ink-2); transform: rotate(45deg) translateY(-3px); transition: transform var(--dur-short) var(--ease-out); }
+.qs details[open] summary::after { transform: rotate(225deg) translateY(-2px); }
+.qs summary:hover { color: var(--color-accent-2); }
+.qs summary:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; transition: none; }
+.qs details p { padding: 0 0 var(--space-lg); color: var(--color-ink-2); max-width: 34em; }
+
+/* closing band: the hero's action again */
+.closing { margin-top: var(--section-gap); }
+.closing .container { display: flex; align-items: center; justify-content: space-between; gap: var(--space-xl); flex-wrap: wrap; padding-block: var(--space-2xl); border-top: 1px solid var(--color-rule); }
+.closing .actions { margin: 0; align-items: center; gap: var(--space-lg); }
+
+/* footer */
+footer { background: var(--color-paper-2); border-top: 1px solid var(--color-rule); font-size: var(--text-sm); color: var(--color-muted); }
+footer .container { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-md) var(--space-xl); padding-block: var(--space-xl); }
+footer nav { display: flex; flex-wrap: wrap; gap: var(--space-lg); margin-left: auto; }
+footer a { text-decoration: none; } footer a:hover { text-decoration: underline; }
+
+@media (max-width: 68rem) {
+  :root { --gutter: 32px; --section-gap: 112px; }
+  .nav ul { display: none; }
+  .hero .container { min-height: 0; padding-block: var(--space-2xl) var(--space-3xl); }
+  .hero-copy, .hero-scene { grid-column: 1 / -1; }
+  .hero-scene { max-width: 760px; }
+  .book .copy, .book .pair, .rota .copy, .rota .note, .money .sheetcol, .money .copy, .faq h2, .qs, .price, .includes, .offer { grid-column: 1 / -1; }
+  .money .copy { order: -1; }
+  .rota .note { align-self: start; }
+  .book .pair { margin-top: var(--space-lg); }
+  .offer { max-width: 380px; transform: none; }
+  .index { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 40rem) {
+  :root { --gutter: 18px; --section-gap: 88px; --gap-columns: 16px; }
+  .nav .end > a:not(.btn) { display: none; }
+  .hero-scene { margin-inline: calc(var(--gutter) * -0.5); }
+  .book .pair { grid-template-columns: minmax(0, 1fr); padding: var(--space-lg) var(--space-md); }
+  .night { transform: none; }
+  .week { grid-template-columns: 4.6em repeat(7, minmax(0, 1fr)); gap: var(--space-2xs); }
+  .week > span { padding: var(--space-xs) 0; font-size: var(--text-xs); }
+  .rota-card { padding: var(--space-ml) var(--space-md) var(--space-lg); }
+  .index { grid-template-columns: minmax(0, 1fr); }
+  .pl { grid-template-columns: minmax(0, 1fr); }
+  .payables { padding: var(--space-lg) var(--space-ml) var(--space-lx); }
+  .payables .seal-wrap { right: 12px; top: 60px; font-size: 1.3rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" focusable="false" style="position:absolute">
+  <filter id="ink" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed="7" result="n"/>
+    <feColorMatrix in="n" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.2 1.55" result="m"/>
+    <feComposite in="SourceGraphic" in2="m" operator="in" result="s"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.04" numOctaves="2" seed="3" result="w"/>
+    <feDisplacementMap in="s" in2="w" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+</svg>
+
+<header class="nav">
+  <div class="container">
+    <a class="mark" href="#top" aria-label="掌櫃首頁">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect class="g" width="512" height="512"/><circle class="s" cx="256" cy="158.4" r="32"/><rect class="l" x="128" y="212.16" width="256" height="26.88"/><path class="ls" d="M161.28 239.04 V365.25 H350.72 V239.04" fill="none" stroke-width="21.5"/><rect class="l" x="235.52" y="288.96" width="40.96" height="13.44"/></svg>
+      掌櫃
+    </a>
+    <ul>
+      <li><a href="#features">功能</a></li>
+      <li><a href="#pricing">價格</a></li>
+      <li><a href="#faq">常見問題</a></li>
+    </ul>
+    <div class="end">
+      <a href="./saas/">登入</a>
+      <a class="btn btn--ink btn--sm" href="./saas/">免費試用 60 天</a>
+    </div>
+  </div>
+</header>
+
+<main id="top">
+  <section class="hero desk" aria-labelledby="hero-title">
+    <div class="container">
+      <div class="hero-copy">
+        <h1 id="hero-title">訂位、班表、帳，交給掌櫃。</h1>
+        <p class="lead">給餐廳、酒吧、咖啡店的營運 App，老闆、店長、員工各看各的。</p>
+        <div class="actions">
+          <a class="btn btn--ink" href="./saas/">免費試用 60 天</a>
+          <a class="btn btn--card" href="./demo/">先看示範版</a>
+        </div>
+        <p class="terms">不用綁信用卡。之後第一家店每月 NT$990，含稅。</p>
+      </div>
+      <div class="hero-scene">
+        <div class="scene" role="img" aria-label="桌上的三張單子：十二月月結表蓋了已結帳的章，一張週五的線上訂位單，一張本週班表。">
+          <article class="ledger stock" aria-hidden="true">
+            <header><strong>十二月月結</strong><span>示範酒吧</span></header>
+            <dl>
+              <dt>營收</dt><dd class="fig">412,860</dd>
+              <dt>進貨<span class="rate fig">31.2%</span></dt><dd class="fig">128,810</dd>
+              <dt>人事<span class="rate fig">23.4%</span></dt><dd class="fig">96,400</dd>
+              <dt>房租水電</dt><dd class="fig">72,000</dd>
+              <dt>其他支出</dt><dd class="fig">18,230</dd>
+              <dt class="tot">本月淨利</dt><dd class="fig tot">97,420</dd>
+            </dl>
+            <div class="seal-wrap"><span class="seal"><b>已結帳</b><small>2026.12.31</small></span></div>
+          </article>
+          <article class="slip stock" aria-hidden="true">
+            <span class="k">線上訂位</span>
+            <span class="when">週五 19:30</span>
+            <div class="row"><span>林小姐</span><span>4 位</span></div>
+            <div class="row"><span>座位</span><span>吧台旁</span></div>
+            <div class="row"><span>備註</span><span>一位不吃牛</span></div>
+            <p class="src">客人從你的訂位頁訂的</p>
+          </article>
+          <article class="roster stock" aria-hidden="true">
+            <div class="t"><strong>本週班表</strong><span>自動排好</span></div>
+            <div class="grid7">
+              <span class="h"></span><span class="h">一</span><span class="h">二</span><span class="h">三</span><span class="h">四</span><span class="h">五</span><span class="h">六</span><span class="h">日</span>
+              <span class="n">阿哲</span><span class="o">休</span><span class="w">早</span><span class="w">早</span><span class="e">晚</span><span class="e">晚</span><span class="e">晚</span><span class="o">休</span>
+              <span class="n">小魚</span><span class="e">晚</span><span class="o">休</span><span class="e">晚</span><span class="w">早</span><span class="e">晚</span><span class="o">休</span><span class="w">早</span>
+              <span class="n">Mina</span><span class="w">早</span><span class="e">晚</span><span class="o">休</span><span class="o">休</span><span class="w">早</span><span class="e">晚</span><span class="e">晚</span>
+            </div>
+          </article>
+        </div>
+        <p class="demo-note">頁面上的店名、人名和數字都是示範資料。</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="features" class="band book" aria-labelledby="book-title">
+    <div class="container split">
+      <div class="copy">
+        <span class="name">訂位</span>
+        <h2 id="book-title">客人在訂位頁訂，你在時間軸上看到。</h2>
+        <p>訂位頁換上你的店名、照片和顏色，有中、英、日三種語言。訂進來的直接排上當晚時間軸和座位圖。</p>
+      </div>
+      <div class="pair desk">
+        <article class="guest stock" aria-label="客人看到的訂位頁">
+          <div class="cover">示範酒吧</div>
+          <div class="body">
+            <div class="field"><span class="k">日期</span><span class="v">12 月 19 日（五）</span></div>
+            <div class="field"><span class="k">人數</span><span class="v">4 位</span></div>
+            <div class="field"><span class="k">時間</span>
+              <div class="chips"><span>18:00</span><span>18:30</span><span>19:00</span><span class="on">19:30</span><span>20:00</span></div>
+            </div>
+            <span class="send">送出訂位</span>
+            <span class="langs">中文　English　日本語</span>
+          </div>
+        </article>
+        <article class="night stock" aria-label="店裡看到的當晚訂位">
+          <div class="t"><strong>週五晚上</strong><span>7 組，23 位</span></div>
+          <div class="tl">
+            <span class="time fig">18:00</span><span class="slot"><span class="res">王先生 2 位</span><span class="res">陳小姐 6 位</span></span>
+            <span class="time fig">18:30</span><span class="slot"><span class="res">張先生 3 位</span></span>
+            <span class="time fig">19:00</span><span class="slot"><span class="res">吳小姐 2 位</span></span>
+            <span class="time fig">19:30</span><span class="slot"><span class="res new">林小姐 4 位，吧台旁</span></span>
+            <span class="time fig">20:00</span><span class="slot"><span class="res">李先生 2 位</span><span class="res">黃小姐 4 位</span></span>
+            <span class="time fig">20:30</span><span class="slot"></span>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <section class="band rota" aria-labelledby="rota-title">
+    <div class="container">
+      <div class="split">
+        <div class="copy">
+          <span class="name">班表與薪資</span>
+          <h2 id="rota-title">班表自己排好，休假自動錯開。</h2>
+        </div>
+        <div class="note">
+          <p>照每個時段要幾個人排班，要換班就點兩格對調。員工在店裡的平板打卡，月底薪資照班表和打卡算好，低於基本工資會提醒你。</p>
+        </div>
+      </div>
+      <article class="rota-card stock" aria-label="一週班表範例">
+        <div class="t"><strong>12 月 15 日到 21 日</strong><span>早班要 2 人，晚班要 3 人</span></div>
+        <div class="week">
+          <span class="h"></span><span class="h">一</span><span class="h">二</span><span class="h">三</span><span class="h">四</span><span class="h">五</span><span class="h">六</span><span class="h">日</span>
+          <span class="n">阿哲<small>正職</small></span><span class="o">休</span><span class="w">早</span><span class="w">早</span><span class="e">晚</span><span class="e">晚</span><span class="e">晚</span><span class="o">休</span>
+          <span class="n">小魚<small>正職</small></span><span class="e">晚</span><span class="o">休</span><span class="e">晚</span><span class="w">早</span><span class="sw">晚</span><span class="o">休</span><span class="w">早</span>
+          <span class="n">Mina<small>正職</small></span><span class="w">早</span><span class="e">晚</span><span class="o">休</span><span class="o">休</span><span class="w">早</span><span class="e">晚</span><span class="e">晚</span>
+          <span class="n">阿凱<small>兼職</small></span><span class="o">休</span><span class="e">晚</span><span class="e">晚</span><span class="o">休</span><span class="sw">早</span><span class="e">晚</span><span class="e">晚</span>
+          <span class="n">Yuki<small>兼職</small></span><span class="e">晚</span><span class="o">休</span><span class="w">早</span><span class="e">晚</span><span class="o">休</span><span class="w">早</span><span class="o">休</span>
+        </div>
+        <div class="punch"><span>虛線兩格：小魚和阿凱週五對調</span><span>阿哲本週 <b class="fig">40</b> 小時</span><span>特休另外記</span></div>
+      </article>
+    </div>
+  </section>
+
+  <section class="band money" aria-labelledby="money-title">
+    <div class="container split">
+      <div class="sheetcol">
+        <article class="payables stock" aria-label="待匯款清單範例">
+          <div class="t"><strong>待匯款</strong><span>12 月</span></div>
+          <div class="pay">
+            <span>海鮮行</span><span class="due">12/20 到期</span><span class="amt fig">18,400</span>
+            <span>酒商</span><span class="due">12/25 到期</span><span class="amt fig">42,600</span>
+            <span class="done">蔬果行</span><span class="due">12/15</span><span class="amt fig done">9,850</span>
+            <span>咖啡豆</span><span class="due">12/31 到期</span><span class="amt fig">6,200</span>
+          </div>
+          <div class="seal-wrap"><span class="seal"><b>已匯款</b><small>12.15</small></span></div>
+          <div class="pl">
+            <span>本月營收<b class="fig">412,860</b></span>
+            <span>進貨成本率<b class="fig">31.2%</b></span>
+            <span>本月淨利<b class="fig">97,420</b></span>
+          </div>
+        </article>
+      </div>
+      <div class="copy">
+        <span class="name">帳</span>
+        <h2 id="money-title">每天記一點，月底帳自己結好。</h2>
+        <p>營收可以從 iCHEF 日結報表匯入，進貨、庫存和成本率一起算，月損益一頁看完。該付給廠商的款列成清單，匯了按一下就劃掉。</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="band more" aria-labelledby="more-title">
+    <div class="container">
+      <h2 id="more-title">店裡其他的事，也在裡面。</h2>
+      <ul class="index">
+        <li><h3>交接與提醒</h3><p>交班要說的事寫下來，下一班打開就看到。</p></li>
+        <li><h3>AI 助理</h3><p>用打字或說的改設定，改之前先給你看前後差別。</p></li>
+        <li><h3>文件庫</h3><p>合約、報價單放這裡，AI 幫你讀重點。</p></li>
+        <li><h3>各看各的</h3><p>老闆、店長、正職、兼職，看到的東西照身分分好。</p></li>
+        <li><h3>加到手機桌面</h3><p>圖示和名稱是你的店，有新訂位會通知。</p></li>
+        <li><h3>分店</h3><p>同一個帳號新增分店，每家的帳分開算。</p></li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="pricing" class="board" aria-labelledby="price-title">
+    <div class="container">
+      <div class="price">
+        <h2 id="price-title" class="label">一家店一個月</h2>
+        <p class="big"><span class="cur">NT$</span><span class="num">990</span></p>
+        <p class="unit">每月，已含營業稅</p>
+      </div>
+      <ul class="includes">
+        <li><span>每多一家分店</span><span>每月 NT$690</span></li>
+        <li><span>AI 助理</span><span>每家店每月 600 次</span></li>
+        <li><span>員工帳號</span><span>不另外收費</span></li>
+        <li><span>年約</span><span>沒有，隨時可以取消</span></li>
+      </ul>
+      <div class="offer stock">
+        <strong>前 60 天免費</strong>
+        <p>不用先綁信用卡，試用完再決定。</p>
+        <a class="btn btn--ink" href="./saas/">免費試用 60 天</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="faq" class="band faq" aria-labelledby="faq-title">
+    <div class="container split">
+      <h2 id="faq-title">開店前常問的事</h2>
+      <div class="qs">
+        <details><summary>試用完沒付款，資料會不見嗎？</summary><p>不會。資料都留著，只是變成只能看、不能改，付款後馬上恢復。客人在訂位頁還能照常訂 14 天。</p></details>
+        <details><summary>資料是誰的？</summary><p>店家資料歸店家，隨時可以在 App 裡匯出。不用了也能申請刪除，90 天內反悔還能恢復。</p></details>
+        <details><summary>要用電腦還是手機？</summary><p>都可以。手機加到桌面像一般 App，電腦和平板有寬版畫面。</p></details>
+        <details><summary>怎麼取消？</summary><p>在 App 裡隨時取消，已付的那個月照常用完，之後不再扣款。</p></details>
+      </div>
+    </div>
+  </section>
+
+  <section class="closing" aria-labelledby="closing-title">
+    <div class="container">
+      <h2 id="closing-title">先開一家店試試看。</h2>
+      <div class="actions">
+        <span class="terms">不用綁信用卡</span>
+        <a class="btn btn--ink" href="./saas/">免費試用 60 天</a>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div class="container">
+    <a class="mark" href="#top" aria-label="回到頁首">
+      <svg viewBox="0 0 512 512" aria-hidden="true"><rect class="g" width="512" height="512"/><circle class="s" cx="256" cy="158.4" r="32"/><rect class="l" x="128" y="212.16" width="256" height="26.88"/><path class="ls" d="M161.28 239.04 V365.25 H350.72 V239.04" fill="none" stroke-width="21.5"/><rect class="l" x="235.52" y="288.96" width="40.96" height="13.44"/></svg>
+      掌櫃
+    </a>
+    <span>無镹不歡有限公司</span>
+    <nav aria-label="條款與聯絡">
+      <a href="./saas/legal/terms.html">服務條款</a>
+      <a href="./saas/legal/privacy.html">隱私權政策</a>
+      <a href="./saas/legal/dpa.html">資料處理約定</a>
+      <a href="mailto:yincheng2020@gmail.com">聯絡我們</a>
+    </nav>
+  </div>
+</footer>
+</body>
+</html>

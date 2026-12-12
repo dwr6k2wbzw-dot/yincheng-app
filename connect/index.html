@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0A0A09">
+<title>接上 AI</title>
+<script>window.ZC = { url: 'https://jturaszyuupfxtsehuxw.supabase.co', key: 'sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t', brand: '掌櫃', app: '../saas/', turnstile: '' };</script>
+<style>
+  :root {
+    --bg: #0A0A09; --card: #161512; --high: #211E19; --line: #2B2822;
+    --gold: #D3B16E; --on-gold: #0A0A09; --bad: #E58A7A; --muted: #9C968A; --text: #F2EEE6;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
+    font-size: 15px; line-height: 1.6; -webkit-text-size-adjust: 100%;
+    min-height: 100vh; min-height: 100dvh; display: flex; justify-content: center;
+    padding: max(32px, env(safe-area-inset-top)) 20px max(32px, env(safe-area-inset-bottom));
+  }
+  main { width: 100%; max-width: 420px; }
+  .brand { font-size: 13px; letter-spacing: .18em; color: var(--muted); margin: 0 0 28px; }
+  h1 { font-size: 22px; font-weight: 600; line-height: 1.35; margin: 0 0 6px; }
+  .sub { color: var(--muted); font-size: 13px; margin: 0; word-break: break-all; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; margin-top: 20px; }
+  .card h2 { color: var(--gold); font-size: 13px; font-weight: 600; margin: 0 0 4px; }
+  .card h2 + ul { margin-bottom: 12px; }
+  .card ul:last-child { margin-bottom: 0; }
+  ul { list-style: none; padding: 0; margin: 0; }
+  li { position: relative; padding-left: 15px; margin-top: 6px; font-size: 14px; }
+  li::before { content: ""; position: absolute; left: 0; top: .72em; width: 5px; height: 5px; border-radius: 50%; background: var(--muted); }
+  .warn { border-color: var(--bad); }
+  .warn strong { display: block; color: var(--bad); font-weight: 600; margin-bottom: 4px; }
+  .warn p { margin: 0; font-size: 14px; }
+  label.check { display: flex; gap: 10px; align-items: center; margin-top: 12px; min-height: 44px; cursor: pointer; font-size: 14px; }
+  label.check input { width: 20px; height: 20px; accent-color: var(--gold); margin: 0; }
+  .note { color: var(--muted); font-size: 13px; margin: 14px 0 0; }
+  .err { color: var(--bad); font-size: 14px; margin: 14px 0 0; }
+  .actions { margin-top: 24px; display: grid; gap: 10px; }
+  button { font: inherit; font-size: 15px; border-radius: 10px; min-height: 48px; cursor: pointer; }
+  .primary { background: var(--gold); color: var(--on-gold); border: 0; font-weight: 600; }
+  .secondary { background: transparent; color: var(--gold); border: 1px solid var(--gold); }
+  button:disabled { background: var(--high); color: var(--muted); border-color: var(--high); cursor: default; }
+  form { margin-top: 24px; display: grid; gap: 12px; }
+  input[type=email], input[type=password] {
+    font: inherit; font-size: 16px; color: var(--text); background: var(--card); border: 1px solid var(--line);
+    border-radius: 10px; min-height: 48px; padding: 0 14px; width: 100%;
+  }
+  input:focus { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .who { color: var(--muted); font-size: 13px; margin-top: 18px; text-align: center; }
+  .link { background: none; border: 0; color: var(--gold); min-height: 44px; padding: 0 6px; font-size: 13px; text-decoration: underline; }
+  a { color: var(--gold); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <p class="brand" id="brand"></p>
+
+  <section id="v-loading"><p class="sub">讀取中…</p></section>
+
+  <section id="v-msg" hidden>
+    <h1 id="msg-title"></h1>
+    <p class="note" id="msg-text"></p>
+  </section>
+
+  <section id="v-login" hidden>
+    <h1>先登入你的帳號</h1>
+    <p class="sub">要接上 AI，用你在 <span class="brand-name"></span> 的帳號登入。</p>
+    <form id="login-form" novalidate>
+      <input id="email" type="email" autocomplete="username" placeholder="Email" required>
+      <input id="password" type="password" autocomplete="current-password" placeholder="密碼" required>
+      <div id="cf"></div>
+      <p class="err" id="login-err" hidden></p>
+      <button class="primary" id="login-btn" type="submit">登入</button>
+    </form>
+    <p class="note">忘記密碼？到 <a id="app-link" target="_blank" rel="noopener"></a> 的登入頁重設。</p>
+  </section>
+
+  <section id="v-consent" hidden>
+    <h1 id="c-title"></h1>
+    <p class="sub" id="c-host"></p>
+
+    <div class="card warn" id="c-warn" hidden>
+      <strong>這不是 Claude 或 ChatGPT 官方的網址</strong>
+      <p id="c-warn-text"></p>
+      <label class="check"><input type="checkbox" id="c-sure"> 我確定是我自己接的</label>
+    </div>
+
+    <div class="card">
+      <h2>它可以</h2>
+      <ul>
+        <li>照你的話查、新增、修改、刪除店裡的資料（訂位、營收、進貨、班表、薪資、成員…），範圍跟你在 App 裡一樣</li>
+        <li>每一次改了什麼都會記下來，老闆可以在 App 一鍵改回</li>
+        <li id="c-stores"></li>
+      </ul>
+      <h2>它不會</h2>
+      <ul>
+        <li>看到電話、Email、身分證、銀行帳號這些個資</li>
+        <li>打開或關掉這個連接、刪店、新增分店、付款、碰登入密碼和金鑰</li>
+      </ul>
+    </div>
+    <p class="note">隨時可以到 App 右上角 ⋯ →「AI」中斷。</p>
+    <p class="err" id="c-err" hidden></p>
+
+    <div class="actions">
+      <button class="primary" id="c-yes" type="button">允許</button>
+      <button class="secondary" id="c-no" type="button">不允許</button>
+    </div>
+  </section>
+
+  <p class="who" id="who" hidden><span id="who-email"></span><button class="link" id="switch" type="button">換帳號</button></p>
+</main>
+<script>
+(function () {
+  'use strict';
+  var C = window.ZC, KEY = 'zc_session:' + C.url, OFFICIAL = ['claude.ai', 'claude.com', 'chatgpt.com', 'chat.openai.com'];
+  var $ = function (id) { return document.getElementById(id); };
+  var aid = new URLSearchParams(location.search).get('authorization_id');
+  if (aid && !/^[A-Za-z0-9_-]{1,200}$/.test(aid)) aid = null;
+  var session = null, req = null, busy = false;
+
+  $('brand').textContent = C.brand;
+  document.querySelectorAll('.brand-name').forEach(function (e) { e.textContent = C.brand; });
+  $('app-link').textContent = C.brand; $('app-link').href = C.app;
+
+  function show(v) {
+    ['v-loading', 'v-msg', 'v-login', 'v-consent'].forEach(function (id) { $(id).hidden = id !== v; });
+    $('who').hidden = !(session && (v === 'v-consent' || v === 'v-msg'));
+    if (session) $('who-email').textContent = '用 ' + (session.email || '你的帳號') + ' 登入・';
+  }
+  function message(title, text) { $('msg-title').textContent = title; $('msg-text').textContent = text || ''; show('v-msg'); }
+
+  function load() { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { return null; } }
+  function save(s) { session = s; try { s ? localStorage.setItem(KEY, JSON.stringify(s)) : localStorage.removeItem(KEY); } catch (e) {} }
+  function fromToken(t) {
+    return { access_token: t.access_token, refresh_token: t.refresh_token,
+      expires_at: Date.now() + (t.expires_in || 3600) * 1000, email: t.user && t.user.email, uid: t.user && t.user.id };
+  }
+
+  function api(method, path, body, auth) {
+    var h = { apikey: C.key };
+    if (body) h['Content-Type'] = 'application/json';
+    if (auth) h.Authorization = 'Bearer ' + session.access_token;
+    return fetch(C.url + path, { method: method, headers: h, body: body ? JSON.stringify(body) : undefined })
+      .then(function (r) { return r.text().then(function (t) {
+        var j = null; try { j = t ? JSON.parse(t) : null; } catch (e) {}
+        return { status: r.status, ok: r.ok, body: j };
+      }); });
+  }
+  function fresh() { // 通行證快到期就換一張
+    if (!session) return Promise.resolve(false);
+    if (session.expires_at - Date.now() > 60000) return Promise.resolve(true);
+    return api('POST', '/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh_token }).then(function (r) {
+      if (!r.ok) { save(null); return false; }
+      save(fromToken(r.body)); return true;
+    }).catch(function () { return false; });
+  }
+
+  function managerStores() {
+    return api('GET', '/rest/v1/store_members?select=role,stores(name)&active=eq.true&user_id=eq.' + encodeURIComponent(session.uid), null, true)
+      .then(function (r) {
+        if (!r.ok || !Array.isArray(r.body)) throw new Error('members');
+        return r.body.filter(function (m) { return m.role === 'owner' || m.role === 'manager'; })
+          .map(function (m) { return (m.stores && m.stores.name) || ''; });
+      });
+  }
+
+  function host(u) { try { return new URL(u).host; } catch (e) { return ''; } }
+  function official(u) {
+    try { var x = new URL(u); return x.protocol === 'https:' && OFFICIAL.indexOf(x.hostname.toLowerCase()) >= 0; } catch (e) { return false; }
+  }
+
+  function start() {
+    if (!aid) {
+      message('這一頁是給 AI 接上用的', '請從 Claude 或 ChatGPT 裡按「連接」，會自動帶你回到這裡。要用 App，請到 ' + C.brand + '。');
+      return;
+    }
+    session = load();
+    fresh().then(function (ok) { ok ? consent() : show('v-login'); });
+  }
+
+  // 帳號狀態：被重設密碼（要先換密碼）的不能接，跟 App 一樣先到 App 換好（Codex P2）；讀不到就停下來，不當作通過
+  function account() {
+    return api('GET', '/auth/v1/user', null, true).then(function (u) {
+      if (u.status === 401 || u.status === 403) return 'login';
+      if (!u.ok || !u.body || !u.body.id) return 'error';
+      return (u.body.user_metadata || {}).must_reset_password === true ? 'reset' : 'ok';
+    }, function () { return 'error'; });
+  }
+  function stopFor(state) {
+    if (state === 'login') { save(null); show('v-login'); return true; }
+    if (state === 'reset') { message('要先換密碼', '這個帳號要先換一組自己的密碼。請先到 ' + C.brand + ' 登入、換好密碼，再回到 AI 那邊重新按「連接」。'); return true; }
+    if (state === 'error') { message('連不上', '讀不到你的帳號資料，請稍後重新整理這一頁。'); return true; }
+    return false;
+  }
+
+  function consent() {
+    show('v-loading');
+    account().then(function (state) {
+      if (stopFor(state)) return null;
+      return api('GET', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid), null, true);
+    }).then(function (r) {
+      if (!r) return;
+      if (r.status === 401 || r.status === 403) { save(null); show('v-login'); return; }
+      if (!r.ok || !r.body) {
+        message('這次連接已經失效', '可能放太久了（10 分鐘內要按允許）。請回到 Claude 或 ChatGPT 重新按一次「連接」。');
+        return;
+      }
+      if (r.body.redirect_url && !r.body.authorization_id) { location.replace(r.body.redirect_url); return; } // 之前允許過
+      req = r.body;
+      return managerStores().then(function (stores) { render(stores); });
+    }).catch(function () { message('連不上', '網路好像不通，請稍後重新整理這一頁。'); });
+  }
+
+  function render(stores) {
+    var name = (req.client && req.client.name && String(req.client.name).trim()) || '不知道名字的 AI';
+    var back = req.redirect_uri || '';
+    $('c-title').textContent = '「' + name + '」想接上你的帳號';
+    $('c-host').textContent = '允許之後會回到 ' + (host(back) || '不明的網址');
+    var ok = official(back);
+    $('c-warn').hidden = ok;
+    $('c-warn-text').textContent = 'AI 的名字誰都能自己取。官方的會回到 claude.ai 或 chatgpt.com，這個要回到 '
+      + (host(back) || '不明的網址') + '。不是你剛剛自己在 AI 那邊按連接的，請按「不允許」。';
+    $('c-sure').checked = false;
+    $('c-stores').textContent = stores.length ? '用在：' + stores.join('、') + '（老闆有打開的店才行）' : '只能用在你當老闆或店長的店';
+    var can = stores.length > 0;
+    $('c-yes').hidden = !can;
+    $('c-err').hidden = can;
+    $('c-err').textContent = can ? '' : '你在每家店都不是老闆或店長，不能接。';
+    var sync = function () { $('c-yes').disabled = busy || (!ok && !$('c-sure').checked); };
+    $('c-sure').onchange = sync; sync();
+    show('v-consent');
+  }
+
+  function decide(approve) {
+    if (busy) return;
+    busy = true; $('c-yes').disabled = true; $('c-no').disabled = true; $('c-err').hidden = true;
+    var go = function () {
+      return api('POST', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid) + '/consent', { action: approve ? 'approve' : 'deny' }, true)
+        .then(function (r) {
+          if (!r.ok || !r.body || !r.body.redirect_url) throw new Error('consent');
+          location.assign(r.body.redirect_url);
+        });
+    };
+    fresh().then(function (ok) {
+      if (!ok) { show('v-login'); throw new Error('login'); }
+      if (!approve) return go();
+      // 送出前再確認一次帳號狀態、身分（開著這頁時可能被重設密碼、改成員工）
+      return account().then(function (state) {
+        if (state !== 'ok') { busy = false; $('c-no').disabled = false; stopFor(state); throw new Error('stopped'); }
+        return managerStores();
+      }).then(function (s) { if (!s.length) throw new Error('role'); return go(); });
+    }).catch(function (e) {
+      busy = false; $('c-no').disabled = false;
+      if (e && (e.message === 'login' || e.message === 'stopped')) return;
+      $('c-err').textContent = e && e.message === 'role' ? '你現在在每家店都不是老闆或店長，不能接。'
+        : '沒有送出去，請再按一次；還是不行，請回到 AI 那邊重新按「連接」。';
+      $('c-err').hidden = false;
+      $('c-yes').disabled = (!official(req.redirect_uri || '') && !$('c-sure').checked);
+    });
+  }
+
+  $('c-yes').onclick = function () { decide(true); };
+  $('c-no').onclick = function () { decide(false); };
+  $('switch').onclick = function () { save(null); $('password').value = ''; show(aid ? 'v-login' : 'v-msg'); };
+
+  // 登入前的機器人驗證（公版有設 site key 才有；跟 App 一樣用 Cloudflare Turnstile，Codex P2）
+  var cfWid = null;
+  function captcha() {
+    if (!C.turnstile) return Promise.resolve(null);
+    return new Promise(function (ok, bad) {
+      var done = false, timer = setTimeout(function () { end('驗證逾時，請再試一次'); }, 90000);
+      function end(err, t) {
+        if (done) return; done = true; clearTimeout(timer);
+        try { if (cfWid !== null && window.turnstile) window.turnstile.remove(cfWid); } catch (e) {}
+        cfWid = null; err ? bad(new Error(err)) : ok(t);
+      }
+      function render() {
+        cfWid = window.turnstile.render('#cf', { sitekey: C.turnstile, action: 'auth', theme: 'dark', language: 'zh-tw',
+          callback: function (t) { end(null, t); },
+          'error-callback': function () { end('驗證沒有通過，請再試一次'); },
+          'expired-callback': function () { end('驗證逾時，請再試一次'); } });
+      }
+      if (window.turnstile) { render(); return; }
+      window.zcCaptchaReady = render;
+      var sc = document.createElement('script');
+      sc.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=zcCaptchaReady';
+      sc.async = true; sc.onerror = function () { end('驗證程式下載失敗，請檢查網路'); };
+      document.head.appendChild(sc);
+    });
+  }
+
+  $('login-form').onsubmit = function (ev) {
+    ev.preventDefault();
+    var email = $('email').value.trim(), pw = $('password').value, err = $('login-err');
+    err.hidden = true;
+    if (!/^\S+@\S+\.\S+$/.test(email)) { err.textContent = 'Email 格式不對'; err.hidden = false; return; }
+    if (!pw) { err.textContent = '請輸入密碼'; err.hidden = false; return; }
+    $('login-btn').disabled = true;
+    captcha().then(function (t) {
+      var body = { email: email, password: pw };
+      if (t) body.gotrue_meta_security = { captcha_token: t };
+      return api('POST', '/auth/v1/token?grant_type=password', body);
+    }, function (e) { return { ok: false, status: 0, body: null, msg: e.message }; }).then(function (r) {
+      $('login-btn').disabled = false;
+      if (!r.ok) {
+        var code = r.body && (r.body.error_code || r.body.error);
+        err.textContent = code === 'invalid_credentials' || code === 'invalid_grant' ? 'Email 或密碼不對'
+          : code === 'email_not_confirmed' ? '這個 Email 還沒驗證，請先到信箱點驗證信'
+          : r.msg ? r.msg : r.status === 429 ? '試太多次了，請等一下再試' : '登入沒成功，請再試一次';
+        err.hidden = false; return;
+      }
+      save(fromToken(r.body)); $('password').value = '';
+      consent();
+    }).catch(function () { $('login-btn').disabled = false; err.textContent = '網路好像不通，請再試一次'; err.hidden = false; });
+  };
+
+  start();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>我的訂位</title>
+<meta name="theme-color" content="#0A0A09">
+<link rel="icon" id="fav" href="data:,">
+<script>
+// 舊網址（GitHub Pages …/yincheng-app/book/cancel.html）轉到正式網址 booking.barcitynorth.com/cancel.html，取消碼和語言照帶
+// （老闆 2026-11-30；之前寄出的確認信連的是舊網址，照樣能取消）。規則同訂位頁 index.html 最前面那段。
+/* 兩家店專用 ↓ */
+(function () {
+  var pre = '/yincheng-app/book/';
+  if (location.hostname !== 'dwr6k2wbzw-dot.github.io' || location.pathname.indexOf(pre) !== 0) return;
+  location.replace('https://booking.barcitynorth.com/' + location.pathname.slice(pre.length) + location.search + location.hash);
+})();
+/* 兩家店專用 ↑ */
+</script>
+<script>window.YC_V="58bc60f5";window.YC_PRE={"xcw": {"langs": ["zh", "en", "ja"], "title": {"en": "Bar CityNorth"}, "short_name": {"en": "Bar CityNorth", "ja": "小城外", "zh": "小城外"}, "intro": {"en": "A bar in a historic old house in Dadaocheng", "ja": "大稻埕にある古民家バー", "zh": "位於大稻埕的老宅酒吧"}, "address_i18n": {"en": "2F, No. 15, Lane 362, Minsheng W. Rd., Datong Dist., Taipei"}, "directions_i18n": {"en": "(walk through the ground-floor passage to the courtyard, then take the stairs to 2F)"}, "min_spend": 600, "min_spend_text": {"en": "One drink per person. Fri, Sat & eve of national holidays: {amount}\nSat–Sun afternoon café hours: one drink per person\n(No time limit)", "ja": "お一人様1ドリンク\n金・土・祝日の前日は{amount}\n土・日午後のカフェタイムはお一人様1ドリンク\n（時間制限なし）", "zh": "每人一杯飲品\n週五、週六及國定假日前夕{amount}\n週六、週日午後咖啡時段每人一杯飲品\n（無限時）"}, "info_rows": [{"text": {"en": "Coffee & coffee cocktail hours: Sat–Sun 13:00–17:30\nWalk-in only (no reservations)", "ja": "コーヒー・コーヒーカクテルの営業時間：毎週土・日 13:00～17:30\nご予約不可", "zh": "咖啡與咖啡調酒時段營業時間：每週六、日 13:00～17:30\n無開放預約"}, "label": {"en": "Café", "ja": "カフェ", "zh": "咖啡"}}, {"text": {"en": "Classic bar hours: 18:00–24:00 (Fri–Sat until 01:00)\nOpen every day", "ja": "クラシックバーの営業時間：18:00～24:00（金・土は～01:00）\n定休日なし", "zh": "經典酒吧時段營業時間：18:00～24:00（週五、六～01:00）\n無公休日"}, "label": {"en": "Bar", "ja": "バー", "zh": "酒吧"}}], "logo_url": "logo-xcw.png", "hero_url": "hero-xcw.jpg", "hero_pos": "22% 45%", "sister": {"slug": "yincheng", "title": {"en": "Hidden City"}, "short_name": {"en": "Hidden City", "ja": "隱城", "zh": "隱城"}, "intro": {"en": "Bar CityNorth's second bar, in Da'an District", "ja": "大安区にある小城外の2号店", "zh": "位於大安區的小城外二店"}, "display_name": "隱城・小城外"}}, "yincheng": {"langs": ["zh", "en", "ja"], "title": {"en": "Hidden City"}, "short_name": {"en": "Hidden City", "ja": "隱城", "zh": "隱城"}, "intro": {"en": "Bar CityNorth's second bar, in Da'an District", "ja": "大安区にある小城外の2号店", "zh": "位於大安區的小城外二店"}, "address_i18n": {"en": "2F., No. 160, Sec. 3, Xinyi Rd., Da'an Dist., Taipei"}, "directions_i18n": {"en": "(enter beside the Hidden City ticket booth on the ground floor, then take the stairs to 2F)"}, "min_spend": 800, "min_spend_text": {"en": "One drink per person. Fri, Sat & eve of national holidays: {amount}\n(No time limit)", "ja": "お一人様1ドリンク\n金・土・祝日の前日は{amount}\n（時間制限なし）", "zh": "每人一杯飲品\n週五、六及國定假日前夕{amount}\n（無限時）"}, "info_rows": [{"text": {"en": "Sun–Thu 18:30–01:00\nFri–Sat 19:00–02:00 (open every day)", "ja": "日〜木 18:30～01:00\n金・土 19:00～02:00（定休日なし）", "zh": "週日至週四 18:30～01:00\n週五、六 19:00～02:00（無公休日）"}, "label": {"en": "Hours", "ja": "営業時間", "zh": "營業時間"}}], "logo_url": "logo-yincheng.png", "hero_url": "hero-yincheng.jpg", "sister": {"slug": "xcw", "title": {"en": "Bar CityNorth"}, "short_name": {"en": "Bar CityNorth", "ja": "小城外", "zh": "小城外"}, "intro": {"en": "A bar in a historic old house in Dadaocheng", "ja": "大稻埕にある古民家バー", "zh": "位於大稻埕的老宅酒吧"}, "display_name": "小城外"}}};</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+TC:wght@600&amp;display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=58bc60f5">
+</head>
+<body>
+<main>
+  <header class="brand">
+    <img id="logo" alt="" hidden>
+    <h1 data-i18n="myBooking">我的訂位</h1>
+  </header>
+  <div class="card" id="box"><p data-i18n="loading">載入中…</p></div>
+  <p class="powered" id="powered" hidden></p>
+  <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
+</main>
+<script src="common.js?v=58bc60f5"></script>
+<script src="i18n.js?v=58bc60f5"></script>
+<script>
+(async function () {
+  const t = new URLSearchParams(location.search).get('t') || '';
+  const box = document.getElementById('box');
+  const T = (k, ...a) => YCI.t(k, ...a);
+  let status = T('status');
+  YCI.apply(); YCI.mountSwitcher(); document.title = T('myBooking');
+  let want = null; // 想改成幾位
+  // 一組最多幾位：跟訂位頁一樣（資料庫 request_party_change 也照這個擋）；讀到之前先用 30，讀到就讓 ＋ 停在上限（實測 12/9：按到 14 位送出才擋）
+  let maxP = 30, maxAsked = false;
+  function show(r, msg) {
+    const lg = document.getElementById('logo');
+    // logo 存在訂位頁資料（0135，以它為準）；資料庫還沒更新（沒有 profile）時才用部署時寫好的那份
+    const lf = r.profile ? r.profile.logo_url : ((window.YC_PRE || {})[r.slug] || {}).logo_url;
+    // 訂位頁配色（ops 0214）：跟訂位頁一樣（資料庫還沒更新就照部署快照，都沒有＝黑金）
+    YC.applyTheme(r.slug, (r.profile || (window.YC_PRE || {})[r.slug] || {}).theme);
+    if (lf && lg.hidden) { lg.src = YC.asset(lf); lg.hidden = false; document.getElementById('fav').href = YC.asset(lf); }
+    // 店家只開的語言（訂位頁資料 langs）：切換列只留那幾個，客人的語言不在裡面就換回中文（實測 12/9：只開中文還能切英日文）
+    if (r.profile && YCI.restrict(r.profile.langs)) { document.title = T('myBooking'); status = T('status'); }
+    if (r.can_change && !maxAsked && r.slug) {
+      maxAsked = true;
+      YC.rpc('reservation_availability', { p_slug: r.slug }).then((a) => {
+        if (!a || !(a.max_party >= 1)) return;
+        maxP = a.max_party;
+        const pp = document.getElementById('pp');
+        if (pp) { if (want > maxP) want = Math.max(maxP, 1); pp.disabled = want >= maxP; const pv = document.getElementById('pv'); if (pv) pv.textContent = want; }
+      }).catch(() => {});
+    }
+    if (want == null) want = r.requested_party && r.party_request_status === 'pending' ? r.requested_party : r.party;
+    const pending = r.party_request_status === 'pending';
+    // 店名、地址照語言（同訂位頁：大標 title、外語地址 address_i18n；沒填用訂位設定的中文）
+    // 店名的回退順序跟訂位頁一樣：這個語言的大標 → 中文大標 → 訂位設定的店名
+    const pf = r.profile || {}, pk = (m) => (m && m[YCI.lang]) || '', pt = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
+    let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
+      YC.esc(YCI.name(r.name)) + '<br>' + T('statusLabel') + (status[r.status] || r.status) + '</p>' + (msg ? '<p class="ok">' + msg + '</p>' : '');
+    if (pending) h += '<p class="ok">' + T('pending', r.requested_party) + '</p>';
+    else if (r.party_request_status === 'approved' && r.requested_party === r.party) h += '<p class="note">' + T('approved', r.party) + '</p>';
+    else if (r.party_request_status === 'rejected') h += '<p class="note">' + T('rejected', r.requested_party, r.party) + '</p>';
+    // 更改人數（0055，老闆 2026-10-16：需店家確認）
+    if (r.can_change) {
+      h += '<div class="sep"></div><p class="label">' + T('changeParty') + '</p>' +
+        '<div class="stepper"><button type="button" id="pm" aria-label="' + T('less') + '">−</button><b id="pv">' + want + '</b><button type="button" id="pp" aria-label="' + T('more') + '">＋</button></div>' +
+        '<p class="note">' + T('changeNote', r.party) + '</p>' +
+        '<p class="err" id="perr" hidden></p><button class="primary ghost" id="pgo">' + (pending ? T('editChange') : T('sendChange')) + '</button>';
+    }
+    // 取消前先在頁面上問一次，寫出日期、時段、人數（實測 1210 #1：瀏覽器的 confirm 在 LINE 等 App 內建瀏覽器、自動化工具會被直接略過）
+    if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>' +
+      '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(r.date) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
+      '<button class="primary danger" id="cyes">' + T('cancelYes') + '</button><button class="primary ghost" id="cno">' + T('cancelKeep') + '</button></div>';
+    const rows = [];
+    if (r.address) {
+      const q = encodeURIComponent(r.address.replace(/[（(].*?[）)]/g, '').trim());
+      const la = YCI.lang !== 'zh' && pk(pf.address_i18n);
+      rows.push('<div class="irow"><span class="ik">' + T('address') + '</span><span><a href="https://www.google.com/maps/search/?api=1&amp;query=' + q + '" target="_blank" rel="noopener">' + YC.esc(la || r.address) + '</a>' +
+        (la && pk(pf.directions_i18n) ? '<small>' + YC.esc(pk(pf.directions_i18n)) + '</small>' : '') + '</span></div>');
+    }
+    if (r.phone) rows.push('<div class="irow"><span class="ik">' + T('tel') + '</span><span><a href="tel:' + YC.esc(r.phone.replace(/[^0-9+]/g, '')) + '">' + YC.esc(r.phone) + '</a></span></div>');
+    if (rows.length) h += '<div class="sep"></div>' + rows.join('');
+    // 其他店家資訊照語言（ops 0173 contact_note_i18n，同訂位頁）；英日文沒填照舊顯示中文
+    const ni = YCI.lang !== 'zh' ? (r.contact_note_i18n || {})[YCI.lang] : '';
+    const note = (typeof ni === 'string' && ni.trim() ? ni : '') || r.contact_note;
+    if (note) h += '<p class="note" style="white-space:pre-wrap">' + YC.esc(note) + '</p>';
+    box.innerHTML = h;
+    const pm = document.getElementById('pm'), pp = document.getElementById('pp'), pgo = document.getElementById('pgo');
+    if (pm) {
+      const upd = () => { document.getElementById('pv').textContent = want; pgo.disabled = want === r.party && !pending; pp.disabled = want >= maxP; pm.disabled = want <= 1; };
+      pm.onclick = () => { if (want > 1) { want--; upd(); } };
+      pp.onclick = () => { if (want < maxP) { want++; upd(); } };
+      upd();
+      pgo.onclick = async () => {
+        pgo.disabled = true; pgo.textContent = T('sending');
+        try {
+          const r2 = await YC.rpc('request_party_change', { p_token: t, p_party: want });
+          want = null;
+          show(r2, r2.party_request_status === 'pending' ? '' : T('withdrawn'));
+          if (r2.party_request_status === 'pending') YC.mail(t, 'party');
+        } catch (ex) {
+          const e = document.getElementById('perr'); e.textContent = YCI.err(ex.message); e.hidden = false;
+          pgo.disabled = false; pgo.textContent = T('sendChange');
+        }
+      };
+    }
+    const go = document.getElementById('go');
+    const cfm = document.getElementById('cfm');
+    if (go) go.onclick = () => { go.hidden = true; cfm.hidden = false; };
+    const cno = document.getElementById('cno');
+    if (cno) cno.onclick = () => { cfm.hidden = true; go.hidden = false; };
+    const cyes = document.getElementById('cyes');
+    if (cyes) cyes.onclick = async () => {
+      cyes.disabled = true; cno.disabled = true; cyes.textContent = T('cancelling');
+      try {
+        const r2 = await YC.rpc('cancel_reservation', { p_token: t });
+        show(r2, T('cancelled'));
+        YC.mail(t, 'cancel');
+      } catch (ex) {
+        const e = document.getElementById('err'); e.textContent = YCI.err(ex.message); e.hidden = false;
+        cyes.disabled = false; cno.disabled = false; cyes.textContent = T('cancelYes');
+      }
+    };
+  }
+  try {
+    if (!/^[0-9a-f-]{36}$/i.test(t)) throw new Error(T('badLink'));
+    const r = await YC.rpc('reservation_by_token', { p_token: t });
+    if (!r) throw new Error(T('notFound'));
+    show(r);
+  } catch (ex) { box.innerHTML = '<p class="err">' + YC.esc(YCI.err(ex.message)) + '</p>'; }
+})();
+</script>
+<!-- 兩家店專用 ↓ -->
+<script src="theme.js?v=58bc60f5"></script>
+<!-- 兩家店專用 ↑ -->
+</body>
+</html>
