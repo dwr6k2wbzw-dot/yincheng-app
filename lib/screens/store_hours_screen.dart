@@ -6,6 +6,7 @@ import '../config.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
 import '../widgets/format.dart';
+import '../services/open_external.dart';
 import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -48,10 +49,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     try {
       final all = await AppScope.of(context)
           .repo
-          .specialDays(widget.membership.storeId, today, today.add(const Duration(days: 183)));
+          .specialDays(widget.membership.storeId, today, today.add(const Duration(days: 366)));
       if (!mounted) return;
       setState(() {
-        _days = [for (final d in all) if (d.closed) d]..sort((a, b) => a.day.compareTo(b.day));
+        _days = [for (final d in all) if (isClosedDay(d)) d]..sort((a, b) => a.day.compareTo(b.day));
         _daysError = null;
       });
     } catch (e) {
@@ -69,6 +70,49 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         helpText: '哪一天公休');
     if (day == null || !mounted) return;
     final repo = AppScope.of(context).repo;
+    // 那天已經有確認的訂位：先列出來提醒要通知客人（訂位的特殊日期同一套；Codex P2）
+    List<Reservation> booked = const [];
+    try {
+      booked = [
+        for (final r in await repo.reservations(widget.membership.storeId, day, day))
+          if (r.status == 'confirmed') r
+      ]..sort((a, b) => a.time.compareTo(b.time));
+    } catch (_) {}
+    if (!mounted) return;
+    if (booked.isNotEmpty) {
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('這天已經有 ${booked.length} 組訂位'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('設成公休之後，這幾組不會自動取消，記得通知客人：'),
+              const SizedBox(height: 8),
+              for (final r in booked)
+                ListTile(
+                  key: Key('hours-day-booked-${r.id}'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: Text('${r.time}・${r.name}・${r.party} 位'),
+                  subtitle: r.phone.trim().isEmpty ? null : Text(r.phone),
+                  trailing: r.phone.trim().isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: '打電話給 ${r.name}',
+                          icon: const Icon(Icons.call_outlined),
+                          onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
+                        ),
+                ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要設成公休')),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+    }
     setState(() => _daysBusy = true);
     try {
       // 那天原本有設包場、改名額：照舊留著，只把「公休」打開
@@ -83,7 +127,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               maxGroups: cur?.maxGroups,
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
-              note: cur?.note ?? '公休'));
+              note: (cur?.note?.contains('公休') ?? false) ? cur!.note : '公休'));
       if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -97,7 +141,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     final repo = AppScope.of(context).repo;
     setState(() => _daysBusy = true);
     try {
-      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null;
+      final customNote = d.note != null && d.note!.trim().isNotEmpty && d.note!.trim() != '公休';
+      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || customNote;
       if (other) {
         await repo.saveSpecialDay(
             widget.membership.storeId,
@@ -133,7 +178,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         else if (days == null)
           const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
         else if (days.isEmpty)
-          Text('半年內沒有', style: TextStyle(color: AppColors.muted))
+          Text('一年內沒有', style: TextStyle(color: AppColors.muted))
         else
           for (final d in days)
             Row(key: Key('hours-day-${d.day.month}-${d.day.day}'), children: [

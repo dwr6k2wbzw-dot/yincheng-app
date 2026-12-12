@@ -2,6 +2,7 @@
 // 公休跟訂位設定的「每週公休」是同一個（資料庫兩邊同步）；自動排班遇到公休那天不排人。
 import 'booking_profile.dart';
 import 'repository.dart';
+import 'reservation_models.dart';
 import 'shift_planner.dart';
 
 const _weekdayNames = ['一', '二', '三', '四', '五', '六', '日'];
@@ -121,7 +122,7 @@ Future<ShiftPlanSetup> shiftPlanSetupWithHours(Repository repo, String storeId, 
     final days = await repo.specialDays(storeId, first, last);
     out = setupWithClosedDays(out, [
       for (final d in days)
-        if (d.closed && d.day.year == month.year && d.day.month == month.month) d.day.day
+        if (isClosedDay(d) && d.day.year == month.year && d.day.month == month.month) d.day.day
     ]);
   } catch (_) {}
   return out;
@@ -183,3 +184,7 @@ Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
   };
 }
 
+
+/// 某一天「公休」（不是包場）：訂位的特殊日期不開放、說明寫「公休」（營業時間與公休那一頁加的都是這樣）。
+/// 包場、只是停掉線上訂位的日子照樣有營業，自動排班照排（Codex P2）
+bool isClosedDay(ReservationSpecialDay d) => d.closed && (d.note?.contains('公休') ?? false);
