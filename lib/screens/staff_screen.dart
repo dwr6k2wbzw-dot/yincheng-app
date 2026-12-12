@@ -28,9 +28,15 @@ Future<void> openInviteScreen(BuildContext context, Membership m) async {
   final ownerStores = state.memberships.where((x) => x.role == Role.owner || x.role == Role.manager).toList();
   var people = const <ShiftPerson>[];
   try {
+    final month = await state.repo.shiftMonth(m.storeId, DateTime.now());
+    // 兩家店：已離職的人不能再邀請（跟員工頁裡的邀請一樣；Codex P2 2026-12-12）。讀不到員工資料就不過濾
+    final dir = leaveRemovesFromList
+        ? await state.repo.staffDirectory(m.storeId).then<List<StaffEntry>?>((v) => v, onError: (_) => null)
+        : null;
+    final today = bizToday();
     people = [
-      for (final p in (await state.repo.shiftMonth(m.storeId, DateTime.now())).people)
-        if (p.userId == null) p
+      for (final p in month.people)
+        if (p.userId == null && !isDeparted(dir?.where((e) => e.personId == p.id).firstOrNull, today)) p
     ];
   } catch (_) {}
   if (!context.mounted) return;

@@ -12,6 +12,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/members_screen.dart';
 import 'package:yincheng_ops/screens/staff_leave.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -108,6 +109,22 @@ void main() {
     expect(e.leaveDate, bizToday());
     expect(find.byKey(const Key('staff-person-p3')), findsOneWidget, reason: '今天還在班上');
     expect(find.textContaining('最後工作日'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('⋯「邀請成員」也選不到已離職的人（Codex P2）', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.saveStaffHr('yc', 'p3', leaveDate: _yesterday()));
+    await tester.pumpWidget(_wrap(
+        repo,
+        Builder(
+            builder: (c) => Scaffold(
+                body: TextButton(onPressed: () => openInviteScreen(c, _m), child: const Text('邀請'))))));
+    await tester.tap(find.text('邀請'));
+    await _settle(tester);
+    final people = tester.widget<InviteScreen>(find.byType(InviteScreen)).people;
+    expect(people.any((p) => p.id == 'p3'), isFalse);
+    expect(people.any((p) => p.id == 'p2'), isTrue, reason: '其他還沒對應的人照樣能選');
     await tester.pumpWidget(const SizedBox());
   });
 
