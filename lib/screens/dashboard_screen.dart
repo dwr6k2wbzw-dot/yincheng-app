@@ -2231,7 +2231,8 @@ String _ratePct(double rate) {
                       actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
                     ),
                   )
-              : autoNote != null
+              // 照酒吧營收自動算的才只能看說明；沿用之前月份的金額照樣點了就能改（Codex P2）
+              : autoNote != null && category == 'rent' && d.rentAuto
                   ? () => _explainRentAuto(d, label)
                   : () => _editFixed(d.month, category, label, v),
           child: Container(
@@ -2241,7 +2242,8 @@ String _ratePct(double rate) {
               // 名字太長（320 寬的手機）就換行，不要把右邊的筆壓出去（第四份報告 Q28）
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-                Icon(autoNote != null ? Icons.calculate_outlined : Icons.edit_outlined, size: 14, color: AppColors.muted),
+                Icon(autoNote != null && category == 'rent' && d.rentAuto ? Icons.calculate_outlined : Icons.edit_outlined,
+                    size: 14, color: AppColors.muted),
               ]),
               const SizedBox(height: 4),
               Text(v == null ? '尚未輸入' : ntd(v),
