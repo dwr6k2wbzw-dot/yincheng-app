@@ -3155,8 +3155,10 @@ class DemoRepository implements Repository {
       }
       return;
     }
-    if (!on) return;
+    // 從這個月起不列：這個月以後的都拿掉（這個月本來就沒列、之後還有接著列的那段也一樣拿掉；Codex P2）
+    if (e.payableKind == null || e.payableMonths == null) return;
     final rest = e.payableMonths!.removeFrom(m);
+    if (rest == e.payableMonths) return;
     if (rest.isEmpty) {
       put(null, null);
       _clearPayableMarks(storeId, key);

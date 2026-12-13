@@ -100,8 +100,14 @@ void main() {
     expect((await _fromExpenses(repo, store, mar)).single.paid, isTrue, reason: '之前勾的已匯款照舊');
     expect((await _fromExpenses(repo, store, DateTime(2031, 5))), hasLength(1));
 
-    await repo.setRecurringPayable(store, id, null, mar);
-    expect(await _fromExpenses(repo, store, mar), isEmpty, reason: '最早那個月按不列＝整筆不列');
+    // 停的那段（7 月）按從這個月起不列：之後接著列的 8 月那段也拿掉
+    await repo.setRecurringPayable(store, id, null, DateTime(2031, 7));
+    expect(await _fromExpenses(repo, store, DateTime(2031, 8)), isEmpty);
+    expect((await _fromExpenses(repo, store, DateTime(2031, 5))), hasLength(1));
+    await repo.setRecurringPayable(store, id, 'misc', DateTime(2031, 8));
+
+    await repo.setRecurringPayable(store, id, null, DateTime(2031, 1));
+    expect(await _fromExpenses(repo, store, mar), isEmpty, reason: '最早那個月之前按不列＝整筆不列');
     expect(await _fromExpenses(repo, store, DateTime(2031, 8)), isEmpty);
     expect(await _fromExpenses(repo, store, DateTime(2031, 6)), isEmpty);
   });
