@@ -1669,16 +1669,60 @@ class _DashboardScreenState extends State<DashboardScreen> {
       for (final it in d.recurring)
         _expItemRow(ExpenseItem.categoryLabels[it.category] ?? it.category, it.name, it.amountFor(d.month),
             // 還沒開始算的月份（第四份報告 #13）：寫從哪個月起
-            tag: it.notStartedBy(d.month) ? '每月固定・${_startLabel(it)}起' : '每月固定', account: _accountLabel(d, it.accountId), onTap: () => _editRecurring(d, it)),
+            tag: '${it.notStartedBy(d.month) ? '每月固定・${_startLabel(it)}起' : '每月固定'}${it.payableIn(d.month) == null ? '' : '・待匯款'}',
+            account: _accountLabel(d, it.accountId), onTap: () => _editRecurring(d, it)),
       // 一次性支出
       for (final it in d.items)
         _expItemRow(ExpenseItem.categoryLabels[it.category] ?? it.category, it.name, it.amount,
-            tag: _breakevenKindTags[it.breakevenKind], account: _accountLabel(d, it.accountId), onTap: () => _editItem(d, it)),
+            tag: _itemTag(it), account: _accountLabel(d, it.accountId), onTap: () => _editItem(d, it)),
     ]);
   }
 
   /// 支出明細右邊的小字：打平自動算不是照一般固定成本算的才寫（ops 0207）
   static const _breakevenKindTags = {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
+
+  /// 這個月記的支出右邊的小字：打平怎麼算＋有沒有列入待匯款（ops 0262）
+  static String? _itemTag(ExpenseItem it) {
+    final bk = _breakevenKindTags[it.breakevenKind];
+    final parts = [if (bk != null) bk, if (it.payableKind != null) '待匯款'];
+    return parts.isEmpty ? null : parts.join('・');
+  }
+
+  /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入租金／列入雜項。
+  /// 待匯款只提醒付款，不會多算一筆損益；改金額、刪掉支出，待匯款跟著變
+  /// 每月固定這個月沒列、之後又有列時，「之後也不列」那個選項（存的時候送 null）
+  static const _payableStopLater = 'stop-later';
+
+  Widget _payableField(DateTime month, String? value,
+      {required bool recurring, String? was, DateTime? resumes, required ValueChanged<String?> onChanged}) {
+    final m = month.month;
+    final pay = DateTime(month.year, month.month + 1).month;
+    final r = resumes == null ? '' : '${resumes.year != month.year ? '${resumes.year} 年 ' : ''}${resumes.month} 月';
+    final help = value == _payableStopLater
+        ? '從 $m 月的帳起都不列（$r起那段也拿掉），之前的月份照舊'
+        : value == null
+            ? (recurring && was != null
+                ? '從 $m 月的帳起不列，之前的月份照舊'
+                : resumes != null
+                    ? '這個月沒列；$r起還有列'
+                    : '待匯款只提醒付款，不會多算一筆損益')
+        : recurring
+            ? '從 $m 月的帳起每個月自動列（$pay 月起付）；改金額待匯款跟著變'
+            : '列進 $m 月的帳（$pay 月付）；改金額、刪除，待匯款跟著變';
+    return DropdownButtonFormField<String?>(
+      key: ValueKey('payable-$value'),
+      value: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: '列入待匯款', helperText: help, helperMaxLines: 2),
+      items: [
+        const DropdownMenuItem<String?>(value: null, child: Text('不列入')),
+        if (resumes != null) const DropdownMenuItem<String?>(value: _payableStopLater, child: Text('不列入（之後也不列）')),
+        for (final e in ExpenseItem.payableKindLabels.entries)
+          DropdownMenuItem<String?>(value: e.key, child: Text(e.value)),
+      ],
+      onChanged: onChanged,
+    );
+  }
 
   /// 費率顯示：百分比最多兩位小數、去掉尾端的 0（2 → "2"、2.25 → "2.25"、2.5 → "2.5"）
   /// 每月固定支出從哪個月開始算（最早一次逐月金額）
@@ -1791,9 +1835,16 @@ String _ratePct(double rate) {
     String kindNow() => pickedKind ?? ExpenseItem.defaultBreakevenKind(name.text);
     // 打開表單時確認過資料庫有 0207 才放「打平怎麼算」，也只有放了才寫這一欄（審查 P2：不把補標過的蓋回一般）
     final kindShown = AppScope.of(context).repo.breakevenKindReady;
+    // 列入待匯款（ops 0262）：資料庫有才放、也只有放了才寫。公版新增每月固定的租金預設列入租金（同 0241 原本的做法）
+    final payableShown = AppScope.of(context).repo.payableKindReady;
+    var payableTouched = false;
+    String? pickedPayable = item?.payableKind;
+    String? payableNow() => payableTouched || item != null
+        ? pickedPayable
+        : (AppConfig.selfSignup && recurring && category == 'rent' ? 'rent' : null);
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
-    String snap() => '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind';
+    String snap() => '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}';
     final init = snap();
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -1878,6 +1929,15 @@ String _ratePct(double rate) {
                 onChanged: (v) => setSheet(() => pickedKind = v),
               ),
             ],
+            if (payableShown) ...[
+              const SizedBox(height: 12),
+              _payableField(d.month, payableNow(),
+                  recurring: recurring && item == null,
+                  onChanged: (v) => setSheet(() {
+                        payableTouched = true;
+                        pickedPayable = v;
+                      })),
+            ],
             const SizedBox(height: 16),
             Row(children: [
               if (item != null)
@@ -1912,7 +1972,7 @@ String _ratePct(double rate) {
             widget.membership.storeId,
             RecurringExpenseItem(
                 id: '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
-                accountId: accountId, note: note.text.trim()),
+                accountId: accountId, note: note.text.trim(), payableKind: payableShown ? payableNow() : null),
             isNew: true,
             fromMonth: d.month, // 從正在看的這個月起算，之前的月份不變（第四份報告 #13）
           );
@@ -1921,10 +1981,11 @@ String _ratePct(double rate) {
             widget.membership.storeId, d.month,
             ExpenseItem(
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
-                accountId: accountId, note: note.text.trim(), breakevenKind: kindNow()),
+                accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow()),
             isNew: item == null,
             // 改既有的：自己換過才寫，畫面可能還是舊的（還沒補標），只改金額不能把補標過的蓋回一般（審查 P2）
             withKind: kindShown && (item == null || kindNow() != item.breakevenKind),
+            withPayable: payableShown && (item == null ? payableNow() != null : payableNow() != item.payableKind),
           );
         }
       }
@@ -1942,6 +2003,11 @@ String _ratePct(double rate) {
     var category = item.category;
     String? accountId = item.accountId; // 會計科目（ops 0142）
     final note = TextEditingController(text: item.note ?? '');
+    // 列入待匯款（ops 0262）：這個月有沒有列；改了從這個月的帳起生效，之前的月份照舊
+    final payableShown = AppScope.of(context).repo.payableKindReady;
+    final payableWas = item.payableIn(d.month);
+    final payableResumes = item.payableResumesAfter(d.month); // 中間停一段：這個月沒列、之後又有列
+    var payable = payableWas;
     String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -1986,6 +2052,11 @@ String _ratePct(double rate) {
                 selected: {category},
                 onSelectionChanged: (v) => setSheet(() => category = v.first),
               ),
+              if (payableShown) ...[
+                const SizedBox(height: 12),
+                _payableField(d.month, payable,
+                    recurring: true, was: payableWas, resumes: payableResumes, onChanged: (v) => setSheet(() => payable = v)),
+              ],
               const SizedBox(height: 16),
               Row(children: [
                 TextButton(onPressed: () => Navigator.pop(c, 'delete'), child: Text('刪除', style: TextStyle(color: AppColors.bad))),
@@ -2027,6 +2098,10 @@ String _ratePct(double rate) {
         }
         final v = double.parse(amount.text);
         if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v);
+        if (payableShown && payable != payableWas) {
+          await repo.setRecurringPayable(
+              widget.membership.storeId, item.id, payable == _payableStopLater ? null : payable, d.month);
+        }
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
     } catch (e) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/store_features.dart';
 import '../data/sales_tax.dart';
@@ -451,6 +452,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 amountsFrom: it?.amountsFrom ?? const {},
                 accountId: accountId,
                 note: note.text,
+                // ops 0262：公版新增分類租金的每月固定，跟帳務那邊一樣預設列入租金（取代 0241 的自動列；Codex P2）
+                payableKind: isNew && AppConfig.selfSignup && category == 'rent' && _repo.payableKindReady ? 'rent' : null,
               ),
               isNew: isNew,
               fromMonth: isNew ? bizMonth() : null, // 從這個月起算，之前的月份不變（第四份報告 #13）

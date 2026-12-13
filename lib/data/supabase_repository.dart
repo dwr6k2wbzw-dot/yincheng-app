@@ -631,6 +631,10 @@ class SupabaseRepository implements Repository {
   @override
   bool breakevenKindReady = false;
 
+  /// 確認資料庫有 0262 才開放「列入待匯款」
+  @override
+  bool payableKindReady = false;
+
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
@@ -642,16 +646,25 @@ class SupabaseRepository implements Repository {
     // 資料庫還沒有 0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
+      // ops 0262：列入待匯款
+      rows = await q('id, name, category, amount, account_id, note, breakeven_kind, payable_kind');
       breakevenKindReady = true;
+      payableKindReady = true;
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      breakevenKindReady = false;
+      payableKindReady = false;
       try {
-        rows = await q('id, name, category, amount, account_id, note');
+        rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
+        breakevenKindReady = true;
       } on PostgrestException catch (e) {
         if (!_noPlColumns(e)) rethrow;
-        rows = await q('id, name, category, amount');
+        breakevenKindReady = false;
+        try {
+          rows = await q('id, name, category, amount, account_id, note');
+        } on PostgrestException catch (e) {
+          if (!_noPlColumns(e)) rethrow;
+          rows = await q('id, name, category, amount');
+        }
       }
     }
     return _remember(_ck('items', [storeId, _mk(month)]), rows, (raw) => _rows(raw).map(ExpenseItem.fromRow).toList());
@@ -659,7 +672,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
-      {bool isNew = false, bool withKind = true}) async {
+      {bool isNew = false, bool withKind = true, bool withPayable = false}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
@@ -668,6 +681,8 @@ class SupabaseRepository implements Repository {
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
       // 表單上沒出現這一欄（開的時候還沒確認資料庫有 0207）就不寫，不把補標過的蓋回一般（審查 P2）
       if (withKind) 'breakeven_kind': item.breakevenKind,
+      // 表單上有出現「列入待匯款」才寫（ops 0262）
+      if (withPayable) 'payable_kind': item.payableKind,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -686,6 +701,18 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
+      if (row.containsKey('payable_kind')) {
+        payableKindReady = false;
+        // 選了列入待匯款卻存不進去：講清楚，不悄悄拿掉
+        if (item.payableKind != null) throw Exception('message: 資料庫還沒更新，「列入待匯款」存不進去，請改回「不列入」再存,');
+        row.remove('payable_kind');
+        try {
+          await write(row);
+          return;
+        } on PostgrestException catch (e2) {
+          if (!_noPlColumns(e2)) rethrow;
+        }
+      }
       if (row.containsKey('breakeven_kind')) {
         breakevenKindReady = false;
         // 選了一般以外的：存不進去就講清楚，不悄悄拿掉（審查 P2）
@@ -923,10 +950,16 @@ class SupabaseRepository implements Repository {
         _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at');
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note, recurring_expense_amounts(from_month, amount)');
+      rows = await q('id, name, category, amount, account_id, note, payable_kind, payable_months, '
+          'recurring_expense_amounts(from_month, amount)');
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
-      rows = await q('id, name, category, amount, recurring_expense_amounts(from_month, amount)');
+      try {
+        rows = await q('id, name, category, amount, account_id, note, recurring_expense_amounts(from_month, amount)');
+      } on PostgrestException catch (e) {
+        if (!_noPlColumns(e)) rethrow;
+        rows = await q('id, name, category, amount, recurring_expense_amounts(from_month, amount)');
+      }
     }
     return _remember(_ck('recurring', [storeId]), rows, (raw) => _rows(raw).map(RecurringExpenseItem.fromRow).toList());
   }
@@ -941,9 +974,19 @@ class SupabaseRepository implements Repository {
       'account_id': item.accountId,
       'note': (item.note ?? '').trim().isEmpty ? null : item.note!.trim(),
     };
+    // ops 0262：新增時勾了列入待匯款，從開始算的那個月起每個月列；之後改要走 setRecurringPayable（只有老闆）
+    final payable = isNew && item.payableKind != null
+        ? {
+            'payable_kind': item.payableKind,
+            'payable_months': (fromMonth == null
+                    ? PayableMonths.all
+                    : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
+                .toPg(),
+          }
+        : const <String, dynamic>{};
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
-        final r = await _db.from('recurring_expense_items').insert({...row, 'store_id': storeId}).select('id').single();
+        final r = await _db.from('recurring_expense_items').insert({...row, ...payable, 'store_id': storeId}).select('id').single();
         if (start) await setRecurringAmountFrom(r['id'] as String, fromMonth, item.amount);
       } else {
         final r = await _db.from('recurring_expense_items').update(row).eq('id', item.id).select('id');
@@ -970,6 +1013,16 @@ class SupabaseRepository implements Repository {
     await _db.from('recurring_expense_amounts').upsert(
         {'item_id': itemId, 'from_month': _day.format(DateTime(month.year, month.month)), 'amount': amount},
         onConflict: 'item_id,from_month');
+  }
+
+  @override
+  Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month) async {
+    await _db.rpc('recurring_payable_set', params: {
+      'p_store': storeId,
+      'p_id': itemId,
+      'p_kind': kind,
+      'p_month': _day.format(DateTime(month.year, month.month)),
+    });
   }
 
 

@@ -800,6 +800,8 @@ class ExpenseItem {
   /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
   /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
   final String breakevenKind;
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
+  final String? payableKind;
   ExpenseItem(
       {required this.id,
       required this.name,
@@ -807,7 +809,8 @@ class ExpenseItem {
       required this.amount,
       this.accountId,
       this.note,
-      this.breakevenKind = 'normal'});
+      this.breakevenKind = 'normal',
+      this.payableKind});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -816,8 +819,12 @@ class ExpenseItem {
         accountId: r['account_id'] as String?,
         note: r['note'] as String?,
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
+        payableKind: payableKindOf(r['payable_kind']),
       );
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
+  /// 「列入待匯款」的選項（ops 0262）：null＝不列入
+  static const payableKindLabels = {'rent': '列入租金', 'misc': '列入雜項'};
+  static String? payableKindOf(Object? v) => payableKindLabels.containsKey(v) ? v as String : null;
   static const breakevenKindLabels = {
     'normal': '一般',
     'one_off': '一次性',
@@ -876,6 +883,69 @@ PlAccount? suggestPlAccount(String item, List<PlAccount> accounts) {
   return null;
 }
 
+/// 每月固定支出列入待匯款的月份（ops 0262 payable_months）：幾段 [起, 止)，起空白＝一開始就列、止空白＝一直列。
+/// 從某月起列＝補上那個月以後；從某月起不列＝拿掉那個月以後（之前的照舊，所以可以中間停一段再接著列）。
+class PayableMonths {
+  /// 照時間排好、不重疊也不相連的幾段；止那個月不算
+  final List<(DateTime?, DateTime?)> spans;
+  const PayableMonths(this.spans);
+  static const all = PayableMonths([(null, null)]);
+  static const none = PayableMonths([]);
+  static DateTime _m(DateTime d) => DateTime(d.year, d.month);
+
+  bool get isEmpty => spans.isEmpty;
+
+  bool contains(DateTime month) {
+    final m = _m(month);
+    return spans.any((s) => (s.$1 == null || !s.$1!.isAfter(m)) && (s.$2 == null || s.$2!.isAfter(m)));
+  }
+
+  /// 從 [month] 起每個月都列
+  PayableMonths addFrom(DateTime month) {
+    final m = _m(month);
+    final keep = [for (final s in spans) if (s.$2 != null && s.$2!.isBefore(m)) s];
+    DateTime? start = m;
+    for (final s in spans) {
+      if (s.$2 != null && s.$2!.isBefore(m)) continue;
+      if (s.$1 == null) {
+        start = null;
+        break;
+      }
+      if (s.$1!.isBefore(start!)) start = s.$1;
+    }
+    return PayableMonths([...keep, (start, null)]);
+  }
+
+  /// 從 [month] 起都不列（之前的照舊）
+  PayableMonths removeFrom(DateTime month) {
+    final m = _m(month);
+    return PayableMonths([
+      for (final s in spans)
+        if (s.$1 == null || s.$1!.isBefore(m)) (s.$1, s.$2 == null || s.$2!.isAfter(m) ? m : s.$2),
+    ]);
+  }
+
+  static String _d(DateTime? d) =>
+      d == null ? '' : '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-01';
+
+  /// 資料庫的寫法，例如 {[2031-03-01,2031-06-01),[2031-08-01,)}
+  String toPg() => '{${spans.map((s) => '${s.$1 == null ? '(' : '['}${_d(s.$1)},${_d(s.$2)})').join(',')}}';
+
+  static final _span = RegExp(r'[\[(]\s*"?([0-9-]*)"?\s*,\s*"?([0-9-]*)"?\s*[\])]');
+
+  /// 讀資料庫的 payable_months（沒有這欄或空白回 null）
+  static PayableMonths? parse(Object? v) {
+    if (v is! String) return null;
+    DateTime? d(String s) => s.isEmpty ? null : _m(DateTime.parse(s));
+    return PayableMonths([for (final x in _span.allMatches(v)) (d(x.group(1)!), d(x.group(2)!))]);
+  }
+
+  @override
+  bool operator ==(Object other) => other is PayableMonths && other.toPg() == toPg();
+  @override
+  int get hashCode => toPg().hashCode;
+}
+
 /// 每月固定支出（0039，老闆專屬）：設一次每個月自動帶入損益明細。category 同 ExpenseItem
 class RecurringExpenseItem {
   final String id;
@@ -886,6 +956,10 @@ class RecurringExpenseItem {
   final Map<DateTime, double> amountsFrom;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。
+  /// [payableMonths] 是哪幾個月的帳自動列進待匯款（可以中間停一段再接著列）
+  final String? payableKind;
+  final PayableMonths? payableMonths;
   RecurringExpenseItem(
       {required this.id,
       required this.name,
@@ -893,7 +967,9 @@ class RecurringExpenseItem {
       required this.amount,
       this.amountsFrom = const {},
       this.accountId,
-      this.note});
+      this.note,
+      this.payableKind,
+      this.payableMonths});
   factory RecurringExpenseItem.fromRow(Map<String, dynamic> r) => RecurringExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -905,7 +981,27 @@ class RecurringExpenseItem {
           for (final a in (r['recurring_expense_amounts'] as List? ?? const []))
             DateTime.parse(a['from_month'] as String): (a['amount'] as num).toDouble(),
         },
+        payableKind: ExpenseItem.payableKindOf(r['payable_kind']),
+        payableMonths: PayableMonths.parse(r['payable_months']),
       );
+
+  /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
+  String? payableIn(DateTime month) {
+    if (payableKind == null || payableMonths == null) return null;
+    return payableMonths!.contains(month) ? payableKind : null;
+  }
+
+  /// 這個月沒列、之後從哪個月起又列（ops 0262，中間停一段的情況）；沒有回 null
+  DateTime? payableResumesAfter(DateTime month) {
+    if (payableKind == null || payableMonths == null) return null;
+    final m = DateTime(month.year, month.month);
+    if (payableMonths!.contains(m)) return null;
+    DateTime? next;
+    for (final s in payableMonths!.spans) {
+      if (s.$1 != null && s.$1!.isAfter(m) && (next == null || s.$1!.isBefore(next))) next = s.$1;
+    }
+    return next;
+  }
 
   /// 這個月還沒開始算（新增時選了從哪個月起，之前的月份不列；第四份報告 #13）
   bool notStartedBy(DateTime month) {

@@ -190,8 +190,12 @@ abstract class Repository {
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month);
   /// 資料庫有沒有「打平怎麼算」（ops 0207）：讀過支出之後才準；沒有時不給選、不自動算打平（審查 P2：選了會不見）
   bool get breakevenKindReady;
-  /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記
-  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item, {bool isNew = false, bool withKind = true});
+  /// 資料庫有沒有「列入待匯款」（ops 0262）：讀過支出之後才準；沒有時表單不給選（選了會存不進去）
+  bool get payableKindReady;
+  /// [withKind]：表單上有出現「打平怎麼算」才寫這一欄；沒出現就不動資料庫裡原本的標記。
+  /// [withPayable]：表單上有出現「列入待匯款」才寫 payable_kind（ops 0262）
+  Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
+      {bool isNew = false, bool withKind = true, bool withPayable = false});
   Future<void> deleteExpenseItem(String itemId);
   // 0039：刷卡手續費率（預設 0.02）＋每月固定支出
   Future<double> cardFeeRate(String storeId);
@@ -224,6 +228,9 @@ abstract class Repository {
   Future<void> deleteRecurringExpenseItem(String itemId);
   /// 0090：固定支出從某月起改成多少錢（過去月份不變）
   Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount);
+  /// ops 0262（只有老闆）：每月固定支出從 [month] 這個月的帳起列入待匯款（[kind] rent 租金／misc 雜項），
+  /// null＝從這個月起不列（之前的月份照舊）。新增時的列入待匯款照 [RecurringExpenseItem.payableKind] 一起存
+  Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);
 
   // 廠商資料（0076：只有老闆、店長；資料庫 RLS 也只允許這兩種角色）
   Future<List<VendorContact>> vendorContacts(String storeId);
