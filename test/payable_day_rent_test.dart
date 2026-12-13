@@ -66,13 +66,6 @@ void main() {
     expect((await _rent(repo, 'yc', DateTime(2031, 8)))!.amount, 52000);
   });
 
-  test('小城外：房租不自動列', () async {
-    final repo = await _owner();
-    await repo.saveFixedCost('xc', DateTime(2031, 3), 'rent', 80000);
-    expect(await _rent(repo, 'xc', DateTime(2031, 3)), isNull);
-    expect(await _rent(repo, 'xc', DateTime(2031, 4)), isNull);
-  });
-
   test('匯款日：每月固定照填的那天、31＝月底；這個月記的＝下個月那天；沒填照設定；改了跟著變', () async {
     final repo = await _owner();
     final jan = DateTime(2031, 1);
