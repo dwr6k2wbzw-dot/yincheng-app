@@ -1690,12 +1690,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入租金／列入雜項。
   /// 待匯款只提醒付款，不會多算一筆損益；改金額、刪掉支出，待匯款跟著變
+  /// 每月固定這個月沒列、之後又有列時，「之後也不列」那個選項（存的時候送 null）
+  static const _payableStopLater = 'stop-later';
+
   Widget _payableField(DateTime month, String? value,
-      {required bool recurring, String? was, required ValueChanged<String?> onChanged}) {
+      {required bool recurring, String? was, DateTime? resumes, required ValueChanged<String?> onChanged}) {
     final m = month.month;
     final pay = DateTime(month.year, month.month + 1).month;
-    final help = value == null
-        ? (recurring && was != null ? '從 $m 月的帳起不列，之前的月份照舊' : '待匯款只提醒付款，不會多算一筆損益')
+    final r = resumes == null ? '' : '${resumes.year != month.year ? '${resumes.year} 年 ' : ''}${resumes.month} 月';
+    final help = value == _payableStopLater
+        ? '從 $m 月的帳起都不列（$r起那段也拿掉），之前的月份照舊'
+        : value == null
+            ? (recurring && was != null
+                ? '從 $m 月的帳起不列，之前的月份照舊'
+                : resumes != null
+                    ? '這個月沒列；$r起還有列'
+                    : '待匯款只提醒付款，不會多算一筆損益')
         : recurring
             ? '從 $m 月的帳起每個月自動列（$pay 月起付）；改金額待匯款跟著變'
             : '列進 $m 月的帳（$pay 月付）；改金額、刪除，待匯款跟著變';
@@ -1706,6 +1716,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       decoration: InputDecoration(labelText: '列入待匯款', helperText: help, helperMaxLines: 2),
       items: [
         const DropdownMenuItem<String?>(value: null, child: Text('不列入')),
+        if (resumes != null) const DropdownMenuItem<String?>(value: _payableStopLater, child: Text('不列入（之後也不列）')),
         for (final e in ExpenseItem.payableKindLabels.entries)
           DropdownMenuItem<String?>(value: e.key, child: Text(e.value)),
       ],
@@ -1995,6 +2006,7 @@ String _ratePct(double rate) {
     // 列入待匯款（ops 0262）：這個月有沒有列；改了從這個月的帳起生效，之前的月份照舊
     final payableShown = AppScope.of(context).repo.payableKindReady;
     final payableWas = item.payableIn(d.month);
+    final payableResumes = item.payableResumesAfter(d.month); // 中間停一段：這個月沒列、之後又有列
     var payable = payableWas;
     String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
@@ -2043,7 +2055,7 @@ String _ratePct(double rate) {
               if (payableShown) ...[
                 const SizedBox(height: 12),
                 _payableField(d.month, payable,
-                    recurring: true, was: payableWas, onChanged: (v) => setSheet(() => payable = v)),
+                    recurring: true, was: payableWas, resumes: payableResumes, onChanged: (v) => setSheet(() => payable = v)),
               ],
               const SizedBox(height: 16),
               Row(children: [
@@ -2087,7 +2099,8 @@ String _ratePct(double rate) {
         final v = double.parse(amount.text);
         if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v);
         if (payableShown && payable != payableWas) {
-          await repo.setRecurringPayable(widget.membership.storeId, item.id, payable, d.month);
+          await repo.setRecurringPayable(
+              widget.membership.storeId, item.id, payable == _payableStopLater ? null : payable, d.month);
         }
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }

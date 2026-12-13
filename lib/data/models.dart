@@ -991,6 +991,18 @@ class RecurringExpenseItem {
     return payableMonths!.contains(month) ? payableKind : null;
   }
 
+  /// 這個月沒列、之後從哪個月起又列（ops 0262，中間停一段的情況）；沒有回 null
+  DateTime? payableResumesAfter(DateTime month) {
+    if (payableKind == null || payableMonths == null) return null;
+    final m = DateTime(month.year, month.month);
+    if (payableMonths!.contains(m)) return null;
+    DateTime? next;
+    for (final s in payableMonths!.spans) {
+      if (s.$1 != null && s.$1!.isAfter(m) && (next == null || s.$1!.isBefore(next))) next = s.$1;
+    }
+    return next;
+  }
+
   /// 這個月還沒開始算（新增時選了從哪個月起，之前的月份不列；第四份報告 #13）
   bool notStartedBy(DateTime month) {
     if (amount != 0 || amountsFrom.isEmpty) return false;

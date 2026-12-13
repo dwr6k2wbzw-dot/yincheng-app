@@ -32,6 +32,9 @@ void main() {
     expect(r.payableIn(DateTime(2031, 6)), isNull);
     expect(r.payableIn(DateTime(2031, 7)), isNull, reason: '中間停的那段');
     expect(r.payableIn(DateTime(2040, 1)), 'misc');
+    expect(r.payableResumesAfter(DateTime(2031, 6)), DateTime(2031, 8), reason: '停的那段：8 月起還有列');
+    expect(r.payableResumesAfter(DateTime(2031, 3)), isNull, reason: '這個月有列');
+    expect(r.payableResumesAfter(DateTime(2031, 9)), isNull);
     expect(RecurringExpenseItem.fromRow({'id': 'r3', 'name': 'x', 'category': 'rent', 'amount': 1, 'payable_kind': 'rent',
       'payable_months': '{(,)}'}).payableIn(DateTime(2001, 1)), 'rent', reason: '公版既有的租金＝全部月份');
     expect(RecurringExpenseItem.fromRow({'id': 'r2', 'name': 'x', 'category': 'rent', 'amount': 1}).payableIn(DateTime(2031, 3)),
