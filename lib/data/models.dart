@@ -800,6 +800,8 @@ class ExpenseItem {
   /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
   /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
   final String breakevenKind;
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
+  final String? payableKind;
   ExpenseItem(
       {required this.id,
       required this.name,
@@ -807,7 +809,8 @@ class ExpenseItem {
       required this.amount,
       this.accountId,
       this.note,
-      this.breakevenKind = 'normal'});
+      this.breakevenKind = 'normal',
+      this.payableKind});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -816,8 +819,12 @@ class ExpenseItem {
         accountId: r['account_id'] as String?,
         note: r['note'] as String?,
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
+        payableKind: payableKindOf(r['payable_kind']),
       );
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
+  /// 「列入待匯款」的選項（ops 0262）：null＝不列入
+  static const payableKindLabels = {'rent': '列入租金', 'misc': '列入雜項'};
+  static String? payableKindOf(Object? v) => payableKindLabels.containsKey(v) ? v as String : null;
   static const breakevenKindLabels = {
     'normal': '一般',
     'one_off': '一次性',
@@ -886,6 +893,11 @@ class RecurringExpenseItem {
   final Map<DateTime, double> amountsFrom;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。
+  /// [payableFrom] 起（null＝一開始就列）、[payableUntil] 止（null＝一直列），每個月自動列進待匯款
+  final String? payableKind;
+  final DateTime? payableFrom;
+  final DateTime? payableUntil;
   RecurringExpenseItem(
       {required this.id,
       required this.name,
@@ -893,7 +905,10 @@ class RecurringExpenseItem {
       required this.amount,
       this.amountsFrom = const {},
       this.accountId,
-      this.note});
+      this.note,
+      this.payableKind,
+      this.payableFrom,
+      this.payableUntil});
   factory RecurringExpenseItem.fromRow(Map<String, dynamic> r) => RecurringExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -905,7 +920,19 @@ class RecurringExpenseItem {
           for (final a in (r['recurring_expense_amounts'] as List? ?? const []))
             DateTime.parse(a['from_month'] as String): (a['amount'] as num).toDouble(),
         },
+        payableKind: ExpenseItem.payableKindOf(r['payable_kind']),
+        payableFrom: r['payable_from'] == null ? null : DateTime.parse(r['payable_from'] as String),
+        payableUntil: r['payable_until'] == null ? null : DateTime.parse(r['payable_until'] as String),
       );
+
+  /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
+  String? payableIn(DateTime month) {
+    if (payableKind == null) return null;
+    final m = DateTime(month.year, month.month);
+    if (payableFrom != null && payableFrom!.isAfter(m)) return null;
+    if (payableUntil != null && m.isAfter(payableUntil!)) return null;
+    return payableKind;
+  }
 
   /// 這個月還沒開始算（新增時選了從哪個月起，之前的月份不列；第四份報告 #13）
   bool notStartedBy(DateTime month) {

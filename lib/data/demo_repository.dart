@@ -2823,6 +2823,8 @@ class DemoRepository implements Repository {
   @override
   bool get breakevenKindReady => true;
   @override
+  bool get payableKindReady => true;
+  @override
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
@@ -2850,6 +2852,7 @@ class DemoRepository implements Repository {
     ExpenseItem item, {
     bool isNew = false,
     bool withKind = true,
+    bool withPayable = false,
   }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
@@ -2865,15 +2868,43 @@ class DemoRepository implements Repository {
         accountId: item.accountId,
         note: item.note,
         breakevenKind: withKind ? item.breakevenKind : (old?.breakevenKind ?? 'normal'),
+        payableKind: withPayable ? item.payableKind : old?.payableKind,
       ),
     );
+    // 同正式版（ops 0262）：改成不列入，待匯款勾過的已匯款一起清掉
+    if (old?.payableKind != null && (withPayable ? item.payableKind : old?.payableKind) == null) {
+      _clearPayableMarks(storeId, 'exp:${old!.id}');
+    }
+  }
+
+  /// ops 0262：待匯款那一筆勾過的已匯款清掉（[before] 有給只清那個月以前的、[from] 有給只清那個月起的）
+  void _clearPayableMarks(String storeId, String key, {DateTime? before, DateTime? from}) {
+    bool hit(String k) {
+      final p = k.split('|');
+      if (p.length < 3 || p[0] != storeId || p.sublist(2).join('|') != key) return false;
+      final ym = p[1].split('-');
+      final m = DateTime(int.parse(ym[0]), int.parse(ym[1]));
+      if (before != null && !m.isBefore(before)) return false;
+      if (from != null && m.isBefore(from)) return false;
+      return true;
+    }
+
+    _payableMarks.removeWhere((k, _) => hit(k));
+    _payablePaidAt.removeWhere((k, _) => hit(k));
   }
 
   @override
   Future<void> deleteExpenseItem(String itemId) async {
     _roGuard();
-    for (final l in _expItems.values) {
-      l.removeWhere((e) => e.id == itemId);
+    for (final e in _expItems.entries) {
+      if (e.value.any((x) => x.id == itemId)) {
+        // _ek 是「店-年-月」，店 id 本身可能有 -：去掉最後兩段
+        final k = e.key;
+        final store = k.substring(0, k.lastIndexOf('-', k.lastIndexOf('-') - 1));
+        _clearPayableMarks(store, 'exp:$itemId');
+        _payablePayees.remove('$store|exp:$itemId');
+      }
+      e.value.removeWhere((x) => x.id == itemId);
     }
   }
 
@@ -3048,6 +3079,12 @@ class DemoRepository implements Repository {
         amountsFrom: start ? {DateTime(fromMonth.year, fromMonth.month): item.amount} : old?.amountsFrom ?? const {},
         accountId: item.accountId,
         note: item.note,
+        // ops 0262：新增時勾的列入待匯款從開始算的那個月起；修改時不動（改要走 setRecurringPayable）
+        payableKind: isNew ? item.payableKind : old?.payableKind,
+        payableFrom: isNew
+            ? (item.payableKind == null || fromMonth == null ? null : DateTime(fromMonth.year, fromMonth.month))
+            : old?.payableFrom,
+        payableUntil: isNew ? null : old?.payableUntil,
       ),
     );
   }
@@ -3075,15 +3112,73 @@ class DemoRepository implements Repository {
           ...e.amountsFrom,
           DateTime(month.year, month.month): amount,
         },
+        payableKind: e.payableKind,
+        payableFrom: e.payableFrom,
+        payableUntil: e.payableUntil,
       );
     }
+  }
+
+  /// 同正式版 recurring_payable_set（ops 0262）
+  @override
+  Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month) async {
+    _roGuard();
+    _payablesOwner(storeId);
+    if (kind != null && !ExpenseItem.payableKindLabels.containsKey(kind)) {
+      throw Exception('message: PAYABLE_KIND：列入待匯款只能選租金或雜項,');
+    }
+    final l = _recurring[storeId] ?? const <RecurringExpenseItem>[];
+    final i = l.indexWhere((e) => e.id == itemId);
+    if (i < 0) throw Exception('message: PAYABLE_GONE：這一筆每月固定支出已經不在了，請重新整理,');
+    final e = l[i];
+    final m = DateTime(month.year, month.month);
+    final prev = DateTime(m.year, m.month - 1);
+    final key = 'rec:${e.id}';
+    final on = e.payableIn(m) != null;
+    RecurringExpenseItem put(String? k, DateTime? from, DateTime? until) => l[i] = RecurringExpenseItem(
+          id: e.id,
+          name: e.name,
+          category: e.category,
+          amount: e.amount,
+          amountsFrom: e.amountsFrom,
+          accountId: e.accountId,
+          note: e.note,
+          payableKind: k,
+          payableFrom: from,
+          payableUntil: until,
+        );
+    if (kind != null) {
+      if (on) {
+        if (e.payableKind != kind) put(kind, e.payableFrom, e.payableUntil);
+      } else if (e.payableKind != null && e.payableUntil == prev) {
+        put(kind, e.payableFrom, null);
+      } else if (e.payableKind != null && e.payableUntil == null && e.payableFrom != null && e.payableFrom!.isAfter(m)) {
+        put(kind, m, null);
+      } else {
+        put(kind, m, null);
+        _clearPayableMarks(storeId, key, before: m);
+      }
+      return;
+    }
+    if (!on) return;
+    if (e.payableFrom != null && !m.isAfter(e.payableFrom!)) {
+      put(null, null, null);
+      _clearPayableMarks(storeId, key);
+      return;
+    }
+    put(e.payableKind, e.payableFrom, e.payableUntil == null || e.payableUntil!.isAfter(prev) ? prev : e.payableUntil);
+    _clearPayableMarks(storeId, key, from: m);
   }
 
   @override
   Future<void> deleteRecurringExpenseItem(String itemId) async {
     _roGuard();
-    for (final l in _recurring.values) {
-      l.removeWhere((e) => e.id == itemId);
+    for (final e in _recurring.entries) {
+      if (e.value.any((x) => x.id == itemId)) {
+        _clearPayableMarks(e.key, 'rec:$itemId');
+        _payablePayees.remove('${e.key}|rec:$itemId');
+      }
+      e.value.removeWhere((x) => x.id == itemId);
     }
   }
 
@@ -9552,15 +9647,22 @@ class DemoRepository implements Repository {
           bank: c?.bank, account: c?.account));
     }
     }
-    // 公版：每月固定的租金自己列進租金分頁（ops 0241；兩家店照舊手動）
-    if (AppConfig.selfSignup) {
-      for (final r in _recurring[storeId] ?? const <RecurringExpenseItem>[]) {
-        if (r.category != 'rent' || r.notStartedBy(m)) continue;
-        final amt = r.amountFor(m);
-        if (amt.round() <= 0) continue;
-        final note = (r.note ?? '').trim();
-        out.add(item('rec:${r.id}', 'rent', r.name, '每月固定${note.isEmpty ? '' : '・$note'}', amt, _payDay(pay, st.rentDay)));
-      }
+    // 帳務「其他支出」勾了列入待匯款的（ops 0262，三家都一樣）：每月固定的、這個月記的
+    for (final r in _recurring[storeId] ?? const <RecurringExpenseItem>[]) {
+      final k = r.payableIn(m);
+      if (k == null) continue;
+      final amt = r.amountFor(m);
+      if (amt.round() <= 0) continue;
+      final note = (r.note ?? '').trim();
+      out.add(item('rec:${r.id}', k == 'rent' ? 'rent' : 'fixed', r.name, '其他支出・每月固定${note.isEmpty ? '' : '・$note'}', amt,
+          _payDay(pay, k == 'rent' ? st.rentDay : st.fixedDay)));
+    }
+    for (final x in _expItems[_ek(storeId, m)] ?? const <ExpenseItem>[]) {
+      final k = x.payableKind;
+      if (k == null || x.amount.round() <= 0) continue;
+      final note = (x.note ?? '').trim();
+      out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${m.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
+          _payDay(pay, k == 'rent' ? st.rentDay : st.fixedDay)));
     }
     // 手動加的（ops 0226）
     for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {

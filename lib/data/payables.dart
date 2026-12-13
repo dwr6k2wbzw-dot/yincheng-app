@@ -11,7 +11,7 @@ const payableKindLabels = {
   'salary': '員工薪資',
   'vendor': '月結廠商',
   'rent': '租金',
-  'fixed': '固定支出',
+  'fixed': '雜項（其他支出）', // ops 0262：帳務「其他支出」勾了列入雜項的
   'manual': '手動加的',
 };
 
