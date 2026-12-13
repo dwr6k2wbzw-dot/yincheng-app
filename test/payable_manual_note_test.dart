@@ -1,0 +1,55 @@
+// 待匯款手動加一筆：租金、其他分頁下面和新增視窗都寫明「只提醒付款，不算成本和損益」（老闆 2026-12-13，三家一樣）
+// 畫面會載入網頁專用的程式，要用瀏覽器跑（--platform chrome）
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/payables_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  test('提醒的句子', () {
+    expect(PayablesScreenNote.text, contains('不會算進成本和損益'));
+    expect(PayablesScreenNote.text, contains('「其他支出明細」新增'));
+  });
+
+  testWidgets('租金、其他分頁和手動加一筆的視窗都看得到提醒', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    late Membership m;
+    await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      m = (await repo.myMemberships()).first;
+    });
+    final b = bizMonth();
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(
+            theme: buildTheme(StorePalette.gold),
+            home: PayablesScreen(membership: m, initialMonth: DateTime(b.year, b.month - 1)))));
+    await tester.pumpAndSettle();
+
+    for (final tab in ['rent', 'other']) {
+      await tester.tap(find.byKey(Key('payable-tab-$tab')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('payable-manual-note')), findsOneWidget, reason: '$tab 分頁下面要有提醒');
+    }
+    await tester.tap(find.byKey(const Key('payable-manual-add')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('manual-pl-note')), findsOneWidget, reason: '新增視窗一打開就看得到');
+    expect(find.text(PayablesScreenNote.text), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+}
