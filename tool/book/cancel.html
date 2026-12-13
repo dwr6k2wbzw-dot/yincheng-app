@@ -71,9 +71,11 @@
     const pf = r.profile || {}, pk = (m) => (m && m[YCI.lang]) || '', pt = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
     let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
       YC.esc(YCI.name(r.name)) + '<br>' + T('statusLabel') + (status[r.status] || r.status) + '</p>' + (msg ? '<p class="ok">' + msg + '</p>' : '');
+    // 已取消的訂位就是最後結果：不再寫「店家已確認改為 3 位」這種舊的改人數結果（GPT63U #09）
+    const live = r.status === 'confirmed';
     if (pending) h += '<p class="ok">' + T('pending', r.requested_party) + '</p>';
-    else if (r.party_request_status === 'approved' && r.requested_party === r.party) h += '<p class="note">' + T('approved', r.party) + '</p>';
-    else if (r.party_request_status === 'rejected') h += '<p class="note">' + T('rejected', r.requested_party, r.party) + '</p>';
+    else if (live && r.party_request_status === 'approved' && r.requested_party === r.party) h += '<p class="note">' + T('approved', r.party) + '</p>';
+    else if (live && r.party_request_status === 'rejected') h += '<p class="note">' + T('rejected', r.requested_party, r.party) + '</p>';
     // 更改人數（0055，老闆 2026-10-16：需店家確認）
     if (r.can_change) {
       h += '<div class="sep"></div><p class="label">' + T('changeParty') + '</p>' +

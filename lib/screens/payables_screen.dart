@@ -485,11 +485,43 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 ? (AppConfig.selfSignup
                     ? '帳務「其他支出」設成每月固定的租金會自己出現；其他要匯的（停車位、押金…）加在這裡。'
                     : '租金不會自己帶入：店面租金、停車位…加在這裡，可以設每個月都有。')
-                : '薪資、月結廠商以外要匯的錢（水電、勞健保費、營業稅、還借款…）加在這裡，可以設每個月都有。',
+                : AppConfig.selfSignup
+                    // 公版：這裡只是提醒匯款，不會算進損益（GPT63U #07：電費加在這裡，其他支出、損益都沒變）
+                    ? '薪資、月結廠商以外要匯的錢（水電、勞健保費、營業稅、還借款…）加在這裡，可以設每個月都有。'
+                        '這裡只提醒付款，不列入損益；要算進本月損益，請到帳務「其他支出」新增（已經加過就不用再加）。'
+                    : '薪資、月結廠商以外要匯的錢（水電、勞健保費、營業稅、還借款…）加在這裡，可以設每個月都有。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
       ));
     }
     return out;
+  }
+
+  /// 刪掉／停用手動那一筆前的確認：寫出是哪一筆、哪個月的帳、之後的月份會不會跟著不見（GPT63U #06）
+  Future<bool> _confirmStop(PayableManual cur, int payMonth) async {
+    final stopping = cur.recurring && cur.fromMonth != null && _month.isAfter(cur.fromMonth!);
+    final effect = stopping
+        ? '從 ${_month.month} 月的帳（$payMonth 月付）起不再出現；之前月份的帳不會動。'
+        : cur.recurring
+            ? '這是每個月都有的，刪掉後每個月的帳都不會再出現，刪了救不回來。'
+            : '只刪 ${_month.month} 月的帳（$payMonth 月 ${cur.payDay} 號付）這一筆，其他月份不受影響。';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(stopping ? '從 ${_month.month} 月起不用了？' : '刪掉這一筆？'),
+        content: Text('「${cur.name}」${ntd(cur.amount)}，每月 ${cur.payDay} 號付\n\n$effect',
+            style: const TextStyle(height: 1.5)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('先不要')),
+          FilledButton(
+            key: const Key('manual-stop-confirm'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(stopping ? '確定不用了' : '確定刪掉'),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
   }
 
   /// 手動加一筆／改（ops 0226）：[it] 空白＝新增（從現在看的這個月的帳開始）
@@ -591,6 +623,13 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   controller: note,
                   maxLength: 60,
                   decoration: const InputDecoration(labelText: '備註（選填）')),
+              if (AppConfig.selfSignup)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('只提醒付款，不列入損益；要算進損益請到帳務「其他支出」新增',
+                      key: const Key('manual-pl-note'),
+                      style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.4)),
+                ),
             ]),
           ),
           actions: [
@@ -622,6 +661,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
       ),
     );
     if (act == null || !mounted) return;
+    // 刪掉、停用前先確認（GPT63U #06：原本一按就刪，沒說會不會影響之後的月份）
+    if (act == 'stop' && !await _confirmStop(cur!, payMonth)) return;
+    if (!mounted) return;
     try {
       if (act == 'stop') {
         final r = await _repo.stopPayableManual(_sid, cur!.id!, _month);

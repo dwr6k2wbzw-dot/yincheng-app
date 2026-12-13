@@ -455,3 +455,29 @@ Future<void> showStoragePhoto(BuildContext context, String path) async {
     showMessage(context, missing ? photoExpiredMessage : friendlyError(e), error: !missing);
   }
 }
+
+/// 同一頁重讀中（剛改完、刪完回來）：舊的內容先變淡、不能點，上面一條進度線（GPT63U #01、#02）。
+/// 免得還沒更新的數字被當成新的，或點進去拿到改之前的資料。
+class UpdatingCover extends StatelessWidget {
+  const UpdatingCover({super.key, required this.updating, required this.child});
+  final bool updating;
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Stack(children: [
+        IgnorePointer(
+          ignoring: updating,
+          child: AnimatedOpacity(
+            opacity: updating ? 0.45 : 1,
+            duration: const Duration(milliseconds: 150),
+            child: child,
+          ),
+        ),
+        if (updating)
+          const Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            child: LinearProgressIndicator(minHeight: 2, semanticsLabel: '正在更新'),
+          ),
+      ]);
+}

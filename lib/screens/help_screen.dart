@@ -7,6 +7,7 @@ import '../services/open_external.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'start_actions.dart';
 import 'platform_wishes_screen.dart';
 
 /// 說明（公版，試用報告 2026-12-02：找不到說明）：最上面搜尋；排班、打卡、薪資、盤點、損益各一段三步驟（修改清單 #41），
@@ -61,7 +62,7 @@ class _HelpScreenState extends State<HelpScreen> {
             const SizedBox(height: 16),
             if (guides.isNotEmpty) ...[
               const _Heading('跟著做'),
-              for (final g in guides) _GuideCard(guide: g, open: q.isNotEmpty),
+              for (final g in guides) _GuideCard(guide: g, open: q.isNotEmpty, membership: widget.membership),
               const SizedBox(height: 12),
             ],
             if (faq.isNotEmpty) ...[
@@ -189,12 +190,26 @@ class _Expandable extends StatelessWidget {
 }
 
 /// 三步驟：圓圈數字一路往下連，每一步一句標題、一段怎麼做
+/// 說明卡片下面直接過去的按鈕（GPT63U #08）：照身分，看不到的分頁不給按鈕
+List<StartAction> helpGuideActions(HelpGuide g, Membership m) => [
+      for (final id in g.actions)
+        if (id == 'revenue' && m.canSeeRevenue)
+          const StartAction('revenue', Icons.point_of_sale_outlined, '開營收', '', tab: '營收')
+        else if (id == 'purchases' && !m.isPartTime)
+          const StartAction('purchases', Icons.receipt_long_outlined, '開進貨與庫存', '', tab: '進貨')
+        else if (id == 'stock')
+          const StartAction('stock', Icons.inventory_2_outlined, '開庫存', '', tab: '庫存'),
+    ];
+
 class _GuideCard extends StatelessWidget {
-  const _GuideCard({required this.guide, required this.open});
+  const _GuideCard({required this.guide, required this.open, required this.membership});
   final HelpGuide guide;
   final bool open;
+  final Membership membership;
   @override
-  Widget build(BuildContext context) => _Expandable(
+  Widget build(BuildContext context) {
+    final acts = helpGuideActions(guide, membership);
+    return _Expandable(
         title: guide.title,
         subtitle: guide.summary,
         open: open,
@@ -253,8 +268,21 @@ class _GuideCard extends StatelessWidget {
                     ),
                   ]),
             ),
+          if (acts.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, left: 44),
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final a in acts)
+                  OutlinedButton.icon(
+                      key: Key('help-open-${a.id}'),
+                      onPressed: () => openStartAction(context, membership, a),
+                      icon: Icon(a.icon, size: 18),
+                      label: Text(a.title)),
+              ]),
+            ),
         ],
       );
+  }
 }
 
 class _FaqCard extends StatelessWidget {

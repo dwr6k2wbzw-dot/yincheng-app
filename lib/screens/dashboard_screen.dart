@@ -761,11 +761,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final multi = isMultiLineStore(widget.membership.storeName);
     final lineAmounts = s.lineAmounts ?? const <String, double>{};
     final useLines = d.lineSet.inUse && s.lineAmounts != null;
-    final parts = useLines
+    final parts0 = useLines
         ? lineParts(d.lineSet, lineAmounts)
         : revenueParts(widget.membership.storeName,
             drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
             coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
+    // 公版：沒分到類的營收列成「未分類」，占比才對（GPT63U #05）；兩家店照舊
+    final parts = AppConfig.selfSignup && useLines ? withUncategorized(parts0, s.revenue) : parts0;
     // 收款：用自己分類的店照自己的收款方式（這個月有金額的，最多一列三個）
     final payFigures = useLines
         ? [
@@ -816,9 +818,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 公版金額一律用錢字號（客單價原本寫「元」，unslop 檢查 2026-12-10）；兩家店照舊
     final avgText = avgTicket == null ? '—' : (AppConfig.selfSignup ? ntd(avgTicket.round()) : money.format(avgTicket.round()));
     final avgUnit = avgTicket == null || AppConfig.selfSignup ? null : '元';
-    final avgSub = multi
+    final avgSub0 = multi
         ? '酒吧收入 ÷ 來客數'
         : s.dailyAvgTicket != null && s.dailyAvgTicket != s.avgTicket ? '不含活動 ${ntd(s.dailyAvgTicket!)}' : null;
+    // 公版：只有幾天有填來客數時寫出來，客單才不會看成整個月平均（GPT63U #05）
+    final guestNote = AppConfig.selfSignup && avgTicket != null
+        ? guestDaysNote([for (final x in d.days) (date: x.date, revenue: x.revenue, guests: x.guests, event: x.event)], d.month)
+        : null;
+    final avgSub = avgSub0 == null ? guestNote : (guestNote == null ? avgSub0 : '$avgSub0・$guestNote');
 
     if (gold) {
       // ── A 沉穩黑金（小城外）──

@@ -642,3 +642,14 @@ List<String> payrollPublishWarnings(DateTime month, DateTime today, List<Payroll
   }
   return out;
 }
+
+/// 薪資草稿自動重新帶入的鑰匙（同一個鑰匙這次打開 App 只自動帶一次）。
+/// 帶上預估裡「有薪率的人」：缺薪資的人之後補上時薪，鑰匙就變了，會再自動帶一次（GPT63U #03）；
+/// 真的沒設薪資的人，鑰匙不變，不會一直重帶。
+String payrollAutoPrepareKey(String store, DateTime month, PayrollEstimate? est) {
+  final rated = [
+    for (final r in est?.rows ?? const <PayrollEstimateRow>[])
+      if (!r.hidden && r.basis != 'none') r.personId
+  ]..sort();
+  return '$store-${month.year}-${month.month}-${rated.join(',')}';
+}

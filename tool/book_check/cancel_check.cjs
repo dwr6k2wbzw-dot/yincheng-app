@@ -64,6 +64,17 @@ const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.
     check('取消了：不再寫改人數等待店家確認', /已申請改為/.test(await p.textContent('#box')), false);
     await b.close();
   }
+  // GPT63U #09：改人數店家確認過、之後取消：取消就是最後結果，不再寫「店家已確認改為 3 位」
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW', { party: 3, requested_party: 3, party_request_status: 'approved' });
+    check('還有效的訂位：寫店家已確認改人數', /店家已確認改為 3 位/.test(await p.textContent('#box')), true);
+    await b.close();
+  }
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW', { party: 3, requested_party: 3, party_request_status: 'approved', status: 'cancelled', can_change: false, can_cancel: false });
+    check('取消了：不再寫店家已確認改人數', /店家已確認/.test(await p.textContent('#box')), false);
+    await b.close();
+  }
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();

@@ -251,6 +251,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 message: friendlyError(snap.error!), onRetry: _reload);
           // 切月時還留著上個月的資料：當作還在讀，不顯示舊數字、也不能按開關
           final d = snap.data?.month == _month ? snap.data : null;
+          // 同一個月重讀中（例：從待匯款加完一筆回來）：舊數字先變淡、寫「正在更新」，
+          // 不會先說「還沒有要匯的」再跳成「還沒匯 1 筆」（GPT63U #02）
+          final updating = snap.connectionState != ConnectionState.done;
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(
@@ -261,13 +264,18 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                     const Padding(
                         padding: EdgeInsets.all(32),
                         child: Center(child: CircularProgressIndicator()))
-                  else ...[
+                  else
+                    UpdatingCover(
+                      updating: updating,
+                      child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
                     _payrollCard(d),
                     const SizedBox(height: 12),
                     _vendorCard(d),
                     if (_owner) ...[
                       const SizedBox(height: 12),
-                      _payablesCard(d),
+                      _payablesCard(d, updating: updating),
                       const SizedBox(height: 12),
                       Card(
                         child: Padding(
@@ -280,7 +288,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                         ),
                       ),
                     ],
-                  ],
+                  ])),
                 ]),
           );
         },
@@ -475,7 +483,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     );
   }
 
-  Widget _payablesCard(_LedgerData d) {
+  Widget _payablesCard(_LedgerData d, {bool updating = false}) {
     final items = d.payables;
     final unpaid =
         items?.where((i) => !i.paid).toList() ?? const <PayableItem>[];
@@ -503,7 +511,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                         style: TextStyle(
                             fontSize: 16, fontWeight: FontWeight.w600)),
                     Text(
-                        items == null
+                        updating
+                            ? '正在更新…'
+                            : items == null
                             ? '讀不到待匯款'
                             : items.isEmpty
                                 ? '還沒有要匯的（薪資、月結廠商校對完才會列進來）'
