@@ -522,10 +522,16 @@ window.ycAutoReload = function (tab) {
   window.ycReload();
   return true;
 };
-// 存檔（損益表）：手機用分享選單（可選「儲存到檔案」），不支援就直接下載
+// 存檔（所有匯出共用）：手機用分享選單（可選「儲存到檔案」），電腦和不支援分享的瀏覽器直接下載。
+// 電腦（用滑鼠、觸控板的裝置）不跳分享選單（老闆 2026-12-13：Mac 上匯出損益表跳出 AirDrop，選了 iPhone 一直「等待中」，
+// 檔案沒拿到）——macOS 的 Safari、Chrome 都支援分享檔案，原本會走分享選單，電腦上要的其實是存到「下載項目」。
+window.ycIsDesktop = function () {
+  try { return !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches); }
+  catch (e) { return false; }
+};
 window.ycSaveFile = async function (bytes, name, mime) {
   var file = new File([bytes], name, { type: mime });
-  if (navigator.canShare && navigator.share) {
+  if (!window.ycIsDesktop() && navigator.canShare && navigator.share) {
     try {
       if (navigator.canShare({ files: [file] })) {
         await navigator.share({ files: [file], title: name });
