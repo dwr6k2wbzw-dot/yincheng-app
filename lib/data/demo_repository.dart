@@ -27,6 +27,7 @@ import 'onboarding.dart';
 import 'product_import.dart';
 import 'person_names.dart';
 import 'purchase_items_math.dart';
+import 'rent_base.dart';
 import 'repository.dart';
 import 'vendor_rules.dart';
 import 'shift_links.dart';
@@ -2671,6 +2672,17 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
+    if (_isStaff) return null;
+    for (var back = 0; back < 120; back++) {
+      final c = DateTime(month.year, month.month - back);
+      final v = _fixed['$storeId-${c.year}-${c.month}-rent'];
+      if (v != null) return (v, c);
+    }
+    return null;
+  }
+
+  @override
   Future<void> saveFixedCost(
     String storeId,
     DateTime month,
@@ -2825,6 +2837,8 @@ class DemoRepository implements Repository {
   @override
   bool get payableKindReady => true;
   @override
+  bool get payableDayReady => true;
+  @override
   Future<List<ExpenseItem>> expenseItems(
     String storeId,
     DateTime month,
@@ -2853,6 +2867,7 @@ class DemoRepository implements Repository {
     bool isNew = false,
     bool withKind = true,
     bool withPayable = false,
+    bool withPayableDay = false,
   }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
@@ -2869,6 +2884,7 @@ class DemoRepository implements Repository {
         note: item.note,
         breakevenKind: withKind ? item.breakevenKind : (old?.breakevenKind ?? 'normal'),
         payableKind: withPayable ? item.payableKind : old?.payableKind,
+        payableDay: withPayableDay ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
       ),
     );
     // 同正式版（ops 0262）：改成不列入，待匯款勾過的已匯款一起清掉
@@ -3087,6 +3103,7 @@ class DemoRepository implements Repository {
                     ? PayableMonths.all
                     : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
             : old?.payableMonths,
+        payableDay: isNew ? (item.payableKind == null ? null : item.payableDay) : old?.payableDay,
       ),
     );
   }
@@ -3116,6 +3133,31 @@ class DemoRepository implements Repository {
         },
         payableKind: e.payableKind,
         payableMonths: e.payableMonths,
+        payableDay: e.payableDay,
+      );
+    }
+  }
+
+  /// 同正式版（ops 0263）：每月固定的匯款日
+  @override
+  Future<void> setRecurringPayableDay(String itemId, int? day) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 沒有權限,');
+    for (final l in _recurring.values) {
+      final i = l.indexWhere((e) => e.id == itemId);
+      if (i < 0) continue;
+      final e = l[i];
+      l[i] = RecurringExpenseItem(
+        id: e.id,
+        name: e.name,
+        category: e.category,
+        amount: e.amount,
+        amountsFrom: e.amountsFrom,
+        accountId: e.accountId,
+        note: e.note,
+        payableKind: e.payableKind,
+        payableMonths: e.payableMonths,
+        payableDay: day,
       );
     }
   }
@@ -3145,6 +3187,7 @@ class DemoRepository implements Repository {
           note: e.note,
           payableKind: k,
           payableMonths: months,
+          payableDay: e.payableDay,
         );
     if (kind != null) {
       if (on) {
@@ -9572,6 +9615,9 @@ class DemoRepository implements Repository {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
 
+  /// ops 0263：房租自動列、匯款日（正式版看 store_features.payable_extras；示範照店名：小城外不用）
+  bool _payableExtras(String storeId) => AppConfig.selfSignup || storeId != 'xc';
+
   DateTime _payDay(DateTime payMonth, int day) {
     final last = DateTime(payMonth.year, payMonth.month + 1, 0).day;
     return DateTime(payMonth.year, payMonth.month, day.clamp(1, last));
@@ -9645,7 +9691,7 @@ class DemoRepository implements Repository {
           bank: c?.bank, account: c?.account));
     }
     }
-    // 帳務「其他支出」勾了列入待匯款的（ops 0262，三家都一樣）：每月固定的、這個月記的
+    // 帳務「其他支出」勾了列入待匯款的（ops 0262，三家都一樣）：每月固定的、這個月記的；匯款日有填照填的（ops 0263）
     for (final r in _recurring[storeId] ?? const <RecurringExpenseItem>[]) {
       final k = r.payableIn(m);
       if (k == null) continue;
@@ -9653,14 +9699,38 @@ class DemoRepository implements Repository {
       if (amt.round() <= 0) continue;
       final note = (r.note ?? '').trim();
       out.add(item('rec:${r.id}', k == 'rent' ? 'rent' : 'fixed', r.name, '其他支出・每月固定${note.isEmpty ? '' : '・$note'}', amt,
-          _payDay(pay, k == 'rent' ? st.rentDay : st.fixedDay)));
+          _payDay(pay, r.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
     }
     for (final x in _expItems[_ek(storeId, m)] ?? const <ExpenseItem>[]) {
       final k = x.payableKind;
       if (k == null || x.amount.round() <= 0) continue;
       final note = (x.note ?? '').trim();
       out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${m.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
-          _payDay(pay, k == 'rent' ? st.rentDay : st.fixedDay)));
+          _payDay(pay, x.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
+    }
+    // 損益設定的租金每月金額（ops 0263，小城外不用）：這個月沒填就沿用最近填的那個月，填 0 之後不列
+    if (_payableExtras(storeId)) {
+      final rate = await rentBarRate(storeId);
+      if (rentBaseIsAuto(rate, m)) {
+        final s = await monthlySummary(storeId, m);
+        final bar = s.drinksRevenue + s.foodRevenue + s.projectAmount;
+        if (bar > 0) {
+          final pct = (rate!.$1 * 100).toStringAsFixed(2).replaceAll(RegExp(r'\.?0+$'), '');
+          out.add(item('rent_base', 'rent', '租金', '酒吧營收 ${bar.round()} × $pct%', (bar * rate.$1).roundToDouble(),
+              _payDay(pay, st.rentDay)));
+        }
+      } else {
+        for (var back = 0; back < 120; back++) {
+          final c = DateTime(m.year, m.month - back);
+          final v = _fixed['$storeId-${c.year}-${c.month}-rent'];
+          if (v == null) continue;
+          if (v.round() > 0) {
+            final from = back == 0 ? '' : '・沿用 ${c.year == m.year ? '' : '${c.year} 年 '}${c.month} 月的金額';
+            out.add(item('rent_base', 'rent', '租金', '每月租金$from', v, _payDay(pay, st.rentDay)));
+          }
+          break;
+        }
+      }
     }
     // 手動加的（ops 0226）
     for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {

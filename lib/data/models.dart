@@ -802,6 +802,8 @@ class ExpenseItem {
   final String breakevenKind;
   /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
   final String? payableKind;
+  /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
+  final int? payableDay;
   ExpenseItem(
       {required this.id,
       required this.name,
@@ -810,7 +812,8 @@ class ExpenseItem {
       this.accountId,
       this.note,
       this.breakevenKind = 'normal',
-      this.payableKind});
+      this.payableKind,
+      this.payableDay});
   factory ExpenseItem.fromRow(Map<String, dynamic> r) => ExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -820,7 +823,10 @@ class ExpenseItem {
         note: r['note'] as String?,
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
         payableKind: payableKindOf(r['payable_kind']),
+        payableDay: payableDayOf(r['payable_day']),
       );
+  /// 匯款日（ops 0263）：1–31 才算，其他當沒填
+  static int? payableDayOf(Object? v) => v is num && v >= 1 && v <= 31 ? v.toInt() : null;
   static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
   /// 「列入待匯款」的選項（ops 0262）：null＝不列入
   static const payableKindLabels = {'rent': '列入租金', 'misc': '列入雜項'};
@@ -960,6 +966,8 @@ class RecurringExpenseItem {
   /// [payableMonths] 是哪幾個月的帳自動列進待匯款（可以中間停一段再接著列）
   final String? payableKind;
   final PayableMonths? payableMonths;
+  /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的租金日／雜項日
+  final int? payableDay;
   RecurringExpenseItem(
       {required this.id,
       required this.name,
@@ -969,7 +977,8 @@ class RecurringExpenseItem {
       this.accountId,
       this.note,
       this.payableKind,
-      this.payableMonths});
+      this.payableMonths,
+      this.payableDay});
   factory RecurringExpenseItem.fromRow(Map<String, dynamic> r) => RecurringExpenseItem(
         id: r['id'] as String,
         name: r['name'] as String,
@@ -983,6 +992,7 @@ class RecurringExpenseItem {
         },
         payableKind: ExpenseItem.payableKindOf(r['payable_kind']),
         payableMonths: PayableMonths.parse(r['payable_months']),
+        payableDay: ExpenseItem.payableDayOf(r['payable_day']),
       );
 
   /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null

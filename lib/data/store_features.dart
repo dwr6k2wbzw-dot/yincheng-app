@@ -23,6 +23,9 @@ class StoreFeatures {
   /// 班表週格顯示兼職當初填「不能上」的日子（ops 0183，老闆 2026-12-02 只開隱城）
   final bool showPartUnavailable;
 
+  /// 待匯款：房租每月自動列、其他支出可填匯款日（ops 0263，老闆 2026-12-13：小城外不用改）
+  final bool payableExtras;
+
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
@@ -37,6 +40,7 @@ class StoreFeatures {
     this.shiftCodes = false,
     this.paidByCategories = false,
     this.showPartUnavailable = false,
+    this.payableExtras = true,
     this.logo,
     this.storeKind,
   });
@@ -53,7 +57,13 @@ class StoreFeatures {
             showPartUnavailable: true,
             logo: 'yincheng'),
         '小城外' => const StoreFeatures(
-            schedule: true, excelSynced: true, vendorSlips: true, multiLineRevenue: true, shiftCodes: true, logo: 'xcw'),
+            schedule: true,
+            excelSynced: true,
+            vendorSlips: true,
+            multiLineRevenue: true,
+            shiftCodes: true,
+            payableExtras: false,
+            logo: 'xcw'),
         _ => const StoreFeatures(),
       };
 
@@ -69,6 +79,8 @@ class StoreFeatures {
       shiftCodes: raw['shift_codes'] == true,
       paidByCategories: raw['paid_by_categories'] == true,
       showPartUnavailable: raw['show_part_unavailable'] == true,
+      // 資料庫還沒有 0263 時沒有這一欄：當開著（畫面另外看匯款日那欄有沒有，App 不會多寫）
+      payableExtras: raw['payable_extras'] != false,
       logo: raw['logo'] as String?,
       storeKind: raw['store_kind'] as String?,
     );
