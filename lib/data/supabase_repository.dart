@@ -635,6 +635,10 @@ class SupabaseRepository implements Repository {
   @override
   bool payableKindReady = false;
 
+  /// 確認資料庫有 0263 才放其他支出的「匯款日」
+  @override
+  bool payableDayReady = false;
+
   @override
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> q(String cols) => _db
@@ -643,28 +647,24 @@ class SupabaseRepository implements Repository {
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('created_at');
-    // 資料庫還沒有 0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
-    List<Map<String, dynamic>> rows;
-    try {
-      // ops 0262：列入待匯款
-      rows = await q('id, name, category, amount, account_id, note, breakeven_kind, payable_kind');
-      breakevenKindReady = true;
-      payableKindReady = true;
-    } on PostgrestException catch (e) {
-      if (!_noPlColumns(e)) rethrow;
-      payableKindReady = false;
+    // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）、0207（打平怎麼算）或 0142（科目、備註）：一層一層退回舊欄位
+    const layers = [
+      'id, name, category, amount, account_id, note, breakeven_kind, payable_kind, payable_day',
+      'id, name, category, amount, account_id, note, breakeven_kind, payable_kind',
+      'id, name, category, amount, account_id, note, breakeven_kind',
+      'id, name, category, amount, account_id, note',
+      'id, name, category, amount',
+    ];
+    late List<Map<String, dynamic>> rows;
+    for (var i = 0;; i++) {
       try {
-        rows = await q('id, name, category, amount, account_id, note, breakeven_kind');
-        breakevenKindReady = true;
+        rows = await q(layers[i]);
+        payableDayReady = i == 0;
+        payableKindReady = i <= 1;
+        breakevenKindReady = i <= 2;
+        break;
       } on PostgrestException catch (e) {
-        if (!_noPlColumns(e)) rethrow;
-        breakevenKindReady = false;
-        try {
-          rows = await q('id, name, category, amount, account_id, note');
-        } on PostgrestException catch (e) {
-          if (!_noPlColumns(e)) rethrow;
-          rows = await q('id, name, category, amount');
-        }
+        if (!_noPlColumns(e) || i == layers.length - 1) rethrow;
       }
     }
     return _remember(_ck('items', [storeId, _mk(month)]), rows, (raw) => _rows(raw).map(ExpenseItem.fromRow).toList());
@@ -672,7 +672,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveExpenseItem(String storeId, DateTime month, ExpenseItem item,
-      {bool isNew = false, bool withKind = true, bool withPayable = false}) async {
+      {bool isNew = false, bool withKind = true, bool withPayable = false, bool withPayableDay = false}) async {
     final row = {
       'name': item.name.trim(),
       'category': item.category,
@@ -683,6 +683,8 @@ class SupabaseRepository implements Repository {
       if (withKind) 'breakeven_kind': item.breakevenKind,
       // 表單上有出現「列入待匯款」才寫（ops 0262）
       if (withPayable) 'payable_kind': item.payableKind,
+      // 匯款日（ops 0263）：表單上有出現而且改了才寫；不列入就清掉
+      if (withPayableDay) 'payable_day': item.payableKind == null ? null : item.payableDay,
     };
     Future<void> write(Map<String, dynamic> row) async {
       if (isNew) {
@@ -701,6 +703,10 @@ class SupabaseRepository implements Repository {
       await write(row);
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
+      if (row.containsKey('payable_day')) {
+        payableDayReady = false;
+        throw Exception('message: 資料庫還沒更新，「匯款日」存不進去，請重新整理再試,');
+      }
       if (row.containsKey('payable_kind')) {
         payableKindReady = false;
         // 選了列入待匯款卻存不進去：講清楚，不悄悄拿掉
@@ -948,17 +954,22 @@ class SupabaseRepository implements Repository {
   Future<List<RecurringExpenseItem>> recurringExpenseItems(String storeId) async {
     Future<List<Map<String, dynamic>>> q(String cols) =>
         _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at');
-    List<Map<String, dynamic>> rows;
-    try {
-      rows = await q('id, name, category, amount, account_id, note, payable_kind, payable_months, '
-          'recurring_expense_amounts(from_month, amount)');
-    } on PostgrestException catch (e) {
-      if (!_noPlColumns(e)) rethrow;
+    // 資料庫還沒有 0263（匯款日）、0262（列入待匯款）或 0142（科目、備註）：一層一層退回舊欄位
+    const layers = [
+      'id, name, category, amount, account_id, note, payable_kind, payable_months, payable_day, '
+          'recurring_expense_amounts(from_month, amount)',
+      'id, name, category, amount, account_id, note, payable_kind, payable_months, recurring_expense_amounts(from_month, amount)',
+      'id, name, category, amount, account_id, note, recurring_expense_amounts(from_month, amount)',
+      'id, name, category, amount, recurring_expense_amounts(from_month, amount)',
+    ];
+    late List<Map<String, dynamic>> rows;
+    for (var i = 0;; i++) {
       try {
-        rows = await q('id, name, category, amount, account_id, note, recurring_expense_amounts(from_month, amount)');
+        rows = await q(layers[i]);
+        payableDayReady = i == 0;
+        break;
       } on PostgrestException catch (e) {
-        if (!_noPlColumns(e)) rethrow;
-        rows = await q('id, name, category, amount, recurring_expense_amounts(from_month, amount)');
+        if (!_noPlColumns(e) || i == layers.length - 1) rethrow;
       }
     }
     return _remember(_ck('recurring', [storeId]), rows, (raw) => _rows(raw).map(RecurringExpenseItem.fromRow).toList());
@@ -982,6 +993,8 @@ class SupabaseRepository implements Repository {
                     ? PayableMonths.all
                     : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
                 .toPg(),
+            // ops 0263：匯款日（沒填＝照待匯款設定）
+            if (item.payableDay != null) 'payable_day': item.payableDay,
           }
         : const <String, dynamic>{};
     Future<void> write(Map<String, dynamic> row) async {
@@ -1013,6 +1026,12 @@ class SupabaseRepository implements Repository {
     await _db.from('recurring_expense_amounts').upsert(
         {'item_id': itemId, 'from_month': _day.format(DateTime(month.year, month.month)), 'amount': amount},
         onConflict: 'item_id,from_month');
+  }
+
+  @override
+  Future<void> setRecurringPayableDay(String itemId, int? day) async {
+    final r = await _db.from('recurring_expense_items').update({'payable_day': day}).eq('id', itemId).select('id');
+    if (r.isEmpty) throw Exception('message: 沒有權限修改（只有老闆可以）,');
   }
 
   @override

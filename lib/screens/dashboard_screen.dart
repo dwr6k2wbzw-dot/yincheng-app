@@ -1724,6 +1724,42 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// 匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城；小城外不用）：選了列入租金／雜項才問，
+  /// 存了之後待匯款照這天提醒。沒選＝照待匯款設定的租金日／雜項日；31＝月底（小月也是月底）
+  Widget _payableDayField(DateTime month, String kind, int? day, PayableSettings? st,
+      {required bool recurring, required ValueChanged<int?> onChanged}) {
+    final pay = DateTime(month.year, month.month + 1).month;
+    final def = st == null ? null : (kind == 'rent' ? st.rentDay : st.fixedDay);
+    String label(int v) => v >= 31 ? '月底' : '$v 號';
+    return DropdownButtonFormField<int?>(
+      key: ValueKey('payable-day-$kind-$day'),
+      value: day,
+      isExpanded: true,
+      menuMaxHeight: 360,
+      decoration: InputDecoration(
+        labelText: recurring ? '每月幾號匯款' : '$pay 月幾號匯款',
+        helperText: recurring ? '待匯款每個月照這天提醒' : '待匯款照這天提醒',
+      ),
+      items: [
+        DropdownMenuItem<int?>(value: null, child: Text(def == null ? '照待匯款設定' : '照待匯款設定（${label(def)}）')),
+        for (var v = 1; v <= 31; v++) DropdownMenuItem<int?>(value: v, child: Text(label(v))),
+      ],
+      onChanged: onChanged,
+    );
+  }
+
+  /// 匯款日那一欄要不要放（ops 0263）：資料庫有、這家店有開；放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
+  Future<(bool, PayableSettings?)> _payableDaySetup(Repository repo) async {
+    final shown = repo.payableKindReady &&
+        repo.payableDayReady &&
+        StoreFeatures.of(widget.membership.storeName).payableExtras;
+    if (!shown) return (false, null);
+    final st = await repo
+        .payableSettings(widget.membership.storeId)
+        .then<PayableSettings?>((v) => v, onError: (_) => null);
+    return (true, st);
+  }
+
   /// 費率顯示：百分比最多兩位小數、去掉尾端的 0（2 → "2"、2.25 → "2.25"、2.5 → "2.5"）
   /// 每月固定支出從哪個月開始算（最早一次逐月金額）
 String _startLabel(RecurringExpenseItem it) {
@@ -1824,6 +1860,9 @@ String _ratePct(double rate) {
       };
 
   Future<void> _editItem(_DashboardData d, ExpenseItem? item) async {
+    // 匯款日（ops 0263）：先確認要不要放、待匯款設定幾號
+    final (dayShown, paySt) = await _payableDaySetup(AppScope.of(context).repo);
+    if (!mounted) return;
     final name = TextEditingController(text: item?.name ?? '');
     final amount = TextEditingController(text: item == null ? '' : item.amount.round().toString());
     var category = item?.category ?? 'misc';
@@ -1842,9 +1881,12 @@ String _ratePct(double rate) {
     String? payableNow() => payableTouched || item != null
         ? pickedPayable
         : (AppConfig.selfSignup && recurring && category == 'rent' ? 'rent' : null);
+    int? pickedDay = item?.payableDay;
+    int? dayNow() => payableNow() == null ? null : pickedDay;
     // 沒填好按儲存：寫在欄位下面（三份報告 2026-12-04：金額 0、沒填名稱按了沒反應）
     String? nameErr, amountErr;
-    String snap() => '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}';
+    String snap() =>
+        '${name.text}|${amount.text}|$category|$recurring|$accountId|${note.text}|$pickedKind|${payableNow()}|${dayNow()}';
     final init = snap();
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -1937,6 +1979,11 @@ String _ratePct(double rate) {
                         payableTouched = true;
                         pickedPayable = v;
                       })),
+              if (dayShown && payableNow() != null) ...[
+                const SizedBox(height: 12),
+                _payableDayField(d.month, payableNow()!, dayNow(), paySt,
+                    recurring: recurring && item == null, onChanged: (v) => setSheet(() => pickedDay = v)),
+              ],
             ],
             const SizedBox(height: 16),
             Row(children: [
@@ -1972,7 +2019,8 @@ String _ratePct(double rate) {
             widget.membership.storeId,
             RecurringExpenseItem(
                 id: '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
-                accountId: accountId, note: note.text.trim(), payableKind: payableShown ? payableNow() : null),
+                accountId: accountId, note: note.text.trim(), payableKind: payableShown ? payableNow() : null,
+                payableDay: dayShown ? dayNow() : null),
             isNew: true,
             fromMonth: d.month, // 從正在看的這個月起算，之前的月份不變（第四份報告 #13）
           );
@@ -1981,11 +2029,14 @@ String _ratePct(double rate) {
             widget.membership.storeId, d.month,
             ExpenseItem(
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
-                accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow()),
+                accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow(),
+                payableDay: dayNow()),
             isNew: item == null,
             // 改既有的：自己換過才寫，畫面可能還是舊的（還沒補標），只改金額不能把補標過的蓋回一般（審查 P2）
             withKind: kindShown && (item == null || kindNow() != item.breakevenKind),
             withPayable: payableShown && (item == null ? payableNow() != null : payableNow() != item.payableKind),
+            // 匯款日（ops 0263）：有放這一欄而且改了才寫
+            withPayableDay: dayShown && dayNow() != item?.payableDay,
           );
         }
       }
@@ -1997,6 +2048,9 @@ String _ratePct(double rate) {
 
   // 修改／刪除每月固定支出
   Future<void> _editRecurring(_DashboardData d, RecurringExpenseItem item) async {
+    // 匯款日（ops 0263）：先確認要不要放、待匯款設定幾號
+    final (dayShown, paySt) = await _payableDaySetup(AppScope.of(context).repo);
+    if (!mounted) return;
     final name = TextEditingController(text: item.name);
     final monthAmount = item.amountFor(d.month);
     final amount = TextEditingController(text: monthAmount.round().toString());
@@ -2008,6 +2062,8 @@ String _ratePct(double rate) {
     final payableWas = item.payableIn(d.month);
     final payableResumes = item.payableResumesAfter(d.month); // 中間停一段：這個月沒列、之後又有列
     var payable = payableWas;
+    var day = item.payableDay;
+    bool listed() => payable != null && payable != _payableStopLater;
     String? nameErr, amountErr;
     final result = await showModalBottomSheet<String>(
       context: context,
@@ -2056,6 +2112,11 @@ String _ratePct(double rate) {
                 const SizedBox(height: 12),
                 _payableField(d.month, payable,
                     recurring: true, was: payableWas, resumes: payableResumes, onChanged: (v) => setSheet(() => payable = v)),
+                if (dayShown && listed()) ...[
+                  const SizedBox(height: 12),
+                  _payableDayField(d.month, payable!, day, paySt,
+                      recurring: true, onChanged: (v) => setSheet(() => day = v)),
+                ],
               ],
               const SizedBox(height: 16),
               Row(children: [
@@ -2102,6 +2163,7 @@ String _ratePct(double rate) {
           await repo.setRecurringPayable(
               widget.membership.storeId, item.id, payable == _payableStopLater ? null : payable, d.month);
         }
+        if (dayShown && listed() && day != item.payableDay) await repo.setRecurringPayableDay(item.id, day);
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
     } catch (e) {
