@@ -14,7 +14,7 @@ async function look(page, saas, lang, shot) {
   await p.route('**/fonts.g*/**', (r) => r.abort());
   await p.goto(`http://localhost:${port}/${page}${page.includes('?') ? '&' : '?'}lang=${lang}`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(400);
-  const r = await p.evaluate(() => { const e = document.getElementById('powered'); return { shown: !!e && !e.hidden && e.getClientRects().length > 0, text: e ? e.textContent : null, html: document.body.innerHTML.includes('掌櫃') }; });
+  const r = await p.evaluate(() => { const e = document.getElementById('powered'); return { shown: !!e && !e.hidden && e.getClientRects().length > 0, text: e ? e.textContent : null, html: document.body.innerHTML.includes('掌櫃'), name: (document.querySelector('label[for=name]') || {}).textContent || null }; });
   if (shot) await p.screenshot({ path: shot, fullPage: true });
   await b.close();
   return r;
@@ -31,6 +31,8 @@ async function look(page, saas, lang, shot) {
     check(`${pg} 公版英文`, [en.shown, en.text], [true, 'Booking page by Zhanggui']);
     const ja = await look(pg, true, 'ja');
     check(`${pg} 公版日文`, [ja.shown, ja.text], [true, '予約ページ提供：掌櫃']);
+    // GPT63U #13：公版的稱謂一定要選，標題寫出必填；兩家店照舊寫「姓名」
+    if (pg.startsWith('index')) check(`${pg} 姓名標題`, [two.name, zh.name, en.name, ja.name], ['姓名', '姓名、稱謂（必填）', 'Name and title (required)', 'お名前・敬称（必須）']);
   }
   console.log(`\n${pass} pass / ${fail} fail`);
   process.exit(fail ? 1 : 0);

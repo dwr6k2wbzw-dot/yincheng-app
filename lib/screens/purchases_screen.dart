@@ -41,7 +41,7 @@ class PurchasesScreen extends StatefulWidget {
 }
 
 class _PurchasesScreenState extends State<PurchasesScreen> {
-  late Future<(List<Purchase>, Map<String, String>, DateTime?)> _future;
+  late Future<_PurchData> _future;
   // 進貨報價（老闆 2026-11-13，取代本月進貨總表）：自己讀資料，跟月份無關；讀不到不影響上面的進貨
   final _quotesKey = GlobalKey<PurchaseQuotesCardState>();
   // 待確認清單（0104，只有老闆、店長）：App 有記、跟日報表對不太上的進貨
@@ -129,28 +129,38 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   /// 上個月進貨、成本算到這個月的合計（ops 0187）
   double _shiftedIn = 0;
 
-  Future<(List<Purchase>, Map<String, String>, DateTime?)> _load() async {
+  // 切月份時舊月份還在讀：每次讀記下是哪個月，畫面只用「現在這個月」讀回來的（GPT63U #01：
+  // 切到 12 月先閃 11 月的 0 筆 0 元；改完金額回來還看到舊金額）
+  Future<_PurchData> _load() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
+    final m = _month;
     final r = await Future.wait(
-        [repo.monthPurchases(id, _month), repo.costCategories()]);
+        [repo.monthPurchases(id, m), repo.costCategories()]);
     await VendorRules.load(
         repo, id, widget.membership.storeName); // 廠商名稱設定（0166），讀不到用以前寫死的
+    DateTime? today;
     try {
-      _today = await repo.businessDate(id);
+      today = await repo.businessDate(id);
     } catch (_) {
-      _today = null; // 取不到就不顯示當日新增，不影響列表
+      today = null; // 取不到就不顯示當日新增，不影響列表
     }
     final cats = {for (final c in r[1] as List<CostCategory>) c.code: c.name};
-    _displayAs = {
+    final displayAs = {
       for (final c in r[1] as List<CostCategory>)
         if (c.displayAs != null) c.code: c.displayAs!
     };
-    _shiftedIn = await repo.purchasesShiftedIn(id, _month); // 0187：上個月算到這個月成本的
+    final shiftedIn = await repo.purchasesShiftedIn(id, m); // 0187：上個月算到這個月成本的
     DateTime? last;
     if (_synced && widget.membership.canSeeRevenue)
       last = await repo.lastExcelSync(id);
-    return (r[0] as List<Purchase>, cats, last);
+    // 比較晚回來的舊月份不能蓋掉現在這個月的數字
+    if (m == _month) {
+      _today = today;
+      _displayAs = displayAs;
+      _shiftedIn = shiftedIn;
+    }
+    return _PurchData(m, r[0] as List<Purchase>, cats, last);
   }
 
   void _reload({bool quotes = true}) {
@@ -226,15 +236,20 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     label: const Text('新增進貨'),
                   )),
             body:
-                FutureBuilder<(List<Purchase>, Map<String, String>, DateTime?)>(
+                FutureBuilder<_PurchData>(
               future: _future,
               builder: (context, snap) {
                 if (snap.hasError)
                   return ErrorView(
                       message: friendlyError(snap.error!), onRetry: _reload);
-                if (!snap.hasData)
+                // 別的月份的資料（剛切月份、還沒讀回來）不能掛在新月份的標題下面
+                if (!snap.hasData || snap.data!.month != _month)
                   return const Center(child: CircularProgressIndicator());
-                final (all, cats, last) = snap.data!;
+                // 同一個月重讀中（剛改完、刪完回來）：先蓋一層「正在更新」、不能點，
+                // 免得點進去拿到改之前的那幾筆
+                final updating =
+                    snap.connectionState != ConnectionState.done;
+                final _PurchData(:all, :cats, :last) = snap.data!;
                 // 已被 Excel 同一筆取代、或日報表已涵蓋（以日報表為準）的 App 暫記不計入
                 final list = all.where((p) => p.counted).toList();
                 final replaced = all.where((p) => p.superseded).length;
@@ -244,7 +259,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     list.where((p) => p.paidBy != 'petty_cash').toList();
                 final petty =
                     list.where((p) => p.paidBy == 'petty_cash').toList();
-                return RefreshIndicator(
+                return UpdatingCover(
+                  updating: updating,
+                  child: RefreshIndicator(
                   onRefresh: () async => _reload(),
                   child: ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -395,7 +412,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           PurchaseQuotesCard(
                               key: _quotesKey, membership: widget.membership),
                       ]),
-                );
+                ));
               },
             ),
           ));
@@ -2318,4 +2335,13 @@ Future<void> skipStockReceive(AppState app, String purchaseId) async {
     await app.repo.receiveStock(purchaseId, send);
     app.stockRevision.value++;
   } catch (_) {}
+}
+
+/// 進貨頁一次讀回來的資料：記著是哪個月讀的（GPT63U #01）
+class _PurchData {
+  const _PurchData(this.month, this.all, this.cats, this.last);
+  final DateTime month;
+  final List<Purchase> all;
+  final Map<String, String> cats;
+  final DateTime? last;
 }

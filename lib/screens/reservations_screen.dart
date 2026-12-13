@@ -2063,13 +2063,13 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 decoration: const InputDecoration(labelText: '同一支電話未到幾次就不能線上訂位（0＝不擋）')),
             if (_showAutoNoshow) ...[
               const SizedBox(height: 12),
-              // ops 0219（掌櫃功能測試 #3）：訂位頁寫「保留 N 分鐘，逾時自動取消」，就真的自動標
+              // ops 0219（掌櫃功能測試 #3）：超過時間自動標待確認；訂位頁、確認信寫「店家會跟您確認」，不說自動取消（GPT63U #04）
               TextField(
                   controller: _autoNoshow,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: '超過幾分鐘還沒入座，標成「待確認」',
-                      helperText: '空白＝不標。訂位頁會寫「座位保留 N 分鐘」。待確認的不會記成未到：來了按入座、沒來標未到；隔天早上 11 點還沒處理的，小鈴鐺會提醒一次',
+                      helperText: '空白＝不標。訂位頁和確認信會寫「座位保留 N 分鐘，超過時間店家會跟您確認」，不會說自動取消。待確認的不會記成未到：來了按入座、沒來標未到；隔天早上 11 點還沒處理的，小鈴鐺會提醒一次',
                       helperMaxLines: 3)),
             ],
             if (_showBurst) ...[

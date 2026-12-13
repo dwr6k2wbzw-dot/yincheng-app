@@ -1620,6 +1620,19 @@ class NotificationFeed {
 /// 指定日期的提醒：到那天下午 3 點主動通知（ops 0228，老闆 2026-12-09）
 const reminderDueNote = '到這天下午 3 點會通知（小鈴鐺；LINE 照「LINE 通知」的勾選；有開手機通知的也會推播）。';
 
+/// 指定日期提醒的小字，照台北時間判斷（GPT63U #11）：通知只在當天下午 3 點送一次、過了不補送，
+/// 所以今天下午 3 點以後才加今天的（或選了過去的日子），寫清楚只會列在提醒清單、不會再通知。
+/// [nowTaipei] 用 taipeiNow()。
+String reminderDueNoteFor(DateTime due, DateTime nowTaipei) {
+  final d = DateTime(due.year, due.month, due.day);
+  final today = DateTime(nowTaipei.year, nowTaipei.month, nowTaipei.day);
+  if (d.isBefore(today)) return '這天已經過了，不會再通知。';
+  if (d == today && nowTaipei.hour >= 15) {
+    return '今天下午 3 點已經過了，這則只會列在今天的提醒清單，不會再通知。';
+  }
+  return reminderDueNote;
+}
+
 class WorkReminder {
   final String id;
   final String title;

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/stock_count_text.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/stock_math.dart';
@@ -558,7 +559,7 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
   }
 }
 
-/// 開始盤點：每個品項填「整數＋剩幾成」，點過或按「同上次」才算有盤；只更新有盤的品項
+/// 開始盤點：每個品項填「整數＋剩幾成」，點過或按「同上次」（剛入庫的「同現在」、沒盤過的「確認」）才算有盤；只更新有盤的品項
 class StockCountScreen extends StatefulWidget {
   const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.current = const {}});
   final Membership membership;
@@ -893,7 +894,12 @@ class _StockCountScreenState extends State<StockCountScreen> {
             for (final p in groups[cat]!) ...[_countRow(p), const SizedBox(height: 8)],
           ],
           const SizedBox(height: 10),
-          Text('數量＝整數＋剩幾成（例如 3 瓶又剩 4 成＝3.4）。點數字可以直接打；沒變的按「同上次」。',
+          Text(
+              countHelpText([
+                for (final p in widget.products)
+                  countKeepLabel(hasNow: widget.current[p.id] != null, hasLast: widget.last[p.id] != null)
+              ]),
+              key: const Key('count-help'),
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
         bottomNavigationBar: SafeArea(
@@ -974,7 +980,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
           Text(' ${p.unit}', style: TextStyle(color: AppColors.muted)),
           const Spacer(),
           if (!done)
-            TextButton(onPressed: () => _set(p.id), child: Text(now != null ? '同現在' : (last == null ? '確認' : '同上次')))
+            TextButton(onPressed: () => _set(p.id), child: Text(countKeepLabel(hasNow: now != null, hasLast: last != null)))
           else
             Text(fmtQty(_qty(p.id)), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontFeatures: tabular)),
           const SizedBox(width: 6),

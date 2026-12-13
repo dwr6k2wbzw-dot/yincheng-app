@@ -103,6 +103,8 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   <div class="card" id="done" hidden></div>
   <p class="powered" id="powered" hidden></p>
   <script>if (window.YC_SAAS) { var pw = document.getElementById('powered'); pw.setAttribute('data-i18n', 'powered'); pw.hidden = false; }</script>
+  <!-- 公版：稱謂送出時一定要選，標題寫出必填（GPT63U #13）；兩家店照舊 -->
+  <script>if (window.YC_SAAS) { var nl = document.querySelector('label[for=name]'); nl.setAttribute('data-i18n', 'nameReq'); nl.textContent = '姓名、稱謂（必填）'; document.getElementById('titles').setAttribute('aria-required', 'true'); }</script>
 </main>
 <script src="common.js"></script>
 <script src="i18n.js"></script>

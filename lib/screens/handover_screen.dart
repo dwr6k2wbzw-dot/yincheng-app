@@ -10,6 +10,7 @@ import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/shift_marks.dart';
+import '../services/clock.dart';
 import '../services/slip_scan.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -166,14 +167,29 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   void _reload() => setState(() => _future = _load());
 
 
+  /// 重讀中（剛新增、修改完）：提醒分頁先寫「正在更新」，不寫「今天沒有提醒」
+  bool _refreshing = false;
+
+  /// 做完先重讀、讀回來才跳「已新增」（GPT63U #10：提示說新增好了，上面卻還寫今天沒有提醒）
   Future<void> _run(Future<void> Function() f, {String? ok}) async {
     try {
       await f();
-      if (ok != null && mounted) showMessage(context, ok);
-      _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
     }
+    if (!mounted) return;
+    final fut = _load();
+    setState(() {
+      _future = fut;
+      _refreshing = true;
+    });
+    try {
+      await fut;
+    } catch (_) {} // 讀不到交給畫面的錯誤訊息
+    if (!mounted) return;
+    setState(() => _refreshing = false);
+    if (ok != null) showMessage(context, ok);
   }
 
   // ---------------- 交接 ----------------
@@ -747,7 +763,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         if (items.isEmpty)
           Padding(
             padding: EdgeInsets.symmetric(vertical: 24),
-            child: Text('今天沒有提醒', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+            child: Text(_refreshing ? '正在更新…' : '今天沒有提醒', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
           ),
         for (final (r, occ, dn) in items) _todayTile(b, r, occ, dn, today),
         const SizedBox(height: 4),
@@ -856,7 +872,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               if (repeat == 'once')
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text(reminderDueNote,
+                  child: Text(reminderDueNoteFor(due, taipeiNow()),
                       key: const Key('reminder-due-note'),
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
                 ),

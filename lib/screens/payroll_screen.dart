@@ -110,7 +110,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
     var estimate = r[3] as PayrollEstimate?;
     // 草稿寫「缺少薪資」：先自動重新帶入一次（公版實測 12/9：薪資明明設好了，要自己按「重新帶入」才正常）。
     // 重新帶入不動手動填的天數、時數、獎金、勞健保；帶完還缺才是真的沒設薪資
-    final autoKey = '$_store-${m.year}-${m.month}';
+    // 鑰匙帶上「預估裡有薪率的人」：缺薪資的人之後補上時薪，回來會再自動帶一次（GPT63U #03：
+    // 補了時薪 250，預估寫 1,000，草稿卻還是 0 人、不能發布）
+    final autoKey = payrollAutoPrepareKey(_store, m, estimate);
     if (report.status != null && !report.published && (report.missingRate > 0 || report.missingNames.isNotEmpty) &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
       try {
@@ -453,7 +455,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         const SizedBox(height: 8),
         Wrap(spacing: 24, runSpacing: 8, children: [
           // 一個要計薪的人都沒有：不是「待補齊」（實測 1210 #26）
-          _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
+          _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 && !missing ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
           if (r.costTotal != null) _figure('人事成本', ntd(r.costTotal!)),
           _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
           _figure('人事成本率', pct(r.costRate)),
@@ -482,6 +484,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
               Text(
                   '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「重新帶入」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              // 預估裡已經有薪率、草稿還寫缺（GPT63U #03）：直接更新草稿，不用找「重新帶入」
+              if (!r.published && d.estimate != null && d.estimate!.missingNames.length < missingCount)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: FilledButton.tonal(
+                      key: const Key('payroll-refresh-draft'),
+                      onPressed: locked ? null : () => _run(() => _repo.preparePayroll(_store, month), '已更新草稿'),
+                      child: const Text('薪資已補上，更新草稿')),
+                ),
               if (widget.onOpenStaff != null)
                 TextButton.icon(
                     onPressed: locked
