@@ -94,7 +94,9 @@
       if (!day.slots.some((x) => x.time === a.p_time)) fail('這個時段不開放，請選別的時間');
       if (a.p_party > info.max_party) fail('線上訂位一組最多 ' + info.max_party + ' 位');
       const phoneDigits = String(a.p_phone || '').replace(/[^0-9+]/g, '');
-      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) && (phoneDigits.length < 8 || phoneDigits.length > 20)) {
+      const onlyDigits = phoneDigits.replace(/\D/g, '');
+      if (!(phoneDigits === '' && (a.p_lang === 'en' || a.p_lang === 'ja')) &&
+          (phoneDigits.length < 8 || phoneDigits.length > 20 || !/^\+?\d{8,}$/.test(phoneDigits) || /^(\d)\1*$/.test(onlyDigits))) {
         fail('請填寫正確的電話');
       }
       const em = String(a.p_email || '').trim();
