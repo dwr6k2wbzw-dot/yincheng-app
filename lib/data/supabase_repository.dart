@@ -950,7 +950,7 @@ class SupabaseRepository implements Repository {
         _db.from('recurring_expense_items').select(cols).eq('store_id', storeId).eq('active', true).order('created_at');
     List<Map<String, dynamic>> rows;
     try {
-      rows = await q('id, name, category, amount, account_id, note, payable_kind, payable_from, payable_until, '
+      rows = await q('id, name, category, amount, account_id, note, payable_kind, payable_months, '
           'recurring_expense_amounts(from_month, amount)');
     } on PostgrestException catch (e) {
       if (!_noPlColumns(e)) rethrow;
@@ -978,7 +978,10 @@ class SupabaseRepository implements Repository {
     final payable = isNew && item.payableKind != null
         ? {
             'payable_kind': item.payableKind,
-            'payable_from': fromMonth == null ? null : _day.format(DateTime(fromMonth.year, fromMonth.month)),
+            'payable_months': (fromMonth == null
+                    ? PayableMonths.all
+                    : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
+                .toPg(),
           }
         : const <String, dynamic>{};
     Future<void> write(Map<String, dynamic> row) async {

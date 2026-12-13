@@ -2877,14 +2877,13 @@ class DemoRepository implements Repository {
     }
   }
 
-  /// ops 0262：待匯款那一筆勾過的已匯款清掉（[before] 有給只清那個月以前的、[from] 有給只清那個月起的）
-  void _clearPayableMarks(String storeId, String key, {DateTime? before, DateTime? from}) {
+  /// ops 0262：待匯款那一筆勾過的已匯款清掉（[from] 有給只清那個月起的）
+  void _clearPayableMarks(String storeId, String key, {DateTime? from}) {
     bool hit(String k) {
       final p = k.split('|');
       if (p.length < 3 || p[0] != storeId || p.sublist(2).join('|') != key) return false;
       final ym = p[1].split('-');
       final m = DateTime(int.parse(ym[0]), int.parse(ym[1]));
-      if (before != null && !m.isBefore(before)) return false;
       if (from != null && m.isBefore(from)) return false;
       return true;
     }
@@ -3081,10 +3080,13 @@ class DemoRepository implements Repository {
         note: item.note,
         // ops 0262：新增時勾的列入待匯款從開始算的那個月起；修改時不動（改要走 setRecurringPayable）
         payableKind: isNew ? item.payableKind : old?.payableKind,
-        payableFrom: isNew
-            ? (item.payableKind == null || fromMonth == null ? null : DateTime(fromMonth.year, fromMonth.month))
-            : old?.payableFrom,
-        payableUntil: isNew ? null : old?.payableUntil,
+        payableMonths: isNew
+            ? (item.payableKind == null
+                ? null
+                : fromMonth == null
+                    ? PayableMonths.all
+                    : PayableMonths([(DateTime(fromMonth.year, fromMonth.month), null)]))
+            : old?.payableMonths,
       ),
     );
   }
@@ -3113,8 +3115,7 @@ class DemoRepository implements Repository {
           DateTime(month.year, month.month): amount,
         },
         payableKind: e.payableKind,
-        payableFrom: e.payableFrom,
-        payableUntil: e.payableUntil,
+        payableMonths: e.payableMonths,
       );
     }
   }
@@ -3132,10 +3133,9 @@ class DemoRepository implements Repository {
     if (i < 0) throw Exception('message: PAYABLE_GONE：這一筆每月固定支出已經不在了，請重新整理,');
     final e = l[i];
     final m = DateTime(month.year, month.month);
-    final prev = DateTime(m.year, m.month - 1);
     final key = 'rec:${e.id}';
     final on = e.payableIn(m) != null;
-    RecurringExpenseItem put(String? k, DateTime? from, DateTime? until) => l[i] = RecurringExpenseItem(
+    void put(String? k, PayableMonths? months) => l[i] = RecurringExpenseItem(
           id: e.id,
           name: e.name,
           category: e.category,
@@ -3144,29 +3144,25 @@ class DemoRepository implements Repository {
           accountId: e.accountId,
           note: e.note,
           payableKind: k,
-          payableFrom: from,
-          payableUntil: until,
+          payableMonths: months,
         );
     if (kind != null) {
       if (on) {
-        if (e.payableKind != kind) put(kind, e.payableFrom, e.payableUntil);
-      } else if (e.payableKind != null && e.payableUntil == prev) {
-        put(kind, e.payableFrom, null);
-      } else if (e.payableKind != null && e.payableUntil == null && e.payableFrom != null && e.payableFrom!.isAfter(m)) {
-        put(kind, m, null);
+        if (e.payableKind != kind) put(kind, e.payableMonths);
       } else {
-        put(kind, m, null);
-        _clearPayableMarks(storeId, key, before: m);
+        // 從這個月起列；之前列過的月份、勾過的已匯款照舊，中間停的那段照舊不列
+        put(kind, (e.payableMonths ?? PayableMonths.none).addFrom(m));
       }
       return;
     }
     if (!on) return;
-    if (e.payableFrom != null && !m.isAfter(e.payableFrom!)) {
-      put(null, null, null);
+    final rest = e.payableMonths!.removeFrom(m);
+    if (rest.isEmpty) {
+      put(null, null);
       _clearPayableMarks(storeId, key);
       return;
     }
-    put(e.payableKind, e.payableFrom, e.payableUntil == null || e.payableUntil!.isAfter(prev) ? prev : e.payableUntil);
+    put(e.payableKind, rest);
     _clearPayableMarks(storeId, key, from: m);
   }
 

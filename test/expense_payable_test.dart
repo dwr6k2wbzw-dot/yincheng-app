@@ -24,17 +24,40 @@ void main() {
   test('讀資料：列入待匯款、從哪個月起、到哪個月', () {
     final r = RecurringExpenseItem.fromRow({
       'id': 'r1', 'name': '清潔費', 'category': 'misc', 'amount': 2000,
-      'payable_kind': 'misc', 'payable_from': '2031-03-01', 'payable_until': '2031-05-01',
+      'payable_kind': 'misc', 'payable_months': '{[2031-03-01,2031-06-01),[2031-08-01,)}',
     });
     expect(r.payableIn(DateTime(2031, 2)), isNull);
     expect(r.payableIn(DateTime(2031, 3)), 'misc');
     expect(r.payableIn(DateTime(2031, 5)), 'misc');
     expect(r.payableIn(DateTime(2031, 6)), isNull);
+    expect(r.payableIn(DateTime(2031, 7)), isNull, reason: '中間停的那段');
+    expect(r.payableIn(DateTime(2040, 1)), 'misc');
+    expect(RecurringExpenseItem.fromRow({'id': 'r3', 'name': 'x', 'category': 'rent', 'amount': 1, 'payable_kind': 'rent',
+      'payable_months': '{(,)}'}).payableIn(DateTime(2001, 1)), 'rent', reason: '公版既有的租金＝全部月份');
     expect(RecurringExpenseItem.fromRow({'id': 'r2', 'name': 'x', 'category': 'rent', 'amount': 1}).payableIn(DateTime(2031, 3)),
         isNull, reason: '舊資料庫沒有這欄＝不列入');
     expect(ExpenseItem.fromRow({'id': 'e', 'name': 'x', 'category': 'misc', 'amount': 1, 'payable_kind': 'rent'}).payableKind, 'rent');
     expect(ExpenseItem.fromRow({'id': 'e', 'name': 'x', 'category': 'misc', 'amount': 1, 'payable_kind': 'fixed'}).payableKind, isNull);
     expect(payableKindLabels['fixed'], '雜項（其他支出）');
+  });
+
+  test('列入的月份：補上、拿掉、資料庫的寫法', () {
+    final mar = DateTime(2031, 3), may = DateTime(2031, 5), aug = DateTime(2031, 8);
+    final a = PayableMonths.none.addFrom(mar);
+    expect(a.toPg(), '{[2031-03-01,)}');
+    final b = a.removeFrom(may);
+    expect(b.toPg(), '{[2031-03-01,2031-05-01)}');
+    final c = b.addFrom(aug);
+    expect(c.toPg(), '{[2031-03-01,2031-05-01),[2031-08-01,)}');
+    expect(c.addFrom(may).toPg(), '{[2031-03-01,)}', reason: '接著停的那個月補上：兩段接起來');
+    expect(c.addFrom(DateTime(2031, 7)).toPg(), '{[2031-03-01,2031-05-01),[2031-07-01,)}');
+    expect(c.addFrom(DateTime(2031, 1)).toPg(), '{[2031-01-01,)}');
+    expect(c.removeFrom(DateTime(2031, 4)).toPg(), '{[2031-03-01,2031-04-01)}');
+    expect(c.removeFrom(mar).isEmpty, isTrue);
+    expect(PayableMonths.all.removeFrom(may).toPg(), '{(,2031-05-01)}');
+    expect(PayableMonths.parse(c.toPg()), c);
+    expect(PayableMonths.parse(null), isNull);
+    expect(PayableMonths.parse('{}')!.isEmpty, isTrue);
   });
 
   test('每月固定：勾雜項從 3 月起每個月列、金額跟著變；從 5 月起不列、接著列、換租金', () async {
@@ -69,8 +92,17 @@ void main() {
     final r5 = (await _fromExpenses(repo, store, DateTime(2031, 5))).single;
     expect((r5.kind, r5.dueDate), ('rent', DateTime(2031, 6, 5)));
 
+    // 中間停一段再勾：之前列過的月份、勾過的已匯款照舊（Codex P2）
+    await repo.setRecurringPayable(store, id, null, DateTime(2031, 6));
+    await repo.setRecurringPayable(store, id, 'misc', DateTime(2031, 8));
+    expect((await _fromExpenses(repo, store, DateTime(2031, 8))), hasLength(1));
+    expect(await _fromExpenses(repo, store, DateTime(2031, 7)), isEmpty, reason: '中間停的那段照舊不列');
+    expect((await _fromExpenses(repo, store, mar)).single.paid, isTrue, reason: '之前勾的已匯款照舊');
+    expect((await _fromExpenses(repo, store, DateTime(2031, 5))), hasLength(1));
+
     await repo.setRecurringPayable(store, id, null, mar);
-    expect(await _fromExpenses(repo, store, mar), isEmpty, reason: '開始那個月按不列＝整筆不列');
+    expect(await _fromExpenses(repo, store, mar), isEmpty, reason: '最早那個月按不列＝整筆不列');
+    expect(await _fromExpenses(repo, store, DateTime(2031, 8)), isEmpty);
     expect(await _fromExpenses(repo, store, DateTime(2031, 6)), isEmpty);
   });
 
