@@ -482,17 +482,38 @@ class _PayablesScreenState extends State<PayablesScreen> {
         child: Text(
             _tab == 'rent'
                 // ops 0262（三家都一樣）：帳務「其他支出」勾了列入租金的會自己帶入
-                ? '帳務「其他支出」勾了「列入租金」的會自己出現；其他要匯的（停車位、押金…）加在這裡。'
-                : AppConfig.selfSignup
-                    // 公版：這裡只是提醒匯款，不會算進損益（GPT63U #07：電費加在這裡，其他支出、損益都沒變）
-                    ? '帳務「其他支出」勾了「列入雜項」的會自己出現；其他要匯的（還借款…）加在這裡，可以設每個月都有。'
-                        '這裡加的只提醒付款，不列入損益；要算進本月損益，請到帳務「其他支出」新增並勾列入待匯款（不用兩邊都加）。'
-                    : '帳務「其他支出」勾了「列入雜項」的會自己出現；其他要匯的（還借款…）加在這裡，可以設每個月都有。',
+                ? '帳務「其他支出明細」選了「列入租金」的會自己出現；其他要付的（停車位、押金…）可以手動加。'
+                : '帳務「其他支出明細」選了「列入雜項」的會自己出現；其他要付的（還借款…）可以手動加，也能設每個月都有。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
       ));
+      // 手動加的不算成本、損益（老闆 2026-12-13，三家都放；GPT63U #07）
+      out.add(const SizedBox(height: 8));
+      out.add(_manualNote(const Key('payable-manual-note')));
     }
     return out;
   }
+
+  Widget _manualNote(Key key) => Container(
+        key: key,
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(
+          color: AppColors.warn.withValues(alpha: 0.08),
+          border: Border.all(color: AppColors.warn.withValues(alpha: 0.35)),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(Icons.info_outline, size: 16, color: AppColors.warn),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(PayablesScreenNote.text,
+                style: TextStyle(color: AppColors.text, fontSize: AppType.small, height: 1.5)),
+          ),
+        ]),
+      );
 
   /// 刪掉／停用手動那一筆前的確認：寫出是哪一筆、哪個月的帳、之後的月份會不會跟著不見（GPT63U #06）
   Future<bool> _confirmStop(PayableManual cur, int payMonth) async {
@@ -570,7 +591,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   onSelectionChanged: (x) => setD(() => cat = x.first),
                 ),
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
+              // 一打開就看得到：手動加的不算成本、損益（老闆 2026-12-13，三家都放）
+              _manualNote(const Key('manual-pl-note')),
+              const SizedBox(height: 4),
               TextField(
                   key: const Key('manual-name'),
                   controller: name,
@@ -621,13 +645,6 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   controller: note,
                   maxLength: 60,
                   decoration: const InputDecoration(labelText: '備註（選填）')),
-              if (AppConfig.selfSignup)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text('只提醒付款，不列入損益；要算進損益請到帳務「其他支出」新增',
-                      key: const Key('manual-pl-note'),
-                      style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.4)),
-                ),
             ]),
           ),
           actions: [
@@ -1138,4 +1155,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
         'manual' => '還沒有收款帳號：按「改這一筆」填',
         _ => '還沒有收款帳號',
       };
+}
+
+/// 手動加的待匯款只提醒付款的說明（老闆 2026-12-13 定的句子，三家一樣）
+abstract final class PayablesScreenNote {
+  static const text = '在這裡手動新增的款項只用來提醒付款，不會算進成本和損益。'
+      '要列入成本，請到「帳務」分頁的「其他支出明細」新增。';
 }
