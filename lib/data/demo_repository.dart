@@ -2672,6 +2672,17 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
+    if (_isStaff) return null;
+    for (var back = 0; back < 120; back++) {
+      final c = DateTime(month.year, month.month - back);
+      final v = _fixed['$storeId-${c.year}-${c.month}-rent'];
+      if (v != null) return (v, c);
+    }
+    return null;
+  }
+
+  @override
   Future<void> saveFixedCost(
     String storeId,
     DateTime month,

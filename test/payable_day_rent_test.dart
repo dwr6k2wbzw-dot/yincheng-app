@@ -1,5 +1,5 @@
 // 待匯款：房租自動列、其他支出可以填匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城做，小城外不用改）。
-// 總覽填的租金每個月自動列進租金分頁（沒填沿用最近填的、填 0 之後不列）；其他支出填了匯款日照填的、沒填照待匯款設定。
+// 總覽填的租金每個月自動列進租金分頁（沒填沿用最近填的、填 0 之後不列），損益也一樣沿用；其他支出填了匯款日照填的、沒填照待匯款設定（匯款日三家都有）。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -64,6 +64,20 @@ void main() {
     expect(await _rent(repo, 'yc', DateTime(2031, 9)), isNull, reason: '填 0 這個月起不列');
     expect(await _rent(repo, 'yc', DateTime(2031, 12)), isNull);
     expect((await _rent(repo, 'yc', DateTime(2031, 8)))!.amount, 52000);
+  });
+
+  test('損益的租金：最近填的那個月一直沿用到改為止（跟待匯款一樣）', () async {
+    final repo = await _owner();
+    expect(await repo.latestRent('yc', DateTime(2031, 3)), isNull);
+    await repo.saveFixedCost('yc', DateTime(2031, 3), 'rent', 50000);
+    expect(await repo.latestRent('yc', DateTime(2031, 3)), (50000.0, DateTime(2031, 3)));
+    expect(await repo.latestRent('yc', DateTime(2032, 2)), (50000.0, DateTime(2031, 3)), reason: '跨年也沿用');
+    expect(await repo.latestRent('yc', DateTime(2031, 2)), isNull, reason: '填之前的月份沒有');
+    await repo.saveFixedCost('yc', DateTime(2031, 6), 'rent', 52000);
+    expect(await repo.latestRent('yc', DateTime(2031, 8)), (52000.0, DateTime(2031, 6)));
+    expect(await repo.latestRent('yc', DateTime(2031, 5)), (50000.0, DateTime(2031, 3)));
+    await repo.saveFixedCost('yc', DateTime(2031, 9), 'rent', 0);
+    expect(await repo.latestRent('yc', DateTime(2031, 11)), (0.0, DateTime(2031, 9)), reason: '填 0 之後沿用 0');
   });
 
   test('匯款日：每月固定照填的那天、31＝月底；這個月記的＝下個月那天；沒填照設定；改了跟著變', () async {

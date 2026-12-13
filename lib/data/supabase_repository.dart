@@ -859,6 +859,22 @@ class SupabaseRepository implements Repository {
     RowCache.put(_ck('breakeven', [storeId]), {'b': old?.breakeven?.round(), 't': target?.round()});
   }
 
+  @override
+  Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
+    final r = await _db
+        .from('expenses')
+        .select('amount, period_month')
+        .eq('store_id', storeId)
+        .eq('category', 'rent')
+        .lte('period_month', _day.format(DateTime(month.year, month.month, 1)))
+        .order('period_month', ascending: false)
+        .limit(1)
+        .maybeSingle();
+    final a = r?['amount'], m = DateTime.tryParse('${r?['period_month']}');
+    if (a is! num || m == null) return null;
+    return (a.toDouble(), DateTime(m.year, m.month));
+  }
+
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {

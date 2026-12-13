@@ -69,7 +69,7 @@ class _DashboardData {
   PayrollEstimate? payrollEst;
   /// 租金基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
   (double, DateTime)? rentBar;
-  /// 公版：這個月沒填租金，先沿用上個月的（掌櫃功能測試 #6）；null＝不是沿用的
+  /// 這個月沒填租金，沿用最近填的那個月（老闆 2026-12-13：損益跟待匯款一樣，一直沿用到改為止；小城外不用）；null＝不是沿用的
   DateTime? rentCarriedFrom;
   /// 這個月的租金基底是自動算的（設了比例、這個月在起算月以後）
   bool get rentAuto => summary != null && rentBaseIsAuto(rentBar, month);
@@ -306,9 +306,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
           // 營業稅預估（ops 0195，只在公版）
           if (AppConfig.selfSignup) repo.salesTaxMode(id).then<SalesTaxMode?>((v) => v, onError: (_) => null),
-          // 公版：上個月的租金（這個月沒填就沿用，掌櫃功能測試 #6）
-          if (AppConfig.selfSignup)
-            repo.fixedCosts(id, DateTime(_month.year, _month.month - 1)).then<FixedCosts?>((v) => v, onError: (_) => null),
+          // 最近填的租金（這個月沒填就沿用，一直沿用到改為止，跟待匯款一樣；老闆 2026-12-13）
+          if (_carryRent)
+            repo.latestRent(id, _month).then<(double, DateTime)?>((v) => v, onError: (_) => null),
         ],
       ]);
       final months = r[0] as List<MonthlySummary>;
@@ -328,10 +328,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.plTitle = r[9] as String?;
         d.rentBar = r[10] as (double, DateTime)?;
         if (AppConfig.selfSignup) d.taxMode = r[11] as SalesTaxMode?;
-        final prevFixed = AppConfig.selfSignup ? r[12] as FixedCosts? : null;
-        if (d.fixed.rent == null && prevFixed?.rent != null) {
-          d.fixed = FixedCosts(rent: prevFixed!.rent, payroll: d.fixed.payroll);
-          d.rentCarriedFrom = DateTime(_month.year, _month.month - 1);
+        final latest = _carryRent ? r[AppConfig.selfSignup ? 12 : 11] as (double, DateTime)? : null;
+        final m0 = DateTime(_month.year, _month.month);
+        if (d.fixed.rent == null && latest != null && latest.$2.isBefore(m0)) {
+          d.fixed = FixedCosts(rent: latest.$1, payroll: d.fixed.payroll);
+          d.rentCarriedFrom = latest.$2;
         }
       }
       // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算。
@@ -352,6 +353,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
   /// 這個月已經填的租金、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
   double? _fbRent, _fbPayroll;
+
+  /// 損益的租金沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
+  bool get _carryRent => AppConfig.selfSignup || StoreFeatures.of(widget.membership.storeName).payableExtras;
   Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
@@ -1514,7 +1518,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 autoNote: d.rentAuto
                     ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%'
                     : d.rentCarriedFrom != null
-                        ? '沿用 ${d.rentCarriedFrom!.month} 月的金額，要改點這裡'
+                        ? '沿用 ${d.rentCarriedFrom!.year == d.month.year ? '' : '${d.rentCarriedFrom!.year} 年 '}${d.rentCarriedFrom!.month} 月的金額，要改點這裡'
                         : null),
             const SizedBox(width: 12),
             _payrollBaseItem(d, s.revenue),
@@ -1748,11 +1752,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// 匯款日那一欄要不要放（ops 0263）：資料庫有、這家店有開；放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
+  /// 匯款日那一欄要不要放（ops 0263，三家都有：老闆「選匯款日的功能小城外也要」）：資料庫有就放；
+  /// 放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
   Future<(bool, PayableSettings?)> _payableDaySetup(Repository repo) async {
-    final shown = repo.payableKindReady &&
-        repo.payableDayReady &&
-        StoreFeatures.of(widget.membership.storeName).payableExtras;
+    final shown = repo.payableKindReady && repo.payableDayReady;
     if (!shown) return (false, null);
     final st = await repo
         .payableSettings(widget.membership.storeId)
