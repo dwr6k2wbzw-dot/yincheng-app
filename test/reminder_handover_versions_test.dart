@@ -94,7 +94,7 @@ void main() {
           WorkReminder(id: r.id, title: '補冰塊和檸檬', repeat: 'daily', startDate: r.startDate, createdBy: r.createdBy));
     });
     await pump(tester, repo, m);
-    await tester.tap(find.textContaining('提醒').first);
+    await tester.tap(find.byType(Tab).at(1)); // 第二個分頁：提醒
     await tester.pumpAndSettle();
     expect(find.textContaining('做完的是改之前的「補冰塊」'), findsOneWidget);
 
@@ -117,7 +117,7 @@ void main() {
       await repo.refreshReminderDone(r.id, today, keep: true);
     });
     await pump(tester, repo, m);
-    await tester.tap(find.textContaining('提醒').first);
+    await tester.tap(find.byType(Tab).at(1)); // 第二個分頁：提醒
     await tester.pumpAndSettle();
     expect(find.textContaining('做完的是改之前的'), findsNothing);
     expect(find.textContaining('說這次不用重做'), findsOneWidget);
