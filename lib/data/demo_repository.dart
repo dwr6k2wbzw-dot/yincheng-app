@@ -7,7 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, visibleForTesting;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1622,6 +1622,7 @@ class DemoRepository implements Repository {
     bool? important,
     HandoverFor? target,
     Map<String, String>? readers,
+    List<HandoverRevision>? revisions,
   }) => HandoverNote(
     id: n.id,
     body: body ?? n.body,
@@ -1639,6 +1640,7 @@ class DemoRepository implements Repository {
     items: items ?? n.items,
     important: important ?? n.important,
     target: target ?? n.target,
+    revisions: revisions ?? n.revisions,
   );
   @override
   Future<void> addHandover(
@@ -1786,13 +1788,19 @@ class DemoRepository implements Repository {
         ),
       );
     }
+    // 只改清單也算改寫（Codex P2）；排順序不算
+    final oldItems = [for (final x in n.items) x.body];
+    final rewritten = body != n.body || !listEquals([...oldItems]..sort(), [...items]..sort());
     _notes[i] = _copyNote(
       n,
       body: body,
       items: next,
-      edited: body != n.body,
+      edited: rewritten,
       important: important,
       target: target,
+      // 同 ops 0265：內容改了留一筆紀錄、已讀清掉（改的人以外）
+      revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, DateTime.now(), oldItems: oldItems)] : null,
+      readers: rewritten ? {for (final e in n.readers.entries) if (e.key == currentUserId) e.key: e.value} : null,
     );
   }
 
@@ -1957,16 +1965,38 @@ class DemoRepository implements Repository {
     _roGuard();
     final k = ReminderDone.keyOf(reminderId, occurrence);
     if (done) {
+      final r = _reminders.where((e) => e.id == reminderId).firstOrNull;
       _done[k] = ReminderDone(
         reminderId,
         occurrence,
         'demo-user',
         _myName,
         DateTime.now(),
+        doneTitle: r?.title,
+        doneDetail: r?.detail,
       );
     } else {
       _done.remove(k);
     }
+  }
+
+  @override
+  Future<void> refreshReminderDone(String reminderId, DateTime occurrence, {required bool keep}) async {
+    _roGuard();
+    final k = ReminderDone.keyOf(reminderId, occurrence);
+    final d = _done[k];
+    final r = _reminders.where((e) => e.id == reminderId).firstOrNull;
+    if (d == null || r == null || !d.changedFrom(r)) return;
+    _done[k] = ReminderDone(
+      reminderId,
+      occurrence,
+      keep ? d.doneBy : 'demo-user',
+      keep ? d.doneName : _myName,
+      keep ? d.doneAt : DateTime.now(),
+      doneTitle: r.title,
+      doneDetail: r.detail,
+      keptName: keep ? _myName : null,
+    );
   }
 
   @override

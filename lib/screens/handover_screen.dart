@@ -113,6 +113,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   HandoverBoard? _board;
   bool _started = false;
   final _seen = <String>{};
+  static String _seenKey(HandoverNote n) => '${n.id}#${n.revisions.length}';
   // ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（三份報告 #69：沒接 LINE 也說會發）；null＝不知道
   bool? _handoverToLine;
 
@@ -158,8 +159,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
     if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
     // 打開就算讀過（只標一次；失敗不影響畫面）。老闆 2026-12-11 中午：改回「點進來就算已讀」
-    final ids = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(n.id)).map((n) => n.id).toList();
-    _seen.addAll(ids);
+    // 被改寫過要再算一次讀過（Codex P2）：記的是「哪一筆的第幾版」，不是只記哪一筆
+    final fresh = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(_seenKey(n))).toList();
+    final ids = [for (final n in fresh) n.id];
+    _seen.addAll(fresh.map(_seenKey));
     _repo.markHandoverRead(_store, ids).catchError((_) {});
     return b;
   }
@@ -394,6 +397,31 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     if (ok == true) await _run(() => _repo.deleteHandover(n.id), ok: '已刪除');
   }
 
+  /// 改寫前的內容（ops 0265，驗收報告 GPT63C 03）：新的在上面
+  Future<void> _showRevisions(HandoverNote n) => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('修改紀錄'),
+          content: SizedBox(
+            width: 420,
+            child: ListView(shrinkWrap: true, children: [
+              Text('現在的內容是 ${n.lastEditedName ?? ''} 改的；原本是 ${n.authorName} 寫的。',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              for (final v in n.revisions.reversed) ...[
+                const Divider(),
+                Text('${v.editedName.isEmpty ? '有人' : v.editedName} ${_when(v.editedAt)} 改掉的內容：',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                const SizedBox(height: 4),
+                for (final it in v.oldItems) Text('・$it', style: const TextStyle(height: 1.5)),
+                if (v.oldBody.trim().isNotEmpty || v.oldItems.isEmpty)
+                  SelectableText(v.oldBody.trim().isEmpty ? '（空白）' : v.oldBody, style: const TextStyle(height: 1.5)),
+              ],
+            ]),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
+        ),
+      );
+
   Future<void> _editHandover(HandoverNote n) async {
     if (n.resolved) {
       showMessage(context, '這則交接已處理，要修改請先按「改回未處理」', error: true);
@@ -478,7 +506,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
 
   Widget _noteCard(HandoverNote n) {
     final readers = n.readers.entries.where((e) => e.key != n.authorId).map((e) => e.value).where((x) => x.isNotEmpty).toList();
-    final isNew = n.unreadFor(_me) || (_seen.contains(n.id) && !n.resolved);
+    final isNew = n.unreadFor(_me) || (_seen.contains(_seenKey(n)) && !n.resolved);
     final myPerson = _board?.myPersonId(_me);
     final forMe = myPerson != null && n.target.personId == myPerson;
     final target = _targetText(n, myPerson);
@@ -507,6 +535,14 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                 ]),
               ),
             Text(n.authorName.isEmpty ? '—' : n.authorName, style: const TextStyle(fontWeight: FontWeight.w700)),
+            // 別人改寫過：名字旁邊就寫，不會誤以為還是原作者的話（驗收報告 GPT63C 03）
+            if (n.lastEditedAt != null && (n.lastEditedName ?? '').isNotEmpty && n.lastEditedName != n.authorName)
+              Flexible(
+                child: Text(' 寫・${n.lastEditedName} 改過',
+                    key: Key('handover-editor-${n.id}'),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+              ),
             const SizedBox(width: 8),
             Expanded(child: Text(_when(n.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
             if (n.items.isNotEmpty)
@@ -548,11 +584,23 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   style: TextStyle(
                       fontSize: n.items.isEmpty ? 15 : 13, height: 1.5, color: n.resolved || n.items.isNotEmpty ? AppColors.muted : null)),
             ),
-          if (n.editedAt != null)
+          if (n.lastEditedAt != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text('已修改・${n.editedName ?? ''}・${_when(n.editedAt!)}',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              child: Row(children: [
+                Flexible(
+                  child: Text('已修改・${n.lastEditedName ?? ''}・${_when(n.lastEditedAt!)}',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+                ),
+                if (n.revisions.isNotEmpty)
+                  TextButton(
+                    key: Key('handover-revisions-${n.id}'),
+                    style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 6)),
+                    onPressed: () => _showRevisions(n),
+                    child: Text('修改紀錄（${n.revisions.length}）', style: const TextStyle(fontSize: AppType.caption)),
+                  ),
+              ]),
             ),
           if (n.photoPath != null)
             Padding(
@@ -687,6 +735,11 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       await _run(() => _repo.setReminderDone(_store, r.id, occ, true));
       return;
     }
+    // 內容改過、之前做的是舊內容：點一下＝照新內容做完（記成我，舊紀錄留著）（驗收報告 GPT63C 02）
+    if (dn.changedFrom(r)) {
+      await _run(() => _repo.refreshReminderDone(r.id, occ, keep: false), ok: '已照新內容打勾');
+      return;
+    }
     if (dn.doneBy != _me && !_canManage) {
       showMessage(context, '這是 ${dn.doneName} 打的勾，只有本人或老闆、店長能取消');
       return;
@@ -705,14 +758,18 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     if (ok == true) await _run(() => _repo.setReminderDone(_store, r.id, occ, false));
   }
 
-  Widget _todayTile(HandoverBoard b, WorkReminder r, DateTime occ, ReminderDone? dn, DateTime today) {
-    final overdue = dn == null && occ.isBefore(today);
+  Widget _todayTile(HandoverBoard b, WorkReminder r, DateTime occ, ReminderDone? stamp, DateTime today) {
+    // 打勾之後提醒內容被改了：舊的「完成」不算這次的（驗收報告 GPT63C 02）
+    final stale = stamp != null && stamp.changedFrom(r);
+    final dn = stale ? null : stamp;
+    final overdue = dn == null && !stale && occ.isBefore(today);
     final who = _assignee(r, b);
     final sub = [
       r.repeatLabel,
       if (who.isNotEmpty) '給：$who',
       if (overdue) '${occ.month}/${occ.day}（${WorkReminder.weekdayNames[occ.weekday % 7]}）那次還沒做',
       if (dn != null) '${dn.doneName} ${DateFormat('HH:mm').format(dn.doneAt)} 完成',
+      if (dn?.keptName != null) '內容改過，${dn!.keptName} 說這次不用重做',
     ].join('・');
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
@@ -721,7 +778,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         borderRadius: BorderRadius.circular(AppRadius.lg),
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
-          onTap: () => _toggleDone(r, occ, dn),
+          onTap: () => _toggleDone(r, occ, stamp),
           child: Padding(
             padding: const EdgeInsets.fromLTRB(8, 10, 12, 10),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -741,6 +798,11 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   Text(sub,
                       style: TextStyle(
                           fontSize: AppType.small, color: overdue ? AppColors.bad : (dn != null ? AppColors.good : AppColors.muted))),
+                  if (stale)
+                    Text(
+                        '內容改過了：${stamp!.doneName} ${DateFormat('HH:mm').format(stamp.doneAt)} 做完的是改之前的「${stamp.doneTitle}」，'
+                        '要照新內容再做一次，做完點一下',
+                        style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
                 ]),
               ),
             ]),
@@ -774,7 +836,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           const SizedBox(height: 6),
           SectionCard(
             padding: EdgeInsets.zero,
-            child: Column(children: [
+            // 卡片有底色：點下去的水波要畫在自己的 Material 上（不然看不到，測試也會擋）
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(children: [
               for (final r in all)
                 ListTile(
                   title: Text(r.title, style: TextStyle(color: r.active ? null : AppColors.muted)),
@@ -792,6 +857,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   onTap: _canEditReminder(r) ? () => _editReminder(r, b) : null,
                 ),
             ]),
+            ),
           ),
         ],
         if (!_canManage)
@@ -975,7 +1041,32 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       active: active,
       createdBy: r?.createdBy,
     );
+    // 改了標題或說明、而這次已經有人做完：問這次要不要重做（驗收報告 GPT63C 02）
+    final wordsChanged = r != null &&
+        (x.title.trim() != r.title.trim() || (x.detail ?? '').trim() != (r.detail ?? '').trim());
+    // 直接查最近一次的完成紀錄（不看畫面上的清單：昨天做完的一次性、上週做完的每週提醒不在清單裡，改錯字也要能留著。Codex P2）
+    final occ = r?.lastOccurrence(bizToday());
+    final found = r == null || occ == null ? null : b.done[ReminderDone.keyOf(r.id, occ)];
+    final doneNow = found != null && !found.changedFrom(r!) ? found : null;
     await _run(() => _repo.saveReminder(_store, x, isNew: r == null), ok: r == null ? '已新增提醒' : '已儲存');
+    if (!mounted || !wordsChanged || doneNow == null) return;
+    final dn = doneNow;
+    final keep = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (c) => AlertDialog(
+        title: const Text('這次要照新內容重做嗎？'),
+        content: Text('${dn.doneName} ${DateFormat('HH:mm').format(dn.doneAt)} 已經做完改之前的「${r!.title}」。\n'
+            '選「要重做」，這次會變回還沒做；選「只改字」，${dn.doneName} 的完成照算。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('只改字，不用重做')),
+          FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('要重做')),
+        ],
+      ),
+    );
+    if (keep == true) {
+      await _run(() => _repo.refreshReminderDone(r!.id, occ!, keep: true), ok: '這次照算做完');
+    }
   }
 
   // ---------------- 畫面 ----------------

@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/staff_order.dart';
@@ -917,6 +918,7 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
     if (r == null || !mounted) return;
     try {
       await AppScope.of(context).repo.saveShiftMarkTime(widget.storeId, ShiftMarkTime(mark: mark, weekday: weekday, timeRange: r));
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         setState(() {
           _changed = true;
@@ -932,6 +934,7 @@ class _MarkTimesSheetState extends State<_MarkTimesSheet> {
     setState(() => _error = null);
     try {
       await AppScope.of(context).repo.deleteShiftMarkTime(widget.storeId, mark, weekday);
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         setState(() {
           _changed = true;

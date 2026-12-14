@@ -15,6 +15,20 @@ external void _ycMarkUpdated(String tab);
 external String? _ycTakeUpdated();
 @JS('ycAutoReload')
 external bool _ycAutoReload(String tab);
+@JS('ycBuild')
+external String? get _ycBuild;
+
+/// 現在開著、正在跑的這一版（deploy.yml 寫進網頁的 window.ycBuild）。
+/// version.txt 只代表伺服器上最新的一版，手機先用暫存的上一版打開時兩個會不一樣（驗收報告 GPT63C 04）。
+/// 'stale'＝先用上一版打開、新版已經在背景存好；本機開發、測試沒有＝null
+String? runningBuild() {
+  try {
+    final v = _ycBuild;
+    return v == null || v.isEmpty ? null : v;
+  } catch (_) {
+    return null;
+  }
+}
 
 DateTime? _checkedAt;
 bool _hasUpdate = false;

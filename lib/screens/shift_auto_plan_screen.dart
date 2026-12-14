@@ -794,6 +794,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _planOut(),
         expected: _version,
       );
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         _dirty = false;
         showMessage(context, '${_m.month} 月班表公布了（$n 格）');
