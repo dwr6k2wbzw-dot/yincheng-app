@@ -134,6 +134,37 @@ void main() {
     expect(find.textContaining('說這次不用重做'), findsOneWidget);
   });
 
+  testWidgets('上一次（昨天）做完的每週提醒改錯字：照樣問要不要重做，選只改字就照算（Codex P2）', (tester) async {
+    final (repo, m) = await signIn(tester);
+    final today = bizToday();
+    final yesterday = DateTime(today.year, today.month, today.day - 1);
+    late WorkReminder r;
+    await tester.runAsync(() async {
+      await repo.saveReminder(
+          m.storeId,
+          WorkReminder(
+              id: '', title: '擦酒櫃', repeat: 'weekly', weekday: yesterday.weekday % 7,
+              startDate: DateTime(today.year, today.month, today.day - 14)),
+          isNew: true);
+      r = (await repo.handoverBoard(m.storeId)).reminders.firstWhere((x) => x.title == '擦酒櫃');
+      await repo.setReminderDone(m.storeId, r.id, yesterday, true);
+    });
+    await pump(tester, repo, m);
+    await tester.tap(find.byType(Tab).at(1)); // 第二個分頁：提醒
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('擦酒櫃').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '要做什麼'), '擦酒櫃和吧台');
+    await tester.tap(find.text('儲存').last);
+    await tester.pumpAndSettle();
+    expect(find.text('這次要照新內容重做嗎？'), findsOneWidget);
+    await tester.tap(find.text('只改字，不用重做'));
+    await tester.pumpAndSettle();
+    final d = (await tester.runAsync(() => repo.handoverBoard(m.storeId)))!.done[ReminderDone.keyOf(r.id, yesterday)]!;
+    expect(d.doneTitle, '擦酒櫃和吧台');
+    expect(d.keptName, isNotNull);
+  });
+
   testWidgets('交接改寫：留下修改紀錄，點開看得到改之前的內容', (tester) async {
     final (repo, m) = await signIn(tester);
     late String id;

@@ -1039,12 +1039,13 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     // 改了標題或說明、而這次已經有人做完：問這次要不要重做（驗收報告 GPT63C 02）
     final wordsChanged = r != null &&
         (x.title.trim() != r.title.trim() || (x.detail ?? '').trim() != (r.detail ?? '').trim());
-    final doneNow = r == null
-        ? const <(WorkReminder, DateTime, ReminderDone?)>[]
-        : b.todayItems(bizToday()).where((t) => t.$1.id == r.id && t.$3 != null && !t.$3!.changedFrom(r)).toList();
+    // 直接查最近一次的完成紀錄（不看畫面上的清單：昨天做完的一次性、上週做完的每週提醒不在清單裡，改錯字也要能留著。Codex P2）
+    final occ = r?.lastOccurrence(bizToday());
+    final found = r == null || occ == null ? null : b.done[ReminderDone.keyOf(r.id, occ)];
+    final doneNow = found != null && !found.changedFrom(r!) ? found : null;
     await _run(() => _repo.saveReminder(_store, x, isNew: r == null), ok: r == null ? '已新增提醒' : '已儲存');
-    if (!mounted || !wordsChanged || doneNow.isEmpty) return;
-    final dn = doneNow.first.$3!;
+    if (!mounted || !wordsChanged || doneNow == null) return;
+    final dn = doneNow;
     final keep = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -1059,11 +1060,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
       ),
     );
     if (keep == true) {
-      await _run(() async {
-        for (final t in doneNow) {
-          await _repo.refreshReminderDone(t.$1.id, t.$2, keep: true);
-        }
-      }, ok: '這次照算做完');
+      await _run(() => _repo.refreshReminderDone(r!.id, occ!, keep: true), ok: '這次照算做完');
     }
   }
 
