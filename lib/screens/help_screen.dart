@@ -2,14 +2,13 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../data/help_topics.dart';
-import '../data/subscription.dart' show termsLinks, termsUrl;
+import '../data/subscription.dart' show supportEmail, supportMailto, termsLinks, termsUrl;
 import '../services/app_update.dart' show runningBuild;
 import '../services/open_external.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'start_actions.dart';
-import 'platform_wishes_screen.dart';
 
 /// 說明（公版，試用報告 2026-12-02：找不到說明）：最上面搜尋；排班、打卡、薪資、盤點、損益各一段三步驟（修改清單 #41），
 /// 下面是常見問題。客服管道還沒定（老闆 2026-12-03：方案、條款、客服之後再說），遇到問題先寫許願單。
@@ -75,7 +74,7 @@ class _HelpScreenState extends State<HelpScreen> {
             if (guides.isEmpty && faq.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text('找不到「$q」。換個說法試試，或寫許願單問我們。',
+                child: Text('找不到「$q」。換個說法試試，或寫信問我們（$supportEmail）。',
                     style: TextStyle(
                         color: AppColors.muted,
                         fontSize: AppType.body,
@@ -93,8 +92,8 @@ class _HelpScreenState extends State<HelpScreen> {
                     const SizedBox(height: 6),
                     Text(
                       _canWish
-                          ? '寫在「許願單」，我們看到會回覆你；回覆會出現在許願單和小鈴鐺。'
-                          : '請跟老闆或店長說，他們可以寫在「許願單」告訴我們。',
+                          ? '寫信到 $supportEmail，我們看到會回覆你。'
+                          : '請跟老闆或店長說，他們可以寫信告訴我們。',
                       style: TextStyle(
                           color: AppColors.muted,
                           fontSize: AppType.body,
@@ -103,12 +102,10 @@ class _HelpScreenState extends State<HelpScreen> {
                     if (_canWish) ...[
                       const SizedBox(height: 12),
                       FilledButton.tonalIcon(
-                        onPressed: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                                builder: (_) => PlatformWishesScreen(
-                                    membership: widget.membership))),
-                        icon: const Icon(Icons.lightbulb_outline),
-                        label: const Text('寫許願單'),
+                        // 許願單拿掉了（老闆 2026-12-15）：改成寫信
+                        onPressed: () => openExternal(supportMailto(widget.membership.storeName, topic: '問題、想要的功能')),
+                        icon: const Icon(Icons.mail_outline),
+                        label: const Text('寫信給我們'),
                       ),
                     ],
                     // 服務條款、隱私權政策（實測 1210 #27：員工看不到方案頁，App 裡找不到條款）

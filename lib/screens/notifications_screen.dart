@@ -14,7 +14,6 @@ import '../widgets/common.dart';
 import 'change_requests_screen.dart';
 import 'payables_screen.dart';
 import 'cloud_links_screen.dart';
-import 'platform_wishes_screen.dart';
 import 'store_docs_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
@@ -227,10 +226,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           builder: (_) => PayablesScreen(membership: widget.membership),
         ));
       case 'platform_wish':
-        // 許願單（ops 0149）：平台回覆了
-        await Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => PlatformWishesScreen(membership: widget.membership),
-        ));
+        // 許願單（ops 0149）：平台回覆了。老闆 2026-12-15 拿掉許願單，以前的這種通知點了不再打開
+        break;
     }
   }
 

@@ -19,15 +19,15 @@ import 'home_shell.dart' show enterInviteCode;
 import 'staff_screen.dart';
 import 'cloud_links_screen.dart';
 import 'plan_screen.dart';
-import 'platform_admin_wishes_screen.dart';
-import 'platform_wishes_screen.dart';
 import 'push_settings_screen.dart';
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_docs_screen.dart';
 
 /// 公版右上角的「⋯」選單（老闆 2026-12-09：公版的版面跟兩家店一樣，原本下方的「更多」分頁收回這裡）。
-/// 這家店（設定、員工、方案…）、進階功能（AI、LINE、文件庫、許願單）、幫助、帳號；這個身分不能用的不列。
+/// 這家店（設定、邀請成員、方案…）、進階功能（AI 營運長、文件庫）、幫助、帳號；這個身分不能用的不列。
+/// 老闆 2026-12-15：許願單、客戶許願（平台）從選單拿掉（許願單照舊從方案頁「聯絡開通」、說明頁、通知打開），
+/// 「AI」改叫「AI 營運長」、「員工」改叫「邀請成員」（打開的頁面不變）。
 class MoreMenuButton extends StatelessWidget {
   const MoreMenuButton({super.key, required this.membership});
   final Membership membership;
@@ -66,7 +66,7 @@ class MoreMenuButton extends StatelessWidget {
     final groups = <List<_MoreItem>>[
       [
         if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(SettingsScreen(membership: m))),
-        if (mgr) _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m))),
+        if (mgr) _MoreItem('members', Icons.group_outlined, '邀請成員', () => push(StaffScreen(membership: m))),
         // 店家資料在「設定」裡（老闆 2026-12-12：同一個設定只留一個入口）
         if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
@@ -78,12 +78,9 @@ class MoreMenuButton extends StatelessWidget {
       [
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
-        if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI', () => push(AiHubScreen(membership: m))),
+        if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m))),
-        if (mgr) _MoreItem('wish', Icons.lightbulb_outline, '許願單', () => push(PlatformWishesScreen(membership: m))),
-        if (state.platformAdmin)
-          _MoreItem('padmin', Icons.inbox_outlined, '客戶許願（平台）', () => push(const PlatformAdminWishesScreen())),
       ],
       [
         if (owner)
