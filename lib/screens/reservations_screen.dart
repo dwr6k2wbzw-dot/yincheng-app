@@ -937,11 +937,14 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 leading: Icon(Icons.cancel_outlined, color: AppColors.bad),
                 title: Text('取消訂位', style: TextStyle(color: AppColors.bad)),
                 onTap: () => Navigator.pop(c, 'cancelled')),
+          // 公版兼職看已取消的訂位電話遮住：修改表單、熟客資料會帶出完整電話，也不給開（GPT63D-16，Codex P2）
+          if (!_hidePhone(r))
           ListTile(
               leading: const Icon(Icons.edit_outlined),
               title: const Text('修改訂位內容'),
               subtitle: const Text('日期、時間、人數、姓名、電話、Email、備註'),
               onTap: () => Navigator.pop(c, 'edit')),
+          if (!_hidePhone(r))
           ListTile(
               leading: const Icon(Icons.loyalty_outlined),
               title: const Text('熟客資料'),
@@ -999,6 +1002,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       await _run(() => _repo.decidePartyRequest(r.id, yes, r.requestedParty!), yes ? '已同意，改為 ${r.requestedParty} 位' : '已回覆不同意');
       return;
     }
+    if ((v == 'guest' || v == 'edit') && _hidePhone(r)) return;
     if (v == 'guest') {
       final s = (await _future).$1;
       if (s != null && mounted) await _editGuest(r, s);
