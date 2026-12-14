@@ -110,14 +110,15 @@ void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
   group('公用帳號登入', () {
-    testWidgets('隱城：第一頁是打卡鍵盤，原本兼職的交接、庫存、班表都在', (tester) async {
+    testWidgets('隱城：第一頁是打卡鍵盤，原本兼職的訂位（原本叫交接，老闆 2026-12-14 改名）、庫存、班表都在', (tester) async {
       final repo = await _loginApp(tester, 'kiosk@x');
       expect(find.byType(HomeShell), findsOneWidget);
       expect(find.byType(PinPunchScreen), findsOneWidget);
       expect(find.text('隱城・打卡'), findsOneWidget);
       final labels = tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
       expect(labels.first, '打卡');
-      expect(labels, containsAll(['交接', '庫存']));
+      expect(labels, containsAll(['訂位', '庫存']));
+      expect(labels, isNot(contains('交接')));
       expect(labels, isNot(contains('營收')), reason: '權限照兼職，不會變多');
       expect(repo.isSignedIn, isTrue);
       await tester.pumpWidget(const SizedBox());
@@ -128,8 +129,8 @@ void main() {
       expect(find.text('小城外打卡尚未開啟'), findsOneWidget);
       expect(find.widgetWithText(OutlinedButton, '1'), findsNothing, reason: '沒開就不顯示鍵盤');
       final labels = tester.widgetList<NavigationDestination>(find.byType(NavigationDestination)).map((d) => d.label).toList();
-      expect(labels, ['打卡', '交接', '庫存', ...labels.skip(3)]);
-      await tester.tap(find.text('交接'));
+      expect(labels, ['打卡', '訂位', '庫存', ...labels.skip(3)]);
+      await tester.tap(find.text('訂位'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

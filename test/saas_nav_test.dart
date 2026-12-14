@@ -186,12 +186,24 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('兩家店：總覽、營收、帳務、進貨與庫存、班表（老闆 2026-12-08）；右上角「⋯」', (tester) async {
+  testWidgets('兩家店：總覽、訂位、營收、帳務、進貨與庫存、班表（老闆 2026-12-14：訂位跟公版一樣放下方分頁）；右上角「⋯」', (tester) async {
     await _pump(tester, Role.owner, saas: false);
-    expect(_tabs(tester), ['總覽', '營收', '帳務', '進貨與庫存', '班表']);
+    expect(_tabs(tester), ['總覽', '訂位', '營收', '帳務', '進貨與庫存', '班表']);
+    await _tapTab(tester, '訂位');
+    expect(find.byType(ReservationsScreen), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')), findsOneWidget);
     expect(find.descendant(of: find.byType(AppBar), matching: find.text('交接')),
         findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('兩家店的公用帳號（兼職）：訂位、庫存、班表；原本的「交接」頁改成整頁訂位，交接從右上角進（老闆 2026-12-14）', (tester) async {
+    await _pump(tester, Role.parttime, saas: false);
+    expect(_tabs(tester), ['訂位', '庫存', '班表']);
+    expect(find.byType(ReservationsScreen), findsOneWidget);
+    expect(find.byType(ReservationSummaryCard), findsNothing);
+    // 交接・提醒照舊在標題列右上角
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byType(HandoverButton)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

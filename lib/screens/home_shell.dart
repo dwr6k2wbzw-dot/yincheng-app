@@ -52,7 +52,7 @@ import 'schedule_screen.dart';
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, this.saasNav = AppConfig.selfSignup});
 
-  /// 公版（老闆 2026-12-09：版面跟兩家店一樣）：下方分頁同樣是總覽、營收、帳務、進貨與庫存、班表，
+  /// 公版（老闆 2026-12-09：版面跟兩家店一樣）：下方分頁同樣是總覽、訂位、營收、帳務、進貨與庫存、班表，
   /// 右上角「⋯」換成公版的選單（[MoreMenuButton]）；兼職照舊交接、訂位、班表、庫存
   final bool saasNav;
   @override
@@ -241,10 +241,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 const NavigationDestination(icon: Icon(Icons.dialpad), selectedIcon: Icon(Icons.dialpad), label: '打卡'),
               ),
             if (m.isPartTime) ...[
+              // 兩家店的公用帳號（兼職）：原本叫「交接」的第一頁其實是今日訂位卡，改成整頁訂位、叫「訂位」
+              // （老闆 2026-12-14：跟公版一樣放在下方分頁）；交接、提醒照舊從標題列右上角的交接圖示進
               (
-                DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: m),
+                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
                 const NavigationDestination(
-                    icon: Icon(Icons.checklist_outlined), selectedIcon: Icon(Icons.checklist_outlined), label: '交接'),
+                    icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
               ),
               // 兼職也看得到、也能操作庫存（0067，老闆 2026-10-26）
               (
@@ -260,13 +262,13 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                 const NavigationDestination(
                     icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home_outlined), label: '總覽'),
               ),
-              // 公版：訂位是前台天天在用的，放進下方分頁（ChatGPT 驗收 ZG-09，老闆 2026-12-11）；兩家店照舊從總覽的今日訂位進
-              if (widget.saasNav)
-                (
-                  ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
-                  const NavigationDestination(
-                      icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
-                ),
+              // 訂位是前台天天在用的，放進下方分頁（公版：ChatGPT 驗收 ZG-09，老闆 2026-12-11；
+              // 兩家店：老闆 2026-12-14「跟公版一樣」）。總覽的今日訂位卡照樣點得進去
+              (
+                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+                const NavigationDestination(
+                    icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
+              ),
               if (m.canSeeRevenue)
                 (
                   RevenueScreen(
