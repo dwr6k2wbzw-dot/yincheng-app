@@ -1573,6 +1573,8 @@ class HandoverNote {
   final List<HandoverItem> items; // 打勾清單（0060）；舊的交接沒有清單
   final bool important; // ⚠ 重要：會發到 LINE 群組（0079）
   final HandoverFor target; // 給誰、哪一班（ops 0199，選填）
+  /// 內容被改寫的紀錄（ops 0264，驗收報告 GPT63C 03）：改之前的內容、誰、幾點改的；舊的在前
+  final List<HandoverRevision> revisions;
   HandoverNote({
     required this.id,
     required this.body,
@@ -1588,6 +1590,7 @@ class HandoverNote {
     this.items = const [],
     this.important = false,
     this.target = HandoverFor.none,
+    this.revisions = const [],
   });
   bool get resolved => resolvedAt != null;
   int get itemsLeft => items.where((i) => !i.done).length;
@@ -1616,6 +1619,21 @@ class HandoverNote {
           for (final x in (r['handover_reads'] as List? ?? const []))
             (x as Map)['user_id'] as String: x['user_name'] as String? ?? '',
         },
+        revisions: ([for (final x in (r['handover_revisions'] as List? ?? const [])) HandoverRevision.fromRow(x as Map<String, dynamic>)]
+          ..sort((a, b) => a.editedAt.compareTo(b.editedAt))),
+      );
+}
+
+/// 交接被改寫的一筆紀錄（ops 0264）：[oldBody] 是改之前的內容
+class HandoverRevision {
+  final String oldBody;
+  final String editedName;
+  final DateTime editedAt;
+  const HandoverRevision(this.oldBody, this.editedName, this.editedAt);
+  factory HandoverRevision.fromRow(Map<String, dynamic> r) => HandoverRevision(
+        r['old_body'] as String? ?? '',
+        r['edited_name'] as String? ?? '',
+        DateTime.parse(r['edited_at'] as String).toLocal(),
       );
 }
 
@@ -1840,14 +1858,27 @@ class ReminderDone {
   final String doneBy;
   final String doneName;
   final DateTime doneAt;
-  ReminderDone(this.reminderId, this.occurrence, this.doneBy, this.doneName, this.doneAt);
+  /// 打勾時提醒的標題、說明（ops 0264）；舊資料庫沒有＝null，當作跟現在一樣
+  final String? doneTitle;
+  final String? doneDetail;
+  /// 內容改過、有人決定這次不用重做（老闆、店長或建立者）
+  final String? keptName;
+  ReminderDone(this.reminderId, this.occurrence, this.doneBy, this.doneName, this.doneAt,
+      {this.doneTitle, this.doneDetail, this.keptName});
   factory ReminderDone.fromRow(Map<String, dynamic> r) => ReminderDone(
         r['reminder_id'] as String,
         DateTime.parse(r['occurrence'] as String),
         r['done_by'] as String,
         r['done_name'] as String? ?? '',
         DateTime.parse(r['done_at'] as String).toLocal(),
+        doneTitle: r['done_title'] as String?,
+        doneDetail: r['done_detail'] as String?,
+        keptName: r['kept_name'] as String?,
       );
+
+  /// 做完的是改之前的內容（驗收報告 GPT63C 02）：這次的打勾不算新的內容，要照新內容再做一次
+  bool changedFrom(WorkReminder r) =>
+      doneTitle != null && (doneTitle!.trim() != r.title.trim() || (doneDetail ?? '').trim() != (r.detail ?? '').trim());
   String get key => '$reminderId|${occurrence.year}-${occurrence.month}-${occurrence.day}';
   static String keyOf(String id, DateTime d) => '$id|${d.year}-${d.month}-${d.day}';
 }
@@ -1879,13 +1910,14 @@ class HandoverBoard {
     }
     // 沒做的在前（過期的最前面），做完的在後
     out.sort((a, b) {
-      int rank((WorkReminder, DateTime, ReminderDone?) x) => x.$3 != null ? 2 : (x.$2.isBefore(today) ? 0 : 1);
+      int rank((WorkReminder, DateTime, ReminderDone?) x) =>
+          x.$3 != null && !x.$3!.changedFrom(x.$1) ? 2 : (x.$2.isBefore(today) ? 0 : 1);
       return rank(a).compareTo(rank(b));
     });
     return out;
   }
 
-  int pendingCount(DateTime today) => todayItems(today).where((x) => x.$3 == null).length;
+  int pendingCount(DateTime today) => todayItems(today).where((x) => x.$3 == null || x.$3!.changedFrom(x.$1)).length;
   int unreadCount(String? me) => notes.where((n) => n.unreadFor(me)).length;
 }
 

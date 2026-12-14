@@ -9,6 +9,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -19,6 +20,7 @@ void main() {
   test('提醒的句子', () {
     expect(PayablesScreenNote.text, contains('不會算進成本和損益'));
     expect(PayablesScreenNote.text, contains('「其他支出明細」新增'));
+    expect(PayablesScreenNote.text, contains('列入待匯款'), reason: 'GPT63C 05：記成支出也能列進待匯款，不用記兩次');
   });
 
   testWidgets('租金、其他分頁和手動加一筆的視窗都看得到提醒', (tester) async {
@@ -49,6 +51,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('manual-pl-note')), findsOneWidget, reason: '新增視窗一打開就看得到');
     expect(find.text(PayablesScreenNote.text), findsNWidgets(2));
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  // 驗收報告 GPT63C 04：刪手動那一筆要先跳確認，按「先不要」不能消失（測的那台開的是舊版暫存，這裡守住現在的程式）
+  testWidgets('刪掉手動加的那一筆：先跳確認，按先不要還在，確定才刪', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    late Membership m;
+    final b = bizMonth();
+    final month = DateTime(b.year, b.month - 1);
+    await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      m = (await repo.myMemberships()).first;
+      await repo.savePayableManual(m.storeId, month, const PayableManual(name: '測試水費', amount: 420, payDay: 10));
+    });
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PayablesScreen(membership: m, initialMonth: month))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('payable-tab-other')));
+    await tester.pumpAndSettle();
+    expect(find.text('測試水費'), findsOneWidget);
+
+    Future<void> pressDelete() async {
+      await tester.tap(find.text('改這一筆').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('manual-stop')));
+      await tester.pumpAndSettle();
+    }
+
+    await pressDelete();
+    expect(find.byKey(const Key('manual-stop-confirm')), findsOneWidget, reason: '按刪掉之後要先確認');
+    expect(find.textContaining('測試水費'), findsWidgets);
+    await tester.tap(find.text('先不要'));
+    await tester.pumpAndSettle();
+    final left = (await tester.runAsync(() => repo.payableManuals(m.storeId)))!;
+    expect(left.where((x) => x.name == '測試水費'), hasLength(1), reason: '按先不要不能刪');
+
+    await pressDelete();
+    await tester.tap(find.byKey(const Key('manual-stop-confirm')));
+    await tester.pumpAndSettle();
+    final after = (await tester.runAsync(() => repo.payableManuals(m.storeId)))!;
+    expect(after.where((x) => x.name == '測試水費'), isEmpty);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });

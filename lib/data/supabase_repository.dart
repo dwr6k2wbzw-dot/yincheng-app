@@ -1469,7 +1469,8 @@ class SupabaseRepository implements Repository {
     final today = bizToday();
     final since = _day.format(today.subtract(const Duration(days: 62)));
     const cols = 'id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, '
-        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)';
+        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name), '
+        'handover_revisions(old_body, edited_name, edited_at)'; // ops 0264：改寫紀錄
     Future<dynamic> notesOf(String c) =>
         _db.from('handover_notes').select(c).eq('store_id', storeId).order('created_at', ascending: false).limit(80);
     final r = await Future.wait(<Future<dynamic>>[
@@ -1749,6 +1750,12 @@ class SupabaseRepository implements Repository {
     } else {
       await _db.from('reminder_done').delete().eq('reminder_id', reminderId).eq('occurrence', _day.format(occurrence));
     }
+  }
+
+  @override
+  Future<void> refreshReminderDone(String reminderId, DateTime occurrence, {required bool keep}) async {
+    await _db.rpc('reminder_done_refresh',
+        params: {'p_reminder': reminderId, 'p_occurrence': _day.format(occurrence), 'p_keep': keep});
   }
 
   @override

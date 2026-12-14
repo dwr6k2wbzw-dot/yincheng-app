@@ -8,6 +8,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:intl/intl.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/schedule_health.dart';
@@ -139,8 +140,10 @@ void main() {
     await tester.tap(cellOf(b));
     await tester.pumpAndSettle();
     expect(find.text('把這兩格對調？'), findsOneWidget);
+    final ov = overviewDataChanged.value;
     await tester.tap(find.text('對調'));
     await tester.pumpAndSettle();
+    expect(overviewDataChanged.value, ov + 1, reason: '換班後總覽的人事要重算（驗收報告 GPT63C 01）');
     expect(find.byKey(const Key('shift-swap-banner')), findsNothing);
 
     final after = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
@@ -148,6 +151,45 @@ void main() {
     expect(after.mark(b.id, today.day), ma);
     expect(find.text('已對調'), findsOneWidget);
     await tester.pump(const Duration(seconds: 4)); // 上方提示 3 秒後收起
+    semantics.dispose();
+  });
+
+  testWidgets('改班（清掉一格）：總覽跟著重算，不用重新整理（驗收報告 GPT63C 01）', (tester) async {
+    final semantics = tester.ensureSemantics();
+    SharedPreferences.setMockInitialValues({});
+    final repo = DemoRepository();
+    final ms = (await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      return repo.myMemberships();
+    }))!;
+    final m = ms.firstWhere((m) => m.role == Role.owner);
+    final today = bizToday();
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    final a = sm.people.firstWhere((p) => p.active && p.isFull && ShiftMonth.isOn(sm.mark(p.id, today.day)));
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1440, 4000);
+    addTearDown(tester.view.reset);
+    final orig = FlutterError.onError;
+    FlutterError.onError = (d) {
+      if (d.exceptionAsString().contains('A RenderFlex overflowed by')) return;
+      orig?.call(d);
+    };
+    addTearDown(() => FlutterError.onError = orig);
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: ScheduleScreen(membership: m)))));
+    await tester.pumpAndSettle();
+
+    final md = DateFormat('M/d（E）', 'zh_TW').format(today);
+    await tester.tap(find.bySemanticsLabel(RegExp('^${RegExp.escape(a.label)}，${RegExp.escape(md)}，')));
+    await tester.pumpAndSettle();
+    final ov = overviewDataChanged.value;
+    await tester.tap(find.text('清除'));
+    await tester.pumpAndSettle();
+    expect(overviewDataChanged.value, ov + 1);
+    final after = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    expect(after.mark(a.id, today.day), isNull);
     semantics.dispose();
   });
 }

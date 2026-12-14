@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/data_changes.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -1168,6 +1169,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
           payType: _canEditPay ? _payType : null);
       if (_canEditHire && _hire != widget.entry.hireDate) await _repo.saveHireDate(store, p, _hire);
       if (_owner) await _repo.saveStaffIdentity(store, p, nationalId: _t(_nid), bankCode: _t(_bank), bankAccount: _t(_acct));
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         showMessage(context, '已儲存');
         Navigator.pop(context);
@@ -1300,6 +1302,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
       } else {
         await _repo.updatePayRate(r);
       }
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (!mounted) return;
       setState(() => _rates = _repo.payRates(widget.entry.personId));
       showMessage(context, old == null ? '已新增' : '已修改。已經發布的薪資單不會跟著變');
@@ -1323,6 +1326,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     if (ok != true || !mounted) return;
     try {
       await _repo.deletePayRate(r.id);
+      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) setState(() => _rates = _repo.payRates(widget.entry.personId));
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);

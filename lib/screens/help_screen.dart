@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../data/help_topics.dart';
 import '../data/subscription.dart' show termsLinks, termsUrl;
+import '../services/app_update.dart' show runningBuild;
 import '../services/open_external.dart';
 import '../data/models.dart';
 import '../theme.dart';
@@ -123,6 +124,17 @@ class _HelpScreenState extends State<HelpScreen> {
                     ],
                   ]),
             ),
+            // 現在跑的是哪一版（驗收報告 GPT63C 04：版本檔寫的是最新版，手機實際開的可能還是上一版）
+            if (runningBuild() case final v?)
+              Padding(
+                padding: const EdgeInsets.only(top: 12),
+                child: Text(
+                  v == 'stale' ? '目前開的是上一版，新版已經下載好，點小鈴鐺的「App 有新版本」就會換' : '目前版本 $v',
+                  key: const Key('help-build'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),
+                ),
+              ),
           ]),
     );
   }

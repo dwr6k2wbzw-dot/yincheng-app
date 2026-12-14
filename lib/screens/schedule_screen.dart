@@ -376,6 +376,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (ok != true || !mounted) return;
     try {
       await _repo.publishShiftMonth(_store, m);
+      markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (!mounted) return;
       showMessage(context, '${m.month} 月班表公布了');
       _reload();
@@ -536,6 +537,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
     try {
       await _repo.setShift(_store, p.id, DateTime(_month.year, _month.month, day), mark);
+      markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       // 劃上或拿掉「特休」：特休剩餘是資料庫算的，重新讀一次（Codex P2）
       if (_leave != null && (mark == '特休' || current == '特休')) _refreshLeave();
     } catch (e) {
@@ -627,6 +629,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
     try {
       await _repo.swapShift(_store, pa.id, da, p.id, db, a, b);
+      markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) showMessage(context, '已對調', top: true);
       if (_leave != null && (a == '特休' || b == '特休')) _refreshLeave();
     } catch (e) {
@@ -1968,6 +1971,7 @@ class _DraftScreenState extends State<_DraftScreen> {
     setState(() => _busy = true);
     try {
       await widget.repo.applyShiftDraft(_d);
+      markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
