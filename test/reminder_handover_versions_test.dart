@@ -72,6 +72,23 @@ void main() {
     expect(n.revisions.last.editedName, '林調酒師');
   });
 
+  test('只改清單：修改紀錄有改之前的清單，最後修改人看修改紀錄（Codex P2）', () {
+    final n = HandoverNote.fromRow({
+      'id': 'n2',
+      'body': '',
+      'author_id': 'u1',
+      'author_name': '王店長',
+      'created_at': '2026-12-14T10:00:00Z',
+      'handover_revisions': [
+        {'old_body': '', 'old_items': ['冰塊兩包', '檸檬一袋'], 'edited_name': '林調酒師', 'edited_at': '2026-12-14T12:00:00Z'},
+      ],
+    });
+    expect(n.revisions.single.oldItems, ['冰塊兩包', '檸檬一袋']);
+    expect(n.editedAt, isNull);
+    expect(n.lastEditedName, '林調酒師');
+    expect(n.lastEditedAt, DateTime.parse('2026-12-14T12:00:00Z').toLocal());
+  });
+
   Future<(DemoRepository, Membership)> signIn(WidgetTester tester) async {
     SharedPreferences.setMockInitialValues({});
     final repo = DemoRepository();
@@ -170,6 +187,22 @@ void main() {
     final d = (await tester.runAsync(() => repo.handoverBoard(m.storeId)))!.done[ReminderDone.keyOf(r.id, yesterday)]!;
     expect(d.doneTitle, '擦酒櫃和吧台');
     expect(d.keptName, isNotNull);
+  });
+
+  testWidgets('交接只改清單：一樣留修改紀錄，點開看得到改之前的清單（Codex P2）', (tester) async {
+    final (repo, m) = await signIn(tester);
+    late String id;
+    await tester.runAsync(() async {
+      await repo.addHandover(m.storeId, '', const ['冰塊兩包', '檸檬一袋'], null);
+      id = (await repo.handoverBoard(m.storeId)).notes.firstWhere((n) => n.items.any((i) => i.body == '檸檬一袋')).id;
+      await repo.updateHandover(id, '', const ['冰塊兩包', '萊姆一袋']);
+      await repo.updateHandover(id, '', const ['萊姆一袋', '冰塊兩包']); // 只換順序不算
+    });
+    await pump(tester, repo, m);
+    expect(find.text('修改紀錄（1）'), findsOneWidget);
+    await tester.tap(find.byKey(Key('handover-revisions-$id')));
+    await tester.pumpAndSettle();
+    expect(find.text('・檸檬一袋'), findsOneWidget);
   });
 
   testWidgets('交接改寫：留下修改紀錄，點開看得到改之前的內容', (tester) async {

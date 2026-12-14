@@ -1593,6 +1593,19 @@ class HandoverNote {
     this.revisions = const [],
   });
   bool get resolved => resolvedAt != null;
+  /// 最後一次改內容（說明或清單）：只改清單時交接本身的修改時間不會動，看修改紀錄
+  DateTime? get lastEditedAt {
+    final r = revisions.isEmpty ? null : revisions.last.editedAt;
+    if (editedAt == null) return r;
+    if (r == null) return editedAt;
+    return r.isAfter(editedAt!) ? r : editedAt;
+  }
+  String? get lastEditedName {
+    final at = lastEditedAt;
+    if (at == null) return null;
+    if (revisions.isNotEmpty && revisions.last.editedAt == at) return revisions.last.editedName;
+    return editedName;
+  }
   int get itemsLeft => items.where((i) => !i.done).length;
   /// 對我來說是未讀：不是我寫的、我沒讀過、還沒處理
   bool unreadFor(String? me) => !resolved && me != null && authorId != me && !readers.containsKey(me);
@@ -1627,13 +1640,15 @@ class HandoverNote {
 /// 交接被改寫的一筆紀錄（ops 0264）：[oldBody] 是改之前的內容
 class HandoverRevision {
   final String oldBody;
+  final List<String> oldItems; // 改之前的清單項目（只改清單也算改寫，Codex P2）
   final String editedName;
   final DateTime editedAt;
-  const HandoverRevision(this.oldBody, this.editedName, this.editedAt);
+  const HandoverRevision(this.oldBody, this.editedName, this.editedAt, {this.oldItems = const []});
   factory HandoverRevision.fromRow(Map<String, dynamic> r) => HandoverRevision(
         r['old_body'] as String? ?? '',
         r['edited_name'] as String? ?? '',
         DateTime.parse(r['edited_at'] as String).toLocal(),
+        oldItems: [for (final x in (r['old_items'] as List? ?? const [])) x as String],
       );
 }
 

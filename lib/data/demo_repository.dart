@@ -7,7 +7,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, visibleForTesting;
 
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -1788,7 +1788,9 @@ class DemoRepository implements Repository {
         ),
       );
     }
-    final rewritten = body != n.body;
+    // 只改清單也算改寫（Codex P2）；排順序不算
+    final oldItems = [for (final x in n.items) x.body];
+    final rewritten = body != n.body || !listEquals([...oldItems]..sort(), [...items]..sort());
     _notes[i] = _copyNote(
       n,
       body: body,
@@ -1797,7 +1799,7 @@ class DemoRepository implements Repository {
       important: important,
       target: target,
       // 同 ops 0264：內容改了留一筆紀錄、已讀清掉（改的人以外）
-      revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, DateTime.now())] : null,
+      revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, DateTime.now(), oldItems: oldItems)] : null,
       readers: rewritten ? {for (final e in n.readers.entries) if (e.key == currentUserId) e.key: e.value} : null,
     );
   }

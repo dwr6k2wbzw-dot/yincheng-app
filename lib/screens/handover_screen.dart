@@ -402,14 +402,16 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           content: SizedBox(
             width: 420,
             child: ListView(shrinkWrap: true, children: [
-              Text('現在的內容是 ${n.editedName ?? ''} 改的；原本是 ${n.authorName} 寫的。',
+              Text('現在的內容是 ${n.lastEditedName ?? ''} 改的；原本是 ${n.authorName} 寫的。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               for (final v in n.revisions.reversed) ...[
                 const Divider(),
                 Text('${v.editedName.isEmpty ? '有人' : v.editedName} ${_when(v.editedAt)} 改掉的內容：',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 const SizedBox(height: 4),
-                SelectableText(v.oldBody.trim().isEmpty ? '（空白）' : v.oldBody, style: const TextStyle(height: 1.5)),
+                for (final it in v.oldItems) Text('・$it', style: const TextStyle(height: 1.5)),
+                if (v.oldBody.trim().isNotEmpty || v.oldItems.isEmpty)
+                  SelectableText(v.oldBody.trim().isEmpty ? '（空白）' : v.oldBody, style: const TextStyle(height: 1.5)),
               ],
             ]),
           ),
@@ -531,9 +533,9 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               ),
             Text(n.authorName.isEmpty ? '—' : n.authorName, style: const TextStyle(fontWeight: FontWeight.w700)),
             // 別人改寫過：名字旁邊就寫，不會誤以為還是原作者的話（驗收報告 GPT63C 03）
-            if (n.editedAt != null && (n.editedName ?? '').isNotEmpty && n.editedName != n.authorName)
+            if (n.lastEditedAt != null && (n.lastEditedName ?? '').isNotEmpty && n.lastEditedName != n.authorName)
               Flexible(
-                child: Text(' 寫・${n.editedName} 改過',
+                child: Text(' 寫・${n.lastEditedName} 改過',
                     key: Key('handover-editor-${n.id}'),
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600)),
@@ -579,12 +581,12 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   style: TextStyle(
                       fontSize: n.items.isEmpty ? 15 : 13, height: 1.5, color: n.resolved || n.items.isNotEmpty ? AppColors.muted : null)),
             ),
-          if (n.editedAt != null)
+          if (n.lastEditedAt != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Row(children: [
                 Flexible(
-                  child: Text('已修改・${n.editedName ?? ''}・${_when(n.editedAt!)}',
+                  child: Text('已修改・${n.lastEditedName ?? ''}・${_when(n.lastEditedAt!)}',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
                 if (n.revisions.isNotEmpty)
