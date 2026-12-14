@@ -1476,7 +1476,7 @@ class SupabaseRepository implements Repository {
     Future<dynamic> withFor(String c) => notesOf('$c, for_person_id, for_date, for_mark').catchError(
         (Object e) => e is PostgrestException && e.code == '42703' ? notesOf(c) : Future<dynamic>.error(e));
     final r = await Future.wait(<Future<dynamic>>[
-      // ops 0264：改寫紀錄；資料庫還沒有這張表就照舊讀（PGRST200＝找不到關聯）
+      // ops 0265：改寫紀錄；資料庫還沒有這張表就照舊讀（PGRST200＝找不到關聯）
       withFor('$cols, handover_revisions(old_body, old_items, edited_name, edited_at)').catchError(
           (Object e) => e is PostgrestException && e.code == 'PGRST200' ? withFor(cols) : Future<dynamic>.error(e)),
       _db.from('work_reminders').select().eq('store_id', storeId).order('created_at'),

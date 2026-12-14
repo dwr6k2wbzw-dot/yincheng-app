@@ -438,7 +438,7 @@ abstract class Repository {
   Future<void> saveReminder(String storeId, WorkReminder r, {bool isNew = false});
   Future<void> deleteReminder(String reminderId);
   Future<void> setReminderDone(String storeId, String reminderId, DateTime occurrence, bool done);
-  /// 提醒內容改過、這一次是做完改之前的內容（ops 0264，驗收報告 GPT63C 02）：
+  /// 提醒內容改過、這一次是做完改之前的內容（ops 0265，驗收報告 GPT63C 02）：
   /// [keep]＝false 照新內容做完（記成我）；true 這次不用重做（只有老闆、店長、建立者）
   Future<void> refreshReminderDone(String reminderId, DateTime occurrence, {required bool keep});
 

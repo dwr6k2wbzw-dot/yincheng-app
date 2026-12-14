@@ -1165,7 +1165,5 @@ class _PayablesScreenState extends State<PayablesScreen> {
 /// 手動加的待匯款只提醒付款的說明（老闆 2026-12-13 定的句子，三家一樣）
 abstract final class PayablesScreenNote {
   static const text = '在這裡手動新增的款項只用來提醒付款，不會算進成本和損益。'
-      '要列入成本，請到「帳務」分頁的「其他支出明細」新增，'
-      // 驗收報告 GPT63C 05：記成支出的同一筆就能出現在這裡，不用記兩次、也不會重複扣
-      '選「列入待匯款」就會自己出現在這裡，不用再手動加一次。';
+      '要列入成本，請到「帳務」分頁的「其他支出明細」新增。';
 }

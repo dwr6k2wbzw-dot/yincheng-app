@@ -1798,7 +1798,7 @@ class DemoRepository implements Repository {
       edited: rewritten,
       important: important,
       target: target,
-      // 同 ops 0264：內容改了留一筆紀錄、已讀清掉（改的人以外）
+      // 同 ops 0265：內容改了留一筆紀錄、已讀清掉（改的人以外）
       revisions: rewritten ? [...n.revisions, HandoverRevision(n.body, _myName, DateTime.now(), oldItems: oldItems)] : null,
       readers: rewritten ? {for (final e in n.readers.entries) if (e.key == currentUserId) e.key: e.value} : null,
     );

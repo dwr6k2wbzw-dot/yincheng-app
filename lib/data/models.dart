@@ -1573,7 +1573,7 @@ class HandoverNote {
   final List<HandoverItem> items; // 打勾清單（0060）；舊的交接沒有清單
   final bool important; // ⚠ 重要：會發到 LINE 群組（0079）
   final HandoverFor target; // 給誰、哪一班（ops 0199，選填）
-  /// 內容被改寫的紀錄（ops 0264，驗收報告 GPT63C 03）：改之前的內容、誰、幾點改的；舊的在前
+  /// 內容被改寫的紀錄（ops 0265，驗收報告 GPT63C 03）：改之前的內容、誰、幾點改的；舊的在前
   final List<HandoverRevision> revisions;
   HandoverNote({
     required this.id,
@@ -1637,7 +1637,7 @@ class HandoverNote {
       );
 }
 
-/// 交接被改寫的一筆紀錄（ops 0264）：[oldBody] 是改之前的內容
+/// 交接被改寫的一筆紀錄（ops 0265）：[oldBody] 是改之前的內容
 class HandoverRevision {
   final String oldBody;
   final List<String> oldItems; // 改之前的清單項目（只改清單也算改寫，Codex P2）
@@ -1873,7 +1873,7 @@ class ReminderDone {
   final String doneBy;
   final String doneName;
   final DateTime doneAt;
-  /// 打勾時提醒的標題、說明（ops 0264）；舊資料庫沒有＝null，當作跟現在一樣
+  /// 打勾時提醒的標題、說明（ops 0265）；舊資料庫沒有＝null，當作跟現在一樣
   final String? doneTitle;
   final String? doneDetail;
   /// 內容改過、有人決定這次不用重做（老闆、店長或建立者）

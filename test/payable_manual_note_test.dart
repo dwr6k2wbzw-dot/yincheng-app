@@ -20,7 +20,6 @@ void main() {
   test('提醒的句子', () {
     expect(PayablesScreenNote.text, contains('不會算進成本和損益'));
     expect(PayablesScreenNote.text, contains('「其他支出明細」新增'));
-    expect(PayablesScreenNote.text, contains('列入待匯款'), reason: 'GPT63C 05：記成支出也能列進待匯款，不用記兩次');
   });
 
   testWidgets('租金、其他分頁和手動加一筆的視窗都看得到提醒', (tester) async {

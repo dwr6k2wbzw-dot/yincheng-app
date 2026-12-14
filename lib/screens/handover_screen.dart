@@ -394,7 +394,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     if (ok == true) await _run(() => _repo.deleteHandover(n.id), ok: '已刪除');
   }
 
-  /// 改寫前的內容（ops 0264，驗收報告 GPT63C 03）：新的在上面
+  /// 改寫前的內容（ops 0265，驗收報告 GPT63C 03）：新的在上面
   Future<void> _showRevisions(HandoverNote n) => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
