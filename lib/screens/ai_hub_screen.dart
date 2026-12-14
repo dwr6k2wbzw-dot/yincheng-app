@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
+
 import '../data/models.dart';
 import 'ai_connect_screen.dart';
 import 'store_ai_screen.dart';
@@ -8,6 +10,9 @@ import 'store_ai_screen.dart';
 /// - 在我的 Claude／ChatGPT 裡用：原本的「接到我的 AI」（老闆、店長）
 /// - App 用我的金鑰：原本的「AI 設定」（只有老闆）
 /// 店長只有第一塊，不顯示分頁。
+/// 公版右上角 ⋯ 叫「AI 營運長」（老闆 2026-12-15），頁面標題跟著；兩家店照舊叫「AI」
+const aiHubTitle = AppConfig.selfSignup ? 'AI 營運長' : 'AI';
+
 class AiHubScreen extends StatelessWidget {
   const AiHubScreen({super.key, required this.membership, this.initialTab = 0});
   final Membership membership;
@@ -23,7 +28,7 @@ class AiHubScreen extends StatelessWidget {
     final owner = membership.role == Role.owner;
     if (!owner) {
       return Scaffold(
-        appBar: AppBar(title: const Text('AI')),
+        appBar: AppBar(title: const Text(aiHubTitle)),
         body: AiConnectScreen(membership: membership, embedded: true),
       );
     }
@@ -32,7 +37,7 @@ class AiHubScreen extends StatelessWidget {
       initialIndex: initialTab.clamp(0, 1),
       child: Scaffold(
         appBar: AppBar(
-          title: const Text('AI'),
+          title: const Text(aiHubTitle),
           bottom: const TabBar(tabs: [
             Tab(key: Key('ai-tab-connect'), text: connectTab),
             Tab(key: Key('ai-tab-key'), text: keyTab),

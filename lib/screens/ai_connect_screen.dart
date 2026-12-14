@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
+
 import '../app_state.dart';
 import '../data/ai_connect.dart';
 import '../data/models.dart';
@@ -672,7 +674,7 @@ class _AiConsentScreenState extends State<AiConsentScreen> {
                   ]),
             ),
             const SizedBox(height: 12),
-            Text('隨時可以到右上角 ⋯ →「AI」中斷。',
+            Text('隨時可以到右上角 ⋯ →「${AppConfig.selfSignup ? 'AI 營運長' : 'AI'}」中斷。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
