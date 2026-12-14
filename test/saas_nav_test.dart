@@ -126,9 +126,14 @@ void main() {
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
     await _openMenu(tester);
-    for (final k in ['settings', 'members', 'plan', 'cloud', 'export', 'aiHub', 'docs', 'wish', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
+    for (final k in ['settings', 'members', 'plan', 'cloud', 'export', 'aiHub', 'docs', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
       expect(find.byKey(Key('more-$k')), findsOneWidget, reason: k);
     }
+    // 老闆 2026-12-15：許願單、客戶許願（平台）拿掉；AI 叫「AI 營運長」、員工叫「邀請成員」
+    expect(find.byKey(const Key('more-wish')), findsNothing);
+    expect(find.byKey(const Key('more-padmin')), findsNothing);
+    expect(find.text('AI 營運長'), findsOneWidget);
+    expect(find.text('邀請成員'), findsOneWidget);
     // AI 助理只留標題列那一個；待匯款在帳務分頁；店家資料在設定裡（老闆 2026-12-12）
     expect(find.byKey(const Key('more-store')), findsNothing);
     expect(find.byKey(const Key('more-ai')), findsNothing);
