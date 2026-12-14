@@ -146,6 +146,13 @@ void main() {
               id: '', title: '擦酒櫃', repeat: 'weekly', weekday: yesterday.weekday % 7,
               startDate: DateTime(today.year, today.month, today.day - 14)),
           isNew: true);
+      final r0 = (await repo.handoverBoard(m.storeId)).reminders.firstWhere((x) => x.title == '擦酒櫃');
+      // 示範資料新增時開始日是今天：改回兩週前開始的舊提醒
+      await repo.saveReminder(
+          m.storeId,
+          WorkReminder(
+              id: r0.id, title: r0.title, repeat: 'weekly', weekday: r0.weekday,
+              startDate: DateTime(today.year, today.month, today.day - 14), createdBy: r0.createdBy));
       r = (await repo.handoverBoard(m.storeId)).reminders.firstWhere((x) => x.title == '擦酒櫃');
       await repo.setReminderDone(m.storeId, r.id, yesterday, true);
     });
