@@ -221,7 +221,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 ),
               Text(
                   '某個月的帳，在下個月的這一天付；那個月沒有這一天就算月底。'
-                  '廠商資料有寫結帳日的（例：每月 25 號）照廠商的。到期前 3 天小鈴鐺會提醒。',
+                  '廠商資料有寫結帳日的（例：每月 25 號）照廠商的。到期當天早上 10 點會提醒。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,
