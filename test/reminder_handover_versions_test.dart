@@ -43,6 +43,17 @@ void main() {
     expect(board(done(today, title: '補冰塊和檸檬', kept: '王店長')).pendingCount(today), 0);
   });
 
+  test('過了那天：內容改過、還沒照新內容做的提醒要留著（Codex P2）', () {
+    final due = DateTime(2026, 12, 10);
+    final today = DateTime(2026, 12, 14);
+    final once = WorkReminder(id: 'r1', title: '換新酒單', repeat: 'once', dueDate: due, startDate: DateTime(2026, 1, 1));
+    HandoverBoard board(ReminderDone d) =>
+        HandoverBoard(const [], [once], {ReminderDone.keyOf('r1', due): d}, const [], const {});
+    expect(board(done(due, title: '印酒單')).pendingCount(today), 1);
+    expect(board(done(due, title: '換新酒單')).pendingCount(today), 0);
+    expect(board(done(due, title: '換新酒單')).todayItems(today), isEmpty);
+  });
+
   test('交接改寫紀錄照時間排、舊內容讀得到', () {
     final n = HandoverNote.fromRow({
       'id': 'n1',

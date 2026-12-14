@@ -1905,7 +1905,8 @@ class HandoverBoard {
       final occ = r.lastOccurrence(today);
       if (occ == null) continue;
       final dn = done[ReminderDone.keyOf(r.id, occ)];
-      if (dn != null && occ.isBefore(today)) continue; // 之前那次已做完 → 今天沒事
+      // 之前那次已做完 → 今天沒事；做完之後內容改過、要照新內容重做的不算（Codex P2：過了那天也要留著）
+      if (dn != null && !dn.changedFrom(r) && occ.isBefore(today)) continue;
       out.add((r, occ, dn));
     }
     // 沒做的在前（過期的最前面），做完的在後
