@@ -2058,6 +2058,8 @@ class ItemSale {
 /// 提醒通知的內文照提醒現在的樣子（GPT63D-15）：刪掉了寫「已刪除，不用做」，改過名字寫新的
 String? reminderNoticeBody(String? body, String? currentTitle) {
   if (currentTitle == null) return '${body ?? ''}（這個提醒已經刪掉了，不用做）';
-  if (body != null && body.trim() != currentTitle.trim() && !currentTitle.startsWith(body.trim())) return '$currentTitle（改過名字，原本是「$body」）';
-  return body;
+  final b = body?.trim() ?? '';
+  // 通知只存了名字的前 80 個字：名字很長、前 80 個字一樣，不算改過
+  final same = b == currentTitle.trim() || (b.length >= 80 && currentTitle.startsWith(b));
+  return same || b.isEmpty ? body : '$currentTitle（改過名字，原本是「$b」）';
 }

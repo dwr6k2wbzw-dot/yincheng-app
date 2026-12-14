@@ -58,7 +58,10 @@ void main() {
       expect(reminderNoticeBody('清點玻璃杯', null), contains('已經刪掉了'));
     });
     test('改過名字：寫新名字', () {
-      expect(reminderNoticeBody('清點玻璃杯', '清點玻璃杯、冰桶'), '清點玻璃杯、冰桶');
+      expect(reminderNoticeBody('清點玻璃杯', '清點玻璃杯、冰桶'), startsWith('清點玻璃杯、冰桶（改過名字'));
+      // 通知只存前 80 個字：很長的名字前 80 個字一樣不算改過
+      final long = '杯' * 90;
+      expect(reminderNoticeBody('杯' * 80, long), '杯' * 80);
       expect(reminderNoticeBody('清點玻璃杯', '補冰塊'), contains('補冰塊'));
       expect(reminderNoticeBody('清點玻璃杯', '補冰塊'), contains('原本是「清點玻璃杯」'));
     });
