@@ -195,15 +195,19 @@ class ShiftPlanCard extends StatelessWidget {
     // 看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
     final nextHint =
         desk ? null : nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
+    // 帳號還沒對應到員工資料：入口直接說要先請店長對應，不讓他照著期限去填、點進去才發現不能填（GPT63D-13）
+    final me = AppScope.of(context).repo.currentUserId;
+    final unlinked = AppConfig.selfSignup && !manager && !data.people.any((p) => p.active && p.userId != null && p.userId == me);
+    const unlinkedHint = '你的帳號還沒對應到員工資料，請店長或老闆在「員工」替你對應，之後才能填';
     final tiles = <Widget>[
       if (nextHint != null)
-        tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', nextHint,
+        tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', unlinked ? unlinkedHint : nextHint,
             () => _openNextMonthRequests(context, next)),
       if (showRequest)
         tile(
             Icons.event_busy_outlined,
             '填 ${viewMonth.month} 月指休／可以上的日子',
-            '正職點指休、兼職點可以上，排班會照著排',
+            unlinked ? unlinkedHint : '正職點指休、兼職點可以上，排班會照著排',
             () => go(
                 ShiftRequestScreen(membership: membership, month: viewMonth))),
       if (showAuto)

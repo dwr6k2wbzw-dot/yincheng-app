@@ -750,7 +750,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
               AppConfig.selfSignup && widget.membership.role == Role.staff
                   ? '全店營收、成本率只有老闆、店長看得到（老闆可以在「員工」頁打開）。\n'
-                      '你可以在下方「營收」記日結、「進貨與庫存」記進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
+                      // 電腦版入口在左邊、手機在下方：不寫方向（GPT63D-14）
+                      '你可以在「營收」記日結、「進貨與庫存」記進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
                   : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
               key: const Key('staff-money-note'),
               style: TextStyle(color: AppColors.muted, height: 1.5)),
@@ -975,7 +976,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
             const SizedBox(height: 12),
             if (noCost)
-              Text('本月尚無進貨資料', style: TextStyle(color: AppColors.warn))
+              Text('本月沒有算進成本的進貨', style: TextStyle(color: AppColors.warn))
             else ...[
               _rateBar(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),
               _rateBar(groups.food, s.foodCostRate, s.foodCost, ramenColor),
@@ -1090,7 +1091,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ]),
           const SizedBox(height: 16),
           if (noCost)
-            Text('本月尚無進貨資料', style: TextStyle(color: AppColors.warn))
+            Text('本月沒有算進成本的進貨', style: TextStyle(color: AppColors.warn))
           else
             Row(children: [
               _ring(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),

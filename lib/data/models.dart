@@ -195,6 +195,8 @@ class Purchase {
   final DateTime? periodMonth;
   /// 成本算到下個月（ops 0187，老闆 2026-12-03）：只影響成本率、損益，進貨頁照原本的月份
   bool nextMonth;
+  /// 有沒有讀到「算到下個月」的記號（GPT63D-01）：讀記號失敗時改走不含記號的讀法，這時不能說成本算在當月
+  final bool costMonthKnown;
   DateTime get bookMonth => periodMonth ?? DateTime(purchaseDate.year, purchaseDate.month);
   DateTime get costMonth => nextMonth ? DateTime(bookMonth.year, bookMonth.month + 1) : bookMonth;
   bool get superseded => supersededBy != null;
@@ -218,6 +220,7 @@ class Purchase {
     this.photoPath,
     this.periodMonth,
     this.nextMonth = false,
+    this.costMonthKnown = true,
   });
 
   factory Purchase.fromRow(Map<String, dynamic> r) => Purchase(
@@ -238,6 +241,8 @@ class Purchase {
         periodMonth: _date(r['period_month']),
         // 0187：一對一的關聯，PostgREST 回物件或陣列都接
         nextMonth: switch (r['purchase_cost_shifts']) { final List l => l.isNotEmpty, final Map _ => true, _ => false },
+        // 查詢有帶記號欄位（沒有記號是 null）才算讀到；退回不含記號的讀法時這一欄整個不在（GPT63D-01）
+        costMonthKnown: r.containsKey('purchase_cost_shifts'),
       );
 }
 
@@ -536,6 +541,8 @@ class StockCount {
   final CountStatus status;
   final String? note;
   final int lineCount;
+  /// 盤點的時間（GPT63D-11：同一天兩次盤點，列表只寫日期和項數分不出來）
+  final DateTime? countedAt;
   StockCount({
     required this.id,
     required this.bizDate,
@@ -543,6 +550,7 @@ class StockCount {
     required this.status,
     this.note,
     required this.lineCount,
+    this.countedAt,
   });
 
   factory StockCount.fromRow(Map<String, dynamic> r) => StockCount(
@@ -554,6 +562,7 @@ class StockCount {
         lineCount: ((r['stock_count_lines'] as List?)?.isNotEmpty ?? false)
             ? ((r['stock_count_lines'] as List).first as Map)['count'] as int? ?? 0
             : 0,
+        countedAt: r['counted_at'] == null ? null : DateTime.tryParse(r['counted_at'].toString())?.toLocal(),
       );
 }
 
@@ -564,6 +573,10 @@ class CountLine {
   final double qty;
   CountLine(this.productId, this.productName, this.unit, this.qty);
 }
+
+/// 資料庫沒給比率（營收 0、沒有資料）照舊是 null；有給就用金額除營收，不用四捨五入過的比率
+double? _exactRate(dynamic db, double amount, double revenue) =>
+    db == null ? null : (revenue > 0 ? amount / revenue : _dn(db));
 
 MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? cost, DateTime month,
         {Map<String, dynamic>? lines}) =>
@@ -585,8 +598,11 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       targetRate: _dn(rev?['target_rate']),
       drinkCostRate: _dn(cost?['drink_cost_rate']),
       foodCostRate: _dn(cost?['food_cost_rate']),
-      totalCostRate: _dn(cost?['total_cost_rate']),
-      miscCostRate: _dn(cost?['misc_cost_rate']),
+      // 資料庫的比率已經四捨五入到萬分位（0.1545），App 再四捨五入一次會變 15.4%；
+      // 同一頁用金額算的是 15.5%（GPT63D-02）。分母同是 v_monthly_revenue 的營收，改用金額自己算，只在顯示時四捨五入一次
+      totalCostRate: _exactRate(cost?['total_cost_rate'],
+          _d(cost?['drink_cost']) + _d(cost?['food_cost']) + _d(cost?['coffee_cost']) + _d(cost?['ramen_cost']), _d(rev?['revenue'])),
+      miscCostRate: _exactRate(cost?['misc_cost_rate'], _d(cost?['misc_cost']), _d(rev?['revenue'])),
       purchaseCost: _d(cost?['purchase_cost_excl_misc']),
       miscCost: _d(cost?['misc_cost']),
       drinkCost: _d(cost?['drink_cost']),
@@ -2036,4 +2052,12 @@ class ItemSale {
   /// 改用原價顯示
   ItemSale atListPrice() =>
       ItemSale(name: name, category: category, isDrink: isDrink, qty: qty, amount: listAmount, days: days, net: false);
+}
+
+
+/// 提醒通知的內文照提醒現在的樣子（GPT63D-15）：刪掉了寫「已刪除，不用做」，改過名字寫新的
+String? reminderNoticeBody(String? body, String? currentTitle) {
+  if (currentTitle == null) return '${body ?? ''}（這個提醒已經刪掉了，不用做）';
+  if (body != null && body.trim() != currentTitle.trim() && !currentTitle.startsWith(body.trim())) return '$currentTitle（改過名字，原本是「$body」）';
+  return body;
 }

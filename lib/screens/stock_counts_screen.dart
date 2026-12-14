@@ -1475,7 +1475,8 @@ class _StockHistoryScreenState extends State<StockHistoryScreen> {
                     child: ListTile(
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
                       title: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(c.bizDate)),
-                      subtitle: Text('${c.lineCount} 項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                      // 同一天盤了兩次要分得出來：寫幾點盤的、同一天第幾次（GPT63D-11）
+                      subtitle: Text(stockCountSubtitle(c, list), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => _CountDetail(count: c))),
                     ),

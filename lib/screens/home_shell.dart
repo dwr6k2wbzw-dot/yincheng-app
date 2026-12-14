@@ -314,20 +314,30 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
     final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位', '進貨與庫存'}.contains(labels[tab]);
+    final wideBar = widget.saasNav && isDesktop(context, saas: widget.saasNav) && state.kiosk == null;
     final appBar = AppBar(
             title: _StoreSwitcher(state: state),
             actions: [
                     // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
+                    // 公版電腦版面：AI、交接兩個圖示下面加字，不然對話框圖示常被當成交接（GPT63D-08）；手機照舊只有圖示
                     if (canUseAssistant(m))
-                      IconButton(
-                        key: ValueKey('ai-${m.storeId}'),
-                        tooltip: 'AI 助理',
-                        // 一般的對話圖示，不用星星（unslop 檢查，老闆 2026-12-10）
-                        icon: const Icon(Icons.forum_outlined),
-                        onPressed: () => Navigator.of(context)
-                            .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
-                      ),
-                    HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m),
+                      wideBar
+                          ? LabeledIconButton(
+                              key: ValueKey('ai-${m.storeId}'),
+                              icon: const Icon(Icons.forum_outlined),
+                              label: '問 AI',
+                              semanticLabel: 'AI 助理',
+                              onPressed: () => Navigator.of(context)
+                                  .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))))
+                          : IconButton(
+                              key: ValueKey('ai-${m.storeId}'),
+                              tooltip: 'AI 助理',
+                              // 一般的對話圖示，不用星星（unslop 檢查，老闆 2026-12-10）
+                              icon: const Icon(Icons.forum_outlined),
+                              onPressed: () => Navigator.of(context)
+                                  .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
+                            ),
+                    HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m, labeled: wideBar),
                     NotificationBell(
                       key: ValueKey('bell-${m.storeId}'),
                       membership: m,

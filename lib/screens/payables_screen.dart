@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -532,7 +533,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(stopping ? '從 ${_month.month} 月起不用了？' : '刪掉這一筆？'),
-        content: Text('「${cur.name}」${ntd(cur.amount)}，每月 ${cur.payDay} 號付\n\n$effect',
+        // 單次的寫到期日，只有每個月都有的才寫「每月幾號付」（GPT63D-05）
+        content: Text(
+            '「${cur.name}」${ntd(cur.amount)}，'
+            '${cur.recurring ? '每月 ${cur.payDay} 號付' : '${DateFormat('yyyy/M/d').format(DateTime(_month.year, _month.month + 1, cur.payDay))} 到期'}\n\n$effect',
             style: const TextStyle(height: 1.5)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('先不要')),
@@ -616,7 +620,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   controller: day,
                   grouping: false,
                   maxDigits: 2,
-                  decoration: InputDecoration(labelText: '每月幾號付', suffixText: '號', errorText: errs['day'])),
+                  // 單次的不寫「每月」（GPT63D-05）
+                  decoration: InputDecoration(
+                      labelText: recurring ? '每月幾號付' : '$payMonth 月幾號付', suffixText: '號', errorText: errs['day'])),
               const SizedBox(height: 4),
               SwitchListTile(
                 key: const Key('manual-recurring'),

@@ -89,9 +89,25 @@ class _Col {
 
 const _weekViewPref = 'schedule_week_view';
 
+/// 每家店最後看的月份（GPT63D-03：老闆、B 店老闆按「下個月」到 1 月，過一下班表又變回 12 月；
+/// 分頁被重建時 State 重新開始，月份回到本月）。記在這次打開的 App 裡，30 分鐘內回來照舊停在那個月
+final _lastMonth = <String, (DateTime, DateTime)>{};
+const _lastMonthKeep = Duration(minutes: 30);
+
+@visibleForTesting
+DateTime scheduleStartMonth(String store, {DateTime? now}) {
+  final v = _lastMonth[store];
+  if (v != null && (now ?? DateTime.now()).difference(v.$2) < _lastMonthKeep) return v.$1;
+  return bizMonth();
+}
+
+@visibleForTesting
+void rememberScheduleMonth(String store, DateTime month, {DateTime? now}) =>
+    _lastMonth[store] = (DateTime(month.year, month.month), now ?? DateTime.now());
+
 class _ScheduleScreenState extends State<ScheduleScreen> {
   // 營業日那個月（每月 1 號凌晨 6 點前還在上個月最後一天的班：先看到那個月、「今天」卡片才在）
-  DateTime _month = bizMonth();
+  late DateTime _month = scheduleStartMonth(widget.membership.storeId);
   int _week = 0; // 第幾週（0 起算，以週日為一週開始）
   // 公版：週檢視（修改清單 #52，老闆 2026-12-07）：一週七天排滿、跨月也一樣，左右切上一週／下一週。
   // 跨月時另一個月的班表放在 [_spill]；點那個月的格子會先把那個月換成主要的月份（_month），改班照原本的流程。
@@ -167,7 +183,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      _week = _weekOf(bizToday());
+      _week = _weekOf(bizToday()); // 停在別的月份（上面記住的）＝第一週
       _future = _load();
       if (_allowWeek) _loadViewPref();
     }
@@ -236,6 +252,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         final reuse = _spill != null && _spill!.month.year == nm.year && _spill!.month.month == nm.month;
         final oldData = _data, oldSetup = _setup;
         _month = nm;
+        rememberScheduleMonth(_store, nm);
         _data = reuse ? _spill : null;
         _setup = reuse ? _spillSetup : null;
         _spill = oldData;
@@ -259,6 +276,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     setState(() {
       final oldData = _data, oldSetup = _setup;
       _month = DateTime(o.month.year, o.month.month);
+      rememberScheduleMonth(_store, _month);
       _data = o;
       _setup = _spillSetup;
       _spill = oldData;
@@ -412,6 +430,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _shiftMonth(int n) {
     _month = DateTime(_month.year, _month.month + n);
+    rememberScheduleMonth(_store, _month);
     _data = null; // 新月份的資料回來以前先轉圈，不拿舊月份的資料配新月份的日期
     _setup = null;
     _week = _weekOf(bizToday());

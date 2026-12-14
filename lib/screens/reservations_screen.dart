@@ -65,6 +65,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   /// 前台工作台（公版店裡的公用帳號）：客人電話預設遮住（ZG-08）
   bool get _maskPhone => AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == _store;
   String _phoneText(String p) => _maskPhone ? maskPhone(p) : p;
+  /// 列表、點開的電話：公版兼職帳號（常放在店裡共用）看已取消的訂位只顯示末 3 碼，
+  /// 還有效的照舊完整，才能打給客人（GPT63D-16，老闆 2026-12-15 選「已取消的遮住」）
+  bool _hidePhone(Reservation r) => AppConfig.selfSignup && widget.membership.isPartTime && !r.active;
+  String _phoneOf(Reservation r) => _hidePhone(r) ? phoneTail(r.phone) : _phoneText(r.phone);
 
   // 列表／時間軸／座位圖記在這台裝置，下次打開照上次的（ChatGPT 報告 ZG-11，老闆 2026-12-07：店長常用列表，每次都要重切）
   // 公版另外取名字：跟兩家店 App 在同一個網域，不然在示範版切成列表，兩家店也跟著切（程式審查 2026-12-08）
@@ -196,6 +200,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   Map<String, GuestStats> _guests = {}; // 熟客紀錄（以電話數字對回）
 
   int _loadGen = 0; // 換日期很快時，舊的讀取晚回來不能蓋掉現在這天的資料（Codex 審查）
+  // 畫面上那份名單是哪一天的（GPT63D-09：切到明天，讀回來以前先看到今天的舊名單掛在明天底下）
+  DateTime? _dataDay;
 
   Future<(ReservationSettings?, List<Reservation>)> _load() async {
     final gen = ++_loadGen;
@@ -220,6 +226,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       _tables = tablesForDay(r[3] as List<ReservationTable>, day, {for (final o in r[4] as List<TableDayOff>) o.tableId});
       _special = special;
       _guests = guests;
+      _dataDay = day;
     }
     return (r[0] as ReservationSettings?, list);
   }
@@ -346,7 +353,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
 
   Widget _body(AsyncSnapshot<(ReservationSettings?, List<Reservation>)> snap) {
     if (snap.hasError) return ErrorView(message: friendlyError(snap.error!), onRetry: _reload);
-    if (!snap.hasData) return const Center(child: CircularProgressIndicator());
+    // 別天的名單（剛換日期、還沒讀回來）不能掛在這天底下，等這天的讀回來才顯示、才能操作（GPT63D-09）
+    if (!snap.hasData || (_dataDay != null && !sameDay(_dataDay!, _day))) return const Center(child: CircularProgressIndicator());
     final (settings, list) = snap.data!;
     _clash = clashReservationIds(list); // 撞桌的訂位（第四份報告 #05），列表上標出來
     if (settings == null) {
@@ -576,7 +584,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         if (!settings.enabled)
           Padding(
             padding: EdgeInsets.only(bottom: 8),
-            child: Text(sw('線上訂位目前暫停中（老闆可在右上角設定開啟）'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            // 店長、員工看不到「訂位設定」：不叫他去按看不到的按鈕（GPT63D-10）
+            child: Text(
+                AppConfig.selfSignup && widget.membership.role != Role.owner ? '線上訂位目前暫停中，要開啟請老闆登入後到訂位設定打開' : sw('線上訂位目前暫停中（老闆可在右上角設定開啟）'),
+                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         () {
           // 每天名額（0052）：組數、人數、大桌
@@ -726,7 +737,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         Text(
           [
             if (_tableNames(r).isNotEmpty) '桌 ${_tableNames(r)}${_clash.contains(r.id) ? '（撞桌）' : ''}',
-            r.phone.isEmpty ? '沒留電話' : _phoneText(r.phone),
+            r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
             // 電話訂位頁按「現場客」登記的也叫現場客（第四批驗收 2026-12-03：名字是現場客、後面卻寫電話訂位）
             r.walkIn || (r.source == 'app' && r.name == _walkInName)
                 ? '現場客'
@@ -801,7 +812,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           title: Text('熟客資料・${r.name}'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('電話 ${_phoneText(r.phone)}・來過 ${g?.visits ?? 0} 次・未到 ${g?.noShows ?? 0} 次',
+              Text('${_hidePhone(r) ? phoneTail(r.phone) : '電話 ${_phoneText(r.phone)}'}・來過 ${g?.visits ?? 0} 次・未到 ${g?.noShows ?? 0} 次',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, children: [
@@ -881,7 +892,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             // 時間軸點進來也看得到電話與完整備註（老闆 2026-10-23）
             subtitle: Text(
               [
-                r.phone.isEmpty ? '沒留電話' : _phoneText(r.phone),
+                r.phone.isEmpty ? '沒留電話' : _phoneOf(r),
                 if ((r.note ?? '').trim().isNotEmpty) '備註：${r.note!.trim()}',
               ].join('\n'),
               style: const TextStyle(fontSize: AppType.small),
@@ -912,7 +923,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                 onTap: () => Navigator.pop(c, 'clear')),
           if (r.status == 'arrived' && r.clearedAt != null)
             ListTile(leading: const Icon(Icons.undo), title: const Text('取消清桌（客人還在）'), onTap: () => Navigator.pop(c, 'unclear')),
-          if (r.phone.isNotEmpty)
+          if (r.phone.isNotEmpty && !_hidePhone(r))
             ListTile(leading: const Icon(Icons.call), title: Text('打電話 ${_phoneText(r.phone)}'), onTap: () => Navigator.pop(c, 'call')),
           if (r.status != 'arrived')
             ListTile(leading: const Icon(Icons.check_circle_outline), title: const Text('入座（已到店）'), onTap: () => Navigator.pop(c, 'arrived')),

@@ -719,6 +719,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
           photoPath: p.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
           periodMonth: p.periodMonth,
           nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
+          costMonthKnown: p.costMonthKnown,
         );
       });
     } catch (e) {

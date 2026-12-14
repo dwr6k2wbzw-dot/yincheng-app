@@ -349,7 +349,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
                 Text(
                     !_canWrite
                         ? '還沒有同步到營收資料'
-                        : '還沒有營收紀錄\n按右下角「登記營收」新增第一天',
+                        // 公版正職（開關關著）只看得到近兩天：空的不代表這家店沒有紀錄（GPT63D-12）
+                        : AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership)
+                            ? '昨天、今天還沒有日結\n按右下角「登記營收」記今天的'
+                            : '還沒有營收紀錄\n按右下角「登記營收」新增第一天',
                     textAlign: TextAlign.center,
                     style: TextStyle(color: AppColors.muted)),
               ]);
@@ -1342,10 +1345,14 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         onTap: widget.entry != null || _saving || _ichefRetrying
             ? null
             : () async {
+                // 公版正職、開關關著：只看得到、也只寫得進昨天和今天（ops 0209），日期就只給選這兩天（GPT63D-12：
+                // 原本能選到 12/2，送出才被擋，存了也看不到）
+                final limited = AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership);
+                final today = bizToday();
                 final p = await showDatePicker(
                   context: context,
                   initialDate: _date!,
-                  firstDate: DateTime(2025),
+                  firstDate: limited ? DateTime(today.year, today.month, today.day - 1) : DateTime(2025),
                   lastDate: DateTime.now().add(const Duration(days: 1)),
                 );
                 if (p != null) {
