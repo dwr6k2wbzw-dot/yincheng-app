@@ -113,6 +113,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   HandoverBoard? _board;
   bool _started = false;
   final _seen = <String>{};
+  static String _seenKey(HandoverNote n) => '${n.id}#${n.revisions.length}';
   // ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（三份報告 #69：沒接 LINE 也說會發）；null＝不知道
   bool? _handoverToLine;
 
@@ -158,8 +159,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
     final b = await _repo.handoverBoard(_store, withSchedule: _hasSchedule);
     if (mounted) setState(() => _board = b); // 標題的未讀／待辦數字一起更新
     // 打開就算讀過（只標一次；失敗不影響畫面）。老闆 2026-12-11 中午：改回「點進來就算已讀」
-    final ids = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(n.id)).map((n) => n.id).toList();
-    _seen.addAll(ids);
+    // 被改寫過要再算一次讀過（Codex P2）：記的是「哪一筆的第幾版」，不是只記哪一筆
+    final fresh = b.notes.where((n) => n.unreadFor(_me) && !_seen.contains(_seenKey(n))).toList();
+    final ids = [for (final n in fresh) n.id];
+    _seen.addAll(fresh.map(_seenKey));
     _repo.markHandoverRead(_store, ids).catchError((_) {});
     return b;
   }
@@ -503,7 +506,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
 
   Widget _noteCard(HandoverNote n) {
     final readers = n.readers.entries.where((e) => e.key != n.authorId).map((e) => e.value).where((x) => x.isNotEmpty).toList();
-    final isNew = n.unreadFor(_me) || (_seen.contains(n.id) && !n.resolved);
+    final isNew = n.unreadFor(_me) || (_seen.contains(_seenKey(n)) && !n.resolved);
     final myPerson = _board?.myPersonId(_me);
     final forMe = myPerson != null && n.target.personId == myPerson;
     final target = _targetText(n, myPerson);
