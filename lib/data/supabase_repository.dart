@@ -1469,14 +1469,16 @@ class SupabaseRepository implements Repository {
     final today = bizToday();
     final since = _day.format(today.subtract(const Duration(days: 62)));
     const cols = 'id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, '
-        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name), '
-        'handover_revisions(old_body, edited_name, edited_at)'; // ops 0264：改寫紀錄
+        'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)';
     Future<dynamic> notesOf(String c) =>
         _db.from('handover_notes').select(c).eq('store_id', storeId).order('created_at', ascending: false).limit(80);
+    // ops 0199：給誰、哪一班；資料庫還沒有這三欄就照舊讀（42703＝沒有這個欄位）
+    Future<dynamic> withFor(String c) => notesOf('$c, for_person_id, for_date, for_mark').catchError(
+        (Object e) => e is PostgrestException && e.code == '42703' ? notesOf(c) : Future<dynamic>.error(e));
     final r = await Future.wait(<Future<dynamic>>[
-      // ops 0199：給誰、哪一班；資料庫還沒有這三欄就照舊讀（42703＝沒有這個欄位）
-      notesOf('$cols, for_person_id, for_date, for_mark').catchError(
-          (Object e) => e is PostgrestException && e.code == '42703' ? notesOf(cols) : Future<dynamic>.error(e)),
+      // ops 0264：改寫紀錄；資料庫還沒有這張表就照舊讀（PGRST200＝找不到關聯）
+      withFor('$cols, handover_revisions(old_body, edited_name, edited_at)').catchError(
+          (Object e) => e is PostgrestException && e.code == 'PGRST200' ? withFor(cols) : Future<dynamic>.error(e)),
       _db.from('work_reminders').select().eq('store_id', storeId).order('created_at'),
       _db.from('reminder_done').select().eq('store_id', storeId).gte('occurrence', since),
       if (withSchedule) shiftMonth(storeId, today),
