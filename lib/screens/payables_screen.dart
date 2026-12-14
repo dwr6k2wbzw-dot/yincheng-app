@@ -521,6 +521,12 @@ class _PayablesScreenState extends State<PayablesScreen> {
         ]),
       );
 
+  /// 這個月的帳、下個月幾號付；那個月沒有這一天就是月底（跟待匯款明細同一套，Codex P2：1 月的帳 31 號付＝2/28，不是 3/3）
+  DateTime _dueOf(int day) {
+    final last = DateTime(_month.year, _month.month + 2, 0).day;
+    return DateTime(_month.year, _month.month + 1, day.clamp(1, last));
+  }
+
   /// 刪掉／停用手動那一筆前的確認：寫出是哪一筆、哪個月的帳、之後的月份會不會跟著不見（GPT63U #06）
   Future<bool> _confirmStop(PayableManual cur, int payMonth) async {
     final stopping = cur.recurring && cur.fromMonth != null && _month.isAfter(cur.fromMonth!);
@@ -536,7 +542,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         // 單次的寫到期日，只有每個月都有的才寫「每月幾號付」（GPT63D-05）
         content: Text(
             '「${cur.name}」${ntd(cur.amount)}，'
-            '${cur.recurring ? '每月 ${cur.payDay} 號付' : '${DateFormat('yyyy/M/d').format(DateTime(_month.year, _month.month + 1, cur.payDay))} 到期'}\n\n$effect',
+            '${cur.recurring ? '每月 ${cur.payDay} 號付' : '${DateFormat('yyyy/M/d').format(_dueOf(cur.payDay))} 到期'}\n\n$effect',
             style: const TextStyle(height: 1.5)),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('先不要')),
