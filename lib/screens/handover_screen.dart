@@ -831,7 +831,10 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           const SizedBox(height: 6),
           SectionCard(
             padding: EdgeInsets.zero,
-            child: Column(children: [
+            // 卡片有底色：點下去的水波要畫在自己的 Material 上（不然看不到，測試也會擋）
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(children: [
               for (final r in all)
                 ListTile(
                   title: Text(r.title, style: TextStyle(color: r.active ? null : AppColors.muted)),
@@ -849,6 +852,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   onTap: _canEditReminder(r) ? () => _editReminder(r, b) : null,
                 ),
             ]),
+            ),
           ),
         ],
         if (!_canManage)
