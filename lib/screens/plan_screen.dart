@@ -9,7 +9,6 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
-import 'platform_wishes_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
 /// 付款（綠界信用卡定期定額）下一批才接，先講清楚什麼時候會開放。
@@ -51,14 +50,14 @@ class _PlanScreenState extends State<PlanScreen> {
           if (!selfPayOpen && s.managed && !s.closing) ...[
             if (locked) ...[
               const SizedBox(height: 10),
-              Text('按「聯絡開通」留下你的需求，我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
+              Text('按「聯絡開通」寫信給我們（$supportEmail），我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
                   style: TextStyle(color: AppColors.text, height: 1.5)),
             ],
             const SizedBox(height: 8),
             OutlinedButton.icon(
               key: const Key('plan-contact'),
-              onPressed: () => Navigator.of(context)
-                  .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: widget.membership))),
+              // 許願單拿掉了（老闆 2026-12-15）：打開寫信，主旨帶店名
+              onPressed: () => openExternal(supportMailto(widget.membership.storeName)),
               icon: const Icon(Icons.support_agent_outlined),
               label: const Text('聯絡開通'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
@@ -364,7 +363,7 @@ class _AiQuotaCardState extends State<_AiQuotaCard> {
                     color: u.left == 0 ? AppColors.bad : null)),
           ],
           const SizedBox(height: 8),
-          Text('在「右上角 ⋯ → AI → App 用我的金鑰」接自己的 AI 就不算次數，費用直接付給那家公司。',
+          Text('在「右上角 ⋯ → AI 營運長 → App 用我的金鑰」接自己的 AI 就不算次數，費用直接付給那家公司。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
       ),
