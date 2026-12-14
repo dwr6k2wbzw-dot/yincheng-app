@@ -131,6 +131,13 @@ class SubscriptionStatus {
 /// 畫面不能寫「付款後馬上恢復」這種按不到的承諾（ChatGPT 驗收 ZG-01，2026-12-11）。接好綠界改成 true。
 const selfPayOpen = false;
 
+/// 客服信箱（條款頁寫的同一個）：許願單 2026-12-15 拿掉以後，「聯絡開通」、說明頁都改寫信到這裡（老闆）
+const supportEmail = 'yincheng2020@gmail.com';
+
+/// 「聯絡開通」／說明頁「寫信給我們」：主旨先帶好店名
+String supportMailto(String storeName, {String topic = '聯絡開通'}) =>
+    'mailto:$supportEmail?subject=${Uri.encodeComponent('掌櫃 $topic：$storeName')}';
+
 /// 到期、停用之後怎麼恢復的那一句
 String get resumeText => selfPayOpen ? '付款後馬上恢復' : '聯絡我們開通後馬上恢復';
 

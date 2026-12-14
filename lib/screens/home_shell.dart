@@ -18,13 +18,11 @@ import '../data/repository.dart';
 import '../config.dart';
 import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
-import 'platform_admin_wishes_screen.dart';
 import 'payables_screen.dart';
 import 'cloud_links_screen.dart';
 import '../services/home_icon.dart';
 import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams;
 import 'plan_screen.dart';
-import 'platform_wishes_screen.dart';
 import 'ai_hub_screen.dart';
 import 'ledger_screen.dart';
 import 'store_ledger_screen.dart';
@@ -361,16 +359,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => SettingsScreen(membership: m)));
                           return;
                         }
-                        if (v == 'pwish') {
-                          Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => PlatformWishesScreen(membership: m)));
-                          return;
-                        }
-                        if (v == 'padmin') {
-                          Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => const PlatformAdminWishesScreen()));
-                          return;
-                        }
                         if (v == 'ai') {
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiHubScreen(membership: m)));
                           return;
@@ -449,16 +437,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               key: Key('menu-cloud'),
                               value: 'cloud',
                               child: ListTile(leading: Icon(Icons.cloud_sync_outlined), title: Text('信箱與雲端'))),
-                        // 許願單（ops 0149）：公版那一份才有，老闆、店長把想要的功能送到平台待辦
-                        if (AppConfig.selfSignup && (m.role == Role.owner || m.role == Role.manager))
-                          const PopupMenuItem(
-                              value: 'pwish',
-                              child: ListTile(leading: Icon(Icons.lightbulb_outline), title: Text('許願單'))),
-                        // 客戶許願（平台）（ops 0159）：公版那一份、而且是平台管理者（後台加的）才有
-                        if (AppConfig.selfSignup && state.platformAdmin)
-                          const PopupMenuItem(
-                              value: 'padmin',
-                              child: ListTile(leading: Icon(Icons.inbox_outlined), title: Text('客戶許願（平台）'))),
+                        // 許願單、客戶許願（平台）：老闆 2026-12-15 拿掉
                         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
                         if (m.role == Role.owner || m.role == Role.manager)
                           const PopupMenuItem(
