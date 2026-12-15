@@ -2954,6 +2954,31 @@ class SupabaseRepository implements Repository {
     await _db.rpc('shift_assist_undo', params: {'p_id': id});
   }
 
+  @override
+  Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes) async {
+    await _db.rpc('support_fix_apply', params: {
+      'p_store': storeId,
+      'p_request': request,
+      'p_changes': [for (final c in changes) c.raw],
+    });
+  }
+
+  @override
+  Future<List<AssistRecord>> supportFixHistory(String storeId) async {
+    final rows = await _db
+        .from('support_fixes')
+        .select('id, applied_at, request, changes, undone_at')
+        .eq('store_id', storeId)
+        .order('applied_at', ascending: false)
+        .limit(20);
+    return [for (final r in rows) AssistRecord.fromRow(r)];
+  }
+
+  @override
+  Future<void> undoSupportFix(String id) async {
+    await _db.rpc('support_fix_undo', params: {'p_id': id});
+  }
+
   Future<ImportResult> _reservationImport(String storeId, List<ImportRow> rows, String? fileName, String? requestId, bool dry) async {
     final r = await _db.rpc('reservation_import', params: {
       'p_store': storeId,

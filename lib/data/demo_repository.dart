@@ -540,6 +540,7 @@ class DemoRepository implements Repository {
     _demoGuests.clear();
     _demoAssist.clear();
     _demoShiftAssist.clear();
+    _demoSupportFixes.clear();
     _demoImports.clear();
     _demoProductImports.clear();
     _demoWishes[_demoNewStoreId] = [];
@@ -5016,6 +5017,107 @@ class DemoRepository implements Repository {
   }
   // 排班的 AI 設定助理（示範，ops 0154）：不連 AI，只認得幾種說法，照真的流程走（建議 → 確認套用 → 可以改回去）
   final Map<String, List<AssistRecord>> _demoShiftAssist = {};
+  // 掌櫃客服修正（ops 0269）：示範版照資料庫的做法，先全部比對改前，再一起改
+  final Map<String, List<AssistRecord>> _demoSupportFixes = {};
+  void _demoSupportFixExec(String storeId, List<Map<String, dynamic>> changes) {
+    final writes = <void Function()>[];
+    for (final c in changes) {
+      final id = c['id'], before = c['before'], after = c['after'] as String?;
+      if (!AssistChange.fixCategoryNames.containsKey(after)) throw Exception('message: 大項只能是房租、人事或雜項,');
+      void stale() =>
+          throw Exception('message: SUPPORT_FIX_STALE：資料在你按確認之前被改過了，這次沒有修正，請重新問一次,');
+      switch ((c['op'], c['table'])) {
+        case ('item_category', 'expense_items'):
+          final hit = [
+            for (final e in _expItems.entries)
+              if (e.key.startsWith('$storeId-'))
+                for (var i = 0; i < e.value.length; i++)
+                  if (e.value[i].id == id) (e.value, i)
+          ].firstOrNull;
+          if (hit == null || hit.$1[hit.$2].category != before) stale();
+          final (list, i) = hit!;
+          final x = list[i];
+          writes.add(() => list[i] = ExpenseItem(
+              id: x.id,
+              name: x.name,
+              category: after!,
+              amount: x.amount,
+              accountId: x.accountId,
+              note: x.note,
+              breakevenKind: x.breakevenKind,
+              payableKind: x.payableKind,
+              payableDay: x.payableDay));
+        case ('item_category', 'recurring_expense_items'):
+          final list = _recurring[storeId] ?? [];
+          final i = list.indexWhere((r) => r.id == id);
+          if (i < 0 || list[i].category != before) stale();
+          final x = list[i];
+          writes.add(() => list[i] = RecurringExpenseItem(
+              id: x.id,
+              name: x.name,
+              category: after!,
+              amount: x.amount,
+              amountsFrom: x.amountsFrom,
+              accountId: x.accountId,
+              note: x.note,
+              payableKind: x.payableKind,
+              payableMonths: x.payableMonths,
+              payableDay: x.payableDay));
+        case ('account_category', _):
+          final list = _accountsOf(storeId);
+          final i = list.indexWhere((a) => a.id == id);
+          if (i < 0 || list[i].category != before) stale();
+          final x = list[i];
+          if (x.autoKind != null) throw Exception('message: 「${x.name}」是自動帶入的科目，大項不能改,');
+          writes.add(() => list[i] = PlAccount(
+              id: x.id, name: x.name, category: after!, autoKind: x.autoKind, sortOrder: x.sortOrder, active: x.active));
+        default:
+          throw Exception('message: 不能改這一項,');
+      }
+    }
+    for (final w in writes) {
+      w();
+    }
+  }
+
+  @override
+  Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes) async {
+    _roGuard();
+    if (_isManager || _isStaff) throw Exception('message: 只有老闆能用客服修正,');
+    _demoSupportFixExec(storeId, [for (final c in changes) c.raw]);
+    (_demoSupportFixes[storeId] ??= []).insert(
+        0,
+        AssistRecord(
+            id: 'demo-f-${DateTime.now().microsecondsSinceEpoch}', appliedAt: DateTime.now(), request: request, changes: changes));
+  }
+
+  @override
+  Future<List<AssistRecord>> supportFixHistory(String storeId) async => [...?_demoSupportFixes[storeId]];
+
+  @override
+  Future<void> undoSupportFix(String id) async {
+    _roGuard();
+    for (final e in _demoSupportFixes.entries) {
+      final i = e.value.indexWhere((r) => r.id == id);
+      if (i < 0) continue;
+      final r = e.value[i];
+      if (r.undoneAt != null) throw Exception('message: 這筆修正已經改回去了,');
+      if (DateTime.now().difference(r.appliedAt) > const Duration(hours: 24)) {
+        throw Exception('message: 修正超過 24 小時，不能在這裡改回去了；請到帳務「其他支出明細」或「損益設定」手動改,');
+      }
+      try {
+        _demoSupportFixExec(e.key, [
+          for (final c in r.changes.reversed) {...c.raw, 'before': c.raw['after'], 'after': c.raw['before']},
+        ]);
+      } catch (_) {
+        throw Exception('message: SUPPORT_FIX_STALE：這筆修正之後又被改過，不能直接改回去，請到 App 手動調整,');
+      }
+      e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: DateTime.now());
+      return;
+    }
+    throw Exception('message: 找不到這筆修正,');
+  }
+
   static const _demoAssistPeople = [('f0', '阿明'), ('f1', '小安'), ('f2', '阿哲'), ('p0', '小魚'), ('p1', '阿凱'), ('p2', '芳芳'), ('p3', '小白'), ('p4', '阿樂')];
   static const _wdNames = '一二三四五六日';
   @override
@@ -10323,6 +10425,52 @@ class DemoRepository implements Repository {
           ? await askBookingAssistant(storeId, question, const [])
           : await askShiftAssistant(storeId, question, const []);
       if (r.changes.isNotEmpty) return DocAnswer(r.reply, const [], proposal: r, target: kind, demoLabel: '示範版');
+    }
+    // 公版：客服修正支出的大項（ops 0269，只有老闆）。示範版：問題裡寫了這個月哪一筆的名字和要改成的大項才列
+    if (owner && routes.contains('fix')) {
+      final to = RegExp(r'(房租|租金|人事|雜項)').allMatches(question).map((m) => m.group(1)).lastOrNull;
+      final after = switch (to) { '房租' || '租金' => 'rent', '人事' => 'payroll', '雜項' => 'misc', _ => null };
+      if (after != null) {
+        // 跟正式版一樣：沒說月份看這個月，說「上個月」「上上個月」「N 月」看那個月，說「全部」才看最近三個月（Codex P2）
+        final now = taipeiNow();
+        final named = RegExp(r'(\d{1,2})\s*月').firstMatch(question);
+        final List<int> ks;
+        if (RegExp(r'全部|三個月').hasMatch(question)) {
+          ks = const [0, 1, 2];
+        } else if (question.contains('上上個月')) {
+          ks = const [2];
+        } else if (question.contains('上個月')) {
+          ks = const [1];
+        } else if (named != null) {
+          final m = int.parse(named.group(1)!);
+          ks = [for (var k = 0; k < 3; k++) if (DateTime(now.year, now.month - k).month == m) k];
+        } else {
+          ks = const [0];
+        }
+        final changes = <AssistChange>[];
+        for (final k in ks) {
+          final month = DateTime(now.year, now.month - k);
+          for (final x in await expenseItems(storeId, month)) {
+            if (x.name.isEmpty || !question.contains(x.name) || x.category == after) continue;
+            changes.add(AssistChange({
+              'op': 'item_category',
+              'table': 'expense_items',
+              'id': x.id,
+              'name': x.name,
+              'month': '${month.year}-${month.month.toString().padLeft(2, '0')}',
+              'amount': x.amount,
+              'before': x.category,
+              'after': after,
+            }));
+          }
+        }
+        if (changes.isNotEmpty) {
+          final r = AssistReply(
+              reply: '我把${changes.map((c) => c.raw['name']).join('、')}改成${AssistChange.fixCategoryNames[after]}，看一下沒問題就按「確認修正」。',
+              changes: changes);
+          return DocAnswer(r.reply, const [], proposal: r, target: 'fix', demoLabel: '示範版');
+        }
+      }
     }
     // 公版：問「怎麼用 App」照說明回答（示範版只認得常見問題的問法）
     if (help != null) {

@@ -299,8 +299,16 @@ class AssistProposalCard extends StatelessWidget {
     required this.onApply,
     required this.onDismiss,
     required this.onUndo,
+    this.verb = '套用',
+    this.note,
   });
   final List<AssistChange> changes;
+
+  /// 按鈕上的動詞：設定助理「套用」，掌櫃客服修正支出「修正」（確認修正／已修正／沒有修正）
+  final String verb;
+
+  /// 按鈕下面的一行小字（例：24 小時內可以改回去）；按過就不顯示
+  final String? note;
 
   /// null＝還沒決定、true＝套用了、false＝不用
   final bool? applied;
@@ -337,20 +345,20 @@ class AssistProposalCard extends StatelessWidget {
             true => Row(children: [
                 Icon(Icons.check_circle, size: 18, color: AppColors.good),
                 const SizedBox(width: 6),
-                Text('已套用',
+                Text('已$verb',
                     style: TextStyle(
                         color: AppColors.good, fontSize: AppType.small)),
                 const Spacer(),
                 TextButton(onPressed: onUndo, child: const Text('改回去')),
               ]),
-            false => Text('沒有套用',
+            false => Text('沒有$verb',
                 style: TextStyle(
                     color: AppColors.muted, fontSize: AppType.small)),
             null => Row(children: [
                 Expanded(
                   child: FilledButton(
                     onPressed: applying ? null : onApply,
-                    child: Text(applying ? '套用中…' : '確認套用'),
+                    child: Text(applying ? '$verb中…' : '確認$verb'),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -359,6 +367,12 @@ class AssistProposalCard extends StatelessWidget {
                     child: const Text('不用')),
               ]),
           },
+          if (applied == null && note != null) ...[
+            const SizedBox(height: 6),
+            Text(note!,
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ],
         ]),
       );
 }
