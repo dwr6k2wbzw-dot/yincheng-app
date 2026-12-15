@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/assistant.dart';
 import '../data/data_changes.dart';
 import '../data/help_topics.dart';
 import '../data/models.dart';
@@ -27,12 +28,16 @@ import 'store_doc_detail_screen.dart';
 /// 公版（老闆 2026-12-08「AI 助理只留一個入口」）：原本訂位設定、排班條件裡的「用講的改」收進這裡——
 /// 說要改訂位（只有老闆）、排班設定，回答下面列出改前 → 改後，按「確認套用」才改，右上角「最近的修改」可以整筆改回去；
 /// 問「怎麼用 App」照說明（help_topics.dart）回答。兩家店照舊：只問資料，訂位設定裡的「用講的改」留著。
+///
+/// 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名「掌櫃客服」，開場四個問題照目前的分頁排，
+/// 問的時候帶 [screen]（從哪個分頁打開），客服先照那一頁回答。
 class StoreDocAskScreen extends StatefulWidget {
   const StoreDocAskScreen(
       {super.key,
       required this.membership,
       this.aboutDoc,
       this.assistant = false,
+      this.screen,
       this.saas = AppConfig.selfSignup});
   final Membership membership;
 
@@ -44,6 +49,9 @@ class StoreDocAskScreen extends StatefulWidget {
 
   /// AI 助理模式（問任何資料＋一般問題）
   final bool assistant;
+
+  /// 公版：從哪個分頁打開（總覽、營收、帳務…），問的時候帶給客服
+  final String? screen;
 
   @override
   State<StoreDocAskScreen> createState() => _StoreDocAskScreenState();
@@ -81,13 +89,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
       : _settings
-          ? [
-              '每週三平均營業額多少？',
-              if (_owner) '這週六包場，不開放線上訂位',
-              '週五週六要 5 個人',
-              '怎麼邀請同事？',
-              '幫我寫一則今晚的 IG 限動文案'
-            ]
+          ? supportQuestions(screen: widget.screen, owner: _owner)
           : widget.assistant
               ? [
                   '每週三平均營業額多少？',
@@ -169,7 +171,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
               routes: _settings ? const ['booking', 'shift'] : const [],
-              help: _settings ? helpForAi() : null)
+              help: _settings ? helpForAi() : null,
+              screen: _settings ? widget.screen : null)
           : await _repo.askStoreDocs(widget.membership.storeId, text, history);
       if (!mounted) return;
       setState(() => turn.answer = a);
@@ -285,7 +288,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
             widget.aboutDoc != null
                 ? '問「${widget.aboutDoc!.title}」'
                 : widget.assistant
-                    ? 'AI 助理'
+                    ? (_settings ? supportTitle : 'AI 助理')
                     : '問資料',
             overflow: TextOverflow.ellipsis),
         actions: [
@@ -331,8 +334,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   onTap: _send,
                   about: widget.aboutDoc,
                   assistant: widget.assistant,
+                  support: _settings,
                   settingsNote: _settings
-                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定（先列出改前、改後，你按確認才改），或問 App 怎麼用。'
+                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定（先列出改前、改後，你按確認才改）。'
                       : null,
                   aiLabel: widget.assistant &&
                           widget.membership.role == Role.owner &&
@@ -377,6 +381,7 @@ class _Intro extends StatelessWidget {
       required this.onTap,
       this.about,
       this.assistant = false,
+      this.support = false,
       this.settingsNote,
       this.aiLabel,
       this.onAiSettings});
@@ -384,6 +389,9 @@ class _Intro extends StatelessWidget {
   final ValueChanged<String> onTap;
   final StoreDoc? about;
   final bool assistant;
+
+  /// 公版的掌櫃客服：開場的字換成客服的說法
+  final bool support;
 
   /// 公版：也能改設定、問怎麼用（多一句說明）
   final String? settingsNote;
@@ -395,13 +403,20 @@ class _Intro extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
         children: [
-          Icon(assistant ? Icons.auto_awesome_outlined : Icons.forum_outlined,
+          Icon(
+              support
+                  ? Icons.support_agent_outlined
+                  : assistant
+                      ? Icons.auto_awesome_outlined
+                      : Icons.forum_outlined,
               size: 36, color: AppColors.primary),
           const SizedBox(height: 12),
           Text(
               about != null
                   ? '問這份文件的內容'
-                  : assistant
+                  : support
+                      ? '數字怎麼來的、App 怎麼用，都可以問'
+                      : assistant
                       ? '店裡的事、一般問題，都可以問'
                       : '想找什麼資料，直接問',
               textAlign: TextAlign.center,
@@ -409,7 +424,10 @@ class _Intro extends StatelessWidget {
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
           Text(
-              assistant && about == null
+              support
+                  ? '我會查你在 App 看得到的資料，告訴你數字是怎麼來的、是哪幾筆算出來的；App 哪裡不會用、數字對不上也可以問。'
+                      '${settingsNote ?? ''}'
+                  : assistant && about == null
                   ? '營業額、訂位、班表、進貨、薪資、文件都查得到，只會用你在 App 看得到的資料回答；也可以請它寫文案、翻譯。'
                       '${settingsNote ?? ''}'
                   : '只會用你看得到的文件回答，並告訴你在哪份文件、第幾頁。',

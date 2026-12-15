@@ -31,7 +31,7 @@ class _Repo extends DemoRepository {
   }
 }
 
-Future<_Repo> _open(WidgetTester tester, {Role role = Role.owner, bool saas = true}) async {
+Future<_Repo> _open(WidgetTester tester, {Role role = Role.owner, bool saas = true, String? screen}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
@@ -43,7 +43,7 @@ Future<_Repo> _open(WidgetTester tester, {Role role = Role.owner, bool saas = tr
       state: AppState(repo),
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
-          home: StoreDocAskScreen(membership: m, assistant: true, saas: saas))));
+          home: StoreDocAskScreen(membership: m, assistant: true, saas: saas, screen: screen))));
   await tester.pumpAndSettle();
   return repo;
 }
@@ -141,5 +141,29 @@ void main() {
     await _say(tester, '低消改 700');
     expect(find.text('確認套用'), findsNothing);
     expect(repo.booking, 0);
+  });
+
+  // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名、開場四個問題照分頁排；兩家店照舊
+  testWidgets('掌櫃客服：改名、開場四個問題，從營收打開按鈕的問題排第一', (tester) async {
+    await _open(tester, screen: '營收');
+    expect(find.text('掌櫃客服'), findsOneWidget);
+    expect(find.text('數字怎麼來的、App 怎麼用，都可以問'), findsOneWidget);
+    final chips = [
+      for (final b in tester.widgetList<OutlinedButton>(find.byType(OutlinedButton))) ((b.child as Text).data!)
+    ];
+    expect(chips, ['為什麼按鈕變成「修改今天的營收」？', '這個月人事怎麼算的？', '這個月賺多少？跟上個月比起來如何？', '電費、勞健保要記在哪裡？']);
+  });
+
+  testWidgets('掌櫃客服：店長的開場問題沒有損益、人事', (tester) async {
+    await _open(tester, role: Role.manager, screen: '總覽');
+    expect(find.textContaining('人事'), findsNothing);
+    expect(find.textContaining('賺多少'), findsNothing);
+    expect(find.byType(OutlinedButton), findsNWidgets(4));
+  });
+
+  testWidgets('兩家店：標題照舊叫 AI 助理', (tester) async {
+    await _open(tester, saas: false, screen: '營收');
+    expect(find.text('AI 助理'), findsOneWidget);
+    expect(find.text('掌櫃客服'), findsNothing);
   });
 }
