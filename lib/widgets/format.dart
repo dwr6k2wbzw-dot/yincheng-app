@@ -9,7 +9,7 @@ final money = NumberFormat('#,##0', 'zh_TW');
 /// 四捨五入後是 0 就不帶負號（不會出現「−$0」）。公版試用報告 2026-12-02
 String ntd(num v) => _signed(money.format(v.abs()), v);
 
-/// 要扣掉的金額（損益的租金、進貨…）：−$1,200；0 元寫 $0；本身是負的（退款）就寫正的
+/// 要扣掉的金額（損益的房租、進貨…）：−$1,200；0 元寫 $0；本身是負的（退款）就寫正的
 String ntdLess(num v) => ntd(-v);
 
 String _signed(String abs, num v) => v < 0 && abs.replaceAll(RegExp(r'[0.,]'), '').isNotEmpty ? '−\$$abs' : '\$$abs';

@@ -585,7 +585,7 @@ class SupabaseRepository implements Repository {
       return c != 0 ? c : a.name.compareTo(b.name);
     });
 
-  // ---------------- 租金／人事成本 ----------------
+  // ---------------- 房租／人事成本 ----------------
   @override
   Future<FixedCosts> fixedCosts(String storeId, DateTime month) async {
     final rows = await _db
@@ -876,7 +876,7 @@ class SupabaseRepository implements Repository {
     return (a.toDouble(), DateTime(m.year, m.month));
   }
 
-  // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
+  // ---------------- 0173 房租基底照酒吧營收自動算 ----------------
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {
     final Map<String, dynamic>? r;

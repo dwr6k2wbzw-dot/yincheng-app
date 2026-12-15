@@ -67,15 +67,15 @@ class _DashboardData {
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
   PayrollEstimate? payrollEst;
-  /// 租金基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
+  /// 房租基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
   (double, DateTime)? rentBar;
-  /// 這個月沒填租金，沿用最近填的那個月（老闆 2026-12-13：損益跟待匯款一樣，一直沿用到改為止；小城外不用）；null＝不是沿用的
+  /// 這個月沒填房租，沿用最近填的那個月（老闆 2026-12-13：損益跟待匯款一樣，一直沿用到改為止；小城外不用）；null＝不是沿用的
   DateTime? rentCarriedFrom;
-  /// 這個月的租金基底是自動算的（設了比例、這個月在起算月以後）
+  /// 這個月的房租基底是自動算的（設了比例、這個月在起算月以後）
   bool get rentAuto => summary != null && rentBaseIsAuto(rentBar, month);
   /// 酒吧營收＝酒水＋餐食＋專案（跟營收頁的「酒吧」同一個數字）
   double get barRevenue => summary == null ? 0 : summary!.drinksRevenue + summary!.foodRevenue + summary!.projectAmount;
-  /// 租金基底：自動的照酒吧營收 × 比例（四捨五入到元）；其他照手填。起算月以後手填的留著不刪，只是不用
+  /// 房租基底：自動的照酒吧營收 × 比例（四捨五入到元）；其他照手填。起算月以後手填的留著不刪，只是不用
   double? get rentBase => summary == null
       ? fixed.rent
       : rentBaseOf(rate: rentBar, month: month, barRevenue: barRevenue, manual: fixed.rent);
@@ -126,7 +126,7 @@ class _DashboardData {
   }
 
   double itemsOf(String category) => items.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amount);
-  /// 帳務「其他支出」裡的租金（這個月記的＋每月固定）
+  /// 帳務「其他支出」裡的房租（這個月記的＋每月固定）
   double get rentFromExpenses => itemsOf('rent') + recurringOf('rent');
   double recurringOf(String category) =>
       recurring.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amountFor(month));
@@ -302,11 +302,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           // 會計科目、損益表抬頭（ops 0142）：讀不到就用舊格式
           repo.plAccounts(id).then<List<PlAccount>>((v) => v, onError: (_) => const <PlAccount>[]),
           repo.plTitle(id).then<String?>((v) => v, onError: (_) => null),
-          // 租金基底照酒吧營收自動算（ops 0173）：讀不到（資料庫還沒更新）就照手填
+          // 房租基底照酒吧營收自動算（ops 0173）：讀不到（資料庫還沒更新）就照手填
           repo.rentBarRate(id).then<(double, DateTime)?>((v) => v, onError: (_) => null),
           // 營業稅預估（ops 0195，只在公版）
           if (AppConfig.selfSignup) repo.salesTaxMode(id).then<SalesTaxMode?>((v) => v, onError: (_) => null),
-          // 最近填的租金（這個月沒填就沿用，一直沿用到改為止，跟待匯款一樣；老闆 2026-12-13）
+          // 最近填的房租（這個月沒填就沿用，一直沿用到改為止，跟待匯款一樣；老闆 2026-12-13）
           if (_carryRent)
             repo.latestRent(id, _month).then<(double, DateTime)?>((v) => v, onError: (_) => null),
         ],
@@ -336,7 +336,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         }
       }
       // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算。
-      // 前幾個月沒記到的租金、人事，先用這個月已經填的（掌櫃功能測試 #5）
+      // 前幾個月沒記到的房租、人事，先用這個月已經填的（掌櫃功能測試 #5）
       if (_isOwner) {
         _fbRent = d.rentAuto ? null : d.fixed.rent;
         _fbPayroll = d.fixed.payroll;
@@ -351,10 +351,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 打平自動算（ops 0207，老闆 2026-12-06）：台北時間這個月之前 3 個完整月份，照總覽本月損益同一套數字。
   /// 只有老闆（支出、固定成本都只有老闆讀得到）。算不出來丟 [BreakevenAutoUnavailable]（設定視窗寫原因），總覽就不畫線
-  /// 這個月已經填的租金、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
+  /// 這個月已經填的房租、人事（讀總覽時記下來）：前幾個月沒記到的先用它算打平（掌櫃功能測試 #5）
   double? _fbRent, _fbPayroll;
 
-  /// 損益的租金沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
+  /// 損益的房租沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
   bool get _carryRent => AppConfig.selfSignup || StoreFeatures.of(widget.membership.storeName).payableExtras;
   Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
@@ -379,7 +379,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final sums = r[0] as List<MonthlySummary>;
       final window = <BreakevenMonth>[];
       for (var i = 0; i < months.length; i++) {
-        // 每個月借用總覽的算法（租金基底、人事基底、刷卡手續費），跟本月損益同一套
+        // 每個月借用總覽的算法（房租基底、人事基底、刷卡手續費），跟本月損益同一套
         final m = _DashboardData()
           ..month = months[i]
           ..summary = sums[i]
@@ -431,7 +431,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     if (_expensesOnly) markOverviewDataChanged();
   }
 
-  /// 存完租金重讀：畫面先照舊、停在原本的位置（第四份報告 Q21：存了捲回最上面，看不到剛改的損益）
+  /// 存完房租重讀：畫面先照舊、停在原本的位置（第四份報告 Q21：存了捲回最上面，看不到剛改的損益）
   void _reloadInPlace() {
     final off = _scroll.hasClients ? _scroll.offset : null;
     _reload(keep: true);
@@ -887,7 +887,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onTapTarget: lines == null ? null : () => _editBreakeven(lines, targetOnly: true),
               ),
             ],
-            // 自動算的打平不滿 3 個月、或有月份缺租金／人事：寫在圖下面
+            // 自動算的打平不滿 3 個月、或有月份缺房租／人事：寫在圖下面
             if (autoBe != null && (autoBe.months < 3 || autoBe.missing.isNotEmpty)) ...[
               // 跟上面日期那排多留一點，看得出不是日期的一部分（美工 2026-12-06）
               const SizedBox(height: 12),
@@ -1179,8 +1179,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         ]),
       );
 
-  /// 租金那一格的名字：「基底」是兩家店的說法，公版寫白話（試用報告 2026-12-02）
-  static const _rentBaseLabel = AppConfig.selfSignup ? '租金（每月金額）' : '租金（基底）';
+  /// 房租那一格的名字：「基底」是兩家店的說法，公版寫白話（試用報告 2026-12-02）
+  static const _rentBaseLabel = AppConfig.selfSignup ? '房租（每月金額）' : '房租（基底）';
 
   /// 總覽小格子裡的金額：公版一律帶錢字號（跟營收組成、損益同一種寫法）；兩家店照舊只寫數字
   String _cash(num v) => AppConfig.selfSignup ? ntd(v) : money.format(v);
@@ -1377,9 +1377,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 本月損益（只有老闆：含人事成本）
-  /// 損益＝營收 − 進貨 − 雜項 − 租金 − 人事（老闆 2026-10-09 確認：酒水副材料-雜項歸雜項，不重複扣）
+  /// 損益＝營收 − 進貨 − 雜項 − 房租 − 人事（老闆 2026-10-09 確認：酒水副材料-雜項歸雜項，不重複扣）
   Widget _profitCard(_DashboardData d, MonthlySummary s) {
-    // 手動支出明細（一次性＋每月固定）＋刷卡手續費：加在既有租金／人事之上；雜項＝進貨雜項＋手動雜項＋刷卡手續費
+    // 手動支出明細（一次性＋每月固定）＋刷卡手續費：加在既有房租／人事之上；雜項＝進貨雜項＋手動雜項＋刷卡手續費
     final rentItems = d.itemsOf('rent') + d.recurringOf('rent');
     final payrollItems = d.itemsOf('payroll') + d.recurringOf('payroll');
     final miscItems = d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
@@ -1389,8 +1389,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final tax = _taxOf(d, s);
     final revenue = _plRevenue(d, s);
     final profit = revenue - s.purchaseCost - misc - rent - payroll;
-    // 帳務「其他支出」已經有租金（每月固定或這個月記的）就不算沒輸入（實測 12/10：扣了 $30,000 還寫尚未輸入租金）
-    final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '租金', if (d.payrollBase == null) '人事'];
+    // 帳務「其他支出」已經有房租（每月固定或這個月記的）就不算沒輸入（實測 12/10：扣了 $30,000 還寫尚未輸入房租）
+    final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '房租', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
     String ofRevenue(double v) => pct(revenue > 0 ? v / revenue : null);
     Widget line(String k, double v, {bool minus = true}) => Padding(
@@ -1483,7 +1483,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ],
         const SizedBox(height: 10),
-        // 排序：租金、人事、進貨、雜項（老闆 2026-10-29）
+        // 排序：房租、人事、進貨、雜項（老闆 2026-10-29）
         // 老闆 2026-12-10：每一列只寫名稱，括號裡的說明（含括號）都拿掉；刷卡手續費的「自動 N%」留著
         line('營業收入', revenue, minus: false),
         if (tax > 0)
@@ -1493,7 +1493,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
-        line('租金', rent),
+        line('房租', rent),
         line('人事', payroll),
         line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
@@ -1511,8 +1511,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const Divider(height: 20),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            // 租金基底的名稱照科目（老闆 2026-11-23：小城外叫「世代營業提成」）
-            // 公版一律叫「租金」（修改清單 #27：科目名稱、卡片、說明各叫各的）
+            // 房租基底的名稱照科目（老闆 2026-11-23：小城外叫「世代營業提成」）
+            // 公版一律叫「房租」（修改清單 #27：科目名稱、卡片、說明各叫各的）
             _fixedItem(d, 'rent', d.accounts.isEmpty || AppConfig.selfSignup ? _rentBaseLabel : baseLabel(d.accounts, 'rent_base', _rentBaseLabel),
                 d.rentBase, s.revenue,
                 fromExpenses: d.rentBase == null ? d.rentFromExpenses : 0,
@@ -1528,8 +1528,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const SizedBox(height: 4),
         Text(
             AppConfig.selfSignup
-                ? '租金、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
-                : '租金、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
+                ? '房租、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
+                : '房租、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         // 其他支出明細在「帳務」分頁（兩家店老闆 2026-12-08；公版 12-09 版面跟兩家店一樣）
         const SizedBox(height: 8),
@@ -1600,7 +1600,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       rentDetail: detail('rent', d.rentBase, _rentBaseLabel),
       payrollDetail: detail('payroll', d.payrollBase, d.payrollBaseLabel),
       warnings: [
-        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
+        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入房租',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -1636,7 +1636,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       lineSet: d.lineSet,
       storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,
       warnings: [
-        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
+        if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入房租',
         if (d.payrollBase == null) '尚未輸入人事',
         if (d.payrollAutoNote != null) '人事預估不完整：${d.payrollAutoNote}',
       ],
@@ -1663,7 +1663,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (noManual)
         Padding(
           padding: EdgeInsets.symmetric(vertical: 4),
-          child: Text('可新增勞保、健保、電費、營業稅…，選租金／人事／雜項、可設每月固定；金額會加進該大項。',
+          child: Text('可新增勞保、健保、電費、營業稅…，選房租／人事／雜項、可設每月固定；金額會加進該大項。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
       // 刷卡手續費（自動：當月刷卡金額 × 費率）——一律顯示，讓老闆隨時能改費率（即使本月刷卡 0 或費率設 0）
@@ -1693,7 +1693,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     return parts.isEmpty ? null : parts.join('・');
   }
 
-  /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入租金／列入雜項。
+  /// 新增／修改支出的「列入待匯款」（ops 0262，三家都有、只有老闆看得到這頁）：不列入／列入房租／列入雜項。
   /// 待匯款只提醒付款，不會多算一筆損益；改金額、刪掉支出，待匯款跟著變
   /// 每月固定這個月沒列、之後又有列時，「之後也不列」那個選項（存的時候送 null）
   static const _payableStopLater = 'stop-later';
@@ -1729,8 +1729,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  /// 匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城；小城外不用）：選了列入租金／雜項才問，
-  /// 存了之後待匯款照這天提醒。沒選＝照待匯款設定的租金日／雜項日；31＝月底（小月也是月底）
+  /// 匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城；小城外不用）：選了列入房租／雜項才問，
+  /// 存了之後待匯款照這天提醒。沒選＝照待匯款設定的房租日／雜項日；31＝月底（小月也是月底）
   Widget _payableDayField(DateTime month, String kind, int? day, PayableSettings? st,
       {required bool recurring, required ValueChanged<int?> onChanged}) {
     final pay = DateTime(month.year, month.month + 1).month;
@@ -1754,7 +1754,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 匯款日那一欄要不要放（ops 0263，三家都有：老闆「選匯款日的功能小城外也要」）：資料庫有就放；
-  /// 放的話順便讀待匯款設定的租金日／雜項日（讀不到就不寫幾號）
+  /// 放的話順便讀待匯款設定的房租日／雜項日（讀不到就不寫幾號）
   Future<(bool, PayableSettings?)> _payableDaySetup(Repository repo) async {
     final shown = repo.payableKindReady && repo.payableDayReady;
     if (!shown) return (false, null);
@@ -1878,7 +1878,7 @@ String _ratePct(double rate) {
     String kindNow() => pickedKind ?? ExpenseItem.defaultBreakevenKind(name.text);
     // 打開表單時確認過資料庫有 0207 才放「打平怎麼算」，也只有放了才寫這一欄（審查 P2：不把補標過的蓋回一般）
     final kindShown = AppScope.of(context).repo.breakevenKindReady;
-    // 列入待匯款（ops 0262）：資料庫有才放、也只有放了才寫。公版新增每月固定的租金預設列入租金（同 0241 原本的做法）
+    // 列入待匯款（ops 0262）：資料庫有才放、也只有放了才寫。公版新增每月固定的房租預設列入房租（同 0241 原本的做法）
     final payableShown = AppScope.of(context).repo.payableKindReady;
     var payableTouched = false;
     String? pickedPayable = item?.payableKind;
@@ -1944,7 +1944,7 @@ String _ratePct(double rate) {
             const SizedBox(height: 6),
             SegmentedButton<String>(
               segments: const [
-                ButtonSegment(value: 'rent', label: Text('租金')),
+                ButtonSegment(value: 'rent', label: Text('房租')),
                 ButtonSegment(value: 'payroll', label: Text('人事')),
                 ButtonSegment(value: 'misc', label: Text('雜項')),
               ],
@@ -2105,7 +2105,7 @@ String _ratePct(double rate) {
               const SizedBox(height: 6),
               SegmentedButton<String>(
                 segments: const [
-                  ButtonSegment(value: 'rent', label: Text('租金')),
+                  ButtonSegment(value: 'rent', label: Text('房租')),
                   ButtonSegment(value: 'payroll', label: Text('人事')),
                   ButtonSegment(value: 'misc', label: Text('雜項')),
                 ],
@@ -2213,7 +2213,7 @@ String _ratePct(double rate) {
     }
   }
 
-  /// [fromExpenses]：沒填租金、但帳務「其他支出」有租金時，顯示那個金額（不再寫尚未輸入）
+  /// [fromExpenses]：沒填房租、但帳務「其他支出」有房租時，顯示那個金額（不再寫尚未輸入）
   Widget _fixedItem(_DashboardData d, String category, String label, double? v0, double revenue,
           {String? autoNote, double fromExpenses = 0}) =>
       _fixedItemBody(d, category, label, v0 ?? (fromExpenses > 0 ? fromExpenses : null), revenue,
@@ -2228,7 +2228,7 @@ String _ratePct(double rate) {
                     context: context,
                     builder: (c) => AlertDialog(
                       title: Text(label),
-                      content: Text('這個月的租金 ${ntd(v ?? 0)} 已經記在帳務的「其他支出」，損益已經扣了。\n\n要改金額，請到下方「帳務」→ 其他支出。'),
+                      content: Text('這個月的房租 ${ntd(v ?? 0)} 已經記在帳務的「其他支出」，損益已經扣了。\n\n要改金額，請到下方「帳務」→ 其他支出。'),
                       actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
                     ),
                   )
@@ -2260,7 +2260,7 @@ String _ratePct(double rate) {
         ),
       );
 
-  /// 租金基底是照酒吧營收自動算的（ops 0173）：點了說明怎麼算，不能手填
+  /// 房租基底是照酒吧營收自動算的（ops 0173）：點了說明怎麼算，不能手填
   Future<void> _explainRentAuto(_DashboardData d, String label) => showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(

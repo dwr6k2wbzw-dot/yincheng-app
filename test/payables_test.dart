@@ -96,8 +96,8 @@ void main() {
   });
 
   group('分頁、手動加一筆（ops 0226）', () {
-    test('分頁：廠商、薪資、租金、其他（固定支出＋手動加的，手動的排後面）', () {
-      expect(payableTabs.map((t) => payableTabLabels[t]), ['廠商', '薪資', '租金', '其他']);
+    test('分頁：廠商、薪資、房租、其他（固定支出＋手動加的，手動的排後面）', () {
+      expect(payableTabs.map((t) => payableTabLabels[t]), ['廠商', '薪資', '房租', '其他']);
       final items = [
         _it('man:1', 'manual', 500),
         _it('a', 'salary', 30100),
@@ -150,7 +150,7 @@ void main() {
   });
 
   group('帳務：校對完才帶進待匯款（ops 0227）', () {
-    test('示範版：薪資、月結廠商要打開校對完才列；租金、固定支出不自動列', () async {
+    test('示範版：薪資、月結廠商要打開校對完才列；房租、固定支出不自動列', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
       final store = (await repo.myMemberships()).first.storeId;
@@ -158,21 +158,21 @@ void main() {
       final last = DateTime(m.year, m.month - 1);
       final before = await repo.payablesMonth(store, last);
       expect(before.where((i) => i.kind == 'salary' || i.kind == 'vendor'), isEmpty, reason: '還沒校對完');
-      expect(before.where((i) => i.kind == 'fixed' || i.key == 'rent_base'), isEmpty, reason: '租金、固定支出改手動');
+      expect(before.where((i) => i.kind == 'fixed' || i.key == 'rent_base'), isEmpty, reason: '房租、固定支出改手動');
       await repo.setPayableConfirm(store, last, 'salary', true);
       expect(await repo.payableConfirms(store, last), {'salary'});
       await repo.setPayableConfirm(store, last, 'salary', false);
       expect(await repo.payableConfirms(store, last), isEmpty);
     });
 
-    test('示範版：手動加的租金放租金分頁', () async {
+    test('示範版：手動加的房租放房租分頁', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
       final store = (await repo.myMemberships()).first.storeId;
       final mar = DateTime(2031, 3);
       await repo.savePayableManual(store, mar,
-          const PayableManual(name: '店面租金', amount: 50000, payDay: 5, recurring: true, category: 'rent'));
-      final it = (await repo.payablesMonth(store, mar)).singleWhere((i) => i.name == '店面租金');
+          const PayableManual(name: '店面房租', amount: 50000, payDay: 5, recurring: true, category: 'rent'));
+      final it = (await repo.payablesMonth(store, mar)).singleWhere((i) => i.name == '店面房租');
       expect(it.kind, 'rent');
       expect(payableTabOf(it.kind), 'rent');
       expect(it.manualId, isNotNull, reason: '照樣是手動加的（可以改、可以停）');
