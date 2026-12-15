@@ -71,6 +71,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
   // 上一次畫面上的分頁名稱（_go 對照用）
   List<String> _labels = const [];
 
+  /// 標題列右上角的 AI 助理（公版：掌櫃客服），公版帶目前的分頁名字
+  void _openAssistant(Membership m, String tab) => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => StoreDocAskScreen(membership: m, assistant: true, screen: widget.saasNav ? tab : null)));
+
   void _go(String label) {
     if (const {'進貨', '庫存'}.contains(label) && _labels.contains('進貨與庫存')) {
       _stockSeg.value = label;
@@ -318,22 +322,21 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
             actions: [
                     // AI 助理（ops 0180，老闆 2026-12-01：標題列右上角；老闆、店長）
                     // 公版電腦版面：AI、交接兩個圖示下面加字，不然對話框圖示常被當成交接（GPT63D-08）；手機照舊只有圖示
+                    // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名，打開時帶目前的分頁；兩家店照舊叫 AI 助理
                     if (canUseAssistant(m))
                       wideBar
                           ? LabeledIconButton(
                               key: ValueKey('ai-${m.storeId}'),
                               icon: const Icon(Icons.forum_outlined),
-                              label: '問 AI',
-                              semanticLabel: 'AI 助理',
-                              onPressed: () => Navigator.of(context)
-                                  .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))))
+                              label: '客服',
+                              semanticLabel: supportTitle,
+                              onPressed: () => _openAssistant(m, labels[tab]))
                           : IconButton(
                               key: ValueKey('ai-${m.storeId}'),
-                              tooltip: 'AI 助理',
+                              tooltip: widget.saasNav ? supportTitle : 'AI 助理',
                               // 一般的對話圖示，不用星星（unslop 檢查，老闆 2026-12-10）
                               icon: const Icon(Icons.forum_outlined),
-                              onPressed: () => Navigator.of(context)
-                                  .push(MaterialPageRoute(builder: (_) => StoreDocAskScreen(membership: m, assistant: true))),
+                              onPressed: () => _openAssistant(m, labels[tab]),
                             ),
                     HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m, labeled: wideBar),
                     NotificationBell(

@@ -4543,7 +4543,7 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
-      {List<String> routes = const [], String? help}) async {
+      {List<String> routes = const [], String? help, String? screen}) async {
     try {
       final r = await _db.functions.invoke('assistant', body: {
         'store_id': storeId,
@@ -4551,6 +4551,7 @@ class SupabaseRepository implements Repository {
         'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
         if (routes.isNotEmpty) 'routes': routes,
         if (help != null) 'help': help,
+        if (screen != null) 'screen': screen,
       });
       final d = r.data;
       // 要改訂位／排班設定：列出改前 → 改後，按確認才由 App 用自己的身分寫

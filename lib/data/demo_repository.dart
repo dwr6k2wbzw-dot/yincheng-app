@@ -10258,7 +10258,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
-      {List<String> routes = const [], String? help}) async {
+      {List<String> routes = const [], String? help, String? screen}) async {
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
     // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理）。示範版照設定助理認得的幾種說法；
