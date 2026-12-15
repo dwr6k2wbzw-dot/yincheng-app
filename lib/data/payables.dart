@@ -1,4 +1,4 @@
-// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出；
+// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、房租、固定支出；
 // 一筆一筆標「已匯款」、到期當天 10:00 提醒（0264）；只有老闆。公版和兩家店都有。
 // 「某個月」＝損益的那個月的帳，下個月付（例：3 月的薪資、3 月的月結進貨，4 月匯）。
 import 'models.dart';
@@ -10,18 +10,18 @@ const payableKinds = ['salary', 'vendor', 'rent', 'fixed'];
 const payableKindLabels = {
   'salary': '員工薪資',
   'vendor': '月結廠商',
-  'rent': '租金',
+  'rent': '房租',
   'fixed': '雜項（其他支出）', // ops 0262：帳務「其他支出」勾了列入雜項的
   'manual': '手動加的',
 };
 
-/// 畫面上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類，分廠商跟薪資、租金、其他」）：
+/// 畫面上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類，分廠商跟薪資、房租、其他」）：
 /// 其他＝固定支出＋手動加的（ops 0226）
 const payableTabs = ['vendor', 'salary', 'rent', 'other'];
 const payableTabLabels = {
   'vendor': '廠商',
   'salary': '薪資',
-  'rent': '租金',
+  'rent': '房租',
   'other': '其他',
 };
 String payableTabOf(String kind) => switch (kind) {
@@ -122,7 +122,7 @@ class PayableItem {
   bool get changed =>
       paid && !autoPaid && paidAmount != null && paidAmount != amount;
 
-  /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）
+  /// 房租、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）
   bool get payeeEditable => kind == 'rent' || kind == 'fixed';
 
   /// 手動加的那一筆的 id（ops 0226，key 'man:<id>'）；不是手動加的回 null
@@ -219,7 +219,7 @@ class PayableManual {
   final String? bank;
   final String? account;
   final String? note;
-  /// 'rent'＝放「租金」分頁、'other'＝放「其他」（ops 0227：租金不再自動列，手動加的租金放租金分頁）
+  /// 'rent'＝放「房租」分頁、'other'＝放「其他」（ops 0227：房租不再自動列，手動加的房租放房租分頁）
   final String category;
   const PayableManual({
     this.id,

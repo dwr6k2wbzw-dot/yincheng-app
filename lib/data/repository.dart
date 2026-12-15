@@ -109,7 +109,7 @@ abstract class Repository {
   List<ExpenseItem>? peekExpenseItems(String storeId, DateTime month);
   List<RecurringExpenseItem>? peekRecurringExpenseItems(String storeId);
   double? peekCardFeeRate(String storeId);
-  /// 租金基底照酒吧營收自動算的設定（ops 0173）：外層 null＝沒存過；存過但沒設＝(null,)
+  /// 房租基底照酒吧營收自動算的設定（ops 0173）：外層 null＝沒存過；存過但沒設＝(null,)
   ((double, DateTime)?,)? peekRentBarRate(String storeId);
   /// 零用金結餘：外層 null＝沒存過；存過但沒有資料＝(null)
   (double?,)? peekPettyCashBalance(String storeId);
@@ -182,10 +182,10 @@ abstract class Repository {
   /// 當月銷售品項累計（ops 0102）：只算有 iCHEF 資料的日子，金額含服務費、由大到小；舊資料庫回空清單
   Future<List<ItemSale>> monthItemSales(String storeId, DateTime month);
 
-  // 租金／人事成本（只有老闆；資料庫 RLS 也只允許老闆）
+  // 房租／人事成本（只有老闆；資料庫 RLS 也只允許老闆）
   Future<FixedCosts> fixedCosts(String storeId, DateTime month);
   Future<void> saveFixedCost(String storeId, DateTime month, String category, double amount);
-  /// 清掉手動填的租金／人事基底（人事清掉後改用薪資預估；ops 0129）
+  /// 清掉手動填的房租／人事基底（人事清掉後改用薪資預估；ops 0129）
   Future<void> clearFixedCost(String storeId, DateTime month, String category);
   // 損益手動支出明細（只有老闆；資料庫 0037 RLS 也只允許老闆）
   Future<List<ExpenseItem>> expenseItems(String storeId, DateTime month);
@@ -206,9 +206,9 @@ abstract class Repository {
   /// ops 0195：營業稅怎麼課（公版；沒設定、資料庫還沒更新回 null）
   Future<SalesTaxMode?> salesTaxMode(String storeId);
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
-  /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
+  /// 房租基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
-  /// 最近填的租金（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）
+  /// 最近填的房租（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month);
   /// ops 0206：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
   Future<BreakevenLines?> breakevenLines(String storeId);
@@ -234,7 +234,7 @@ abstract class Repository {
   Future<void> deleteRecurringExpenseItem(String itemId);
   /// 0090：固定支出從某月起改成多少錢（過去月份不變）
   Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount);
-  /// ops 0262（只有老闆）：每月固定支出從 [month] 這個月的帳起列入待匯款（[kind] rent 租金／misc 雜項），
+  /// ops 0262（只有老闆）：每月固定支出從 [month] 這個月的帳起列入待匯款（[kind] rent 房租／misc 雜項），
   /// null＝從這個月起不列（之前的月份照舊）。新增時的列入待匯款照 [RecurringExpenseItem.payableKind] 一起存
   Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);
   /// ops 0263（只有老闆）：每月固定支出列入待匯款時每個月幾號匯；null＝照待匯款設定。新增時照 [RecurringExpenseItem.payableDay] 一起存
@@ -785,7 +785,7 @@ abstract class Repository {
   Future<void> payableMark(String storeId, DateTime month, String key, bool paid);
   Future<PayableSettings> payableSettings(String storeId);
   Future<void> savePayableSettings(String storeId, PayableSettings s);
-  /// 租金、固定支出的收款人、銀行、帳號；三個都空白＝清掉
+  /// 房租、固定支出的收款人、銀行、帳號；三個都空白＝清掉
   Future<void> savePayablePayee(String storeId, String key, {String? payee, String? bank, String? account});
   /// 手動加的（ops 0226，只有老闆）：全部（每月都有的、只有某個月的）
   Future<List<PayableManual>> payableManuals(String storeId);
@@ -929,6 +929,6 @@ String friendlyError(Object e) {
   // ops 0169 損益設定：科目名稱重複、自動帶入指定兩次、自動帶入跟大項對不上
   if (msg.contains('pl_accounts_store_id_name_key')) return '這個科目名稱已經有了，請換一個名字。';
   if (msg.contains('pl_accounts_store_auto')) return '這種自動帶入已經指定給別的科目了，請先把那個科目改成「不自動帶入」。';
-  if (msg.contains('pl_accounts_auto_category')) return '自動帶入跟大項對不上（人事每月金額放人事、租金每月金額放租金、刷卡手續費和進貨雜項放雜項）。';
+  if (msg.contains('pl_accounts_auto_category')) return '自動帶入跟大項對不上（人事每月金額放人事、房租每月金額放房租、刷卡手續費和進貨雜項放雜項）。';
   return msg.replaceAll('薪率', '薪資'); // 畫面上一律叫「薪資」（2026-11-15 老闆）；資料庫守衛的訊息還寫「薪率」（ops 0109、0110）
 }
