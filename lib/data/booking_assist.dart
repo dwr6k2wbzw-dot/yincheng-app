@@ -1,8 +1,9 @@
+import '../widgets/format.dart';
 import 'booking_profile.dart';
 import 'shift_planner.dart';
 
 /// AI 設定助理的一項建議：訂位（ops 0147：text／min_spend／langs／day）、
-/// 排班（ops 0154：staffing／staffing_day／setting／rule）、掌櫃客服修正（ops 0269：item_category／account_category）。原樣（[raw]）送回資料庫套用，畫面只用來顯示。
+/// 排班（ops 0154：staffing／staffing_day／setting／rule）、掌櫃客服修正（ops 0269：item_category／account_category；ops 0271：revenue_date）。原樣（[raw]）送回資料庫套用，畫面只用來顯示。
 class AssistChange {
   const AssistChange(this.raw);
   final Map<String, dynamic> raw;
@@ -63,6 +64,15 @@ class AssistChange {
         return '${raw['name'] ?? ''}（$when）';
       case 'account_category':
         return '科目「${raw['name'] ?? ''}」預設大項';
+      // 第 2 階段 B（ops 0271）：一天的營收記錯日期，整筆移到正確的那天（金額、來客數不變）
+      case 'revenue_date':
+        final amt = raw['amount'];
+        final g = raw['guests'];
+        return [
+          '營收的日期',
+          if (amt is num) '${money.format(amt)} 元',
+          if (g is num && g > 0) '來客 ${g.toInt()} 位',
+        ].join('・');
       default:
         return op;
     }
@@ -126,6 +136,8 @@ class AssistChange {
       case 'item_category':
       case 'account_category':
         return fixCategoryNames[v] ?? '$v';
+      case 'revenue_date':
+        return v is String ? dayLabel(v) : '$v';
       default:
         return '$v';
     }
