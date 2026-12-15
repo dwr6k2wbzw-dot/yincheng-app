@@ -5,6 +5,7 @@ import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/subscription.dart';
 import '../services/open_external.dart';
+import '../widgets/copy_button.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'add_branch_screen.dart';
@@ -62,6 +63,14 @@ class _PlanScreenState extends State<PlanScreen> {
               label: const Text('聯絡開通'),
               style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(44)),
             ),
+            // 試用中也寫出信箱（GPT63E：只有只能看的店才看得到信箱；手機沒設好寄信也能複製）
+            const SizedBox(height: 6),
+            Row(key: const Key('plan-support-email'), children: [
+              Expanded(
+                  child: Text('客服信箱 $supportEmail',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+              CopyButton(text: supportEmail, label: '複製'),
+            ]),
           ],
         ]),
       ),

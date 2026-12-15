@@ -534,7 +534,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
         ? '從 ${_month.month} 月的帳（$payMonth 月付）起不再出現；之前月份的帳不會動。'
         : cur.recurring
             ? '這是每個月都有的，刪掉後每個月的帳都不會再出現，刪了救不回來。'
-            : '只刪 ${_month.month} 月的帳（$payMonth 月 ${cur.payDay} 號付）這一筆，其他月份不受影響。';
+            // 那個月沒有這一天就寫月底（GPT63E：11 月的帳設 31 號，原本寫「11 月 31 號付」）
+            : '只刪 ${_month.month} 月的帳（${_dueOf(cur.payDay).month}/${_dueOf(cur.payDay).day} 付）這一筆，其他月份不受影響。';
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
