@@ -317,11 +317,13 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     });
     if (te != null || be != null || t.ticketSending) return;
     final store = widget.membership.storeId;
+    // 先拿好 repo：存好時就算他已經離開這頁，通知也照樣寄
+    final repo = _repo;
     setState(() => t.ticketSending = true);
     try {
-      final id = await _repo.createSupportTicket(store,
+      final id = await repo.createSupportTicket(store,
           kind: t.ticketKind, title: title, body: body, screen: t.answer!.ticket!.screen);
-      unawaited(_repo.notifyTicket(store, id).catchError((_) {}));
+      unawaited(repo.notifyTicket(store, id).catchError((_) {}));
       if (!mounted) return;
       setState(() => t.ticketSent = true);
     } catch (e) {

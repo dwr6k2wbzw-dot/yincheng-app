@@ -5,6 +5,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -34,6 +36,7 @@ class _Repo extends DemoRepository {
   final tickets = <String>[];
   final notified = <String>[];
   Object? ticketError;
+  Completer<void>? hold; // 有給就等它，才算存好
 
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
@@ -54,6 +57,7 @@ class _Repo extends DemoRepository {
   Future<String> createSupportTicket(String storeId,
       {required String kind, required String title, required String body, String? screen}) async {
     if (ticketError != null) throw ticketError!;
+    if (hold != null) await hold!.future;
     tickets.add('$kind|$title|$body|$screen');
     return super.createSupportTicket(storeId, kind: kind, title: title, body: body, screen: screen);
   }
@@ -207,5 +211,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('沒有送出'), findsOneWidget);
     expect(repo.tickets, isEmpty);
+  });
+
+  testWidgets('需求單：按送出後馬上離開這頁，存好照樣通知平台', (tester) async {
+    final repo = await _open(tester);
+    await _say(tester, '可以集點嗎');
+    repo.hold = Completer<void>();
+    await tester.ensureVisible(find.byKey(const Key('ticket-send')));
+    await tester.tap(find.byKey(const Key('ticket-send')));
+    await tester.pump();
+    await tester.pumpWidget(AppScope(state: AppState(repo), child: const MaterialApp(home: SizedBox())));
+    repo.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.tickets.length, 1);
+    expect(repo.notified.length, 1);
+    expect(tester.takeException(), isNull);
   });
 }
