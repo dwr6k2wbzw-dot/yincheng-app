@@ -289,7 +289,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
           context,
           switch (a.target) {
             'booking' => '改好了，客人重新整理訂位頁就看得到',
-            'fix' => '改好了，本月損益已經照新的大項算',
+            'fix' => _fixDone(a.proposal!.changes),
             _ => '改好了，下次自動排班就照新的設定',
           },
           top: true);
@@ -343,6 +343,15 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     }
   }
 
+  /// 修正完的提示：營收改日期、大項各自講
+  static String _fixDone(List<AssistChange> changes) {
+    final day = changes.any((c) => c.op == 'revenue_date');
+    final cat = changes.any((c) => c.op != 'revenue_date');
+    if (day && cat) return '改好了，營收和本月損益已經重新算';
+    if (day) return '改好了，營收已經移到正確的日期';
+    return '改好了，本月損益已經照新的大項算';
+  }
+
   void _openTickets() => Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => PlatformWishesScreen(membership: widget.membership)));
 
@@ -354,24 +363,28 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       isScrollControlled: true,
       backgroundColor: AppColors.card,
       builder: (_) => AssistHistorySheet(sources: [
+        // 掌櫃：用講的改，24 小時內才能在這裡改回去（第 2 階段 B，ops 0271）；兩家店的訂位、排班不限
         if (_owner)
           AssistHistorySource(
               label: '訂位',
               load: () => _repo.bookingAssistHistory(store),
-              undo: _repo.undoBookingAssist),
+              undo: _repo.undoBookingAssist,
+              undoHours: widget.saas ? 24 : null),
         AssistHistorySource(
             label: '排班',
             load: () => _repo.shiftAssistHistory(store),
-            undo: _repo.undoShiftAssist),
+            undo: _repo.undoShiftAssist,
+            undoHours: widget.saas ? 24 : null),
         if (_owner)
           AssistHistorySource(
-              label: '支出',
+              label: '修正',
               load: () => _repo.supportFixHistory(store),
-              undo: _repo.undoSupportFix),
+              undo: _repo.undoSupportFix,
+              undoHours: 24),
       ]),
     );
     markSettingsChanged(); // 可能改回去了
-    if (_owner) markOverviewDataChanged(); // 支出的大項改回去：本月損益重讀
+    if (_owner) markOverviewDataChanged(); // 支出的大項、營收的日期改回去：總覽、本月損益重讀
   }
 
   Future<void> _listen() async {
@@ -477,6 +490,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   itemBuilder: (_, i) => _TurnView(
                     turn: _turns[i],
                     assistant: widget.assistant,
+                    saas: widget.saas,
                     applying: _applying,
                     onApply: _apply,
                     onDismiss: (t) => setState(() => t.applied = false),
@@ -609,6 +623,7 @@ class _TurnView extends StatelessWidget {
       required this.onSource,
       this.onSpeak,
       this.assistant = false,
+      this.saas = false,
       this.applying = false,
       this.onApply,
       this.onDismiss,
@@ -619,6 +634,9 @@ class _TurnView extends StatelessWidget {
       this.onTickets});
   final _Turn turn;
   final bool assistant;
+
+  /// 掌櫃（公版）：訂位、排班的建議卡也寫「24 小時內可以改回去」
+  final bool saas;
   final ValueChanged<DocSource> onSource;
 
   /// 每則回答的「唸出來」；null＝不放（掌櫃客服）
@@ -735,7 +753,8 @@ class _TurnView extends StatelessWidget {
                               onUndo: () => onUndo?.call(),
                               // 掌櫃客服修正支出的大項（ops 0269）
                               verb: a.target == 'fix' ? '修正' : '套用',
-                              note: a.target == 'fix'
+                              // 掌櫃的訂位、排班也是 24 小時內才能改回去（第 2 階段 B）
+                              note: a.target == 'fix' || saas
                                   ? '按確認才會改，24 小時內可以改回去'
                                   : null,
                             ),

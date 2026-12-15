@@ -379,8 +379,19 @@ class AssistProposalCard extends StatelessWidget {
 
 /// 「最近用 AI 改的」其中一種（訂位、排班）；[label] 有給就寫在每一筆前面
 class AssistHistorySource {
-  const AssistHistorySource({this.label, required this.load, required this.undo});
+  const AssistHistorySource(
+      {this.label, required this.load, required this.undo, this.undoHours});
   final String? label;
+
+  /// 套用後幾小時內才能改回去（掌櫃 24 小時，ops 0269／0271）；null＝不限（兩家店的訂位、排班）
+  final int? undoHours;
+
+  /// 這一筆現在還能不能在這裡改回去
+  bool canUndo(AssistRecord r, [DateTime? now]) =>
+      r.undoneAt == null &&
+      (undoHours == null ||
+          (now ?? DateTime.now()).difference(r.appliedAt) <
+              Duration(hours: undoHours!));
   final Future<List<AssistRecord>> Function() load;
   final Future<void> Function(String id) undo;
 }
@@ -510,6 +521,11 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
                               const Spacer(),
                               if (r.undoneAt != null)
                                 Text('已改回去',
+                                    style: TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: AppType.small))
+                              else if (!s.canUndo(r))
+                                Text('超過 ${s.undoHours} 小時，要到 App 手動改',
                                     style: TextStyle(
                                         color: AppColors.muted,
                                         fontSize: AppType.small))

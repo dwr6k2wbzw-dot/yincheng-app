@@ -5023,9 +5023,27 @@ class DemoRepository implements Repository {
     final writes = <void Function()>[];
     for (final c in changes) {
       final id = c['id'], before = c['before'], after = c['after'] as String?;
-      if (!AssistChange.fixCategoryNames.containsKey(after)) throw Exception('message: 大項只能是租金、人事或雜項,');
       void stale() =>
           throw Exception('message: SUPPORT_FIX_STALE：資料在你按確認之前被改過了，這次沒有修正，請重新問一次,');
+      // 第 2 階段 B（ops 0271）：一天的營收整筆移到正確的那天
+      if (c['op'] == 'revenue_date') {
+        final from = DateTime.tryParse('$before'), to = DateTime.tryParse('$after');
+        if (from == null || to == null) throw Exception('message: 日期的格式不對,');
+        final today = taipeiNow();
+        if (to.isAfter(DateTime(today.year, today.month, today.day))) throw Exception('message: 營收不能移到還沒到的日子,');
+        if (to.difference(from).inDays.abs() > 31) throw Exception('message: 營收的日期最多只能前後移 31 天,');
+        final list = _revList(storeId);
+        final i = list.indexWhere((r) => r.id == id);
+        if (i < 0 || !_sameDay(list[i].bizDate, from)) stale();
+        final x = list[i];
+        if (x.source != 'app' || x.fileImportId != null) throw Exception('message: 匯入的營收不能在這裡改日期,');
+        if (list.any((r) => r.id != id && _sameDay(r.bizDate, to))) {
+          throw Exception('message: 那天已經有營收了，不能把這筆移過去,');
+        }
+        writes.add(() => list[i] = _revOn(x, to));
+        continue;
+      }
+      if (!AssistChange.fixCategoryNames.containsKey(after)) throw Exception('message: 大項只能是租金、人事或雜項,');
       switch ((c['op'], c['table'])) {
         case ('item_category', 'expense_items'):
           final hit = [
@@ -5080,6 +5098,33 @@ class DemoRepository implements Repository {
     }
   }
 
+  static bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+  /// 同一筆營收換一天（金額、明細都不變）
+  static RevenueEntry _revOn(RevenueEntry x, DateTime d) => RevenueEntry(
+      id: x.id,
+      bizDate: d,
+      cash: x.cash,
+      creditCard: x.creditCard,
+      amex: x.amex,
+      deposit: x.deposit,
+      guests: x.guests,
+      drinks: x.drinks,
+      food: x.food,
+      project: x.project,
+      coffee: x.coffee,
+      ramen: x.ramen,
+      other: x.other,
+      lines: x.lines,
+      note: x.note,
+      source: x.source,
+      fileImportId: x.fileImportId,
+      gapReason: x.gapReason,
+      gapPending: x.gapPending,
+      cashCounted: x.cashCounted,
+      cashExpected: x.cashExpected,
+      deliveryFee: x.deliveryFee);
+
   @override
   Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes) async {
     _roGuard();
@@ -5103,7 +5148,7 @@ class DemoRepository implements Repository {
       final r = e.value[i];
       if (r.undoneAt != null) throw Exception('message: 這筆修正已經改回去了,');
       if (DateTime.now().difference(r.appliedAt) > const Duration(hours: 24)) {
-        throw Exception('message: 修正超過 24 小時，不能在這裡改回去了；請到帳務「其他支出明細」或「損益設定」手動改,');
+        throw Exception('message: 修正超過 24 小時，不能在這裡改回去了；請到 App 手動改（帳務「其他支出明細」、「損益設定」或「營收」）,');
       }
       try {
         _demoSupportFixExec(e.key, [
@@ -10425,6 +10470,34 @@ class DemoRepository implements Repository {
           ? await askBookingAssistant(storeId, question, const [])
           : await askShiftAssistant(storeId, question, const []);
       if (r.changes.isNotEmpty) return DocAnswer(r.reply, const [], proposal: r, target: kind, demoLabel: '示範版');
+    }
+    // 公版：營收記錯日期（ops 0271，只有老闆）。示範版：問題裡有「營收」和兩個日期（M/D），把第一天的移到第二天
+    if (owner && routes.contains('fix') && question.contains('營收')) {
+      final ds = RegExp(r'(\d{1,2})\s*[/月]\s*(\d{1,2})').allMatches(question).toList();
+      if (ds.length >= 2) {
+        final now = taipeiNow();
+        DateTime at(RegExpMatch m) {
+          final d = DateTime(now.year, int.parse(m.group(1)!), int.parse(m.group(2)!));
+          return d.isAfter(now) ? DateTime(now.year - 1, d.month, d.day) : d;
+        }
+        final from = at(ds[0]), to = at(ds[1]);
+        final x = _revList(storeId).where((r) => _sameDay(r.bizDate, from)).firstOrNull;
+        if (x != null && x.id != null) {
+          String iso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+          final c = AssistChange({
+            'op': 'revenue_date',
+            'id': x.id,
+            'amount': x.cash + x.creditCard + x.amex + x.deposit,
+            'guests': x.guests,
+            'before': iso(from),
+            'after': iso(to),
+          });
+          final r = AssistReply(
+              reply: '我把 ${from.month}/${from.day} 的營收整筆移到 ${to.month}/${to.day}，金額不變，看一下沒問題就按「確認修正」。',
+              changes: [c]);
+          return DocAnswer(r.reply, const [], proposal: r, target: 'fix', demoLabel: '示範版');
+        }
+      }
     }
     // 公版：客服修正支出的大項（ops 0269，只有老闆）。示範版：問題裡寫了這個月哪一筆的名字和要改成的大項才列
     if (owner && routes.contains('fix')) {
