@@ -32,7 +32,7 @@ class ProfitStatement {
   final List<PlLine> miscDetail; // 雜項的組成（進貨雜項、刷卡手續費、手動明細）
   final List<PlLine> rentDetail;
   final List<PlLine> payrollDetail;
-  final List<String> warnings; // 例：尚未輸入房租
+  final List<String> warnings; // 例：尚未輸入租金
   /// 進貨兩類的名字（公版照店型叫，例如咖啡廳＝飲品、餐點；兩家店照舊）
   final String drinkLabel;
   final String foodLabel;
@@ -131,11 +131,11 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   row('雜項合計', p.misc, strong: true);
   r++;
 
-  header('四、房租');
+  header('四、租金');
   for (final x in p.rentDetail) {
     row(x.label, x.amount, indent: true, note: x.note);
   }
-  row('房租合計', p.rent, strong: true);
+  row('租金合計', p.rent, strong: true);
   r++;
 
   header('五、人事');
@@ -145,7 +145,7 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   row('人事合計', p.payroll, strong: true);
   r++;
 
-  row('本月損益（營收－進貨－雜項－房租－人事）', p.profit, strong: true, note: '占營收＝淨利率');
+  row('本月損益（營收－進貨－雜項－租金－人事）', p.profit, strong: true, note: '占營收＝淨利率');
   if (p.warnings.isNotEmpty) {
     r++;
     put(0, TextCellValue('注意：${p.warnings.join('；')}'));

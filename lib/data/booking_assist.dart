@@ -131,8 +131,8 @@ class AssistChange {
     }
   }
 
-  /// 支出的大項（老闆 2026-12-15「租金改叫房租」，客服說的也是房租）
-  static const fixCategoryNames = {'rent': '房租', 'payroll': '人事', 'misc': '雜項'};
+  /// 支出的大項（老闆 2026-12-15 下午：大項叫租金，只有房租那筆叫房租）
+  static const fixCategoryNames = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
 
   static String dayLabel(String iso) {
     final d = DateTime.tryParse(iso);

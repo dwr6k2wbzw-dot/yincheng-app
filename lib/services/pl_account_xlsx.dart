@@ -5,7 +5,7 @@ import 'package:excel/excel.dart';
 import '../data/pl_statement.dart';
 
 /// 損益表（ops 0142 第二版，老闆 2026-11-23）：摘要｜金額｜占營收；
-/// 營業收入／進貨／雜項／房租／人事五大項＋本期淨利；% 只在各大項合計和本期淨利。
+/// 營業收入／進貨／雜項／租金／人事五大項＋本期淨利；% 只在各大項合計和本期淨利。
 Uint8List buildAccountPlXlsx(AccountStatement p) {
   final excel = Excel.createExcel();
   final sheetName = p.sheetName;
@@ -81,11 +81,11 @@ Uint8List buildAccountPlXlsx(AccountStatement p) {
   }
   total('雜項合計', p.miscTotal);
 
-  section('房租');
+  section('租金');
   for (final l in p.rent) {
     line(l.label, l.amount);
   }
-  total('房租合計', p.rentTotal);
+  total('租金合計', p.rentTotal);
 
   section('人事');
   for (final l in p.payroll) {
