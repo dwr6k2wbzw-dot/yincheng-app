@@ -105,13 +105,13 @@ async function mainUrlOf(bootRes) {
 async function refreshPair(c, bootHref, keepV, clientId) {
   try {
     const boot = await fetch(bootHref, { cache: 'no-store' });
-    if (!boot.ok) return;
+    if (!boot.ok) return false;
     const mainHref = await mainUrlOf(boot.clone());
-    if (!mainHref) return;
+    if (!mainHref) return false;
     const newV = new URL(bootHref).searchParams.get('v');
-    if (new URL(mainHref).searchParams.get('v') !== newV) return;
+    if (new URL(mainHref).searchParams.get('v') !== newV) return false;
     const main = await fetch(mainHref, { cache: 'no-store' });
-    if (!main.ok) return;
+    if (!main.ok) return false;
     await c.put(mainHref, main);
     await c.put(bootHref, boot);
     for (const req of await c.keys()) {
@@ -121,7 +121,31 @@ async function refreshPair(c, bootHref, keepV, clientId) {
     }
     const cl = clientId && await self.clients.get(clientId);
     if (cl) cl.postMessage({ type: 'yc-stale' });
-  } catch (e) {}
+    return true;
+  } catch (e) { return false; }
+}
+
+// 打開就換新版（老闆 2026-12-16）：App 找到新版、重新載入之前，先叫這裡把那一版的啟動檔＋主程式存好（tool/patch_index.py 的 ycPrepareUpdate）。
+// 先回「收到」（舊的 service worker 不會回，App 就不等），存好（或本來就有）回 ok。留著現在正在跑的那一版（keep）。
+self.addEventListener('message', (event) => {
+  const d = event.data;
+  if (!d || d.type !== 'yc-prefetch' || !/^[0-9a-f]{6,40}$/.test(d.v || '')) return;
+  const port = event.ports && event.ports[0];
+  if (!port) return;
+  port.postMessage({ ack: true });
+  const keep = /^[0-9a-f]{6,40}$/.test(d.keep || '') ? d.keep : null;
+  event.waitUntil(prefetchPair(d.v, keep).then((ok) => port.postMessage({ ok }), () => port.postMessage({ ok: false })));
+});
+
+async function prefetchPair(v, keep) {
+  const c = await caches.open(APP);
+  const bootHref = new URL('flutter_bootstrap.js?v=' + v, self.registration.scope).href;
+  const boot = await c.match(bootHref);
+  if (boot) {
+    const mainHref = await mainUrlOf(boot);
+    if (mainHref && await c.match(mainHref)) return true;
+  }
+  return refreshPair(c, bootHref, keep, null);
 }
 
 // 公版載入很慢（老闆 2026-12-09 第二次）：原本字型（中文字型 3 個各 330KB）、資產清單每次打開都先上網問，

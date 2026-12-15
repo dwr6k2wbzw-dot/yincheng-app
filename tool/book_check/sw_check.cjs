@@ -56,7 +56,19 @@ function makeEnv(version, store, net) {
     await Promise.all(waits);
     return res;
   }
-  return { get, fetched };
+  // App 重新載入前請 SW 把新版存好（2026-12-16）：回傳 SW 回的每一則訊息
+  async function prefetch(v, keep) {
+    const got = [];
+    const waits = [];
+    listeners.message({
+      data: { type: 'yc-prefetch', v, keep },
+      ports: [{ postMessage: (m) => got.push(m) }],
+      waitUntil: (p) => waits.push(p),
+    });
+    await Promise.all(waits);
+    return got;
+  }
+  return { get, fetched, prefetch };
 }
 
 (async () => {
@@ -110,5 +122,38 @@ function makeEnv(version, store, net) {
   env = makeEnv('v2', store, net);
   assert.strictEqual(await env.get('https://abc.supabase.co/rest/v1/x'), null);
   assert.strictEqual(await env.get(SCOPE + 'version.txt'), null);
+  // 打開就換新版（2026-12-16）：重新載入前先把新版的啟動檔＋主程式存好，載回來直接用新版（不再先跑舊的、再換第二次）
+  {
+    const st = new Map();
+    const n2 = { down: false, body: (u) => {
+      const v = new URL(u).searchParams.get('v');
+      return u.includes('flutter_bootstrap.js') ? `{"mainJsPath":"main.dart.js?v=${v}"}` : 'main-' + v;
+    } };
+    const boot = (v) => SCOPE + 'flutter_bootstrap.js?v=' + v;
+    const main = (v) => SCOPE + 'main.dart.js?v=' + v;
+    let e = makeEnv('aaaaaaaa', st, n2);
+    await e.get(boot('aaaaaaaa'));
+    await e.get(main('aaaaaaaa'));
+    // 新版 bbbbbbbb：App 先叫 SW 存好
+    e = makeEnv('bbbbbbbb', st, n2);
+    assert.strictEqual(JSON.stringify(await e.prefetch('bbbbbbbb', 'aaaaaaaa')), JSON.stringify([{ ack: true }, { ok: true }]));
+    assert.ok(st.has(boot('bbbbbbbb')) && st.has(main('bbbbbbbb')), '新版的啟動檔、主程式都要存好');
+    assert.ok(st.has(boot('aaaaaaaa')), '正在跑的那一版留著');
+    // 載回來：直接用存好的新版，不再先拿舊版、不上網
+    n2.down = true;
+    e = makeEnv('bbbbbbbb', st, n2);
+    assert.strictEqual((await e.get(boot('bbbbbbbb'))).body, '{"mainJsPath":"main.dart.js?v=bbbbbbbb"}');
+    assert.strictEqual((await e.get(main('bbbbbbbb'))).body, 'main-bbbbbbbb');
+    assert.strictEqual(e.fetched.length, 0);
+    // 已經存過：不用再下載，直接回 ok
+    e = makeEnv('bbbbbbbb', st, n2);
+    assert.strictEqual(JSON.stringify(await e.prefetch('bbbbbbbb', 'aaaaaaaa')), JSON.stringify([{ ack: true }, { ok: true }]));
+    assert.strictEqual(e.fetched.length, 0);
+    // 下載失敗：回 ok:false（App 照舊重新載入）
+    e = makeEnv('bbbbbbbb', st, n2);
+    assert.strictEqual(JSON.stringify(await e.prefetch('cccccccc', 'bbbbbbbb')), JSON.stringify([{ ack: true }, { ok: false }]));
+    // 版本號不對：不理（App 3 秒沒收到「收到」就不等）
+    assert.strictEqual(JSON.stringify(await e.prefetch('../x', '')), JSON.stringify([]));
+  }
   console.log('sw_check OK');
 })().catch((e) => { console.error(e); process.exit(1); });

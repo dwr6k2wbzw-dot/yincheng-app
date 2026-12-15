@@ -93,7 +93,7 @@ void main() {
   });
 
   testWidgets('通知：打開這頁就整份記成看過，沒有「全部標為已讀」', (tester) async {
-    final repo = await _pump(tester, NotificationsScreen(membership: _m, update: false));
+    final repo = await _pump(tester, NotificationsScreen(membership: _m));
     expect(repo.seenAll, 1);
     expect(find.byKey(const Key('notif-read-all')), findsNothing);
   });

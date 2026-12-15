@@ -8,7 +8,6 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
-import '../services/app_update.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'change_requests_screen.dart';
@@ -18,7 +17,8 @@ import 'store_docs_screen.dart';
 import 'handover_screen.dart';
 import 'reservations_screen.dart';
 
-/// 標題列的小鈴鐺（老闆 2026-10-12）：新訂位、取消訂位、新交接、新提醒、班表修改、App 有新版本時顯示紅色數字。
+/// 標題列的小鈴鐺（老闆 2026-10-12）：新訂位、取消訂位、新交接、新提醒、班表修改時顯示紅色數字。
+/// （App 有新版本不再提醒：打開時自己換成新版，老闆 2026-12-16）
 /// 打開 App、回到 App、之後每 2 分鐘檢查一次。自己做的事不提醒自己。
 class NotificationBell extends StatefulWidget {
   const NotificationBell({super.key, required this.membership, this.onOpenSchedule, this.labeled = false});
@@ -32,7 +32,6 @@ class NotificationBell extends StatefulWidget {
 
 class _NotificationBellState extends State<NotificationBell> with WidgetsBindingObserver {
   NotificationFeed? _feed;
-  bool _update = false;
   Timer? _timer;
   bool _started = false;
 
@@ -66,12 +65,8 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
 
   Future<void> _refresh() async {
     final repo = AppScope.of(context).repo;
-    final r = await Future.wait<dynamic>([
-      repo.notifications(widget.membership.storeId).then<NotificationFeed?>((f) => f, onError: (_) => null),
-      checkAppUpdate(),
-    ]);
+    final feed = await repo.notifications(widget.membership.storeId).then<NotificationFeed?>((f) => f, onError: (_) => null);
     if (!mounted) return;
-    final feed = r[0] as NotificationFeed?;
     // 收尾清單 #1：讀到比上次新的訂位通知（新訂位、取消、改人數）→ 訂位頁馬上重讀
     if (feed != null) {
       final newest = feed.items.where((n) => n.kind == 'reservation').fold<int?>(null, (a, n) => a == null || n.id > a ? n.id : a);
@@ -80,7 +75,6 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
     }
     setState(() {
       _feed = feed ?? _feed;
-      _update = r[1] as bool;
     });
   }
 
@@ -88,7 +82,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
 
   Future<void> _open() async {
     final action = await Navigator.of(context).push<String>(MaterialPageRoute(
-      builder: (_) => NotificationsScreen(membership: widget.membership, update: _update),
+      builder: (_) => NotificationsScreen(membership: widget.membership),
     ));
     if (action == 'schedule') widget.onOpenSchedule?.call();
     _refresh();
@@ -96,7 +90,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
-    final n = (_feed?.unreadCount ?? 0) + (_update ? 1 : 0);
+    final n = _feed?.unreadCount ?? 0;
     final icon = Badge(
       isLabelVisible: n > 0,
       backgroundColor: AppColors.bad,
@@ -110,12 +104,11 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
   }
 }
 
-/// 通知清單：最上面是「有新版本」，其下依時間排列；打開即全部標為已讀（未讀的這次仍標示）。
+/// 通知清單：依時間排列；打開即全部標為已讀（未讀的這次仍標示）。
 /// 老闆 2026-12-11 中午：改回「點進來就算已讀」（ZG-03 的逐則已讀拿掉）
 class NotificationsScreen extends StatefulWidget {
-  const NotificationsScreen({super.key, required this.membership, required this.update});
+  const NotificationsScreen({super.key, required this.membership});
   final Membership membership;
-  final bool update;
   @override
   State<NotificationsScreen> createState() => _NotificationsScreenState();
 }
@@ -266,20 +259,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             return RefreshIndicator(
               onRefresh: () async => _reload(),
               child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 24), children: [
-                if (widget.update) ...[
-                  SectionCard(
-                    padding: EdgeInsets.zero,
-                    child: ListTile(
-                      leading: Icon(Icons.system_update, color: AppColors.primary),
-                      title: const Text('App 有新版本', style: TextStyle(fontWeight: FontWeight.w600)),
-                      subtitle: const Text('點這裡更新到最新版'),
-                      trailing: const Icon(Icons.chevron_right),
-                      onTap: reloadApp,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-                if (f.items.isEmpty && !widget.update)
+                if (f.items.isEmpty)
                   Padding(
                     padding: EdgeInsets.only(top: 64),
                     child: Text('最近 30 天沒有新通知', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
@@ -319,7 +299,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const InfoLine(
                   icon: null,
                   text: '新訂位、取消訂位、新交接、新提醒、改班表、App 新版本會通知',
-                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表，或 App 有新版本時會通知；自己做的不會通知自己。打開這頁就算看過。',
+                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表時會通知；自己做的不會通知自己。打開這頁就算看過。',
                 ),
               ]),
             );

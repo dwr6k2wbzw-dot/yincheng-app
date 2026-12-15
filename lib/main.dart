@@ -172,6 +172,7 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
             announceUpdated: widget.updatedToast ? (o) => showTopToastIn(o, '已更新到最新版') : null,
             check: checkAppUpdate,
             reload: autoReloadApp,
+            prepare: prepareAppUpdate,
             child: widget.state.kiosk != null || AppConfig.selfSignup
                 ? child!
                 : ContentWidthLimit(maxWidth: 640, child: child!),
