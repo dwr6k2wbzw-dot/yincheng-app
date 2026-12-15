@@ -10,24 +10,21 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../services/theme_pref.dart';
 import '../theme.dart';
-import '../widgets/install_app.dart';
-import 'change_password_screen.dart';
-import 'delete_account_screen.dart';
+import 'account_screen.dart';
 import 'export_center_screen.dart';
 import 'help_screen.dart';
-import 'home_shell.dart' show enterInviteCode;
 import 'staff_screen.dart';
 import 'cloud_links_screen.dart';
 import 'plan_screen.dart';
-import 'push_settings_screen.dart';
+import 'push_settings_screen.dart' show signOutWithCleanup;
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_docs_screen.dart';
 
 /// 公版右上角的「⋯」選單（老闆 2026-12-09：公版的版面跟兩家店一樣，原本下方的「更多」分頁收回這裡）。
-/// 這家店（設定、邀請成員、方案…）、進階功能（AI 營運長、文件庫）、幫助、帳號；這個身分不能用的不列。
-/// 老闆 2026-12-15：許願單、客戶許願（平台）從選單拿掉（許願單照舊從方案頁「聯絡開通」、說明頁、通知打開），
-/// 「AI」改叫「AI 營運長」、「員工」改叫「邀請成員」（打開的頁面不變）。
+/// 這家店（設定、員工、方案…）、進階功能（AI 營運長、文件庫）、幫助、我的帳號、登出；這個身分不能用的不列。
+/// 老闆 2026-12-15：拿掉許願單、客戶許願（平台）；「AI」改叫「AI 營運長」；員工那一頁全 App 叫「員工」
+/// （早上一度改叫「邀請成員」，同一天改回來：設定裡也叫員工，同一頁只用一個名字）；個人帳號那幾項收進「我的帳號」。
 class MoreMenuButton extends StatelessWidget {
   const MoreMenuButton({super.key, required this.membership});
   final Membership membership;
@@ -66,7 +63,7 @@ class MoreMenuButton extends StatelessWidget {
     final groups = <List<_MoreItem>>[
       [
         if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(SettingsScreen(membership: m))),
-        if (mgr) _MoreItem('members', Icons.group_outlined, '邀請成員', () => push(StaffScreen(membership: m))),
+        if (mgr) _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m))),
         // 店家資料在「設定」裡（老闆 2026-12-12：同一個設定只留一個入口）
         if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
@@ -91,24 +88,9 @@ class MoreMenuButton extends StatelessWidget {
         _MoreItem('help', Icons.help_outline, '說明', () => push(HelpScreen(membership: m))),
       ],
       [
-        // 外觀（修改清單 #54）：跟手機設定自動切，也能自己選；記在這支手機上
-        _MoreItem('theme', Icons.contrast, '外觀', () => pickThemeChoice(context)),
-        // 加到手機桌面（老闆 2026-12-08）：已經從桌面打開、電腦上不出現
-        if (installEntryShown(installWay()))
-          _MoreItem('install', Icons.add_to_home_screen, '加到手機桌面', () => showInstallSheet(context)),
-        // 手機通知（修改清單 #56、ops 0212；只在公版）：打卡平板的公用帳號不給
-        if (AppConfig.selfSignup && state.kiosk == null)
-          _MoreItem('push', Icons.notifications_active_outlined, '手機通知', () => push(const PushSettingsScreen())),
-        // 前台工作台（公版店裡的公用帳號）不放個人帳號的選項（ChatGPT 驗收 ZG-08）；兩家店的打卡平板照舊
-        if (!(AppConfig.selfSignup && state.kiosk != null)) ...[
-          _MoreItem('pwd', Icons.lock_outline, '修改登入密碼', () => push(const ChangePasswordScreen())),
-          _MoreItem('code', Icons.key_outlined, '輸入邀請碼', () => enterInviteCode(context)),
-        ],
+        // 只跟這個人、這支手機有關的（外觀、手機通知、加到桌面、改密碼、邀請碼、刪除帳號）收進「我的帳號」（老闆 2026-12-15）
+        _MoreItem('account', Icons.person_outline, '我的帳號', () => push(AccountScreen(membership: m))),
         _MoreItem('logout', Icons.logout, '登出', logout),
-        // 自己刪除帳號（ops 0190，#13）；打卡平板的公用帳號不給
-        if (state.kiosk == null)
-          _MoreItem('delacct', Icons.person_remove_outlined, '刪除帳號', () => push(DeleteAccountScreen(membership: m)),
-              danger: true),
       ],
     ].where((g) => g.isNotEmpty).toList();
     final all = {for (final g in groups) for (final i in g) i.key: i};
@@ -125,8 +107,8 @@ class MoreMenuButton extends StatelessWidget {
               key: Key('more-${i.key}'),
               value: i.key,
               child: ListTile(
-                leading: Icon(i.icon, color: i.danger ? AppColors.bad : null),
-                title: Text(i.title, style: i.danger ? TextStyle(color: AppColors.bad) : null),
+                leading: Icon(i.icon),
+                title: Text(i.title),
               ),
             ),
         ],
@@ -147,12 +129,11 @@ Future<void> ensureCloudAvailable(Future<CloudProviders> Function() ask) async {
 }
 
 class _MoreItem {
-  const _MoreItem(this.key, this.icon, this.title, this.open, {this.danger = false});
+  const _MoreItem(this.key, this.icon, this.title, this.open);
   final String key;
   final IconData icon;
   final String title;
   final FutureOr<void> Function() open;
-  final bool danger;
 }
 
 /// 選外觀：跟手機設定、深色、淺色（選了馬上換）

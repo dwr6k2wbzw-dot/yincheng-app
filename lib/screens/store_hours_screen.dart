@@ -10,6 +10,7 @@ import '../services/open_external.dart';
 import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/settings_path.dart';
 
 /// 營業時間與公休（ops 0215，修改清單 #37；ops 0253 起兩家店也有）：設一次，訂位和排班一起用。
 /// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
@@ -312,7 +313,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     final preview = StoreHours(
         closed: _closed.toList()..sort(), open: _open, close: _close);
     return Scaffold(
-      appBar: AppBar(title: const Text('營業時間與公休')),
+      appBar: AppBar(title: settingsTitle('營業時間與公休')),
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [

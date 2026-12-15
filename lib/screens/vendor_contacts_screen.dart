@@ -9,6 +9,7 @@ import 'vendor_rules_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
+import '../widgets/settings_path.dart';
 
 /// 廠商資料（0076，老闆 2026-10-29）：進貨分頁的廠商通訊錄。
 /// 分「月結廠商」「其他廠商」兩類；只有老闆、店長看得到、能新增修改刪除（資料庫 RLS 也只允許這兩種角色）。
@@ -83,7 +84,7 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('廠商資料')),
+        appBar: AppBar(title: settingsTitle('廠商資料')),
         floatingActionButton: ReadOnlyGate(label: '新增廠商', child: FloatingActionButton.extended(
           onPressed: () => _edit(null),
           icon: const Icon(Icons.add),

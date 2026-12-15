@@ -11,6 +11,7 @@ import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/settings_path.dart';
 
 /// 訂位搬家（ops 0148，公版階段 2 第 6 步；老闆、店長）：
 /// 舊系統的未來訂位一次匯進來（先預覽、整批檢查、可以整批復原），以及匯出全部訂位。
@@ -229,7 +230,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
         if (!didPop) Navigator.of(context).pop(_changed);
       },
       child: Scaffold(
-        appBar: AppBar(title: const Text('匯入、匯出訂位')),
+        appBar: AppBar(title: settingsTitle('匯入、匯出訂位')),
         body: SafeArea(
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
