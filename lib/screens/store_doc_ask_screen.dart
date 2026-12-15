@@ -18,6 +18,7 @@ import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
+import '../widgets/xiao_zhanggui.dart';
 import 'assistant_chat_screen.dart';
 import 'ai_hub_screen.dart';
 import 'platform_wishes_screen.dart';
@@ -522,7 +523,7 @@ class _Intro extends StatelessWidget {
   final StoreDoc? about;
   final bool assistant;
 
-  /// 公版的掌櫃客服：開場的字換成客服的說法
+  /// 公版的小掌櫃（AI 客服）：開場換成小掌櫃的動畫和客服的說法
   final bool support;
 
   /// 公版：也能改設定、問怎麼用（多一句說明）
@@ -535,13 +536,12 @@ class _Intro extends StatelessWidget {
   Widget build(BuildContext context) => ListView(
         padding: const EdgeInsets.fromLTRB(20, 32, 20, 20),
         children: [
-          Icon(
-              support
-                  ? Icons.support_agent_outlined
-                  : assistant
-                      ? Icons.auto_awesome_outlined
-                      : Icons.forum_outlined,
-              size: 36, color: AppColors.primary),
+          // 小掌櫃（老闆 2026-12-15）：掌櫃 logo 的小人坐在辦公椅上打電腦；兩家店、問文件照舊用圖示
+          if (support)
+            const Center(child: XiaoZhanggui(width: 128))
+          else
+            Icon(assistant ? Icons.auto_awesome_outlined : Icons.forum_outlined,
+                size: 36, color: AppColors.primary),
           const SizedBox(height: 12),
           Text(
               about != null
