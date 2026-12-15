@@ -5,6 +5,7 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/help_topics.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/store_docs.dart';
+import 'package:yincheng_ops/services/clock.dart';
 
 void main() {
   test('改前改後怎麼顯示：哪一筆、哪個月、大項用房租人事雜項', () {
@@ -50,6 +51,11 @@ void main() {
       final changes = a.proposal!.changes;
       expect(changes, isNotEmpty);
       expect(changes.every((c) => c.beforeText == '人事' && c.afterText == '雜項'), isTrue);
+      // 只改上個月的（Codex P2：不能連前一個月一起改）
+      final now = taipeiNow();
+      final last = DateTime(now.year, now.month - 1);
+      final lastKey = '${last.year}-${last.month.toString().padLeft(2, '0')}';
+      expect(changes.every((c) => c.raw['month'] == lastKey), isTrue);
       await repo.applySupportFix('yc', '上個月的勞健保改成雜項', changes);
       final id = changes.first.raw['id'];
       final m = changes.first.raw['month'] as String;
@@ -68,7 +74,7 @@ void main() {
     test('問完到確認之間被改過：整筆不改', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final a = await repo.askAssistant('yc', '勞健保改成房租', const [], routes: const ['fix']);
+      final a = await repo.askAssistant('yc', '全部的勞健保改成房租', const [], routes: const ['fix']);
       final changes = a.proposal!.changes;
       expect(changes.length, greaterThan(1));
       // 第二筆先被別人改掉

@@ -10431,10 +10431,24 @@ class DemoRepository implements Repository {
       final to = RegExp(r'(房租|租金|人事|雜項)').allMatches(question).map((m) => m.group(1)).lastOrNull;
       final after = switch (to) { '房租' || '租金' => 'rent', '人事' => 'payroll', '雜項' => 'misc', _ => null };
       if (after != null) {
-        // 跟正式版一樣看最近三個月
+        // 跟正式版一樣：沒說月份看這個月，說「上個月」「上上個月」「N 月」看那個月，說「全部」才看最近三個月（Codex P2）
         final now = taipeiNow();
+        final named = RegExp(r'(\d{1,2})\s*月').firstMatch(question);
+        final List<int> ks;
+        if (RegExp(r'全部|三個月').hasMatch(question)) {
+          ks = const [0, 1, 2];
+        } else if (question.contains('上上個月')) {
+          ks = const [2];
+        } else if (question.contains('上個月')) {
+          ks = const [1];
+        } else if (named != null) {
+          final m = int.parse(named.group(1)!);
+          ks = [for (var k = 0; k < 3; k++) if (DateTime(now.year, now.month - k).month == m) k];
+        } else {
+          ks = const [0];
+        }
         final changes = <AssistChange>[];
-        for (var k = 0; k < 3; k++) {
+        for (final k in ks) {
           final month = DateTime(now.year, now.month - k);
           for (final x in await expenseItems(storeId, month)) {
             if (x.name.isEmpty || !question.contains(x.name) || x.category == after) continue;
