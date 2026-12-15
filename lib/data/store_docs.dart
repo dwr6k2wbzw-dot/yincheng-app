@@ -43,7 +43,7 @@ const docVisibilityLabel = {
   'all': '所有成員',
 };
 const docVisibilityHint = {
-  'owner': '合約、保險、房租這類',
+  'owner': '合約、保險、租金這類',
   'manager': '店長也要看的',
   'staff': '正職、調酒師也看得到（報價單）',
   'all': '含兼職（保固、操作說明）',

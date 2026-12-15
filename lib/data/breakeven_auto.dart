@@ -3,13 +3,13 @@ import 'models.dart';
 /// 打平自動算（ops 0207，老闆 2026-12-06「先手填，同時加標記再做自動算」）：
 /// 近 3 個完整月份 平均固定成本 ÷（1 − 變動成本率）。只有老闆會算（用到的支出、固定成本都只有老闆讀得到）。
 ///
-/// 一個月的數字。金額照總覽本月損益同一套（房租基底、人事基底、刷卡手續費都由總覽算好帶進來）。
+/// 一個月的數字。金額照總覽本月損益同一套（租金基底、人事基底、刷卡手續費都由總覽算好帶進來）。
 class BreakevenMonth {
   final DateTime month;
   final double revenue;
-  /// 變動成本：進貨（不含雜項）＋日報表雜項＋刷卡手續費＋自動房租（酒吧營收 × 比例）
+  /// 變動成本：進貨（不含雜項）＋日報表雜項＋刷卡手續費＋自動租金（酒吧營收 × 比例）
   final double purchaseCost, miscCost, cardFee, autoRent;
-  /// 固定成本：手填房租基底（沒填＝null）、人事基底（沒填也沒有薪資資料＝null）、每月固定支出合計
+  /// 固定成本：手填租金基底（沒填＝null）、人事基底（沒填也沒有薪資資料＝null）、每月固定支出合計
   final double? fixedRent, payroll;
   /// 人事用的是不完整的薪資預估（有人沒薪資資料算 0、班沒設時間…）：打平可能偏低
   final bool payrollPartial;
@@ -38,7 +38,7 @@ class BreakevenAuto {
   final int months;
   final double avgFixed;
   final double variableRate;
-  /// 算的時候少了什麼（例「9–11 月沒記到房租」），當 0 算
+  /// 算的時候少了什麼（例「9–11 月沒記到租金」），當 0 算
   final List<String> missing;
   const BreakevenAuto({
     required this.value,
@@ -57,17 +57,17 @@ List<DateTime> breakevenWindow(DateTime now) => [for (var i = 3; i >= 1; i--) Da
 
 /// [window]：照時間排的月份（通常 3 個；沒營收的月份不算）；[priorItems]：第一個月之前那個月的支出明細
 /// （兩個月繳一次、營業稅的另一半攤到下個月）。沒有能算的月份、或變動成本率 ≥ 100% → null（不畫線）。
-/// [fallbackRent]、[fallbackPayroll]：這個月已經填的房租、人事（掌櫃功能測試 #5，公版）：前幾個月沒記到的，
+/// [fallbackRent]、[fallbackPayroll]：這個月已經填的租金、人事（掌櫃功能測試 #5，公版）：前幾個月沒記到的，
 /// 先當作跟這個月一樣（寫在提醒裡），不要當 0 算、打平偏低。
 BreakevenAuto? breakevenAuto(List<BreakevenMonth> window,
     {List<ExpenseItem> priorItems = const [], double? fallbackRent, double? fallbackPayroll}) {
   var fixedSum = 0.0, varSum = 0.0, revSum = 0.0;
   var n = 0;
   final gaps = <String, List<DateTime>>{
-    '沒記到房租': [],
+    '沒記到租金': [],
     '沒記到人事': [],
     '人事預估不完整': [],
-    '沒記到房租，用這個月的房租算': [],
+    '沒記到租金，用這個月的租金算': [],
     '沒記到人事，用這個月的人事算': [],
   };
   for (var i = 0; i < window.length; i++) {
@@ -96,7 +96,7 @@ BreakevenAuto? breakevenAuto(List<BreakevenMonth> window,
       if (e.breakevenKind == 'bimonthly') fixed += e.amount / 2;
       if (e.breakevenKind == 'sales_tax') variable += e.amount / 2;
     }
-    if (noRent) gaps[fallbackRent != null ? '沒記到房租，用這個月的房租算' : '沒記到房租']!.add(m.month);
+    if (noRent) gaps[fallbackRent != null ? '沒記到租金，用這個月的租金算' : '沒記到租金']!.add(m.month);
     if (m.payroll == null) gaps[fallbackPayroll != null ? '沒記到人事，用這個月的人事算' : '沒記到人事']!.add(m.month);
     if (m.payroll != null && m.payrollPartial) gaps['人事預估不完整']!.add(m.month);
     fixedSum += fixed;
@@ -148,7 +148,7 @@ String breakevenAutoWhyNot(List<BreakevenMonth> window) => window.every((m) => m
     ? '近 3 個月沒有營收，算不出來'
     : '近 3 個月的成本比營收還高，算不出來';
 
-/// 自動算的打平要提醒的地方（不滿 3 個月、缺房租或人事），不帶開頭；沒有＝null
+/// 自動算的打平要提醒的地方（不滿 3 個月、缺租金或人事），不帶開頭；沒有＝null
 String? autoBreakevenGaps(BreakevenAuto a) {
   final parts = [
     if (a.months < 3) '只有 ${a.months} 個月的資料',
@@ -160,7 +160,7 @@ String? autoBreakevenGaps(BreakevenAuto a) {
   return parts.join('；') + (low ? '，數字可能偏低' : '');
 }
 
-/// 圖下面那一行（例「打平自動算：9–11 月沒記到房租，數字可能偏低」）；沒有＝null
+/// 圖下面那一行（例「打平自動算：9–11 月沒記到租金，數字可能偏低」）；沒有＝null
 String? autoBreakevenNote(BreakevenAuto a) => switch (autoBreakevenGaps(a)) { final g? => '打平自動算：$g', null => null };
 
 /// 設定視窗裡的算法說明（例「近 3 個月平均固定成本 $320,000，變動成本率 35.0%」；美工：不放括號算式，手機不會斷在中間）

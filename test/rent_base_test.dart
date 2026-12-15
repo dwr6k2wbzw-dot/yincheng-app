@@ -3,7 +3,7 @@ import 'package:yincheng_ops/data/rent_base.dart';
 
 void main() {
   final rate = (0.05, DateTime(2026, 11));
-  group('房租基底照酒吧營收自動算（ops 0173）', () {
+  group('租金基底照酒吧營收自動算（ops 0173）', () {
     test('起算月（11 月）：酒吧營收 × 5%，四捨五入到元（.5 進位）', () {
       expect(rentBaseOf(rate: rate, month: DateTime(2026, 11), barRevenue: 600010, manual: 12345), 30001);
     });

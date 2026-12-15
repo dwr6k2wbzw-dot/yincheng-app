@@ -3200,7 +3200,7 @@ class DemoRepository implements Repository {
     _roGuard();
     _payablesOwner(storeId);
     if (kind != null && !ExpenseItem.payableKindLabels.containsKey(kind)) {
-      throw Exception('message: PAYABLE_KIND：列入待匯款只能選房租或雜項,');
+      throw Exception('message: PAYABLE_KIND：列入待匯款只能選租金或雜項,');
     }
     final l = _recurring[storeId] ?? const <RecurringExpenseItem>[];
     final i = l.indexWhere((e) => e.id == itemId);
@@ -9479,7 +9479,7 @@ class DemoRepository implements Repository {
     _payRows[k]?.updateAll((_, r) => _payCalc(r, status: 'draft'));
   }
 
-  // ---------------- 整月待匯款（ops 0224，示範）：照示範版自己的薪資、進貨、房租、固定支出算 ----------------
+  // ---------------- 整月待匯款（ops 0224，示範）：照示範版自己的薪資、進貨、租金、固定支出算 ----------------
   final _payableMarks = <String, double>{}; // '店|yyyy-mm|key' → 標的時候的金額
   final _payablePaidAt = <String, DateTime>{};
   final _payablePayees = <String, ({String? payee, String? bank, String? account})>{}; // '店|key'
@@ -9611,7 +9611,7 @@ class DemoRepository implements Repository {
   }
 
   // ---------------- 待匯款手動加的（ops 0226）----------------
-  // 兩家店的示範：上個月的帳先放兩筆世代現金匯回（房租分頁，附原信件連結，ops 0248）；公版不放。
+  // 兩家店的示範：上個月的帳先放兩筆世代現金匯回（租金分頁，附原信件連結，ops 0248）；公版不放。
   // 放在隱城（yc）：示範的老闆帳號在小城外（xc）是正職，看不到待匯款（_staffAt）
   late final _payableManual = <String, List<PayableManual>>{
     if (!AppConfig.selfSignup) 'yc': _demoSedaiRows(),
@@ -9817,7 +9817,7 @@ class DemoRepository implements Repository {
       );
     }
 
-    // ops 0227：薪資、月結廠商要校對完才列；房租、固定支出不再自動列（手動加一筆）
+    // ops 0227：薪資、月結廠商要校對完才列；租金、固定支出不再自動列（手動加一筆）
     final confirmed = {for (final c in _payableConfirms) if (c.startsWith('$storeId|${m.year}-${m.month}|')) c.split('|').last};
     if (confirmed.contains('salary')) {
     // 薪資：實發−領現（同薪資單的實際入帳）；帳號照員工資料
@@ -9873,7 +9873,7 @@ class DemoRepository implements Repository {
       out.add(item('exp:${x.id}', k == 'rent' ? 'rent' : 'fixed', x.name, '其他支出・${m.month} 月${note.isEmpty ? '' : '・$note'}', x.amount,
           _payDay(pay, x.payableDay ?? (k == 'rent' ? st.rentDay : st.fixedDay))));
     }
-    // 損益設定的房租每月金額（ops 0263，小城外不用）：這個月沒填就沿用最近填的那個月，填 0 之後不列
+    // 損益設定的租金每月金額（ops 0263，小城外不用）：這個月沒填就沿用最近填的那個月，填 0 之後不列
     if (_payableExtras(storeId)) {
       final rate = await rentBarRate(storeId);
       if (rentBaseIsAuto(rate, m)) {
@@ -9953,7 +9953,7 @@ class DemoRepository implements Repository {
     _roGuard();
     _payablesOwner(storeId);
     if (!(key == 'rent_base' || key.startsWith('rec:') || key.startsWith('exp:'))) {
-      throw Exception('message: PAYABLE_KEY：只有房租、固定支出可以填收款帳號,');
+      throw Exception('message: PAYABLE_KEY：只有租金、固定支出可以填收款帳號,');
     }
     String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
     if (t(payee) == null && t(bank) == null && t(account) == null) {
@@ -10036,7 +10036,7 @@ class DemoRepository implements Repository {
     _docs[storeId] = [
       d('lease', '店面租約', 'contract', 'owner', vendor: '示範房東', until: inDays(122),
           summary: '店面租約，租期兩年，到期前三個月要書面通知是否續約。',
-          points: ['每月房租依合約第 3 條', '每年 4 月調漲 3%', '押金 2 個月', '續約要提前 3 個月書面通知'], ago: 40),
+          points: ['每月租金依合約第 3 條', '每年 4 月調漲 3%', '押金 2 個月', '續約要提前 3 個月書面通知'], ago: 40),
       d('qa', '示範酒商A 2026 酒類報價單', 'quote', 'staff', vendor: '示範酒商A', until: inDays(31),
           summary: '示範酒商A 2026 年度酒類報價，未稅，滿 5,000 免運。', points: ['報價到年底有效', '滿 5,000 免運', '月結 30 天'], ago: 12),
       d('qb', '示範酒商B 酒類報價', 'quote', 'staff', vendor: '示範酒商B', summary: '示範酒商B 最新報價，含稅。', points: ['含稅價', '整箱另有折扣'], ago: 6),
@@ -10237,7 +10237,7 @@ class DemoRepository implements Repository {
     if (q.contains('租') || q.contains('續約') || q.contains('房東')) {
       if (_roleAt(storeId) != Role.owner) return DocAnswer('文件裡找不到你看得到的租約，這類合約通常只有老闆看得到。', []);
       final due = DateTime.now().add(const Duration(days: 31));
-      return DocAnswer('租約到期前三個月要書面通知房東，最晚是 ${due.month}/${due.day}，還有 31 天。每年 4 月房租調漲 3%。',
+      return DocAnswer('租約到期前三個月要書面通知房東，最晚是 ${due.month}/${due.day}，還有 31 天。每年 4 月租金調漲 3%。',
           [src('lease', '店面租約', page: 4, quote: '應於租期屆滿三個月前以書面通知')]);
     }
     if (q.contains('保固') || q.contains('製冰')) {
@@ -10281,9 +10281,9 @@ class DemoRepository implements Repository {
       } catch (_) {}
       final left = s.revenue - s.purchaseCost - s.miscCost - pay;
       return DocAnswer(
-          '${today.month} 月到今天，還沒扣房租和其他支出，大約${left >= 0 ? '賺' : '虧'} ${_n0(left.abs())} 元。\n'
+          '${today.month} 月到今天，還沒扣租金和其他支出，大約${left >= 0 ? '賺' : '虧'} ${_n0(left.abs())} 元。\n'
           '算法：營收 ${_n0(s.revenue)} − 進貨 ${_n0(s.purchaseCost)} − 雜項 ${_n0(s.miscCost)} − 人事預估 ${_n0(pay)}。\n'
-          '扣完房租、其他支出的淨利，看總覽的「本月損益」。',
+          '扣完租金、其他支出的淨利，看總覽的「本月損益」。',
           [data('每月總表 ${today.year}-${today.month}'), data('薪資預估 ${today.month} 月')]);
     }
     if (has(['工時', '時數', '上最多', '做最多', '工作最久'])) {
