@@ -519,7 +519,7 @@ DocAnswer? assistantAnswerFromJson(Object? d) {
   if (d is! Map || d['ok'] != true) return null;
   final kind = d['kind'];
   // 要改訂位／排班設定：列出改前 → 改後，按確認才由 App 用自己的身分寫
-  if (kind == 'booking' || kind == 'shift') {
+  if (kind == 'booking' || kind == 'shift' || kind == 'fix') {
     final reply = AssistReply.fromJson({...Map<String, dynamic>.from(d), 'reply': d['answer']});
     return DocAnswer(reply.reply, const [], proposal: reply, target: kind as String);
   }

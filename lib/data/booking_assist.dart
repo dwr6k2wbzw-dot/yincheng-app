@@ -2,7 +2,7 @@ import 'booking_profile.dart';
 import 'shift_planner.dart';
 
 /// AI 設定助理的一項建議：訂位（ops 0147：text／min_spend／langs／day）、
-/// 排班（ops 0154：staffing／staffing_day／setting／rule）。原樣（[raw]）送回資料庫套用，畫面只用來顯示。
+/// 排班（ops 0154：staffing／staffing_day／setting／rule）、掌櫃客服修正（ops 0269：item_category／account_category）。原樣（[raw]）送回資料庫套用，畫面只用來顯示。
 class AssistChange {
   const AssistChange(this.raw);
   final Map<String, dynamic> raw;
@@ -54,6 +54,15 @@ class AssistChange {
         return settingNames[raw['field']] ?? '${raw['field']}';
       case 'rule':
         return '${raw['person_name'] ?? ''}・${ruleNames[raw['field']] ?? raw['field']}';
+      // 掌櫃客服修正（ops 0269）：一筆支出、一個會計科目的預設大項
+      case 'item_category':
+        final m = raw['month'];
+        final when = m is String && m.length >= 7
+            ? '${int.tryParse(m.substring(0, 4)) ?? ''} 年 ${int.tryParse(m.substring(5, 7)) ?? ''} 月'
+            : '每月固定';
+        return '${raw['name'] ?? ''}（$when）';
+      case 'account_category':
+        return '科目「${raw['name'] ?? ''}」預設大項';
       default:
         return op;
     }
@@ -114,10 +123,16 @@ class AssistChange {
         }
         final n = v is num && v == v.roundToDouble() ? v.toInt() : v;
         return '$n 天';
+      case 'item_category':
+      case 'account_category':
+        return fixCategoryNames[v] ?? '$v';
       default:
         return '$v';
     }
   }
+
+  /// 支出的大項（老闆 2026-12-15「租金改叫房租」，客服說的也是房租）
+  static const fixCategoryNames = {'rent': '房租', 'payroll': '人事', 'misc': '雜項'};
 
   static String dayLabel(String iso) {
     final d = DateTime.tryParse(iso);

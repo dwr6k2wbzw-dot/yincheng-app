@@ -536,6 +536,10 @@ abstract class Repository {
   Future<void> applyShiftAssist(String storeId, String request, List<AssistChange> changes);
   Future<List<AssistRecord>> shiftAssistHistory(String storeId);
   Future<void> undoShiftAssist(String id);
+  // 掌櫃客服修正（ops 0269；只有老闆）：客服列出改前改後，老闆按「確認修正」才改支出、科目的大項；24 小時內可以整筆改回去
+  Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes);
+  Future<List<AssistRecord>> supportFixHistory(String storeId);
+  Future<void> undoSupportFix(String id);
   // 訂位搬家（ops 0148；老闆、店長）：先預覽（資料庫檢查每一列、不寫入），沒問題再匯入；每一批可以整批復原
   Future<ImportResult> previewReservationImport(String storeId, List<ImportRow> rows);
   /// [requestId]：同一個檔案按兩次只匯一次

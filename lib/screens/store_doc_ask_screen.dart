@@ -227,7 +227,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final text = about == null ? asked : '（關於「${about.title}」）$asked';
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
-              routes: _settings ? const ['booking', 'shift'] : const [],
+              routes: _settings ? const ['booking', 'shift', 'fix'] : const [],
               help: _settings ? helpForAi() : null,
               screen: _settings ? widget.screen : null,
               tickets: _settings,
@@ -258,8 +258,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       for (final c in a.proposal!.changes)
         '・${c.label}：${c.beforeText} → ${c.afterText}',
       switch (t.applied) {
-        true => '（已套用）',
-        false => '（沒有套用）',
+        true => a.target == 'fix' ? '（已修正）' : '（已套用）',
+        false => a.target == 'fix' ? '（沒有修正）' : '（沒有套用）',
         null => '（還沒決定）'
       },
     ].join('\n');
@@ -272,6 +272,10 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     try {
       if (a.target == 'booking') {
         await _repo.applyBookingAssist(store, t.q, a.proposal!.changes);
+      } else if (a.target == 'fix') {
+        // 客服修正支出、科目的大項（ops 0269；只有老闆）：本月損益、帳務跟著重讀
+        await _repo.applySupportFix(store, t.q, a.proposal!.changes);
+        markOverviewDataChanged();
       } else {
         await _repo.applyShiftAssist(store, t.q, a.proposal!.changes);
         await markStaffingConfirmed(store);
@@ -280,8 +284,13 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       markSettingsChanged(); // 已經打開過的訂位、班表分頁重讀
       if (!mounted) return;
       setState(() => t.applied = true);
-      showMessage(context,
-          a.target == 'booking' ? '改好了，客人重新整理訂位頁就看得到' : '改好了，下次自動排班就照新的設定',
+      showMessage(
+          context,
+          switch (a.target) {
+            'booking' => '改好了，客人重新整理訂位頁就看得到',
+            'fix' => '改好了，本月損益已經照新的大項算',
+            _ => '改好了，下次自動排班就照新的設定',
+          },
           top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -353,9 +362,15 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
             label: '排班',
             load: () => _repo.shiftAssistHistory(store),
             undo: _repo.undoShiftAssist),
+        if (_owner)
+          AssistHistorySource(
+              label: '支出',
+              load: () => _repo.supportFixHistory(store),
+              undo: _repo.undoSupportFix),
       ]),
     );
     markSettingsChanged(); // 可能改回去了
+    if (_owner) markOverviewDataChanged(); // 支出的大項改回去：本月損益重讀
   }
 
   Future<void> _listen() async {
@@ -718,6 +733,11 @@ class _TurnView extends StatelessWidget {
                               onApply: () => onApply?.call(turn),
                               onDismiss: () => onDismiss?.call(turn),
                               onUndo: () => onUndo?.call(),
+                              // 掌櫃客服修正支出的大項（ops 0269）
+                              verb: a.target == 'fix' ? '修正' : '套用',
+                              note: a.target == 'fix'
+                                  ? '按確認才會改，24 小時內可以改回去'
+                                  : null,
                             ),
                           ],
                           // 客服寫好的需求單：看過、可以改，按「送出」才寄
