@@ -3585,7 +3585,7 @@ class DemoRepository implements Repository {
   }
 
   void _lineOwnerCheck(String storeId) {
-    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定營收分類與收款方式');
+    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定收款方式與營收分類');
     if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
   }
 

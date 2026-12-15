@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/line_bind_dialog.dart';
 import 'line_notify_events_screen.dart';
 import 'store_line_screen.dart';
+import '../widgets/settings_path.dart';
 
 /// LINE（老闆 2026-12-12「LINE 設定改成一頁照步驟走」）：原本分在 ⋯ → LINE 官方帳號、交接頁的 LINE 卡、
 /// 設定 → LINE 群組通知三個地方，名字也重複。這一頁照順序：
@@ -61,7 +62,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('LINE')),
+        appBar: AppBar(title: settingsTitle('LINE')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           InfoLine(
             icon: Icons.info_outline,

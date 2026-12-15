@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../config.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
@@ -265,7 +264,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                   icon: Icons.payments_outlined,
                   title: '薪資',
                   children: [
-                    Text('店長看不看得到薪資，在「右上角 ⋯ → ${AppConfig.selfSignup ? '邀請成員' : '員工'}」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
+                    Text('店長看不看得到薪資，在「右上角 ⋯ → 員工」設定（${d.managerPayroll ? '現在看得到' : '現在只有老闆'}）',
                         style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   ],
                 ),

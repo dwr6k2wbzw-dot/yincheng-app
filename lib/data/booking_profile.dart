@@ -46,6 +46,24 @@ class BookingProfile {
     this.theme,
   });
 
+  /// 中文簡稱換成 [zh]（空白＝拿掉）；其他欄位照舊。掌櫃的簡稱改在「店家資料」（老闆 2026-12-15：店名只在一個地方改）
+  BookingProfile withZhShortName(String zh) => BookingProfile(
+        langs: langs,
+        title: title,
+        shortName: {...shortName}..remove('zh')..addAll({if (zh.trim().isNotEmpty) 'zh': zh.trim()}),
+        intro: intro,
+        address: address,
+        directions: directions,
+        minSpend: minSpend,
+        minSpendText: minSpendText,
+        infoRows: infoRows,
+        logoUrl: logoUrl,
+        heroUrl: heroUrl,
+        heroPos: heroPos,
+        sisterStoreId: sisterStoreId,
+        theme: theme,
+      );
+
   static Map<String, String> _texts(Object? v) => {
         if (v is Map)
           for (final e in v.entries)
