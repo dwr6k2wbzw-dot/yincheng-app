@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
+import '../data/booking_profile.dart';
 import '../data/payroll.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -28,6 +30,7 @@ class StoreInfoScreen extends StatefulWidget {
 
 class _StoreInfoScreenState extends State<StoreInfoScreen> {
   ReservationSettings? _rs;
+  BookingProfile? _profile; // 掌櫃：中文簡稱改在這頁（老闆 2026-12-15）
   String? _plTitle;
   PayrollSettings? _pay;
   bool _loading = true;
@@ -52,9 +55,13 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
       final pay = _owner
           ? await repo.payrollSettings(store).then<PayrollSettings?>((v) => v, onError: (_) => null)
           : null;
+      final profile = AppConfig.selfSignup && _owner && rs != null
+          ? await repo.bookingProfile(store).then<BookingProfile?>((v) => v, onError: (_) => null)
+          : null;
       if (mounted) {
         setState(() {
           _rs = rs;
+          _profile = profile;
           _plTitle = pl;
           _pay = pay;
           _loading = false;
@@ -194,8 +201,28 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
             ),
           ],
         ] else ...[
-          _row('訂位頁店名',
-              rs.displayName.trim().isEmpty ? m.storeName : rs.displayName),
+          // 掌櫃只有一個店名（老闆 2026-12-15）：訂位頁、確認信用店名；以前另外取過名字的才列出來、可以一鍵改回店名
+          if (!AppConfig.selfSignup)
+            _row('訂位頁店名',
+                rs.displayName.trim().isEmpty ? m.storeName : rs.displayName)
+          else if (rs.displayName.trim().isNotEmpty && rs.displayName.trim() != m.storeName.trim()) ...[
+            _row('訂位頁店名', rs.displayName),
+            if (_owner)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: const Key('store-align-name'),
+                  onPressed: _saving
+                      ? null
+                      : () => _saveWith(
+                          () => AppScope.of(context).repo.saveReservationSettings(m.storeId, {'display_name': m.storeName}),
+                          '訂位頁改成用店名「${m.storeName}」'),
+                  child: Text('訂位頁也改用店名「${m.storeName}」'),
+                ),
+              ),
+          ],
+          if (AppConfig.selfSignup && _owner && _profile != null)
+            _shortNameRow(_profile!, m),
           _row('地址',
               rs.address?.trim().isNotEmpty == true ? rs.address! : '還沒填'),
           _row('電話', rs.phone?.trim().isNotEmpty == true ? rs.phone! : '還沒填'),
@@ -207,7 +234,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                 key: const Key('store-edit-contact'),
                 onPressed: _saving ? null : () => _editContact(rs, m),
                 icon: const Icon(Icons.edit_outlined, size: 20),
-                label: const Text('改店名、地址、電話'),
+                label: Text(AppConfig.selfSignup ? '改地址、電話' : '改店名、地址、電話'),
               ),
             ),
           const SizedBox(height: 8),
@@ -215,7 +242,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
             Divider(height: 1, color: AppColors.line),
             _link(Icons.tune, '訂位設定', '時段、名額',
                 () => _push(ReservationSettingsScreen(membership: m, settings: rs))),
-            _link(Icons.palette_outlined, '訂位頁的樣子', '改 logo、封面照、大標、低消',
+            _link(Icons.palette_outlined, '訂位頁的樣子', AppConfig.selfSignup ? '改 logo、封面照、外語、低消' : '改 logo、封面照、大標、低消',
                 () => _push(BookingPageScreen(membership: m, settings: rs))),
           ] else
             Text('店名、地址、電話由老闆在這裡修改',
@@ -236,9 +263,11 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: const Text('客人看到的店名、地址、電話'),
+          title: Text(AppConfig.selfSignup ? '客人看到的地址、電話' : '客人看到的店名、地址、電話'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, children: [
+              // 掌櫃：店名在上面「改店名」改，這裡不再有第二個店名（老闆 2026-12-15）
+              if (!AppConfig.selfSignup)
               TextField(
                   key: const Key('contact-name'),
                   controller: name,
@@ -266,7 +295,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
             FilledButton(
                 onPressed: () {
-                  if (name.text.trim().isEmpty) {
+                  if (!AppConfig.selfSignup && name.text.trim().isEmpty) {
                     set(() => nameErr = '請填店名');
                     return;
                   }
@@ -280,11 +309,53 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     if (ok != true || !mounted) return;
     await _saveWith(
         () => AppScope.of(context).repo.saveReservationSettings(m.storeId, {
-              'display_name': name.text.trim(),
+              if (!AppConfig.selfSignup) 'display_name': name.text.trim(),
               'address': addr.text.trim().isEmpty ? null : addr.text.trim(),
               'phone': phone.text.trim().isEmpty ? null : phone.text.trim(),
             }),
         '已儲存');
+  }
+
+  /// 簡稱：只用在另一家店訂位頁的「姊妹店」卡片，空白＝用店名（掌櫃，老闆 2026-12-15 從訂位頁的樣子搬過來）
+  Widget _shortNameRow(BookingProfile p, Membership m) {
+    final v = p.shortName['zh'] ?? '';
+    return Row(children: [
+      Expanded(child: _row('簡稱', v.isEmpty ? '沒設（姊妹店卡片用店名）' : v)),
+      TextButton(
+        key: const Key('store-short-name'),
+        onPressed: _saving ? null : () => _editShortName(p, m),
+        child: const Text('改'),
+      ),
+    ]);
+  }
+
+  Future<void> _editShortName(BookingProfile p, Membership m) async {
+    final c = TextEditingController(text: p.shortName['zh'] ?? '');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('簡稱（選填）'),
+        content: TextField(
+          key: const Key('store-short-name-field'),
+          controller: c,
+          maxLength: 40,
+          autofocus: true,
+          decoration: const InputDecoration(
+              labelText: '簡稱', helperText: '只用在姊妹店卡片上；空白＝用店名', helperMaxLines: 2),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('儲存')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // 先讀最新的訂位頁設定再改簡稱，不蓋掉別的裝置剛改的 logo、低消
+    await _saveWith(() async {
+      final repo = AppScope.of(context).repo;
+      final fresh = await repo.bookingProfile(m.storeId) ?? p;
+      await repo.saveBookingProfile(m.storeId, fresh.withZhShortName(c.text));
+    }, '已儲存簡稱');
   }
 
   Future<void> _saveWith(Future<void> Function() f, String done) async {
@@ -402,7 +473,8 @@ class _RenameDialogState extends State<_RenameDialog> {
   final _focus = FocusNode();
   String? _nameErr, _err;
   bool _busy = false;
-  late bool _syncBooking = _sameBooking;
+  // 掌櫃只有一個店名：有訂位頁就一定一起改（老闆 2026-12-15）
+  late bool _syncBooking = AppConfig.selfSignup ? widget.bookingName != null : _sameBooking;
 
   /// 訂位頁上的名字跟店名一樣（開店時照店名帶入、之後沒另外改）
   bool get _sameBooking => widget.bookingName != null && widget.bookingName == widget.oldName.trim();
@@ -488,7 +560,10 @@ class _RenameDialogState extends State<_RenameDialog> {
           ),
           const SizedBox(height: 4),
           Text('App、通知、報表、匯出的檔案都會換成新店名。30 天內最多改 3 次。', style: note),
-          if (booking != null && _sameBooking) ...[
+          if (AppConfig.selfSignup && booking != null) ...[
+            const SizedBox(height: 4),
+            Text('訂位頁、確認信上的店名也會一起換。', style: note),
+          ] else if (booking != null && _sameBooking) ...[
             const SizedBox(height: 8),
             CheckboxListTile(
               key: const Key('store-rename-booking'),

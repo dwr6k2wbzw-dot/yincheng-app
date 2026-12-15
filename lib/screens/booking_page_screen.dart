@@ -677,19 +677,25 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
     final f = _fields[l]!;
     final zh = l == 'zh';
     void touch(_) => setState(() {});
+    // 掌櫃只有一個店名（老闆 2026-12-15）：中文的大標、簡稱不在這裡改——大標用店名、簡稱在「店家資料」。
+    // 以前填過中文大標的照樣看得到，可以清掉改用店名
+    final saasZh = AppConfig.selfSignup && zh;
     return [
+      if (!saasZh || f.title.text.trim().isNotEmpty)
       TextField(
         controller: f.title,
         maxLength: 40,
         onChanged: touch,
         decoration: InputDecoration(
-            labelText: '大標',
+            labelText: saasZh ? '大標（以前另外填的）' : '大標',
             hintText: zh ? widget.settings.displayName : null,
-            helperText: zh ? '空白＝用訂位設定的店名' : null),
+            helperText: saasZh ? '清空＝訂位頁用店名（店名在「店家資料」改）' : zh ? '空白＝用訂位設定的店名' : null,
+            helperMaxLines: 2),
       ),
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
       // （試用報告 2026-12-02：只有一家店的店家用不到這兩欄）
       if (widget.sisterChoices.isNotEmpty || _sister != null) ...[
+        if (!saasZh)
         TextField(
             controller: f.shortName,
             maxLength: 40,
