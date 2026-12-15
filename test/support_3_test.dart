@@ -138,7 +138,7 @@ void main() {
     expect(admin.wish.screen, '班表');
   });
 
-  test('示範版：送出的需求單出現在許願單清單、標成客服寫的；示範版不回需求單', () async {
+  test('示範版：送出的需求單出現在許願單清單、標成客服寫的；附圖回說明、說要回報才寫示範需求單', () async {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
     final id = await repo.createSupportTicket('yc', kind: 'bug', title: '班表存不起來', body: '按儲存沒反應', screen: '班表');
@@ -151,6 +151,14 @@ void main() {
     expect(() => repo.createSupportTicket('yc', kind: 'feature', title: '', body: 'b'), throwsA(isA<Exception>()));
     final a = await repo.askAssistant('yc', '這是什麼', const [], tickets: true, images: [assistantImage('data:image/jpeg;base64,QUJD')]);
     expect(a.ticket, isNull);
+    expect(a.answer, contains('示範版不會讀圖'));
+    final t = await repo.askAssistant('yc', '盤點按儲存一直轉圈圈，幫我回報', const [], tickets: true, screen: '進貨與庫存');
+    expect(t.ticket?.kind, 'bug');
+    expect(t.ticket?.screen, '進貨與庫存');
+    final f = await repo.askAssistant('yc', '想要會員集點的功能', const [], tickets: true);
+    expect(f.ticket?.kind, 'feature');
+    final off = await repo.askAssistant('yc', '想要會員集點的功能', const []);
+    expect(off.ticket, isNull, reason: '兩家店（沒帶 tickets）不寫需求單');
   });
 
   test('說明：客服可以附圖、寫需求單；沒有唸出來、麥克風', () {

@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'ai_connect.dart';
 import 'store_docs.dart';
-import 'support_ticket.dart' show validateSupportTicket;
+import 'support_ticket.dart' show SupportTicket, validateSupportTicket;
 import 'shift_off_rules.dart';
 
 import 'dart:async';
@@ -10296,9 +10296,24 @@ class DemoRepository implements Repository {
       String? screen,
       bool tickets = false,
       List<Map<String, String>> images = const []}) async {
-    // 示範版不連 AI：附的圖、需求單都不處理（照舊用認得的問法回答）
+    // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    if (images.isNotEmpty) {
+      return DocAnswer('示範版不會讀圖。正式版會看你附的照片、截圖，照畫面上的內容回答，例如按鈕是什麼意思、哪裡出錯了。', const [],
+          demoLabel: '示範版・附圖');
+    }
+    if (tickets && RegExp(r'需求單|回報|轉告|跟你們說|想要|希望|沒有這個功能|壞掉|存不起來|一直轉圈').hasMatch(question)) {
+      final bug = RegExp(r'壞|錯|轉圈|存不|當掉|打不開|閃退').hasMatch(question);
+      final t = question.trim();
+      return DocAnswer('我幫你把需求單寫好了，看一下內容，沒問題就按「送出」，想改可以直接改。', const [],
+          demoLabel: '示範版・正式版會照你說的整理',
+          ticket: SupportTicket(
+              kind: bug ? 'bug' : 'feature',
+              title: t.length > 20 ? t.substring(0, 20) : t,
+              body: '・$t',
+              screen: screen));
+    }
     // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理）。示範版照設定助理認得的幾種說法；
     // 訂位設定只有老闆能用（跟後台一樣）
     final owner = !_isManager;

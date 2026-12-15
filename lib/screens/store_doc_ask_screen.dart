@@ -133,8 +133,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   /// 唸出來、麥克風：掌櫃客服拿掉（第 3 輪），兩家店、問文件照舊
   bool get _voice => !_settings;
 
-  /// 附照片、截圖：只有掌櫃客服；示範版不連 AI，不放
-  bool get _canAttach => _settings && !AppConfig.demo;
+  /// 附照片、截圖：只有掌櫃客服（示範版也放，讓老闆預覽時點得到；示範版不讀圖，回一句說明）
+  bool get _canAttach => _settings;
 
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
