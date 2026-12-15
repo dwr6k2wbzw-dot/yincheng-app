@@ -29,6 +29,7 @@ import 'reservation_floor.dart';
 import 'reservation_timeline.dart';
 import 'store_hours_screen.dart';
 import '../widgets/read_only.dart';
+import '../widgets/settings_path.dart';
 
 /// 訂位管理（0050，老闆 2026-10-14）：老闆、店長、正職。客人在公開訂位頁訂位，這裡看清單、標到店／未到／取消、新增電話訂位。
 class ReservationsScreen extends StatefulWidget {
@@ -1974,7 +1975,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
 
   @override
   Widget build(BuildContext context) => UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
-        appBar: AppBar(title: const Text('訂位設定')),
+        appBar: AppBar(title: settingsTitle('訂位設定')),
         body: ListView(padding: const EdgeInsets.all(16), children: [
           _section(icon: Icons.storefront_outlined, title: '線上訂位', children: [
             SwitchListTile(

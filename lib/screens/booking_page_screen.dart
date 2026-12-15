@@ -16,6 +16,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/settings_path.dart';
 
 const _bookBase = AppConfig.bookBase;
 
@@ -305,14 +306,14 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
   Widget build(BuildContext context) {
     if (_loadError != null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('訂位頁的樣子')),
+        appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
         body: Center(
             child: Text(_loadError!, style: TextStyle(color: AppColors.bad))),
       );
     }
     if (_loading) {
       return Scaffold(
-          appBar: AppBar(title: const Text('訂位頁的樣子')),
+          appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
           body: const Center(child: CircularProgressIndicator()));
     }
     final langs = [
@@ -323,7 +324,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       _tab = 'zh';
     }
     return Scaffold(
-      appBar: AppBar(title: const Text('訂位頁的樣子')),
+      appBar: AppBar(title: settingsTitle('訂位頁的樣子')),
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [

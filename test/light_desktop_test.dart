@@ -91,12 +91,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('公版：⋯ → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
+  testWidgets('公版：⋯ → 我的帳號 → 外觀：跟手機設定、深色、淺色；選了馬上換、記在這台裝置', (tester) async {
     await _pump(tester, const Size(390, 844), palette: StorePalette.light);
     themeChoice.value = ThemeChoice.system;
     await tester.tap(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('更多')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('more-theme')));
+    // 外觀在「我的帳號」裡（老闆 2026-12-15）
+    await tester.tap(find.byKey(const Key('more-account')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('account-theme')));
     await tester.pumpAndSettle();
     for (final k in ['theme-system', 'theme-dark', 'theme-light']) {
       expect(find.byKey(Key(k)), findsOneWidget, reason: k);

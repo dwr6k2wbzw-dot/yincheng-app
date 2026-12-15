@@ -132,14 +132,24 @@ void main() {
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
     await _openMenu(tester);
-    for (final k in ['settings', 'members', 'plan', 'cloud', 'export', 'aiHub', 'docs', 'todo', 'help', 'theme', 'pwd', 'code', 'logout', 'delacct']) {
+    for (final k in ['settings', 'members', 'plan', 'cloud', 'export', 'aiHub', 'docs', 'todo', 'help', 'account', 'logout']) {
       expect(find.byKey(Key('more-$k')), findsOneWidget, reason: k);
     }
-    // 老闆 2026-12-15：許願單、客戶許願（平台）拿掉；AI 叫「AI 營運長」、員工叫「邀請成員」
-    expect(find.byKey(const Key('more-wish')), findsNothing);
-    expect(find.byKey(const Key('more-padmin')), findsNothing);
+    // 老闆 2026-12-15：許願單、客戶許願（平台）拿掉；AI 叫「AI 營運長」；員工頁全 App 叫「員工」；
+    // 外觀、手機通知、加到桌面、改密碼、邀請碼、刪除帳號收進「我的帳號」
+    for (final k in ['wish', 'padmin', 'theme', 'pwd', 'code', 'delacct', 'push', 'install']) {
+      expect(find.byKey(Key('more-$k')), findsNothing, reason: k);
+    }
     expect(find.text('AI 營運長'), findsOneWidget);
-    expect(find.text('邀請成員'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const Key('more-members')), matching: find.text('員工')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('more-account')));
+    await tester.pumpAndSettle();
+    for (final k in ['theme', 'pwd', 'code', 'delacct']) {
+      expect(find.byKey(Key('account-$k')), findsOneWidget, reason: k);
+    }
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _openMenu(tester);
     // AI 助理只留標題列那一個；待匯款在帳務分頁；店家資料在設定裡（老闆 2026-12-12）
     expect(find.byKey(const Key('more-store')), findsNothing);
     expect(find.byKey(const Key('more-ai')), findsNothing);

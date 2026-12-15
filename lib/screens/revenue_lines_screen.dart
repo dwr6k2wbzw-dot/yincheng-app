@@ -8,6 +8,7 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/settings_path.dart';
 
 /// 營收分類與收款方式（ops 0185，公版；只有老闆）。
 /// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
@@ -117,7 +118,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('營收分類與收款方式')),
+        appBar: AppBar(title: settingsTitle('收款方式與營收分類')),
         body: _error != null
             ? ErrorView(message: friendlyError(_error!), onRetry: _load)
             : _set == null

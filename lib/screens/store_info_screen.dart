@@ -16,6 +16,7 @@ import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart' show askPayrollCompany;
 import 'reservations_screen.dart';
+import '../widgets/settings_path.dart';
 
 /// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料；2026-12-12 起兩家店也有）。
 /// 一頁看到、也在這裡改：店名、類型、客人看到的店名地址電話（存在訂位設定）、訂位網址、損益表抬頭、薪資單抬頭
@@ -124,7 +125,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     final kind = storeKindLabel(StoreFeatures.of(m.storeName).storeKind);
     final sample = state.repo.isSampleStore(m.storeId);
     return Scaffold(
-      appBar: AppBar(title: const Text('店家資料')),
+      appBar: AppBar(title: settingsTitle('店家資料')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _err != null

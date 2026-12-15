@@ -21,6 +21,7 @@ import 'attendance_manage_screen.dart' show StaffEditScreen;
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
 import '../widgets/read_only.dart';
+import '../widgets/settings_path.dart';
 
 /// 員工（修改清單 #30，老闆 2026-12-06：成員、班表人員、員工資料合成一份名單；兩家店也一起改）：
 /// 一個人一列，標出 App 帳號、正職兼職、電話與薪資；點人看到班表、App 帳號、員工資料三段。
@@ -1456,7 +1457,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final settings = _settings;
     // 往下捲時把「新增員工」收起來，不擋最下面的開關和人（第四份報告 Q28）；往上捲、到頂又出來
     return ScrollHidesFab(builder: (_, showFab) => Scaffold(
-      appBar: AppBar(title: Text(pageTitle('員工', widget.membership.storeName)), actions: [
+      appBar: AppBar(title: AppConfig.selfSignup ? settingsTitle('員工') : Text(pageTitle('員工', widget.membership.storeName)), actions: [
         // 員工名冊搬家（ops 0170）：只有公版有入口；隱城／小城外這一份畫面不變
         if (AppConfig.selfSignup)
           appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),

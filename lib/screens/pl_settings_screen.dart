@@ -9,6 +9,7 @@ import '../data/pl_template.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/settings_path.dart';
 
 /// 損益設定（ops 0169，只有公版、只有老闆）：
 ///   * 還沒有會計科目：選業態套一組常用科目（只放科目，不放金額）
@@ -631,7 +632,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('損益設定')),
+      appBar: AppBar(title: settingsTitle('損益設定')),
       body: !_loaded
           ? (_loadError != null
               ? ErrorView(message: _loadError!, onRetry: _load)

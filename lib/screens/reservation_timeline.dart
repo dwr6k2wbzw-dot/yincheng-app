@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../app_state.dart';
 import '../data/biz_time.dart';
 import '../services/clock.dart';
@@ -13,6 +14,7 @@ import '../widgets/common.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
 import '../widgets/number_field.dart';
+import '../widgets/settings_path.dart';
 
 /// 訂位時間軸（0061，老闆 2026-10-17，參考 inline）：每張桌一列、橫向是時間，每組訂位一條色塊。
 /// 沒入座的訂位佔到入座為止（同一桌下一組開始前），入座後佔到清桌為止（老闆選「不限，直到清桌」）。
@@ -1128,7 +1130,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
           if (!didPop) Navigator.of(context).pop(_changed);
         },
         child: Scaffold(
-          appBar: AppBar(title: Text(pageTitle('桌位設定', widget.storeName))),
+          appBar: AppBar(title: AppConfig.selfSignup ? settingsTitle('桌位') : Text(pageTitle('桌位設定', widget.storeName))),
           body: FutureBuilder<(List<ReservationTable>, List<TableDayOff>)>(
             future: _future,
             builder: (context, snap) {

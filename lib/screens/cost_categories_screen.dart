@@ -8,6 +8,7 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
+import '../widgets/settings_path.dart';
 
 /// 進貨類別（ops 0165，公版）：類別跟著店，老闆可以新增、改名、停用。
 /// 不能刪（舊進貨要對得到）；已經有進貨的類別不能改「算在哪一類」（成本率會跟著變），資料庫也會擋。
@@ -77,7 +78,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('進貨類別')),
+    appBar: AppBar(title: settingsTitle('進貨類別')),
     floatingActionButton: FutureBuilder<List<CostCategory>>(
       future: _future,
       builder: (context, snap) => snap.hasData && snap.data!.isNotEmpty

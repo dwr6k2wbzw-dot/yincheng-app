@@ -25,6 +25,7 @@ import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 import '../widgets/time_picker24.dart';
 import '../data/shift_code_auto.dart';
+import '../widgets/settings_path.dart';
 
 part 'shift_auto_plan_screen.dart';
 
@@ -1573,7 +1574,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   Widget _scaffold(BuildContext context) {
     return Scaffold(
       // 用講的改排班設定（ops 0154）收進標題列的 AI 助理（老闆 2026-12-08「AI 助理只留一個入口」）
-      appBar: AppBar(title: const Text('排班條件')),
+      appBar: AppBar(title: settingsTitle('排班條件')),
       body: _error != null
           ? ErrorView(message: friendlyError(_error!), onRetry: _load)
           : _setup == null
@@ -2399,7 +2400,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
   Widget build(BuildContext context) {
     final o = _o;
     return Scaffold(
-      appBar: AppBar(title: const Text('班別與上班時間')),
+      appBar: AppBar(title: settingsTitle('班別與上班時間')),
       body: _error != null
           ? ErrorView(message: friendlyError(_error!), onRetry: _load)
           : o == null

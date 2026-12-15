@@ -6,6 +6,7 @@ import '../data/payroll.dart';
 import '../data/repository.dart' show friendlyError;
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/settings_path.dart';
 
 String _num(double v) => v % 1 == 0
     ? v.toStringAsFixed(0)
@@ -162,7 +163,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
     final repo = AppScope.of(context).repo;
     final store = widget.membership.storeId;
     return Scaffold(
-      appBar: AppBar(title: const Text('薪資設定')),
+      appBar: AppBar(title: settingsTitle('薪資設定')),
       body: _error != null
           ? ErrorView(
               message: friendlyError(_error!),
