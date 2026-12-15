@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'ai_connect.dart';
 import 'store_docs.dart';
+import 'support_ticket.dart' show SupportTicket, validateSupportTicket;
 import 'shift_off_rules.dart';
 
 import 'dart:async';
@@ -5465,6 +5466,37 @@ class DemoRepository implements Repository {
     return id;
   }
 
+  // 掌櫃客服的需求單（第 3 輪，示範）：跟許願單放同一份清單，標成客服寫的
+  @override
+  Future<String> createSupportTicket(String storeId,
+      {required String kind, required String title, required String body, String? screen}) async {
+    final list = _wishesOf(storeId);
+    final (te, be) = validateSupportTicket(title, body);
+    if (te != null || be != null) throw Exception('message: ${te ?? be},');
+    if (wishesThisMonth(list, toTaipei(DateTime.now())) >= platformWishMonthlyLimit) {
+      throw Exception('message: 這個月的需求單已經送滿 $platformWishMonthlyLimit 張，下個月再送,');
+    }
+    final id = 'pw-${++_seq}';
+    list.insert(
+      0,
+      PlatformWish(
+        id: id,
+        title: title.trim(),
+        body: body.trim(),
+        authorName: _myName,
+        status: PlatformWishStatus.received,
+        createdAt: DateTime.now(),
+        kind: kind,
+        screen: screen,
+        via: wishViaAssistant,
+      ),
+    );
+    return id;
+  }
+
+  @override
+  Future<void> notifyTicket(String storeId, String ticketId) async {}
+
   // 平台回覆許願單（ops 0159，示範）：帳號含 platform＝平台管理者。資料是虛構的幾家店，
   // 再加上這次示範在自己店寫的許願（回覆後自己店的許願單也看得到）
   bool get _isPlatformAdmin => _email.contains('platform');
@@ -5687,6 +5719,7 @@ class DemoRepository implements Repository {
       id: cur.wish.id, title: cur.wish.title, body: cur.wish.body, authorName: cur.wish.authorName,
       status: status, reply: r, createdAt: cur.wish.createdAt,
       repliedAt: changed ? now : cur.wish.repliedAt,
+      kind: cur.wish.kind, screen: cur.wish.screen, via: cur.wish.via,
     );
     final i = _adminOthers.indexWhere((x) => x.wish.id == cur.wish.id);
     if (i >= 0) {
@@ -10258,9 +10291,29 @@ class DemoRepository implements Repository {
 
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
-      {List<String> routes = const [], String? help, String? screen}) async {
+      {List<String> routes = const [],
+      String? help,
+      String? screen,
+      bool tickets = false,
+      List<Map<String, String>> images = const []}) async {
+    // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    if (images.isNotEmpty) {
+      return DocAnswer('示範版不會讀圖。正式版會看你附的照片、截圖，照畫面上的內容回答，例如按鈕是什麼意思、哪裡出錯了。', const [],
+          demoLabel: '示範版・附圖');
+    }
+    if (tickets && RegExp(r'需求單|回報|轉告|跟你們說|想要|希望|沒有這個功能|壞掉|存不起來|一直轉圈').hasMatch(question)) {
+      final bug = RegExp(r'壞|錯|轉圈|存不|當掉|打不開|閃退').hasMatch(question);
+      final t = question.trim();
+      return DocAnswer('我幫你把需求單寫好了，看一下內容，沒問題就按「送出」，想改可以直接改。', const [],
+          demoLabel: '示範版・正式版會照你說的整理',
+          ticket: SupportTicket(
+              kind: bug ? 'bug' : 'feature',
+              title: t.length > 20 ? t.substring(0, 20) : t,
+              body: '・$t',
+              screen: screen));
+    }
     // 公版：要改訂位／排班設定（老闆 2026-12-08 合進 AI 助理）。示範版照設定助理認得的幾種說法；
     // 訂位設定只有老闆能用（跟後台一樣）
     final owner = !_isManager;

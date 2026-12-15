@@ -76,6 +76,10 @@ class _PlatformWishesScreenState extends State<PlatformWishesScreen> {
             controller: ctl,
             padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
             children: [
+              if (w.isTicket) ...[
+                WishTicketTags(wish: w),
+                const SizedBox(height: 8),
+              ],
               Text(
                 w.title,
                 style: const TextStyle(
@@ -231,6 +235,10 @@ class _WishCard extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                if (wish.isTicket) ...[
+                  WishTicketTags(wish: wish),
+                  const SizedBox(height: 8),
+                ],
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -323,6 +331,30 @@ class _ReplyBlock extends StatelessWidget {
           ],
         ),
       );
+}
+
+/// 客服寫的需求單（掌櫃客服第 3 輪）：「需求單・功能／問題」，有分頁再寫在哪一頁；自己寫的許願單不顯示
+class WishTicketTags extends StatelessWidget {
+  const WishTicketTags({super.key, required this.wish});
+  final PlatformWish wish;
+  @override
+  Widget build(BuildContext context) {
+    final tag = wishTicketTag(wish);
+    if (tag == null) return const SizedBox.shrink();
+    Widget chip(String text, Color color) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+          decoration: BoxDecoration(
+            border: Border.all(color: color.withValues(alpha: 0.5)),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+          ),
+          child: Text(text,
+              style: TextStyle(fontSize: AppType.caption, color: color)),
+        );
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      chip(tag, wish.kind == wishKindBug ? AppColors.bad : AppColors.primary),
+      if (wish.screen != null) chip(wish.screen!, AppColors.muted),
+    ]);
+  }
 }
 
 class WishStatusChip extends StatelessWidget {

@@ -6,6 +6,7 @@ import '../data/repository.dart';
 import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'platform_wishes_screen.dart' show WishTicketTags;
 
 /// 客戶許願（平台）（ops 0159）：平台管理者看所有店寫的許願單、改狀態、寫回覆。
 /// 只有公版那一份（SELF_SIGNUP）、而且 platform_admin_me() 是 true 的人才有入口；
@@ -246,6 +247,10 @@ class _AdminWishCard extends StatelessWidget {
                   _AdminStatusChip(status: w.status),
                 ],
               ),
+              if (w.isTicket) ...[
+                const SizedBox(height: 8),
+                WishTicketTags(wish: w),
+              ],
               const SizedBox(height: 6),
               Text(
                 w.title,
@@ -362,6 +367,10 @@ class _ReplySheetState extends State<_ReplySheet> {
                 fontWeight: AppFont.label,
               ),
             ),
+            if (w.isTicket) ...[
+              const SizedBox(height: 6),
+              WishTicketTags(wish: w),
+            ],
             const SizedBox(height: 4),
             Text(
               w.title,

@@ -23,6 +23,14 @@ String platformWishStatusLabel(PlatformWishStatus s) => switch (s) {
   PlatformWishStatus.done => '做好了',
 };
 
+/// 需求單（掌櫃客服第 3 輪，老闆 2026-12-15）：客服幫店家寫好、店家按「送出」的，存在同一張表。
+/// kind：feature＝功能、bug＝問題；via：app＝許願單自己寫的、assistant＝客服寫的需求單
+const wishKindFeature = 'feature', wishKindBug = 'bug';
+const wishViaApp = 'app', wishViaAssistant = 'assistant';
+
+/// 需求單的種類名稱（功能／問題）；不認得的當功能
+String wishKindLabel(String kind) => kind == wishKindBug ? '問題' : '功能';
+
 class PlatformWish {
   final String id;
   final String title;
@@ -32,6 +40,18 @@ class PlatformWish {
   final String? reply;
   final DateTime createdAt;
   final DateTime? repliedAt;
+
+  /// feature／bug（資料庫還沒更新時一律 feature）
+  final String kind;
+
+  /// 客服寫需求單時在哪個分頁（總覽、營收…）；沒有＝null
+  final String? screen;
+
+  /// app／assistant（資料庫還沒更新時一律 app）
+  final String via;
+
+  /// 客服寫的需求單
+  bool get isTicket => via == wishViaAssistant;
   const PlatformWish({
     required this.id,
     required this.title,
@@ -41,6 +61,9 @@ class PlatformWish {
     this.reply,
     required this.createdAt,
     this.repliedAt,
+    this.kind = wishKindFeature,
+    this.screen,
+    this.via = wishViaApp,
   });
 
   factory PlatformWish.fromRow(Map<String, dynamic> r) => PlatformWish(
@@ -54,8 +77,20 @@ class PlatformWish {
     repliedAt: r['replied_at'] == null
         ? null
         : DateTime.parse(r['replied_at'] as String),
+    // 資料庫還沒有這三欄時照舊（許願單、功能）
+    kind: r['kind'] == wishKindBug ? wishKindBug : wishKindFeature,
+    screen: _nonEmpty(r['screen']),
+    via: r['via'] == wishViaAssistant ? wishViaAssistant : wishViaApp,
   );
 }
+
+String? _nonEmpty(Object? v) {
+  final t = v is String ? v.trim() : '';
+  return t.isEmpty ? null : t;
+}
+
+/// 清單上的小標籤：客服寫的需求單寫「需求單・功能」「需求單・問題」，自己寫的許願單沒有
+String? wishTicketTag(PlatformWish w) => w.isTicket ? '需求單・${wishKindLabel(w.kind)}' : null;
 
 /// 「想要什麼」「為什麼」合成資料庫的一段內容（為什麼可以不寫）
 String composeWishBody(String what, String why) {

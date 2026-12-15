@@ -32,6 +32,7 @@ import 'shift_links.dart';
 import 'staff_import.dart';
 import 'staff_order.dart';
 import 'store_docs.dart';
+import 'support_ticket.dart';
 import 'schedule_publish.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
@@ -3163,12 +3164,21 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<PlatformWish>> platformWishes(String storeId) async {
-    final rows = await _db
+    const cols = 'id, title, body, author_name, status, reply, created_at, replied_at';
+    Future<List<Map<String, dynamic>>> read(String select) => _db
         .from('platform_wishes')
-        .select('id, title, body, author_name, status, reply, created_at, replied_at')
+        .select(select)
         .eq('store_id', storeId)
         .order('created_at', ascending: false)
         .limit(200);
+    List<Map<String, dynamic>> rows;
+    try {
+      // 需求單（掌櫃客服第 3 輪）多三欄；資料庫還沒更新時退回舊的欄位
+      rows = await read('$cols, kind, screen, via');
+    } on PostgrestException catch (e) {
+      if (e.code != '42703' && e.code != 'PGRST204') rethrow;
+      rows = await read(cols);
+    }
     return [for (final r in rows) PlatformWish.fromRow(r)];
   }
 
@@ -4543,32 +4553,49 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
-      {List<String> routes = const [], String? help, String? screen}) async {
+      {List<String> routes = const [],
+      String? help,
+      String? screen,
+      bool tickets = false,
+      List<Map<String, String>> images = const []}) async {
     try {
-      final r = await _db.functions.invoke('assistant', body: {
-        'store_id': storeId,
-        'question': question,
-        'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
-        if (routes.isNotEmpty) 'routes': routes,
-        if (help != null) 'help': help,
-        if (screen != null) 'screen': screen,
-      });
+      final r = await _db.functions.invoke('assistant',
+          body: assistantRequestBody(
+              storeId: storeId,
+              question: question,
+              history: history,
+              routes: routes,
+              help: help,
+              screen: screen,
+              tickets: tickets,
+              images: images));
       final d = r.data;
-      // 要改訂位／排班設定：列出改前 → 改後，按確認才由 App 用自己的身分寫
-      final kind = d is Map ? d['kind'] : null;
-      if (d is Map && d['ok'] == true && (kind == 'booking' || kind == 'shift')) {
-        final reply = AssistReply.fromJson({...Map<String, dynamic>.from(d), 'reply': d['answer']});
-        return DocAnswer(reply.reply, const [], proposal: reply, target: kind as String);
-      }
-      if (d is Map && d['ok'] == true) {
-        return DocAnswer(d['answer'] as String,
-            [for (final x in (d['sources'] as List? ?? const [])) DocSource.fromJson(Map<String, dynamic>.from(x as Map))]);
-      }
+      final a = assistantAnswerFromJson(d);
+      if (a != null) return a;
       throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : '暫時無法回答，請再問一次');
     } on FunctionException catch (e) {
       final d = e.details;
       throw DocAskError(d is Map && d['error'] is String ? d['error'] as String : e.status == 404 ? 'AI 助理還沒開通' : '暫時連不上，請稍後再試');
     }
+  }
+
+  @override
+  Future<String> createSupportTicket(String storeId,
+          {required String kind, required String title, required String body, String? screen}) async =>
+      await _db.rpc('support_ticket_create', params: {
+        'p_store': storeId,
+        'p_kind': kind,
+        'p_title': title,
+        'p_body': body,
+        'p_screen': screen,
+      }) as String;
+
+  @override
+  Future<void> notifyTicket(String storeId, String ticketId) async {
+    try {
+      await _db.functions.invoke('assistant',
+          body: {'action': 'ticket_notify', 'store_id': storeId, 'ticket_id': ticketId});
+    } catch (_) {/* 通知失敗不影響需求單已經送出 */}
   }
 
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -10,12 +12,15 @@ import '../data/repository.dart';
 import '../data/store_docs.dart';
 import '../data/store_features.dart';
 import '../data/start_todo.dart' show markStaffingConfirmed;
+import '../data/support_ticket.dart';
+import '../services/slip_scan.dart' show dataUrlBytes, pickSlipImage;
 import '../services/voice.dart' as voice;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
 import 'assistant_chat_screen.dart';
 import 'ai_hub_screen.dart';
+import 'platform_wishes_screen.dart';
 import 'store_doc_detail_screen.dart';
 
 /// 問資料（ops 0176）：打字或說話問，AI 只用你看得到的文件（＋最近的進貨價格）回答，附上是哪份文件、第幾頁。
@@ -31,6 +36,10 @@ import 'store_doc_detail_screen.dart';
 ///
 /// 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名「掌櫃客服」，開場四個問題照目前的分頁排，
 /// 問的時候帶 [screen]（從哪個分頁打開），客服先照那一頁回答。
+///
+/// 掌櫃客服第 3 輪（老闆 2026-12-15，只在公版 [_settings]）：拿掉「唸出來」和麥克風；
+/// 可以附照片、截圖（一題最多 3 張，有附圖的每問一次算一次 AI 次數）；
+/// 做不到、壞掉的，客服幫你寫需求單（功能／問題），你看過、可以改，按「送出」才寄到平台。
 class StoreDocAskScreen extends StatefulWidget {
   const StoreDocAskScreen(
       {super.key,
@@ -38,7 +47,8 @@ class StoreDocAskScreen extends StatefulWidget {
       this.aboutDoc,
       this.assistant = false,
       this.screen,
-      this.saas = AppConfig.selfSignup});
+      this.saas = AppConfig.selfSignup,
+      this.pickImage});
   final Membership membership;
 
   /// 公版：可以用講的改訂位、排班設定，問「怎麼用 App」照說明回答（測試可以直接打開）
@@ -53,13 +63,19 @@ class StoreDocAskScreen extends StatefulWidget {
   /// 公版：從哪個分頁打開（總覽、營收、帳務…），問的時候帶給客服
   final String? screen;
 
+  /// 掌櫃客服附圖時選圖（回 data URL，取消回 null）；沒給＝從手機相簿選（測試可以換掉）
+  final Future<String?> Function()? pickImage;
+
   @override
   State<StoreDocAskScreen> createState() => _StoreDocAskScreenState();
 }
 
 class _Turn {
-  _Turn(this.q);
+  _Turn(this.q, {this.images = const []});
   final String q;
+
+  /// 這一題附的圖（data URL），只顯示在自己那一則、不再送一次
+  final List<String> images;
   DocAnswer? answer;
   String? error;
 
@@ -67,6 +83,30 @@ class _Turn {
   bool? applied;
 
   bool get hasProposal => answer?.proposal?.changes.isNotEmpty ?? false;
+
+  // 需求單（第 3 輪）：可以改種類、標題、內容；sent：null＝還沒決定、true＝送出了、false＝不用送
+  String ticketKind = wishKindFeature;
+  TextEditingController? ticketTitle, ticketBody;
+  String? ticketTitleError, ticketBodyError;
+  bool? ticketSent;
+  bool ticketSending = false;
+
+  bool get hasTicket => answer?.ticket != null;
+
+  /// 拿到回答時把需求單放進可以改的欄位
+  void setAnswer(DocAnswer a) {
+    answer = a;
+    final t = a.ticket;
+    if (t == null) return;
+    ticketKind = t.kind;
+    ticketTitle = TextEditingController(text: t.title);
+    ticketBody = TextEditingController(text: t.body);
+  }
+
+  void dispose() {
+    ticketTitle?.dispose();
+    ticketBody?.dispose();
+  }
 }
 
 class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
@@ -79,12 +119,22 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   bool _speak = false;
   final bool _canListen = voice.speechInputSupported();
 
+  /// 掌櫃客服：還沒送出的附圖（data URL）
+  final List<String> _images = [];
+  bool _picking = false;
+
   Repository get _repo => AppScope.of(context).repo;
 
   /// 公版的 AI 助理：可以改設定、照說明回答
   bool get _settings =>
       widget.assistant && widget.saas && widget.aboutDoc == null;
   bool get _owner => widget.membership.role == Role.owner;
+
+  /// 唸出來、麥克風：掌櫃客服拿掉（第 3 輪），兩家店、問文件照舊
+  bool get _voice => !_settings;
+
+  /// 附照片、截圖：只有掌櫃客服（示範版也放，讓老闆預覽時點得到；示範版不讀圖，回一句說明）
+  bool get _canAttach => _settings;
 
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
@@ -133,6 +183,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   void dispose() {
     voice.stopSpeaking();
     voice.stopListening();
+    for (final t in _turns) {
+      t.dispose();
+    }
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -147,15 +200,18 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
 
   Future<void> _send([String? text]) async {
     final q = (text ?? _input.text).trim();
-    if (q.isEmpty || _asking) return;
+    final images = _canAttach ? List<String>.of(_images) : const <String>[];
+    if ((q.isEmpty && images.isEmpty) || _asking) return;
     voice.stopSpeaking();
     final history = [
       for (final t
           in _turns.reversed.take(widget.assistant ? 6 : 3).toList().reversed)
-        if (t.answer != null) (t.q, _historyText(t)),
+        if (t.answer != null)
+          (questionWithImageNote(t.q, t.images.length), _historyText(t)),
     ];
-    final turn = _Turn(q);
+    final turn = _Turn(q, images: images);
     setState(() {
+      _images.clear();
       // 還沒決定的建議：問了新的就當作不用（避免用舊的「改前」套用，同用講的改設定）
       for (final t in _turns) {
         if (t.hasProposal && t.applied == null) t.applied = false;
@@ -167,16 +223,19 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     _toBottom();
     final about = widget.aboutDoc;
     try {
-      final text = about == null ? q : '（關於「${about.title}」）$q';
+      final asked = q.isEmpty ? imageOnlyQuestion : q;
+      final text = about == null ? asked : '（關於「${about.title}」）$asked';
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
               routes: _settings ? const ['booking', 'shift'] : const [],
               help: _settings ? helpForAi() : null,
-              screen: _settings ? widget.screen : null)
+              screen: _settings ? widget.screen : null,
+              tickets: _settings,
+              images: [for (final i in images) assistantImage(i)])
           : await _repo.askStoreDocs(widget.membership.storeId, text, history);
       if (!mounted) return;
-      setState(() => turn.answer = a);
-      if (_speak) voice.speak(a.answer);
+      setState(() => turn.setAnswer(a));
+      if (_speak && _voice) voice.speak(a.answer);
     } catch (e) {
       if (!mounted) return;
       setState(
@@ -190,6 +249,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   /// 前面的對話：建議改什麼、有沒有套用也帶過去（接著說「改成 750 好了」才接得上）
   String _historyText(_Turn t) {
     final a = t.answer!;
+    if (t.hasTicket) {
+      return '${a.answer}\n${supportTicketHistoryNote(t.ticketTitle!.text, t.ticketSent)}';
+    }
     if (!t.hasProposal) return a.answer;
     return [
       a.answer,
@@ -227,6 +289,52 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       if (mounted) setState(() => _applying = false);
     }
   }
+
+  /// 附照片、截圖（掌櫃客服）：從相簿選一張，最多 3 張
+  Future<void> _addImage() async {
+    if (_picking || _images.length >= supportImageMax) return;
+    setState(() => _picking = true);
+    try {
+      final url = await (widget.pickImage ?? () => pickSlipImage(fromLibrary: true))();
+      if (!mounted || url == null) return;
+      setState(() {
+        if (_images.length < supportImageMax) _images.add(url);
+      });
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  /// 送出客服寫的需求單：先檢查，存好再通知平台（通知不等、失敗也不管）
+  Future<void> _sendTicket(_Turn t) async {
+    final title = t.ticketTitle!.text.trim(), body = t.ticketBody!.text.trim();
+    final (te, be) = validateSupportTicket(title, body);
+    setState(() {
+      t.ticketTitleError = te;
+      t.ticketBodyError = be;
+    });
+    if (te != null || be != null || t.ticketSending) return;
+    final store = widget.membership.storeId;
+    // 先拿好 repo：存好時就算他已經離開這頁，通知也照樣寄
+    final repo = _repo;
+    setState(() => t.ticketSending = true);
+    try {
+      final id = await repo.createSupportTicket(store,
+          kind: t.ticketKind, title: title, body: body, screen: t.answer!.ticket!.screen);
+      unawaited(repo.notifyTicket(store, id).catchError((_) {}));
+      if (!mounted) return;
+      setState(() => t.ticketSent = true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => t.ticketSending = false);
+    }
+  }
+
+  void _openTickets() => Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PlatformWishesScreen(membership: widget.membership)));
 
   /// 最近用 AI 改的：訂位（只有老闆）、排班放在一起
   Future<void> _openHistory() async {
@@ -298,7 +406,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                 icon: Icons.history,
                 label: '最近的修改',
                 onPressed: _openHistory),
-          if (narrow)
+          if (_voice && narrow)
             IconButton(
               tooltip: _speak ? '唸出來：開' : '唸出來：關',
               onPressed: () {
@@ -308,7 +416,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
               icon: Icon(_speak ? Icons.volume_up : Icons.volume_off_outlined,
                   color: _speak ? AppColors.primary : AppColors.muted),
             )
-          else
+          else if (_voice)
             Padding(
               padding: const EdgeInsets.only(right: 8),
               child: TextButton.icon(
@@ -358,7 +466,11 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                     onDismiss: (t) => setState(() => t.applied = false),
                     onUndo: _openHistory,
                     onSource: _openSource,
-                    onSpeak: (t) => voice.speak(t),
+                    onSpeak: _voice ? (t) => voice.speak(t) : null,
+                    onTicketKind: (t, k) => setState(() => t.ticketKind = k),
+                    onTicketSend: _sendTicket,
+                    onTicketSkip: (t) => setState(() => t.ticketSent = false),
+                    onTickets: _openTickets,
                   ),
                 ),
         ),
@@ -366,9 +478,14 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
           controller: _input,
           asking: _asking,
           listening: _listening,
-          canListen: _canListen,
+          canListen: _voice && _canListen,
+          voiceHint: _voice,
           onSend: () => _send(),
           onMic: _listen,
+          images: _canAttach ? _images : null,
+          picking: _picking,
+          onAddImage: _addImage,
+          onRemoveImage: (i) => setState(() => _images.removeAt(i)),
         ),
       ]),
     );
@@ -475,16 +592,27 @@ class _TurnView extends StatelessWidget {
   const _TurnView(
       {required this.turn,
       required this.onSource,
-      required this.onSpeak,
+      this.onSpeak,
       this.assistant = false,
       this.applying = false,
       this.onApply,
       this.onDismiss,
-      this.onUndo});
+      this.onUndo,
+      this.onTicketKind,
+      this.onTicketSend,
+      this.onTicketSkip,
+      this.onTickets});
   final _Turn turn;
   final bool assistant;
   final ValueChanged<DocSource> onSource;
-  final ValueChanged<String> onSpeak;
+
+  /// 每則回答的「唸出來」；null＝不放（掌櫃客服）
+  final ValueChanged<String>? onSpeak;
+
+  /// 需求單（掌櫃客服第 3 輪）
+  final void Function(_Turn, String)? onTicketKind;
+  final ValueChanged<_Turn>? onTicketSend, onTicketSkip;
+  final VoidCallback? onTickets;
 
   /// 改設定的建議（公版 AI 助理）
   final bool applying;
@@ -507,8 +635,23 @@ class _TurnView extends StatelessWidget {
                 bottomLeft: Radius.circular(AppRadius.md),
                 bottomRight: Radius.circular(AppRadius.xs)),
           ),
-          child: Text(turn.q,
-              style: const TextStyle(fontSize: AppType.body, height: 1.5)),
+          child: turn.images.isEmpty
+              ? Text(turn.q,
+                  style: const TextStyle(fontSize: AppType.body, height: 1.5))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Wrap(spacing: 6, runSpacing: 6, children: [
+                      for (final i in turn.images) _Thumb(dataUrl: i, size: 72),
+                    ]),
+                    if (turn.q.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(turn.q,
+                          style: const TextStyle(
+                              fontSize: AppType.body, height: 1.5)),
+                    ],
+                  ]),
         ),
       ),
       Align(
@@ -577,6 +720,17 @@ class _TurnView extends StatelessWidget {
                               onUndo: () => onUndo?.call(),
                             ),
                           ],
+                          // 客服寫好的需求單：看過、可以改，按「送出」才寄
+                          if (turn.hasTicket) ...[
+                            const SizedBox(height: 10),
+                            _TicketCard(
+                              turn: turn,
+                              onKind: (k) => onTicketKind?.call(turn, k),
+                              onSend: () => onTicketSend?.call(turn),
+                              onSkip: () => onTicketSkip?.call(turn),
+                              onList: () => onTickets?.call(),
+                            ),
+                          ],
                           if (a.sources.isNotEmpty) ...[
                             const SizedBox(height: 10),
                             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -585,16 +739,19 @@ class _TurnView extends StatelessWidget {
                                     source: s, onTap: () => onSource(s)),
                             ]),
                           ],
-                          Align(
-                            alignment: Alignment.centerRight,
-                            child: IconButton(
-                              tooltip: '唸出來',
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => onSpeak(a.answer),
-                              icon: Icon(Icons.volume_up_outlined,
-                                  size: 18, color: AppColors.muted),
-                            ),
-                          ),
+                          if (onSpeak != null)
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: IconButton(
+                                tooltip: '唸出來',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () => onSpeak!(a.answer),
+                                icon: Icon(Icons.volume_up_outlined,
+                                    size: 18, color: AppColors.muted),
+                              ),
+                            )
+                          else
+                            const SizedBox(height: 4),
                         ]),
         ),
       ),
@@ -653,71 +810,294 @@ class _Composer extends StatelessWidget {
     required this.canListen,
     required this.onSend,
     required this.onMic,
+    this.voiceHint = true,
+    this.images,
+    this.picking = false,
+    this.onAddImage,
+    this.onRemoveImage,
   });
   final TextEditingController controller;
   final bool asking, listening, canListen;
   final VoidCallback onSend, onMic;
+
+  /// 提示字講不講麥克風（掌櫃客服不講）
+  final bool voiceHint;
+
+  /// 掌櫃客服：還沒送出的附圖；null＝不能附圖（兩家店、問文件、示範版）
+  final List<String>? images;
+  final bool picking;
+  final VoidCallback? onAddImage;
+  final ValueChanged<int>? onRemoveImage;
+
   @override
-  Widget build(BuildContext context) => SafeArea(
-        top: false,
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
-          decoration: BoxDecoration(
-              color: AppColors.bg,
-              border: Border(top: BorderSide(color: AppColors.line))),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            if (listening)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('正在聽…說完會自動送出，再按一次停止',
-                    style: TextStyle(
-                        color: AppColors.primary, fontSize: AppType.small)),
-              ),
-            Row(children: [
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  enabled: !asking && !listening,
-                  minLines: 1,
-                  maxLines: 4,
-                  maxLength: 500,
-                  textInputAction: TextInputAction.send,
-                  onSubmitted: (_) => onSend(),
-                  decoration: InputDecoration(
-                    hintText: canListen ? '打字，或按麥克風用說的' : '打字問（也可以用鍵盤上的麥克風）',
-                    counterText: '',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              if (canListen)
-                IconButton.filled(
-                  tooltip: listening ? '停止' : '用說的',
-                  style: IconButton.styleFrom(
-                    backgroundColor:
-                        listening ? AppColors.bad : AppColors.primary,
-                    foregroundColor: AppColors.onPrimary,
-                    minimumSize: const Size(48, 48),
-                  ),
-                  onPressed: asking ? null : onMic,
-                  icon: Icon(listening ? Icons.stop : Icons.mic_none),
-                ),
-              if (canListen) const SizedBox(width: 4),
+  Widget build(BuildContext context) {
+    final imgs = images;
+    final full = imgs != null && imgs.length >= supportImageMax;
+    return SafeArea(
+      top: false,
+      child: Container(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+        decoration: BoxDecoration(
+            color: AppColors.bg,
+            border: Border(top: BorderSide(color: AppColors.line))),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (listening)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text('正在聽…說完會自動送出，再按一次停止',
+                  style: TextStyle(
+                      color: AppColors.primary, fontSize: AppType.small)),
+            ),
+          // 附的圖：小縮圖，右上角 ✕ 拿掉；有圖時說明會算 AI 次數（老闆選的）
+          if (imgs != null && imgs.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final (i, url) in imgs.indexed)
+                        Stack(clipBehavior: Clip.none, children: [
+                          _Thumb(dataUrl: url, size: 56),
+                          Positioned(
+                            top: -10,
+                            right: -10,
+                            child: IconButton(
+                              key: Key('support-image-remove-$i'),
+                              tooltip: '拿掉這張',
+                              visualDensity: VisualDensity.compact,
+                              style: IconButton.styleFrom(
+                                  backgroundColor: AppColors.cardHigh,
+                                  minimumSize: const Size(28, 28),
+                                  padding: EdgeInsets.zero),
+                              onPressed: asking
+                                  ? null
+                                  : () => onRemoveImage?.call(i),
+                              icon: Icon(Icons.close,
+                                  size: 16, color: AppColors.text),
+                            ),
+                          ),
+                        ]),
+                    ]),
+                    const SizedBox(height: 6),
+                    Text('有附圖片的問題，每問一次算一次 AI 次數',
+                        style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: AppType.caption)),
+                  ]),
+            ),
+          Row(children: [
+            if (imgs != null) ...[
               IconButton(
-                tooltip: '送出',
+                key: const Key('support-add-image'),
+                tooltip: full ? '最多附 $supportImageMax 張' : '附照片、截圖',
                 style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
-                onPressed: asking || listening ? null : onSend,
-                icon: asking
-                    ? SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: AppColors.primary))
-                    : Icon(Icons.send, color: AppColors.primary),
+                onPressed: asking || picking || full ? null : onAddImage,
+                icon: Icon(Icons.add_photo_alternate_outlined,
+                    color: full ? AppColors.muted : AppColors.primary),
               ),
-            ]),
+              const SizedBox(width: 4),
+            ],
+            Expanded(
+              child: TextField(
+                controller: controller,
+                enabled: !asking && !listening,
+                minLines: 1,
+                maxLines: 4,
+                maxLength: 500,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => onSend(),
+                decoration: InputDecoration(
+                  hintText: imgs != null
+                      ? '打字問，或附照片、截圖'
+                      : !voiceHint
+                          ? '打字問'
+                          : canListen
+                              ? '打字，或按麥克風用說的'
+                              : '打字問（也可以用鍵盤上的麥克風）',
+                  counterText: '',
+                  isDense: true,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            if (canListen)
+              IconButton.filled(
+                tooltip: listening ? '停止' : '用說的',
+                style: IconButton.styleFrom(
+                  backgroundColor:
+                      listening ? AppColors.bad : AppColors.primary,
+                  foregroundColor: AppColors.onPrimary,
+                  minimumSize: const Size(48, 48),
+                ),
+                onPressed: asking ? null : onMic,
+                icon: Icon(listening ? Icons.stop : Icons.mic_none),
+              ),
+            if (canListen) const SizedBox(width: 4),
+            IconButton(
+              tooltip: '送出',
+              style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: asking || listening ? null : onSend,
+              icon: asking
+                  ? SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: AppColors.primary))
+                  : Icon(Icons.send, color: AppColors.primary),
+            ),
           ]),
-        ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// 附的圖的小縮圖（圓角、裁成正方形）
+class _Thumb extends StatelessWidget {
+  const _Thumb({required this.dataUrl, required this.size});
+  final String dataUrl;
+  final double size;
+  @override
+  Widget build(BuildContext context) => ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        child: Image.memory(dataUrlBytes(dataUrl),
+            width: size,
+            height: size,
+            fit: BoxFit.cover,
+            gaplessPlayback: true,
+            errorBuilder: (_, __, ___) => Container(
+                width: size,
+                height: size,
+                color: AppColors.cardHigh,
+                child: Icon(Icons.image_outlined,
+                    size: 20, color: AppColors.muted))),
       );
+}
+
+/// 客服寫好的需求單（掌櫃客服第 3 輪）：種類（功能／問題）、標題、內容都可以改，按「送出」才寄到平台
+class _TicketCard extends StatelessWidget {
+  const _TicketCard({
+    required this.turn,
+    required this.onKind,
+    required this.onSend,
+    required this.onSkip,
+    required this.onList,
+  });
+  final _Turn turn;
+  final ValueChanged<String> onKind;
+  final VoidCallback onSend, onSkip, onList;
+
+  @override
+  Widget build(BuildContext context) {
+    final sent = turn.ticketSent;
+    final busy = turn.ticketSending;
+    final head = Row(children: [
+      Icon(Icons.assignment_outlined, size: 18, color: AppColors.primary),
+      const SizedBox(width: 6),
+      const Text('需求單',
+          style: TextStyle(
+              fontWeight: AppFont.heading, fontSize: AppType.body)),
+    ]);
+    if (sent == true) {
+      return SectionCard(
+        key: const Key('ticket-card'),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          head,
+          const SizedBox(height: 8),
+          Text('${wishKindLabel(turn.ticketKind)}・${turn.ticketTitle!.text.trim()}',
+              style: const TextStyle(height: 1.45)),
+          const SizedBox(height: 10),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Icon(Icons.check_circle, size: 18, color: AppColors.good),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text('已送出，我們回覆後你會收到通知',
+                  style: TextStyle(
+                      color: AppColors.good, fontSize: AppType.small)),
+            ),
+          ]),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: TextButton(
+                key: const Key('ticket-list'),
+                onPressed: onList,
+                child: const Text('看送過的需求單')),
+          ),
+        ]),
+      );
+    }
+    if (sent == false) {
+      return SectionCard(
+        key: const Key('ticket-card'),
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          head,
+          const SizedBox(height: 8),
+          Text('沒有送出',
+              style:
+                  TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ]),
+      );
+    }
+    return SectionCard(
+      key: const Key('ticket-card'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        head,
+        const SizedBox(height: 4),
+        Text('看一下，要改直接改，按「送出」才會寄給我們。',
+            style: TextStyle(
+                color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, children: [
+          for (final k in const [wishKindFeature, wishKindBug])
+            ChoiceChip(
+              key: Key('ticket-kind-$k'),
+              label: Text(wishKindLabel(k)),
+              selected: turn.ticketKind == k,
+              onSelected: busy ? null : (_) => onKind(k),
+            ),
+        ]),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('ticket-title'),
+          controller: turn.ticketTitle,
+          enabled: !busy,
+          maxLength: supportTicketTitleMax,
+          decoration: InputDecoration(
+              labelText: '標題', errorText: turn.ticketTitleError),
+        ),
+        const SizedBox(height: 4),
+        TextField(
+          key: const Key('ticket-body'),
+          controller: turn.ticketBody,
+          enabled: !busy,
+          minLines: 3,
+          maxLines: 8,
+          maxLength: supportTicketBodyMax,
+          decoration: InputDecoration(
+              labelText: '內容',
+              alignLabelWithHint: true,
+              errorText: turn.ticketBodyError),
+        ),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: FilledButton(
+              key: const Key('ticket-send'),
+              onPressed: busy ? null : onSend,
+              child: Text(busy ? '送出中…' : '送出'),
+            ),
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+              key: const Key('ticket-skip'),
+              onPressed: busy ? null : onSkip,
+              child: const Text('不用送')),
+        ]),
+      ]),
+    );
+  }
 }
