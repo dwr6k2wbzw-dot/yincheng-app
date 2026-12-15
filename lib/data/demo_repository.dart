@@ -5023,7 +5023,7 @@ class DemoRepository implements Repository {
     final writes = <void Function()>[];
     for (final c in changes) {
       final id = c['id'], before = c['before'], after = c['after'] as String?;
-      if (!AssistChange.fixCategoryNames.containsKey(after)) throw Exception('message: 大項只能是房租、人事或雜項,');
+      if (!AssistChange.fixCategoryNames.containsKey(after)) throw Exception('message: 大項只能是租金、人事或雜項,');
       void stale() =>
           throw Exception('message: SUPPORT_FIX_STALE：資料在你按確認之前被改過了，這次沒有修正，請重新問一次,');
       switch ((c['op'], c['table'])) {
