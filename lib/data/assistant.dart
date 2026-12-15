@@ -6,8 +6,8 @@ import 'models.dart';
 
 bool canUseAssistant(Membership m) => m.role == Role.owner || m.role == Role.manager;
 
-/// 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版的 AI 助理改叫這個名字（兩家店照舊叫 AI 助理）
-const supportTitle = '掌櫃客服';
+/// 公版的 AI 客服的名字（兩家店照舊叫 AI 助理）：第 1 輪 B 叫「掌櫃客服」，老闆 2026-12-15 改叫「小掌櫃」
+const supportTitle = '小掌櫃';
 
 /// 掌櫃客服開場的四個問題：目前在哪個分頁，就把跟那一頁有關的放第一個。
 /// 店長看不到損益、人事、支出（資料庫也擋），所以店長換成看得到的。

@@ -328,7 +328,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           ? LabeledIconButton(
                               key: ValueKey('ai-${m.storeId}'),
                               icon: const Icon(Icons.forum_outlined),
-                              label: '客服',
+                              label: supportTitle,
                               semanticLabel: supportTitle,
                               onPressed: () => _openAssistant(m, labels[tab]))
                           : IconButton(
