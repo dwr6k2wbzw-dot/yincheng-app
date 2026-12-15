@@ -8,7 +8,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
 
 void main() {
-  test('上個月的帳：世代那兩筆在租金分頁、都有連結；老闆自己加的沒有；下個月的帳沒有', () async {
+  test('上個月的帳：世代那兩筆在房租分頁、都有連結；老闆自己加的沒有；下個月的帳沒有', () async {
     SharedPreferences.setMockInitialValues({});
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
@@ -16,7 +16,7 @@ void main() {
     final b = bizMonth();
     final last = DateTime(b.year, b.month - 1);
     final id = await repo.savePayableManual(
-        m.storeId, last, const PayableManual(name: '倉庫租金', amount: 3000, payDay: 10, category: 'rent'));
+        m.storeId, last, const PayableManual(name: '倉庫房租', amount: 3000, payDay: 10, category: 'rent'));
 
     final rent = (await repo.payablesMonth(m.storeId, last)).where((i) => i.kind == 'rent').toList();
     final sedai = rent.where((i) => i.name.startsWith('世代現金匯回')).toList();

@@ -1,4 +1,4 @@
-// 其他支出「列入待匯款」（ops 0262，老闆 2026-12-13：新增其他支出明細時選列入租金或雜項；三家都做）。
+// 其他支出「列入待匯款」（ops 0262，老闆 2026-12-13：新增其他支出明細時選列入房租或雜項；三家都做）。
 // 每月固定的勾一次每個月自動列、改金額跟著變、從某月起不列／接著列；這個月記的只列那個月，刪掉跟著不見。
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +36,7 @@ void main() {
     expect(r.payableResumesAfter(DateTime(2031, 3)), isNull, reason: '這個月有列');
     expect(r.payableResumesAfter(DateTime(2031, 9)), isNull);
     expect(RecurringExpenseItem.fromRow({'id': 'r3', 'name': 'x', 'category': 'rent', 'amount': 1, 'payable_kind': 'rent',
-      'payable_months': '{(,)}'}).payableIn(DateTime(2001, 1)), 'rent', reason: '公版既有的租金＝全部月份');
+      'payable_months': '{(,)}'}).payableIn(DateTime(2001, 1)), 'rent', reason: '公版既有的房租＝全部月份');
     expect(RecurringExpenseItem.fromRow({'id': 'r2', 'name': 'x', 'category': 'rent', 'amount': 1}).payableIn(DateTime(2031, 3)),
         isNull, reason: '舊資料庫沒有這欄＝不列入');
     expect(ExpenseItem.fromRow({'id': 'e', 'name': 'x', 'category': 'misc', 'amount': 1, 'payable_kind': 'rent'}).payableKind, 'rent');
@@ -63,7 +63,7 @@ void main() {
     expect(PayableMonths.parse('{}')!.isEmpty, isTrue);
   });
 
-  test('每月固定：勾雜項從 3 月起每個月列、金額跟著變；從 5 月起不列、接著列、換租金', () async {
+  test('每月固定：勾雜項從 3 月起每個月列、金額跟著變；從 5 月起不列、接著列、換房租', () async {
     final (repo, store) = await _owner();
     final mar = DateTime(2031, 3);
     await repo.saveRecurringExpenseItem(
@@ -115,7 +115,7 @@ void main() {
     expect(await _fromExpenses(repo, store, DateTime(2031, 6)), isEmpty);
   });
 
-  test('沒勾的每月固定不列（三家都一樣，公版的租金也要勾）', () async {
+  test('沒勾的每月固定不列（三家都一樣，公版的房租也要勾）', () async {
     final (repo, store) = await _owner();
     await repo.saveRecurringExpenseItem(store, RecurringExpenseItem(id: '', name: '店面房租', category: 'rent', amount: 30000),
         isNew: true, fromMonth: DateTime(2031, 3));
@@ -149,7 +149,7 @@ void main() {
     expect(await _fromExpenses(repo, store, mar), isEmpty);
   });
 
-  testWidgets('列入待匯款的選單：不列入／列入租金／列入雜項', (tester) async {
+  testWidgets('列入待匯款的選單：不列入／列入房租／列入雜項', (tester) async {
     await tester.pumpWidget(MaterialApp(
       home: Scaffold(
         body: DropdownButton<String?>(
@@ -164,7 +164,7 @@ void main() {
     ));
     await tester.tap(find.text('不列入'));
     await tester.pumpAndSettle();
-    expect(find.text('列入租金'), findsWidgets);
+    expect(find.text('列入房租'), findsWidgets);
     expect(find.text('列入雜項'), findsWidgets);
   });
 }

@@ -20,7 +20,7 @@ import '../widgets/month_switcher.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
 
-/// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出。
+/// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、房租、固定支出。
 /// 只有老闆（入口只給老闆、資料庫也擋）。看的是「某個月的帳」，下個月付；一打開是上個月的帳。
 class PayablesScreen extends StatefulWidget {
   const PayablesScreen({super.key, required this.membership, this.initialMonth});
@@ -46,7 +46,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   Map<String, String> get _payee => payeeMapFor(_merges ?? const [], _month);
   Object? _error;
   final _busy = <String>{};
-  // 上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類」）：廠商、薪資、租金、其他
+  // 上面的分頁（老闆 2026-12-08「像公版的帳務那樣分類」）：廠商、薪資、房租、其他
   String _tab = payableTabs.first;
 
   String get _sid => widget.membership.storeId;
@@ -421,7 +421,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
             '${_month.month} 月沒有要匯的${switch (_tab) {
               'vendor' => '月結廠商貨款',
               'salary' => '薪資',
-              'rent' => '租金',
+              'rent' => '房租',
               _ => '其他款項',
             }}。',
             textAlign: TextAlign.center,
@@ -484,11 +484,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
         out.add(Padding(
           padding: const EdgeInsets.only(top: 6),
           child: Text(
-              // ops 0263（掌櫃、隱城）：總覽填的租金每個月自己帶入；ops 0262（三家都一樣）：帳務「其他支出」勾了列入租金的也會
+              // ops 0263（掌櫃、隱城）：總覽填的房租每個月自己帶入；ops 0262（三家都一樣）：帳務「其他支出」勾了列入房租的也會
               StoreFeatures.of(widget.membership.storeName).payableExtras
-                  ? '總覽填的租金每個月會自己出現（沒改就沿用上次的金額）；帳務「其他支出明細」選了「列入租金」的也會。'
+                  ? '總覽填的房租每個月會自己出現（沒改就沿用上次的金額）；帳務「其他支出明細」選了「列入房租」的也會。'
                       '其他要付的（停車位、押金…）可以手動加。'
-                  : '帳務「其他支出明細」選了「列入租金」的會自己出現；其他要付的（停車位、押金…）可以手動加。',
+                  : '帳務「其他支出明細」選了「列入房租」的會自己出現；其他要付的（停車位、押金…）可以手動加。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ));
       }
@@ -600,7 +600,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   key: const Key('manual-category'),
                   showSelectedIcon: false,
                   segments: const [
-                    ButtonSegment(value: 'rent', label: Text('租金')),
+                    ButtonSegment(value: 'rent', label: Text('房租')),
                     ButtonSegment(value: 'other', label: Text('其他')),
                   ],
                   selected: {cat},
@@ -770,7 +770,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         child: Text(switch (tab) {
           'vendor' => '月結廠商',
           'salary' => '員工薪資',
-          'rent' => '租金',
+          'rent' => '房租',
           _ => '其他',
         },
             style: const TextStyle(

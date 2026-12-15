@@ -1,4 +1,4 @@
-// 待匯款手動加一筆：租金、其他分頁下面和新增視窗都寫明「只提醒付款，不算成本和損益」（老闆 2026-12-13，三家一樣）
+// 待匯款手動加一筆：房租、其他分頁下面和新增視窗都寫明「只提醒付款，不算成本和損益」（老闆 2026-12-13，三家一樣）
 // 畫面會載入網頁專用的程式，要用瀏覽器跑（--platform chrome）
 @TestOn('browser')
 library;
@@ -22,7 +22,7 @@ void main() {
     expect(PayablesScreenNote.text, contains('「其他支出明細」新增'));
   });
 
-  testWidgets('租金、其他分頁和手動加一筆的視窗都看得到提醒', (tester) async {
+  testWidgets('房租、其他分頁和手動加一筆的視窗都看得到提醒', (tester) async {
     SharedPreferences.setMockInitialValues({});
     tester.view.physicalSize = const Size(1200, 4000);
     tester.view.devicePixelRatio = 1;

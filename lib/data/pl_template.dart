@@ -43,7 +43,7 @@ class PlTemplate {
     _ => Icons.storefront_outlined,
   };
 
-  /// 一句話摘要：「16 個科目・人事 3・租金 1・雜項 12」
+  /// 一句話摘要：「16 個科目・人事 3・房租 1・雜項 12」
   String get summary {
     int n(String c) => accounts.where((a) => a.category == c).length;
     final parts = [
@@ -58,18 +58,18 @@ class PlTemplate {
 const plAutoKinds = <String, (String, String)>{
   // 「基底」是兩家店的說法；這個設定只在公版，寫白話（試用報告 2026-12-02）
   'payroll_base': ('人事每月金額（總覽填的、或薪資預估）', 'payroll'),
-  'rent_base': ('租金每月金額（總覽填的）', 'rent'),
+  'rent_base': ('房租每月金額（總覽填的）', 'rent'),
   'card_fee': ('刷卡手續費（自動算）', 'misc'),
   'purchase_misc': ('進貨的雜項類', 'misc'),
 };
 
-const plCategoryLabels = {'payroll': '人事', 'rent': '租金', 'misc': '雜項'};
+const plCategoryLabels = {'payroll': '人事', 'rent': '房租', 'misc': '雜項'};
 
 const _base = [
   PlTemplateAccount('薪資支出', 'payroll', 'payroll_base'),
   PlTemplateAccount('保險費-勞健保+退休金', 'payroll'),
   PlTemplateAccount('職工福利', 'payroll'),
-  PlTemplateAccount('租金支出', 'rent', 'rent_base'),
+  PlTemplateAccount('房租支出', 'rent', 'rent_base'),
 ];
 
 /// 示範版用（同資料庫 app.pl_template；改要兩邊一起改）
@@ -143,7 +143,7 @@ const demoPlTemplates = <PlTemplate>[
     accounts: [
       PlTemplateAccount('薪資支出', 'payroll', 'payroll_base'),
       PlTemplateAccount('保險費-勞健保+退休金', 'payroll'),
-      PlTemplateAccount('租金支出', 'rent', 'rent_base'),
+      PlTemplateAccount('房租支出', 'rent', 'rent_base'),
       PlTemplateAccount('水電瓦斯費', 'misc'),
       PlTemplateAccount('郵電費', 'misc'),
       PlTemplateAccount('手續費', 'misc', 'card_fee'),

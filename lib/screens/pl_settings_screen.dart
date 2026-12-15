@@ -453,7 +453,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 amountsFrom: it?.amountsFrom ?? const {},
                 accountId: accountId,
                 note: note.text,
-                // ops 0262：公版新增分類租金的每月固定，跟帳務那邊一樣預設列入租金（取代 0241 的自動列；Codex P2）
+                // ops 0262：公版新增分類房租的每月固定，跟帳務那邊一樣預設列入房租（取代 0241 的自動列；Codex P2）
                 payableKind: isNew && AppConfig.selfSignup && category == 'rent' && _repo.payableKindReady ? 'rent' : null,
               ),
               isNew: isNew,
@@ -938,7 +938,7 @@ class _AutoTag extends StatelessWidget {
   final String kind;
   static const _short = {
     'payroll_base': '人事每月金額',
-    'rent_base': '租金每月金額',
+    'rent_base': '房租每月金額',
     'card_fee': '手續費自動',
     'purchase_misc': '進貨雜項'
   };
