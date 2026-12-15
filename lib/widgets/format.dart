@@ -17,7 +17,8 @@ String _signed(String abs, num v) => v < 0 && abs.replaceAll(RegExp(r'[0.,]'), '
 /// 百分比：負的跟金額一樣用「−」，四捨五入後是 0 就不帶負號
 String pct(double? v) {
   if (v == null) return '—';
-  final s = (v.abs() * 100).toStringAsFixed(1);
+  // 先算到萬分位再進位：資料庫給的 0.1545 乘 100 會變 15.4499…，直接取一位會寫 15.4%（GPT63E-02）
+  final s = ((v.abs() * 1000 + 1e-9).round() / 10).toStringAsFixed(1);
   return v < 0 && s != '0.0' ? '−$s%' : '$s%';
 }
 

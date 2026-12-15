@@ -596,7 +596,8 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       ramenRevenue: _d(rev?['ramen_revenue']),
       targetAmount: _dn(rev?['target_amount']),
       targetRate: _dn(rev?['target_rate']),
-      drinkCostRate: _dn(cost?['drink_cost_rate']),
+      // 酒水也用金額算（GPT63E-02：總成本率 15.5%、同一頁酒水寫 15.4%）；分母跟資料庫一樣是酒水營收＋專案
+      drinkCostRate: _exactRate(cost?['drink_cost_rate'], _d(cost?['drink_cost']), _d(rev?['drinks_revenue']) + _d(rev?['project_amount'])),
       foodCostRate: _dn(cost?['food_cost_rate']),
       // 資料庫的比率已經四捨五入到萬分位（0.1545），App 再四捨五入一次會變 15.4%；
       // 同一頁用金額算的是 15.5%（GPT63D-02）。分母同是 v_monthly_revenue 的營收，改用金額自己算，只在顯示時四捨五入一次

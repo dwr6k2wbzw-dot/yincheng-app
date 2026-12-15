@@ -79,4 +79,19 @@ void main() {
       expect(phoneTail('12'), '電話已隱藏');
     });
   });
+
+  // GPT63E-02：資料庫給的比率已經四捨五入到萬分位，0.1545 要顯示 15.5%；酒水也用金額算
+  group('GPT63E-02 百分比與酒水成本率', () {
+    test('0.1545 顯示 15.5%', () {
+      expect(pct(0.1545), '15.5%');
+      expect(pct(-0.1545), '−15.5%');
+      expect(pct(0.15444), '15.4%');
+    });
+    test('酒水成本率用金額除（酒水營收＋專案）', () {
+      final s = summaryFromRows({'revenue': 2200, 'drinks_revenue': 2000, 'project_amount': 200},
+          {'drink_cost': 340, 'drink_cost_rate': 0.1545, 'total_cost_rate': 0.1545}, DateTime(2026, 12));
+      expect(s.drinkCostRate, closeTo(340 / 2200, 1e-12));
+      expect(pct(s.drinkCostRate), pct(s.totalCostRate));
+    });
+  });
 }
