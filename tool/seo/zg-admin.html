@@ -418,7 +418,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return actPanel + bookPanel + revPanel + morePanels(x.more);
   }
   var DOW = ['日', '一', '二', '三', '四', '五', '六'];
-  var EXP = { rent: '房租', utilities: '水電', marketing: '行銷', cleaning: '清潔', misc: '雜支', payroll: '人事' };
+  var EXP = { rent: '租金', utilities: '水電', marketing: '行銷', cleaning: '清潔', misc: '雜支', payroll: '人事' };
   function pct(v) { return v == null ? '—' : (Math.round(v * 1000) / 10) + '%'; }
   function ticket(p) { return p && p.guests > 0 ? ntd(Math.round(p.revenue / p.guests)) : '—'; }
   function morePanels(m) {
@@ -433,12 +433,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var exps = cur.expenses || {}, expOther = Number(cur.other_fixed) || 0;
     Object.keys(exps).forEach(function (k) { if (k !== 'payroll' && k !== 'rent') expOther += Number(exps[k]) || 0; });
     var rent = cur.rent || {}, lastRent = last.rent || {};
-    var rentNote = cur.rent == null ? '' : (rent.by_bar_rate ? '這個月房租照酒吧營收比例算。' : (Number(rent.total) ? '' : '這個月還沒登房租。'));
+    var rentNote = cur.rent == null ? '' : (rent.by_bar_rate ? '這個月租金照酒吧營收比例算。' : (Number(rent.total) ? '' : '這個月還沒登租金。'));
     var pPanel = '<div class="panel"><h2>進貨與損益（粗估）</h2>' +
       '<p class="big">' + ntd(cur.profit) + '<small>這個月</small></p>' +
       '<dl class="stats">' + stat('營收', ntd(cur.revenue)) + stat('進貨', ntd(cur.purchases)) + stat('成本率', pct(cur.cost_rate)) +
-      stat('房租', cur.rent == null ? '—' : ntd(rent.total)) + stat('其他支出', ntd(expOther)) + stat('人事', ntd(cur.personnel)) + '</dl>' +
-      '<p class="note">' + rentNote + '進貨含雜項 ' + ntd(cur.misc) + '。上個月 ' + ntd(last.profit) + '，房租 ' + (last.rent == null ? '—' : ntd(lastRent.total)) + '，成本率 ' + pct(last.cost_rate) + '。只算登記的數字，跟店家 App 的本月損益不一定一樣。</p></div>';
+      stat('租金', cur.rent == null ? '—' : ntd(rent.total)) + stat('其他支出', ntd(expOther)) + stat('人事', ntd(cur.personnel)) + '</dl>' +
+      '<p class="note">' + rentNote + '進貨含雜項 ' + ntd(cur.misc) + '。上個月 ' + ntd(last.profit) + '，租金 ' + (last.rent == null ? '—' : ntd(lastRent.total)) + '，成本率 ' + pct(last.cost_rate) + '。只算登記的數字，跟店家 App 的本月損益不一定一樣。</p></div>';
     var pay = last.payroll || {}, payNow = cur.payroll || {};
     var ps = function (p) { return p.status === 'published' ? '已發布' : (p.people ? '草稿' : '還沒做'); };
     var sPanel = '<div class="panel"><h2>人力、薪資與 AI</h2>' +

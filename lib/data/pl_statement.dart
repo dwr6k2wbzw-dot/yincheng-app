@@ -1,4 +1,4 @@
-// 損益表（ops 0142，老闆 2026-11-23 第二版）：維持 營業收入／進貨／雜項／房租／人事 五大項＋本期淨利；
+// 損益表（ops 0142，老闆 2026-11-23 第二版）：維持 營業收入／進貨／雜項／租金／人事 五大項＋本期淨利；
 // 雜項裡照會計科目分組，科目那一行是合計，兩筆以上時下面逐筆列出明細；
 // 占營收 % 只在各大項的合計和本期淨利；不放括號說明和說明欄。
 // 只負責把數字排好（純 Dart，可測試）；Excel 排版在 services/pl_export.dart。
@@ -138,7 +138,7 @@ List<PlDetail> purchaseLines(MonthlySummary s, {String? storeKind}) {
 
 String plTitle(String storeLabel, DateTime month) => '${storeLabel}_${month.month}月份損益表';
 
-/// 基底那一筆的名稱：照自動歸進來的科目，拿掉「租金支出-」（兩家店的科目）或「房租支出-」和括號（例：租金支出-世代(營業提成) → 世代營業提成）
+/// 基底那一筆的名稱：照自動歸進來的科目，拿掉「租金支出-」（兩家店）或「房租支出-」和括號（例：租金支出-世代(營業提成) → 世代營業提成）
 String baseLabel(List<PlAccount> accounts, String autoKind, String fallback) {
   final a = accounts.where((x) => x.autoKind == autoKind).firstOrNull;
   if (a == null) return fallback;
@@ -146,7 +146,7 @@ String baseLabel(List<PlAccount> accounts, String autoKind, String fallback) {
   return n.isEmpty ? fallback : n;
 }
 
-/// 組出整張損益表（跟總覽「本月損益」卡片同一算法：營收 − 進貨（不含雜項類）− 雜項 − 房租 − 人事；
+/// 組出整張損益表（跟總覽「本月損益」卡片同一算法：營收 − 進貨（不含雜項類）− 雜項 − 租金 − 人事；
 /// 每一筆照它選的大項放，雜項裡再照科目分組）
 AccountStatement accountStatementOf({
   required List<PlAccount> accounts,

@@ -43,7 +43,7 @@ class PlTemplate {
     _ => Icons.storefront_outlined,
   };
 
-  /// 一句話摘要：「16 個科目・人事 3・房租 1・雜項 12」
+  /// 一句話摘要：「16 個科目・人事 3・租金 1・雜項 12」
   String get summary {
     int n(String c) => accounts.where((a) => a.category == c).length;
     final parts = [
@@ -63,7 +63,7 @@ const plAutoKinds = <String, (String, String)>{
   'purchase_misc': ('進貨的雜項類', 'misc'),
 };
 
-const plCategoryLabels = {'payroll': '人事', 'rent': '房租', 'misc': '雜項'};
+const plCategoryLabels = {'payroll': '人事', 'rent': '租金', 'misc': '雜項'};
 
 const _base = [
   PlTemplateAccount('薪資支出', 'payroll', 'payroll_base'),

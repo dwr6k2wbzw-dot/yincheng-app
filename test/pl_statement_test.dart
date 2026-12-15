@@ -12,8 +12,8 @@ List<PlAccount> accounts(List<(String, String, String?)> names) => [
 final demoAccounts = accounts([
   ('薪資支出', 'payroll', 'payroll_base'),
   ('保險費-勞健保+退休金', 'payroll', null),
-  ('房租支出-甲', 'rent', 'rent_base'),
-  ('房租支出-乙', 'rent', null),
+  ('租金支出-甲', 'rent', 'rent_base'),
+  ('租金支出-乙', 'rent', null),
   ('其他費用-雜項', 'misc', 'purchase_misc'),
   ('修繕費', 'misc', null),
   ('手續費', 'misc', 'card_fee'),
@@ -47,7 +47,7 @@ AccountStatement demo({bool multi = false}) => accountStatementOf(
       recurring: [
         RecurringExpenseItem(id: 'r1', name: '記帳費', category: 'misc', amount: 800, accountId: '記帳費'),
         RecurringExpenseItem(
-            id: 'r2', name: '房租乙', category: 'rent', amount: 0, accountId: '房租支出-乙', amountsFrom: {DateTime(2030, 3): 5000}),
+            id: 'r2', name: '租金乙', category: 'rent', amount: 0, accountId: '租金支出-乙', amountsFrom: {DateTime(2030, 3): 5000}),
         RecurringExpenseItem(id: 'r3', name: '獎金', category: 'payroll', amount: 700, accountId: '薪資支出'),
       ],
     );
@@ -57,7 +57,7 @@ String rows(AccountStatement p) => [
     ].join('\n');
 
 void main() {
-  test('五大項：雜項照科目分組，房租、人事逐筆', () {
+  test('五大項：雜項照科目分組，租金、人事逐筆', () {
     final p = demo();
     expect(p.title, '示範店(一店)_3月份損益表');
     expect([for (final l in p.revenue) '${l.label}=${l.amount.round()}'], ['調酒收入=70000', '餐食收入=20000', '其他收入=10000']);
@@ -70,7 +70,7 @@ void main() {
     expect([for (final d in p.misc[1].details) d.label], ['進貨雜項', '派對樂手']);
     expect([for (final d in p.misc[2].details) d.label], ['刷卡手續費', '手續費差額']);
     expect(p.misc[3].details, isEmpty); // 只有一筆不列明細
-    expect([for (final l in p.rent) '${l.label}=${l.amount.round()}'], ['甲=3000', '房租乙=5000']); // 基底名稱照科目、拿掉「房租支出-」
+    expect([for (final l in p.rent) '${l.label}=${l.amount.round()}'], ['甲=3000', '租金乙=5000']); // 基底名稱照科目、拿掉「租金支出-」
     expect([for (final l in p.payroll) '${l.label}=${l.amount.round()}'], ['薪資支出=20000', '獎金=700']);
     expect(p.miscTotal, 1500 + 3000 + 1250 + 800);
     expect(p.rentTotal, 8000);
@@ -78,12 +78,12 @@ void main() {
     expect(p.profit, 100000 - 30000 - 6550 - 8000 - 20700);
   });
 
-  test('基底名稱：拿掉「房租支出-」和括號', () {
-    expect(baseLabel([const PlAccount(id: 'a', name: '租金支出-世代(營業提成)', category: 'rent', autoKind: 'rent_base')], 'rent_base', '房租'),
-        '世代營業提成'); // 兩家店的科目照舊叫租金支出
-    expect(baseLabel([const PlAccount(id: 'a', name: '房租支出-世代(營業提成)', category: 'rent', autoKind: 'rent_base')],
-        'rent_base', '房租'), '世代營業提成');
-    expect(baseLabel(const [], 'rent_base', '房租'), '房租');
+  test('基底名稱：拿掉「租金支出-」和括號', () {
+    expect(baseLabel([const PlAccount(id: 'a', name: '租金支出-世代(營業提成)', category: 'rent', autoKind: 'rent_base')],
+        'rent_base', '租金'), '世代營業提成');
+    expect(baseLabel([const PlAccount(id: 'a', name: '房租支出-店面', category: 'rent', autoKind: 'rent_base')], 'rent_base', '房租'),
+        '店面');
+    expect(baseLabel(const [], 'rent_base', '租金'), '租金');
   });
 
   test('營收分四項的店：調酒＝酒水＋餐食＋專案，另列咖啡、拉麵', () {
@@ -106,7 +106,7 @@ void main() {
     String v(int r, int c) => sh.rows[r].length > c ? (sh.rows[r][c]?.value?.toString() ?? '') : '';
     final labels = [for (var r = 0; r < sh.maxRows; r++) v(r, 0)];
     expect(labels[0], '示範店(一店)_3月份損益表');
-    final order = ['營業收入', '營業收入合計', '進貨', '進貨合計', '雜項', '雜項合計', '房租', '房租合計', '人事', '人事合計', '本期淨利'];
+    final order = ['營業收入', '營業收入合計', '進貨', '進貨合計', '雜項', '雜項合計', '租金', '租金合計', '人事', '人事合計', '本期淨利'];
     final idx = [for (final o in order) labels.indexOf(o)];
     expect(idx.every((i) => i > 0), isTrue);
     for (var i = 1; i < idx.length; i++) {

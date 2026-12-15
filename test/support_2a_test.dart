@@ -8,7 +8,7 @@ import 'package:yincheng_ops/data/store_docs.dart';
 import 'package:yincheng_ops/services/clock.dart';
 
 void main() {
-  test('改前改後怎麼顯示：哪一筆、哪個月、大項用房租人事雜項', () {
+  test('改前改後怎麼顯示：哪一筆、哪個月、大項用租金人事雜項', () {
     const item = AssistChange({
       'op': 'item_category', 'table': 'expense_items', 'id': 'e1', 'name': '勞保', 'month': '2026-12',
       'amount': 10113, 'before': 'misc', 'after': 'payroll',
@@ -21,7 +21,7 @@ void main() {
       'amount': 3000, 'before': 'misc', 'after': 'rent',
     });
     expect(fixed.label, '清潔費（每月固定）');
-    expect(fixed.afterText, '房租');
+    expect(fixed.afterText, '租金');
     const acct = AssistChange({'op': 'account_category', 'id': 'a1', 'name': '勞健保', 'before': 'misc', 'after': 'payroll'});
     expect(acct.label, '科目「勞健保」預設大項');
   });

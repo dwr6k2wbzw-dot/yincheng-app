@@ -799,14 +799,14 @@ class RevenueEntry {
       };
 }
 
-/// 某月的房租與人事成本（老闆手動輸入；null＝尚未輸入）
+/// 某月的租金與人事成本（老闆手動輸入；null＝尚未輸入）
 class FixedCosts {
   final double? rent;
   final double? payroll;
   const FixedCosts({this.rent, this.payroll});
 }
 
-/// 損益手動支出明細（0037，老闆專屬）。category：rent 房租／payroll 人事／misc 雜項
+/// 損益手動支出明細（0037，老闆專屬）。category：rent 租金／payroll 人事／misc 雜項
 class ExpenseItem {
   final String id;
   final String name;
@@ -817,9 +817,9 @@ class ExpenseItem {
   /// 打平自動算怎麼算這筆（ops 0207）：normal 一般固定／one_off 一次性不算／
   /// bimonthly 兩個月繳一次攤一半／sales_tax 營業稅算變動、攤一半。資料庫還沒 0207 時一律 normal
   final String breakevenKind;
-  /// 列入待匯款（ops 0262）：null 不列入／rent 房租分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。只列這筆所在那個月的帳
   final String? payableKind;
-  /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的房租日／雜項日
+  /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
   ExpenseItem(
       {required this.id,
@@ -844,9 +844,9 @@ class ExpenseItem {
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
   static int? payableDayOf(Object? v) => v is num && v >= 1 && v <= 31 ? v.toInt() : null;
-  static const categoryLabels = {'rent': '房租', 'payroll': '人事', 'misc': '雜項'};
+  static const categoryLabels = {'rent': '租金', 'payroll': '人事', 'misc': '雜項'};
   /// 「列入待匯款」的選項（ops 0262）：null＝不列入
-  static const payableKindLabels = {'rent': '列入房租', 'misc': '列入雜項'};
+  static const payableKindLabels = {'rent': '列入租金', 'misc': '列入雜項'};
   static String? payableKindOf(Object? v) => payableKindLabels.containsKey(v) ? v as String : null;
   static const breakevenKindLabels = {
     'normal': '一般',
@@ -868,7 +868,7 @@ class PlAccount {
   final String id;
   final String name;
   final String category; // 算進損益卡片的哪一大項：rent / payroll / misc
-  final String? autoKind; // 自動進來的歸這裡：payroll_base 人事基底、rent_base 房租基底、card_fee 刷卡手續費、purchase_misc 進貨雜項
+  final String? autoKind; // 自動進來的歸這裡：payroll_base 人事基底、rent_base 租金基底、card_fee 刷卡手續費、purchase_misc 進貨雜項
   final int sortOrder;
   final bool active;
   const PlAccount(
@@ -979,11 +979,11 @@ class RecurringExpenseItem {
   final Map<DateTime, double> amountsFrom;
   final String? accountId; // 會計科目（ops 0142）
   final String? note; // 備註（損益表上看得到）
-  /// 列入待匯款（ops 0262）：null 不列入／rent 房租分頁／misc 其他分頁（雜項）。
+  /// 列入待匯款（ops 0262）：null 不列入／rent 租金分頁／misc 其他分頁（雜項）。
   /// [payableMonths] 是哪幾個月的帳自動列進待匯款（可以中間停一段再接著列）
   final String? payableKind;
   final PayableMonths? payableMonths;
-  /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的房租日／雜項日
+  /// 列入待匯款時每個月幾號匯（ops 0263）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
   RecurringExpenseItem(
       {required this.id,
@@ -1012,7 +1012,7 @@ class RecurringExpenseItem {
         payableDay: ExpenseItem.payableDayOf(r['payable_day']),
       );
 
-  /// 這個月的帳有沒有列進待匯款（ops 0262）：回房租／雜項，沒列回 null
+  /// 這個月的帳有沒有列進待匯款（ops 0262）：回租金／雜項，沒列回 null
   String? payableIn(DateTime month) {
     if (payableKind == null || payableMonths == null) return null;
     return payableMonths!.contains(month) ? payableKind : null;

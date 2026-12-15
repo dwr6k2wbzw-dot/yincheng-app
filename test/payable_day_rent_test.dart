@@ -1,5 +1,5 @@
 // 待匯款：房租自動列、其他支出可以填匯款日（ops 0263，老闆 2026-12-13，掌櫃、隱城做，小城外不用改）。
-// 總覽填的房租每個月自動列進房租分頁（沒填沿用最近填的、填 0 之後不列），損益也一樣沿用；其他支出填了匯款日照填的、沒填照待匯款設定（匯款日三家都有）。
+// 總覽填的租金每個月自動列進租金分頁（沒填沿用最近填的、填 0 之後不列），損益也一樣沿用；其他支出填了匯款日照填的、沒填照待匯款設定（匯款日三家都有）。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -66,7 +66,7 @@ void main() {
     expect((await _rent(repo, 'yc', DateTime(2031, 8)))!.amount, 52000);
   });
 
-  test('損益的房租：最近填的那個月一直沿用到改為止（跟待匯款一樣）', () async {
+  test('損益的租金：最近填的那個月一直沿用到改為止（跟待匯款一樣）', () async {
     final repo = await _owner();
     expect(await repo.latestRent('yc', DateTime(2031, 3)), isNull);
     await repo.saveFixedCost('yc', DateTime(2031, 3), 'rent', 50000);
@@ -115,6 +115,6 @@ void main() {
     expect((await _due(repo, 'yc', jan))['冷氣維修'], DateTime(2031, 2, 15), reason: '只改金額：匯款日照舊');
     await repo.saveExpenseItem('yc', jan, ExpenseItem(id: ac.id, name: '冷氣維修', category: 'misc', amount: 9500, payableKind: 'rent'),
         withPayableDay: true);
-    expect((await _due(repo, 'yc', jan))['冷氣維修'], DateTime(2031, 2, 5), reason: '清掉＝照待匯款設定的房租日');
+    expect((await _due(repo, 'yc', jan))['冷氣維修'], DateTime(2031, 2, 5), reason: '清掉＝照待匯款設定的租金日');
   });
 }
