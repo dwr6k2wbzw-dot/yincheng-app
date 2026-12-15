@@ -510,6 +510,28 @@ window.ycTakeUpdated = function () {
     return JSON.stringify({ tab: o.tab || '', ok: !!o.v && o.v === window.ycBuild });
   } catch (e) { return null; }
 };
+// 打開就換新版（老闆 2026-12-16「為什麼 App 一直更新」）：重新載入前先請 service worker（tool/sw.js 的 yc-prefetch）
+// 把新版的啟動檔和主程式下載存好，載回來就是新版、只換一次（原本載回來還在跑舊的主程式，要再換第二次）。
+// 沒有 service worker、舊的 service worker 不認得（3 秒內沒回「收到」）就馬上回，照舊重新載入；下載最多等 2 分鐘。
+window.ycPrepareUpdate = function () {
+  return new Promise(function (resolve) {
+    var done = false, ackT = null, allT = null;
+    function end(ok) { if (done) return; done = true; clearTimeout(ackT); clearTimeout(allT); resolve(ok); }
+    try {
+      var v = window.ycLatest, sw = navigator.serviceWorker && navigator.serviceWorker.controller;
+      if (!v || !sw) { end(false); return; }
+      var ch = new MessageChannel();
+      ch.port1.onmessage = function (e) {
+        var d = e.data || {};
+        if (d.ack) { clearTimeout(ackT); return; }
+        end(!!d.ok);
+      };
+      ackT = setTimeout(function () { end(false); }, 3000);
+      allT = setTimeout(function () { end(false); }, 120000);
+      sw.postMessage({ type: 'yc-prefetch', v: v, keep: window.ycBuild || '' }, [ch.port2]);
+    } catch (e) { end(false); }
+  });
+};
 // 自動更新（老闆 2026-12-08「不要手動按更新」）：什麼時候換由 App 判斷（lib/widgets/auto_updater.dart）。
 // 同一個新版 30 分鐘內只自動換一次：萬一載回來還是舊版（手機暫存、網路慢），不會一直重新整理，改由小鈴鐺提醒
 window.ycAutoReload = function (tab) {

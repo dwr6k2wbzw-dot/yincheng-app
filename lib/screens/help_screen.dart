@@ -126,7 +126,7 @@ class _HelpScreenState extends State<HelpScreen> {
               Padding(
                 padding: const EdgeInsets.only(top: 12),
                 child: Text(
-                  v == 'stale' ? '目前開的是上一版，新版已經下載好，點小鈴鐺的「App 有新版本」就會換' : '目前版本 $v',
+                  v == 'stale' ? '目前開的是上一版，新版已經下載好，下次打開就會換' : '目前版本 $v',
                   key: const Key('help-build'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),

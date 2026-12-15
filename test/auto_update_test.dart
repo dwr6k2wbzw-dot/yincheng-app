@@ -13,11 +13,14 @@ class _Fake {
   final fresh = <bool>[];
   final reloads = <String?>[];
   final nav = GlobalKey<NavigatorState>();
+  int prepares = 0;
+  Duration prepareTakes = Duration.zero;
 }
 
 Future<_Fake> _pump(WidgetTester tester,
     {Widget? home,
     bool enabled = true,
+    bool launch = false,
     void Function(OverlayState)? announce}) async {
   final f = _Fake();
   await tester.pumpWidget(MaterialApp(
@@ -36,6 +39,14 @@ Future<_Fake> _pump(WidgetTester tester,
         return f.reloadOk;
       },
       announceUpdated: announce,
+      checkOnLaunch: launch,
+      prepare: () async {
+        f.prepares++;
+        if (f.prepareTakes > Duration.zero) {
+          await Future<void>.delayed(f.prepareTakes);
+        }
+        return true;
+      },
       child: child!,
     ),
     home: home ?? const Scaffold(body: Center(child: Text('主畫面'))),
@@ -153,6 +164,7 @@ void main() {
       expect(f.reloads, isEmpty, reason: '先等 2 秒，還沒送完的存檔先送完');
       await twoSeconds(tester, f);
       expect(f.reloads, ['訂位']);
+      expect(f.prepares, 1, reason: '重新載入前先把新版存好（2026-12-16）');
     });
 
     testWidgets('只切出去一下（不到 2 分鐘）：不換', (tester) async {
@@ -252,6 +264,73 @@ void main() {
       expect(shown, isEmpty);
       await tester.pump(const Duration(milliseconds: 300));
       expect(shown, hasLength(1));
+    });
+  });
+
+  group('打開就換新版（老闆 2026-12-16「小鈴鐺一直說有新版本」）', () {
+    Future<void> secs(WidgetTester tester, _Fake f, int n) async {
+      for (var i = 0; i < n; i++) {
+        f.t = f.t.add(const Duration(seconds: 1));
+        await tester.pump(const Duration(seconds: 1));
+      }
+    }
+
+    testWidgets('打開時有新版：3 秒後問、先存好新版，再換（帶著分頁）', (tester) async {
+      shownTab.value = '總覽';
+      final f = await _pump(tester, launch: true);
+      await secs(tester, f, 2);
+      expect(f.checks, 0, reason: '先讓主畫面出來');
+      await secs(tester, f, 1);
+      expect(f.fresh, [true]);
+      expect(f.prepares, 1);
+      expect(f.reloads, ['總覽']);
+    });
+
+    testWidgets('打開後馬上點了畫面：20 秒內照樣換', (tester) async {
+      final f = await _pump(tester, launch: true)
+        ..prepareTakes = const Duration(seconds: 10);
+      await secs(tester, f, 1);
+      await tester.tap(find.text('主畫面'));
+      await secs(tester, f, 14);
+      expect(f.reloads, hasLength(1));
+    });
+
+    testWidgets('下載超過 20 秒、中間用過畫面：這次不換，下次切回來再換', (tester) async {
+      final f = await _pump(tester, launch: true)
+        ..prepareTakes = const Duration(seconds: 30);
+      await secs(tester, f, 5);
+      await tester.tap(find.text('主畫面'));
+      await secs(tester, f, 30);
+      expect(f.reloads, isEmpty);
+      await _lifecycle(tester, [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]);
+      f.t = f.t.add(const Duration(minutes: 10));
+      f.prepareTakes = Duration.zero;
+      await _lifecycle(tester, [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      await secs(tester, f, 2);
+      expect(f.reloads, hasLength(1));
+    });
+
+    testWidgets('下載超過 20 秒：過了剛打開的時間就不換，等下次打開', (tester) async {
+      final f = await _pump(tester, launch: true)
+        ..prepareTakes = const Duration(seconds: 30);
+      await _wait(tester, f, const Duration(minutes: 3));
+      expect(f.prepares, 1);
+      expect(f.reloads, isEmpty);
+    });
+
+    testWidgets('打開時沒有新版：不換，之後也不一直問', (tester) async {
+      final f = await _pump(tester, launch: true)
+        ..hasNew = false;
+      await _wait(tester, f, const Duration(minutes: 10));
+      expect(f.checks, 1);
+      expect(f.prepares, 0);
+      expect(f.reloads, isEmpty);
+    });
+
+    testWidgets('打開時游標在輸入框（例如登入頁）：不換', (tester) async {
+      final f = await _pump(tester, launch: true, home: const Scaffold(body: TextField(autofocus: true)));
+      await secs(tester, f, 5);
+      expect(f.reloads, isEmpty);
     });
   });
 }
