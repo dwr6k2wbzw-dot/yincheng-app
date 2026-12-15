@@ -190,7 +190,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   Future<void> _prepare(DateTime month, bool again) async {
     if (again &&
-        !await _confirm('重新帶入', '重新帶入薪資、計薪方式${widget.attendanceEnabled ? '和打卡時數' : ''}。手動填的天數、時數、獎金、勞健保、加班時數都不會動。', '重新帶入')) {
+        !await _confirm(
+            '重新帶入',
+            '重新帶入薪資、計薪方式${widget.attendanceEnabled ? '和打卡時數' : '（這家店沒開打卡，時數、天數不會從班表帶，要自己填）'}。手動填的天數、時數、獎金、勞健保、加班時數都不會動。',
+            '重新帶入')) {
       return;
     }
     await _run(() => _repo.preparePayroll(_store, month), again ? '已重新帶入' : '已建立 ${month.month} 月薪資');
@@ -472,6 +475,22 @@ class _PayrollScreenState extends State<PayrollScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text('不含你自己那一列，看不到總計和成本率；其他人合計 ${ntd(r.visibleTotal ?? 0)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
+        // 班表有排、草稿是 0（GPT63D-04）：寫出差多少、怎麼補；發布前的確認也會再列一次
+        if (!r.published && payrollScheduleGaps(d.rows, d.estimate).isNotEmpty)
+          Padding(
+            key: const Key('payroll-schedule-gaps'),
+            padding: const EdgeInsets.only(top: 6),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('草稿跟班表對不起來', style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
+              for (final g in payrollScheduleGaps(d.rows, d.estimate))
+                Text(g, style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+              Text(
+                  widget.attendanceEnabled
+                      ? '草稿照打卡算；沒打卡的班不會算進去。確認過再點那個人補時數、天數'
+                      : '這家店沒開打卡，時數、天數不會自動帶入：點下面那個人，照班表填上時數、天數',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ]),
           ),
         if (missing)
           Padding(

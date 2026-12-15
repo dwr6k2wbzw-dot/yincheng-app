@@ -329,6 +329,12 @@ String maskPhone(String phone) {
   return '${d.substring(0, 4)}-***-${d.substring(d.length - 3)}';
 }
 
+/// 只留末 3 碼（GPT63D-16：公版兼職帳號看已取消的訂位）
+String phoneTail(String phone) {
+  final d = phone.replaceAll(RegExp(r'[^0-9]'), '');
+  return d.length < 3 ? '電話已隱藏' : '電話尾號 ${d.substring(d.length - 3)}';
+}
+
 /// 離訂位時間還有幾分鐘（同一個營業日才算；別天、時間格式不對回 null）。傳台北牆上時鐘的現在（taipeiNow()）
 int? minutesBeforeSlot(Reservation r, DateTime taipeiWallNow) {
   final at = reservationAt(r);

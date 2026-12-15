@@ -624,11 +624,18 @@ ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstima
 /// 發布薪資前要提醒的事（實測 12/9：12/9 就能發布 12 月薪資；兼職 0 小時、$0，班表有 108 小時也沒提醒）。
 /// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班。
 List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {
-  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   final out = <String>[];
   if (today.year < month.year || (today.year == month.year && today.month <= month.month)) {
     out.add('${month.month} 月還沒過完（今天 ${today.month}/${today.day}），之後的打卡、班表不會算進去');
   }
+  return out..addAll(payrollScheduleGaps(rows, est));
+}
+
+/// 班表有排、薪資草稿卻是 0 的時薪／日薪人員（GPT63D-04：預估照班表 1,250、草稿 0 元，畫面沒說差在哪、怎麼補）。
+/// 薪資頁直接列出來，發布前的確認也會再列一次
+List<String> payrollScheduleGaps(List<PayrollRow> rows, PayrollEstimate? est) {
+  String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+  final out = <String>[];
   final sched = {for (final s in est?.rows ?? const <PayrollEstimateRow>[]) s.personId: s};
   for (final r in rows) {
     if (r.exempt || r.hidden || r.missingRate) continue;

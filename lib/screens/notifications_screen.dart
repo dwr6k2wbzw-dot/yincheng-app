@@ -146,17 +146,32 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         resv = {for (final r in list) r.id: r};
       } catch (_) {}
     }
+    // 提醒通知照提醒現在的樣子改寫：刪掉的寫已刪除、改過名的寫新名字（GPT63D-15：刪掉了還像新任務，點開是空的）；讀不到照原本的字
+    Map<String, String>? reminders;
+    if (f.items.any((n) => n.kind == 'reminder' && n.refId != null)) {
+      try {
+        final b = await repo.handoverBoard(widget.membership.storeId);
+        reminders = {for (final r in b.reminders) r.id: r.title};
+      } catch (_) {}
+    }
     // 第一次打開時是未讀的，這次一直標著（重讀之後資料庫已經記成看過，不能拿新的來判斷）；點過的拿掉
     _unread ??= {for (final n in f.items) if (f.isUnread(n)) n.id};
     // 看過就標已讀；失敗（例如沒網路）不影響顯示
     repo.markNotificationsSeen(widget.membership.storeId).catchError((_) {});
-    if (mounted) setState(() => _resv = resv);
+    if (mounted) setState(() {
+      _resv = resv;
+      _reminders = reminders;
+    });
     return f;
   }
 
   var _resv = <String, Reservation>{};
-  String? _body(AppNotification n) =>
-      n.kind == 'reservation' && n.refId != null ? reservationNoticeBody(n.title, n.body, _resv[n.refId]) : n.body;
+  Map<String, String>? _reminders; // 提醒 id → 現在的名字（null＝沒讀到，照原本的字）
+  String? _body(AppNotification n) {
+    if (n.kind == 'reservation' && n.refId != null) return reservationNoticeBody(n.title, n.body, _resv[n.refId]);
+    if (n.kind == 'reminder' && n.refId != null && _reminders != null) return reminderNoticeBody(n.body, _reminders![n.refId]);
+    return n.body;
+  }
 
   /// 點過的通知：馬上當成已讀（紅點、粗體拿掉），回來時重讀清單、訂位頁也重讀
   /// （兩份實測 12/9：從通知點進訂位、同意改人數後返回，清單還寫待確認、紅點還在）

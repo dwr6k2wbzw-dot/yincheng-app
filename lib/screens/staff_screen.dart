@@ -1015,7 +1015,7 @@ class _StaffScreenState extends State<StaffScreen> {
             [
               p.isFull ? '正職' : '兼職',
               if (p.roleCode != null) p.roleCode!,
-              if (staffShiftMode(p) == 'off' && !gone) '不排班',
+              if (staffShiftMode(p) == 'off' && !gone) noAutoShiftLabel,
               if (e?.leaveDate case final d?)
                 leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
               if (linkSummary(p, _linkStores) case final l?) l,
@@ -1107,7 +1107,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   if (departed)
                     '已離職（最後工作日 ${DateFormat('yyyy/M/d').format(e!.leaveDate!)}）'
                   else if (!p.active)
-                    '不排班',
+                    noAutoShiftLabel,
                 ].join('・'),
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             _sheetLabel('班表'),
@@ -1122,7 +1122,7 @@ class _StaffScreenState extends State<StaffScreen> {
                   [
                     [
                       p.isFull ? '正職' : '兼職',
-                      staffShiftMode(p) == 'off' ? '不排班' : '排班',
+                      staffShiftMode(p) == 'off' ? noAutoShiftLabel : '排班',
                     ].join('・'),
                     p.fullName == null || p.fullName!.isEmpty
                         ? '暱稱：${p.name}（還沒填全名，畫面上先顯示暱稱）'

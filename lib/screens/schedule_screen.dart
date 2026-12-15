@@ -7,6 +7,7 @@ import '../config.dart';
 import '../data/comp_leave.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/schedule_month_memory.dart';
 import '../data/store_hours.dart';
 import '../data/repository.dart';
 import '../data/schedule_health.dart';
@@ -89,9 +90,10 @@ class _Col {
 
 const _weekViewPref = 'schedule_week_view';
 
+
 class _ScheduleScreenState extends State<ScheduleScreen> {
   // 營業日那個月（每月 1 號凌晨 6 點前還在上個月最後一天的班：先看到那個月、「今天」卡片才在）
-  DateTime _month = bizMonth();
+  late DateTime _month = scheduleStartMonth(widget.membership.storeId);
   int _week = 0; // 第幾週（0 起算，以週日為一週開始）
   // 公版：週檢視（修改清單 #52，老闆 2026-12-07）：一週七天排滿、跨月也一樣，左右切上一週／下一週。
   // 跨月時另一個月的班表放在 [_spill]；點那個月的格子會先把那個月換成主要的月份（_month），改班照原本的流程。
@@ -167,7 +169,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     super.didChangeDependencies();
     if (!_started) {
       _started = true;
-      _week = _weekOf(bizToday());
+      _week = _weekOf(bizToday()); // 停在別的月份（上面記住的）＝第一週
       _future = _load();
       if (_allowWeek) _loadViewPref();
     }
@@ -236,6 +238,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         final reuse = _spill != null && _spill!.month.year == nm.year && _spill!.month.month == nm.month;
         final oldData = _data, oldSetup = _setup;
         _month = nm;
+        rememberScheduleMonth(_store, nm);
         _data = reuse ? _spill : null;
         _setup = reuse ? _spillSetup : null;
         _spill = oldData;
@@ -259,6 +262,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     setState(() {
       final oldData = _data, oldSetup = _setup;
       _month = DateTime(o.month.year, o.month.month);
+      rememberScheduleMonth(_store, _month);
       _data = o;
       _setup = _spillSetup;
       _spill = oldData;
@@ -412,6 +416,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   void _shiftMonth(int n) {
     _month = DateTime(_month.year, _month.month + n);
+    rememberScheduleMonth(_store, _month);
     _data = null; // 新月份的資料回來以前先轉圈，不拿舊月份的資料配新月份的日期
     _setup = null;
     _week = _weekOf(bizToday());

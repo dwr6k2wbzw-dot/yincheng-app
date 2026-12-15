@@ -139,7 +139,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             showSelectedIcon: false,
             segments: [
               const ButtonSegment(value: StaffStoreMode.schedule, label: Text('排班')),
-              const ButtonSegment(value: StaffStoreMode.support, label: Text('不排班')),
+              ButtonSegment(value: StaffStoreMode.support, label: Text(noAutoShiftLabel)),
               if (!only) const ButtonSegment(value: StaffStoreMode.none, label: Text('不在這家')),
             ],
             selected: {mode},

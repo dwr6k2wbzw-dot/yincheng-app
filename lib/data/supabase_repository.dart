@@ -2155,6 +2155,9 @@ class SupabaseRepository implements Repository {
     return _withPhotos(rows.map(Purchase.fromRow).toList());
   }
 
+  /// 進貨 → 成本算到下個月的記號（0187）。那張表有兩條外鍵連到 purchases，嵌入時要指定這一條（GPT63D-01）
+  static const _costShiftEmbed = 'purchase_cost_shifts!purchase_cost_shifts_store_id_purchase_id_fkey';
+
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> load(String extra) => _db
@@ -2168,7 +2171,9 @@ class SupabaseRepository implements Repository {
         .limit(2000);
     List<Map<String, dynamic>> rows;
     try {
-      rows = await load(', period_month, purchase_cost_shifts(purchase_id)'); // 0187
+      // 0187：purchase_cost_shifts 有兩條連到 purchases（purchase_id、inherited_from），一定要指定用哪一條，
+      // 不然伺服器回 PGRST201、整批改走下面不含記號的讀法 → 每一筆都顯示成當月（GPT63D-01）
+      rows = await load(', period_month, $_costShiftEmbed(purchase_id)');
     } on PostgrestException {
       rows = await load(''); // 資料庫還沒有 0187：照舊
     }
@@ -2205,7 +2210,7 @@ class SupabaseRepository implements Repository {
     try {
       final rows = await _db
           .from('purchases')
-          .select('amount, purchase_cost_shifts!inner(purchase_id)')
+          .select('amount, $_costShiftEmbed!inner(purchase_id)') // 同上，沒指定會一直讀成 0（GPT63D-01）
           .eq('store_id', storeId)
           .eq('period_month', _day.format(DateTime(month.year, month.month - 1, 1)))
           .isFilter('superseded_by', null)
@@ -2764,7 +2769,7 @@ class SupabaseRepository implements Repository {
   Future<List<StockCount>> stockCounts(String storeId) async {
     final rows = await _db
         .from('stock_counts')
-        .select('id, biz_date, counted_by, status, note, stock_count_lines(count)')
+        .select('id, biz_date, counted_by, status, note, counted_at, stock_count_lines(count)')
         .eq('store_id', storeId)
         // 盤點紀錄只列算數的（草稿、退回、作廢不佔 30 筆的名額；Codex 審查）
         .inFilter('status', ['submitted', 'approved'])

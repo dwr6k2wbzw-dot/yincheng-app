@@ -19,7 +19,8 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   final allowed = !p.fromExcel && (membership.isManager || mine) && !p.reconciled;
   final locked = !p.counted; // 已被取代或以日報表為準：只能刪
   // 成本算到下個月（ops 0187）：老闆、店長任何一筆；其他人只有自己新增、還沒核銷的 App 那筆
-  final canShift = p.counted && (membership.isManager || (mine && !p.fromExcel && !p.reconciled));
+  // 讀不到記號時不知道現在算在哪個月，先不給按（不然按下去可能是反方向；GPT63D-01）
+  final canShift = p.counted && p.costMonthKnown && (membership.isManager || (mine && !p.fromExcel && !p.reconciled));
   final book = p.bookMonth;
   final next = DateTime(book.year, book.month + 1);
   final name = p.fromExcel ? (p.supplierName ?? p.memo ?? categoryName) : (p.supplierName ?? categoryName);
@@ -79,8 +80,14 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）
           _kv(AppConfig.selfSignup ? '付款' : '核銷',
               AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '零用金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
-          _kv('成本算在', p.nextMonth ? '${next.month} 月（${book.month} 月進貨，算到下個月）' : '${book.month} 月',
-              color: p.nextMonth ? AppColors.warn : null),
+          _kv(
+              '成本算在',
+              !p.costMonthKnown
+                  ? '暫時讀不到，請稍後重新整理'
+                  : p.nextMonth
+                      ? '${next.year != book.year ? '${next.year} 年 ' : ''}${next.month} 月（${book.month} 月進貨，算到下個月）'
+                      : '${book.month} 月',
+              color: p.nextMonth || !p.costMonthKnown ? AppColors.warn : null),
           _kv('來源', status, color: p.excelCovered && !p.superseded ? AppColors.warn : null),
           if (why != null)
             Padding(
