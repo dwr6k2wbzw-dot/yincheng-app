@@ -512,23 +512,30 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Row(children: [
-                              Text(
-                                  [if (s.label != null) s.label!, _when(r.appliedAt)]
-                                      .join('・'),
-                                  style: TextStyle(
-                                      color: AppColors.muted,
-                                      fontSize: AppType.small)),
-                              const Spacer(),
+                              Expanded(
+                                child: Text(
+                                    [if (s.label != null) s.label!, _when(r.appliedAt)]
+                                        .join('・'),
+                                    style: TextStyle(
+                                        color: AppColors.muted,
+                                        fontSize: AppType.small)),
+                              ),
+                              const SizedBox(width: 12),
                               if (r.undoneAt != null)
                                 Text('已改回去',
                                     style: TextStyle(
                                         color: AppColors.muted,
                                         fontSize: AppType.small))
                               else if (!s.canUndo(r))
-                                Text('超過 ${s.undoHours} 小時，要到 App 手動改',
-                                    style: TextStyle(
-                                        color: AppColors.muted,
-                                        fontSize: AppType.small))
+                                Flexible(
+                                  child: Text(
+                                      '超過 ${s.undoHours} 小時，要到 App 手動改',
+                                      key: const Key('undo-expired'),
+                                      textAlign: TextAlign.end,
+                                      style: TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: AppType.small)),
+                                )
                               else
                                 TextButton(
                                     onPressed: _busy == null

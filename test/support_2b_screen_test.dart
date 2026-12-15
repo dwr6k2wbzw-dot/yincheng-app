@@ -49,4 +49,23 @@ void main() {
     expect(find.text('超過 24 小時，要到 App 手動改'), findsOneWidget);
     expect(find.textContaining('營收的日期・32,000 元'), findsOneWidget);
   });
+
+  testWidgets('窄手機（320 寬）：超過時間的說明會換行，不會擠出畫面', (t) async {
+    t.view.physicalSize = const Size(320, 640);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final old = AssistRecord(
+        id: 'old',
+        appliedAt: DateTime.now().subtract(const Duration(hours: 30)),
+        changes: const [AssistChange({'op': 'revenue_date', 'id': 'd1', 'amount': 32000, 'guests': 45, 'before': '2026-12-12', 'after': '2026-12-13'})]);
+    await t.pumpWidget(MaterialApp(
+        theme: buildTheme(StorePalette.gold),
+        home: Scaffold(
+            body: AssistHistorySheet(sources: [
+          AssistHistorySource(label: '訂位和排班的修改', load: () async => [old], undo: (_) async {}, undoHours: 24),
+        ]))));
+    await t.pumpAndSettle();
+    expect(t.takeException(), isNull);
+    expect(find.byKey(const Key('undo-expired')), findsOneWidget);
+  });
 }
