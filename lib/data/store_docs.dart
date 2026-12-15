@@ -2,6 +2,7 @@
 // 純資料與計算（不依賴畫面）：文件、提醒日期、報價品項、比價、問答的回答。
 import 'booking_assist.dart';
 import 'purchase_items_math.dart' show QuoteLine;
+import 'support_ticket.dart';
 
 const docKinds = [
   'contract',
@@ -497,7 +498,7 @@ class DocSource {
 }
 
 class DocAnswer {
-  DocAnswer(this.answer, this.sources, {this.demoLabel, this.proposal, this.target});
+  DocAnswer(this.answer, this.sources, {this.demoLabel, this.proposal, this.target, this.ticket});
   final String answer;
   final List<DocSource> sources;
   /// 示範版回答上方的標示（沒給＝「示範回答・數字是範例」；照這家店自己的資料算的另外標）
@@ -508,6 +509,25 @@ class DocAnswer {
 
   /// 改哪一種：booking＝訂位設定、shift＝排班設定
   final String? target;
+
+  /// 掌櫃客服寫好的需求單（第 3 輪）：店家看過、按「送出」才寄
+  final SupportTicket? ticket;
+}
+
+/// Edge Function assistant 的回答 → DocAnswer；不是 ok 回 null（由呼叫的地方丟錯）
+DocAnswer? assistantAnswerFromJson(Object? d) {
+  if (d is! Map || d['ok'] != true) return null;
+  final kind = d['kind'];
+  // 要改訂位／排班設定：列出改前 → 改後，按確認才由 App 用自己的身分寫
+  if (kind == 'booking' || kind == 'shift') {
+    final reply = AssistReply.fromJson({...Map<String, dynamic>.from(d), 'reply': d['answer']});
+    return DocAnswer(reply.reply, const [], proposal: reply, target: kind as String);
+  }
+  final sources = [
+    for (final x in (d['sources'] as List? ?? const [])) DocSource.fromJson(Map<String, dynamic>.from(x as Map))
+  ];
+  return DocAnswer(d['answer'] as String, sources,
+      ticket: kind == 'ticket' ? SupportTicket.fromJson(d['ticket']) : null);
 }
 
 class DocAskError implements Exception {

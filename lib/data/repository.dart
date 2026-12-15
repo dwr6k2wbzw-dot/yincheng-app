@@ -877,8 +877,21 @@ abstract class Repository {
   /// 或當一般 AI 用。來源 kind：data（查了哪些資料）、doc（用到哪份文件）
   /// 公版（老闆 2026-12-08）：[routes]＝可以轉去改的設定（booking、shift），要改的話回 [DocAnswer.proposal]；
   /// [help]＝說明的內容，問「怎麼用 App」照說明回答；[screen]＝從哪個分頁打開客服（第 1 輪 B）。兩家店不帶
+  /// 掌櫃客服第 3 輪：[tickets]＝客服可以寫需求單（回 [DocAnswer.ticket]）；[images]＝附的圖
+  /// （{media_type, data}，data 是不含 data: 開頭的 base64，見 support_ticket.dart 的 assistantImage）。兩家店不帶
   Future<DocAnswer> askAssistant(String storeId, String question, List<(String, String)> history,
-      {List<String> routes = const [], String? help, String? screen});
+      {List<String> routes = const [],
+      String? help,
+      String? screen,
+      bool tickets = false,
+      List<Map<String, String>> images = const []});
+
+  /// 送出客服寫的需求單（rpc support_ticket_create，存進 platform_wishes），回傳新的 id。
+  /// 每家店每個月最多 20 張（P0001）；只有老闆、店長（42501）
+  Future<String> createSupportTicket(String storeId, {required String kind, required String title, required String body, String? screen});
+
+  /// 送出需求單之後通知平台（Edge Function assistant 的 ticket_notify）；失敗不丟錯
+  Future<void> notifyTicket(String storeId, String ticketId);
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
