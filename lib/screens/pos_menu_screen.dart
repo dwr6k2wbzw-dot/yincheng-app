@@ -408,10 +408,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     final menu = _menu!;
     final name = TextEditingController(text: it?.name ?? '');
     final price = TextEditingController(text: it == null ? '' : '${it.price}');
-    String? cat = it?.categoryId ??
-        (menu.categories.isNotEmpty
-            ? menu.liveCategories.firstOrNull?.id
-            : null);
+    // 新的餐點才先帶第一個分類；原本沒分類的照舊沒分類（Codex P2）
+    String? cat = it != null
+        ? it.categoryId
+        : (menu.categories.isNotEmpty ? menu.liveCategories.firstOrNull?.id : null);
     final groups = <String>[...?it?.groupIds];
     var active = it?.active ?? true;
     var featured = it?.featured ?? false;

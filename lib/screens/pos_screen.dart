@@ -56,6 +56,10 @@ class _PosScreenState extends State<PosScreen>
   bool _firstOrders = true;
   bool _busy = false;
 
+  /// 送出沒回應、也查不到單有沒有成立：先不能改這張單、訂單代號留著，
+  /// 再按一次結帳用同一個代號確認（不會重複收錢；Codex P2）
+  bool _unsure = false;
+
   // 櫃檯正在點的這張單
   List<PosDraftLine> _lines = const [];
   int _active = -1; // 正在看的那一行（下面有快速選項）
@@ -303,6 +307,7 @@ class _PosScreenState extends State<PosScreen>
     _undoTimer?.cancel();
     setState(() {
       _undo = null;
+      _unsure = false;
       _pickupAt = null;
       _lines = const [];
       _active = -1;
@@ -321,13 +326,18 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 改了購物車：換一個訂單代號（之前那個號碼是給原本那份內容的）、存起來
-  void _up(VoidCallback f) {
-    if (_busy) return;
+  bool _up(VoidCallback f) {
+    if (_busy) return false;
+    if (_unsure) {
+      showMessage(context, '上一張還不確定有沒有送到：先按下面再送一次確認（不會重複收），確認後才能改', error: true);
+      return false;
+    }
     setState(() {
       f();
       if (_editing == null) _clientKey = const Uuid().v4();
     });
     _saveCart();
+    return true;
   }
 
   void _tapItem(PosItem it) {
@@ -419,16 +429,19 @@ class _PosScreenState extends State<PosScreen>
     } catch (e) {
       // 沒回應：先查這張單到底成立了沒（成立了就當成功，不讓店員再收一次）
       PosOrder? made;
+      var checked = false;
       try {
         await autoRefresh();
         made = _orders.where((o) => o.clientKey == key).firstOrNull;
+        checked = _fails == 0;
       } catch (_) {}
+      if (_editing == null && made == null && !checked && mounted) setState(() => _unsure = true);
       if (made != null && (pay == null || made.isPaid)) {
         _done((id: made.id, number: made.number, total: made.total),
             pay ?? 'later', received);
       } else if (mounted) {
         showMessage(context,
-            '${friendlyError(e)}${made == null ? '\n單還沒成立；網路好了再按一次，不會重複收款' : ''}',
+            '${friendlyError(e)}${made == null ? (_unsure ? '\n不確定單有沒有送到；網路好了再按一次確認，不會重複收款' : '\n單還沒成立；網路好了再按一次，不會重複收款') : ''}',
             error: true);
       }
     } finally {
@@ -494,13 +507,14 @@ class _PosScreenState extends State<PosScreen>
   void _removeLine(int i) {
     final removed = _lines[i];
     final name = removed.name;
-    _up(() {
+    // 送出中、還不確定時沒拿掉，就不記復原（不然復原會多加一份；Codex P2）
+    if (!_up(() {
       _lines = [
         for (final (j, x) in _lines.indexed)
           if (j != i) x
       ];
       _active = -1;
-    });
+    })) return;
     _undoTimer?.cancel();
     setState(() => _undo = (line: removed, index: i, name: name));
     _undoTimer = Timer(const Duration(seconds: 5), () {

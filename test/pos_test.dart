@@ -417,4 +417,18 @@ void main() {
       expect(posPayMenuText(const ['cash', 'mobile', 'card']), '收款（找零、行動支付、刷卡）');
     });
   });
+
+  test('一定選滿的組：再按別的換掉先選的（Codex P2）', () {
+    const opts = [
+      PosOption(id: 'a', groupId: 'g', name: '肉鬆'),
+      PosOption(id: 'b', groupId: 'g', name: '起司'),
+      PosOption(id: 'c', groupId: 'g', name: '玉米'),
+    ];
+    const g = PosOptionGroup(id: 'g', name: '兩種料', min: 2, max: 2, options: opts);
+    const it = PosItem(id: 'i', name: '飯糰', price: 50, groupIds: ['g']);
+    final start = tapAddLine(const [], it, const [g]);
+    expect(start.lines.single.optionIds, ['a', 'b']);
+    final r = toggleLineOption(start.lines, 0, it, const [g], g, opts[2]);
+    expect(r.lines.single.optionIds, ['b', 'c']);
+  });
 }

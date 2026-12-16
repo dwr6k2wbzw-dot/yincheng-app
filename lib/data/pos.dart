@@ -449,7 +449,7 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
   return (lines: [...lines, add], index: lines.length);
 }
 
-/// 購物車那一行下面的快速選項按一下：單選換掉同一組的、複選加上（到上限就不加）、再按一次拿掉（必選的不能拿到不夠）。
+/// 購物車那一行下面的快速選項按一下：單選換掉同一組的、複選加上（到上限就不加；一定要選滿的換掉先選的）、再按一次拿掉（必選的不能拿到不夠）。
 /// 這一行有好幾份：拆一份出來改（兩份蛋餅一份不要醬，不會兩份都變不要醬）。回新的清單和改到的那一行。
 ({List<PosDraftLine> lines, int index}) toggleLineOption(List<PosDraftLine> lines, int index, PosItem it,
     List<PosOptionGroup> groups, PosOptionGroup group, PosOption option) {
@@ -464,7 +464,11 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
     ids.removeWhere(inGroup.contains);
     ids.add(option.id);
   } else {
-    if (inGroup.length >= group.max) return (lines: lines, index: index);
+    if (inGroup.length >= group.max) {
+      // 一定要選滿的組（例如一定選 2 個）：換掉先選的那一個，不然改不了組合（Codex P2）
+      if (group.min == 0) return (lines: lines, index: index);
+      ids.remove(inGroup.first);
+    }
     ids.add(option.id);
   }
   // 照群組、選項的順序排，選項名稱、價錢照菜單
