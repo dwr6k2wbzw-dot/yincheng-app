@@ -409,8 +409,21 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       }, 10000);
     }, function (e) {
       if (V !== v) return;
-      app.innerHTML = '<div class="banner">' + esc(e.message) + '</div><button class="btn ghost wide" id="again">回菜單</button>';
-      document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; load(); };
+      // 網路一時斷掉：畫面留著上一次的取餐號，上面寫連不上，10 秒後再問（Codex P2）
+      var shown = document.querySelector('.num');
+      if (shown) {
+        var warn = document.getElementById('netWarn');
+        if (!warn) { warn = document.createElement('div'); warn.id = 'netWarn'; warn.className = 'banner'; app.insertBefore(warn, app.firstChild); }
+        warn.textContent = '連不上，畫面可能不是最新的，會自動再試';
+      } else {
+        app.innerHTML = '<div class="banner">' + esc(e.message) + '<br><small>會自動再試</small></div><button class="btn ghost wide" id="again">回菜單</button>';
+        document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); load(); };
+      }
+      if (/找不到/.test(e.message || '')) return; // 單真的不在了就不再問
+      pollTimer = setTimeout(function () {
+        pollTimer = null;
+        if (V === v && !document.hidden) showStatus(v);
+      }, 10000);
     });
   }
 
