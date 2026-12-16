@@ -572,6 +572,8 @@ button.cd:focus-visible, button.chip:focus-visible, .langs button:focus-visible,
 @keyframes sisterNudge { 0%,100% { transform:translateY(-1px); opacity:.7; } 50% { transform:translateY(3px); opacity:1; } }
 @media (prefers-reduced-motion: reduce) { .sister .sa { animation:none; } }
 .sister a { display:table; margin:0 auto; }
+/* 連回官網（2026-12-16）：比姊妹店那行小一級 */
+.sister a.site { margin-top:22px; color:var(--gold); font-size:12px; letter-spacing:.18em; }
 
 /* ---------------- 訂位頁配色（修改清單 #54，ops 0214）----------------
    店家在 App「訂位頁的樣子」選：黑金（上面原本的樣子，沒選也是黑金）／米白／墨綠／酒紅。

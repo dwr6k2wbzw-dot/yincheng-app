@@ -1,5 +1,5 @@
 {
-  "_說明": "兩家店的公開事實（地址、電話、營業時間、低消）。部署時用來產生訂位頁的靜態資訊與 schema.org 結構化資料，讓搜尋引擎和 AI 讀得到。來源：Google 商家檔案與訂位頁（2026-11-04 核對）。「en」是英文靜態頁 book/<店>/en/ 用的（2026-11-10）。隱城地址補「2樓」、兩店 sameAs 補齊 FB＋IG，對齊 Google 商家檔案（2026-11-14）。隱城 IG 改正為 hiddencity_bar_citynorth（原本少一條底線，那個帳號不存在；2026-11-19）。「profile」是訂位頁資料（ops 0135 的 booking_profiles：logo、封面照、介紹、外語地址、低消、資訊卡的列）在部署當下的一份快照（2026-11-20）：部署時用來畫第一個畫面、產生搜尋引擎看的靜態資訊卡；客人實際看到的、確認信寫的都以資料庫為準。改營業時間或低消時：資料庫的訂位頁資料、這裡（profile、hours、minSpend）、Google 商家檔案要一起改。",
+  "_說明": "兩家店的公開事實（地址、電話、營業時間、低消）。部署時用來產生訂位頁的靜態資訊與 schema.org 結構化資料，讓搜尋引擎和 AI 讀得到。來源：Google 商家檔案與訂位頁（2026-11-04 核對）。「en」是英文靜態頁 book/<店>/en/ 用的（2026-11-10）。隱城地址補「2樓」、兩店 sameAs 補齊 FB＋IG，對齊 Google 商家檔案（2026-11-14）。隱城 IG 改正為 hiddencity_bar_citynorth（原本少一條底線，那個帳號不存在；2026-11-19）。「profile」是訂位頁資料（ops 0135 的 booking_profiles：logo、封面照、介紹、外語地址、低消、資訊卡的列）在部署當下的一份快照（2026-11-20）：部署時用來畫第一個畫面、產生搜尋引擎看的靜態資訊卡；客人實際看到的、確認信寫的都以資料庫為準。改營業時間或低消時：資料庫的訂位頁資料、這裡（profile、hours、minSpend）、Google 商家檔案要一起改。「ja」是日文頁（?lang=ja）的分頁標題與頁尾用字，「site」是官網的分店頁（訂位頁頁尾連回官網，2026-12-16）。",
   "xcw": {
     "displayName": "小城外",
     "title": "小城外 Bar CityNorth｜大稻埕老宅調酒酒吧・咖啡調酒｜線上訂位",
@@ -98,10 +98,12 @@
         "zh": "位於大稻埕的老宅酒吧"
       },
       "address_i18n": {
-        "en": "2F, No. 15, Lane 362, Minsheng W. Rd., Datong Dist., Taipei"
+        "en": "2F, No. 15, Lane 362, Minsheng W. Rd., Datong Dist., Taipei",
+        "ja": "台北市大同区民生西路362巷15号2階"
       },
       "directions_i18n": {
-        "en": "(walk through the ground-floor passage to the courtyard, then take the stairs to 2F)"
+        "en": "(walk through the ground-floor passage to the courtyard, then take the stairs to 2F)",
+        "ja": "（1階の通路を抜けて中庭へ進み、階段で2階へお上がりください）"
       },
       "min_spend": 600,
       "min_spend_text": {
@@ -138,6 +140,11 @@
       "logo_url": "logo-xcw.png",
       "hero_url": "hero-xcw.jpg",
       "hero_pos": "22% 45%"
+    },
+    "site": "https://barcitynorth.com/?page_id=15&brand=citynorth",
+    "ja": {
+      "title": "小城外 Bar CityNorth｜大稻埕の古民家カクテルバー・コーヒーカクテル｜オンライン予約",
+      "sisterLabel": "2号店"
     }
   },
   "yincheng": {
@@ -225,10 +232,12 @@
         "zh": "位於大安區的小城外二店"
       },
       "address_i18n": {
-        "en": "2F., No. 160, Sec. 3, Xinyi Rd., Da'an Dist., Taipei"
+        "en": "2F., No. 160, Sec. 3, Xinyi Rd., Da'an Dist., Taipei",
+        "ja": "台北市大安区信義路三段160号2階"
       },
       "directions_i18n": {
-        "en": "(enter beside the Hidden City ticket booth on the ground floor, then take the stairs to 2F)"
+        "en": "(enter beside the Hidden City ticket booth on the ground floor, then take the stairs to 2F)",
+        "ja": "（1階の隱城チケット売り場の横から入り、階段で2階へお上がりください）"
       },
       "min_spend": 800,
       "min_spend_text": {
@@ -252,6 +261,11 @@
       ],
       "logo_url": "logo-yincheng.png",
       "hero_url": "hero-yincheng.jpg"
+    },
+    "site": "https://barcitynorth.com/?page_id=15&brand=hidden-city",
+    "ja": {
+      "title": "隱城・小城外 Hidden City｜大安駅近く、映画館がテーマのカクテルバー｜オンライン予約",
+      "sisterLabel": "本店"
     }
   }
 }
