@@ -1,0 +1,35 @@
+{
+    "name": "掌櫃（示範版）",
+    "short_name": "掌櫃示範",
+    "start_url": ".",
+    "display": "standalone",
+    "background_color": "#0A0A09",
+    "theme_color": "#0A0A09",
+    "description": "掌櫃示範版：一個人，也能把店顧好。不用註冊，資料是虛構的範例，重新整理就重來。",
+    "orientation": "portrait-primary",
+    "prefer_related_applications": false,
+    "icons": [
+        {
+            "src": "icons/Icon-192.png",
+            "sizes": "192x192",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-512.png",
+            "sizes": "512x512",
+            "type": "image/png"
+        },
+        {
+            "src": "icons/Icon-maskable-192.png",
+            "sizes": "192x192",
+            "type": "image/png",
+            "purpose": "maskable"
+        },
+        {
+            "src": "icons/Icon-maskable-512.png",
+            "sizes": "512x512",
+            "type": "image/png",
+            "purpose": "maskable"
+        }
+    ]
+}
