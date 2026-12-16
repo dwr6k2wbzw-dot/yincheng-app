@@ -234,8 +234,9 @@ class _PosScreenState extends State<PosScreen>
   String get _cartKey => 'pos_cart_$_store';
 
   void _saveCart() {
-    final empty = _lines.isEmpty && _editing == null && _parent == null;
-    final data = empty
+    // 改單、追加不存：重開 App 會被當成一張新單結帳（Codex P1）；手機裡原本那份一般購物車留著
+    if (_editing != null || _parent != null) return;
+    final data = _lines.isEmpty
         ? null
         : jsonEncode({
             'key': _clientKey,
@@ -278,6 +279,7 @@ class _PosScreenState extends State<PosScreen>
 
   // ---------------- 櫃檯：這張單 ----------------
   void _clearDraft() {
+    final wasSide = _editing != null || _parent != null;
     setState(() {
       _lines = const [];
       _active = -1;
@@ -291,7 +293,8 @@ class _PosScreenState extends State<PosScreen>
       _pick = null;
       _clientKey = const Uuid().v4();
     });
-    _saveCart();
+    // 改單、追加做完：把之前存著的一般購物車拿回來
+    wasSide ? _restoreCart().ignore() : _saveCart();
   }
 
   /// 改了購物車：換一個訂單代號（之前那個號碼是給原本那份內容的）、存起來
@@ -411,8 +414,13 @@ class _PosScreenState extends State<PosScreen>
 
   void _done(
       ({String id, int number, int total}) r, String method, int? given) {
-    _clearDraft();
+    // 先把手機裡存的購物車拿掉，不管畫面還在不在（送出中切到別家店，回來不能再冒出已經送出的單；Codex P2）
+    if (_editing == null && _parent == null) {
+      final k = _cartKey;
+      SharedPreferences.getInstance().then((p) => p.remove(k)).ignore();
+    }
     if (!mounted) return;
+    _clearDraft();
     setState(() => _last = (
           id: r.id,
           number: r.number,
@@ -463,8 +471,15 @@ class _PosScreenState extends State<PosScreen>
 
   void _addOn(PosOrder o) {
     if (_busy) return;
-    _clearDraft();
+    // 不經過 _clearDraft：手機裡存的一般購物車留著，追加做完再拿回來
     setState(() {
+      _lines = const [];
+      _active = -1;
+      _editing = null;
+      _note.clear();
+      _source = 'counter';
+      _pick = null;
+      _clientKey = const Uuid().v4();
       _parent = o;
       _dineOverride = o.dine;
       _guest.text = o.guestName ?? '';
@@ -1143,6 +1158,8 @@ class _PosScreenState extends State<PosScreen>
                       key: const Key('pos-guest'),
                       controller: _guest,
                       maxLength: 20,
+                      // 改單只改餐點和備註，稱呼、末碼改了也存不進去：鎖起來（Codex P2）
+                      enabled: _editing == null,
                       decoration: const InputDecoration(
                           labelText: '稱呼', hintText: '王先生', counterText: ''),
                       onChanged: (_) => _up(() {}),
@@ -1154,6 +1171,7 @@ class _PosScreenState extends State<PosScreen>
                     child: NumberField(
                       key: const Key('pos-tail'),
                       controller: _tail,
+                      enabled: _editing == null,
                       grouping: false,
                       maxDigits: 4,
                       tooLong: '末碼只要 4 個數字',
