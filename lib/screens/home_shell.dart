@@ -605,7 +605,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         ),
       if (acct != null && (acct.role == Role.owner || acct.role == Role.manager))
         (
-          StoreLedgerScreen(key: ValueKey('led-${m.storeId}'), membership: acct),
+          // 薪資照「薪資」那一塊的身分，帳務打開不等於薪資打開（Codex 2026-12-16）
+          StoreLedgerScreen(
+              key: ValueKey('led-${m.storeId}'), membership: acct, payroll: area('payroll'), splitPayroll: true),
           dest(Icons.account_balance_wallet_outlined, '帳務'),
         ),
       if (pur != null)
@@ -621,7 +623,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: stock), dest(Icons.inventory_2_outlined, '庫存')),
       if (hasSchedule)
         (
-          ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m.inArea('schedule') ?? m),
+          ScheduleScreen(
+              key: ValueKey('sc-${m.storeId}'),
+              membership: m.inArea('schedule') ?? m,
+              attendanceMembership: m.inArea('attendance') ?? m),
           dest(Icons.calendar_month_outlined, '班表'),
         ),
     ];

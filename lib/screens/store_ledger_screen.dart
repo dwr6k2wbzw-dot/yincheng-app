@@ -24,8 +24,12 @@ import '../widgets/read_only.dart';
 ///   薪資、月結廠商兩張卡（老闆、店長）：校對完打開開關，那個月的才帶進待匯款（ops 0227）
 ///   待匯款、其他支出明細（只有老闆；其他支出明細從總覽最下面搬過來）
 class StoreLedgerScreen extends StatefulWidget {
-  const StoreLedgerScreen({super.key, required this.membership});
+  const StoreLedgerScreen({super.key, required this.membership, this.payroll, this.splitPayroll = false});
   final Membership membership;
+  /// 調過開關的人（ops 0275）：[splitPayroll] 時薪資照 [payroll]（「薪資」那一塊的身分；null＝關掉），
+  /// 不照帳務那一塊的身分（Codex 2026-12-16）
+  final Membership? payroll;
+  final bool splitPayroll;
   @override
   State<StoreLedgerScreen> createState() => _StoreLedgerScreenState();
 }
@@ -71,7 +75,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Membership get _m => widget.membership;
   String get _sid => _m.storeId;
-  bool get _owner => _m.role == Role.owner; // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
+  bool get _owner => _m.role == Role.owner;
+  Membership? get _pm => widget.splitPayroll ? widget.payroll : _m; // 薪資那一塊的身分 // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
   Repository get _repo => AppScope.of(context).repo;
 
   @override
@@ -118,8 +123,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Future<_LedgerData> _load() async {
     final m = _month, repo = _repo, d = _LedgerData(m);
-    final payrollOk =
-        _owner || await repo.payrollAccess(_sid).catchError((_) => false);
+    final pm = _pm;
+    final payrollOk = pm != null &&
+        (pm.role == Role.owner || await repo.payrollAccess(_sid).catchError((_) => false));
     final r = await Future.wait<dynamic>([
       repo
           .payableConfirms(_sid, m)
@@ -394,11 +400,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => PayrollScreen(
-            membership: _m,
+            membership: _pm ?? _m,
             attendanceEnabled: me?.enabled ?? false,
             initialMonth: _month,
             onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StaffScreen(membership: _m, initialView: 'people'))))));
+                builder: (_) => StaffScreen(membership: _pm ?? _m, initialView: 'people'))))));
     if (mounted) _reload();
   }
 
