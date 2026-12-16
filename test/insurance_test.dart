@@ -165,6 +165,28 @@ void main() {
     expect(calcInsurance(m2026, 50000)!.verified, isTrue);
   });
 
+  test('2027：正職還填 2026 的 29,500 → 勞保照第 1 級 30,900 算（29,500 只給職訓受訓者、部分工時）', () {
+    final m = DateTime(2027, 1, 1);
+    final full = calcInsurance(m, 29500, fullTime: true)!;
+    expect(full.laborGrade, 30900);
+    expect(full.labor, 804);
+    expect(full.healthGrade, 30900);
+    expect(full.raisedToFirst, isTrue);
+    // 兼職照填的級距
+    final part = calcInsurance(m, 29500)!;
+    expect(part.laborGrade, 29500);
+    expect(part.raisedToFirst, isFalse);
+    expect(calcInsurance(m, 12000)!.laborGrade, 12540);
+    // 已經在第 1 級以上：不動、不提醒
+    final ok = calcInsurance(m, 33300, fullTime: true)!;
+    expect(ok.laborGrade, 33300);
+    expect(ok.raisedToFirst, isFalse);
+    // 2026：正職 28,590（2025 的最低工資）照 29,500 算
+    expect(calcInsurance(m2026, 28590, fullTime: true)!.labor, 738);
+    // 不扣就保也一樣照第 1 級
+    expect(calcInsurance(m, 29500, employment: false, fullTime: true)!.labor, 742);
+  });
+
   test('照薪資月份挑投保級距：之後才調的級距不拿來算舊月份（Codex P2）', () {
     PayRate r(DateTime from, double? insured) =>
         PayRate(id: '$from', effectiveFrom: from, payType: 'monthly', amount: 36000, insuredSalary: insured);

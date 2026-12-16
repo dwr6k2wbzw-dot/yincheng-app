@@ -50,7 +50,7 @@ String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toStringAsFixed(v *
 /// 勞健保試算（修改清單 #59）：員工資料填的投保級距；沒填的月薪制照月薪推級距；日薪制不扣勞健保
 InsuranceCalc? insuranceCalcFor(DateTime month, PayrollRow r, double? insured) {
   if (r.payType == 'daily') return null;
-  return calcInsurance(month, insured ?? (r.payType == 'monthly' ? r.baseAmount : null));
+  return calcInsurance(month, insured ?? (r.payType == 'monthly' ? r.baseAmount : null), fullTime: r.kind == 'full');
 }
 
 /// 填的勞保、健保、眷屬健保跟試算的不一樣（眷屬人數照填的金額推回）
@@ -823,7 +823,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   /// 照「扣不扣就業保險」重算（_calc 有值時投保級距一定有：員工資料填的，或月薪）
   InsuranceCalc? get _calcNow => _calc == null || _employment
       ? _calc
-      : calcInsurance(widget.month, widget.insured ?? r.baseAmount, employment: false);
+      : calcInsurance(widget.month, widget.insured ?? r.baseAmount, employment: false, fullTime: r.kind == 'full');
 
   /// 畫面上填的跟試算的一樣（舊的勞健保合計還有金額就算不一樣）
   bool _sameAsCalc(InsuranceCalc c) =>
@@ -886,6 +886,12 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           controlAffinity: ListTileControlAffinity.leading,
           title: const Text('扣就業保險（65 歲以上、外籍移工不扣）', style: TextStyle(fontSize: AppType.small)),
         ),
+        if (c.raisedToFirst)
+          Text(
+              '${_n(widget.insured ?? r.baseAmount ?? 0)} 低於 ${widget.month.year} 年勞保第 1 級，勞保照 ${_n(c.laborGrade.toDouble())} 算（勞保局 1 月會主動調整）'
+              '${widget.insured != null ? '，員工資料的投保級距記得一起改' : ''}',
+              key: const Key('ins-raised'),
+              style: muted),
         if (!c.verified)
           Text('${widget.month.year} 年的健保級距是照最低工資推的，健保署的表公告後會再核對', style: muted),
         Row(children: [

@@ -40,7 +40,7 @@ PayrollRow _row(
     );
 
 Future<void> _open(WidgetTester tester, PayrollRow r,
-    {bool calc = true, double? insured}) async {
+    {bool calc = true, double? insured, DateTime? month}) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(390 * 3, 2400 * 3);
   tester.view.devicePixelRatio = 3;
@@ -51,7 +51,7 @@ Future<void> _open(WidgetTester tester, PayrollRow r,
           theme: buildTheme(StorePalette.gold),
           home: PayrollEditScreen(
               membership: _owner,
-              month: _month,
+              month: month ?? _month,
               row: r,
               insuranceCalc: calc,
               insured: insured))));
@@ -133,6 +133,13 @@ void main() {
     expect(_field(tester, '勞健保自付額（舊的合計欄位）'), '');
     expect(_field(tester, '勞保費（自付）'), '908');
     expect(find.text('下面填的跟試算一樣'), findsOneWidget);
+  });
+
+  testWidgets('2027：正職還填 29,500 → 勞保照第 1 級 30,900 算，寫出來提醒改員工資料', (tester) async {
+    await _open(tester, _row(base: 31000), insured: 29500, month: DateTime(2027, 1, 1));
+    expect(find.textContaining('勞保（30900 級）\$804'), findsOneWidget);
+    expect(find.byKey(const Key('ins-raised')), findsOneWidget);
+    expect(find.textContaining('員工資料的投保級距記得一起改'), findsOneWidget);
   });
 
   testWidgets('不扣就業保險：勞保只剩普通事故那一段', (tester) async {
