@@ -240,7 +240,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
             Text('這家店還沒開放打卡；薪資照常可以用',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
           else if (me.bindingPending)
-            Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次',
+            Text('你的帳號還在等確認：店長或老闆打開「員工」就會自動確認',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
           else
             Text('${me.personName ?? ''}・這家店還沒開放打卡，薪資單發布後在這裡看',
@@ -290,12 +290,12 @@ class _AttendanceCardState extends State<AttendanceCard> {
                   Text('這是店裡的打卡用帳號：打卡請用第一頁「打卡」，輸入自己的 4 位數密碼',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
                 else if (me.bindingPending)
-                  Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次，之後就能自己設打卡密碼、看自己的出勤',
+                  Text('你的帳號還在等確認：店長或老闆打開「員工」就會自動確認，之後就能自己設打卡密碼、看自己的出勤',
                       style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                 else if (!mine)
                   // 老闆、店長自己沒排班就不用提示（老闆 2026-11-18）；老闆帳號不放自己的打卡狀態
                   if (!me.canManage)
-                    Text('你的帳號還沒對應到員工資料：請店長或老闆在「班表人員」替你對應一次，之後就能自己設打卡密碼、看自己的出勤',
+                    Text('你的帳號還沒連到班表：請店長或老闆在「員工」點你、按「加到班表」，就會自動連好，之後就能自己設打卡密碼、看自己的出勤',
                         style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
                   else
                     const SizedBox.shrink()
