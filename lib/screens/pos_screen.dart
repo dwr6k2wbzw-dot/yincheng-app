@@ -195,6 +195,7 @@ class _PosScreenState extends State<PosScreen>
       });
 
   Future<void> _tapItem(PosItem it) async {
+    if (_busy) return; // 送出中不能改購物車：送好會清空，新點的會不見（Codex P2）
     final menu = _menu!;
     if (it.soldOut) {
       showMessage(context, '「${it.name}」賣完了；長按可以改回有貨');
@@ -207,7 +208,7 @@ class _PosScreenState extends State<PosScreen>
       return;
     }
     final line = await showPosOptionSheet(context, it, groups);
-    if (line != null && mounted)
+    if (line != null && mounted && !_busy)
       setState(() => _lines = addDraftLine(_lines, line));
   }
 
@@ -245,6 +246,7 @@ class _PosScreenState extends State<PosScreen>
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     if (_lines.isEmpty || _busy || !_checkTail()) return;
     setState(() => _busy = true);
+    _sheetSetState?.call(() {});
     String? payId;
     try {
       final note = _note.text.trim().isEmpty ? null : _note.text.trim();
@@ -274,6 +276,7 @@ class _PosScreenState extends State<PosScreen>
       payId = null;
     } finally {
       if (mounted) setState(() => _busy = false);
+      _sheetSetState?.call(() {});
     }
     if (pay && payId != null && mounted) {
       final o = _orders.where((o) => o.id == payId).firstOrNull;
@@ -299,6 +302,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   void _edit(PosOrder o) {
+    if (_busy) return;
     final drafts = [for (final l in o.lines) draftFromLine(l)];
     if (drafts.contains(null)) {
       showMessage(context, '這張單有品項已經從菜單刪掉了，不能改；要加點請開追加單', error: true);
@@ -317,6 +321,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   void _addOn(PosOrder o) {
+    if (_busy) return;
     _clearDraft();
     setState(() {
       _parent = o;
@@ -612,6 +617,7 @@ class _PosScreenState extends State<PosScreen>
 
   StateSetter? _sheetSetState;
   void _up(VoidCallback f) {
+    if (_busy) return;
     setState(f);
     _sheetSetState?.call(() {});
   }
@@ -634,7 +640,7 @@ class _PosScreenState extends State<PosScreen>
           if (_lines.isNotEmpty || _editing != null || _parent != null)
             TextButton(
                 key: const Key('pos-clear'),
-                onPressed: () {
+                onPressed: _busy ? null : () {
                   _clearDraft();
                   _sheetSetState?.call(() {});
                 },

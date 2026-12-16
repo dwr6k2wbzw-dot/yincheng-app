@@ -226,15 +226,12 @@ class PosMenu {
         : a.name.compareTo(b.name));
   }
 
-  /// 沒有分類、或分類停用的品項（櫃檯放「其他」）
+  /// 沒有分類（或分類已經刪掉）的品項，櫃檯放「其他」；分類停用的不放（停用＝整類不賣；Codex P2）
   List<PosItem> get uncategorized {
-    final live = {
-      for (final c in categories)
-        if (c.active) c.id
-    };
+    final known = {for (final c in categories) c.id};
     return [
       for (final i in items)
-        if (i.active && (i.categoryId == null || !live.contains(i.categoryId)))
+        if (i.active && (i.categoryId == null || !known.contains(i.categoryId)))
           i
     ];
   }

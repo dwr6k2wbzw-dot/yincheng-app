@@ -168,4 +168,16 @@ void main() {
     expect(ids, containsAll(['p1', 'p2', 'p3', 's1', 's2']));
     expect(ids, isNot(contains('s3')), reason: '點單對不到的格子不動');
   });
+
+  test('分類停用：那一類的餐點不放進「其他」；沒分類、分類刪掉的才放', () {
+    const m = PosMenu(categories: [
+      PosCategory(id: 'c1', name: '蛋餅'),
+      PosCategory(id: 'c2', name: '季節限定', active: false),
+    ], items: [
+      PosItem(id: 'a', categoryId: 'c2', name: '芒果冰', price: 80),
+      PosItem(id: 'b', name: '小菜', price: 30),
+      PosItem(id: 'c', categoryId: 'gone', name: '舊品項', price: 20),
+    ]);
+    expect(m.uncategorized.map((i) => i.id), ['b', 'c']);
+  });
 }

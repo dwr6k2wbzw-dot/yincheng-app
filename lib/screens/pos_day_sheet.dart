@@ -61,11 +61,12 @@ class _PosDaySheetState extends State<_PosDaySheet> {
   }
 
   Future<void> _import(PosDaySummary s) async {
+    final day = s.date; // 帶入的是這份彙總那天：等待中換了日子也不會寫到別天（Codex P2）
     setState(() => _busy = true);
     try {
       final store = widget.membership.storeId;
       final set = await _repo.revenueLines(store);
-      final old = await _repo.revenueEntryFor(store, _day);
+      final old = await _repo.revenueEntryFor(store, day);
       final menu = await _repo.posMenu(store);
       final pay = [
         for (final l in set.pay)
@@ -83,11 +84,15 @@ class _PosDaySheetState extends State<_PosDaySheet> {
       };
       final shown = {...r.lines, ...cleared};
       if (!mounted) return;
+      if (shown.isEmpty) {
+        showMessage(context, '這天沒有要帶入的數字');
+        return;
+      }
       final names = {for (final l in set.all) l.id: l.name};
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: Text('帶入 ${dateText(_day)} 的營收'),
+          title: Text('帶入 ${dateText(day)} 的營收'),
           content: SingleChildScrollView(
             child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -146,7 +151,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
         store,
         RevenueEntry(
           id: old?.id,
-          bizDate: _day,
+          bizDate: day,
           guests: (old?.guests ?? 0) > 0 ? old!.guests : s.orders,
           lines: lines,
           note: old?.note,
@@ -156,7 +161,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
         ),
       );
       widget.onImported?.call();
-      if (mounted) showMessage(context, '${dateText(_day)} 的營收帶入了', top: true);
+      if (mounted) showMessage(context, '${dateText(day)} 的營收帶入了', top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -180,7 +185,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               IconButton(
                   key: const Key('pos-day-prev'),
                   tooltip: '前一天',
-                  onPressed: () => _shift(-1),
+                  onPressed: _busy ? null : () => _shift(-1),
                   icon: const Icon(Icons.chevron_left)),
               Expanded(
                   child: Text(
@@ -189,7 +194,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               IconButton(
                   key: const Key('pos-day-next'),
                   tooltip: '後一天',
-                  onPressed: isToday ? null : () => _shift(1),
+                  onPressed: isToday || _busy ? null : () => _shift(1),
                   icon: const Icon(Icons.chevron_right)),
             ]),
             if (_err != null)
@@ -227,7 +232,8 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               if (canImport)
                 FilledButton(
                   key: const Key('pos-import'),
-                  onPressed: _busy || s.paid == 0 || s.date != _day ? null : () => _import(s),
+                  // 整天都退款（淨收 0）也能再帶一次，把之前帶入的數字歸零（Codex P2）
+                  onPressed: _busy || (s.paidCount == 0 && s.refundCount == 0) || s.date != _day ? null : () => _import(s),
                   child: const Text('帶入每日營收'),
                 )
               else
