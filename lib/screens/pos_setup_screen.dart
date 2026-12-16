@@ -207,6 +207,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
           controller: price,
           grouping: false,
           enabled: active,
+          selectAllOnFocus: true,
           decoration: const InputDecoration(prefixText: '\$', isDense: true),
           onChanged: (v) {
             final n = int.tryParse(v);

@@ -914,6 +914,8 @@ abstract class Repository {
   Future<String> savePosItem(String storeId,
       {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const [], bool? featured});
   Future<void> deletePosItem(String id);
+  /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
+  Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
   /// 新增或修改選項群組（連同裡面的選項：沒列到的舊選項刪掉）；回傳 id
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options});
@@ -945,7 +947,8 @@ abstract class Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      String? parentId});
+      String? parentId,
+      DateTime? pickupAt});
   /// 改還沒付款、還沒出餐的單（整張的品項換成 [lines]）
   /// 一鍵結帳：建單＋收款同一個交易（[pay] null＝先做後收，只建單）；同一個 [clientKey] 重送只回同一張單、不會再收一次
   Future<({String id, int number, int total})> posCheckout(String storeId,
@@ -957,7 +960,8 @@ abstract class Repository {
       String source = 'counter',
       String? note,
       String? guestName,
-      String? phoneTail});
+      String? phoneTail,
+      DateTime? pickupAt});
 
   Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
   Future<void> posAcceptOrder(String orderId);

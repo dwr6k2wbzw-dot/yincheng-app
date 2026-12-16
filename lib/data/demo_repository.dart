@@ -10740,7 +10740,7 @@ class DemoRepository implements Repository {
         if (byId[i.id] case final r?)
           PosItem(id: i.id, categoryId: i.categoryId, name: r.containsKey('name') ? (r['name'] as String).trim() : i.name,
               price: r['price'] as int? ?? i.price, sortOrder: i.sortOrder, active: r['active'] as bool? ?? i.active,
-              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured)
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured, featuredSort: i.featuredSort)
         else
           i
     ]));
@@ -10770,7 +10770,8 @@ class DemoRepository implements Repository {
       String source = 'counter',
       String? note,
       String? guestName,
-      String? phoneTail}) async {
+      String? phoneTail,
+      DateTime? pickupAt}) async {
     _roGuard();
     final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
     if (had != null) return (id: had.id, number: had.number, total: had.total);
@@ -10779,7 +10780,7 @@ class DemoRepository implements Repository {
     final total = priced.fold<int>(0, (s, l) => s + l.lineTotal);
     if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
     final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
-        note: note, guestName: guestName, phoneTail: phoneTail);
+        note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt);
     if (pay != null) await posPayOrder(r.id, pay, received: received);
     return (id: r.id, number: r.number, total: total);
   }
@@ -10837,7 +10838,7 @@ class DemoRepository implements Repository {
         items: [
           for (final i in m.items)
             i.categoryId == id
-                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured)
+                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: i.featuredSort)
                 : i
         ],
         groups: m.groups,
@@ -10862,10 +10863,26 @@ class DemoRepository implements Repository {
     final old = m.items.where((i) => i.id == iid).firstOrNull;
     final it = PosItem(
         id: iid, categoryId: categoryId, name: name.trim(), price: price, sortOrder: sortOrder, active: active,
-        soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false);
+        soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false,
+        featuredSort: old?.featuredSort ?? 0);
     _setMenu(storeId, PosMenu(
         categories: m.categories, items: [for (final x in m.items) if (x.id != iid) x, it], groups: m.groups, settings: m.settings));
     return iid;
+  }
+
+  @override
+  Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final rank = {for (final (i, id) in itemIds.indexed) id: i + 1};
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        if (rank[i.id] case final r?)
+          PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: r)
+        else
+          i
+    ]));
   }
 
   @override
@@ -10993,6 +11010,7 @@ class DemoRepository implements Repository {
         createdAt: o.createdAt, editedAt: editedAt ?? o.editedAt, cancelReason: cancelReason ?? o.cancelReason,
         lines: lines ?? o.lines,
         clientKey: o.clientKey,
+        pickupAt: o.pickupAt,
       );
 
   /// 做好又付好就結案（同資料庫 pos_order_touch）
@@ -11079,9 +11097,16 @@ class DemoRepository implements Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      String? parentId}) async {
+      String? parentId,
+      DateTime? pickupAt}) async {
     _roGuard();
     final priced = _posPrice(storeId, lines);
+    // 同資料庫 pos_order_create：取餐時間要在 5 分鐘前到 7 天內
+    final now = DateTime.now();
+    if (pickupAt != null &&
+        (pickupAt.isBefore(now.subtract(const Duration(minutes: 5))) || pickupAt.isAfter(now.add(const Duration(days: 7))))) {
+      throw Exception('message: POS_ITEMS：取餐時間要在現在到 7 天內,');
+    }
     if (phoneTail != null && phoneTail.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(phoneTail)) {
       throw Exception('message: POS_ITEMS：電話末碼請填 4 個數字,');
     }
@@ -11097,7 +11122,7 @@ class DemoRepository implements Repository {
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
       phoneTail: (phoneTail ?? '').isEmpty ? null : phoneTail,
-      parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey,
+      parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey, pickupAt: pickupAt,
     ));
     return (id: oid, number: no);
   }

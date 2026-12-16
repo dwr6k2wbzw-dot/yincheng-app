@@ -90,22 +90,27 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   padding: EdgeInsets.all(24),
                   child: Center(child: CircularProgressIndicator()))
             else ...[
-              Text('已收 ${ntd(s.paid)}',
+              Text('淨收 ${ntd(s.paid)}',
                   key: const Key('pos-day-paid'),
                   style: const TextStyle(
                       fontSize: AppType.display, fontWeight: AppFont.figure)),
-              Text('${s.paidCount} 張已收・共 ${s.orders} 張單',
+              Text('${s.paidCount} 張已收・共 ${s.orders} 張單${s.refundCount > 0 ? '・退款的已經扣掉' : ''}',
                   style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 12),
               for (final m in posPayMethods)
                 if (s.byMethod[m] case final v?) _row(posPayText(m), ntd(v)),
-              if (s.cashReceived > (s.byMethod['cash'] ?? 0)) ...[
-                _row('　客人交的現金', ntd(s.cashReceived), muted: true),
+              // 現金分開寫：收進來、找出去、淨收（GPT 第二輪 P1-06：退款後「客人交的現金」跟著變少看不懂）
+              if (s.byMethod['cash'] != null) ...[
+                _row('　收進來的現金', ntd(s.cashReceived), muted: true, key: const Key('pos-day-cash-in')),
                 _row('　找出去', ntd(s.cashReceived - (s.byMethod['cash'] ?? 0)), muted: true),
+                _row('　現金淨收', ntd(s.byMethod['cash'] ?? 0), muted: true),
               ],
-              if (s.refundCount > 0)
+              if (s.refundCount > 0) ...[
                 _row('退款 ${s.refundCount} 張', ntd(-s.refunded),
-                    color: AppColors.bad),
+                    color: AppColors.bad, key: const Key('pos-day-refund')),
+                Text('退掉的錢已經還給客人，上面的數字都不算這幾張。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
                     color: AppColors.warn),
@@ -130,8 +135,9 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     );
   }
 
-  Widget _row(String label, String value, {Color? color, bool muted = false}) =>
+  Widget _row(String label, String value, {Color? color, bool muted = false, Key? key}) =>
       Padding(
+        key: key,
         padding: const EdgeInsets.symmetric(vertical: 3),
         child: Row(children: [
           Expanded(

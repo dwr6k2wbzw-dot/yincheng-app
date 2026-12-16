@@ -104,6 +104,19 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                       ...menu.categories
                     ]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
                       _categoryTile(c, menu),
+                    if (_canEdit && menu.featuredItems.length >= 2) ...[
+                      const SizedBox(height: 12),
+                      ListTile(
+                        key: const Key('pos-fav-order'),
+                        contentPadding: EdgeInsets.zero,
+                        leading: const Icon(Icons.star_outline),
+                        title: const Text('「常用」的順序'),
+                        subtitle: Text(menu.featuredItems.map((i) => i.name).join('、'),
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => _editFeaturedOrder(menu),
+                      ),
+                    ],
                     const SizedBox(height: 20),
                     _sectionTitle('餐點', _canEdit ? () => _editItem(null) : null,
                         'pos-add-item'),
@@ -139,6 +152,56 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                   ]),
             ),
     );
+  }
+
+  /// 拖曳排「常用」的順序：櫃檯第一頁照這個排（GPT 第二輪 P2-06）
+  Future<void> _editFeaturedOrder(PosMenu menu) async {
+    var list = [...menu.featuredItems];
+    final ok = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const SheetTitle('「常用」的順序'),
+            Text('按住右邊的把手上下拖，櫃檯第一頁就照這個順序排。', style: TextStyle(color: AppColors.muted)),
+            const SizedBox(height: 8),
+            Flexible(
+              child: ReorderableListView(
+                shrinkWrap: true,
+                buildDefaultDragHandles: false,
+                onReorder: (from, to) => set(() {
+                  if (to > from) to--;
+                  list.insert(to, list.removeAt(from));
+                }),
+                children: [
+                  for (final (i, it) in list.indexed)
+                    ListTile(
+                      key: Key('pos-fav-${it.id}'),
+                      contentPadding: EdgeInsets.zero,
+                      leading: Text('${i + 1}', style: TextStyle(color: AppColors.muted)),
+                      title: Text(it.name),
+                      trailing: ReorderableDragStartListener(
+                          index: i,
+                          child: const Padding(
+                              padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle))),
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            FilledButton(
+                key: const Key('pos-fav-save'),
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('存好')),
+          ]),
+        ),
+      ),
+    );
+    if (ok != true) return;
+    await _run(() => _repo.savePosFeaturedOrder(_store, [for (final i in list) i.id]), '常用的順序存好了');
   }
 
   Widget _sectionTitle(String t, VoidCallback? onAdd, String key) => Padding(

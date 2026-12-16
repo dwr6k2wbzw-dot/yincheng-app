@@ -116,6 +116,9 @@ class PosItem {
 
   /// 常用：櫃檯第一頁「常用」放這些（ops 0275 簡化）
   final bool featured;
+
+  /// 「常用」的順序（菜單頁拖曳排；0＝照分類、品項順序）
+  final int featuredSort;
   const PosItem({
     required this.id,
     this.categoryId,
@@ -126,6 +129,7 @@ class PosItem {
     this.soldOut = false,
     this.groupIds = const [],
     this.featured = false,
+    this.featuredSort = 0,
   });
 
   factory PosItem.fromRow(Map<String, dynamic> r, List<String> groups) =>
@@ -139,6 +143,7 @@ class PosItem {
         soldOut: r['sold_out'] as bool? ?? false,
         groupIds: groups,
         featured: r['featured'] as bool? ?? false,
+        featuredSort: (r['featured_sort'] as num?)?.toInt() ?? 0,
       );
 
   PosItem copyWith({bool? soldOut}) => PosItem(
@@ -151,6 +156,7 @@ class PosItem {
         soldOut: soldOut ?? this.soldOut,
         groupIds: groupIds,
         featured: featured,
+        featuredSort: featuredSort,
       );
 }
 
@@ -309,6 +315,9 @@ class PosMenu {
             !categories.any((c) => c.id == i.categoryId)))
           i
     ]..sort((a, b) {
+        // 拖曳排過的照排的順序放前面，沒排過的接在後面照分類、品項順序
+        final fa = a.featuredSort > 0 ? a.featuredSort : 99999, fb = b.featuredSort > 0 ? b.featuredSort : 99999;
+        if (fa != fb) return fa.compareTo(fb);
         final ca = catOrder[a.categoryId] ?? 999, cb = catOrder[b.categoryId] ?? 999;
         if (ca != cb) return ca.compareTo(cb);
         return a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : a.name.compareTo(b.name);
@@ -587,6 +596,9 @@ class PosOrder {
 
   /// 櫃檯送出時的訂單代號（結帳沒回應時，用它查這張單到底成立了沒）
   final String? clientKey;
+
+  /// 電話預訂：客人幾點來拿（出單照這個排、卡片寫「09:15 取」）
+  final DateTime? pickupAt;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -611,6 +623,7 @@ class PosOrder {
     this.lines = const [],
     this.updatedAt,
     this.clientKey,
+    this.pickupAt,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -645,6 +658,7 @@ class PosOrder {
       lines: [for (final x in sorted) PosOrderLine.fromRow(x)],
       updatedAt: r['updated_at'] == null ? null : DateTime.parse(r['updated_at'] as String).toUtc(),
       clientKey: r['client_key'] as String?,
+      pickupAt: ts('pickup_at'),
     );
   }
 
@@ -675,6 +689,18 @@ class PosOrder {
 
   String get sourceText =>
       switch (source) { 'qr' => '掃碼', 'phone' => '電話', _ => '櫃檯' };
+
+  /// 付款那一格：已取消的不寫「還沒收錢」（GPT 第二輪 P1-08）
+  String get payText => switch (payStatus) {
+        'paid' => '已收 ${posPayText(payMethod)}',
+        'refunded' => '已退款',
+        _ when status == 'cancelled' => '已取消・不用收',
+        _ when servedUnpaid => '已完成、還沒收錢',
+        _ => '還沒收錢',
+      };
+
+  /// 出單排序：預訂單照幾點來拿，其他照下單時間
+  DateTime get boardTime => pickupAt ?? createdAt;
 
   /// 卡片上狀態那一格
   String get stateText {
@@ -722,10 +748,40 @@ List<PosOrder> boardOrders(
   if (tab == PosBoardTab.today) {
     list.sort((a, b) => b.number.compareTo(a.number));
   } else {
-    list.sort((a, b) => a.createdAt.compareTo(b.createdAt));
+    // 預訂單照幾點來拿排（GPT 第二輪 P1-04），其他照下單時間
+    list.sort((a, b) => a.boardTime.compareTo(b.boardTime));
   }
   return list;
 }
+
+/// 電話預訂「幾點來拿」快捷：幾分鐘後
+const posPickupMinutes = [10, 15, 20, 30];
+
+/// 「09:15 取」
+String posPickupText(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} 取';
+
+/// 幾分鐘後、對齊到 5 分鐘（09:12 的 10 分鐘後＝09:25，好記）
+DateTime posPickupAfter(DateTime now, int minutes) {
+  final t = now.add(Duration(minutes: minutes));
+  final up = (5 - t.minute % 5) % 5;
+  return DateTime(t.year, t.month, t.day, t.hour, t.minute + up);
+}
+
+/// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」
+int todayPaidTotal(List<PosOrder> all, DateTime bizToday) => [
+      for (final o in all)
+        if (o.isPaid &&
+            o.bizDate.year == bizToday.year &&
+            o.bizDate.month == bizToday.month &&
+            o.bizDate.day == bizToday.day)
+          o.total
+    ].fold(0, (s, v) => s + v);
+
+/// 這張單的追加單（取消原單時提醒；GPT 第二輪 P1-05）
+List<PosOrder> addOnsOf(List<PosOrder> all, String orderId) =>
+    [for (final o in all) if (o.parentId == orderId && o.status != 'cancelled') o]
+      ..sort((a, b) => a.number.compareTo(b.number));
 
 /// 用取餐號、稱呼、末碼找單
 List<PosOrder> searchOrders(List<PosOrder> list, String q) {
@@ -763,8 +819,12 @@ List<int> cashQuickAmounts(int total) {
 }
 
 /// 櫃檯收現金的面額鈕：比應收多的 100、500、1000（湊整百也算），最多 3 個
-List<int> cashNotes(int total) =>
-    [for (final v in cashQuickAmounts(total)) if (v > total) v].take(3).toList();
+/// 一定有 1000（客人拿千元鈔很常見；GPT 第二輪 P2-04）：最多 4 個
+List<int> cashNotes(int total) {
+  final out = [for (final v in cashQuickAmounts(total)) if (v > total) v].take(3).toList();
+  if (total < 1000 && !out.contains(1000)) out.add(1000);
+  return out;
+}
 
 /// 找多少；收的不夠回 null
 int? changeFor(int total, int received) =>

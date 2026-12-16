@@ -39,7 +39,9 @@ void main() {
     expect(cashQuickAmounts(75), [75, 100, 200, 500, 1000]);
     expect(cashQuickAmounts(120), [120, 200, 500, 1000]);
     expect(cashQuickAmounts(1200), [1200]);
-    expect(cashNotes(75), [100, 200, 500], reason: '櫃檯的面額鈕只放比應收多的，最多 3 個');
+    expect(cashNotes(75), [100, 200, 500, 1000], reason: '櫃檯的面額鈕只放比應收多的，再加千元鈔');
+    expect(cashNotes(450), [500, 1000]);
+    expect(cashNotes(980), [1000]);
     expect(cashNotes(1200), isEmpty);
     expect(changeFor(75, 500), 425);
     expect(changeFor(75, 50), isNull);
@@ -288,5 +290,107 @@ void main() {
     expect(merged.firstWhere((x) => x.id == 'o2').total, 80);
     expect(merged.firstWhere((x) => x.id == 'o1').total, 50);
     expect(posDeltaSince(const []), isNull);
+  });
+
+  group('GPT 第二輪實測（2026-12-16）', () {
+    final day = DateTime(2026, 12, 16);
+    PosOrder o(String id,
+            {int n = 1,
+            String status = 'open',
+            String pay = 'unpaid',
+            String make = 'todo',
+            DateTime? at,
+            DateTime? pickup,
+            String? parent,
+            int total = 50}) =>
+        PosOrder(
+            id: id,
+            bizDate: day,
+            number: n,
+            status: status,
+            payStatus: pay,
+            makeStatus: make,
+            total: total,
+            parentId: parent,
+            pickupAt: pickup,
+            createdAt: at ?? DateTime(2026, 12, 16, 7));
+
+    test('已取消的不寫還沒收錢；退款寫已退款', () {
+      expect(o('a', status: 'cancelled').payText, '已取消・不用收');
+      expect(o('a', status: 'cancelled', pay: 'refunded').payText, '已退款');
+      expect(o('a', make: 'served').payText, '已完成、還沒收錢');
+      expect(o('a').payText, '還沒收錢');
+    });
+
+    test('出單照取餐時間排：預訂 07:30 來拿的排在 07:10 下的單前面、07:40 的後面', () {
+      final list = boardOrders([
+        o('late', at: DateTime(2026, 12, 16, 7, 40)),
+        o('book', at: DateTime(2026, 12, 16, 7, 0), pickup: DateTime(2026, 12, 16, 7, 30)),
+        o('early', at: DateTime(2026, 12, 16, 7, 10)),
+      ], PosBoardTab.active, day);
+      expect(list.map((x) => x.id), ['early', 'book', 'late']);
+    });
+
+    test('幾分鐘後來拿：對齊到 5 分鐘；顯示「09:15 取」', () {
+      expect(posPickupAfter(DateTime(2026, 12, 16, 9, 2), 10), DateTime(2026, 12, 16, 9, 15));
+      expect(posPickupAfter(DateTime(2026, 12, 16, 9, 5), 10), DateTime(2026, 12, 16, 9, 15));
+      expect(posPickupText(DateTime(2026, 12, 16, 9, 5)), '09:05 取');
+    });
+
+    test('今日收了多少：只算今天、已收的（退款不算）；追加單取消的不列', () {
+      final all = [
+        o('a', pay: 'paid', total: 30),
+        o('b', pay: 'refunded', status: 'cancelled', total: 59),
+        o('c', total: 40),
+        PosOrder(id: 'y', bizDate: DateTime(2026, 12, 15), number: 9, payStatus: 'paid', total: 100, createdAt: DateTime(2026, 12, 15)),
+      ];
+      expect(todayPaidTotal(all, day), 30);
+      final adds = addOnsOf([
+        o('p'),
+        o('x1', n: 3, parent: 'p'),
+        o('x2', n: 2, parent: 'p', pay: 'paid'),
+        o('x3', n: 4, parent: 'p', status: 'cancelled'),
+      ], 'p');
+      expect(adds.map((x) => x.number), [2, 3]);
+    });
+
+    test('「常用」照拖曳排的順序；沒排過的接在後面', () {
+      const m = PosMenu(categories: [
+        PosCategory(id: 'c1', name: '蛋餅', sortOrder: 0),
+        PosCategory(id: 'c2', name: '飲料', sortOrder: 1),
+      ], items: [
+        PosItem(id: 'egg', categoryId: 'c1', name: '蛋餅', price: 30, featured: true),
+        PosItem(id: 'tea', categoryId: 'c2', name: '紅茶', price: 20, featured: true, featuredSort: 1),
+        PosItem(id: 'ham', categoryId: 'c1', name: '火腿', price: 40, sortOrder: 1, featured: true),
+      ]);
+      expect(m.featuredItems.map((i) => i.id), ['tea', 'egg', 'ham']);
+    });
+
+    test('示範版：存常用順序、電話預訂帶取餐時間', () async {
+      final repo = DemoRepository();
+      const store = 'demo-gpt2';
+      final m = await repo.posMenu(store);
+      final ids = [for (final i in m.featuredItems) i.id].reversed.toList();
+      await repo.savePosFeaturedOrder(store, ids);
+      expect([for (final i in (await repo.posMenu(store)).featuredItems) i.id], ids);
+      final at = DateTime.now().add(const Duration(minutes: 15));
+      final r = await repo.posCheckout(store,
+          clientKey: 'book1',
+          dine: 'out',
+          source: 'phone',
+          phoneTail: '7788',
+          pickupAt: at,
+          lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30)]);
+      final made = (await repo.posOrders(store, DateTime.now())).firstWhere((x) => x.id == r.id);
+      expect(made.pickupAt, at);
+      expect(made.isUnpaid, isTrue);
+      expect(
+          () => repo.posCheckout(store,
+              clientKey: 'book2',
+              dine: 'out',
+              pickupAt: DateTime.now().subtract(const Duration(hours: 1)),
+              lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30)]),
+          throwsA(predicate((e) => '$e'.contains('取餐時間'))));
+    });
   });
 }

@@ -4739,6 +4739,13 @@ class SupabaseRepository implements Repository {
   Future<void> deletePosItem(String id) => _db.from('pos_items').delete().eq('id', id);
 
   @override
+  Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
+    for (final (i, id) in itemIds.indexed) {
+      await _db.from('pos_items').update({'featured_sort': i + 1}).eq('id', id).eq('store_id', storeId);
+    }
+  }
+
+  @override
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options}) async {
     final row = {'name': name.trim(), 'min_select': min, 'max_select': max, 'active': active};
@@ -4801,7 +4808,8 @@ class SupabaseRepository implements Repository {
       String source = 'counter',
       String? note,
       String? guestName,
-      String? phoneTail}) async {
+      String? phoneTail,
+      DateTime? pickupAt}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -4815,7 +4823,7 @@ class SupabaseRepository implements Repository {
         if (phoneTail != null && phoneTail.trim().isNotEmpty) 'tail': phoneTail.trim(),
       },
       'p_source': source,
-      'p_pickup_at': null,
+      'p_pickup_at': pickupAt?.toUtc().toIso8601String(),
     });
     final m = r as Map;
     return (id: m['id'] as String, number: (m['number'] as num).toInt(), total: (m['total'] as num).toInt());
@@ -4861,7 +4869,8 @@ class SupabaseRepository implements Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      String? parentId}) async {
+      String? parentId,
+      DateTime? pickupAt}) async {
     final r = await _db.rpc('pos_order_create', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -4870,7 +4879,7 @@ class SupabaseRepository implements Repository {
       'p_table': null,
       'p_items': [for (final l in lines) l.toJson()],
       'p_note': note,
-      'p_pickup_at': null,
+      'p_pickup_at': pickupAt?.toUtc().toIso8601String(),
       'p_guest': {
         if (guestName != null && guestName.trim().isNotEmpty) 'name': guestName.trim(),
         if (phoneTail != null && phoneTail.trim().isNotEmpty) 'tail': phoneTail.trim(),

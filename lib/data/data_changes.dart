@@ -29,3 +29,11 @@ final ValueNotifier<int> reservationsChanged = ValueNotifier<int>(0);
 /// 點單的菜單改了（ops 0275）：菜單頁存檔、標賣完後 +1，點單分頁看到就重讀菜單
 final ValueNotifier<int> posMenuChanged = ValueNotifier<int>(0);
 void markPosMenuChanged() => posMenuChanged.value++;
+
+/// 點單收錢、退款、取消了（資料庫自動改了每日營收，ops 0275）：營收頁、總覽重讀。
+/// 營收頁看得到就馬上重讀，看不到就等切回營收（GPT 第二輪 P0：營收 $504、點單 $534 對不起來）
+final ValueNotifier<int> posRevenueChanged = ValueNotifier<int>(0);
+void markPosRevenueChanged() {
+  posRevenueChanged.value++;
+  markOverviewDataChanged();
+}
