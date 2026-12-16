@@ -19,21 +19,26 @@ const sem = async () => {
 const labels = async () => p.evaluate(() => [...document.querySelectorAll('flt-semantics')]
   .map((e) => (e.getAttribute('aria-label') || '') + '|' + (e.getAttribute('role') || '') + '|' + (e.childElementCount ? '' : (e.textContent || '')))
   .filter((s) => s.replace(/\|/g, '').trim()));
-async function tap(name, { exact = false, last = false } = {}) {
+async function tap(name, { exact = false } = {}) {
   await sem();
-  const loc = p.locator('flt-semantics').filter({ hasText: exact ? new RegExp(`^${name}$`) : name });
-  const byLabel = p.locator(`flt-semantics[aria-label*="${name}"]`);
-  for (const c of [byLabel, loc]) {
-    const k = await c.count();
-    for (let i = 0; i < k; i++) {
-      const el = last ? c.nth(k - 1 - i) : c.nth(i);
-      const bb = await el.boundingBox();
-      if (bb && bb.width > 0 && bb.height > 0 && bb.width < 390 * 1.01 && bb.height < 300) {
-        await p.mouse.click(bb.x + bb.width / 2, bb.y + bb.height / 2);
-        await p.waitForTimeout(1800);
-        return true;
-      }
+  // 找文字（或標籤）含這個字的語意節點，挑面積最小的那個（最裡面那一層，才是按鈕本身）
+  const boxes = await p.evaluate(({ name, exact }) => {
+    const res = [];
+    for (const e of document.querySelectorAll('flt-semantics')) {
+      const own = (e.getAttribute('aria-label') || '') + ' ' + (e.textContent || '');
+      const ok = exact ? (e.getAttribute('aria-label') || '').trim() === name || (e.textContent || '').trim() === name : own.includes(name);
+      if (!ok) continue;
+      const r = e.getBoundingClientRect();
+      if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < innerHeight) res.push({ x: r.x, y: r.y, w: r.width, h: r.height });
     }
+    return res;
+  }, { name, exact });
+  boxes.sort((a, b) => a.w * a.h - b.w * b.h);
+  if (boxes.length) {
+    const bb = boxes[0];
+    await p.mouse.click(bb.x + bb.w / 2, bb.y + bb.h / 2);
+    await p.waitForTimeout(1800);
+    return true;
   }
   console.log('NOT FOUND', name);
   fs.appendFileSync(`${out}/labels.txt`, `--- not found ${name}\n` + (await labels()).join('\n') + '\n');
@@ -45,8 +50,7 @@ await p.waitForTimeout(800);
 await sem();
 fs.writeFileSync(`${out}/labels-home.txt`, (await labels()).join('\n'));
 // 員工頁
-if (saas) { await tap('更多') || await p.mouse.click(368, 28); await p.waitForTimeout(1200); }
-else { await tap('更多'); }
+await tap('更多', { exact: true });
 fs.writeFileSync(`${out}/labels-more.txt`, (await labels()).join('\n'));
 await tap('員工', { exact: true });
 await shot('員工頁-App成員');
