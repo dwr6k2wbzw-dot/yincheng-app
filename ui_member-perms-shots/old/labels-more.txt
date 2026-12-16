@@ -1,64 +1,13 @@
-|button|小掌櫃
-|button|交接・提醒
-2
-|button|通知
-4
-|button|更多
-|group|
-新手待辦
-先選你最想先解決的事，清單照這個順序排；之後隨時可以改。|group|
-|button|
-|button|讓客人線上訂位
-|button|
-|button|每天記帳、看成本
-|button|
-|button|排班
-|button|
-|button|打卡算工時
-|button|
-|button|都想先看看
-|button|收起來
-2026 年 12 月|group|
-|button|上個月
-|button|下個月
-|button|12 月 15 日的日結差額待核對
-去看
-|button|今日訂位 · 12/16（三）
-6 組 · 14 位
-下一組
-20:00
-本月營收
-▲ 0.2% 較上月同星期
-$ 
-315,470
-目標 $480,000・達成 65.7%・還差 $164,530
-本月累計 315,470，打平（自動）292,894，營業額目標 480,000，12/14 過打平
-打平（自動）292,894
-12/14 過打平
-12/1
-12/31
-打平自動算：9–11 月沒記到租金，數字可能偏低
-現金
-$95,050
-信用卡
-$214,520
-外送平台
-$5,900
-酒水
-$265,010
-餐食
-$50,360
-未分類
-$100
-酒水 84.0%・餐食 16.0%・未分類 0.0%|group|
-|button|改營業額目標
-營業額目標 480,000
-|button|改營業額目標
-|button|打平・營業額目標
-|tablist|
-總覽|tab|
-訂位|tab|
-營收|tab|
-帳務|tab|
-進貨與庫存|tab|
-班表|tab|
+彈出式選單|menu|
+|none|
+設定|menuitem|
+員工|menuitem|
+方案與付款|menuitem|
+信箱與雲端|menuitem|
+匯出資料|menuitem|
+AI 營運長|menuitem|
+文件庫|menuitem|
+新手待辦|menuitem|
+說明|menuitem|
+我的帳號|menuitem|
+登出|menuitem|

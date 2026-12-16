@@ -1,2 +1,11 @@
-
-=== rows
+彈出式選單|menu|
+|none|
+設定|menuitem|
+新增員工|menuitem|
+資料庫|menuitem|
+信箱與雲端|menuitem|
+AI|menuitem|
+外觀|menuitem|
+修改登入密碼|menuitem|
+輸入邀請碼|menuitem|
+登出|menuitem|
