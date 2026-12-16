@@ -10947,7 +10947,7 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
-    final all = _posOrdersBy.putIfAbsent(storeId, () => _posSampleOrders(storeId));
+    final all = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday)) o];
   }
 
@@ -11009,7 +11009,65 @@ class DemoRepository implements Repository {
 
   void _posPut(String orderId, PosOrder Function(PosOrder) f) {
     final (store, i) = _posFind(orderId);
-    _posOrdersBy[store]![i] = _posTouch(f(_posOrdersBy[store]![i]));
+    final old = _posOrdersBy[store]![i];
+    final now = _posOrdersBy[store]![i] = _posTouch(f(old));
+    // 同資料庫觸發器（ops 0275）：收款、退款一變，那天的每日營收自動跟著改
+    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) _posSyncRevenue(store, now.bizDate);
+  }
+
+  /// 示範版的「收款自動寫進每日營收」，跟 ops 0275 `app.pos_revenue_sync` 同一套：
+  /// 只換點單管的那幾格（收款方式、點單分類對到的營收分類），手動記的其他格子不動；匯入的那天不碰。
+  void _posSyncRevenue(String storeId, DateTime day) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse) return;
+    final pays = [for (final l in set.all) if (l.isPay && l.active) l];
+    final sales = [for (final l in set.all) if (!l.isPay && l.active) l];
+    String? payLine(String method) {
+      RevenueLine? pick(bool Function(RevenueLine) t) => pays.where(t).firstOrNull;
+      return (switch (method) {
+            'mobile' => pick((l) => l.name.contains('行動')) ?? pick((l) => l.bucket == 'card'),
+            'card' => pick((l) => l.name.contains('刷卡') || l.name.contains('信用')) ?? pick((l) => l.bucket == 'card'),
+            'delivery' => pick((l) => l.bucket == 'delivery'),
+            _ => null,
+          } ??
+          pick((l) => l.name == '現金') ??
+          pick((l) => l.bucket == 'cash'))
+          ?.id;
+    }
+    String? saleLine(String? lineId, String? name) => (sales.where((l) => l.id == lineId).firstOrNull ??
+            sales.where((l) => l.name == name).firstOrNull ??
+            sales.where((l) => l.bucket == 'food').firstOrNull ??
+            sales.firstOrNull)
+        ?.id;
+    final sum = _posDaySummaryOf(storeId, day);
+    final calc = <String, double>{};
+    for (final e in sum.byMethod.entries) {
+      final id = payLine(e.key);
+      if (id != null) calc[id] = (calc[id] ?? 0) + e.value;
+    }
+    for (final c in sum.byCategory) {
+      final id = saleLine(c.revenueLineId, c.name);
+      if (id != null) calc[id] = (calc[id] ?? 0) + c.amount;
+    }
+    final managed = <String>{
+      ...[
+        for (final m in const ['cash', 'mobile', 'card', 'delivery', 'other']) payLine(m),
+        for (final c in _posMenuOf(storeId).categories) saleLine(c.revenueLineId, c.name),
+        saleLine(null, null),
+      ].whereType<String>(),
+      ...calc.keys,
+    };
+    final list = _revList(storeId);
+    final had = list.where((e) => _sameDay(e.bizDate, day)).firstOrNull;
+    if (had != null && had.source != 'app') return;
+    final lines = <String, double>{
+      for (final e in (had?.lines ?? const <String, double>{}).entries) if (!managed.contains(e.key)) e.key: e.value,
+      for (final e in calc.entries) if (e.value > 0) e.key: e.value,
+    };
+    if (had == null && lines.isEmpty) return;
+    list.removeWhere((e) => e.id == had?.id);
+    list.add(RevenueEntry.withLines(
+        id: had?.id ?? 'rev${++_seq}', bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note));
   }
 
   @override
@@ -11031,7 +11089,7 @@ class DemoRepository implements Repository {
     final key = '$storeId|${_day(day)}';
     final no = (_posNumbers[key] ?? 0) + 1;
     _posNumbers[key] = no;
-    final list = _posOrdersBy.putIfAbsent(storeId, () => _posSampleOrders(storeId));
+    final list = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     final oid = 'po-${++_posSeq}';
     list.add(PosOrder(
       id: oid, bizDate: day, number: no, source: source, dine: dine,
@@ -11101,7 +11159,9 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
+  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async => _posDaySummaryOf(storeId, date);
+
+  PosDaySummary _posDaySummaryOf(String storeId, DateTime date) {
     final m = _posMenuOf(storeId);
     final list = [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_day(o.bizDate) == _day(date)) o];
     final paid = [for (final o in list) if (o.payStatus == 'paid') o];

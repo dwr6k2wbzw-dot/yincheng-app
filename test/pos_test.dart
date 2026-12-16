@@ -212,6 +212,14 @@ void main() {
     expect(orders.where((e) => e.clientKey == 'two'), isEmpty);
   });
 
+  test('示範版：自己開的早餐店菜單、點單都是空的（不會冒出範例單）', () async {
+    final repo = DemoRepository();
+    await repo.signupCreateStore('測試早餐店', '示範老闆', kind: 'other');
+    expect((await repo.posMenu('demo-new')).items, isEmpty);
+    expect(await repo.posOrders('demo-new', DateTime.now()), isEmpty);
+    expect(await repo.posOrdersChanged('demo-new', DateTime(2000)), isEmpty);
+  });
+
   test('示範版：3 步開店（範本、一頁改價、收錢習慣）', () async {
     final repo = DemoRepository();
     const store = 'demo-setup';
