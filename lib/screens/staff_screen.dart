@@ -522,8 +522,8 @@ class _StaffScreenState extends State<StaffScreen> {
       return;
     }
     // 拖的是名單上看得到的人；已離職、收起來的（兩家店）留在最後、順序不動
-    final shown = [for (final p in _people) if (!_departed(p)) p];
-    final hidden = [for (final p in _people) if (_departed(p)) p];
+    final shown = [for (final p in _people) if (!_off(p)) p];
+    final hidden = [for (final p in _people) if (_off(p)) p];
     final next = [...shown];
     next.insert(to, next.removeAt(from));
     // 正職排在兼職前面：原本就分好組的才擋（兩家店以前用數字排，可能還混在一起，不擋就能慢慢拖好）
@@ -865,7 +865,7 @@ class _StaffScreenState extends State<StaffScreen> {
         builder: (c) => AlertDialog(
           title: const Text('停權'),
           content: Text('停權「${m.displayName}」？他就不能再看這家店的資料'
-              '${_personOf(m.userId) == null ? '，也會從員工名單拿掉（在右上角「已離職」找得到）' : ''}。之後可以再恢復。'),
+              '，也會從員工名單拿掉（在右上角「已離職」找得到）。之後可以再恢復。'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('停權')),
@@ -876,12 +876,18 @@ class _StaffScreenState extends State<StaffScreen> {
     }
     try {
       await repo.updateMember(storeId, m.userId, role: role, active: active);
+      final person = _personOf(m.userId);
+      final stillLeft = person != null && _departed(person);
       if (mounted) {
         showMessage(
             context,
             active == false
-                ? (_personOf(m.userId) == null ? '已停權，移到右上角「已離職」' : '已停權')
-                : (active == true ? '已恢復，回到員工名單' : '已更新身分'));
+                ? '已停權，移到右上角「已離職」'
+                : (active == true
+                    ? (stillLeft
+                        ? '已恢復；他還是離職，要回到名單請點他選「讓他復職」'
+                        : '已恢復，回到員工名單')
+                    : '已更新身分'));
       }
       _reload();
     } catch (e) {
@@ -919,6 +925,15 @@ class _StaffScreenState extends State<StaffScreen> {
   /// 兩家店：最後工作日已經過了＝離職，移出名單，收進右上角「已離職」（老闆 2026-12-12；資料都留著，見 staff_leave.dart）
   bool _departed(ShiftPerson p) => leaveRemovesFromList && isDeparted(_entryOf(p.id), bizToday());
 
+  /// 班表上的人、App 帳號被停權（沒設離職日也一樣）：也不在名單上（老闆 2026-12-17「已離職或停權的就不要再出現在名單裡」）
+  bool _suspended(ShiftPerson p) {
+    final m = _memberOf(p.userId);
+    return m != null && !m.active;
+  }
+
+  /// 不在名單上的人：離職的、帳號停權的
+  bool _off(ShiftPerson p) => _departed(p) || _suspended(p);
+
   /// 設定離職之後重讀名單，回傳他是不是已經收進「已離職」
   Future<bool> _reloadAndCheckDeparted(ShiftPerson p) async {
     await _loadAll();
@@ -933,10 +948,10 @@ class _StaffScreenState extends State<StaffScreen> {
   String _offLabel(MemberInfo m) =>
       m.label == null && !m.kiosk && m.role != Role.owner ? '已離職' : '停權';
 
-  /// 不在名單上的人：離職的人、停權又沒連到班表上的人
+  /// 不在名單上的人：離職的人、帳號停權的人（班表上的、沒連到班表的都算）
   ({List<ShiftPerson> people, List<MemberInfo> members}) _offList() {
     final bound = {for (final p in _people) if (p.userId != null) p.userId!};
-    final people = _people.where(_departed).toList()
+    final people = _people.where(_off).toList()
       ..sort((a, b) => (_entryOf(b.id)?.leaveDate ?? DateTime(2000)).compareTo(_entryOf(a.id)?.leaveDate ?? DateTime(2000)));
     return (people: people, members: _sortedMembers(_members.where((m) => !m.active && !bound.contains(m.userId))));
   }
@@ -1110,7 +1125,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final m = _memberOf(p.userId);
     final e = _entryOf(p.id);
     final pending = p.userId == null ? pendingInviteFor(_invites, p.id) : null;
-    final gone = _departed(p);
+    final gone = _off(p);
     final exempt = _exempt?.contains(p.id) ?? false;
     final checks = gone
         ? const <StaffCheck>[]
@@ -1133,6 +1148,8 @@ class _StaffScreenState extends State<StaffScreen> {
               if (staffShiftMode(p) == 'off' && !gone) noAutoShiftLabel,
               if (e?.leaveDate case final d?)
                 leaveRemovesFromList && !d.isBefore(bizToday()) ? '最後工作日 ${DateFormat('M/d').format(d)}' : '已離職',
+              // 帳號停權、沒設離職（或最後工作日還沒到）：員工寫「已離職」、自訂身分寫「停權」（老闆 2026-12-17）
+              if (!_departed(p) && m != null && !m.active) _offLabel(m),
               if (linkSummary(p, _linkStores) case final l?) l,
               if (m != null && !gone) 'App：${m.roleText}${m.active ? '' : '（已停權）'}',
               if (exempt && !gone) '不用打卡',
@@ -1380,9 +1397,10 @@ class _StaffScreenState extends State<StaffScreen> {
         if (e == null) return;
         final ok = await rejoinStaff(context, membership: widget.membership, entry: e, person: p);
         if (!mounted || !ok) return;
-        // 復職＝App 帳號也恢復（老闆；店長改不了別人的帳號，請老闆恢復）
+        // 復職＝App 帳號也恢復（老闆；店長改不了別人的帳號，請老闆恢復）。
+        // 最後工作日還沒到的「取消離職」不動帳號：帳號是老闆另外停的，不能跟著打開（Codex P2）
         var restored = false;
-        if (m != null && !m.active && _canManageMember(m)) {
+        if (departed && m != null && !m.active && _canManageMember(m)) {
           try {
             await AppScope.of(context).repo.updateMember(_store, m.userId, active: true);
             restored = true;
@@ -1392,7 +1410,11 @@ class _StaffScreenState extends State<StaffScreen> {
         if (mounted) {
           showMessage(
               context,
-              m == null || m.active
+              !departed
+                  ? m == null || m.active
+                      ? '已取消離職'
+                      : '已取消離職；App 帳號還是停權，${_isOwner ? '要恢復點他選「修改身分、停權」' : '要請老闆恢復'}'
+                  : m == null || m.active
                   ? '已復職，回到員工名單'
                   : restored
                       ? '已復職，回到員工名單，App 帳號也恢復了'
@@ -1527,7 +1549,7 @@ class _StaffScreenState extends State<StaffScreen> {
         if (p.userId != null) p.userId!
     };
     // 老闆 2026-12-16「員工那就統一一個 app 成員就好，不用有班表成員」：一份名單，標題用店名（例如「barway成員」）
-    final shown = [for (final p in _people) if (!_departed(p)) p];
+    final shown = [for (final p in _people) if (!_off(p)) p];
     final accountsOnly = _sortedMembers(_members.where((m) => m.active && !bound.contains(m.userId)));
     // 離職、停權的人不在名單上（老闆 2026-12-17），收在右上角「已離職」
     final off = _offList();
