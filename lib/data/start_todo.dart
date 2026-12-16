@@ -77,7 +77,7 @@ List<StartTodo> buildStartTodos({
       : AttendanceSetupStatus.required.length - att.requiredDone;
   final items = <StartTodo>[
     if (posMenu != null)
-      StartTodo('menu', Icons.restaurant_menu, '建菜單', '分類、餐點、價錢；建好就能在「點單」分頁點餐、收錢', done: posMenu)
+      StartTodo('menu', Icons.restaurant_menu, '開始點單（3 步）', '選範本、改價錢、選收錢習慣；3 分鐘就能開始收錢', done: posMenu)
     else ...[
       StartTodo(
           'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',

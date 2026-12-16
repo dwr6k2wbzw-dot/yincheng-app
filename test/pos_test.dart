@@ -1,4 +1,4 @@
-// 早餐店、小吃店點單（ops 0274、0275）：草稿合併、選項規定、看板分格、找零、帶入營收的對應、示範版流程
+// 早餐店、小吃店點單（ops 0274、0275；老闆 2026-12-16 簡化）：按一下加、行內選項、看板分格、找零面額、示範版一鍵結帳與 3 步開店
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/pos.dart';
@@ -30,14 +30,17 @@ void main() {
     expect(optionProblem([ice], {}), '「冰塊」要選');
     expect(optionProblem([ice, add], {'a', 'c', 'd'}), '「加料」最多選 1 個');
     expect(optionProblem([ice, add], {'b'}), isNull);
-    expect(ice.ruleText, '必選 1 個');
-    expect(add.ruleText, '可不選、最多 1 個');
+    expect(ice.ruleText, '一定選一個');
+    expect(add.ruleText, '可以不選、最多 1 個');
+    expect(const PosOptionGroup(id: 'r', name: '要求', max: 4).ruleText, '可以加好幾個');
   });
 
   test('找零與快捷金額', () {
     expect(cashQuickAmounts(75), [75, 100, 200, 500, 1000]);
     expect(cashQuickAmounts(120), [120, 200, 500, 1000]);
     expect(cashQuickAmounts(1200), [1200]);
+    expect(cashNotes(75), [100, 200, 500], reason: '櫃檯的面額鈕只放比應收多的，最多 3 個');
+    expect(cashNotes(1200), isEmpty);
     expect(changeFor(75, 500), 425);
     expect(changeFor(75, 50), isNull);
   });
@@ -54,29 +57,84 @@ void main() {
           total: 50,
           createdAt: DateTime(2026, 12, 16, 8).subtract(Duration(minutes: minsAgo)));
 
-  test('看板分格：新單、製作中、待取餐、待收款（出餐沒收錢也在）、今天全部', () {
+  test('出單分格：進行中（含掃碼要接的）、待收款（完成了沒收錢也在）、今天', () {
     final today = DateTime(2026, 12, 16);
     final list = [
       o('a', 1, status: 'pending'),
       o('b', 2, minsAgo: 5),
       o('c', 3, make: 'doing', minsAgo: 9),
-      o('d', 4, make: 'done', pay: 'paid'),
+      o('d', 4, make: 'done', pay: 'paid', minsAgo: -2),
       o('e', 5, make: 'served', minsAgo: -1),
       o('f', 6, status: 'closed', make: 'served', pay: 'paid'),
       o('g', 7, status: 'cancelled'),
       o('h', 9, make: 'doing', day: DateTime(2026, 12, 15), minsAgo: 900),
     ];
     List<int> ids(PosBoardTab t) => [for (final x in boardOrders(list, t, today)) x.number];
-    expect(ids(PosBoardTab.fresh), [1]);
-    expect(ids(PosBoardTab.making), [9, 3, 2], reason: '昨天沒做完的也在，先來的在前面');
-    expect(ids(PosBoardTab.ready), [4]);
+    expect(ids(PosBoardTab.active), [9, 3, 2, 1, 4], reason: '昨天沒做完的也在，先來的在前面');
     expect(ids(PosBoardTab.unpaid), [9, 3, 2, 1, 5]);
     expect(ids(PosBoardTab.today), [7, 6, 5, 4, 3, 2, 1]);
+    expect([for (final x in pendingOrders(list)) x.number], [1]);
     expect(list[4].servedUnpaid, isTrue);
-    expect(list[4].editable, isFalse, reason: '出餐了不能改');
+    expect(list[4].editable, isFalse, reason: '完成了不能改');
     expect(list[3].editable, isFalse, reason: '付款了不能改');
     expect(list[1].editable, isTrue);
     expect([for (final x in searchOrders(list, '5')) x.number], [5]);
+  });
+
+  test('按一下餐點：直接加、必選的先選好、再按同一樣 +1；行內選項會拆份', () {
+    const ice = PosOptionGroup(id: 'gi', name: '冰量', min: 1, max: 1, options: [
+      PosOption(id: 'normal', groupId: 'gi', name: '正常冰'),
+      PosOption(id: 'less', groupId: 'gi', name: '少冰', sortOrder: 1),
+      PosOption(id: 'hot', groupId: 'gi', name: '熱的', priceDelta: 5, sortOrder: 2),
+    ]);
+    const req = PosOptionGroup(id: 'gr', name: '要求', max: 4, options: [
+      PosOption(id: 'nosauce', groupId: 'gr', name: '不要醬'),
+      PosOption(id: 'cut', groupId: 'gr', name: '切開', sortOrder: 1),
+    ]);
+    const tea = PosItem(id: 'tea', name: '紅茶', price: 20, groupIds: ['gi']);
+    const egg = PosItem(id: 'egg', name: '蛋餅', price: 30, groupIds: ['gr']);
+    var r = tapAddLine(const [], tea, [ice]);
+    expect(r.lines.single.optionNames, ['正常冰']);
+    r = tapAddLine(r.lines, egg, [req]);
+    r = tapAddLine(r.lines, egg, [req]);
+    expect([for (final l in r.lines) '${l.name}×${l.qty}'], ['紅茶×1', '蛋餅×2']);
+    expect(r.index, 1);
+    // 兩份蛋餅，一份不要醬：拆開，不會兩份都不要醬
+    r = toggleLineOption(r.lines, 1, egg, [req], req, req.options.first);
+    expect([for (final l in r.lines) '${l.name}${l.optionText}×${l.qty}'], ['紅茶正常冰×1', '蛋餅×1', '蛋餅不要醬×1']);
+    expect(r.index, 2);
+    // 紅茶改熱的：換掉正常冰、價錢加 5
+    r = toggleLineOption(r.lines, 0, tea, [ice], ice, ice.options[2]);
+    expect(r.lines[0].optionNames, ['熱的']);
+    expect(r.lines[0].unitPrice, 25);
+    // 一定選一個的不能拿到沒有
+    final again = toggleLineOption(r.lines, 0, tea, [ice], ice, ice.options[2]);
+    expect(again.lines[0].optionNames, ['熱的']);
+    expect(draftTotal(r.lines), 25 + 30 + 30);
+  });
+
+  test('購物車存起來再拿回來（接電話、切頁不會不見）', () {
+    const l = PosDraftLine(itemId: 'egg', name: '蛋餅', unitPrice: 40, qty: 2, optionIds: ['x'], optionNames: ['加蛋'], note: '切開');
+    final back = PosDraftLine.fromSaved(l.toSaved())!;
+    expect(back.sameAs(l), isTrue);
+    expect(back.qty, 2);
+    expect(back.optionNames, ['加蛋']);
+    expect(PosDraftLine.fromSaved({'item': 1}), isNull);
+  });
+
+  test('常用：只列標了常用、還在賣的，照分類順序', () {
+    const m = PosMenu(categories: [
+      PosCategory(id: 'd', name: '飲料', sortOrder: 2),
+      PosCategory(id: 'e', name: '蛋餅', sortOrder: 1),
+      PosCategory(id: 'x', name: '停用', sortOrder: 0, active: false),
+    ], items: [
+      PosItem(id: 'tea', categoryId: 'd', name: '紅茶', price: 20, featured: true),
+      PosItem(id: 'egg', categoryId: 'e', name: '蛋餅', price: 30, featured: true),
+      PosItem(id: 'ham', categoryId: 'e', name: '火腿蛋餅', price: 40),
+      PosItem(id: 'old', categoryId: 'e', name: '舊的', price: 40, featured: true, active: false),
+      PosItem(id: 'off', categoryId: 'x', name: '停用類', price: 40, featured: true),
+    ]);
+    expect(m.featuredItems.map((i) => i.id), ['egg', 'tea']);
   });
 
   test('誰的單', () {
@@ -87,28 +145,6 @@ void main() {
         '電話・李小姐 末碼 1234');
     expect(PosOrder(id: 'x', bizDate: DateTime(2026), number: 1, dine: 'in', tableName: 'A3', total: 1, createdAt: DateTime(2026)).whoText,
         '內用 A3');
-  });
-
-  test('帶入每日營收：收款方式、營收分類照名字對上', () {
-    final s = PosDaySummary(
-      date: DateTime(2026, 12, 16),
-      byMethod: const {'cash': 300, 'mobile': 120, 'other': 10},
-      byCategory: const [
-        PosCategoryAmount(name: '飲料', amount: 130),
-        PosCategoryAmount(name: '蛋餅', revenueLineId: 'food', amount: 200),
-        PosCategoryAmount(name: '漢堡', amount: 100),
-      ],
-    );
-    final r = posRevenueLines(s, const [
-      RevenueLineRef('cash', '現金', 'cash'),
-      RevenueLineRef('mobile', '行動支付', 'card'),
-      RevenueLineRef('dl', '外送平台', 'delivery'),
-    ], const [
-      RevenueLineRef('drink', '飲料', 'drink'),
-      RevenueLineRef('food', '餐點', 'food'),
-    ]);
-    expect(r.lines, {'cash': 310.0, 'mobile': 120.0, 'drink': 130.0, 'food': 300.0});
-    expect(r.notes.single, contains('「漢堡」還沒設定算進哪個營收分類'));
   });
 
   test('改單：已送出的一行換回草稿（選項帶 id）', () {
@@ -159,14 +195,42 @@ void main() {
     expect(x.cashReceived, 100);
     final s = await repo.posDaySummary(store, day);
     expect(s.byMethod['cash'], greaterThanOrEqualTo(50));
+    // 一鍵結帳：建單＋收錢；同一個代號再按一次不會多一張
+    final c1 = await repo.posCheckout(store, clientKey: 'one', dine: 'out', pay: 'cash', received: 100,
+        lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 0)]);
+    final c2 = await repo.posCheckout(store, clientKey: 'one', dine: 'out', pay: 'cash', received: 100,
+        lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 0)]);
+    expect(c2.id, c1.id);
+    orders = await repo.posOrders(store, day);
+    expect(orders.where((e) => e.clientKey == 'one').single.isPaid, isTrue);
+    // 收的錢不夠：整張不成立
+    await expectLater(
+        repo.posCheckout(store, clientKey: 'two', dine: 'out', pay: 'cash', received: 10,
+            lines: const [PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 0)]),
+        throwsA(predicate((e) => '$e'.contains('比應收'))));
+    orders = await repo.posOrders(store, day);
+    expect(orders.where((e) => e.clientKey == 'two'), isEmpty);
   });
 
-  test('再帶入一次：點單會寫的格子都算（退款後整天沒有刷卡，刷卡那格要歸零）', () {
-    const pay = [RevenueLineRef('p1', '現金', 'cash'), RevenueLineRef('p2', '刷卡', 'card'), RevenueLineRef('p3', '外送平台', 'delivery')];
-    const sale = [RevenueLineRef('s1', '餐點', 'food'), RevenueLineRef('s2', '飲料', 'drink'), RevenueLineRef('s3', '包場', 'other')];
-    final ids = posManagedLineIds(const [PosCategory(id: 'c1', name: '飲料')], pay, sale);
-    expect(ids, containsAll(['p1', 'p2', 'p3', 's1', 's2']));
-    expect(ids, isNot(contains('s3')), reason: '點單對不到的格子不動');
+  test('示範版：3 步開店（範本、一頁改價、收錢習慣）', () async {
+    final repo = DemoRepository();
+    const store = 'demo-setup';
+    await expectLater(repo.posMenuTemplate(store, 'western'), throwsA(predicate((e) => '$e'.contains('已經有餐點'))),
+        reason: '有菜單的店不能套');
+    await repo.posMenuQuickSave(store, [
+      {'id': 'pi-egg', 'price': 35, 'featured': false},
+      {'id': 'pi-corn', 'active': false},
+    ]);
+    var m = await repo.posMenu(store);
+    expect(m.items.firstWhere((i) => i.id == 'pi-egg').price, 35);
+    expect(m.items.firstWhere((i) => i.id == 'pi-corn').active, isFalse);
+    await expectLater(repo.setPosCounter(store, {'pay_methods': ['mobile']}), throwsA(predicate((e) => '$e'.contains('現金'))));
+    await repo.setPosCounter(store, {'pay_first': false, 'swipe_pay': true, 'pay_methods': ['card', 'cash'], 'default_dine': 'in'});
+    m = await repo.posMenu(store);
+    expect(m.settings.payFirst, isFalse);
+    expect(m.settings.swipePay, isTrue);
+    expect(m.settings.payMethods, ['cash', 'card']);
+    expect(m.settings.defaultDine, 'in');
   });
 
   test('分類停用：那一類的餐點不放進「其他」；沒分類、分類刪掉的才放', () {

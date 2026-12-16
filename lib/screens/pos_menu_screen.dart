@@ -194,6 +194,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
               style: TextStyle(color: i.active ? null : AppColors.muted)),
           subtitle: Text([
             ntd(i.price),
+            if (i.featured) '常用',
             for (final g in menu.groupsOf(i)) g.name
           ].join('・')),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -340,6 +341,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             : null);
     final groups = <String>[...?it?.groupIds];
     var active = it?.active ?? true;
+    var featured = it?.featured ?? false;
+    var sameForCat = false;
     String? nameErr, priceErr;
     final r = await showModalBottomSheet<String>(
       context: context,
@@ -405,7 +408,22 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                                         : groups.add(g.id)),
                               ),
                           ]),
+                          if (cat != null)
+                            CheckboxListTile(
+                              key: const Key('pos-item-same-cat'),
+                              contentPadding: EdgeInsets.zero,
+                              value: sameForCat,
+                              onChanged: (v) => set(() => sameForCat = v ?? false),
+                              title: Text('「${menu.categories.where((c) => c.id == cat).firstOrNull?.name ?? ''}」這一類都用一樣的選項'),
+                            ),
                         ],
+                        SwitchListTile(
+                            key: const Key('pos-item-featured'),
+                            contentPadding: EdgeInsets.zero,
+                            title: const Text('常用'),
+                            subtitle: const Text('放在櫃檯第一頁「常用」'),
+                            value: featured,
+                            onChanged: (v) => set(() => featured = v)),
                         SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('使用中'),
@@ -449,8 +467,20 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
               categoryId: cat,
               sortOrder: it?.sortOrder ?? menu.items.length,
               active: active,
-              groupIds: groups),
+              groupIds: groups,
+              featured: featured),
           '餐點存好了');
+      // 同一類都用一樣的選項（不用一樣一樣設）
+      if (sameForCat && cat != null) {
+        final others = [for (final x in menu.items) if (x.categoryId == cat && x.id != it?.id) x];
+        await _run(() async {
+          for (final x in others) {
+            await _repo.savePosItem(_store,
+                id: x.id, name: x.name, price: x.price, categoryId: x.categoryId, sortOrder: x.sortOrder,
+                active: x.active, groupIds: groups, featured: x.featured);
+          }
+        }, '這一類 ${others.length + 1} 樣都用一樣的選項了');
+      }
     } else if (r == 'delete' && it != null) {
       if (!mounted) return;
       final ok = await showDialog<bool>(
@@ -476,6 +506,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     final name = TextEditingController(text: g?.name ?? '');
     var min = g?.min ?? 0;
     var max = g?.max ?? 1;
+    // 一般店只要分兩種：可以加好幾個（加料、要求）、一定選一個（冰量、份量）；其他的放「進階」
+    var advanced = g != null && !(min == 1 && max == 1) && min != 0;
+    var one = g != null && min == 1 && max == 1;
     var seq = 0;
     final rows = [
       for (final o in g?.options ?? const <PosOption>[])
@@ -513,6 +546,34 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             maxLength: 20,
                             decoration: const InputDecoration(
                                 labelText: '名稱', hintText: '加料、冰塊、甜度')),
+                        if (!advanced) ...[
+                          const SizedBox(height: 4),
+                          SegmentedButton<bool>(
+                            key: const Key('pos-group-kind'),
+                            segments: const [
+                              ButtonSegment(value: false, label: Text('可以加好幾個')),
+                              ButtonSegment(value: true, label: Text('一定選一個')),
+                            ],
+                            selected: {one},
+                            showSelectedIcon: false,
+                            onSelectionChanged: (v) => set(() => one = v.first),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(one ? '例如冰量、份量：點的時候先幫你選第一個' : '例如加料、要求（不要醬、切開）：可以不選、也可以選好幾個',
+                              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                          Align(
+                            alignment: Alignment.centerLeft,
+                            child: TextButton(
+                              key: const Key('pos-group-advanced'),
+                              onPressed: () => set(() {
+                                advanced = true;
+                                min = one ? 1 : 0;
+                                max = one ? 1 : rows.length.clamp(1, 10);
+                              }),
+                              child: const Text('進階：自己設最少、最多選幾個'),
+                            ),
+                          ),
+                        ] else ...[
                         Row(children: [
                           const Expanded(child: Text('至少選幾個')),
                           IconButton(
@@ -547,6 +608,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: AppType.small)),
+                        ],
                         const SizedBox(height: 8),
                         for (final (i, row) in rows.indexed)
                           Row(children: [
@@ -592,7 +654,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                               return set(() => err = '請填名稱');
                             if (rows.any((r) => r.$2.text.trim().isEmpty))
                               return set(() => err = '每個選項都要有名字（不要的按垃圾桶拿掉）');
-                            if (min > rows.length)
+                            if (advanced && min > rows.length)
                               return set(() =>
                                   err = '至少選 $min 個，但只有 ${rows.length} 個選項');
                             Navigator.pop(ctx, 'save');
@@ -611,6 +673,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
               )),
     );
     if (r == 'save') {
+      if (!advanced) {
+        min = one ? 1 : 0;
+        max = one ? 1 : rows.length.clamp(1, 10);
+      }
       await _run(
           () => _repo.savePosGroup(_store,
                   id: g?.id,

@@ -4714,8 +4714,10 @@ class SupabaseRepository implements Repository {
       String? categoryId,
       int sortOrder = 0,
       bool active = true,
-      List<String> groupIds = const []}) async {
-    final row = {'name': name.trim(), 'price': price, 'category_id': categoryId, 'sort_order': sortOrder, 'active': active};
+      List<String> groupIds = const [],
+      bool? featured}) async {
+    final row = {'name': name.trim(), 'price': price, 'category_id': categoryId, 'sort_order': sortOrder, 'active': active,
+      if (featured != null) 'featured': featured};
     String itemId;
     if (id == null) {
       final r = await _db.from('pos_items').insert({...row, 'store_id': storeId}).select('id').single();
@@ -4774,6 +4776,50 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings) =>
       _db.rpc('pos_settings_set', params: {'p_store': storeId, 'p_settings': settings});
+
+  @override
+  Future<void> setPosCounter(String storeId, Map<String, dynamic> settings) =>
+      _db.rpc('pos_counter_set', params: {'p_store': storeId, 'p_settings': settings});
+
+  @override
+  Future<int> posMenuTemplate(String storeId, String template) async {
+    final r = await _db.rpc('pos_menu_template', params: {'p_store': storeId, 'p_template': template});
+    return ((r as Map)['items'] as num?)?.toInt() ?? 0;
+  }
+
+  @override
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items) =>
+      _db.rpc('pos_menu_quick_save', params: {'p_store': storeId, 'p_items': items});
+
+  @override
+  Future<({String id, int number, int total})> posCheckout(String storeId,
+      {required String clientKey,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? pay,
+      int? received,
+      String source = 'counter',
+      String? note,
+      String? guestName,
+      String? phoneTail}) async {
+    final r = await _db.rpc('pos_order_checkout', params: {
+      'p_store': storeId,
+      'p_client_key': clientKey,
+      'p_dine': dine,
+      'p_items': [for (final l in lines) l.toJson()],
+      'p_pay': pay,
+      'p_received': received,
+      'p_note': note,
+      'p_guest': {
+        if (guestName != null && guestName.trim().isNotEmpty) 'name': guestName.trim(),
+        if (phoneTail != null && phoneTail.trim().isNotEmpty) 'tail': phoneTail.trim(),
+      },
+      'p_source': source,
+      'p_pickup_at': null,
+    });
+    final m = r as Map;
+    return (id: m['id'] as String, number: (m['number'] as num).toInt(), total: (m['total'] as num).toInt());
+  }
 
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {

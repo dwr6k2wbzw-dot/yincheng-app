@@ -1,4 +1,5 @@
 import 'pos_menu_screen.dart';
+import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -134,6 +135,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               mgr ? '分類、餐點、價錢、加料這類選項' : '看菜單、標賣完',
               () => _push(PosMenuScreen(membership: m))
             ),
+            if (mgr)
+              (
+                'posCounter',
+                Icons.point_of_sale_outlined,
+                '點單設定',
+                '先收後做或先做後收、收哪些錢、一滑結帳',
+                () => _push(PosCounterSettingsScreen(membership: m))
+              ),
           ]
         )
       else

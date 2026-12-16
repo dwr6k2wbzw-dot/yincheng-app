@@ -2121,6 +2121,10 @@ class DemoRepository implements Repository {
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
+    // 點單（ops 0275 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
+    _posEmptyStart.add('demo-new');
+    _posMenus.remove('demo-new');
+    _posOrdersBy.remove('demo-new');
     // ops 0273：早餐店、小吃店開店時凌晨 3 點換日（跟資料庫 new_store_setup 一樣）
     rememberBizCutoff('demo-new', kind == 'other' ? '03:00' : null);
     _storeCats.remove('demo-new');
@@ -10591,7 +10595,13 @@ class DemoRepository implements Repository {
   @override
   Future<String> storeOrderMode(String storeId) async => _posMode(storeId) ? 'pos' : 'booking';
 
-  PosMenu _posMenuOf(String storeId) => _posMenus.putIfAbsent(storeId, () => _posSampleMenu());
+  /// 示範版自己開的早餐店從空的菜單開始（點單分頁會帶他走 3 步：選範本、改價、收錢習慣）；
+  /// 其他（測試、截圖）用範例菜單
+  final Set<String> _posEmptyStart = {};
+  PosMenu _posMenuOf(String storeId) => _posMenus.putIfAbsent(storeId,
+      () => _posEmptyStart.contains(storeId)
+          ? const PosMenu(settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000'))
+          : _posSampleMenu());
 
   /// 示範用的早餐店菜單（正式版開店是空的，老闆自己建）
   PosMenu _posSampleMenu() {
@@ -10612,14 +10622,14 @@ class DemoRepository implements Repository {
         PosCategory(id: 'pc-drink', name: '飲料', sortOrder: 3),
       ],
       items: [
-        PosItem(id: 'pi-egg', categoryId: 'pc-egg', name: '原味蛋餅', price: 30, groupIds: ['pg-add']),
-        PosItem(id: 'pi-ham', categoryId: 'pc-egg', name: '火腿蛋餅', price: 40, sortOrder: 1, groupIds: ['pg-add']),
+        PosItem(id: 'pi-egg', categoryId: 'pc-egg', name: '原味蛋餅', price: 30, groupIds: ['pg-add'], featured: true),
+        PosItem(id: 'pi-ham', categoryId: 'pc-egg', name: '火腿蛋餅', price: 40, sortOrder: 1, groupIds: ['pg-add'], featured: true),
         PosItem(id: 'pi-corn', categoryId: 'pc-egg', name: '玉米蛋餅', price: 40, sortOrder: 2, groupIds: ['pg-add']),
-        PosItem(id: 'pi-burger', categoryId: 'pc-burger', name: '豬肉堡', price: 45, groupIds: ['pg-add']),
+        PosItem(id: 'pi-burger', categoryId: 'pc-burger', name: '豬肉堡', price: 45, groupIds: ['pg-add'], featured: true),
         PosItem(id: 'pi-toast', categoryId: 'pc-burger', name: '火腿蛋吐司', price: 35, sortOrder: 1, groupIds: ['pg-add']),
         PosItem(id: 'pi-radish', categoryId: 'pc-burger', name: '蘿蔔糕', price: 35, sortOrder: 2, soldOut: true),
-        PosItem(id: 'pi-tea', categoryId: 'pc-drink', name: '紅茶', price: 20, groupIds: ['pg-ice']),
-        PosItem(id: 'pi-milktea', categoryId: 'pc-drink', name: '奶茶', price: 30, sortOrder: 1, groupIds: ['pg-ice']),
+        PosItem(id: 'pi-tea', categoryId: 'pc-drink', name: '紅茶', price: 20, groupIds: ['pg-ice'], featured: true),
+        PosItem(id: 'pi-milktea', categoryId: 'pc-drink', name: '奶茶', price: 30, sortOrder: 1, groupIds: ['pg-ice'], featured: true),
         PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-ice']),
       ],
       groups: [add, ice],
@@ -10630,8 +10640,148 @@ class DemoRepository implements Repository {
   @override
   Future<PosMenu> posMenu(String storeId) async {
     final m = _posMenuOf(storeId);
-    _posOrdersBy.putIfAbsent(storeId, () => _posSampleOrders(storeId));
+    _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     return m;
+  }
+
+  /// 範本（同 ops 0275 app.pos_template）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
+  static const _posTpl = <String, (List<(String, String, int, int, List<(String, int)>)>, List<(String, List<String>, List<(String, int, bool, List<String>)>)>)>{
+    'western': ([
+      ('add', '加料', 0, 4, [('加蛋', 10), ('加起司', 10), ('加火腿', 15), ('加培根', 15)]),
+      ('req', '要求', 0, 4, [('不要醬', 0), ('少醬', 0), ('加辣', 0), ('切開', 0)]),
+      ('ice', '冰量', 1, 1, [('正常冰', 0), ('少冰', 0), ('去冰', 0), ('熱的', 5)]),
+    ], [
+      ('蛋餅', ['add', 'req'], [('原味蛋餅', 30, true, []), ('火腿蛋餅', 40, true, []), ('起司蛋餅', 40, true, []), ('鮪魚蛋餅', 45, false, []), ('培根蛋餅', 45, false, []), ('玉米蛋餅', 40, false, [])]),
+      ('漢堡吐司', ['add', 'req'], [('豬肉漢堡', 45, true, []), ('雞腿漢堡', 65, false, []), ('火腿蛋吐司', 40, true, []), ('鮪魚吐司', 40, false, []), ('起司蛋吐司', 40, false, []), ('花生厚片', 30, false, [])]),
+      ('點心', ['req'], [('蘿蔔糕', 35, true, ['add']), ('薯餅', 25, true, []), ('雞塊', 40, false, []), ('熱狗', 20, false, [])]),
+      ('飲料', ['ice'], [('紅茶', 20, true, []), ('奶茶', 30, true, []), ('豆漿', 20, true, []), ('大冰奶', 35, false, []), ('咖啡', 40, false, [])]),
+    ]),
+    'chinese': ([
+      ('add', '加料', 0, 3, [('加蛋', 10), ('加肉鬆', 10), ('加起司', 10)]),
+      ('req', '要求', 0, 3, [('不要蔥', 0), ('加辣', 0), ('切開', 0)]),
+      ('sweet', '甜度', 1, 1, [('正常', 0), ('微糖', 0), ('無糖', 0)]),
+      ('temp', '溫度', 1, 1, [('冰的', 0), ('溫的', 0), ('熱的', 0)]),
+    ], [
+      ('燒餅油條', ['add', 'req'], [('燒餅油條', 35, true, []), ('燒餅夾蛋', 35, true, []), ('油條', 15, false, []), ('蔥油餅', 30, false, [])]),
+      ('飯糰', ['add', 'req'], [('傳統飯糰', 40, true, []), ('紫米飯糰', 45, false, []), ('肉鬆飯糰', 40, false, [])]),
+      ('蛋餅', ['add', 'req'], [('原味蛋餅', 25, true, []), ('蔥抓餅', 35, true, [])]),
+      ('飲料', ['temp'], [('豆漿', 20, true, ['sweet']), ('米漿', 25, true, []), ('紅茶', 20, false, []), ('大杯豆漿', 30, false, ['sweet'])]),
+    ]),
+    'noodle': ([
+      ('size', '份量', 1, 1, [('小', 0), ('大', 10)]),
+      ('add', '加料', 0, 3, [('加滷蛋', 15), ('加肉燥', 10), ('加青菜', 15)]),
+      ('req', '要求', 0, 3, [('不要蔥', 0), ('加辣', 0), ('不要香菜', 0)]),
+    ], [
+      ('麵', ['size', 'add', 'req'], [('乾麵', 40, true, []), ('陽春麵', 45, true, []), ('餛飩麵', 65, true, []), ('牛肉麵', 140, false, [])]),
+      ('飯', ['size', 'add', 'req'], [('滷肉飯', 35, true, []), ('雞肉飯', 40, true, [])]),
+      ('湯', ['req'], [('餛飩湯', 45, true, []), ('貢丸湯', 35, true, []), ('味噌湯', 25, false, [])]),
+      ('小菜', [], [('燙青菜', 35, true, []), ('滷蛋', 15, true, []), ('豆干', 15, false, []), ('海帶', 15, false, [])]),
+    ]),
+    'bento': ([
+      ('req', '要求', 0, 3, [('飯少', 0), ('飯多', 0), ('不要辣', 0)]),
+      ('ice', '冰量', 1, 1, [('正常冰', 0), ('少冰', 0), ('去冰', 0)]),
+    ], [
+      ('便當', ['req'], [('排骨便當', 90, true, []), ('雞腿便當', 110, true, []), ('控肉便當', 100, true, []), ('魚排便當', 100, false, []), ('素食便當', 80, false, [])]),
+      ('加點', [], [('加滷蛋', 15, true, []), ('加白飯', 10, true, []), ('加青菜', 20, false, [])]),
+      ('飲料', ['ice'], [('紅茶', 20, true, []), ('綠茶', 20, false, [])]),
+    ]),
+  };
+
+  @override
+  Future<int> posMenuTemplate(String storeId, String template) async {
+    _roGuard();
+    final t = _posTpl[template];
+    if (t == null) throw Exception('message: POS_MENU：沒有這個範本,');
+    final m = _posMenuOf(storeId);
+    if (m.items.isNotEmpty) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
+    final gids = <String, String>{};
+    final groups = [
+      ...m.groups,
+      for (final (gi, (key, name, mn, mx, opts)) in t.$1.indexed)
+        () {
+          final gid = 'pg-${++_posSeq}';
+          gids[key] = gid;
+          return PosOptionGroup(id: gid, name: name, min: mn, max: mx, sortOrder: gi, options: [
+            for (final (oi, (on, op)) in opts.indexed) PosOption(id: 'po-${++_posSeq}', groupId: gid, name: on, priceDelta: op, sortOrder: oi)
+          ]);
+        }()
+    ];
+    final cats = [...m.categories];
+    final items = <PosItem>[];
+    for (final (ci, (cname, cgroups, citems)) in t.$2.indexed) {
+      var cat = cats.where((c) => c.name == cname).firstOrNull;
+      if (cat == null) {
+        cat = PosCategory(id: 'pc-${++_posSeq}', name: cname, sortOrder: ci);
+        cats.add(cat);
+      }
+      for (final (ii, (iname, price, fav, extra)) in citems.indexed) {
+        items.add(PosItem(id: 'pi-${++_posSeq}', categoryId: cat.id, name: iname, price: price, sortOrder: ii, featured: fav,
+            groupIds: [for (final k in [...cgroups, ...extra]) gids[k]!]));
+      }
+    }
+    _setMenu(storeId, PosMenu(categories: cats, items: items, groups: groups, settings: m.settings));
+    return items.length;
+  }
+
+  @override
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> rows) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final byId = {for (final r in rows) r['id'] as String: r};
+    if (byId.keys.any((id) => !m.items.any((i) => i.id == id))) throw Exception('message: POS_MENU：有一個餐點不是這家店的，請重新整理,');
+    for (final r in rows) {
+      if (r.containsKey('name') && ((r['name'] as String?) ?? '').trim().isEmpty) throw Exception('message: POS_MENU：餐點名稱要 1～30 個字,');
+      if (r.containsKey('price') && (r['price'] is! int || (r['price'] as int) < 0 || (r['price'] as int) > 99999)) {
+        throw Exception('message: POS_MENU：價錢要是 0～99999 的整數,');
+      }
+    }
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        if (byId[i.id] case final r?)
+          PosItem(id: i.id, categoryId: i.categoryId, name: r.containsKey('name') ? (r['name'] as String).trim() : i.name,
+              price: r['price'] as int? ?? i.price, sortOrder: i.sortOrder, active: r['active'] as bool? ?? i.active,
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured)
+        else
+          i
+    ]));
+  }
+
+  @override
+  Future<void> setPosCounter(String storeId, Map<String, dynamic> v) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final methods = v['pay_methods'] == null ? null : [for (final x in posPayMethods) if ((v['pay_methods'] as List).contains(x)) x];
+    if (methods != null && !methods.contains('cash')) throw Exception('message: POS_SET：收款方式一定要有現金,');
+    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: m.settings.copyWith(
+      payFirst: v['pay_first'] as bool?,
+      swipePay: v['swipe_pay'] as bool?,
+      payMethods: methods,
+      defaultDine: v['default_dine'] as String?,
+    )));
+  }
+
+  @override
+  Future<({String id, int number, int total})> posCheckout(String storeId,
+      {required String clientKey,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? pay,
+      int? received,
+      String source = 'counter',
+      String? note,
+      String? guestName,
+      String? phoneTail}) async {
+    _roGuard();
+    final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
+    if (had != null) return (id: had.id, number: had.number, total: had.total);
+    // 先算好錢、檢查收的夠不夠，再建單（同資料庫：收款不成立整張不成立）
+    final priced = _posPrice(storeId, lines);
+    final total = priced.fold<int>(0, (s, l) => s + l.lineTotal);
+    if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
+    final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
+        note: note, guestName: guestName, phoneTail: phoneTail);
+    if (pay != null) await posPayOrder(r.id, pay, received: received);
+    return (id: r.id, number: r.number, total: total);
   }
 
   /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
@@ -10687,7 +10837,7 @@ class DemoRepository implements Repository {
         items: [
           for (final i in m.items)
             i.categoryId == id
-                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds)
+                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured)
                 : i
         ],
         groups: m.groups,
@@ -10704,14 +10854,15 @@ class DemoRepository implements Repository {
       String? categoryId,
       int sortOrder = 0,
       bool active = true,
-      List<String> groupIds = const []}) async {
+      List<String> groupIds = const [],
+      bool? featured}) async {
     _roGuard();
     final m = _posMenuOf(storeId);
     final iid = id ?? 'pi-${++_posSeq}';
     final old = m.items.where((i) => i.id == iid).firstOrNull;
     final it = PosItem(
         id: iid, categoryId: categoryId, name: name.trim(), price: price, sortOrder: sortOrder, active: active,
-        soldOut: old?.soldOut ?? false, groupIds: groupIds);
+        soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false);
     _setMenu(storeId, PosMenu(
         categories: m.categories, items: [for (final x in m.items) if (x.id != iid) x, it], groups: m.groups, settings: m.settings));
     return iid;
@@ -10752,7 +10903,7 @@ class DemoRepository implements Repository {
         items: [
           for (final i in m.items)
             PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
-                soldOut: i.soldOut, groupIds: [for (final g in i.groupIds) if (g != id) g])
+                soldOut: i.soldOut, groupIds: [for (final g in i.groupIds) if (g != id) g], featured: i.featured)
         ],
         groups: [for (final g in m.groups) if (g.id != id) g],
         settings: m.settings,
@@ -10785,15 +10936,12 @@ class DemoRepository implements Repository {
     final m = _posMenuOf(storeId);
     final s = m.settings;
     final pause = v['pause_minutes'] as int?;
-    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: PosSettings(
-      enabled: true,
-      publicKey: s.publicKey,
-      acceptOnline: v['accept_online'] as bool? ?? s.acceptOnline,
-      requireConfirm: v['require_confirm'] as bool? ?? s.requireConfirm,
-      pausedUntil: pause == null ? s.pausedUntil : (pause == 0 ? null : DateTime.now().add(Duration(minutes: pause))),
-      maxOpenOrders: v['max_open_orders'] as int? ?? s.maxOpenOrders,
-      maxItems: v['max_items'] as int? ?? s.maxItems,
-      burstLimit: v['burst_limit'] as int? ?? s.burstLimit,
+    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: s.copyWith(
+      acceptOnline: v['accept_online'] as bool?,
+      requireConfirm: v['require_confirm'] as bool?,
+      pausedUntil: pause == null ? null : () => pause == 0 ? null : DateTime.now().add(Duration(minutes: pause)),
+      maxOpenOrders: v['max_open_orders'] as int?,
+      maxItems: v['max_items'] as int?,
     )));
   }
 
@@ -10844,6 +10992,7 @@ class DemoRepository implements Repository {
         cashReceived: clearReceived ? received : (received ?? o.cashReceived), parentId: o.parentId,
         createdAt: o.createdAt, editedAt: editedAt ?? o.editedAt, cancelReason: cancelReason ?? o.cancelReason,
         lines: lines ?? o.lines,
+        clientKey: o.clientKey,
       );
 
   /// 做好又付好就結案（同資料庫 pos_order_touch）
@@ -10890,7 +11039,7 @@ class DemoRepository implements Repository {
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
       phoneTail: (phoneTail ?? '').isEmpty ? null : phoneTail,
-      parentId: parentId, createdAt: DateTime.now(), lines: priced,
+      parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey,
     ));
     return (id: oid, number: no);
   }

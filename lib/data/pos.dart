@@ -94,11 +94,12 @@ class PosOptionGroup {
           if (o.active) o
       ];
 
-  /// 「必選 1 個」「最多 2 個」「可不選」
+  /// 「一定選一個」「可以加好幾個」；進階的寫幾個
   String get ruleText {
-    if (min > 0 && min == max) return '必選 $min 個';
+    if (min == 1 && max == 1) return '一定選一個';
+    if (min > 0 && min == max) return '一定選 $min 個';
     if (min > 0) return '至少 $min 個、最多 $max 個';
-    return max == 1 ? '可不選、最多 1 個' : '可不選、最多 $max 個';
+    return max == 1 ? '可以不選、最多 1 個' : '可以加好幾個';
   }
 }
 
@@ -112,6 +113,9 @@ class PosItem {
   final bool active;
   final bool soldOut;
   final List<String> groupIds;
+
+  /// 常用：櫃檯第一頁「常用」放這些（ops 0275 簡化）
+  final bool featured;
   const PosItem({
     required this.id,
     this.categoryId,
@@ -121,6 +125,7 @@ class PosItem {
     this.active = true,
     this.soldOut = false,
     this.groupIds = const [],
+    this.featured = false,
   });
 
   factory PosItem.fromRow(Map<String, dynamic> r, List<String> groups) =>
@@ -133,6 +138,7 @@ class PosItem {
         active: r['active'] as bool? ?? true,
         soldOut: r['sold_out'] as bool? ?? false,
         groupIds: groups,
+        featured: r['featured'] as bool? ?? false,
       );
 
   PosItem copyWith({bool? soldOut}) => PosItem(
@@ -144,6 +150,7 @@ class PosItem {
         active: active,
         soldOut: soldOut ?? this.soldOut,
         groupIds: groupIds,
+        featured: featured,
       );
 }
 
@@ -157,6 +164,18 @@ class PosSettings {
   final int maxOpenOrders;
   final int maxItems;
   final int burstLimit;
+
+  /// 先收後做（櫃檯主按鈕是收錢）；false＝先做後收（主按鈕是送出、稍後收）
+  final bool payFirst;
+
+  /// 一滑結帳（怕誤按的店打開；預設一鍵）
+  final bool swipePay;
+
+  /// 櫃檯顯示哪些收款方式（一定有現金）
+  final List<String> payMethods;
+
+  /// 櫃檯預設外帶或內用
+  final String defaultDine;
   const PosSettings({
     this.enabled = false,
     this.publicKey = '',
@@ -166,6 +185,10 @@ class PosSettings {
     this.maxOpenOrders = 40,
     this.maxItems = 30,
     this.burstLimit = 30,
+    this.payFirst = true,
+    this.swipePay = false,
+    this.payMethods = const ['cash', 'mobile'],
+    this.defaultDine = 'out',
   });
 
   factory PosSettings.fromRow(Map<String, dynamic>? r) {
@@ -181,12 +204,53 @@ class PosSettings {
       maxOpenOrders: (r['max_open_orders'] as num?)?.toInt() ?? 40,
       maxItems: (r['max_items'] as num?)?.toInt() ?? 30,
       burstLimit: (r['burst_limit'] as num?)?.toInt() ?? 30,
+      payFirst: r['pay_first'] as bool? ?? true,
+      swipePay: r['swipe_pay'] as bool? ?? false,
+      payMethods: [
+        for (final m in (r['pay_methods'] as List? ?? const ['cash', 'mobile']))
+          if (posPayMethods.contains(m)) m as String
+      ],
+      defaultDine: r['default_dine'] == 'in' ? 'in' : 'out',
     );
   }
 
   bool pausedAt(DateTime now) =>
       pausedUntil != null && pausedUntil!.isAfter(now);
+
+  PosSettings copyWith({
+    bool? acceptOnline,
+    bool? requireConfirm,
+    DateTime? Function()? pausedUntil,
+    int? maxOpenOrders,
+    int? maxItems,
+    bool? payFirst,
+    bool? swipePay,
+    List<String>? payMethods,
+    String? defaultDine,
+  }) =>
+      PosSettings(
+        enabled: enabled,
+        publicKey: publicKey,
+        acceptOnline: acceptOnline ?? this.acceptOnline,
+        requireConfirm: requireConfirm ?? this.requireConfirm,
+        pausedUntil: pausedUntil == null ? this.pausedUntil : pausedUntil(),
+        maxOpenOrders: maxOpenOrders ?? this.maxOpenOrders,
+        maxItems: maxItems ?? this.maxItems,
+        burstLimit: burstLimit,
+        payFirst: payFirst ?? this.payFirst,
+        swipePay: swipePay ?? this.swipePay,
+        payMethods: payMethods ?? this.payMethods,
+        defaultDine: defaultDine ?? this.defaultDine,
+      );
 }
+
+/// 開店範本（ops 0275 `pos_menu_template`）：代號、名稱、說明
+const posTemplateChoices = [
+  ('western', '西式早餐', '蛋餅、漢堡吐司、點心、飲料'),
+  ('chinese', '中式早餐', '燒餅油條、飯糰、蛋餅、豆漿'),
+  ('noodle', '麵店、小吃店', '麵、飯、湯、小菜'),
+  ('bento', '便當、飯類', '便當、加點、飲料'),
+];
 
 /// 整份菜單
 class PosMenu {
@@ -234,6 +298,21 @@ class PosMenu {
         if (i.active && (i.categoryId == null || !known.contains(i.categoryId)))
           i
     ];
+  }
+
+  /// 「常用」：標了常用、還在賣的（照分類、品項的順序，位置固定）
+  List<PosItem> get featuredItems {
+    final catOrder = {for (final (i, c) in liveCategories.indexed) c.id: i};
+    return [
+      for (final i in items)
+        if (i.active && i.featured && (i.categoryId == null || catOrder.containsKey(i.categoryId) ||
+            !categories.any((c) => c.id == i.categoryId)))
+          i
+    ]..sort((a, b) {
+        final ca = catOrder[a.categoryId] ?? 999, cb = catOrder[b.categoryId] ?? 999;
+        if (ca != cb) return ca.compareTo(cb);
+        return a.sortOrder != b.sortOrder ? a.sortOrder.compareTo(b.sortOrder) : a.name.compareTo(b.name);
+      });
   }
 
   PosOptionGroup? group(String id) =>
@@ -287,6 +366,102 @@ class PosDraftLine {
       };
 
   String get optionText => optionNames.join('、');
+
+  /// 存在這台裝置（點到一半切頁、接電話，購物車不會不見）
+  Map<String, dynamic> toSaved() => {
+        'item': itemId,
+        'name': name,
+        'unit': unitPrice,
+        'qty': qty,
+        'options': optionIds,
+        'names': optionNames,
+        if (note != null) 'note': note,
+      };
+  static PosDraftLine? fromSaved(Object? j) {
+    if (j is! Map) return null;
+    try {
+      return PosDraftLine(
+        itemId: j['item'] as String,
+        name: j['name'] as String,
+        unitPrice: (j['unit'] as num).toInt(),
+        qty: (j['qty'] as num).toInt().clamp(1, 99),
+        optionIds: [for (final x in (j['options'] as List? ?? const [])) x as String],
+        optionNames: [for (final x in (j['names'] as List? ?? const [])) x as String],
+        note: j['note'] as String?,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+/// 按一下餐點：直接加一份（不跳選項框；必選一個的先選第一個還有貨的）。
+/// 上一行是同一個餐點、選項一樣（還沒改過）就 +1。回新的清單和「正在看」的那一行。
+({List<PosDraftLine> lines, int index}) tapAddLine(
+    List<PosDraftLine> lines, PosItem it, List<PosOptionGroup> groups) {
+  final picked = <PosOption>[
+    for (final g in groups)
+      if (g.min > 0) ...g.liveOptions.where((o) => !o.soldOut).take(g.min)
+  ];
+  final add = PosDraftLine(
+    itemId: it.id,
+    name: it.name,
+    unitPrice: it.price + picked.fold<int>(0, (s, o) => s + o.priceDelta),
+    optionIds: [for (final o in picked) o.id],
+    optionNames: [for (final o in picked) o.name],
+  );
+  if (lines.isNotEmpty && lines.last.sameAs(add) && lines.last.qty < 99) {
+    final i = lines.length - 1;
+    return (lines: [...lines.take(i), lines[i].withQty(lines[i].qty + 1)], index: i);
+  }
+  return (lines: [...lines, add], index: lines.length);
+}
+
+/// 購物車那一行下面的快速選項按一下：單選換掉同一組的、複選加上（到上限就不加）、再按一次拿掉（必選的不能拿到不夠）。
+/// 這一行有好幾份：拆一份出來改（兩份蛋餅一份不要醬，不會兩份都變不要醬）。回新的清單和改到的那一行。
+({List<PosDraftLine> lines, int index}) toggleLineOption(List<PosDraftLine> lines, int index, PosItem it,
+    List<PosOptionGroup> groups, PosOptionGroup group, PosOption option) {
+  if (index < 0 || index >= lines.length || option.soldOut) return (lines: lines, index: index);
+  final l = lines[index];
+  final ids = [...l.optionIds];
+  final inGroup = ids.where((id) => group.options.any((o) => o.id == id)).toList();
+  if (ids.contains(option.id)) {
+    if (inGroup.length <= group.min) return (lines: lines, index: index);
+    ids.remove(option.id);
+  } else if (group.max == 1) {
+    ids.removeWhere(inGroup.contains);
+    ids.add(option.id);
+  } else {
+    if (inGroup.length >= group.max) return (lines: lines, index: index);
+    ids.add(option.id);
+  }
+  // 照群組、選項的順序排，選項名稱、價錢照菜單
+  final opts = [
+    for (final g in groups)
+      for (final o in g.options)
+        if (ids.contains(o.id)) o
+  ];
+  final changed = PosDraftLine(
+    itemId: l.itemId,
+    name: l.name,
+    unitPrice: it.price + opts.fold<int>(0, (s, o) => s + o.priceDelta),
+    qty: 1,
+    optionIds: [for (final o in opts) o.id],
+    optionNames: [for (final o in opts) o.name],
+    note: l.note,
+  );
+  if (l.qty == 1) {
+    return (lines: [for (final (j, x) in lines.indexed) j == index ? changed : x], index: index);
+  }
+  return (
+    lines: [
+      for (final (j, x) in lines.indexed) ...[
+        j == index ? x.withQty(x.qty - 1) : x,
+        if (j == index) changed,
+      ]
+    ],
+    index: index + 1
+  );
 }
 
 bool _sameSet(List<String> a, List<String> b) =>
@@ -386,6 +561,9 @@ class PosOrder {
 
   /// 資料庫最後一次改到這張單的時間（只抓有變動的單用；伺服器時間）
   final DateTime? updatedAt;
+
+  /// 櫃檯送出時的訂單代號（結帳沒回應時，用它查這張單到底成立了沒）
+  final String? clientKey;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -409,6 +587,7 @@ class PosOrder {
     this.cancelReason,
     this.lines = const [],
     this.updatedAt,
+    this.clientKey,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -442,6 +621,7 @@ class PosOrder {
       cancelReason: r['cancel_reason'] as String?,
       lines: [for (final x in sorted) PosOrderLine.fromRow(x)],
       updatedAt: r['updated_at'] == null ? null : DateTime.parse(r['updated_at'] as String).toUtc(),
+      clientKey: r['client_key'] as String?,
     );
   }
 
@@ -478,32 +658,29 @@ class PosOrder {
     if (status == 'cancelled') return payStatus == 'refunded' ? '已退款' : '已取消';
     if (status == 'closed') return '完成';
     if (status == 'pending') return '等你接單';
-    return switch (makeStatus) {
-      'doing' => '製作中',
-      'done' => '做好了，等取餐',
-      'served' => '已出餐',
-      _ => '還沒開始做'
-    };
+    return makeStatus == 'served' ? '已完成' : '製作中';
   }
 
   /// 幾分鐘前下的單
   int minutesSince(DateTime now) => now.difference(createdAt).inMinutes;
 }
 
-/// 看板的四格
-enum PosBoardTab { fresh, making, ready, unpaid, today }
+/// 出單：進行中（還沒完成，含掃碼要接的）、待收款（還沒收錢）、今天
+enum PosBoardTab { active, unpaid, today }
 
 extension PosBoardTabText on PosBoardTab {
   String get label => switch (this) {
-        PosBoardTab.fresh => '新單',
-        PosBoardTab.making => '製作中',
-        PosBoardTab.ready => '待取餐',
+        PosBoardTab.active => '進行中',
         PosBoardTab.unpaid => '待收款',
-        PosBoardTab.today => '今天全部',
+        PosBoardTab.today => '今天',
       };
 }
 
-/// 這一格要列哪幾張（新到舊或舊到新：看板舊的在前，先來的先做）
+/// 掃碼進來、還沒接的單
+List<PosOrder> pendingOrders(List<PosOrder> all) =>
+    [for (final o in all) if (o.status == 'pending') o]..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+/// 這一格要列哪幾張（進行中、待收款舊的在前：先來的先做；今天新的在前）
 List<PosOrder> boardOrders(
     List<PosOrder> all, PosBoardTab tab, DateTime bizToday) {
   bool sameDay(DateTime d) =>
@@ -513,10 +690,7 @@ List<PosOrder> boardOrders(
   final list = [
     for (final o in all)
       if (switch (tab) {
-        PosBoardTab.fresh => o.status == 'pending',
-        PosBoardTab.making => o.status == 'open' &&
-            (o.makeStatus == 'todo' || o.makeStatus == 'doing'),
-        PosBoardTab.ready => o.status == 'open' && o.makeStatus == 'done',
+        PosBoardTab.active => o.isOpen && o.makeStatus != 'served',
         PosBoardTab.unpaid => o.isUnpaid,
         PosBoardTab.today => sameDay(o.bizDate),
       })
@@ -564,6 +738,10 @@ List<int> cashQuickAmounts(int total) {
   }
   return out.where((v) => v >= total && v > 0).toList()..sort();
 }
+
+/// 櫃檯收現金的面額鈕：比應收多的 100、500、1000（湊整百也算），最多 3 個
+List<int> cashNotes(int total) =>
+    [for (final v in cashQuickAmounts(total)) if (v > total) v].take(3).toList();
 
 /// 找多少；收的不夠回 null
 int? changeFor(int total, int received) =>
@@ -652,65 +830,6 @@ PosDraftLine? draftFromLine(PosOrderLine l) {
   );
 }
 
-/// 帶入每日營收：收款方式、營收分類各放多少（{營收分類或收款方式的 id: 金額}）＋沒對上的提醒
-/// 收款：現金→「現金」那一格（沒有就第一個一般收款）、行動支付→名字有「行動」的（沒有就第一個刷卡類）、
-/// 刷卡→名字有「刷卡」「信用」的（沒有就第一個刷卡類）、外送平台→外送那一格、其他→現金那一格。
-/// 分類：點單分類設了算進哪個營收分類就照設的；沒設的找同名的，再沒有就放第一個餐點類（沒有就第一個）。
-({Map<String, double> lines, List<String> notes}) posRevenueLines(PosDaySummary s, List<RevenueLineRef> pay, List<RevenueLineRef> sale) {
-  final out = <String, double>{};
-  final notes = <String>[];
-  RevenueLineRef? find(Iterable<RevenueLineRef> xs, bool Function(RevenueLineRef) f) => xs.where(f).firstOrNull;
-  final cashLine = find(pay, (l) => l.name == '現金') ?? find(pay, (l) => l.bucket == 'cash');
-  for (final e in s.byMethod.entries) {
-    final l = switch (e.key) {
-      'cash' || 'other' => cashLine,
-      'mobile' => find(pay, (l) => l.name.contains('行動')) ?? find(pay, (l) => l.bucket == 'card'),
-      'card' => find(pay, (l) => l.name.contains('刷卡') || l.name.contains('信用')) ?? find(pay, (l) => l.bucket == 'card'),
-      'delivery' => find(pay, (l) => l.bucket == 'delivery'),
-      _ => cashLine,
-    } ?? cashLine;
-    if (l == null) {
-      notes.add('${posPayText(e.key)} ${e.value} 元沒有對應的收款方式');
-      continue;
-    }
-    out[l.id] = (out[l.id] ?? 0) + e.value;
-  }
-  for (final c in s.byCategory) {
-    final l = (c.revenueLineId == null ? null : find(sale, (l) => l.id == c.revenueLineId)) ??
-        find(sale, (l) => l.name == c.name) ??
-        find(sale, (l) => l.bucket == 'food') ??
-        (sale.isEmpty ? null : sale.first);
-    if (l == null) {
-      notes.add('「${c.name}」${c.amount} 元沒有對應的營收分類');
-      continue;
-    }
-    if (c.revenueLineId == null && l.name != c.name) notes.add('「${c.name}」還沒設定算進哪個營收分類，先算進「${l.name}」');
-    out[l.id] = (out[l.id] ?? 0) + c.amount;
-  }
-  return (lines: out, notes: notes);
-}
-
-/// 點單會寫到的營收格子：每一種收款方式、菜單上每一個分類（含沒分類的）可能對到的格子。
-/// 再帶入一次時，這些格子先歸零再填（退款後某種收款整天變 0，舊數字才不會留著；Codex P1），其他格照舊。
-Set<String> posManagedLineIds(List<PosCategory> categories, List<RevenueLineRef> pay, List<RevenueLineRef> sale) {
-  final all = PosDaySummary(
-    date: DateTime(2000),
-    byMethod: {for (final m in posPayMethods) m: 1},
-    byCategory: [
-      for (final c in categories) PosCategoryAmount(categoryId: c.id, name: c.name, revenueLineId: c.revenueLineId, amount: 1),
-      const PosCategoryAmount(name: '\u0000', amount: 1), // 沒分類、分類找不到同名的，會落在哪一格
-    ],
-  );
-  return posRevenueLines(all, pay, sale).lines.keys.toSet();
-}
-
-/// 帶入營收用的收款方式／營收分類（只要 id、名字、算在哪一格）
-class RevenueLineRef {
-  final String id;
-  final String name;
-  final String bucket;
-  const RevenueLineRef(this.id, this.name, this.bucket);
-}
 
 /// 只抓有變動的單（老闆 2026-12-16：每 10 秒全部重抓流量太大）：從上次看到最新的那張再往前 10 秒開始問，
 /// 慢一點寫好的單也不會漏；null＝還沒有任何一張有時間，要整批重抓

@@ -1,4 +1,5 @@
 import 'pos_menu_screen.dart';
+import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -66,7 +67,8 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'booking' => OnboardingScreen(membership: m),
     'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
     'members' => StaffScreen(membership: m),
-    'menu' => PosMenuScreen(membership: m),
+    // 菜單還沒建：走開店 3 步（範本→改價→收錢習慣）；建好了開菜單頁
+    'menu' => t.done ? PosMenuScreen(membership: m) : PosSetupScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
     _ => null,
   };

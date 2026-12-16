@@ -912,7 +912,7 @@ abstract class Repository {
   Future<void> deletePosCategory(String id);
   /// 新增或修改品項（含用哪些選項群組）；回傳 id
   Future<String> savePosItem(String storeId,
-      {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const []});
+      {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const [], bool? featured});
   Future<void> deletePosItem(String id);
   /// 新增或修改選項群組（連同裡面的選項：沒列到的舊選項刪掉）；回傳 id
   Future<String> savePosGroup(String storeId,
@@ -922,6 +922,15 @@ abstract class Repository {
   Future<void> setPosSoldOut(String kind, String id, bool soldOut);
   /// 改點單設定（老闆、店長）：accept_online、require_confirm、pause_minutes、max_open_orders、max_items、burst_limit
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
+
+  /// 櫃檯設定（ops 0275 簡化）：pay_first、swipe_pay、pay_methods、default_dine；老闆、店長
+  Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
+
+  /// 開店範本菜單（western／chinese／noodle／bento；空菜單才能套），回放了幾樣
+  Future<int> posMenuTemplate(String storeId, String template);
+
+  /// 一頁改價：[{id, name?, price?, active?, featured?}]
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items);
   /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);
 
@@ -938,6 +947,18 @@ abstract class Repository {
       String? phoneTail,
       String? parentId});
   /// 改還沒付款、還沒出餐的單（整張的品項換成 [lines]）
+  /// 一鍵結帳：建單＋收款同一個交易（[pay] null＝先做後收，只建單）；同一個 [clientKey] 重送只回同一張單、不會再收一次
+  Future<({String id, int number, int total})> posCheckout(String storeId,
+      {required String clientKey,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? pay,
+      int? received,
+      String source = 'counter',
+      String? note,
+      String? guestName,
+      String? phoneTail});
+
   Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
