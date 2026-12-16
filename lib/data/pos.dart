@@ -395,6 +395,29 @@ class PosDraftLine {
   }
 }
 
+/// 手機裡存著的購物車拿回來時照現在的菜單重算：品項停賣、刪掉的拿掉，選項不見的拿掉，價錢照現在的。
+/// 不重算的話畫面寫舊價錢，送出後伺服器照新價錢算，「現金收訖」會把沒收到的錢記成收了（Codex P2）。
+List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
+      for (final l in lines)
+        if (menu.items.where((i) => i.id == l.itemId && i.active).firstOrNull case final it?)
+          () {
+            final opts = [
+              for (final g in menu.groupsOf(it))
+                for (final o in g.options)
+                  if (l.optionIds.contains(o.id)) o
+            ];
+            return PosDraftLine(
+              itemId: it.id,
+              name: it.name,
+              unitPrice: it.price + opts.fold<int>(0, (s, o) => s + o.priceDelta),
+              qty: l.qty,
+              optionIds: [for (final o in opts) o.id],
+              optionNames: [for (final o in opts) o.name],
+              note: l.note,
+            );
+          }()
+    ];
+
 /// 按一下餐點：直接加一份（不跳選項框；必選一個的先選第一個還有貨的）。
 /// 上一行是同一個餐點、選項一樣（還沒改過）就 +1。回新的清單和「正在看」的那一行。
 ({List<PosDraftLine> lines, int index}) tapAddLine(

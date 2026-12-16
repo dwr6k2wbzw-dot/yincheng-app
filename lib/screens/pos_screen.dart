@@ -259,11 +259,15 @@ class _PosScreenState extends State<PosScreen>
       final raw = (await SharedPreferences.getInstance()).getString(_cartKey);
       if (raw == null || !mounted) return;
       final j = jsonDecode(raw) as Map;
-      final lines = [
+      final saved = [
         for (final x in (j['lines'] as List? ?? const []))
           if (PosDraftLine.fromSaved(x) case final l?) l
       ];
+      final menu = _menu;
+      final lines = menu == null ? saved : repriceDraft(saved, menu);
       if (lines.isEmpty) return;
+      final changed = lines.length != saved.length ||
+          draftTotal(lines) != draftTotal(saved);
       setState(() {
         _lines = lines;
         _active = lines.length - 1;
@@ -273,7 +277,13 @@ class _PosScreenState extends State<PosScreen>
         _guest.text = j['guest'] as String? ?? '';
         _tail.text = j['tail'] as String? ?? '';
         _note.text = j['note'] as String? ?? '';
+        // 菜單改過：換訂單代號（內容跟原本那份不一樣了）
+        if (changed) _clientKey = const Uuid().v4();
       });
+      if (changed) {
+        _saveCart();
+        showMessage(context, '菜單改過，購物車已照現在的價錢重算', top: true);
+      }
     } catch (_) {}
   }
 

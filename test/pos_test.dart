@@ -220,6 +220,22 @@ void main() {
     expect(await repo.posOrdersChanged('demo-new', DateTime(2000)), isEmpty);
   });
 
+  test('存著的購物車照現在的菜單重算（改價、停賣、選項不見）', () async {
+    final repo = DemoRepository();
+    const store = 'demo-reprice';
+    final m = await repo.posMenu(store);
+    final egg = m.items.firstWhere((i) => i.id == 'pi-egg');
+    final saved = [
+      PosDraftLine(itemId: egg.id, name: egg.name, unitPrice: 1, qty: 2, optionIds: const ['nope']),
+      const PosDraftLine(itemId: 'gone', name: '已經刪掉', unitPrice: 50),
+    ];
+    final r = repriceDraft(saved, m);
+    expect(r.length, 1);
+    expect(r.single.unitPrice, egg.price);
+    expect(r.single.qty, 2);
+    expect(r.single.optionIds, isEmpty);
+  });
+
   test('示範版：3 步開店（範本、一頁改價、收錢習慣）', () async {
     final repo = DemoRepository();
     const store = 'demo-setup';

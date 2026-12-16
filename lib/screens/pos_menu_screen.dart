@@ -507,7 +507,12 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     var min = g?.min ?? 0;
     var max = g?.max ?? 1;
     // 一般店只要分兩種：可以加好幾個（加料、要求）、一定選一個（冰量、份量）；其他的放「進階」
-    var advanced = g != null && !(min == 1 && max == 1) && min != 0;
+    // 可以不選、但最多選幾個是自己設的（例如 3 個選項最多 1 個）也算進階：
+    // 不然改個名字存檔，最多幾個會被改成選項數（Codex P2）
+    final optCount = g?.options.length ?? 0;
+    var advanced = g != null &&
+        !(min == 1 && max == 1) &&
+        (min != 0 || max != optCount.clamp(1, 10));
     var one = g != null && min == 1 && max == 1;
     var seq = 0;
     final rows = [
