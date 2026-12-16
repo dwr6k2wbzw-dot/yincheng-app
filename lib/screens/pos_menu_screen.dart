@@ -183,10 +183,20 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                       contentPadding: EdgeInsets.zero,
                       leading: Text('${i + 1}', style: TextStyle(color: AppColors.muted)),
                       title: Text(it.name),
-                      trailing: ReorderableDragStartListener(
-                          index: i,
-                          child: const Padding(
-                              padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle))),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        // 一下移到最上面（GPT 第三輪 P2：拖到第一位不好放準）
+                        if (i > 0)
+                          IconButton(
+                            key: Key('pos-fav-top-${it.id}'),
+                            tooltip: '移到第一個',
+                            icon: const Icon(Icons.vertical_align_top),
+                            onPressed: () => set(() => list.insert(0, list.removeAt(i))),
+                          ),
+                        ReorderableDragStartListener(
+                            index: i,
+                            child: const Padding(
+                                padding: EdgeInsets.all(12), child: Icon(Icons.drag_handle))),
+                      ]),
                     ),
                 ],
               ),

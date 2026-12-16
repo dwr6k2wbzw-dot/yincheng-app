@@ -748,11 +748,30 @@ List<PosOrder> boardOrders(
   if (tab == PosBoardTab.today) {
     list.sort((a, b) => b.number.compareTo(a.number));
   } else {
-    // 預訂單照幾點來拿排（GPT 第二輪 P1-04），其他照下單時間
-    list.sort((a, b) => a.boardTime.compareTo(b.boardTime));
+    // 預訂單照幾點來拿排（GPT 第二輪 P1-04），其他照下單時間；
+    // 追加單排在原單正下方（GPT 第三輪 P1）
+    final byId = {for (final o in all) o.id: o};
+    PosOrder head(PosOrder o) => byId[o.parentId] ?? o;
+    list.sort((a, b) {
+      final ha = head(a), hb = head(b);
+      final t = ha.boardTime.compareTo(hb.boardTime);
+      if (t != 0) return t;
+      final n = ha.number.compareTo(hb.number);
+      if (n != 0) return n;
+      final sa = identical(ha, a) ? 0 : 1, sb = identical(hb, b) ? 0 : 1;
+      if (sa != sb) return sa.compareTo(sb);
+      return a.number.compareTo(b.number);
+    });
   }
   return list;
 }
+
+/// 待收款「⋯」裡收款那一項：照店家有開的收款方式寫（GPT 第三輪 P2：沒開刷卡還寫刷卡）
+String posPayMenuText(List<String> methods) => '收款（${[
+      '找零',
+      for (final m in methods)
+        if (m != 'cash') posPayText(m),
+    ].join('、')}）';
 
 /// 電話預訂「幾點來拿」快捷：幾分鐘後
 const posPickupMinutes = [10, 15, 20, 30];

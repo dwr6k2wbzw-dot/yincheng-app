@@ -555,9 +555,11 @@ class _PosScreenState extends State<PosScreen>
       _active = -1;
       _editing = null;
       _note.clear();
-      _source = 'counter';
+      // 電話預訂的追加：沿用原單的取餐時間、電話預訂（GPT 第三輪 P1：追加單變成外帶、排到原單前面，煎台會太早做）
+      _source = o.source == 'phone' ? 'phone' : 'counter';
       _pick = null;
-      _pickupAt = null;
+      final pk = o.pickupAt;
+      _pickupAt = pk != null && pk.isAfter(DateTime.now().subtract(const Duration(minutes: 4))) ? pk : null;
       _clientKey = const Uuid().v4();
       _parent = o;
       _dineOverride = o.dine;
@@ -1553,7 +1555,11 @@ class _PosScreenState extends State<PosScreen>
                   [
                     o.sourceText,
                     if (o.isOpen) '$mins 分鐘前' else timeText(o.createdAt),
-                    if (o.parentId != null) '追加單',
+                    if (o.parentId != null)
+                      switch (_orders.where((p) => p.id == o.parentId).firstOrNull) {
+                        final p? => '追加自第 ${p.number} 號',
+                        _ => '追加單',
+                      },
                     if (o.editedAt != null) '改過',
                   ].join('・'),
                   style: TextStyle(
@@ -1637,8 +1643,7 @@ class _PosScreenState extends State<PosScreen>
               },
               itemBuilder: (c) => [
                 if (o.isUnpaid)
-                  const PopupMenuItem(
-                      value: 'pay', child: Text('收款（找零、行動支付、刷卡）')),
+                  PopupMenuItem(value: 'pay', child: Text(posPayMenuText(_settings.payMethods))),
                 if (o.editable)
                   const PopupMenuItem(value: 'edit', child: Text('改單')),
                 const PopupMenuItem(value: 'add', child: Text('追加（另開一張）')),

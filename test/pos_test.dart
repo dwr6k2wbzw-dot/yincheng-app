@@ -393,4 +393,28 @@ void main() {
           throwsA(predicate((e) => '$e'.contains('取餐時間'))));
     });
   });
+
+  group('GPT 第三輪實測（2026-12-17）', () {
+    final day = DateTime(2026, 12, 17);
+    PosOrder o(String id, int n, {DateTime? at, DateTime? pickup, String? parent}) => PosOrder(
+        id: id, bizDate: day, number: n, total: 30, parentId: parent, pickupAt: pickup,
+        createdAt: at ?? DateTime(2026, 12, 17, 7, n));
+
+    test('追加單排在原單正下方（就算是後來才加的）', () {
+      final list = boardOrders([
+        o('a1', 1, at: DateTime(2026, 12, 17, 7, 0)),
+        o('book', 3, at: DateTime(2026, 12, 17, 7, 5), pickup: DateTime(2026, 12, 17, 7, 30)),
+        o('a2', 2, at: DateTime(2026, 12, 17, 7, 10)),
+        o('add', 4, at: DateTime(2026, 12, 17, 7, 12), pickup: DateTime(2026, 12, 17, 7, 30), parent: 'book'),
+        o('late', 5, at: DateTime(2026, 12, 17, 7, 40)),
+      ], PosBoardTab.active, day);
+      expect(list.map((x) => x.number), [1, 2, 3, 4, 5]);
+    });
+
+    test('收款那一項照店家有開的方式寫', () {
+      expect(posPayMenuText(const ['cash', 'mobile']), '收款（找零、行動支付）');
+      expect(posPayMenuText(const ['cash']), '收款（找零）');
+      expect(posPayMenuText(const ['cash', 'mobile', 'card']), '收款（找零、行動支付、刷卡）');
+    });
+  });
 }
