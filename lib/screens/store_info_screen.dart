@@ -344,7 +344,8 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
             const Text('營業日幾點換日', style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
             const SizedBox(height: 4),
             Text('這個時間之前記的營收、進貨、打卡算前一天。凌晨還在營業的店選晚一點，一早開店的店選早一點。'
-                '改了只影響之後新記的，之前的不會變。',
+                '已經記好的營收、進貨、打卡日期不會變；還沒到的凌晨訂位，客人到店的時間不變，但會改算到另一個營業日，'
+                '排在「只有那天加開」的桌如果新的那天沒開，會改成待排桌。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 8),
             for (var v = 0; v <= 360; v += 30)
