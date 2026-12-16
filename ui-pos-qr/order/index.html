@@ -235,6 +235,14 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     var it = menu.items.filter(function (i) { return i.id === id; })[0];
     if (!it || it.sold_out) return;
     var groups = groupsOf(it), chosen = {}, qty = 1, noteVal = '';
+    // 沒有選項的餐點：按一下直接加（不跳框）
+    if (!groups.length) {
+      var same = cart.filter(function (l) { return l.id === it.id && !l.note && !l.opts.length; })[0];
+      if (same) same.qty = Math.min(99, same.qty + 1);
+      else cart.push({ id: it.id, name: it.name, unit: it.price, qty: 1, opts: [], names: [], note: '' });
+      render();
+      return;
+    }
     groups.forEach(function (g) { if (g.min === 1 && g.max === 1) { var f = g.options.filter(function (o) { return !o.sold_out; })[0]; if (f) chosen[f.id] = true; } });
     function unit() { var u = it.price; groups.forEach(function (g) { g.options.forEach(function (o) { if (chosen[o.id]) u += o.price; }); }); return u; }
     function draw() {
@@ -295,7 +303,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (!menu.table) {
         h += '<label class="f">內用還是外帶</label><div class="seg"><button class="chip' + (dine === 'in' ? ' on' : '') + '" data-d="in">內用</button><button class="chip' + (dine === 'out' ? ' on' : '') + '" data-d="out">外帶</button></div>';
       }
-      h += '<label class="f" for="gname">稱呼' + (dine === 'out' && !menu.table ? '（外帶必填，取餐時叫你）' : '（選填）') + '</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
+      h += '<label class="f" for="gname">稱呼（選填，取餐會叫號碼）</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
       h += '<label class="f" for="gtail">電話末四碼（選填）</label><input type="tel" id="gtail" inputmode="numeric" maxlength="4" placeholder="1234">';
       h += '<label class="f" for="onote">備註（選填）</label><input type="text" id="onote" maxlength="100">';
       h += '<div class="total"><span>合計</span><span>' + money(total()) + '</span></div>';
@@ -311,7 +319,6 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       sin.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dine = b.dataset.d; draw(); }; });
       document.getElementById('send').onclick = function () {
         var n = document.getElementById('gname').value.trim(), t = document.getElementById('gtail').value.trim();
-        if (dine === 'out' && !menu.table && !n) { err = '外帶請留個稱呼，取餐時叫你'; return draw(); }
         if (t && !/^\d{4}$/.test(t)) { err = '電話末碼請填 4 個數字'; return draw(); }
         if (count() > (menu.max_items || 30)) { err = '一張單最多 ' + (menu.max_items || 30) + ' 份，多的請分開點或到櫃檯點'; return draw(); }
         if (sending) return;
@@ -339,6 +346,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   function showStatus(v) {
     bar.hidden = true; clearTimeout(pollTimer);
     rpc('pos_order_view', { p_view_key: v }).then(function (o) {
+      if (V !== v) return; // 已經回菜單、看別張了：晚回來的不要蓋畫面（Codex P2）
       var st, sub = '', final = false;
       if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'; final = true; }
       else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; }
@@ -365,6 +373,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         if (V === v && !document.hidden) showStatus(v);
       }, 10000);
     }, function (e) {
+      if (V !== v) return;
       app.innerHTML = '<div class="banner">' + esc(e.message) + '</div><button class="btn ghost wide" id="again">回菜單</button>';
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; load(); };
     });
