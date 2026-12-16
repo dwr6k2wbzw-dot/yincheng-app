@@ -139,6 +139,24 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     } catch (_) {}
     return v;
   })();
+  // 兩家店的專屬網址頁（部署時 seo.py 寫的 YC_PAGE，2026-12-16 官網複查）：分頁標題、頁尾姊妹店那行照語言；
+  // 頁尾連到另一家店、連回官網都帶著現在的語言（另一家店再帶來源），原本是不帶參數的 /xcw/，客人換店語言、來源會掉
+  const PG = window.YC_PAGE;
+  function applyPage() {
+    if (!PG) return;
+    const L = YCI.lang, put = (id, v) => { const el = $(id); if (el && v) el.textContent = v; };
+    if (PG.title && PG.title[L]) document.title = PG.title[L];
+    const sk = (PG.sister || {})[L] || [];
+    put('sisK', sk[0]); put('sisR', sk[1]); put('sisA', sk[2]); put('siteA', (PG.site || {})[L]);
+    for (const [id, withRef] of [['sisA', true], ['siteA', false]]) {
+      const a = $(id); if (!a) continue;
+      const u = new URL(a.getAttribute('href'), document.baseURI);
+      u.searchParams.set('lang', L);
+      if (withRef && ref) u.searchParams.set('ref', ref);
+      a.href = u.toString();
+    }
+  }
+  applyPage();
   // 店家的 logo、封面照、介紹、低消…（0135 起存在資料庫 booking_profiles，每家店一份，跟著 reservation_availability 回來）。
   // 部署時寫好的 YC_PRE（整份快照）先畫第一個畫面，資料庫回來後以資料庫為準。店家填的字一律跳脫後才顯示。
   let P = (window.YC_PRE || {})[slug] || {};
@@ -167,7 +185,7 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     const fromDb = !!info.profile;
     P = info.profile || P;  // 資料庫還沒更新（沒有 profile）時保留部署時寫好的那份
     // 店家只開放部分語言：切換列只留那幾個；客人的語言不在裡面就改用中文
-    if (YCI.restrict(P.langs)) $('phone').required = YCI.lang === 'zh';
+    if (YCI.restrict(P.langs)) { $('phone').required = YCI.lang === 'zh'; applyPage(); }
     applyLook(P, fromDb);
     // 標題照語言（例：英文顯示英文店名，跟 Google、媒體一致）；沒填就用訂位設定的店名
     $('store').textContent = pick(P.title) || info.display_name;
