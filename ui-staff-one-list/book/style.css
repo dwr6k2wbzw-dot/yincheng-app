@@ -572,6 +572,8 @@ button.cd:focus-visible, button.chip:focus-visible, .langs button:focus-visible,
 @media (prefers-reduced-motion: reduce) { .sister .sa { animation:none; } }
 .sister a { display:table; margin:0 auto; }
 
+.sister a.site { margin-top:22px; color:var(--gold); font-size:12px; letter-spacing:.18em; }
+
 
 html.bt-forest { --bg:#111A16; --card:#19251F; --card2:#1F2D26; --line:#2A3A33; --ink:#EEF0EA; --muted:#A3B0A8;
   --gold:#CDBF98; --gold-hi:#E2D7B6; --gold-lo:#A89A70; --gold-soft:rgba(205,191,152,.14); --line-gold:rgba(205,191,152,.24);
