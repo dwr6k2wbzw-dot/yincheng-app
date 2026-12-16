@@ -199,7 +199,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 看得到全店營收、成本率（ops 0209：公版的正職要老闆打開；兩家店的正職照舊看得到）
-  bool get _money => AppScope.of(context).canSeeMoney(widget.membership);
+  bool get _money => AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue');
   bool? _moneyLoaded; // 這份資料是照哪一種讀的；開關問到之後不一樣就重讀
 
   @override

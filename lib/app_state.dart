@@ -140,7 +140,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// 這個人在這家店看得到全店營收、成本率、進貨單價：老闆、店長；正職要這家店的開關打開（兩家店一律開）
-  bool canSeeMoney(Membership m) => canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
+  bool canSeeMoney(Membership m, {String? area}) =>
+      canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup, area: area);
 
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;

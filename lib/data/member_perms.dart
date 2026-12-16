@@ -96,11 +96,12 @@ extension MembershipPerms on Membership {
     if (role == Role.owner || o == null || a == null) return this;
     final Role r;
     if (o) {
-      r = roleRank(role) >= roleRank(a.grant) ? role : a.grant;
+      // 同一級但不同身分（調酒師 vs 正職）：照打開的那個身分，不然調酒師開了營收還是看不到（Codex 2026-12-16）
+      r = roleRank(role) > roleRank(a.grant) ? role : a.grant;
     } else {
       final d = a.deny;
       if (d == null) return null;
-      r = roleRank(role) <= roleRank(d) ? role : d;
+      r = roleRank(role) < roleRank(d) ? role : d;
     }
     return r == role ? this : withRole(r);
   }
@@ -121,7 +122,9 @@ bool permDefault(Role role, String area, {bool staffMoney = true, bool managerPa
   return switch (area) {
     'handover' || 'reservations' || 'stock' || 'docs' => true,
     'schedule' || 'attendance' || 'staff' => mgr,
-    'revenue' || 'purchases' => mgr || ((role == Role.staff || role == Role.bartender) && staffMoney),
+    // 調酒師本來就看不到營收（資料庫 0020），進貨看得到
+    'revenue' => mgr || (role == Role.staff && staffMoney),
+    'purchases' => mgr || ((role == Role.staff || role == Role.bartender) && staffMoney),
     'payroll' => mgr && managerPayroll,
     _ => false,
   };

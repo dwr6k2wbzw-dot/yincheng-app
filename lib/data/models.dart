@@ -77,9 +77,14 @@ class Membership {
 }
 
 /// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職要這家店的開關打開。
-/// 兩家店（不是公版）的開關一律算打開
-bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas}) =>
-    m.isManager || (m.role == Role.staff && (!saas || staffMoney));
+/// 兩家店（不是公版）的開關一律算打開。老闆替這個人單獨打開營收或進貨（ops 0275）也算，
+/// 只在打開的那一塊算（[area] 是 null＝營收或進貨有一個打開就算；跟資料庫 my_money_store_ids、money_ok 一樣）
+bool canSeeMoneyFor(Membership m, {required bool staffMoney, required bool saas, String? area}) =>
+    m.isManager ||
+    (m.role == Role.staff &&
+        (!saas ||
+            staffMoney ||
+            (area == null ? (m.perms['revenue'] == true || m.perms['purchases'] == true) : m.perms[area] == true)));
 
 class MonthlySummary {
   final DateTime month;

@@ -80,6 +80,23 @@ void main() {
       expect(mgr.inArea('revenue')!.role, Role.manager);
     });
 
+    test('調酒師打開營收：當正職看，真的看得到（Codex 2026-12-16）', () {
+      expect(permDefault(Role.bartender, 'revenue'), isFalse, reason: '調酒師本來就看不到營收');
+      expect(permDefault(Role.bartender, 'purchases'), isTrue);
+      final bar = _mem(Role.bartender, const {'revenue': true});
+      expect(bar.inArea('revenue')!.role, Role.staff);
+      expect(bar.sees('revenue'), isTrue);
+      expect(_mem(Role.bartender, const {}).sees('revenue'), isFalse);
+    });
+
+    test('公版全店開關沒開：單獨打開的那一塊看得到錢（Codex 2026-12-16）', () {
+      final s = _mem(Role.staff, const {'purchases': true});
+      expect(canSeeMoneyFor(s, staffMoney: false, saas: true, area: 'purchases'), isTrue);
+      expect(canSeeMoneyFor(s, staffMoney: false, saas: true, area: 'revenue'), isFalse);
+      expect(canSeeMoneyFor(s, staffMoney: false, saas: true), isTrue);
+      expect(canSeeMoneyFor(_mem(Role.staff, const {}), staffMoney: false, saas: true), isFalse);
+    });
+
     test('老闆不能調：開關一律當沒有', () {
       final o = _mem(Role.owner, const {'revenue': false});
       expect(o.customized, isFalse);
