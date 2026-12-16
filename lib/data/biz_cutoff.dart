@@ -39,6 +39,7 @@ String bizCutoffText([int? minutes]) {
   final v = minutes ?? bizCutoffMinutes;
   if (v == 0) return '半夜 12 點';
   final h = v ~/ 60, half = v % 60 == 30;
+  if (h == 0) return '半夜 12 點半'; // 不寫「凌晨 0 點半」
   return '凌晨 $h 點${half ? '半' : ''}';
 }
 

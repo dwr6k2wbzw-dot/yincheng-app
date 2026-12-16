@@ -50,5 +50,6 @@ void main() {
     expect(bizCutoffOf('沒記到的店'), 360);
     expect(bizCutoffText(0), '半夜 12 點');
     expect(bizCutoffText(330), '凌晨 5 點半');
+    expect(bizCutoffText(30), '半夜 12 點半');
   });
 }
