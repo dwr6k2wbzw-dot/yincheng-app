@@ -122,6 +122,8 @@ class _PosScreenState extends State<PosScreen>
         _takeOrders(r[1] as List<PosOrder>);
         _err = null;
         _lastOk = DateTime.now();
+        _lastFull = DateTime.now();
+        _fullDay = bizToday();
       });
     } catch (e) {
       if (mounted) setState(() => _err = e);
@@ -129,11 +131,37 @@ class _PosScreenState extends State<PosScreen>
     markRefreshed();
   }
 
+  // 只抓有變動的單（老闆 2026-12-16）：每 5 分鐘、換營業日、或一次變動太多時才整批重抓
+  DateTime? _lastFull;
+  DateTime? _fullDay;
+
   @override
   Future<void> autoRefresh() async {
     try {
-      final list = await _repo.posOrders(_store, bizToday());
+      final today = bizToday();
+      final since = posDeltaSince(_orders);
+      final full = since == null ||
+          _lastFull == null ||
+          _fullDay != today ||
+          DateTime.now().difference(_lastFull!) >= const Duration(minutes: 5);
+      var didFull = full;
+      List<PosOrder> list;
+      if (full) {
+        list = await _repo.posOrders(_store, today);
+      } else {
+        final changed = await _repo.posOrdersChanged(_store, since);
+        if (changed.length >= 500) {
+          list = await _repo.posOrders(_store, today);
+          didFull = true;
+        } else {
+          list = mergePosOrders(_orders, changed, today);
+        }
+      }
       if (!mounted) return;
+      if (didFull) {
+        _lastFull = DateTime.now();
+        _fullDay = today;
+      }
       setState(() {
         _takeOrders(list);
         _lastOk = DateTime.now();
@@ -441,7 +469,9 @@ class _PosScreenState extends State<PosScreen>
     }
     final cats = menu.liveCategories;
     final other = menu.uncategorized;
-    final cat = _cat ?? (cats.isNotEmpty ? cats.first.id : null);
+    // 選著的分類被停用、刪掉了：換回第一個（Codex P2）
+    final valid = (_cat == '_other' && other.isNotEmpty) || cats.any((c) => c.id == _cat);
+    final cat = valid ? _cat : (cats.isNotEmpty ? cats.first.id : (other.isNotEmpty ? '_other' : null));
     final items = cat == '_other' ? other : menu.itemsIn(cat);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     final catList = [

@@ -924,6 +924,9 @@ abstract class Repository {
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
   /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);
+
+  /// 某個時間之後有改過的單（點單分頁每 10 秒只抓這些；一次最多 500 張，超過就整批重抓）
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since);
   /// 櫃檯、電話點單（送出就接單）；[clientKey] 防重送。回傳取餐號
   Future<({String id, int number})> posCreateOrder(String storeId,
       {required String clientKey,

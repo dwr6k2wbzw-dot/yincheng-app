@@ -10803,6 +10803,10 @@ class DemoRepository implements Repository {
     return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday)) o];
   }
 
+  @override
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async =>
+      [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
+
   /// 跟資料庫 pos_price_items 同一套：伺服器算錢、檢查下架賣完、必選
   List<PosOrderLine> _posPrice(String storeId, List<PosDraftLine> lines) {
     final m = _posMenuOf(storeId);

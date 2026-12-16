@@ -219,7 +219,7 @@ class PosMenu {
         if (i.active &&
             (categoryId == null
                 ? (i.categoryId == null || live.contains(i.categoryId))
-                : i.categoryId == categoryId))
+                : i.categoryId == categoryId && live.contains(categoryId)))
           i
     ]..sort((a, b) => a.sortOrder != b.sortOrder
         ? a.sortOrder.compareTo(b.sortOrder)
@@ -383,6 +383,9 @@ class PosOrder {
   final DateTime? editedAt;
   final String? cancelReason;
   final List<PosOrderLine> lines;
+
+  /// 資料庫最後一次改到這張單的時間（只抓有變動的單用；伺服器時間）
+  final DateTime? updatedAt;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -405,6 +408,7 @@ class PosOrder {
     this.editedAt,
     this.cancelReason,
     this.lines = const [],
+    this.updatedAt,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -437,6 +441,7 @@ class PosOrder {
       editedAt: ts('edited_at'),
       cancelReason: r['cancel_reason'] as String?,
       lines: [for (final x in sorted) PosOrderLine.fromRow(x)],
+      updatedAt: r['updated_at'] == null ? null : DateTime.parse(r['updated_at'] as String).toUtc(),
     );
   }
 
@@ -705,4 +710,33 @@ class RevenueLineRef {
   final String name;
   final String bucket;
   const RevenueLineRef(this.id, this.name, this.bucket);
+}
+
+/// 只抓有變動的單（老闆 2026-12-16：每 10 秒全部重抓流量太大）：從上次看到最新的那張再往前 10 秒開始問，
+/// 慢一點寫好的單也不會漏；null＝還沒有任何一張有時間，要整批重抓
+DateTime? posDeltaSince(List<PosOrder> list) {
+  DateTime? max;
+  for (final o in list) {
+    final u = o.updatedAt;
+    if (u != null && (max == null || u.isAfter(max))) max = u;
+  }
+  return max?.subtract(const Duration(seconds: 10));
+}
+
+/// 把有變動的單換進清單：同一張換新的；留下還沒結束的和今天的；照建立時間排
+List<PosOrder> mergePosOrders(List<PosOrder> old, List<PosOrder> changed, DateTime bizToday) {
+  final byId = {for (final o in old) o.id: o};
+  for (final o in changed) {
+    final had = byId[o.id];
+    if (had?.updatedAt != null && o.updatedAt != null && o.updatedAt!.isBefore(had!.updatedAt!)) continue;
+    byId[o.id] = o;
+  }
+  final day = DateTime(bizToday.year, bizToday.month, bizToday.day);
+  return [
+    for (final o in byId.values)
+      if (o.isOpen || DateTime(o.bizDate.year, o.bizDate.month, o.bizDate.day) == day) o
+  ]..sort((a, b) {
+      final c = a.createdAt.compareTo(b.createdAt);
+      return c != 0 ? c : a.id.compareTo(b.id);
+    });
 }

@@ -4795,6 +4795,18 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async {
+    final rows = await _db
+        .from('pos_orders')
+        .select('*, pos_order_items(*)')
+        .eq('store_id', storeId)
+        .gt('updated_at', since.toUtc().toIso8601String())
+        .order('updated_at')
+        .limit(500);
+    return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
+  }
+
+  @override
   Future<({String id, int number})> posCreateOrder(String storeId,
       {required String clientKey,
       required String source,

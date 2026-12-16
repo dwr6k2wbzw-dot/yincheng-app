@@ -179,5 +179,26 @@ void main() {
       PosItem(id: 'c', categoryId: 'gone', name: '舊品項', price: 20),
     ]);
     expect(m.uncategorized.map((i) => i.id), ['b', 'c']);
+    expect(m.itemsIn('c2'), isEmpty, reason: '停用的分類就算直接指定也不列');
+  });
+
+  test('只抓有變動的單：換進新的、留下還沒結束和今天的、舊的不蓋新的', () {
+    final today = DateTime(2026, 12, 16);
+    final t0 = DateTime.utc(2026, 12, 16, 1);
+    PosOrder o(String id, {DateTime? day, String status = 'open', int total = 50, int min = 0}) => PosOrder(
+        id: id, bizDate: day ?? today, number: 1, total: total, status: status,
+        createdAt: DateTime(2026, 12, 16, 9, int.parse(id.substring(1))), updatedAt: t0.add(Duration(minutes: min)));
+    final old = [o('o1'), o('o2'), o('o3', day: DateTime(2026, 12, 15))];
+    expect(posDeltaSince(old), t0.subtract(const Duration(seconds: 10)));
+    final merged = mergePosOrders(old, [
+      o('o2', total: 80, min: 2),
+      o('o4', min: 3),
+      o('o1', total: 1, min: -1), // 比手上的舊：不換
+      o('o3', day: DateTime(2026, 12, 15), status: 'closed', min: 4), // 昨天的單結束了：拿掉
+    ], today);
+    expect(merged.map((x) => x.id), ['o1', 'o2', 'o4']);
+    expect(merged.firstWhere((x) => x.id == 'o2').total, 80);
+    expect(merged.firstWhere((x) => x.id == 'o1').total, 50);
+    expect(posDeltaSince(const []), isNull);
   });
 }
