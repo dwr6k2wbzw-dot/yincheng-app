@@ -71,7 +71,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Membership get _m => widget.membership;
   String get _sid => _m.storeId;
-  bool get _owner => _m.role == Role.owner;
+  bool get _owner => _m.role == Role.owner; // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
   Repository get _repo => AppScope.of(context).repo;
 
   @override
@@ -398,7 +398,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             attendanceEnabled: me?.enabled ?? false,
             initialMonth: _month,
             onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StaffScreen(membership: _m))))));
+                builder: (_) => StaffScreen(membership: _m, initialView: 'people'))))));
     if (mounted) _reload();
   }
 

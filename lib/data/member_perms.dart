@@ -1,0 +1,166 @@
+import '../config.dart';
+import 'models.dart';
+
+/// 成員的權限開關（ops 0275，老闆 2026-12-16）：每個人 11 個開關，一開始照身分；
+/// 打開＝這一塊當成至少 [grant] 的身分，關掉＝這一塊最多當成 [deny] 的身分（[deny] 是 null＝完全看不到）。
+/// 資料庫照 App 打的路徑判斷是哪一塊（app.req_areas），這裡只負責畫面上顯示、藏起來，真正擋的是資料庫。
+class PermArea {
+  const PermArea(this.key, this.group, this.grant, this.deny, this._title, this.on, this.off);
+  final String key;
+  final String group;
+  final Role grant;
+  final Role? deny;
+  final String _title;
+
+  /// 開著能做什麼、關掉會怎樣（一句話，給老闆看）
+  final String on, off;
+  String get title => key == 'docs' && !AppConfig.selfSignup ? '資料庫' : _title;
+}
+
+const permGroupDaily = '每天的工作';
+const permGroupPeople = '排班與員工';
+const permGroupMoney = '錢';
+const permGroups = [permGroupDaily, permGroupPeople, permGroupMoney];
+
+const permAreas = <PermArea>[
+  PermArea('handover', permGroupDaily, Role.parttime, null, '交接與提醒', '看得到交接、可以寫，提醒可以打勾', '看不到交接與提醒'),
+  PermArea('reservations', permGroupDaily, Role.parttime, null, '訂位', '看得到訂位，可以登記、修改', '看不到訂位'),
+  PermArea('stock', permGroupDaily, Role.parttime, null, '庫存', '可以盤點、管理品項', '看不到庫存'),
+  PermArea('docs', permGroupDaily, Role.parttime, null, '文件庫', '看得到開放給他的文件', '看不到文件'),
+  PermArea('schedule', permGroupPeople, Role.manager, Role.staff, '排班', '可以排班、改班表', '只看得到班表，不能改'),
+  PermArea('attendance', permGroupPeople, Role.manager, Role.staff, '出勤管理', '看得到大家的出勤，可以審補登、加班', '只能自己打卡、看自己的出勤'),
+  PermArea('staff', permGroupPeople, Role.manager, Role.staff, '員工資料', '看得到員工名單，可以新增員工', '看不到員工名單'),
+  PermArea('revenue', permGroupMoney, Role.staff, Role.parttime, '營收', '可以記日結，看得到全店營收', '看不到營收'),
+  PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '看不到進貨和成本'),
+  PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
+  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款、損益都看得到、可以改', '看不到支出、待匯款、損益'),
+];
+
+PermArea? permArea(String key) {
+  for (final a in permAreas) {
+    if (a.key == key) return a;
+  }
+  return null;
+}
+
+int roleRank(Role r) => switch (r) {
+      Role.owner => 5,
+      Role.manager => 4,
+      Role.staff || Role.bartender => 3,
+      Role.parttime => 2,
+    };
+
+/// 讀資料庫的開關：只留 11 塊裡的 true／false，其他（舊資料、亂塞的）丟掉
+Map<String, bool> parsePerms(Object? raw) {
+  if (raw is! Map) return const {};
+  return {
+    for (final e in raw.entries)
+      if (e.value is bool && permArea('${e.key}') != null) '${e.key}': e.value as bool,
+  };
+}
+
+/// 開關怎麼一句話講完：沒調過＝照身分；調過＝打開了哪些、關掉了哪些
+String permSummary(Map<String, bool> perms) {
+  if (perms.isEmpty) return '照身分預設';
+  final on = [
+    for (final a in permAreas)
+      if (perms[a.key] == true) a.title
+  ];
+  final off = [
+    for (final a in permAreas)
+      if (perms[a.key] == false) a.title
+  ];
+  return [
+    if (on.isNotEmpty) '多開：${on.join('、')}',
+    if (off.isNotEmpty) '關掉：${off.join('、')}',
+  ].join('；');
+}
+
+/// 這個身分沒調開關時，畫面上看不看得到這一塊（照原本的寫法，兩家店不變）
+bool _roleSees(Membership m, String area) => switch (area) {
+      'staff' || 'payroll' => m.isManager,
+      'revenue' => m.canSeeRevenue,
+      'purchases' => !m.isPartTime,
+      'accounts' => m.role == Role.owner,
+      _ => true,
+    };
+
+extension MembershipPerms on Membership {
+  /// 有沒有調過任何開關（老闆不會有）
+  bool get customized => role != Role.owner && perms.isNotEmpty;
+
+  /// 這一塊用什麼身分看：沒調過＝原本的身分；打開＝至少 grant；關掉＝最多 deny（null＝完全看不到）
+  Membership? inArea(String area) {
+    final o = perms[area];
+    final a = permArea(area);
+    if (role == Role.owner || o == null || a == null) return this;
+    final Role r;
+    if (o) {
+      r = roleRank(role) >= roleRank(a.grant) ? role : a.grant;
+    } else {
+      final d = a.deny;
+      if (d == null) return null;
+      r = roleRank(role) <= roleRank(d) ? role : d;
+    }
+    return r == role ? this : withRole(r);
+  }
+
+  /// 畫面上要不要出現這一塊（分頁、選單）
+  bool sees(String area) {
+    final m = inArea(area);
+    return m != null && _roleSees(m, area);
+  }
+}
+
+/// 沒調開關時這個身分這一塊開不開（跟資料庫 app.perm_default 同一套）。
+/// [staffMoney]：這家店的正職看不看得到營收（公版員工頁的開關；兩家店一律算開）；
+/// [managerPayroll]：這家店的店長看不看得到薪資
+bool permDefault(Role role, String area, {bool staffMoney = true, bool managerPayroll = true}) {
+  if (role == Role.owner) return true;
+  final mgr = role == Role.manager;
+  return switch (area) {
+    'handover' || 'reservations' || 'stock' || 'docs' => true,
+    'schedule' || 'attendance' || 'staff' => mgr,
+    'revenue' || 'purchases' => mgr || ((role == Role.staff || role == Role.bartender) && staffMoney),
+    'payroll' => mgr && managerPayroll,
+    _ => false,
+  };
+}
+
+/// 11 塊實際開著還是關著（調過的照調的，其他照身分）
+Map<String, bool> permsEffective(Role role, Map<String, bool> perms,
+        {bool staffMoney = true, bool managerPayroll = true}) =>
+    {
+      for (final a in permAreas)
+        a.key: role == Role.owner
+            ? true
+            : perms[a.key] ?? permDefault(role, a.key, staffMoney: staffMoney, managerPayroll: managerPayroll),
+    };
+
+/// 只留跟身分預設不一樣的那幾塊（存進資料庫的樣子）
+Map<String, bool> permsNormalize(Role role, Map<String, bool> perms,
+        {bool staffMoney = true, bool managerPayroll = true}) =>
+    {
+      for (final e in perms.entries)
+        if (permArea(e.key) != null &&
+            e.value != permDefault(role, e.key, staffMoney: staffMoney, managerPayroll: managerPayroll))
+          e.key: e.value,
+    };
+
+/// 自訂成員的快速範本：點一下先幫忙勾好，再自己微調
+const customPresets = <(String, Map<String, bool>)>[
+  (
+    '會計',
+    {
+      'handover': false,
+      'reservations': false,
+      'stock': false,
+      'revenue': true,
+      'purchases': true,
+      'payroll': true,
+      'accounts': true
+    }
+  ),
+  ('外場主管', {'schedule': true, 'attendance': true}),
+  ('只看訂位', {'handover': false, 'stock': false, 'docs': false}),
+];

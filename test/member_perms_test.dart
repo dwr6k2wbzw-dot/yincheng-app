@@ -1,0 +1,245 @@
+// 員工頁改成 App 成員名單、每個人的權限開關、邀請自訂成員（ops 0275，老闆 2026-12-16）
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/member_perms_screen.dart';
+import 'package:yincheng_ops/screens/members_screen.dart';
+import 'package:yincheng_ops/screens/staff_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+Widget _wrap(DemoRepository repo, Widget child) => AppScope(
+    state: AppState(repo),
+    child: MaterialApp(theme: buildTheme(StorePalette.gold), home: child));
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 10; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
+}
+
+Future<DemoRepository> _open(
+    WidgetTester tester, String email, Role role) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(1200, 3000);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final repo = DemoRepository();
+  await tester.runAsync(() => repo.signIn(email, 'x'));
+  final m =
+      Membership(storeId: 'yc', storeName: '隱城', role: role, displayName: '示範');
+  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m)));
+  await _settle(tester);
+  return repo;
+}
+
+String _texts(WidgetTester tester, Finder f) => tester
+    .widgetList<Text>(find.descendant(of: f, matching: find.byType(Text)))
+    .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
+    .join('\n');
+
+Membership _mem(Role role, Map<String, bool> perms) => Membership(
+    storeId: 'yc', storeName: '隱城', role: role, displayName: 'x', perms: perms);
+
+void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
+  group('開關怎麼算（跟資料庫 0275 同一套）', () {
+    test('沒調過＝照身分，跟原本一樣', () {
+      final p = _mem(Role.parttime, const {});
+      expect(p.customized, isFalse);
+      expect(p.sees('revenue'), isFalse);
+      expect(p.sees('reservations'), isTrue);
+      expect(identical(p.inArea('revenue'), p), isTrue,
+          reason: '沒調過的人，每一塊都是原本的身分');
+      expect(
+          permDefault(Role.manager, 'payroll', managerPayroll: false), isFalse);
+      expect(permDefault(Role.staff, 'revenue', staffMoney: false), isFalse);
+      expect(permDefault(Role.staff, 'revenue'), isTrue);
+    });
+
+    test('打開＝那一塊至少當成某個身分；關掉＝最多當成某個身分或完全看不到', () {
+      final acct = _mem(Role.parttime,
+          const {'revenue': true, 'accounts': true, 'reservations': false});
+      expect(acct.customized, isTrue);
+      expect(acct.inArea('revenue')!.role, Role.staff);
+      expect(acct.inArea('accounts')!.role, Role.owner);
+      expect(acct.inArea('reservations'), isNull);
+      expect(acct.sees('revenue'), isTrue);
+      expect(acct.sees('reservations'), isFalse);
+      expect(acct.inArea('stock')!.role, Role.parttime, reason: '沒調的照原本');
+
+      final mgr = _mem(Role.manager, const {'schedule': false});
+      expect(mgr.inArea('schedule')!.role, Role.staff, reason: '排班關掉：只看得到班表');
+      expect(mgr.inArea('revenue')!.role, Role.manager);
+    });
+
+    test('老闆不能調：開關一律當沒有', () {
+      final o = _mem(Role.owner, const {'revenue': false});
+      expect(o.customized, isFalse);
+      expect(o.sees('revenue'), isTrue);
+    });
+
+    test('只存跟預設不一樣的；名單上一句話講調了什麼', () {
+      expect(
+          permsNormalize(
+              Role.parttime, const {'reservations': true, 'revenue': true}),
+          {'revenue': true});
+      expect(permSummary(const {}), '照身分預設');
+      expect(
+          permSummary(const {'revenue': true, 'stock': false}), '多開：營收；關掉：庫存');
+      expect(parsePerms({'revenue': true, 'bogus': true, 'stock': 'x'}),
+          {'revenue': true});
+    });
+  });
+
+  testWidgets('員工頁一打開就是 App 成員名單：身分或稱呼、班表上是誰、權限一句話', (tester) async {
+    await _open(tester, 'owner@x', Role.owner);
+    expect(find.byKey(const Key('staff-view')), findsOneWidget);
+    expect(find.byKey(const Key('staff-member-u-acct')), findsOneWidget);
+    final acct = _texts(tester, find.byKey(const Key('staff-member-u-acct')));
+    expect(acct, contains('林會計'));
+    expect(acct, contains('會計'), reason: '自訂成員顯示稱呼');
+    expect(acct, contains('不在班表上'));
+    expect(acct, contains('多開：營收、進貨與成本、薪資、帳務'));
+    expect(acct, contains('關掉：交接與提醒、訂位、庫存'));
+    expect(find.textContaining('權限照「正職」預設'), findsWidgets, reason: '沒調過的人寫照身分');
+    expect(find.byKey(const Key('staff-invite')), findsOneWidget,
+        reason: '這一頁的按鈕是邀請成員');
+    expect(find.byKey(const Key('staff-person-p1')), findsNothing,
+        reason: '班表上的人在另一個分頁');
+    // 切到班表上的人：原本的名單都還在
+    await tester.tap(find.textContaining('班表上的人（').first);
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-person-p1')), findsOneWidget);
+    expect(find.byKey(const Key('staff-add')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('老闆點人 → 開關照身分預設；一按就存，標「已調整」，可以全部恢復', (tester) async {
+    final repo = await _open(tester, 'owner@x', Role.owner);
+    await tester.tap(find.byKey(const Key('staff-member-u3')));
+    await _settle(tester);
+    expect(find.byType(MemberPermsScreen), findsOneWidget);
+    expect(_texts(tester, find.byKey(const Key('perm-status'))),
+        contains('照「正職」的預設'));
+    final sw = tester
+        .widget<SwitchListTile>(find.byKey(const Key('perm-switch-schedule')));
+    expect(sw.value, isFalse, reason: '正職預設不能排班');
+    expect(sw.onChanged, isNotNull);
+
+    await tester.tap(find.byKey(const Key('perm-switch-schedule')));
+    await _settle(tester);
+    expect(find.byKey(const Key('perm-adjusted-schedule')), findsOneWidget);
+    expect(find.textContaining('可以排班、改班表'), findsWidgets);
+    var members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(
+        members.firstWhere((m) => m.userId == 'u3').perms, {'schedule': true});
+
+    // 再按一次回到預設：不留在已調整
+    await tester.tap(find.byKey(const Key('perm-switch-schedule')));
+    await _settle(tester);
+    expect(find.byKey(const Key('perm-adjusted-schedule')), findsNothing);
+    members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(members.firstWhere((m) => m.userId == 'u3').perms, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('全部恢復成身分預設；稱呼保留', (tester) async {
+    final repo = await _open(tester, 'owner@x', Role.owner);
+    await tester.tap(find.byKey(const Key('staff-member-u-acct')));
+    await _settle(tester);
+    expect(find.byKey(const Key('perm-adjusted-revenue')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('perm-reset')));
+    await _settle(tester);
+    await tester.tap(find.text('恢復'));
+    await _settle(tester);
+    expect(find.byKey(const Key('perm-adjusted-revenue')), findsNothing);
+    final m = (await tester.runAsync(() => repo.storeMembers('yc')))!
+        .firstWhere((m) => m.userId == 'u-acct');
+    expect(m.perms, isEmpty);
+    expect(m.label, '會計');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('店長看得到開關但不能調；老闆自己不用調', (tester) async {
+    await _open(tester, 'manager@x', Role.manager);
+    await tester.tap(find.byKey(const Key('staff-member-u-acct')));
+    await _settle(tester);
+    expect(_texts(tester, find.byKey(const Key('perm-status'))),
+        contains('只有老闆能調整'));
+    expect(
+        tester
+            .widget<SwitchListTile>(
+                find.byKey(const Key('perm-switch-revenue')))
+            .onChanged,
+        isNull);
+    expect(find.byKey(const Key('perm-reset')), findsNothing);
+    expect(find.byKey(const Key('perm-label')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('邀請成員：老闆多一個「自訂」，填稱呼、套範本、調開關，邀請碼帶著稱呼', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1200, 3600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+    final m = Membership(
+        storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '示範');
+    await tester
+        .pumpWidget(_wrap(repo, InviteScreen(current: m, ownerStores: [m])));
+    await _settle(tester);
+    expect(find.byKey(const Key('invite-custom-section')), findsNothing);
+    await tester.tap(find.byKey(const Key('invite-role-custom')));
+    await _settle(tester);
+    expect(find.byKey(const Key('invite-custom-section')), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '小美');
+    // 沒填稱呼：擋下來
+    await tester.tap(find.text('產生邀請碼'));
+    await _settle(tester);
+    expect(find.textContaining('請填稱呼'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('invite-preset-會計')));
+    await _settle(tester);
+    expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('invite-custom-label')))
+            .controller!
+            .text,
+        '會計');
+    expect(
+        tester
+            .widget<SwitchListTile>(
+                find.byKey(const Key('perm-switch-accounts')))
+            .value,
+        isTrue);
+    expect(find.byKey(const Key('perm-adjusted-accounts')), findsOneWidget);
+    await tester.tap(find.text('產生邀請碼'));
+    await _settle(tester);
+    expect(find.text('邀請碼已產生'), findsOneWidget);
+    final invites = (await tester.runAsync(() => repo.openInvites('yc')))!;
+    expect(invites.first.label, '會計');
+    expect(invites.first.shiftMode, 'none', reason: '自訂成員預設不排班');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('店長邀請時沒有「自訂」', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('manager@x', 'x'));
+    final m = Membership(
+        storeId: 'yc', storeName: '隱城', role: Role.manager, displayName: '示範');
+    await tester
+        .pumpWidget(_wrap(repo, InviteScreen(current: m, ownerStores: [m])));
+    await _settle(tester);
+    expect(find.byKey(const Key('invite-role-custom')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

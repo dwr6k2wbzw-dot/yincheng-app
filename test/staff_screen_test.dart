@@ -33,7 +33,7 @@ Future<DemoRepository> _open(WidgetTester tester, String email, Role role) async
   final repo = DemoRepository();
   await tester.runAsync(() => repo.signIn(email, 'x'));
   final m = Membership(storeId: 'yc', storeName: '隱城', role: role, displayName: '示範');
-  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m)));
+  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m, initialView: 'people')));
   await _settle(tester);
   return repo;
 }
@@ -54,7 +54,7 @@ Future<(DemoRepository, String)> _openFresh(WidgetTester tester) async {
     return store;
   }))!;
   final m = Membership(storeId: store, storeName: '晨光咖啡', role: Role.owner, displayName: '阿光');
-  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m)));
+  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: m, initialView: 'people')));
   await _settle(tester);
   return (repo, store);
 }
@@ -76,7 +76,7 @@ void main() {
     expect(find.byKey(const Key('staff-check-f1-App 帳號-todo')), findsOneWidget, reason: '還沒有 App 帳號：沒打勾');
     expect(find.byKey(const Key('staff-check-p1-App 帳號-ok')), findsOneWidget);
     expect(_subtitle(tester, 'staff-person-p1'), contains('App：店長'));
-    expect(find.text('有 App 帳號、不在班表上（1）'), findsOneWidget);
+    expect(find.text('有 App 帳號、不在班表上（2）'), findsOneWidget);
     expect(find.byKey(const Key('staff-account-u3')), findsOneWidget, reason: '示範員工有帳號、還沒對應到班表上的人');
     await tester.pumpWidget(const SizedBox());
   });

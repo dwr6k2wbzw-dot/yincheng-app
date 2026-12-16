@@ -169,7 +169,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
   }
 
   void _staff() => Navigator.of(context)
-      .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)))
+      .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people')))
       .then((_) => _load());
 
   // 已經有進度、重新整理失敗時（例如設完密碼、產生邀請碼之後）：照樣顯示上一次的進度，

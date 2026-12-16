@@ -75,7 +75,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
   }
 
   Future<void> _openStaff() async {
-    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership)));
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people')));
     if (mounted) _load();
   }
 

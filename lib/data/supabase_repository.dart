@@ -285,8 +285,34 @@ class SupabaseRepository implements Repository {
   }
   @override
   Future<List<MemberInfo>> storeMembers(String storeId) async {
-    final rows = await _db.rpc('store_member_list', params: {'p_store': storeId}) as List;
-    return rows.map((r) => MemberInfo.fromRow(r as Map<String, dynamic>)).toList();
+    List rows;
+    try {
+      // ops 0275：連權限開關一起讀（老闆、店長；店長的「員工資料」關掉就讀不到）
+      rows = await _db.rpc('member_perm_list', params: {'p_store': storeId}) as List;
+    } on PostgrestException catch (e) {
+      // 資料庫還沒更新（0275 之前）：照舊讀成員名單，沒有開關
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+      rows = await _db.rpc('store_member_list', params: {'p_store': storeId}) as List;
+    }
+    return rows.map((r) => MemberInfo.fromRow(Map<String, dynamic>.from(r as Map))).toList();
+  }
+  @override
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label}) async {
+    final r = await _db.rpc('member_set_perms',
+        params: {'p_store': storeId, 'p_user': userId, 'p_perms': perms, 'p_label': label});
+    return parsePerms(r);
+  }
+  @override
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+      {String mode = 'none', String? personId}) async {
+    return await _db.rpc('create_custom_invite', params: {
+      'p_stores': storeIds,
+      'p_name': name,
+      'p_label': label,
+      'p_perms': perms,
+      'p_mode': mode,
+      'p_person': personId,
+    }) as String;
   }
   @override
   Future<List<MemberInvite>> openInvites(String storeId) async {
@@ -300,11 +326,17 @@ class SupabaseRepository implements Repository {
     const base = 'id, display_name, role, created_at, expires_at, invited_by, kiosk';
     List<Map<String, dynamic>> rows;
     try {
-      rows = await read('$base, shift_mode, shift_person_id');
+      // ops 0275：自訂成員的稱呼
+      rows = await read('$base, shift_mode, shift_person_id, label');
     } on PostgrestException catch (e) {
-      // 資料庫還沒有班表的選項（0204 之前），或還沒開放讀這幾欄（0205 之前，42501）：照舊只讀原本的欄位
       if (e.code != '42703' && e.code != 'PGRST204' && e.code != '42501') rethrow;
-      rows = await read(base);
+      try {
+        rows = await read('$base, shift_mode, shift_person_id');
+      } on PostgrestException catch (e) {
+        // 資料庫還沒有班表的選項（0204 之前），或還沒開放讀這幾欄（0205 之前，42501）：照舊只讀原本的欄位
+        if (e.code != '42703' && e.code != 'PGRST204' && e.code != '42501') rethrow;
+        rows = await read(base);
+      }
     }
     return rows.map(MemberInvite.fromRow).toList();
   }
@@ -325,17 +357,21 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<Membership>> myMemberships() async {
     // 0116：順便讀每家店的功能開關；資料庫還沒更新（讀不到 store_features）就照舊只讀店名
-    Future<List<Map<String, dynamic>>> load(String stores) => _db
+    Future<List<Map<String, dynamic>>> load(String stores, {bool perms = false}) => _db
         .from('store_members')
-        .select('store_id, role, display_name, $stores')
+        .select('store_id, role, display_name, ${perms ? 'perms, label, ' : ''}$stores')
         .eq('user_id', currentUserId!)
         .eq('active', true);
     List<Map<String, dynamic>> rows;
     try {
-      // ops 0273：順便讀每家店幾點換日（營業日）
-      rows = await load('stores(name, business_day_cutoff, store_features(*))');
+      // ops 0273：順便讀每家店幾點換日（營業日）；ops 0275：自己的權限開關、稱呼
+      rows = await load('stores(name, business_day_cutoff, store_features(*))', perms: true);
     } on PostgrestException {
-      rows = await load('stores(name)');
+      try {
+        rows = await load('stores(name, business_day_cutoff, store_features(*))');
+      } on PostgrestException {
+        rows = await load('stores(name)');
+      }
     }
     return _remember(_ck('members', []), rows, _parseMemberships);
   }

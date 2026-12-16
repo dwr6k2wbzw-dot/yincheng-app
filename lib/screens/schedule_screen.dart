@@ -886,7 +886,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<void> _managePeople(ShiftMonth d) async {
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => d.people.isEmpty
-            ? StaffScreen(membership: widget.membership)
+            ? StaffScreen(membership: widget.membership, initialView: 'people')
             : ShiftPeopleScreen(membership: widget.membership)));
     _reload();
   }

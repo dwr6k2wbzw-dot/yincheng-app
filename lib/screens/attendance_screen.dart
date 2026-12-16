@@ -199,7 +199,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     initialMonth: widget.data.month,
                     attendanceEnabled: me.enabled,
                     onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => StaffScreen(membership: widget.membership)))))),
+                        builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people')))))),
             // 跟著班表正在看的月份（實測 1210 #20，老闆 2026-12-11；原本寫上個月）
             child: Text(payrollEntryLabel(widget.data.month)),
           ),
@@ -250,7 +250,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                 OutlinedButton(
                   onPressed: () => Navigator.of(context)
                       .push(MaterialPageRoute(
-                          builder: (_) => StaffScreen(membership: widget.membership)))
+                          builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people')))
                       .then((_) => widget.onPeopleChanged?.call()),
                   child: const Text('員工資料'),
                 ),
@@ -384,7 +384,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     OutlinedButton(
                       onPressed: () => Navigator.of(context)
                           .push(MaterialPageRoute(
-                              builder: (_) => StaffScreen(membership: widget.membership)))
+                              builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people')))
                           .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('員工資料'),
                     ),

@@ -4,6 +4,8 @@ import 'biz_cutoff.dart';
 import 'store_features.dart';
 import 'revenue_lines.dart';
 export 'revenue_lines.dart';
+import 'member_perms.dart';
+export 'member_perms.dart';
 import 'dart:typed_data';
 
 /// 資料模型（欄位名稱對應資料庫）
@@ -36,7 +38,23 @@ class Membership {
   final String storeName;
   final Role role;
   final String displayName;
-  Membership({required this.storeId, required this.storeName, required this.role, required this.displayName});
+
+  /// 老闆調過的權限開關（ops 0275）：只記跟身分預設不一樣的那幾塊；空的＝照身分（兩家店原本的樣子）
+  final Map<String, bool> perms;
+
+  /// 自訂成員的稱呼（例如「會計」）；沒有就照身分
+  final String? label;
+  Membership(
+      {required this.storeId,
+      required this.storeName,
+      required this.role,
+      required this.displayName,
+      this.perms = const {},
+      this.label});
+
+  /// 同一個人、換一個身分看某一塊（member_perms.dart 的 inArea 用）
+  Membership withRole(Role r) =>
+      Membership(storeId: storeId, storeName: storeName, role: r, displayName: displayName, perms: perms, label: label);
 
   bool get isManager => role == Role.owner || role == Role.manager;
   /// 看得到營收：老闆、店長、員工（員工只能看，資料庫 0020）；調酒師看不到
@@ -52,6 +70,8 @@ class Membership {
       storeName: _storeName(r),
       role: roleFrom(r['role'] as String),
       displayName: r['display_name'] as String? ?? '',
+      perms: parsePerms(r['perms']),
+      label: r['label'] as String?,
     );
   }
 }
@@ -1060,14 +1080,48 @@ class MemberInfo {
   final Role role;
   final bool active;
   final String email;
-  MemberInfo({required this.userId, required this.displayName, required this.role, required this.active, required this.email});
+
+  /// 權限開關（ops 0275 member_perm_list；舊的 store_member_list 沒有＝照身分）：
+  /// [perms] 老闆調過的那幾塊、[effective] 11 塊現在實際開著還是關著（null＝資料庫還沒更新）
+  final Map<String, bool> perms;
+  final Map<String, bool>? effective;
+  final String? label;
+  final bool kiosk; // 店裡打卡平板的公用帳號：只能打卡，不調權限
+  MemberInfo(
+      {required this.userId,
+      required this.displayName,
+      required this.role,
+      required this.active,
+      required this.email,
+      this.perms = const {},
+      this.effective,
+      this.label,
+      this.kiosk = false});
   factory MemberInfo.fromRow(Map<String, dynamic> r) => MemberInfo(
         userId: r['user_id'] as String,
         displayName: r['display_name'] as String? ?? '',
         role: roleFrom(r['role'] as String),
         active: r['active'] as bool? ?? true,
         email: r['email'] as String? ?? '',
+        perms: parsePerms(r['perms']),
+        effective: r.containsKey('effective') ? parsePerms(r['effective']) : null,
+        label: r['label'] as String?,
+        kiosk: r['kiosk'] == true,
       );
+
+  /// 名單上顯示的身分：自訂成員顯示稱呼（例如「會計」）
+  String get roleText => label ?? roleLabel(role);
+
+  MemberInfo withPerms(Map<String, bool> p, Map<String, bool>? eff, String? lbl) => MemberInfo(
+      userId: userId,
+      displayName: displayName,
+      role: role,
+      active: active,
+      email: email,
+      perms: p,
+      effective: eff ?? effective,
+      label: lbl,
+      kiosk: kiosk);
 }
 
 /// 成員管理：還沒被使用的邀請
@@ -1082,6 +1136,9 @@ class MemberInvite {
   /// 加入後班表怎麼辦（ops 0204）：new 新增到班表／person 對到 [shiftPersonId]／none 或 null 不動班表
   final String? shiftMode;
   final String? shiftPersonId;
+
+  /// 自訂成員的邀請（ops 0275）：稱呼，例如「會計」
+  final String? label;
   MemberInvite(
       {required this.id,
       required this.displayName,
@@ -1091,7 +1148,8 @@ class MemberInvite {
       this.invitedBy,
       this.kiosk = false,
       this.shiftMode,
-      this.shiftPersonId});
+      this.shiftPersonId,
+      this.label});
   bool get expired => expiresAt.isBefore(DateTime.now());
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
@@ -1102,7 +1160,8 @@ class MemberInvite {
         invitedBy: r['invited_by'] as String?,
         kiosk: r['kiosk'] == true,
         shiftMode: r['shift_mode'] as String?,
-        shiftPersonId: r['shift_person_id'] as String?);
+        shiftPersonId: r['shift_person_id'] as String?,
+        label: r['label'] as String?);
 }
 
 /// 廠商銷貨單（小城外：掃描單據整理；只是明細參考，不影響成本率）

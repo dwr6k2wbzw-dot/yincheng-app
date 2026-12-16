@@ -40,7 +40,7 @@ Future<DemoRepository> _repo(WidgetTester tester) async {
 }
 
 Future<void> _open(WidgetTester tester, DemoRepository repo) async {
-  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: _m)));
+  await tester.pumpWidget(_wrap(repo, StaffScreen(membership: _m, initialView: 'people')));
   await _settle(tester);
 }
 
