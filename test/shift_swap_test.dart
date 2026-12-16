@@ -98,7 +98,14 @@ void main() {
     }))!;
     final m = ms.firstWhere((m) => m.role == Role.owner);
     final today = bizToday();
-    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    var sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    // 示範班表 3 個正職、每週各休 2 天，每月 2、9、16、23、30 號剛好沒人休（2026-12-16 這條因此沒過）：
+    // 那幾天先把最後一個正職今天改成休，再測對調
+    final fulls = sm.people.where((p) => p.active && p.isFull).toList();
+    if (!fulls.any((p) => sm.mark(p.id, today.day) == '休')) {
+      await tester.runAsync(() => repo.setShift(m.storeId, fulls.last.id, today, '休'));
+      sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    }
     // 找今天記號不一樣、而且對調不會被擋的兩個正職（休↔上班最常見）
     final full = sm.people.where((p) => p.active && p.isFull).toList();
     late ShiftPerson a, b;

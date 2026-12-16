@@ -8,8 +8,12 @@
 /// 表格照生效日放，**每年最低工資、費率公告後要加一段**（跟 min_wage.dart 一起改）：
 /// - 2026（115 年）：勞保 11.5%＋就保 1%；健保 5.17%；勞保、健保第 1 級 29,500
 ///   （勞動部 2025-11-28、健保署分級表；高醫 115.1.1 起負擔金額表逐級核對過）
-/// - 2027（116 年）：勞保 12%＋就保 1%（勞保條例法定調升）；勞保第 1 級 30,900、刪掉 30,300（勞動部 2026-11-27）；
-///   健保 5.17%（健保會 2026-11-25 建議維持）；**健保第 1 級 30,900 是照「第 1 級＝最低工資」推的，健保署的 116 年表還沒核對（未驗證）**
+/// - 2027（116 年）：勞保 12%＋就保 1%（勞保局 2026-10 公告「116 年起費率 13%（含就保 1%）」）；
+///   勞保第 1 級 30,900、刪掉 30,300、職訓受訓者多 29,500（勞動部 2026-11-17 勞動保 2 字第 1150092891 號令，
+///   勞保局分級表逐級核對過，2026-12-16）；健保 5.17%（衛福部長說不調）；
+///   **健保第 1 級 30,900、刪 30,300、最高 313,000 跟衛福部 2026-12-01 預告的草案一樣，正式公告還沒出來（未驗證）**，
+///   出來後核對一次、把下面 2027 那段的 verified 拿掉
+/// - 正職（[calcInsurance] 的 fullTime）不用第 1 級以下的等級：員工資料還填去年的 29,500 時照今年第 1 級算
 library;
 
 import 'attendance_models.dart';
@@ -39,6 +43,10 @@ class InsuranceTable {
   /// 健保投保金額，由小到大；第 1 級＝最低工資（低於最低工資一律用第 1 級）
   final List<int> healthGrades;
 
+  /// 勞保投保薪資分級表的第 1 級（＝這一年的最低工資）。正職不適用比它低的等級
+  /// （那些只給部分工時、職訓受訓者、庇護性就業者）
+  final int laborFirst;
+
   /// 這一年的表是不是每一級都跟官方表核對過
   final bool verified;
   const InsuranceTable({
@@ -48,6 +56,7 @@ class InsuranceTable {
     required this.healthRate,
     required this.laborGrades,
     required this.healthGrades,
+    required this.laborFirst,
     this.verified = true,
   });
 }
@@ -118,6 +127,7 @@ final insuranceTables = <InsuranceTable>[
     healthRate: 0.0517,
     laborGrades: const [..._laborLow2026, ..._laborMain2026],
     healthGrades: const [29500, 30300, ..._healthUpper],
+    laborFirst: 29500,
   ),
   InsuranceTable(
     from: DateTime(2027, 1, 1),
@@ -126,6 +136,7 @@ final insuranceTables = <InsuranceTable>[
     healthRate: 0.0517,
     laborGrades: const [..._laborLow2026, 29500, ..._laborMain2027],
     healthGrades: const [30900, ..._healthUpper],
+    laborFirst: 30900,
     verified: false,
   ),
 ];
@@ -157,12 +168,17 @@ class InsuranceCalc {
   /// 健保本人一份；眷屬每人也是這個數
   final int healthPerPerson;
   final bool verified;
+
+  /// 正職填的投保級距比這一年的第 1 級低（例如還是去年的最低工資），照第 1 級算了
+  /// （跟勞保局每年 1 月主動逕調一樣）
+  final bool raisedToFirst;
   const InsuranceCalc({
     required this.laborGrade,
     required this.healthGrade,
     required this.labor,
     required this.healthPerPerson,
     required this.verified,
+    this.raisedToFirst = false,
   });
 
   /// 眷屬 n 人的健保（最多算 3 人）
@@ -177,11 +193,14 @@ class InsuranceCalc {
 
 /// 試算；這個月份沒有表、投保薪資沒填或不是正數就回 null。
 /// [employment]：要不要扣就業保險（65 歲以上、外籍移工不扣）
+/// [fullTime]：正職。勞保不用第 1 級以下的等級（那些只給部分工時、職訓受訓者）：
+/// 例如去年填的 29,500 在 2027 年照 30,900 算，不會落到 2027 年留給職訓受訓者的 29,500
 InsuranceCalc? calcInsurance(DateTime month, double? insured,
-    {bool employment = true}) {
+    {bool employment = true, bool fullTime = false}) {
   final t = insuranceTableOn(month);
   if (t == null || insured == null || insured <= 0) return null;
-  final lg = gradeFor(t.laborGrades, insured);
+  final raised = fullTime && insured < t.laborFirst;
+  final lg = gradeFor(t.laborGrades, raised ? t.laborFirst.toDouble() : insured);
   final hg = gradeFor(t.healthGrades, insured);
   final labor = _round(lg * t.laborRate * 0.2) +
       (employment ? _round(lg * t.employmentRate * 0.2) : 0);
@@ -191,5 +210,6 @@ InsuranceCalc? calcInsurance(DateTime month, double? insured,
     labor: labor,
     healthPerPerson: _round(hg * t.healthRate * 0.3),
     verified: t.verified,
+    raisedToFirst: raised,
   );
 }
