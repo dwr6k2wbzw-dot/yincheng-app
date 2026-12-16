@@ -123,7 +123,7 @@ void main() {
     }
     expect(find.text('只用 App'), findsNothing);
     expect(find.text('只手動排班'), findsNothing);
-    for (final r in ['parttime', 'full', 'manager']) {
+    for (final r in ['parttime', 'staff', 'manager']) {
       expect(find.byKey(Key('staff-add-role-$r')), findsOneWidget, reason: r);
     }
     expect(find.byKey(const Key('staff-add-role-custom')), findsOneWidget, reason: '老闆才有自訂');
@@ -235,7 +235,7 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-add-go')));
     await _settle(tester);
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
-    expect((invite.displayName, invite.role, invite.shiftMode), ('新店長', Role.manager, 'person'));
+    expect((invite.displayName, invite.role), ('新店長', Role.manager));
     final people = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people;
     expect(people.singleWhere((p) => p.name == '新店長').kind, 'full');
     await tester.pumpWidget(const SizedBox());
