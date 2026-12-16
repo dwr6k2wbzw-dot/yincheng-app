@@ -2157,7 +2157,7 @@ class DemoRepository implements Repository {
       n++;
       _markOpts.add(ShiftMarkOption(id: 'tpl$n', kind: 'range', mark: r, sortOrder: n));
     }
-    _preferRun = kind == 'other' ? null : 5;
+    _preferRun = 5; // 每種範本都是 5（ops 0272 起早餐店、小吃店也有班別）
     final name = _newStore?.storeId == storeId ? _newStore!.storeName : null;
     if (name != null) {
       StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
