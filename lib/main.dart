@@ -23,7 +23,6 @@ import 'services/missed_punch.dart';
 import 'services/theme_pref.dart';
 import 'theme.dart';
 import 'widgets/auto_updater.dart';
-import 'widgets/common.dart';
 import 'widgets/content_width_limit.dart';
 
 /// 啟動進度（顯示在網頁的錯誤畫面上，方便診斷）
@@ -73,7 +72,7 @@ Future<void> main() async {
     final updated = takeUpdated();
     final state = AppState(repo);
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
-    runApp(YinchengApp(state: state, updatedToast: updated?.ok ?? false));
+    runApp(YinchengApp(state: state));
   } catch (e) {
     runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -91,11 +90,8 @@ Future<void> main() async {
 }
 
 class YinchengApp extends StatefulWidget {
-  const YinchengApp({super.key, required this.state, this.updatedToast = false});
+  const YinchengApp({super.key, required this.state});
   final AppState state;
-
-  /// 這次打開是剛更新完：上面提示「已更新到最新版」
-  final bool updatedToast;
 
   @override
   State<YinchengApp> createState() => _YinchengAppState();
@@ -169,7 +165,8 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
           builder: (context, child) => AutoUpdater(
             navigatorKey: _navKey,
             enabled: !AppConfig.demo,
-            announceUpdated: widget.updatedToast ? (o) => showTopToastIn(o, '已更新到最新版') : null,
+            // 換完新版不再提示「已更新到最新版」（老闆 2026-12-16 選「更新時不跳提示」：掌櫃和兩家店共用同一套程式，
+            // 改掌櫃時兩家店也會換版，提示一直跳、看起來像沒更新也在更新）。回到更新前那一頁照舊（takeUpdated）
             check: checkAppUpdate,
             reload: autoReloadApp,
             prepare: prepareAppUpdate,

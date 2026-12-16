@@ -497,7 +497,7 @@ window.ycCheckUpdate = async function () {
 window.ycReload = function () {
   location.replace(location.pathname + '?u=' + Date.now() + location.hash);
 };
-// 重新載入前記下現在的分頁、要換成哪一版（載入後 ycTakeUpdated 讀回來：切回那一頁、真的換好了才說「已更新到最新版」）
+// 重新載入前記下現在的分頁、要換成哪一版（載入後 ycTakeUpdated 讀回來切回那一頁；2026-12-16 起不再提示「已更新到最新版」）
 window.ycMarkUpdated = function (tab) {
   try { sessionStorage.setItem('yc_updated', JSON.stringify({ tab: tab || '', v: window.ycLatest || '' })); } catch (e) {}
 };

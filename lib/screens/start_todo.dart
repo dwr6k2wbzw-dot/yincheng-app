@@ -8,6 +8,7 @@ import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
 import '../data/start_todo.dart';
+import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'attendance_hub_screen.dart';
@@ -46,6 +47,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     revenue: r[1] as bool,
     purchases: r[2] as bool,
     focus: focus,
+    storeKind: StoreFeatures.of(m.storeName).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
   );

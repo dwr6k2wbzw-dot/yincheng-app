@@ -193,7 +193,7 @@ String storeKindLabel(String? kind) => switch (kind) {
   'bar' => '酒吧',
   'cafe' => '咖啡廳',
   'restaurant' => '餐廳',
-  'other' => '其他',
+  'other' => '早餐店、小吃店', // 代號照舊叫 other（老闆 2026-12-16：其他改成早餐店、小吃店，ops 0272）
   _ => '',
 };
 
@@ -239,7 +239,7 @@ List<({String kind, String name, String bucket})> revenueLineTemplate(String? st
   return switch (storeKind) {
     'cafe' => of([...card, ('外送平台', 'delivery')], [('飲品', 'drink'), ('甜點', 'food'), ('輕食', 'food'), ('零售', 'other')]),
     'restaurant' => of([...card, ('外送平台', 'delivery')], [('餐點', 'food'), ('飲料', 'drink')]),
-    'other' => of(card, [('飲料', 'drink'), ('餐點', 'food')]),
+    'other' => of([('現金', 'cash'), ('行動支付', 'card'), ('外送平台', 'delivery')], [('飲料', 'drink'), ('餐點', 'food')]),
     _ => of([...card, ('訂金', 'cash')], [('酒水', 'drink'), ('餐食', 'food')]),
   };
 }
@@ -262,8 +262,9 @@ List<({String name, String group, bool misc})> costCategoryTemplate(String? stor
     (name: '包材雜項', group: 'other', misc: true),
   ],
   'other' => const [
-    (name: '飲料', group: 'drink', misc: false),
+    (name: '飲料原料', group: 'drink', misc: false),
     (name: '食材', group: 'food', misc: false),
+    (name: '包材', group: 'other', misc: true),
     (name: '雜項', group: 'other', misc: true),
   ],
   _ => const [
