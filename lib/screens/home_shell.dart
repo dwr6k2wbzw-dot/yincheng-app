@@ -575,7 +575,15 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       if (kiosk != null && kiosk.storeId == m.storeId)
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
       if (rev != null)
-        (DashboardScreen(key: ValueKey('d-${m.storeId}'), membership: rev), dest(Icons.home_outlined, '總覽'))
+        (
+          DashboardScreen(
+              key: ValueKey('d-${m.storeId}'),
+              membership: rev,
+              // 帳務打開（那一塊是老闆）＝看得到本月損益；訂位關掉＝總覽也不放訂位卡片（Codex 2026-12-16）
+              showProfit: area('accounts')?.role == Role.owner,
+              showReservations: m.sees('reservations')),
+          dest(Icons.home_outlined, '總覽'),
+        )
       else if (area('handover') case final h?)
         (
           HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),

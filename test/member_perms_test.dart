@@ -8,9 +8,12 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/member_perms.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/screens/dashboard_screen.dart';
 import 'package:yincheng_ops/screens/member_perms_screen.dart';
 import 'package:yincheng_ops/screens/members_screen.dart';
+import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/screens/staff_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -114,6 +117,37 @@ void main() {
       expect(parsePerms({'revenue': true, 'bogus': true, 'stock': 'x'}),
           {'revenue': true});
     });
+  });
+
+  testWidgets('會計範本（正職＋帳務）：總覽看得到本月損益；訂位關掉，總覽也沒有訂位卡片', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(500, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('staff@x', 'x'));
+    final acct = _mem(Role.staff, customPresets.first.$2);
+    final rev = acct.inArea('revenue')!;
+    Future<void> show({required bool profit, required bool res}) async {
+      await tester.pumpWidget(_wrap(
+          repo,
+          Scaffold(
+              body: DashboardScreen(
+                  key: ValueKey('$profit$res'), membership: rev, showProfit: profit, showReservations: res))));
+      for (var i = 0; i < 20; i++) {
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await show(profit: acct.inArea('accounts')?.role == Role.owner, res: acct.sees('reservations'));
+    expect(find.byType(ReservationSummaryCard), findsNothing, reason: '訂位關掉，總覽不放訂位卡片');
+    expect(find.textContaining('本月損益'), findsWidgets, reason: '帳務打開＝看得到本月損益');
+    // 對照：一般正職（沒開帳務、訂位照預設）
+    await show(profit: false, res: true);
+    expect(find.byType(ReservationSummaryCard), findsOneWidget);
+    expect(find.textContaining('本月損益'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('員工頁一打開就是 App 成員名單：身分或稱呼、班表上是誰、權限一句話', (tester) async {
