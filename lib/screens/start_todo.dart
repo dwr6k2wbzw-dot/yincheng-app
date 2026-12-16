@@ -1,3 +1,4 @@
+import 'pos_menu_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -36,6 +37,9 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     repo.recentPurchases(store, limit: 1).then((l) => l.isNotEmpty),
     // 打卡進度讀不到（資料庫還沒更新、沒權限）就當作還沒開始，不擋整張清單
     repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
+    // 點單的店（ops 0275）：有沒有菜單了
+    if (AppScope.of(context).isPosMode(store))
+      repo.posMenu(store).then<bool?>((v) => !v.isEmpty, onError: (_) => false),
   ]);
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
@@ -50,6 +54,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     storeKind: StoreFeatures.of(m.storeName).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
+    posMenu: r.length > 4 ? r[4] as bool? : null,
   );
   return _Data(s, list, focus);
 }
@@ -61,6 +66,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'booking' => OnboardingScreen(membership: m),
     'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
     'members' => StaffScreen(membership: m),
+    'menu' => PosMenuScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
     _ => null,
   };
@@ -322,7 +328,7 @@ class _FocusChips extends StatelessWidget {
   final ValueChanged<String> onPick;
   @override
   Widget build(BuildContext context) => Wrap(spacing: 8, runSpacing: 8, children: [
-        for (final (id, label) in startFocusChoices)
+        for (final (id, label) in startFocusChoicesFor(pos: AppScope.of(context).current != null && AppScope.of(context).isPosMode(AppScope.of(context).current!.storeId)))
           SelectChip(label: Text(label), selected: id == selected, onSelected: (_) => onPick(id)),
       ]);
 }

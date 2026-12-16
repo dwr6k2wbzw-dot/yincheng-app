@@ -33,6 +33,7 @@ import 'staff_import.dart';
 import 'staff_order.dart';
 import 'store_docs.dart';
 import 'support_ticket.dart';
+import 'pos.dart';
 import 'schedule_publish.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
@@ -4631,4 +4632,210 @@ class SupabaseRepository implements Repository {
     } catch (_) {/* 通知失敗不影響需求單已經送出 */}
   }
 
+
+  // ---------------- 點單（ops 0274、0275） ----------------
+  @override
+  Future<String> storeOrderMode(String storeId) async {
+    try {
+      final v = await _db.rpc('store_order_mode', params: {'p_store': storeId});
+      return v == 'pos' ? 'pos' : 'booking';
+    } catch (_) {
+      return 'booking'; // 資料庫還沒 0275、連不上：照舊顯示訂位
+    }
+  }
+
+  @override
+  Future<PosMenu> posMenu(String storeId) async {
+    final r = await Future.wait<dynamic>([
+      _db.from('pos_categories').select().eq('store_id', storeId),
+      _db.from('pos_items').select().eq('store_id', storeId),
+      _db.from('pos_option_groups').select().eq('store_id', storeId),
+      _db.from('pos_options').select().eq('store_id', storeId),
+      _db.from('pos_item_option_groups').select().eq('store_id', storeId),
+      _db.from('pos_settings').select().eq('store_id', storeId).maybeSingle(),
+    ]);
+    final links = <String, List<(int, String)>>{};
+    for (final l in (r[4] as List)) {
+      links.putIfAbsent(l['item_id'] as String, () => []).add(((l['sort_order'] as num?)?.toInt() ?? 0, l['group_id'] as String));
+    }
+    final options = [for (final o in (r[3] as List)) PosOption.fromRow(Map<String, dynamic>.from(o as Map))];
+    return PosMenu(
+      categories: [for (final c in (r[0] as List)) PosCategory.fromRow(Map<String, dynamic>.from(c as Map))],
+      items: [
+        for (final i in (r[1] as List))
+          PosItem.fromRow(Map<String, dynamic>.from(i as Map),
+              [for (final x in ((links[i['id']] ?? [])..sort((a, b) => a.$1.compareTo(b.$1)))) x.$2])
+      ],
+      groups: [
+        for (final g in (r[2] as List))
+          PosOptionGroup(
+            id: g['id'] as String,
+            name: g['name'] as String,
+            min: (g['min_select'] as num?)?.toInt() ?? 0,
+            max: (g['max_select'] as num?)?.toInt() ?? 1,
+            sortOrder: (g['sort_order'] as num?)?.toInt() ?? 0,
+            active: g['active'] as bool? ?? true,
+            options: [for (final o in options) if (o.groupId == g['id']) o]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
+          )
+      ],
+      settings: PosSettings.fromRow(r[5] == null ? null : Map<String, dynamic>.from(r[5] as Map)),
+    );
+  }
+
+  @override
+  Future<String> savePosCategory(String storeId,
+      {String? id, required String name, int sortOrder = 0, bool active = true, String? revenueLineId}) async {
+    final row = {'name': name.trim(), 'sort_order': sortOrder, 'active': active, 'revenue_line_id': revenueLineId};
+    if (id == null) {
+      final r = await _db.from('pos_categories').insert({...row, 'store_id': storeId}).select('id').single();
+      return r['id'] as String;
+    }
+    await _db.from('pos_categories').update(row).eq('id', id);
+    return id;
+  }
+
+  @override
+  Future<void> deletePosCategory(String id) async {
+    try {
+      await _db.from('pos_categories').delete().eq('id', id);
+    } on PostgrestException catch (e) {
+      if (e.code == '23503') throw Exception('這一類還有品項，先把品項移走或停用這一類');
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> savePosItem(String storeId,
+      {String? id,
+      required String name,
+      required int price,
+      String? categoryId,
+      int sortOrder = 0,
+      bool active = true,
+      List<String> groupIds = const []}) async {
+    final row = {'name': name.trim(), 'price': price, 'category_id': categoryId, 'sort_order': sortOrder, 'active': active};
+    String itemId;
+    if (id == null) {
+      final r = await _db.from('pos_items').insert({...row, 'store_id': storeId}).select('id').single();
+      itemId = r['id'] as String;
+    } else {
+      await _db.from('pos_items').update(row).eq('id', id);
+      itemId = id;
+    }
+    await _db.from('pos_item_option_groups').delete().eq('item_id', itemId);
+    if (groupIds.isNotEmpty) {
+      await _db.from('pos_item_option_groups').insert([
+        for (final (i, g) in groupIds.indexed) {'store_id': storeId, 'item_id': itemId, 'group_id': g, 'sort_order': i}
+      ]);
+    }
+    return itemId;
+  }
+
+  @override
+  Future<void> deletePosItem(String id) => _db.from('pos_items').delete().eq('id', id);
+
+  @override
+  Future<String> savePosGroup(String storeId,
+      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options}) async {
+    final row = {'name': name.trim(), 'min_select': min, 'max_select': max, 'active': active};
+    String gid;
+    if (id == null) {
+      final r = await _db.from('pos_option_groups').insert({...row, 'store_id': storeId}).select('id').single();
+      gid = r['id'] as String;
+    } else {
+      await _db.from('pos_option_groups').update(row).eq('id', id);
+      gid = id;
+    }
+    final keep = [for (final o in options) if (!o.id.startsWith('new-')) o.id];
+    final old = await _db.from('pos_options').select('id').eq('group_id', gid);
+    for (final o in old) {
+      if (!keep.contains(o['id'])) await _db.from('pos_options').delete().eq('id', o['id'] as String);
+    }
+    for (final (i, o) in options.indexed) {
+      final r = {'name': o.name.trim(), 'price_delta': o.priceDelta, 'sort_order': i, 'sold_out': o.soldOut, 'active': o.active};
+      if (o.id.startsWith('new-')) {
+        await _db.from('pos_options').insert({...r, 'store_id': storeId, 'group_id': gid});
+      } else {
+        await _db.from('pos_options').update(r).eq('id', o.id);
+      }
+    }
+    return gid;
+  }
+
+  @override
+  Future<void> deletePosGroup(String id) => _db.from('pos_option_groups').delete().eq('id', id);
+
+  @override
+  Future<void> setPosSoldOut(String kind, String id, bool soldOut) =>
+      _db.rpc('pos_sold_out', params: {'p_kind': kind, 'p_id': id, 'p_sold': soldOut});
+
+  @override
+  Future<void> setPosSettings(String storeId, Map<String, dynamic> settings) =>
+      _db.rpc('pos_settings_set', params: {'p_store': storeId, 'p_settings': settings});
+
+  @override
+  Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
+    final rows = await _db
+        .from('pos_orders')
+        .select('*, pos_order_items(*)')
+        .eq('store_id', storeId)
+        .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)}')
+        .order('created_at')
+        .limit(500);
+    return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
+  }
+
+  @override
+  Future<({String id, int number})> posCreateOrder(String storeId,
+      {required String clientKey,
+      required String source,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? note,
+      String? guestName,
+      String? phoneTail,
+      String? parentId}) async {
+    final r = await _db.rpc('pos_order_create', params: {
+      'p_store': storeId,
+      'p_client_key': clientKey,
+      'p_source': source,
+      'p_dine': dine,
+      'p_table': null,
+      'p_items': [for (final l in lines) l.toJson()],
+      'p_note': note,
+      'p_pickup_at': null,
+      'p_guest': {
+        if (guestName != null && guestName.trim().isNotEmpty) 'name': guestName.trim(),
+        if (phoneTail != null && phoneTail.trim().isNotEmpty) 'tail': phoneTail.trim(),
+      },
+      'p_parent': parentId,
+    });
+    final m = r as Map;
+    return (id: m['id'] as String, number: (m['number'] as num).toInt());
+  }
+
+  @override
+  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note}) =>
+      _db.rpc('pos_order_edit', params: {'p_order': orderId, 'p_items': [for (final l in lines) l.toJson()], 'p_note': note});
+
+  @override
+  Future<void> posAcceptOrder(String orderId) => _db.rpc('pos_order_accept', params: {'p_order': orderId});
+
+  @override
+  Future<void> posMakeOrder(String orderId, String make) =>
+      _db.rpc('pos_order_make', params: {'p_order': orderId, 'p_make': make});
+
+  @override
+  Future<void> posPayOrder(String orderId, String method, {int? received}) =>
+      _db.rpc('pos_order_pay', params: {'p_order': orderId, 'p_method': method, 'p_received': received});
+
+  @override
+  Future<void> posCancelOrder(String orderId, String reason) =>
+      _db.rpc('pos_order_cancel', params: {'p_order': orderId, 'p_reason': reason});
+
+  @override
+  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
+    final r = await _db.rpc('pos_day_summary', params: {'p_store': storeId, 'p_date': _day.format(date)});
+    return PosDaySummary.fromJson(date, Map<String, dynamic>.from(r as Map));
+  }
 }

@@ -142,6 +142,35 @@ class AppState extends ChangeNotifier {
   /// 這個人在這家店看得到全店營收、成本率、進貨單價：老闆、店長；正職要這家店的開關打開（兩家店一律開）
   bool canSeeMoney(Membership m) => canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
 
+  /// 下方分頁放點單還是訂位（ops 0275，只在公版）：早餐店、小吃店沒設過線上訂位＝點單。
+  /// 記在手機（`order_mode_<店>`），打開時先用上次的，不會先閃一下訂位
+  final Map<String, String> _orderModes = {};
+  bool isPosMode(String storeId) => AppConfig.selfSignup && _orderModes[storeId] == 'pos';
+  int _modeSeq = 0;
+
+  Future<void> loadOrderMode() async {
+    final m = current;
+    if (!AppConfig.selfSignup || m == null) return;
+    final seq = ++_modeSeq;
+    try {
+      final p = await SharedPreferences.getInstance();
+      final cached = p.getString('order_mode_${m.storeId}');
+      if (cached != null && _orderModes[m.storeId] != cached) {
+        _orderModes[m.storeId] = cached;
+        notifyListeners();
+      }
+      final v = await repo.storeOrderMode(m.storeId);
+      if (seq != _modeSeq) return;
+      p.setString('order_mode_${m.storeId}', v);
+      if (_orderModes[m.storeId] != v) {
+        _orderModes[m.storeId] = v;
+        notifyListeners();
+      }
+    } catch (_) {
+      // 讀不到：照上次的
+    }
+  }
+
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;
   int _subSeq = 0;
@@ -219,6 +248,7 @@ class AppState extends ChangeNotifier {
       }
       loadSubscription();
       loadStaffMoney();
+      loadOrderMode();
       return;
     }
     loading = true;
@@ -247,6 +277,7 @@ class AppState extends ChangeNotifier {
     }
     loadSubscription();
     loadStaffMoney();
+    loadOrderMode();
   }
 
   Future<void> _claimPendingCode() async {
@@ -341,6 +372,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     loadSubscription();
     loadStaffMoney();
+    loadOrderMode();
     try {
       (await SharedPreferences.getInstance()).setString('last_store_id', m.storeId);
     } catch (_) {}

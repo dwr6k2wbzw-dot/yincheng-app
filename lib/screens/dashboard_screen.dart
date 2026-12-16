@@ -30,6 +30,7 @@ import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
 import 'start_todo.dart';
 import 'pl_settings_screen.dart';
+import 'pos_screen.dart';
 import 'reservations_screen.dart';
 import '../widgets/unsaved_guard.dart';
 
@@ -726,11 +727,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 StartTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
               if (widget.membership.isPartTime) ...[
                 // 0065（老闆 2026-10-19）：訂位所有成員都看得到
-                ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),
+                _todayOrdersCard(),
                 const SizedBox(height: 12),
                 Text(
                     AppConfig.selfSignup
-                        ? '兼職帳號：可以看訂位、班表、交接與提醒。點右上角的「交接」寫交接、打勾提醒。'
+                        ? '兼職帳號：可以${AppScope.of(context).isPosMode(widget.membership.storeId) ? '點單、收錢' : '看訂位'}、看班表、交接與提醒。點右上角的「交接」寫交接、打勾提醒。'
                         : '兼職帳號：可以看訂位、班表、交接與提醒。點右上角小鈴鐺左邊的「交接・提醒」圖示寫交接、打勾提醒。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               ] else if (_money)
@@ -742,8 +743,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         },
       );
 
+  /// 今日訂位卡；早餐店、小吃店放點單的換成今日點單卡（ops 0275）
+  Widget _todayOrdersCard({bool compact = false}) => AppScope.of(context).isPosMode(widget.membership.storeId)
+      ? PosTodayCard(key: ValueKey('pt-${widget.membership.storeId}-$_gen'), membership: widget.membership)
+      : ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: compact);
+
   List<Widget> _staffView(_DashboardData d) => [
-        ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership),
+        _todayOrdersCard(),
         const SizedBox(height: 12),
         SectionCard(
           child: Text(
@@ -800,7 +806,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 : '雜項＝雜項類進貨（含以前的零用金-其他雜支、酒水副材料-雜項）÷ 營業收入；不計入總進貨') +
         (ownerAdd ? '；老闆另含手動支出、每月固定與刷卡手續費' : (AppConfig.selfSignup ? '；電費、刷卡手續費等費用算在本月損益' : ''));
     final reservation =
-        ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: !gold);
+        _todayOrdersCard(compact: !gold);
     final trend = d.trend();
     // 打平只給老闆、營業額目標給老闆和店長：照目前的角色決定（降權後，畫面上留著的舊資料也不顯示）
     final app = AppScope.of(context);

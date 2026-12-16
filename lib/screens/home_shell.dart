@@ -30,6 +30,7 @@ import 'more_screen.dart';
 import 'staff_add_screen.dart';
 import 'settings_screen.dart';
 import 'ai_connect_screen.dart';
+import 'pos_screen.dart';
 import 'reservations_screen.dart';
 import 'cost_categories_screen.dart';
 import 'store_line_screen.dart';
@@ -266,11 +267,19 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               ),
               // 訂位是前台天天在用的，放進下方分頁（公版：ChatGPT 驗收 ZG-09，老闆 2026-12-11；
               // 兩家店：老闆 2026-12-14「跟公版一樣」）。總覽的今日訂位卡照樣點得進去
-              (
-                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
-                const NavigationDestination(
-                    icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
-              ),
+              // 早餐店、小吃店沒設過線上訂位：這一格換成點單（ops 0275，老闆 2026-12-16）
+              if (state.isPosMode(m.storeId))
+                (
+                  PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m),
+                  const NavigationDestination(
+                      icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long_outlined), label: '點單'),
+                )
+              else
+                (
+                  ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+                  const NavigationDestination(
+                      icon: Icon(Icons.event_seat_outlined), selectedIcon: Icon(Icons.event_seat_outlined), label: '訂位'),
+                ),
               if (m.canSeeRevenue)
                 (
                   RevenueScreen(
@@ -565,10 +574,14 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
       // 「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
       (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
-      (
-        ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
-        dest(Icons.event_seat_outlined, '訂位'),
-      ),
+      // 早餐店、小吃店沒設過線上訂位：放點單（ops 0275，老闆 2026-12-16）
+      if (AppScope.of(context).isPosMode(m.storeId))
+        (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m), dest(Icons.receipt_long_outlined, '點單'))
+      else
+        (
+          ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: m, embedded: true, labeled: true),
+          dest(Icons.event_seat_outlined, '訂位'),
+        ),
       if (hasSchedule)
         (ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m), dest(Icons.calendar_month_outlined, '班表')),
       (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: m), dest(Icons.inventory_2_outlined, '庫存')),
