@@ -104,10 +104,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       body: JSON.stringify(args)
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) {
-        if (!r.ok) throw new Error(clean(j && j.message) || '連不上，請稍後再試');
+        if (!r.ok) { var x = new Error(clean(j && j.message) || '連不上，請稍後再試'); x.unsure = r.status >= 500; throw x; }
         return j;
       });
-    }, function () { throw new Error('連不上，請檢查網路再試一次'); });
+    }, function () { var x = new Error('連不上，請檢查網路再試一次'); x.unsure = true; throw x; });
   }
 
   // ---------------- 示範版（不連資料庫） ----------------
@@ -123,8 +123,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       { id: 'i2', category: 'c1', name: '火腿蛋餅', price: 40, groups: ['g1'] },
       { id: 'i3', category: 'c2', name: '豬肉堡', price: 45, groups: ['g1'] },
       { id: 'i4', category: 'c2', name: '蘿蔔糕', price: 35, sold_out: true, groups: [] },
+      { id: 'i7', category: 'c2', name: '茶葉蛋', price: 15, groups: [] },
       { id: 'i5', category: 'c3', name: '紅茶', price: 20, groups: ['g2'] },
-      { id: 'i6', category: 'c3', name: '奶茶', price: 30, groups: ['g2'] }
+      { id: 'i6', category: 'c3', name: '奶茶', price: 30, groups: ['g2'] },
+      { id: 'i8', category: 'c3', name: '豆漿', price: 20, groups: [] }
     ]
   };
   function demoRpc(fn, a) {
@@ -232,6 +234,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
 
   function pick(id) {
     if (sending) return;
+    if (unsure) { openCart(); return; } // 上一次送出不確定成功：先確認，不能改單（Codex P2）
     var it = menu.items.filter(function (i) { return i.id === id; })[0];
     if (!it || it.sold_out) return;
     var groups = groupsOf(it), chosen = {}, qty = 1, noteVal = '';
@@ -291,7 +294,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
 
   function openCart() {
-    var err = '';
+    var err = unsure ? '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。' : '';
     function draw() {
       var name = document.getElementById('gname'), tail = document.getElementById('gtail'), on = document.getElementById('onote');
       var keep = { n: name ? name.value : '', t: tail ? tail.value : '', o: on ? on.value : '' };
@@ -309,13 +312,14 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       h += '<div class="total"><span>合計</span><span>' + money(total()) + '</span></div>';
       if (!menu.accepting) h += '<div class="banner">' + esc(closedText()) + '</div>';
       h += '<div class="err" id="cerr" role="alert">' + esc(err) + '</div>';
-      h += '<button class="btn wide" id="send"' + (menu.accepting && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : '送出點單') + '</button>';
+      h += '<button class="btn wide" id="send"' + (menu.accepting && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : unsure ? '再送一次（不會重複下單）' : '送出點單') + '</button>';
+      if (unsure && !sending) h += '<button class="btn ghost wide" id="giveup" style="margin-top:8px">放棄這張，重新點</button>';
       h += '<p class="muted" style="font-size:14px;margin-top:8px">送出後請到櫃檯付款；店家確認後開始做。</p>';
       openSheet(h);
       document.getElementById('gname').value = keep.n; document.getElementById('gtail').value = keep.t; document.getElementById('onote').value = keep.o;
       sin.dataset.pick = '';
-      sin.querySelectorAll('[data-m]').forEach(function (b) { b.disabled = sending; b.onclick = function () { if (sending) return; var l = cart[+b.dataset.m]; l.qty--; if (l.qty <= 0) cart.splice(+b.dataset.m, 1); if (!cart.length) { closeSheet(); render(); return; } draw(); render(); }; });
-      sin.querySelectorAll('[data-p]').forEach(function (b) { b.disabled = sending; b.onclick = function () { if (sending) return; var l = cart[+b.dataset.p]; if (l.qty < 99) l.qty++; draw(); render(); }; });
+      sin.querySelectorAll('[data-m]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.m]; l.qty--; if (l.qty <= 0) cart.splice(+b.dataset.m, 1); if (!cart.length) { closeSheet(); render(); return; } draw(); render(); }; });
+      sin.querySelectorAll('[data-p]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.p]; if (l.qty < 99) l.qty++; draw(); render(); }; });
       sin.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dine = b.dataset.d; draw(); }; });
       document.getElementById('send').onclick = function () {
         var n = document.getElementById('gname').value.trim(), t = document.getElementById('gtail').value.trim();
@@ -329,12 +333,21 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           p_note: document.getElementById('onote').value.trim() || null,
           p_guest: { name: n || undefined, tail: t || undefined }
         }).then(function (r) {
-          sending = false; remember(r); cart = []; sendKey = uuid(); closeSheet(); goStatus(r.view_key);
-        }, function (e) { sending = false; err = e.message; draw(); });
+          sending = false; unsure = false; remember(r); cart = []; sendKey = uuid(); closeSheet(); goStatus(r.view_key);
+        }, function (e) {
+          sending = false;
+          // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
+          if (e.unsure) { unsure = true; err = '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。'; }
+          else err = e.message;
+          draw(); render();
+        });
       };
+      var gu = document.getElementById('giveup');
+      if (gu) gu.onclick = function () { unsure = false; err = ''; cart = []; sendKey = uuid(); closeSheet(); render(); };
     }
     draw();
   }
+  var unsure = false; // 上一次送出沒收到回應：單可能已經成立
   var sendKey = uuid(); // 同一次送出重試（網路斷掉再按）用同一個代號，不會重複建單
 
   // ---------------- 我的單 ----------------
