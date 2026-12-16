@@ -533,7 +533,10 @@ class _PosScreenState extends State<PosScreen>
       showMessage(context, '這張單有品項已經從菜單刪掉了，不能改；要加點請開追加單', error: true);
       return;
     }
+    // 換到別張單：剛刪的那一樣不能復原進這張單（Codex P2）
+    _undoTimer?.cancel();
     setState(() {
+      _undo = null;
       _lines = drafts.cast<PosDraftLine>();
       _active = -1;
       _editing = o;
@@ -550,7 +553,9 @@ class _PosScreenState extends State<PosScreen>
   void _addOn(PosOrder o) {
     if (_busy) return;
     // 不經過 _clearDraft：手機裡存的一般購物車留著，追加做完再拿回來
+    _undoTimer?.cancel();
     setState(() {
+      _undo = null;
       _lines = const [];
       _active = -1;
       _editing = null;

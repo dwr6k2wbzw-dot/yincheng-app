@@ -598,11 +598,14 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),
           dest(Icons.checklist_outlined, '交接'),
         ),
+      // 早餐店、小吃店：這一格是點單（自訂權限的人也一樣，Codex P1）
       if (area('reservations') case final r?)
-        (
-          ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: r, embedded: true, labeled: true),
-          dest(Icons.event_seat_outlined, '訂位'),
-        ),
+        AppScope.of(context).isPosMode(m.storeId)
+            ? (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: r), dest(Icons.receipt_long_outlined, '點單'))
+            : (
+                ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: r, embedded: true, labeled: true),
+                dest(Icons.event_seat_outlined, '訂位'),
+              ),
       if (rev != null)
         (
           RevenueScreen(
