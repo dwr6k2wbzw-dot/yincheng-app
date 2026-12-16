@@ -1,0 +1,60 @@
+# 暫時的診斷（老闆 2026-12-16「沒有更新也跳更新通知」）：把最近幾次上版各建一次，看兩家店／公版的 App 內容到底有沒有變。
+# 只在 diag/ 分支跑，不發佈，查完刪掉。
+name: 診斷：每次上版 App 內容有沒有變
+on:
+  push:
+    branches: ['diag/app-version-check']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { pr: '456', sha: fe02fd9828bd5d709abc8bec61e7cae66978e4d9 }
+          - { pr: '457', sha: f54f51cbd1e5e0c9d594d4f93006306984a67c53 }
+          - { pr: '458', sha: ffbd9fe9e84b22bc10d38e9ce32a081ff3103311 }
+          - { pr: '459', sha: db551b4fc88a6554d136068d3718ed32aafef082 }
+          - { pr: '460', sha: 91031815afcbfda71e340b61a01a2db30d4c9f5e }
+          - { pr: '461', sha: 2e5d35b4f4cb76d3519ec0a9314759f6bde270b5 }
+          - { pr: '461-again', sha: 2e5d35b4f4cb76d3519ec0a9314759f6bde270b5 }
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          path: diag
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ matrix.sha }}
+          path: app
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: 建兩家店、公版，算內容指紋
+        working-directory: app
+        run: |
+          cp ../diag/app_version.py tool/app_version.py
+          if [ ! -d web ]; then flutter create --platforms web --project-name yincheng_ops --org tw.yincheng . ; fi
+          rm -f test/widget_test.dart
+          python3 tool/patch_index.py
+          mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
+          cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
+          sed -i 's/"name": ".*"/"name": "小城外"/; s/"short_name": ".*"/"short_name": "小城外"/; s/"background_color": ".*"/"background_color": "#0A0A09"/; s/"theme_color": ".*"/"theme_color": "#0A0A09"/' web/manifest.json
+          flutter pub get > /dev/null
+          flutter build web --release --pwa-strategy=none --base-href "/yincheng-app/" > b1.txt 2>&1 || { cat b1.txt; exit 1; }
+          two=$(python3 tool/app_version.py build/web)
+          twomain=$(sha256sum build/web/main.dart.js | cut -c1-8)
+          out="$RUNNER_TEMP/saas"
+          cp pubspec.yaml /tmp/pub.bak
+          sed -i 's#^    - assets/logos/$#    - assets/logos/zhanggui.png#' pubspec.yaml
+          flutter build web --release --pwa-strategy=none --base-href "/yincheng-app/saas/" --output "$out" \
+            --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=https://jturaszyuupfxtsehuxw.supabase.co \
+            --dart-define=SUPABASE_KEY=sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t > b2.txt 2>&1 || { cat b2.txt; exit 1; }
+          cp /tmp/pub.bak pubspec.yaml
+          python3 tool/saas_boot.py "$out/index.html"
+          saas=$(python3 tool/app_version.py "$out")
+          saasmain=$(sha256sum "$out/main.dart.js" | cut -c1-8)
+          echo "RESULT pr=${{ matrix.pr }} two=$two two_main=$twomain saas=$saas saas_main=$saasmain"
+          echo "PR ${{ matrix.pr }}：兩家店 $two（主程式 $twomain）；公版 $saas（主程式 $saasmain）" >> $GITHUB_STEP_SUMMARY
