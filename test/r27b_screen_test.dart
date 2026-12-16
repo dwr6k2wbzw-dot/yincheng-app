@@ -62,7 +62,7 @@ void main() {
     final (repo, m) = await signIn(tester);
     await pump(tester, repo, ScheduleScreen(membership: m));
     final month = bizMonth().month;
-    final card = find.text('打卡・薪資・員工資料');
+    final card = find.text('打卡・薪資');
     if (card.evaluate().isNotEmpty) {
       await tester.tap(card);
       await tester.pumpAndSettle();

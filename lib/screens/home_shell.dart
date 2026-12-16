@@ -27,7 +27,7 @@ import 'ai_hub_screen.dart';
 import 'ledger_screen.dart';
 import 'store_ledger_screen.dart';
 import 'more_screen.dart';
-import 'staff_add_screen.dart';
+import 'staff_screen.dart';
 import 'settings_screen.dart';
 import 'ai_connect_screen.dart';
 import 'reservations_screen.dart';
@@ -368,9 +368,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           return;
                         }
                         if (v == 'members') {
-                          // 老闆 2026-12-12：「邀請成員」換成「新增員工」，一頁填完（名字、哪幾家店、要不要 App、打卡密碼）
+                          // 老闆 2026-12-16：兩家店的「新增員工」改叫「員工」，打開員工名單（跟公版一樣），加人在名單裡按「新增員工」
                           Navigator.of(context)
-                              .push(MaterialPageRoute(builder: (_) => StaffAddScreen(current: m)))
+                              .push(MaterialPageRoute(builder: (_) => StaffScreen(membership: m.inArea('staff') ?? m)))
                               .then((_) => markSettingsChanged()); // 班表換新名單（GPT63B-09）
                           return;
                         }
@@ -438,11 +438,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           const PopupMenuItem(
                               value: 'settings',
                               child: ListTile(leading: Icon(Icons.settings_outlined), title: Text('設定'))),
-                        // 新增員工：老闆；0068 起店長也可以
-                        if (m.role == Role.owner || m.role == Role.manager)
+                        // 員工（老闆 2026-12-16 跟公版一樣）：照「員工資料」開關；沒調過開關的人跟原本一樣只有老闆、店長
+                        if (m.sees('staff'))
                           const PopupMenuItem(
+                              key: Key('menu-staff'),
                               value: 'members',
-                              child: ListTile(leading: Icon(Icons.person_add_alt_1), title: Text('新增員工'))),
+                              child: ListTile(leading: Icon(Icons.group_outlined), title: Text('員工'))),
                         // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
                         if (m.sees('docs'))
                         const PopupMenuItem(
