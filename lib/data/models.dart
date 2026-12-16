@@ -28,7 +28,6 @@ String _storeName(Map<String, dynamic> r) {
   final store = r['stores'] as Map?;
   final name = store?['name'] as String? ?? '';
   StoreFeatures.remember(name, StoreFeatures.fromRow(store?['store_features']));
-  rememberBizCutoff(name, store?['business_day_cutoff']); // ops 0273：每家店自己的換日時間
   return name;
 }
 
@@ -45,12 +44,16 @@ class Membership {
   /// 兼職：只看得到班表與交接、提醒（資料庫 0033）
   bool get isPartTime => role == Role.parttime;
 
-  factory Membership.fromRow(Map<String, dynamic> r) => Membership(
-        storeId: r['store_id'] as String,
-        storeName: _storeName(r),
-        role: roleFrom(r['role'] as String),
-        displayName: r['display_name'] as String? ?? '',
-      );
+  factory Membership.fromRow(Map<String, dynamic> r) {
+    // ops 0273：每家店自己的換日時間（用店家 id 記，店名可以改；Codex P2）
+    rememberBizCutoff(r['store_id'] as String, (r['stores'] as Map?)?['business_day_cutoff']);
+    return Membership(
+      storeId: r['store_id'] as String,
+      storeName: _storeName(r),
+      role: roleFrom(r['role'] as String),
+      displayName: r['display_name'] as String? ?? '',
+    );
+  }
 }
 
 /// 看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09）：老闆、店長一律；正職要這家店的開關打開。

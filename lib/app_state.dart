@@ -65,7 +65,7 @@ class AppState extends ChangeNotifier {
   Membership? get current => _current;
   set current(Membership? m) {
     _current = m;
-    setBizCutoff(m == null ? null : bizCutoffOf(m.storeName));
+    setBizCutoff(m == null ? null : bizCutoffOf(m.storeId));
   }
   bool loading = false;
 
@@ -281,7 +281,7 @@ class AppState extends ChangeNotifier {
     if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
     // 同一家店、身分沒變不會換 current，但換日時間可能被老闆在別台改過（Codex P1）
     final cur = current;
-    if (cur != null) setBizCutoff(bizCutoffOf(cur.storeName));
+    if (cur != null) setBizCutoff(bizCutoffOf(cur.storeId));
     rolesConfirmed = true;
   }
 

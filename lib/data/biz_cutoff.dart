@@ -5,20 +5,21 @@
 /// 現在這家店幾點換日（從半夜 12 點算起的分鐘，0～360）
 int bizCutoffMinutes = 360;
 
+// 用店家 id 記（店名可以改；Codex P2）
 final _byStore = <String, int>{};
 
 /// 讀店家清單時記下每家店的換日時間（「06:00:00」）；看不懂就不記（照預設 6 點）
-void rememberBizCutoff(String storeName, Object? raw) {
+void rememberBizCutoff(String storeId, Object? raw) {
   final m = parseBizCutoff(raw);
   if (m == null) {
-    _byStore.remove(storeName);
+    _byStore.remove(storeId);
   } else {
-    _byStore[storeName] = m;
+    _byStore[storeId] = m;
   }
 }
 
 /// 這家店幾點換日（沒記到＝凌晨 6 點）
-int bizCutoffOf(String? storeName) => _byStore[storeName] ?? 360;
+int bizCutoffOf(String? storeId) => _byStore[storeId] ?? 360;
 
 /// 切店時換成那家店的換日時間
 void setBizCutoff(int? minutes) =>

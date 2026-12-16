@@ -148,7 +148,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                               // ops 0273：營業日幾點換日（公版，老闆能改；兩家店照舊凌晨 6 點，日報表同步靠這個）
                               if (AppConfig.selfSignup)
                                 Row(children: [
-                                  Expanded(child: _row('營業日換日', '${bizCutoffText(bizCutoffOf(m.storeName))}（之前算前一天）')),
+                                  Expanded(child: _row('營業日換日', '${bizCutoffText(bizCutoffOf(m.storeId))}（之前算前一天）')),
                                   if (_owner && !sample)
                                     TextButton(
                                       key: const Key('store-day-cutoff'),
@@ -332,7 +332,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   /// 簡稱：只用在另一家店訂位頁的「姊妹店」卡片，空白＝用店名（掌櫃，老闆 2026-12-15 從訂位頁的樣子搬過來）
   /// 營業日幾點換日（ops 0273）：00:00～06:00，每半小時一格；只影響之後新記的營收、進貨、打卡
   Future<void> _editCutoff(Membership m) async {
-    final now = bizCutoffOf(m.storeName);
+    final now = bizCutoffOf(m.storeId);
     final picked = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
@@ -364,7 +364,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
     setState(() => _saving = true);
     try {
       await state.repo.setStoreDayCutoff(m.storeId, picked);
-      rememberBizCutoff(m.storeName, '${(picked ~/ 60).toString().padLeft(2, '0')}:${(picked % 60).toString().padLeft(2, '0')}');
+      rememberBizCutoff(m.storeId, '${(picked ~/ 60).toString().padLeft(2, '0')}:${(picked % 60).toString().padLeft(2, '0')}');
       if (state.current?.storeId == m.storeId) setBizCutoff(picked);
       if (mounted) showMessage(context, '改好了：${bizCutoffText(picked)}換日');
     } catch (e) {

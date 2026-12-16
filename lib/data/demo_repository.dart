@@ -2079,7 +2079,7 @@ class DemoRepository implements Repository {
     final m = [...await myMemberships()].where((x) => x.storeId == storeId).firstOrNull;
     if (m == null || m.role != Role.owner) throw Exception('只有老闆能改營業日幾點換日');
     if (minutes < 0 || minutes > 360 || minutes % 30 != 0) throw Exception('DAY_CUTOFF：換日時間只能是 00:00～06:00 的整點或半點');
-    rememberBizCutoff(m.storeName, '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}');
+    rememberBizCutoff(storeId, '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}');
   }
 
   @override
@@ -2120,6 +2120,8 @@ class DemoRepository implements Repository {
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
+    // ops 0273：早餐店、小吃店開店時凌晨 3 點換日（跟資料庫 new_store_setup 一樣）
+    rememberBizCutoff('demo-new', kind == 'other' ? '03:00' : null);
     _storeCats.remove('demo-new');
     _seedCats('demo-new');
     _revLines['demo-new'] = AppConfig.selfSignup ? _templateLines(kind) : [];
@@ -5924,7 +5926,7 @@ class DemoRepository implements Repository {
     List<ImportRow> rows, {
     String? batchId,
   }) {
-    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(_demoStoreNames[storeId])));
+    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
     final errors = <Map<String, dynamic>>[],
         skipped = <Map<String, dynamic>>[],
@@ -6092,7 +6094,7 @@ class DemoRepository implements Repository {
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId, bool replace = false}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
-    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(_demoStoreNames[storeId])));
+    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
     final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day): e};
     final replaceDays = <DateTime>{}; // ops 0193：要取代的那幾天（App 手記的）
