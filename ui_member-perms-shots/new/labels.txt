@@ -70,7 +70,7 @@ AI|menuitem|
 修改登入密碼|menuitem|
 輸入邀請碼|menuitem|
 登出|menuitem|
---- not found 自訂
+--- not found 自己決定他能看什麼
 彈出式選單|menu|
 |none|
 設定|menuitem|
