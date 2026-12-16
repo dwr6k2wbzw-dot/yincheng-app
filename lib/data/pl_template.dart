@@ -138,7 +138,7 @@ const demoPlTemplates = <PlTemplate>[
   ),
   PlTemplate(
     kind: 'other',
-    label: '其他',
+    label: '早餐店、小吃店',
     note: '先放最基本的，之後自己加',
     accounts: [
       PlTemplateAccount('薪資支出', 'payroll', 'payroll_base'),

@@ -2434,7 +2434,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                           ],
                           _section(
                               '班別',
-                              '點格子排班時可以選的班別代碼（例 B＝17:00-00:30）${StoreFeatures.of(_storeName).shiftCodes ? '；時數照時段算' : ''}',
+                              '點格子排班時可以選的班別代碼（例 A＝09:00-17:00）${StoreFeatures.of(_storeName).shiftCodes ? '；時數照時段算' : ''}',
                               o.allCodes,
                               code: true),
                           const SizedBox(height: 10),
