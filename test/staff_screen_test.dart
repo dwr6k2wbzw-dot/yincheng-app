@@ -78,8 +78,10 @@ void main() {
     expect(_subtitle(tester, 'staff-person-p1'), contains('App：店長'));
     expect(find.textContaining(RegExp(r'^隱城成員（\d+）$')), findsOneWidget, reason: '標題用店名，只有一份名單');
     expect(find.text('有 App 帳號、不在班表上（2）'), findsNothing);
-    expect(find.byKey(const Key('staff-member-u3')), findsOneWidget, reason: '示範員工有帳號、還沒連結到班表上的人');
-    expect(_subtitle(tester, 'staff-member-u3'), contains('不在班表上'));
+    expect(_subtitle(tester, 'staff-person-f2'), contains('App：正職'), reason: '示範員工已連結到班表上的阿哲：只列一次');
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing);
+    expect(find.byKey(const Key('staff-member-u-acct')), findsOneWidget, reason: '只用 App 的會計也在同一份名單');
+    expect(_subtitle(tester, 'staff-member-u-acct'), contains('不在班表上'));
     expect(find.byKey(const Key('staff-add')), findsOneWidget);
     expect(find.byKey(const Key('staff-invite')), findsNothing, reason: '加人只剩「新增員工」');
     await tester.pumpWidget(const SizedBox());
@@ -184,7 +186,7 @@ void main() {
 
   testWidgets('點人打開員工資料；店長看不到修改身分、停權', (tester) async {
     await _open(tester, 'manager@x', Role.manager);
-    await tester.tap(find.text('王凱文'));
+    await tester.tap(find.textContaining('王凱文'));
     await _settle(tester);
     expect(find.byKey(const Key('staff-sheet-member')), findsNothing, reason: '修改身分、停權只有老闆');
     await tester.tap(find.byKey(const Key('staff-sheet-hr')));

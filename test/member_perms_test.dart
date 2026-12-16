@@ -55,6 +55,14 @@ Future<void> _openPerms(WidgetTester tester, String uid) async {
   await _settle(tester);
 }
 
+/// 點班表上的人（已連結 App 帳號）→ 「權限：他能看什麼」；示範的隱城「阿哲」(f2) 就是示範員工 u3
+Future<void> _openPersonPerms(WidgetTester tester, String personId) async {
+  await tester.tap(find.byKey(Key('staff-person-$personId')));
+  await _settle(tester);
+  await tester.tap(find.byKey(const Key('staff-sheet-perms')));
+  await _settle(tester);
+}
+
 Membership _mem(Role role, Map<String, bool> perms) => Membership(
     storeId: 'yc', storeName: '隱城', role: role, displayName: 'x', perms: perms);
 
@@ -190,7 +198,7 @@ void main() {
 
   testWidgets('老闆點人 → 開關照身分預設；一按就存，標「已調整」，可以全部恢復', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
-    await _openPerms(tester, 'u3');
+    await _openPersonPerms(tester, 'f2');
     expect(find.byType(MemberPermsScreen), findsOneWidget);
     expect(_texts(tester, find.byKey(const Key('perm-status'))),
         contains('照「正職」的預設'));
@@ -218,7 +226,7 @@ void main() {
 
   testWidgets('打開帳務，營收也一起開；關掉營收，帳務也一起關（Codex 2026-12-16）', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
-    await _openPerms(tester, 'u3');
+    await _openPersonPerms(tester, 'f2');
     await tester.tap(find.byKey(const Key('perm-switch-revenue')));
     await _settle(tester);
     var members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
