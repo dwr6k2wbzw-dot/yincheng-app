@@ -58,7 +58,6 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
-  bool _shotDone = false;
   // 選到哪一頁記分頁名稱、不記位置：打卡頁（ops 0112）是背景讀到才插在最前面，原本選的頁不會跳成別頁
   String? _tabLabel;
   // 營收頁看的月份：頁面以店家 id 當 key，切換店家會重建，月份記在這裡才能停在原本的月份（老闆 2026-11-25）
@@ -176,15 +175,6 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         if (mounted) {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiConsentScreen(authorizationId: aid)));
         }
-      });
-    }
-    // 預覽截圖用（合併前拿掉）：?shot=ai 直接打開 AI 營運長；ai-on 先假裝接好一個 Claude
-    final shot = Uri.base.queryParameters['shot'];
-    if (shot != null && !_shotDone && cur != null && !state.loading && state.memberships.isNotEmpty) {
-      _shotDone = true;
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        if (shot == 'ai-on') await state.repo.aiAuthDecide('shot', true);
-        if (mounted) Navigator.of(context).push(MaterialPageRoute(builder: (_) => AiHubScreen(membership: state.current!)));
       });
     }
     final link = inviteLinkCode;
