@@ -279,6 +279,9 @@ class AppState extends ChangeNotifier {
     memberships = fresh;
     final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
     if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+    // 同一家店、身分沒變不會換 current，但換日時間可能被老闆在別台改過（Codex P1）
+    final cur = current;
+    if (cur != null) setBizCutoff(bizCutoffOf(cur.storeName));
     rolesConfirmed = true;
   }
 

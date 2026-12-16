@@ -5924,7 +5924,7 @@ class DemoRepository implements Repository {
     List<ImportRow> rows, {
     String? batchId,
   }) {
-    final n = DateTime.now().subtract(const Duration(hours: 6));
+    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(_demoStoreNames[storeId])));
     final today = DateTime(n.year, n.month, n.day);
     final errors = <Map<String, dynamic>>[],
         skipped = <Map<String, dynamic>>[],
@@ -6092,7 +6092,7 @@ class DemoRepository implements Repository {
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId, bool replace = false}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
-    final n = DateTime.now().subtract(const Duration(hours: 6));
+    final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(_demoStoreNames[storeId])));
     final today = DateTime(n.year, n.month, n.day);
     final have = {for (final e in _revList(storeId)) DateTime(e.bizDate.year, e.bizDate.month, e.bizDate.day): e};
     final replaceDays = <DateTime>{}; // ops 0193：要取代的那幾天（App 手記的）
@@ -6375,7 +6375,7 @@ class DemoRepository implements Repository {
   @override
   Future<int> undoReservationImport(String batchId) async {
     _roGuard();
-    final n = DateTime.now().subtract(const Duration(hours: 6));
+    final n = DateTime.now().subtract(Duration(minutes: bizCutoffMinutes));
     final today = DateTime(n.year, n.month, n.day);
     for (final e in _demoImports.entries) {
       final i = e.value.indexWhere((b) => b.id == batchId);
