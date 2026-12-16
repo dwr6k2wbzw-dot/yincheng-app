@@ -17,6 +17,7 @@ import '../widgets/common.dart';
 import 'line_hub_screen.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
+import '../data/biz_cutoff.dart';
 
 /// 標題列（小鈴鐺左邊）的「交接・提醒」按鈕（老闆 2026-10-14，原本是總覽最上面的卡片）。
 /// 數字＝今天還沒做的提醒＋未讀交接；打開 App、回到 App、之後每 2 分鐘更新，從交接頁回來也更新。
@@ -829,7 +830,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           ),
         for (final (r, occ, dn) in items) _todayTile(b, r, occ, dn, today),
         const SizedBox(height: 4),
-        Text('點一下打勾；做完的會記錄是誰、幾點做的。凌晨 6 點前還算前一天。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        Text('點一下打勾；做完的會記錄是誰、幾點做的。${bizCutoffText()}前還算前一天。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 20),
         if (all.isNotEmpty) ...[
           Text('全部提醒', style: TextStyle(color: AppColors.muted)),

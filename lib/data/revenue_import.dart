@@ -6,6 +6,7 @@ library;
 import '../services/reservation_xlsx.dart' show columnLetter;
 import 'booking_import.dart' show ImportIssue, normDate;
 import 'revenue_lines.dart';
+import 'biz_cutoff.dart';
 
 /// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）。
 /// [lines]：用自己分類的店（ops 0185）照自己使用中的收款方式、營收分類
@@ -312,7 +313,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
 // iCHEF 後台 → 小結／關帳 → 選日期區間 → 下載報表。第一列是表頭：
 //   類型（小結／關帳）、操作完成時間（2026/11/10 23:58:01）、營業淨額、…、
 //   「現金(現金支付模組)期間系統營收」「信用卡(信用卡支付模組)期間系統營收」…（每種付款方式一欄）
-// 同 ops sync/ichef_payload.py：只算「關帳」列；營業日照早上 6 點切（凌晨 1 點關帳算前一天）；
+// 同 ops sync/ichef_payload.py：只算「關帳」列；營業日照這家店的換日時間切（預設早上 6 點：凌晨 1 點關帳算前一天；ops 0273）；
 // 信用卡＝刷卡、AE／美國運通＝AE、其他付款方式一律算現金（同日報表的算法）。
 // 報表沒有來客數，也沒有分酒水、餐食：營業淨額整筆記在使用者選的那一類，來客數匯入後再補。
 
@@ -367,7 +368,7 @@ String _ichefPayKind(String name) {
 /// [saleKey]：營業淨額記在哪一欄（固定欄位的店：drinks_revenue／food_revenue…；用自己分類的店：sale:<id>）。
 /// 用自己分類的店：刷卡、AE 記在第一個「算刷卡手續費」的收款方式，其他記在第一個一般收款方式。
 RevenueImportTable readIchefCloseReport(List<List<String>> cells,
-    {RevenueLineSet lines = RevenueLineSet.empty, required String saleKey, int cutoffHour = 6}) {
+    {RevenueLineSet lines = RevenueLineSet.empty, required String saleKey, int? cutoffMinutes}) {
   final head = ichefCloseHeader(cells);
   if (head == null) return const RevenueImportTable([], '不是 iCHEF 的關帳報表');
   final h = cells[head];
@@ -414,7 +415,7 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
       skipped.add(ImportIssue(i + 1, '操作完成時間看不懂：${at(r, timeCol)}'));
       continue;
     }
-    final biz = t.hour < cutoffHour ? DateTime(t.year, t.month, t.day - 1) : DateTime(t.year, t.month, t.day);
+    final biz = (t.hour * 60 + t.minute) < (cutoffMinutes ?? bizCutoffMinutes) ? DateTime(t.year, t.month, t.day - 1) : DateTime(t.year, t.month, t.day);
     final date = '${biz.year}-${biz.month.toString().padLeft(2, '0')}-${biz.day.toString().padLeft(2, '0')}';
     final net = money(at(r, netCol));
     String? bad = net == null ? '營業淨額「${at(r, netCol)}」' : null;

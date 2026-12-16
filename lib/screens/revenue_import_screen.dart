@@ -16,6 +16,7 @@ import '../services/revenue_xlsx.dart';
 import 'revenue_column_map_screen.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../data/biz_cutoff.dart';
 
 /// 營收搬家（ops 0168，公版階段 6；老闆、店長）：
 /// 沒有日報表 Excel、沒有 iCHEF 的店，把過去的每日營收一次匯進來（先預覽、整批檢查、可以整批復原），
@@ -214,7 +215,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
           title: const Text('這是 iCHEF 的關帳報表'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('每天的現金、刷卡會照報表帶進來（凌晨 6 點前關帳算前一天）。報表沒有分類，也沒有來客數：'
+              Text('每天的現金、刷卡會照報表帶進來（${bizCutoffText()}前關帳算前一天）。報表沒有分類，也沒有來客數：'
                   '營業淨額先整筆記在下面選的那一類，來客數匯入後到營收頁補。',
                   style: TextStyle(fontSize: AppType.small, height: 1.5)),
               const SizedBox(height: 12),

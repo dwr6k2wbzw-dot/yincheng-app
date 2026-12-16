@@ -19,6 +19,7 @@ import 'booking_page_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_action_bar.dart';
 import 'reservations_screen.dart';
+import '../data/biz_cutoff.dart';
 
 /// 開店精靈（公版，ops 0155）：新店建好之後，一步一步把線上訂位設好。
 /// 三件事（[onboardingTasks]）：線上訂位（基本資料、訂位網址與時段兩頁）、訂位頁的樣子、邀請同事，最後一頁完成。
@@ -265,9 +266,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   /// 加時段：從清單點選（修改清單 #28：轉盤選時間不好按），每 30 分鐘一格，可以一次選好幾個
   Future<void> _addSlot() async {
     final have = _slots.toSet();
-    // 早上 6 點排到隔天凌晨 5:30（過午夜接單的酒吧也選得到；Codex P2）
+    // 從換日時間排到隔天換日前半小時（預設早上 6 點到隔天凌晨 5:30；過午夜接單的酒吧也選得到；Codex P2；ops 0273）
+    final cut = bizCutoffMinutes - bizCutoffMinutes % 30;
     final all = [
-      for (var m = 6 * 60; m < 30 * 60; m += 30)
+      for (var m = cut; m < 1440 + cut; m += 30)
         '${((m ~/ 60) % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}',
     ];
     final picked = await showModalBottomSheet<Set<String>>(

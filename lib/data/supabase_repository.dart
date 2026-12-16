@@ -230,6 +230,13 @@ class SupabaseRepository implements Repository {
       await _db.rpc('store_add_branch',
           params: {'p_from_store': fromStoreId, 'p_store_name': storeName, if (kind != null) 'p_kind': kind}) as String;
   @override
+  Future<void> setStoreDayCutoff(String storeId, int minutes) async {
+    final t = '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
+    await _db.rpc('store_day_cutoff_set', params: {'p_store': storeId, 'p_cutoff': t});
+    // 店家清單（含換日時間）下次 myMemberships 會重讀；這台裝置先記新的
+  }
+
+  @override
   Future<String> renameStore(String storeId, String name) async {
     final r = await _db.rpc('store_rename', params: {'p_store': storeId, 'p_name': name});
     return (r as Map)['name'] as String;
@@ -325,7 +332,8 @@ class SupabaseRepository implements Repository {
         .eq('active', true);
     List<Map<String, dynamic>> rows;
     try {
-      rows = await load('stores(name, store_features(*))');
+      // ops 0273：順便讀每家店幾點換日（營業日）
+      rows = await load('stores(name, business_day_cutoff, store_features(*))');
     } on PostgrestException {
       rows = await load('stores(name)');
     }

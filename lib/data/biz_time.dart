@@ -1,13 +1,14 @@
 // 營業日與時間軸用的純計算（不碰畫面、不碰網頁 API，可直接單元測試；健檢 2026-11-01 從 reservation_timeline.dart 搬出來）
 import '../services/clock.dart';
+import 'biz_cutoff.dart';
 import 'reservation_models.dart';
 
-/// 營業日的分鐘數：凌晨 6 點前算前一天（加 24 小時）
-int bizMinute(int m) => m < 360 ? m + 1440 : m;
+/// 營業日的分鐘數：換日時間（預設凌晨 6 點，ops 0273 每家店自己設）前算前一天（加 24 小時）
+int bizMinute(int m) => beforeBizCutoff(m) ? m + 1440 : m;
 
-/// 這個時間是不是在這個營業日（凌晨 6 點前算前一天）
+/// 這個時間是不是在這個營業日（換日時間前算前一天）
 bool onBizDay(DateTime t, DateTime day) {
-  final s = toTaipei(t).subtract(const Duration(hours: 6));
+  final s = toTaipei(t).subtract(Duration(minutes: bizCutoffMinutes));
   return s.year == day.year && s.month == day.month && s.day == day.day;
 }
 
@@ -26,7 +27,7 @@ String minuteLabel(int m) {
 (DateTime, String) slotFromTimeline(DateTime day, int bizMin) {
   var d = day;
   var m = bizMin;
-  if (m >= 30 * 60) {
+  if (m >= 1440 + bizCutoffMinutes) {
     d = DateTime(day.year, day.month, day.day + 1);
     m -= 1440;
   }

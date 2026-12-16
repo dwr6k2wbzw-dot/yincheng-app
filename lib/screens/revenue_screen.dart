@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/biz_cutoff.dart';
 import '../data/store_features.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
@@ -1337,7 +1338,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         title: const Text('營業日'),
         subtitle: Text(
           // 跟下面的按鈕叫同一個名字（第四批驗收 2026-12-03：上面寫儲存、按鈕寫更新）
-          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '凌晨 6 點前算前一個營業日',
+          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '${bizCutoffText()}前算前一個營業日',
           style: TextStyle(fontSize: AppType.small, color: editing ? AppColors.warn : null),
         ),
         trailing: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(_date!), style: const TextStyle(fontSize: AppType.title)),
