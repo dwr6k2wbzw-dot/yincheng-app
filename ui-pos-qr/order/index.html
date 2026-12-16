@@ -169,8 +169,29 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     if (!K) { app.innerHTML = '<div class="banner">這個網址少了店家的代號，請重新掃一次 QR。</div>'; return; }
     if (V) return showStatus(V);
     rpc('pos_menu_public', { p_store_key: K, p_table_key: T }).then(function (m) {
-      menu = m; document.title = m.store + '・點餐'; cat = null; render();
+      menu = m; document.title = m.store + '・點餐'; cat = null; render(); watchClosed();
     }, function (e) { app.innerHTML = '<div class="banner">' + esc(e.message) + '</div>'; });
+  }
+
+  // 暫停、待做的單太多時：每 30 秒再問一次，店家恢復就能送出，點好的不會不見（Codex P2）。
+  // 切到別的 App 先不問、頁面開超過 3 小時就停
+  var closedTimer = null, openedAt = Date.now();
+  function watchClosed() {
+    clearTimeout(closedTimer); closedTimer = null;
+    if (!menu || menu.accepting || V || Date.now() - openedAt > 3 * 3600e3) return;
+    closedTimer = setTimeout(function () { closedTimer = null; if (!document.hidden) refreshMenu(); }, 30000);
+  }
+  function refreshMenu() {
+    if (!menu || V || sending) return watchClosed();
+    rpc('pos_menu_public', { p_store_key: K, p_table_key: T }).then(function (m) {
+      if (V || !menu) return;
+      var was = menu.accepting; menu = m;
+      if (m.accepting !== was) {
+        render();
+        if (document.getElementById('send')) openCart(); // 購物車開著：送出鈕跟著換，填的字留著
+      }
+      watchClosed();
+    }, function () { watchClosed(); });
   }
 
   function groupsOf(it) { return (it.groups || []).map(function (id) { return menu.groups.filter(function (g) { return g.id === id; })[0]; }).filter(Boolean); }
@@ -187,7 +208,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + '</div></header>';
     var mine = myOrders();
     if (mine.length) h += '<div class="banner info"><a href="#" id="mine" style="color:inherit">看我剛剛點的單（' + mine[0].n + ' 號）›</a></div>';
-    if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '</div>';
+    if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>先點好放著，店家恢復時這裡會自動更新</small></div>';
     var cats = menu.categories.slice();
     var other = menu.items.filter(function (i) { return !i.category || !cats.some(function (c) { return c.id === i.category; }); });
     if (other.length) cats.push({ id: '_other', name: '其他' });
@@ -224,6 +245,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   // 手機切到別的 App、螢幕關掉時先不更新，回來馬上更新一次（省流量）
   document.addEventListener('visibilitychange', function () {
     if (!document.hidden && V && !pollTimer) showStatus(V);
+    if (!document.hidden && !V && menu && !menu.accepting) refreshMenu();
   });
 
   // ---------------- 面板 ----------------
@@ -379,7 +401,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (DEMO) h += '<p class="muted">示範版：這張單不會送到店家，狀態會一直停在「等店家確認」。</p>';
       h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌櫃」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
-      document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); load(); };
+      document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };
       pollTimer = null;
       if (!final) pollTimer = setTimeout(function () {
         pollTimer = null;
