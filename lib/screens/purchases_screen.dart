@@ -2208,7 +2208,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                             tooltip: '選擇成員',
                             icon: const Icon(Icons.person_search_outlined),
                             onPressed: () => _pick(
-                                '選擇填表人／請款人', '名單來自 App 成員', _members, _memo),
+                                '選擇填表人／請款人', '名單來自員工頁的成員', _members, _memo),
                           ),
                   ),
                 ),

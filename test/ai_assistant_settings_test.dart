@@ -133,7 +133,7 @@ void main() {
   testWidgets('問怎麼用 App：照說明回答', (tester) async {
     await _open(tester);
     await _say(tester, '怎麼邀請同事？');
-    expect(find.textContaining('產生邀請碼'), findsOneWidget);
+    expect(find.textContaining('新增員工'), findsOneWidget);
   });
 
   testWidgets('兩家店：照舊只回答，沒有最近的修改', (tester) async {

@@ -424,7 +424,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             attendanceEnabled: me?.enabled ?? false,
             initialMonth: _month,
             onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StaffScreen(membership: _pm ?? _m, initialView: 'people'))))));
+                builder: (_) => StaffScreen(membership: _pm ?? _m))))));
     if (mounted) _reload();
   }
 

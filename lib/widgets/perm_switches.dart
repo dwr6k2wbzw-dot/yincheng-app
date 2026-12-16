@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../data/member_perms.dart';
+import '../data/models.dart';
 import '../theme.dart';
 import 'common.dart';
 
@@ -87,4 +87,83 @@ class PermSwitchList extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 自訂成員的設定區塊（員工頁的「新增員工」和「邀請他用 App」共用）：稱呼、快速範本、開關。
+/// 狀態放在外面那一頁；這裡只負責畫、把按了什麼傳回去。
+class CustomPermsEditor extends StatelessWidget {
+  const CustomPermsEditor({
+    super.key,
+    required this.keyPrefix,
+    required this.label,
+    required this.perms,
+    required this.preset,
+    required this.onLabelChanged,
+    required this.onToggle,
+    required this.onPreset,
+    required this.onReset,
+    this.labelErr,
+  });
+
+  /// 測試用的 key 開頭（例如 invite、staff-add）
+  final String keyPrefix;
+  final TextEditingController label;
+
+  /// 跟兼職預設不一樣的那幾塊
+  final Map<String, bool> perms;
+
+  /// 點了哪個快速範本（畫面標示用）
+  final String? preset;
+  final String? labelErr;
+  final VoidCallback onLabelChanged;
+  final void Function(String key, bool on) onToggle;
+  final void Function(String name, Map<String, bool> perms) onPreset;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: Key('$keyPrefix-custom-section'),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.line),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            key: Key('$keyPrefix-custom-label'),
+            controller: label,
+            maxLength: 12,
+            onChanged: (_) => onLabelChanged(),
+            decoration: InputDecoration(
+                labelText: '稱呼（名單上顯示，例如：會計）', prefixIcon: const Icon(Icons.sell_outlined), errorText: labelErr),
+          ),
+          Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (name, p) in customPresets)
+              SelectChip(
+                key: Key('$keyPrefix-preset-$name'),
+                label: Text(name),
+                selected: preset == name,
+                onSelected: (_) => onPreset(name, p),
+              ),
+            SelectChip(
+              key: Key('$keyPrefix-preset-reset'),
+              label: const Text('跟兼職一樣'),
+              selected: perms.isEmpty && preset == null,
+              onSelected: (_) => onReset(),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          PermSwitchList(
+            values: permsEffective(Role.parttime, perms),
+            adjusted: perms.keys.toSet(),
+            adjustedText: '跟兼職不同',
+            onChanged: onToggle,
+          ),
+          const SizedBox(height: 12),
+        ]),
+      );
 }

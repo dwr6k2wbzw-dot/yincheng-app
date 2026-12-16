@@ -47,6 +47,22 @@ String _texts(WidgetTester tester, Finder f) => tester
     .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
     .join('\n');
 
+/// 點名單上只用 App 的人 → 「他能看什麼」
+Future<void> _openPerms(WidgetTester tester, String uid) async {
+  await tester.tap(find.byKey(Key('staff-member-$uid')));
+  await _settle(tester);
+  await tester.tap(find.byKey(const Key('staff-account-perms')));
+  await _settle(tester);
+}
+
+/// 點班表上的人（已連結 App 帳號）→ 「權限：他能看什麼」；示範的隱城「阿哲」(f2) 就是示範員工 u3
+Future<void> _openPersonPerms(WidgetTester tester, String personId) async {
+  await tester.tap(find.byKey(Key('staff-person-$personId')));
+  await _settle(tester);
+  await tester.tap(find.byKey(const Key('staff-sheet-perms')));
+  await _settle(tester);
+}
+
 Membership _mem(Role role, Map<String, bool> perms) => Membership(
     storeId: 'yc', storeName: '隱城', role: role, displayName: 'x', perms: perms);
 
@@ -162,9 +178,13 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('員工頁一打開就是 App 成員名單：身分或稱呼、班表上是誰、權限一句話', (tester) async {
+  testWidgets('員工頁只有一份「店名成員」名單：班表上的人和只用 App 的人在一起，一個「新增員工」', (tester) async {
     await _open(tester, 'owner@x', Role.owner);
-    expect(find.byKey(const Key('staff-view')), findsOneWidget);
+    expect(find.byKey(const Key('staff-view')), findsNothing, reason: '不再分 App 成員／班表上的人兩個分頁');
+    expect(find.byKey(const Key('staff-invite')), findsNothing, reason: '加人只剩「新增員工」');
+    expect(find.byKey(const Key('staff-add')), findsOneWidget);
+    expect(find.textContaining(RegExp(r'^隱城成員（\d+）$')), findsOneWidget, reason: '標題用店名');
+    expect(find.byKey(const Key('staff-person-p1')), findsOneWidget, reason: '班表上的人在同一份名單');
     expect(find.byKey(const Key('staff-member-u-acct')), findsOneWidget);
     final acct = _texts(tester, find.byKey(const Key('staff-member-u-acct')));
     expect(acct, contains('林會計'));
@@ -173,22 +193,12 @@ void main() {
     expect(acct, contains('多開：營收、進貨與成本、薪資、帳務'));
     expect(acct, contains('關掉：交接與提醒、訂位、庫存'));
     expect(find.textContaining('權限照「正職」預設'), findsWidgets, reason: '沒調過的人寫照身分');
-    expect(find.byKey(const Key('staff-invite')), findsOneWidget,
-        reason: '這一頁的按鈕是邀請成員');
-    expect(find.byKey(const Key('staff-person-p1')), findsNothing,
-        reason: '班表上的人在另一個分頁');
-    // 切到班表上的人：原本的名單都還在
-    await tester.tap(find.textContaining('班表上的人（').first);
-    await _settle(tester);
-    expect(find.byKey(const Key('staff-person-p1')), findsOneWidget);
-    expect(find.byKey(const Key('staff-add')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('老闆點人 → 開關照身分預設；一按就存，標「已調整」，可以全部恢復', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
-    await tester.tap(find.byKey(const Key('staff-member-u3')));
-    await _settle(tester);
+    await _openPersonPerms(tester, 'f2');
     expect(find.byType(MemberPermsScreen), findsOneWidget);
     expect(_texts(tester, find.byKey(const Key('perm-status'))),
         contains('照「正職」的預設'));
@@ -216,8 +226,7 @@ void main() {
 
   testWidgets('打開帳務，營收也一起開；關掉營收，帳務也一起關（Codex 2026-12-16）', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
-    await tester.tap(find.byKey(const Key('staff-member-u3')));
-    await _settle(tester);
+    await _openPersonPerms(tester, 'f2');
     await tester.tap(find.byKey(const Key('perm-switch-revenue')));
     await _settle(tester);
     var members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
@@ -237,8 +246,7 @@ void main() {
 
   testWidgets('全部恢復成身分預設；稱呼保留', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
-    await tester.tap(find.byKey(const Key('staff-member-u-acct')));
-    await _settle(tester);
+    await _openPerms(tester, 'u-acct');
     expect(find.byKey(const Key('perm-adjusted-revenue')), findsOneWidget);
     await tester.tap(find.byKey(const Key('perm-reset')));
     await _settle(tester);
@@ -254,8 +262,7 @@ void main() {
 
   testWidgets('店長看得到開關但不能調；老闆自己不用調', (tester) async {
     await _open(tester, 'manager@x', Role.manager);
-    await tester.tap(find.byKey(const Key('staff-member-u-acct')));
-    await _settle(tester);
+    await _openPerms(tester, 'u-acct');
     expect(_texts(tester, find.byKey(const Key('perm-status'))),
         contains('只有老闆能調整'));
     expect(
