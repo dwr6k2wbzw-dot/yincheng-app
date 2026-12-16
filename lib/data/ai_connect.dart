@@ -317,41 +317,37 @@ String aiSourceLabel(String? source) => switch (source) {
       _ => source ?? '',
     };
 
-/// 怎麼接（照 2026-12 Claude、ChatGPT 的設定畫面；老闆 2026-12-10「清楚、簡化」）。
-/// 第 1 步一律是複製網址（畫面在那一步放複製按鈕）；最後一句是接好之後怎麼用
+/// 怎麼接（照 2026-12 Claude、ChatGPT 的設定畫面；老闆 2026-12-10「清楚、簡化」，2026-12-16 再簡化）。
+/// 畫面第 1 步是一顆按鈕：同一下按就把網址複製起來、打開那個 AI 的設定頁；
+/// `steps` 是打開之後在那個 AI 裡要做的事；`after` 是接好之後怎麼用
 class AiConnectGuide {
   const AiConnectGuide(
-      {required this.name, required this.steps, required this.after, required this.link, required this.linkLabel});
+      {required this.name, required this.steps, required this.after, required this.link});
   final String name;
   final List<String> steps;
   final String after;
 
-  /// 第 2 步下面那顆按鈕直接打開的設定頁（老闆 2026-12-10「直接給連結」）
+  /// 第 1 步那顆按鈕直接打開的設定頁（老闆 2026-12-10「直接給連結」）
   final String link;
-  final String linkLabel;
 }
 
 const aiConnectGuides = <AiConnectGuide>[
   AiConnectGuide(
     name: 'Claude',
     steps: [
-      '複製上面的網址',
-      '按下面的按鈕打開 Claude 的連接器設定（Claude App 裡加不了，要在瀏覽器）→「新增自訂連接器」，名稱打「掌櫃」、貼上網址',
+      '在打開的頁面按「新增自訂連接器」，名稱打「掌櫃」，網址貼上',
       '按「連接」，登入掌櫃、按「允許」',
     ],
     after: '接好之後，手機的 Claude App 也能用，直接問：「上個月哪天生意最好？」',
     link: 'https://claude.ai/settings/connectors',
-    linkLabel: '打開 Claude 連接器設定',
   ),
   AiConnectGuide(
     name: 'ChatGPT',
     steps: [
-      '複製上面的網址',
-      '按下面的按鈕打開 ChatGPT 的外掛程式頁（ChatGPT App 裡加不了，要在瀏覽器）→「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」、貼上網址、驗證方式選 OAuth',
+      '在打開的頁面按「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」，網址貼上，驗證方式選 OAuth',
       '登入掌櫃、按「允許」',
     ],
-    after: '對話時從輸入框旁的工具選單選「掌櫃」再問',
+    after: '接好之後，對話時從輸入框旁的工具選單選「掌櫃」再問',
     link: 'https://chatgpt.com/plugins',
-    linkLabel: '打開 chatgpt.com/plugins',
   ),
 ];

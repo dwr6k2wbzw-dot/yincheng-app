@@ -75,7 +75,7 @@ void main() {
     await tester.tap(find.byKey(const Key('ai-guide-ChatGPT')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('ai-open-ChatGPT')), findsOneWidget);
-    expect(find.text('打開 chatgpt.com/plugins'), findsOneWidget);
+    expect(find.text('複製網址，打開 ChatGPT'), findsOneWidget);
     expect(find.textContaining('新增自訂連接器'), findsNothing);
     expect(find.text('還沒有紀錄。'), findsOneWidget);
     final sw = find.byKey(const Key('ai-connect-switch'));
@@ -88,10 +88,28 @@ void main() {
     await _drain(tester);
   });
 
-  testWidgets('店長：沒有開關，只寫老闆有沒有打開；沒有紀錄', (tester) async {
+  // 老闆 2026-12-16 簡化：一顆按鈕就複製網址、打開那個 AI；店還關著順手打開
+  testWidgets('老闆：按「複製網址，打開 Claude」，這家店自動打開', (tester) async {
+    final opened = <String>[];
+    AiConnectScreen.openForTest = opened.add;
+    addTearDown(() => AiConnectScreen.openForTest = null);
+    await _open(tester, Role.owner, (m) => AiConnectScreen(membership: m));
+    final sw = find.byKey(const Key('ai-connect-switch'));
+    expect(tester.widget<Switch>(sw).value, isFalse);
+    expect(find.byKey(const Key('ai-copied')), findsNothing);
+    await tester.tap(find.byKey(const Key('ai-open-Claude')));
+    await tester.pumpAndSettle();
+    expect(opened, ['https://claude.ai/settings/connectors']);
+    expect(find.byKey(const Key('ai-copied')), findsOneWidget);
+    expect(tester.widget<Switch>(sw).value, isTrue);
+    await _drain(tester);
+  });
+
+  testWidgets('店長：沒有開關，只寫老闆有沒有打開；按鈕按不下去；沒有紀錄', (tester) async {
     await _open(tester, Role.manager, (m) => AiConnectScreen(membership: m));
     expect(find.byKey(const Key('ai-connect-switch')), findsNothing);
     expect(find.text('老闆還沒打開這家店，打開後才能接'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.byKey(const Key('ai-open-Claude'))).onPressed, isNull);
     expect(find.text('最近 AI 做了什麼'), findsNothing);
   });
 
@@ -182,6 +200,15 @@ void main() {
     await tester.tap(find.byKey(const Key('ai-tab-key')));
     await _drain(tester);
     expect(find.textContaining('改用你自己的 Claude、ChatGPT 或 Gemini 金鑰'), findsOneWidget);
+  });
+
+  // 公版拿掉「App 用我的金鑰」（老闆 2026-12-16）：老闆也沒有分頁
+  testWidgets('AI 頁（公版）：老闆沒有金鑰分頁，直接是接自己的 AI', (tester) async {
+    await _open(tester, Role.owner, (m) => AiHubScreen(membership: m, withKeyTab: false));
+    expect(find.byKey(const Key('ai-tab-key')), findsNothing);
+    expect(find.byKey(const Key('ai-tab-connect')), findsNothing);
+    expect(find.byKey(const Key('ai-open-Claude')), findsOneWidget);
+    expect(find.textContaining('金鑰'), findsNothing);
   });
 
   testWidgets('AI 頁：店長只有「在我的 Claude／ChatGPT 裡用」，沒有分頁', (tester) async {

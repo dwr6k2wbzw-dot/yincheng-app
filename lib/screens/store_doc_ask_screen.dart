@@ -152,14 +152,16 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                 ]
               : ['琴酒哪家報價最便宜？', '租約什麼時候要續約？', '哪些東西快到期了？', '製冰機保固到什麼時候？'];
 
-  // AI 助理：目前用誰的 AI（只有老闆讀得到設定；店長不顯示）
+  // AI 助理：目前用誰的 AI（只有老闆讀得到設定；店長不顯示）。
+  // 公版拿掉「App 用我的金鑰」（老闆 2026-12-16），不顯示「目前用：… · 換 AI」
   StoreAiSetting? _ai;
   bool _aiLoaded = false;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (widget.assistant &&
+    if (!AppConfig.selfSignup &&
+        widget.assistant &&
         !_aiLoaded &&
         widget.membership.role == Role.owner) {
       _aiLoaded = true;

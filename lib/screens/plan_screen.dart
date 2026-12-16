@@ -372,7 +372,7 @@ class _AiQuotaCardState extends State<_AiQuotaCard> {
                     color: u.left == 0 ? AppColors.bad : null)),
           ],
           const SizedBox(height: 8),
-          Text('在「右上角 ⋯ → AI 營運長 → App 用我的金鑰」接自己的 AI 就不算次數，費用直接付給那家公司。',
+          Text('在「右上角 ⋯ → AI 營運長」把你自己的 Claude 或 ChatGPT 接上這家店，在那邊問就不算這裡的次數。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
       ),
