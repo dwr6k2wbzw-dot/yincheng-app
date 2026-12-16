@@ -69,7 +69,7 @@ if (await tap('示範員工')) { await shot('權限頁-照身分預設-正職');
 // 邀請成員 → 自訂
 await tap('邀請成員');
 await shot('邀請成員');
-await tap('自訂', { exact: true });
+await tap('自己決定他能看什麼');
 await shot('邀請成員-自訂');
 await scroll(600); await shot('邀請成員-自訂-下面');
 await scroll(600); await shot('邀請成員-自訂-最下面');
