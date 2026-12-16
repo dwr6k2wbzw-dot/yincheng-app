@@ -207,6 +207,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool get _money => AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue');
   bool? _moneyLoaded; // 這份資料是照哪一種讀的；開關問到之後不一樣就重讀
 
+  // 老闆幫這個人打開／關掉帳務：損益要的那幾份（房租、薪資、支出）重讀，不然會當成 0（Codex 2026-12-16）
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_started && (oldWidget.showProfit != widget.showProfit || oldWidget.membership.role != widget.membership.role)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload(keep: false);
+      });
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
