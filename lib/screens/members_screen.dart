@@ -135,7 +135,7 @@ class _InviteScreenState extends State<InviteScreen> {
                   prefixIcon: const Icon(Icons.sell_outlined),
                   errorText: _labelErr),
             ),
-            Text('快速套用，套完還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 6),
             Wrap(spacing: 8, runSpacing: 8, children: [
               for (final (name, perms) in customPresets)

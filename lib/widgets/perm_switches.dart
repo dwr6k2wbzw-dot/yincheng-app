@@ -39,12 +39,16 @@ class PermSwitchList extends StatelessWidget {
           ),
           SectionCard(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Column(children: [
-              for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
-                if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
-                _tile(a),
-              ],
-            ]),
+            // ListTile 的水波紋畫在最近的 Material 上，卡片有底色會蓋掉
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(children: [
+                for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
+                  if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
+                  _tile(a),
+                ],
+              ]),
+            ),
           ),
         ],
       ]);

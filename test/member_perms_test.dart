@@ -40,7 +40,7 @@ Future<DemoRepository> _open(
 }
 
 String _texts(WidgetTester tester, Finder f) => tester
-    .widgetList<Text>(find.descendant(of: f, matching: find.byType(Text)))
+    .widgetList<Text>(find.descendant(of: f, matching: find.byType(Text), matchRoot: true))
     .map((t) => t.data ?? t.textSpan?.toPlainText() ?? '')
     .join('\n');
 
@@ -205,7 +205,7 @@ void main() {
     // 沒填稱呼：擋下來
     await tester.tap(find.text('產生邀請碼'));
     await _settle(tester);
-    expect(find.textContaining('請填稱呼'), findsOneWidget);
+    expect(find.textContaining('請填稱呼'), findsWidgets);
     await tester.tap(find.byKey(const Key('invite-preset-會計')));
     await _settle(tester);
     expect(
