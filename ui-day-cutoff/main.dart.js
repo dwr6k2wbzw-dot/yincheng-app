@@ -55256,7 +55256,9 @@ return p>=0&&p<=360?p:o},
 zO(a){var s,r,q=a==null?$.em:a
 if(q===0)return"\u534a\u591c 12 \u9ede"
 s=B.h.bA(q,60)
-r=B.h.a0(q,60)===30?"\u534a":""
+r=B.h.a0(q,60)
+if(s===0)return"\u534a\u591c 12 \u9ede\u534a"
+r=r===30?"\u534a":""
 return"\u51cc\u6668 "+s+" \u9ede"+r},
 tI(a,b){var s=A.d4(a).b6(0-A.e1(0,0,0,0,$.em,0).a)
 return A.B(s)===A.B(b)&&A.t(s)===A.t(b)&&A.a2(s)===A.a2(b)},
