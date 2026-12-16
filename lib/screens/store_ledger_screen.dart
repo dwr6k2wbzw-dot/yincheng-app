@@ -133,7 +133,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     _future ??= _load();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<_LedgerData> _load() async {
     final m = _month, repo = _repo, d = _LedgerData(m);
