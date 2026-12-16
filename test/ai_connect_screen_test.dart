@@ -90,12 +90,16 @@ void main() {
 
   // 老闆 2026-12-16 簡化：一顆按鈕就複製網址、打開那個 AI；店還關著順手打開
   testWidgets('老闆：按「複製網址，打開 Claude」，這家店自動打開', (tester) async {
+    final opened = <String>[];
+    AiConnectScreen.openForTest = opened.add;
+    addTearDown(() => AiConnectScreen.openForTest = null);
     await _open(tester, Role.owner, (m) => AiConnectScreen(membership: m));
     final sw = find.byKey(const Key('ai-connect-switch'));
     expect(tester.widget<Switch>(sw).value, isFalse);
     expect(find.byKey(const Key('ai-copied')), findsNothing);
     await tester.tap(find.byKey(const Key('ai-open-Claude')));
     await tester.pumpAndSettle();
+    expect(opened, ['https://claude.ai/settings/connectors']);
     expect(find.byKey(const Key('ai-copied')), findsOneWidget);
     expect(tester.widget<Switch>(sw).value, isTrue);
     await _drain(tester);

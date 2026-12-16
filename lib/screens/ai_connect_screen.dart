@@ -20,6 +20,10 @@ String? pendingAiAuth = authorizationIdOf(Uri.base);
 /// 接到我的 AI（ops 0238，老闆 2026-12-10；兩家店和公版，老闆、店長）
 class AiConnectScreen extends StatefulWidget {
   const AiConnectScreen({super.key, required this.membership, this.embedded = false});
+
+  /// 測試用：不真的另開網頁，改記下要打開哪裡
+  @visibleForTesting
+  static void Function(String url)? openForTest;
   final Membership membership;
 
   /// 放在「AI」頁裡（`AiHubScreen`）：不另外放標題列
@@ -178,9 +182,10 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
   /// 複製和另開都要在同一下按裡同步做完，iPhone Safari 才會放行
   void _connect(AiConnectGuide g) {
     final url = aiConnectUrl();
-    final copied = copyTextNow(url);
+    final test = AiConnectScreen.openForTest;
+    final copied = test == null && copyTextNow(url);
     if (!copied) Clipboard.setData(ClipboardData(text: url)).ignore();
-    openExternal(g.link);
+    test != null ? test(g.link) : openExternal(g.link);
     setState(() => _copiedFor = g.name);
     final pasteTip = copied ? '網址已複製，到 ${g.name} 貼上' : '已打開 ${g.name}；網址貼不上的話，回來按下面的「複製」';
     if (_owner && _enabled != true) {

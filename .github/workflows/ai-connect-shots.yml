@@ -41,9 +41,9 @@ jobs:
           ls -la out
       - name: 放到 ui-shots 分支
         run: |
-          br="ui_ai-connect-simple"
+          br="ui_ai-connect-simple-flow"
           git clone -q --depth 1 --branch ui-shots "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" store
-          rm -rf "store/$br/flow" && mkdir -p "store/$br/flow" && cp -a shots/out/. "store/$br/flow/"
-          echo "${{ github.sha }}" > "store/$br/flow/sha.txt"
+          rm -rf "store/$br" && mkdir -p "store/$br" && cp -a shots/out/. "store/$br/"
+          echo "${{ github.sha }}" > "store/$br/sha.txt"
           cd store && git -c user.email=ci@noreply -c user.name=ci add -A && git -c user.email=ci@noreply -c user.name=ci commit -qm "flow shots $br ${{ github.sha }}"
           for i in 1 2 3 4 5; do git push -q origin ui-shots && break; sleep 20; git pull -q --rebase origin ui-shots; done
