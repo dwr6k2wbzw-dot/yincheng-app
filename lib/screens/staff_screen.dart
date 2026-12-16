@@ -287,7 +287,8 @@ class _StaffScreenState extends State<StaffScreen> {
     final done = <String>{};
     for (final p in todo) {
       try {
-        await repo.verifyBinding(p.id, p.userId!);
+        // 店長也能用的那支（shift_assign_account，0113）：指定同一個帳號＝確認；verifyBinding 只有老闆能用（Codex P2）
+        await repo.assignShiftAccount(p.id, p.userId!);
         done.add(p.id);
       } catch (_) {} // 沒權限、沒網路：下次再說
     }
