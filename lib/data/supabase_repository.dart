@@ -4639,8 +4639,10 @@ class SupabaseRepository implements Repository {
     try {
       final v = await _db.rpc('store_order_mode', params: {'p_store': storeId});
       return v == 'pos' ? 'pos' : 'booking';
-    } catch (_) {
-      return 'booking'; // 資料庫還沒 0275、連不上：照舊顯示訂位
+    } on PostgrestException catch (e) {
+      // 資料庫還沒 0275（沒有這個函式）：照舊顯示訂位；連不上等其他錯誤往上丟，App 照上次記的（Codex P2）
+      if (e.code == 'PGRST202' || e.code == '42883') return 'booking';
+      rethrow;
     }
   }
 

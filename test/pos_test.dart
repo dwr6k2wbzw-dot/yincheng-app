@@ -160,4 +160,12 @@ void main() {
     final s = await repo.posDaySummary(store, day);
     expect(s.byMethod['cash'], greaterThanOrEqualTo(50));
   });
+
+  test('再帶入一次：點單會寫的格子都算（退款後整天沒有刷卡，刷卡那格要歸零）', () {
+    const pay = [RevenueLineRef('p1', '現金', 'cash'), RevenueLineRef('p2', '刷卡', 'card'), RevenueLineRef('p3', '外送平台', 'delivery')];
+    const sale = [RevenueLineRef('s1', '餐點', 'food'), RevenueLineRef('s2', '飲料', 'drink'), RevenueLineRef('s3', '包場', 'other')];
+    final ids = posManagedLineIds(const [PosCategory(id: 'c1', name: '飲料')], pay, sale);
+    expect(ids, containsAll(['p1', 'p2', 'p3', 's1', 's2']));
+    expect(ids, isNot(contains('s3')), reason: '點單對不到的格子不動');
+  });
 }

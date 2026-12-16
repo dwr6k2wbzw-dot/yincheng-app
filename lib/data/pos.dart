@@ -688,6 +688,20 @@ PosDraftLine? draftFromLine(PosOrderLine l) {
   return (lines: out, notes: notes);
 }
 
+/// 點單會寫到的營收格子：每一種收款方式、菜單上每一個分類（含沒分類的）可能對到的格子。
+/// 再帶入一次時，這些格子先歸零再填（退款後某種收款整天變 0，舊數字才不會留著；Codex P1），其他格照舊。
+Set<String> posManagedLineIds(List<PosCategory> categories, List<RevenueLineRef> pay, List<RevenueLineRef> sale) {
+  final all = PosDaySummary(
+    date: DateTime(2000),
+    byMethod: {for (final m in posPayMethods) m: 1},
+    byCategory: [
+      for (final c in categories) PosCategoryAmount(categoryId: c.id, name: c.name, revenueLineId: c.revenueLineId, amount: 1),
+      const PosCategoryAmount(name: '\u0000', amount: 1), // 沒分類、分類找不到同名的，會落在哪一格
+    ],
+  );
+  return posRevenueLines(all, pay, sale).lines.keys.toSet();
+}
+
 /// 帶入營收用的收款方式／營收分類（只要 id、名字、算在哪一格）
 class RevenueLineRef {
   final String id;

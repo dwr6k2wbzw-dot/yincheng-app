@@ -66,13 +66,22 @@ class _PosDaySheetState extends State<_PosDaySheet> {
       final store = widget.membership.storeId;
       final set = await _repo.revenueLines(store);
       final old = await _repo.revenueEntryFor(store, _day);
-      final r = posRevenueLines(s, [
+      final menu = await _repo.posMenu(store);
+      final pay = [
         for (final l in set.pay)
           if (l.active) RevenueLineRef(l.id, l.name, l.bucket)
-      ], [
+      ];
+      final sale = [
         for (final l in set.sale)
           if (l.active) RevenueLineRef(l.id, l.name, l.bucket)
-      ]);
+      ];
+      final r = posRevenueLines(s, pay, sale);
+      // 點單會寫到的格子先歸零再填：上次帶入後退款、整天沒有這種收款了，舊數字不會留著（Codex P1）
+      final cleared = {
+        for (final id in posManagedLineIds(menu.categories, pay, sale))
+          if (!r.lines.containsKey(id) && (old?.lines?[id] ?? 0) != 0) id: 0.0,
+      };
+      final shown = {...r.lines, ...cleared};
       if (!mounted) return;
       final names = {for (final l in set.all) l.id: l.name};
       final ok = await showDialog<bool>(
@@ -90,7 +99,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                       child: Text('這天已經有營收紀錄了。帶入會把下面這幾格換成點單的數字，其他格、來客數、備註照舊。',
                           style: TextStyle(color: AppColors.warn)),
                     ),
-                  for (final e in r.lines.entries)
+                  for (final e in shown.entries)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Row(children: [
@@ -132,7 +141,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
         ),
       );
       if (ok != true) return;
-      final lines = {...?old?.lines, ...r.lines};
+      final lines = {...?old?.lines, ...shown};
       await _repo.saveRevenueEntry(
         store,
         RevenueEntry(

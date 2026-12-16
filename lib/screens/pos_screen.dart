@@ -72,8 +72,19 @@ class _PosScreenState extends State<PosScreen>
   void initState() {
     super.initState();
     _loadView();
-    _load();
     posMenuChanged.addListener(_reloadMenu); // 菜單頁改了菜單：回來就是新的（Codex P2）
+  }
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 第一次讀要等 initState 結束才能用 AppScope（在 initState 裡讀會出錯、畫面變成錯誤；Codex P2）
+    if (!_started) {
+      _started = true;
+      _load();
+    }
   }
 
   @override

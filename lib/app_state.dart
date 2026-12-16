@@ -167,7 +167,12 @@ class AppState extends ChangeNotifier {
         notifyListeners();
       }
     } catch (_) {
-      // 讀不到：照上次的
+      // 讀不到：照上次的；連上次的都沒有，30 秒後再試一次
+      if (!_orderModes.containsKey(m.storeId)) {
+        Future.delayed(const Duration(seconds: 30), () {
+          if (seq == _modeSeq && current?.storeId == m.storeId) loadOrderMode();
+        });
+      }
     }
   }
 
