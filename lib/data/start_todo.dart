@@ -61,6 +61,7 @@ List<StartTodo> buildStartTodos({
   required bool revenue,
   required bool purchases,
   String? focus,
+  String? storeKind,
   Set<String> skipped = const {},
   bool? staffingDone,
 }) {
@@ -97,10 +98,13 @@ List<StartTodo> buildStartTodos({
                   : '還差 $attLeft 步（共 ${AttendanceSetupStatus.required.length} 步）'),
           done: att?.ready ?? false),
   ];
-  final first = _focusFirst[focus] ?? const <String>[];
+  // 早餐店、小吃店（店型 other）沒選最想先做什麼：先記營收、進貨，線上訂位放最後（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
+  final breakfast = storeKind == 'other' && focus == null;
+  final first = _focusFirst[focus] ?? (breakfast ? const ['revenue', 'purchases'] : const <String>[]);
   int rank(StartTodo t) {
     final i = first.indexOf(t.id);
-    return i < 0 ? first.length : i;
+    if (i >= 0) return i;
+    return breakfast && (t.id == 'booking' || t.id == 'page') ? first.length + 1 : first.length;
   }
 
   final order = {for (final (i, t) in items.indexed) t.id: i};

@@ -116,7 +116,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       return;
     }
     if (_kind == null) {
-      setState(() => _kindErr = '請選一種店型；都不像就選最接近的，之後都能改。');
+      setState(() => _kindErr = '請選一種店型；都不像就選最接近的，之後可以再調整。');
       _scrollTo(_kindKey);
       return;
     }
@@ -201,7 +201,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 // 字數上限要看得到（試用報告 2026-12-02）：右下角顯示「幾／40」
                 onChanged: (_) => setState(() => _storeErr = null),
                 decoration: InputDecoration(
-                    labelText: '店名', hintText: '例如：巷口小酒館', helperText: '最多 40 個字',
+                    labelText: '店名', hintText: '例如：巷口小店', helperText: '最多 40 個字',
                     prefixIcon: const Icon(Icons.storefront_outlined), errorText: _storeErr, errorMaxLines: 3),
               ),
               const SizedBox(height: 12),

@@ -36,6 +36,10 @@ class ShiftTemplate {
   /// 一句話摘要：「平日 2 人・週五六 4 人・兩種班 18:00–01:00、19:00–02:00」
   /// （試用報告 2026-12-02：寫「班別 B、BL」「用 V／休 記號」新店家看不懂代號，改寫成幾點到幾點）
   String get summary {
+    // 每天各班人數都一樣（早餐店、小吃店）：直接寫各班幾人，不寫「每天 3 人」（GPT 驗收 2026-12-16：看起來像要請 3 個人）
+    if (codes.isNotEmpty && marks.length == 7 && marks.every((m) => _sameMarks(m, marks.first))) {
+      return '每天 ${codes.map((c) => '${labels[c.$1] == null ? '' : '${labels[c.$1]} '}${c.$2.replaceAll('-', '\u2060–\u2060')} ${marks.first[c.$1] ?? 0} 人').join('、')}';
+    }
     final needs = [for (final s in staffing) s.$1];
     final parts = <String>[];
     final lo = needs.reduce((a, b) => a < b ? a : b),
@@ -58,6 +62,9 @@ class ShiftTemplate {
     );
     return parts.join('・');
   }
+
+  static bool _sameMarks(Map<String, int> a, Map<String, int> b) =>
+      a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
 
   static String _count(int n) => const ['', '一', '兩', '三', '四', '五', '六'][n.clamp(0, 6)];
 

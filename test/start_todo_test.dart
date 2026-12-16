@@ -45,6 +45,15 @@ void main() {
     expect(todos().where((t) => t.done), isEmpty);
   });
 
+  test('早餐店、小吃店（other）沒選想先做什麼：營收、進貨先，訂位放最後（GPT 驗收 2026-12-16）', () {
+    List<String> b({String? focus}) => ids(buildStartTodos(
+        m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, focus: focus, storeKind: 'other'));
+    expect(b(), ['revenue', 'purchases', 'members', 'schedule', 'attendance', 'booking', 'page']);
+    expect(b(focus: 'booking').take(2), ['booking', 'page'], reason: '自己選了訂位就照選的');
+    expect(ids(buildStartTodos(
+        m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, storeKind: 'bar')), ids(todos()));
+  });
+
   test('照「最想先解決什麼」排：選的那幾件排最前面，其餘照原本順序', () {
     expect(ids(todos(focus: 'money')), [
       'revenue',
