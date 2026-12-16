@@ -1,4 +1,6 @@
 // 自動更新（老闆 2026-12-08「不要手動按更新」）：什麼時候自己換新版、什麼時候不換。
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/auto_update.dart';
@@ -332,5 +334,13 @@ void main() {
       await secs(tester, f, 5);
       expect(f.reloads, isEmpty);
     });
+  });
+
+  // 老闆 2026-12-16 選「更新時不跳提示」：換完新版不再跳「已更新到最新版」（回到更新前那一頁照舊）
+  test('換完新版不跳「已更新到最新版」', () {
+    final main = File('lib/main.dart').readAsStringSync();
+    expect(main.contains('announceUpdated:'), isFalse);
+    expect(main.contains("'已更新到最新版'"), isFalse);
+    expect(main.contains('takeUpdated()'), isTrue);
   });
 }
