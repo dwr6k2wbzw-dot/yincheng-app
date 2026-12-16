@@ -79,6 +79,14 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             throw Exception('message: POS_MENU：餐點名稱不能空白,');
           }
         }
+        // 價錢清空了：不能當成照舊（Codex P2）
+        for (final it in _menu?.items ?? const <PosItem>[]) {
+          final active = _edits[it.id]?['active'] as bool? ?? it.active;
+          final c = _prices[it.id];
+          if (active && c != null && int.tryParse(c.text.trim()) == null) {
+            throw Exception('message: POS_MENU：「${_names[it.id]?.text.trim() ?? it.name}」的價錢要填,');
+          }
+        }
         if (_edits.isNotEmpty)
           await _repo.posMenuQuickSave(_store, _edits.values.toList());
         markPosMenuChanged();

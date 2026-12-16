@@ -60,7 +60,8 @@ class _PosDaySheetState extends State<_PosDaySheet> {
   Widget build(BuildContext context) {
     final s = _s;
     final isToday = _day == bizToday();
-    return Padding(
+    // 分類多也捲得到最下面（Codex P2）
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
       child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,

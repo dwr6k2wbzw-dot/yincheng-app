@@ -443,6 +443,10 @@ class _PosScreenState extends State<PosScreen>
       if (made != null && (pay == null || made.isPaid)) {
         _done((id: made.id, number: made.number, total: made.total),
             pay ?? 'later', received);
+      } else if (made != null) {
+        // 單建好了、錢沒收成：當成送出，請到待收款收（不能再送一張；Codex P2）
+        _done((id: made.id, number: made.number, total: made.total), 'later', null);
+        if (mounted) showMessage(context, '第 ${made.number} 號送出了，但收款沒成功，請到「待收款」再收一次', error: true);
       } else if (mounted) {
         showMessage(context,
             '${friendlyError(e)}${made == null ? (_unsure ? '\n不確定單有沒有送到；網路好了再按一次確認，不會重複收款' : '\n單還沒成立；網路好了再按一次，不會重複收款') : ''}',
