@@ -1,5 +1,6 @@
-// 兩家店：離職＝從員工名單拿掉（老闆 2026-12-12「離職人員改為可以刪除，選項為離職，刪除後舊資料不要動」）。
-// 不刪資料：最後工作日過了就收進最下面「已離職」，可以復職；以前的班照樣留著。
+// 離職＝從員工名單拿掉（老闆 2026-12-12「離職人員改為可以刪除，選項為離職，刪除後舊資料不要動」）。
+// 不刪資料：最後工作日過了就不在名單上，收在右上角「已離職」那頁，可以復職；以前的班照樣留著。
+// 老闆 2026-12-17：已停權跟已離職整併、都不在名單上；按離職就等於 App 停權；掌櫃和兩家店都一樣。
 //   flutter test --platform chrome test/staff_departed_test.dart
 @TestOn('browser')
 library;
@@ -49,7 +50,7 @@ DateTime _yesterday() => bizToday().subtract(const Duration(days: 1));
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  test('兩家店才會從名單拿掉（掌櫃照舊）', () {
+  test('掌櫃和兩家店都從名單拿掉', () {
     expect(leaveRemovesFromList, isTrue);
     final e = StaffEntry(personId: 'a', name: 'a', kind: 'part', active: true, leaveDate: _yesterday());
     expect(isDeparted(e, bizToday()), isTrue);
@@ -58,18 +59,75 @@ void main() {
     expect(isDeparted(null, bizToday()), isFalse);
   });
 
-  testWidgets('最後工作日過了：不在名單上，收在最下面「已離職」，點開還在', (tester) async {
+  testWidgets('最後工作日過了：不在名單上，在右上角「已離職」那頁', (tester) async {
     final repo = await _repo(tester);
     await tester.runAsync(() => repo.saveStaffHr('yc', 'p3', leaveDate: _yesterday()));
     await _open(tester, repo);
-    expect(find.byKey(const Key('staff-person-p3')), findsNothing, reason: '收起來時看不到');
-    expect(find.text('已離職（1）'), findsOneWidget);
-    await tester.tap(find.byKey(const Key('staff-departed')));
+    expect(find.byKey(const Key('staff-person-p3')), findsNothing, reason: '名單上看不到');
+    expect(find.byKey(const Key('staff-departed')), findsNothing, reason: '名單下面不再有「已離職」那一段');
+    expect(find.textContaining('已停權（'), findsNothing, reason: '也沒有「已停權」那一段');
+    await tester.tap(find.byKey(const Key('staff-offlist')));
     await _settle(tester);
+    expect(find.byKey(const Key('staff-offlist-page')), findsOneWidget);
     expect(find.byKey(const Key('staff-person-p3')), findsOneWidget);
     expect(find.byKey(const Key('staff-check-p3-App 帳號-todo')), findsNothing, reason: '離職的人不用再對應帳號');
-    expect(find.textContaining('有人離職：點他選「離職」'), findsOneWidget, reason: '下面的說明也改了');
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.textContaining('右上角「已離職」'), findsOneWidget, reason: '下面的說明寫了去哪裡找');
     expect(find.textContaining('人員不會被刪除'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('離職就等於 App 停權：有帳號的人最後工作日過了，打開員工頁帳號就停權', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.saveStaffHr('yc', 'f2', leaveDate: _yesterday()));
+    await _open(tester, repo);
+    final ms = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(ms.firstWhere((m) => m.userId == 'u3').active, isFalse, reason: '阿哲的帳號停權了');
+    expect(ms.firstWhere((m) => m.userId == 'demo-user').active, isTrue, reason: '老闆自己不動');
+    expect(find.byKey(const Key('staff-person-f2')), findsNothing);
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing, reason: '停權的帳號也不在名單上');
+    await tester.tap(find.byKey(const Key('staff-offlist')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-person-f2')), findsOneWidget);
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing, reason: '同一個人只列一次');
+    expect(find.textContaining('App 帳號已停用'), findsOneWidget);
+    // 復職：回到名單，App 帳號也恢復（老闆）
+    await tester.tap(find.byKey(const Key('staff-person-f2')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-sheet-rejoin')));
+    await _settle(tester);
+    final back = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(back.firstWhere((m) => m.userId == 'u3').active, isTrue, reason: '復職＝帳號也恢復');
+    expect(find.byKey(const Key('staff-person-f2')), findsNothing, reason: '「已離職」那頁沒有他了');
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-person-f2')), findsOneWidget, reason: '回到名單');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('自訂身分（會計）停權：不在名單上，「已離職」那頁寫「停權」，可以恢復', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.updateMember('yc', 'u-acct', active: false));
+    await _open(tester, repo);
+    expect(find.byKey(const Key('staff-member-u-acct')), findsNothing);
+    await tester.tap(find.byKey(const Key('staff-offlist')));
+    await _settle(tester);
+    final sub = find.descendant(of: find.byKey(const Key('staff-member-u-acct')), matching: find.byType(Text));
+    final texts = [for (final t in tester.widgetList<Text>(sub)) t.data ?? ''];
+    expect(texts, contains('停權'), reason: '不是員工身分寫「停權」');
+    expect(texts.any((t) => t.contains('已離職')), isFalse);
+    await tester.tap(find.byKey(const Key('staff-member-u-acct')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-sheet-member')));
+    await _settle(tester);
+    await tester.tap(find.text('恢復權限').last);
+    await _settle(tester);
+    final ms = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(ms.firstWhere((m) => m.userId == 'u-acct').active, isTrue);
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-member-u-acct')), findsOneWidget, reason: '回到名單');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -89,7 +147,7 @@ void main() {
     final repo = await _repo(tester);
     await tester.runAsync(() => repo.saveStaffHr('yc', 'p3', leaveDate: _yesterday()));
     await _open(tester, repo);
-    await tester.tap(find.byKey(const Key('staff-departed')));
+    await tester.tap(find.byKey(const Key('staff-offlist')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-person-p3')));
     await _settle(tester);
@@ -99,7 +157,9 @@ void main() {
     final e = (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((x) => x.personId == 'p3');
     expect(e.leaveDate, isNull);
     expect(e.active, isTrue);
-    expect(find.text('已離職（1）'), findsNothing);
+    expect(find.byKey(const Key('staff-person-p3')), findsNothing, reason: '「已離職」那頁沒有他了');
+    await tester.pageBack();
+    await _settle(tester);
     expect(find.byKey(const Key('staff-person-p3')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
@@ -115,6 +175,7 @@ void main() {
     await _settle(tester);
     expect(find.byKey(const Key('leave-keep')), findsOneWidget);
     expect(find.textContaining('以前的班表、打卡、薪資、交接都原樣保留'), findsOneWidget);
+    expect(find.byType(CheckboxListTile), findsNothing, reason: '不用另外勾停權');
     await tester.tap(find.byKey(const Key('leave-go')));
     await _settle(tester);
     final e = (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((x) => x.personId == 'p3');
@@ -155,6 +216,6 @@ void main() {
     expect(r.shifts.any((s) => s.date == past), isFalse, reason: '過去的班是舊資料，不清');
     expect(r.shifts.every((s) => !s.date.isBefore(today)), isTrue);
     final all = await laterShifts(repo, store, p.id, last, today);
-    expect(all.shifts.any((s) => s.date == past), isTrue, reason: '公版照舊');
+    expect(all.shifts.any((s) => s.date == past), isTrue, reason: '沒指定只清今天起的就全部列');
   });
 }

@@ -8850,6 +8850,34 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<int> stopDepartedAccounts(String storeId) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 只有老闆或店長能處理離職員工的帳號,');
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final gone = {
+      for (final e in await staffDirectory(storeId))
+        if (e.userId != null && e.leaveDate != null && e.leaveDate!.isBefore(today)) e.userId!
+    };
+    var n = 0;
+    for (final (i, m) in _demoMembers.indexed) {
+      if (!m.active || m.role == Role.owner || m.userId == currentUserId || !gone.contains(m.userId)) continue;
+      _demoMembers[i] = MemberInfo(
+          userId: m.userId,
+          displayName: m.displayName,
+          role: m.role,
+          active: false,
+          email: m.email,
+          perms: m.perms,
+          effective: m.effective,
+          label: m.label,
+          kiosk: m.kiosk);
+      n++;
+    }
+    return n;
+  }
+
+  @override
   Future<void> verifyBinding(
     String personId,
     String userId, {
