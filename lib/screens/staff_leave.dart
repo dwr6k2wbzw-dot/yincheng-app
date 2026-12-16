@@ -2,18 +2,17 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-/// 兩家店：設定離職＝從員工名單拿掉（老闆 2026-12-12「離職人員改為可以刪除，選項為離職，刪除後舊資料不要動」）。
+/// 設定離職＝從員工名單拿掉（老闆 2026-12-12「離職人員改為可以刪除，選項為離職，刪除後舊資料不要動」）。
 /// 不是真的刪掉資料列：存最後工作日（shift_people_hr.leave_date），過了那天不再加入排班（active=false），
-/// 員工頁把他收進最下面的「已離職」；以前的班表、打卡、薪資、交接、待匯款都照原樣，名字照樣顯示。
-/// 公版照舊（名單上標「已離職」，畫面不變）；要給公版也用，把這裡改成 true。
-bool get leaveRemovesFromList => !AppConfig.selfSignup;
+/// 員工頁不再列他，收在右上角「已離職」；以前的班表、打卡、薪資、交接、待匯款都照原樣，名字照樣顯示。
+/// 老闆 2026-12-17「已離職或停權的就不要再出現在名單裡」「掌櫃和兩家店都一樣」：公版也一樣。
+bool get leaveRemovesFromList => true;
 
 /// 最後工作日已經過了＝離職、不在員工名單上
 bool isDeparted(StaffEntry? e, DateTime today) => e?.leaveDate != null && e!.leaveDate!.isBefore(today);
@@ -23,8 +22,9 @@ bool isDeparted(StaffEntry? e, DateTime today) => e?.leaveDate != null && e!.lea
 /// 歷史班表、打卡、薪資單都留著；離職日之後的月份資料庫本來就不算薪資（payroll_in_period）。
 /// 回傳 true＝設定好了。
 ///
-/// [accountUserId]＋[canStopAccount]（兩家店、老闆）：他有 App 帳號、最後工作日已經過了，可以順手停權（預設打勾）。
-/// [accountActive]＝false：帳號已經停權，不再提醒。
+/// 老闆 2026-12-17「按離職就等同於 app 停權」：他有 App 帳號就一起停權，不用另外勾；
+/// 最後工作日已經過了馬上停（ops 0279，老闆、店長都能），訂在之後的那天過了自動停（每天 00:05）。
+/// [accountActive]＝false：帳號已經停權。[canStopAccount] 舊參數，不再用。
 Future<bool> showStaffLeaveFlow(BuildContext context,
     {required Membership membership,
     required StaffEntry entry,
@@ -62,20 +62,14 @@ Future<bool> showStaffLeaveFlow(BuildContext context,
   final f = DateFormat('M/d');
   final account = accountUserId ?? entry.userId;
   if (removes) {
-    final r = await _removeDialog(context,
-        entry: entry,
-        day: day,
-        today: today,
-        later: later,
-        hasAccount: account != null && accountActive != false,
-        canStopAccount: canStopAccount,
-        isOwner: membership.role == Role.owner);
-    if (r == null || !context.mounted) return false;
+    final go = await _removeDialog(context,
+        entry: entry, day: day, today: today, later: later, hasAccount: account != null && accountActive != false);
+    if (go != true || !context.mounted) return false;
     final ok = await _saveLeave(context, membership, entry, person, day, today, later);
     if (!ok || !context.mounted) return false;
-    if (r.stopAccount && account != null) {
+    if (account != null && accountActive != false && day.isBefore(today)) {
       try {
-        await repo.updateMember(membership.storeId, account, active: false);
+        await repo.stopDepartedAccounts(membership.storeId);
       } catch (e) {
         if (context.mounted) showMessage(context, '已設定離職，但 App 帳號沒有停權成功：${friendlyError(e)}', error: true);
       }
@@ -166,74 +160,52 @@ Future<({List<({DateTime date, String mark})> shifts, ShiftPerson? person})> lat
   return (shifts: out, person: person);
 }
 
-/// 兩家店的離職確認：會從名單拿掉、舊資料都留著；他有 App 帳號時（老闆、最後工作日已經過了）可以順手停權。
-/// 回傳 null＝取消
-Future<({bool stopAccount})?> _removeDialog(BuildContext context,
+/// 離職確認：會從名單拿掉、App 帳號一起停權、舊資料都留著。回傳 true＝確定
+Future<bool?> _removeDialog(BuildContext context,
     {required StaffEntry entry,
     required DateTime day,
     required DateTime today,
     required List<({DateTime date, String mark})> later,
-    required bool hasAccount,
-    required bool canStopAccount,
-    required bool isOwner}) {
+    required bool hasAccount}) {
   final f = DateFormat('M/d');
   final gone = day.isBefore(today); // 最後工作日已經過了：確定後馬上從名單拿掉
-  final canStop = hasAccount && canStopAccount && gone;
-  var stop = canStop;
-  return showDialog<({bool stopAccount})>(
+  return showDialog<bool>(
     context: context,
-    builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
-        title: Text('${entry.name} 離職'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('最後工作日：${DateFormat('yyyy/M/d').format(day)}', style: const TextStyle(fontWeight: AppFont.heading)),
+    builder: (c) => AlertDialog(
+      title: Text('${entry.name} 離職'),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('最後工作日：${DateFormat('yyyy/M/d').format(day)}', style: const TextStyle(fontWeight: AppFont.heading)),
+          const SizedBox(height: 8),
+          Text(gone ? '確定後，他會從員工名單和排班選單拿掉。' : '${f.format(day)} 過了之後，他會從員工名單和排班選單拿掉；在那之前照常排班、打卡。'),
+          if (hasAccount) ...[
             const SizedBox(height: 8),
-            Text(gone ? '確定後，他會從員工名單和排班選單拿掉。' : '${f.format(day)} 過了之後，他會從員工名單和排班選單拿掉；在那之前照常排班、打卡。'),
+            Text(gone ? 'App 帳號一起停權，他登不進這家店。' : 'App 帳號 ${f.format(day)} 過了之後自動停權。', key: const Key('leave-stop-account')),
+          ],
+          const SizedBox(height: 8),
+          const Text('以前的班表、打卡、薪資、交接都原樣保留，舊班表上照樣顯示他的名字。', key: Key('leave-keep')),
+          if (later.isNotEmpty) ...[
             const SizedBox(height: 8),
-            const Text('以前的班表、打卡、薪資、交接都原樣保留，舊班表上照樣顯示他的名字。', key: Key('leave-keep')),
-            if (later.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                  '之後排好的 ${later.length} 格班會清掉：${later.take(8).map((x) => '${f.format(x.date)} ${x.mark}').join('、')}${later.length > 8 ? '…' : ''}'),
-            ],
-            if (canStop) ...[
-              const SizedBox(height: 4),
-              CheckboxListTile(
-                key: const Key('leave-stop-account'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: stop,
-                onChanged: (v) => set(() => stop = v ?? false),
-                title: const Text('同時停用他的 App 帳號'),
-                subtitle: const Text('停用後他登不進這家店；之後可以恢復', style: TextStyle(fontSize: AppType.small)),
-              ),
-            ] else if (hasAccount) ...[
-              const SizedBox(height: 12),
-              Text(
-                  !isOwner
-                      ? '他的 App 帳號還能登入，請老闆停權'
-                      : gone
-                          ? '他的 App 帳號還能登入：到員工頁最下面「已離職」點他停權'
-                          : '他的 App 帳號還能登入：${f.format(day)} 過了之後，到員工頁最下面「已離職」點他停權',
-                  key: const Key('leave-remind'), style: TextStyle(color: AppColors.warn)),
-            ],
-          ]),
-        ),
-        actions: [
-          TextButton(key: const Key('leave-cancel'), onPressed: () => Navigator.pop(c), child: const Text('取消')),
-          FilledButton(
-              key: const Key('leave-go'),
-              style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
-              onPressed: () => Navigator.pop(c, (stopAccount: stop)),
-              child: const Text('確定離職')),
-        ],
+            Text(
+                '之後排好的 ${later.length} 格班會清掉：${later.take(8).map((x) => '${f.format(x.date)} ${x.mark}').join('、')}${later.length > 8 ? '…' : ''}'),
+          ],
+          const SizedBox(height: 8),
+          Text('之後要找他：員工頁右上角「已離職」，可以讓他復職。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ]),
       ),
+      actions: [
+        TextButton(key: const Key('leave-cancel'), onPressed: () => Navigator.pop(c), child: const Text('取消')),
+        FilledButton(
+            key: const Key('leave-go'),
+            style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+            onPressed: () => Navigator.pop(c, true),
+            child: const Text('確定離職')),
+      ],
     ),
   );
 }
 
-/// 讓離職的人回到名單（按錯、回來上班）：清掉離職日、重新加入排班。App 帳號停權了要另外恢復
+/// 讓離職的人回到名單（按錯、回來上班）：清掉離職日、重新加入排班。App 帳號由員工頁接著恢復（老闆）
 Future<bool> rejoinStaff(BuildContext context,
     {required Membership membership, required StaffEntry entry, ShiftPerson? person}) async {
   final repo = AppScope.of(context).repo;

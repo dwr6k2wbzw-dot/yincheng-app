@@ -156,6 +156,9 @@ abstract class Repository {
   Future<void> revokeInvite(String inviteId);
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active});
 
+  /// 離職就等於 App 停權（ops 0279，老闆、店長）：最後工作日已經過了的人連到的帳號停權；回停了幾個
+  Future<int> stopDepartedAccounts(String storeId);
+
   // 營運總覽（老闆／店長）
   Future<MonthlySummary> monthlySummary(String storeId, DateTime month);
   /// 一次查好幾個月（總覽要本月＋前 3 個月：原本每個月各查兩次、一共 8 個請求，改成 2 個；2026-11-30 健檢）。

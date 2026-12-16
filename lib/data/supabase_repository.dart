@@ -4048,6 +4048,10 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('staff_directory', params: {'p_store': storeId})).map(StaffEntry.fromRow).toList();
 
   @override
+  Future<int> stopDepartedAccounts(String storeId) async =>
+      ((await _db.rpc('staff_stop_departed_accounts', params: {'p_store': storeId})) as num?)?.toInt() ?? 0;
+
+  @override
   Future<void> verifyBinding(String personId, String userId, {bool verify = true}) =>
       _db.rpc('staff_verify_binding', params: {'p_person': personId, 'p_user': userId, 'p_verify': verify});
 
