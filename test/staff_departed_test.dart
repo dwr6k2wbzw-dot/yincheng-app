@@ -131,6 +131,53 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('班表上的員工帳號停權、沒設離職：也不在名單上，在「已離職」寫「已離職」，可以恢復（Codex P2）', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.updateMember('yc', 'u3', active: false));
+    await _open(tester, repo);
+    expect(find.byKey(const Key('staff-person-f2')), findsNothing, reason: '停權的員工不在名單上');
+    await tester.tap(find.byKey(const Key('staff-offlist')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-person-f2')), findsOneWidget, reason: '在「已離職」那頁找得到');
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing, reason: '同一個人只列一次');
+    expect(find.descendant(of: find.byKey(const Key('staff-person-f2')), matching: find.textContaining('已離職')),
+        findsOneWidget, reason: '員工身分寫「已離職」');
+    await tester.tap(find.byKey(const Key('staff-person-f2')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-sheet-member')));
+    await _settle(tester);
+    await tester.tap(find.text('恢復權限').last);
+    await _settle(tester);
+    final ms = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(ms.firstWhere((m) => m.userId == 'u3').active, isTrue);
+    expect(find.byKey(const Key('staff-person-f2')), findsNothing, reason: '「已離職」那頁沒有他了');
+    await tester.pageBack();
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-person-f2')), findsOneWidget, reason: '回到名單');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('取消還沒到的離職：老闆另外停的帳號不會跟著恢復（Codex P2）', (tester) async {
+    final repo = await _repo(tester);
+    await tester.runAsync(() => repo.saveStaffHr('yc', 'f2', leaveDate: bizToday().add(const Duration(days: 3))));
+    await tester.runAsync(() => repo.updateMember('yc', 'u3', active: false));
+    await _open(tester, repo);
+    await tester.tap(find.byKey(const Key('staff-offlist')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-person-f2')));
+    await _settle(tester);
+    expect(find.text('取消離職'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('staff-sheet-rejoin')));
+    await _settle(tester);
+    final e = (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((x) => x.personId == 'f2');
+    expect(e.leaveDate, isNull, reason: '離職取消了');
+    final ms = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(ms.firstWhere((m) => m.userId == 'u3').active, isFalse, reason: '帳號是另外停的，不跟著打開');
+    expect(find.textContaining('App 帳號還是停權'), findsOneWidget);
+    expect(find.byKey(const Key('staff-person-f2')), findsOneWidget, reason: '帳號還停權，還在「已離職」那頁');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('排班人員：已經離職的人不列（老闆 2026-12-12）', (tester) async {
     final repo = await _repo(tester);
     await tester.runAsync(() => repo.saveStaffHr('yc', 'p3', leaveDate: _yesterday()));
