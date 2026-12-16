@@ -73,7 +73,6 @@ class _InviteScreenState extends State<InviteScreen> {
   /// 自訂成員只能邀自己是老闆的店（資料庫也擋）
   List<Membership> get _storeChoices =>
       _custom ? widget.ownerStores.where((s) => s.role == Role.owner).toList() : widget.ownerStores;
-  // 公版：沒填好的寫在那一欄下面、一次列出來（試用報告 2026-12-02：底部提示條一次只講一項）
   String? _nameErr, _storesErr;
 
   @override
@@ -94,15 +93,7 @@ class _InviteScreenState extends State<InviteScreen> {
       });
 
   void _toggleCustom(String k, bool on) => setState(() {
-        final next = Map<String, bool>.of(_customPerms);
-        for (final e in permLinked(k, on).entries) {
-          if (e.value == permDefault(Role.parttime, e.key)) {
-            next.remove(e.key);
-          } else {
-            next[e.key] = e.value;
-          }
-        }
-        _customPerms = next;
+        _customPerms = customPermsToggle(_customPerms, k, on);
         _preset = null;
       });
 
@@ -117,95 +108,39 @@ class _InviteScreenState extends State<InviteScreen> {
 
   List<Widget> _customSection() => [
         const SizedBox(height: 4),
-        Container(
-          key: const Key('invite-custom-section'),
-          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
-          decoration: BoxDecoration(
-            border: Border.all(color: AppColors.line),
-            borderRadius: BorderRadius.circular(AppRadius.lg),
-          ),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            TextField(
-              key: const Key('invite-custom-label'),
-              controller: _label,
-              maxLength: 12,
-              onChanged: (_) {
-                if (_labelErr != null) setState(() => _labelErr = null);
-              },
-              decoration: InputDecoration(
-                  labelText: '稱呼（名單上顯示，例如：會計）',
-                  prefixIcon: const Icon(Icons.sell_outlined),
-                  errorText: _labelErr),
-            ),
-            Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final (name, perms) in customPresets)
-                SelectChip(
-                  key: Key('invite-preset-$name'),
-                  label: Text(name),
-                  selected: _preset == name,
-                  onSelected: (_) => _applyPreset(name, perms),
-                ),
-              SelectChip(
-                key: const Key('invite-preset-reset'),
-                label: const Text('跟兼職一樣'),
-                selected: _customPerms.isEmpty && _preset == null,
-                onSelected: (_) => setState(() {
-                  _customPerms = const {};
-                  _preset = null;
-                }),
-              ),
-            ]),
-            const SizedBox(height: 4),
-            Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-            PermSwitchList(
-              values: permsEffective(Role.parttime, _customPerms),
-              adjusted: _customPerms.keys.toSet(),
-              adjustedText: '跟兼職不同',
-              onChanged: _toggleCustom,
-            ),
-            const SizedBox(height: 12),
-          ]),
+        CustomPermsEditor(
+          keyPrefix: 'invite',
+          label: _label,
+          perms: _customPerms,
+          preset: _preset,
+          labelErr: _labelErr,
+          onLabelChanged: () {
+            if (_labelErr != null) setState(() => _labelErr = null);
+          },
+          onToggle: _toggleCustom,
+          onPreset: _applyPreset,
+          onReset: () => setState(() {
+            _customPerms = const {};
+            _preset = null;
+          }),
         ),
       ];
 
   Future<void> _create() async {
     final name = _name.text.trim();
     final label = _label.text.trim();
-    if (_custom) {
-      setState(() => _labelErr = label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null);
-      if (_labelErr != null && !AppConfig.selfSignup) {
-        showMessage(context, _labelErr!, error: true);
-        return;
-      }
-    }
-    if (AppConfig.selfSignup) {
-      setState(() {
-        _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
-        _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
-        _personErr = _shift != 'person'
-            ? null
-            : _person == null
-                ? '請選他是班表上的誰'
-                : (_personMode ? null : '他已經在班表上時，只能邀這一家店');
-      });
-      if (_nameErr != null || _storesErr != null || _personErr != null || (_custom && _labelErr != null)) return;
-    } else {
-      if (name.isEmpty) {
-        showMessage(context, '請輸入名字', error: true);
-        return;
-      }
-      if (_stores.isEmpty) {
-        showMessage(context, '請至少選一家店', error: true);
-        return;
-      }
-      if (_shift == 'person' && (_person == null || !_personMode)) {
-        showMessage(context, _person == null ? '請選他是班表上的誰' : '他已經在班表上時，只能邀這一家店', error: true);
-        return;
-      }
-    }
+    // 三個版本一樣（老闆 2026-12-16「兩間店也改成跟公版一樣」）：沒填好的寫在那一欄下面、一次列出來
+    setState(() {
+      _labelErr = _custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
+      _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
+      _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
+      _personErr = _shift != 'person'
+          ? null
+          : _person == null
+              ? '請選他是班表上的誰'
+              : (_personMode ? null : '他已經在班表上時，只能邀這一家店');
+    });
+    if (_nameErr != null || _storesErr != null || _personErr != null || _labelErr != null) return;
     final repo = AppScope.of(context).repo;
     setState(() => _busy = true);
     try {
@@ -312,7 +247,7 @@ class _InviteScreenState extends State<InviteScreen> {
         value: 'none',
         groupValue: _shift,
         onChanged: (v) => setState(() => _shift = v!),
-        title: const Text('不排班'),
+        title: const Text('只用 App，不上班表'),
         subtitle: const Text('只用 App、不在班表上的人（例如另一位老闆、會計）', style: TextStyle(fontSize: AppType.small)),
         contentPadding: EdgeInsets.zero,
       ),

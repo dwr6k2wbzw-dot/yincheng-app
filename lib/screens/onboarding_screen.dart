@@ -361,7 +361,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   Future<void> _openMembers() async {
     await Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) => StaffScreen(membership: widget.membership, initialView: 'people'),
+        builder: (_) => StaffScreen(membership: widget.membership),
       ),
     );
     await _refresh();

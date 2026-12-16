@@ -50,9 +50,9 @@ void main() {
     await tester.tap(find.descendant(of: seg, matching: find.text('排班')));
     await _settle(tester);
     expect(((await me()).active, (await me()).supportOnly), (true, false));
-    await tester.tap(find.descendant(of: seg, matching: find.text('不排班')));
+    await tester.tap(find.descendant(of: seg, matching: find.text('只手動排班')));
     await _settle(tester);
-    expect(((await me()).active, (await me()).supportOnly), (true, true), reason: '不排班＝能打卡、自動排班不排');
+    expect(((await me()).active, (await me()).supportOnly), (true, true), reason: '只手動排班＝能打卡、自動排班不排');
     expect(tester.takeException(), isNull);
     await tester.tap(find.byKey(const Key('shift-people-staff')));
     await _settle(tester);

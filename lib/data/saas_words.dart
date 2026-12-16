@@ -30,5 +30,6 @@ String saasWords(String s) {
 /// 公版換成白話；兩家店原樣
 String sw(String s) => AppConfig.selfSignup ? saasWords(s) : s;
 
-/// 公版：帳號的「對應」說成「連結」（員工頁、邀請，修改清單 #30）；兩家店原樣
-String swBind(String s) => AppConfig.selfSignup ? saasWords(s).replaceAll('對應', '連結') : s;
+/// 帳號的「對應」說成「連結」（員工頁、邀請，修改清單 #30）。
+/// 老闆 2026-12-16「兩間店也改成跟公版一樣的員工頁內容」：三個版本都這樣說
+String swBind(String s) => saasWords(s).replaceAll('對應', '連結');

@@ -182,3 +182,16 @@ const customPresets = <(String, Map<String, bool>)>[
   ('外場主管', {'schedule': true, 'attendance': true}),
   ('只看訂位', {'handover': false, 'stock': false, 'docs': false}),
 ];
+
+/// 自訂成員：按一個開關後要存的樣子（從兼職能看的開始；跟兼職一樣的拿掉，連動的一起改）
+Map<String, bool> customPermsToggle(Map<String, bool> current, String key, bool on) {
+  final next = Map<String, bool>.of(current);
+  for (final e in permLinked(key, on).entries) {
+    if (e.value == permDefault(Role.parttime, e.key)) {
+      next.remove(e.key);
+    } else {
+      next[e.key] = e.value;
+    }
+  }
+  return next;
+}

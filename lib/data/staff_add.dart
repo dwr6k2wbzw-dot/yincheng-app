@@ -1,4 +1,3 @@
-import '../config.dart';
 import 'models.dart';
 
 /// 員工設定簡化（ops 0252，老闆 2026-12-12「邀請、對應帳號、加入排班這些設定改成簡單易懂」）。
@@ -7,8 +6,9 @@ import 'models.dart';
 
 /// 這家店對這個人：排班／不排班（老闆 2026-12-12 晚上：只分這兩種）。
 /// 不排班＝資料庫的 support_only（能打卡、可以手動排，自動排班不排他）；以前停用（active＝false）的也算不排班。
-/// 「不排班」的短標籤：公版改叫「只手動排班」，不然看起來像完全不能排（GPT63D-06）；兩家店照舊
-String get noAutoShiftLabel => AppConfig.selfSignup ? '只手動排班' : '不排班';
+/// 「不排班」的短標籤：叫「只手動排班」，不然看起來像完全不能排（GPT63D-06）。
+/// 老闆 2026-12-16：員工頁多了「不上班表，只用 App」，兩家店也改叫「只手動排班」，免得兩個「不排班」分不清
+const noAutoShiftLabel = '只手動排班';
 
 String staffShiftMode(ShiftPerson p) => p.active && !p.supportOnly ? 'on' : 'off';
 
