@@ -61,15 +61,11 @@ await tap('林會計');
 await shot('權限頁-自訂成員-會計');
 await scroll(800); await shot('權限頁-自訂成員-會計-下面');
 await scroll(800); await shot('權限頁-自訂成員-會計-最下面');
-await p.goBack().catch(() => {});
-await p.keyboard.press('Escape'); await p.waitForTimeout(800);
 await tap('返回') || await tap('Back');
 fs.writeFileSync(`${out}/labels-staff.txt`, (await labels()).join('\n'));
 await scroll(-3000);
 // 一般正職的權限頁（照身分預設）
-const names = (await labels()).filter((s) => s.includes('權限照'));
-fs.appendFileSync(`${out}/labels-staff.txt`, '\n=== rows\n' + names.join('\n'));
-if (names.length) { await tap(names[0].split('|')[0].split('\n')[0].slice(0, 6)); await shot('權限頁-照身分預設'); await tap('返回') || await tap('Back'); }
+if (await tap('示範員工')) { await shot('權限頁-照身分預設-正職'); await p.keyboard.press('Escape'); await tap('返回') || await tap('Back'); await scroll(-3000); }
 // 邀請成員 → 自訂
 await tap('邀請成員');
 await shot('邀請成員');
