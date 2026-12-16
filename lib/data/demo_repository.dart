@@ -2304,7 +2304,8 @@ class DemoRepository implements Repository {
         invitedBy: i.invitedBy,
         shiftMode: i.shiftMode,
         shiftPersonId: i.shiftPersonId,
-        label: lbl);
+        label: lbl,
+        perms: Map.of(perms));
     return code;
   }
 

@@ -735,10 +735,14 @@ class _StaffScreenState extends State<StaffScreen> {
     final String code;
     try {
       // 加入後班表怎麼辦照原本那張（ops 0204）；舊的邀請沒有這個設定，照舊
-      code = i.shiftMode == null
-          ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
-          : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
-              mode: i.shiftMode!, personId: i.shiftPersonId);
+      // 自訂成員（有稱呼）：稱呼和開關照原本那張帶過去，不會變成一般兼職（Codex 2026-12-16）
+      code = i.label != null
+          ? await repo.createCustomInvite([widget.membership.storeId], i.displayName, i.label!, i.perms,
+              mode: i.shiftMode ?? 'none', personId: i.shiftPersonId)
+          : i.shiftMode == null
+              ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
+              : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
+                  mode: i.shiftMode!, personId: i.shiftPersonId);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
@@ -753,7 +757,7 @@ class _StaffScreenState extends State<StaffScreen> {
     if (!mounted) return;
     _reload();
     await showInviteCodeDialog(context,
-        code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role);
+        code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role, roleText: i.label);
     if (revokeErr != null && mounted) {
       showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按 ✕ 取消舊的', error: true);
     }

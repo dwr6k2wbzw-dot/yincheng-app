@@ -1144,6 +1144,9 @@ class MemberInvite {
 
   /// 自訂成員的邀請（ops 0275）：稱呼，例如「會計」
   final String? label;
+
+  /// 自訂成員的邀請（ops 0275）：調過的開關；重發時照樣帶過去
+  final Map<String, bool> perms;
   MemberInvite(
       {required this.id,
       required this.displayName,
@@ -1154,7 +1157,8 @@ class MemberInvite {
       this.kiosk = false,
       this.shiftMode,
       this.shiftPersonId,
-      this.label});
+      this.label,
+      this.perms = const {}});
   bool get expired => expiresAt.isBefore(DateTime.now());
   factory MemberInvite.fromRow(Map<String, dynamic> r) => MemberInvite(
         id: r['id'] as String,
@@ -1166,7 +1170,11 @@ class MemberInvite {
         kiosk: r['kiosk'] == true,
         shiftMode: r['shift_mode'] as String?,
         shiftPersonId: r['shift_person_id'] as String?,
-        label: r['label'] as String?);
+        label: r['label'] as String?,
+        perms: {
+          for (final e in ((r['perms'] as Map?) ?? const {}).entries)
+            if (e.value is bool) e.key as String: e.value as bool
+        });
 }
 
 /// 廠商銷貨單（小城外：掃描單據整理；只是明細參考，不影響成本率）

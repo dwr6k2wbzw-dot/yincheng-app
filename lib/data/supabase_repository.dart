@@ -327,7 +327,7 @@ class SupabaseRepository implements Repository {
     List<Map<String, dynamic>> rows;
     try {
       // ops 0275：自訂成員的稱呼
-      rows = await read('$base, shift_mode, shift_person_id, label');
+      rows = await read('$base, shift_mode, shift_person_id, label, perms');
     } on PostgrestException catch (e) {
       if (e.code != '42703' && e.code != 'PGRST204' && e.code != '42501') rethrow;
       try {
