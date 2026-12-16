@@ -1,0 +1,169 @@
+import 'package:flutter/material.dart';
+
+import '../data/models.dart';
+import '../theme.dart';
+import 'common.dart';
+
+/// 一個人的權限開關（ops 0275，老闆 2026-12-16「操作及解讀容易跟方便」）：
+/// 分三組（每天的工作／排班與員工／錢），每個開關下面一句話講「現在這樣他能做什麼」；
+/// 跟身分預設不一樣的那幾個標「已調整」，一眼看出動過哪裡。
+/// [onChanged] 是 null＝只能看（店長、老闆自己、停權的人）。
+class PermSwitchList extends StatelessWidget {
+  const PermSwitchList({
+    super.key,
+    required this.values,
+    required this.adjusted,
+    this.onChanged,
+    this.busyKey,
+    this.adjustedText = '已調整',
+  });
+
+  /// 11 塊現在開著還是關著
+  final Map<String, bool> values;
+
+  /// 跟預設不一樣的那幾塊
+  final Set<String> adjusted;
+  final void Function(String key, bool on)? onChanged;
+
+  /// 正在存的那一塊（轉圈、先不能再按）
+  final String? busyKey;
+  final String adjustedText;
+
+  @override
+  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (final g in permGroups) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
+            child:
+                Text(g, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
+          ),
+          SectionCard(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            // ListTile 的水波紋畫在最近的 Material 上，卡片有底色會蓋掉
+            child: Material(
+              type: MaterialType.transparency,
+              child: Column(children: [
+                for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
+                  if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
+                  _tile(a),
+                ],
+              ]),
+            ),
+          ),
+        ],
+      ]);
+
+  Widget _tile(PermArea a) {
+    final on = values[a.key] ?? false;
+    final changed = adjusted.contains(a.key);
+    final busy = busyKey == a.key;
+    return MergeSemantics(
+      child: SwitchListTile(
+        key: Key('perm-switch-${a.key}'),
+        contentPadding: const EdgeInsets.fromLTRB(16, 2, 8, 2),
+        value: on,
+        onChanged: onChanged == null || busyKey != null ? null : (v) => onChanged!(a.key, v),
+        title: Row(children: [
+          Flexible(child: Text(a.title, style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
+          if (changed) ...[
+            const SizedBox(width: 8),
+            Container(
+              key: Key('perm-adjusted-${a.key}'),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+              decoration: BoxDecoration(
+                color: AppColors.warn.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(AppRadius.xs),
+              ),
+              child: Text(adjustedText, style: TextStyle(color: AppColors.warn, fontSize: AppType.caption)),
+            ),
+          ],
+          if (busy) ...[
+            const SizedBox(width: 8),
+            const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
+          ],
+        ]),
+        subtitle: Text(on ? a.on : a.off,
+            style: TextStyle(fontSize: AppType.small, color: on ? null : AppColors.muted, height: 1.4)),
+      ),
+    );
+  }
+}
+
+/// 自訂成員的設定區塊（員工頁的「新增員工」和「邀請他用 App」共用）：稱呼、快速範本、開關。
+/// 狀態放在外面那一頁；這裡只負責畫、把按了什麼傳回去。
+class CustomPermsEditor extends StatelessWidget {
+  const CustomPermsEditor({
+    super.key,
+    required this.keyPrefix,
+    required this.label,
+    required this.perms,
+    required this.preset,
+    required this.onLabelChanged,
+    required this.onToggle,
+    required this.onPreset,
+    required this.onReset,
+    this.labelErr,
+  });
+
+  /// 測試用的 key 開頭（例如 invite、staff-add）
+  final String keyPrefix;
+  final TextEditingController label;
+
+  /// 跟兼職預設不一樣的那幾塊
+  final Map<String, bool> perms;
+
+  /// 點了哪個快速範本（畫面標示用）
+  final String? preset;
+  final String? labelErr;
+  final VoidCallback onLabelChanged;
+  final void Function(String key, bool on) onToggle;
+  final void Function(String name, Map<String, bool> perms) onPreset;
+  final VoidCallback onReset;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        key: Key('$keyPrefix-custom-section'),
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+        decoration: BoxDecoration(
+          border: Border.all(color: AppColors.line),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          TextField(
+            key: Key('$keyPrefix-custom-label'),
+            controller: label,
+            maxLength: 12,
+            onChanged: (_) => onLabelChanged(),
+            decoration: InputDecoration(
+                labelText: '稱呼（名單上顯示，例如：會計）', prefixIcon: const Icon(Icons.sell_outlined), errorText: labelErr),
+          ),
+          Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          const SizedBox(height: 6),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final (name, p) in customPresets)
+              SelectChip(
+                key: Key('$keyPrefix-preset-$name'),
+                label: Text(name),
+                selected: preset == name,
+                onSelected: (_) => onPreset(name, p),
+              ),
+            SelectChip(
+              key: Key('$keyPrefix-preset-reset'),
+              label: const Text('跟兼職一樣'),
+              selected: perms.isEmpty && preset == null,
+              onSelected: (_) => onReset(),
+            ),
+          ]),
+          const SizedBox(height: 4),
+          Text('開關從兼職能看的開始；打開＝多給，關掉＝不讓他看。標「跟兼職不同」的是你調過的。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          PermSwitchList(
+            values: permsEffective(Role.parttime, perms),
+            adjusted: perms.keys.toSet(),
+            adjustedText: '跟兼職不同',
+            onChanged: onToggle,
+          ),
+          const SizedBox(height: 12),
+        ]),
+      );
+}

@@ -10,6 +10,7 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/perm_switches.dart';
 
 /// 各身分能看到什麼（顯示在邀請與修改身分的選項下方）
 const roleHints = {
@@ -61,44 +62,97 @@ class _InviteScreenState extends State<InviteScreen> {
   late Role _role = widget.person?.isFull == true ? Role.staff : Role.parttime;
   late final Set<String> _stores = {widget.current.storeId};
   bool _busy = false;
-  // 公版：沒填好的寫在那一欄下面、一次列出來（試用報告 2026-12-02：底部提示條一次只講一項）
+  // 自訂成員（ops 0275，老闆 2026-12-16）：只有老闆能邀；從兼職能看的開始，一塊一塊多開或關掉
+  bool _custom = false;
+  final _label = TextEditingController();
+  Map<String, bool> _customPerms = const {}; // 跟兼職預設不一樣的那幾塊
+  String? _labelErr;
+  String? _preset; // 點了哪個快速範本（畫面標示用）
+  bool get _canCustom => widget.current.role == Role.owner;
+
+  /// 自訂成員只能邀自己是老闆的店（資料庫也擋）
+  List<Membership> get _storeChoices =>
+      _custom ? widget.ownerStores.where((s) => s.role == Role.owner).toList() : widget.ownerStores;
   String? _nameErr, _storesErr;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _label.dispose();
+    super.dispose();
+  }
+
+  void _setCustom(bool on) => setState(() {
+        _custom = on;
+        if (on) {
+          // 自訂成員多半是會計、另一位老闆這類不排班的人：預設「不排班」（已經選好班表上的人就不動）
+          if (_shift == 'new') _shift = 'none';
+          _stores.removeWhere((id) => !_storeChoices.any((s) => s.storeId == id));
+          if (_stores.isEmpty && _storeChoices.isNotEmpty) _stores.add(_storeChoices.first.storeId);
+        }
+      });
+
+  void _toggleCustom(String k, bool on) => setState(() {
+        _customPerms = customPermsToggle(_customPerms, k, on);
+        _preset = null;
+      });
+
+  void _applyPreset(String name, Map<String, bool> perms) => setState(() {
+        _customPerms = permsNormalize(Role.parttime, perms);
+        _preset = name;
+        if (_label.text.trim().isEmpty || customPresets.any((p) => p.$1 == _label.text.trim())) {
+          _label.text = name;
+          _labelErr = null;
+        }
+      });
+
+  List<Widget> _customSection() => [
+        const SizedBox(height: 4),
+        CustomPermsEditor(
+          keyPrefix: 'invite',
+          label: _label,
+          perms: _customPerms,
+          preset: _preset,
+          labelErr: _labelErr,
+          onLabelChanged: () {
+            if (_labelErr != null) setState(() => _labelErr = null);
+          },
+          onToggle: _toggleCustom,
+          onPreset: _applyPreset,
+          onReset: () => setState(() {
+            _customPerms = const {};
+            _preset = null;
+          }),
+        ),
+      ];
 
   Future<void> _create() async {
     final name = _name.text.trim();
-    if (AppConfig.selfSignup) {
-      setState(() {
-        _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
-        _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
-        _personErr = _shift != 'person'
-            ? null
-            : _person == null
-                ? '請選他是班表上的誰'
-                : (_personMode ? null : '他已經在班表上時，只能邀這一家店');
-      });
-      if (_nameErr != null || _storesErr != null || _personErr != null) return;
-    } else {
-      if (name.isEmpty) {
-        showMessage(context, '請輸入名字', error: true);
-        return;
-      }
-      if (_stores.isEmpty) {
-        showMessage(context, '請至少選一家店', error: true);
-        return;
-      }
-      if (_shift == 'person' && (_person == null || !_personMode)) {
-        showMessage(context, _person == null ? '請選他是班表上的誰' : '他已經在班表上時，只能邀這一家店', error: true);
-        return;
-      }
-    }
+    final label = _label.text.trim();
+    // 三個版本一樣（老闆 2026-12-16「兩間店也改成跟公版一樣」）：沒填好的寫在那一欄下面、一次列出來
+    setState(() {
+      _labelErr = _custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
+      _nameErr = name.isEmpty ? '請填名字（對方在 App 裡顯示的名字）' : null;
+      _storesErr = _stores.isEmpty ? '請至少選一家店' : null;
+      _personErr = _shift != 'person'
+          ? null
+          : _person == null
+              ? '請選他是班表上的誰'
+              : (_personMode ? null : '他已經在班表上時，只能邀這一家店');
+    });
+    if (_nameErr != null || _storesErr != null || _personErr != null || _labelErr != null) return;
     final repo = AppScope.of(context).repo;
     setState(() => _busy = true);
     try {
-      final code = await repo.createStaffInvite(_stores.toList(), _role, name,
-          mode: _shift, personId: _shift == 'person' ? _person!.id : null);
+      final code = _custom
+          ? await repo.createCustomInvite(_stores.toList(), name, label, permsEffective(Role.parttime, _customPerms),
+              mode: _shift, personId: _shift == 'person' ? _person!.id : null)
+          : await repo.createStaffInvite(_stores.toList(), _role, name,
+              mode: _shift, personId: _shift == 'person' ? _person!.id : null);
       if (!mounted) return;
       final storeNames = widget.ownerStores.where((s) => _stores.contains(s.storeId)).map((s) => s.storeName).join('、');
-      await showInviteCodeDialog(context, code: code, name: name, storeNames: storeNames, role: _role);
+      await showInviteCodeDialog(context,
+          code: code, name: name, storeNames: storeNames, role: _custom ? Role.parttime : _role, roleText: _custom ? label : null);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -193,7 +247,7 @@ class _InviteScreenState extends State<InviteScreen> {
         value: 'none',
         groupValue: _shift,
         onChanged: (v) => setState(() => _shift = v!),
-        title: const Text('不排班'),
+        title: const Text('只用 App，不上班表'),
         subtitle: const Text('只用 App、不在班表上的人（例如另一位老闆、會計）', style: TextStyle(fontSize: AppType.small)),
         contentPadding: EdgeInsets.zero,
       ),
@@ -216,18 +270,33 @@ class _InviteScreenState extends State<InviteScreen> {
           const SizedBox(height: 8),
           Text('身分', style: TextStyle(color: AppColors.muted)),
           for (final r in invitableRoles)
-            RadioListTile<Role>(
+            RadioListTile<Object>(
               value: r,
-              groupValue: _role,
-              onChanged: (v) => setState(() => _role = v!),
+              groupValue: _custom ? 'custom' : _role,
+              onChanged: (v) {
+                _setCustom(false);
+                setState(() => _role = v as Role);
+              },
               title: Text(roleLabel(r)),
               subtitle: Text(roleHints[r]!, style: const TextStyle(fontSize: AppType.small)),
               contentPadding: EdgeInsets.zero,
             ),
-          if (widget.ownerStores.length > 1) ...[
+          if (_canCustom) ...[
+            RadioListTile<Object>(
+              key: const Key('invite-role-custom'),
+              value: 'custom',
+              groupValue: _custom ? 'custom' : _role,
+              onChanged: (_) => _setCustom(true),
+              title: const Text('自訂'),
+              subtitle: const Text('自己決定他能看什麼，例如會計只看錢、外場只看訂位', style: TextStyle(fontSize: AppType.small)),
+              contentPadding: EdgeInsets.zero,
+            ),
+            if (_custom) ..._customSection(),
+          ],
+          if (_storeChoices.length > 1) ...[
             const SizedBox(height: 8),
             Text('加入哪幾家店', style: TextStyle(color: AppColors.muted)),
-            for (final s in widget.ownerStores)
+            for (final s in _storeChoices)
               CheckboxListTile(
                 value: _stores.contains(s.storeId),
                 onChanged: (v) => setState(() {
@@ -257,11 +326,11 @@ class _InviteScreenState extends State<InviteScreen> {
 
 /// 邀請碼產生了：大字顯示一次、複製邀請訊息（公版的訊息帶邀請連結）
 Future<void> showInviteCodeDialog(BuildContext context,
-    {required String code, required String name, required String storeNames, required Role role}) {
+    {required String code, required String name, required String storeNames, required Role role, String? roleText}) {
   final text = inviteMessage(
       name: name,
       storeNames: storeNames,
-      role: roleLabel(role),
+      role: roleText ?? roleLabel(role),
       code: code,
       base: Uri.base,
       saas: AppConfig.selfSignup);

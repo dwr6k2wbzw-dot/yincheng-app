@@ -235,7 +235,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
     final hasSchedule = StoreFeatures.of(m.storeName).schedule;
-    final tabs = widget.saasNav && m.isPartTime
+    // 老闆調過這個人的開關（ops 0275）：分頁照開關排；沒調過的跟原本一模一樣
+    final custom = m.customized;
+    final tabs = custom
+        ? _customTabs(m, kiosk, hasSchedule)
+        : widget.saasNav && m.isPartTime
         ? _saasPartTimeTabs(m, kiosk, hasSchedule)
         : <(Widget, NavigationDestination)>[
             if (kiosk != null && kiosk.storeId == m.storeId)
@@ -267,7 +271,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               ),
               // 訂位是前台天天在用的，放進下方分頁（公版：ChatGPT 驗收 ZG-09，老闆 2026-12-11；
               // 兩家店：老闆 2026-12-14「跟公版一樣」）。總覽的今日訂位卡照樣點得進去
-              // 早餐店、小吃店沒設過線上訂位：這一格換成點單（ops 0275，老闆 2026-12-16）
+              // 早餐店、小吃店沒設過線上訂位：這一格換成點單（ops 0278，老闆 2026-12-16）
               if (state.isPosMode(m.storeId))
                 (
                   PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m),
@@ -312,7 +316,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
               ),
             ],
           ];
-    if (hasSchedule && !(widget.saasNav && m.isPartTime)) {
+    if (hasSchedule && !custom && !(widget.saasNav && m.isPartTime)) {
       tabs.add((
         ScheduleScreen(key: ValueKey('sc-${m.storeId}'), membership: m),
         const NavigationDestination(
@@ -347,7 +351,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               icon: const Icon(Icons.forum_outlined),
                               onPressed: () => _openAssistant(m, labels[tab]),
                             ),
-                    HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m, labeled: wideBar),
+                    if (m.sees('handover'))
+                      HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m.inArea('handover')!, labeled: wideBar),
                     NotificationBell(
                       key: ValueKey('bell-${m.storeId}'),
                       membership: m,
@@ -359,7 +364,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                       tooltip: '更多',
                       onSelected: (v) async {
                         if (v == 'docs') {
-                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m)));
+                          Navigator.of(context)
+                              .push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m.inArea('docs') ?? m)));
                           return;
                         }
                         if (v == 'payables') {
@@ -447,6 +453,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               value: 'members',
                               child: ListTile(leading: Icon(Icons.person_add_alt_1), title: Text('新增員工'))),
                         // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
+                        if (m.sees('docs'))
                         const PopupMenuItem(
                             value: 'docs',
                             child: ListTile(
@@ -565,6 +572,80 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         : mobile;
   }
 
+  /// 老闆調過開關的人（ops 0275，老闆 2026-12-16）：每個分頁用那一塊的身分打開，關掉的分頁不出現。
+  /// 真正擋的是資料庫；這裡只是不要讓他看到點了也是空的頁面
+  List<(Widget, NavigationDestination)> _customTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
+    NavigationDestination dest(IconData icon, String label) =>
+        NavigationDestination(icon: Icon(icon), selectedIcon: Icon(icon), label: label);
+    Membership? area(String k) => m.sees(k) ? m.inArea(k) : null;
+    final rev = area('revenue'), pur = area('purchases'), stock = area('stock');
+    final acct = area('accounts') ?? area('payroll');
+    final tabs = <(Widget, NavigationDestination)>[
+      if (kiosk != null && kiosk.storeId == m.storeId)
+        (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
+      if (rev != null)
+        (
+          DashboardScreen(
+              key: ValueKey('d-${m.storeId}'),
+              membership: rev,
+              // 帳務打開（那一塊是老闆）＝看得到本月損益；訂位關掉＝總覽也不放訂位卡片（Codex 2026-12-16）
+              showProfit: area('accounts')?.role == Role.owner,
+              showReservations: m.sees('reservations')),
+          dest(Icons.home_outlined, '總覽'),
+        )
+      else if (area('handover') case final h?)
+        (
+          HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: h, embedded: true),
+          dest(Icons.checklist_outlined, '交接'),
+        ),
+      if (area('reservations') case final r?)
+        (
+          ReservationsScreen(key: ValueKey('rv-${m.storeId}'), membership: r, embedded: true, labeled: true),
+          dest(Icons.event_seat_outlined, '訂位'),
+        ),
+      if (rev != null)
+        (
+          RevenueScreen(
+              key: ValueKey('r-${m.storeId}'),
+              membership: rev,
+              initialMonth: _revenueMonth,
+              onMonthChanged: (month) => _revenueMonth = month),
+          dest(Icons.point_of_sale_outlined, '營收'),
+        ),
+      if (acct != null && (acct.role == Role.owner || acct.role == Role.manager))
+        (
+          // 薪資照「薪資」那一塊的身分，帳務打開不等於薪資打開（Codex 2026-12-16）
+          StoreLedgerScreen(
+              key: ValueKey('led-${m.storeId}'), membership: acct, payroll: area('payroll'), splitPayroll: true),
+          dest(Icons.account_balance_wallet_outlined, '帳務'),
+        ),
+      if (pur != null)
+        (
+          LedgerScreen(
+              key: ValueKey('ps-${m.storeId}'),
+              membership: pur,
+              segment: _stockSeg,
+              segments: ['進貨', if (stock != null) '庫存']),
+          dest(Icons.inventory_2_outlined, stock != null ? '進貨與庫存' : '進貨'),
+        )
+      else if (stock != null)
+        (StockCountsScreen(key: ValueKey('s-${m.storeId}'), membership: stock), dest(Icons.inventory_2_outlined, '庫存')),
+      if (hasSchedule)
+        (
+          ScheduleScreen(
+              key: ValueKey('sc-${m.storeId}'),
+              membership: m.inArea('schedule') ?? m,
+              attendanceMembership: m.inArea('attendance') ?? m),
+          dest(Icons.calendar_month_outlined, '班表'),
+        ),
+    ];
+    // 下面的分頁至少要兩個：開得太少時補一頁說明
+    while (tabs.length < 2) {
+      tabs.add((_NothingOpen(key: ValueKey('none-${m.storeId}-${tabs.length}')), dest(Icons.info_outline, '說明')));
+    }
+    return tabs;
+  }
+
   /// 公版的兼職（店裡平板的公用帳號）：交接、訂位、班表、庫存（看不到營收、進貨）。打卡平板第一頁照舊是打卡
   List<(Widget, NavigationDestination)> _saasPartTimeTabs(Membership m, KioskMine? kiosk, bool hasSchedule) {
     NavigationDestination dest(IconData icon, String label) =>
@@ -574,7 +655,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         (PinPunchScreen(key: ValueKey('pin-${m.storeId}'), kiosk: kiosk), dest(Icons.dialpad, '打卡')),
       // 「交接」分頁直接是交接・提醒頁，不放訂位（老闆 2026-12-08：店裡平板的公用帳號）
       (HandoverScreen(key: ValueKey('ho-tab-${m.storeId}'), membership: m, embedded: true), dest(Icons.checklist_outlined, '交接')),
-      // 早餐店、小吃店沒設過線上訂位：放點單（ops 0275，老闆 2026-12-16）
+      // 早餐店、小吃店沒設過線上訂位：放點單（ops 0278，老闆 2026-12-16）
       if (AppScope.of(context).isPosMode(m.storeId))
         (PosScreen(key: ValueKey('pos-${m.storeId}'), membership: m), dest(Icons.receipt_long_outlined, '點單'))
       else
@@ -908,5 +989,24 @@ class _SideNav extends StatelessWidget {
               ),
             ),
         ]),
+      );
+}
+
+/// 老闆幾乎全部關掉時補上的一頁：告訴他為什麼這裡空空的
+class _NothingOpen extends StatelessWidget {
+  const _NothingOpen({super.key});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.lock_outline, size: 40, color: AppColors.muted),
+            const SizedBox(height: 12),
+            const Text('老闆只開放了部分功能給你', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+            const SizedBox(height: 6),
+            Text('需要用到其他功能，請找老闆在「員工」頁幫你打開。',
+                textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+          ]),
+        ),
       );
 }

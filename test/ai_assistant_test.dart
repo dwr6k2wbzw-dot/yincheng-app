@@ -64,6 +64,6 @@ void main() {
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
     final a = await repo.askAssistant('yc', '怎麼邀請同事？', const [], routes: const ['booking', 'shift'], help: h);
-    expect(a.answer, contains('產生邀請碼'));
+    expect(a.answer, contains('新增員工'));
   });
 }

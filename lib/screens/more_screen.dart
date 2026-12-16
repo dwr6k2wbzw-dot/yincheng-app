@@ -63,7 +63,9 @@ class MoreMenuButton extends StatelessWidget {
     final groups = <List<_MoreItem>>[
       [
         if (mgr) _MoreItem('settings', Icons.settings_outlined, '設定', () => push(SettingsScreen(membership: m))),
-        if (mgr) _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m))),
+        // 員工（ops 0275）：照「員工資料」開關；沒調過開關的人跟原本一樣只有老闆、店長
+        if (m.sees('staff'))
+          _MoreItem('members', Icons.group_outlined, '員工', () => push(StaffScreen(membership: m.inArea('staff')!))),
         // 店家資料在「設定」裡（老闆 2026-12-12：同一個設定只留一個入口）
         if (owner) _MoreItem('plan', Icons.credit_card_outlined, '方案與付款', () => push(PlanScreen(membership: m))),
         // 待匯款在「帳務」分頁（跟兩家店一樣）
@@ -77,7 +79,8 @@ class MoreMenuButton extends StatelessWidget {
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
-        _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m))),
+        if (m.sees('docs'))
+          _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m.inArea('docs')!))),
       ],
       [
         if (owner)

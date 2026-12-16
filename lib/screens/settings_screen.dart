@@ -123,7 +123,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ]
       ),
-      // 早餐店、小吃店放點單：這一段換成點單（ops 0275，老闆 2026-12-16）
+      // 早餐店、小吃店放點單：這一段換成點單（ops 0278，老闆 2026-12-16）
       if (AppScope.of(context).isPosMode(m.storeId))
         (
           '點單',
@@ -193,13 +193,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
           '班表與人事',
           [
             // 員工（老闆 2026-12-12：設定集中一頁）：新增員工、正職兼職、App 帳號、打卡密碼、薪資都在這裡
-            if (mgr)
+            if (m.sees('staff'))
               (
                 'staff',
                 Icons.badge_outlined,
                 '員工',
                 '新增員工、App 帳號、打卡密碼、時薪月薪',
-                () => _push(StaffScreen(membership: m))
+                () => _push(StaffScreen(membership: m.inArea('staff')!))
               ),
             if (mgr && features.schedule)
               (

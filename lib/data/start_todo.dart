@@ -32,7 +32,7 @@ const startFocusChoices = [
   ('all', '都想先看看'),
 ];
 
-/// 點單的店（ops 0275）：第一個選項換成點單
+/// 點單的店（ops 0278）：第一個選項換成點單
 List<(String, String)> startFocusChoicesFor({bool pos = false}) =>
     [for (final c in startFocusChoices) c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c];
 
@@ -68,7 +68,7 @@ List<StartTodo> buildStartTodos({
   String? storeKind,
   Set<String> skipped = const {},
   bool? staffingDone,
-  // 點單的店（ops 0275）：有沒有菜單了；null＝不是點單的店（照舊是線上訂位那兩件）
+  // 點單的店（ops 0278）：有沒有菜單了；null＝不是點單的店（照舊是線上訂位那兩件）
   bool? posMenu,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};

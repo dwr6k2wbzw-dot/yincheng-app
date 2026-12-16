@@ -24,8 +24,12 @@ import '../widgets/read_only.dart';
 ///   薪資、月結廠商兩張卡（老闆、店長）：校對完打開開關，那個月的才帶進待匯款（ops 0227）
 ///   待匯款、其他支出明細（只有老闆；其他支出明細從總覽最下面搬過來）
 class StoreLedgerScreen extends StatefulWidget {
-  const StoreLedgerScreen({super.key, required this.membership});
+  const StoreLedgerScreen({super.key, required this.membership, this.payroll, this.splitPayroll = false});
   final Membership membership;
+  /// 調過開關的人（ops 0275）：[splitPayroll] 時薪資照 [payroll]（「薪資」那一塊的身分；null＝關掉），
+  /// 不照帳務那一塊的身分（Codex 2026-12-16）
+  final Membership? payroll;
+  final bool splitPayroll;
   @override
   State<StoreLedgerScreen> createState() => _StoreLedgerScreenState();
 }
@@ -49,7 +53,10 @@ class _Vendor {
 }
 
 class _LedgerData {
-  _LedgerData(this.month);
+  _LedgerData(this.month, [this.access = '']);
+
+  /// 這份資料是照哪個身分讀的（帳務、薪資那一塊）：開關改了，舊身分讀的資料不留在畫面上（Codex 2026-12-16）
+  final String access;
 
   /// 這份資料是哪個月的（Codex P2：切月時舊資料還在畫面上，開關要寫這份資料的月份，不是剛切過去的）
   final DateTime month;
@@ -72,7 +79,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   Membership get _m => widget.membership;
   String get _sid => _m.storeId;
   bool get _owner => _m.role == Role.owner;
+  Membership? get _pm => widget.splitPayroll ? widget.payroll : _m; // 薪資那一塊的身分 // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
   Repository get _repo => AppScope.of(context).repo;
+  String get _access => '${_m.role.name}/${_pm?.role.name}';
 
   @override
   void initState() {
@@ -100,6 +109,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     }
   }
 
+  // 老闆改了帳務、薪資的開關（refreshRoles 換了身分）：照新的身分重讀，不留舊的薪資、應付款（Codex 2026-12-16）
+  @override
+  void didUpdateWidget(covariant StoreLedgerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_future != null &&
+        (oldWidget.membership.role != widget.membership.role ||
+            oldWidget.payroll?.role != widget.payroll?.role ||
+            oldWidget.splitPayroll != widget.splitPayroll)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload();
+      });
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -114,12 +137,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     _future ??= _load();
   }
 
-  void _reload() => setState(() => _future = _load());
+  void _reload() => setState(() {
+        _future = _load();
+      });
 
   Future<_LedgerData> _load() async {
-    final m = _month, repo = _repo, d = _LedgerData(m);
-    final payrollOk =
-        _owner || await repo.payrollAccess(_sid).catchError((_) => false);
+    final m = _month, repo = _repo, d = _LedgerData(m, _access);
+    final pm = _pm;
+    final payrollOk = pm != null &&
+        (pm.role == Role.owner || await repo.payrollAccess(_sid).catchError((_) => false));
     final r = await Future.wait<dynamic>([
       repo
           .payableConfirms(_sid, m)
@@ -250,7 +276,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             return ErrorView(
                 message: friendlyError(snap.error!), onRetry: _reload);
           // 切月時還留著上個月的資料：當作還在讀，不顯示舊數字、也不能按開關
-          final d = snap.data?.month == _month ? snap.data : null;
+          final d = snap.data?.month == _month && snap.data?.access == _access ? snap.data : null;
           // 同一個月重讀中（例：從待匯款加完一筆回來）：舊數字先變淡、寫「正在更新」，
           // 不會先說「還沒有要匯的」再跳成「還沒匯 1 筆」（GPT63U #02）
           final updating = snap.connectionState != ConnectionState.done;
@@ -394,11 +420,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     if (!mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => PayrollScreen(
-            membership: _m,
+            membership: _pm ?? _m,
             attendanceEnabled: me?.enabled ?? false,
             initialMonth: _month,
             onOpenStaff: () => Navigator.of(context).push(MaterialPageRoute(
-                builder: (_) => StaffScreen(membership: _m))))));
+                builder: (_) => StaffScreen(membership: _pm ?? _m))))));
     if (mounted) _reload();
   }
 

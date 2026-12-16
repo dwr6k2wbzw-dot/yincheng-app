@@ -38,7 +38,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     repo.recentPurchases(store, limit: 1).then((l) => l.isNotEmpty),
     // 打卡進度讀不到（資料庫還沒更新、沒權限）就當作還沒開始，不擋整張清單
     repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
-    // 點單的店（ops 0275）：有沒有菜單了
+    // 點單的店（ops 0278）：有沒有菜單了
     if (AppScope.of(context).isPosMode(store))
       repo.posMenu(store).then<bool?>((v) => !v.isEmpty, onError: (_) => false),
   ]);

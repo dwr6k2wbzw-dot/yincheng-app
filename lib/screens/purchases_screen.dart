@@ -337,7 +337,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         const SizedBox(height: 12),
                         // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到最近 2 天的進貨，不寫整月合計
                         if (AppScope.of(context)
-                                .canSeeMoney(widget.membership) ||
+                                .canSeeMoney(widget.membership, area: 'purchases') ||
                             !AppConfig.selfSignup)
                           Text(
                               // 明細裡還有不計入的（日報表已經記過那幾天）：摘要先說，跟「依日期看每一筆」對得起來（ZG-05）
@@ -408,7 +408,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           ),
                         const SizedBox(height: 16),
                         if (AppScope.of(context)
-                                .canSeeMoney(widget.membership) ||
+                                .canSeeMoney(widget.membership, area: 'purchases') ||
                             !AppConfig.selfSignup)
                           PurchaseQuotesCard(
                               key: _quotesKey, membership: widget.membership),
@@ -2208,7 +2208,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                             tooltip: '選擇成員',
                             icon: const Icon(Icons.person_search_outlined),
                             onPressed: () => _pick(
-                                '選擇填表人／請款人', '名單來自 App 成員', _members, _memo),
+                                '選擇填表人／請款人', '名單來自員工頁的成員', _members, _memo),
                           ),
                   ),
                 ),

@@ -70,14 +70,20 @@ String _subtitle(WidgetTester tester, String key) {
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  testWidgets('一份名單：班表上的人寫 App 帳號對應了沒；有帳號、不在班表上的另外列', (tester) async {
+  testWidgets('一份「店名成員」名單：班表上的人寫 App 帳號連結了沒；只用 App 的人也在同一份', (tester) async {
     await _open(tester, 'owner@x', Role.owner);
     expect(find.text('員工・隱城'), findsOneWidget);
     expect(find.byKey(const Key('staff-check-f1-App 帳號-todo')), findsOneWidget, reason: '還沒有 App 帳號：沒打勾');
     expect(find.byKey(const Key('staff-check-p1-App 帳號-ok')), findsOneWidget);
     expect(_subtitle(tester, 'staff-person-p1'), contains('App：店長'));
-    expect(find.text('有 App 帳號、不在班表上（1）'), findsOneWidget);
-    expect(find.byKey(const Key('staff-account-u3')), findsOneWidget, reason: '示範員工有帳號、還沒對應到班表上的人');
+    expect(find.textContaining(RegExp(r'^隱城成員（\d+）$')), findsOneWidget, reason: '標題用店名，只有一份名單');
+    expect(find.text('有 App 帳號、不在班表上（2）'), findsNothing);
+    expect(_subtitle(tester, 'staff-person-f2'), contains('App：正職'), reason: '示範員工已連結到班表上的阿哲：只列一次');
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing);
+    expect(find.byKey(const Key('staff-member-u-acct')), findsOneWidget, reason: '只用 App 的會計也在同一份名單');
+    expect(_subtitle(tester, 'staff-member-u-acct'), contains('不在班表上'));
+    expect(find.byKey(const Key('staff-add')), findsOneWidget);
+    expect(find.byKey(const Key('staff-invite')), findsNothing, reason: '加人只剩「新增員工」');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -110,11 +116,13 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
     expect(find.byType(StaffAddScreen), findsOneWidget, reason: '不用先選邀請還是只加到班表');
-    // 老闆 2026-12-12 晚上：另一家店的選項拿掉、只分排班／不排班
+    // 老闆 2026-12-16：一家店三選一：排班／只手動排班／只用 App
     expect(find.byKey(const Key('staff-add-store-xc')), findsNothing);
     expect(find.text('不在這家'), findsNothing);
     expect(find.text('只來支援'), findsNothing);
-    expect(find.descendant(of: find.byKey(const Key('staff-add-store-yc')), matching: find.text('不排班')), findsOneWidget);
+    final shift = find.byKey(const Key('staff-add-shift'));
+    expect(find.descendant(of: shift, matching: find.text('只手動排班')), findsOneWidget);
+    expect(find.descendant(of: shift, matching: find.text('只用 App')), findsOneWidget);
     await tester.enterText(find.byKey(const Key('staff-add-name')), '新同事');
     await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
     await tester.tap(find.byKey(const Key('staff-add-go')));
@@ -133,7 +141,7 @@ void main() {
 
   testWidgets('有帳號、不在班表上的人：點一下對應到班表上的人', (tester) async {
     final (repo, store) = await _openFresh(tester);
-    await tester.tap(find.byKey(const Key('staff-account-u3')));
+    await tester.tap(find.byKey(const Key('staff-member-u3')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-account-bind')));
     await _settle(tester);
@@ -144,13 +152,13 @@ void main() {
         .singleWhere((p) => p.name == '小王');
     expect(p.userId, 'u3');
     expect(_subtitle(tester, 'staff-person-${p.id}'), contains('App：正職'));
-    expect(find.byKey(const Key('staff-account-u3')), findsNothing, reason: '對應好就不在下面那一段');
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing, reason: '連結好就是班表上那個人，不另外列');
     await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('有帳號、不在班表上的人：加到班表（新增一個人並對應）', (tester) async {
     final (repo, store) = await _openFresh(tester);
-    await tester.tap(find.byKey(const Key('staff-account-u3')));
+    await tester.tap(find.byKey(const Key('staff-member-u3')));
     await _settle(tester);
     await tester.tap(find.byKey(const Key('staff-account-add')));
     await _settle(tester);
@@ -158,7 +166,7 @@ void main() {
     final p = people.singleWhere((p) => p.name == '示範員工');
     expect((p.userId, p.kind), ('u3', 'full'));
     expect(_subtitle(tester, 'staff-person-${p.id}'), contains('App：正職'));
-    expect(find.byKey(const Key('staff-account-u3')), findsNothing);
+    expect(find.byKey(const Key('staff-member-u3')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -178,7 +186,7 @@ void main() {
 
   testWidgets('點人打開員工資料；店長看不到修改身分、停權', (tester) async {
     await _open(tester, 'manager@x', Role.manager);
-    await tester.tap(find.text('王凱文'));
+    await tester.tap(find.textContaining('王凱文'));
     await _settle(tester);
     expect(find.byKey(const Key('staff-sheet-member')), findsNothing, reason: '修改身分、停權只有老闆');
     await tester.tap(find.byKey(const Key('staff-sheet-hr')));
@@ -212,6 +220,66 @@ void main() {
     await tester.tap(find.text('林新人'));
     await _settle(tester);
     expect(find.byKey(const Key('staff-sheet-hr')), findsOneWidget, reason: '員工資料一起重讀了');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('新增員工 → 只用 App：不上班表、不產生打卡密碼，只給邀請碼（老闆 2026-12-16）', (tester) async {
+    final repo = await _open(tester, 'owner@x', Role.owner);
+    await tester.tap(find.byKey(const Key('staff-add')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '王會計');
+    await tester.tap(find.descendant(of: find.byKey(const Key('staff-add-shift')), matching: find.text('只用 App')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-kind')), findsNothing, reason: '不上班表就不用分正職兼職');
+    expect(find.byKey(const Key('staff-add-app')), findsNothing, reason: '只用 App 一定要 App');
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-pin')), findsNothing);
+    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
+    final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
+    expect((invite.displayName, invite.shiftMode), ('王會計', 'none'));
+    final people = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people;
+    expect(people.where((p) => p.name == '王會計'), isEmpty, reason: '不會出現在班表上');
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('新增員工 → 自訂：要排班的人也能自訂權限，邀請碼帶著稱呼、加入就是他（老闆 2026-12-16）', (tester) async {
+    final repo = await _open(tester, 'owner@x', Role.owner);
+    await tester.tap(find.byKey(const Key('staff-add')));
+    await _settle(tester);
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '新外場');
+    await tester.ensureVisible(find.byKey(const Key('staff-add-role-custom')));
+    await tester.tap(find.byKey(const Key('staff-add-role-custom')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-custom-section')), findsOneWidget);
+    // 沒填稱呼：擋下來
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
+    await _settle(tester);
+    expect(find.textContaining('請填稱呼'), findsWidgets);
+    await tester.ensureVisible(find.byKey(const Key('staff-add-preset-外場主管')));
+    await tester.tap(find.byKey(const Key('staff-add-preset-外場主管')));
+    await _settle(tester);
+    expect(tester.widget<TextField>(find.byKey(const Key('staff-add-custom-label'))).controller!.text, '外場主管');
+    await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
+    await tester.tap(find.byKey(const Key('staff-add-go')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-pin')), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-invite-failed')), findsNothing);
+    final p = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people.singleWhere((p) => p.name == '新外場');
+    final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
+    expect((invite.label, invite.shiftMode, invite.shiftPersonId), ('外場主管', 'person', p.id));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('店長新增員工沒有「自訂」', (tester) async {
+    await _open(tester, 'manager@x', Role.manager);
+    await tester.tap(find.byKey(const Key('staff-add')));
+    await _settle(tester);
+    expect(find.byKey(const Key('staff-add-role-staff')), findsOneWidget);
+    expect(find.byKey(const Key('staff-add-role-custom')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

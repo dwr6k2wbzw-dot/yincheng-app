@@ -36,8 +36,13 @@ import '../widgets/unsaved_guard.dart';
 
 /// 營運總覽（PRD 畫面 01）。老闆／店長看營收與成本；員工版只顯示零用金與快速操作（營收由資料庫權限隱藏）。
 class DashboardScreen extends StatefulWidget {
-  const DashboardScreen({super.key, required this.membership, this.expensesMonth});
+  const DashboardScreen(
+      {super.key, required this.membership, this.expensesMonth, this.showProfit, this.showReservations = true});
   final Membership membership;
+  /// 老闆調過開關的人（ops 0275）：「帳務」打開了就看得到本月損益、可以匯出（null＝照身分：老闆才有）
+  final bool? showProfit;
+  /// 老闆調過開關的人：「訂位」關掉了，總覽也不放訂位卡片（點了會進訂位頁）
+  final bool showReservations;
   /// 只顯示這個月的「其他支出明細」（兩家店的帳務分頁用，老闆 2026-12-08：總覽最下面的其他支出明細搬到帳務）。
   /// 編輯的視窗、資料都跟總覽同一套；改了會叫總覽重讀
   final DateTime? expensesMonth;
@@ -200,8 +205,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 看得到全店營收、成本率（ops 0209：公版的正職要老闆打開；兩家店的正職照舊看得到）
-  bool get _money => AppScope.of(context).canSeeMoney(widget.membership);
+  bool get _money => AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue');
   bool? _moneyLoaded; // 這份資料是照哪一種讀的；開關問到之後不一樣就重讀
+
+  // 老闆幫這個人打開／關掉帳務：損益要的那幾份（房租、薪資、支出）重讀，不然會當成 0（Codex 2026-12-16）
+  @override
+  void didUpdateWidget(covariant DashboardScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_started && (oldWidget.showProfit != widget.showProfit || oldWidget.membership.role != widget.membership.role)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload(keep: false);
+      });
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -442,7 +458,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     });
   }
 
-  bool get _isOwner => widget.membership.role == Role.owner;
+  bool get _isOwner => widget.showProfit ?? widget.membership.role == Role.owner;
 
   Future<void> _editFixed(DateTime month, String category, String label, double? current) async {
     final ctrl = TextEditingController(text: current == null ? '' : current.round().toString());
@@ -727,8 +743,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 StartTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
               if (widget.membership.isPartTime) ...[
                 // 0065（老闆 2026-10-19）：訂位所有成員都看得到
-                _todayOrdersCard(),
-                const SizedBox(height: 12),
+                if (_showToday) ...[
+                  _todayOrdersCard(),
+                  const SizedBox(height: 12),
+                ],
                 Text(
                     AppConfig.selfSignup
                         ? '兼職帳號：可以${AppScope.of(context).isPosMode(widget.membership.storeId) ? '點單、收錢' : '看訂位'}、看班表、交接與提醒。點右上角的「交接」寫交接、打勾提醒。'
@@ -743,14 +761,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
         },
       );
 
-  /// 今日訂位卡；早餐店、小吃店放點單的換成今日點單卡（ops 0275）
+  /// 今日訂位卡；早餐店、小吃店放點單的換成今日點單卡（ops 0278）
+  /// 今日卡：點單模式的店一律有今日點單卡；訂位卡照身分看不看得到訂位（main：showReservations）
+  bool get _showToday => AppScope.of(context).isPosMode(widget.membership.storeId) || widget.showReservations;
+
   Widget _todayOrdersCard({bool compact = false}) => AppScope.of(context).isPosMode(widget.membership.storeId)
       ? PosTodayCard(key: ValueKey('pt-${widget.membership.storeId}-$_gen'), membership: widget.membership)
       : ReservationSummaryCard(key: ValueKey('rs-${widget.membership.storeId}-$_gen'), membership: widget.membership, compact: compact);
 
   List<Widget> _staffView(_DashboardData d) => [
-        _todayOrdersCard(),
-        const SizedBox(height: 12),
+        if (_showToday) ...[
+          _todayOrdersCard(),
+          const SizedBox(height: 12),
+        ],
         SectionCard(
           child: Text(
               // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
@@ -1012,8 +1035,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Expanded(
               flex: 2,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                reservation,
-                const SizedBox(height: 14),
+                if (_showToday) ...[reservation, const SizedBox(height: 14)],
                 costCard,
                 if (_isOwner) ...[const SizedBox(height: 14), _profitCard(d, s)],
               ]),
@@ -1025,8 +1047,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         monthRow,
         const SizedBox(height: 6),
         if (gap != null) ...[gap, const SizedBox(height: 14)],
-        reservation,
-        const SizedBox(height: 14),
+        if (_showToday) ...[reservation, const SizedBox(height: 14)],
         revenueCard,
         const SizedBox(height: 14),
         statRow,
@@ -1073,7 +1094,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         crossAxisSpacing: 12,
         childAspectRatio: 1.45,
         children: [
-          reservation,
+          if (_showToday) reservation,
           if (profit != null)
             _tile('本月損益', _short(profit), color: profit >= 0 ? AppColors.good : AppColors.bad,
                 // 未稅時分母也用未稅營收（跟下面的損益卡片一致；Codex P2）

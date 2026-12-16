@@ -1,4 +1,4 @@
-// 早餐店、小吃店的點單（ops 0274 第一週資料庫、0275 第二週；老闆 2026-12-16）。
+// 早餐店、小吃店的點單（ops 0274 第一週資料庫、0278 第二週；老闆 2026-12-16）。
 // 早餐店、小吃店不用訂位，下方分頁原本的「訂位」換成「點單」（`store_order_mode` 回 pos）；
 // 設過線上訂位的舊店照舊顯示訂位。價錢一律伺服器算，App 只拿來顯示。
 library;
@@ -114,7 +114,7 @@ class PosItem {
   final bool soldOut;
   final List<String> groupIds;
 
-  /// 常用：櫃檯第一頁「常用」放這些（ops 0275 簡化）
+  /// 常用：櫃檯第一頁「常用」放這些（ops 0278 簡化）
   final bool featured;
 
   /// 「常用」的順序（菜單頁拖曳排；0＝照分類、品項順序）
@@ -250,7 +250,7 @@ class PosSettings {
       );
 }
 
-/// 開店範本（ops 0275 `pos_menu_template`）：代號、名稱、說明
+/// 開店範本（ops 0278 `pos_menu_template`）：代號、名稱、說明
 const posTemplateChoices = [
   ('western', '西式早餐', '蛋餅、漢堡吐司、點心、飲料'),
   ('chinese', '中式早餐', '燒餅油條、飯糰、蛋餅、豆漿'),
@@ -830,7 +830,7 @@ List<int> cashNotes(int total) {
 int? changeFor(int total, int received) =>
     received < total ? null : received - total;
 
-/// 當天的收款彙總（ops 0275 `pos_day_summary`）
+/// 當天的收款彙總（ops 0278 `pos_day_summary`）
 class PosDaySummary {
   final DateTime date;
   final int orders;

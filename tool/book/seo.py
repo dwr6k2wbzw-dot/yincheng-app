@@ -148,8 +148,20 @@ def main():
              '<path d="M5 1v13M1 10l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.2" '
              'stroke-linecap="round" stroke-linejoin="round"/></svg>')
     label, rest, name = (e['sisterLabel'], 'Reservations', stores[o['slug']]['name']) if en else (o['label'], '訂位連結', o['name'])
-    h = h.replace('</main>', '<footer class="sister"><span class="sk">%s<i>・</i>%s%s</span><a href="%s">%s</a></footer>\n</main>'
-                  % (html.escape(label), rest, arrow, sister_url, html.escape(name)), 1)
+    # 最下面一行連回官網的分店頁（2026-12-16 官網複查：訂位站原本沒有路回官網）
+    site_label = 'Official website' if en else '官方網站'
+    h = h.replace('</main>', '<footer class="sister"><span class="sk"><span id="sisK">%s</span><i>・</i><span id="sisR">%s</span>%s</span><a id="sisA" href="%s">%s</a>'
+                  '<a class="site" id="siteA" href="%s">%s</a></footer>\n</main>'
+                  % (html.escape(label), rest, arrow, sister_url, html.escape(name),
+                     html.escape(s['site'] + '&lang=' + ('en' if en else 'zh')), site_label), 1)
+    # 中文頁也是日文頁（?lang=ja），分頁標題、頁尾那行照語言由 index.html 換（2026-12-16）：
+    # 三種語言的標題、[姊妹店標示, 訂位連結, 姊妹店名]、官網連結的字
+    ja = s.get('ja') or {}
+    yc_page = {'title': {'zh': s['title'], 'en': s['en']['title'], 'ja': ja.get('title') or s['title']},
+            'sister': {'zh': [o['label'], '訂位連結', o['name']], 'en': [s['en']['sisterLabel'], 'Reservations', stores[o['slug']]['name']],
+                       'ja': [ja.get('sisterLabel') or o['label'], 'ご予約', o['name']]},
+            'site': {'zh': '官方網站', 'en': 'Official website', 'ja': '公式サイト'}}
+    h = h.replace('</head>', '<script>window.YC_PAGE=%s;</script>\n</head>' % json.dumps(yc_page, ensure_ascii=False).replace('</', '<\\/'), 1)
     old = '<div class="card info" id="info" hidden></div>'
     assert old in h, '找不到資訊卡'
     h = h.replace(old, '<div class="card info" id="info">%s</div>' % info_rows(s, t, 'en' if en else 'zh'), 1)

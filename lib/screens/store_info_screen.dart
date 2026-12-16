@@ -178,7 +178,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                                 ),
                             ]),
                       ),
-                      // 早餐店、小吃店放點單：沒有線上訂位，不顯示訂位頁的資料（ops 0275）
+                      // 早餐店、小吃店放點單：沒有線上訂位，不顯示訂位頁的資料（ops 0278）
                       if (!AppScope.of(context).isPosMode(m.storeId)) ...[
                         const SizedBox(height: 12),
                         _customerCard(),

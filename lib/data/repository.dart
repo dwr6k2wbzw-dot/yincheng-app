@@ -145,6 +145,14 @@ abstract class Repository {
       Role? role,
       bool pin = true});
   Future<List<MemberInfo>> storeMembers(String storeId);
+
+  /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的（跟身分預設一樣的會被拿掉），
+  /// 空的＝全部恢復成身分預設；[label] 稱呼（例如「會計」），null＝不用稱呼。回傳 11 塊現在開著還是關著
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label});
+
+  /// 自訂成員的邀請碼（ops 0275，只有老闆）：身分是兼職，看得到什麼照 [perms]；[label] 必填（最多 12 個字）
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+      {String mode = 'none', String? personId});
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active});
@@ -900,8 +908,8 @@ abstract class Repository {
   /// 送出需求單之後通知平台（Edge Function assistant 的 ticket_notify）；失敗不丟錯
   Future<void> notifyTicket(String storeId, String ticketId);
 
-  // ---------------- 早餐店、小吃店的點單（ops 0274、0275） ----------------
-  /// 下方分頁放點單（pos）還是訂位（booking）；資料庫還沒 0275、讀不到＝booking
+  // ---------------- 早餐店、小吃店的點單（ops 0274、0278） ----------------
+  /// 下方分頁放點單（pos）還是訂位（booking）；資料庫還沒 0278、讀不到＝booking
   Future<String> storeOrderMode(String storeId);
   /// 整份菜單＋點單設定
   Future<PosMenu> posMenu(String storeId);
@@ -925,7 +933,7 @@ abstract class Repository {
   /// 改點單設定（老闆、店長）：accept_online、require_confirm、pause_minutes、max_open_orders、max_items、burst_limit
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
 
-  /// 櫃檯設定（ops 0275 簡化）：pay_first、swipe_pay、pay_methods、default_dine；老闆、店長
+  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine；老闆、店長
   Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
 
   /// 開店範本菜單（western／chinese／noodle／bento；空菜單才能套），回放了幾樣

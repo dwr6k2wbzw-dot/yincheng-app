@@ -2033,6 +2033,16 @@ class DemoRepository implements Repository {
       active: true,
       email: 'staff@demo',
     ),
+    // 自訂成員（ops 0275）：身分是兼職，老闆幫他打開營收、進貨、薪資、帳務，關掉交接、訂位、庫存
+    MemberInfo(
+      userId: 'u-acct',
+      displayName: '林會計',
+      role: Role.parttime,
+      active: true,
+      email: 'acct@demo',
+      label: '會計',
+      perms: {'handover': false, 'reservations': false, 'stock': false, 'revenue': true, 'purchases': true, 'payroll': true, 'accounts': true},
+    ),
   ];
   final _demoInvites = <MemberInvite>[];
   @override
@@ -2121,7 +2131,7 @@ class DemoRepository implements Repository {
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
-    // 點單（ops 0275 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
+    // 點單（ops 0278 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
     _posEmptyStart.add('demo-new');
     _posMenus.remove('demo-new');
     _posOrdersBy.remove('demo-new');
@@ -2261,8 +2271,48 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<MemberInfo>> storeMembers(String storeId) async =>
-      List.of(_demoMembers);
+  Future<List<MemberInfo>> storeMembers(String storeId) async => [
+        for (final m in _demoMembers) m.withPerms(m.perms, permsEffective(m.role, m.perms, staffMoney: _staffMoneyOk(storeId)), m.label),
+      ];
+
+  @override
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以調整成員的權限,');
+    final i = _demoMembers.indexWhere((m) => m.userId == userId);
+    if (i < 0) throw Exception('message: 找不到這位成員，請重新整理,');
+    final m = _demoMembers[i];
+    if (m.role == Role.owner) throw Exception('message: 老闆的權限不能調整,');
+    final lbl = (label ?? '').trim();
+    if (lbl.length > 12) throw Exception('message: 稱呼最多 12 個字,');
+    final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId));
+    final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId));
+    _demoMembers[i] = m.withPerms(p, eff, lbl.isEmpty ? null : lbl);
+    return eff;
+  }
+
+  @override
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+      {String mode = 'none', String? personId}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以邀請自訂成員,');
+    final lbl = label.trim();
+    if (lbl.isEmpty || lbl.length > 12) throw Exception('message: 請填這位成員的稱呼（例如「會計」，最多 12 個字）,');
+    final code = await createStaffInvite(storeIds, Role.parttime, name, mode: mode, personId: personId);
+    final i = _demoInvites.first;
+    _demoInvites[0] = MemberInvite(
+        id: i.id,
+        displayName: i.displayName,
+        role: i.role,
+        createdAt: i.createdAt,
+        expiresAt: i.expiresAt,
+        invitedBy: i.invitedBy,
+        shiftMode: i.shiftMode,
+        shiftPersonId: i.shiftPersonId,
+        label: lbl,
+        perms: Map.of(perms));
+    return code;
+  }
 
   /// 測試用：有人用邀請碼加入了（示範版沒有真的加入）
   @visibleForTesting
@@ -2285,12 +2335,16 @@ class DemoRepository implements Repository {
     _roGuard();
     final i = _demoMembers.indexWhere((m) => m.userId == userId);
     final m = _demoMembers[i];
+    // 改身分：調過的開關清掉、照新身分（同資料庫 0275 的觸發器）；只停權、恢復不動開關
+    final changed = role != null && role != m.role;
     _demoMembers[i] = MemberInfo(
       userId: m.userId,
       displayName: m.displayName,
       role: role ?? m.role,
       active: active ?? m.active,
       email: m.email,
+      perms: changed || role == Role.owner ? const {} : m.perms,
+      label: changed ? null : m.label,
     );
   }
 
@@ -10583,13 +10637,13 @@ class DemoRepository implements Repository {
   }
 
 
-  // ---------------- 點單（ops 0274、0275；示範版存在記憶體） ----------------
+  // ---------------- 點單（ops 0274、0278；示範版存在記憶體） ----------------
   final _posMenus = <String, PosMenu>{};
   final _posOrdersBy = <String, List<PosOrder>>{};
   final _posNumbers = <String, int>{};
   int _posSeq = 0;
 
-  /// 早餐店、小吃店（店型 other）而且沒設過線上訂位＝點單（同 ops 0275 store_order_mode）
+  /// 早餐店、小吃店（店型 other）而且沒設過線上訂位＝點單（同 ops 0278 store_order_mode）
   bool _posMode(String storeId) => _storeKinds[storeId] == 'other' && _resRow(storeId) == null;
 
   @override
@@ -10644,7 +10698,7 @@ class DemoRepository implements Repository {
     return m;
   }
 
-  /// 範本（同 ops 0275 app.pos_template）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
+  /// 範本（同 ops 0278 app.pos_template）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
   static const _posTpl = <String, (List<(String, String, int, int, List<(String, int)>)>, List<(String, List<String>, List<(String, int, bool, List<String>)>)>)>{
     'western': ([
       ('add', '加料', 0, 4, [('加蛋', 10), ('加起司', 10), ('加火腿', 15), ('加培根', 15)]),
@@ -11029,11 +11083,11 @@ class DemoRepository implements Repository {
     final (store, i) = _posFind(orderId);
     final old = _posOrdersBy[store]![i];
     final now = _posOrdersBy[store]![i] = _posTouch(f(old));
-    // 同資料庫觸發器（ops 0275）：收款、退款一變，那天的每日營收自動跟著改
+    // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
     if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) _posSyncRevenue(store, now.bizDate);
   }
 
-  /// 示範版的「收款自動寫進每日營收」，跟 ops 0275 `app.pos_revenue_sync` 同一套：
+  /// 示範版的「收款自動寫進每日營收」，跟 ops 0278 `app.pos_revenue_sync` 同一套：
   /// 只換點單管的那幾格（收款方式、點單分類對到的營收分類），手動記的其他格子不動；匯入的那天不碰。
   void _posSyncRevenue(String storeId, DateTime day) {
     final set = RevenueLineSet(_linesOf(storeId));

@@ -1,4 +1,4 @@
-// 早餐店、小吃店點單（ops 0274、0275；老闆 2026-12-16 簡化）：按一下加、行內選項、看板分格、找零面額、示範版一鍵結帳與 3 步開店
+// 早餐店、小吃店點單（ops 0274、0278；老闆 2026-12-16 簡化）：按一下加、行內選項、看板分格、找零面額、示範版一鍵結帳與 3 步開店
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/pos.dart';
