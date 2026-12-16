@@ -95,10 +95,12 @@ class _InviteScreenState extends State<InviteScreen> {
 
   void _toggleCustom(String k, bool on) => setState(() {
         final next = Map<String, bool>.of(_customPerms);
-        if (on == permDefault(Role.parttime, k)) {
-          next.remove(k);
-        } else {
-          next[k] = on;
+        for (final e in permLinked(k, on).entries) {
+          if (e.value == permDefault(Role.parttime, e.key)) {
+            next.remove(e.key);
+          } else {
+            next[e.key] = e.value;
+          }
         }
         _customPerms = next;
         _preset = null;

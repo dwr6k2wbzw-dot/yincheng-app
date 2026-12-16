@@ -33,8 +33,23 @@ const permAreas = <PermArea>[
   PermArea('revenue', permGroupMoney, Role.staff, Role.parttime, '營收', '可以記日結，看得到全店營收', '看不到營收'),
   PermArea('purchases', permGroupMoney, Role.staff, Role.parttime, '進貨與成本', '可以記進貨，看得到進貨和成本率', '看不到進貨和成本'),
   PermArea('payroll', permGroupMoney, Role.manager, Role.staff, '薪資', '看得到、可以算別人的薪資', '只看得到自己的薪資單'),
-  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款、損益都看得到、可以改', '看不到支出、待匯款、損益'),
+  PermArea('accounts', permGroupMoney, Role.owner, Role.manager, '帳務', '支出、待匯款、損益都看得到、可以改（營收會一起打開）', '看不到支出、待匯款、損益'),
 ];
+
+/// 一起動的開關：損益要用到營收，所以打開帳務＝營收也打開，關掉營收＝帳務也關掉
+/// （Codex 2026-12-16：只開帳務、沒開營收的人沒有地方看損益）
+Map<String, bool> permLinked(String key, bool on) => switch ((key, on)) {
+      ('accounts', true) => const {'accounts': true, 'revenue': true},
+      ('revenue', false) => const {'revenue': false, 'accounts': false},
+      _ => {key: on},
+    };
+
+/// 一起動的那一句（儲存成功時講給老闆聽）；沒有一起動的就是空字串
+String permLinkedNote(String key, bool on) => switch ((key, on)) {
+      ('accounts', true) => '（營收也一起打開）',
+      ('revenue', false) => '（帳務也一起關掉）',
+      _ => '',
+    };
 
 PermArea? permArea(String key) {
   for (final a in permAreas) {

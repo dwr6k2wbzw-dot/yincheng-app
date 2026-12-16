@@ -100,6 +100,15 @@ void main() {
       expect(canSeeMoneyFor(_mem(Role.staff, const {}), staffMoney: false, saas: true), isFalse);
     });
 
+    test('帳務跟營收一起動：開帳務＝營收也開，關營收＝帳務也關（Codex 2026-12-16）', () {
+      expect(permLinked('accounts', true), {'accounts': true, 'revenue': true});
+      expect(permLinked('revenue', false), {'revenue': false, 'accounts': false});
+      expect(permLinked('accounts', false), {'accounts': false});
+      expect(permLinked('revenue', true), {'revenue': true});
+      expect(permLinkedNote('accounts', true), '（營收也一起打開）');
+      expect(permLinkedNote('stock', false), '');
+    });
+
     test('老闆不能調：開關一律當沒有', () {
       final o = _mem(Role.owner, const {'revenue': false});
       expect(o.customized, isFalse);
@@ -199,6 +208,27 @@ void main() {
     expect(find.byKey(const Key('perm-adjusted-schedule')), findsNothing);
     members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
     expect(members.firstWhere((m) => m.userId == 'u3').perms, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('打開帳務，營收也一起開；關掉營收，帳務也一起關（Codex 2026-12-16）', (tester) async {
+    final repo = await _open(tester, 'owner@x', Role.owner);
+    await tester.tap(find.byKey(const Key('staff-member-u3')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('perm-switch-revenue')));
+    await _settle(tester);
+    var members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(members.firstWhere((m) => m.userId == 'u3').perms, {'revenue': false});
+    await tester.tap(find.byKey(const Key('perm-switch-accounts')));
+    await _settle(tester);
+    members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(members.firstWhere((m) => m.userId == 'u3').perms, {'accounts': true}, reason: '營收回到正職預設的開著');
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('perm-switch-revenue'))).value, isTrue);
+    await tester.tap(find.byKey(const Key('perm-switch-revenue')));
+    await _settle(tester);
+    members = (await tester.runAsync(() => repo.storeMembers('yc')))!;
+    expect(members.firstWhere((m) => m.userId == 'u3').perms, {'revenue': false});
+    expect(tester.widget<SwitchListTile>(find.byKey(const Key('perm-switch-accounts'))).value, isFalse);
     await tester.pumpWidget(const SizedBox());
   });
 

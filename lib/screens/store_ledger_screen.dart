@@ -105,6 +105,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     }
   }
 
+  // 老闆改了帳務、薪資的開關（refreshRoles 換了身分）：照新的身分重讀，不留舊的薪資、應付款（Codex 2026-12-16）
+  @override
+  void didUpdateWidget(covariant StoreLedgerScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_future != null &&
+        (oldWidget.membership.role != widget.membership.role ||
+            oldWidget.payroll?.role != widget.payroll?.role ||
+            oldWidget.splitPayroll != widget.splitPayroll)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _reload();
+      });
+    }
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
