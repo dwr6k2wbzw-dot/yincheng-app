@@ -391,6 +391,10 @@ class _PosScreenState extends State<PosScreen>
     final received = pay == 'cash' ? pick.given : null;
     final note = _note.text.trim().isEmpty ? null : _note.text.trim();
     final key = _clientKey;
+    // 追加單帶的取餐時間已經過了：不帶（不然送不出去、追加單又改不了時間；Codex P2）
+    if (_pickupAt != null && _pickupAt!.isBefore(DateTime.now().subtract(const Duration(minutes: 4)))) {
+      _pickupAt = null;
+    }
     setState(() => _busy = true);
     try {
       ({String id, int number, int total}) r;
@@ -890,7 +894,8 @@ class _PosScreenState extends State<PosScreen>
         context: context,
         isScrollControlled: true,
         useSafeArea: true,
-        builder: (c) => Padding(
+        // 品項很多也捲得到下面的按鈕（Codex P2）
+        builder: (c) => SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
           child: Column(
               mainAxisSize: MainAxisSize.min,
