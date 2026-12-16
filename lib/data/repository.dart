@@ -125,6 +125,8 @@ abstract class Repository {
   Future<String> addBranchStore(String fromStoreId, String storeName, {String? kind});
   /// 改店名（ops 0202，只有公版、只有那家店的老闆；30 天內最多 3 次）。回傳存好的店名（前後空白拿掉）
   Future<String> renameStore(String storeId, String name);
+  /// 營業日幾點換日（ops 0273，只有老闆；分鐘 0～360、整點或半點）
+  Future<void> setStoreDayCutoff(String storeId, int minutes);
   /// 排班的業態範本（ops 0152，只有老闆、只有全新的店）：帶入每天要幾人、班別與上班時間、排班設定
   Future<void> applyShiftTemplate(String storeId, String kind);
   Future<String> createInvite(List<String> storeIds, Role role, String name);

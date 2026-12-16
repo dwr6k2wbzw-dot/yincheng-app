@@ -24,6 +24,7 @@ import 'kiosk_screen.dart' show kioskIdPref;
 import 'kiosk_setup_sheet.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 import '../data/saas_words.dart';
+import '../data/biz_cutoff.dart';
 
 /// 出勤管理（老闆、店長）：每天看異常清單、確認待確認的打卡、審補登、看出勤、匯出 CSV、設打卡機；
 /// 員工資料：老闆全部可改（含薪率、身分證、帳號）；店長看得到遮罩的身分證、帳號，薪率看得到、可改別人的（ops 0110），自己的只能看。
@@ -520,10 +521,10 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
             OutlinedButton.icon(
                 onPressed: _exporting ? null : _export, icon: const Icon(Icons.download, size: 18), label: const Text('匯出 CSV')),
           ]),
-          const InfoLine(
+          InfoLine(
               text: '待確認的打卡，確認前不計入工時',
               icon: Icons.info_outline,
-              detail: '上班配 14 小時內的下班，營業日早上 6 點換日。有一筆還在待確認的段會標「待確認・不計入」，工時合計不算它；到「異常」或「原始紀錄」確認後才算。不採用的打卡不算。匯出 CSV 會列出每一筆原始打卡，「算不算」一欄標「待確認（不計入工時）」。這階段不算薪資。'),
+              detail: '上班配 14 小時內的下班，營業日${bizCutoffText()}換日。有一筆還在待確認的段會標「待確認・不計入」，工時合計不算它；到「異常」或「原始紀錄」確認後才算。不採用的打卡不算。匯出 CSV 會列出每一筆原始打卡，「算不算」一欄標「待確認（不計入工時）」。這階段不算薪資。'),
           if (snap.hasData && snap.data!.isNotEmpty) _totals(snap.data!),
           if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load())),
           if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),

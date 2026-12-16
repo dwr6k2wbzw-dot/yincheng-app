@@ -30,7 +30,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   final _store = TextEditingController();
   final _me = TextEditingController();
   bool _busy = false;
-  // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」，很多人沒看就建好了，進貨類別、收款方式都帶錯）
+  // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」（0272 起叫早餐店、小吃店），很多人沒看就建好了，進貨類別、收款方式都帶錯）
   String? _kind;
   String? _storeErr, _meErr, _err, _termsErr, _kindErr;
   final _kindKey = GlobalKey();
@@ -116,7 +116,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       return;
     }
     if (_kind == null) {
-      setState(() => _kindErr = '請選一種店型；都不像就選「其他」。');
+      setState(() => _kindErr = '請選一種店型；都不像就選最接近的，之後可以再調整。');
       _scrollTo(_kindKey);
       return;
     }
@@ -201,7 +201,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                 // 字數上限要看得到（試用報告 2026-12-02）：右下角顯示「幾／40」
                 onChanged: (_) => setState(() => _storeErr = null),
                 decoration: InputDecoration(
-                    labelText: '店名', hintText: '例如：巷口小酒館', helperText: '最多 40 個字',
+                    labelText: '店名', hintText: '例如：巷口小店', helperText: '最多 40 個字',
                     prefixIcon: const Icon(Icons.storefront_outlined), errorText: _storeErr, errorMaxLines: 3),
               ),
               const SizedBox(height: 12),
@@ -234,6 +234,13 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                         _kindErr = null;
                       })),
               if (_kindErr != null) FieldNote(_kindErr!),
+              // ops 0273：早餐店、小吃店開店凌晨 3 點換日；開到更晚的宵夜店要自己改（老闆 2026-12-16）
+              if (_kind == 'other') ...[
+                const SizedBox(height: 8),
+                Text('早餐店、小吃店是凌晨 3 點換日（3 點前記的算前一天）。開到凌晨 3 點以後的店，開好店後到「設定 → 店家資料 → 營業日換日」改晚一點。',
+                    key: const Key('kind-cutoff-note'),
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
               const SizedBox(height: 20),
               TermsConsentRow(
                 key: _termsKey,

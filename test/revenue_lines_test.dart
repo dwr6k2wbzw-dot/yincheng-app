@@ -135,8 +135,8 @@ void main() {
           'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/delivery,sale:飲品/drink,sale:甜點/food,sale:輕食/food,sale:零售/other');
       expect(lines('restaurant'),
           'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:外送平台/delivery,sale:餐點/food,sale:飲料/drink');
-      expect(lines('other'),
-          'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,sale:飲料/drink,sale:餐點/food');
+      expect(lines('other'), // 早餐店、小吃店（ops 0272）
+          'pay:現金/cash,pay:行動支付/card,pay:外送平台/delivery,sale:飲料/drink,sale:餐點/food');
       expect(lines('bar'),
           'pay:現金/cash,pay:信用卡/card,pay:行動支付/card,pay:訂金/cash,sale:酒水/drink,sale:餐食/food');
       expect(lines(null), lines('bar'));
@@ -146,7 +146,7 @@ void main() {
           '咖啡豆|drink|f,乳品|drink|f,飲品原料|drink|f,甜點輕食|food|f,包材耗材|other|t');
       expect(cats('restaurant'),
           '肉品海鮮|food|f,蔬果|food|f,乾貨調味|food|f,飲料酒水|drink|f,包材雜項|other|t');
-      expect(cats('other'), '飲料|drink|f,食材|food|f,雜項|other|t');
+      expect(cats('other'), '飲料原料|drink|f,食材|food|f,包材|other|t,雜項|other|t');
       expect(cats('bar'), '酒水|drink|f,餐食|food|f,雜項|other|t');
       expect(cats(null), cats('bar'));
     });

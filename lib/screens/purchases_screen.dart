@@ -25,6 +25,7 @@ import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
 import '../data/saas_words.dart';
 import '../widgets/read_only.dart';
+import '../data/biz_cutoff.dart';
 
 part 'purchase_extras.dart';
 
@@ -2044,8 +2045,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.event),
                   title: const Text('進貨日期'),
-                  subtitle: const Text('凌晨 6 點前算前一個營業日',
-                      style: TextStyle(fontSize: AppType.small)),
+                  subtitle: Text('${bizCutoffText()}前算前一個營業日',
+                      style: const TextStyle(fontSize: AppType.small)),
                   trailing: Text(DateFormat('yyyy/M/d').format(_date!),
                       style: const TextStyle(fontSize: AppType.title)),
                   onTap: () async {

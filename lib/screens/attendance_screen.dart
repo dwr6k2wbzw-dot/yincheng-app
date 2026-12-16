@@ -15,6 +15,7 @@ import 'staff_screen.dart';
 import 'payroll_screen.dart';
 import 'pin_punch_screen.dart' show editPunchPin;
 import '../widgets/read_only.dart';
+import '../data/biz_cutoff.dart';
 
 /// 班表第一階段：打卡（ops 0109，老闆 2026-11-15；先在隱城試行）；時間一律是伺服器時間。
 /// 2026-11-16 起改成在店裡的打卡用帳號輸入自己的 4 位數密碼（ops 0112），App 不再有掃碼打卡；
@@ -624,7 +625,7 @@ class _AmendmentFormState extends State<_AmendmentForm> {
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text('補登・${widget.personName}', style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text(widget.approveNow ? '你送出就直接核准、算數；凌晨 6 點前的時間算前一個營業日' : '店長核准後才算；凌晨 6 點前的時間算前一個營業日',
+        Text(widget.approveNow ? '你送出就直接核准、算數；${bizCutoffText()}前的時間算前一個營業日' : '店長核准後才算；${bizCutoffText()}前的時間算前一個營業日',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 12),
         Row(children: [

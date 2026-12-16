@@ -1,5 +1,6 @@
 import '../config.dart';
 import 'models.dart' show isSameBizDay;
+import 'biz_cutoff.dart';
 
 /// 訂位（0050）：客人在公開訂位頁訂、員工在 App 管理
 class ReservationSettings {
@@ -344,7 +345,7 @@ int? minutesBeforeSlot(Reservation r, DateTime taipeiWallNow) {
 }
 
 /// 店家新增／改訂位時先問一句的事（實測 1210 #22：選昨天直接建立成功、人數 999 直接套用）：
-/// 時間已經過了（補登）、一組超過 [bigParty] 位。[slotTime] 是「HH:mm」，早上 6 點前算營業日的隔天凌晨
+/// 時間已經過了（補登）、一組超過 [bigParty] 位。[slotTime] 是「HH:mm」，換日時間（預設凌晨 6 點）前算營業日的隔天凌晨
 const bigParty = 50;
 List<String> reservationEntryWarnings(DateTime date, String slotTime, int party, DateTime taipeiWallNow) {
   final out = <String>[];
@@ -353,7 +354,7 @@ List<String> reservationEntryWarnings(DateTime date, String slotTime, int party,
   final m = p.length < 2 ? null : int.tryParse(p[1]);
   if (h != null && m != null) {
     var at = DateTime.utc(date.year, date.month, date.day, h, m);
-    if (h < 6) at = at.add(const Duration(days: 1));
+    if (beforeBizCutoff(h * 60 + m)) at = at.add(const Duration(days: 1));
     final now = DateTime.utc(taipeiWallNow.year, taipeiWallNow.month, taipeiWallNow.day, taipeiWallNow.hour, taipeiWallNow.minute);
     if (at.isBefore(now)) out.add('${date.month}/${date.day} $slotTime 已經過了，這筆是補登過去的訂位');
   }
@@ -361,14 +362,14 @@ List<String> reservationEntryWarnings(DateTime date, String slotTime, int party,
   return out;
 }
 
-/// 訂位那一刻（台北牆上時鐘；早上 6 點前的時段算營業日的隔天凌晨）；時間格式不對回 null
+/// 訂位那一刻（台北牆上時鐘；換日時間（預設凌晨 6 點）前的時段算營業日的隔天凌晨）；時間格式不對回 null
 DateTime? reservationAt(Reservation r) {
   final p = r.time.split(':');
   final h = p.isEmpty ? null : int.tryParse(p[0]);
   final m = p.length < 2 ? null : int.tryParse(p[1]);
   if (h == null || m == null) return null;
   final at = DateTime.utc(r.date.year, r.date.month, r.date.day, h, m);
-  return h < 6 ? at.add(const Duration(days: 1)) : at;
+  return beforeBizCutoff(h * 60 + m) ? at.add(const Duration(days: 1)) : at;
 }
 
 /// 總覽「下一組」（掌櫃功能測試 #3，兩家店也是）：還沒入座、時間還沒到的訂位，照時間排（過半夜的排在後面）
@@ -382,7 +383,7 @@ List<Reservation> upcomingReservations(List<Reservation> list, DateTime taipeiWa
 
 /// 遲到幾分鐘（第五份報告 U15，老闆 2026-12-07：兩家店也要）：還沒入座的訂位，過了訂位時間 15 分鐘起算；
 /// 不到 15 分鐘、已入座／未到／取消、現場客，或晚超過 6 小時（前幾天沒標的）都回 null。
-/// 早上 6 點前的時段算在營業日的隔天凌晨（跟 bizToday 一樣以早上 6 點換日）。
+/// 換日時間前的時段算在營業日的隔天凌晨（跟 bizToday 一樣）。
 /// [taipeiWallNow]：台北牆上時鐘（`taipeiNow()`，欄位是台北時間的 UTC DateTime）；手機不在台北也算得對。
 int? reservationLateMinutes(Reservation r, DateTime taipeiWallNow) {
   if (r.status != 'confirmed' || r.walkIn || r.seatedAt != null) return null;
