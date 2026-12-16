@@ -53,7 +53,10 @@ class _Vendor {
 }
 
 class _LedgerData {
-  _LedgerData(this.month);
+  _LedgerData(this.month, [this.access = '']);
+
+  /// 這份資料是照哪個身分讀的（帳務、薪資那一塊）：開關改了，舊身分讀的資料不留在畫面上（Codex 2026-12-16）
+  final String access;
 
   /// 這份資料是哪個月的（Codex P2：切月時舊資料還在畫面上，開關要寫這份資料的月份，不是剛切過去的）
   final DateTime month;
@@ -78,6 +81,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   bool get _owner => _m.role == Role.owner;
   Membership? get _pm => widget.splitPayroll ? widget.payroll : _m; // 薪資那一塊的身分 // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
   Repository get _repo => AppScope.of(context).repo;
+  String get _access => '${_m.role.name}/${_pm?.role.name}';
 
   @override
   void initState() {
@@ -138,7 +142,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       });
 
   Future<_LedgerData> _load() async {
-    final m = _month, repo = _repo, d = _LedgerData(m);
+    final m = _month, repo = _repo, d = _LedgerData(m, _access);
     final pm = _pm;
     final payrollOk = pm != null &&
         (pm.role == Role.owner || await repo.payrollAccess(_sid).catchError((_) => false));
@@ -272,7 +276,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             return ErrorView(
                 message: friendlyError(snap.error!), onRetry: _reload);
           // 切月時還留著上個月的資料：當作還在讀，不顯示舊數字、也不能按開關
-          final d = snap.data?.month == _month ? snap.data : null;
+          final d = snap.data?.month == _month && snap.data?.access == _access ? snap.data : null;
           // 同一個月重讀中（例：從待匯款加完一筆回來）：舊數字先變淡、寫「正在更新」，
           // 不會先說「還沒有要匯的」再跳成「還沒匯 1 筆」（GPT63U #02）
           final updating = snap.connectionState != ConnectionState.done;

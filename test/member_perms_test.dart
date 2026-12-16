@@ -106,6 +106,9 @@ void main() {
       expect(permLinked('accounts', false), {'accounts': false});
       expect(permLinked('revenue', true), {'revenue': true});
       expect(permLinkedNote('accounts', true), '（營收也一起打開）');
+      expect(permLinkedNote('accounts', true, otherWas: true), '', reason: '營收本來就開著，不用講');
+      expect(permLinkedNote('revenue', false), '', reason: '帳務本來就關著，不用講');
+      expect(permLinkedNote('revenue', false, otherWas: true), '（帳務也一起關掉）');
       expect(permLinkedNote('stock', false), '');
     });
 

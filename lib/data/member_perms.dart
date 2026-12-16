@@ -44,10 +44,10 @@ Map<String, bool> permLinked(String key, bool on) => switch ((key, on)) {
       _ => {key: on},
     };
 
-/// 一起動的那一句（儲存成功時講給老闆聽）；沒有一起動的就是空字串
-String permLinkedNote(String key, bool on) => switch ((key, on)) {
-      ('accounts', true) => '（營收也一起打開）',
-      ('revenue', false) => '（帳務也一起關掉）',
+/// 一起動的那一句（儲存成功時講給老闆聽）：只有另一個開關真的跟著變了才講；沒有就是空字串
+String permLinkedNote(String key, bool on, {bool otherWas = false}) => switch ((key, on)) {
+      ('accounts', true) when !otherWas => '（營收也一起打開）',
+      ('revenue', false) when otherWas => '（帳務也一起關掉）',
       _ => '',
     };
 

@@ -81,6 +81,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
 
   void _toggle(String k, bool on) {
     final next = Map<String, bool>.of(_perms);
+    final other = k == 'accounts' ? 'revenue' : 'accounts';
+    final otherWas = _perms[other] ?? _defaultOf(other);
     for (final e in permLinked(k, on).entries) {
       if (e.value == _defaultOf(e.key)) {
         next.remove(e.key);
@@ -90,7 +92,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     }
     final a = permArea(k)!;
     // 依「現在這樣他能做什麼」講結果，不講技術名詞
-    _save(next, label: _label, busy: k, okText: '已儲存：$_name${on ? a.on : a.off}${permLinkedNote(k, on)}');
+    _save(next, label: _label, busy: k, okText: '已儲存：$_name${on ? a.on : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');
   }
 
   String get _name => _m.displayName.isEmpty ? '他' : _m.displayName;
