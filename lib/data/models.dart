@@ -1,5 +1,6 @@
 import '../services/clock.dart';
 import 'person_names.dart';
+import 'biz_cutoff.dart';
 import 'store_features.dart';
 import 'revenue_lines.dart';
 export 'revenue_lines.dart';
@@ -27,6 +28,7 @@ String _storeName(Map<String, dynamic> r) {
   final store = r['stores'] as Map?;
   final name = store?['name'] as String? ?? '';
   StoreFeatures.remember(name, StoreFeatures.fromRow(store?['store_features']));
+  rememberBizCutoff(name, store?['business_day_cutoff']); // ops 0273：每家店自己的換日時間
   return name;
 }
 
@@ -1556,11 +1558,11 @@ class ShiftMonth {
 
 // ---------------- 交接事項與工作提醒（0031） ----------------
 
-/// 營業日：早上 6 點前算前一天（酒吧凌晨還在營業）
+/// 營業日：換日時間（這家店的設定，預設凌晨 6 點；ops 0273）前算前一天（酒吧凌晨還在營業）
 DateTime bizToday([DateTime? now]) {
   final n = now ?? taipeiNow(); // 台北時間，不用手機時間（健檢 2026-11-01）
   // 用年月日推前一天（DateTime 會自動處理月初、年初），不用減 24 小時：換季那天手機本地的一天不是 24 小時
-  return n.hour < 6 ? DateTime(n.year, n.month, n.day - 1) : DateTime(n.year, n.month, n.day);
+  return beforeBizCutoff(n.hour * 60 + n.minute) ? DateTime(n.year, n.month, n.day - 1) : DateTime(n.year, n.month, n.day);
 }
 
 /// [d] 是不是今天這個營業日（訂位的日期就是營業日：凌晨的時段也記在前一天）

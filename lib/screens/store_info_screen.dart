@@ -17,6 +17,7 @@ import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart' show askPayrollCompany;
 import 'reservations_screen.dart';
 import '../widgets/settings_path.dart';
+import '../data/biz_cutoff.dart';
 
 /// 店家資料（公版，試用報告 2026-12-02：「⋯」選單找不到店家資料；2026-12-12 起兩家店也有）。
 /// 一頁看到、也在這裡改：店名、類型、客人看到的店名地址電話（存在訂位設定）、訂位網址、損益表抬頭、薪資單抬頭
@@ -144,6 +145,17 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                             children: [
                               _row('店名', m.storeName),
                               _row('類型', kind.isEmpty ? '—' : kind),
+                              // ops 0273：營業日幾點換日（公版，老闆能改；兩家店照舊凌晨 6 點，日報表同步靠這個）
+                              if (AppConfig.selfSignup)
+                                Row(children: [
+                                  Expanded(child: _row('營業日換日', '${bizCutoffText(bizCutoffOf(m.storeName))}（之前算前一天）')),
+                                  if (_owner && !sample)
+                                    TextButton(
+                                      key: const Key('store-day-cutoff'),
+                                      onPressed: _saving ? null : () => _editCutoff(m),
+                                      child: const Text('改'),
+                                    ),
+                                ]),
                               _row('你的身分', roleLabel(m.role)),
                               const SizedBox(height: 4),
                               // 日報表同步的店（兩家店）店名是日報表、iCHEF 的鑰匙，資料庫也擋（0202）
@@ -318,6 +330,50 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   }
 
   /// 簡稱：只用在另一家店訂位頁的「姊妹店」卡片，空白＝用店名（掌櫃，老闆 2026-12-15 從訂位頁的樣子搬過來）
+  /// 營業日幾點換日（ops 0273）：00:00～06:00，每半小時一格；只影響之後新記的營收、進貨、打卡
+  Future<void> _editCutoff(Membership m) async {
+    final now = bizCutoffOf(m.storeName);
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (c) => SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const Text('營業日幾點換日', style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+            const SizedBox(height: 4),
+            Text('這個時間之前記的營收、進貨、打卡算前一天。凌晨還在營業的店選晚一點，一早開店的店選早一點。'
+                '改了只影響之後新記的，之前的不會變。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 8),
+            for (var v = 0; v <= 360; v += 30)
+              ListTile(
+                key: Key('day-cutoff-$v'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(bizCutoffText(v)),
+                trailing: v == now ? Icon(Icons.check, color: AppColors.primary, semanticLabel: '目前') : null,
+                onTap: () => Navigator.pop(c, v),
+              ),
+          ]),
+        ),
+      ),
+    );
+    if (picked == null || picked == now || !mounted) return;
+    final state = AppScope.of(context);
+    setState(() => _saving = true);
+    try {
+      await state.repo.setStoreDayCutoff(m.storeId, picked);
+      rememberBizCutoff(m.storeName, '${(picked ~/ 60).toString().padLeft(2, '0')}:${(picked % 60).toString().padLeft(2, '0')}');
+      if (state.current?.storeId == m.storeId) setBizCutoff(picked);
+      if (mounted) showMessage(context, '改好了：${bizCutoffText(picked)}換日');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
   Widget _shortNameRow(BookingProfile p, Membership m) {
     final v = p.shortName['zh'] ?? '';
     return Row(children: [

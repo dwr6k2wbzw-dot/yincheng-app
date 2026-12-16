@@ -41,6 +41,7 @@ import 'saas_words.dart';
 import 'subscription.dart';
 import '../services/clock.dart';
 import 'schedule_publish.dart';
+import 'biz_cutoff.dart';
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
@@ -2073,6 +2074,15 @@ class DemoRepository implements Repository {
   /// 改店名（ops 0202）：示範版只改自己開的那家店（記憶體），範例店不能改；30 天 3 次照算
   int _renames = 0;
   @override
+  Future<void> setStoreDayCutoff(String storeId, int minutes) async {
+    _roGuard();
+    final m = [...await myMemberships()].where((x) => x.storeId == storeId).firstOrNull;
+    if (m == null || m.role != Role.owner) throw Exception('只有老闆能改營業日幾點換日');
+    if (minutes < 0 || minutes > 360 || minutes % 30 != 0) throw Exception('DAY_CUTOFF：換日時間只能是 00:00～06:00 的整點或半點');
+    rememberBizCutoff(m.storeName, '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}');
+  }
+
+  @override
   Future<String> renameStore(String storeId, String name) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -3402,7 +3412,7 @@ class DemoRepository implements Repository {
   @override
   Future<DateTime> businessDate(String storeId) async {
     final now = DateTime.now();
-    final d = now.hour < 6 ? now.subtract(const Duration(days: 1)) : now;
+    final d = beforeBizCutoff(now.hour * 60 + now.minute) ? now.subtract(const Duration(days: 1)) : now;
     return DateTime(d.year, d.month, d.day);
   }
 
@@ -7634,7 +7644,7 @@ class DemoRepository implements Repository {
     final type = dup
         ? last.punchType
         : (last?.punchType == 'in' ? 'out' : 'in');
-    final biz = DateTime(now.year, now.month, now.day - (now.hour < 6 ? 1 : 0));
+    final biz = DateTime(now.year, now.month, now.day - (beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
     final r = PunchResult(
       punchId: 'pu${_seq++}',
       storeName: _ycName,
@@ -7982,7 +7992,7 @@ class DemoRepository implements Repository {
 
   DateTime _at(DateTime day, String hm) {
     final h = int.parse(hm.substring(0, 2)), m = int.parse(hm.substring(3));
-    return DateTime(day.year, day.month, day.day + (h < 6 ? 1 : 0), h, m);
+    return DateTime(day.year, day.month, day.day + (beforeBizCutoff(h * 60 + m) ? 1 : 0), h, m);
   }
 
   @override
@@ -8617,7 +8627,7 @@ class DemoRepository implements Repository {
     final dup = recent && (type == null || type == prevType);
     final punchType = dup ? prevType! : type ?? guess;
     _pinLast[personId] = punchType;
-    final biz = DateTime(now.year, now.month, now.day - (now.hour < 6 ? 1 : 0));
+    final biz = DateTime(now.year, now.month, now.day - (beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
     final id = 'pin${_seq++}';
     _pinPerson[id] = personId;
     _pinPunches.add(

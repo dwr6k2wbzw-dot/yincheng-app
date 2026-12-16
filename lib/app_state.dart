@@ -11,6 +11,7 @@ import 'data/subscription.dart';
 import 'services/load_timing.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
+import 'data/biz_cutoff.dart';
 
 /// 全 App 共用狀態：目前登入者的店家清單與目前選擇的店家
 class AppState extends ChangeNotifier {
@@ -59,7 +60,13 @@ class AppState extends ChangeNotifier {
   final actionRequest = ValueNotifier<String?>(null);
 
   List<Membership> memberships = [];
-  Membership? current;
+  Membership? _current;
+  /// 目前這家店；換店時營業日的換日時間跟著換（ops 0273）
+  Membership? get current => _current;
+  set current(Membership? m) {
+    _current = m;
+    setBizCutoff(m == null ? null : bizCutoffOf(m.storeName));
+  }
   bool loading = false;
 
   /// 這次打開已經向資料庫確認過身分（先用手機裡的店家清單進主畫面時是 false）。

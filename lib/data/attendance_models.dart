@@ -3,6 +3,7 @@
 
 import '../services/clock.dart';
 import 'person_names.dart';
+import 'biz_cutoff.dart';
 
 DateTime _ts(dynamic v) => DateTime.parse(v as String).toLocal();
 DateTime? _tsOrNull(dynamic v) => v == null ? null : _ts(v);
@@ -594,9 +595,9 @@ class PayRate {
       );
 }
 
-/// 營業日＋台北的「幾點幾分」→ 真實時間點（補登用）。早上 6 點前算隔天凌晨（跟營業日切點一樣）。
+/// 營業日＋台北的「幾點幾分」→ 真實時間點（補登用）。換日時間（預設凌晨 6 點）前算隔天凌晨（跟營業日切點一樣）。
 DateTime taipeiInstant(DateTime bizDate, int hour, int minute) =>
-    DateTime.utc(bizDate.year, bizDate.month, bizDate.day + (hour < 6 ? 1 : 0), hour, minute).subtract(taipeiOffset);
+    DateTime.utc(bizDate.year, bizDate.month, bizDate.day + (beforeBizCutoff(hour * 60 + minute) ? 1 : 0), hour, minute).subtract(taipeiOffset);
 
 /// 班表那格的上下班時間（補登「從班表帶入」）：時段 18:00-00:30 或班別代碼（照班別時段）；V、休假這類沒時間的回 null
 ({int inH, int inM, int outH, int outM})? scheduleTimes(String? mark, Map<String, String> codeTimes) {
@@ -670,13 +671,13 @@ Set<String> _missingOut(List<({String key, String id, String type, DateTime at})
 
 /// 補登（或打卡）的時間跟班表差幾分鐘（正＝比班表晚）。老闆 2026-11-18：核准補登的畫面要看班表時間，差超過 30 分鐘標紅。
 /// range 是班表那格的時段（例 18:00-00:30）；at 是台北的牆上時間；班表沒有時間＝null。
-/// 早上 6 點以前開始的班算隔天；下班比上班早＝過午夜。
+/// 換日時間（預設凌晨 6 點）以前開始的班算隔天；下班比上班早＝過午夜。
 int? scheduleDiffMinutes({required DateTime businessDate, required String? range, required String punchType, required DateTime at}) {
   final t = scheduleTimes(range, const {});
   if (t == null) return null;
   final d = DateTime(businessDate.year, businessDate.month, businessDate.day);
   var start = d.add(Duration(hours: t.inH, minutes: t.inM));
-  if (t.inH < 6) start = start.add(const Duration(days: 1));
+  if (beforeBizCutoff(t.inH * 60 + t.inM)) start = start.add(const Duration(days: 1));
   var end = DateTime(start.year, start.month, start.day, t.outH, t.outM);
   if (!end.isAfter(start)) end = end.add(const Duration(days: 1));
   final plan = punchType == 'in' ? start : end;
