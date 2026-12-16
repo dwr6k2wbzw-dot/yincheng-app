@@ -127,11 +127,22 @@ const shiftTemplates = <ShiftTemplate>[
   ),
   ShiftTemplate(
     kind: 'other',
-    label: '其他',
-    note: '先放最基本的，之後自己改',
-    icon: Icons.storefront_outlined,
-    staffing: [(2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1), (2, 1)],
-    ranges: ['09:00-13:00', '13:00-17:00', '17:00-21:00'],
+    label: '早餐店、小吃店',
+    note: '一早開店、中午前後收',
+    icon: Icons.breakfast_dining_outlined,
+    staffing: [(3, 1), (3, 1), (3, 1), (3, 1), (3, 1), (3, 1), (3, 1)],
+    codes: [('M', '05:30-10:30'), ('A', '10:30-14:00')],
+    labels: {'M': '早班', 'A': '午班'},
+    ranges: ['05:30-10:30', '10:30-14:00'],
+    marks: [
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+      {'M': 2, 'A': 1},
+    ],
   ),
 ];
 

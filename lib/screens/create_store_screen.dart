@@ -30,7 +30,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   final _store = TextEditingController();
   final _me = TextEditingController();
   bool _busy = false;
-  // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」，很多人沒看就建好了，進貨類別、收款方式都帶錯）
+  // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」（0272 起叫早餐店、小吃店），很多人沒看就建好了，進貨類別、收款方式都帶錯）
   String? _kind;
   String? _storeErr, _meErr, _err, _termsErr, _kindErr;
   final _kindKey = GlobalKey();
@@ -116,7 +116,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       return;
     }
     if (_kind == null) {
-      setState(() => _kindErr = '請選一種店型；都不像就選「其他」。');
+      setState(() => _kindErr = '請選一種店型；都不像就選最接近的，之後都能改。');
       _scrollTo(_kindKey);
       return;
     }
