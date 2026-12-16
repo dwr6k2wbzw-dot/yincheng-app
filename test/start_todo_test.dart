@@ -49,6 +49,11 @@ void main() {
     List<String> b({String? focus}) => ids(buildStartTodos(
         m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, focus: focus, storeKind: 'other'));
     expect(b(), ['revenue', 'purchases', 'members', 'schedule', 'attendance', 'booking', 'page']);
+    expect(b(focus: 'all'), ['revenue', 'purchases', 'members', 'schedule', 'attendance', 'booking', 'page'],
+        reason: '「都想先看看」也一樣');
+    expect(b(focus: 'money'), ['revenue', 'purchases', 'members', 'schedule', 'attendance', 'booking', 'page']);
+    expect(b(focus: 'schedule'), ['members', 'schedule', 'revenue', 'purchases', 'attendance', 'booking', 'page'],
+        reason: '選了別的也不把訂位排在前面');
     expect(b(focus: 'booking').take(2), ['booking', 'page'], reason: '自己選了訂位就照選的');
     expect(ids(buildStartTodos(
         m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, storeKind: 'bar')), ids(todos()));

@@ -98,8 +98,9 @@ List<StartTodo> buildStartTodos({
                   : '還差 $attLeft 步（共 ${AttendanceSetupStatus.required.length} 步）'),
           done: att?.ready ?? false),
   ];
-  // 早餐店、小吃店（店型 other）沒選最想先做什麼：先記營收、進貨，線上訂位放最後（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
-  final breakfast = storeKind == 'other' && focus == null;
+  // 早餐店、小吃店（店型 other）：線上訂位一律放最後，除非自己選了「讓客人線上訂位」；
+  // 沒選或選「都想先看看」先記營收、進貨（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
+  final breakfast = storeKind == 'other' && focus != 'booking';
   final first = _focusFirst[focus] ?? (breakfast ? const ['revenue', 'purchases'] : const <String>[]);
   int rank(StartTodo t) {
     final i = first.indexOf(t.id);
