@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../config.dart';
 
@@ -118,15 +119,16 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final ready = _error == null && _loaded && _enabled != null;
     return Scaffold(
       appBar: widget.embedded ? null : AppBar(title: const Text('接到我的 AI')),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            _muted('用你自己的 Claude 或 ChatGPT 查、新增、修改、刪除這家店的資料，能動的範圍跟你在 App 裡一樣；每一次改了什麼都會記下來，老闆在這頁下面「最近 AI 做了什麼」點進去可以改回。'),
-            const SizedBox(height: 12),
+            _intro(),
+            const SizedBox(height: 16),
             if (_error != null)
               ErrorView(message: friendlyError(_error!), onRetry: _load)
             else if (!_loaded)
@@ -136,15 +138,21 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
             else if (_enabled == null)
               _muted('這個功能還沒開通，請稍後再打開這一頁。')
             else ...[
-              _switchCard(),
-              const SizedBox(height: 12),
-              _urlCard(),
-              const SizedBox(height: 12),
-              _grantsCard(),
-              if (_owner) ...[const SizedBox(height: 12), _logCard()],
+              // 接好了：先看到接上了哪些（老闆 2026-12-16「更快更方便」）
+              if (_grants.isNotEmpty) ...[_grantsCard(), const SizedBox(height: 12)],
+              _connectCard(),
+              if (_grants.isEmpty) ...[const SizedBox(height: 12), _grantsCard()],
+              if (_owner) ...[
+                const SizedBox(height: 12),
+                _switchCard(),
+                const SizedBox(height: 12),
+                _logCard(),
+              ],
+            ],
+            if (ready) ...[
               const SizedBox(height: 16),
               _muted('你問的問題和查到的資料會傳給那家 AI 公司處理；客人的電話、訂位備註不會給它。'
-                  '試用結束只能看的時候，AI 也只能查、不能改。'),
+                  '能動的範圍跟你在 App 裡一樣，試用結束只能看的時候，AI 也只能查、不能改。'),
             ],
           ],
         ),
@@ -152,65 +160,162 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
     );
   }
 
-  Widget _switchCard() {
-    final on = _enabled == true;
-    if (!_owner) {
-      return SectionCard(
-        child: Row(children: [
-          Icon(on ? Icons.check_circle_outline : Icons.block,
-              color: on ? AppColors.primary : AppColors.muted),
-          const SizedBox(width: 12),
-          Expanded(child: _title(on ? '老闆已經打開，這家店可以接' : '老闆還沒打開這家店，打開後才能接')),
-        ]),
-      );
-    }
-    return SectionCard(
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(children: [
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            _title('讓這家店可以接'),
-            _muted(on ? '老闆、店長都可以把自己的 AI 接上這家店' : '關著的時候，誰的 AI 都查不到這家店', top: 4),
-          ]),
-        ),
-        const SizedBox(width: 8),
-        Switch(
-          key: const Key('ai-connect-switch'),
-          value: on,
-          onChanged: _busy.contains('switch')
-              ? null
-              : (v) => _run('switch', () => _repo.setAiConnectEnabled(_sid, v), done: v ? '已經打開' : '已經關掉'),
-        ),
-      ]),
-    );
-  }
+  Widget _intro() => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('用你的 Claude 或 ChatGPT 管這家店',
+            style: TextStyle(color: AppColors.text, fontSize: AppType.heading, fontWeight: AppFont.heading)),
+        _muted('接好之後直接問「上個月哪天生意最好？」，也能請它幫你新增、修改訂位和班表。', top: 6),
+      ]);
+
+  /// 店長：老闆還沒打開這家店，按鈕按不下去
+  bool get _blocked => !_owner && _enabled != true;
 
   String _guide = aiConnectGuides.first.name;
 
-  Widget _urlCard() {
+  /// 剛按過「複製網址，打開」的那一家（按鈕下面寫「網址已複製」）
+  String? _copiedFor;
+
+  /// 一下按：把網址複製起來、打開那個 AI 的設定頁；老闆的店還關著就順手打開（老闆 2026-12-16 簡化）。
+  /// 複製和另開都要在同一下按裡同步做完，iPhone Safari 才會放行
+  void _connect(AiConnectGuide g) {
     final url = aiConnectUrl();
-    final g = aiConnectGuides.firstWhere((x) => x.name == _guide);
-    return SectionCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        _title('怎麼接'),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<String>(
-            key: const Key('ai-guide-pick'),
-            showSelectedIcon: false,
-            segments: [
-              for (final x in aiConnectGuides)
-                ButtonSegment(value: x.name, label: Text(x.name, key: Key('ai-guide-${x.name}'))),
-            ],
-            selected: {_guide},
-            onSelectionChanged: (v) => setState(() => _guide = v.first),
+    final copied = copyTextNow(url);
+    if (!copied) Clipboard.setData(ClipboardData(text: url)).ignore();
+    openExternal(g.link);
+    setState(() => _copiedFor = g.name);
+    final pasteTip = copied ? '網址已複製，到 ${g.name} 貼上' : '已打開 ${g.name}；網址貼不上的話，回來按下面的「複製」';
+    if (_owner && _enabled != true) {
+      _run('switch', () => _repo.setAiConnectEnabled(_sid, true), done: '$pasteTip。這家店也幫你打開了');
+    } else {
+      showMessage(context, pasteTip, top: true);
+    }
+  }
+
+  Widget _stepBadge(int n, {bool active = false}) => Container(
+        width: 26,
+        height: 26,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          color: active ? AppColors.primary : null,
+          border: active ? null : Border.all(color: AppColors.line),
+        ),
+        child: Text('$n',
+            style: TextStyle(
+                color: active ? AppColors.onPrimary : AppColors.muted,
+                fontSize: AppType.caption,
+                fontWeight: AppFont.heading)),
+      );
+
+  Widget _step(int n, Widget child, {bool active = false, Key? key}) => Padding(
+        key: key,
+        padding: const EdgeInsets.only(top: 14),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          _stepBadge(n, active: active),
+          const SizedBox(width: 12),
+          Expanded(child: child),
+        ]),
+      );
+
+  Widget _pickTile(AiConnectGuide x) {
+    final on = x.name == _guide;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: InkWell(
+          key: Key('ai-guide-${x.name}'),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          onTap: () => setState(() => _guide = x.name),
+          child: AnimatedContainer(
+            duration: AppMotion.fast,
+            curve: AppMotion.curve,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: on ? AppColors.primary.withValues(alpha: 0.12) : AppColors.cardHigh,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: on ? AppColors.primary : Colors.transparent, width: 1.5),
+            ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (on) ...[Icon(Icons.check_circle, size: 18, color: AppColors.primary), const SizedBox(width: 6)],
+              Text(x.name,
+                  style: TextStyle(
+                      color: on ? AppColors.text : AppColors.muted,
+                      fontSize: AppType.body,
+                      fontWeight: on ? AppFont.heading : AppFont.label)),
+            ]),
           ),
         ),
-        const SizedBox(height: 14),
+      ),
+    );
+  }
+
+  Widget _connectCard() {
+    final url = aiConnectUrl();
+    final g = aiConnectGuides.firstWhere((x) => x.name == _guide);
+    final copied = _copiedFor == g.name;
+    final stepStyle = TextStyle(color: AppColors.text, fontSize: AppType.body, height: 1.5);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        _title(_grants.isEmpty ? '三步接好' : '再接一個'),
+        _muted('你用哪一個？', top: 4),
+        const SizedBox(height: 10),
+        Row(children: [
+          for (var i = 0; i < aiConnectGuides.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            _pickTile(aiConnectGuides[i]),
+          ],
+        ]),
+        if (_blocked)
+          Container(
+            key: const Key('ai-connect-blocked'),
+            margin: const EdgeInsets.only(top: 14),
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppColors.cardHigh,
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+            child: Row(children: [
+              Icon(Icons.lock_outline, size: 20, color: AppColors.muted),
+              const SizedBox(width: 10),
+              Expanded(child: Text('老闆還沒打開這家店，打開後才能接', style: stepStyle)),
+            ]),
+          ),
+        _step(
+          1,
+          Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SizedBox(
+              height: 48,
+              child: FilledButton.icon(
+                key: Key('ai-open-${g.name}'),
+                onPressed: _blocked || _busy.contains('switch') ? null : () => _connect(g),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text('複製網址，打開 ${g.name}'),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: copied
+                  ? Row(key: const Key('ai-copied'), children: [
+                      Icon(Icons.check, size: 16, color: AppColors.good),
+                      const SizedBox(width: 4),
+                      Text('網址已複製', style: TextStyle(color: AppColors.good, fontSize: AppType.small)),
+                    ])
+                  : _muted('要在瀏覽器加，${g.name} App 裡加不了；加好之後 App 也能用'),
+            ),
+          ]),
+          active: !_blocked && !copied,
+        ),
+        for (var i = 0; i < g.steps.length; i++)
+          _step(i + 2, Text(g.steps[i], key: Key('ai-step-$i'), style: stepStyle), active: copied && i == 0),
+        const SizedBox(height: 16),
+        Divider(height: 1, color: AppColors.line),
+        const SizedBox(height: 12),
+        _muted('網址沒貼上的話，自己複製：'),
+        const SizedBox(height: 6),
         Container(
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+          padding: const EdgeInsets.fromLTRB(12, 6, 4, 6),
           decoration: BoxDecoration(
             color: AppColors.cardHigh,
             borderRadius: BorderRadius.circular(AppRadius.md),
@@ -226,49 +331,47 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
             CopyButton(key: const Key('ai-connect-copy'), text: url, label: '複製'),
           ]),
         ),
-        for (var i = 0; i < g.steps.length; i++)
-          Padding(
-            padding: const EdgeInsets.only(top: 12),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Container(
-                width: 22,
-                height: 22,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppColors.line)),
-                child: Text('${i + 1}', style: TextStyle(color: AppColors.text, fontSize: 12)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(g.steps[i],
-                      key: Key('ai-step-$i'),
-                      style: TextStyle(color: AppColors.text, fontSize: AppType.small, height: 1.5)),
-                  // 第 2 步：直接打開那個設定頁（老闆 2026-12-10「直接給連結」）
-                  if (i == 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 6),
-                      child: OutlinedButton.icon(
-                        key: Key('ai-open-${g.name}'),
-                        onPressed: () => openExternal(g.link),
-                        icon: const Icon(Icons.open_in_new, size: 18),
-                        label: Text(g.linkLabel),
-                      ),
-                    ),
-                ]),
-              ),
-            ]),
-          ),
         _muted(g.after, top: 12),
+      ]),
+    );
+  }
+
+  Widget _switchCard() {
+    final on = _enabled == true;
+    return SectionCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            _title('讓這家店可以接'),
+            _muted(
+                on ? '開著：老闆、店長都可以把自己的 AI 接上這家店。關掉之後誰的 AI 都查不到' : '關著：誰的 AI 都查不到這家店。按上面的「複製網址」接的時候會自動打開',
+                top: 4),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        Switch(
+          key: const Key('ai-connect-switch'),
+          value: on,
+          onChanged: _busy.contains('switch')
+              ? null
+              : (v) => _run('switch', () => _repo.setAiConnectEnabled(_sid, v), done: v ? '已經打開' : '已經關掉'),
+        ),
       ]),
     );
   }
 
   Widget _grantsCard() => SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _title('你接上的 AI'),
-          if (_grants.isEmpty)
-            _muted('還沒有。照上面的步驟接好，這裡就會出現。', top: 6)
-          else
+          if (_grants.isEmpty) ...[
+            _title('你接上的 AI'),
+            _muted('還沒有。照上面的步驟接好，這裡就會出現。', top: 6),
+          ] else ...[
+            Row(children: [
+              Icon(Icons.check_circle, size: 20, color: AppColors.good),
+              const SizedBox(width: 8),
+              Expanded(child: _title('已經接上，直接去那個 AI 問就好')),
+            ]),
             for (final g in _grants)
               Padding(
                 padding: const EdgeInsets.only(top: 8),
@@ -294,6 +397,7 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
                   ),
                 ]),
               ),
+          ],
         ]),
       );
 
