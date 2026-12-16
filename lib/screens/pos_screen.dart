@@ -72,7 +72,7 @@ class _PosScreenState extends State<PosScreen>
   ({String id, int number, int total, String method, int? given})? _last;
   DateTime? _pickupAt; // 電話預訂：幾點來拿
   int _fails = 0; // 連續讀不到幾次（2 次以上才說連不上，不要一閃一閃；GPT 第二輪 P1-07）
-  ({List<PosDraftLine> lines, String name})? _undo; // 剛拿掉一樣：5 秒內可以復原
+  ({PosDraftLine line, int index, String name})? _undo; // 剛拿掉一樣：5 秒內可以復原
   Timer? _undoTimer;
 
   @override
@@ -492,8 +492,8 @@ class _PosScreenState extends State<PosScreen>
 
   /// 拿掉一樣：5 秒內可以復原（GPT 第二輪 P2-03）
   void _removeLine(int i) {
-    final before = _lines;
-    final name = _lines[i].name;
+    final removed = _lines[i];
+    final name = removed.name;
     _up(() {
       _lines = [
         for (final (j, x) in _lines.indexed)
@@ -502,7 +502,7 @@ class _PosScreenState extends State<PosScreen>
       _active = -1;
     });
     _undoTimer?.cancel();
-    setState(() => _undo = (lines: before, name: name));
+    setState(() => _undo = (line: removed, index: i, name: name));
     _undoTimer = Timer(const Duration(seconds: 5), () {
       if (mounted) setState(() => _undo = null);
     });
@@ -512,7 +512,17 @@ class _PosScreenState extends State<PosScreen>
     final u = _undo;
     if (u == null || _busy) return;
     _undoTimer?.cancel();
-    _up(() => _lines = u.lines);
+    // 只把拿掉的那一樣放回原本的位置；之後又加、又改的都留著（Codex P2：整份換回去會把後來點的弄丟）
+    _up(() {
+      final next = [..._lines];
+      final same = next.indexWhere((x) => x.sameAs(u.line));
+      if (same >= 0) {
+        next[same] = next[same].withQty((next[same].qty + u.line.qty).clamp(1, 99));
+      } else {
+        next.insert(u.index.clamp(0, next.length), u.line);
+      }
+      _lines = next;
+    });
     setState(() => _undo = null);
   }
 
