@@ -234,6 +234,13 @@ class _CreateStoreViewState extends State<CreateStoreView> {
                         _kindErr = null;
                       })),
               if (_kindErr != null) FieldNote(_kindErr!),
+              // ops 0273：早餐店、小吃店開店凌晨 3 點換日；開到更晚的宵夜店要自己改（老闆 2026-12-16）
+              if (_kind == 'other') ...[
+                const SizedBox(height: 8),
+                Text('早餐店、小吃店是凌晨 3 點換日（3 點前記的算前一天）。開到凌晨 3 點以後的店，開好店後到「設定 → 店家資料 → 營業日換日」改晚一點。',
+                    key: const Key('kind-cutoff-note'),
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
               const SizedBox(height: 20),
               TermsConsentRow(
                 key: _termsKey,
