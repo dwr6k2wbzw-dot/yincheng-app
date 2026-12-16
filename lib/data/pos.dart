@@ -653,7 +653,7 @@ PosDraftLine? draftFromLine(PosOrderLine l) {
 /// 帶入每日營收：收款方式、營收分類各放多少（{營收分類或收款方式的 id: 金額}）＋沒對上的提醒
 /// 收款：現金→「現金」那一格（沒有就第一個一般收款）、行動支付→名字有「行動」的（沒有就第一個刷卡類）、
 /// 刷卡→名字有「刷卡」「信用」的（沒有就第一個刷卡類）、外送平台→外送那一格、其他→現金那一格。
-/// 分類：點單分類設了算進哪個營收分類就照設的；沒設的找同名的，再沒有就放第一個營收分類。
+/// 分類：點單分類設了算進哪個營收分類就照設的；沒設的找同名的，再沒有就放第一個餐點類（沒有就第一個）。
 ({Map<String, double> lines, List<String> notes}) posRevenueLines(PosDaySummary s, List<RevenueLineRef> pay, List<RevenueLineRef> sale) {
   final out = <String, double>{};
   final notes = <String>[];
@@ -676,6 +676,7 @@ PosDraftLine? draftFromLine(PosOrderLine l) {
   for (final c in s.byCategory) {
     final l = (c.revenueLineId == null ? null : find(sale, (l) => l.id == c.revenueLineId)) ??
         find(sale, (l) => l.name == c.name) ??
+        find(sale, (l) => l.bucket == 'food') ??
         (sale.isEmpty ? null : sale.first);
     if (l == null) {
       notes.add('「${c.name}」${c.amount} 元沒有對應的營收分類');

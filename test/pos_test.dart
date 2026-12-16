@@ -61,7 +61,7 @@ void main() {
       o('b', 2, minsAgo: 5),
       o('c', 3, make: 'doing', minsAgo: 9),
       o('d', 4, make: 'done', pay: 'paid'),
-      o('e', 5, make: 'served'),
+      o('e', 5, make: 'served', minsAgo: -1),
       o('f', 6, status: 'closed', make: 'served', pay: 'paid'),
       o('g', 7, status: 'cancelled'),
       o('h', 9, make: 'doing', day: DateTime(2026, 12, 15), minsAgo: 900),
