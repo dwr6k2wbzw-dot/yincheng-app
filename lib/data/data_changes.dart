@@ -25,3 +25,7 @@ final ValueNotifier<String?> shownTab = ValueNotifier<String?>(null);
 /// 通知鈴鐺讀到新的訂位通知（新訂位、取消、改人數）：訂位頁馬上重讀（收尾清單 #1）。
 final ValueNotifier<int> reservationsChanged = ValueNotifier<int>(0);
 
+
+/// 點單的菜單改了（ops 0275）：菜單頁存檔、標賣完後 +1，點單分頁看到就重讀菜單
+final ValueNotifier<int> posMenuChanged = ValueNotifier<int>(0);
+void markPosMenuChanged() => posMenuChanged.value++;

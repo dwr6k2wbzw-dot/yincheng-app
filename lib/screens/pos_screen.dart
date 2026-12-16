@@ -73,10 +73,12 @@ class _PosScreenState extends State<PosScreen>
     super.initState();
     _loadView();
     _load();
+    posMenuChanged.addListener(_reloadMenu); // 菜單頁改了菜單：回來就是新的（Codex P2）
   }
 
   @override
   void dispose() {
+    posMenuChanged.removeListener(_reloadMenu);
     _guest.dispose();
     _tail.dispose();
     _note.dispose();
@@ -118,12 +120,18 @@ class _PosScreenState extends State<PosScreen>
 
   @override
   Future<void> autoRefresh() async {
-    final list = await _repo.posOrders(_store, bizToday());
-    if (!mounted) return;
-    setState(() {
-      _takeOrders(list);
-      _lastOk = DateTime.now();
-    });
+    try {
+      final list = await _repo.posOrders(_store, bizToday());
+      if (!mounted) return;
+      setState(() {
+        _takeOrders(list);
+        _lastOk = DateTime.now();
+      });
+    } catch (_) {
+      // 連不上：重畫一次，上面才會出現「連不上」那條（Codex P2）
+      if (mounted) setState(() {});
+      rethrow;
+    }
   }
 
   /// 換上新的訂單；有沒看過的掃碼新單就念一聲

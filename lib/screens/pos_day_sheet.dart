@@ -41,12 +41,14 @@ class _PosDaySheetState extends State<_PosDaySheet> {
   }
 
   Future<void> _load() async {
+    final day = _day;
     setState(() => _err = null);
     try {
-      final s = await _repo.posDaySummary(widget.membership.storeId, _day);
-      if (mounted) setState(() => _s = s);
+      final s = await _repo.posDaySummary(widget.membership.storeId, day);
+      // 換了日子才回來的舊結果不要（Codex P1：不然會把別天的數字帶進這一天的營收）
+      if (mounted && day == _day) setState(() => _s = s);
     } catch (e) {
-      if (mounted) setState(() => _err = e);
+      if (mounted && day == _day) setState(() => _err = e);
     }
   }
 
@@ -216,7 +218,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               if (canImport)
                 FilledButton(
                   key: const Key('pos-import'),
-                  onPressed: _busy || s.paid == 0 ? null : () => _import(s),
+                  onPressed: _busy || s.paid == 0 || s.date != _day ? null : () => _import(s),
                   child: const Text('帶入每日營收'),
                 )
               else

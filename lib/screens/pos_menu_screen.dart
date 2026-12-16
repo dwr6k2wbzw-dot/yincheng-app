@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
@@ -56,6 +57,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     try {
       await f();
+      markPosMenuChanged();
       if (mounted) showMessage(context, done, top: true);
       await _load();
     } catch (e) {

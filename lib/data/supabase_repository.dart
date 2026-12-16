@@ -4775,14 +4775,21 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
-    final rows = await _db
-        .from('pos_orders')
-        .select('*, pos_order_items(*)')
-        .eq('store_id', storeId)
-        .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)}')
-        .order('created_at')
-        .limit(500);
-    return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
+    // 一頁 500 張，讀到沒有為止（Codex P1：只讀 500 張的話，很忙的一天新單會看不到）
+    final out = <PosOrder>[];
+    for (var from = 0; from < 5000; from += 500) {
+      final rows = await _db
+          .from('pos_orders')
+          .select('*, pos_order_items(*)')
+          .eq('store_id', storeId)
+          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)}')
+          .order('created_at')
+          .order('id')
+          .range(from, from + 499);
+      out.addAll([for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))]);
+      if (rows.length < 500) break;
+    }
+    return out;
   }
 
   @override
