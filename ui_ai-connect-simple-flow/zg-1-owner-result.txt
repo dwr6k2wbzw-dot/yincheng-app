@@ -1,0 +1,2 @@
+popup: https://claude.ai/settings/connectors
+clipboard: https://（開店後是你自己的網址）/functions/v1/mcp
