@@ -1316,7 +1316,8 @@ class _PosScreenState extends State<PosScreen>
       useSafeArea: true,
       builder: (c) => StatefulBuilder(builder: (c, set) {
         final tailBad = !_tailOk();
-        return Padding(
+        // 鍵盤打開時也捲得到下面的欄位和按鈕（Codex P2）
+        return SingleChildScrollView(
           padding: EdgeInsets.fromLTRB(
               16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
           child: Column(
