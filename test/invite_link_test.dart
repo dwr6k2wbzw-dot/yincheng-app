@@ -34,7 +34,8 @@ void main() {
           '1. 用手機打開 https://example.com/app/?openExternalBrowser=1\n'
           '2. 按「第一次使用？用邀請碼建立帳號」\n'
           '3. 輸入你的 Email、設定密碼，邀請碼填 ABCDE-12345\n'
-          '邀請碼 14 天內有效，只能用一次。');
+          '邀請碼 14 天內有效，只能用一次。\n'
+          '$inviteInstallSteps');
     });
 
     test('公版：連結帶邀請碼、按鈕名稱跟登入頁一樣', () {
@@ -44,6 +45,18 @@ void main() {
       expect(m, contains('邀請你用「掌櫃」App 加入「甲店」，身分是正職'));
       expect(m, contains('14 天內有效、只能用一次'));
       expect(m, isNot(contains('第一次使用')));
+      expect(m, endsWith(inviteInstallSteps));
+    });
+
+    test('兩份邀請訊息都教他把 App 放到手機桌面（iPhone、Android 各一行，按鈕名字照手機上的）', () {
+      for (final saas in [true, false]) {
+        final m = msg(saas: saas);
+        expect(m, contains('把 App 放到手機桌面'));
+        expect(m, contains('・iPhone：用 Safari 打開連結'));
+        expect(m, contains('「加入主畫面」→「加入」'));
+        expect(m, contains('・Android：用 Chrome 打開連結'));
+        expect(m, contains('「安裝應用程式」或「加到主畫面」→「安裝」'));
+      }
     });
   });
 }
