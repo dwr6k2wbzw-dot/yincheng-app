@@ -155,7 +155,7 @@ Widget _wrap(DemoRepository repo, Widget child) => AppScope(
 
 void reviewTests() {
   group('第二輪審查', () {
-    testWidgets('小城外沒開打卡：老闆照樣進得了員工名單、確認綁定', (tester) async {
+    testWidgets('小城外沒開打卡：打卡卡片不再有員工資料按鈕（並到「員工」）', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1200, 2000);
       addTearDown(tester.view.reset);
@@ -166,16 +166,14 @@ void reviewTests() {
       await tester.pumpAndSettle();
       expect(find.text('打卡（試行）'), findsNothing, reason: '沒開打卡就不顯示打卡卡片');
       expect(find.text('掃碼打卡'), findsNothing);
-      // 修改清單 #30：員工資料併進「員工」名單
-      await tester.tap(find.widgetWithText(OutlinedButton, '員工資料'));
-      await tester.pumpAndSettle();
-      expect(find.text('員工・小城外'), findsOneWidget);
-      expect(find.byType(TabBar), findsNothing, reason: '只有員工名單，沒有打卡相關分頁');
+      // 老闆 2026-12-16：「把打卡頁的員工資料並到員工裡」：打卡卡片沒有員工資料按鈕，員工名單只在右上角 ⋯ →「員工」
+      expect(find.widgetWithText(OutlinedButton, '員工資料'), findsNothing);
+      expect(find.text('員工資料'), findsNothing);
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
 
     // 老闆 2026-12-06：出勤管理拿掉「員工資料」分頁，改從打卡卡片的按鈕進
-    testWidgets('出勤管理沒有員工資料分頁；隱城打卡卡片照樣進得了員工名單', (tester) async {
+    testWidgets('出勤管理沒有員工資料分頁；隱城打卡卡片也沒有員工資料按鈕', (tester) async {
       SharedPreferences.setMockInitialValues({'attendance_card_open': true});
       tester.view.physicalSize = const Size(1200, 2000);
       addTearDown(tester.view.reset);
@@ -197,10 +195,7 @@ void reviewTests() {
 
       await tester.pumpWidget(_wrap(repo, AttendanceCard(key: UniqueKey(), membership: m, data: _emptyMonth, codeTimes: const {})));
       await tester.pumpAndSettle();
-      await tester.tap(find.widgetWithText(OutlinedButton, '員工資料'));
-      await tester.pumpAndSettle();
-      expect(find.text('員工・隱城'), findsOneWidget);
-      expect(find.byType(TabBar), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, '員工資料'), findsNothing, reason: '員工資料並到右上角 ⋯ →「員工」（老闆 2026-12-16）');
       await tester.pumpWidget(const SizedBox());
     }, timeout: const Timeout(Duration(seconds: 90)));
 

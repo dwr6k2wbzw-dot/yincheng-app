@@ -76,13 +76,14 @@ void main() {
       }
     });
 
-    testWidgets('打卡卡片收起來：說得出薪資、員工資料在裡面', (tester) async {
+    testWidgets('打卡卡片收起來：說得出薪資在裡面（員工資料 2026-12-16 起只在「員工」）', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
-      expect(find.text('出勤管理、員工資料、薪資在這裡'), findsOneWidget);
-      await tester.tap(find.text('打卡・薪資・員工資料'));
+      expect(find.text('出勤管理、薪資在這裡'), findsOneWidget);
+      expect(find.textContaining('員工資料'), findsNothing);
+      await tester.tap(find.text('打卡・薪資'));
       await tester.pumpAndSettle();
-      expect(find.text('出勤管理、員工資料、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
+      expect(find.text('出勤管理、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
       // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月
       expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
     });

@@ -33,33 +33,30 @@ class StaffAddScreen extends StatefulWidget {
 
 class _StaffAddScreenState extends State<StaffAddScreen> {
   final _name = TextEditingController();
-  String _kind = 'part';
-  bool _app = true;
-  Role? _role; // null＝照正職兼職（正職→正職、兼職→兼職）
-  Map<String, StaffStoreMode> _stores = {};
-  List<Membership> _choices = [];
+  // 老闆 2026-12-16「新增員工的排不排班選項都移除、要不要讓他用 App 的開關也移除，改單純一點」：
+  // 只填名字、選身分。每個人都上班表、都有打卡密碼、都產生 App 邀請碼。
+  // 兼職→兼職、正職→正職、店長→正職（薪資照這個算）；排不排班之後在「班表 → 排班人員」改
+  Role _role = Role.parttime;
   String? _nameErr;
-  String? _storeErr;
   bool _busy = false;
   StaffCreateResult? _done;
-  // 只用 App、不上班表（例如會計、另一位老闆）：不建班表上的人、不產生打卡密碼，只產生邀請碼
-  bool _appOnly = false;
-  // 自訂身分（ops 0275，只有老闆）：從兼職能看的開始，一塊一塊多開或關掉
+  // 自訂身分（ops 0275，只有老闆）：從兼職能看的開始，一塊一塊多開或關掉。
+  // 自訂的人多半不排班（例如會計），先放「只手動排班」：能打卡、自動排班不排他
   bool _custom = false;
   final _label = TextEditingController();
   Map<String, bool> _customPerms = const {};
   String? _preset;
   String? _labelErr;
-  // 自訂身分＋排班：人和打卡密碼建好了，邀請碼沒產生（回名單點他再邀一次）
+  // 自訂身分：人和打卡密碼建好了，邀請碼沒產生（回名單點他再邀一次）
   String? _inviteErr;
 
   bool get _canCustom => widget.current.role == Role.owner;
 
-  /// 會產生邀請碼（要用 App）
-  bool get _wantsApp => _appOnly || _app;
+  /// 真的用自訂身分（老闆、選了自訂）
+  bool get _useCustom => _canCustom && _custom;
 
-  /// 真的用自訂身分（要用 App、老闆、選了自訂）
-  bool get _useCustom => _wantsApp && _canCustom && _custom;
+  /// 薪資上的正職兼職：兼職、自訂算兼職，正職、店長算正職（點人進去可以改）
+  String get _kind => _useCustom || _role == Role.parttime ? 'part' : 'full';
 
   @override
   void dispose() {
@@ -68,44 +65,16 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
     super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_choices.isNotEmpty) return;
-    _choices = [widget.current];
-    _stores = {widget.current.storeId: StaffStoreMode.schedule};
-  }
-
-  List<Membership> _storeChoices() => _choices;
-
-  Role get _effectiveRole => _role ?? (_kind == 'full' ? Role.staff : Role.parttime);
-
-  bool _dirty() =>
-      _done == null && (_name.text.trim().isNotEmpty || _kind != 'part' || !_app || _appOnly || _custom);
+  bool _dirty() => _done == null && (_name.text.trim().isNotEmpty || _role != Role.parttime || _custom);
 
   Future<void> _create() async {
     if (_busy) return;
     final name = _name.text.trim();
     final label = _label.text.trim();
-    if (_appOnly) {
-      setState(() {
-        _nameErr = name.isEmpty ? '請填名字' : null;
-        _labelErr = _useCustom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
-      });
-      if (_nameErr != null || _labelErr != null) return;
-      return _send(() async {
-        final repo = AppScope.of(context).repo;
-        final store = [widget.current.storeId];
-        final code = _useCustom
-            ? await repo.createCustomInvite(store, name, label, permsEffective(Role.parttime, _customPerms))
-            : await repo.createStaffInvite(store, _effectiveRole, name, mode: 'none');
-        return StaffCreateResult(people: const {}, code: code);
-      });
-    }
     var taken = widget.takenNames;
     if (taken.isEmpty && name.isNotEmpty) {
       setState(() => _busy = true); // 讀名單時按鈕先鎖住，連按不會建兩次（Codex P2）
-      // 從右上角 ⋯ 直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
+      // 從別的地方直接打開的：自己讀一次這家店班表上的人（讀不到就不比）
       try {
         final m = await AppScope.of(context).repo.shiftMonth(widget.current.storeId, DateTime.now());
         taken = [for (final p in m.people) ...[p.name, if (p.fullName != null) p.fullName!]];
@@ -113,36 +82,32 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       if (!mounted) return;
       setState(() => _busy = false);
     }
-    final problem = staffAddProblem(name: _name.text, stores: _stores, taken: taken);
+    final store = widget.current.storeId;
+    final custom = _useCustom;
+    final problem = staffAddProblem(
+        name: _name.text,
+        stores: {store: custom ? StaffStoreMode.support : StaffStoreMode.schedule},
+        taken: taken);
     setState(() {
-      _nameErr = problem == '請填名字' || (problem?.startsWith('已經有一位') ?? false) ? problem : null;
-      _storeErr = problem == '請至少選一家店' ? problem : null;
-      _labelErr = _useCustom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
+      _nameErr = problem;
+      _labelErr = custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
     });
     if (problem != null || _labelErr != null) return;
-    final custom = _useCustom;
     return _send(() async {
       final repo = AppScope.of(context).repo;
       final r = await repo.staffCreate(
         fullName: name,
         kind: _kind,
-        stores: [
-          for (final e in _stores.entries)
-            if (e.value == StaffStoreMode.schedule) e.key
-        ],
-        support: [
-          for (final e in _stores.entries)
-            if (e.value == StaffStoreMode.support) e.key
-        ],
+        stores: [if (!custom) store],
+        support: [if (custom) store],
         // 自訂身分：先建班表上的人和打卡密碼，再產生一組對到這個人的自訂邀請碼
-        role: _app && !custom ? _effectiveRole : null,
+        role: custom ? null : _role,
       );
       if (!custom) return r;
-      final person = r.people[widget.current.storeId];
+      final person = r.people[store];
       try {
         if (person == null) throw Exception('message: 找不到剛新增的人，請回名單點他再邀請,');
-        final code = await repo.createCustomInvite([widget.current.storeId], name, label,
-            permsEffective(Role.parttime, _customPerms),
+        final code = await repo.createCustomInvite([store], name, label, permsEffective(Role.parttime, _customPerms),
             mode: 'person', personId: person);
         return StaffCreateResult(people: r.people, pin: r.pin, code: code);
       } catch (e) {
@@ -167,14 +132,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   }
 
   /// 邀請訊息上的身分：自訂的用稱呼
-  String get _roleText => _useCustom ? _label.text.trim() : roleLabel(_effectiveRole);
+  String get _roleText => _useCustom ? _label.text.trim() : roleLabel(_role);
 
-  String get _storeNames => _appOnly
-      ? widget.current.storeName
-      : [
-          for (final s in _storeChoices())
-            if (_stores[s.storeId] != StaffStoreMode.none) s.storeName
-        ].join('、');
+  String get _storeNames => widget.current.storeName;
 
   /// 傳給他的一則訊息：邀請（有的話）＋打卡密碼
   String _message(StaffCreateResult r) {
@@ -190,7 +150,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             saas: AppConfig.selfSignup)
       else
         '$name 你好，',
-      if (r.pin != null) '你的打卡密碼是 ${r.pin}（$_storeNames都能用，在店裡的平板輸入就能打卡）。',
+      if (r.pin != null) '你的打卡密碼是 ${r.pin}（在店裡的平板輸入就能打卡）。',
     ].join('\n');
   }
 
@@ -199,67 +159,14 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, letterSpacing: 1)),
       );
 
-  Widget _storeRow(Membership s, {required bool only}) {
-    final mode = _stores[s.storeId] ?? StaffStoreMode.none;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (!only) Text(s.storeName, style: const TextStyle(fontWeight: AppFont.heading)),
-        if (!only) const SizedBox(height: 6),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<StaffStoreMode>(
-            key: Key('staff-add-store-${s.storeId}'),
-            showSelectedIcon: false,
-            segments: [
-              const ButtonSegment(value: StaffStoreMode.schedule, label: Text('排班')),
-              const ButtonSegment(value: StaffStoreMode.support, label: Text(noAutoShiftLabel)),
-              if (!only) const ButtonSegment(value: StaffStoreMode.none, label: Text('不在這家')),
-            ],
-            selected: {mode},
-            onSelectionChanged: (v) => setState(() {
-              _stores[s.storeId] = v.first;
-              _storeErr = null;
-            }),
-          ),
-        ),
-      ]),
-    );
-  }
-
-  /// 一家店：排班／只手動排班／只用 App 三選一
-  String get _shiftChoice => _appOnly
-      ? 'app'
-      : _stores[widget.current.storeId] == StaffStoreMode.support
-          ? 'support'
-          : 'schedule';
-
-  static String _shiftChoiceNote(String v) => switch (v) {
-        'app' => '不上班表、不用打卡，只用手機 App（例如會計、另一位老闆）',
-        'support' => staffShiftModeNote('off'),
-        _ => staffShiftModeNote('on'),
-      };
-
-  Widget _shiftPicker() => SizedBox(
-        width: double.infinity,
-        child: SegmentedButton<String>(
-          key: const Key('staff-add-shift'),
-          showSelectedIcon: false,
-          segments: const [
-            ButtonSegment(value: 'schedule', label: Text('排班')),
-            ButtonSegment(value: 'support', label: Text(noAutoShiftLabel)),
-            ButtonSegment(value: 'app', label: Text('只用 App')),
-          ],
-          selected: {_shiftChoice},
-          onSelectionChanged: (v) => setState(() {
-            _appOnly = v.first == 'app';
-            if (!_appOnly) {
-              _stores[widget.current.storeId] = v.first == 'support' ? StaffStoreMode.support : StaffStoreMode.schedule;
-            }
-            _storeErr = null;
-          }),
-        ),
-      );
+  /// 身分一句話：他在 App 裡看得到什麼
+  String get _roleNote => _useCustom
+      ? '自己決定他能看什麼，例如會計只看錢'
+      : switch (_role) {
+          Role.manager => '能排班、看出勤，帶大家',
+          Role.staff => '看自己的班表、打卡、薪資單',
+          _ => '看自己的班表、打卡、薪資單',
+        };
 
   Widget _roleChips() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -267,7 +174,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             ChoiceChip(
               key: Key('staff-add-role-${r.name}'),
               label: Text(roleLabel(r)),
-              selected: !_useCustom && _effectiveRole == r,
+              selected: !_useCustom && _role == r,
               onSelected: (_) => setState(() {
                 _role = r;
                 _custom = false;
@@ -281,12 +188,9 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
               onSelected: (_) => setState(() => _custom = true),
             ),
         ]),
-        const SizedBox(height: 4),
-        Text(
-            _useCustom
-                ? '自己決定他能看什麼，例如會計只看錢、外場只看訂位'
-                : 'App 裡的身分決定他看得到什麼（店長能排班、看出勤；正職、兼職只看自己的）',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        const SizedBox(height: 6),
+        Text(_roleNote,
+            key: const Key('staff-add-role-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         if (_useCustom) ...[
           const SizedBox(height: 8),
           CustomPermsEditor(
@@ -318,77 +222,39 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         ],
       ]);
 
-  Widget _form() {
-    final stores = _storeChoices();
-    final only = stores.length == 1;
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-      TextField(
-        key: const Key('staff-add-name'),
-        controller: _name,
-        enabled: !_busy,
-        autofocus: true,
-        maxLength: 40,
-        textInputAction: TextInputAction.done,
-        decoration: InputDecoration(labelText: '名字（全名）', errorText: _nameErr, counterText: ''),
-        onChanged: (_) {
-          if (_nameErr != null) setState(() => _nameErr = null);
-        },
-      ),
-      _section(only ? '排不排班' : '在哪幾家店上班'),
-      if (only) _shiftPicker() else for (final s in stores) _storeRow(s, only: only),
-      if (_storeErr != null) FieldNote(_storeErr!),
-      const SizedBox(height: 4),
-      Text(_shiftChoiceNote(_shiftChoice), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-      if (!_appOnly) ...[
-        _section('正職還是兼職'),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<String>(
-            key: const Key('staff-add-kind'),
-            showSelectedIcon: false,
-            segments: const [
-              ButtonSegment(value: 'full', label: Text('正職')),
-              ButtonSegment(value: 'part', label: Text('兼職')),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (v) => setState(() => _kind = v.first),
+  Widget _form() => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+        TextField(
+          key: const Key('staff-add-name'),
+          controller: _name,
+          enabled: !_busy,
+          autofocus: true,
+          maxLength: 40,
+          textInputAction: TextInputAction.done,
+          decoration: InputDecoration(labelText: '名字（全名）', errorText: _nameErr, counterText: ''),
+          onChanged: (_) {
+            if (_nameErr != null) setState(() => _nameErr = null);
+          },
+        ),
+        _section('身分'),
+        _roleChips(),
+        const SizedBox(height: 24),
+        const InfoLine(
+            icon: Icons.send_outlined,
+            text: '會產生打卡密碼和 App 邀請碼',
+            detail: '下一步一鍵複製，用 LINE 傳給他；他用邀請碼加入就自動連好'),
+        const SizedBox(height: 12),
+        ReadOnlyGate(
+          label: '新增員工',
+          child: FilledButton(
+            key: const Key('staff-add-go'),
+            onPressed: _busy ? null : _create,
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            child: _busy
+                ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('新增', style: TextStyle(fontSize: AppType.title)),
           ),
         ),
-      ],
-      _section(_appOnly ? 'App 裡的身分' : '手機 App'),
-      if (!_appOnly)
-        SwitchListTile(
-          key: const Key('staff-add-app'),
-          contentPadding: EdgeInsets.zero,
-          value: _app,
-          onChanged: (v) => setState(() => _app = v),
-          title: const Text('讓他用手機 App'),
-          subtitle: Text(_app ? '會產生一組邀請碼，他用邀請碼加入就自動連好，不用再設定' : '不用 App 也能在店裡的平板打卡',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-        ),
-      if (_wantsApp) ...[
-        const SizedBox(height: 4),
-        _roleChips(),
-      ],
-      const SizedBox(height: 20),
-      if (_appOnly)
-        const InfoLine(icon: Icons.send_outlined, text: '會產生一組邀請碼', detail: '他用邀請碼加入 App；不會出現在班表上，也不用打卡')
-      else
-        const InfoLine(icon: Icons.pin_outlined, text: '會自動產生一組打卡密碼', detail: '每家店都能用同一組，下一步會顯示給你'),
-      const SizedBox(height: 12),
-      ReadOnlyGate(
-        label: '新增員工',
-        child: FilledButton(
-          key: const Key('staff-add-go'),
-          onPressed: _busy ? null : _create,
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          child: _busy
-              ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('新增', style: TextStyle(fontSize: AppType.title)),
-        ),
-      ),
-    ]);
-  }
+      ]);
 
   Widget _result(StaffCreateResult r) {
     final name = _name.text.trim();
@@ -403,13 +269,8 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       Text(
           [
             _storeNames,
-            if (_appOnly) '只用 App，不上班表',
-            if (_useCustom) _roleText,
-            if (!_appOnly && _stores.values.contains(StaffStoreMode.support))
-              '$noAutoShiftLabel：${[
-                for (final s in _storeChoices())
-                  if (_stores[s.storeId] == StaffStoreMode.support) s.storeName
-              ].join('、')}',
+            _roleText,
+            if (_useCustom) '$noAutoShiftLabel（自動排班不排他）',
           ].join('・'),
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       if (r.pin != null) ...[
@@ -421,8 +282,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 8)),
             const SizedBox(height: 6),
-            Text(
-                '在店裡的平板輸入這 4 個數字就能打卡${_storeChoices().where((s) => _stores[s.storeId] != StaffStoreMode.none).length > 1 ? '，每家店都一樣' : ''}',
+            Text('在店裡的平板輸入這 4 個數字就能打卡',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ]),
@@ -437,7 +297,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
                 textAlign: TextAlign.center,
                 style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w800, letterSpacing: 2)),
             const SizedBox(height: 6),
-            Text(_appOnly ? '14 天內有效。他用這組加入 App 就好，不用再設定' : '14 天內有效。他用這組加入，就自動連到「$name」，不用再設定',
+            Text('14 天內有效。他用這組加入，就自動連到「$name」，不用再設定',
                 textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ]),
         ),

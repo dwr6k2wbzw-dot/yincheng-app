@@ -26,7 +26,7 @@ import '../widgets/settings_path.dart';
 
 /// 員工（修改清單 #30，老闆 2026-12-06：成員、班表人員、員工資料合成一份名單；兩家店也一起改）：
 /// 一個人一列，標出 App 帳號、正職兼職、電話與薪資；點人看到班表、App 帳號、員工資料三段。
-/// 邀請時決定他是班表上的誰（ops 0204），用碼加入就自動對應；已經有帳號、還沒對應的列在「有 App 帳號、不在班表上」，點一下對應。
+/// 邀請時決定他是班表上的誰（ops 0204），用碼加入就自動對應；已經有帳號、不在班表上的，點一下「加到班表」自動連好（2026-12-16 起不再手動對應）。
 /// 直接打開「邀請成員」（⋯ 選單，老闆 2026-12-06）：先讀班表上還沒對應帳號的人，讀不到就只能選新增／不排班
 Future<void> openInviteScreen(BuildContext context, Membership m) async {
   final state = AppScope.of(context);
@@ -211,9 +211,6 @@ class _StaffScreenState extends State<StaffScreen> {
   String? _accountName(ShiftPerson p) =>
       p.userId == null ? null : (_accounts.where((a) => a.userId == p.userId).firstOrNull?.name ?? '已對應的帳號');
 
-  String _personLabelOf(String? id, String? fallback) =>
-      _people.where((x) => x.id == id).firstOrNull?.label ?? fallback ?? '';
-
   /// 店長不能動的：自己的帳號、自己對應的那個人
   bool _mine(ShiftPerson p) => !_isOwner && p.userId != null && p.userId == _me;
 
@@ -275,6 +272,30 @@ class _StaffScreenState extends State<StaffScreen> {
     }
     await Future.wait([_loadAccounts(), _loadLinks()]);
     await _retireLeft();
+    await _confirmPending();
+  }
+
+  /// App 帳號自動對應（老闆 2026-12-16「都改為自動對應，不要手動」）：用邀請碼加入的本來就自動連好；
+  /// 以前留下來、連上了但還沒確認的，老闆（或店長替別人）打開員工頁時直接確認，不用再一個一個點
+  Future<void> _confirmPending() async {
+    final todo = [
+      for (final p in _people)
+        if (p.userId != null && !p.userVerified && !_departed(p) && (_isOwner || (_isManager && !_mine(p)))) p
+    ];
+    if (todo.isEmpty) return;
+    final repo = AppScope.of(context).repo;
+    final done = <String>{};
+    for (final p in todo) {
+      try {
+        // 店長也能用的那支（shift_assign_account，0113）：指定同一個帳號＝確認；verifyBinding 只有老闆能用（Codex P2）
+        await repo.assignShiftAccount(p.id, p.userId!);
+        done.add(p.id);
+      } catch (_) {} // 沒權限、沒網路：下次再說
+    }
+    if (done.isNotEmpty && mounted) {
+      final d = await repo.shiftMonth(_store, DateTime.now()).then<ShiftMonth?>((v) => v, onError: (_) => null);
+      if (d != null && mounted) setState(() => _people = d.people);
+    }
   }
 
   /// 設定離職時最後工作日還沒到的人：日子過了，打開員工頁時不再加入排班（之前有班的月份照樣看得到他）
@@ -296,85 +317,6 @@ class _StaffScreenState extends State<StaffScreen> {
     }
     if (changed && mounted) {
       setState(() => _people = [for (final p in _people) gone.contains(p.id) && p.active ? inactiveCopy(p) : p]);
-    }
-  }
-
-  /// 替這個人指定 App 帳號。老闆指定、店長替別人指定都直接生效；已經對應好的要改只有老闆（0125）
-  Future<void> _assign(ShiftPerson p) async {
-    const none = '\u0000';
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppColors.card,
-      builder: (c) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
-          child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-            SheetTitle('「${p.label}」是哪一個 App 帳號？'),
-            const SizedBox(height: 4),
-            Text(_isOwner ? '指定好就生效：那個人登入後直接是自己，可以打卡、看自己的出勤和薪資單。' : '指定好就生效：那個人登入後直接是自己。對應好之後要改，請找老闆。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            const SizedBox(height: 8),
-            for (final a in _accounts)
-              Builder(builder: (_) {
-                final elsewhere = a.personId != null && a.personId != p.id;
-                final block = _isOwner
-                    ? null
-                    : a.userId == _me
-                        ? '自己的帳號要請老闆對應'
-                        : elsewhere && a.verified
-                            ? '已經對應到「${_personLabelOf(a.personId, a.personName)}」，要改請找老闆'
-                            : null;
-                return ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  enabled: block == null,
-                  selected: a.userId == p.userId,
-                  title: Text(a.name.isEmpty ? '（沒有名字）' : a.name),
-                  subtitle: Text(
-                      [
-                        roleLabel(roleFrom(a.role)),
-                        if (block != null) block,
-                        if (block == null && elsewhere) '目前是「${_personLabelOf(a.personId, a.personName)}」，改指定會解除那邊',
-                        if (a.personId == p.id) a.verified ? '目前就是這個帳號' : '目前就是這個帳號（還沒生效，點一下確認）',
-                      ].join('・'),
-                      style: const TextStyle(fontSize: AppType.small)),
-                  onTap: () => Navigator.pop(c, a.userId),
-                );
-              }),
-            if (p.userId != null && (_isOwner || !p.userVerified))
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.link_off),
-                title: const Text('不指定（解除）'),
-                onTap: () => Navigator.pop(c, none),
-              ),
-          ]),
-        ),
-      ),
-    );
-    if (picked == null || !mounted) return;
-    if (!_isOwner && picked != none) {
-      final acc = _accounts.where((a) => a.userId == picked).firstOrNull?.name ?? '';
-      final ok = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text('「${p.label}」就是帳號「$acc」？'),
-          content: const Text('確定後馬上生效：這個帳號看得到這個人的出勤、薪資單和個人資料。對應好之後只有老闆能改。'),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('確定')),
-          ],
-        ),
-      );
-      if (ok != true || !mounted) return;
-    }
-    try {
-      await AppScope.of(context).repo.assignShiftAccount(p.id, picked == none ? null : picked);
-      if (!mounted) return;
-      showMessage(context, picked == none ? '已解除「${p.label}」的帳號' : '對應好了，「${p.label}」登入後就是自己');
-      await _reloadPeople();
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
     }
   }
 
@@ -462,27 +404,14 @@ class _StaffScreenState extends State<StaffScreen> {
                       helperText: '例：吧台、外場',
                       helperMaxLines: 2)),
               // 順序改成在名單上長按拖曳（修改清單 #40；兩家店 2026-12-16 也一樣）
-              if (p != null && _accounts.isNotEmpty && !locked)
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    icon: const Icon(Icons.how_to_reg_outlined, size: 18),
-                    label: Text(p.userId == null
-                        ? swBind('對應 App 帳號')
-                        : 'App 帳號：${_accountName(p)}${p.userVerified ? '（改指定）' : '（還沒生效，點這裡確認）'}'),
-                    onPressed: () {
-                      Navigator.pop(c, false);
-                      _assign(p);
-                    },
-                  ),
-                ),
+              // App 帳號自動對應（老闆 2026-12-16「都改為自動對應，不要手動」）：這裡不再手動指定
               if (p != null && _isOwner && _linkStores.isNotEmpty) ..._linkSection(c, p),
               if (locked)
                 Align(
                   alignment: Alignment.centerLeft,
                   child: Padding(
                     padding: const EdgeInsets.only(top: 8),
-                    child: Text(_mine(p) ? '這是你自己：你的 App 帳號由老闆對應' : 'App 帳號：${_accountName(p)}（要改請找老闆）',
+                    child: Text(_mine(p) ? '這是你自己：App 帳號已自動連好' : 'App 帳號：${_accountName(p)}（已自動連好）',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ),
                 ),
@@ -950,6 +879,7 @@ class _StaffScreenState extends State<StaffScreen> {
 
   String get _store => widget.membership.storeId;
   bool get _isOwner => widget.membership.role == Role.owner;
+  bool get _isManager => widget.membership.role == Role.manager;
   String? get _me => AppScope.of(context).repo.currentUserId;
 
   MemberInfo? _memberOf(String? userId) =>
@@ -971,7 +901,6 @@ class _StaffScreenState extends State<StaffScreen> {
   bool _showDeparted = false; // 「已離職」展開了沒
 
   /// 這個人的帳號誰能改對應：老闆；店長替別人、還沒生效的（同班表人員原本的規則，0125）
-  bool _canAssign(ShiftPerson p) => _accounts.isNotEmpty && (_isOwner || (!p.userVerified && !_mine(p)));
 
   /// 修改身分、停權、重設密碼：只有老闆，對象不是自己也不是老闆
   bool _canManageMember(MemberInfo? m) => _isOwner && m != null && m.userId != _me && m.role != Role.owner;
@@ -1260,14 +1189,6 @@ class _StaffScreenState extends State<StaffScreen> {
                     style: TextStyle(fontSize: AppType.small)),
                 onTap: () => Navigator.pop(c, 'invite'),
               ),
-              if (_canAssign(p))
-                ListTile(
-                  key: const Key('staff-sheet-assign'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.how_to_reg_outlined),
-                  title: Text(swBind('他已經有帳號：對應過去')),
-                  onTap: () => Navigator.pop(c, 'assign'),
-                ),
             ] else ...[
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1292,14 +1213,6 @@ class _StaffScreenState extends State<StaffScreen> {
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () => Navigator.pop(c, 'perms'),
                 ),
-              if (_canAssign(p))
-                ListTile(
-                  key: const Key('staff-sheet-assign'),
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.swap_horiz),
-                  title: Text(swBind(p.userVerified ? '改對應或解除' : '確認或改對應')),
-                  onTap: () => Navigator.pop(c, 'assign'),
-                ),
               if (_canManageMember(m)) ...[
                 ListTile(
                   key: const Key('staff-sheet-member'),
@@ -1309,8 +1222,6 @@ class _StaffScreenState extends State<StaffScreen> {
                   onTap: () => Navigator.pop(c, 'member'),
                 ),
               ],
-              if (!_isOwner && p.userVerified)
-                Text(swBind('對應好的帳號要改，請找老闆'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ],
             if (e != null) ...[
               _sheetLabel('員工資料'),
@@ -1370,8 +1281,6 @@ class _StaffScreenState extends State<StaffScreen> {
         await _link(p);
       case 'invite':
         await _invite(person: p);
-      case 'assign':
-        await _assign(p);
       case 'member':
         if (m != null) await _editMember(m);
       case 'perms':
@@ -1406,13 +1315,10 @@ class _StaffScreenState extends State<StaffScreen> {
     }
   }
 
-  /// 有帳號、不在班表上的人：對應到班表上的人、加到班表、（老闆）修改身分
+  /// 有帳號、不在班表上的人：加到班表（自動連到這個帳號）、權限、（老闆）修改身分。
+  /// 老闆 2026-12-16「app 對應帳號都改為自動對應，不要手動」：拿掉「他是班表上的誰」手動挑人
   Future<void> _openAccount(MemberInfo m) async {
-    final free = [
-      for (final p in _people)
-        if (p.userId == null && !_departed(p)) p
-    ];
-    // 店長不能對應自己的帳號（0125）
+    // 店長不能把自己的帳號加到班表（0125）
     final canBind = m.active && (_isOwner || m.userId != _me);
     final action = await showModalBottomSheet<String>(
       context: context,
@@ -1426,24 +1332,16 @@ class _StaffScreenState extends State<StaffScreen> {
           Text('${m.email}・${roleLabel(m.role)}${m.active ? '' : '・已停權'}',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),
-          Text(swBind('這個帳號還沒對應到班表上的人。要排班、打卡、看自己的薪資單，就對應一下；老闆、打卡平板這類不用排班的，不用理它。'),
+          Text('他不在班表上。要排班、打卡，按「加到班表」，會自動連到這個帳號；老闆、會計這類不用排班的，不用理它。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           if (canBind) ...[
             _sheetLabel('班表'),
-            if (free.isNotEmpty)
-              ListTile(
-                key: const Key('staff-account-bind'),
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.how_to_reg_outlined),
-                title: Text(swBind('他是班表上的誰：對應過去')),
-                onTap: () => Navigator.pop(c, 'bind'),
-              ),
             ListTile(
               key: const Key('staff-account-add'),
               contentPadding: EdgeInsets.zero,
               leading: const Icon(Icons.person_add_alt_1),
-              title: const Text('加到班表（新增一個人）'),
-              subtitle: Text(swBind('用「${m.displayName}」新增，並對應這個帳號'), style: const TextStyle(fontSize: AppType.small)),
+              title: const Text('加到班表'),
+              subtitle: Text('用「${m.displayName}」加到班表，自動連到這個帳號', style: const TextStyle(fontSize: AppType.small)),
               onTap: () => Navigator.pop(c, 'add'),
             ),
           ],
@@ -1476,46 +1374,8 @@ class _StaffScreenState extends State<StaffScreen> {
         await _editMember(m);
       case 'perms':
         await _openMemberPerms(m);
-      case 'bind':
-        final p = await showModalBottomSheet<ShiftPerson>(
-          context: context,
-          isScrollControlled: true,
-          backgroundColor: AppColors.card,
-          builder: (c) => SafeArea(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
-              child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-                SheetTitle('「${m.displayName}」是班表上的誰？'),
-                const SizedBox(height: 4),
-                Text(swBind('只列還沒對應帳號的人。對應好馬上生效：他登入後看得到自己的出勤、薪資單。'),
-                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                for (final q in free)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text(q.label),
-                    subtitle: Text([q.isFull ? '正職' : '兼職', if (!q.active) '已隱藏'].join('・'),
-                        style: const TextStyle(fontSize: AppType.small)),
-                    onTap: () => Navigator.pop(c, q),
-                  ),
-              ]),
-            ),
-          ),
-        );
-        if (p == null || !mounted) return;
-        await _bindAccount(p, m);
       case 'add':
         await _addForAccount(m);
-    }
-  }
-
-  Future<void> _bindAccount(ShiftPerson p, MemberInfo m) async {
-    try {
-      await AppScope.of(context).repo.assignShiftAccount(p.id, m.userId);
-      if (!mounted) return;
-      showMessage(context, swBind('對應好了：「${p.label}」就是帳號「${m.displayName}」'));
-      await _loadAll();
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
     }
   }
 
@@ -1525,7 +1385,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final full = m.displayName.trim().isEmpty ? '新員工' : m.displayName.trim();
     final nick = full.length > 20 ? full.substring(0, 20) : full;
     if (_people.any((p) => p.name == nick)) {
-      showMessage(context, swBind('班表上已經有「$nick」：請改用「他是班表上的誰」對應，或先把那個人改名'), error: true);
+      showMessage(context, '班表上已經有「$nick」：先把那個人改名，再加一次', error: true);
       return;
     }
     try {
@@ -1543,7 +1403,7 @@ class _StaffScreenState extends State<StaffScreen> {
       if (created == null) throw Exception('message: 新增好了，但找不到這個人，請重新整理,');
       await repo.assignShiftAccount(created.id, m.userId);
       if (!mounted) return;
-      showMessage(context, swBind('已加到班表，並對應帳號「${m.displayName}」'));
+      showMessage(context, '已加到班表，自動連到帳號「${m.displayName}」');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -1637,7 +1497,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     if (shown.isEmpty && accountsOnly.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        child: Text('還沒有人。按「新增員工」加人：要排班的、只用 App 的都從這裡加。',
+                        child: Text('還沒有人。按「新增員工」填名字、選身分就好。',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ),
                     // 長按拖曳調整順序（修改清單 #40；兩家店 2026-12-16 起也一樣）

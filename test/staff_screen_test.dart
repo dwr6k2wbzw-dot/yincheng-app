@@ -116,13 +116,17 @@ void main() {
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
     expect(find.byType(StaffAddScreen), findsOneWidget, reason: '不用先選邀請還是只加到班表');
-    // 老闆 2026-12-16：一家店三選一：排班／只手動排班／只用 App
+    // 老闆 2026-12-16 第三輪：只填名字、選身分；排不排班、正職兼職、讓他用 App 的開關都拿掉
     expect(find.byKey(const Key('staff-add-store-xc')), findsNothing);
-    expect(find.text('不在這家'), findsNothing);
-    expect(find.text('只來支援'), findsNothing);
-    final shift = find.byKey(const Key('staff-add-shift'));
-    expect(find.descendant(of: shift, matching: find.text('只手動排班')), findsOneWidget);
-    expect(find.descendant(of: shift, matching: find.text('只用 App')), findsOneWidget);
+    for (final gone in ['staff-add-shift', 'staff-add-kind', 'staff-add-app']) {
+      expect(find.byKey(Key(gone)), findsNothing, reason: gone);
+    }
+    expect(find.text('只用 App'), findsNothing);
+    expect(find.text('只手動排班'), findsNothing);
+    for (final r in ['parttime', 'staff', 'manager']) {
+      expect(find.byKey(Key('staff-add-role-$r')), findsOneWidget, reason: r);
+    }
+    expect(find.byKey(const Key('staff-add-role-custom')), findsOneWidget, reason: '老闆才有自訂');
     await tester.enterText(find.byKey(const Key('staff-add-name')), '新同事');
     await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
     await tester.tap(find.byKey(const Key('staff-add-go')));
@@ -139,20 +143,18 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('有帳號、不在班表上的人：點一下對應到班表上的人', (tester) async {
-    final (repo, store) = await _openFresh(tester);
+  testWidgets('App 帳號自動對應：沒有手動對應的按鈕（老闆 2026-12-16）', (tester) async {
+    await _openFresh(tester);
     await tester.tap(find.byKey(const Key('staff-member-u3')));
     await _settle(tester);
-    await tester.tap(find.byKey(const Key('staff-account-bind')));
+    expect(find.byKey(const Key('staff-account-bind')), findsNothing, reason: '不再手動連結到班表上的人');
+    expect(find.byKey(const Key('staff-account-add')), findsOneWidget, reason: '要排班就加到班表，自動連到這個帳號');
+    expect(find.textContaining('自動連到這個帳號'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    await _openFresh(tester);
+    await tester.tap(find.text('小王'));
     await _settle(tester);
-    await tester.tap(find.text('小王').last);
-    await _settle(tester);
-    final p = (await tester.runAsync(() => repo.shiftMonth(store, DateTime.now())))!
-        .people
-        .singleWhere((p) => p.name == '小王');
-    expect(p.userId, 'u3');
-    expect(_subtitle(tester, 'staff-person-${p.id}'), contains('App：正職'));
-    expect(find.byKey(const Key('staff-member-u3')), findsNothing, reason: '連結好就是班表上那個人，不另外列');
+    expect(find.byKey(const Key('staff-sheet-assign')), findsNothing, reason: '班表上的人也不用手動對應帳號');
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -202,45 +204,40 @@ void main() {
     expect(find.text('修改身分、停權、重設密碼'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('不用 App 的人：關掉「讓他用手機 App」，只產生打卡密碼；點開就能填員工資料', (tester) async {
-    final (repo, store) = await _openFresh(tester);
+  testWidgets('新增員工一定同時給打卡密碼和 App 邀請碼；點開就能填員工資料', (tester) async {
+    await _openFresh(tester);
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
     await tester.enterText(find.byKey(const Key('staff-add-name')), '林新人');
-    await tester.tap(find.byKey(const Key('staff-add-app')));
-    await _settle(tester);
     await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
     await tester.tap(find.byKey(const Key('staff-add-go')));
     await _settle(tester);
     expect(find.byKey(const Key('staff-add-pin')), findsOneWidget);
-    expect(find.byKey(const Key('staff-add-code')), findsNothing);
-    expect((await tester.runAsync(() => repo.openInvites(store)))!, isEmpty);
+    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
+    expect(find.textContaining('自動連到「林新人」'), findsOneWidget, reason: '告訴他用邀請碼加入就自動連好');
     await tester.tap(find.byKey(const Key('staff-add-done')));
     await _settle(tester);
-    await tester.tap(find.text('林新人'));
+    await tester.tap(find.text('林新人').first);
     await _settle(tester);
     expect(find.byKey(const Key('staff-sheet-hr')), findsOneWidget, reason: '員工資料一起重讀了');
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('新增員工 → 只用 App：不上班表、不產生打卡密碼，只給邀請碼（老闆 2026-12-16）', (tester) async {
+  testWidgets('新增員工 → 店長：上班表算正職，App 身分是店長（老闆 2026-12-16）', (tester) async {
     final repo = await _open(tester, 'owner@x', Role.owner);
     await tester.tap(find.byKey(const Key('staff-add')));
     await _settle(tester);
-    await tester.enterText(find.byKey(const Key('staff-add-name')), '王會計');
-    await tester.tap(find.descendant(of: find.byKey(const Key('staff-add-shift')), matching: find.text('只用 App')));
+    await tester.enterText(find.byKey(const Key('staff-add-name')), '新店長');
+    await tester.tap(find.byKey(const Key('staff-add-role-manager')));
     await _settle(tester);
-    expect(find.byKey(const Key('staff-add-kind')), findsNothing, reason: '不上班表就不用分正職兼職');
-    expect(find.byKey(const Key('staff-add-app')), findsNothing, reason: '只用 App 一定要 App');
+    expect(find.byKey(const Key('staff-add-role-note')), findsOneWidget);
     await tester.ensureVisible(find.byKey(const Key('staff-add-go')));
     await tester.tap(find.byKey(const Key('staff-add-go')));
     await _settle(tester);
-    expect(find.byKey(const Key('staff-add-pin')), findsNothing);
-    expect(find.byKey(const Key('staff-add-code')), findsOneWidget);
     final invite = (await tester.runAsync(() => repo.openInvites('yc')))!.first;
-    expect((invite.displayName, invite.shiftMode), ('王會計', 'none'));
+    expect((invite.displayName, invite.role), ('新店長', Role.manager));
     final people = (await tester.runAsync(() => repo.shiftMonth('yc', DateTime.now())))!.people;
-    expect(people.where((p) => p.name == '王會計'), isEmpty, reason: '不會出現在班表上');
+    expect(people.singleWhere((p) => p.name == '新店長').kind, 'full');
     await tester.pumpWidget(const SizedBox());
   });
 

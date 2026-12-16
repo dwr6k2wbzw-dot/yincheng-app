@@ -199,7 +199,7 @@ class ShiftPlanCard extends StatelessWidget {
     // 帳號還沒對應到員工資料：入口直接說要先請店長對應，不讓他照著期限去填、點進去才發現不能填（GPT63D-13）
     final me = AppScope.of(context).repo.currentUserId;
     final unlinked = AppConfig.selfSignup && !manager && !data.people.any((p) => p.active && p.userId != null && p.userId == me);
-    const unlinkedHint = '你的帳號還沒對應到員工資料，請店長或老闆在「員工」替你對應，之後才能填';
+    const unlinkedHint = '你的帳號還沒連到班表，請店長或老闆在「員工」點你、按「加到班表」，之後才能填';
     final tiles = <Widget>[
       if (nextHint != null)
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', unlinked ? unlinkedHint : nextHint,
@@ -550,11 +550,11 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     if (!_manager && _me == null) {
       // 0125：不用自己選名字了，帳號由老闆或店長對應
       return ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('你的帳號還沒對應到員工資料',
+        const Text('你的帳號還沒連到班表',
             style: TextStyle(
                 fontSize: AppType.title, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        Text('請店長或老闆在「員工」替你對應一次，之後登入就能直接填想休、可以上班的日子。',
+        Text('請店長或老闆在「員工」點你、按「加到班表」，就會自動連好，之後登入就能直接填想休、可以上班的日子。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ]);
     }

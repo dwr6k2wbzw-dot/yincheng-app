@@ -1081,18 +1081,14 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
       return InfoLine(
           text: sw('還沒對應 App 帳號'),
           icon: Icons.link_off,
-          detail: AppConfig.selfSignup
-              ? '回到「右上角 ⋯ → 員工」點這個人，替他連結手機帳號，連結好就生效（老闆、店長都可以；店長自己的由老闆連結）。'
-                  '沒連結的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。'
-              : '回到「員工資料」名單點這個人，替他對應 App 帳號，對應好就生效（老闆、店長都可以；店長自己的由老闆對應）。'
-                  '沒對應的人照樣能在店裡的平板用密碼打卡，但登入後 App 不知道他是誰，看不到自己的出勤和薪資單。');
+          detail: '他用新增時給的 App 邀請碼加入，就會自動連好，不用另外設定。'
+              '還沒連好的人照樣能在店裡的平板用密碼打卡，只是登入後看不到自己的出勤和薪資單。');
     }
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       InfoLine(
           text: 'App 帳號 ${e.userName ?? '—'}・${_verified ? '已對應' : '還沒生效'}',
           icon: _verified ? Icons.verified_user_outlined : Icons.hourglass_empty,
-          detail: '還沒生效的是以前員工自己選的：這個帳號還看不到這個人的個資和薪資（平板照樣能用密碼打卡）。'
-              '老闆在這裡確認，或店長回到${AppConfig.selfSignup ? '「員工」' : '「員工資料」'}名單重新指定一次同一個帳號，就生效。已經對應好的要改，請找老闆。'),
+          detail: '還沒生效的是以前員工自己選的：老闆或店長打開「員工」時會自動確認，也可以在這裡按「確認是本人」。'),
       if (_owner)
         Align(
           alignment: Alignment.centerLeft,
@@ -1101,8 +1097,8 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               : FilledButton.tonal(onPressed: () => _verify(true), child: const Text('確認是本人')),
         )
       else if (!_verified)
-        // 第四份報告 Q17：原本指去已經沒有的「班表 → 班表人員」（12/6 起員工名單合一）
-        Text('${AppConfig.selfSignup ? '回到「右上角 ⋯ → 員工」' : '回到「員工資料」名單'}點這個人，重新指定一次同一個帳號就生效', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        // 帳號自動對應（老闆 2026-12-16）：打開「員工」就自動確認
+        Text('打開「右上角 ⋯ → 員工」就會自動確認', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
     ]);
   }
 

@@ -215,8 +215,10 @@ class _AttendanceCardState extends State<AttendanceCard> {
   bool get _owner => widget.membership.role == Role.owner;
 
   Widget _notEnabled(AttendanceMe me) {
-    final verified = me.personId != null && !me.bindingPending;
-    if (!me.canManage && !me.bindingPending && !verified) return const SizedBox.shrink();
+    // 員工資料（老闆 2026-12-16「把打卡頁的員工資料並到員工裡」）：只在右上角 ⋯ →「員工」，這裡只剩薪資
+    final payroll = _payrollButtons(me);
+    if (!me.bindingPending && payroll.isEmpty) return const SizedBox.shrink();
+    final manage = me.canManage && _payrollOk;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: SectionCard(
@@ -226,16 +228,16 @@ class _AttendanceCardState extends State<AttendanceCard> {
             const SizedBox(width: 8),
             Expanded(
                 child: Text(
-                    me.canManage
-                        ? (_payrollOk ? '員工資料・薪資' : '員工資料')
+                    manage
+                        ? '薪資'
                         : me.bindingPending
-                            ? '員工資料'
+                            ? '你的帳號'
                             : '薪資單',
                     style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
           ]),
           const SizedBox(height: 6),
-          if (me.canManage)
-            Text('這家店還沒開放打卡；員工資料、薪資照常可以用',
+          if (manage)
+            Text('這家店還沒開放打卡；薪資照常可以用',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
           else if (me.bindingPending)
             Text('你的帳號對應還沒生效，請店長或老闆在「員工」替你確認一次',
@@ -243,20 +245,10 @@ class _AttendanceCardState extends State<AttendanceCard> {
           else
             Text('${me.personName ?? ''}・這家店還沒開放打卡，薪資單發布後在這裡看',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          if (me.canManage || verified) ...[
+          if (payroll.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              if (me.canManage)
-                OutlinedButton(
-                  onPressed: () => Navigator.of(context)
-                      .push(MaterialPageRoute(
-                          builder: (_) => StaffScreen(membership: widget.membership)))
-                      .then((_) => widget.onPeopleChanged?.call()),
-                  child: const Text('員工資料'),
-                ),
-              ..._payrollButtons(me),
-              // 打卡設定在 右上角 ⋯ → 設定 → 打卡（老闆 2026-12-12：同一個設定只留一個入口）
-            ]),
+            // 打卡設定在 右上角 ⋯ → 設定 → 打卡（老闆 2026-12-12：同一個設定只留一個入口）
+            Wrap(spacing: 8, runSpacing: 8, children: payroll),
           ],
         ]),
       ),
@@ -378,16 +370,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                           .then((_) => widget.onPeopleChanged?.call()),
                       child: const Text('出勤管理'),
                     ),
-                  // 員工資料原本只在出勤管理的第 7 個分頁，手機上看不到（第四批驗收 2026-12-03）：打卡卡片上直接放一顆，跟沒開打卡時一樣；
-                  // 出勤管理的分頁 2026-12-06 拿掉了，這顆是打卡卡片上的直接入口（另一個在薪資頁），不要刪
-                  if (me.canManage)
-                    OutlinedButton(
-                      onPressed: () => Navigator.of(context)
-                          .push(MaterialPageRoute(
-                              builder: (_) => StaffScreen(membership: widget.membership)))
-                          .then((_) => widget.onPeopleChanged?.call()),
-                      child: const Text('員工資料'),
-                    ),
+                  // 員工資料（老闆 2026-12-16「把打卡頁的員工資料並到員工裡」）：只在右上角 ⋯ →「員工」，打卡卡片不再放
                   ..._payrollButtons(me),
                 ]),
               ]),
