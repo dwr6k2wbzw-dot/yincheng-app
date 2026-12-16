@@ -34,15 +34,23 @@ String inviteMessage(
         '1. 用手機打開 ${base.origin}${base.path}?openExternalBrowser=1\n'
         '2. 按「第一次使用？用邀請碼建立帳號」\n'
         '3. 輸入你的 Email、設定密碼，邀請碼填 $code\n'
-        '邀請碼 14 天內有效，只能用一次。';
+        '邀請碼 14 天內有效，只能用一次。\n'
+        '$inviteInstallSteps';
   }
   // 第四批驗收 2026-12-03：「加入『X』的掌櫃」讀起來像當店裡的掌櫃
   return '$name 你好，邀請你用「掌櫃」App 加入「$storeNames」，身分是$role：\n'
       '1. 用手機打開這個連結：${inviteLinkFor(code, base)}\n'
       '2. 輸入你的 Email、設定密碼，按「建立帳號並加入」\n'
       '已經有帳號的話，打開連結登入後，會問你要不要加入。\n'
-      '邀請碼 $code，14 天內有效、只能用一次。';
+      '邀請碼 $code，14 天內有效、只能用一次。\n'
+      '$inviteInstallSteps';
 }
+
+/// 邀請訊息最後一段：怎麼把 App 放到手機桌面（老闆 2026-12-16「複製給員工的邀請訊息加上怎麼變成手機的 app 的操作說明」）。
+/// 步驟跟 install_hint.dart 的 installSteps 同一套按鈕名字（iPhone 依 iOS 26 的 Safari）
+const inviteInstallSteps = '\n把 App 放到手機桌面，之後點圖示就能打開：\n'
+    '・iPhone：用 Safari 打開連結，點「分享」（網址列旁的「⋯」裡，舊版在下方）→「加入主畫面」→「加入」\n'
+    '・Android：用 Chrome 打開連結，點右上角「⋮」→「安裝應用程式」或「加到主畫面」→「安裝」';
 
 /// 班表上這個人有沒有一組還沒用、還沒過期的邀請碼（打卡平板的不算；第四份報告 Q25：選人時標出來、不能再選）
 MemberInvite? pendingInviteFor(List<MemberInvite> invites, String personId, {DateTime? now}) {
