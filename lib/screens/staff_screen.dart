@@ -18,6 +18,7 @@ import 'staff_leave.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'attendance_manage_screen.dart' show StaffEditScreen;
+import 'member_perms_screen.dart';
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
 import '../widgets/read_only.dart';
@@ -49,8 +50,11 @@ Future<void> openInviteScreen(BuildContext context, Membership m) async {
 }
 
 class StaffScreen extends StatefulWidget {
-  const StaffScreen({super.key, required this.membership});
+  const StaffScreen({super.key, required this.membership, this.initialView = 'members'});
   final Membership membership;
+
+  /// 一打開在哪個分頁：members＝App 成員（從「更多」「設定」進來）；people＝班表上的人（從班表、出勤進來）
+  final String initialView;
   @override
   State<StaffScreen> createState() => _StaffScreenState();
 }
@@ -704,7 +708,7 @@ class _StaffScreenState extends State<StaffScreen> {
             style: TextStyle(color: i.expired ? AppColors.bad : AppColors.muted, fontSize: AppType.small),
           ),
           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-            _roleChip(i.role),
+            _textChip(i.label ?? roleLabel(i.role), i.role),
             if (reissue) TextButton(onPressed: () => _reissue(i), child: const Text('重發')),
             if (canRevoke) IconButton(tooltip: '取消邀請', icon: const Icon(Icons.close), onPressed: () => _revoke(i)),
           ]),
@@ -731,10 +735,14 @@ class _StaffScreenState extends State<StaffScreen> {
     final String code;
     try {
       // 加入後班表怎麼辦照原本那張（ops 0204）；舊的邀請沒有這個設定，照舊
-      code = i.shiftMode == null
-          ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
-          : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
-              mode: i.shiftMode!, personId: i.shiftPersonId);
+      // 自訂成員（有稱呼）：稱呼和開關照原本那張帶過去，不會變成一般兼職（Codex 2026-12-16）
+      code = i.label != null
+          ? await repo.createCustomInvite([widget.membership.storeId], i.displayName, i.label!, i.perms,
+              mode: i.shiftMode ?? 'none', personId: i.shiftPersonId)
+          : i.shiftMode == null
+              ? await repo.createInvite([widget.membership.storeId], i.role, i.displayName)
+              : await repo.createStaffInvite([widget.membership.storeId], i.role, i.displayName,
+                  mode: i.shiftMode!, personId: i.shiftPersonId);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
@@ -749,7 +757,7 @@ class _StaffScreenState extends State<StaffScreen> {
     if (!mounted) return;
     _reload();
     await showInviteCodeDialog(context,
-        code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role);
+        code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role, roleText: i.label);
     if (revokeErr != null && mounted) {
       showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按 ✕ 取消舊的', error: true);
     }
@@ -986,6 +994,150 @@ class _StaffScreenState extends State<StaffScreen> {
     return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full');
   }
 
+
+  /// 員工頁上面兩個分頁：App 成員（預設，老闆 2026-12-16「員工頁改成顯示 App 內的成員名單」）／班表上的人
+  late String _view = widget.initialView;
+
+  /// 這個帳號在班表上是誰
+  ShiftPerson? _personOf(String userId) => _people.where((p) => p.userId == userId).firstOrNull;
+
+  /// App 成員的排序：老闆、店長、正職、兼職；同身分照名字
+  List<MemberInfo> _sortedMembers(Iterable<MemberInfo> ms) => ms.toList()
+    ..sort((a, b) {
+      final r = roleRank(b.role).compareTo(roleRank(a.role));
+      return r != 0 ? r : a.displayName.compareTo(b.displayName);
+    });
+
+  /// 名單上一句話講他的權限
+  (String, bool) _permLine(MemberInfo m) {
+    if (m.role == Role.owner) return ('全部都看得到', false);
+    if (m.kiosk) return ('店裡打卡平板，只能打卡', false);
+    if (m.perms.isEmpty) return ('權限照「${roleLabel(m.role)}」預設', false);
+    return (permSummary(m.perms), true);
+  }
+
+  Widget _textChip(String text, Role r, {bool muted = false}) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+        decoration: BoxDecoration(color: AppColors.cardHigh, borderRadius: BorderRadius.circular(AppRadius.sm)),
+        child: Text(text,
+            style: TextStyle(
+                fontSize: AppType.small, color: muted ? AppColors.muted : (r == Role.owner ? AppColors.warn : null))),
+      );
+
+  /// App 成員名單上的一個人：名字、身分（或稱呼）、班表上是誰、權限一句話；點進去看、調開關
+  Widget _memberTile(MemberInfo m) {
+    final person = _personOf(m.userId);
+    final (perm, adjusted) = _permLine(m);
+    return ListTile(
+      key: Key('staff-member-${m.userId}'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+      leading: CircleAvatar(
+        backgroundColor: AppColors.cardHigh,
+        child: Text(m.displayName.isEmpty ? '?' : m.displayName.characters.first,
+            style: TextStyle(color: m.active ? AppColors.primary : AppColors.muted)),
+      ),
+      title: Text('${m.displayName}${m.userId == _me ? '（你）' : ''}',
+          style: TextStyle(color: m.active ? null : AppColors.muted)),
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(
+            [
+              if (!m.active) '已停權',
+              if (m.kiosk)
+                '打卡平板'
+              else if (person != null)
+                '班表上是「${person.label}」'
+              else
+                '不在班表上',
+            ].join('・'),
+            style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+        const SizedBox(height: 2),
+        Row(children: [
+          Icon(adjusted ? Icons.tune : Icons.shield_outlined, size: 14, color: adjusted ? AppColors.warn : AppColors.muted),
+          const SizedBox(width: 4),
+          Expanded(
+            child: Text(perm,
+                key: Key('staff-member-perm-${m.userId}'),
+                style: TextStyle(fontSize: AppType.small, color: adjusted ? AppColors.warn : AppColors.muted)),
+          ),
+        ]),
+      ]),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        _textChip(m.roleText, m.role, muted: !m.active),
+        const Icon(Icons.chevron_right),
+      ]),
+      onTap: () => _openMemberPerms(m),
+    );
+  }
+
+  /// 打開一個人的權限頁；回來後照結果重讀，或接著改身分、停權
+  Future<void> _openMemberPerms(MemberInfo m) async {
+    final r = await Navigator.of(context).push<Object?>(MaterialPageRoute(
+        builder: (_) => MemberPermsScreen(
+            viewer: widget.membership,
+            member: m,
+            shiftName: _personOf(m.userId)?.label,
+            canManage: _canManageMember(m))));
+    if (!mounted) return;
+    if (r == 'member') {
+      await _editMember(m);
+    } else if (r == true) {
+      await _loadAll();
+    }
+  }
+
+  /// 「App 成員」分頁：全部 App 帳號（含老闆、停權的）、等待加入、全店的預設開關
+  List<Widget> _membersView() {
+    final active = _sortedMembers(_members.where((m) => m.active));
+    final stopped = _sortedMembers(_members.where((m) => !m.active));
+    final adjusted = active.where((m) => m.role != Role.owner && m.perms.isNotEmpty).length;
+    final settings = _settings;
+    return [
+      InfoLine(
+        icon: Icons.info_outline,
+        text: _isOwner ? '點一個人，看他能看什麼、一個一個開關' : '點一個人，看他能看什麼（只有老闆能調）',
+        detail: '每個人的開關一開始照身分（店長、正職、兼職）預設；老闆可以替某個人多開或關掉某一塊，'
+            '例如讓兼職看訂位就好，或讓會計看帳務。調過的人，名字下面會用橘色寫出調了什麼。',
+      ),
+      _header('App 成員（${active.length}）${adjusted > 0 ? '・$adjusted 位調過權限' : ''}'),
+      if (active.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Text('還沒有人用 App。按「邀請成員」產生邀請碼傳給他。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ),
+      for (final m in active) _memberTile(m),
+      if (_invites.isNotEmpty) ...[
+        _header('等待加入（邀請碼還沒被使用）'),
+        for (final i in _invites) _inviteTile(i, canRevoke: _isOwner || i.invitedBy == _me),
+      ],
+      if (stopped.isNotEmpty) ...[
+        _header('已停權（${stopped.length}）'),
+        for (final m in stopped) _memberTile(m),
+      ],
+      // 全店的預設（公版）：沒調過開關的人照這裡（ops 0209、0139）
+      if (AppConfig.selfSignup && _isOwner) ...[
+        _header('全店的預設（沒調過開關的人照這裡）'),
+        SwitchListTile(
+          key: const Key('staff-money-switch'),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          value: AppScope.of(context).staffMoney,
+          onChanged: _savingMoney ? null : _setStaffMoney,
+          title: const Text('正職看得到營收和進貨成本'),
+          subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價；關掉＝正職照樣能記日結、進貨，只看得到最近兩天的',
+              style: TextStyle(fontSize: AppType.small)),
+        ),
+      ],
+      if (settings != null && settings.canEdit)
+        SwitchListTile(
+          contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+          value: settings.managerPayroll,
+          onChanged: _savingPayroll ? null : (v) => _setManagerPayroll(settings, v),
+          title: const Text('店長看得到薪資'),
+          subtitle: const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆', style: TextStyle(fontSize: AppType.small)),
+        ),
+    ];
+  }
+
   Widget _header(String t) => Padding(
         padding: const EdgeInsets.fromLTRB(4, 12, 4, 6),
         child: Text(t, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -1186,6 +1338,16 @@ class _StaffScreenState extends State<StaffScreen> {
                     ].join('・'),
                     style: const TextStyle(fontSize: AppType.small)),
               ),
+              if (m != null)
+                ListTile(
+                  key: const Key('staff-sheet-perms'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.tune),
+                  title: const Text('權限：他能看什麼'),
+                  subtitle: Text(_permLine(m).$1, style: const TextStyle(fontSize: AppType.small)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => Navigator.pop(c, 'perms'),
+                ),
               if (_canAssign(p))
                 ListTile(
                   key: const Key('staff-sheet-assign'),
@@ -1268,6 +1430,8 @@ class _StaffScreenState extends State<StaffScreen> {
         await _assign(p);
       case 'member':
         if (m != null) await _editMember(m);
+      case 'perms':
+        if (m != null) await _openMemberPerms(m);
       case 'leave':
         if (e == null) return;
         final done = await showStaffLeaveFlow(context,
@@ -1339,6 +1503,16 @@ class _StaffScreenState extends State<StaffScreen> {
               onTap: () => Navigator.pop(c, 'add'),
             ),
           ],
+          _sheetLabel('權限'),
+          ListTile(
+            key: const Key('staff-account-perms'),
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.tune),
+            title: const Text('他能看什麼'),
+            subtitle: Text(_permLine(m).$1, style: const TextStyle(fontSize: AppType.small)),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.pop(c, 'perms'),
+          ),
           if (_canManageMember(m)) ...[
             _sheetLabel('App 帳號'),
             ListTile(
@@ -1356,6 +1530,8 @@ class _StaffScreenState extends State<StaffScreen> {
     switch (action) {
       case 'member':
         await _editMember(m);
+      case 'perms':
+        await _openMemberPerms(m);
       case 'bind':
         final p = await showModalBottomSheet<ShiftPerson>(
           context: context,
@@ -1448,13 +1624,10 @@ class _StaffScreenState extends State<StaffScreen> {
         if (p.userId != null) p.userId!
     };
     final accountsOnly = _members.where((m) => m.active && !bound.contains(m.userId)).toList();
-    final stopped = _members.where((m) => !m.active && !bound.contains(m.userId)).toList();
     final active = _people.where((p) => p.active).toList();
     final departed = _people.where(_departed).toList();
     final noAccount = active.where((p) => p.userId == null || !p.userVerified).length;
     final noFull = active.where((p) => p.fullName == null).length;
-    final me = _me;
-    final settings = _settings;
     // 往下捲時把「新增員工」收起來，不擋最下面的開關和人（第四份報告 Q28）；往上捲、到頂又出來
     return ScrollHidesFab(builder: (_, showFab) => Scaffold(
       appBar: AppBar(title: AppConfig.selfSignup ? settingsTitle('員工') : Text(pageTitle('員工', widget.membership.storeName)), actions: [
@@ -1462,7 +1635,18 @@ class _StaffScreenState extends State<StaffScreen> {
         if (AppConfig.selfSignup)
           appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
       ]),
-      floatingActionButton: !showFab ? null : ReadOnlyGate(label: '新增員工', child: FloatingActionButton.extended(
+      floatingActionButton: !showFab
+          ? null
+          : _view == 'members'
+              ? ReadOnlyGate(
+                  label: '邀請成員',
+                  child: FloatingActionButton.extended(
+                    key: const Key('staff-invite'),
+                    onPressed: _loading ? null : () => _invite(),
+                    icon: const Icon(Icons.send_outlined),
+                    label: const Text('邀請成員'),
+                  ))
+              : ReadOnlyGate(label: '新增員工', child: FloatingActionButton.extended(
         key: const Key('staff-add'),
         onPressed: _reordering || _loading ? null : _add,
         icon: const Icon(Icons.person_add_alt_1),
@@ -1480,6 +1664,26 @@ class _StaffScreenState extends State<StaffScreen> {
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: SegmentedButton<String>(
+                        key: const Key('staff-view'),
+                        showSelectedIcon: false,
+                        segments: [
+                          ButtonSegment(
+                              value: 'members',
+                              icon: const Icon(Icons.badge_outlined, size: 18),
+                              label: Text('App 成員（${_members.where((m) => m.active).length}）')),
+                          ButtonSegment(
+                              value: 'people',
+                              icon: const Icon(Icons.calendar_month_outlined, size: 18),
+                              label: Text('班表上的人（${active.length}）')),
+                        ],
+                        selected: {_view},
+                        onSelectionChanged: (v) => setState(() => _view = v.first),
+                      ),
+                    ),
+                    if (_view == 'members') ..._membersView() else ...[
                     InfoLine(
                       icon: Icons.info_outline,
                       text: '每個人下面三個勾：App 帳號、打卡密碼、薪資',
@@ -1536,38 +1740,6 @@ class _StaffScreenState extends State<StaffScreen> {
                       _header('有 App 帳號、不在班表上（${accountsOnly.length}）'),
                       for (final m in accountsOnly) _accountTile(m),
                     ],
-                    if (_invites.isNotEmpty) ...[
-                      _header('等待加入（邀請碼還沒被使用）'),
-                      for (final i in _invites) _inviteTile(i, canRevoke: _isOwner || i.invitedBy == me),
-                    ],
-                    if (stopped.isNotEmpty) ...[
-                      _header('已停權的帳號（${stopped.length}）'),
-                      for (final m in stopped) _accountTile(m),
-                    ],
-                    // 公版：正職看不看得到全店營收、成本率、進貨單價（ops 0209，第四份報告 Q09；預設關）
-                    if (AppConfig.selfSignup && _isOwner) ...[
-                      _header('正職的權限'),
-                      SwitchListTile(
-                        key: const Key('staff-money-switch'),
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                        value: AppScope.of(context).staffMoney,
-                        onChanged: _savingMoney ? null : _setStaffMoney,
-                        title: const Text('正職看得到營收和進貨成本'),
-                        subtitle: const Text('開著＝正職看得到全店營收、成本率、進貨單價；關掉＝正職照樣能記日結、進貨，只看得到最近兩天的',
-                            style: TextStyle(fontSize: AppType.small)),
-                      ),
-                    ],
-                    if (settings != null && settings.canEdit) ...[
-                      _header('店長的權限'),
-                      SwitchListTile(
-                        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                        value: settings.managerPayroll,
-                        onChanged: _savingPayroll ? null : (v) => _setManagerPayroll(settings, v),
-                        title: const Text('店長看得到薪資'),
-                        subtitle:
-                            const Text('開著＝店長能看、能算別人的薪資（看不到自己的）；關掉＝只有老闆', style: TextStyle(fontSize: AppType.small)),
-                      ),
-                    ],
                     // 兩家店：離職的人收在這裡（預設收起來），點開可以看、讓他復職、停用帳號
                     if (departed.isNotEmpty) ...[
                       const SizedBox(height: 4),
@@ -1592,6 +1764,7 @@ class _StaffScreenState extends State<StaffScreen> {
                             '邀請時選好他是班表上的誰，他用邀請碼加入就自動對應。'
                             '${_isOwner ? '' : '店長可以替別人對應；自己的、已經對應好要改的，請找老闆。'}'),
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    ],
                   ]),
                 ),
     ));

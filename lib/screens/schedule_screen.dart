@@ -34,8 +34,10 @@ import '../data/schedule_publish.dart';
 /// 小城外：班別代碼 B／BH／RBK、休、指休；兼職填時段；以時數統計。
 /// 老闆／店長可點格子改班、點日期加備註、管理人員、填統計數字、上傳原始班表照片。
 class ScheduleScreen extends StatefulWidget {
-  const ScheduleScreen({super.key, required this.membership, this.allowWeekView});
+  const ScheduleScreen({super.key, required this.membership, this.allowWeekView, this.attendanceMembership});
   final Membership membership;
+  /// 調過開關的人（ops 0275）：打卡卡片照「打卡管理」那一塊的身分，不照班表的（Codex 2026-12-16）
+  final Membership? attendanceMembership;
   /// 有沒有「月／週」切換（修改清單 #52：只在公版；測試可以直接打開）
   final bool? allowWeekView;
   @override
@@ -886,7 +888,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<void> _managePeople(ShiftMonth d) async {
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => d.people.isEmpty
-            ? StaffScreen(membership: widget.membership)
+            ? StaffScreen(membership: widget.membership, initialView: 'people')
             : ShiftPeopleScreen(membership: widget.membership)));
     _reload();
   }
@@ -1139,7 +1141,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
               if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
                 AttendanceCard(
-                    membership: widget.membership,
+                    membership: widget.attendanceMembership ?? widget.membership,
                     data: d,
                     codeTimes: _codeTimes,
                     // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）

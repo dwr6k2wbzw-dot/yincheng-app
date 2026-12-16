@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -140,7 +141,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// 這個人在這家店看得到全店營收、成本率、進貨單價：老闆、店長；正職要這家店的開關打開（兩家店一律開）
-  bool canSeeMoney(Membership m) => canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
+  bool canSeeMoney(Membership m, {String? area}) =>
+      canSeeMoneyFor(m, staffMoney: staffMoney, saas: AppConfig.selfSignup, area: area);
 
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;
@@ -278,7 +280,13 @@ class AppState extends ChangeNotifier {
   void _applyRoles(List<Membership> fresh) {
     memberships = fresh;
     final keep = fresh.where((m) => m.storeId == current?.storeId).firstOrNull;
-    if (keep == null || keep.role != current?.role) current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+    // 老闆在別台調了這個人的權限開關或稱呼（身分沒變）也要換，分頁才會跟著開關走（Codex 2026-12-16）
+    if (keep == null ||
+        keep.role != current?.role ||
+        keep.label != current?.label ||
+        !mapEquals(keep.perms, current?.perms)) {
+      current = keep ?? (fresh.isNotEmpty ? fresh.first : null);
+    }
     // 同一家店、身分沒變不會換 current，但換日時間可能被老闆在別台改過（Codex P1）
     final cur = current;
     if (cur != null) setBizCutoff(bizCutoffOf(cur.storeId));

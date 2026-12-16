@@ -351,7 +351,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     !_canWrite
                         ? '還沒有同步到營收資料'
                         // 公版正職（開關關著）只看得到近兩天：空的不代表這家店沒有紀錄（GPT63D-12）
-                        : AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership)
+                        : AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue')
                             ? '昨天、今天還沒有日結\n按右下角「登記營收」記今天的'
                             : '還沒有營收紀錄\n按右下角「登記營收」新增第一天',
                     textAlign: TextAlign.center,
@@ -384,7 +384,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               if (_canImport) _importEntry(),
               if (_canExportOnly) _exportEntry(),
               // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到昨天和今天，不算星期平均
-              if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership))
+              if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   child: Text('你可以記日結，看得到昨天和今天的；更早的、月合計只有老闆、店長看得到',
@@ -1348,7 +1348,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             : () async {
                 // 公版正職、開關關著：只看得到、也只寫得進昨天和今天（ops 0209），日期就只給選這兩天（GPT63D-12：
                 // 原本能選到 12/2，送出才被擋，存了也看不到）
-                final limited = AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership);
+                final limited = AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue');
                 final today = bizToday();
                 final p = await showDatePicker(
                   context: context,

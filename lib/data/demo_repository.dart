@@ -2032,6 +2032,16 @@ class DemoRepository implements Repository {
       active: true,
       email: 'staff@demo',
     ),
+    // 自訂成員（ops 0275）：身分是兼職，老闆幫他打開營收、進貨、薪資、帳務，關掉交接、訂位、庫存
+    MemberInfo(
+      userId: 'u-acct',
+      displayName: '林會計',
+      role: Role.parttime,
+      active: true,
+      email: 'acct@demo',
+      label: '會計',
+      perms: {'handover': false, 'reservations': false, 'stock': false, 'revenue': true, 'purchases': true, 'payroll': true, 'accounts': true},
+    ),
   ];
   final _demoInvites = <MemberInvite>[];
   @override
@@ -2256,8 +2266,48 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<List<MemberInfo>> storeMembers(String storeId) async =>
-      List.of(_demoMembers);
+  Future<List<MemberInfo>> storeMembers(String storeId) async => [
+        for (final m in _demoMembers) m.withPerms(m.perms, permsEffective(m.role, m.perms, staffMoney: _staffMoneyOk(storeId)), m.label),
+      ];
+
+  @override
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以調整成員的權限,');
+    final i = _demoMembers.indexWhere((m) => m.userId == userId);
+    if (i < 0) throw Exception('message: 找不到這位成員，請重新整理,');
+    final m = _demoMembers[i];
+    if (m.role == Role.owner) throw Exception('message: 老闆的權限不能調整,');
+    final lbl = (label ?? '').trim();
+    if (lbl.length > 12) throw Exception('message: 稱呼最多 12 個字,');
+    final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId));
+    final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId));
+    _demoMembers[i] = m.withPerms(p, eff, lbl.isEmpty ? null : lbl);
+    return eff;
+  }
+
+  @override
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+      {String mode = 'none', String? personId}) async {
+    _roGuard();
+    if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以邀請自訂成員,');
+    final lbl = label.trim();
+    if (lbl.isEmpty || lbl.length > 12) throw Exception('message: 請填這位成員的稱呼（例如「會計」，最多 12 個字）,');
+    final code = await createStaffInvite(storeIds, Role.parttime, name, mode: mode, personId: personId);
+    final i = _demoInvites.first;
+    _demoInvites[0] = MemberInvite(
+        id: i.id,
+        displayName: i.displayName,
+        role: i.role,
+        createdAt: i.createdAt,
+        expiresAt: i.expiresAt,
+        invitedBy: i.invitedBy,
+        shiftMode: i.shiftMode,
+        shiftPersonId: i.shiftPersonId,
+        label: lbl,
+        perms: Map.of(perms));
+    return code;
+  }
 
   /// 測試用：有人用邀請碼加入了（示範版沒有真的加入）
   @visibleForTesting
@@ -2280,12 +2330,16 @@ class DemoRepository implements Repository {
     _roGuard();
     final i = _demoMembers.indexWhere((m) => m.userId == userId);
     final m = _demoMembers[i];
+    // 改身分：調過的開關清掉、照新身分（同資料庫 0275 的觸發器）；只停權、恢復不動開關
+    final changed = role != null && role != m.role;
     _demoMembers[i] = MemberInfo(
       userId: m.userId,
       displayName: m.displayName,
       role: role ?? m.role,
       active: active ?? m.active,
       email: m.email,
+      perms: changed || role == Role.owner ? const {} : m.perms,
+      label: changed ? null : m.label,
     );
   }
 

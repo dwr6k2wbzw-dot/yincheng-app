@@ -144,6 +144,14 @@ abstract class Repository {
       Role? role,
       bool pin = true});
   Future<List<MemberInfo>> storeMembers(String storeId);
+
+  /// 調一位成員的權限開關（ops 0275，只有老闆）：[perms] 給 11 塊裡要調的（跟身分預設一樣的會被拿掉），
+  /// 空的＝全部恢復成身分預設；[label] 稱呼（例如「會計」），null＝不用稱呼。回傳 11 塊現在開著還是關著
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label});
+
+  /// 自訂成員的邀請碼（ops 0275，只有老闆）：身分是兼職，看得到什麼照 [perms]；[label] 必填（最多 12 個字）
+  Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
+      {String mode = 'none', String? personId});
   Future<List<MemberInvite>> openInvites(String storeId);
   Future<void> revokeInvite(String inviteId);
   Future<void> updateMember(String storeId, String userId, {Role? role, bool? active});
