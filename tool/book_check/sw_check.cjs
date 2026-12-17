@@ -108,6 +108,26 @@ function makeEnv(version, store, net) {
   net.body = (u) => 'v4:' + new URL(u).pathname;
   env = makeEnv('v4', store, net);
   assert.ok((await env.get(icons)).body.startsWith('v4:'), '換版後圖示字型拿新的');
+  // 先用上一版程式打開的畫面：字型也給上一版的（跟程式成對；Codex P2）
+  {
+    const st = new Map();
+    const n2 = { down: false, body: (u) => {
+      const v = new URL(u).searchParams.get('v');
+      if (u.includes('flutter_bootstrap.js')) return `{"mainJsPath":"main.dart.js?v=${v}"}`;
+      if (u.includes('main.dart.js')) return 'main-' + v;
+      return 'font-new';
+    } };
+    let e = makeEnv('aaaaaaaa', st, n2);
+    await e.get(SCOPE + 'flutter_bootstrap.js?v=aaaaaaaa');
+    await e.get(SCOPE + 'main.dart.js?v=aaaaaaaa');
+    n2.body = ((b) => (u) => (u.includes('.otf') ? 'font-old' : b(u)))(n2.body);
+    await e.get(icons);
+    n2.body = ((b) => (u) => (u.includes('.otf') ? 'font-new' : b(u)))(n2.body);
+    e = makeEnv('bbbbbbbb', st, n2);
+    const boot = await e.get(SCOPE + 'flutter_bootstrap.js?v=bbbbbbbb');
+    assert.ok(boot.body.includes('aaaaaaaa'), '先用上一版的程式打開');
+    assert.strictEqual((await e.get(icons)).body, 'font-old', '跑上一版程式的畫面拿上一版的圖示字型');
+  }
   // 圖片這種不會每版變的：照舊先用上一版的、背景下載
   const img = SCOPE + 'assets/assets/brand/zhanggui.png';
   env = makeEnv('v4', store, net);
