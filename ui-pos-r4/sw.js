@@ -4,8 +4,8 @@
 // - 網頁本身：手機裡有就直接打開，背景再拿最新的（2026-12-09）；按「更新」重新載入（網址帶 u=）才先上網拿
 // - 其他小檔案：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的
 // - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡
-// 部署時 840d43b7 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
-const V = '840d43b7';
+// 部署時 985f2bcb 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
+const V = '985f2bcb';
 const APP = 'yc-app';
 const STATIC = 'yc-static-1';
 
@@ -64,6 +64,9 @@ function versionedName(url) {
   return n === 'flutter_bootstrap.js' || n === 'main.dart.js' ? n : null;
 }
 
+// 先用上一版打開的畫面（clientId）：它的字型、資產清單也拿上一版的，跟程式成對
+const staleClients = new Set();
+
 async function versioned(event, url, name) {
   const c = await caches.open(APP);
   const hit = await c.match(event.request);
@@ -74,6 +77,8 @@ async function versioned(event, url, name) {
       const oldMain = await c.match(await mainUrlOf(old.res.clone()) || '');
       if (oldMain) {
         event.waitUntil(refreshPair(c, url.href, old.v, event.clientId));
+        // 這個畫面跑的是上一版：字型也要給上一版的（Codex P2）
+        if (event.clientId) staleClients.add(event.clientId);
         return old.res;
       }
     }
@@ -186,7 +191,7 @@ async function assetCached(event, url) {
   });
   // 字型、資產清單每一版都不一樣（圖示字型只留用到的圖示、中文字型只留用到的字）：
   // 換版後先上網拿新的，連不上才用上一版的。不然新程式配到舊字型，圖示、新加的字會不見（GPT 第四輪 P1-6）
-  if (buildBound(url)) {
+  if (buildBound(url) && !staleClients.has(event.clientId)) {
     try {
       const res = await fresh;
       if (res.ok) return res;
