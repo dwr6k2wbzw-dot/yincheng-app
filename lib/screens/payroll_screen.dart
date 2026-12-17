@@ -234,9 +234,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || _busy) return;
     final repo = AppScope.of(context).repo;
     var done = 0;
+    // 存的時候整頁的按鈕都停用（Codex P2：中途按發布或改別人，會只發布一半、或被這裡蓋掉）
+    setState(() => _busy = true);
     try {
       for (final x in list) {
         final r = x.row;
@@ -255,10 +257,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
       if (mounted) showMessage(context, '已照班表帶入 $done 人', top: true);
     } catch (e) {
       if (mounted) showMessage(context, '帶入了 $done 人，${list[done].row.name} 沒存成功：${friendlyError(e)}', error: true);
-    }
-    if (mounted) {
+    } finally {
       markOverviewDataChanged();
-      _reload();
+      if (mounted) {
+        setState(() => _busy = false);
+        _reload();
+      }
     }
   }
 
@@ -546,7 +550,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               label: '照班表一次帶入',
               child: OutlinedButton.icon(
                 key: const Key('payroll-batch-fill'),
-                onPressed: () => _batchFill(d),
+                onPressed: locked ? null : () => _batchFill(d),
                 icon: const Icon(Icons.playlist_add_check, size: 18),
                 label: Text('照班表一次帶入（${batchScheduleFills(d.rows, d.estimate).length} 人）'),
               ),
