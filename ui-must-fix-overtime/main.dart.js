@@ -185043,14 +185043,10 @@ q=A.ek(m.gyk())
 if(q==null)q=0
 p=A.ek(m.gyl())
 if(p==null)p=0
-o=m.a.e
-if(o.e==="hourly"){o=A.ek(m.gyg())
-if(o==null)o=0}else o=o.k4.f
-n=m.a.e
-if(n.e==="daily"){n=A.ek(m.gCG())
-if(n==null)n=0}else n=n.k4.r
-n=new A.Ib(l,s,r,q,p,o,n)
-l=n}return l},
+o=A.ek(m.gyg())
+if(o==null)o=0
+n=A.ek(m.gCG())
+l=new A.Ib(l,s,r,q,p,o,n==null?0:n)}return l},
 glS(){var s=this.a.e
 return s.e==="daily"?s.r:s.w},
 q(){var s,r,q,p,o=this
