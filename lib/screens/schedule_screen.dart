@@ -1109,7 +1109,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ]),
             if (_setup != null)
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
-                  AppConfig.selfSignup ? '紅色「3/4」＝排了 3 人、要 4 人；「2!」＝營業時間有一段沒人' : '紅色＝比需要的人少'),
+                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
           ]);
           return RefreshIndicator(
             onRefresh: () async => _reload(),
