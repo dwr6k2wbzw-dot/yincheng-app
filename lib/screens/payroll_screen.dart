@@ -784,6 +784,15 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   });
   late final _ot1 = TextEditingController(text: _fmt(r.otMode == 'lsa' ? r.otHours : r.otHours + r.otHours2));
   late final _ot2 = TextEditingController(text: _fmt(r.otHours2));
+  // 時薪、日薪在依勞基法的店：平日加班、休息日、國定假日（ops 0283，必修 #7）
+  late final _lOt1 = TextEditingController(text: _fmt(r.lsa.ot1));
+  late final _lOt2 = TextEditingController(text: _fmt(r.lsa.ot2));
+  late final _lR1 = TextEditingController(text: _fmt(r.lsa.rest1));
+  late final _lR2 = TextEditingController(text: _fmt(r.lsa.rest2));
+  late final _lR3 = TextEditingController(text: _fmt(r.lsa.rest3));
+  late final _lHol = TextEditingController(text: _fmt(r.lsa.hol));
+  late final _lHolDays = TextEditingController(text: _fmt(r.lsa.holDays));
+  List<TextEditingController> get _lsaCtrls => [_lOt1, _lOt2, _lR1, _lR2, _lR3, _lHol, _lHolDays];
   late final _bonus = TextEditingController(text: _fmt(r.bonus));
   late final _ins = TextEditingController(text: _fmt(r.insurance));
   late final _ded = TextEditingController(text: _fmt(r.deduction));
@@ -800,7 +809,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
   late final String _start = _snap();
   String _snap() => [
-        for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason]) c.text,
+        for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason, ..._lsaCtrls]) c.text,
         for (final i in _items) '${i.income}:${i.label}:${i.amount}',
       ].join('|');
 
@@ -924,7 +933,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   /// 天數 numeric(4,1) 0–31；時數 0–744、加班 0–400（都要 0.5 的倍數，見 [_halfError]）；金額 numeric(10,2)
   String? _error(TextEditingController c) {
     final (decimals, max) = _rules[c]!;
-    return payrollNumberError(c.text, decimals: decimals, max: max);
+    final e = payrollNumberError(c.text, decimals: decimals, max: max);
+    if (e != null) return e;
+    if (c == _lHolDays && (_parse(c) ?? 0) % 1 != 0) return '只能填整數天數（例如 1、2）';
+    return null;
   }
   Map<TextEditingController, (int, int)> get _rules => {
     _qty: r.payType == 'daily' ? (1, 31) : (1, 744),
@@ -938,6 +950,13 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     _hea: (2, 99999999),
     _dep: (2, 99999999),
     _tax: (2, 99999999),
+    _lOt1: (1, 400),
+    _lOt2: (1, 400),
+    _lR1: (1, 400),
+    _lR2: (1, 400),
+    _lR3: (1, 400),
+    _lHol: (1, 400),
+    _lHolDays: (1, 31),
   };
 
   /// 舊的「勞健保自付額」（合計）：只有已經填過的才顯示，之後分開填勞保、健保
@@ -949,6 +968,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         if (r.payType == 'hourly') (_qty, '時數'),
         if (r.payType == 'monthly') (_ot1, '時數'),
         if (r.payType == 'monthly' && _lsa) (_ot2, '時數'),
+        if (r.lsaApplies) ...[
+          for (final c in [_lOt1, _lOt2, _lR1, _lR2, _lR3]) (c, '時數'),
+          r.payType == 'daily' ? (_lHolDays, '天數') : (_lHol, '時數'),
+        ],
         (_bonus, '金額'),
         (_att, '金額'),
         if (r.payType != 'daily') ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
@@ -979,6 +1002,20 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   }
 
   bool get _lsa => r.otMode == 'lsa';
+
+  /// 畫面上現在填的勞基法時數（不適用的人照原本存的，不會送出）。日薪不顯示時數、時薪不顯示天數，
+  /// 那一格也照控制項讀（打開時是原本存的，「改回打卡帶入的」會一起換；Codex 審查：不然改不回自動帶入）
+  LsaHours get _lsaNow => !r.lsaApplies
+      ? r.lsa
+      : LsaHours(
+          ot1: _parse(_lOt1) ?? 0,
+          ot2: _parse(_lOt2) ?? 0,
+          rest1: _parse(_lR1) ?? 0,
+          rest2: _parse(_lR2) ?? 0,
+          rest3: _parse(_lR3) ?? 0,
+          hol: _parse(_lHol) ?? 0,
+          holDays: _parse(_lHolDays) ?? 0,
+        );
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
 
   /// 沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
@@ -986,7 +1023,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   @override
   void dispose() {
-    for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason]) {
+    for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason, ..._lsaCtrls]) {
       c.dispose();
     }
     super.dispose();
@@ -1026,12 +1063,80 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     );
   }
 
+  static const _wd = ['一', '二', '三', '四', '五', '六', '日'];
+
+  /// 時薪、日薪的平日加班、休息日、國定假日（ops 0283，必修 #7；只有依勞基法的店）
+  List<Widget> _lsaForm() {
+    final daily = r.payType == 'daily', a = r.lsaAuto;
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
+    final now = _lsaNow;
+    final same = a != null && now.sameAs(a);
+    final extra = roundYuan(now.extra(payType: r.payType, base: r.baseAmount, otMode: r.otMode));
+    final unit = daily ? '日薪÷8' : '時薪';
+    return [
+      _head('加班、休息日、國定假日（$lsaNote）'),
+      Text(
+          '上班${daily ? '天數' : '時數'}已經照${daily ? '日薪' : '時薪'}算過，這裡只算加發的部分。'
+          '一天超過 8 小時算加班；週一到週日第 6 個上班日當休息日，第 7 個比照國定假日。',
+          style: muted),
+      if (r.lsaDays.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+              '打卡帶入：${[for (final d in r.lsaDays) '${d.day.month}/${d.day.day}（${_wd[d.day.weekday - 1]}）${lsaDayKindLabel(d.kind)}${d.hours == 0 ? '' : ' ${_n(d.hours)} 小時'}'].join('、')}',
+              key: const Key('lsa-days'),
+              style: muted),
+        ),
+      _num(_lOt1, '平日加班：第 9–10 小時', helper: '$unit × ${daily ? '1.34' : '0.34（加發的部分）'}'),
+      _num(_lOt2, '平日加班：第 11 小時起', helper: '$unit × ${daily ? '1.67' : '0.67（加發的部分）'}'),
+      _num(_lR1, '休息日：前 2 小時', helper: '$unit × 0.34（加發的部分）'),
+      _num(_lR2, '休息日：第 3–8 小時', helper: '$unit × 0.67（加發的部分）'),
+      _num(_lR3, '休息日：第 9 小時起', helper: '$unit × ${daily ? '2.67' : '1.67（加發的部分）'}'),
+      daily
+          ? _num(_lHolDays, '國定假日上班天數', helper: '每天加發一天日薪')
+          : _num(_lHol, '國定假日上班時數', helper: '加倍：每小時多發一份時薪，每天最多算 8 小時'),
+      if (a != null)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Row(children: [
+            Icon(same ? Icons.check_circle_outline : Icons.edit_note, size: 18, color: same ? AppColors.good : AppColors.warn),
+            const SizedBox(width: 6),
+            Expanded(
+                child: Text(same ? '跟打卡帶入的一樣' : '跟打卡帶入的不一樣；改過的重新帶入不會蓋掉',
+                    style: TextStyle(color: same ? AppColors.muted : AppColors.warn, fontSize: AppType.small))),
+            if (!same)
+              TextButton(
+                  key: const Key('lsa-reset'),
+                  onPressed: () => setState(() {
+                        _lOt1.text = _fmt(a.ot1);
+                        _lOt2.text = _fmt(a.ot2);
+                        _lR1.text = _fmt(a.rest1);
+                        _lR2.text = _fmt(a.rest2);
+                        _lR3.text = _fmt(a.rest3);
+                        _lHol.text = _fmt(a.hol);
+                        _lHolDays.text = _fmt(a.holDays);
+                      }),
+                  child: const Text('改回打卡帶入的')),
+          ]),
+        ),
+      if (_blocked == null && extra != 0)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text('這個月加發 ${ntd(extra)}（$lsaNote）', key: const Key('lsa-extra'), style: const TextStyle(fontSize: AppType.body)),
+        ),
+    ];
+  }
+
   /// 時數、加班時數只能 0.5 的倍數（老闆 2026-11-15）
   String? get _halfError {
     final fields = [
       if (r.payType == 'hourly') _parse(_qty),
       if (r.payType == 'monthly') _parse(_ot1),
       if (r.payType == 'monthly' && _lsa) _parse(_ot2),
+      if (r.lsaApplies) ...[
+        for (final c in [_lOt1, _lOt2, _lR1, _lR2, _lR3]) _parse(c),
+        if (r.payType == 'hourly') _parse(_lHol),
+      ],
     ];
     return fields.any((v) => v != null && !isHalfHour(v)) ? '時數只能填 0.5 小時的倍數（例如 4、4.5）' : null;
   }
@@ -1049,6 +1154,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         insurance: _legacyIns ? _parse(_ins) ?? 0 : 0,
         deduction: _parse(_ded) ?? 0,
         extras: _extras,
+        lsa: _lsaNow,
       );
 
   /// 這個人會收到的薪資單：照畫面上現在的數字（改了還沒儲存的也算進去）
@@ -1068,6 +1174,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         insurance: _legacyIns ? _parse(_ins) ?? 0 : 0,
         deduction: _parse(_ded) ?? 0,
         extras: _extras,
+        lsa: _lsaNow,
         companyName: widget.companyName,
         note: _note.text.trim(),
         gross: _preview?.toDouble(),
@@ -1095,7 +1202,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     final s = PayrollSlip.fromPayrollRow(r, widget.month, widget.membership.storeName, companyName: widget.companyName);
     final d = _draftSlip;
     String sig(PayrollSlip x) => [
-          x.days, x.hours, x.otHours + x.otHours2, x.bonus, x.insurance, x.deduction, x.extras.toJson(), (x.note ?? '').trim(), x.gross
+          x.days, x.hours, x.otHours + x.otHours2, x.bonus, x.insurance, x.deduction, x.extras.toJson(), x.lsa.toJson(),
+          (x.note ?? '').trim(), x.gross
         ].join('|');
     return sig(s) != sig(d);
   }
@@ -1120,6 +1228,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           insurance: _legacyIns ? _parse(_ins) ?? 0 : 0,
           deduction: _parse(_ded) ?? 0,
           extras: _extras,
+          lsa: r.lsaApplies ? _lsaNow : null,
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           reason: _reason.text.trim().isEmpty ? null : _reason.text.trim());
       if (mounted) Navigator.pop(context, true);
@@ -1306,6 +1415,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 ].join('；'),
                 style: TextStyle(color: f.untimed > 0 ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
         ],
+        if (r.lsaApplies) ..._lsaForm(),
         if (r.payType == 'monthly') ...[
           if (_lsa) ...[
             _num(_ot1, '加班時數：每次前 2 小時（×1.34）'),
@@ -1445,6 +1555,13 @@ class PayslipTable extends StatelessWidget {
           Expanded(child: _column('支出', slip.deductionLines(), '支出合計', slip.deductionTotal)),
         ]),
       ),
+      // 時薪、日薪的勞基法加成（ops 0283）：金額旁邊一定寫是試算
+      if (slip.lsaLines().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text('平日加班、休息日出勤、國定假日加倍：$lsaNote',
+              key: const Key('lsa-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        ),
       const Divider(height: 20),
       _total('實際入帳金額', slip.gross == null ? '—' : ntd(slip.gross!.round()), big: true),
       // 備註欄：一定有這一欄，沒寫就空著（老闆 2026-11-18）

@@ -4233,7 +4233,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<double?> savePayrollEntry(String storeId, String personId, DateTime month,
       {double? days, double? hours, double otHours = 0, double otHours2 = 0, double bonus = 0, double insurance = 0,
-      double deduction = 0, PayExtras? extras, String? note, String? reason}) async {
+      double deduction = 0, PayExtras? extras, LsaHours? lsa, String? note, String? reason}) async {
     final v = await _db.rpc('payroll_save_entry', params: {
       'p_store': storeId,
       'p_person': personId,
@@ -4247,7 +4247,8 @@ class SupabaseRepository implements Repository {
       'p_note': note,
       'p_reason': reason,
       'p_deduction': deduction,
-      if (extras != null) 'p_more': extras.toJson(),
+      // ops 0283：勞基法的七格併進 p_more；沒送的格子資料庫不動（固定時薪的店不送）
+      if (extras != null || lsa != null) 'p_more': {...?extras?.toJson(), ...?lsa?.toJson()},
     });
     return v == null ? null : (v as num).toDouble();
   }
