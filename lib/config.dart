@@ -32,6 +32,9 @@ class AppConfig {
   /// 客人掃碼點餐頁（早餐店、小吃店，ops 0278；只有公版）
   static const orderBase = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/order/';
 
+  /// 取餐叫號螢幕（ops 0285；只有公版）
+  static const callBase = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/call/';
+
   /// 公版正式試用（資料存在資料庫）；示範版的歡迎視窗連過去（試用報告 2026-12-04）
   static const saasAppUrl = 'https://dwr6k2wbzw-dot.github.io/yincheng-app/saas/';
 

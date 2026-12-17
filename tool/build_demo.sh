@@ -66,3 +66,7 @@ python3 tool/saas_check.py legal "$out/legal"
 rm -rf "$out/order" && mkdir -p "$out/order" && cp tool/order/index.html "$out/order/"
 sed -i "s#__SUPABASE_URL__#demo#; s#__SUPABASE_KEY__#demo#" "$out/order/index.html"
 python3 tool/saas_check.py legal "$out/order"
+# 示範叫號螢幕（ops 0285）：讀示範版 App 寫在這台瀏覽器的號碼（…/call/?k=<示範代號>）
+rm -rf "$out/call" && mkdir -p "$out/call" && cp tool/call/index.html "$out/call/"
+sed -i "s#__SUPABASE_URL__#demo#; s#__SUPABASE_KEY__#demo#" "$out/call/index.html"
+python3 tool/saas_check.py legal "$out/call"

@@ -3039,6 +3039,25 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId) async {
+    final r = await _db.rpc('booking_slug_info', params: {'p_store': storeId});
+    return BookingSlugInfo.fromJson(Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<String> changeBookingSlug(String storeId, String slug) async {
+    final r = await _db.rpc('booking_slug_change', params: {'p_store': storeId, 'p_slug': slug});
+    return (r as Map)['slug'] as String;
+  }
+
+  @override
+  Future<DateTime?> storeCreatedAt(String storeId) async {
+    final r = await _db.from('stores').select('created_at').eq('id', storeId).maybeSingle();
+    final v = r?['created_at'];
+    return v is String ? DateTime.tryParse(v)?.toLocal() : null;
+  }
+
+  @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     // 老闆才寫得進去（RLS）；寫不進去時 upsert 會丟錯，不會靜靜地沒存到
     final rows = await _db.from('booking_profiles').upsert({'store_id': storeId, ...p.toRow()}, onConflict: 'store_id').select('store_id');
@@ -4594,6 +4613,37 @@ class SupabaseRepository implements Repository {
       }))
           .toString();
 
+  // 勞健保・勞退公司負擔（ops 0287）：兩個請求一起，存成一包 {auto, rows} 給下次先顯示
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
+    try {
+      final r = await Future.wait<dynamic>([
+        _db.rpc('employer_ins_month', params: {'p_store': storeId, 'p_month': _month(month)}),
+        _db.rpc('employer_ins_auto_get', params: {'p_store': storeId}),
+      ]);
+      final EmployerInsMonth out = _remember(_ck('empins', [storeId, _mk(month)]), {'rows': r[0] ?? const [], 'auto': r[1]},
+          (raw) => _parseEmployerIns(raw, month));
+      return out;
+    } catch (_) {
+      return null; // 資料庫還沒 0287、只能看、沒權限：總覽照舊不加
+    }
+  }
+
+  static EmployerInsMonth _parseEmployerIns(dynamic raw, DateTime month) => EmployerInsMonth(
+        month: DateTime(month.year, month.month),
+        rows: _rows((raw as Map)['rows']).map(EmployerInsRow.fromRow).toList(),
+        auto: raw['auto'] as bool? ?? true,
+      );
+
+  @override
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) =>
+      _peek(_ck('empins', [storeId, _mk(month)]), (raw) => _parseEmployerIns(raw, month));
+
+  @override
+  Future<void> setEmployerInsAuto(String storeId, bool on) async {
+    await _db.rpc('employer_ins_auto_set', params: {'p_store': storeId, 'p_on': on});
+  }
+
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
           params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))
@@ -4928,7 +4978,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> deletePosItem(String id) => _db.from('pos_items').delete().eq('id', id);
+  Future<void> deletePosItem(String id) async {
+    final row = await _db.from('pos_items').select('image_path').eq('id', id).maybeSingle();
+    await _db.from('pos_items').delete().eq('id', id);
+    // 餐點刪掉了，照片也刪（ops 0285；刪不掉就留著，每家最多 300 張）
+    final img = row?['image_path'] as String?;
+    if (img != null) {
+      try {
+        await _db.storage.from('pos-images').remove([img]);
+      } catch (_) {}
+    }
+  }
 
   @override
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
@@ -4955,7 +5015,9 @@ class SupabaseRepository implements Repository {
       if (!keep.contains(o['id'])) await _db.from('pos_options').delete().eq('id', o['id'] as String);
     }
     for (final (i, o) in options.indexed) {
-      final r = {'name': o.name.trim(), 'price_delta': o.priceDelta, 'sort_order': i, 'sold_out': o.soldOut, 'active': o.active};
+      final r = {'name': o.name.trim(), 'price_delta': o.priceDelta, 'sort_order': i, 'sold_out': o.soldOut, 'active': o.active,
+        // 套餐連到餐點的選項（ops 0285）；沒連的不送，資料庫還沒 0285 時照舊存得了
+        if (o.itemId != null) 'item_id': o.itemId};
       if (o.id.startsWith('new-')) {
         await _db.from('pos_options').insert({...r, 'store_id': storeId, 'group_id': gid});
       } else {
@@ -5108,6 +5170,43 @@ class SupabaseRepository implements Repository {
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
     final r = await _db.rpc('pos_day_summary', params: {'p_store': storeId, 'p_date': _day.format(date)});
     return PosDaySummary.fromJson(date, Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to) async {
+    final r = await _db.rpc('pos_sales_report',
+        params: {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)});
+    return PosSalesReport.fromJson(from, to, Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<String?> setPosItemImage(String storeId, String itemId,
+      {Uint8List? bytes, String? contentType, String? oldPath}) async {
+    String? path;
+    if (bytes != null) {
+      final ext = switch (contentType) { 'image/png' => 'png', 'image/webp' => 'webp', _ => 'jpg' };
+      path = newBookingAssetPath(storeId, 'item', ext);
+      await _db.storage.from('pos-images').uploadBinary(path, bytes,
+          fileOptions: FileOptions(contentType: contentType ?? 'image/jpeg', upsert: false, cacheControl: '31536000'));
+    }
+    try {
+      await _db.from('pos_items').update({'image_path': path}).eq('id', itemId).eq('store_id', storeId);
+    } catch (_) {
+      if (path != null) {
+        try {
+          await _db.storage.from('pos-images').remove([path]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    if (oldPath != null && oldPath != path) {
+      try {
+        await _db.storage.from('pos-images').remove([oldPath]);
+      } catch (_) {
+        // 刪不掉就留著（每家店最多 300 張）
+      }
+    }
+    return path;
   }
 
   @override

@@ -383,8 +383,8 @@ window.ycPickBrandImage = function (kind) {
           img.onerror = function () { bad(new Error('圖片讀取失敗（請選 PNG、JPG 或 WebP）')); };
           img.src = url;
         });
-        var logo = kind === 'logo';
-        var max = logo ? 800 : 2400;
+        var logo = kind === 'logo', item = kind === 'item'; // item：點單餐點照片（ops 0285，一張最多 2MB）
+        var max = logo ? 800 : (item ? 1200 : 2400);
         var w = img.naturalWidth, h = img.naturalHeight;
         if (w < 64 || h < 64) throw new Error('圖片太小了，請選大一點的圖');
         var k = Math.min(1, max / Math.max(w, h));
@@ -393,7 +393,7 @@ window.ycPickBrandImage = function (kind) {
         var g = c.getContext('2d');
         g.imageSmoothingQuality = 'high';
         g.drawImage(img, 0, 0, c.width, c.height);
-        var limit = 2.8 * 1024 * 1024 * 4 / 3; // data URL 的 base64 長度
+        var limit = (item ? 1.8 : 2.8) * 1024 * 1024 * 4 / 3; // data URL 的 base64 長度
         var out = logo ? c.toDataURL('image/png') : c.toDataURL('image/jpeg', 0.85);
         if (out.length > limit) out = c.toDataURL('image/webp', 0.9);
         if (out.length > limit || out.indexOf('data:image/') !== 0) out = c.toDataURL('image/jpeg', 0.8);

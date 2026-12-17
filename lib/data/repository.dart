@@ -24,6 +24,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'payroll.dart';
 import 'payables.dart';
+import 'employer_ins.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
@@ -43,6 +44,7 @@ export 'change_request_models.dart';
 export 'line_bind.dart';
 export 'payroll.dart';
 export 'payables.dart';
+export 'employer_ins.dart';
 export 'cloud_links.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
@@ -560,6 +562,12 @@ abstract class Repository {
       List<int> closedWeekdays = const [],
       int? maxGroups,
       int? maxGuests});
+  /// 訂位網址改一次（ops 0286，公版、只有老闆）：現在的代號、能不能改、改過的舊代號
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId);
+  /// 改訂位網址（只能一次，舊網址自動轉到新的）；回新的代號。錯誤訊息開頭 SLUG_… 或 ONBOARD_SLUG_…
+  Future<String> changeBookingSlug(String storeId, String slug);
+  /// 店是什麼時候開的（stores.created_at；新店前 7 天小掌櫃換開場問題、總覽放卡片）。讀不到回 null
+  Future<DateTime?> storeCreatedAt(String storeId);
   /// 新增或更新（老闆）
   Future<void> saveBookingProfile(String storeId, BookingProfile p);
   /// 上傳 logo／封面照到公開檔案區，回傳路徑（{店的 id}/{kind}-xxxx.{ext}）。kind＝logo／hero
@@ -829,6 +837,14 @@ abstract class Repository {
   /// 我的薪資單（已發布、綁定經老闆確認）
   Future<List<PayrollSlip>> myPayslips(String storeId);
 
+  // ---------------- 勞健保・勞退公司負擔（ops 0287，只在公版、只有老闆）----------------
+  /// 那個月每個人的公司負擔＋要不要自動算；資料庫還沒 0287 或讀不到＝null（總覽照舊不加）
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month);
+  /// 上次讀到的（總覽先顯示用；沒有＝null）
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) => null;
+  /// 自動算打開／關掉（關掉＝老闆自己在其他支出記，總覽、待匯款都不另外加）
+  Future<void> setEmployerInsAuto(String storeId, bool on);
+
   // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
   /// [month]＝損益的那個月（1 號）；那個月的帳下個月付
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month);
@@ -1021,6 +1037,10 @@ abstract class Repository {
   Future<void> posCancelOrder(String orderId, String reason);
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
+  /// 銷售分析（ops 0285；老闆、店長、正職）：[from]～[to] 收到錢的單，餐點排行、選項排行、每小時幾張單
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to);
+  /// 換餐點照片（老闆、店長；ops 0285）：[bytes] 空的＝拿掉照片。先傳新的、換好再刪舊的；回新的路徑
+  Future<String?> setPosItemImage(String storeId, String itemId, {Uint8List? bytes, String? contentType, String? oldPath});
   /// 桌子（客人掃桌上的 QR）
   Future<List<PosTable>> posTables(String storeId);
   /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了

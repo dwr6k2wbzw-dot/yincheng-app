@@ -39,6 +39,9 @@ class PosOption {
   final int sortOrder;
   final bool active;
   final bool soldOut;
+
+  /// 套餐：這個選項就是菜單上的這樣餐點（ops 0285；賣完跟著選不到、銷售分析算進去）
+  final String? itemId;
   const PosOption({
     required this.id,
     required this.groupId,
@@ -47,6 +50,7 @@ class PosOption {
     this.sortOrder = 0,
     this.active = true,
     this.soldOut = false,
+    this.itemId,
   });
 
   factory PosOption.fromRow(Map<String, dynamic> r) => PosOption(
@@ -57,6 +61,7 @@ class PosOption {
         sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
         active: r['active'] as bool? ?? true,
         soldOut: r['sold_out'] as bool? ?? false,
+        itemId: r['item_id'] as String?,
       );
 
   PosOption copyWith(
@@ -69,6 +74,7 @@ class PosOption {
         sortOrder: sortOrder,
         active: active ?? this.active,
         soldOut: soldOut ?? this.soldOut,
+        itemId: itemId,
       );
 }
 
@@ -121,6 +127,9 @@ class PosItem {
 
   /// 「常用」的順序（菜單頁拖曳排；0＝照分類、品項順序）
   final int featuredSort;
+
+  /// 照片（ops 0285：pos-images 裡的路徑 {店}/item-xxxx.jpg；只放掃碼點餐頁）
+  final String? imagePath;
   const PosItem({
     required this.id,
     this.categoryId,
@@ -132,6 +141,7 @@ class PosItem {
     this.groupIds = const [],
     this.featured = false,
     this.featuredSort = 0,
+    this.imagePath,
   });
 
   factory PosItem.fromRow(Map<String, dynamic> r, List<String> groups) =>
@@ -146,6 +156,7 @@ class PosItem {
         groupIds: groups,
         featured: r['featured'] as bool? ?? false,
         featuredSort: (r['featured_sort'] as num?)?.toInt() ?? 0,
+        imagePath: r['image_path'] as String?,
       );
 
   PosItem copyWith({bool? soldOut}) => PosItem(
@@ -159,6 +170,7 @@ class PosItem {
         groupIds: groupIds,
         featured: featured,
         featuredSort: featuredSort,
+        imagePath: imagePath,
       );
 }
 
@@ -328,9 +340,34 @@ class PosMenu {
 
   PosOptionGroup? group(String id) =>
       groups.where((g) => g.id == id).firstOrNull;
+
+  /// 這樣餐點現在不能點：賣完、停用、整類下架（套餐裡連到它的選項跟著選不到；跟 ops app.pos_item_unavailable 一樣）
+  bool itemUnavailable(String? id) {
+    if (id == null) return false;
+    final i = items.where((x) => x.id == id).firstOrNull;
+    if (i == null) return false;
+    if (i.soldOut || !i.active) return true;
+    final c = i.categoryId == null ? null : categories.where((x) => x.id == i.categoryId).firstOrNull;
+    return c != null && !c.active;
+  }
+
+  /// 櫃檯點這樣餐點用的選項群組：連到餐點的選項，那樣餐點不能點就當作沒了
   List<PosOptionGroup> groupsOf(PosItem item) => [
         for (final id in item.groupIds)
-          if (group(id) case final g? when g.active) g
+          if (group(id) case final g? when g.active)
+            g.options.any((o) => !o.soldOut && itemUnavailable(o.itemId))
+                ? PosOptionGroup(
+                    id: g.id,
+                    name: g.name,
+                    min: g.min,
+                    max: g.max,
+                    sortOrder: g.sortOrder,
+                    active: g.active,
+                    options: [
+                      for (final o in g.options)
+                        !o.soldOut && itemUnavailable(o.itemId) ? o.copyWith(soldOut: true) : o
+                    ])
+                : g
       ];
   bool get isEmpty => items.where((i) => i.active).isEmpty;
 }
@@ -917,6 +954,166 @@ class PosDaySummary {
       );
 }
 
+/// 銷售分析（ops 0285 pos_sales_report）：只算收到錢的單（照收款那天；退款的不算）
+class PosSalesItem {
+  final String? itemId;
+  final String name;
+
+  /// 單點的份數、金額
+  final int qty;
+  final int amount;
+
+  /// 在套餐裡被選到的份數（例如套餐換奶茶算奶茶一份；金額算在套餐上）
+  final int comboQty;
+  const PosSalesItem({this.itemId, required this.name, this.qty = 0, this.amount = 0, this.comboQty = 0});
+  int get totalQty => qty + comboQty;
+}
+
+class PosSalesOption {
+  final String group;
+  final String name;
+  final int qty;
+  const PosSalesOption({required this.group, required this.name, required this.qty});
+}
+
+class PosSalesHour {
+  final int hour;
+  final int orders;
+  final int amount;
+  const PosSalesHour({required this.hour, required this.orders, required this.amount});
+}
+
+class PosSalesReport {
+  final DateTime from;
+  final DateTime to;
+  final int orders;
+  final int amount;
+  final int qty;
+  final List<PosSalesItem> items;
+  final List<PosSalesOption> options;
+  final List<PosSalesHour> hours;
+  const PosSalesReport({
+    required this.from,
+    required this.to,
+    this.orders = 0,
+    this.amount = 0,
+    this.qty = 0,
+    this.items = const [],
+    this.options = const [],
+    this.hours = const [],
+  });
+
+  factory PosSalesReport.fromJson(DateTime from, DateTime to, Map<String, dynamic> j) => PosSalesReport(
+        from: from,
+        to: to,
+        orders: (j['orders'] as num?)?.toInt() ?? 0,
+        amount: (j['amount'] as num?)?.toInt() ?? 0,
+        qty: (j['qty'] as num?)?.toInt() ?? 0,
+        items: [
+          for (final x in (j['items'] as List? ?? const []))
+            PosSalesItem(
+              itemId: (x as Map)['item'] as String?,
+              name: x['name'] as String? ?? '',
+              qty: (x['qty'] as num?)?.toInt() ?? 0,
+              amount: (x['amount'] as num?)?.toInt() ?? 0,
+              comboQty: (x['combo_qty'] as num?)?.toInt() ?? 0,
+            )
+        ],
+        options: [
+          for (final x in (j['options'] as List? ?? const []))
+            PosSalesOption(
+                group: (x as Map)['group'] as String? ?? '', name: x['name'] as String? ?? '', qty: (x['qty'] as num?)?.toInt() ?? 0)
+        ],
+        hours: [
+          for (final x in (j['hours'] as List? ?? const []))
+            PosSalesHour(
+                hour: ((x as Map)['hour'] as num).toInt(),
+                orders: (x['orders'] as num?)?.toInt() ?? 0,
+                amount: (x['amount'] as num?)?.toInt() ?? 0)
+        ]..sort((a, b) => a.hour.compareTo(b.hour)),
+      );
+
+  bool get isEmpty => orders == 0;
+
+  /// 單數最多的那個小時（一樣多取金額多的）
+  PosSalesHour? get busiest => hours.isEmpty
+      ? null
+      : hours.reduce((a, b) => b.orders > a.orders || (b.orders == a.orders && b.amount > a.amount) ? b : a);
+
+  /// 平均一張多少（四捨五入）
+  int get average => orders == 0 ? 0 : (amount / orders).round();
+}
+
+enum PosSalesRange { today, week, month }
+
+/// 銷售分析的範圍（ops 0285）：第一天、最後一天（最後一天都是今天的營業日）
+(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today) {
+  final t = DateTime(today.year, today.month, today.day);
+  return switch (r) {
+    PosSalesRange.today => (t, t),
+    PosSalesRange.week => (t.subtract(const Duration(days: 6)), t),
+    PosSalesRange.month => (DateTime(t.year, t.month, 1), t),
+  };
+}
+
+/// 銷售分析：從訂單算（示範版用；跟 ops pos_sales_report 同一套規則：收到錢、沒退款、收款那天在範圍裡）
+PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay}) {
+  DateTime d(DateTime x) => DateTime(x.year, x.month, x.day);
+  final f = d(from), t = d(to);
+  final orders = [
+    for (final o in all)
+      if (o.payStatus == 'paid' && o.status != 'cancelled')
+        if ((paidDay?.call(o) ?? o.bizDate) case final day when !d(day).isBefore(f) && !d(day).isAfter(t)) o
+  ];
+  final alone = <String, (String?, String, int, int)>{};
+  final combo = <String, (String, int)>{};
+  final opts = <String, (String, String, int)>{};
+  final hours = <int, (int, int)>{};
+  var qty = 0;
+  for (final o in orders) {
+    final h = o.createdAt.hour;
+    final ho = hours[h] ?? (0, 0);
+    hours[h] = (ho.$1 + 1, ho.$2 + o.total);
+    for (final l in o.lines) {
+      qty += l.qty;
+      final k = l.itemId ?? 'n:${l.name}';
+      final a = alone[k] ?? (l.itemId, l.name, 0, 0);
+      alone[k] = (a.$1, a.$2, a.$3 + l.qty, a.$4 + l.lineTotal);
+      for (final x in l.options) {
+        final item = x['item'] as String?;
+        if (item != null) {
+          final c = combo[item] ?? ((x['name'] as String?) ?? '', 0);
+          combo[item] = (c.$1, c.$2 + l.qty);
+        } else {
+          final key = '${x['group']}|${x['name']}';
+          final c = opts[key] ?? ((x['group'] as String?) ?? '', (x['name'] as String?) ?? '', 0);
+          opts[key] = (c.$1, c.$2, c.$3 + l.qty);
+        }
+      }
+    }
+  }
+  final items = <PosSalesItem>[
+    for (final e in alone.entries)
+      PosSalesItem(itemId: e.value.$1, name: e.value.$2, qty: e.value.$3, amount: e.value.$4, comboQty: combo[e.key]?.$2 ?? 0),
+    for (final e in combo.entries)
+      if (!alone.containsKey(e.key)) PosSalesItem(itemId: e.key, name: e.value.$1, comboQty: e.value.$2),
+  ]..sort((a, b) => b.totalQty != a.totalQty ? b.totalQty.compareTo(a.totalQty) : b.amount.compareTo(a.amount));
+  return PosSalesReport(
+    from: f,
+    to: t,
+    orders: orders.length,
+    amount: orders.fold(0, (s, o) => s + o.total),
+    qty: qty,
+    items: items.take(60).toList(),
+    options: ([for (final v in opts.values) PosSalesOption(group: v.$1, name: v.$2, qty: v.$3)]
+          ..sort((a, b) => b.qty.compareTo(a.qty)))
+        .take(40)
+        .toList(),
+    hours: [for (final e in hours.entries) PosSalesHour(hour: e.key, orders: e.value.$1, amount: e.value.$2)]
+      ..sort((a, b) => a.hour.compareTo(b.hour)),
+  );
+}
+
 class PosCategoryAmount {
   final String? categoryId;
   final String name;
@@ -976,6 +1173,46 @@ List<String> posTableBatch(String prefix, int from, int to, Iterable<String> tak
 String posOrderUrl(String publicKey, {String? tableKey}) {
   final base = AppConfig.demo ? '${Uri.base.resolve('order/')}' : AppConfig.orderBase;
   return '$base?k=${Uri.encodeQueryComponent(publicKey)}${tableKey == null ? '' : '&t=${Uri.encodeQueryComponent(tableKey)}'}';
+}
+
+/// 餐點照片的網址（ops 0285 pos-images 公開檔案區；示範版是 data URL）
+String? posImageUrl(String? path) {
+  if (path == null || path.isEmpty) return null;
+  if (path.startsWith('data:image/')) return path;
+  if (!RegExp(r'^[0-9a-f-]{36}/item-[a-z0-9]{6,40}\.(png|jpe?g|webp)$').hasMatch(path)) return null;
+  return '${AppConfig.supabaseUrl}/storage/v1/object/public/pos-images/$path';
+}
+
+/// 做成套餐（ops 0285）：選的飲料照單點價錢差多少加價（最便宜的 +0）
+Map<String, int> posComboDeltas(List<PosItem> drinks) {
+  if (drinks.isEmpty) return const {};
+  final low = drinks.map((d) => d.price).reduce((a, b) => a < b ? a : b);
+  return {for (final d in drinks) d.id: d.price - low};
+}
+
+/// 套餐的選項群組名字：「套餐飲料」，已經有同名的就加數字
+String posComboGroupName(List<PosOptionGroup> groups) {
+  final names = {for (final g in groups) g.name};
+  if (!names.contains('套餐飲料')) return '套餐飲料';
+  for (var i = 2;; i++) {
+    if (!names.contains('套餐飲料 $i')) return '套餐飲料 $i';
+  }
+}
+
+/// 已經有一組一模一樣的套餐飲料（連到同樣的餐點、加價一樣、一定選一個）就沿用，不重複建
+PosOptionGroup? posComboSameGroup(List<PosOptionGroup> groups, Map<String, int> deltas) => groups
+    .where((g) =>
+        g.active &&
+        g.min == 1 &&
+        g.max == 1 &&
+        g.options.length == deltas.length &&
+        g.options.every((o) => o.active && o.itemId != null && deltas[o.itemId] == o.priceDelta))
+    .firstOrNull;
+
+/// 取餐叫號螢幕的網址（ops 0285）：店裡另一台平板或電視打開，不用登入
+String posCallUrl(String publicKey) {
+  final base = AppConfig.demo ? '${Uri.base.resolve('call/')}' : AppConfig.callBase;
+  return '$base?k=${Uri.encodeQueryComponent(publicKey)}';
 }
 
 /// 只抓有變動的單（老闆 2026-12-16：每 10 秒全部重抓流量太大）：從上次看到最新的那張再往前 10 秒開始問，

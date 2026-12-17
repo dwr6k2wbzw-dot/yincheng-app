@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../config.dart';
 import '../theme.dart';
 import 'format.dart';
 
@@ -68,6 +69,9 @@ class BreakevenChart extends StatelessWidget {
   final double? breakeven, target;
   /// 打平是 App 自動算的（ops 0207；店裡沒手填）：線旁寫「打平（自動）」，手填的寫「打平（手動）」
   final bool breakevenAuto;
+  /// 過打平那天的字。公版、打平是自動算的：寫「達估算打平點」，看得出是估的（老闆 2026-12-17）；其他照舊
+  String _crossLabel(int cross) =>
+      AppConfig.selfSignup && breakevenAuto ? '${month.month}/$cross 達估算打平點' : '${month.month}/$cross 過打平';
   String get _breakevenLabel => '打平（${breakevenAuto ? '自動' : '手動'}）${money.format(breakeven)}';
   /// 點金色營業額目標線或旁邊的字＝直接改目標（老闆 2026-12-06 20:16）；null＝不能點
   final VoidCallback? onTapTarget;
@@ -92,7 +96,7 @@ class BreakevenChart extends StatelessWidget {
         '本月累計 ${money.format(cumulative.isEmpty ? 0 : cumulative.last)}',
         if (breakeven != null) _breakevenLabel,
         if (target != null) '營業額目標 ${money.format(target)}',
-        if (cross != null) '${month.month}/$cross 過打平',
+        if (cross != null) _crossLabel(cross),
         if (reach != null) '${month.month}/$reach 達營業額目標',
       ].join('，'),
       child: LayoutBuilder(
@@ -190,7 +194,7 @@ class BreakevenChart extends StatelessWidget {
     if (cross != null) {
       final x = s.crossX(cumulative, breakeven!, cross);
       final below = (x + 6, false, false), above = (x - 6, true, true);
-      put('${month.month}/$cross 過打平', mark, s.y(breakeven!),
+      put(_crossLabel(cross), mark, s.y(breakeven!),
           x > w * 0.7 ? [above, below, (x - 6, true, false)] : [below, above, (x + 6, false, true)]);
     }
     if (reach != null) {
