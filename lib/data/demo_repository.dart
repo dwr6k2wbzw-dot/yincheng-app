@@ -9895,7 +9895,9 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<CloudProviders> cloudProviders() async => const CloudProviders(google: true, dropbox: true);
+  // 公版（SELF_SIGNUP）Google 只連雲端硬碟；兩家店連 Gmail＋雲端硬碟（ops 0293）
+  Future<CloudProviders> cloudProviders() async =>
+      const CloudProviders(google: true, dropbox: true, googleMail: !AppConfig.selfSignup);
 
   /// 示範版：直接連好、回空字串（畫面不用轉去別的網站）
   @override
@@ -9904,7 +9906,11 @@ class DemoRepository implements Repository {
     _cloud['$storeId|$provider'] = CloudLink(
       provider: provider,
       email: provider == 'google' ? 'shop.demo@gmail.com' : 'shop.demo@example.com',
-      scopes: provider == 'google' ? const [gmailScope, driveScope] : const [],
+      scopes: provider != 'google'
+          ? const []
+          : AppConfig.selfSignup
+              ? const [driveScope]
+              : const [gmailScope, driveScope],
       linkedAt: DateTime.now(),
     );
     return '';

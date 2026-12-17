@@ -35,6 +35,16 @@ void main() {
     expect(CloudProviders.fromJson('oops').dropbox, isFalse);
   });
 
+  test('公版 Google 只連雲端硬碟（ops 0293）：google_mail=false 才關；沒回這個欄位＝照舊連 Gmail', () {
+    expect(CloudProviders.fromJson({'google': true, 'google_mail': false}).googleMail,
+        isFalse);
+    expect(CloudProviders.fromJson({'google': true, 'google_mail': true}).googleMail,
+        isTrue);
+    expect(CloudProviders.fromJson({'google': true}).googleMail, isTrue);
+    // 兩家店的建置（不是公版）：選單名稱不變
+    expect(cloudMenuTitle, '信箱與雲端');
+  });
+
   test('轉回 App 的網址：目前網址不帶參數＋店的 id（資料庫只收 App 自己的網址）', () {
     final u =
         Uri.parse('https://dwr6k2wbzw-dot.github.io/yincheng-app/?auto=1#/x');
