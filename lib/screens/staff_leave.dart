@@ -70,6 +70,7 @@ Future<bool> showStaffLeaveFlow(BuildContext context,
     if (account != null && accountActive != false && day.isBefore(today)) {
       try {
         await repo.stopDepartedAccounts(membership.storeId);
+        markOverviewDataChanged();
       } catch (e) {
         if (context.mounted) showMessage(context, '已設定離職，但 App 帳號沒有停權成功：${friendlyError(e)}', error: true);
       }

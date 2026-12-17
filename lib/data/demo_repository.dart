@@ -2624,9 +2624,18 @@ class DemoRepository implements Repository {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    // 同資料庫（收費前報告 資料準確性 8）：帶著打開時的修改時間，打開之後被改過、刪掉就不存
+    if (e.id != null && e.updatedAt != null) {
+      final cur = _revList(storeId).where((x) => x.id == e.id).firstOrNull;
+      if (cur == null) throw const RevenueConflict(RevenueConflictKind.deleted);
+      if (cur.updatedAt != null && !sameInstant(cur.updatedAt, e.updatedAt)) {
+        throw const RevenueConflict(RevenueConflictKind.changed);
+      }
+    }
+    final stamp = DateTime.now().toUtc().toIso8601String();
     final lineSet = RevenueLineSet(_linesOf(storeId));
     if (lineSet.inUse || e.lines != null) {
-      final saved = _withLines(storeId, e, lineSet);
+      final saved = _withLines(storeId, e, lineSet, updatedAt: stamp);
       final list = _revList(storeId);
       list.removeWhere((x) => x.id == saved.id);
       list.add(saved);
@@ -2649,6 +2658,7 @@ class DemoRepository implements Repository {
       source: e.source,
       gapReason: e.gapReason,
       gapPending: e.gapPending,
+      updatedAt: stamp,
     );
     final list = _revList(storeId);
     list.removeWhere((x) => x.id == saved.id);
@@ -3659,7 +3669,7 @@ class DemoRepository implements Repository {
   }
 
   /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0185 的觸發器）
-  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set) {
+  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set, {String? updatedAt}) {
     if (!set.inUse) throw Exception('message: REVENUE_LINES_UNSET：這家店的營收沒有用自己的分類');
     final lines = e.lines;
     if (lines == null) throw Exception('message: REVENUE_LINES_REQUIRED：這家店的營收照自己的分類填，請重新整理 App 再存');
@@ -3682,12 +3692,21 @@ class DemoRepository implements Repository {
       gapReason: e.gapReason,
       gapPending: e.gapPending,
       cashCounted: e.cashCounted,
+      updatedAt: updatedAt ?? e.updatedAt,
     );
   }
 
   void _lineOwnerCheck(String storeId) {
     if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定收款方式與營收分類');
     if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
+  }
+
+  @override
+  Future<void> setGuestsOff(String storeId, bool off) async {
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以改這個設定');
+    if (!AppConfig.selfSignup) throw Exception('message: 這家店的來客數照日報表記');
   }
 
   bool _lineUsed(String storeId, String id) =>
@@ -6267,7 +6286,8 @@ class DemoRepository implements Repository {
   };
   final _demoRevImportReq = <String, String>{};
 
-  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId, bool replace = false}) {
+  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows,
+      {String? batchId, bool replace = false, bool replaceImported = false}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
@@ -6363,19 +6383,22 @@ class DemoRepository implements Repository {
       seen.add(d!);
       final old = have[d];
       if (old != null) {
-        if (!replace) {
-          skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）', 'exists': true});
+        // ops 0285：之前用檔案匯入的那天，選了「取代這幾天」就取代（日報表、點單帶入的照樣不蓋）
+        final imported = old.source == 'app' && old.fileImportId != null;
+        if (imported && replaceImported) {
+          replaceDays.add(d);
+        } else if (!replace) {
+          skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）', 'exists': true, if (imported) 'imported': true});
           continue;
-        }
-        if (old.source != 'app') {
+        } else if (old.source != 'app') {
           skipped.add({'row': i + 1, 'reason': '這天的營收以日報表為準（不會蓋掉）'});
           continue;
-        }
-        if (old.fileImportId != null) {
-          skipped.add({'row': i + 1, 'reason': '這天是之前匯入的（要換請先復原那一批）'});
+        } else if (imported) {
+          skipped.add({'row': i + 1, 'reason': '這天是之前匯入的（要換請先復原那一批）', 'imported': true});
           continue;
+        } else {
+          replaceDays.add(d);
         }
-        replaceDays.add(d);
       }
       if (lines > 0 && lines != pay) {
         warnings.add({'row': i + 1, 'message': '營收分類合計 ${_fmtNum(lines)} 跟收款合計 ${_fmtNum(pay)} 不一樣（照樣匯入）'});
@@ -6406,7 +6429,7 @@ class DemoRepository implements Repository {
     final list = _revList(storeId);
     final gone = <RevenueEntry>[];
     list.removeWhere((x) {
-      final hit = x.fileImportId == null && replaceDays.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
+      final hit = replaceDays.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
       if (hit) gone.add(x);
       return hit;
     });
@@ -6458,17 +6481,19 @@ class DemoRepository implements Repository {
   static String _fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) async {
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+      {bool replace = false, bool replaceImported = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > revenueImportMax) throw Exception('一次最多匯入 $revenueImportMax 天，請分成幾個檔案');
-    return _demoRevCheck(storeId, rows, replace: replace);
+    return _demoRevCheck(storeId, rows, replace: replace, replaceImported: replaceImported);
   }
 
   final _demoRevReplaced = <String, List<RevenueEntry>>{}; // ops 0193：每一批取代掉的手記（復原時放回去）
 
   @override
   Future<RevenueImportResult> importRevenue(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
+      {bool replace = false, bool replaceImported = false}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final prev = _demoRevImportReq[requestId];
@@ -6477,7 +6502,7 @@ class DemoRepository implements Repository {
       return RevenueImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
     final id = 'demo-rev-batch-${DateTime.now().microsecondsSinceEpoch}';
-    final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace);
+    final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace, replaceImported: replaceImported);
     if (res.batchId == null) return res;
     _demoRevImportReq[requestId] = id;
     (_demoRevImports[storeId] ??= []).insert(
@@ -6546,6 +6571,12 @@ class DemoRepository implements Repository {
       if (i < 0) continue;
       final b = e.value[i];
       if (b.undoneAt != null) throw Exception('這一批已經復原過了');
+      // 同資料庫 0285：這一批有幾天後來被另一批「取代這幾天」換掉了，要先復原後來那一批（照順序倒回去）
+      for (final r in _demoRevReplaced.entries) {
+        if (r.key == batchId || !r.value.any((x) => x.fileImportId == batchId)) continue;
+        final later = e.value.where((x) => x.id == r.key).firstOrNull;
+        throw Exception('這一批有幾天後來被「${later?.fileName ?? '之後匯入的檔案'}」取代了，請先整批復原那一批');
+      }
       final list = _revList(e.key);
       final deletedDays = <DateTime>{};
       list.removeWhere((x) {

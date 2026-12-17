@@ -281,7 +281,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
             Text('${DateFormat('M/d（E）', 'zh_TW').format(e.bizDate)} 日結',
                 style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
             const SizedBox(height: 4),
-            Text(_guestText(e.guests), style: TextStyle(color: AppColors.muted)),
+            if (!StoreFeatures.guestsOff(widget.membership.storeName))
+              Text(_guestText(e.guests), style: TextStyle(color: AppColors.muted)),
             const Divider(height: 24),
             row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
             for (final (k, v) in pays) row('　$k', ntd(v)),
@@ -418,7 +419,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
                       textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 )
               else
-                _WeekdayStats(entries: _shown(data.week, today), multi: isMultiLineStore(widget.membership.storeName)),
+                _WeekdayStats(
+                    entries: _shown(data.week, today),
+                    multi: isMultiLineStore(widget.membership.storeName),
+                    noGuests: StoreFeatures.guestsOff(widget.membership.storeName)),
               // 銷售品項累計（老闆 2026-11-13）：只算有 iCHEF 的日子，沒有的列「未計入」；跟著切換的月份
               if (data.ichef.isNotEmpty)
                 MonthItemsSection(
@@ -557,7 +561,7 @@ class _RevenueTile extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.title, color: AppColors.primary)),
                 const SizedBox(height: 4),
                 Text(
-                  '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
+                  '${StoreFeatures.guestsOff(storeName) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
                   '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
@@ -611,9 +615,11 @@ class _RevenueTile extends StatelessWidget {
 /// 星期平均（老闆 2026-10-12）：週一～週日各自的平均營業額、平均來客數、客單價。
 /// 營業額＝收款合計（與列表大字相同）；客單＝合計營業額÷合計來客（小城外用調酒收入，與小城外 Excel 相同）。
 class _WeekdayStats extends StatefulWidget {
-  const _WeekdayStats({required this.entries, required this.multi});
+  const _WeekdayStats({required this.entries, required this.multi, this.noGuests = false});
   final List<RevenueEntry> entries;
   final bool multi;
+  /// 公版店家選了不記來客數（ops 0285）：不列來客、客單
+  final bool noGuests;
   @override
   State<_WeekdayStats> createState() => _WeekdayStatsState();
 }
@@ -682,8 +688,10 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
         Row(children: [
           SizedBox(width: 44, child: Text('星期', style: head)),
           Expanded(child: Text('平均營業額', textAlign: TextAlign.right, style: head)),
-          SizedBox(width: 64, child: Text('來客', textAlign: TextAlign.right, style: head)),
-          SizedBox(width: 72, child: Text('客單', textAlign: TextAlign.right, style: head)),
+          if (!widget.noGuests) ...[
+            SizedBox(width: 64, child: Text('來客', textAlign: TextAlign.right, style: head)),
+            SizedBox(width: 72, child: Text('客單', textAlign: TextAlign.right, style: head)),
+          ],
         ]),
         const Divider(height: 12),
         for (var i = 0; i < 7; i++)
@@ -697,8 +705,10 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                 return Row(children: [
                   SizedBox(width: 44, child: Text('週${_names[i]}', style: cell)),
                   Expanded(child: Text('—', textAlign: TextAlign.right, style: none)),
-                  SizedBox(width: 64, child: Text('—', textAlign: TextAlign.right, style: none)),
-                  SizedBox(width: 72, child: Text('—', textAlign: TextAlign.right, style: none)),
+                  if (!widget.noGuests) ...[
+                    SizedBox(width: 64, child: Text('—', textAlign: TextAlign.right, style: none)),
+                    SizedBox(width: 72, child: Text('—', textAlign: TextAlign.right, style: none)),
+                  ],
                 ]);
               }
               final guests = r.fold<int>(0, (a, e) => a + e.guests);
@@ -716,14 +726,16 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                       style: cell.copyWith(fontWeight: top ? FontWeight.w700 : null, color: top ? AppColors.primary : null)),
                 ),
                 // 整數就不帶小數（試用報告 2026-12-02：「12.0 位」）
-                SizedBox(
-                    width: 64,
-                    child: Text('${countText(guests / r.length)} 位',
-                        textAlign: TextAlign.right, style: cell)),
-                SizedBox(
-                  width: 72,
-                  child: Text(guests > 0 ? ntd((base / guests).round()) : '—', textAlign: TextAlign.right, style: cell),
-                ),
+                if (!widget.noGuests) ...[
+                  SizedBox(
+                      width: 64,
+                      child: Text('${countText(guests / r.length)} 位',
+                          textAlign: TextAlign.right, style: cell)),
+                  SizedBox(
+                    width: 72,
+                    child: Text(guests > 0 ? ntd((base / guests).round()) : '—', textAlign: TextAlign.right, style: cell),
+                  ),
+                ],
               ]);
             }(),
           ),
@@ -732,7 +744,9 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
           icon: null,
           padding: EdgeInsets.zero,
           text: '粗體是平均最高的那天',
-          detail: '平均營業額、來客＝該星期幾每天的平均；客單＝${widget.multi ? '酒吧收入' : '營業額'}合計 ÷ 來客合計。',
+          detail: widget.noGuests
+              ? '平均營業額＝該星期幾每天的平均。'
+              : '平均營業額、來客＝該星期幾每天的平均；客單＝${widget.multi ? '酒吧收入' : '營業額'}合計 ÷ 來客合計。',
         ),
       ]),
     );
@@ -960,6 +974,12 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
 
   bool get _multi => isMultiLineStore(widget.membership.storeName);
 
+  /// 公版店家選了不記來客數（ops 0285，收費前報告 操作便利性 1）；兩家店一律照舊
+  bool get _noGuests => StoreFeatures.guestsOff(widget.membership.storeName);
+
+  /// 公版：明細是選填，寫清楚填了有什麼用（收費前報告 操作便利性 1）；兩家店照舊
+  String get _saleLabel => AppConfig.selfSignup ? '營業收入明細（選填：填了才看得到各類占比）' : '營業收入明細';
+
   /// Excel 匯入的那筆，只有老闆／店長能改；正職打開只能看
   bool get _readOnly => _existing?.source == 'import' && !widget.membership.isManager;
 
@@ -980,6 +1000,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           note: _note.text,
           source: _existing?.source ?? 'app',
           cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
+          updatedAt: _existing?.updatedAt,
         )
       : RevenueEntry(
         id: _existing?.id,
@@ -996,6 +1017,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         ramen: _v('ramen'),
         note: _note.text,
         source: _existing?.source ?? 'app',
+        updatedAt: _existing?.updatedAt,
       );
 
   /// 明細合計（依店別；小城外含訂金，隱城不含）＝各組成項加總；用自己分類的店＝營收分類加總
@@ -1085,7 +1107,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
         if (huge != null) huge,
-        if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
+        if (d.guests <= 0 && !_noGuests) '來客數是 0，客單價會無法計算（不算客單價的話，可以在「營收分類」設定不記來客數）。',
         // 營收分類一個都沒填＝只記實收，不是記錯，存檔前不問；列表標「未填分類」（ChatGPT 報告 ZG-03）
         if (diff.abs() >= 1 && !explained && detail.abs() >= 1)
           '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}；成本率是用營業收入明細算的，建議先核對。',
@@ -1127,10 +1149,43 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         showMessage(context, _existing == null ? '已登記' : '已更新', top: AppConfig.selfSignup);
         Navigator.pop(context, true);
       }
+    } on RevenueConflict catch (c) {
+      if (mounted) setState(() => _saving = false);
+      if (mounted && !_stale(gen)) await _onConflict(c);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  /// 存檔時發現這天在打開之後被別人改過、新增過或刪掉了（收費前報告 資料準確性 8）：
+  /// 不蓋掉別人的數字，問要不要看最新的；看最新的＝重讀這一天（自己剛打的數字會換掉），不要＝留在畫面上
+  Future<void> _onConflict(RevenueConflict c) async {
+    final reload = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        key: const Key('revenue-conflict'),
+        title: const Text('剛剛有人改過，要看最新的嗎？'),
+        content: Text('${c.message}為了不蓋掉別人的數字，這次沒有存。\n\n'
+            '按「看最新的」會換成現在存在 App 裡的數字（你剛剛打的會不見，可以再改一次）。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('先不要')),
+          FilledButton(
+              key: const Key('revenue-conflict-reload'),
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('看最新的')),
+        ],
+      ),
+    );
+    if (reload != true || !mounted) return;
+    setState(() => _loading = true);
+    try {
+      await _loadDate(_date!);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
@@ -1259,9 +1314,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
       ..._cashCountFields(),
       const SizedBox(height: 12),
-      _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
+      if (!_noGuests) _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
-      const _Label('營業收入明細'),
+      _Label(_saleLabel),
       ...grid(_lineSet.shown('sale', amounts)),
     ];
   }
@@ -1465,9 +1520,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _pair(_num('amex', 'AMEX'), _num('deposit', '訂金')),
       if (_payErr != null && d.received <= 0) FieldNote(_payErr!),
       const SizedBox(height: 12),
-      _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
+      if (!_noGuests) _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
-      const _Label('營業收入明細'),
+      _Label(_saleLabel),
       if (_multi) ...[
         _pair(_num('coffee', '咖啡'), _num('drinks', '酒水')),
         const SizedBox(height: 12),
@@ -1483,7 +1538,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         child: Column(children: [
           _sumRow('收款合計', ntd(d.received), bold: true),
           _sumRow('明細合計', ntd(detail)),
-          if (avg != null && d.received > 0) _sumRow(_multi ? '客單（酒吧）' : '客單價', ntd(avg)),
+          if (avg != null && d.received > 0 && !_noGuests) _sumRow(_multi ? '客單（酒吧）' : '客單價', ntd(avg)),
           if (mismatch) _sumRow('差額', ntd(diff), color: AppColors.warn),
         ]),
       ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../config.dart';
 import '../data/models.dart';
 import '../data/store_features.dart';
@@ -496,6 +497,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               // 從這個月起算，之前的月份不變（第四份報告 #13）；每月固定支出頁照頁面上的月份（Codex P2）
               fromMonth: isNew ? (fromMonth ?? bizMonth()) : null,
             );
+            markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
             if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) {
@@ -657,6 +659,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       if (ok != true) return;
       try {
         await _repo.deleteRecurringExpenseItem(it.id);
+        markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
         return;
