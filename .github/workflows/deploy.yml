@@ -162,6 +162,8 @@ jobs:
           SAAS_KEY: sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t
           # 登入／註冊的機器人驗證（Cloudflare Turnstile site key，公開值；repo 變數，沒設＝不驗證）
           SAAS_TURNSTILE: ${{ vars.SAAS_TURNSTILE_SITE_KEY }}
+          # App 錯誤回報（Sentry 的 DSN，公開值；repo 變數，老闆自己開 Sentry 帳號後設；沒設＝不回報）。只有公版這一份帶
+          SAAS_SENTRY_DSN: ${{ vars.SAAS_SENTRY_DSN }}
         run: |
           set +e
           v=$(echo "${{ github.sha }}" | cut -c1-8)
@@ -173,7 +175,7 @@ jobs:
           grep -q '^    - assets/logos/zhanggui.png$' pubspec.yaml || { echo "::error::pubspec 的 logo 設定改不到"; exit 1; }
           flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" \
             --dart-define=SELF_SIGNUP=true --dart-define=SUPABASE_URL=$SAAS_URL --dart-define=SUPABASE_KEY=$SAAS_KEY \
-            --dart-define=TURNSTILE_SITE_KEY=$SAAS_TURNSTILE > build-saas.txt 2>&1
+            --dart-define=TURNSTILE_SITE_KEY=$SAAS_TURNSTILE --dart-define=SENTRY_DSN=$SAAS_SENTRY_DSN > build-saas.txt 2>&1
           rc=$?
           cp "$pub_bak" pubspec.yaml
           cat build-saas.txt
