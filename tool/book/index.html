@@ -472,7 +472,19 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     if ($('retry')) $('retry').onclick = () => location.reload();
     if ($('back')) $('back').onclick = () => history.back();
   }
-  try { await load(); } catch (ex) { loadFailed(ex); }
+  // 公版（ops 0286）：老闆改過一次訂位網址，舊網址（?s=舊代號）自動轉到新的，其他參數（語言、來源、日期）照帶
+  async function movedTo(ex) {
+    if (!window.YC_SAAS || document.documentElement.dataset.slug || !/找不到這家店的訂位頁/.test((ex && ex.message) || '')) return false;
+    try {
+      const nu = await YC.rpc('booking_slug_resolve', { p_slug: slug });
+      if (typeof nu !== 'string' || !/^[a-z0-9-]{2,30}$/.test(nu) || nu === slug) return false;
+      const u = new URL(location.href);
+      u.searchParams.set('s', nu);
+      location.replace(u.toString());
+      return true;
+    } catch (_) { return false; }
+  }
+  try { await load(); } catch (ex) { if (!(await movedTo(ex))) loadFailed(ex); }
 })();
 </script>
 <!-- 兩家店專用 ↓ -->

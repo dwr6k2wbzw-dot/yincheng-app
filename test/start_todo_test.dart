@@ -129,4 +129,16 @@ void main() {
     expect(ids(todos()), isNot(contains('schedule')));
     expect(todos().firstWhere((t) => t.id == 'page').desc, contains('先設好線上訂位'));
   });
+
+  test('每月固定支出（收費前該做：操作便利性 2）：老闆才列、排在進貨後面；填了房租或任一筆就打勾', () {
+    List<StartTodo> f(bool? fixed) => buildStartTodos(
+        m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, fixedCosts: fixed);
+    expect(ids(f(null)), ids(todos()), reason: '沒給（不是老闆、兩家店）就不列，其他照舊');
+    expect(ids(f(false)), ['booking', 'page', 'members', 'revenue', 'purchases', 'fixed', 'schedule', 'attendance']);
+    final t = f(false).firstWhere((t) => t.id == 'fixed');
+    expect(t.title, '填每月固定支出（2 分鐘）');
+    expect(t.done, isFalse);
+    expect(t.action, isNull, reason: '點了開每月固定支出頁，不是切分頁');
+    expect(f(true).firstWhere((t) => t.id == 'fixed').done, isTrue);
+  });
 }

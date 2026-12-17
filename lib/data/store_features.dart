@@ -26,6 +26,9 @@ class StoreFeatures {
   /// 待匯款：房租每月自動列、其他支出可填匯款日（ops 0263，老闆 2026-12-13：小城外不用改）
   final bool payableExtras;
 
+  /// 公版：店家設定「不記來客數」（ops 0285，收費前報告 操作便利性 1）——日結不顯示來客數、客單價跟相關提醒
+  final bool noGuests;
+
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
@@ -41,6 +44,7 @@ class StoreFeatures {
     this.paidByCategories = false,
     this.showPartUnavailable = false,
     this.payableExtras = true,
+    this.noGuests = false,
     this.logo,
     this.storeKind,
   });
@@ -81,6 +85,8 @@ class StoreFeatures {
       showPartUnavailable: raw['show_part_unavailable'] == true,
       // 資料庫還沒有 0263 時沒有這一欄：當開著（畫面另外看匯款日那欄有沒有，App 不會多寫）
       payableExtras: raw['payable_extras'] != false,
+      // 資料庫還沒有 0285 時沒有這一欄：當沒開（照舊記來客數）
+      noGuests: raw['no_guests'] == true,
       logo: raw['logo'] as String?,
       storeKind: raw['store_kind'] as String?,
     );
@@ -106,4 +112,25 @@ class StoreFeatures {
   static StoreFeatures ofStore(String? storeId) => storeId == null
       ? const StoreFeatures()
       : _loaded[storeId] ?? StoreFeatures.legacy(_names[storeId] ?? '');
+
+  /// 改了「不記來客數」之後先記在 App 裡，不用重新登入就生效
+  static void setNoGuests(String storeId, bool on) {
+    final f = ofStore(storeId);
+    _loaded[storeId] = StoreFeatures(
+      schedule: f.schedule,
+      excelSynced: f.excelSynced,
+      multiLineRevenue: f.multiLineRevenue,
+      vendorSlips: f.vendorSlips,
+      shiftCodes: f.shiftCodes,
+      paidByCategories: f.paidByCategories,
+      showPartUnavailable: f.showPartUnavailable,
+      payableExtras: f.payableExtras,
+      noGuests: on,
+      logo: f.logo,
+      storeKind: f.storeKind,
+    );
+  }
+
+  /// 公版而且店家選了不記來客數（兩家店一律照舊記）
+  static bool guestsOff(String? storeId) => AppConfig.selfSignup && ofStore(storeId).noGuests;
 }

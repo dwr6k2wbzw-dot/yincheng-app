@@ -5,6 +5,7 @@ import '../config.dart';
 import '../data/booking_profile.dart';
 import '../data/payroll.dart';
 import '../data/models.dart';
+import '../data/onboarding.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
@@ -14,6 +15,7 @@ import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/copy_button.dart';
+import '../widgets/slug_input.dart';
 import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart' show askPayrollCompany;
@@ -35,6 +37,7 @@ class StoreInfoScreen extends StatefulWidget {
 class _StoreInfoScreenState extends State<StoreInfoScreen> {
   ReservationSettings? _rs;
   BookingProfile? _profile; // 掌櫃：中文簡稱改在這頁（老闆 2026-12-15）
+  BookingSlugInfo? _slugInfo; // 掌櫃：訂位網址可以改一次（ops 0286）
   String? _plTitle;
   PayrollSettings? _pay;
   bool _loading = true;
@@ -62,10 +65,14 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
       final profile = AppConfig.selfSignup && _owner && rs != null
           ? await repo.bookingProfile(store).then<BookingProfile?>((v) => v, onError: (_) => null)
           : null;
+      final slugInfo = AppConfig.selfSignup && _owner && rs != null
+          ? await repo.bookingSlugInfo(store).then<BookingSlugInfo?>((v) => v, onError: (_) => null)
+          : null;
       if (mounted) {
         setState(() {
           _rs = rs;
           _profile = profile;
+          _slugInfo = slugInfo;
           _plTitle = pl;
           _pay = pay;
           _loading = false;
@@ -271,6 +278,24 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
               rs.address?.trim().isNotEmpty == true ? rs.address! : '還沒填'),
           _row('電話', rs.phone?.trim().isNotEmpty == true ? rs.phone! : '還沒填'),
           _row('訂位網址', reservationPageUrl(rs.slug), selectable: true),
+          // 掌櫃（收費前第 1 批）：建好之後老闆可以改一次，舊網址自動轉到新的（ops 0286）
+          if (_slugInfo?.canChange == true)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                key: const Key('store-change-slug'),
+                onPressed: _saving ? null : () => _changeSlug(rs),
+                icon: const Icon(Icons.link, size: 20),
+                label: const Text('改訂位網址（只能改一次）'),
+              ),
+            )
+          else if (_slugInfo?.oldSlug != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Text('訂位網址已經改過一次；舊網址 ${reservationPageUrl(_slugInfo!.oldSlug!)} 會自動轉到這裡',
+                  key: const Key('store-slug-changed'),
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            ),
           if (_owner)
             Align(
               alignment: Alignment.centerLeft,
@@ -445,6 +470,87 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
       final fresh = await repo.bookingProfile(m.storeId) ?? p;
       await repo.saveBookingProfile(m.storeId, fresh.withZhShortName(c.text));
     }, '已儲存簡稱');
+  }
+
+  /// 改訂位網址（只能改一次；舊網址會自動轉到新的）
+  Future<void> _changeSlug(ReservationSettings rs) async {
+    final repo = AppScope.of(context).repo;
+    final store = widget.membership.storeId;
+    final c = TextEditingController();
+    String? err;
+    var busy = false;
+    final done = await showDialog<String>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) {
+          final v = c.text.trim().toLowerCase();
+          Future<void> go() async {
+            final e = slugError(v);
+            if (e != null) {
+              set(() => err = e);
+              return;
+            }
+            set(() {
+              busy = true;
+              err = null;
+            });
+            try {
+              final slug = await repo.changeBookingSlug(store, v);
+              if (d.mounted) Navigator.pop(d, slug);
+            } catch (e) {
+              set(() {
+                busy = false;
+                err = bookingSlugChangeError(e.toString());
+              });
+            }
+          }
+
+          return AlertDialog(
+            title: const Text('改訂位網址'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('現在：${reservationPageUrl(rs.slug)}',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const Key('slug-new'),
+                  controller: c,
+                  autofocus: true,
+                  maxLength: 30,
+                  autocorrect: false,
+                  keyboardType: TextInputType.url,
+                  inputFormatters: [SlugInputGuard(() {})],
+                  onChanged: (_) => set(() => err = null),
+                  decoration: InputDecoration(
+                    labelText: '新的網址結尾',
+                    hintText: '例如：lane-bar',
+                    counterText: '',
+                    errorText: err,
+                    errorMaxLines: 2,
+                  ),
+                ),
+                if (v.isNotEmpty && slugError(v) == null)
+                  Text(reservationPageUrl(v), style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
+                const SizedBox(height: 12),
+                Text('只能改一次。改了之後舊網址會自動轉到新網址，已經發出去的連結、印好的 QR code 照樣能用。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+              ]),
+            ),
+            actions: [
+              TextButton(onPressed: busy ? null : () => Navigator.pop(d), child: const Text('取消')),
+              FilledButton(
+                key: const Key('slug-save'),
+                onPressed: busy || v.isEmpty ? null : go,
+                child: const Text('確定改'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (done == null || !mounted) return;
+    showMessage(context, '訂位網址改好了：${reservationPageUrl(done)}');
+    await _load();
   }
 
   Future<void> _saveWith(Future<void> Function() f, String done) async {

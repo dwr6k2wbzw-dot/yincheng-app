@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../config.dart';
 import '../data/insurance.dart';
 import '../data/min_wage.dart';
@@ -117,6 +118,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
       try {
         await repo.preparePayroll(_store, m);
+        markOverviewDataChanged();
         final again = await Future.wait([
           repo.payrollReport(_store, m),
           repo.payrollMonth(_store, m),
@@ -151,6 +153,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     setState(() => _busy = true);
     try {
       await f();
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算（發布、重新開啟、帶入、不計薪）
       if (mounted) showMessage(context, done);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -682,6 +685,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                           sched: sched,
                           insuranceCalc: insured != null,
                           insured: insured?[r.personId])));
+                  if (changed == true) markOverviewDataChanged(); // 改了草稿：總覽的人事跟著重算
                   if (changed == true && mounted) _reload();
                 },
     );
