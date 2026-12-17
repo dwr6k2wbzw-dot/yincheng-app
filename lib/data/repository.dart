@@ -24,6 +24,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'payroll.dart';
 import 'payables.dart';
+import 'employer_ins.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
@@ -43,6 +44,7 @@ export 'change_request_models.dart';
 export 'line_bind.dart';
 export 'payroll.dart';
 export 'payables.dart';
+export 'employer_ins.dart';
 export 'cloud_links.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
@@ -817,6 +819,14 @@ abstract class Repository {
   Future<void> setPayrollExempt(String storeId, String personId, bool exempt);
   /// 我的薪資單（已發布、綁定經老闆確認）
   Future<List<PayrollSlip>> myPayslips(String storeId);
+
+  // ---------------- 勞健保・勞退公司負擔（ops 0287，只在公版、只有老闆）----------------
+  /// 那個月每個人的公司負擔＋要不要自動算；資料庫還沒 0287 或讀不到＝null（總覽照舊不加）
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month);
+  /// 上次讀到的（總覽先顯示用；沒有＝null）
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) => null;
+  /// 自動算打開／關掉（關掉＝老闆自己在其他支出記，總覽、待匯款都不另外加）
+  Future<void> setEmployerInsAuto(String storeId, bool on);
 
   // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
   /// [month]＝損益的那個月（1 號）；那個月的帳下個月付

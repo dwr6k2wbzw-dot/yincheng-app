@@ -4,6 +4,7 @@ import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -289,6 +290,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               '損益設定',
               features.excelSynced ? '會計科目、刷卡手續費率、每月固定支出' : '會計科目、每月固定支出、營業稅',
               () => _push(PlSettingsScreen(membership: m))
+            ),
+          // 每月固定支出（掌櫃收費前該做：操作便利性 2，只有公版）：房租、水電、網路、勞健保一頁
+          if (_owner && AppConfig.selfSignup)
+            (
+              'fixed',
+              Icons.event_repeat_outlined,
+              '每月固定支出',
+              '房租、水電、網路設一次，勞健保公司負擔自動算',
+              () => _push(PlSettingsScreen(membership: m, fixedCosts: true))
             ),
         ]
       ),

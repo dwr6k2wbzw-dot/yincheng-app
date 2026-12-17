@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, listEquals, visibleForTesting;
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
@@ -18,7 +19,7 @@ import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
-import 'insurance.dart' show calcInsurance;
+import 'insurance.dart' show calcInsurance, calcEmployerInsurance;
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'staff_add.dart';
@@ -10096,6 +10097,54 @@ class DemoRepository implements Repository {
     _payableMerges[storeId]?.removeWhere((x) => x.name.toLowerCase() == name.trim().toLowerCase());
   }
 
+  // ---------------- 勞健保・勞退公司負擔（ops 0287）：照示範員工的薪率算，跟資料庫同一套規則 ----------------
+  final Map<String, bool> _employerInsAuto = {};
+  static final _thousands = NumberFormat('#,##0');
+
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
+    if (_isManager || _staffAt(storeId)) return null; // 只有老闆
+    final m0 = DateTime(month.year, month.month);
+    final m1 = DateTime(month.year, month.month + 1, 0);
+    final rows = <EmployerInsRow>[];
+    for (final e in await staffDirectory(storeId)) {
+      if (e.leaveDate != null ? e.leaveDate!.isBefore(m0) : !e.active) continue;
+      if (e.hireDate != null && e.hireDate!.isAfter(m1)) continue;
+      final rates = [...?_rates[e.personId]]..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
+      final rate = rates.where((r) => !r.effectiveFrom.isAfter(m1)).firstOrNull;
+      if (rate == null || rate.payType == 'daily') continue;
+      final ins = rate.insuredSalary ?? (rate.payType == 'monthly' ? rate.amount : null);
+      final c = calcEmployerInsurance(m0, ins, fullTime: e.kind == 'full');
+      rows.add(EmployerInsRow(
+        personId: e.personId,
+        name: e.name,
+        payType: rate.payType,
+        insured: ins,
+        missing: ins == null,
+        labor: (c?.labor ?? 0).toDouble(),
+        employment: (c?.employment ?? 0).toDouble(),
+        injury: (c?.injury ?? 0).toDouble(),
+        wageFund: (c?.wageFund ?? 0).toDouble(),
+        health: (c?.health ?? 0).toDouble(),
+        pension: (c?.pension ?? 0).toDouble(),
+        total: (c?.total ?? 0).toDouble(),
+        verified: c?.verified ?? true,
+      ));
+    }
+    rows.sort((a, b) => a.missing == b.missing ? a.name.compareTo(b.name) : (a.missing ? 1 : -1));
+    return EmployerInsMonth(month: m0, rows: rows, auto: _employerInsAuto[storeId] ?? true);
+  }
+
+  @override
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) => null;
+
+  @override
+  Future<void> setEmployerInsAuto(String storeId, bool on) async {
+    _roGuard();
+    if (_isManager || _staffAt(storeId)) throw Exception('message: 只有老闆可以改這個設定,');
+    _employerInsAuto[storeId] = on;
+  }
+
   void _payablesOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
@@ -10215,6 +10264,20 @@ class DemoRepository implements Repository {
           }
           break;
         }
+      }
+    }
+    // 勞健保・勞退（ops 0287，公版、自動算打開）：公司負擔＋薪資單上員工代扣，付款月的月底到期
+    if (AppConfig.selfSignup && (_employerInsAuto[storeId] ?? true)) {
+      final er = (await employerInsMonth(storeId, m))?.total ?? 0;
+      if (er > 0) {
+        var ee = 0.0;
+        for (final r in await payrollMonth(storeId, m)) {
+          ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
+        }
+        String n(double v) => _thousands.format(v.round());
+        out.add(item('ins', 'fixed', '勞健保・勞退',
+            '${m.month} 月・公司負擔 ${n(er)}${ee > 0 ? '＋員工代扣 ${n(ee)}' : ''}・依投保級距試算，以繳費單為準', er + ee,
+            _payDay(pay, 31)));
       }
     }
     // 手動加的（ops 0226）
