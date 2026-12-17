@@ -134,6 +134,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('關閉'), warnIfMissed: false);
     await tester.pump();
+    // 關的時候不能再開「改退出密碼」（不然作廢好了這個視窗就關不掉）
+    expect(tester.widget<TextButton>(find.byKey(const Key('kiosk-exit-pin-change'))).onPressed, isNull);
     // 作廢還在等，這時查詢回來說配好了
     repo.stateCall.complete('done');
     await tester.pump();

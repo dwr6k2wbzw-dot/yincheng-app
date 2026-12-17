@@ -320,7 +320,8 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
 
   Future<void> _close() async {
     if (_leaving) return;
-    _leaving = true;
+    // 關的時候「改退出密碼」「重新產生」都停用：作廢還沒好時開了別的視窗，這個就關不掉（Codex P2）
+    setState(() => _leaving = true);
     _timer?.cancel();
     final repo = AppScope.of(context).repo;
     final nav = Navigator.of(context);
@@ -391,15 +392,15 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
       actions: [
         TextButton(
             key: const Key('kiosk-exit-pin-change'),
-            onPressed: _changePin,
+            onPressed: _leaving ? null : _changePin,
             child: const Text('改退出密碼')),
         if (open) CopyButton(text: link, label: '複製網址'),
         if (!open)
           FilledButton(
               key: const Key('kiosk-pair-again'),
-              onPressed: _busy ? null : _again,
+              onPressed: _busy || _leaving ? null : _again,
               child: const Text('重新產生')),
-        TextButton(onPressed: _close, child: const Text('關閉')),
+        TextButton(onPressed: _leaving ? null : _close, child: const Text('關閉')),
       ],
     );
   }
