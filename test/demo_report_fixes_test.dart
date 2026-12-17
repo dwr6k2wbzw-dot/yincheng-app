@@ -99,8 +99,8 @@ void main() {
   });
 
   test('庫存類別、單位照店型：咖啡廳沒有「酒水」，兩家店（沒有店型）照舊', () {
-    StoreFeatures.remember('測試咖啡廳', const StoreFeatures(storeKind: 'cafe'));
-    StoreFeatures.remember('測試酒吧', const StoreFeatures(storeKind: 'bar'));
+    StoreFeatures.remember('測試咖啡廳', '測試咖啡廳', const StoreFeatures(storeKind: 'cafe'));
+    StoreFeatures.remember('測試酒吧', '測試酒吧', const StoreFeatures(storeKind: 'bar'));
     Membership m(String name) => Membership(storeId: name, storeName: name, role: Role.owner, displayName: 'x');
     final cafe = stockCategoriesOf(m('測試咖啡廳'));
     expect(cafe, isNot(contains('酒水')));

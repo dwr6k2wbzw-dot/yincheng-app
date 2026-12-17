@@ -92,21 +92,31 @@ class StoreFeatures {
     );
   }
 
+  // 店的 id → 開關。以前用店名當鍵（ops 0291 起店名只在同一個老闆底下不重複：
+  // 不同老闆可以同名，同一個人在兩家同名店都有成員資格時，用店名會拿錯另一家的開關）
   static final _loaded = <String, StoreFeatures>{};
+  // 店的 id → 店名：只給資料庫讀不到開關時的 [legacy] 用（兩家店那一份）
+  static final _names = <String, String>{};
 
   /// 讀到成員資格時記下這家店的開關（[f] 是 null＝資料庫沒給，改用寫死的內容）
-  static void remember(String storeName, StoreFeatures? f) {
+  static void remember(String storeId, String storeName, StoreFeatures? f) {
+    _names[storeId] = storeName;
     if (f == null) {
-      _loaded.remove(storeName);
+      _loaded.remove(storeId);
     } else {
-      _loaded[storeName] = f;
+      _loaded[storeId] = f;
     }
   }
 
+  /// 這家店（店的 id）的開關
+  static StoreFeatures ofStore(String? storeId) => storeId == null
+      ? const StoreFeatures()
+      : _loaded[storeId] ?? StoreFeatures.legacy(_names[storeId] ?? '');
+
   /// 改了「不記來客數」之後先記在 App 裡，不用重新登入就生效
-  static void setNoGuests(String storeName, bool on) {
-    final f = of(storeName);
-    _loaded[storeName] = StoreFeatures(
+  static void setNoGuests(String storeId, bool on) {
+    final f = ofStore(storeId);
+    _loaded[storeId] = StoreFeatures(
       schedule: f.schedule,
       excelSynced: f.excelSynced,
       multiLineRevenue: f.multiLineRevenue,
@@ -122,9 +132,5 @@ class StoreFeatures {
   }
 
   /// 公版而且店家選了不記來客數（兩家店一律照舊記）
-  static bool guestsOff(String? storeName) => AppConfig.selfSignup && of(storeName).noGuests;
-
-  /// 這家店的開關
-  static StoreFeatures of(String? storeName) =>
-      storeName == null ? const StoreFeatures() : _loaded[storeName] ?? StoreFeatures.legacy(storeName);
+  static bool guestsOff(String? storeId) => AppConfig.selfSignup && ofStore(storeId).noGuests;
 }

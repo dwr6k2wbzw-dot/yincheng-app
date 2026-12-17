@@ -118,8 +118,8 @@ void main() {
   group('P2 #6 新手待辦、自動排班', () {
     const store = '新手小館';
     final owner = Membership(storeId: 's1', storeName: store, role: Role.owner, displayName: 'x');
-    setUp(() => StoreFeatures.remember(store, const StoreFeatures(schedule: true)));
-    tearDown(() => StoreFeatures.remember(store, null));
+    setUp(() => StoreFeatures.remember('s1', store, const StoreFeatures(schedule: true)));
+    tearDown(() => StoreFeatures.remember('s1', store, null));
 
     StartTodo sched({required bool confirmed}) => buildStartTodos(
           m: owner,

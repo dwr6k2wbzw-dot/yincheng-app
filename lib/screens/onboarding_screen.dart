@@ -62,7 +62,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _slotGroups = TextEditingController(text: '$suggestedSlotGroups');
   final _guests = TextEditingController();
   // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
-  late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
+  late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.ofStore(widget.membership.storeId).storeKind)];
   final Set<int> _closed = {};
   // 公休先帶入「營業時間與公休」已經設好的（ops 0217：先設公休、後做線上訂位，公休被清掉）；自己點過就不再帶
   bool _closedTouched = false;
@@ -74,7 +74,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // AppScope 要等第一個畫面掛上去才讀得到
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(jumpToFirstOpen: true));
     // 訂位時段照建店時選的店型帶入（咖啡廳白天、酒吧晚上…）；還沒動過才換
-    if (StoreFeatures.of(widget.membership.storeName).storeKind != null) return;
+    if (StoreFeatures.ofStore(widget.membership.storeId).storeKind != null) return;
     SharedPreferences.getInstance().then((p) {
       final kind = p.getString(storeKindPrefKey(widget.membership.storeId));
       if (kind != null && mounted && _sameSlots(_slots, onboardingSlotsFor(null))) {

@@ -326,6 +326,26 @@ void main() {
       expect(myMissingOutIds(rows, now), {'m1'});
     });
 
+    test('我的出勤：兩家同名的店（不同老闆，ops 0291）用店的 id 分開，不會湊成一對', () {
+      MyAttendanceRecord m(String id, String store, String type, DateTime at) => MyAttendanceRecord(
+          kind: 'punch', id: id, punchType: type, at: at, storeName: '連鎖早餐店', storeId: store, status: 'ok');
+      final rows = [
+        m('a1', 'store-a', 'in', DateTime.utc(2026, 11, 10, 2)),
+        m('b1', 'store-b', 'out', DateTime.utc(2026, 11, 10, 9)), // 另一家的下班卡
+      ];
+      expect(myMissingOutIds(rows, now), {'a1'});
+      // 舊資料庫沒有 store_id：照以前用店名分
+      final old = [
+        MyAttendanceRecord(kind: 'punch', id: 'o1', punchType: 'in', at: DateTime.utc(2026, 11, 10, 2), storeName: '隱城', status: 'ok'),
+        MyAttendanceRecord(kind: 'punch', id: 'o2', punchType: 'out', at: DateTime.utc(2026, 11, 10, 9), storeName: '隱城', status: 'ok'),
+      ];
+      expect(myMissingOutIds(old, now), isEmpty);
+      expect(MyAttendanceRecord.fromRow({
+        'kind': 'punch', 'id': 'x', 'punch_type': 'in', 'at': '2026-11-10T02:00:00Z', 'store_name': '連鎖早餐店',
+        'store_id': 'store-a', 'status': 'ok', 'flags': <String>[],
+      }).storeId, 'store-a');
+    });
+
     test('補登時間跟班表差幾分鐘：晚班、過午夜、凌晨開始的班', () {
       final d = DateTime(2026, 11, 14);
       expect(scheduleDiffMinutes(businessDate: d, range: '18:00-00:30', punchType: 'in', at: DateTime(2026, 11, 14, 18, 40)), 40);

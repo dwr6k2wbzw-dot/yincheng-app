@@ -50,7 +50,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
-  String get _storeName => widget.membership.storeName;
+  String get _storeId => widget.membership.storeId;
   DateTime get _m => widget.month;
   int get _days => DateTime(_m.year, _m.month + 1, 0).day;
 
@@ -85,7 +85,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
   int _wd(int d) => DateTime(_m.year, _m.month, d).weekday;
   Map<String, double>? get _codeHours =>
-      storeCodeHours(_storeName, _cur?.options);
+      storeCodeHours(_storeId, _cur?.options);
 
   @override
   void didChangeDependencies() {
@@ -242,9 +242,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   List<String> _usualMarks(ShiftPerson p) => usualWorkMarks(
         [for (final sm in [_prev, _cur]) sm?.marks[p.id] ?? const <int, String>{}],
         hidden: _hidden,
-        stale: StoreFeatures.of(_storeName).shiftCodes
+        stale: StoreFeatures.ofStore(_storeId).shiftCodes
             ? const {}
-            : stalePartDefaults(_setup?.partWeekdayMarks ?? const {}, storeRanges(_storeName, _cur?.options)),
+            : stalePartDefaults(_setup?.partWeekdayMarks ?? const {}, storeRanges(_storeId, _cur?.options)),
       );
 
   int _tailRun(ShiftMonth? sm, String id) {
@@ -296,16 +296,16 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 ? ruleMarks
                 : (usual.isNotEmpty
                     ? usual
-                    : _defaultMarks(_storeName, full, _cur!.options)),
+                    : _defaultMarks(_storeId, full, _cur!.options)),
             // 兼職沒指定班別與上班時間（或指定 V）的星期照店家的兼職預設時段（0174）
             weekdayMarks: planWeekdayMarks(
               part: !p.isFull,
               ruleMarks: ruleMarks,
               ruleWeekdayMarks: r?.weekdayMarks ?? const {},
               // 只有看天數的店（沒開班別代碼，例隱城）用；只用還在時段清單上的時段
-              partDefault: StoreFeatures.of(_storeName).shiftCodes ? const {} : s.partWeekdayMarks ?? const {},
+              partDefault: StoreFeatures.ofStore(_storeId).shiftCodes ? const {} : s.partWeekdayMarks ?? const {},
               hidden: hidden,
-              valid: {...storeRanges(_storeName, _cur!.options), 'V'},
+              valid: {...storeRanges(_storeId, _cur!.options), 'V'},
             ),
             preferRun: s.preferRun,
             prevRun: _tailRun(_prev, p.id),
@@ -317,7 +317,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   /// 照班別設人數的班別（只在公版、用班別代碼的店；ops 0191）
-  List<String> get _markCodes => [for (final c in _markStaffCodes(_storeName, _cur?.options)) c.mark];
+  List<String> get _markCodes => [for (final c in _markStaffCodes(_storeId, _cur?.options)) c.mark];
 
   /// 日 → 每個班別要幾人（特別日子只設總人數：照那個星期的比例分）；空＝照每天總人數
   Map<int, Map<String, int>> get _markNeed {
@@ -566,8 +566,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 runSpacing: 10,
                 children: [
                   for (final m in {
-                    ..._storeMarks(_storeName, _cur!.options),
-                    ...storeRanges(_storeName, _cur!.options),
+                    ..._storeMarks(_storeId, _cur!.options),
+                    ...storeRanges(_storeId, _cur!.options),
                     ..._usualMarks(p),
                     ...?_setup!.rules[p.id]?.weekdayMarks.values,
                   }.where((m) => m == cur || !_hidden.contains(m)))

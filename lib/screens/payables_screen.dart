@@ -485,7 +485,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
           padding: const EdgeInsets.only(top: 6),
           child: Text(
               // ops 0263（掌櫃、隱城）：總覽填的租金每個月自己帶入；ops 0262（三家都一樣）：帳務「其他支出」勾了列入租金的也會
-              StoreFeatures.of(widget.membership.storeName).payableExtras
+              StoreFeatures.ofStore(widget.membership.storeId).payableExtras
                   ? '總覽填的房租每個月會自己出現（沒改就沿用上次的金額）；帳務「其他支出明細」選了「列入租金」的也會。'
                       '其他要付的（停車位、押金…）可以手動加。'
                   : '帳務「其他支出明細」選了「列入租金」的會自己出現；其他要付的（停車位、押金…）可以手動加。',
