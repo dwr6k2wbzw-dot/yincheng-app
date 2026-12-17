@@ -284,6 +284,7 @@ class _PosScreenState extends State<PosScreen>
             'tail': _tail.text,
             'note': _note.text,
             'pickup': _pickupAt?.toIso8601String(),
+            'table': _tableId, // 選的桌子也記著（Codex P2）
           });
     SharedPreferences.getInstance()
         .then((p) =>
@@ -317,6 +318,8 @@ class _PosScreenState extends State<PosScreen>
         _note.text = j['note'] as String? ?? '';
         final pk = DateTime.tryParse(j['pickup'] as String? ?? '');
         _pickupAt = pk != null && pk.isAfter(DateTime.now()) ? pk : null;
+        final tb = j['table'] as String?;
+        _tableId = _tables.any((t) => t.id == tb) ? tb : null;
         // 菜單改過：換訂單代號（內容跟原本那份不一樣了）
         if (changed) _clientKey = const Uuid().v4();
       });
@@ -1277,7 +1280,8 @@ class _PosScreenState extends State<PosScreen>
                           fontWeight: AppFont.figure)),
                 ]),
                 // 內用：選桌子（有設桌子才出現；GPT 第四輪 P2-8）
-                if (_editing == null && _dine == 'in' && _tables.isNotEmpty) ...[
+                // 追加單跟著原單，不另外選桌子（Codex P2）
+                if (_editing == null && _parent == null && _dine == 'in' && _tables.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   SizedBox(
                     height: 44,
