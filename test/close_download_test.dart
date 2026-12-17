@@ -80,6 +80,8 @@ void main() {
     final repo = await _pump(tester, closing: true);
     final btn = find.byKey(const Key('close-download-attendance'));
     await tester.scrollUntilVisible(btn, 200);
+    await tester.ensureVisible(btn); // 捲到看得到之後要再 pump，不然點的位置還在畫面外
+    await tester.pumpAndSettle();
     expect(find.text('刪除前先把資料帶走'), findsOneWidget);
     expect(find.textContaining('刪除前 14 天、3 天會寄信提醒老闆'), findsOneWidget);
     expect(find.text('下載全部出勤紀錄（示範酒吧）'), findsOneWidget);
@@ -99,6 +101,8 @@ void main() {
     expect(find.byKey(const Key('close-download-attendance')), findsNothing);
     final del = find.widgetWithText(OutlinedButton, '刪除店家…');
     await tester.scrollUntilVisible(del, 200);
+    await tester.ensureVisible(del);
+    await tester.pumpAndSettle();
     await tester.tap(del);
     await tester.pumpAndSettle();
     expect(find.textContaining('刪除前 14 天、3 天會寄信提醒'), findsOneWidget);
