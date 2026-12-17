@@ -259,6 +259,8 @@ abstract class Repository {
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
   /// ops 0288（公版）：每個月損益用的刷卡費率、課稅方式、進項（老闆）。資料庫還沒有 0288 或讀不到回 null＝照現在的設定算
   Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async => null;
+  /// 上次讀到的這個月設定（離線先畫用）；沒讀過＝null
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => null;
   /// ops 0288（公版、老闆）：刷卡費率從 [from] 那個月起改成 [rate]（null＝全部月份都用這個）
   Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) => saveCardFeeRate(storeId, rate);
   /// ops 0288（公版、老闆）：課稅方式從 [from] 那個月起改（null＝全部月份）

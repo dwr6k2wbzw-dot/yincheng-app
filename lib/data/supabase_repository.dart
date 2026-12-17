@@ -920,6 +920,19 @@ class SupabaseRepository implements Repository {
   }
 
   // ---------------- 0288 每月費率、課稅方式、進項發票 ----------------
+  static PlMonthSettings _plMonthOf(Map r) => PlMonthSettings(
+        month: DateTime.parse(r['period_month'] as String),
+        cardFeeRate: r['card_fee_rate'] == null ? 0.02 : toDouble(r['card_fee_rate']),
+        taxMode: SalesTaxMode.of(r['sales_tax_mode'] as String?),
+        inputInvoiceAmount: toDouble(r['input_invoice_amount']),
+        inputTax: toDouble(r['input_tax']),
+      );
+
+  @override
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => !AppConfig.selfSignup
+      ? null
+      : _peek(_ck('plmonth', [storeId, _mk(DateTime(month.year, month.month))]), (raw) => _plMonthOf(raw as Map));
+
   @override
   Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async {
     if (!AppConfig.selfSignup || months.isEmpty) return null;
@@ -927,16 +940,14 @@ class SupabaseRepository implements Repository {
     try {
       final rows = _rpcRows(await _db.rpc('pl_month_settings',
           params: {'p_store': storeId, 'p_months': [for (final m in ms) _day.format(m)]}));
-      return {
-        for (final r in rows)
-          DateTime.parse(r['period_month'] as String): PlMonthSettings(
-            month: DateTime.parse(r['period_month'] as String),
-            cardFeeRate: r['card_fee_rate'] == null ? 0.02 : toDouble(r['card_fee_rate']),
-            taxMode: SalesTaxMode.of(r['sales_tax_mode'] as String?),
-            inputInvoiceAmount: toDouble(r['input_invoice_amount']),
-            inputTax: toDouble(r['input_tax']),
-          )
-      };
+      final out = <DateTime, PlMonthSettings>{};
+      for (final r in rows) {
+        final m = _plMonthOf(r);
+        out[m.month] = m;
+        // 記下來：離線打開看過的月份，還是用那個月自己的費率算（Codex P2）
+        RowCache.put(_ck('plmonth', [storeId, _mk(m.month)]), r);
+      }
+      return out;
     } catch (_) {
       return null; // 資料庫還沒有 0288、或不是老闆：照現在的設定算（跟以前一樣）
     }

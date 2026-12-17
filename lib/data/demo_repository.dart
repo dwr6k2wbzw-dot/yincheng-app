@@ -2428,6 +2428,8 @@ class DemoRepository implements Repository {
   @override
   double? peekCardFeeRate(String storeId) => null;
   @override
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => null;
+  @override
   ((double, DateTime)?,)? peekRentBarRate(String storeId) => null;
   @override
   (double?,)? peekPettyCashBalance(String storeId) => null;

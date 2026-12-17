@@ -298,6 +298,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.cardFeeRate = rate;
       d.payrollEst = repo.peekPayrollEstimate(id, _month);
       if (AppConfig.selfSignup) d.employerIns = repo.peekEmployerInsMonth(id, _month);
+      // 公版：這個月自己的刷卡費率、課稅方式（ops 0288）沒記下來就不先畫，免得用現在的費率算錯舊月份（Codex P2）
+      if (AppConfig.selfSignup) {
+        final ms = repo.peekPlMonthSettings(id, _month);
+        if (ms == null) return null;
+        d.applyMonthSettings(ms);
+      }
     }
     return d;
   }
