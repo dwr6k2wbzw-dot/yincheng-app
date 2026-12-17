@@ -4,8 +4,8 @@
 // - 網頁本身：手機裡有就直接打開，背景再拿最新的（2026-12-09）；按「更新」重新載入（網址帶 u=）才先上網拿
 // - 其他小檔案：先上網拿最新的，拿不到（沒網路或超過 4 秒）才用手機裡存的
 // - 資料庫（Supabase）、客人訂位頁、版本檢查：完全不經過這裡
-// 部署時 9bfa6d57 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
-const V = '9bfa6d57';
+// 部署時 fa844f9f 會換成這次的版本號；換版時舊版本號的檔案會自動清掉。
+const V = 'fa844f9f';
 const APP = 'yc-app';
 const STATIC = 'yc-static-1';
 
@@ -155,6 +155,10 @@ function isAsset(rest) {
   return rest.startsWith('assets/') || rest.startsWith('icons/') || rest === 'manifest.json' || rest === 'favicon.png';
 }
 
+function buildBound(url) {
+  return /\.(otf|ttf|woff2?)$/i.test(url.pathname) || /(AssetManifest|FontManifest)[^/]*$/.test(url.pathname);
+}
+
 function assetKey(url, v) {
   const u = new URL(url.href);
   u.search = '';
@@ -180,6 +184,14 @@ async function assetCached(event, url) {
     }
     return res;
   });
+  // 字型、資產清單每一版都不一樣（圖示字型只留用到的圖示、中文字型只留用到的字）：
+  // 換版後先上網拿新的，連不上才用上一版的。不然新程式配到舊字型，圖示、新加的字會不見（GPT 第四輪 P1-6）
+  if (buildBound(url)) {
+    try {
+      const res = await fresh;
+      if (res.ok) return res;
+    } catch (e) {}
+  }
   // 上一版存的同一個檔案：先拿來用，新的在背景下載
   for (const r of await c.keys()) {
     const u = new URL(r.url);

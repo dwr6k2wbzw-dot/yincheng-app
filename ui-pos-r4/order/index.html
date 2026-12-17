@@ -147,7 +147,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
               total += unit * x.qty; lines.push({ name: it.name, qty: x.qty, unit: unit, options: opts, note: x.note || null, total: unit * x.qty });
             });
             var n = Object.keys(all).length + 1, vk = uuid().replace(/-/g, '');
-            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, created_at: new Date().toISOString() };
+            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
           }
@@ -281,7 +281,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           return '<button class="chip' + (chosen[o.id] ? ' on' : '') + '" data-o="' + o.id + '" data-g="' + g.id + '"' + (o.sold_out ? ' disabled' : '') + '>' + esc(o.name) + (o.price ? ' +' + o.price : '') + (o.sold_out ? '（沒了）' : '') + '</button>';
         }).join('') + '</div>';
       });
-      h += '<label class="f" for="note">這一份的備註（選填）</label><input type="text" id="note" maxlength="60" placeholder="不要醬、切開">';
+      // 飲料的提示字換成飲料用的（GPT 第四輪 P2-17）
+      var cn = (menu.categories.filter(function (c) { return c.id === it.category; })[0] || {}).name || '';
+      var drink = /飲|茶|咖啡|豆漿|奶/.test(cn + it.name);
+      h += '<label class="f" for="note">這一份的備註（選填）</label><input type="text" id="note" maxlength="60" placeholder="' + (drink ? '少糖、溫的' : '不要醬、切開') + '">';
       h += '<div class="stepper"><span class="muted">份數</span><button id="m" aria-label="少一份">−</button><b id="q">' + qty + '</b><button id="p" aria-label="多一份">+</button></div>';
       h += '<div class="err" id="err" role="alert"></div><button class="btn wide" id="add">加進購物車　' + money(unit() * qty) + '</button>';
       var note = document.getElementById('note');
@@ -330,6 +333,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       });
       if (!menu.table) {
         h += '<label class="f">內用還是外帶</label><div class="seg"><button class="chip' + (dine === 'in' ? ' on' : '') + '" data-d="in">內用</button><button class="chip' + (dine === 'out' ? ' on' : '') + '" data-d="out">外帶</button></div>';
+        // 外帶可以選幾點來拿（GPT 第四輪 P2-17）
+        if (dine === 'out') {
+          h += '<label class="f">幾點來拿</label><div class="seg">' + [0, 15, 30, 60].map(function (m) {
+            return '<button class="chip' + (pickMin === m ? ' on' : '') + '" data-k="' + m + '">' + (m ? (m === 60 ? '1 小時後' : m + ' 分鐘後') + '（' + hhmm(pickAt(m)) + '）' : '越快越好') + '</button>';
+          }).join('') + '</div>';
+        }
       }
       h += '<label class="f" for="gname">稱呼（選填，取餐會叫號碼）</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
       h += '<label class="f" for="gtail">電話末四碼（選填）</label><input type="tel" id="gtail" inputmode="numeric" maxlength="4" placeholder="1234">';
@@ -345,7 +354,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       sin.dataset.pick = '';
       sin.querySelectorAll('[data-m]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.m]; l.qty--; if (l.qty <= 0) cart.splice(+b.dataset.m, 1); if (!cart.length) { closeSheet(); render(); return; } draw(); render(); }; });
       sin.querySelectorAll('[data-p]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.p]; if (l.qty < 99) l.qty++; draw(); render(); }; });
-      sin.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dine = b.dataset.d; draw(); }; });
+      sin.querySelectorAll('[data-d]').forEach(function (b) { b.onclick = function () { dine = b.dataset.d; if (dine !== 'out') pickMin = 0; draw(); }; });
+      sin.querySelectorAll('[data-k]').forEach(function (b) { b.onclick = function () { if (sending || unsure) return; pickMin = +b.dataset.k; draw(); }; });
       document.getElementById('send').onclick = function () {
         var n = document.getElementById('gname').value.trim(), t = document.getElementById('gtail').value.trim();
         if (t && !/^\d{4}$/.test(t)) { err = '電話末碼請填 4 個數字'; return draw(); }
@@ -356,23 +366,27 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           p_store_key: K, p_table_key: T, p_client_key: sendKey, p_dine: menu.table ? 'in' : dine,
           p_items: cart.map(function (l) { return { item: l.id, qty: l.qty, options: l.opts, note: l.note || undefined }; }),
           p_note: document.getElementById('onote').value.trim() || null,
-          p_guest: { name: n || undefined, tail: t || undefined }
+          p_guest: { name: n || undefined, tail: t || undefined },
+          p_pickup_at: !menu.table && dine === 'out' && pickMin ? (sentPick || (sentPick = pickAt(pickMin).toISOString())) : undefined
         }).then(function (r) {
-          sending = false; unsure = false; remember(r); cart = []; sendKey = uuid(); closeSheet(); goStatus(r.view_key);
+          sending = false; unsure = false; remember(r); cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); goStatus(r.view_key);
         }, function (e) {
           sending = false;
           // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
           if (e.unsure) { unsure = true; err = '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。'; }
-          else err = e.message;
+          else { err = e.message; sentPick = null; }
           draw(); render();
         });
       };
       var gu = document.getElementById('giveup');
-      if (gu) gu.onclick = function () { unsure = false; err = ''; cart = []; sendKey = uuid(); closeSheet(); render(); };
+      if (gu) gu.onclick = function () { unsure = false; err = ''; cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); render(); };
     }
     draw();
   }
   var unsure = false; // 上一次送出沒收到回應：單可能已經成立
+  var pickMin = 0, sentPick = null; // 外帶幾分鐘後來拿（0＝越快越好）；再送一次用同一個時間
+  function pickAt(m) { var t = new Date(Date.now() + m * 60000); var up = (5 - t.getMinutes() % 5) % 5; t.setMinutes(t.getMinutes() + up, 0, 0); return t; }
+  function hhmm(t) { return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }
   var sendKey = uuid(); // 同一次送出重試（網路斷掉再按）用同一個代號，不會重複建單
 
   // ---------------- 我的單 ----------------
@@ -394,7 +408,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）
       if (o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3) final = true;
       var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : '請到櫃檯付款 ' + money(o.total));
-      var h = '<header><h1>' + esc(o.store) + '</h1><div class="where">' + (o.table ? esc(o.table) + ' 桌・內用' : (o.dine === 'in' ? '內用' : '外帶')) + '</div></header>';
+      var h = '<header><h1>' + esc(o.store) + '</h1><div class="where">' + (o.table ? esc(o.table) + ' 桌・內用' : (o.dine === 'in' ? '內用' : '外帶')) +
+        (o.pickup_at ? '・' + hhmm(new Date(o.pickup_at)) + ' 來拿' : '') + '</div></header>';
       h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' +
         (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)') + '">' + esc(pay) + '</p></div>';
       h += '<div class="card">' + (o.items || []).map(function (i) {
