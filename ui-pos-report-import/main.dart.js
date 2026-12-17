@@ -40441,6 +40441,8 @@ s=A.am("[\\s_\\-.:\uff1a/\uff0f#*]+",!0,!1,!1)
 return A.aN(r,s,"").toLowerCase()},
 cKH(a){var s,r=A.d2P(a)
 if(r.length===0)return null
+s=A.am("(\u624b\u7e8c\u8cbb|\u8cbb\u7528|fee|\u7b46\u6578|\u6b21\u6578|count|\u6298\u6263|discount|\u9000\u6b3e|refund|\u627e\u96f6|change|tip|\u5c0f\u8cbb)",!0,!1,!1)
+if(s.b.test(r))return null
 s=A.am("^(ae|amex|\u7f8e\u570b\u904b\u901a|\u904b\u901a|americanexpress)",!0,!1,!1)
 if(s.b.test(r))return"amex"
 s=A.am("^(\u4fe1\u7528\u5361|\u5237\u5361|creditcard|card|visa|master|jcb|\u9280\u806f|unionpay)",!0,!1,!1)
@@ -40448,7 +40450,9 @@ if(s.b.test(r))return"card"
 s=A.am("^(\u73fe\u91d1|cash|linepay|\u8857\u53e3|jkopay|applepay|googlepay|samsungpay|\u60a0\u904a|easycard|\u4e00\u5361\u901a|ipass|\u53f0\u7063pay|twpay|pxpay|\u5168\u652f\u4ed8|\u5168\u76c8|\u60a0\u904a\u4ed8|icashpay|\u96fb\u5b50\u652f\u4ed8|\u884c\u52d5\u652f\u4ed8|\u79ae\u5238|\u9910\u5238|\u5176\u4ed6\u4ed8\u6b3e|\u5176\u4ed6\u652f\u4ed8)",!0,!1,!1)
 if(s.b.test(r))return"cash"
 return null},
-d3o(a){var s=A.am("(\\bAE\\b|AMEX|\u7f8e\u570b\u904b\u901a|American\\s*Express)",!1,!1,!1)
+d3o(a){var s=A.am("(\u60a0\u904a|easy\\s*card|\u4e00\u5361\u901a|ipass|icash|\u6709\u9322\u5361|happycash|\u79ae\u7269\u5361|gift\\s*card|\u5132\u503c)",!1,!1,!1)
+if(s.b.test(a))return"cash"
+s=A.am("(\\bAE\\b|AMEX|\u7f8e\u570b\u904b\u901a|American\\s*Express)",!1,!1,!1)
 if(s.b.test(a))return"amex"
 s=A.am("(\u4fe1\u7528\u5361|\u5237\u5361|credit|card|visa|master|jcb|\u9280\u806f|union\\s*pay)",!1,!1,!1)
 if(s.b.test(a))return"card"
