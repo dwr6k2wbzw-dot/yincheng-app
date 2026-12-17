@@ -1011,15 +1011,48 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool _noReceipt = false; // 沒有照片時一定要勾「缺憑」才能儲存（老闆 2026-10-12）
   // 有進項發票（ops 0288，收費前 資料準確性 5）：只有公版老闆、課稅方式是一般營業人才顯示；
   // 新增時照同一家廠商上一筆帶入，自己點過就不再帶
-  bool _inputShown = false;
+  bool _inputShown = false; // 公版老闆、讀得到（修改時讀得到原本有沒有勾）
   bool _inputInvoice = false;
   bool? _inputStart; // 修改時原本有沒有勾
   bool _inputTouched = false;
   Map<String, bool> _inputByVendor = const {};
+  // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
+  final _taxByMonth = <DateTime, SalesTaxMode?>{};
+  final _taxLoading = <DateTime>{};
+  DateTime get _bookMonth => DateTime((_date ?? DateTime.now()).year, (_date ?? DateTime.now()).month);
+
+  /// 這筆進貨那個月是一般營業人才顯示（還沒讀到那個月＝先不顯示，讀到再出來）
+  bool get _inputVisible {
+    if (!_inputShown) return false;
+    final m = _bookMonth;
+    if (!_taxByMonth.containsKey(m)) {
+      _loadTaxMonth(m);
+      return false;
+    }
+    return _taxByMonth[m] == SalesTaxMode.general;
+  }
+
+  Future<void> _loadTaxMonth(DateTime m) async {
+    if (_taxLoading.contains(m) || !mounted) return;
+    _taxLoading.add(m);
+    final repo = AppScope.of(context).repo;
+    final id = widget.membership.storeId;
+    SalesTaxMode? mode;
+    try {
+      final ms = await repo.plMonthSettings(id, [m]);
+      mode = ms == null ? await repo.salesTaxMode(id) : ms[m]?.taxMode;
+    } catch (_) {
+      mode = null; // 讀不到就不顯示
+    }
+    _taxByMonth[m] = mode;
+    if (mounted) setState(() {});
+  }
+
   void _inputFromVendor() {
     if (_inputTouched || widget.editing != null || !_inputShown) return;
-    final v = _inputByVendor[_vendor.text.trim()];
-    if (v != null && v != _inputInvoice && mounted) setState(() => _inputInvoice = v);
+    // 沒有這家廠商的紀錄（或清空廠商）＝不勾，不沿用上一家帶入的（Codex P2）
+    final v = _inputByVendor[_vendor.text.trim()] ?? false;
+    if (v != _inputInvoice && mounted) setState(() => _inputInvoice = v);
   }
   bool _saving = false;
   // 改了沒存就按返回先問（掌櫃功能測試 #20 第二輪複查：新增進貨填到一半按返回沒提醒）
@@ -1090,15 +1123,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _sups = r[1] as List<Supplier>;
     if (AppConfig.selfSignup && widget.membership.role == Role.owner) {
       try {
-        if (await repo.salesTaxMode(id) == SalesTaxMode.general) {
-          if (e != null) {
-            _inputStart = await repo.purchaseInputInvoice(e.id);
-            _inputInvoice = _inputStart ?? false;
-            _inputShown = _inputStart != null; // 讀不到就不顯示（存的時候也不動）
-          } else {
-            _inputByVendor = await repo.inputInvoiceByVendor(id);
-            _inputShown = true;
-          }
+        if (e != null) {
+          _inputStart = await repo.purchaseInputInvoice(e.id);
+          _inputInvoice = _inputStart ?? false;
+          _inputShown = _inputStart != null; // 讀不到就不顯示（存的時候也不動）
+        } else {
+          _inputByVendor = await repo.inputInvoiceByVendor(id);
+          _inputShown = true;
         }
       } catch (_) {} // 讀不到不影響新增
     }
@@ -1734,7 +1765,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             ),
           if (_photoErr != null && _photo == null && !_noReceipt)
             FieldNote(_photoErr!),
-          if (_inputShown)
+          if (_inputVisible)
             CheckboxListTile(
               key: const Key('input-invoice'),
               contentPadding: EdgeInsets.zero,
@@ -1955,7 +1986,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (itemsToSave != null) app.stockRevision.value++;
       // 有進項發票（ops 0288）：進貨存好之後另外記；沒存到不影響進貨本身
       final inputChanged = widget.editing == null ? _inputInvoice : _inputInvoice != _inputStart;
-      if (_inputShown && inputChanged) {
+      if (_inputVisible && inputChanged) {
         try {
           await app.repo.setPurchaseInputInvoice(savedId, _inputInvoice);
         } catch (e) {

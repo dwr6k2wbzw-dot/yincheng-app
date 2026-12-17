@@ -497,7 +497,7 @@ class SupabaseRepository implements Repository {
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       // ops 0197：差額原因、待核對（也只有公版）
       // ops 0288：退款／折讓（手記、點單跨日退款）
-      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund' : ''}';
+      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund, pos_refund_cash' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {

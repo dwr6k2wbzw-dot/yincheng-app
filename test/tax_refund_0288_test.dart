@@ -55,6 +55,10 @@ void main() {
       expect(e.gapValues().containsKey('pos_refund'), isFalse);
       expect(e.gapValues()['refund'], 300);
     });
+    test('讀資料列：跨日從收銀機退的現金', () {
+      final e = RevenueEntry.fromRow({'id': 'r1', 'biz_date': '2026-11-03', 'pos_refund': 60, 'pos_refund_cash': 60});
+      expect(e.posRefundCash, 60);
+    });
     test('損益表的營收明細多一行負的退款，合計對得起來', () {
       final s = summaryFromRows({'revenue': 10000, 'drinks_revenue': 6000, 'food_revenue': 4000}, null, DateTime(2026, 11),
           lines: {'refund': 500});

@@ -916,6 +916,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _gapReason.text = '';
       _gapPending = false;
       _cashCount.text = '';
+      _refund.text = ''; // 不能帶到別天，不然同一筆退款會扣兩次（Codex P1）
     }
     await _loadIchefCash(d);
     _start = _snap();
@@ -997,6 +998,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
           refund: double.tryParse(_refund.text.replaceAll(',', '')) ?? 0,
           posRefund: _existing?.posRefund ?? 0,
+          posRefundCash: _existing?.posRefundCash ?? 0,
         )
       : RevenueEntry(
         id: _existing?.id,
