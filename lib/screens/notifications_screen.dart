@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
@@ -93,9 +94,11 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
     final n = _feed?.unreadCount ?? 0;
     final icon = Badge(
       isLabelVisible: n > 0,
-      backgroundColor: AppColors.bad,
+      // 公版（老闆 2026-12-17）：一般通知不是「等你處理」，數字用中性色、圖示一律線條；朱紅留給待辦。兩家店照舊
+      backgroundColor: AppConfig.selfSignup ? AppColors.cardHigh : AppColors.bad,
+      textColor: AppConfig.selfSignup ? AppColors.text : null,
       label: Text(n > 9 ? '9+' : '$n'),
-      child: Icon(n > 0 ? Icons.notifications : Icons.notifications_outlined),
+      child: Icon(n > 0 && !AppConfig.selfSignup ? Icons.notifications : Icons.notifications_outlined),
     );
     if (widget.labeled) {
       return LabeledIconButton(icon: icon, label: '通知', onPressed: _open, semanticLabel: n > 0 ? '通知，$n 則未讀' : '通知');
