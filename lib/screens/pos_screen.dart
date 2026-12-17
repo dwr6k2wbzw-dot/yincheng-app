@@ -88,6 +88,7 @@ class _PosScreenState extends State<PosScreen>
   final _gridCtl = ScrollController();
   final _cartCtl = ScrollController();
   final _payKey = GlobalKey();
+  final _activeLineKey = GlobalKey();
   double _payH = 200; // 下面結帳區實際多高（量到再換）
 
   @override
@@ -377,10 +378,11 @@ class _PosScreenState extends State<PosScreen>
       _lines = r.lines;
       _active = r.index;
     })) return;
-    // 購物車裡自己捲：新加的那一樣（和它的選項）捲到看得到
+    // 購物車裡自己捲：剛點的那一樣捲到最上面，名字和選項一起看得到
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_cartCtl.hasClients) {
-        _cartCtl.animateTo(_cartCtl.position.maxScrollExtent, duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
+      final c = _activeLineKey.currentContext;
+      if (c != null && c.mounted) {
+        Scrollable.ensureVisible(c, alignment: 0, duration: const Duration(milliseconds: 160), curve: Curves.easeOut);
       }
     });
   }
@@ -821,7 +823,8 @@ class _PosScreenState extends State<PosScreen>
       final tileH = (box.maxWidth - 16 - 8 * (cols - 1)) / cols / 1.3;
       final gridMin = tileH * 2 + 8 + 16;
       final room = box.maxHeight - 60 - 44 - _payH - gridMin;
-      final cartMax = room.clamp(56.0, box.maxHeight / 3);
+      // 最少也要看得到一行加它的選項（約 100）
+      final cartMax = room.clamp(100.0, box.maxHeight / 3);
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         catBar,
         _statusRow(),
@@ -1135,7 +1138,7 @@ class _PosScreenState extends State<PosScreen>
         color: open ? AppColors.cardHigh : null,
         borderRadius: BorderRadius.circular(AppRadius.md),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      child: Column(key: i == _active ? _activeLineKey : null, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         InkWell(
           onTap: () => setState(() => _active = open ? -1 : i),
           child: Row(children: [
