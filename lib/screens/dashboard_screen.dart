@@ -986,6 +986,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ],
           ]),
         );
+      // 公版店家選了不記來客數（ops 0285，收費前報告 操作便利性 1）：不放來客數、客單價
+      final noGuests = StoreFeatures.guestsOff(widget.membership.storeName);
       final statRow = // 兩格一樣高（右邊多一行說明時，左邊跟著拉高）
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1027,8 +1029,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               flex: 3,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 revenueCard,
-                const SizedBox(height: 14),
-                statRow,
+                if (!noGuests) ...[const SizedBox(height: 14), statRow],
               ]),
             ),
             const SizedBox(width: 16),
@@ -1050,8 +1051,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (_showToday) ...[reservation, const SizedBox(height: 14)],
         revenueCard,
         const SizedBox(height: 14),
-        statRow,
-        const SizedBox(height: 14),
+        if (!noGuests) ...[statRow, const SizedBox(height: 14)],
         costCard,
         const SizedBox(height: 14),
         if (_isOwner) _profitCard(d, s),
