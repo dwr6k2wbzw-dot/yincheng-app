@@ -8,7 +8,6 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/repository.dart';
-import 'package:yincheng_ops/data/revenue_import.dart';
 import 'package:yincheng_ops/data/store_features.dart';
 
 void main() {
@@ -110,7 +109,7 @@ void main() {
       final repo = DemoRepository();
       final first = await repo.importRevenue(
           'yc', const [RevenueImportRow(line: 2, date: '2020-06-01', values: {'cash': '1000'})], 'a.csv', 'req-b1-0');
-      final next = const [RevenueImportRow(line: 2, date: '2020-06-01', values: {'cash': '5000'})];
+      const next = [RevenueImportRow(line: 2, date: '2020-06-01', values: {'cash': '5000'})];
       final p0 = await repo.previewRevenueImport('yc', next);
       expect((p0.ready, p0.existing, p0.imported), (0, 1, 1));
       final p1 = await repo.previewRevenueImport('yc', next, replace: true);
@@ -119,6 +118,9 @@ void main() {
       expect((p2.ready, p2.replace, p2.imported), (1, 1, 0));
       final r = await repo.importRevenue('yc', next, 'b.csv', 'req-b1-1', replaceImported: true);
       expect((r.inserted, r.replaced), (1, 1));
+      // 先復原原本那一批：擋下，要先復原後來取代它的那一批（照順序倒回去）
+      await expectLater(repo.undoRevenueImport(first.batchId!),
+          throwsA(predicate((e) => '$e'.contains('請先整批復原那一批') && '$e'.contains('b.csv'))));
       var day = (await repo.allRevenueEntries('yc')).singleWhere((e) => e.bizDate == DateTime(2020, 6, 1));
       expect((day.cash, day.fileImportId), (5000, r.batchId));
       final (deleted, kept, restored) = await repo.undoRevenueImport(r.batchId!);

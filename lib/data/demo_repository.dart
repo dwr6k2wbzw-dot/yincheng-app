@@ -6504,6 +6504,12 @@ class DemoRepository implements Repository {
       if (i < 0) continue;
       final b = e.value[i];
       if (b.undoneAt != null) throw Exception('這一批已經復原過了');
+      // 同資料庫 0285：這一批有幾天後來被另一批「取代這幾天」換掉了，要先復原後來那一批（照順序倒回去）
+      for (final r in _demoRevReplaced.entries) {
+        if (r.key == batchId || !r.value.any((x) => x.fileImportId == batchId)) continue;
+        final later = e.value.where((x) => x.id == r.key).firstOrNull;
+        throw Exception('這一批有幾天後來被「${later?.fileName ?? '之後匯入的檔案'}」取代了，請先整批復原那一批');
+      }
       final list = _revList(e.key);
       final deletedDays = <DateTime>{};
       list.removeWhere((x) {
