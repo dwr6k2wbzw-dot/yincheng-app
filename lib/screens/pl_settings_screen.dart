@@ -551,7 +551,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                       )
                     else
                       Text(
-                          '每月金額 ${ntd(it.amountFor(DateTime.now()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
+                          '${widget.fixedCosts ? '${_month.month} 月' : '每月'}金額 ${ntd(it.amountFor(widget.fixedCosts ? _month : DateTime.now()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
                           style: TextStyle(
                               color: AppColors.muted,
                               fontSize: AppType.small,
@@ -1108,7 +1108,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       );
 
   Widget _recurringCard() {
-    final now = DateTime.now();
+    // 每月固定支出頁：照選的那個月的金額（從總覽點舊月份進來，金額要跟那個月的損益一樣，Codex P2）
+    final now = widget.fixedCosts ? _month : DateTime.now();
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
