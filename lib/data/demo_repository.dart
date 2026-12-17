@@ -4866,6 +4866,8 @@ class DemoRepository implements Repository {
   Future<void> _moveDemoBookingPage(String from, String to) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      // 訂位頁直接寫瀏覽器（App 的快取不知道）：先重讀，不然剛送出的訂位、剛取消的會被舊的蓋掉（Codex P2）
+      await prefs.reload();
       final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map)..remove(from);
       await prefs.setString(_bookKey, jsonEncode(all));
       final moved = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookMovedKey) ?? '{}') as Map);

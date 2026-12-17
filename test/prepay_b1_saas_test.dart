@@ -4,6 +4,7 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:shared_preferences_platform_interface/shared_preferences_platform_interface.dart';
 import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/assistant.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
@@ -88,6 +89,22 @@ void main() {
       expect(pages.containsKey(before), isFalse);
       expect(pages.containsKey('my-bar'), isTrue);
       expect(jsonDecode(prefs.getString('zg_demo_booking_moved')!), {before: 'my-bar'});
+    });
+
+    test('改網址前訂位頁剛寫進瀏覽器的訂位不會被蓋掉（App 的快取還是舊的）', () async {
+      final repo = await _signIn('owner@demo');
+      await repo.reservationSettings('yc');
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('zg_demo_booked'), isNull);
+      // 訂位頁直接寫瀏覽器，不經過 App 的快取
+      await SharedPreferencesStorePlatform.instance.setValue(
+          'String', 'flutter.zg_demo_booked', jsonEncode([
+        {'token': 't1', 'slug': 'someone-else', 'session': 'x', 'status': 'confirmed'}
+      ]));
+      await repo.changeBookingSlug('yc', 'my-bar');
+      await prefs.reload();
+      final list = jsonDecode(prefs.getString('zg_demo_booked')!) as List;
+      expect(list.map((b) => b['token']), ['t1']);
     });
 
     test('店長、正職不能改訂位網址', () async {
