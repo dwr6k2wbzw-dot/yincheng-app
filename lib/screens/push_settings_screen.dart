@@ -103,7 +103,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
   Future<void> _setPref(String kind, bool v) async {
     if (_prefBusy.contains(kind)) return;
     final repo = _repo;
-    final before = _prefs;
+    final before = _prefs.firstWhere((p) => p.kind == kind, orElse: () => PushPref(kind, !v)).on;
     setState(() {
       _prefBusy.add(kind);
       _err = null;
@@ -114,7 +114,8 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _prefs = before;
+        // 只退回這一種（Codex 審查）：同時在存的別種不要被蓋掉
+        _prefs = [for (final p in _prefs) p.kind == kind ? PushPref(kind, before) : p];
         _err = friendlyError(e);
       });
     } finally {
@@ -266,6 +267,9 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('手機通知')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+        // 這支手機的總開關放最上面；種類變多（ops 0292）後放下面會要往下捲才看得到
+        SectionCard(child: _control()),
+        const SizedBox(height: 16),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Text(
@@ -291,8 +295,6 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
               _kind(Icons.alarm, '今天要做', '指定日期的提醒，到那天下午 3 點（指定給你、你當天有班、或沒指定給誰的）。'),
             ]),
           ),
-        const SizedBox(height: 16),
-        SectionCard(child: _control()),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
           child: Text('班表只會通知你自己的班。點通知會打開那家店對應的那一頁。',

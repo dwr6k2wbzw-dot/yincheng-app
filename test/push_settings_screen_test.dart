@@ -5,6 +5,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -23,11 +25,17 @@ class _Repo extends DemoRepository {
   String? key = _key;
   List<PushPref>? prefs; // null：照示範版（老闆，八種）
   final prefSets = <String>[];
+  String? failKind;
+  Completer<void>? hold; // 有設：failKind 那一種等這個放開才失敗（模擬兩種同時在存）
   @override
   Future<List<PushPref>> pushPrefs() async => prefs ?? await super.pushPrefs();
   @override
   Future<void> pushPrefSet(String kind, bool on) async {
     prefSets.add('$kind=$on');
+    if (kind == failKind) {
+      if (hold != null) await hold!.future;
+      throw Exception('message: 存不進去,');
+    }
     await super.pushPrefSet(kind, on);
   }
 
@@ -127,6 +135,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.prefSets, ['digest=false']);
     expect(tester.widget<Switch>(sw).value, isFalse);
+  });
+
+  testWidgets('ops 0292：某一種存不進去，只退回那一種（另一種同時存好的不被蓋掉）', (tester) async {
+    final repo = _Repo()
+      ..failKind = 'trial'
+      ..hold = Completer<void>();
+    await _pump(tester, repo, _Bridge(PushState.ok));
+    final dg = find.byKey(const Key('push-pref-digest'));
+    final tr = find.byKey(const Key('push-pref-trial'));
+    // 先關試用（還在存），存的時候再關摘要（存好了），然後試用存失敗
+    await tester.ensureVisible(tr);
+    await tester.tap(tr);
+    await tester.pump();
+    await tester.ensureVisible(dg);
+    await tester.tap(dg);
+    await tester.pumpAndSettle();
+    repo.hold!.complete();
+    await tester.pumpAndSettle();
+    expect(repo.prefSets, ['trial=false', 'digest=false']);
+    expect(tester.widget<Switch>(dg).value, isFalse);
+    expect(tester.widget<Switch>(tr).value, isTrue);
   });
 
   testWidgets('ops 0292：正職只列班表、今天要做；資料庫還沒 0292 照舊寫三件事', (tester) async {
