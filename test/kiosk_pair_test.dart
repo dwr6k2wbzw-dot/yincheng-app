@@ -109,6 +109,16 @@ void main() {
       expect(seen, [true]);
     });
 
+    test('isPairedKioskAccount：不用連線就知道這是配對的平板（連不上時 App 先停在「連線中」）', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      expect(repo.isPairedKioskAccount, isFalse);
+      await repo.kioskPairClaim(DemoRepository.demoPairCode);
+      expect(repo.isPairedKioskAccount, isTrue);
+      await repo.signOut();
+      expect(repo.isPairedKioskAccount, isFalse);
+    });
+
     test('只有老闆能設退出密碼、產生配對碼', () async {
       final repo = DemoRepository();
       await repo.signIn('manager@demo', 'x');

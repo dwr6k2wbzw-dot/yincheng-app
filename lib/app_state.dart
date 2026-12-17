@@ -104,7 +104,8 @@ class AppState extends ChangeNotifier {
       k = r[0] as KioskMine?;
       if (r.length > 1) me = r[1] as KioskPairMe;
     } catch (_) {
-      return; // 連不上：維持原狀，主畫面照常
+      _retryKioskPair(seq); // 連不上：一般帳號維持原狀；配對的平板過幾秒再問（畫面先停在「連線中」）
+      return;
     }
     if (seq != _kioskSeq || uid == null || repo.currentUserId != uid) return;
     if (me.unbound) {
@@ -115,6 +116,18 @@ class AppState extends ChangeNotifier {
     kiosk = k;
     kioskPaired = me.paired && me.active;
     notifyListeners();
+    if (!kioskPairReady) _retryKioskPair(seq);
+  }
+
+  /// 配對的打卡平板還沒確認完（連不上、還沒回來）：HomeShell 先顯示「連線中」，不顯示一般畫面（Codex P2）
+  bool get kioskPairWaiting => AppConfig.selfSignup && repo.isPairedKioskAccount && !kioskPairReady;
+  bool get kioskPairReady => kioskPaired && kiosk != null;
+
+  void _retryKioskPair(int seq) {
+    if (!AppConfig.selfSignup || !repo.isPairedKioskAccount) return;
+    Future.delayed(const Duration(seconds: 5), () {
+      if (seq == _kioskSeq && repo.currentUserId != null && kioskPairWaiting) _loadKiosk();
+    });
   }
 
   /// 配對的平板定期問一次自己還能不能用（老闆在手機上解除了 → 自動登出）

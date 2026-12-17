@@ -382,9 +382,12 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 店家 ----------------
   @override
+  bool get isPairedKioskAccount => _db.auth.currentUser?.appMetadata['zg_kiosk'] == true;
+
+  @override
   Future<List<Membership>> myMemberships() async {
     // ops 0290：配對的打卡平板不能直接讀資料表（?select= 可以順著外鍵帶出別的表），改問 kiosk_pair_memberships，形狀一樣
-    if (_db.auth.currentUser?.appMetadata['zg_kiosk'] == true) {
+    if (isPairedKioskAccount) {
       final raw = await _db.rpc('kiosk_pair_memberships');
       return _remember(_ck('members', []), raw is List ? raw : const [], _parseMemberships);
     }

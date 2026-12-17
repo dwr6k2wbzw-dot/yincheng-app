@@ -229,6 +229,17 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     // 公版：用配對碼設好的打卡平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
     final pairedKiosk = state.kiosk;
+    if (state.kioskPairWaiting) {
+      // 還沒確認完是哪台打卡平板（連不上會一直重試）：先停在這裡，不顯示一般畫面
+      return const Scaffold(
+          key: Key('kiosk-pair-waiting'),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('打卡平板連線中…'),
+          ])));
+    }
     if (AppConfig.selfSignup && state.kioskPaired && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
       return PairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
     }

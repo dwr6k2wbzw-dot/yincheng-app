@@ -765,6 +765,10 @@ abstract class Repository {
   Future<String?> kioskPairClaim(String code);
   /// 登入的帳號是不是配對出來的打卡平板、還能不能用（資料庫還沒更新回 [KioskPairMe.none]）
   Future<KioskPairMe> kioskPairMe();
+
+  /// 這次登入的帳號是不是配對出來的打卡平板（看登入狀態本身，不用連線；Supabase 版看 app_metadata 的 zg_kiosk）。
+  /// 連不上、還沒確認完時 App 用這個先擋在「連線中」，不會先顯示一般畫面
+  bool get isPairedKioskAccount;
   /// 這家店哪幾台打卡機是配對的平板（老闆、店長；資料庫還沒更新回空的）
   Future<Set<String>> kioskPairedIds(String storeId);
   /// 這家店設過平板退出密碼沒（老闆、店長）

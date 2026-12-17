@@ -8742,6 +8742,9 @@ class DemoRepository implements Repository {
   }
 
   @override
+  bool get isPairedKioskAccount => _demoPaired && _isKiosk;
+
+  @override
   Future<KioskPairMe> kioskPairMe() async =>
       _demoPaired && _isKiosk ? KioskPairMe(paired: true, active: !_demoPairOut) : KioskPairMe.none;
 
