@@ -250,6 +250,17 @@ void main() {
       expect(t.rows[0].v('credit_card'), '2000');
     });
 
+    test('只有交易時間和金額、今天只有一筆：照樣先不匯入今天', () {
+      final cells = <List<String>>[
+        ['交易時間', '金額'],
+        ['2026-12-16 20:00', '800'],
+        ['2026-12-17 12:00', '1,000'],
+      ];
+      final r = readPosReport(cells, saleKey: 'food_revenue', now: _now);
+      expect(r.heldToday, '2026-12-17');
+      expect([for (final x in r.table.rows) x.date], ['2026-12-16']);
+    });
+
     test('一天一列：信用卡手續費不算收款', () {
       final cells = <List<String>>[
         ['營業日期', '現金', '信用卡', '信用卡手續費', '營業淨額'],

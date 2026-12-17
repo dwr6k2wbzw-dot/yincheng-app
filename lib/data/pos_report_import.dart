@@ -661,8 +661,10 @@ PosReport readPosReport(
   }
   days.removeWhere((k, _) => badDays.contains(k));
 
+  // 有寫到幾點幾分的交易也是逐筆的（只有一筆也算；Codex P2）
   final perOrder = orderIds.isNotEmpty ||
       col.payMethod != null ||
+      hasTimes ||
       days.values.any((d) => d.orders > 1);
   String? held;
   if (!includeToday && perOrder && days.containsKey(today)) {
