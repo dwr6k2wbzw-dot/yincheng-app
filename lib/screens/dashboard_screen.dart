@@ -29,6 +29,7 @@ import '../widgets/content_width_limit.dart';
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
 import 'start_todo.dart';
+import 'support_start_card.dart';
 import 'pl_settings_screen.dart';
 import 'pos_screen.dart';
 import 'reservations_screen.dart';
@@ -741,6 +742,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
               // 新手待辦（修改清單 #29）：只有公版、只有老闆；開始使用、開店設定、打卡開始使用合成一份
               if (AppConfig.selfSignup && widget.membership.role == Role.owner)
                 StartTodoCard(key: ValueKey('todo-${widget.membership.storeId}'), membership: widget.membership),
+              // 新店前 7 天（收費前第 1 批）：「有問題問小掌櫃」，按「不用了」就收起來
+              if (SupportStartCard.applies(widget.membership))
+                SupportStartCard(key: ValueKey('support-${widget.membership.storeId}'), membership: widget.membership),
               if (widget.membership.isPartTime) ...[
                 // 0065（老闆 2026-10-19）：訂位所有成員都看得到
                 if (_showToday) ...[
