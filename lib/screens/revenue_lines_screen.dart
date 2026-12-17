@@ -171,6 +171,8 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                               onTap: (l) => _edit('sale', l),
                               onReorder: (a, b) => _reorder('sale', a, b),
                             ),
+                            const SizedBox(height: 20),
+                            _guestsTile(),
                             const SizedBox(height: 24),
                             Text('拖曳右邊的把手排順序。已經有營收用到的不能刪除（可以停用），也不能改算在哪一格。',
                                 textAlign: TextAlign.center,
@@ -276,8 +278,44 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
               : const Icon(Icons.playlist_add),
           label: const Text('換成自己的分類'),
         ),
+        const SizedBox(height: 32),
+        _guestsTile(),
       ],
     );
+  }
+
+  bool _guestsBusy = false;
+
+  /// 收費前報告 操作便利性 1：不算客單價的店可以關掉來客數（ops 0285；這個畫面只有公版老闆進得來）
+  Widget _guestsTile() {
+    final off = StoreFeatures.of(widget.membership.storeName).noGuests;
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile(
+        key: const Key('no-guests'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('不記來客數'),
+        subtitle: Text(
+            off ? '日結不會問來客數，也不算客單價' : '沒在算客單價的話可以打開，日結就不會問來客數',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        value: off,
+        onChanged: _guestsBusy ? null : _setGuestsOff,
+      ),
+    );
+  }
+
+  Future<void> _setGuestsOff(bool off) async {
+    setState(() => _guestsBusy = true);
+    try {
+      await _repo.setGuestsOff(widget.membership.storeId, off);
+      StoreFeatures.setNoGuests(widget.membership.storeName, off);
+      markOverviewDataChanged(); // 總覽的來客數、客單價跟著藏起來或出現
+      if (mounted) showMessage(context, off ? '已設定不記來客數' : '日結會再問來客數');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _guestsBusy = false);
+    }
   }
 }
 

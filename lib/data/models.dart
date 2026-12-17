@@ -652,6 +652,15 @@ DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
 double toDouble(dynamic v) => _d(v);
 DateTime? toDate(dynamic v) => _date(v);
 
+/// 兩個資料庫給的時間文字是不是同一刻（營收存檔比對「打開之後有沒有人改過」用）。
+/// 文字一樣最準；不一樣再換成時間比（網頁版只到毫秒）
+bool sameInstant(String? a, String? b) {
+  if (a == null || b == null) return a == b;
+  if (a == b) return true;
+  final x = DateTime.tryParse(a), y = DateTime.tryParse(b);
+  return x != null && y != null && x.isAtSameMomentAs(y);
+}
+
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
   final String? id; // null：新的一天
@@ -683,6 +692,9 @@ class RevenueEntry {
   /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
   final double? cashExpected;
   final double? deliveryFee;
+  /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
+  /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
+  final String? updatedAt;
   RevenueEntry({
     this.id,
     required this.bizDate,
@@ -706,6 +718,7 @@ class RevenueEntry {
     this.cashCounted,
     this.cashExpected,
     this.deliveryFee,
+    this.updatedAt,
   });
 
   /// 現金溢收（正）／短收（負）：有填實點現金才有
@@ -724,6 +737,7 @@ class RevenueEntry {
     String? gapReason,
     bool gapPending = false,
     double? cashCounted,
+    String? updatedAt,
   }) {
     final b = set.buckets(lines);
     return RevenueEntry(
@@ -744,6 +758,7 @@ class RevenueEntry {
       cashCounted: cashCounted,
       cashExpected: set.cashExpected(lines),
       deliveryFee: set.deliveryFee(lines),
+      updatedAt: updatedAt,
     );
   }
 
@@ -771,6 +786,7 @@ class RevenueEntry {
         cashCounted: cashCounted,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
+        updatedAt: updatedAt,
       );
 
   /// 差額標記（ops 0197）、實點現金（ops 0237）要送的欄位；只有公版送
@@ -805,6 +821,7 @@ class RevenueEntry {
         cashCounted: (r['cash_counted'] as num?)?.toDouble(),
         cashExpected: (r['cash_expected'] as num?)?.toDouble(),
         deliveryFee: (r['delivery_fee'] as num?)?.toDouble(),
+        updatedAt: r['updated_at'] as String?,
       );
 
   /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）
