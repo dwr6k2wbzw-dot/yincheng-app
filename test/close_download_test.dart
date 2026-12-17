@@ -62,7 +62,8 @@ Future<_Repo> _pump(WidgetTester tester, {required bool closing}) async {
   await tester.runAsync(() => repo.signIn('owner@demo', 'demo'));
   final state = AppState(repo);
   await tester.runAsync(state.loadMemberships);
-  await tester.runAsync(state.loadSubscription);
+  // loadSubscription 只在公版建置（SELF_SIGNUP）才讀；CI 用一般建置跑，直接把方案狀態放進去
+  state.sub = await repo.subscriptionStatus('st1');
   await tester.pumpWidget(AppScope(
       state: state,
       child: MaterialApp(
