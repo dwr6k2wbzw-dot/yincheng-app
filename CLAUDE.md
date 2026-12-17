@@ -32,6 +32,7 @@
 - 修改清單（三份報告統整，2026-12-04～05；清單 https://claude.ai/artifact/73i6xsq3WPtViSaBpsyFZo ）：
   - **0192**（#237，公版）：自助註冊的店只有老闆、店長能刪營收；試用結束 14 天、扣款失敗 21 天、停權當下、取消後 14 天暫停線上訂位（`app.booking_pause_at`，方案頁與標題列那條寫哪天）；`handover_line_on` 交接頁決定 LINE 那一行怎麼寫。
   - **0193**（#238）：營收搬家可以「用檔案取代」App 手動登記的那天（`revenue_import` 多 `p_replace`；日報表、iCHEF、之前匯入的不蓋），整批復原放回原本那筆。POS（iCHEF 日結報表）讀法在 `lib/data/revenue_import.dart`。
+  - **0282**（必修 #6，**只在公版**＝`lines.inUse` 的店）：匯入 iCHEF 關帳報表、肚肚等 POS 報表時，每一種付款方式對到這家店自己的收款方式（`lib/data/pay_method_map.dart`：之前選過的→同名→照 ops `app.pos_pay_line` 的規則猜；禮券這類不猜），猜不到的跳「付款方式記在哪裡」選一次，`saveRevenuePayMap`／`revenuePayMap`（ops `revenue_pay_map_set`／`revenue_pay_map`）記在伺服器。預覽列「付款方式記在」可按「改」。兩家店（固定欄位現金／刷卡／AMEX）讀法完全沒改。
   - **0194**（#239）：內建 AI 每家店每月 600 次（所有 AI 功能一起算，LINE 群組助理不算；`app.platform_config.ai_month_limit`），接自己的 AI 不受限；方案頁、AI 設定看得到用了幾次（`AiMonthUsage`）。
   - **0195**（#240）：營業稅預估 `store_settings.sales_tax_mode`（一般 5%／小規模 1%／免稅；`lib/data/sales_tax.dart`），總覽本月損益可切含稅／未稅。
   - 公版用語 `lib/data/saas_words.dart` 的 `sw()`（核銷→已付款、對應帳號→連結手機帳號…）；之後公版畫面新寫的字照這份。

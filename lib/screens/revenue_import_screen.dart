@@ -18,6 +18,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../data/biz_cutoff.dart';
 import '../data/pos_report_import.dart';
+import '../data/pay_method_map.dart';
 
 /// 營收搬家（ops 0168，公版階段 6；老闆、店長）：
 /// 沒有日報表 Excel、沒有 iCHEF 的店，把過去的每日營收一次匯進來（先預覽、整批檢查、可以整批復原），
@@ -63,6 +64,15 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   /// 用自己分類的店（ops 0185）：範本、讀檔、匯出照自己的收款方式、營收分類
   RevenueLineSet _lines = RevenueLineSet.empty;
+
+  /// ops 0282：POS 報表的付款方式記在哪個收款方式（老闆選過的，payMethodKey → 收款方式 id）
+  Map<String, String> _payMap = const {};
+
+  /// 這次讀的 POS 報表裡有哪些付款方式、各記在哪（預覽上列出來，可以改）
+  List<PayMethodUse> _payUses = const [];
+
+  /// 照現在的對應再讀一次（改了付款方式的對應之後用）
+  RevenueImportTable Function()? _reread;
   Future<void>? _linesLoad; // 讀好分類才產生範本、讀檔、匯出
   bool _linesOk = false;
 
@@ -89,9 +99,17 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   Future<void> _loadLines() async {
     final l = await _repo.revenueLines(_store);
+    // 付款方式的對應讀不到（例如剛好斷線）不擋：照名字、類別猜，猜不到的再問一次
+    var map = const <String, String>{};
+    if (l.inUse) {
+      try {
+        map = await _repo.revenuePayMap(_store);
+      } catch (_) {}
+    }
     if (!mounted) return;
     setState(() {
       _lines = l;
+      _payMap = map;
       _linesOk = true;
     });
   }
@@ -208,6 +226,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     _posSale = null;
     _posNotes = const [];
     _heldToday = null;
+    _payUses = const [];
+    _reread = null;
     _requestId = const Uuid().v4(); // 新的檔案＝新的一批
   }
 
@@ -234,8 +254,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
               '營業淨額先整筆記在下面選的那一類，來客數匯入後到營收頁補。');
       if (sale == null || !mounted) return;
       _ichef = true;
-      await _previewTable(
-          readIchefCloseReport(cells, lines: _lines, saleKey: sale));
+      await _previewMapped(() => readIchefCloseReport(cells,
+          lines: _lines, saleKey: sale, payMap: _payMap));
       return;
     }
     final pos = _posOn && posReportHeader(cells) != null;
@@ -270,19 +290,173 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
             '每天的收款會照報表加總帶進來，作廢、退款的訂單不算（${bizCutoffText()}前的訂單算前一天）。'
             '報表沒有分酒水、餐食：營業額先整筆記在下面選的那一類。');
     if (sale == null || !mounted) return;
+    setState(() {
+      _posLabel = label;
+      _posSale = sale;
+    });
+    await _previewMapped(() => _posTable(cells, label, sale));
+  }
+
+  /// 照現在的設定（今天要不要一起、付款方式的對應）讀 POS 報表；說明、今天先不匯入記下來
+  RevenueImportTable _posTable(
+      List<List<String>> cells, String label, String sale) {
     final r = readPosReport(cells,
         lines: _lines,
         saleKey: sale,
         now: DateTime.now(),
         includeToday: _includeToday,
-        source: label);
+        source: label,
+        payMap: _payMap);
+    _posNotes = r.notes;
+    _heldToday = r.heldToday;
+    return r.table;
+  }
+
+  /// 讀報表（[read]）→ 有付款方式對不到收款方式就先請老闆選（選的記起來，ops 0282）→ 再讀一次 → 預覽
+  Future<void> _previewMapped(RevenueImportTable Function() read) async {
+    _reread = read;
+    var t = read();
+    if (t.needsPayMap) {
+      setState(() => _payUses = t.payMethods);
+      final ok = await _pickPayLines(t.payMethods, onlyMissing: true);
+      if (!mounted) return;
+      if (ok) t = read();
+    }
+    setState(() => _payUses = t.payMethods);
+    await _previewTable(t);
+  }
+
+  /// 付款方式記在哪個收款方式：[onlyMissing]＝只列對不到的（第一次讀），不然全部列出來可以改。
+  /// 存好回 true（存在資料庫，下次同一種寫法直接用）
+  Future<bool> _pickPayLines(List<PayMethodUse> uses,
+      {bool onlyMissing = false}) async {
+    final list = [
+      for (final u in uses)
+        if (!onlyMissing || u.lineId == null) u
+    ];
+    final pay = [
+      for (final l in _lines.pay)
+        if (l.active) l
+    ];
+    if (list.isEmpty || pay.isEmpty) return false;
+    final picks = <String, String?>{for (final u in list) u.key: u.lineId};
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('付款方式記在哪裡'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                        onlyMissing
+                            ? '報表裡這幾種付款方式，App 不知道要記在這家店的哪個收款方式。選一次之後會記起來，下次匯入就自動帶。'
+                            : '每種付款方式記在這家店的哪個收款方式。改了會記起來，下次匯入照新的帶。',
+                        style: const TextStyle(
+                            fontSize: AppType.small, height: 1.5)),
+                    const SizedBox(height: 12),
+                    for (final u in list)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 10),
+                        child: Row(children: [
+                          Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(u.name,
+                                      style: const TextStyle(
+                                          fontSize: AppType.body,
+                                          fontWeight: AppFont.label)),
+                                  Text('合計 \$${_money.format(u.amount)}',
+                                      style: TextStyle(
+                                          color: AppColors.muted,
+                                          fontSize: AppType.caption,
+                                          fontFeatures: tabular)),
+                                ]),
+                          ),
+                          const SizedBox(width: 12),
+                          SizedBox(
+                            width: 150,
+                            child: DropdownButton<String>(
+                              key: Key('pay-map-${u.key}'),
+                              isExpanded: true,
+                              value: picks[u.key],
+                              hint: const Text('選收款方式'),
+                              items: [
+                                for (final l in pay)
+                                  DropdownMenuItem(
+                                      value: l.id,
+                                      child: Text(l.name,
+                                          overflow: TextOverflow.ellipsis)),
+                              ],
+                              onChanged: (v) => set(() => picks[u.key] = v),
+                            ),
+                          ),
+                        ]),
+                      ),
+                  ]),
+            ),
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(c, false),
+                child: const Text('取消')),
+            FilledButton(
+                key: const Key('pay-map-save'),
+                onPressed: picks.values.any((v) => v == null)
+                    ? null
+                    : () => Navigator.pop(c, true),
+                child: const Text('記起來')),
+          ],
+        ),
+      ),
+    );
+    if (ok != true || !mounted) return false;
+    // 只存老闆這次選的、或改掉的（猜的沒動就不存，之後店裡改了收款方式還能照新的猜）
+    final changed = [
+      for (final u in list)
+        if (u.lineId == null || picks[u.key] != u.lineId)
+          (key: u.key, name: u.name, lineId: picks[u.key])
+    ];
+    if (changed.isEmpty) return true;
+    try {
+      final m = await _repo.saveRevenuePayMap(_store, changed);
+      if (!mounted) return false;
+      setState(() => _payMap = m);
+      return true;
+    } catch (e) {
+      if (mounted) {
+        showMessage(context, '付款方式沒有記起來：${friendlyError(e)}', error: true);
+      }
+      return false;
+    }
+  }
+
+  /// 改付款方式的對應（預覽上的「改」、或剛才沒選完）：選好之後照新的再讀一次
+  Future<void> _editPayLines({bool onlyMissing = false}) async {
+    final read = _reread;
+    if (read == null || _busy) return;
+    final ok = await _pickPayLines(_payUses, onlyMissing: onlyMissing);
+    if (!ok || !mounted) return;
     setState(() {
-      _posLabel = label;
-      _posSale = sale;
-      _posNotes = r.notes;
-      _heldToday = r.heldToday;
+      _busy = true;
+      _preview = null;
+      _rows = const [];
+      _requestId = const Uuid().v4(); // 金額記的地方不一樣了＝新的一批
     });
-    await _previewTable(r.table);
+    try {
+      final t = read();
+      setState(() => _payUses = t.payMethods);
+      await _previewTable(t);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   /// 換 POS：已經選了檔案就照新的讀法再讀一次
@@ -317,17 +491,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _requestId = const Uuid().v4(); // 送出的天數不一樣了＝新的一批
     });
     try {
-      final r = readPosReport(cells,
-          lines: _lines,
-          saleKey: sale,
-          now: DateTime.now(),
-          includeToday: v,
-          source: label);
-      setState(() {
-        _posNotes = r.notes;
-        _heldToday = r.heldToday;
-      });
-      await _previewTable(r.table);
+      await _previewMapped(() => _posTable(cells, label, sale));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -707,12 +871,23 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         ],
         if (_fileProblem != null) ...[
           const SizedBox(height: 16),
-          _heldToday != null && _rows.isEmpty
-              ? _notice(Icons.schedule_outlined, AppColors.warn, '還沒有可以匯入的日子',
+          _payUses.any((u) => u.lineId == null)
+              ? _notice(Icons.swap_horiz, AppColors.warn, '還要選付款方式記在哪',
                   _fileProblem!)
-              : _notice(Icons.error_outline, AppColors.bad,
-                  '${_fileName ?? ''} 看不懂', _fileProblem!),
-          if (_cells != null &&
+              : _heldToday != null && _rows.isEmpty
+                  ? _notice(Icons.schedule_outlined, AppColors.warn,
+                      '還沒有可以匯入的日子', _fileProblem!)
+                  : _notice(Icons.error_outline, AppColors.bad,
+                      '${_fileName ?? ''} 看不懂', _fileProblem!),
+          if (_payUses.any((u) => u.lineId == null) && _reread != null) ...[
+            const SizedBox(height: 10),
+            FilledButton.icon(
+              key: const Key('pay-map-open'),
+              onPressed: _busy ? null : () => _editPayLines(onlyMissing: true),
+              icon: const Icon(Icons.swap_horiz, size: 20),
+              label: const Text('選付款方式記在哪'),
+            ),
+          ] else if (_cells != null &&
               _cells!.isNotEmpty &&
               !_ichef &&
               _heldToday == null) ...[
@@ -889,6 +1064,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
                     height: 1.45)),
           ),
       ],
+      if (_lines.inUse && _payUses.isNotEmpty && p.ready > 0) ...[
+        const SizedBox(height: 12),
+        _payUsesBlock(),
+      ],
       if (hasErrors) ...[
         const SizedBox(height: 14),
         Text('有問題的列：改好檔案後再選一次，或先匯入沒問題的（整個檔案都還沒匯入）',
@@ -947,6 +1126,72 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         ),
       ),
     ];
+  }
+
+  /// 報表的付款方式各記在哪個收款方式（ops 0282）：讓老闆確認，不對可以改
+  Widget _payUsesBlock() {
+    String lineName(String? id) => id == null ? '還沒選' : (_lines.byId(id)?.name ?? '還沒選');
+    String how(PayMatch m) => switch (m) {
+          PayMatch.remembered => '之前選的',
+          PayMatch.sameName => '同名',
+          PayMatch.guessed => '自動對',
+          PayMatch.none => '',
+        };
+    return Container(
+      key: const Key('pay-uses'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 6),
+      decoration: BoxDecoration(
+        color: AppColors.cardHigh,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('付款方式記在',
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    fontWeight: AppFont.label)),
+          ),
+          TextButton(
+            key: const Key('pay-map-edit'),
+            onPressed: _busy ? null : () => _editPayLines(),
+            child: const Text('改'),
+          ),
+        ]),
+        for (final u in _payUses)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6, right: 8),
+            child: Row(children: [
+              Expanded(
+                child: Text(u.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: AppType.small)),
+              ),
+              Text('\$${_money.format(u.amount)}',
+                  style: TextStyle(
+                      color: AppColors.muted,
+                      fontSize: AppType.small,
+                      fontFeatures: tabular)),
+              const SizedBox(width: 8),
+              Icon(Icons.arrow_forward, size: 14, color: AppColors.muted),
+              const SizedBox(width: 8),
+              SizedBox(
+                width: 112,
+                child: Text(
+                    u.how == PayMatch.none
+                        ? lineName(u.lineId)
+                        : '${lineName(u.lineId)}（${how(u.how)}）',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: AppType.small)),
+              ),
+            ]),
+          ),
+      ]),
+    );
   }
 
   /// 同一天已經有營收：略過（照舊）或用檔案取代 App 手記的（ops 0193，三份報告 #32）

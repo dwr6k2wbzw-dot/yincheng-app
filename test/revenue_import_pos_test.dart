@@ -95,7 +95,7 @@ void main() {
       expect(t.rows.first.values.containsKey('drinks_revenue'), isFalse);
     });
 
-    test('用自己分類的店：刷卡、AE 記在刷卡類，其他記在一般收款，營業淨額記在選的分類', () {
+    test('用自己分類的店：刷卡、AE 記在刷卡類；LINE Pay 不再算現金（沒有行動支付就記在刷卡類，ops 0282）', () {
       const lines = RevenueLineSet([
         RevenueLine(
             id: 'p1', kind: 'pay', name: '現金', bucket: 'cash', sortOrder: 1),
@@ -107,17 +107,55 @@ void main() {
       final t = readIchefCloseReport(cells, lines: lines, saleKey: 'sale:s1');
       expect(t.problem, isNull);
       expect(t.rows.first.toJson()['lines'],
-          {'p1': '7000', 'p2': '15384', 's1': '22384'});
+          {'p1': '6000', 'p2': '16384', 's1': '22384'});
     });
 
-    test('收款方式缺刷卡類：說清楚', () {
+    test('用自己分類的店有行動支付：LINE Pay 記在行動支付（ops 0282）', () {
+      const lines = RevenueLineSet([
+        RevenueLine(
+            id: 'p1', kind: 'pay', name: '現金', bucket: 'cash', sortOrder: 1),
+        RevenueLine(
+            id: 'p2', kind: 'pay', name: '信用卡', bucket: 'card', sortOrder: 2),
+        RevenueLine(
+            id: 'p3', kind: 'pay', name: '行動支付', bucket: 'card', sortOrder: 3),
+        RevenueLine(
+            id: 's1', kind: 'sale', name: '飲品', bucket: 'drink', sortOrder: 4),
+      ]);
+      final t = readIchefCloseReport(cells, lines: lines, saleKey: 'sale:s1');
+      expect(t.problem, isNull);
+      expect(t.rows.first.toJson()['lines'],
+          {'p1': '6000', 'p2': '15384', 'p3': '1000', 's1': '22384'});
+      expect(t.rows[1].toJson()['lines'], {'p1': '3000', 'p2': '3000', 's1': '6000'},
+          reason: '這天 LINE Pay 是 0，不送');
+    });
+
+    test('收款方式只有現金：信用卡、AE、LINE Pay 列出來請老闆選，選了才讀（ops 0282）', () {
       const lines = RevenueLineSet([
         RevenueLine(id: 'p1', kind: 'pay', name: '現金', bucket: 'cash'),
         RevenueLine(id: 's1', kind: 'sale', name: '飲品', bucket: 'drink'),
       ]);
+      final t = readIchefCloseReport(cells, lines: lines, saleKey: 'sale:s1');
+      expect(t.rows, isEmpty);
+      expect(t.needsPayMap, isTrue);
+      expect(t.problem, contains('付款方式'));
+      expect({for (final u in t.payMethods) u.name: u.lineId},
+          {'現金': 'p1', '信用卡': null, 'AE': null, 'LINE Pay': null});
+      final ok = readIchefCloseReport(cells,
+          lines: lines,
+          saleKey: 'sale:s1',
+          payMap: {'信用卡': 'p1', 'ae': 'p1', 'linepay': 'p1'});
+      expect(ok.problem, isNull);
+      expect(ok.rows.first.toJson()['lines'], {'p1': '22384', 's1': '22384'});
+    });
+
+    test('沒有使用中的收款方式：說清楚', () {
+      const lines = RevenueLineSet([
+        RevenueLine(id: 'p1', kind: 'pay', name: '現金', bucket: 'cash', active: false),
+        RevenueLine(id: 's1', kind: 'sale', name: '飲品', bucket: 'drink'),
+      ]);
       expect(
           readIchefCloseReport(cells, lines: lines, saleKey: 'sale:s1').problem,
-          contains('刷卡類'));
+          contains('收款方式'));
     });
 
     test('Excel 的日期時間序號也看得懂（凌晨照樣算前一天）', () {
