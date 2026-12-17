@@ -11,7 +11,9 @@ import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
+import '../data/data_changes.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'payroll_settings_screen.dart';
 import '../services/payroll_export.dart' as px;
@@ -200,6 +202,63 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 發布前彙總：店別、年月、計薪人數、不計薪人數；總額只給老闆看（店長看不到總額，避免反推自己的薪水）
+  /// 一次帶入班表時數（BIZ-1218 #17）：先列出誰、從多少改成多少，確認才存；手動改過的不在名單上
+  Future<void> _batchFill(_MonthData d) async {
+    final list = batchScheduleFills(d.rows, d.estimate);
+    if (list.isEmpty) return;
+    String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('照班表一次帶入'),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final x in list)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: Text(
+                    '${x.row.name}：${n((x.row.payType == 'daily' ? x.row.days : x.row.hours) ?? 0)} → ${n(x.fill.value)} '
+                    '${x.row.payType == 'daily' ? '天' : '小時'}${x.fill.untimed > 0 ? '（${x.fill.untimed} 班沒設時間，沒算進去）' : ''}'),
+              ),
+            const SizedBox(height: 6),
+            Text('手動改過時數、天數的人不在這裡，不會被蓋掉。存好還是可以點那個人再改。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ),
+        actions: [
+          TextButton(key: const Key('payroll-batch-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+          FilledButton(key: const Key('payroll-batch-go'), onPressed: () => Navigator.pop(c, true), child: Text('帶入 ${list.length} 人')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final repo = AppScope.of(context).repo;
+    var done = 0;
+    try {
+      for (final x in list) {
+        final r = x.row;
+        await repo.savePayrollEntry(widget.membership.storeId, r.personId, d.month,
+            days: r.payType == 'daily' ? x.fill.value : null,
+            hours: r.payType == 'hourly' ? x.fill.value : null,
+            bonus: r.bonus,
+            insurance: r.payType == 'daily' ? 0 : r.insurance,
+            deduction: r.deduction,
+            extras: r.extras,
+            lsa: r.lsaApplies ? r.lsa : null,
+            note: r.note,
+            reason: '照班表一次帶入');
+        done++;
+      }
+      if (mounted) showMessage(context, '已照班表帶入 $done 人', top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, '帶入了 $done 人，${list[done].row.name} 沒存成功：${friendlyError(e)}', error: true);
+    }
+    if (mounted) {
+      markOverviewDataChanged();
+      _reload();
+    }
+  }
+
   Future<void> _publish(_MonthData d) async {
     final month = d.month, r = d.report;
     if (!await _confirm('發布 ${month.month} 月薪資', '發布後員工看得到自己的薪資單，而且不能再改（要改得請老闆重新開啟）。', '發布', facts: [
@@ -475,6 +534,20 @@ class _PayrollScreenState extends State<PayrollScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text('不含你自己那一列，看不到總計和成本率；其他人合計 ${ntd(r.visibleTotal ?? 0)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ),
+        // 一次帶入班表的時數、天數（BIZ-1218 #17）：手動改過的不動
+        if (!r.published && batchScheduleFills(d.rows, d.estimate).isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ReadOnlyGate(
+              label: '照班表一次帶入',
+              child: OutlinedButton.icon(
+                key: const Key('payroll-batch-fill'),
+                onPressed: () => _batchFill(d),
+                icon: const Icon(Icons.playlist_add_check, size: 18),
+                label: Text('照班表一次帶入（${batchScheduleFills(d.rows, d.estimate).length} 人）'),
+              ),
+            ),
           ),
         // 班表有排、草稿是 0（GPT63D-04）：寫出差多少、怎麼補；發布前的確認也會再列一次
         if (!r.published && payrollScheduleGaps(d.rows, d.estimate).isNotEmpty)
