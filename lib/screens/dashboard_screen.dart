@@ -849,7 +849,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
             drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
             coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
     // 公版：沒分到類的營收列成「未分類」，占比才對（GPT63U #05）；兩家店照舊
-    final parts = AppConfig.selfSignup && useLines ? withUncategorized(parts0, s.revenue) : parts0;
+    // 分類金額是退款前的（ops 0288 退款只從營收總額扣）：未分類、占比都照退款前的營收算，退款另外列一行（Codex P2）
+    final gross = s.revenue + s.refund;
+    final parts = AppConfig.selfSignup && useLines ? withUncategorized(parts0, gross) : parts0;
     // 收款：用自己分類的店照自己的收款方式（這個月有金額的，最多一列三個）
     final payFigures = useLines
         ? [
@@ -1024,7 +1026,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               MixBar(parts: parts, height: 4, showLegend: false),
               const SizedBox(height: 8),
               for (final p in parts)
-                if (p.amount != 0) _partLine(p.label, p.amount, p.color, s.revenue),
+                if (p.amount != 0) _partLine(p.label, p.amount, p.color, gross),
+              if (s.refund > 0) _partLine('退款／折讓', s.refund, AppColors.bad, 0, less: true),
             ] else ...[
             if (useLines) ...[
               // 用自己分類的店：只列這個月有金額的營收分類，一列三個（分類可能有好幾個）
@@ -1309,7 +1312,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Widget _label(String t) => Text(t, style: TextStyle(fontSize: AppType.small, color: AppColors.muted, fontWeight: AppFont.label));
 
   /// 公版總覽的營收分類一列：色塊、名稱 ··· 金額、占比（2026-12-17）
-  Widget _partLine(String label, double amount, Color color, double total) => Padding(
+  /// [less]：從營收扣的（退款／折讓），金額寫成「−」、不算占比
+  Widget _partLine(String label, double amount, Color color, double total, {bool less = false}) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 4),
         child: LeaderRow(
           name: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1318,11 +1322,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: AppType.body))),
           ]),
           trailing: [
-            Text(ntd(amount.round()), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+            Text(less ? ntdLess(amount.round()) : ntd(amount.round()),
+                style: TextStyle(fontSize: AppType.body, fontFeatures: tabular, color: less ? AppColors.bad : null)),
             const SizedBox(width: 6),
             ConstrainedBox(
               constraints: const BoxConstraints(minWidth: 52),
-              child: Text(total > 0 ? pct(amount / total) : '—',
+              child: Text(total > 0 ? pct(amount / total) : (less ? '' : '—'),
                   textAlign: TextAlign.right, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
             ),
           ],
