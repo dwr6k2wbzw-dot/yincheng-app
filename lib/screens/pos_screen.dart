@@ -826,14 +826,14 @@ class _PosScreenState extends State<PosScreen>
     return LayoutBuilder(builder: (c, box) {
       // 菜單至少留 2 排完整的；購物車最多佔三分之一，多的在裡面自己捲（GPT 第四輪 P1-1）
       final cols = (box.maxWidth / 130).floor().clamp(3, 7);
-      final tileH = (box.maxWidth - 16 - 8 * (cols - 1)) / cols / 1.3;
+      final tileH = (box.maxWidth - 16 - 8 * (cols - 1)) / cols / 1.6;
       final gridMin = tileH * 2 + 8 + 16;
       final room = box.maxHeight - 60 - 44 - _payH - gridMin;
       // 最少也要看得到一行加它的選項（約 100）
       // 橫拿、鍵盤打開時高度很小：下限不能比上限大（Codex P2）
       final top = box.maxHeight / 3;
       // 收起來的明細＝摘要一行＋正在點的那一樣＋一排選項（約 150），整塊看得到
-      final double cartMax = room.clamp(math.min(_cartOpen ? 100.0 : 150.0, top), top).toDouble();
+      final double cartMax = room.clamp(math.min(_cartOpen ? 100.0 : 110.0, top), top).toDouble();
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         catBar,
         _statusRow(),
@@ -1025,7 +1025,8 @@ class _PosScreenState extends State<PosScreen>
           crossAxisCount: cols,
           mainAxisSpacing: 8,
           crossAxisSpacing: 8,
-          childAspectRatio: 1.3,
+          // 手機上餐點格矮一點，菜單多看得到一排（老闆 2026-12-17「明細擋到菜單」）
+          childAspectRatio: box.maxWidth < 900 ? 1.6 : 1.3,
           children: [for (final it in items) _itemButton(it)],
         );
       });
@@ -1087,36 +1088,23 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 購物車：每一行（點一下展開快速選項）；改單、追加單上面寫清楚
-  /// 手機上平常的明細：一行「N 份・$X　看全部」＋正在點的那一樣（選項排一排左右滑）
+  /// 手機上平常的明細：只放正在點的那一樣（選項排一排左右滑）；全部明細點下面的合計才打開
   Widget _cartCompact() {
     final i = _active >= 0 && _active < _lines.length ? _active : -1;
     final title = _editing != null
-        ? '改第 ${_editing!.number} 號・'
+        ? '改第 ${_editing!.number} 號'
         : _parent != null
-            ? '追加到第 ${_parent!.number} 號・'
-            : '';
+            ? '追加到第 ${_parent!.number} 號'
+            : null;
+    if (i < 0 && _undo == null && title == null) return const SizedBox.shrink();
     return SingleChildScrollView(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        InkWell(
-          key: const Key('pos-cart-summary'),
-          onTap: _lines.isEmpty ? null : () => setState(() => _cartOpen = true),
-          child: SizedBox(
-            height: 40,
-            child: Row(children: [
-              Expanded(
-                child: Text('$title明細 ${draftCount(_lines)} 份・${ntd(draftTotal(_lines))}',
-                    style: TextStyle(
-                        color: title.isEmpty ? AppColors.muted : AppColors.warn,
-                        fontWeight: AppFont.label)),
-              ),
-              if (_lines.isNotEmpty) ...[
-                Text('看全部', style: TextStyle(color: AppColors.primary, fontWeight: AppFont.label)),
-                Icon(Icons.expand_less, color: AppColors.primary),
-              ],
-            ]),
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(title, style: TextStyle(color: AppColors.warn, fontWeight: AppFont.heading)),
           ),
-        ),
         if (_undo case final u?) _undoRow(u),
         if (i >= 0) _lineRow(i, _lines[i], oneRow: true),
       ]),
@@ -1352,11 +1340,30 @@ class _PosScreenState extends State<PosScreen>
                       onPressed: _busy ? null : _confirmClear,
                       icon: const Icon(Icons.close),
                     ),
-                  Text(ntd(total),
-                      key: const Key('pos-total'),
-                      style: const TextStyle(
-                          fontSize: AppType.display,
-                          fontWeight: AppFont.figure)),
+                  // 手機：點合計打開／收起全部明細（明細平常不佔菜單的位置；老闆 2026-12-17）
+                  InkWell(
+                    key: const Key('pos-cart-summary'),
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                    onTap: empty || MediaQuery.sizeOf(context).width >= 900
+                        ? null
+                        : () => setState(() => _cartOpen = !_cartOpen),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                      child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
+                        if (!empty && MediaQuery.sizeOf(context).width < 900) ...[
+                          Text('${draftCount(_lines)} 份 ',
+                              style: TextStyle(color: AppColors.muted, fontWeight: AppFont.label)),
+                        ],
+                        Text(ntd(total),
+                            key: const Key('pos-total'),
+                            style: const TextStyle(
+                                fontSize: AppType.display,
+                                fontWeight: AppFont.figure)),
+                        if (!empty && MediaQuery.sizeOf(context).width < 900)
+                          Icon(_cartOpen ? Icons.expand_more : Icons.expand_less, color: AppColors.primary),
+                      ]),
+                    ),
+                  ),
                 ]),
                 // 內用：選桌子（有設桌子才出現；GPT 第四輪 P2-8）
                 // 追加單跟著原單，不另外選桌子（Codex P2）
