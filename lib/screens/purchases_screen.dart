@@ -1291,6 +1291,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _photoVendor = _photoAmount = _photoCategory = null;
       _photoDate = _dateBeforePhoto = null;
       _date = bizToday(); // 日期回到今天的營業日
+      // 進項發票也回到沒手動勾的樣子，下一張照它自己的廠商帶（Codex P2）
+      _inputInvoice = false;
+      _inputTouched = false;
     });
   }
 
