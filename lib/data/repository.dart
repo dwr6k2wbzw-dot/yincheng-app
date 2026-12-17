@@ -984,6 +984,10 @@ abstract class Repository {
   Future<void> posCancelOrder(String orderId, String reason);
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
+  /// 桌子（客人掃桌上的 QR）
+  Future<List<PosTable>> posTables(String storeId);
+  /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了
+  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true});
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）

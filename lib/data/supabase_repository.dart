@@ -4680,7 +4680,7 @@ class SupabaseRepository implements Repository {
       final v = await _db.rpc('store_order_mode', params: {'p_store': storeId});
       return v == 'pos' ? 'pos' : 'booking';
     } on PostgrestException catch (e) {
-      // 資料庫還沒 0275（沒有這個函式）：照舊顯示訂位；連不上等其他錯誤往上丟，App 照上次記的（Codex P2）
+      // 資料庫還沒 0278（沒有這個函式）：照舊顯示訂位；連不上等其他錯誤往上丟，App 照上次記的（Codex P2）
       if (e.code == 'PGRST202' || e.code == '42883') return 'booking';
       rethrow;
     }
@@ -4953,5 +4953,25 @@ class SupabaseRepository implements Repository {
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
     final r = await _db.rpc('pos_day_summary', params: {'p_store': storeId, 'p_date': _day.format(date)});
     return PosDaySummary.fromJson(date, Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<List<PosTable>> posTables(String storeId) async {
+    final rows = await _db.from('pos_tables').select().eq('store_id', storeId).order('sort_order').order('name');
+    return [for (final r in rows) PosTable.fromRow(Map<String, dynamic>.from(r))];
+  }
+
+  @override
+  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true}) async {
+    try {
+      if (id == null) {
+        await _db.from('pos_tables').insert({'store_id': storeId, 'name': name.trim(), 'sort_order': sortOrder, 'active': active});
+      } else {
+        await _db.from('pos_tables').update({'name': name.trim(), 'sort_order': sortOrder, 'active': active}).eq('id', id);
+      }
+    } on PostgrestException catch (e) {
+      if (e.code == '23505') throw Exception('已經有「${name.trim()}」這張桌了');
+      rethrow;
+    }
   }
 }

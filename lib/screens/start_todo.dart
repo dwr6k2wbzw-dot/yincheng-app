@@ -1,4 +1,6 @@
 import 'pos_menu_screen.dart';
+import 'pos_qr_screen.dart';
+import '../data/pos.dart';
 import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -40,7 +42,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
     // 點單的店（ops 0278）：有沒有菜單了
     if (AppScope.of(context).isPosMode(store))
-      repo.posMenu(store).then<bool?>((v) => !v.isEmpty, onError: (_) => false),
+      repo.posMenu(store).then<PosMenu?>((v) => v, onError: (_) => null),
   ]);
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
@@ -55,7 +57,8 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     storeKind: StoreFeatures.of(m.storeName).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
-    posMenu: r.length > 4 ? r[4] as bool? : null,
+    posMenu: r.length > 4 ? !((r[4] as PosMenu?)?.isEmpty ?? true) : null,
+    posQr: r.length > 4 && ((r[4] as PosMenu?)?.settings.acceptOnline ?? false),
   );
   return _Data(s, list, focus);
 }
@@ -69,6 +72,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'members' => StaffScreen(membership: m),
     // 菜單還沒建：走開店 3 步（範本→改價→收錢習慣）；建好了開菜單頁
     'menu' => t.done ? PosMenuScreen(membership: m) : PosSetupScreen(membership: m),
+    'qr' => PosQrScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
     _ => null,
   };

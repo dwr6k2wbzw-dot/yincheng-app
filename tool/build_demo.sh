@@ -62,3 +62,7 @@ python3 tool/saas_check.py bundle "$out"
 # 條款頁：示範版的同意畫面也連得到（跟公版同一份）
 rm -rf "$out/legal" && cp -r tool/legal "$out/legal"
 python3 tool/saas_check.py legal "$out/legal"
+# 示範點餐頁（ops 0274、0278）：同一份 tool/order，不連資料庫，用頁面裡內建的範例菜單（…/order/?k=demo）
+rm -rf "$out/order" && mkdir -p "$out/order" && cp tool/order/index.html "$out/order/"
+sed -i "s#__SUPABASE_URL__#demo#; s#__SUPABASE_KEY__#demo#" "$out/order/index.html"
+python3 tool/saas_check.py legal "$out/order"
