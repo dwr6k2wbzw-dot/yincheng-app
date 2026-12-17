@@ -255,6 +255,19 @@ void main() {
       expect(f.v('food_revenue'), '5800');
     });
 
+    test('只有外送平台欄的報表也認得（Codex P2）；固定欄位的店照舊看不懂', () {
+      final cells = [
+        ['營業日', 'Uber Eats', 'foodpanda'],
+        ['2026/12/15', '1200', '800'],
+      ];
+      expect(posReportHeader(cells, more: true), 0);
+      expect(posReportHeader(cells), isNull);
+      final t = readPosReport(cells, lines: _cafe, saleKey: 'sale:drink', now: _now).table;
+      expect(t.problem, isNull);
+      expect(t.rows.single.toJson()['lines'], {'deli': '2000', 'drink': '2000'});
+      expect(readPosReport(cells, saleKey: 'food_revenue', now: _now).table.problem, isNotNull);
+    });
+
     test('外送平台的抽成那一欄不是收到的錢', () {
       final cells = [
         ['營業日', '營業額', '現金', 'Uber Eats', 'Uber Eats 抽成'],

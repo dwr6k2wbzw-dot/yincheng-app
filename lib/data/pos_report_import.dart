@@ -403,10 +403,12 @@ _Cols? _findCols(List<String> h,
   );
 }
 
-/// POS 報表的表頭在第幾列（前 20 列裡，同時有日期和金額的那一列）；看不出來回 null
-int? posReportHeader(List<List<String>> cells) {
+/// POS 報表的表頭在第幾列（前 20 列裡，同時有日期和金額的那一列）；看不出來回 null。
+/// [more]：用自己分類的店（ops 0282），外送平台的欄（Uber Eats、foodpanda）也算金額欄（Codex P2：
+/// 只有外送欄的報表不然會被當成看不懂）
+int? posReportHeader(List<List<String>> cells, {bool more = false}) {
   for (var i = 0; i < cells.length && i < 20; i++) {
-    if (_findCols(cells[i]) != null) return i;
+    if (_findCols(cells[i], more: more) != null) return i;
   }
   return null;
 }
@@ -570,7 +572,7 @@ PosReport readPosReport(
   String source = 'POS',
   Map<String, String> payMap = const {},
 }) {
-  final head = posReportHeader(cells);
+  final head = posReportHeader(cells, more: lines.inUse);
   if (head == null) {
     return const PosReport(
         RevenueImportTable([], '找不到日期和金額的欄位，看不出是哪一種 POS 報表'));

@@ -187,11 +187,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         bool accept(List<List<String>> c) =>
             isIchefCloseReport(c) ||
             readRevenueTable(c, lines: _lines).problem == null ||
-            (_posOn && posReportHeader(c) != null);
+            (_posOn && posReportHeader(c, more: _lines.inUse) != null);
         var x = readXlsxCells(f.bytes, accept: accept);
         // iCHEF 關帳報表、POS 的交易明細：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
         if (isIchefCloseReport(x.cells) ||
-            (_posOn && posReportHeader(x.cells) != null)) {
+            (_posOn && posReportHeader(x.cells, more: _lines.inUse) != null)) {
           x = readXlsxCells(f.bytes, accept: accept, fullTime: true);
         }
         if (x.problem != null) {
@@ -258,7 +258,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
           lines: _lines, saleKey: sale, payMap: _payMap));
       return;
     }
-    final pos = _posOn && posReportHeader(cells) != null;
+    final pos = _posOn && posReportHeader(cells, more: _lines.inUse) != null;
     if (src == PosSource.eats365 || src == PosSource.dudoo) {
       if (!pos) {
         setState(() => _fileProblem =
