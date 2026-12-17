@@ -69,12 +69,27 @@ Widget appBarAction(
               ))
         : IconButton(key: key, tooltip: tooltip ?? label, icon: Icon(icon), onPressed: onPressed);
 
+/// 公版總覽（老闆 2026-12-17「不要看起來像 AI 做的」）：包在這裡面的 [SectionCard] 不畫底色和外框，
+/// 區塊之間由頁面自己用細線分。只有公版的總覽包這一層，其他頁、兩家店照舊。
+class FlatSections extends InheritedWidget {
+  const FlatSections({super.key, required super.child});
+  static bool of(BuildContext context) => context.getInheritedWidgetOfExactType<FlatSections>() != null;
+  @override
+  bool updateShouldNotify(FlatSections oldWidget) => false;
+}
+
 class SectionCard extends StatelessWidget {
   const SectionCard({super.key, required this.child, this.padding = const EdgeInsets.all(16)});
   final Widget child;
   final EdgeInsets padding;
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => FlatSections.of(context)
+      ? Container(
+          width: double.infinity,
+          padding: padding == EdgeInsets.zero ? padding : const EdgeInsets.symmetric(horizontal: 4, vertical: 18),
+          child: child,
+        )
+      : Container(
         width: double.infinity,
         padding: padding,
         decoration: BoxDecoration(

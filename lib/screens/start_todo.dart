@@ -174,15 +174,15 @@ class _StartTodoCardState extends State<StartTodoCard> {
     if (d == null || _hidden) return const SizedBox.shrink();
     final open = startTodoOpen(d.list);
     final (done, total) = startTodoProgress(d.list);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SectionCard(
+    // 總覽不裝卡片時（老闆 2026-12-17）：下面接一條細線，不另外留空
+    final flat = FlatSections.of(context);
+    final card = SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _TodoHeader(done: done, total: total, showProgress: d.focus != null),
           if (d.focus == null) ...[
             // 第一次：先問最想先解決什麼，照答案排順序（不再一進來就跳開店設定）
             const SizedBox(height: 4),
-            Text('先選你最想先解決的事，清單照這個順序排；之後隨時可以改。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            Text('先選一件最想解決的，之後可以改', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 10),
             _FocusChips(selected: null, onPick: _pick),
           ] else if (open.isEmpty) ...[
@@ -199,8 +199,10 @@ class _StartTodoCardState extends State<StartTodoCard> {
             TextButton(onPressed: _hide, child: Text(d.focus != null && open.isEmpty ? '知道了，收起來' : '收起來')),
           ]),
         ]),
-      ),
-    );
+      );
+    return flat
+        ? Column(children: [card, Divider(height: 1, color: AppColors.line)])
+        : Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
   }
 }
 
@@ -318,7 +320,8 @@ class _TodoHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          if (showTitle) ...[
+          // 總覽不裝卡片時不放旗子圖示（每個標題前面都有圖示是套版感的來源，2026-12-17）
+          if (showTitle && !FlatSections.of(context)) ...[
             Icon(Icons.flag_outlined, color: AppColors.primary, size: 22),
             const SizedBox(width: 8),
           ],
