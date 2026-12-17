@@ -3461,7 +3461,10 @@ class DemoRepository implements Repository {
     bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
     final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e];
     double rs(double Function(RevenueEntry e) f) => rev.fold<double>(0, (a, e) => a + f(e));
-    final revenue = rs((e) => e.received);
+    // 退款／折讓（ops 0288）從營收扣（同資料庫 v_monthly_revenue_lines.refund）
+    final refund = rs((e) => e.refundTotal);
+    final gross = rs((e) => e.received); // 成本率、達成率照資料庫用沒扣退款的
+    final revenue = gross - refund;
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
     final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
@@ -3500,8 +3503,8 @@ class DemoRepository implements Repository {
       ramenRevenue: rs((e) => e.ramen),
       drinkCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost, drinks + project),
       foodCostRate: ps.isEmpty && rev.isEmpty ? null : rate(foodCost, food),
-      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, revenue),
-      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, revenue),
+      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, gross),
+      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, gross),
       purchaseCost: exclMisc,
       miscCost: miscCost,
       drinkCost: drinkCost,
@@ -3509,7 +3512,7 @@ class DemoRepository implements Repository {
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
       targetAmount: target,
-      targetRate: target == null || target == 0 ? null : rate(revenue, target),
+      targetRate: target == null || target == 0 ? null : rate(gross, target),
       // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
       lineAmounts: target != null && _linesOf(storeId).isNotEmpty
           ? _sampleLineAmounts(storeId, rev)
@@ -3523,6 +3526,7 @@ class DemoRepository implements Repository {
       deliveryFee: rs((e) => e.deliveryFee ?? 0),
       cashDiff: rs((e) => e.cashDiff ?? 0),
       cashDays: rev.where((e) => e.cashDiff != null).length,
+      refund: refund,
     );
   }
 
@@ -3531,7 +3535,7 @@ class DemoRepository implements Repository {
     final f = DateTime(from.year, from.month, from.day), t = DateTime(to.year, to.month, to.day);
     return [
       for (final e in _revList(storeId))
-        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received - e.refundTotal, e.guests),
     ]..sort((a, b) => a.date.compareTo(b.date));
   }
 
@@ -3761,6 +3765,10 @@ class DemoRepository implements Repository {
       gapReason: e.gapReason,
       gapPending: e.gapPending,
       cashCounted: e.cashCounted,
+      // 退款／折讓（ops 0288）：手記的照存；點單的只有點單自己寫
+      refund: e.refund,
+      posRefund: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefund ?? 0,
+      posRefundCash: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefundCash ?? 0,
     );
   }
 

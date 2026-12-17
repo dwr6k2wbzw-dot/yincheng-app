@@ -936,7 +936,9 @@ class _PurchaseDraft {
       required this.memo,
       this.photo,
       required this.noReceipt,
-      required this.items});
+      required this.items,
+      this.inputInvoice = false,
+      this.inputTouched = false});
   final String requestId;
   final String paidBy;
   final DateTime? date;
@@ -949,6 +951,9 @@ class _PurchaseDraft {
   final String? photo;
   final bool noReceipt;
   final List<PurchaseItem> items;
+  // 有進項發票（ops 0288）：自己點過的照留著，帶回來不再照廠商改掉（Codex P2）
+  final bool inputInvoice;
+  final bool inputTouched;
 }
 
 /// 隱城新增進貨：各付款方式不提供的進貨類別（老闆 2026-10-11 決定）
@@ -1159,6 +1164,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _memo.text = d.memo;
       _photo = d.photo;
       _noReceipt = d.noReceipt;
+      _inputInvoice = d.inputInvoice;
+      _inputTouched = d.inputTouched;
       _items = d.items;
       _restored = true;
     }
@@ -1308,7 +1315,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             memo: _memo.text,
             photo: _photo,
             noReceipt: _noReceipt,
-            items: _items);
+            items: _items,
+            inputInvoice: _inputInvoice,
+            inputTouched: _inputTouched);
       } else {
         _drafts.remove(_draftKey);
       }

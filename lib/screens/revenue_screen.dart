@@ -1082,7 +1082,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (!mounted || _stale(gen)) return;
     final d = _draft;
     // 只有退款、沒有收款的那天也可以存（ops 0288：以前收的錢今天退）
-    if (d.received <= 0 && !(_useLines && d.refund > 0)) {
+    // 點單跨日退款的日子（沒收款、只有點單退款）也能改備註、實點現金（Codex P2）
+    if (d.received <= 0 && !(_useLines && d.refundTotal > 0)) {
       if (AppConfig.selfSignup) {
         // 公版：寫在收款那一欄下面、捲過去（試用報告 2026-12-02：底部提示條看不到是哪一欄）
         setState(() => _payErr = '至少填一種收款金額');
