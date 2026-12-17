@@ -90,6 +90,7 @@ class _PosScreenState extends State<PosScreen>
   final _cartCtl = ScrollController();
   final _payKey = GlobalKey();
   final _activeLineKey = GlobalKey();
+  bool _cartOpen = false; // 手機：明細平常收成一行，點了才全部打開（老闆 2026-12-17「明細擋到菜單」）
   double _payH = 200; // 下面結帳區實際多高（量到再換）
 
   @override
@@ -340,6 +341,7 @@ class _PosScreenState extends State<PosScreen>
       _unsure = false;
       _pickupAt = null;
       _tableId = null;
+      _cartOpen = false;
       _lines = const [];
       _active = -1;
       _editing = null;
@@ -830,7 +832,8 @@ class _PosScreenState extends State<PosScreen>
       // 最少也要看得到一行加它的選項（約 100）
       // 橫拿、鍵盤打開時高度很小：下限不能比上限大（Codex P2）
       final top = box.maxHeight / 3;
-      final double cartMax = room.clamp(math.min(100.0, top), top).toDouble();
+      // 收起來的明細＝摘要一行＋正在點的那一樣＋一排選項（約 150），整塊看得到
+      final double cartMax = room.clamp(math.min(_cartOpen ? 100.0 : 150.0, top), top).toDouble();
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         catBar,
         _statusRow(),
@@ -841,7 +844,7 @@ class _PosScreenState extends State<PosScreen>
             child: DecoratedBox(
               decoration: BoxDecoration(
                   border: Border(top: BorderSide(color: AppColors.line))),
-              child: _cartList(),
+              child: _cartOpen ? _cartList(collapsible: true) : _cartCompact(),
             ),
           ),
         KeyedSubtree(key: _payKey, child: _payBar()),
@@ -1084,7 +1087,61 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 購物車：每一行（點一下展開快速選項）；改單、追加單上面寫清楚
-  Widget _cartList() {
+  /// 手機上平常的明細：一行「N 份・$X　看全部」＋正在點的那一樣（選項排一排左右滑）
+  Widget _cartCompact() {
+    final i = _active >= 0 && _active < _lines.length ? _active : -1;
+    final title = _editing != null
+        ? '改第 ${_editing!.number} 號・'
+        : _parent != null
+            ? '追加到第 ${_parent!.number} 號・'
+            : '';
+    return SingleChildScrollView(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          key: const Key('pos-cart-summary'),
+          onTap: _lines.isEmpty ? null : () => setState(() => _cartOpen = true),
+          child: SizedBox(
+            height: 40,
+            child: Row(children: [
+              Expanded(
+                child: Text('$title明細 ${draftCount(_lines)} 份・${ntd(draftTotal(_lines))}',
+                    style: TextStyle(
+                        color: title.isEmpty ? AppColors.muted : AppColors.warn,
+                        fontWeight: AppFont.label)),
+              ),
+              if (_lines.isNotEmpty) ...[
+                Text('看全部', style: TextStyle(color: AppColors.primary, fontWeight: AppFont.label)),
+                Icon(Icons.expand_less, color: AppColors.primary),
+              ],
+            ]),
+          ),
+        ),
+        if (_undo case final u?) _undoRow(u),
+        if (i >= 0) _lineRow(i, _lines[i], oneRow: true),
+      ]),
+    );
+  }
+
+  Widget _undoRow(({PosDraftLine line, int index, String name}) u) => Container(
+        key: const Key('pos-undo-row'),
+        margin: const EdgeInsets.only(top: 4),
+        padding: const EdgeInsets.only(left: 10),
+        decoration: BoxDecoration(
+            color: AppColors.cardHigh,
+            borderRadius: BorderRadius.circular(AppRadius.md)),
+        child: Row(children: [
+          Expanded(
+              child: Text('拿掉了「${u.name}」',
+                  style: TextStyle(color: AppColors.muted))),
+          TextButton(
+              key: const Key('pos-undo'),
+              onPressed: _busy ? null : _undoRemove,
+              child: const Text('復原')),
+        ]),
+      );
+
+  Widget _cartList({bool collapsible = false}) {
     final title = _editing != null
         ? '改第 ${_editing!.number} 號'
         : _parent != null
@@ -1095,31 +1152,31 @@ class _PosScreenState extends State<PosScreen>
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
       shrinkWrap: true,
       children: [
-        if (title != null)
+        if (collapsible)
+          InkWell(
+            key: const Key('pos-cart-collapse'),
+            onTap: () => setState(() => _cartOpen = false),
+            child: SizedBox(
+              height: 40,
+              child: Row(children: [
+                Expanded(
+                    child: Text(title ?? '明細 ${draftCount(_lines)} 份・${ntd(draftTotal(_lines))}',
+                        style: TextStyle(
+                            color: title != null ? AppColors.warn : AppColors.muted,
+                            fontWeight: AppFont.label))),
+                Text('收起來', style: TextStyle(color: AppColors.primary, fontWeight: AppFont.label)),
+                Icon(Icons.expand_more, color: AppColors.primary),
+              ]),
+            ),
+          )
+        else if (title != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Text(title,
                 style: TextStyle(
                     color: AppColors.warn, fontWeight: AppFont.heading)),
           ),
-        if (_undo case final u?)
-          Container(
-            key: const Key('pos-undo-row'),
-            margin: const EdgeInsets.only(top: 4),
-            padding: const EdgeInsets.only(left: 10),
-            decoration: BoxDecoration(
-                color: AppColors.cardHigh,
-                borderRadius: BorderRadius.circular(AppRadius.md)),
-            child: Row(children: [
-              Expanded(
-                  child: Text('拿掉了「${u.name}」',
-                      style: TextStyle(color: AppColors.muted))),
-              TextButton(
-                  key: const Key('pos-undo'),
-                  onPressed: _busy ? null : _undoRemove,
-                  child: const Text('復原')),
-            ]),
-          ),
+        if (_undo case final u?) _undoRow(u),
         if (_lines.isEmpty && _undo == null)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -1132,7 +1189,7 @@ class _PosScreenState extends State<PosScreen>
     );
   }
 
-  Widget _lineRow(int i, PosDraftLine l) {
+  Widget _lineRow(int i, PosDraftLine l, {bool oneRow = false}) {
     final menu = _menu!;
     final it = menu.items.where((x) => x.id == l.itemId).firstOrNull;
     final groups = it == null ? const <PosOptionGroup>[] : menu.groupsOf(it);
@@ -1205,25 +1262,44 @@ class _PosScreenState extends State<PosScreen>
             const SizedBox(width: 6),
           ]),
         ),
-        if (open)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
-            child: Wrap(spacing: 6, runSpacing: 6, children: [
-              for (final g in groups)
-                for (final o in g.liveOptions)
-                  SelectChip(
-                    key: Key('pos-opt-$i-${o.id}'),
-                    label: Text(
-                        '${o.name}${o.priceDelta > 0 ? ' +${o.priceDelta}' : ''}${o.soldOut ? '（沒了）' : ''}'),
-                    selected: l.optionIds.contains(o.id),
-                    onSelected:
-                        o.soldOut ? null : (_) => _toggleOption(i, g, o),
-                  ),
-            ]),
-          ),
+        if (open) ...[
+          // 手機收起來的明細：選項排成一排左右滑，不往下長（老闆 2026-12-17）
+          if (oneRow)
+            SizedBox(
+              height: 52,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                children: [
+                  for (final g in groups)
+                    for (final o in g.liveOptions)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: _optChip(i, l, g, o),
+                      ),
+                ],
+              ),
+            )
+          else
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+              child: Wrap(spacing: 6, runSpacing: 6, children: [
+                for (final g in groups)
+                  for (final o in g.liveOptions) _optChip(i, l, g, o),
+              ]),
+            ),
+        ],
       ]),
     );
   }
+
+  Widget _optChip(int i, PosDraftLine l, PosOptionGroup g, PosOption o) => SelectChip(
+        key: Key('pos-opt-$i-${o.id}'),
+        label: Text(
+            '${o.name}${o.priceDelta > 0 ? ' +${o.priceDelta}' : ''}${o.soldOut ? '（沒了）' : ''}'),
+        selected: l.optionIds.contains(o.id),
+        onSelected: o.soldOut ? null : (_) => _toggleOption(i, g, o),
+      );
 
   /// 最下面固定的結帳區：內用外帶、預訂備註、合計；收款方式；主按鈕（或滑桿）
   Widget _payBar() {
@@ -1305,7 +1381,11 @@ class _PosScreenState extends State<PosScreen>
                 ],
                 if (_editing == null) ...[
                   const SizedBox(height: 6),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
+                  // 收款鈕排成一排、左右滑，結帳區不往上長（老闆 2026-12-17「明細擋到菜單」）
+                  SizedBox(
+                    height: 44,
+                    child: ListView(scrollDirection: Axis.horizontal, children: [
+                      for (final w in <Widget>[
                     if (s.payFirst || pick.method == 'cash')
                       for (final v in cashNotes(total))
                         SelectChip(
@@ -1366,7 +1446,10 @@ class _PosScreenState extends State<PosScreen>
                           label: const Text('送出・稍後收'),
                         ),
                       ),
-                  ]),
+                      ])
+                        Padding(padding: const EdgeInsets.only(right: 6), child: w),
+                    ]),
+                  ),
                 ],
                 const SizedBox(height: 8),
                 ReadOnlyGate(
