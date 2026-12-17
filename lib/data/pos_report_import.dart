@@ -288,7 +288,29 @@ class _Cols {
 }
 
 /// 只有幾點幾分、沒有日期的一格（「19:30」「19:30:05」）
-final _timeOnly = RegExp(r'^\d{1,2}[:：]\d{2}([:：]\d{2})?$');
+final _timeOnly = RegExp(
+    r'^(上午|下午|早上|晚上|凌晨|中午)?\s*\d{1,2}[:：]\d{2}([:：]\d{2})?\s*(am|pm|上午|下午)?$',
+    caseSensitive: false);
+
+/// 只有時間的一格（「19:30:00」「上午 02:10:00」「2:10 AM」）→ (時, 分, 秒)；看不懂回 null
+(int, int, int)? _clock(String raw) {
+  final v = raw.trim().replaceAll('：', ':');
+  if (!_timeOnly.hasMatch(v)) return null;
+  final m = RegExp(r'(\d{1,2}):(\d{2})(?::(\d{2}))?').firstMatch(v)!;
+  var hh = int.parse(m[1]!);
+  final mi = int.parse(m[2]!), ss = int.parse(m[3] ?? '0');
+  final pm = RegExp(r'(pm|下午|晚上)', caseSensitive: false).hasMatch(v);
+  final am = RegExp(r'(am|上午|早上|凌晨)', caseSensitive: false).hasMatch(v);
+  if (pm || am) {
+    if (hh < 1 || hh > 12) return null;
+    if (pm && hh != 12) hh += 12;
+    if (am && hh == 12) hh = 0;
+  } else if (RegExp('中午').hasMatch(v) && hh < 12) {
+    hh += 12;
+  }
+  if (hh > 23 || mi > 59 || ss > 59) return null;
+  return (hh, mi, ss);
+}
 
 /// [sample]＝表頭下面的幾列資料：用來分辨「有日期的欄」和「只有幾點的欄」
 /// （例如「日期」「結帳時間」分兩欄：結帳時間名字比較優先，但它只有幾點，不能拿來當日期；Codex P2）
@@ -489,13 +511,9 @@ bool _timed((DateTime, bool)? t) =>
   if (t == null || col.time == null) return t;
   // 有寫幾點就用它；剛好 00:00:00 多半是 Excel 的日期格自己補的，照樣接上時間那一欄（Codex P2）
   if (_timed(t)) return t;
-  final hm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$')
-      .firstMatch(_cell(r, col.time!).replaceAll('：', ':'));
-  if (hm == null) return t;
-  final hh = int.parse(hm[1]!),
-      mi = int.parse(hm[2]!),
-      ss = int.parse(hm[3] ?? '0');
-  if (hh > 23 || mi > 59 || ss > 59) return t;
+  final c = _clock(_cell(r, col.time!));
+  if (c == null) return t;
+  final (hh, mi, ss) = c;
   return (DateTime(t.$1.year, t.$1.month, t.$1.day, hh, mi, ss), true);
 }
 
@@ -649,7 +667,9 @@ PosReport readPosReport(
     final day = days.putIfAbsent(date, () => _Day(i + 1));
     // 付款金額另外一欄：收款照付款金額加，營業額每張訂單只算一次
     final firstOfOrder = orderId.isEmpty || countedSale.add('$date|$orderId');
-    if (col.payAmount != null) {
+    // 收款分好幾欄、另外有訂單金額：同一張訂單拆成幾列付款，營業額也只算一次（Codex P2）
+    if (col.payAmount != null ||
+        (col.payCols.isNotEmpty && col.payMethod == null && col.sale >= 0)) {
       if (firstOfOrder) day.sale += sale!;
     } else {
       day.sale += sale!;

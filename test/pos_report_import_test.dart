@@ -223,6 +223,31 @@ void main() {
   });
 
   group('Codex 找到的', () {
+    test('拆單付款又有訂單金額：營業額只算一次', () {
+      final r = readPosReport([
+        ['訂單編號', '日期', '訂單金額', '現金', '信用卡'],
+        ['A1', '2026/12/10', '1000', '400', '0'],
+        ['A1', '2026/12/10', '1000', '0', '600'],
+      ], saleKey: 'drink', now: DateTime(2026, 12, 17, 12));
+      expect(r.table.problem, isNull);
+      final j = r.table.rows.single.toJson().toString();
+      expect(j, isNot(contains('2000')));
+      expect(j, contains('1000'));
+    });
+
+    test('時間欄寫「上午 02:10:00」「2:10 AM」：照換日時間算前一天', () {
+      for (final t in ['上午 02:10:00', '2:10 AM', '下午 07:30']) {
+        final r = readPosReport([
+          ['日期', '結帳時間', '金額'],
+          ['2026/12/13', t, '500'],
+        ], saleKey: 'drink', now: DateTime(2026, 12, 17, 12));
+        expect(r.table.problem, isNull, reason: t);
+        expect(r.table.rows.single.date,
+            t == '下午 07:30' ? '2026-12-13' : '2026-12-12',
+            reason: t);
+      }
+    });
+
     test('同一張單分成現金、刷卡兩列：兩列都算，不當成重複', () {
       final r = readPosReport([
         ['訂單編號', '日期', '現金', '信用卡'],
