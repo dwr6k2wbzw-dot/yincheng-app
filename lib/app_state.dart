@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'data/invite_link.dart' show normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
 import 'data/repository.dart';
@@ -291,19 +292,38 @@ class AppState extends ChangeNotifier {
     SharedPreferences? prefs;
     try {
       prefs = await SharedPreferences.getInstance();
-    } catch (_) {
-      return;
-    }
-    final code = prefs.getString(pendingCodeKey);
+    } catch (_) {}
+    final local = prefs?.getString(pendingCodeKey);
+    // 必修 #4（公版）：建立帳號時邀請碼也存在帳號上，換手機、換瀏覽器點確認信登入也會自動加入。
+    // 帳號上的資料使用者改得到，所以一樣交給資料庫的 claim_invite 檢查碼對不對。
+    final saved = AppConfig.selfSignup ? repo.signupIntent.inviteCode : null;
+    final code = (local != null && local.isNotEmpty) ? local : saved;
     if (code == null || code.isEmpty || !repo.isSignedIn) return;
+    var tried = false;
     try {
       final n = await repo.claimInvite(code);
+      tried = true;
       inviteResult = n < 0 ? '邀請碼 $code 無效、已用過或已過期，請跟老闆要新的邀請碼。' : '已用邀請碼加入 $n 家店。';
+      // 只有帳號上的碼、而且已經是店家成員（例如在別台已經用這組碼加入過）：不用再跳「無效」嚇人
+      if (n < 0 && code == saved) {
+        try {
+          if ((await repo.myMemberships()).isNotEmpty) inviteResult = null;
+        } catch (_) {}
+      }
     } catch (e) {
       inviteResult = friendlyError(e);
     }
-    await prefs.remove(pendingCodeKey);
+    try {
+      await prefs?.remove(pendingCodeKey);
+    } catch (_) {}
+    // 帳號上的碼試過一次就清掉（連不上網就留著下次再試）
+    if (tried && saved != null && normalizeInviteCode(code) == saved) {
+      try {
+        await repo.clearSignupInviteCode();
+      } catch (_) {}
+    }
   }
+
 
   /// 已登入後輸入邀請碼加入店家
   Future<int> claimCode(String code) async {

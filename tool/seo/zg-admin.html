@@ -146,6 +146,18 @@ button, input, select { font: inherit; }
 .copy { margin-left: var(--space-xs); min-height: 32px; padding: 0 var(--space-xs); font-size: var(--text-xs); }
 @media (max-width: 52rem) { .detail { grid-template-columns: minmax(0, 1fr); } }
 
+/* 開通（匯款客戶，0284）：選付到哪天，按「開通到這天」 */
+.pay { grid-column: 1 / -1; display: grid; gap: var(--space-xs); padding: var(--space-md); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); }
+.pay h2 { font-size: var(--text-sm); font-weight: 600; color: var(--color-ink-2); margin: 0; }
+.payrow { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-sm); }
+.payrow .field { min-width: 0; }
+.payrow .field input { min-height: 40px; font-size: var(--text-sm); }
+.payrow .field.grow { flex: 1 1 14rem; }
+.pay .quick { display: flex; gap: var(--space-2xs); }
+.pay .quick .btn { min-height: 40px; padding: 0 var(--space-sm); }
+.paymsg { min-height: 1lh; font-size: var(--text-sm); color: var(--color-muted); }
+.paymsg.bad { color: var(--color-bad); } .paymsg.good { color: var(--color-good); }
+
 /* 店家明細：活動、訂位、營收（只畫一個系列，不用圖例） */
 .more { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-lg); padding-bottom: var(--space-md); border-bottom: 1px solid var(--color-rule); }
 .panel { min-width: 0; display: grid; gap: var(--space-xs); align-content: start; }
@@ -229,7 +241,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     </div>
 
     <div class="ledger" id="ledger" aria-live="polite"></div>
-    <p class="foot">只顯示筆數、時間和狀態，看不到客人、營收金額和員工資料。付款狀態要等綠界接好之後才會出現「已付費」。</p>
+    <p class="foot">只顯示筆數、時間和狀態，看不到客人、營收金額和員工資料。匯款的店：點開那一家，選「付到哪天」再按「開通到這天」；到那天 24:00 沒再開通，會自動變成「扣款失敗」。</p>
   </section>
 
   <section class="state" id="notAdmin" hidden>
@@ -287,6 +299,22 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var dd = Math.round(h / 24); return dd < 31 ? dd + ' 天前' : d(ts);
   }
   function ntd(n) { return 'NT$' + Number(n || 0).toLocaleString('zh-TW'); }
+  // 付到哪天（0284）：資料庫存的期限是那天台北 24:00，往前 1 毫秒就是那一天
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function ymdOf(x) { return x.getUTCFullYear() + '-' + two(x.getUTCMonth() + 1) + '-' + two(x.getUTCDate()); }
+  function todayYmd() { return ymdOf(tpe(Date.now())); }
+  function paidThrough(s) { return s.paid_until ? ymdOf(tpe(new Date(s.paid_until).getTime() - 1)) : null; }
+  function lapsed(s) { return !!s.paid_until && new Date(s.paid_until).getTime() <= Date.now(); }
+  function ymdText(v) { if (!v) return ''; var p = v.split('-'); return p[0] + '/' + p[1] + '/' + p[2] + '（' + WD[new Date(Date.UTC(+p[0], +p[1] - 1, +p[2])).getUTCDay()] + '）'; }
+  // 加幾個月（月底不夠就停在那個月最後一天：1/31 加一個月＝2/28）
+  function addMonths(v, n) {
+    var p = v.split('-'), y = +p[0], m = +p[1] - 1 + n, dd = +p[2];
+    y += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+    var last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+    return ymdOf(new Date(Date.UTC(y, m, Math.min(dd, last))));
+  }
+  // 從哪天往後加：還沒到期就接著付到的那天，沒付過或過期了就從今天
+  function payFrom(s) { var pt = paidThrough(s), t = todayYmd(); return pt && pt >= t && !lapsed(s) ? pt : t; }
   function isNew(s) { return Date.now() - new Date(s.created_at).getTime() < 7 * DAY; }
   function idle(s) { return !s.last_activity || Date.now() - new Date(s.last_activity).getTime() > 7 * DAY; }
 
@@ -294,7 +322,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function status(s) {
     if (!s.managed) return { t: '自家店', sub: '不收費', c: 's-plain', k: 'own' };
     if (s.delete_after) return { t: '申請刪除', sub: d(s.delete_after) + ' 刪除', c: 's-bad', k: 'ended' };
-    if (s.status === 'active') return { t: '已付費', sub: s.paid_until ? '付到 ' + d(s.paid_until) : '', c: 's-good', k: 'paid' };
+    if (s.status === 'active') {
+      // 付到那天過了＝扣款失敗（0284；資料庫每 10 分鐘把狀態改掉，這裡先照時間算）
+      if (lapsed(s)) return { t: '扣款失敗', sub: '付到 ' + ymdText(paidThrough(s)) + ' 已過期', c: 's-warn', k: 'ended' };
+      return { t: '已付費', sub: s.paid_until ? '付到 ' + ymdText(paidThrough(s)) : '', c: 's-good', k: 'paid' };
+    }
     if (s.status === 'past_due') return { t: '扣款失敗', sub: s.past_due_since ? d(s.past_due_since) + ' 起' : '', c: 's-warn', k: 'ended' };
     if (s.status === 'suspended') return { t: '停權', sub: '', c: 's-bad', k: 'ended' };
     if (s.status === 'cancelled') return { t: '已取消', sub: '', c: 's-bad', k: 'ended' };
@@ -366,15 +398,57 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ['店型', esc(KINDS[s.kind] || '沒選')],
       ['狀態', esc(st.t + (st.sub ? '，' + st.sub : ''))],
       ['試用到期', s.trial_ends_at ? dt(s.trial_ends_at) : '—'],
+      ['付到哪天', s.paid_until ? esc(ymdText(paidThrough(s)) + (lapsed(s) ? '（已過期）' : '')) : '—'],
       ['同一個老闆', (s.org_stores || 1) + ' 家店' + (s.managed ? '，每月 ' + ntd(monthly(s)) : '')],
       ['成員', esc(roles)],
       ['最近登入', esc(ago(s.last_sign_in))],
       ['最近操作', esc(ago(s.last_activity)) + (s.last_activity ? '，7 天內 ' + (s.actions_7d || 0) + ' 次' : '')],
       ['訂位頁', book]
     ];
-    return '<div class="detail"><div class="more" id="m-' + s.id + '">' + moreHtml(s.id) + '</div><div><h2>店家資料</h2><dl class="kv">' +
+    return '<div class="detail"><div class="more" id="m-' + s.id + '">' + moreHtml(s.id) + '</div>' + payBox(s) + '<div><h2>店家資料</h2><dl class="kv">' +
       kv.map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('') +
       '</dl></div><div><h2>各功能用了多少</h2><table class="usage"><thead><tr><th>功能</th><th class="r">筆數</th><th>最近一筆</th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
+  }
+
+  // 開通到某天（0284，匯款客戶）：只有自助註冊開的店；兩家店不收費、申請刪除中的要老闆先恢復
+  function payBox(s) {
+    if (!s.managed) return '';
+    if (s.delete_after) return '<div class="pay"><h2>開通（匯款）</h2><p class="note">這家店申請刪除中，要先請老闆在 App 的「方案與付款」恢復，才能開通。</p></div>';
+    var from = payFrom(s), t = todayYmd(), max = addMonths(t, 36);
+    var others = (s.org_stores || 1) - 1;
+    return '<div class="pay" id="pay-' + s.id + '"><h2>開通（匯款）</h2>' +
+      '<p class="note">' + (s.paid_until ? '目前付到 ' + esc(ymdText(paidThrough(s))) + (lapsed(s) ? '，已經過期。' : '。') : '還沒開通過。') +
+      '開通後馬上變成「已付費」，到選的那天 24:00 為止都能正常用；過了那天沒再開通，會自動變成「扣款失敗」。' +
+      (others > 0 ? '同一個老闆的另外 ' + others + ' 家店會一起開通。' : '') + '</p>' +
+      '<div class="payrow">' +
+      '<div class="field"><label for="pd-' + s.id + '">付到哪天</label><input type="date" id="pd-' + s.id + '" min="' + t + '" max="' + max + '" value="' + addMonths(from, 1) + '"></div>' +
+      '<div class="quick" role="group" aria-label="快速選日期"><button type="button" class="btn" data-plus="1" data-id="' + s.id + '">再一個月</button><button type="button" class="btn" data-plus="12" data-id="' + s.id + '">再一年</button></div>' +
+      '<div class="field grow"><label for="pn-' + s.id + '">備註（選填）</label><input type="text" id="pn-' + s.id + '" maxlength="200" placeholder="例如：12/17 匯款 990，帳號末五碼 12345" autocomplete="off"></div>' +
+      '<button type="button" class="btn primary" data-activate="' + s.id + '">開通到這天</button>' +
+      '</div><p class="paymsg" id="pm-' + s.id + '" role="status"></p></div>';
+  }
+  async function activate(id) {
+    var s = data.stores.find(function (x) { return x.id === id; }); if (!s) return;
+    var day = $('pd-' + id).value, note = $('pn-' + id).value.trim(), msg = $('pm-' + id), btn = document.querySelector('[data-activate="' + id + '"]');
+    var t = todayYmd();
+    msg.className = 'paymsg bad';
+    if (!day) { msg.textContent = '請選付到哪一天'; $('pd-' + id).focus(); return; }
+    if (day < t) { msg.textContent = '付到的日期不能比今天早'; $('pd-' + id).focus(); return; }
+    if (day > addMonths(t, 36)) { msg.textContent = '一次最多開通三年'; $('pd-' + id).focus(); return; }
+    var others = (s.org_stores || 1) - 1;
+    if (!window.confirm('把「' + s.name + '」' + (others > 0 ? '和同一個老闆的另外 ' + others + ' 家店' : '') + '開通到 ' + ymdText(day) + '？\n\n開通後馬上變成「已付費」，到那天 24:00 為止都能正常用。')) { msg.textContent = ''; return; }
+    btn.disabled = true; btn.textContent = '開通中…'; msg.className = 'paymsg'; msg.textContent = '';
+    var r = await sb.rpc('platform_admin_activate', { p_store: id, p_paid_through: day, p_note: note || null });
+    btn.disabled = false; btn.textContent = '開通到這天';
+    if (r.error) {
+      msg.className = 'paymsg bad';
+      var m = String(r.error.message || '').replace(/^ACTIVATE_[A-Z]+：/, '');
+      msg.textContent = r.error.code === 'PGRST202' ? '資料庫還沒有開通功能（0284 還沒上線）' : (r.error.code === '42501' && !/ACTIVATE_/.test(r.error.message || '') ? '這個帳號不是平台管理者' : '開通失敗：' + m);
+      return;
+    }
+    await load();
+    var after = $('pm-' + id);
+    if (after) { after.className = 'paymsg good'; after.textContent = '已開通到 ' + ymdText(day) + '。'; }
   }
 
   // 店家明細（0233）：點開才讀，讀過的記著；重新整理時清掉
@@ -567,6 +641,16 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       (navigator.clipboard ? navigator.clipboard.writeText(txt) : Promise.reject()).then(function () { cp.textContent = '已複製'; setTimeout(function () { cp.textContent = '複製'; }, 1600); }, function () { cp.textContent = '請手動複製'; });
       return;
     }
+    var act = ev.target.closest('[data-activate]'); if (act) { activate(act.getAttribute('data-activate')); return; }
+    var plus = ev.target.closest('[data-plus]');
+    if (plus) {
+      var pid = plus.getAttribute('data-id'), ps = data.stores.find(function (x) { return x.id === pid; }), inp = $('pd-' + pid);
+      if (ps && inp) {
+        var nd = addMonths(payFrom(ps), +plus.getAttribute('data-plus')), mx = addMonths(todayYmd(), 36);
+        inp.value = nd > mx ? mx : nd;
+      }
+      return;
+    }
     var rh = ev.target.closest('.rowhead');
     if (rh) {
       var id = rh.getAttribute('data-id'), s = data.stores.find(function (x) { return x.id === id; });
@@ -582,7 +666,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-10e';
+  var ADMIN_VERSION = '2026-12-17a';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });

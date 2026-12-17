@@ -35,6 +35,7 @@ import 'store_docs.dart';
 import 'support_ticket.dart';
 import 'pos.dart';
 import 'schedule_publish.dart';
+import 'signup_mail.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
@@ -204,11 +205,36 @@ class SupabaseRepository implements Repository {
   (double?,)? peekPettyCashBalance(String storeId) =>
       _peek(_ck('petty', [storeId]), (raw) => ((raw as Map)['v'] == null ? null : toDouble(raw['v']),));
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
     // 確認信的連結回到目前這個網址（GitHub Pages）
     final back = '${Uri.base.origin}${Uri.base.path}';
-    final r = await _db.auth.signUp(email: email.trim(), password: password, emailRedirectTo: back, captchaToken: captchaToken);
+    // 公版：邀請碼跟著帳號存（必修 #4）——在別的手機、瀏覽器點確認信再登入，也會自動加入
+    final r = await _db.auth.signUp(
+        email: email.trim(),
+        password: password,
+        emailRedirectTo: back,
+        captchaToken: captchaToken,
+        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode) : null);
     return r.session != null;
+  }
+
+  @override
+  Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
+    final back = '${Uri.base.origin}${Uri.base.path}';
+    try {
+      await _db.auth.resend(type: OtpType.signup, email: email.trim(), emailRedirectTo: back, captchaToken: captchaToken);
+    } on AuthException catch (e) {
+      throw SignupMailError(resendMailErrorText(e.message, statusCode: e.statusCode));
+    }
+  }
+
+  @override
+  ({String? inviteCode, bool? own}) get signupIntent =>
+      AppConfig.selfSignup ? signupIntentFrom(_db.auth.currentUser?.userMetadata) : (inviteCode: null, own: null);
+
+  @override
+  Future<void> clearSignupInviteCode() async {
+    await _db.auth.updateUser(UserAttributes(data: {'invite_code': null}));
   }
 
   // ---------------- 成員管理 ----------------
@@ -3066,6 +3092,28 @@ class SupabaseRepository implements Repository {
           String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) =>
       _revenueImport(storeId, rows, fileName, requestId, false, replace);
 
+  /// ops 0282：{"map": [{"key", "name", "line"}]} → key → 收款方式 id
+  static Map<String, String> _payMapOf(dynamic r) => {
+        for (final e in ((r is Map ? r['map'] : null) as List? ?? const []))
+          if (e is Map && e['key'] is String && e['line'] is String) e['key'] as String: e['line'] as String,
+      };
+
+  @override
+  Future<Map<String, String>> revenuePayMap(String storeId) async =>
+      _payMapOf(await _db.rpc('revenue_pay_map', params: {'p_store': storeId}));
+
+  @override
+  Future<Map<String, String>> saveRevenuePayMap(
+      String storeId, List<({String key, String name, String? lineId})> picks) async {
+    final r = await _db.rpc('revenue_pay_map_set', params: {
+      'p_store': storeId,
+      'p_map': [
+        for (final p in picks) {'key': p.key, 'name': p.name, 'line': p.lineId}
+      ],
+    });
+    return _payMapOf(r);
+  }
+
   @override
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async {
     final rows = await _db
@@ -4850,7 +4898,8 @@ class SupabaseRepository implements Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      DateTime? pickupAt}) async {
+      DateTime? pickupAt,
+      String? tableId}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -4865,6 +4914,8 @@ class SupabaseRepository implements Repository {
       },
       'p_source': source,
       'p_pickup_at': pickupAt?.toUtc().toIso8601String(),
+      // 櫃檯選的桌子（ops 0280）；沒選就不送
+      if (tableId != null) 'p_table': tableId,
     });
     final m = r as Map;
     return (id: m['id'] as String, number: (m['number'] as num).toInt(), total: (m['total'] as num).toInt());

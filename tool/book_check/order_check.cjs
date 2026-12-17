@@ -92,6 +92,33 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('正式版：外帶選幾點來拿');
+  {
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_menu_public') return [200, MENU];
+      if (fn === 'pos_order_place') return [200, { number: 5, view_key: 'd'.repeat(32), total: 30, status: 'pending' }];
+      if (fn === 'pos_order_view') return [200, { store: '測試早餐', number: 5, dine: 'out', table: null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: 30, items: [], pickup_at: new Date(Date.now() + 30 * 60e3).toISOString() }];
+      return [404, { message: 'x' }];
+    });
+    await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    await p.locator('[data-d="out"]').click();
+    ok(await p.locator('[data-k="30"]').count() === 1, '外帶出現幾點來拿');
+    await p.locator('[data-k="30"]').click();
+    await p.locator('[data-d="in"]').click();
+    ok(await p.locator('[data-k]').count() === 0, '內用不問幾點來拿');
+    await p.locator('[data-d="out"]').click();
+    await p.locator('[data-k="30"]').click();
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    const place = calls.find((c) => c.fn === 'pos_order_place');
+    const mins = place && place.body.p_pickup_at ? (new Date(place.body.p_pickup_at) - Date.now()) / 60e3 : -1;
+    ok(mins >= 29 && mins <= 36, '送出帶取餐時間（30 分鐘後，對齊 5 分鐘）');
+    ok((await p.locator('.where').textContent()).includes('來拿'), '看單頁寫幾點來拿');
+    await p.close();
+  }
+
   console.log('正式版：看單時網路斷一下，會自己再試');
   {
     let down = true;

@@ -38,7 +38,7 @@ import 'store_docs_screen.dart';
 import 'store_doc_ask_screen.dart';
 import 'attendance_settings_screen.dart';
 import 'change_password_screen.dart';
-import 'create_store_screen.dart';
+import 'no_store_screen.dart';
 import 'dashboard_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
@@ -200,8 +200,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     }
     final m = state.current;
     if (m == null && AppConfig.selfSignup) {
-      // 公版：還沒有任何店 → 自己建一家（ops 0119）
-      return col(Scaffold(body: CreateStoreView(onEnterCode: () => enterInviteCode(context))));
+      // 公版：還沒有任何店 → 自己建一家（ops 0119）；必修 #4：沒說要開店的先問「加入店家」還是「建立新的店」
+      return col(NoStoreView(onEnterCode: () => enterInviteCode(context)));
     }
     if (m == null) {
       return col(Scaffold(

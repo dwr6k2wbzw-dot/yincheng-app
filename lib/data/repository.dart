@@ -60,6 +60,14 @@ class AccountDeleteError implements Exception {
   String toString() => message;
 }
 
+/// 再寄一次確認信失敗（必修 #3）：message 是給使用者看的中文
+class SignupMailError implements Exception {
+  const SignupMailError(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
 class PasswordResetError implements Exception {
   const PasswordResetError(this.message);
   final String message;
@@ -83,8 +91,19 @@ abstract class Repository {
   Future<void> signIn(String email, String password, {String? captchaToken});
   Future<void> signOut();
 
-  /// 建立帳號。回傳 true：已直接登入；false：需要先到信箱點確認連結
-  Future<bool> signUp(String email, String password, {String? captchaToken});
+  /// 建立帳號。回傳 true：已直接登入；false：需要先到信箱點確認連結。
+  /// 公版（必修 #4，2026-12-17）：[inviteCode] 有給＝用邀請碼加入，邀請碼跟著帳號存起來（帳號資料），
+  /// 在別的手機、瀏覽器點確認信再登入也會自動加入；沒給＝自己開店。兩家店那一份不存
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode});
+
+  /// 再寄一次註冊確認信（公版，必修 #3）。失敗丟 [SignupMailError]（中文原因，含寄太多次）
+  Future<void> resendSignupEmail(String email, {String? captchaToken});
+
+  /// 建立帳號時記在帳號上的（必修 #4）：邀請碼（還沒用掉的）、是不是自己開店（null＝不知道，例如舊帳號）
+  ({String? inviteCode, bool? own}) get signupIntent;
+
+  /// 帳號上的邀請碼用過了（成功或不能用都算）：拿掉，之後不會再自動用一次
+  Future<void> clearSignupInviteCode();
 
   // 登入密碼（ops 0172，老闆 2026-11-29）
   /// 這個帳號被老闆重設過密碼、還沒自己設新的：登入後要先設新密碼
@@ -579,6 +598,11 @@ abstract class Repository {
   Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
       {bool replace = false});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
+  /// 匯入 POS 報表時付款方式記在哪個收款方式（ops 0282，用自己分類的店；老闆、店長）：
+  /// payMethodKey（去空白、小寫的寫法）→ 收款方式 id
+  Future<Map<String, String>> revenuePayMap(String storeId);
+  /// 存老闆選的（lineId 是 null＝不記了）；回存好之後的全部
+  Future<Map<String, String>> saveRevenuePayMap(String storeId, List<({String key, String name, String? lineId})> picks);
   /// 回（刪掉幾天、留下幾天）：匯入之後改過的、鎖帳月份的留著
   /// 回（刪掉幾天、留著幾天、放回原本手記的幾天）
   Future<(int, int, int)> undoRevenueImport(String batchId);
@@ -973,7 +997,8 @@ abstract class Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      DateTime? pickupAt});
+      DateTime? pickupAt,
+      String? tableId});
 
   Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
   Future<void> posAcceptOrder(String orderId);

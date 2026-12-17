@@ -183,8 +183,11 @@ class SelectChip extends StatelessWidget {
     this.selectedColor,
     this.visualDensity,
     this.showCheckmark,
+    this.large = false,
   });
   final Widget label;
+  /// 收銀台這種要快、要準的地方：外觀就是 44 點高、字大一點（點單 GPT 第四輪 P2-16）
+  final bool large;
   final bool selected;
   final ValueChanged<bool>? onSelected;
   final Widget? avatar;
@@ -207,8 +210,8 @@ class SelectChip extends StatelessWidget {
         child: AnimatedContainer(
           duration: AppMotion.fast,
           curve: AppMotion.curve,
-          constraints: const BoxConstraints(minHeight: 34),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          constraints: BoxConstraints(minHeight: large ? 44 : 34),
+          padding: EdgeInsets.symmetric(horizontal: large ? 14 : 12, vertical: large ? 10 : 6),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(AppRadius.sm),
@@ -217,7 +220,7 @@ class SelectChip extends StatelessWidget {
           child: IconTheme.merge(
             data: IconThemeData(size: 16, color: fg),
             child: DefaultTextStyle.merge(
-              style: TextStyle(fontSize: AppType.small, color: fg, fontWeight: selected ? AppFont.label : FontWeight.w400, height: 1.2),
+              style: TextStyle(fontSize: large ? AppType.body : AppType.small, color: fg, fontWeight: selected ? AppFont.label : FontWeight.w400, height: 1.2),
               child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (avatar != null) ...[avatar!, const SizedBox(width: 6)],
                 label,
@@ -231,7 +234,7 @@ class SelectChip extends StatelessWidget {
     chip = GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: enabled ? () => onSelected!(!selected) : null,
-      child: Padding(padding: const EdgeInsets.symmetric(vertical: 5), child: chip),
+      child: Padding(padding: EdgeInsets.symmetric(vertical: large ? 0 : 5), child: chip),
     );
     if (!enabled) chip = Opacity(opacity: 0.45, child: chip);
     if (tooltip != null) chip = Tooltip(message: tooltip!, child: chip);

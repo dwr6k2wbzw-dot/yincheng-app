@@ -28,7 +28,8 @@ class CreateStoreView extends StatefulWidget {
 
 class _CreateStoreViewState extends State<CreateStoreView> {
   final _store = TextEditingController();
-  final _me = TextEditingController();
+  // 名字先帶「老闆」，少打一次字（GPT 第四輪 P2-10）；可以改
+  final _me = TextEditingController(text: '老闆');
   bool _busy = false;
   // 店型不先幫他選（重測 12/10：預設選中最下面的「其他」（0272 起叫早餐店、小吃店），很多人沒看就建好了，進貨類別、收款方式都帶錯）
   String? _kind;
@@ -67,7 +68,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
   }
 
   // 自動更新：店名、名字打了一半就先不換新版（老闆 2026-12-08）
-  bool _filled() => _store.text.isNotEmpty || _me.text.isNotEmpty || _agreed;
+  bool _filled() => _store.text.isNotEmpty || (_me.text.isNotEmpty && _me.text != '老闆') || _agreed;
 
   @override
   void initState() {
@@ -91,7 +92,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('要登出嗎？'),
-        content: Text(_store.text.trim().isEmpty && _me.text.trim().isEmpty
+        content: Text(_store.text.trim().isEmpty && (_me.text.trim().isEmpty || _me.text.trim() == '老闆')
             ? '登出後要重新輸入 Email 和密碼才能回來。'
             : '剛填的店名、名字還沒存，登出後要重新填。'),
         actions: [

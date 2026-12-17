@@ -7,6 +7,7 @@ import '../services/reservation_xlsx.dart' show columnLetter;
 import 'booking_import.dart' show ImportIssue, normDate;
 import 'revenue_lines.dart';
 import 'biz_cutoff.dart';
+import 'pay_method_map.dart';
 
 /// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）。
 /// [lines]：用自己分類的店（ops 0185）照自己使用中的收款方式、營收分類
@@ -125,12 +126,20 @@ class RevenueImportTable {
 
   /// 認得的欄位（資料庫的欄位名稱，含 date）
   final List<String> columns;
+
+  /// POS 報表裡的付款方式記在哪個收款方式（ops 0282；只有用自己分類的店讀 POS 報表才有）。
+  /// 有對不到的（lineId 是 null）時 rows 是空的、problem 說要選，畫面請老闆選完再讀一次
+  final List<PayMethodUse> payMethods;
   const RevenueImportTable(
     this.rows, [
     this.problem,
     this.skipped = const [],
     this.columns = const [],
+    this.payMethods = const [],
   ]);
+
+  /// 有付款方式還沒選要記在哪
+  bool get needsPayMap => payMethods.any((u) => u.lineId == null);
 }
 
 /// 自己對應欄位（#32，三份報告 2026-12-04：舊系統匯出的欄名不一樣就整個看不懂）：
@@ -314,7 +323,8 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
 //   類型（小結／關帳）、操作完成時間（2026/11/10 23:58:01）、營業淨額、…、
 //   「現金(現金支付模組)期間系統營收」「信用卡(信用卡支付模組)期間系統營收」…（每種付款方式一欄）
 // 同 ops sync/ichef_payload.py：只算「關帳」列；營業日照這家店的換日時間切（預設早上 6 點：凌晨 1 點關帳算前一天；ops 0273）；
-// 信用卡＝刷卡、AE／美國運通＝AE、其他付款方式一律算現金（同日報表的算法）。
+// 固定欄位的店（隱城、小城外）：信用卡＝刷卡、AE／美國運通＝AE、其他付款方式一律算現金（同日報表的算法）。
+// 用自己分類的店（ops 0282）：每種付款方式照名字對到店自己的收款方式（pay_method_map.dart），對不到的請老闆選一次。
 // 報表沒有來客數，也沒有分酒水、餐食：營業淨額整筆記在使用者選的那一類，來客數匯入後再補。
 
 /// 表頭在第幾列（前 5 列裡有「操作完成時間」和「營業淨額」）；不是 iCHEF 關帳報表回傳 null
@@ -366,9 +376,13 @@ String _ichefPayKind(String name) {
 
 /// 讀 iCHEF 關帳報表：一個營業日一列。
 /// [saleKey]：營業淨額記在哪一欄（固定欄位的店：drinks_revenue／food_revenue…；用自己分類的店：sale:<id>）。
-/// 用自己分類的店：刷卡、AE 記在第一個「算刷卡手續費」的收款方式，其他記在第一個一般收款方式。
+/// 用自己分類的店：每種付款方式照 [payMap]（老闆選過的，payMethodKey → 收款方式 id）、同名、類別對到收款方式
+/// （ops 0282）；對不到的列在 payMethods，rows 先不給。
 RevenueImportTable readIchefCloseReport(List<List<String>> cells,
-    {RevenueLineSet lines = RevenueLineSet.empty, required String saleKey, int? cutoffMinutes}) {
+    {RevenueLineSet lines = RevenueLineSet.empty,
+    required String saleKey,
+    int? cutoffMinutes,
+    Map<String, String> payMap = const {}}) {
   final head = ichefCloseHeader(cells);
   if (head == null) return const RevenueImportTable([], '不是 iCHEF 的關帳報表');
   final h = cells[head];
@@ -386,20 +400,14 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
     for (var c = 0; c < h.length; c++)
       if (h[c].trim().endsWith('期間系統營收')) (c, _ichefPayKind(_ichefPayName(h[c]))),
   ];
+  // 用自己分類的店：每天每種付款方式的金額（日期 → 付款方式 → 金額）
+  final methods = <String, Map<String, double>>{};
   String at(List<String> r, int c) => c < r.length ? r[c].trim() : '';
   // 空白＝0；有字卻不是數字＝看不懂（回 null），那一天整天先不匯入，不當成 0（Codex P2）
   double? money(String s) => s.trim().isEmpty ? 0 : double.tryParse(normMoney(s));
 
-  RevenueLine? payLine(String bucket) {
-    for (final l in lines.shown('pay')) {
-      if (l.active && l.bucket == bucket) return l;
-    }
-    return null;
-  }
-
-  final cashLine = payLine('cash'), cardLine = payLine('card');
-  if (lines.inUse && (cashLine == null || cardLine == null)) {
-    return const RevenueImportTable([], '這家店的收款方式要至少有一個一般收款（例如現金）和一個刷卡類，才能讀 iCHEF 的報表');
+  if (lines.inUse && lines.pay.every((l) => !l.active)) {
+    return const RevenueImportTable([], '這家店還沒有使用中的收款方式，請先到「收款方式、營收分類」新增，才能讀 iCHEF 的報表');
   }
 
   final days = <String, ({int line, double cash, double card, double amex, double net, int closes})>{};
@@ -420,12 +428,15 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
     final net = money(at(r, netCol));
     String? bad = net == null ? '營業淨額「${at(r, netCol)}」' : null;
     var cash = 0.0, card = 0.0, amex = 0.0;
+    final rowMethods = <String, double>{};
     for (final (c, kind) in pays) {
       final v = money(at(r, c));
       if (v == null) {
         bad ??= '${_ichefPayName(h[c])}「${at(r, c)}」';
         continue;
       }
+      final name = _ichefPayName(h[c]);
+      rowMethods[name] = (rowMethods[name] ?? 0) + v;
       if (kind == 'card') {
         card += v;
       } else if (kind == 'amex') {
@@ -439,6 +450,10 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
       badDays.add(date);
       continue;
     }
+    final dm = methods.putIfAbsent(date, () => <String, double>{});
+    for (final e in rowMethods.entries) {
+      dm[e.key] = (dm[e.key] ?? 0) + e.value;
+    }
     final prev = days[date];
     days[date] = (
       line: prev?.line ?? i + 1,
@@ -451,8 +466,14 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
   }
   // 同一天有一筆看不懂，整天都不匯入（只加總看得懂的會少算）
   days.removeWhere((k, _) => badDays.contains(k));
+  methods.removeWhere((k, _) => !days.containsKey(k));
   if (days.isEmpty) {
     return RevenueImportTable(const [], skipped.isEmpty ? '報表裡沒有「關帳」的紀錄（只有小結，或日期區間沒有營業）' : skipped.first.text, skipped);
+  }
+  // 用自己分類的店：付款方式對到收款方式；有對不到的先請老闆選
+  final mapped = lines.inUse ? mapPayMethods(methods, lines, payMap) : null;
+  if (mapped != null && unmatchedPay(mapped.uses).isNotEmpty) {
+    return RevenueImportTable(const [], unmatchedPayText(mapped.uses), skipped, const [], mapped.uses);
   }
   String fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
   final keys = days.keys.toList()..sort();
@@ -463,9 +484,7 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
         date: k,
         values: lines.inUse
             ? {
-                'pay:${cashLine!.id}': fmt(days[k]!.cash),
-                // AE 也算刷卡類（同樣要算手續費）
-                'pay:${cardLine!.id}': fmt(days[k]!.card + days[k]!.amex),
+                for (final e in mapped!.byDay[k]!.entries) 'pay:${e.key}': fmt(e.value),
                 saleKey: fmt(days[k]!.net),
                 if (days[k]!.closes > 1) 'note': 'iCHEF 這天關帳 ${days[k]!.closes} 次，已加總',
               }
@@ -480,8 +499,9 @@ RevenueImportTable readIchefCloseReport(List<List<String>> cells,
   ];
   return RevenueImportTable(rows, null, skipped, [
     'date',
-    ...rows.first.values.keys,
-  ]);
+    // 用自己分類的店：每天用到的收款方式可能不一樣，全部列出來
+    ...(lines.inUse ? {for (final r in rows) ...r.values.keys} : rows.first.values.keys),
+  ], mapped?.uses ?? const []);
 }
 
 /// 全形數字換成半形

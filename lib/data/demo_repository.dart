@@ -43,6 +43,7 @@ import '../services/clock.dart';
 import 'schedule_publish.dart';
 import 'biz_cutoff.dart';
 import 'pos.dart';
+import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
@@ -595,6 +596,7 @@ class DemoRepository implements Repository {
   @override
   Future<void> signIn(String email, String password, {String? captchaToken}) async {
     await Future.delayed(const Duration(milliseconds: 300));
+    if (_unconfirmed.contains(email.trim().toLowerCase())) throw Exception('message: Email not confirmed,');
     // 換身分進來一律從範例的第一家店開始（掌櫃功能測試第二輪 #8：上次切到示範咖啡館，
     // 再用店長的連結進來會停在咖啡館、身分變正職，看起來像店長權限壞掉）
     try {
@@ -2004,12 +2006,36 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
+    // 畫面預覽（必修 #3）：網址加 ?verify=1＝跟正式版一樣要先到信箱確認，看得到「再寄一次」那一頁；
+    // 用這個 Email 直接登入會說還沒確認
+    if (Uri.base.queryParameters.containsKey('verify')) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      _unconfirmed.add(email.trim().toLowerCase());
+      return false;
+    }
     _signedUpHere = true;
+    _signupInvite = normalizeInviteCode(inviteCode);
     _startFresh();
     await signIn(email, password);
     return true;
   }
+
+  final _unconfirmed = <String>{};
+  String? _signupInvite;
+
+  @override
+  Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
+    await Future.delayed(const Duration(milliseconds: 400)); // 示範版不會真的寄信
+  }
+
+  /// 示範版：自己在這裡按「我要開店」建立的帳號＝自己開店（直接到取店名）；?as=new 這種沒說的＝先問要開店還是加入
+  @override
+  ({String? inviteCode, bool? own}) get signupIntent =>
+      (inviteCode: _signupInvite, own: _signedUpHere ? _signupInvite == null : null);
+
+  @override
+  Future<void> clearSignupInviteCode() async => _signupInvite = null;
 
   final _demoMembers = [
     MemberInfo(
@@ -5790,6 +5816,30 @@ class DemoRepository implements Repository {
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
     final trialEnds = DateTime.now().add(Duration(days: ended ? -1 : days));
+    // 畫面預覽（ops 0284）：?paid=2027-01-17＝平台後台開通到那天（使用中、已付到）；?paid=lapsed＝付到 10 天前，已經過期（只能看）
+    final paidQ = Uri.base.queryParameters['paid'];
+    final now = DateTime.now();
+    final paidDay = paidQ == 'lapsed'
+        ? DateTime(now.year, now.month, now.day - 10)
+        : (paidQ == null ? null : DateTime.tryParse(paidQ));
+    if (paidDay != null && !closing) {
+      final lapsed = !DateTime(paidDay.year, paidDay.month, paidDay.day + 1).isAfter(now);
+      final since = DateTime(paidDay.year, paidDay.month, paidDay.day + 1);
+      return SubscriptionStatus(
+        managed: true,
+        status: lapsed ? 'past_due' : 'active',
+        access: !lapsed || now.difference(since).inDays < 7 ? 'full' : 'readonly',
+        pastDueSince: lapsed ? since : null,
+        bookingPauseAt: lapsed ? since.add(const Duration(days: 21)) : null,
+        paidThrough: DateTime(paidDay.year, paidDay.month, paidDay.day),
+        storeCount: owners < 1 ? 1 : owners,
+        priceFirst: owner ? 990 : null,
+        priceExtra: owner ? 690 : null,
+        monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+        branchClosed: _demoClosedBranches.contains(storeId),
+        openStores: owners < 1 ? 1 : owners,
+      );
+    }
     return SubscriptionStatus(
       managed: true,
       status: closing ? 'cancelled' : 'trial',
@@ -6381,6 +6431,45 @@ class DemoRepository implements Repository {
 
   @override
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async => [...?_demoRevImports[storeId]];
+
+  // ops 0282：匯入 POS 報表時付款方式記在哪個收款方式（示範版放在記憶體，同 revenue_pay_map／revenue_pay_map_set）
+  final _demoPayMap = <String, Map<String, String>>{};
+
+  void _payMapGuard(String storeId) {
+    if (_staffAt(storeId)) throw Exception('message: 只有老闆、店長能匯入營收,');
+  }
+
+  @override
+  Future<Map<String, String>> revenuePayMap(String storeId) async {
+    _payMapGuard(storeId);
+    return Map.of(_demoPayMap[storeId] ?? const {});
+  }
+
+  @override
+  Future<Map<String, String>> saveRevenuePayMap(
+      String storeId, List<({String key, String name, String? lineId})> picks) async {
+    _payMapGuard(storeId);
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final pay = {for (final l in _linesOf(storeId)) if (l.kind == 'pay' && l.active) l.id};
+    for (final p in picks) {
+      if (p.key.isEmpty || p.key.length > 60 || p.key != p.key.toLowerCase() || RegExp(r'\s').hasMatch(p.key)) {
+        throw Exception('message: 付款方式的寫法不對：${p.key},');
+      }
+      if (p.lineId != null && !pay.contains(p.lineId)) {
+        throw Exception('message: 「${p.name}」選的不是這家店使用中的收款方式，請重新整理再選一次,');
+      }
+    }
+    final m = _demoPayMap.putIfAbsent(storeId, () => {});
+    for (final p in picks) {
+      if (p.lineId == null) {
+        m.remove(p.key);
+      } else {
+        m[p.key] = p.lineId!;
+      }
+    }
+    return Map.of(m);
+  }
 
   @override
   Future<(int, int, int)> undoRevenueImport(String batchId) async {
@@ -10813,16 +10902,17 @@ class DemoRepository implements Repository {
     return m;
   }
 
-  /// 範本（同 ops 0278 app.pos_template）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
+  /// 範本（同 ops 0278／0280 app.pos_template；西式的醬量最多選一個）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
   static const _posTpl = <String, (List<(String, String, int, int, List<(String, int)>)>, List<(String, List<String>, List<(String, int, bool, List<String>)>)>)>{
     'western': ([
       ('add', '加料', 0, 4, [('加蛋', 10), ('加起司', 10), ('加火腿', 15), ('加培根', 15)]),
-      ('req', '要求', 0, 4, [('不要醬', 0), ('少醬', 0), ('加辣', 0), ('切開', 0)]),
+      ('sauce', '醬量', 0, 1, [('少醬', 0), ('不要醬', 0)]),
+      ('req', '要求', 0, 2, [('加辣', 0), ('切開', 0)]),
       ('ice', '冰量', 1, 1, [('正常冰', 0), ('少冰', 0), ('去冰', 0), ('熱的', 5)]),
     ], [
-      ('蛋餅', ['add', 'req'], [('原味蛋餅', 30, true, []), ('火腿蛋餅', 40, true, []), ('起司蛋餅', 40, true, []), ('鮪魚蛋餅', 45, false, []), ('培根蛋餅', 45, false, []), ('玉米蛋餅', 40, false, [])]),
-      ('漢堡吐司', ['add', 'req'], [('豬肉漢堡', 45, true, []), ('雞腿漢堡', 65, false, []), ('火腿蛋吐司', 40, true, []), ('鮪魚吐司', 40, false, []), ('起司蛋吐司', 40, false, []), ('花生厚片', 30, false, [])]),
-      ('點心', ['req'], [('蘿蔔糕', 35, true, ['add']), ('薯餅', 25, true, []), ('雞塊', 40, false, []), ('熱狗', 20, false, [])]),
+      ('蛋餅', ['add', 'sauce', 'req'], [('原味蛋餅', 30, true, []), ('火腿蛋餅', 40, true, []), ('起司蛋餅', 40, true, []), ('鮪魚蛋餅', 45, false, []), ('培根蛋餅', 45, false, []), ('玉米蛋餅', 40, false, [])]),
+      ('漢堡吐司', ['add', 'sauce', 'req'], [('豬肉漢堡', 45, true, []), ('雞腿漢堡', 65, false, []), ('火腿蛋吐司', 40, true, []), ('鮪魚吐司', 40, false, []), ('起司蛋吐司', 40, false, []), ('花生厚片', 30, false, [])]),
+      ('點心', ['sauce', 'req'], [('蘿蔔糕', 35, true, ['add']), ('薯餅', 25, true, []), ('雞塊', 40, false, []), ('熱狗', 20, false, [])]),
       ('飲料', ['ice'], [('紅茶', 20, true, []), ('奶茶', 30, true, []), ('豆漿', 20, true, []), ('大冰奶', 35, false, []), ('咖啡', 40, false, [])]),
     ]),
     'chinese': ([
@@ -10940,7 +11030,8 @@ class DemoRepository implements Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      DateTime? pickupAt}) async {
+      DateTime? pickupAt,
+      String? tableId}) async {
     _roGuard();
     final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
     if (had != null) return (id: had.id, number: had.number, total: had.total);
@@ -10948,8 +11039,12 @@ class DemoRepository implements Repository {
     final priced = _posPrice(storeId, lines);
     final total = priced.fold<int>(0, (s, l) => s + l.lineTotal);
     if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
+    // 同資料庫 pos_order_create：桌子要是這家店的、只有內用
+    final table = tableId == null ? null : (_posTables[storeId] ?? const <PosTable>[]).where((t) => t.id == tableId && t.active).firstOrNull;
+    if (tableId != null && table == null) throw Exception('message: POS_ITEMS：這張桌子不能用,');
+    if (table != null && dine != 'in') throw Exception('message: POS_ITEMS：外帶不用選桌子,');
     final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
-        note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt);
+        note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt, tableName: table?.name);
     if (pay != null) await posPayOrder(r.id, pay, received: received);
     return (id: r.id, number: r.number, total: total);
   }
@@ -11204,6 +11299,9 @@ class DemoRepository implements Repository {
 
   /// 示範版的「收款自動寫進每日營收」，跟 ops 0278 `app.pos_revenue_sync` 同一套：
   /// 只換點單管的那幾格（收款方式、點單分類對到的營收分類），手動記的其他格子不動；匯入的那天不碰。
+  /// 每天點單上次帶進營收多少（營收 id → {分類 id: 金額}），同資料庫 daily_revenue.pos_lines（ops 0280）
+  final Map<String, Map<String, double>> _posRevLines = {};
+
   void _posSyncRevenue(String storeId, DateTime day) {
     final set = RevenueLineSet(_linesOf(storeId));
     if (!set.inUse) return;
@@ -11236,25 +11334,30 @@ class DemoRepository implements Repository {
       final id = saleLine(c.revenueLineId, c.name);
       if (id != null) calc[id] = (calc[id] ?? 0) + c.amount;
     }
-    final managed = <String>{
-      ...[
-        for (final m in const ['cash', 'mobile', 'card', 'delivery', 'other']) payLine(m),
-        for (final c in _posMenuOf(storeId).categories) saleLine(c.revenueLineId, c.name),
-        saleLine(null, null),
-      ].whereType<String>(),
-      ...calc.keys,
-    };
     final list = _revList(storeId);
     final had = list.where((e) => _sameDay(e.bizDate, day)).firstOrNull;
-    if (had != null && had.source != 'app') return;
-    final lines = <String, double>{
-      for (final e in (had?.lines ?? const <String, double>{}).entries) if (!managed.contains(e.key)) e.key: e.value,
-      for (final e in calc.entries) if (e.value > 0) e.key: e.value,
-    };
+    // 匯入、用檔案取代的那天不碰（同 ops 0280）
+    if (had != null && (had.source != 'app' || had.fileImportId != null)) return;
+    // 只換點單自己那一份（ops 0280）：這一格＝現在的 − 上次點單帶進來的 ＋ 這次點單算的；手動加的留著
+    final pos = <String, double>{for (final e in calc.entries) if (e.value > 0) e.key: e.value};
+    final prev = had == null ? const <String, double>{} : (_posRevLines[had.id] ?? const <String, double>{});
+    final lines = <String, double>{...?had?.lines};
+    for (final k in {...prev.keys, ...pos.keys}) {
+      final v = (lines[k] ?? 0) - (prev[k] ?? 0) + (pos[k] ?? 0);
+      if (v > 0) {
+        lines[k] = v;
+      } else {
+        lines.remove(k);
+      }
+    }
     if (had == null && lines.isEmpty) return;
+    final id = had?.id ?? 'rev${++_seq}';
     list.removeWhere((e) => e.id == had?.id);
+    // 實點現金、差額原因、來客數、備註照舊（GPT 第四輪 P0：原本實點現金會被清掉）
     list.add(RevenueEntry.withLines(
-        id: had?.id ?? 'rev${++_seq}', bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note));
+        id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
+        cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false));
+    _posRevLines[id] = pos;
   }
 
   @override
@@ -11267,7 +11370,8 @@ class DemoRepository implements Repository {
       String? guestName,
       String? phoneTail,
       String? parentId,
-      DateTime? pickupAt}) async {
+      DateTime? pickupAt,
+      String? tableName}) async {
     _roGuard();
     final priced = _posPrice(storeId, lines);
     // 同資料庫 pos_order_create：取餐時間要在 5 分鐘前到 7 天內
@@ -11286,7 +11390,7 @@ class DemoRepository implements Repository {
     final list = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     final oid = 'po-${++_posSeq}';
     list.add(PosOrder(
-      id: oid, bizDate: day, number: no, source: source, dine: dine,
+      id: oid, bizDate: day, number: no, source: source, dine: dine, tableName: tableName,
       total: priced.fold(0, (s, l) => s + l.lineTotal), itemCount: priced.fold(0, (s, l) => s + l.qty),
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
