@@ -43,6 +43,7 @@ import '../services/clock.dart';
 import 'schedule_publish.dart';
 import 'biz_cutoff.dart';
 import 'pos.dart';
+import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
@@ -595,6 +596,7 @@ class DemoRepository implements Repository {
   @override
   Future<void> signIn(String email, String password, {String? captchaToken}) async {
     await Future.delayed(const Duration(milliseconds: 300));
+    if (_unconfirmed.contains(email.trim().toLowerCase())) throw Exception('message: Email not confirmed,');
     // 換身分進來一律從範例的第一家店開始（掌櫃功能測試第二輪 #8：上次切到示範咖啡館，
     // 再用店長的連結進來會停在咖啡館、身分變正職，看起來像店長權限壞掉）
     try {
@@ -2004,12 +2006,36 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
+    // 畫面預覽（必修 #3）：網址加 ?verify=1＝跟正式版一樣要先到信箱確認，看得到「再寄一次」那一頁；
+    // 用這個 Email 直接登入會說還沒確認
+    if (Uri.base.queryParameters.containsKey('verify')) {
+      await Future.delayed(const Duration(milliseconds: 300));
+      _unconfirmed.add(email.trim().toLowerCase());
+      return false;
+    }
     _signedUpHere = true;
+    _signupInvite = normalizeInviteCode(inviteCode);
     _startFresh();
     await signIn(email, password);
     return true;
   }
+
+  final _unconfirmed = <String>{};
+  String? _signupInvite;
+
+  @override
+  Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
+    await Future.delayed(const Duration(milliseconds: 400)); // 示範版不會真的寄信
+  }
+
+  /// 示範版：自己在這裡按「我要開店」建立的帳號＝自己開店（直接到取店名）；?as=new 這種沒說的＝先問要開店還是加入
+  @override
+  ({String? inviteCode, bool? own}) get signupIntent =>
+      (inviteCode: _signupInvite, own: _signedUpHere ? _signupInvite == null : null);
+
+  @override
+  Future<void> clearSignupInviteCode() async => _signupInvite = null;
 
   final _demoMembers = [
     MemberInfo(
@@ -5790,6 +5816,30 @@ class DemoRepository implements Repository {
     final owner = m.role == Role.owner;
     final closing = _demoCloseUntil != null;
     final trialEnds = DateTime.now().add(Duration(days: ended ? -1 : days));
+    // 畫面預覽（ops 0284）：?paid=2027-01-17＝平台後台開通到那天（使用中、已付到）；?paid=lapsed＝付到 10 天前，已經過期（只能看）
+    final paidQ = Uri.base.queryParameters['paid'];
+    final now = DateTime.now();
+    final paidDay = paidQ == 'lapsed'
+        ? DateTime(now.year, now.month, now.day - 10)
+        : (paidQ == null ? null : DateTime.tryParse(paidQ));
+    if (paidDay != null && !closing) {
+      final lapsed = !DateTime(paidDay.year, paidDay.month, paidDay.day + 1).isAfter(now);
+      final since = DateTime(paidDay.year, paidDay.month, paidDay.day + 1);
+      return SubscriptionStatus(
+        managed: true,
+        status: lapsed ? 'past_due' : 'active',
+        access: !lapsed || now.difference(since).inDays < 7 ? 'full' : 'readonly',
+        pastDueSince: lapsed ? since : null,
+        bookingPauseAt: lapsed ? since.add(const Duration(days: 21)) : null,
+        paidThrough: DateTime(paidDay.year, paidDay.month, paidDay.day),
+        storeCount: owners < 1 ? 1 : owners,
+        priceFirst: owner ? 990 : null,
+        priceExtra: owner ? 690 : null,
+        monthlyTotal: owner ? 990 + 690 * ((owners < 1 ? 1 : owners) - 1) : null,
+        branchClosed: _demoClosedBranches.contains(storeId),
+        openStores: owners < 1 ? 1 : owners,
+      );
+    }
     return SubscriptionStatus(
       managed: true,
       status: closing ? 'cancelled' : 'trial',
