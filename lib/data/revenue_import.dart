@@ -500,7 +500,11 @@ String normMoney(String s) {
     RegExp(r'(?:NT\$|NTD|TWD|\$|元|圓|,|\s)', caseSensitive: false),
     '',
   );
-  final m = RegExp(r'^(\d+)\.0+$').firstMatch(v);
+  // 會計格式的負數「(1234)」＝-1234（Eats365 可以設定負數用括號顯示）；全形、數學減號換成半形
+  final neg = RegExp(r'^[(（](.+)[)）]$').firstMatch(v);
+  if (neg != null) v = '-${neg[1]}';
+  v = v.replaceFirst(RegExp(r'^[－−]'), '-');
+  final m = RegExp(r'^(-?\d+)\.0+$').firstMatch(v);
   return m == null ? v : m[1]!;
 }
 

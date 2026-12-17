@@ -1,0 +1,677 @@
+/// POS 報表上傳（老闆 2026-12-17「先做報表上傳」）：Eats365、肚肚，以及其他 POS 下載的
+/// 交易明細（一筆訂單一列）或每日報表（一天一列），照營業日加總成每天一列，交給資料庫的 revenue_import
+/// 預覽、匯入（跟營收搬家同一條路：同一天已經有營收就略過，不會重複算）。
+/// iCHEF 的小結／關帳報表照舊用 revenue_import.dart 的 readIchefCloseReport。
+///
+/// 欄名是照各家公開的說明文件和常見寫法整理的（Eats365 說明中心；肚肚的說明網站讀不到），
+/// 還沒有用真的檔案核對過：讀不懂時畫面會帶去「自己對應欄位」。
+library;
+
+import 'booking_import.dart' show ImportIssue;
+import 'biz_cutoff.dart';
+import 'revenue_import.dart';
+import 'revenue_lines.dart';
+
+/// 報表從哪一家 POS 來
+enum PosSource { auto, ichef, eats365, dudoo, other }
+
+extension PosSourceText on PosSource {
+  String get label => switch (this) {
+        PosSource.auto => '自動辨識',
+        PosSource.ichef => 'iCHEF',
+        PosSource.eats365 => 'Eats365',
+        PosSource.dudoo => '肚肚',
+        PosSource.other => '其他',
+      };
+
+  /// 去哪裡下載（給人看的）
+  String get howTo => switch (this) {
+        PosSource.auto =>
+          '直接選 POS 下載的 Excel 或 CSV，App 會自己認是哪一家的報表。認不出來可以自己對應欄位。',
+        PosSource.ichef =>
+          'iCHEF 後台「報表 → 小結／關帳」，選日期區間後下載 Excel。每天的現金、刷卡照關帳帶進來。',
+        PosSource.eats365 =>
+          'Eats365 後台「報表 → 交易報表」，選日期區間後匯出 Excel。作廢、退款的訂單不算，凌晨換日前的訂單算前一天。',
+        PosSource.dudoo => '肚肚店家後台的「報表」，下載交易紀錄或每日營業報表（Excel 或 CSV）。作廢、退款的訂單不算。',
+        PosSource.other => '任何 POS 下載的交易明細或每日報表都可以試試；欄名認不得的話，選完檔案可以自己對應欄位。',
+      };
+}
+
+/// 認哪一家：iCHEF 看表頭；Eats365、肚肚看檔名和前幾列有沒有寫到；都不是回 null
+PosSource? detectPos(List<List<String>> cells, {String? fileName}) {
+  if (isIchefCloseReport(cells)) return PosSource.ichef;
+  final top = [fileName ?? '', for (final r in cells.take(8)) r.join(' ')]
+      .join(' ')
+      .toLowerCase();
+  if (top.contains('eats365')) return PosSource.eats365;
+  if (top.contains('肚肚') || top.contains('dudoo')) return PosSource.dudoo;
+  return null;
+}
+
+/// 表頭：去掉空白、括號裡的單位（「淨銷售額 (NT$)」→「淨銷售額」）、標點，英文小寫
+String _key(String s) => s
+    .replaceAll(RegExp(r'[（(][^）)]*[）)]'), '')
+    .replaceAll(RegExp(r'[\s_\-.:：/／#*]+'), '')
+    .toLowerCase();
+
+// ---- 每一欄認得的寫法（越前面越優先）----
+
+/// 營業日（POS 已經照營業日算好）：不再照換日時間往前推
+const _bizDateNames = [
+  '營業日',
+  '營業日期',
+  '帳務日',
+  '帳務日期',
+  '營業日別',
+  'businessdate',
+  'businessday',
+  'tradingdate',
+  'accountingdate'
+];
+
+/// 結帳／付款時間（優先）、下單時間、一般的日期時間
+const _timeNames = [
+  '結帳時間',
+  '付款時間',
+  '支付時間',
+  '交易時間',
+  '完成時間',
+  '關帳時間',
+  '結單時間',
+  'checkouttime',
+  'paymenttime',
+  'paidtime',
+  'paidat',
+  'closedtime',
+  'closetime',
+  'settledtime',
+  'completedtime',
+  'transactiontime',
+  '下單時間',
+  '點餐時間',
+  '開單時間',
+  '建立時間',
+  '訂單時間',
+  '消費時間',
+  '來店時間',
+  'ordertime',
+  'ordereddate',
+  'createdtime',
+  'createdat',
+  'createtime',
+  'orderdatetime',
+  '日期時間',
+  '交易日期',
+  '訂單日期',
+  '結帳日期',
+  '消費日期',
+  '日期',
+  '時間',
+  'datetime',
+  'transactiondate',
+  'orderdate',
+  'date',
+  'time',
+];
+
+/// 營業額：淨額優先（扣掉折扣），沒有才用訂單金額、總計
+const _saleNames = [
+  '淨銷售額',
+  '銷售淨額',
+  '營業淨額',
+  '淨營業額',
+  '淨額',
+  '實收金額',
+  '實收',
+  '實際收款',
+  '銷售額',
+  '營業額',
+  '營收',
+  'netsales',
+  'netamount',
+  'netrevenue',
+  'net',
+  'sales',
+  'revenue',
+  '結帳金額',
+  '訂單金額',
+  '訂單總額',
+  '應收金額',
+  '消費金額',
+  '總金額',
+  '總計',
+  '合計',
+  '金額',
+  '總額',
+  'ordertotal',
+  'grandtotal',
+  'totalamount',
+  'total',
+  'amount',
+];
+
+/// 付款金額（一張訂單分兩種付款時，每一列是一種付款的金額）
+const _payAmountNames = [
+  '付款金額',
+  '支付金額',
+  '收款金額',
+  '實付金額',
+  'paymentamount',
+  'paidamount',
+  'tenderamount',
+  'amountpaid'
+];
+
+/// 付款方式（一筆訂單一列的報表）
+const _payMethodNames = [
+  '付款方式',
+  '支付方式',
+  '結帳方式',
+  '收款方式',
+  '付款類型',
+  '支付類型',
+  '付款別',
+  'paymentmethod',
+  'paymenttype',
+  'tender',
+  'tendertype',
+  'payment'
+];
+
+const _statusNames = [
+  '訂單狀態',
+  '交易狀態',
+  '結帳狀態',
+  '付款狀態',
+  '狀態',
+  'orderstatus',
+  'transactionstatus',
+  'paymentstatus',
+  'status'
+];
+
+const _orderNames = [
+  '訂單編號',
+  '訂單號碼',
+  '訂單號',
+  '單號',
+  '交易編號',
+  '交易序號',
+  '帳單編號',
+  '結帳單號',
+  'ordernumber',
+  'orderno',
+  'orderid',
+  'order',
+  'checknumber',
+  'billnumber',
+  'receiptnumber',
+  'transactionid'
+];
+
+const _guestNames = [
+  '來客數',
+  '用餐人數',
+  '人數',
+  '客數',
+  '來客',
+  '顧客人數',
+  '客人數',
+  'numberofcustomers',
+  'customers',
+  'noofguests',
+  'guests',
+  'guestcount',
+  'pax',
+  'covers'
+];
+
+/// 這些狀態的訂單不算（作廢、取消、退款、還沒結帳）
+final _excludedStatus = RegExp(
+    r'(void|cancel|refund|delete|unpaid|作廢|取消|退款|退貨|退單|註銷|刪除|未結|未付|未完成)',
+    caseSensitive: false);
+
+/// 一天一列的報表裡，一欄一種付款方式（「現金」「信用卡」「LINE Pay」）：欄名認得出來就算付款欄
+String? _payColumnKind(String header) {
+  final k = _key(header);
+  if (k.isEmpty) return null;
+  if (RegExp(r'^(ae|amex|美國運通|運通|americanexpress)').hasMatch(k)) return 'amex';
+  if (RegExp(r'^(信用卡|刷卡|creditcard|card|visa|master|jcb|銀聯|unionpay)')
+      .hasMatch(k)) return 'card';
+  if (RegExp(
+          r'^(現金|cash|linepay|街口|jkopay|applepay|googlepay|samsungpay|悠遊|easycard|一卡通|ipass|台灣pay|twpay|pxpay|全支付|全盈|悠遊付|icashpay|電子支付|行動支付|禮券|餐券|其他付款|其他支付)')
+      .hasMatch(k)) {
+    return 'cash';
+  }
+  return null;
+}
+
+/// 付款方式這一格寫的是哪一種：card 刷卡、amex、其他（現金、行動支付都算一般收款）
+String _payKind(String text) {
+  if (RegExp(r'(\bAE\b|AMEX|美國運通|American\s*Express)', caseSensitive: false)
+      .hasMatch(text)) return 'amex';
+  if (RegExp(r'(信用卡|刷卡|credit|card|visa|master|jcb|銀聯|union\s*pay)',
+          caseSensitive: false)
+      .hasMatch(text)) return 'card';
+  return 'cash';
+}
+
+/// 找到的欄位
+class _Cols {
+  final int date;
+  final bool bizDate;
+  final int sale;
+  final int? payAmount, payMethod, status, order, guests;
+  final List<(int, String)> payCols;
+
+  /// 日期、時間分兩欄的報表：時間那一欄
+  final int? time;
+  const _Cols(
+      this.date,
+      this.bizDate,
+      this.sale,
+      this.payAmount,
+      this.payMethod,
+      this.status,
+      this.order,
+      this.guests,
+      this.payCols,
+      this.time);
+}
+
+_Cols? _findCols(List<String> h) {
+  final keys = [for (final c in h) _key(c)];
+  int? pick(List<String> names, {Set<int> not = const {}}) {
+    for (final n in names) {
+      for (var c = 0; c < keys.length; c++) {
+        if (!not.contains(c) && keys[c] == n) return c;
+      }
+    }
+    return null;
+  }
+
+  final biz = pick(_bizDateNames);
+  final date = biz ?? pick(_timeNames);
+  if (date == null) return null;
+  final payCols = <(int, String)>[
+    for (var c = 0; c < h.length; c++)
+      if (c != date && _payColumnKind(h[c]) != null) (c, _payColumnKind(h[c])!),
+  ];
+  final payColSet = {for (final p in payCols) p.$1};
+  final payAmount = pick(_payAmountNames, not: {date});
+  final sale = pick(_saleNames, not: {date, ...payColSet}) ?? payAmount;
+  if (sale == null && payCols.isEmpty) return null;
+  return _Cols(
+    date,
+    biz != null,
+    sale ?? -1,
+    payAmount == sale ? null : payAmount,
+    pick(_payMethodNames, not: {date}),
+    pick(_statusNames, not: {date}),
+    pick(_orderNames, not: {date}),
+    pick(_guestNames, not: {date}),
+    payCols,
+    biz != null
+        ? null
+        : pick(
+            const ['時間', 'time', '結帳時間', '下單時間', 'checkouttime', 'ordertime'],
+            not: {date}),
+  );
+}
+
+/// POS 報表的表頭在第幾列（前 20 列裡，同時有日期和金額的那一列）；看不出來回 null
+int? posReportHeader(List<List<String>> cells) {
+  for (var i = 0; i < cells.length && i < 20; i++) {
+    if (_findCols(cells[i]) != null) return i;
+  }
+  return null;
+}
+
+/// 「2026/11/10 23:58:01」「2026-11-10T23:58:01+08:00」「2026/11/10 下午 11:58:01」「11/10/2026 11:58 PM」
+/// 「2026/11/10」、Excel 的日期時間序號 → (時間, 有沒有寫到幾點)；看不懂回 null
+(DateTime, bool)? posCellTime(String raw) {
+  var v = raw.trim().replaceAll('：', ':').replaceAllMapped(RegExp('[０-９]'),
+      (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFF10 + 0x30));
+  if (v.isEmpty) return null;
+  final pm = RegExp(r'(pm|下午|晚上)', caseSensitive: false).hasMatch(v);
+  final am = RegExp(r'(am|上午|早上|凌晨)', caseSensitive: false).hasMatch(v);
+  v = v
+      .replaceAll(RegExp(r'(am|pm|上午|下午|晚上|早上|凌晨)', caseSensitive: false), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  // 後面的時區、毫秒不管（POS 匯出的都是店家當地時間）
+  v = v.replaceFirstMapped(
+      RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$'),
+      (m) => m[1]!);
+  int? y, mo, d;
+  String? rest;
+  var m =
+      RegExp(r'^(\d{4})\s*[/\-.年]\s*(\d{1,2})\s*[/\-.月]\s*(\d{1,2})\s*日?(.*)$')
+          .firstMatch(v);
+  if (m != null) {
+    y = int.parse(m[1]!);
+    mo = int.parse(m[2]!);
+    d = int.parse(m[3]!);
+    rest = m[4];
+  } else {
+    m = RegExp(r'^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{4})(.*)$').firstMatch(v);
+    if (m != null) {
+      final a = int.parse(m[1]!), b = int.parse(m[2]!);
+      y = int.parse(m[3]!);
+      // 11/10/2026（月/日）；第一個數字大於 12 才是 日/月
+      (mo, d) = a > 12 ? (b, a) : (a, b);
+      rest = m[4];
+    }
+  }
+  if (y != null) {
+    final t = RegExp(r'^[\sT]*(?:(\d{1,2}):(\d{2})(?::(\d{2}))?)?\s*$')
+        .firstMatch(rest ?? '');
+    if (t == null) return null;
+    final hasTime = t[1] != null;
+    var hh = int.parse(t[1] ?? '0');
+    final mi = int.parse(t[2] ?? '0'), ss = int.parse(t[3] ?? '0');
+    if (pm && hh < 12) hh += 12;
+    if (am && hh == 12) hh = 0;
+    if (hh > 23 || mi > 59 || ss > 59) return null;
+    final dt = DateTime(y, mo!, d!, hh, mi, ss);
+    if (dt.year != y || dt.month != mo || dt.day != d)
+      return null; // 11/31 這種不存在的不收
+    return (dt, hasTime);
+  }
+  if (RegExp(r'^\d{5}(?:\.\d+)?$').hasMatch(v)) {
+    final serial = double.parse(v);
+    if (serial < 36526 || serial >= 73051) return null;
+    final u = DateTime.utc(1899, 12, 30)
+        .add(Duration(seconds: (serial * 86400).round()));
+    return (
+      DateTime(u.year, u.month, u.day, u.hour, u.minute, u.second),
+      serial != serial.floorToDouble()
+    );
+  }
+  return null;
+}
+
+String _ymd(DateTime d) =>
+    '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+/// 現在是哪個營業日（換日時間前算前一天）
+String currentBizDate(DateTime now, {int? cutoffMinutes}) {
+  final before =
+      now.hour * 60 + now.minute < (cutoffMinutes ?? bizCutoffMinutes);
+  return _ymd(before ? DateTime(now.year, now.month, now.day - 1) : now);
+}
+
+/// 讀 POS 報表的結果：每天一列＋給人看的說明
+class PosReport {
+  final RevenueImportTable table;
+
+  /// 預覽上面要說的（例如「作廢、退款 3 筆不算」「報表沒有付款方式」）
+  final List<String> notes;
+
+  /// 今天（還沒打烊）那一天先不匯入（使用者可以選「今天已經打烊，一起匯入」）
+  final String? heldToday;
+
+  /// 一筆訂單一列（true）或一天一列
+  final bool perOrder;
+  const PosReport(this.table,
+      {this.notes = const [], this.heldToday, this.perOrder = false});
+}
+
+class _Day {
+  int line;
+  double cash = 0, card = 0, amex = 0, sale = 0;
+  int guests = 0, orders = 0;
+  bool hasGuests = false;
+  _Day(this.line);
+}
+
+/// 讀 POS 報表（Eats365、肚肚、其他）：照營業日加總。
+/// [saleKey]：營業額記在哪一欄（同 readIchefCloseReport）；[now]：現在時間（判斷今天打烊了沒）；
+/// [includeToday]：今天已經打烊，今天也一起匯入。
+PosReport readPosReport(
+  List<List<String>> cells, {
+  RevenueLineSet lines = RevenueLineSet.empty,
+  required String saleKey,
+  required DateTime now,
+  int? cutoffMinutes,
+  bool includeToday = false,
+  String source = 'POS',
+}) {
+  final head = posReportHeader(cells);
+  if (head == null) {
+    return const PosReport(
+        RevenueImportTable([], '找不到日期和金額的欄位，看不出是哪一種 POS 報表'));
+  }
+  final h = cells[head];
+  final col = _findCols(h)!;
+  String at(List<String> r, int c) => c >= 0 && c < r.length ? r[c].trim() : '';
+  // 空白＝0；有字卻不是數字＝看不懂（null）
+  double? money(String s) {
+    final n = normMoney(s); // 「-」單獨一格也是 0
+    return n.isEmpty ? 0 : double.tryParse(n);
+  }
+
+  RevenueLine? payLine(String bucket) {
+    for (final l in lines.shown('pay')) {
+      if (l.active && l.bucket == bucket) return l;
+    }
+    return null;
+  }
+
+  final cashLine = payLine('cash'), cardLine = payLine('card');
+  if (lines.inUse && (cashLine == null || cardLine == null)) {
+    return const PosReport(
+        RevenueImportTable([], '這家店的收款方式要至少有一個一般收款（例如現金）和一個刷卡類，才能讀 POS 的報表'));
+  }
+
+  // 日期欄有沒有寫到幾點：有的話照換日時間分營業日；POS 已經給營業日的不再推
+  final body = [for (var i = head + 1; i < cells.length; i++) i];
+  // 日期、時間分兩欄：日期那格沒寫幾點就接上時間那一欄
+  (DateTime, bool)? when(List<String> r) {
+    final t = posCellTime(at(r, col.date));
+    if (t == null || t.$2 || col.time == null) return t;
+    final hm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$')
+        .firstMatch(at(r, col.time!).replaceAll('：', ':'));
+    if (hm == null) return t;
+    final hh = int.parse(hm[1]!),
+        mi = int.parse(hm[2]!),
+        ss = int.parse(hm[3] ?? '0');
+    if (hh > 23 || mi > 59 || ss > 59) return t;
+    return (DateTime(t.$1.year, t.$1.month, t.$1.day, hh, mi, ss), true);
+  }
+
+  final hasTimes = !col.bizDate &&
+      body.any((i) {
+        final t = when(cells[i]);
+        return t != null &&
+            t.$2 &&
+            (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0);
+      });
+  final cutoff = cutoffMinutes ?? bizCutoffMinutes;
+  final today = currentBizDate(now, cutoffMinutes: cutoff);
+
+  final days = <String, _Day>{};
+  final skipped = <ImportIssue>[];
+  final badDays = <String>{};
+  var excluded = 0, dupes = 0;
+  final seenOrders = <String, String>{}; // 訂單編號 → 第一次看到的「金額|付款方式」
+  final countedSale = <String>{}; // 付款金額另外一欄時：訂單金額每張只算一次
+  final orderIds = <String>{};
+  for (final i in body) {
+    final r = cells[i];
+    if (r.every((v) => v.trim().isEmpty)) continue;
+    final first = [for (final v in r.take(3)) _key(v)];
+    if (first.any((v) => const {
+          '合計',
+          '總計',
+          '小計',
+          '總和',
+          '加總',
+          'total',
+          'sum',
+          'subtotal',
+          'grandtotal'
+        }.contains(v))) continue;
+    final rawDate = at(r, col.date);
+    final t = when(r);
+    if (t == null) {
+      // 日期空白的（例如報表底下的說明）不算一天；有寫東西但看不懂才說
+      if (rawDate.isNotEmpty) skipped.add(ImportIssue(i + 1, '日期看不懂：$rawDate'));
+      continue;
+    }
+    if (col.status != null && _excludedStatus.hasMatch(at(r, col.status!))) {
+      excluded++;
+      continue;
+    }
+    final dt = t.$1;
+    final biz = hasTimes && dt.hour * 60 + dt.minute < cutoff
+        ? DateTime(dt.year, dt.month, dt.day - 1)
+        : dt;
+    final date = _ymd(biz);
+
+    final orderId = col.order == null ? '' : at(r, col.order!);
+    final saleText = col.sale >= 0 ? at(r, col.sale) : '';
+    var sale = col.sale >= 0 ? money(saleText) : 0.0;
+    String? bad = sale == null ? '金額「$saleText」' : null;
+    double? payAmt;
+    if (col.payAmount != null) {
+      payAmt = money(at(r, col.payAmount!));
+      if (payAmt == null) bad ??= '付款金額「${at(r, col.payAmount!)}」';
+    }
+    var cash = 0.0, card = 0.0, amex = 0.0;
+    if (col.payCols.isNotEmpty && col.payMethod == null) {
+      for (final (c, kind) in col.payCols) {
+        final v = money(at(r, c));
+        if (v == null) {
+          bad ??= '${h[c].trim()}「${at(r, c)}」';
+          continue;
+        }
+        if (kind == 'card') {
+          card += v;
+        } else if (kind == 'amex') {
+          amex += v;
+        } else {
+          cash += v;
+        }
+      }
+      if (col.sale < 0) sale = cash + card + amex;
+    }
+    if (bad != null) {
+      skipped.add(ImportIssue(i + 1, '$bad 不是金額，$date 這天先不匯入'));
+      badDays.add(date);
+      continue;
+    }
+
+    // 同一張訂單出現兩次：金額、付款方式都一樣＝重複的列，不再算
+    final method = col.payMethod == null ? '' : at(r, col.payMethod!);
+    if (orderId.isNotEmpty && col.payAmount == null) {
+      final sig = '$date|$saleText|$method';
+      if (seenOrders['$orderId|$sig'] != null) {
+        dupes++;
+        continue;
+      }
+      seenOrders['$orderId|$sig'] = sig;
+    }
+    final day = days.putIfAbsent(date, () => _Day(i + 1));
+    // 付款金額另外一欄：收款照付款金額加，營業額每張訂單只算一次
+    final firstOfOrder = orderId.isEmpty || countedSale.add('$date|$orderId');
+    if (col.payAmount != null) {
+      if (firstOfOrder) day.sale += sale!;
+    } else {
+      day.sale += sale!;
+    }
+    if (col.payCols.isEmpty || col.payMethod != null) {
+      final amt = payAmt ?? sale!;
+      switch (_payKind(method)) {
+        case 'card':
+          day.card += amt;
+        case 'amex':
+          day.amex += amt;
+        default:
+          day.cash += amt;
+      }
+    } else {
+      day.cash += cash;
+      day.card += card;
+      day.amex += amex;
+    }
+    if (col.guests != null && firstOfOrder) {
+      final g = double.tryParse(normGuests(at(r, col.guests!)));
+      if (g != null) {
+        day.guests += g.round();
+        day.hasGuests = true;
+      }
+    }
+    if (firstOfOrder) day.orders++;
+    if (orderId.isNotEmpty) orderIds.add(orderId);
+  }
+  days.removeWhere((k, _) => badDays.contains(k));
+
+  final perOrder = orderIds.isNotEmpty ||
+      col.payMethod != null ||
+      days.values.any((d) => d.orders > 1);
+  String? held;
+  if (!includeToday && perOrder && days.containsKey(today)) {
+    held = today;
+    final d = days.remove(today)!;
+    skipped.add(ImportIssue(d.line, '$today 是今天，可能還沒打烊，先不匯入'));
+  }
+  final notes = <String>[
+    if (excluded > 0) '作廢、取消、退款的 $excluded 筆訂單不算',
+    if (dupes > 0) '重複出現的 $dupes 列只算一次',
+    if (col.payMethod == null && col.payCols.isEmpty)
+      '報表沒有付款方式：收款先全部記在現金，匯入後可以在營收頁改',
+    if (hasTimes) '${bizCutoffText(cutoff)}前的訂單算前一天',
+    if (col.guests == null) '報表沒有來客數：匯入後到營收頁補，客單價才算得出來',
+  ];
+  if (days.isEmpty) {
+    final why = skipped.isNotEmpty
+        ? (held != null && skipped.length == 1
+            ? '報表裡只有今天的訂單，今天打烊後再匯入，或選「今天已經打烊，一起匯入」'
+            : skipped.first.text)
+        : excluded > 0
+            ? '報表裡的訂單都是作廢或退款的'
+            : '表頭下面沒有任何一天的營收';
+    return PosReport(RevenueImportTable(const [], why, skipped),
+        notes: notes, heldToday: held, perOrder: perOrder);
+  }
+
+  String fmt(double v) =>
+      v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
+  final keys = days.keys.toList()..sort();
+  final rows = <RevenueImportRow>[
+    for (final k in keys)
+      () {
+        final d = days[k]!;
+        final note = perOrder ? '$source 報表 ${d.orders} 筆訂單加總' : '';
+        return RevenueImportRow(
+          line: d.line,
+          date: k,
+          values: lines.inUse
+              ? {
+                  if (d.hasGuests) 'guests': '${d.guests}',
+                  'pay:${cashLine!.id}': fmt(d.cash),
+                  'pay:${cardLine!.id}':
+                      fmt(d.card + d.amex), // AE 也算刷卡類（同樣要算手續費）
+                  saleKey: fmt(d.sale),
+                  if (note.isNotEmpty) 'note': note,
+                }
+              : {
+                  if (d.hasGuests) 'guests': '${d.guests}',
+                  'cash': fmt(d.cash),
+                  'credit_card': fmt(d.card),
+                  'amex': fmt(d.amex),
+                  saleKey: fmt(d.sale),
+                  if (note.isNotEmpty) 'note': note,
+                },
+        );
+      }(),
+  ];
+  return PosReport(
+    RevenueImportTable(
+        rows, null, skipped, ['date', ...rows.first.values.keys]),
+    notes: notes,
+    heldToday: held,
+    perOrder: perOrder,
+  );
+}
