@@ -229,6 +229,11 @@ jobs:
           sed -i "s#__SUPABASE_URL__#$SAAS_URL#; s#__SUPABASE_KEY__#$SAAS_KEY#" "$out/order/index.html"
           grep -q "$SAAS_URL" "$out/order/index.html"
           python3 tool/saas_check.py legal "$out/order"
+          # 取餐叫號螢幕（ops 0285）：…/saas/call/?k=<店家代號>，店裡另一台平板或電視打開
+          rm -rf "$out/call" && mkdir -p "$out/call" && cp tool/call/index.html "$out/call/"
+          sed -i "s#__SUPABASE_URL__#$SAAS_URL#; s#__SUPABASE_KEY__#$SAAS_KEY#" "$out/call/index.html"
+          grep -q "$SAAS_URL" "$out/call/index.html"
+          python3 tool/saas_check.py legal "$out/call"
           rm -rf build/web/saas && cp -a "$out" build/web/saas
           # 公版的接到我的 AI 同意頁：…/connect/，在公版 App（…/saas/）的範圍外面（tool/connect）
           python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌櫃" "../saas/" "$SAAS_TURNSTILE"

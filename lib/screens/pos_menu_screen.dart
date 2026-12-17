@@ -9,6 +9,7 @@ import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
 import '../theme.dart';
+import '../services/brand_image.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/read_only.dart';
@@ -122,6 +123,20 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                     _sectionTitle('餐點', _canEdit ? () => _editItem(null) : null,
                         'pos-add-item'),
                     if (menu.items.isEmpty) _empty('還沒有餐點'),
+                    // 做成套餐（ops 0285）：主餐＋客人選一杯飲料，一頁設好
+                    if (_canEdit && menu.items.where((i) => i.active).length >= 2)
+                      ReadOnlyGate(
+                        label: '做成套餐',
+                        child: ListTile(
+                          key: const Key('pos-combo-new'),
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.lunch_dining_outlined),
+                          title: const Text('做成套餐'),
+                          subtitle: const Text('例如漢堡＋一杯飲料特價；飲料賣完，套餐裡也會跟著選不到'),
+                          trailing: const Icon(Icons.chevron_right),
+                          onTap: () => _editCombo(menu),
+                        ),
+                      ),
                     for (final c in [
                       ...menu.categories
                     ]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)))
@@ -297,6 +312,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           subtitle: Text([
             ntd(i.price),
             if (i.featured) '常用',
+            if (i.imagePath != null) '有照片',
             for (final g in menu.groupsOf(i)) g.name
           ].join('・')),
           // 停用的不顯示有貨開關（GPT 第四輪 P2-5）
@@ -436,8 +452,96 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   }
 
   // ---------------- 餐點 ----------------
+  // 修改餐點時的照片（選了就馬上傳、馬上換，不等按儲存）
+  String? _img;
+  bool _imgBusy = false;
+  bool _imgChanged = false;
+
+  Widget _photoRow(BuildContext ctx, StateSetter set, PosItem? it, String name, String price) {
+    if (it == null) {
+      return Text('存好之後可以加照片（客人掃碼點餐時看得到）',
+          style: TextStyle(color: AppColors.muted, fontSize: AppType.small));
+    }
+    final url = posImageUrl(_img);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text('照片', style: TextStyle(fontWeight: AppFont.heading)),
+      Text('只放在客人掃碼點餐的頁面；櫃檯照舊大字好按。',
+          style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      const SizedBox(height: 8),
+      Row(children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          child: SizedBox(
+            width: 72,
+            height: 72,
+            child: url == null
+                ? ColoredBox(color: AppColors.cardHigh, child: Icon(Icons.image_outlined, color: AppColors.muted))
+                : Image.network(url,
+                    key: const Key('pos-item-photo-img'),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) =>
+                        ColoredBox(color: AppColors.cardHigh, child: Icon(Icons.broken_image_outlined, color: AppColors.muted))),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            OutlinedButton.icon(
+              key: const Key('pos-item-photo'),
+              onPressed: _imgBusy ? null : () => _pickPhoto(ctx, set, it),
+              icon: const Icon(Icons.add_photo_alternate_outlined),
+              label: Text(url == null ? '選照片' : '換照片'),
+            ),
+            if (url != null)
+              TextButton(
+                key: const Key('pos-item-photo-remove'),
+                onPressed: _imgBusy ? null : () => _setPhoto(ctx, set, it, null),
+                child: const Text('拿掉照片'),
+              ),
+          ]),
+        ),
+      ]),
+      if (_imgBusy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+      const SizedBox(height: 4),
+    ]);
+  }
+
+  Future<void> _pickPhoto(BuildContext ctx, StateSetter set, PosItem it) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    PickedImage? img;
+    try {
+      img = await pickBrandImage('item');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
+    }
+    if (img == null || !ctx.mounted) return;
+    await _setPhoto(ctx, set, it, img);
+  }
+
+  Future<void> _setPhoto(BuildContext ctx, StateSetter set, PosItem it, PickedImage? img) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    void upd(VoidCallback f) => ctx.mounted ? set(f) : f();
+    upd(() => _imgBusy = true);
+    try {
+      final p = await _repo.setPosItemImage(_store, it.id,
+          bytes: img?.bytes, contentType: img?.contentType, oldPath: _img);
+      upd(() => _img = p);
+      _imgChanged = true;
+      markPosMenuChanged();
+      if (mounted) showMessage(context, img == null ? '照片拿掉了' : '照片換好了', top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      upd(() => _imgBusy = false);
+    }
+  }
+
   Future<void> _editItem(PosItem? it) async {
     final menu = _menu!;
+    _img = it?.imagePath;
+    _imgBusy = false;
+    _imgChanged = false;
     final name = TextEditingController(text: it?.name ?? '');
     final price = TextEditingController(text: it == null ? '' : '${it.price}');
     // 新的餐點才先帶第一個分類；原本沒分類的照舊沒分類（Codex P2）
@@ -522,6 +626,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                               title: Text('「${menu.categories.where((c) => c.id == cat).firstOrNull?.name ?? ''}」這一類都用一樣的選項'),
                             ),
                         ],
+                        const SizedBox(height: 12),
+                        _photoRow(ctx, set, it, name.text, price.text),
                         SwitchListTile(
                             key: const Key('pos-item-featured'),
                             contentPadding: EdgeInsets.zero,
@@ -563,6 +669,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 ),
               )),
     );
+    if (r != 'save' && _imgChanged) await _load(); // 只換了照片就關掉：菜單照樣更新
     if (r == 'save') {
       await _run(
           () => _repo.savePosItem(_store,
@@ -604,6 +711,146 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
               ));
       if (ok == true) await _run(() => _repo.deletePosItem(it.id), '餐點刪掉了');
     }
+  }
+
+  // ---------------- 套餐（ops 0285） ----------------
+  /// 主餐＋客人選一杯飲料、一個套餐價。飲料是連到菜單上的餐點：那杯賣完，套餐裡也選不到；銷售分析把套餐裡的份數算給那杯
+  Future<void> _editCombo(PosMenu menu) async {
+    final catOrder = {for (final (i, c) in menu.liveCategories.indexed) c.id: i};
+    final live = [for (final i in menu.items) if (i.active) i]..sort((a, b) {
+        final ca = catOrder[a.categoryId] ?? 999, cb = catOrder[b.categoryId] ?? 999;
+        return ca != cb ? ca.compareTo(cb) : a.sortOrder.compareTo(b.sortOrder);
+      });
+    String catName(PosItem i) => menu.categories.where((c) => c.id == i.categoryId).firstOrNull?.name ?? '';
+    bool isDrink(PosItem i) => RegExp(r'飲|茶|咖啡|豆漿|奶|果汁|可樂|拿鐵').hasMatch('${catName(i)}${i.name}');
+    String? mainId;
+    final name = TextEditingController(), price = TextEditingController();
+    var nameTouched = false;
+    final drinksDefault = [for (final i in live) if (isDrink(i)) i.id];
+    final picked = <String>{if (drinksDefault.length <= 12) ...drinksDefault};
+    String? err;
+    PosItem? byId(String? id) => live.where((i) => i.id == id).firstOrNull;
+    final r = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) {
+        final main = byId(mainId);
+        final drinks = [for (final i in live) if (picked.contains(i.id) && i.id != mainId) i];
+        final deltas = posComboDeltas(drinks);
+        final low = drinks.isEmpty ? null : drinks.map((d) => d.price).reduce((a, b) => a < b ? a : b);
+        return Padding(
+          padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + MediaQuery.viewInsetsOf(ctx).bottom),
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              const SheetTitle('做成套餐'),
+              Text('主餐＋客人選一杯飲料，一個套餐價。飲料加價照單點價錢差多少算，之後可以在下面「選項」裡改。',
+                  style: TextStyle(color: AppColors.muted)),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<String>(
+                key: const Key('pos-combo-main'),
+                initialValue: mainId,
+                decoration: const InputDecoration(labelText: '主餐'),
+                items: [
+                  for (final i in live)
+                    if (!isDrink(i)) DropdownMenuItem(value: i.id, child: Text('${i.name}　${ntd(i.price)}')),
+                  for (final i in live)
+                    if (isDrink(i)) DropdownMenuItem(value: i.id, child: Text('${i.name}　${ntd(i.price)}')),
+                ],
+                onChanged: (v) => set(() {
+                  mainId = v;
+                  picked.remove(v);
+                  if (!nameTouched) name.text = '${byId(v)?.name ?? ''}套餐';
+                }),
+              ),
+              TextField(
+                key: const Key('pos-combo-name'),
+                controller: name,
+                maxLength: 30,
+                onChanged: (_) => nameTouched = true,
+                decoration: const InputDecoration(labelText: '套餐名稱', hintText: '豬肉堡套餐'),
+              ),
+              NumberField.money(
+                key: const Key('pos-combo-price'),
+                controller: price,
+                grouping: false,
+                decoration: InputDecoration(
+                  labelText: '套餐價',
+                  prefixText: '\$ ',
+                  helperText: main != null && low != null ? '單點加起來 ${ntd(main.price + low)}（配最便宜的那杯）' : null,
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text('客人選哪一杯（選一杯）', style: TextStyle(fontWeight: AppFont.heading)),
+              const SizedBox(height: 6),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final i in live)
+                  if (i.id != mainId)
+                    SelectChip(
+                      key: Key('pos-combo-drink-${i.id}'),
+                      label: Text('${i.name} ${ntd(i.price)}'),
+                      selected: picked.contains(i.id),
+                      onSelected: (_) => set(() => picked.contains(i.id) ? picked.remove(i.id) : picked.add(i.id)),
+                    ),
+              ]),
+              if (drinks.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                Text('加價：${[for (final d in drinks) '${d.name} +${deltas[d.id]}'].join('、')}',
+                    key: const Key('pos-combo-deltas'),
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ],
+              if (err != null) FieldNote(err!),
+              const SizedBox(height: 8),
+              FilledButton(
+                key: const Key('pos-combo-save'),
+                onPressed: () {
+                  final p = int.tryParse(price.text.replaceAll(',', ''));
+                  final e = main == null
+                      ? '請選主餐'
+                      : name.text.trim().isEmpty
+                          ? '請填套餐名稱'
+                          : p == null
+                              ? '請填套餐價'
+                              : p > 99999
+                                  ? '價錢太大了'
+                                  : drinks.isEmpty
+                                      ? '至少選一杯飲料'
+                                      : null;
+                  if (e != null) return set(() => err = e);
+                  Navigator.pop(ctx, 'save');
+                },
+                child: const Text('建立套餐'),
+              ),
+            ]),
+          ),
+        );
+      }),
+    );
+    if (r != 'save') return;
+    final main = byId(mainId)!;
+    final drinks = [for (final i in live) if (picked.contains(i.id) && i.id != mainId) i];
+    final deltas = posComboDeltas(drinks);
+    final comboName = name.text.trim();
+    await _run(() async {
+      final same = posComboSameGroup(menu.groups, deltas);
+      final gid = same?.id ??
+          await _repo.savePosGroup(_store, name: posComboGroupName(menu.groups), min: 1, max: 1, options: [
+            for (final (n, d) in drinks.indexed)
+              PosOption(id: 'new-$n', groupId: '', name: d.name, priceDelta: deltas[d.id]!, itemId: d.id)
+          ]);
+      // 飲料都有的選項（例如冰量）、主餐的加料，一起放到套餐上
+      final shared = drinks.first.groupIds.where((g) => drinks.every((d) => d.groupIds.contains(g)));
+      await _repo.savePosItem(_store,
+          name: comboName,
+          price: int.parse(price.text.replaceAll(',', '')),
+          categoryId: main.categoryId,
+          sortOrder: menu.items.length,
+          groupIds: [
+            gid,
+            for (final g in main.groupIds) if (g != gid) g,
+            for (final g in shared) if (g != gid && !main.groupIds.contains(g)) g,
+          ]);
+    }, '套餐建好了：「$comboName」');
   }
 
   // ---------------- 選項群組 ----------------
@@ -740,8 +987,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                                     key: Key('pos-opt-name-$i'),
                                     controller: row.$2,
                                     maxLength: 20,
-                                    decoration: const InputDecoration(
-                                        labelText: '選項', counterText: ''))),
+                                    decoration: InputDecoration(
+                                        labelText: row.$1.itemId == null ? '選項' : '選項（連到菜單）',
+                                        counterText: ''))),
                             const SizedBox(width: 8),
                             Expanded(
                                 flex: 2,
@@ -813,7 +1061,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           name: n.text.trim(),
                           priceDelta:
                               int.tryParse(p.text.replaceAll(',', '')) ?? 0,
-                          soldOut: o.soldOut)
+                          soldOut: o.soldOut,
+                          // 套餐連到餐點的選項（ops 0285）改名字、加價照樣連著
+                          itemId: o.itemId)
                   ]),
           '選項存好了');
     } else if (r == 'delete' && g != null) {

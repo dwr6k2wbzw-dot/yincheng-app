@@ -1,4 +1,4 @@
-// 客人點餐頁（tool/order）檢查：示範版點一份送出、外帶沒稱呼擋下、暫停時不能送、正式版送出的參數。
+// 客人點餐頁（tool/order）檢查：示範版點一份送出、外帶沒稱呼擋下、暫停時不能送、正式版送出的參數、餐點照片。
 // 用法：mkdir -p /tmp/oc/order /tmp/oc/demo && sed 's#__SUPABASE_URL__#https://abc.supabase.co#;s#__SUPABASE_KEY__#sb_publishable_x#' tool/order/index.html > /tmp/oc/order/index.html
 //       sed 's#__SUPABASE_URL__#demo#;s#__SUPABASE_KEY__#demo#' tool/order/index.html > /tmp/oc/demo/index.html
 //       cd /tmp/oc && python3 -m http.server 8768 &   然後 node tool/book_check/order_check.cjs（PORT= 可改埠號）
@@ -22,6 +22,7 @@ async function page(b, url, routes) {
   const p = await b.newPage({ viewport: { width: 390, height: 844 } });
   const calls = [];
   if (routes) await p.route('https://abc.supabase.co/**', async (r) => {
+    if (r.request().url().includes('/storage/v1/')) return r.fulfill({ status: 404, body: '' }); // 照片（ops 0285）
     const fn = r.request().url().split('/rpc/')[1];
     const body = JSON.parse(r.request().postData() || '{}');
     calls.push({ fn, body });
@@ -231,6 +232,22 @@ async function page(b, url, routes) {
     await p.waitForFunction(() => new URLSearchParams(location.search).get('v') === 'vk1');
     const keys = calls.filter((c) => c.fn === 'pos_order_place').map((c) => c.body.p_client_key);
     ok(keys.length === 2 && keys[0] === keys[1], '再送一次用同一個訂單代號');
+    await p.close();
+  }
+
+  console.log('正式版：餐點照片（ops 0285）只放自己店資料夾的檔名');
+  {
+    const SID = '0f1e2d3c-4b5a-6978-8a9b-0c1d2e3f4a5b';
+    const m = JSON.parse(JSON.stringify(MENU));
+    m.items[0].image = SID + '/item-abc123.jpg';
+    m.items[1].image = 'https://evil.example/x.jpg"onerror="alert(1)';
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => fn === 'pos_menu_public' ? [200, m] : [200, {}]);
+    await p.waitForSelector('[data-item]');
+    const src = await p.locator('[data-item="00000000-0000-4000-8000-000000000001"] img').getAttribute('src');
+    ok(src === 'https://abc.supabase.co/storage/v1/object/public/pos-images/' + SID + '/item-abc123.jpg', '有照片的餐點放小照片');
+    ok(await p.locator('[data-item="00000000-0000-4000-8000-000000000002"] img').count() === 0, '奇怪的網址不放');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000002"]').click();
+    ok(await p.locator('#sheetIn img').count() === 0, '選項框也不放奇怪的網址');
     await p.close();
   }
 

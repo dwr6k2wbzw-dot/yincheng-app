@@ -8,6 +8,7 @@ import '../data/pos.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'pos_sales_screen.dart';
 
 Future<void> showPosDaySheet(BuildContext context, Membership m) =>
     showModalBottomSheet<void>(
@@ -68,6 +69,17 @@ class _PosDaySheetState extends State<_PosDaySheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SheetTitle('點單收款'),
+            // 銷售分析（ops 0285）：哪樣賣最多、幾點最忙
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton.icon(
+                key: const Key('pos-sales-open'),
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership))),
+                icon: const Icon(Icons.bar_chart),
+                label: const Text('銷售分析：排行、時段'),
+              ),
+            ),
             Row(children: [
               IconButton(
                   key: const Key('pos-day-prev'),
