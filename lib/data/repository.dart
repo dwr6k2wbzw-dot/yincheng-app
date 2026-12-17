@@ -1010,6 +1010,10 @@ abstract class Repository {
   Future<void> posCancelOrder(String orderId, String reason);
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
+  /// 銷售分析（ops 0285；老闆、店長、正職）：[from]～[to] 收到錢的單，餐點排行、選項排行、每小時幾張單
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to);
+  /// 換餐點照片（老闆、店長；ops 0285）：[bytes] 空的＝拿掉照片。先傳新的、換好再刪舊的；回新的路徑
+  Future<String?> setPosItemImage(String storeId, String itemId, {Uint8List? bytes, String? contentType, String? oldPath});
   /// 桌子（客人掃桌上的 QR）
   Future<List<PosTable>> posTables(String storeId);
   /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了

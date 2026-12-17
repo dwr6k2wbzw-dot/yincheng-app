@@ -12,7 +12,7 @@ class PickedImage {
   const PickedImage(this.bytes, this.contentType);
 }
 
-/// kind：logo（保留透明背景）／hero（封面照）。取消時回傳 null；讀不到、太大、太小會丟錯（訊息是中文）
+/// kind：logo（保留透明背景）／hero（封面照）／item（點單餐點照片，ops 0285：長邊 1200、2MB 以內）。取消時回傳 null；讀不到、太大、太小會丟錯（訊息是中文）
 Future<PickedImage?> pickBrandImage(String kind) async {
   final r = await _ycPickBrandImage(kind.toJS).toDart;
   if (r == null) return null;

@@ -10999,7 +10999,7 @@ class DemoRepository implements Repository {
         if (byId[i.id] case final r?)
           PosItem(id: i.id, categoryId: i.categoryId, name: r.containsKey('name') ? (r['name'] as String).trim() : i.name,
               price: r['price'] as int? ?? i.price, sortOrder: i.sortOrder, active: r['active'] as bool? ?? i.active,
-              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured, featuredSort: i.featuredSort)
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured, featuredSort: i.featuredSort, imagePath: i.imagePath)
         else
           i
     ]));
@@ -11102,7 +11102,7 @@ class DemoRepository implements Repository {
         items: [
           for (final i in m.items)
             i.categoryId == id
-                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: i.featuredSort)
+                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: i.featuredSort, imagePath: i.imagePath)
                 : i
         ],
         groups: m.groups,
@@ -11128,7 +11128,7 @@ class DemoRepository implements Repository {
     final it = PosItem(
         id: iid, categoryId: categoryId, name: name.trim(), price: price, sortOrder: sortOrder, active: active,
         soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false,
-        featuredSort: old?.featuredSort ?? 0);
+        featuredSort: old?.featuredSort ?? 0, imagePath: old?.imagePath);
     _setMenu(storeId, PosMenu(
         categories: m.categories, items: [for (final x in m.items) if (x.id != iid) x, it], groups: m.groups, settings: m.settings));
     return iid;
@@ -11143,7 +11143,7 @@ class DemoRepository implements Repository {
       for (final i in m.items)
         if (rank[i.id] case final r?)
           PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
-              soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: r)
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: r, imagePath: i.imagePath)
         else
           i
     ]));
@@ -11168,7 +11168,8 @@ class DemoRepository implements Repository {
       for (final (i, o) in options.indexed)
         PosOption(
             id: o.id.startsWith('new-') ? 'po-${++_posSeq}' : o.id,
-            groupId: gid, name: o.name.trim(), priceDelta: o.priceDelta, sortOrder: i, active: o.active, soldOut: o.soldOut)
+            groupId: gid, name: o.name.trim(), priceDelta: o.priceDelta, sortOrder: i, active: o.active, soldOut: o.soldOut,
+            itemId: o.itemId)
     ]);
     _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: [for (final x in m.groups) if (x.id != gid) x, g], settings: m.settings));
     return gid;
@@ -11184,7 +11185,8 @@ class DemoRepository implements Repository {
         items: [
           for (final i in m.items)
             PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
-                soldOut: i.soldOut, groupIds: [for (final g in i.groupIds) if (g != id) g], featured: i.featured)
+                soldOut: i.soldOut, groupIds: [for (final g in i.groupIds) if (g != id) g], featured: i.featured,
+                featuredSort: i.featuredSort, imagePath: i.imagePath)
         ],
         groups: [for (final g in m.groups) if (g.id != id) g],
         settings: m.settings,
@@ -11229,12 +11231,15 @@ class DemoRepository implements Repository {
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
     final all = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
+    _posPublishCall(storeId); // 剛建的單（點單分頁每 10 秒讀一次）也寫給示範叫號頁
     return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday)) o];
   }
 
   @override
-  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async =>
-      [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async {
+    _posPublishCall(storeId);
+    return [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
+  }
 
   /// 跟資料庫 pos_price_items 同一套：伺服器算錢、檢查下架賣完、必選
   List<PosOrderLine> _posPrice(String storeId, List<PosDraftLine> lines) {
@@ -11254,7 +11259,10 @@ class DemoRepository implements Repository {
         final unit = it.price + opts.fold<int>(0, (s, x) => s + x.$2.priceDelta);
         return PosOrderLine(
             id: 'pl-${++_posSeq}', itemId: it.id, name: it.name, unitPrice: unit, qty: l.qty,
-            options: [for (final x in opts) {'id': x.$2.id, 'group': x.$1.name, 'name': x.$2.name, 'price': x.$2.priceDelta}],
+            options: [
+              for (final x in opts)
+                {'id': x.$2.id, 'group': x.$1.name, 'name': x.$2.name, 'price': x.$2.priceDelta, if (x.$2.itemId != null) 'item': x.$2.itemId}
+            ],
             lineTotal: unit * l.qty, note: l.note);
       }()
     ];
@@ -11289,10 +11297,41 @@ class DemoRepository implements Repository {
     throw Exception('找不到這張單');
   }
 
+  /// 示範版的取餐叫號螢幕（ops 0285 pos_call_board 同一套）：號碼寫在這台瀏覽器（shared_preferences → localStorage），
+  /// 示範叫號頁（…/call/）讀它；按完成的時間記在這裡，10 分鐘後叫號頁自己拿掉
+  final Map<String, DateTime> _posReadyAt = {};
+  void _posPublishCall(String storeId) {
+    if (!kIsWeb) return;
+    final key = _posMenuOf(storeId).settings.publicKey;
+    if (key.isEmpty) return;
+    final today = bizToday(), now = DateTime.now();
+    final list = [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_day(o.bizDate) == _day(today)) o];
+    final making = [
+      for (final o in list)
+        if (o.status == 'open' && (o.makeStatus == 'todo' || o.makeStatus == 'doing') &&
+            (o.pickupAt == null || !o.pickupAt!.isAfter(now.add(const Duration(minutes: 20)))))
+          o.number
+    ]..sort();
+    final ready = [
+      for (final o in list)
+        if (o.status != 'cancelled' && (o.makeStatus == 'done' || o.makeStatus == 'served') && _posReadyAt[o.id] != null)
+          {'n': o.number, 't': _posReadyAt[o.id]!.millisecondsSinceEpoch}
+    ];
+    final body = jsonEncode({'store': _posStoreName(storeId), 'making': making, 'ready': ready});
+    SharedPreferences.getInstance().then((p) => p.setString('zg_demo_call_$key', body)).catchError((_) => false);
+  }
+
+  String _posStoreName(String storeId) =>
+      storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
+
   void _posPut(String orderId, PosOrder Function(PosOrder) f) {
     final (store, i) = _posFind(orderId);
     final old = _posOrdersBy[store]![i];
     final now = _posOrdersBy[store]![i] = _posTouch(f(old));
+    final ready = now.makeStatus == 'done' || now.makeStatus == 'served';
+    if (ready && !(old.makeStatus == 'done' || old.makeStatus == 'served')) _posReadyAt[now.id] = DateTime.now();
+    if (!ready) _posReadyAt.remove(now.id);
+    _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
     if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) _posSyncRevenue(store, now.bizDate);
   }
@@ -11397,6 +11436,7 @@ class DemoRepository implements Repository {
       phoneTail: (phoneTail ?? '').isEmpty ? null : phoneTail,
       parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey, pickupAt: pickupAt,
     ));
+    _posPublishCall(storeId);
     return (id: oid, number: no);
   }
 
@@ -11458,6 +11498,39 @@ class DemoRepository implements Repository {
 
   @override
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async => _posDaySummaryOf(storeId, date);
+
+  @override
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to) async {
+    if (to.isBefore(from) || to.difference(from).inDays > 92) throw Exception('message: 日期範圍不對（最多 93 天）,');
+    final m = _posMenuOf(storeId);
+    final r = posSalesReportFrom(_posOrdersBy[storeId] ?? const <PosOrder>[], from, to);
+    // 名字照菜單現在的（跟資料庫一樣）
+    return PosSalesReport(from: r.from, to: r.to, orders: r.orders, amount: r.amount, qty: r.qty, options: r.options, hours: r.hours, items: [
+      for (final i in r.items)
+        PosSalesItem(
+            itemId: i.itemId,
+            name: m.items.where((x) => x.id == i.itemId).firstOrNull?.name ?? i.name,
+            qty: i.qty,
+            amount: i.amount,
+            comboQty: i.comboQty)
+    ]);
+  }
+
+  @override
+  Future<String?> setPosItemImage(String storeId, String itemId, {Uint8List? bytes, String? contentType, String? oldPath}) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    // 示範版不上傳：照片放在記憶體（data URL），重新整理就沒了
+    final path = bytes == null ? null : 'data:${contentType ?? 'image/jpeg'};base64,${base64Encode(bytes)}';
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        i.id == itemId
+            ? PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
+                soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: i.featuredSort, imagePath: path)
+            : i
+    ]));
+    return path;
+  }
 
   PosDaySummary _posDaySummaryOf(String storeId, DateTime date) {
     final m = _posMenuOf(storeId);

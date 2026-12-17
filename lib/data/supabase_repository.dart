@@ -4825,7 +4825,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> deletePosItem(String id) => _db.from('pos_items').delete().eq('id', id);
+  Future<void> deletePosItem(String id) async {
+    final row = await _db.from('pos_items').select('image_path').eq('id', id).maybeSingle();
+    await _db.from('pos_items').delete().eq('id', id);
+    // 餐點刪掉了，照片也刪（ops 0285；刪不掉就留著，每家最多 300 張）
+    final img = row?['image_path'] as String?;
+    if (img != null) {
+      try {
+        await _db.storage.from('pos-images').remove([img]);
+      } catch (_) {}
+    }
+  }
 
   @override
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
@@ -4852,7 +4862,9 @@ class SupabaseRepository implements Repository {
       if (!keep.contains(o['id'])) await _db.from('pos_options').delete().eq('id', o['id'] as String);
     }
     for (final (i, o) in options.indexed) {
-      final r = {'name': o.name.trim(), 'price_delta': o.priceDelta, 'sort_order': i, 'sold_out': o.soldOut, 'active': o.active};
+      final r = {'name': o.name.trim(), 'price_delta': o.priceDelta, 'sort_order': i, 'sold_out': o.soldOut, 'active': o.active,
+        // 套餐連到餐點的選項（ops 0285）；沒連的不送，資料庫還沒 0285 時照舊存得了
+        if (o.itemId != null) 'item_id': o.itemId};
       if (o.id.startsWith('new-')) {
         await _db.from('pos_options').insert({...r, 'store_id': storeId, 'group_id': gid});
       } else {
@@ -5005,6 +5017,43 @@ class SupabaseRepository implements Repository {
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {
     final r = await _db.rpc('pos_day_summary', params: {'p_store': storeId, 'p_date': _day.format(date)});
     return PosDaySummary.fromJson(date, Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<PosSalesReport> posSalesReport(String storeId, DateTime from, DateTime to) async {
+    final r = await _db.rpc('pos_sales_report',
+        params: {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)});
+    return PosSalesReport.fromJson(from, to, Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<String?> setPosItemImage(String storeId, String itemId,
+      {Uint8List? bytes, String? contentType, String? oldPath}) async {
+    String? path;
+    if (bytes != null) {
+      final ext = switch (contentType) { 'image/png' => 'png', 'image/webp' => 'webp', _ => 'jpg' };
+      path = newBookingAssetPath(storeId, 'item', ext);
+      await _db.storage.from('pos-images').uploadBinary(path, bytes,
+          fileOptions: FileOptions(contentType: contentType ?? 'image/jpeg', upsert: false, cacheControl: '31536000'));
+    }
+    try {
+      await _db.from('pos_items').update({'image_path': path}).eq('id', itemId).eq('store_id', storeId);
+    } catch (_) {
+      if (path != null) {
+        try {
+          await _db.storage.from('pos-images').remove([path]);
+        } catch (_) {}
+      }
+      rethrow;
+    }
+    if (oldPath != null && oldPath != path) {
+      try {
+        await _db.storage.from('pos-images').remove([oldPath]);
+      } catch (_) {
+        // 刪不掉就留著（每家店最多 300 張）
+      }
+    }
+    return path;
   }
 
   @override
