@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart' show bizToday;
 import 'package:yincheng_ops/data/pos.dart';
-import 'package:yincheng_ops/screens/pos_sales_screen.dart';
 
 PosOrder _o(int n, int total, List<PosOrderLine> lines,
         {String pay = 'paid',

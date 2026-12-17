@@ -452,17 +452,12 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   }
 
   // ---------------- 餐點 ----------------
-  // 修改餐點時的照片（選了就馬上傳、馬上換，不等按儲存）
-  String? _img;
-  bool _imgBusy = false;
-  bool _imgChanged = false;
-
-  Widget _photoRow(BuildContext ctx, StateSetter set, PosItem? it, String name, String price) {
+  Widget _photoRow(BuildContext ctx, StateSetter set, PosItem? it, _PhotoEdit ph) {
     if (it == null) {
       return Text('存好之後可以加照片（客人掃碼點餐時看得到）',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small));
     }
-    final url = posImageUrl(_img);
+    final url = posImageUrl(ph.path);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Text('照片', style: TextStyle(fontWeight: AppFont.heading)),
       Text('只放在客人掃碼點餐的頁面；櫃檯照舊大字好按。',
@@ -488,25 +483,25 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
             OutlinedButton.icon(
               key: const Key('pos-item-photo'),
-              onPressed: _imgBusy ? null : () => _pickPhoto(ctx, set, it),
+              onPressed: ph.busy ? null : () => _pickPhoto(ctx, set, it, ph),
               icon: const Icon(Icons.add_photo_alternate_outlined),
               label: Text(url == null ? '選照片' : '換照片'),
             ),
             if (url != null)
               TextButton(
                 key: const Key('pos-item-photo-remove'),
-                onPressed: _imgBusy ? null : () => _setPhoto(ctx, set, it, null),
+                onPressed: ph.busy ? null : () => _setPhoto(ctx, set, it, ph, null),
                 child: const Text('拿掉照片'),
               ),
           ]),
         ),
       ]),
-      if (_imgBusy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
+      if (ph.busy) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
       const SizedBox(height: 4),
     ]);
   }
 
-  Future<void> _pickPhoto(BuildContext ctx, StateSetter set, PosItem it) async {
+  Future<void> _pickPhoto(BuildContext ctx, StateSetter set, PosItem it, _PhotoEdit ph) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     PickedImage? img;
     try {
@@ -516,32 +511,33 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       return;
     }
     if (img == null || !ctx.mounted) return;
-    await _setPhoto(ctx, set, it, img);
+    await _setPhoto(ctx, set, it, ph, img);
   }
 
-  Future<void> _setPhoto(BuildContext ctx, StateSetter set, PosItem it, PickedImage? img) async {
+  /// 每次打開修改餐點各自一份（Codex P2：前一樣餐點的照片晚傳完，不會蓋到下一樣、也不會被當成舊照片刪掉）
+  Future<void> _setPhoto(BuildContext ctx, StateSetter set, PosItem it, _PhotoEdit ph, PickedImage? img) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
     void upd(VoidCallback f) => ctx.mounted ? set(f) : f();
-    upd(() => _imgBusy = true);
+    upd(() => ph.busy = true);
     try {
       final p = await _repo.setPosItemImage(_store, it.id,
-          bytes: img?.bytes, contentType: img?.contentType, oldPath: _img);
-      upd(() => _img = p);
-      _imgChanged = true;
+          bytes: img?.bytes, contentType: img?.contentType, oldPath: ph.path);
+      upd(() => ph.path = p);
+      ph.changed = true;
       markPosMenuChanged();
       if (mounted) showMessage(context, img == null ? '照片拿掉了' : '照片換好了', top: true);
+      // 面板已經關了才傳完：菜單重讀一次
+      if (!ctx.mounted && mounted) await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
-      upd(() => _imgBusy = false);
+      upd(() => ph.busy = false);
     }
   }
 
   Future<void> _editItem(PosItem? it) async {
     final menu = _menu!;
-    _img = it?.imagePath;
-    _imgBusy = false;
-    _imgChanged = false;
+    final ph = _PhotoEdit(it?.imagePath);
     final name = TextEditingController(text: it?.name ?? '');
     final price = TextEditingController(text: it == null ? '' : '${it.price}');
     // 新的餐點才先帶第一個分類；原本沒分類的照舊沒分類（Codex P2）
@@ -627,7 +623,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             ),
                         ],
                         const SizedBox(height: 12),
-                        _photoRow(ctx, set, it, name.text, price.text),
+                        _photoRow(ctx, set, it, ph),
                         SwitchListTile(
                             key: const Key('pos-item-featured'),
                             contentPadding: EdgeInsets.zero,
@@ -669,7 +665,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 ),
               )),
     );
-    if (r != 'save' && _imgChanged) await _load(); // 只換了照片就關掉：菜單照樣更新
+    if (r != 'save' && ph.changed) await _load(); // 只換了照片就關掉：菜單照樣更新
     if (r == 'save') {
       await _run(
           () => _repo.savePosItem(_store,
@@ -1070,4 +1066,12 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       await _run(() => _repo.deletePosGroup(g.id), '選項刪掉了');
     }
   }
+}
+
+/// 修改餐點時的照片（選了就馬上傳、馬上換，不等按儲存）；每次打開修改各自一份
+class _PhotoEdit {
+  _PhotoEdit(this.path);
+  String? path;
+  bool busy = false;
+  bool changed = false;
 }

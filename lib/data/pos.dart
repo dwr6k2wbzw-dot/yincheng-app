@@ -1044,6 +1044,18 @@ class PosSalesReport {
   int get average => orders == 0 ? 0 : (amount / orders).round();
 }
 
+enum PosSalesRange { today, week, month }
+
+/// 銷售分析的範圍（ops 0285）：第一天、最後一天（最後一天都是今天的營業日）
+(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today) {
+  final t = DateTime(today.year, today.month, today.day);
+  return switch (r) {
+    PosSalesRange.today => (t, t),
+    PosSalesRange.week => (t.subtract(const Duration(days: 6)), t),
+    PosSalesRange.month => (DateTime(t.year, t.month, 1), t),
+  };
+}
+
 /// 銷售分析：從訂單算（示範版用；跟 ops pos_sales_report 同一套規則：收到錢、沒退款、收款那天在範圍裡）
 PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to, {DateTime Function(PosOrder o)? paidDay}) {
   DateTime d(DateTime x) => DateTime(x.year, x.month, x.day);

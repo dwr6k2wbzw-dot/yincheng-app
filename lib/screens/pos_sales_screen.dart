@@ -10,18 +10,6 @@ import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-enum PosSalesRange { today, week, month }
-
-/// 範圍的第一天、最後一天（最後一天都是今天的營業日）
-(DateTime, DateTime) posSalesRange(PosSalesRange r, DateTime today) {
-  final t = DateTime(today.year, today.month, today.day);
-  return switch (r) {
-    PosSalesRange.today => (t, t),
-    PosSalesRange.week => (t.subtract(const Duration(days: 6)), t),
-    PosSalesRange.month => (DateTime(t.year, t.month, 1), t),
-  };
-}
-
 class PosSalesScreen extends StatefulWidget {
   const PosSalesScreen({super.key, required this.membership});
   final Membership membership;
