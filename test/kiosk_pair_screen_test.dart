@@ -54,6 +54,15 @@ class _SlowCancelRepo extends DemoRepository {
   Future<void> kioskPairCancel(String pairingId) => cancel.future;
 }
 
+/// 記下作廢了哪一組配對碼
+class _CancelSpyRepo extends DemoRepository {
+  final cancelled = <String>[];
+  @override
+  Future<String> kioskPairState(String pairingId) async => 'waiting';
+  @override
+  Future<void> kioskPairCancel(String pairingId) async => cancelled.add(pairingId);
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -143,6 +152,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(KioskPairDialog), findsNothing);
     expect(find.byKey(const Key('open')), findsOneWidget);
+    expect(find.text('result:false'), findsOneWidget);
+  });
+
+  testWidgets('按手機的返回鍵關掉配對視窗：配對碼一樣作廢', (tester) async {
+    final repo = _CancelSpyRepo();
+    final code = KioskPairCode(pairingId: 'p2', code: 'K7PM-3QXD', expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+    await tester.pumpWidget(_app(repo, _Opener((_) => KioskPairDialog(first: code, storeId: 'yc'))));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(repo.cancelled, ['p2']);
+    expect(find.byType(KioskPairDialog), findsNothing);
     expect(find.text('result:false'), findsOneWidget);
   });
 }

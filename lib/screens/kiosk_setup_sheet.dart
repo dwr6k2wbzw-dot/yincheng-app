@@ -348,7 +348,13 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
       'failed' => '平板沒有配對成功，請重新產生一組再試。',
       _ => '${left.inMinutes < 1 ? '不到 1' : left.inMinutes} 分鐘內有效、只能用一次。平板輸入好了，這個視窗會自動關掉。',
     };
-    return AlertDialog(
+    // 手機的返回鍵也走「關閉」：一樣把碼作廢（Codex P2：返回鍵會繞過關閉，碼留到過期）
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _close();
+      },
+      child: AlertDialog(
       title: const Text('把一台平板設成打卡機'),
       content: SizedBox(
         width: 380,
@@ -402,6 +408,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
               child: const Text('重新產生')),
         TextButton(onPressed: _leaving ? null : _close, child: const Text('關閉')),
       ],
+      ),
     );
   }
 }
