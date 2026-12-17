@@ -97,6 +97,18 @@ void main() {
       await expectLater(repo.kioskPairExit('2580'), throwsA(anything));
     });
 
+    test('一收到「登入了」就問 kioskPairMe：已經是配對的平板（App 才會直接進打卡畫面）', () async {
+      final repo = DemoRepository();
+      final seen = <bool>[];
+      final sub = repo.signedInChanges.listen((s) async {
+        if (s) seen.add((await repo.kioskPairMe()).paired);
+      });
+      await repo.kioskPairClaim(DemoRepository.demoPairCode);
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      expect(seen, [true]);
+    });
+
     test('只有老闆能設退出密碼、產生配對碼', () async {
       final repo = DemoRepository();
       await repo.signIn('manager@demo', 'x');

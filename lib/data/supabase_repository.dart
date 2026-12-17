@@ -383,6 +383,11 @@ class SupabaseRepository implements Repository {
   // ---------------- 店家 ----------------
   @override
   Future<List<Membership>> myMemberships() async {
+    // ops 0290：配對的打卡平板不能直接讀資料表（?select= 可以順著外鍵帶出別的表），改問 kiosk_pair_memberships，形狀一樣
+    if (_db.auth.currentUser?.appMetadata['zg_kiosk'] == true) {
+      final raw = await _db.rpc('kiosk_pair_memberships');
+      return _remember(_ck('members', []), raw is List ? raw : const [], _parseMemberships);
+    }
     // 0116：順便讀每家店的功能開關；資料庫還沒更新（讀不到 store_features）就照舊只讀店名
     Future<List<Map<String, dynamic>>> load(String stores, {bool perms = false}) => _db
         .from('store_members')

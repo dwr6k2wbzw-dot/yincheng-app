@@ -268,7 +268,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
       if (!mounted) return;
       if (s == 'done') {
         _timer?.cancel();
-        Navigator.pop(context, true);
+        _finish();
         return;
       }
       final expired = s == 'waiting' && DateTime.now().isAfter(_code.expiresAt);
@@ -278,6 +278,23 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
     } finally {
       _checking = false;
     }
+  }
+
+  // 配好了：關掉這個視窗。上面還開著「改退出密碼」時先記著，等那個關了再關（Codex P2：
+  // 直接 pop 會關到上面那個，這個就卡在用過的碼）
+  bool _donePending = false;
+  void _finish() {
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent == false) {
+      _donePending = true;
+      return;
+    }
+    Navigator.pop(context, true);
+  }
+
+  Future<void> _changePin() async {
+    await showKioskExitPinSet(context, widget.storeId, first: false);
+    if (_donePending) _finish();
   }
 
   Future<void> _again() async {
@@ -365,7 +382,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
       actions: [
         TextButton(
             key: const Key('kiosk-exit-pin-change'),
-            onPressed: () => showKioskExitPinSet(context, widget.storeId, first: false),
+            onPressed: _changePin,
             child: const Text('改退出密碼')),
         if (open) CopyButton(text: link, label: '複製網址'),
         if (!open)

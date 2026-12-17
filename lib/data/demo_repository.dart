@@ -8735,8 +8735,9 @@ class DemoRepository implements Repository {
     _demoPairOut = false;
     _demoExitFails = 0;
     _demoExitLock = null;
-    await signIn('kiosk-paired@demo', '');
+    // 先標好再登入：signIn 一送出「登入了」，App 馬上就會問 kioskPairMe（Codex P2）
     _demoPaired = true;
+    await signIn('kiosk-paired@demo', '');
     return _ycName;
   }
 
