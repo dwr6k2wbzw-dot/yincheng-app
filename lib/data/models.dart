@@ -659,6 +659,15 @@ DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
 double toDouble(dynamic v) => _d(v);
 DateTime? toDate(dynamic v) => _date(v);
 
+/// 兩個資料庫給的時間文字是不是同一刻（營收存檔比對「打開之後有沒有人改過」用）。
+/// 文字一樣最準；不一樣再換成時間比（網頁版只到毫秒）
+bool sameInstant(String? a, String? b) {
+  if (a == null || b == null) return a == b;
+  if (a == b) return true;
+  final x = DateTime.tryParse(a), y = DateTime.tryParse(b);
+  return x != null && y != null && x.isAtSameMomentAs(y);
+}
+
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
   final String? id; // null：新的一天
@@ -697,6 +706,9 @@ class RevenueEntry {
   final double posRefundCash;
   /// 手記退款裡從收銀機退現金的部分（ops 0295，只有公版）：應有現金也要扣掉，不然同一筆退款會再被算成短收
   final double refundCash;
+  /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
+  /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
+  final String? updatedAt;
   RevenueEntry({
     this.id,
     required this.bizDate,
@@ -724,6 +736,7 @@ class RevenueEntry {
     this.posRefund = 0,
     this.posRefundCash = 0,
     this.refundCash = 0,
+    this.updatedAt,
   });
 
   /// 這天要從營收扣的退款（手記＋點單）
@@ -749,6 +762,7 @@ class RevenueEntry {
     double posRefund = 0,
     double posRefundCash = 0,
     double refundCash = 0,
+    String? updatedAt,
   }) {
     final b = set.buckets(lines);
     return RevenueEntry(
@@ -774,6 +788,7 @@ class RevenueEntry {
       posRefund: posRefund,
       posRefundCash: posRefundCash,
       refundCash: refundCash,
+      updatedAt: updatedAt,
     );
   }
 
@@ -805,6 +820,7 @@ class RevenueEntry {
         posRefund: posRefund,
         posRefundCash: posRefundCash,
         refundCash: refundCash,
+        updatedAt: updatedAt,
       );
 
   /// 差額標記（ops 0197）、實點現金（ops 0237）、退款／折讓（ops 0288）、手記退現金（ops 0295）要送的欄位；只有公版送
@@ -849,6 +865,7 @@ class RevenueEntry {
         posRefund: _d(r['pos_refund']),
         posRefundCash: _d(r['pos_refund_cash']),
         refundCash: _d(r['refund_cash']),
+        updatedAt: r['updated_at'] as String?,
       );
 
   /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）

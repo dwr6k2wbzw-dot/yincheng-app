@@ -70,6 +70,22 @@ class SignupMailError implements Exception {
   String toString() => message;
 }
 
+/// 存營收時發現這天在打開之後被別人改過、新增過或刪掉了（收費前報告 資料準確性 8）：
+/// 畫面跳「剛剛有人改過，要看最新的嗎」，不蓋掉別人的數字
+enum RevenueConflictKind { changed, added, deleted }
+
+class RevenueConflict implements Exception {
+  const RevenueConflict(this.kind);
+  final RevenueConflictKind kind;
+  String get message => switch (kind) {
+        RevenueConflictKind.changed => '你打開這天之後，有人改過這天的營收。',
+        RevenueConflictKind.added => '你打開這天之後，有人已經登記了這天的營收。',
+        RevenueConflictKind.deleted => '你打開這天之後，這天的營收被刪掉了。',
+      };
+  @override
+  String toString() => message;
+}
+
 class PasswordResetError implements Exception {
   const PasswordResetError(this.message);
   final String message;
@@ -314,6 +330,8 @@ abstract class Repository {
       {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate});
   /// 刪掉一個（只有沒有營收用到的；用到的請停用）
   Future<void> deleteRevenueLine(String id);
+  /// 公版「不記來客數」（ops 0285）：只有老闆；兩家店不能改。呼叫的畫面再用 StoreFeatures.setNoGuests 記下來
+  Future<void> setGuestsOff(String storeId, bool off);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
   Future<void> reorderRevenueLines(String storeId, List<String> ids);
   /// 0185 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
@@ -612,10 +630,12 @@ abstract class Repository {
   Future<Map<String, double?>> productCosts(String storeId);
   // 營收搬家（ops 0168，公版；老闆、店長）：過去的每日營收先預覽（資料庫檢查每一列、不寫入），沒問題再匯入；每一批可以整批復原
   /// [replace]（ops 0193）：同一天已經有 App 手記的營收，用檔案取代（整批復原時放回去）
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false});
+  /// [replaceImported]（ops 0285）：之前用檔案匯入過的日子也用這個檔案取代（日報表、點單帶入的照樣不蓋；整批復原時放回去）
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+      {bool replace = false, bool replaceImported = false});
   /// [requestId]：同一個檔案按兩次只匯一次
   Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
-      {bool replace = false});
+      {bool replace = false, bool replaceImported = false});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
   /// 匯入 POS 報表時付款方式記在哪個收款方式（ops 0282，用自己分類的店；老闆、店長）：
   /// payMethodKey（去空白、小寫的寫法）→ 收款方式 id

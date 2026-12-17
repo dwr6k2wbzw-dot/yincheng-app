@@ -493,7 +493,7 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 每日營收 ----------------
   static const _revCols = 'id, biz_date, cash, credit_card, amex, deposit, guests, '
-      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
+      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source, updated_at'
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       // ops 0197：差額原因、待核對（也只有公版）
       // ops 0288：退款／折讓（手記、點單跨日退款）；ops 0295：手記退款從收銀機退的現金（不讀的話打開再存會被改回 0，Codex P2）
@@ -572,20 +572,40 @@ class SupabaseRepository implements Repository {
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e) async {
     if (e.id == null) {
       // 新增：updated_by／updated_at 由資料庫填入；同一天只能有一筆（資料庫唯一索引擋重複）
-      await _db.from('daily_revenue').insert({
-        'store_id': storeId,
-        'biz_date': _day.format(e.bizDate),
-        'kind': 'daily',
-        ...e.toValues(),
-        if (AppConfig.selfSignup) ...e.gapValues(),
-      });
+      try {
+        await _db.from('daily_revenue').insert({
+          'store_id': storeId,
+          'biz_date': _day.format(e.bizDate),
+          'kind': 'daily',
+          ...e.toValues(),
+          if (AppConfig.selfSignup) ...e.gapValues(),
+        });
+      } on PostgrestException catch (x) {
+        // 打開時這天還沒有，存的時候別人已經登記了（收費前報告 資料準確性 8）
+        if (x.code == '23505' && x.message.contains('daily_revenue_one_per_day')) {
+          throw const RevenueConflict(RevenueConflictKind.added);
+        }
+        rethrow;
+      }
     } else {
-      final rows = await _db
+      // 收費前報告 資料準確性 8：帶著打開時的修改時間，資料庫只改「打開之後沒人動過」的那一筆
+      // （App 每次改營收資料庫都會把 updated_at 換新，ops 0005）。舊的資料沒有修改時間就照舊不比。
+      var q = _db
           .from('daily_revenue')
           .update({...e.toValues(), if (AppConfig.selfSignup) ...e.gapValues()})
-          .eq('id', e.id!)
-          .select('id');
-      if (rows.isEmpty) throw Exception('message: 沒有權限修改這天的營收（可能已月結鎖帳）,');
+          .eq('id', e.id!);
+      final opened = e.updatedAt;
+      if (opened != null) q = q.eq('updated_at', opened);
+      final rows = await q.select('id');
+      if (rows.isEmpty) {
+        if (opened != null) {
+          // 改不到：先看是不是被別人改過、刪掉了（不是的話才是沒有權限、鎖帳）
+          final now = await _db.from('daily_revenue').select('updated_at').eq('id', e.id!).maybeSingle();
+          if (now == null) throw const RevenueConflict(RevenueConflictKind.deleted);
+          if (!sameInstant(now['updated_at'] as String?, opened)) throw const RevenueConflict(RevenueConflictKind.changed);
+        }
+        throw Exception('message: 沒有權限修改這天的營收（可能已月結鎖帳）,');
+      }
     }
   }
 
@@ -1323,6 +1343,10 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> deleteRevenueLine(String id) => _db.rpc('revenue_line_delete', params: {'p_id': id});
+
+  @override
+  Future<void> setGuestsOff(String storeId, bool off) =>
+      _db.rpc('revenue_guests_off_set', params: {'p_store': storeId, 'p_off': off});
 
   @override
   Future<void> reorderRevenueLines(String storeId, List<String> ids) =>
@@ -3193,7 +3217,8 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 營收搬家（ops 0168） ----------------
   Future<RevenueImportResult> _revenueImport(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry, bool replace) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry, bool replace,
+      [bool replaceImported = false]) async {
     final r = await _db.rpc('revenue_import', params: {
       'p_store': storeId,
       'p_rows': [for (final x in rows) x.toJson()],
@@ -3201,18 +3226,21 @@ class SupabaseRepository implements Repository {
       'p_request': requestId,
       'p_dry_run': dry,
       if (replace) 'p_replace': true, // 沒選取代不帶：資料庫還沒有 0193 也照舊能匯
+      if (replaceImported) 'p_replace_imported': true, // ops 0285：沒選不帶，資料庫還沒有 0285 也照舊能匯
     });
     return RevenueImportResult.fromJson(Map<String, dynamic>.from(r as Map), rows);
   }
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) =>
-      _revenueImport(storeId, rows, null, null, true, replace);
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+          {bool replace = false, bool replaceImported = false}) =>
+      _revenueImport(storeId, rows, null, null, true, replace, replaceImported);
 
   @override
   Future<RevenueImportResult> importRevenue(
-          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) =>
-      _revenueImport(storeId, rows, fileName, requestId, false, replace);
+          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
+          {bool replace = false, bool replaceImported = false}) =>
+      _revenueImport(storeId, rows, fileName, requestId, false, replace, replaceImported);
 
   /// ops 0282：{"map": [{"key", "name", "line"}]} → key → 收款方式 id
   static Map<String, String> _payMapOf(dynamic r) => {
