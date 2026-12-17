@@ -113,11 +113,16 @@ void main() {
       expect(ids.indexOf('booking'), greaterThan(ids.indexOf('members')));
       expect(ids.sublist(ids.length - 2), ['booking', 'page']);
     });
-    test('選「現場、外帶為主」：訂位兩件直接收進略過的', () {
-      final l = todos('walkin');
+    test('選「現場、外帶為主」：記帳先；訂位兩件是選的當下寫進略過清單，放回來就回來（Codex P2）', () {
       expect(startFocusChoices.map((c) => c.$1), contains('walkin'));
+      expect(walkinSkips, ['booking', 'page']);
+      List<StartTodo> withSkips(Set<String> skipped) =>
+          buildStartTodos(m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, focus: 'walkin', skipped: skipped);
+      final l = withSkips(walkinSkips.toSet());
       expect([for (final t in l) if (t.skipped) t.id], ['booking', 'page']);
       expect(l.first.id, 'revenue');
+      // 「訂位頁的樣子」放回來（從略過清單拿掉）：就不算略過
+      expect([for (final t in withSkips({'booking'})) if (t.skipped) t.id], ['booking']);
     });
     test('邀請同事：寫清楚要有人加入 App 才打勾', () {
       final m = todos(null).firstWhere((t) => t.id == 'members');

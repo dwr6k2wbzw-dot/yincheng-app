@@ -38,6 +38,9 @@ const startFocusChoices = [
 List<(String, String)> startFocusChoicesFor({bool pos = false}) =>
     [for (final c in startFocusChoices) c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c];
 
+/// 選「現場、外帶為主」時一起記成略過的（畫面選的當下寫進略過清單，之後可以一件一件放回來）
+const walkinSkips = ['booking', 'page'];
+
 /// 選了之後排到最前面的幾件（其餘照原本的順序）
 const _focusFirst = {
   'booking': ['booking', 'page'],
@@ -148,8 +151,7 @@ List<StartTodo> buildStartTodos({
     for (final t in items)
       StartTodo(t.id, t.icon, t.title, t.desc,
           done: t.done,
-          // 現場、外帶為主：訂位那兩件直接收進「略過的」，要用再放回來
-          skipped: (skipped.contains(t.id) || (focus == 'walkin' && (t.id == 'booking' || t.id == 'page'))) && !t.done,
+          skipped: skipped.contains(t.id) && !t.done,
           action: t.action),
   ];
 }
