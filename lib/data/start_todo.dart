@@ -70,15 +70,18 @@ List<StartTodo> buildStartTodos({
   bool? staffingDone,
   // 點單的店（ops 0278）：有沒有菜單了；null＝不是點單的店（照舊是線上訂位那兩件）
   bool? posMenu,
+  // 點單的店：客人掃碼點餐打開了沒
+  bool posQr = false,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};
   final attLeft = att == null
       ? null
       : AttendanceSetupStatus.required.length - att.requiredDone;
   final items = <StartTodo>[
-    if (posMenu != null)
-      StartTodo('menu', Icons.restaurant_menu, '開始點單（3 步）', '選範本、改價錢、選收錢習慣；3 分鐘就能開始收錢', done: posMenu)
-    else ...[
+    if (posMenu != null) ...[
+      StartTodo('menu', Icons.restaurant_menu, '開始點單（3 步）', '選範本、改價錢、選收錢習慣；3 分鐘就能開始收錢', done: posMenu),
+      StartTodo('qr', Icons.qr_code_2, '客人掃碼點餐', '打開掃碼點餐，印桌子 QR 或放外帶網址（不用也可以略過）', done: posQr),
+    ] else ...[
       StartTodo(
           'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',
           done: s.booking),
@@ -118,7 +121,7 @@ List<StartTodo> buildStartTodos({
   int rank(StartTodo t) {
     final i = first.indexOf(t.id);
     if (i >= 0) return i;
-    return breakfast && (t.id == 'booking' || t.id == 'page') ? first.length + 1 : first.length;
+    return breakfast && (t.id == 'booking' || t.id == 'page' || t.id == 'qr') ? first.length + 1 : first.length;
   }
 
   final order = {for (final (i, t) in items.indexed) t.id: i};

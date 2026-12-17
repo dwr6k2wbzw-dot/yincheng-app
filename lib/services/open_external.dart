@@ -62,3 +62,16 @@ bool copyTextNow(String text) {
     return false;
   }
 }
+
+
+@JS('ycOpenHtml')
+external JSBoolean _openHtml(JSString html);
+
+/// 另開一頁 HTML（列印用）；被瀏覽器擋掉回 false
+bool openHtml(String html) {
+  try {
+    return _openHtml(html.toJS).toDart;
+  } catch (_) {
+    return false;
+  }
+}

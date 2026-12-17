@@ -3,6 +3,8 @@
 // 設過線上訂位的舊店照舊顯示訂位。價錢一律伺服器算，App 只拿來顯示。
 library;
 
+import '../config.dart';
+
 /// 菜單分類
 class PosCategory {
   final String id;
@@ -936,6 +938,40 @@ PosDraftLine? draftFromLine(PosOrderLine l) {
   );
 }
 
+
+
+/// 桌子（客人掃桌上的 QR 點餐，ops 0274）
+class PosTable {
+  final String id;
+  final String name;
+  final String tableKey;
+  final int sortOrder;
+  final bool active;
+  const PosTable({required this.id, required this.name, required this.tableKey, this.sortOrder = 0, this.active = true});
+  factory PosTable.fromRow(Map<String, dynamic> r) => PosTable(
+        id: r['id'] as String,
+        name: r['name'] as String,
+        tableKey: r['table_key'] as String,
+        sortOrder: (r['sort_order'] as num?)?.toInt() ?? 0,
+        active: r['active'] as bool? ?? true,
+      );
+}
+
+/// 一次加一排桌子：開頭＋從幾號到幾號（A、1～6 → A1～A6）；已經有的跳過，一次最多 30 張
+List<String> posTableBatch(String prefix, int from, int to, Iterable<String> taken) {
+  if (to < from || to - from >= 30) return const [];
+  final have = {for (final t in taken) t.trim()};
+  return [
+    for (var i = from; i <= to; i++)
+      if (!have.contains('${prefix.trim()}$i')) '${prefix.trim()}$i'
+  ];
+}
+
+/// 客人點餐頁的網址：帶桌子＝那張桌的 QR（內用）；不帶＝外帶網址（客人自己選內用、外帶）
+String posOrderUrl(String publicKey, {String? tableKey}) {
+  final base = AppConfig.demo ? '${Uri.base.resolve('order/')}' : AppConfig.orderBase;
+  return '$base?k=${Uri.encodeQueryComponent(publicKey)}${tableKey == null ? '' : '&t=${Uri.encodeQueryComponent(tableKey)}'}';
+}
 
 /// 只抓有變動的單（老闆 2026-12-16：每 10 秒全部重抓流量太大）：從上次看到最新的那張再往前 10 秒開始問，
 /// 慢一點寫好的單也不會漏；null＝還沒有任何一張有時間，要整批重抓
