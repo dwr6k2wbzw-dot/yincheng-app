@@ -1003,7 +1003,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   bool get _lsa => r.otMode == 'lsa';
 
-  /// 畫面上現在填的勞基法時數（不適用的人照原本存的，不會送出）。日薪不顯示時數、時薪不顯示天數，那一格照原本的
+  /// 畫面上現在填的勞基法時數（不適用的人照原本存的，不會送出）。日薪不顯示時數、時薪不顯示天數，
+  /// 那一格也照控制項讀（打開時是原本存的，「改回打卡帶入的」會一起換；Codex 審查：不然改不回自動帶入）
   LsaHours get _lsaNow => !r.lsaApplies
       ? r.lsa
       : LsaHours(
@@ -1012,8 +1013,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           rest1: _parse(_lR1) ?? 0,
           rest2: _parse(_lR2) ?? 0,
           rest3: _parse(_lR3) ?? 0,
-          hol: r.payType == 'hourly' ? _parse(_lHol) ?? 0 : r.lsa.hol,
-          holDays: r.payType == 'daily' ? _parse(_lHolDays) ?? 0 : r.lsa.holDays,
+          hol: _parse(_lHol) ?? 0,
+          holDays: _parse(_lHolDays) ?? 0,
         );
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
 
