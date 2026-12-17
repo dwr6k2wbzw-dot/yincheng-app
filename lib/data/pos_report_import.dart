@@ -509,7 +509,11 @@ PosReport readPosReport(
   // 日期、時間分兩欄：日期那格沒寫幾點就接上時間那一欄
   (DateTime, bool)? when(List<String> r) {
     final t = posCellTime(at(r, col.date));
-    if (t == null || t.$2 || col.time == null) return t;
+    if (t == null || col.time == null) return t;
+    // 有寫幾點就用它；剛好 00:00:00 多半是 Excel 的日期格自己補的，照樣接上時間那一欄（Codex P2）
+    if (t.$2 && (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0)) {
+      return t;
+    }
     final hm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$')
         .firstMatch(at(r, col.time!).replaceAll('：', ':'));
     if (hm == null) return t;
