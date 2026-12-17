@@ -142,13 +142,14 @@ void main() {
       ..failKind = 'trial'
       ..hold = Completer<void>();
     await _pump(tester, repo, _Bridge(PushState.ok));
+    // 畫面拉長，八種開關都在畫面上，不用捲
+    tester.view.physicalSize = const Size(390 * 3, 2000 * 3);
+    await tester.pumpAndSettle();
     final dg = find.byKey(const Key('push-pref-digest'));
     final tr = find.byKey(const Key('push-pref-trial'));
     // 先關試用（還在存），存的時候再關摘要（存好了），然後試用存失敗
-    await tester.ensureVisible(tr);
     await tester.tap(tr);
     await tester.pump();
-    await tester.ensureVisible(dg);
     await tester.tap(dg);
     await tester.pumpAndSettle();
     repo.hold!.complete();
