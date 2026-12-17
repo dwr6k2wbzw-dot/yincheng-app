@@ -579,6 +579,11 @@ abstract class Repository {
   Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
       {bool replace = false});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
+  /// 匯入 POS 報表時付款方式記在哪個收款方式（ops 0282，用自己分類的店；老闆、店長）：
+  /// payMethodKey（去空白、小寫的寫法）→ 收款方式 id
+  Future<Map<String, String>> revenuePayMap(String storeId);
+  /// 存老闆選的（lineId 是 null＝不記了）；回存好之後的全部
+  Future<Map<String, String>> saveRevenuePayMap(String storeId, List<({String key, String name, String? lineId})> picks);
   /// 回（刪掉幾天、留下幾天）：匯入之後改過的、鎖帳月份的留著
   /// 回（刪掉幾天、留著幾天、放回原本手記的幾天）
   Future<(int, int, int)> undoRevenueImport(String batchId);

@@ -3066,6 +3066,28 @@ class SupabaseRepository implements Repository {
           String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) =>
       _revenueImport(storeId, rows, fileName, requestId, false, replace);
 
+  /// ops 0282：{"map": [{"key", "name", "line"}]} → key → 收款方式 id
+  static Map<String, String> _payMapOf(dynamic r) => {
+        for (final e in ((r is Map ? r['map'] : null) as List? ?? const []))
+          if (e is Map && e['key'] is String && e['line'] is String) e['key'] as String: e['line'] as String,
+      };
+
+  @override
+  Future<Map<String, String>> revenuePayMap(String storeId) async =>
+      _payMapOf(await _db.rpc('revenue_pay_map', params: {'p_store': storeId}));
+
+  @override
+  Future<Map<String, String>> saveRevenuePayMap(
+      String storeId, List<({String key, String name, String? lineId})> picks) async {
+    final r = await _db.rpc('revenue_pay_map_set', params: {
+      'p_store': storeId,
+      'p_map': [
+        for (final p in picks) {'key': p.key, 'name': p.name, 'line': p.lineId}
+      ],
+    });
+    return _payMapOf(r);
+  }
+
   @override
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async {
     final rows = await _db

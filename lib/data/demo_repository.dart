@@ -6382,6 +6382,45 @@ class DemoRepository implements Repository {
   @override
   Future<List<RevenueImportBatch>> revenueImports(String storeId) async => [...?_demoRevImports[storeId]];
 
+  // ops 0282：匯入 POS 報表時付款方式記在哪個收款方式（示範版放在記憶體，同 revenue_pay_map／revenue_pay_map_set）
+  final _demoPayMap = <String, Map<String, String>>{};
+
+  void _payMapGuard(String storeId) {
+    if (_staffAt(storeId)) throw Exception('message: 只有老闆、店長能匯入營收,');
+  }
+
+  @override
+  Future<Map<String, String>> revenuePayMap(String storeId) async {
+    _payMapGuard(storeId);
+    return Map.of(_demoPayMap[storeId] ?? const {});
+  }
+
+  @override
+  Future<Map<String, String>> saveRevenuePayMap(
+      String storeId, List<({String key, String name, String? lineId})> picks) async {
+    _payMapGuard(storeId);
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final pay = {for (final l in _linesOf(storeId)) if (l.kind == 'pay' && l.active) l.id};
+    for (final p in picks) {
+      if (p.key.isEmpty || p.key.length > 60 || p.key != p.key.toLowerCase() || RegExp(r'\s').hasMatch(p.key)) {
+        throw Exception('message: 付款方式的寫法不對：${p.key},');
+      }
+      if (p.lineId != null && !pay.contains(p.lineId)) {
+        throw Exception('message: 「${p.name}」選的不是這家店使用中的收款方式，請重新整理再選一次,');
+      }
+    }
+    final m = _demoPayMap.putIfAbsent(storeId, () => {});
+    for (final p in picks) {
+      if (p.lineId == null) {
+        m.remove(p.key);
+      } else {
+        m[p.key] = p.lineId!;
+      }
+    }
+    return Map.of(m);
+  }
+
   @override
   Future<(int, int, int)> undoRevenueImport(String batchId) async {
     _roGuard();
