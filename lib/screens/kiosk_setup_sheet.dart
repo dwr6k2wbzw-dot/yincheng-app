@@ -247,6 +247,9 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   Timer? _timer;
   bool _checking = false;
   bool _busy = false;
+  // 已經在關這個視窗（按了關閉，或配好了）：之後的查詢結果、再按關閉都不管，
+  // 免得關兩次、關到底下那頁（Codex P2）
+  bool _leaving = false;
 
   @override
   void initState() {
@@ -265,7 +268,7 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
     _checking = true;
     try {
       final s = await AppScope.of(context).repo.kioskPairState(_code.pairingId);
-      if (!mounted) return;
+      if (!mounted || _leaving) return;
       if (s == 'done') {
         _timer?.cancel();
         _finish();
@@ -284,11 +287,12 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   // 直接 pop 會關到上面那個，這個就卡在用過的碼）
   bool _donePending = false;
   void _finish() {
-    if (!mounted) return;
+    if (!mounted || _leaving) return;
     if (ModalRoute.of(context)?.isCurrent == false) {
       _donePending = true;
       return;
     }
+    _leaving = true;
     Navigator.pop(context, true);
   }
 
@@ -315,15 +319,20 @@ class _KioskPairDialogState extends State<KioskPairDialog> {
   }
 
   Future<void> _close() async {
+    if (_leaving) return;
+    _leaving = true;
     _timer?.cancel();
     final repo = AppScope.of(context).repo;
     final nav = Navigator.of(context);
+    final route = ModalRoute.of(context);
     // 關掉就作廢：碼不會留在外面被別人用
     if (_state == 'waiting') {
       try {
         await repo.kioskPairCancel(_code.pairingId);
       } catch (_) {}
     }
+    // 等作廢的時候這個視窗可能已經不在了：只在它還在最上面才關，不關到底下那頁
+    if (!mounted || route?.isCurrent != true) return;
     nav.pop(false);
   }
 

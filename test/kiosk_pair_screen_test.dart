@@ -4,11 +4,14 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/kiosk_pair.dart';
 import 'package:yincheng_ops/screens/kiosk_pair_screen.dart';
 import 'package:yincheng_ops/screens/kiosk_setup_sheet.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -39,6 +42,16 @@ class _OpenerState extends State<_Opener> {
           ),
         ),
       );
+}
+
+/// 作廢配對碼要等一下；等的時候平板剛好配好（Codex P2）
+class _SlowCancelRepo extends DemoRepository {
+  final cancel = Completer<void>();
+  final stateCall = Completer<String>();
+  @override
+  Future<String> kioskPairState(String pairingId) => stateCall.future;
+  @override
+  Future<void> kioskPairCancel(String pairingId) => cancel.future;
 }
 
 void main() {
@@ -105,5 +118,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('result:true'), findsOneWidget);
     expect(await tester.runAsync(() => repo.kioskExitPinStatus('yc')), isTrue);
+  });
+
+  testWidgets('按關閉的時候平板剛好配好：只關配對視窗，底下那頁還在；連按關閉也只關一次', (tester) async {
+    final repo = _SlowCancelRepo();
+    final code = KioskPairCode(pairingId: 'p1', code: 'K7PM-3QXD', expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+    await tester.pumpWidget(_app(
+        repo,
+        _Opener((_) => KioskPairDialog(first: code, storeId: 'yc', poll: const Duration(milliseconds: 100)))));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    // 第一次查詢已經送出去（還沒回來）
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.tap(find.text('關閉'));
+    await tester.pump();
+    await tester.tap(find.text('關閉'), warnIfMissed: false);
+    await tester.pump();
+    // 作廢還在等，這時查詢回來說配好了
+    repo.stateCall.complete('done');
+    await tester.pump();
+    repo.cancel.complete();
+    await tester.pumpAndSettle();
+    expect(find.byType(KioskPairDialog), findsNothing);
+    expect(find.byKey(const Key('open')), findsOneWidget);
+    expect(find.text('result:false'), findsOneWidget);
   });
 }
