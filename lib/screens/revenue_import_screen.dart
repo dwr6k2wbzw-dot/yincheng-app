@@ -82,9 +82,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   /// POS 報表上傳只開給酒吧、餐廳、咖啡廳（老闆 2026-12-17：早餐店、小吃店不用；看建店時選的店型）
   bool get _posOn => const {'bar', 'restaurant', 'cafe'}
-      .contains(StoreFeatures.of(widget.membership.storeName).storeKind);
+      .contains(StoreFeatures.ofStore(widget.membership.storeId).storeKind);
   bool get _multi =>
-      StoreFeatures.of(widget.membership.storeName).multiLineRevenue;
+      StoreFeatures.ofStore(widget.membership.storeId).multiLineRevenue;
   static final _money = NumberFormat('#,##0');
   static final _ymd = DateFormat('yyyy/M/d');
 

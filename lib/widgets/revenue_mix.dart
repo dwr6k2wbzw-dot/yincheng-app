@@ -11,13 +11,14 @@ export 'revenue_parts.dart';
 
 
 
-bool isMultiLineStore(String storeName) => StoreFeatures.of(storeName).multiLineRevenue;
+/// [storeId] 是店的 id（ops 0291 起店名不同老闆可以重複，不能拿店名認店）
+bool isMultiLineStore(String storeId) => StoreFeatures.ofStore(storeId).multiLineRevenue;
 
 /// 依店家決定營收要拆成哪幾項：
 ///   隱城：酒水／餐食（／專案）
 ///   小城外：咖啡／酒吧／拉麵／訂金（酒吧＝酒水＋餐食＋專案，與小城外 Excel 的「調酒」相同）
 List<RevenuePart> revenueParts(
-  String storeName, {
+  String storeId, {
   required double drinks,
   required double food,
   double project = 0,
@@ -25,7 +26,7 @@ List<RevenuePart> revenueParts(
   double ramen = 0,
   double deposit = 0,
 }) {
-  if (isMultiLineStore(storeName)) {
+  if (isMultiLineStore(storeId)) {
     return [
       RevenuePart('咖啡', coffee, coffeeColor),
       RevenuePart('酒吧', drinks + food + project, AppColors.primary), // 老闆 2026-11-21：調酒改叫酒吧

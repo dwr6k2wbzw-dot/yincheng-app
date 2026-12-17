@@ -132,7 +132,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final m = _current(state);
-    final kind = storeKindLabel(StoreFeatures.of(m.storeName).storeKind);
+    final kind = storeKindLabel(StoreFeatures.ofStore(m.storeId).storeKind);
     final sample = state.repo.isSampleStore(m.storeId);
     return Scaffold(
       appBar: AppBar(title: settingsTitle('店家資料')),
@@ -168,7 +168,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                               _row('你的身分', roleLabel(m.role)),
                               const SizedBox(height: 4),
                               // 日報表同步的店（兩家店）店名是日報表、iCHEF 的鑰匙，資料庫也擋（0202）
-                              if (_owner && !sample && !StoreFeatures.of(m.storeName).excelSynced)
+                              if (_owner && !sample && !StoreFeatures.ofStore(m.storeId).excelSynced)
                                 Align(
                                   alignment: Alignment.centerLeft,
                                   child: TextButton.icon(
@@ -183,7 +183,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                                   icon: null,
                                   text: sample
                                       ? '範例店的店名不能改'
-                                      : (StoreFeatures.of(m.storeName).excelSynced ? '店名要改請找後台（日報表、iCHEF 都靠店名對應）' : '店名只有老闆能改'),
+                                      : (StoreFeatures.ofStore(m.storeId).excelSynced ? '店名要改請找後台（日報表、iCHEF 都靠店名對應）' : '店名只有老闆能改'),
                                 ),
                             ]),
                       ),

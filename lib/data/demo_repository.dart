@@ -52,8 +52,8 @@ class DemoRepository implements Repository {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
-      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
-      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
+      StoreFeatures.remember('yc', _ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
+      StoreFeatures.remember('xc', _xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
       // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
@@ -70,6 +70,10 @@ class DemoRepository implements Repository {
       _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
+    } else {
+      // 兩家店那一份：開關照以前寫死的（StoreFeatures.legacy 用店名查，開關本身用店的 id 記，ops 0291）
+      StoreFeatures.remember('yc', _ycName, null);
+      StoreFeatures.remember('xc', _xcName, null);
     }
     if (_email.contains('new')) _startFresh();
   }
@@ -1272,8 +1276,7 @@ class DemoRepository implements Repository {
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     final days = DateTime(month.year, month.month + 1, 0).day;
     // 用班別的店讀成這家店的班別（不然格子裡出現圖例沒有的 V，試用報告 2026-12-02）
-    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
-    final codes = StoreFeatures.of(name).shiftCodes
+    final codes = StoreFeatures.ofStore(storeId).shiftCodes
         ? [for (final o in _optsOf(storeId)) if (o.isCode && !o.hidden) o.mark]
         : const <String>[];
     final w = codes.isEmpty ? 'V' : codes.first;
@@ -2087,7 +2090,7 @@ class DemoRepository implements Repository {
       _storeKinds['demo-new'] = kind;
       if (AppConfig.selfSignup) {
         _revLines['demo-new'] = _templateLines(kind);
-        StoreFeatures.remember(name, StoreFeatures(storeKind: kind));
+        StoreFeatures.remember('demo-new', name, StoreFeatures(storeKind: kind));
       }
       _seedCats('demo-new');
       final c = _storeCats['demo-new']!;
@@ -2136,7 +2139,7 @@ class DemoRepository implements Repository {
     }
     if (_renames >= 3) throw Exception('message: RENAME_LIMIT：店名 30 天內最多改 3 次，請晚一點再改');
     _renames++;
-    StoreFeatures.remember(n, StoreFeatures.of(cur.storeName));
+    StoreFeatures.remember(cur.storeId, n, StoreFeatures.ofStore(cur.storeId));
     _newStore = Membership(storeId: cur.storeId, storeName: n, role: cur.role, displayName: cur.displayName);
     return n;
   }
@@ -2215,7 +2218,7 @@ class DemoRepository implements Repository {
     _preferRun = 5; // 每種範本都是 5（ops 0272 起早餐店、小吃店也有班別）
     final name = _newStore?.storeId == storeId ? _newStore!.storeName : null;
     if (name != null) {
-      StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
+      StoreFeatures.remember(storeId, name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
     }
   }
   @override
@@ -6381,7 +6384,7 @@ class DemoRepository implements Repository {
 
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows,
       {String? batchId, bool replace = false, bool replaceImported = false}) {
-    final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
+    final multi = StoreFeatures.ofStore(storeId).multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
@@ -8065,6 +8068,7 @@ class DemoRepository implements Repository {
       punchType: a.punchType,
       at: a.at,
       storeName: a.storeName,
+      storeId: a.storeId,
       status: status,
       note: a.note,
     );
@@ -8809,8 +8813,7 @@ class DemoRepository implements Repository {
     final used = {for (final d in m.marks.values) ...d.values};
     // 照這家店的功能開關（同 ops 0164）：用班別的店看有沒有班別，用 V 的店看 V 有沒有設時間
     // （第四批驗收 2026-12-03：示範版寫死成 V，酒吧範本的店一直顯示「設定 V 的時間」）
-    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
-    final codes = StoreFeatures.of(name).shiftCodes;
+    final codes = StoreFeatures.ofStore(storeId).shiftCodes;
     final opts = _optsOf(storeId);
     bool hasRange(String mk) =>
         RegExp(r'^\d{2}:\d{2}-\d{2}:\d{2}$').hasMatch(mk) ||

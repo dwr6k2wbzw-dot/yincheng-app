@@ -386,6 +386,8 @@ class MyAttendanceRecord {
   final DateTime at;
   final DateTime? businessDate;
   final String storeName;
+  /// 店的 id（ops 0291 起才有；舊資料庫沒有這欄時是 null，漏打判斷改用店名分店）
+  final String? storeId;
   final String status; // 打卡 ok／pending；補登 pending／approved／rejected／cancelled
   final List<String> flags;
   final String? review; // confirmed／rejected
@@ -397,6 +399,7 @@ class MyAttendanceRecord {
     required this.at,
     this.businessDate,
     required this.storeName,
+    this.storeId,
     required this.status,
     this.flags = const [],
     this.review,
@@ -410,6 +413,7 @@ class MyAttendanceRecord {
         at: _ts(r['at']),
         businessDate: _dateOrNull(r['business_date']),
         storeName: r['store_name'] as String? ?? '',
+        storeId: r['store_id'] as String?,
         status: r['status'] as String,
         flags: _strs(r['flags']),
         review: r['review'] as String?,
@@ -645,7 +649,8 @@ Set<String> missingInPunchIds(List<AttendanceExportRow> rows) {
 Set<String> myMissingOutIds(List<MyAttendanceRecord> rows, DateTime now) => _missingOut([
       for (final r in rows)
         if (r.isPunch && r.review != 'rejected' && (!r.flags.contains('duplicate') || reviewKeeps(r.review)))
-          (key: r.storeName, id: r.id, type: r.punchType, at: r.at),
+          // 用店的 id 分店（ops 0291 起不同老闆的店可以同名：在兩家同名加盟店打工的人，兩邊的卡不能湊成一對）
+          (key: r.storeId ?? 'name:${r.storeName}', id: r.id, type: r.punchType, at: r.at),
     ], now);
 
 Set<String> _missingOut(List<({String key, String id, String type, DateTime at})> xs, DateTime now) {

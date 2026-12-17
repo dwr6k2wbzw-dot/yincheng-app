@@ -123,7 +123,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 
   /// 進貨以 Dropbox 日報表為準的店：只能看，不能新增或核銷（核銷也以 Excel 的「核銷」欄為準）
-  bool get _synced => StoreFeatures.of(widget.membership.storeName).excelSynced;
+  bool get _synced => StoreFeatures.ofStore(widget.membership.storeId).excelSynced;
 
   /// 顯示時合併的類別（0047）：例 咖啡吧-餐食、布布拉麵-餐食 → 餐食；只影響進貨頁分組，不改資料
   Map<String, String> _displayAs = {};
@@ -546,7 +546,7 @@ Future<void> openVendorCategory(
           items: items,
           categoryNames: categoryNames,
           canReconcile: membership.isManager &&
-              !StoreFeatures.of(membership.storeName).excelSynced,
+              !StoreFeatures.ofStore(membership.storeId).excelSynced,
           membership: membership,
           vendorBlocks: true,
           reloadFilter: (p) =>
@@ -813,7 +813,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
                     categoryName:
                         widget.categoryNames[p.categoryCode] ?? p.categoryCode,
                     canReconcile: widget.canReconcile,
-                    synced: StoreFeatures.of(widget.membership.storeName)
+                    synced: StoreFeatures.ofStore(widget.membership.storeId)
                         .excelSynced,
                     onToggle: () => _toggle(p),
                     onTap: () => _actions(p),
@@ -1004,12 +1004,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   /// 隱城依付款方式不提供的類別＋零用金不顯示提示的類別（Codex 審查）
   bool _sourceHidden(String? code, String paidBy) =>
       code != null &&
-      ((StoreFeatures.of(widget.membership.storeName).paidByCategories &&
+      ((StoreFeatures.ofStore(widget.membership.storeId).paidByCategories &&
               (_hiddenCatsByPaidBy[paidBy]?.contains(code) ?? false)) ||
           (paidBy == 'petty_cash' && _rules.pettyHintHide.contains(code)));
 
   Set<String> get _hiddenCats =>
-      StoreFeatures.of(widget.membership.storeName).paidByCategories
+      StoreFeatures.ofStore(widget.membership.storeId).paidByCategories
           ? (_hiddenCatsByPaidBy[_paidBy] ?? const <String>{})
           : const <String>{};
   bool _isReturn = false;
@@ -1732,7 +1732,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               onChanged: (v) => setState(() => _items = v),
             ),
           if (_photo != null &&
-              StoreFeatures.of(widget.membership.storeName).vendorSlips &&
+              StoreFeatures.ofStore(widget.membership.storeId).vendorSlips &&
               !_isReturn)
             Padding(
               padding: EdgeInsets.only(top: 6),
@@ -1987,7 +1987,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           amount: isReturn ? -raw : raw,
           paidBy: _paidBy,
           clientRequestId: _requestId,
-          slipDraft: StoreFeatures.of(widget.membership.storeName).vendorSlips,
+          slipDraft: StoreFeatures.ofStore(widget.membership.storeId).vendorSlips,
           slipVendor: name.isEmpty ? null : name,
           noReceipt: _photo == null && _noReceipt,
         ),
