@@ -250,6 +250,33 @@ void main() {
       expect(t.rows[0].v('credit_card'), '2000');
     });
 
+    test('一天一列：信用卡手續費不算收款', () {
+      final cells = <List<String>>[
+        ['營業日期', '現金', '信用卡', '信用卡手續費', '營業淨額'],
+        ['2026/12/12', '500', '1,000', '20', '1,500'],
+      ];
+      final d = readPosReport(cells, saleKey: 'food_revenue', now: _now)
+          .table
+          .rows
+          .single;
+      expect(d.v('credit_card'), '1000');
+      expect(d.v('cash'), '500');
+    });
+
+    test('逐筆：悠遊卡算一般收款，不算刷卡', () {
+      final cells = <List<String>>[
+        ['Order Number', 'Created Time', 'Payment Method', 'Net Sales'],
+        ['C1', '2026-12-12 20:00', 'EasyCard', '300'],
+        ['C2', '2026-12-12 20:10', 'Credit Card', '700'],
+      ];
+      final d = readPosReport(cells, saleKey: 'food_revenue', now: _now)
+          .table
+          .rows
+          .single;
+      expect(d.v('cash'), '300');
+      expect(d.v('credit_card'), '700');
+    });
+
     test('有付款金額欄：一模一樣的列只算一次，同一張拆兩種付款都算', () {
       final cells = <List<String>>[
         ['訂單編號', '結帳時間', '訂單金額', '付款方式', '付款金額'],

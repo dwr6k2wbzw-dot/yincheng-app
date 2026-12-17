@@ -235,6 +235,9 @@ final _excludedStatus = RegExp(
 String? _payColumnKind(String header) {
   final k = _key(header);
   if (k.isEmpty) return null;
+  // 手續費、筆數、折扣、退款不是收到的錢（「信用卡手續費」「現金筆數」；Codex P2）
+  if (RegExp(r'(手續費|費用|fee|筆數|次數|count|折扣|discount|退款|refund|找零|change|tip|小費)')
+      .hasMatch(k)) return null;
   if (RegExp(r'^(ae|amex|美國運通|運通|americanexpress)').hasMatch(k)) return 'amex';
   if (RegExp(r'^(信用卡|刷卡|creditcard|card|visa|master|jcb|銀聯|unionpay)')
       .hasMatch(k)) return 'card';
@@ -248,6 +251,11 @@ String? _payColumnKind(String header) {
 
 /// 付款方式這一格寫的是哪一種：card 刷卡、amex、其他（現金、行動支付都算一般收款）
 String _payKind(String text) {
+  // 悠遊卡、一卡通、icash 這類儲值卡跟一天一列的付款欄一樣算一般收款，要先認，免得被「card」當成刷卡（Codex P2）
+  if (RegExp(
+          r'(悠遊|easy\s*card|一卡通|ipass|icash|有錢卡|happycash|禮物卡|gift\s*card|儲值)',
+          caseSensitive: false)
+      .hasMatch(text)) return 'cash';
   if (RegExp(r'(\bAE\b|AMEX|美國運通|American\s*Express)', caseSensitive: false)
       .hasMatch(text)) return 'amex';
   if (RegExp(r'(信用卡|刷卡|credit|card|visa|master|jcb|銀聯|union\s*pay)',
