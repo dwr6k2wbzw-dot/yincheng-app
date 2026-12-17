@@ -64,6 +64,9 @@ class _RevenueScreenState extends State<RevenueScreen> {
   /// 隱城／小城外這一份畫面不變
   bool get _canImport => AppConfig.selfSignup && widget.membership.isManager;
 
+  /// POS 報表上傳只開給酒吧、餐廳、咖啡廳（老闆 2026-12-17：早餐店、小吃店不用）
+  bool get _posImport => const {'bar', 'restaurant', 'cafe'}.contains(StoreFeatures.of(widget.membership.storeName).storeKind);
+
   Future<void> _openImport() async {
     final changed = await Navigator.push<bool>(
       context,
@@ -131,7 +134,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
             _toolRow(Icons.tune, '收款方式、營收分類照你的店調整',
                 TextButton(key: const Key('revenue-lines'), onPressed: _openLines, child: const Text('調整'))),
           if (_canEditLines) Divider(height: 1, color: AppColors.line),
-          _toolRow(Icons.import_export, '從舊系統搬營收過來、或匯出 Excel',
+          _toolRow(Icons.import_export, _posImport ? '上傳 POS 報表（iCHEF、Eats365、肚肚）帶入營收，或匯出 Excel' : '從舊系統搬營收過來、或匯出 Excel',
               TextButton(key: const Key('revenue-import'), onPressed: _openImport, child: const Text('匯入、匯出'))),
         ]),
       );
