@@ -1,5 +1,7 @@
 // 收費前第 1 批（ops 0286）：公版示範版照資料庫的規則走。要用公版的建置參數跑（沒加就整組略過）：
 //   flutter test --dart-define=SELF_SIGNUP=true test/prepay_b1_saas_test.dart
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/config.dart';
@@ -74,6 +76,18 @@ void main() {
       // 自己是正職的那家店：不是老闆
       expect(await _err(repo.changeBookingSlug('xc', 'cafe-two')), contains('SLUG_OWNER'));
       expect(await _err(repo.bookingSlugInfo('xc')), contains('SLUG_OWNER'));
+    });
+
+    test('示範訂位頁跟著換：舊代號的頁拿掉，記下舊 → 新（打開舊網址轉到新的）', () async {
+      final repo = await _signIn('owner@demo');
+      final before = (await repo.reservationSettings('yc'))!.slug; // 會把訂位頁寫進這個瀏覽器
+      final prefs = await SharedPreferences.getInstance();
+      expect((jsonDecode(prefs.getString('zg_demo_booking')!) as Map).containsKey(before), isTrue);
+      await repo.changeBookingSlug('yc', 'my-bar');
+      final pages = jsonDecode(prefs.getString('zg_demo_booking')!) as Map;
+      expect(pages.containsKey(before), isFalse);
+      expect(pages.containsKey('my-bar'), isTrue);
+      expect(jsonDecode(prefs.getString('zg_demo_booking_moved')!), {before: 'my-bar'});
     });
 
     test('店長、正職不能改訂位網址', () async {

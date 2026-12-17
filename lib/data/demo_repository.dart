@@ -4855,8 +4855,28 @@ class DemoRepository implements Repository {
     }
     _demoOldSlugs[storeId] = cur;
     (_demoResSettings[storeId] ??= {})['slug'] = v;
+    await _moveDemoBookingPage(cur, v);
     await _republishBooking(storeId);
     return v;
+  }
+
+  /// 示範訂位頁跟著換代號（Codex P2）：舊代號的訂位頁拿掉、記下舊 → 新（訂位頁 demo.js 的 booking_slug_resolve 讀，
+  /// 打開舊網址轉到新的）；這次示範已經訂的也換成新代號（正式版的訂位跟著店走、不跟著代號，取消、改人數照樣進 App）
+  static const _bookMovedKey = 'zg_demo_booking_moved';
+  Future<void> _moveDemoBookingPage(String from, String to) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map)..remove(from);
+      await prefs.setString(_bookKey, jsonEncode(all));
+      final moved = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookMovedKey) ?? '{}') as Map);
+      moved[from] = to;
+      await prefs.setString(_bookMovedKey, jsonEncode(moved));
+      final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
+      for (final b in list.whereType<Map>()) {
+        if (b['slug'] == from && b['session'] == _session) b['slug'] = to;
+      }
+      await prefs.setString(_bookedKey, jsonEncode(list));
+    } catch (_) {} // 測試環境、瀏覽器不讓寫：訂位頁就轉不過去，App 照常
   }
 
   /// 店是什麼時候開的（新店前 7 天總覽多一張「有問題問小掌櫃」）：示範新開的店＝這次登入建的；範例店是一年前開的
