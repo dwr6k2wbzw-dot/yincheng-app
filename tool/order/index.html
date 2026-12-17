@@ -105,6 +105,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) {
         if (!r.ok) { var x = new Error(clean(j && j.message) || '連不上，請稍後再試'); x.unsure = r.status >= 500; throw x; }
+        // 成功卻讀不到內容（傳到一半斷線）：當成不確定，不能當成送好了（Codex P2）
+        if (j === null) { var y = new Error('連不上，請檢查網路再試一次'); y.unsure = true; throw y; }
         return j;
       });
     }, function () { var x = new Error('連不上，請檢查網路再試一次'); x.unsure = true; throw x; });
