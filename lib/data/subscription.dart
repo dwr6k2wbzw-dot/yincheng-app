@@ -23,6 +23,7 @@ class SubscriptionStatus {
     this.bookingPauseAt,
     this.branchClosed = false,
     this.openStores,
+    this.paidThrough,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -54,10 +55,20 @@ class SubscriptionStatus {
   /// 帳號底下還開著幾家（ops 0240；資料庫還沒更新是 null）
   final int? openStores;
 
+  /// 付到哪天（ops 0284：平台後台手動開通，匯款客戶；台北日期，只有年月日）。沒開通過、資料庫還沒更新是 null。
+  /// 過了這天，資料庫就當成扣款失敗（status 回 past_due）
+  final DateTime? paidThrough;
+
   static const none = SubscriptionStatus(managed: false);
 
   bool get readOnly => managed && (access != 'full' || branchClosed);
   bool get trial => status == 'trial';
+
+  /// 「2027-01-17」→ 那一天（不換時區：資料庫給的就是台北的日期）
+  static DateTime? _day(Object? v) {
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})').firstMatch(v?.toString() ?? '');
+    return m == null ? null : DateTime(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!));
+  }
 
   factory SubscriptionStatus.fromJson(Map<String, dynamic> j) {
     DateTime? d(Object? v) => v == null ? null : DateTime.tryParse(v.toString())?.toLocal();
@@ -78,12 +89,13 @@ class SubscriptionStatus {
       bookingPauseAt: d(j['booking_pause_at']),
       branchClosed: j['branch_closed'] == true,
       openStores: i(j['open_stores']),
+      paidThrough: _day(j['paid_through']),
     );
   }
 }
 
 /// 標題列下面那一條：要不要顯示、寫什麼、是不是警告色。不用顯示回 null
-({String text, bool warn})? subscriptionBanner(SubscriptionStatus s, {required bool owner}) {
+({String text, bool warn})? subscriptionBanner(SubscriptionStatus s, {required bool owner, DateTime? now}) {
   if (!s.managed) return null;
   // 申請刪除（ops 0190）：大家都看得到哪天刪；老闆可以在「方案與付款」恢復
   if (s.closing) {
@@ -107,6 +119,7 @@ class SubscriptionStatus {
   if (s.readOnly) {
     final why = switch (s.status) {
       'trial' => '試用已經結束',
+      'past_due' when s.paidThrough != null => '付款期限已過', // ops 0284：手動開通的店過了付到的那天
       'past_due' => '扣款沒有成功',
       'cancelled' => '方案已取消',
       _ => '還沒付款',
@@ -115,6 +128,20 @@ class SubscriptionStatus {
       text: owner ? '$why，現在只能看、不能新增或修改。$b$resumeText。' : '$why，現在只能看、不能新增或修改。$b請找老闆處理。',
       warn: true
     );
+  }
+  if (s.status == 'past_due' && s.paidThrough != null) {
+    final d = ymdSlash(s.paidThrough!);
+    return (
+      text: owner ? '付款期限已過（原本付到 $d），請聯絡我們開通，以免變成只能看。' : '這家店的付款期限已過，請提醒老闆。',
+      warn: true
+    );
+  }
+  // 手動開通的店：到期前 7 天提醒老闆（ops 0284）
+  if (s.status == 'active' && owner) {
+    final left = paidDaysLeft(s, now: now);
+    if (left != null && left <= 7) {
+      return (text: left <= 0 ? '今天是付款期限最後一天，請記得付款開通。' : '付款期限還剩 $left 天（${paidThroughText(s.paidThrough!)}），請記得付款開通。', warn: false);
+    }
   }
   if (s.status == 'past_due') {
     return (text: owner ? selfPayOpen ? '這個月扣款沒有成功，請更新付款方式，以免變成只能看。' : '這個月扣款沒有成功，請聯絡我們處理，以免變成只能看。' : '這家店這個月扣款沒有成功，請提醒老闆。', warn: true);
@@ -189,6 +216,37 @@ String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
   if (!t.isBefore(at)) return '客人的線上訂位頁已經暫停（客人會看到「請直接聯絡店家」）。';
   if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，${selfPayOpen ? '付款' : '開通'}後恢復。';
   return '客人的線上訂位頁 ${closeDayText(at, now: t)}起暫停。';
+}
+
+/// 2027/01/17（年月日都寫，不管是不是今年）
+String ymdSlash(DateTime d) =>
+    '${d.year}/${d.month.toString().padLeft(2, '0')}/${d.day.toString().padLeft(2, '0')}';
+
+/// 付到那天還剩幾天（今天就是付到那天＝0）；沒有付到哪天回 null
+int? paidDaysLeft(SubscriptionStatus s, {DateTime? now}) {
+  final d = s.paidThrough;
+  if (d == null) return null;
+  final t = now ?? DateTime.now();
+  return DateTime.utc(d.year, d.month, d.day).difference(DateTime.utc(t.year, t.month, t.day)).inDays;
+}
+
+/// 方案頁的「已付到 2027/01/17」（ops 0284）
+String paidThroughText(DateTime d) => '已付到 ${ymdSlash(d)}';
+
+/// 方案頁狀態卡（ops 0284）：手動開通的店（有付到哪天）怎麼寫。沒有付到哪天、不是使用中或扣款失敗回 null（照原本的寫法）
+({String title, String body})? paidStatusText(SubscriptionStatus s) {
+  final d = s.paidThrough;
+  if (!s.managed || s.closing || d == null || s.access == 'suspended') return null;
+  final day = ymdSlash(d);
+  if (s.status == 'active') {
+    return (title: '使用中', body: '${paidThroughText(d)}，這天晚上 12 點以前都能正常用。快到期時再付款開通；沒續的話，過了這天會變成扣款失敗。');
+  }
+  if (s.status == 'past_due') {
+    return s.readOnly
+        ? (title: '付款期限已過', body: '原本付到 $day，已經過期超過 7 天，現在只能看、不能新增或修改。$resumeText。')
+        : (title: '付款期限已過', body: '原本付到 $day，已經過期。過期 7 天內照常能用，之後會變成只能看；$resumeText。');
+  }
+  return null;
 }
 
 /// 刪除日期的寫法（跟 dateText 一樣：今年不寫年份；資料層不 import 畫面那邊的工具）

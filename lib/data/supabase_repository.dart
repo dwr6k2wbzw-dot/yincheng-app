@@ -35,6 +35,7 @@ import 'store_docs.dart';
 import 'support_ticket.dart';
 import 'pos.dart';
 import 'schedule_publish.dart';
+import 'signup_mail.dart';
 
 /// 透過 Supabase（PostgREST）讀寫。所有權限由資料庫的 RLS 與觸發器把關，App 端不做權限判斷以外的假設。
 class SupabaseRepository implements Repository {
@@ -204,11 +205,36 @@ class SupabaseRepository implements Repository {
   (double?,)? peekPettyCashBalance(String storeId) =>
       _peek(_ck('petty', [storeId]), (raw) => ((raw as Map)['v'] == null ? null : toDouble(raw['v']),));
   @override
-  Future<bool> signUp(String email, String password, {String? captchaToken}) async {
+  Future<bool> signUp(String email, String password, {String? captchaToken, String? inviteCode}) async {
     // 確認信的連結回到目前這個網址（GitHub Pages）
     final back = '${Uri.base.origin}${Uri.base.path}';
-    final r = await _db.auth.signUp(email: email.trim(), password: password, emailRedirectTo: back, captchaToken: captchaToken);
+    // 公版：邀請碼跟著帳號存（必修 #4）——在別的手機、瀏覽器點確認信再登入，也會自動加入
+    final r = await _db.auth.signUp(
+        email: email.trim(),
+        password: password,
+        emailRedirectTo: back,
+        captchaToken: captchaToken,
+        data: AppConfig.selfSignup ? signupMetaFor(inviteCode: inviteCode) : null);
     return r.session != null;
+  }
+
+  @override
+  Future<void> resendSignupEmail(String email, {String? captchaToken}) async {
+    final back = '${Uri.base.origin}${Uri.base.path}';
+    try {
+      await _db.auth.resend(type: OtpType.signup, email: email.trim(), emailRedirectTo: back, captchaToken: captchaToken);
+    } on AuthException catch (e) {
+      throw SignupMailError(resendMailErrorText(e.message, statusCode: e.statusCode));
+    }
+  }
+
+  @override
+  ({String? inviteCode, bool? own}) get signupIntent =>
+      AppConfig.selfSignup ? signupIntentFrom(_db.auth.currentUser?.userMetadata) : (inviteCode: null, own: null);
+
+  @override
+  Future<void> clearSignupInviteCode() async {
+    await _db.auth.updateUser(UserAttributes(data: {'invite_code': null}));
   }
 
   // ---------------- 成員管理 ----------------

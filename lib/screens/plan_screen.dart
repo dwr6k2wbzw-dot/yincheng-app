@@ -122,7 +122,10 @@ class _StatusCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var (String title, String body, Color color) = s.closing
+    final paid = paidStatusText(s); // ops 0284：平台後台手動開通的店（匯款），寫付到哪天
+    var (String title, String body, Color color) = paid != null
+        ? (paid.title, paid.body, s.status == 'active' ? AppColors.good : (s.readOnly ? AppColors.bad : AppColors.warn))
+        : s.closing
         ? (
             '已經申請刪除',
             '${s.deleteAfter == null ? '保留期限到了以後' : '${dateText(s.deleteAfter!)}以後'}會刪除這個帳號底下所有店的資料（含分店），'
@@ -277,6 +280,7 @@ class _ManageCard extends StatelessWidget {
     final monthly = s.monthlyTotal ?? s.priceFirst ?? 990;
     final first = switch (s.status) {
       'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。綁好信用卡才會扣，沒綁不會扣',
+      'active' when s.paidThrough != null => '${paidThroughText(s.paidThrough!)}（匯款開通）', // ops 0284
       'active' => '已經開始，每月自動扣款',
       _ => '綁好信用卡那天',
     };

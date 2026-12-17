@@ -12,6 +12,8 @@ import '../app_state.dart';
 import '../theme.dart';
 import 'attendance_screen.dart' show pendingPunch;
 import '../services/auth_captcha.dart';
+import '../data/signup_mail.dart';
+import '../widgets/resend_signup_mail.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -34,6 +36,8 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _showPw2 = false; // 收尾清單 #5：「再輸入一次密碼」自己一個顯示／隱藏
   // 欄位下方的紅字（試用報告 2026-12-02：原本只跳底部提示條，看不到哪一欄錯）；_formErr＝伺服器回的錯
   String? _emailErr, _pwErr, _pw2Err, _codeErr, _formErr;
+  // 必修 #3：登入時 Email 還沒確認 → 這個 Email 旁邊放「再寄一次」
+  String? _unconfirmed;
 
   /// 從邀請連結打開（公版 ?invite=）：直接到「建立帳號・我有邀請碼」、邀請碼填好
   bool _fromLink = false;
@@ -100,7 +104,7 @@ class _LoginScreenState extends State<LoginScreen> {
   static String? _checkEmail(String v) =>
       v.isEmpty ? '請輸入 Email' : (_emailRe.hasMatch(v) ? null : 'Email 格式不對，例如 name@gmail.com');
 
-  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = _agreeErr = null;
+  void _clearErrs() => _emailErr = _pwErr = _pw2Err = _codeErr = _formErr = _agreeErr = _unconfirmed = null;
 
   /// 收尾清單 #5（2026-12-07）：切換「登入／我要開店／我有邀請碼」時，紅字清掉、密碼清空並遮起來（Email 留著，同一個人）
   void _resetForm() {
@@ -144,14 +148,26 @@ class _LoginScreenState extends State<LoginScreen> {
         // 建好帳號登入後會自動用這組碼加入，主畫面就不用再問一次
         if (normalizeInviteCode(code) == inviteLinkCode) consumeInviteLinkCode();
       }
-      final signedIn = await repo.signUp(email, _password.text, captchaToken: await authCaptchaToken());
+      // 必修 #4：邀請碼也存在帳號上，換手機、換瀏覽器點確認信也能自動加入
+      final signedIn = await repo.signUp(email, _password.text,
+          captchaToken: await authCaptchaToken(), inviteCode: _own ? null : code);
       if (!signedIn && mounted) {
         await showDialog<void>(
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('請到信箱確認'),
-            content: Text('確認信已寄到 $email。\n請點信裡的連結，再回到這裡用剛剛的 Email 和密碼登入，${_own ? '就可以建立你的店。' : '就會自動加入店家。'}'
-                '${pendingPunch != null ? '\n\n注意：這次打卡沒有打到。登入後請回打卡機重新掃碼。' : ''}'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('確認信已寄到 $email。\n請點信裡的連結，再回到這裡用剛剛的 Email 和密碼登入，${_own ? '就可以建立你的店。' : '就會自動加入店家。'}'
+                    '${AppConfig.selfSignup ? '\n用別的手機或電腦點連結也可以，確認好之後在哪裡登入都行。' : ''}'
+                    '${pendingPunch != null ? '\n\n注意：這次打卡沒有打到。登入後請回打卡機重新掃碼。' : ''}'),
+                // 必修 #3：信沒到可以再寄一次（剛寄出，先倒數 60 秒）
+                if (AppConfig.selfSignup) ...[
+                  const SizedBox(height: 16),
+                  ResendSignupMail(email: email, startCooldown: true),
+                ],
+              ]),
+            ),
             actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('知道了'))],
           ),
         );
@@ -180,7 +196,16 @@ class _LoginScreenState extends State<LoginScreen> {
       final repo = AppScope.of(context).repo;
       await repo.signIn(_email.text, _password.text, captchaToken: await authCaptchaToken());
     } catch (e) {
-      if (mounted) setState(() => _formErr = friendlyError(e));
+      if (!mounted) return;
+      // 必修 #3：還沒點確認信 → 說清楚，旁邊放「再寄一次」（公版才有；兩家店的帳號是老闆開的）
+      if (AppConfig.selfSignup && isEmailNotConfirmed(e)) {
+        setState(() {
+          _unconfirmed = _email.text.trim();
+          _formErr = '這個 Email 還沒確認。請到信箱點確認信裡的連結，再回來登入。沒收到信可以按下面「再寄一次」。';
+        });
+      } else {
+        setState(() => _formErr = friendlyError(e));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -394,7 +419,9 @@ class _LoginScreenState extends State<LoginScreen> {
                     keyboardType: TextInputType.emailAddress,
                     autofillHints: const [AutofillHints.email],
                     onChanged: (_) {
-                      if (_emailErr != null || _formErr != null) setState(() => _emailErr = _formErr = null);
+                      if (_emailErr != null || _formErr != null || _unconfirmed != null) {
+                        setState(() => _emailErr = _formErr = _unconfirmed = null);
+                      }
                     },
                     decoration: InputDecoration(labelText: 'Email', prefixIcon: const Icon(Icons.mail_outline), errorText: _emailErr),
                   ),
@@ -453,6 +480,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       const SizedBox(width: 8),
                       Expanded(child: Text(_formErr!, style: TextStyle(color: AppColors.bad, height: 1.4))),
                     ]),
+                  ],
+                  if (_unconfirmed != null && !_signUp) ...[
+                    const SizedBox(height: 12),
+                    ResendSignupMail(key: ValueKey('resend-$_unconfirmed'), email: _unconfirmed!),
                   ],
                   if (_signUp && AppConfig.selfSignup) ...[
                     const SizedBox(height: 12),
