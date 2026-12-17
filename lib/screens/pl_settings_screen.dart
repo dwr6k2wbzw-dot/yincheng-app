@@ -9,7 +9,9 @@ import '../data/sales_tax.dart';
 import '../data/pl_template.dart';
 import '../data/repository.dart';
 import '../theme.dart';
+import '../services/clock.dart';
 import '../widgets/common.dart';
+import '../widgets/from_month.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
 
@@ -427,13 +429,20 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       setState(() => _basicError = '手續費率請填 0～100 的數字（單位 %，例如 2 或 1.91）');
       return;
     }
+    // 費率有改：問從哪個月開始（ops 0288，之前的月份照原本的費率）
+    final newRate = (v * 100).round() / 10000;
+    FromMonth? from;
+    if (newRate != _rate) {
+      from = await askFromMonth(context, taipeiNow(), what: '刷卡手續費率 ${_rateCtl.text.trim()}% ');
+      if (from == null || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _basicError = null;
     });
     try {
       final rate = (v * 100).round() / 10000;
-      if (rate != _rate) await _repo.saveCardFeeRate(_store, rate);
+      if (rate != _rate && from != null) await _repo.setCardFeeRateFrom(_store, rate, from.month);
       if (!mounted) return;
       showMessage(context, '已儲存');
     } catch (e) {
@@ -1033,7 +1042,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           const Text('營業稅',
               style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 4),
-          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算，不扣進項，只是預估。',
+          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算；一般營業人進貨時勾「有進項發票」，會扣掉進項（扣到 0 為止，留抵不算），只是預估。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
           const SizedBox(height: 8),
           RadioGroup<String>(
@@ -1058,13 +1067,16 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
 
   Future<void> _saveTax(SalesTaxMode? m) async {
     if (m == _tax || _taxSaving) return;
+    // 從哪個月開始（ops 0288）：之前的月份照原本的課稅方式
+    final from = await askFromMonth(context, taipeiNow(), what: m == null ? '不顯示營業稅' : m.title);
+    if (from == null || !mounted) return;
     final before = _tax;
     setState(() {
       _tax = m;
       _taxSaving = true;
     });
     try {
-      await _repo.saveSalesTaxMode(_store, m);
+      await _repo.setSalesTaxModeFrom(_store, m, from.month);
       if (mounted) showMessage(context, m == null ? '已關掉營業稅預估' : '已儲存：${m.title}');
     } catch (e) {
       if (mounted) {

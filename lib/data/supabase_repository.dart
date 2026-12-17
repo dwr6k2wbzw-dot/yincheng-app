@@ -412,7 +412,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
+        _db.from('v_monthly_revenue_lines').select('lines, delivery_fee, cash_diff, cash_days, refund').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
     ]);
     return _remember(_ck('summary', [storeId, _mk(month)]), r, (raw) => _summaryOf(raw as List, month));
   }
@@ -424,7 +424,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).inFilter('period_month', keys),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).inFilter('period_month', keys),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('period_month, lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).inFilter('period_month', keys),
+        _db.from('v_monthly_revenue_lines').select('period_month, lines, delivery_fee, cash_diff, cash_days, refund').eq('store_id', storeId).inFilter('period_month', keys),
     ]);
     Map<String, dynamic>? pick(List<dynamic> rows, String key) {
       for (final x in rows) {
@@ -457,7 +457,11 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async {
-    var q = _db.from('daily_revenue').select('biz_date, revenue, guests, kind').eq('store_id', storeId);
+    // 公版：退款／折讓（ops 0288）從那天的營收扣
+    var q = _db
+        .from('daily_revenue')
+        .select('biz_date, revenue, guests, kind${AppConfig.selfSignup ? ', refund, pos_refund' : ''}')
+        .eq('store_id', storeId);
     // 每月總額（ops 0016 的 revenue）是所有 kind 加總，withEvents 就不篩
     if (!withEvents) q = q.eq('kind', 'daily');
     final rows = await q.gte('biz_date', _day.format(from)).lte('biz_date', _day.format(to)).order('biz_date');
@@ -492,7 +496,8 @@ class SupabaseRepository implements Repository {
       'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source, updated_at'
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       // ops 0197：差額原因、待核對（也只有公版）
-      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee' : ''}';
+      // ops 0288：退款／折讓（手記、點單跨日退款）；ops 0295：手記退款從收銀機退的現金（不讀的話打開再存會被改回 0，Codex P2）
+      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund, pos_refund_cash, refund_cash' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {
@@ -912,6 +917,115 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async {
     await _db.from('store_settings').upsert({'store_id': storeId, 'sales_tax_mode': mode?.key}, onConflict: 'store_id');
+  }
+
+  // ---------------- 0288 每月費率、課稅方式、進項發票 ----------------
+  static PlMonthSettings _plMonthOf(Map r) => PlMonthSettings(
+        month: DateTime.parse(r['period_month'] as String),
+        cardFeeRate: r['card_fee_rate'] == null ? 0.02 : toDouble(r['card_fee_rate']),
+        taxMode: SalesTaxMode.of(r['sales_tax_mode'] as String?),
+        inputInvoiceAmount: toDouble(r['input_invoice_amount']),
+        inputTax: toDouble(r['input_tax']),
+      );
+
+  @override
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => !AppConfig.selfSignup
+      ? null
+      : _peek(_ck('plmonth', [storeId, _mk(DateTime(month.year, month.month))]), (raw) => _plMonthOf(raw as Map));
+
+  @override
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async {
+    if (!AppConfig.selfSignup || months.isEmpty) return null;
+    final ms = {for (final m in months) DateTime(m.year, m.month, 1)}.toList()..sort();
+    try {
+      final rows = _rpcRows(await _db.rpc('pl_month_settings',
+          params: {'p_store': storeId, 'p_months': [for (final m in ms) _day.format(m)]}));
+      final out = <DateTime, PlMonthSettings>{};
+      for (final r in rows) {
+        final m = _plMonthOf(r);
+        out[m.month] = m;
+        // 記下來：離線打開看過的月份，還是用那個月自己的費率算（Codex P2）
+        RowCache.put(_ck('plmonth', [storeId, _mk(m.month)]), r);
+      }
+      return out;
+    } catch (_) {
+      return null; // 資料庫還沒有 0288、或不是老闆：照現在的設定算（跟以前一樣）
+    }
+  }
+
+  @override
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) async {
+    if (!AppConfig.selfSignup) return saveCardFeeRate(storeId, rate);
+    try {
+      await _db.rpc('store_rate_set', params: {
+        'p_store': storeId,
+        'p_field': 'card_fee_rate',
+        'p_from': from == null ? null : _day.format(DateTime(from.year, from.month, 1)),
+        'p_card_fee_rate': rate,
+      });
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      await saveCardFeeRate(storeId, rate); // 資料庫還沒有 0288
+    }
+    RowCache.put(_ck('cardfee', [storeId]), {'v': rate});
+  }
+
+  @override
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) async {
+    if (!AppConfig.selfSignup) return saveSalesTaxMode(storeId, mode);
+    try {
+      await _db.rpc('store_rate_set', params: {
+        'p_store': storeId,
+        'p_field': 'sales_tax_mode',
+        'p_from': from == null ? null : _day.format(DateTime(from.year, from.month, 1)),
+        'p_sales_tax_mode': mode?.key,
+      });
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      await saveSalesTaxMode(storeId, mode);
+    }
+  }
+
+  @override
+  Future<bool?> purchaseInputInvoice(String purchaseId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      final r = await _db.from('purchase_input_invoices').select('purchase_id').eq('purchase_id', purchaseId).maybeSingle();
+      return r != null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async {
+    if (!AppConfig.selfSignup) return const {};
+    try {
+      final rows = await _db
+          .from('purchases')
+          .select('vendor_name, suppliers!purchases_supplier_same_store(name), '
+              'purchase_input_invoices!purchase_input_invoices_store_id_purchase_id_fkey(purchase_id)')
+          .eq('store_id', storeId)
+          .isFilter('superseded_by', null)
+          .order('created_at', ascending: false)
+          .limit(300);
+      final out = <String, bool>{};
+      for (final r in rows) {
+        final sup = r['suppliers'];
+        final name = ((sup is Map ? sup['name'] : null) ?? r['vendor_name'] ?? '').toString().trim();
+        if (name.isEmpty || out.containsKey(name)) continue; // 只看每個廠商最近一筆
+        final inv = r['purchase_input_invoices'];
+        out[name] = inv is Map || (inv is List && inv.isNotEmpty);
+      }
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  @override
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {
+    await _db.rpc('purchase_input_invoice_set', params: {'p_purchase': purchaseId, 'p_on': on});
   }
 
   // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------

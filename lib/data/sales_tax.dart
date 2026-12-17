@@ -27,3 +27,43 @@ enum SalesTaxMode {
   /// 未稅營收
   double netOf(double revenue) => revenue - taxIn(revenue);
 }
+
+// ---------------------------------------------------------------------------
+// ops 0288（收費前 資料準確性 5、6）：每個月照那個月的設定算，一般營業人扣進項。
+// 進項＝勾了「有進項發票」的進貨（含稅金額 × 5/105）；應納＝銷項 − 進項，不會小於 0。
+// 溢付留抵（進項比銷項多、留到下期扣）不做：那個月的應納就是 0。
+
+/// 某個月損益要用的設定（pl_month_settings）
+class PlMonthSettings {
+  const PlMonthSettings(
+      {required this.month,
+      required this.cardFeeRate,
+      required this.taxMode,
+      this.inputInvoiceAmount = 0,
+      this.inputTax = 0});
+  final DateTime month;
+  final double cardFeeRate;
+  final SalesTaxMode? taxMode;
+
+  /// 有進項發票的進貨合計（含稅；退貨是負的）
+  final double inputInvoiceAmount;
+
+  /// 進項稅額（元）
+  final double inputTax;
+}
+
+/// 這個月的營業稅：銷項（營收裡含的稅）、進項（只有一般營業人扣）、應納（不小於 0）
+class SalesTaxOfMonth {
+  const SalesTaxOfMonth(this.output, this.input, this.due);
+  final double output, input, due;
+
+  /// 進項比銷項多（多的部分這裡不留抵，報告有寫）
+  bool get inputExceeds => input > output;
+
+  static SalesTaxOfMonth of(SalesTaxMode? mode, double revenue, {double inputTax = 0}) {
+    final out = mode?.taxIn(revenue) ?? 0;
+    final inp = mode == SalesTaxMode.general && inputTax > 0 ? inputTax : 0.0;
+    final due = out - inp;
+    return SalesTaxOfMonth(out, inp, due < 0 ? 0 : due);
+  }
+}
