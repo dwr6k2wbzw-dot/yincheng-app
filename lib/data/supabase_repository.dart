@@ -4776,7 +4776,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> deletePosItem(String id) => _db.from('pos_items').delete().eq('id', id);
+  Future<void> deletePosItem(String id) async {
+    final row = await _db.from('pos_items').select('image_path').eq('id', id).maybeSingle();
+    await _db.from('pos_items').delete().eq('id', id);
+    // 餐點刪掉了，照片也刪（ops 0285；刪不掉就留著，每家最多 300 張）
+    final img = row?['image_path'] as String?;
+    if (img != null) {
+      try {
+        await _db.storage.from('pos-images').remove([img]);
+      } catch (_) {}
+    }
+  }
 
   @override
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
