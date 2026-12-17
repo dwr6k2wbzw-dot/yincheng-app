@@ -1859,7 +1859,14 @@ const reminderDueNote = '到這天下午 3 點會通知（小鈴鐺；LINE 照�
 String reminderDueNoteFor(DateTime due, DateTime nowTaipei) {
   final d = DateTime(due.year, due.month, due.day);
   final today = DateTime(nowTaipei.year, nowTaipei.month, nowTaipei.day);
-  if (d.isBefore(today)) return '這天已經過了，不會再通知。';
+  if (d.isBefore(today)) {
+    // 過了半夜、還沒換日（BIZ-1218 #07）：選的是營業日的今天，會列在這一班的提醒清單，只是下午 3 點的通知已經過了
+    if (d == bizToday(nowTaipei)) {
+      return '列在今晚這一班的提醒清單；下午 3 點的通知已經過了，不會再通知。'
+          '要提醒的話，選 ${today.month}/${today.day}，那天下午 3 點通知。';
+    }
+    return '這天已經過了，不會再通知。';
+  }
   if (d == today && nowTaipei.hour >= 15) {
     return '今天下午 3 點已經過了，這則只會列在今天的提醒清單，不會再通知。';
   }

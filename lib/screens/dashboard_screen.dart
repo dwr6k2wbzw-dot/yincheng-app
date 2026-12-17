@@ -1372,6 +1372,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  Future<bool> _confirmDeleteExpense(String title, String body) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(title),
+          content: Text(body),
+          actions: [
+            TextButton(key: const Key('expense-delete-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+            FilledButton(
+                key: const Key('expense-delete-go'),
+                style: FilledButton.styleFrom(backgroundColor: AppColors.bad),
+                onPressed: () => Navigator.pop(c, true),
+                child: const Text('刪除')),
+          ],
+        ),
+      ) ??
+      false;
+
   /// 會影響怎麼讀數字的說明（打平可能偏低、算到哪一天）：比一般灰字亮一階（GPT 第二輪 R2-08，只在公版用）
   Color get _noteColor => Color.lerp(AppColors.muted, AppColors.text, 0.5)!;
 
@@ -2434,6 +2452,13 @@ String _ratePct(double rate) {
     );
     if (result == null || !mounted) return;
     final repo = AppScope.of(context).repo;
+    // 刪除前先確認（BIZ-1218 #11：一按就不見，損益跟著變）
+    if (result == 'delete' && item != null &&
+        !await _confirmDeleteExpense('刪除「${item.name}」？',
+            '${d.month.month} 月的 ${ntd(item.amount)} 會從其他支出拿掉，本月損益跟著變。刪了不能復原。')) {
+      return;
+    }
+    if (!mounted) return;
     try {
       if (result == 'delete' && item != null) {
         await repo.deleteExpenseItem(item.id);
@@ -2464,7 +2489,19 @@ String _ratePct(double rate) {
           );
         }
       }
-      if (mounted) { showMessage(context, '已儲存'); _reload(); }
+      if (mounted) {
+        // 存好寫清楚記在哪（BIZ-1218 #15：存完回到清單，看不出有沒有記到）
+        final what = '${d.month.month} 月・${const {'rent': '租金', 'payroll': '人事', 'misc': '雜項'}[category] ?? category}・'
+            '${name.text.trim()} ${ntd(double.tryParse(amount.text) ?? 0)}';
+        final fee = const {'外送抽成', '外送平台抽成'}.contains(name.text.trim()) ? '；這個月的外送抽成改用這筆，不再自動算' : '';
+        showMessage(
+            context,
+            result == 'delete'
+                ? '已刪除「${item?.name ?? ''}」'
+                : '已存好：$what${recurring && item == null ? '（每個月）' : ''}$fee',
+            top: true);
+        _reload();
+      }
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -2565,6 +2602,13 @@ String _ratePct(double rate) {
     );
     if (result == null || !mounted) return;
     final repo = AppScope.of(context).repo;
+    if (result == 'delete' &&
+        !await _confirmDeleteExpense('刪除每月固定的「${item.name}」？',
+            '每個月的這一筆都會拿掉（包括以前的月份），損益跟著變，刪了不能復原。'
+            '只是從某個月起不用了，請改成把金額改成 0。')) {
+      return;
+    }
+    if (!mounted) return;
     try {
       if (result == 'delete') {
         await repo.deleteRecurringExpenseItem(item.id);

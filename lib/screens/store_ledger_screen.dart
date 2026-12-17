@@ -241,11 +241,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     });
   }
 
-  Future<void> _setConfirm(DateTime month, String kind, bool on, {String? payrollStatus}) async {
+  Future<void> _setConfirm(DateTime month, String kind, bool on, {String? payrollStatus, int vendorOpen = 0}) async {
     if (_busy.contains(kind)) return;
     if (on && kind == 'salary') {
       final w = salaryConfirmWarning(payrollStatus, month.month);
       if (w != null && !await askSalaryConfirm(context, w)) return;
+      if (!mounted) return;
+    }
+    if (on && kind == 'vendor' && vendorOpen > 0) {
+      if (!await askVendorConfirm(context, vendorOpen, month.month)) return;
       if (!mounted) return;
     }
     setState(() => _busy.add(kind));
@@ -362,7 +366,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       value: on,
       onChanged: !enabled || _busy.contains(kind) || d.month != _month
           ? null
-          : (v) => _setConfirm(d.month, kind, v, payrollStatus: d.payroll?.status),
+          : (v) => _setConfirm(d.month, kind, v, payrollStatus: d.payroll?.status, vendorOpen: d.vendorOpen),
       title: Text('${_month.month} 月$label已校對完',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(

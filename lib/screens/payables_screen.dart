@@ -370,6 +370,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
       if (w != null && !await askSalaryConfirm(context, w)) return;
       if (!mounted) return;
     }
+    // 月結廠商還有沒核銷的（BIZ-1218 #09）：先問一句；讀不到就不擋
+    if (on && kind == 'vendor') {
+      var open = 0;
+      try {
+        open = (await _repo.monthPurchases(_sid, _month))
+            .where((p) => p.paidBy != 'petty_cash' && p.counted && !p.reconciled)
+            .length;
+      } catch (_) {}
+      if (!mounted) return;
+      if (open > 0 && !await askVendorConfirm(context, open, _month.month)) return;
+      if (!mounted) return;
+    }
     try {
       await _repo.setPayableConfirm(_sid, _month, kind, on);
       if (!mounted) return;
