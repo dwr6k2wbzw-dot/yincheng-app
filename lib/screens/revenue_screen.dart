@@ -367,7 +367,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
               onChanged: _switchMonth,
             );
             if (data.first == null && list.isEmpty) {
-              return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+              // 最後一張卡片要整張捲得到浮動按鈕上面（BIZ-1218 #23）
+              return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 128), children: [
                 if (banner != null) banner,
                 if (_canImport) _importEntry(),
                 if (_canExportOnly) _exportEntry(),
@@ -443,7 +444,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
                 // 月份只有幾天、清單不滿一頁也要能下拉更新
                 physics: const AlwaysScrollableScrollPhysics(),
                 // 底部留 96：浮動按鈕高 56＋邊距 16，再多一點，捲到底最後一列才不會被蓋住
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 128),
                 itemCount: list.length + offset,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (_, i) {

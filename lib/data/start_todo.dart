@@ -29,6 +29,8 @@ const startFocusChoices = [
   ('money', '每天記帳、看成本'),
   ('schedule', '排班'),
   ('attendance', '打卡算工時'),
+  // BIZ-1218 #18：咖啡廳、外帶為主的店，訂位那兩件先收起來（之後在「略過的」放回來）
+  ('walkin', '現場、外帶為主，先不開訂位'),
   ('all', '都想先看看'),
 ];
 
@@ -42,6 +44,7 @@ const _focusFirst = {
   'money': ['revenue', 'purchases'],
   'schedule': ['members', 'schedule'],
   'attendance': ['members', 'attendance'],
+  'walkin': ['revenue', 'purchases'],
 };
 
 /// 這支手機記的：選了什麼、略過哪幾件、總覽的卡片收起來了沒
@@ -88,10 +91,14 @@ List<StartTodo> buildStartTodos({
           'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',
           done: s.booking),
       StartTodo('page', Icons.photo_outlined, '訂位頁的樣子',
-          s.booking ? '放 logo 或封面照、寫一段介紹；沒有也可以先用店名' : '先設好線上訂位，再來弄訂位頁',
+          s.booking
+              ? '放 logo 或封面照、寫一段介紹${storeKind == 'bar' ? '、設每人低消' : ''}；沒有也可以先用店名'
+              : '先設好線上訂位，再來弄訂位頁',
           done: s.page),
     ],
-    StartTodo('members', Icons.group_add_outlined, '邀請同事', '店長、正職、兼職用自己的手機登入',
+    // BIZ-1218 #19：新增員工資料不算，有人用邀請碼加入 App 才打勾
+    StartTodo('members', Icons.group_add_outlined, '邀請同事加入 App',
+        '員工資料建好以後，要用手機看班表、打卡的人再發邀請碼；有人加入才打勾',
         done: s.members),
     if (acts['revenue'] case final a?)
       StartTodo('revenue', a.icon, '記第一筆營收', a.desc, done: revenue, action: a),
@@ -119,7 +126,9 @@ List<StartTodo> buildStartTodos({
   ];
   // 早餐店、小吃店（店型 other）：線上訂位一律放最後，除非自己選了「讓客人線上訂位」；
   // 沒選或選「都想先看看」先記營收、進貨（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
-  final breakfast = storeKind == 'other' && focus != 'booking';
+  // 選了別的事先做（記帳、排班、打卡、現場為主）：訂位那兩件也放最後（BIZ-1218 #18：選記帳，下一步又是兩件訂位）
+  final breakfast = (storeKind == 'other' && focus != 'booking') ||
+      (posMenu == null && focus != null && focus != 'booking' && focus != 'all');
   // 點單的店：菜單一定先建（沒有菜單點不了單），選了「櫃檯點單、收錢」也是菜單先
   final first = posMenu != null
       ? ['menu', ...?_focusFirst[focus == 'booking' ? 'money' : focus], if (focus == null || focus == 'all') ...['revenue', 'purchases']]
@@ -139,7 +148,8 @@ List<StartTodo> buildStartTodos({
     for (final t in items)
       StartTodo(t.id, t.icon, t.title, t.desc,
           done: t.done,
-          skipped: skipped.contains(t.id) && !t.done,
+          // 現場、外帶為主：訂位那兩件直接收進「略過的」，要用再放回來
+          skipped: (skipped.contains(t.id) || (focus == 'walkin' && (t.id == 'booking' || t.id == 'page'))) && !t.done,
           action: t.action),
   ];
 }
