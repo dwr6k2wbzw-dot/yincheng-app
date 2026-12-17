@@ -5,6 +5,7 @@ import '../config.dart';
 import '../data/booking_profile.dart';
 import '../data/payroll.dart';
 import '../data/models.dart';
+import '../data/pos.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
 import '../data/revenue_lines.dart';
@@ -12,6 +13,7 @@ import '../data/signup.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/copy_button.dart';
 import 'booking_page_screen.dart';
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart' show askPayrollCompany;
@@ -182,6 +184,9 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                       if (!AppScope.of(context).isPosMode(m.storeId)) ...[
                         const SizedBox(height: 12),
                         _customerCard(),
+                      ] else ...[
+                        const SizedBox(height: 12),
+                        _orderLinkCard(m),
                       ],
                       if (_owner) ...[
                         const SizedBox(height: 12),
@@ -190,6 +195,29 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                     ]),
     );
   }
+
+  /// 點單的店：外帶點餐網址（ops 0278）
+  Widget _orderLinkCard(Membership m) => FutureBuilder<PosMenu>(
+        future: _posMenu ??= AppScope.of(context).repo.posMenu(m.storeId),
+        builder: (c, snap) {
+          final s = snap.data?.settings;
+          return SectionCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('外帶點餐網址', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+              const SizedBox(height: 4),
+              Text(s == null ? '讀取中…' : (s.acceptOnline ? '客人掃碼點餐開著' : '客人掃碼點餐關著：到「設定 → 掃碼點餐」打開'),
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              if (s != null && s.publicKey.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                SelectableText(posOrderUrl(s.publicKey), style: const TextStyle(fontSize: AppType.small)),
+                const SizedBox(height: 8),
+                Align(alignment: Alignment.centerLeft, child: CopyButton(text: posOrderUrl(s.publicKey), label: '複製網址')),
+              ],
+            ]),
+          );
+        },
+      );
+  Future<PosMenu>? _posMenu;
 
   /// 客人在訂位頁、確認信上看到的店名、地址、電話（存在訂位設定裡）
   Widget _customerCard() {

@@ -672,6 +672,22 @@ class _PosScreenState extends State<PosScreen>
             onSelectionChanged: (v) => _setView(v.first),
           ),
         ),
+        // 尖峰太忙：老闆、店長一鍵暫停掃碼點餐（櫃檯照樣能點；GPT 審計畫 2026-12-16）
+        if (m.isManager && _settings.acceptOnline)
+          (_settings.pausedAt(DateTime.now()))
+              ? TextButton(
+                  key: const Key('pos-resume-quick'),
+                  onPressed: _busy ? null : () => _pause(0),
+                  child: Text('${timeText(_settings.pausedUntil!)} 前暫停・恢復',
+                      style: TextStyle(color: AppColors.warn)),
+                )
+              : PopupMenuButton<int>(
+                  key: const Key('pos-pause-quick'),
+                  tooltip: '暫停掃碼點餐',
+                  icon: const Icon(Icons.pause_circle_outline),
+                  onSelected: _pause,
+                  itemBuilder: (c) => [for (final v in const [15, 30, 60]) PopupMenuItem(value: v, child: Text('暫停掃碼點餐 $v 分鐘'))],
+                ),
         if (m.canSeeRevenue)
           TextButton(
             key: const Key('pos-day'),
@@ -681,6 +697,12 @@ class _PosScreenState extends State<PosScreen>
           ),
       ]),
     );
+  }
+
+  Future<void> _pause(int minutes) async {
+    await _act(() => _repo.setPosSettings(_store, {'pause_minutes': minutes}),
+        done: minutes == 0 ? '恢復掃碼點餐了' : '掃碼點餐暫停 $minutes 分鐘，櫃檯照樣能點');
+    await _reloadMenu();
   }
 
   // ---------------- 櫃檯 ----------------

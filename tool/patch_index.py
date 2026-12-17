@@ -570,6 +570,15 @@ window.ycSaveFile = async function (bytes, name, mime) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
   return 'downloaded';
 };
+// 另開一頁 HTML（點單的桌子 QR 列印，ops 0278）：開不了（被擋掉）回 false，App 改成存檔
+window.ycOpenHtml = function (html) {
+  try {
+    var url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    var w = window.open(url, '_blank');
+    setTimeout(function () { URL.revokeObjectURL(url); }, 120000);
+    return !!w;
+  } catch (e) { return false; }
+};
 // 登入／註冊前的機器人驗證（公版，Cloudflare Turnstile；2026-12-02）。只有公版那一份 App 建置時有給 site key，
 // Dart 才會呼叫；其他建置不會載入 Cloudflare 的程式。大部分人看不到任何畫面（自動通過），
 // 需要確認時才跳出 Cloudflare 的小框。回傳一次性 token；按取消、逾時、載入失敗都丟錯（訊息是中文）。

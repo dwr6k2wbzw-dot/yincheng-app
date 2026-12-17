@@ -11305,4 +11305,27 @@ class DemoRepository implements Repository {
       ],
     );
   }
+
+  final _posTables = <String, List<PosTable>>{};
+
+  @override
+  Future<List<PosTable>> posTables(String storeId) async =>
+      [...(_posTables[storeId] ?? const <PosTable>[])]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
+
+  @override
+  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true}) async {
+    _roGuard();
+    final list = _posTables.putIfAbsent(storeId, () => []);
+    final n = name.trim();
+    if (n.isEmpty || n.length > 10) throw Exception('桌名請填 1～10 個字');
+    if (list.any((t) => t.name == n && t.id != id)) throw Exception('已經有「$n」這張桌了');
+    final old = list.where((t) => t.id == id).firstOrNull;
+    list.removeWhere((t) => t.id == id);
+    list.add(PosTable(
+        id: id ?? 'pt-${++_posSeq}',
+        name: n,
+        tableKey: old?.tableKey ?? 'demotable${(++_posSeq).toString().padLeft(23, '0')}',
+        sortOrder: sortOrder,
+        active: active));
+  }
 }

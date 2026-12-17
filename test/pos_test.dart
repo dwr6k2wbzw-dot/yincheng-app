@@ -214,6 +214,36 @@ void main() {
     expect(orders.where((e) => e.clientKey == 'two'), isEmpty);
   });
 
+  test('一次加桌子：跳過已經有的、一次最多 30 張', () {
+    expect(posTableBatch('A', 1, 4, ['A2', ' A3 ']), ['A1', 'A4']);
+    expect(posTableBatch('外', 1, 2, const []), ['外1', '外2']);
+    expect(posTableBatch('A', 5, 4, const []), isEmpty);
+    expect(posTableBatch('A', 1, 31, const []), isEmpty);
+    expect(posTableBatch('A', 1, 30, const []).length, 30);
+  });
+
+  test('點餐網址：桌子的 QR 帶桌子代號，外帶網址不帶', () {
+    final out = posOrderUrl('abc');
+    expect(out, endsWith('order/?k=abc'));
+    expect(posOrderUrl('abc', tableKey: 't1'), endsWith('order/?k=abc&t=t1'));
+  });
+
+  test('示範版：桌子新增、改名、桌名重複擋下', () async {
+    final repo = DemoRepository();
+    const store = 'demo-pos-tables';
+    await repo.savePosTable(store, name: 'A1', sortOrder: 0);
+    await repo.savePosTable(store, name: 'A2', sortOrder: 1);
+    var t = await repo.posTables(store);
+    expect(t.map((e) => e.name), ['A1', 'A2']);
+    expect(t.first.tableKey, isNotEmpty);
+    final key = t.first.tableKey;
+    await repo.savePosTable(store, id: t.first.id, name: '窗邊1', sortOrder: 0, active: true);
+    t = await repo.posTables(store);
+    expect(t.first.name, '窗邊1');
+    expect(t.first.tableKey, key, reason: '改桌名 QR 不用重印');
+    expect(() => repo.savePosTable(store, name: 'A2', sortOrder: 2), throwsA(anything));
+  });
+
   test('示範版：自己開的早餐店菜單、點單都是空的（不會冒出範例單）', () async {
     final repo = DemoRepository();
     await repo.signupCreateStore('測試早餐店', '示範老闆', kind: 'other');

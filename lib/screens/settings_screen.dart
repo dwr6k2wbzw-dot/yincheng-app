@@ -1,4 +1,5 @@
 import 'pos_menu_screen.dart';
+import 'pos_qr_screen.dart';
 import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 
@@ -142,6 +143,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 '點單設定',
                 '先收後做或先做後收、收哪些錢、一滑結帳',
                 () => _push(PosCounterSettingsScreen(membership: m))
+              ),
+            if (mgr)
+              (
+                'posQr',
+                Icons.qr_code_2,
+                '掃碼點餐',
+                '打開客人掃碼點餐、暫停、外帶網址、桌子 QR',
+                () => _push(PosQrScreen(membership: m))
               ),
           ]
         )
