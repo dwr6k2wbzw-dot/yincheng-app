@@ -51,6 +51,17 @@ class ErrorReport {
     if (!enabled) return;
     _instance?.capture(error, stack, where: where);
   }
+
+  /// 把整個 App（含 ensureInitialized 和 runApp）包起來跑，接住沒人處理的非同步錯誤。
+  /// 網頁版的 PlatformDispatcher.onError 收不到這種錯誤（Codex #488），要靠 zone。
+  /// 沒開時就直接跑，跟以前一樣。
+  static void run(Future<void> Function() body) {
+    if (!enabled) {
+      unawaited(body());
+      return;
+    }
+    ErrorReporter.runGuarded(body, (e, st) => capture(e, st, where: '非同步'));
+  }
 }
 
 typedef EnvelopeSender = Future<void> Function(Uri url, String body);
@@ -104,6 +115,21 @@ class ErrorReporter {
         'sentry_client': 'zhanggui-web/1',
       },
     );
+  }
+
+  /// 在 zone 裡跑 [body]：沒人處理的錯誤先交給 [report]，再照原樣丟回最外層
+  /// （瀏覽器原本的錯誤畫面、本機紀錄照舊看得到）。[forward] 只給測試關掉。
+  static void runGuarded(
+    Future<void> Function() body,
+    void Function(Object error, StackTrace stack) report, {
+    bool forward = true,
+  }) {
+    runZonedGuarded(() => unawaited(body()), (error, stack) {
+      try {
+        report(error, stack);
+      } catch (_) {}
+      if (forward) Zone.root.handleUncaughtError(error, stack);
+    });
   }
 
   static ErrorReporter? fromDsn(

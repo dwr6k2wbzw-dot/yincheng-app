@@ -30,7 +30,11 @@ import 'widgets/content_width_limit.dart';
 @JS('ycStage')
 external set _ycStage(String v);
 
-Future<void> main() async {
+// 錯誤回報有開時（公版、有 SENTRY_DSN）整個 App 包在 zone 裡，才接得到網頁版的非同步錯誤；
+// 沒開時（兩家店）直接跑，跟以前一樣。
+void main() => ErrorReport.run(_start);
+
+Future<void> _start() async {
   _ycStage = 'Dart 已啟動';
   markLoad('程式下載完、開始執行');
   WidgetsFlutterBinding.ensureInitialized();

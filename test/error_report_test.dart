@@ -89,4 +89,26 @@ void main() {
     await Future<void>.delayed(Duration.zero);
     expect(sent, hasLength(10));
   });
+
+  test('網頁版的非同步錯誤：包在 zone 裡接得到（Codex #488）', () async {
+    final caught = <Object>[];
+    ErrorReporter.runGuarded(
+      () async {
+        await Future<void>.delayed(Duration.zero);
+        Future<void>.delayed(Duration.zero, () => throw StateError('沒人接的錯'));
+      },
+      (e, st) => caught.add(e),
+      forward: false,
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(caught, hasLength(1));
+    expect(caught.single, isA<StateError>());
+  });
+
+  test('沒開時 ErrorReport.run 直接跑', () async {
+    var ran = false;
+    ErrorReport.run(() async => ran = true);
+    await Future<void>.delayed(Duration.zero);
+    expect(ran, isTrue);
+  });
 }
