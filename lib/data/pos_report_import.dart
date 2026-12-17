@@ -637,7 +637,9 @@ PosReport readPosReport(
     // 付款金額另外一欄時把付款金額也算進去：同一張訂單拆兩種付款照樣都算，一模一樣的列才去掉（Codex P2）
     if (orderId.isNotEmpty) {
       final paid = col.payAmount == null ? '' : at(r, col.payAmount!);
-      final sig = '$date|$saleText|$method|$paid';
+      // 收款分好幾欄（現金、刷卡…）也算進去：同一張訂單拆成兩列照樣都算（Codex P2）
+      final pays = [for (final (c, _) in col.payCols) at(r, c)].join(',');
+      final sig = '$date|$saleText|$method|$paid|$pays';
       if (seenOrders['$orderId|$sig'] != null) {
         dupes++;
         continue;

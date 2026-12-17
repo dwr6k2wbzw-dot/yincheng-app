@@ -223,6 +223,20 @@ void main() {
   });
 
   group('Codex 找到的', () {
+    test('同一張單分成現金、刷卡兩列：兩列都算，不當成重複', () {
+      final r = readPosReport([
+        ['訂單編號', '日期', '現金', '信用卡'],
+        ['A1', '2026/12/10', '400', '0'],
+        ['A1', '2026/12/10', '0', '600'],
+        ['A1', '2026/12/10', '0', '600'],
+      ], saleKey: 'drink', now: DateTime(2026, 12, 17, 12));
+      expect(r.table.problem, isNull);
+      final row = r.table.rows.single;
+      expect(row.toJson().toString(), contains('400'));
+      expect(row.toJson().toString(), contains('600'));
+      expect(row.toJson().toString(), isNot(contains('1200')));
+    });
+
     test('日期欄寫到幾點的報表要走 POS 讀法（範本讀法會丟掉時間）', () {
       expect(
           posReportHasTimes([
