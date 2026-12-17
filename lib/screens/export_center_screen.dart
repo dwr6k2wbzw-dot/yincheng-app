@@ -106,7 +106,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
     final lines = await repo.revenueLines(_m.storeId);
     final rows = await repo.allRevenueEntries(_m.storeId);
     if (rows.isEmpty) return null;
-    final multi = StoreFeatures.of(_m.storeName).multiLineRevenue;
+    final multi = StoreFeatures.ofStore(_m.storeId).multiLineRevenue;
     return _File(revenueXlsxName(_m.storeName),
         buildRevenueXlsx(rows, multi: multi, lines: lines), '${rows.length} 天');
   }

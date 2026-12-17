@@ -52,8 +52,8 @@ class DemoRepository implements Repository {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
-      StoreFeatures.remember(_ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
-      StoreFeatures.remember(_xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
+      StoreFeatures.remember('yc', _ycName, const StoreFeatures(schedule: true, storeKind: 'bar'));
+      StoreFeatures.remember('xc', _xcName, const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
       // ops 0185：營收照店自己的收款方式、營收分類記（範例店照店型帶入）
       _storeKinds['yc'] = 'bar';
       _storeKinds['xc'] = 'cafe';
@@ -70,6 +70,10 @@ class DemoRepository implements Repository {
       _revenue['yc'] = _sampleCashAndDelivery(_revenue['yc']!, set);
       _revenue['xc'] = _cafeSampleRevenue(RevenueLineSet(_revLines['xc']!));
       _seedCafe();
+    } else {
+      // 兩家店那一份：開關照以前寫死的（StoreFeatures.legacy 用店名查，開關本身用店的 id 記，ops 0291）
+      StoreFeatures.remember('yc', _ycName, null);
+      StoreFeatures.remember('xc', _xcName, null);
     }
     if (_email.contains('new')) _startFresh();
   }
@@ -1272,8 +1276,7 @@ class DemoRepository implements Repository {
     await Future<void>.delayed(const Duration(milliseconds: 2500));
     final days = DateTime(month.year, month.month + 1, 0).day;
     // 用班別的店讀成這家店的班別（不然格子裡出現圖例沒有的 V，試用報告 2026-12-02）
-    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
-    final codes = StoreFeatures.of(name).shiftCodes
+    final codes = StoreFeatures.ofStore(storeId).shiftCodes
         ? [for (final o in _optsOf(storeId)) if (o.isCode && !o.hidden) o.mark]
         : const <String>[];
     final w = codes.isEmpty ? 'V' : codes.first;
@@ -2087,7 +2090,7 @@ class DemoRepository implements Repository {
       _storeKinds['demo-new'] = kind;
       if (AppConfig.selfSignup) {
         _revLines['demo-new'] = _templateLines(kind);
-        StoreFeatures.remember(name, StoreFeatures(storeKind: kind));
+        StoreFeatures.remember('demo-new', name, StoreFeatures(storeKind: kind));
       }
       _seedCats('demo-new');
       final c = _storeCats['demo-new']!;
@@ -2136,7 +2139,7 @@ class DemoRepository implements Repository {
     }
     if (_renames >= 3) throw Exception('message: RENAME_LIMIT：店名 30 天內最多改 3 次，請晚一點再改');
     _renames++;
-    StoreFeatures.remember(n, StoreFeatures.of(cur.storeName));
+    StoreFeatures.remember(cur.storeId, n, StoreFeatures.ofStore(cur.storeId));
     _newStore = Membership(storeId: cur.storeId, storeName: n, role: cur.role, displayName: cur.displayName);
     return n;
   }
@@ -2215,7 +2218,7 @@ class DemoRepository implements Repository {
     _preferRun = 5; // 每種範本都是 5（ops 0272 起早餐店、小吃店也有班別）
     final name = _newStore?.storeId == storeId ? _newStore!.storeName : null;
     if (name != null) {
-      StoreFeatures.remember(name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
+      StoreFeatures.remember(storeId, name, StoreFeatures(schedule: true, shiftCodes: t.codes.isNotEmpty, storeKind: _storeKinds[storeId]));
     }
   }
   @override
@@ -2427,6 +2430,8 @@ class DemoRepository implements Repository {
   List<RecurringExpenseItem>? peekRecurringExpenseItems(String storeId) => null;
   @override
   double? peekCardFeeRate(String storeId) => null;
+  @override
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => null;
   @override
   ((double, DateTime)?,)? peekRentBarRate(String storeId) => null;
   @override
@@ -3076,6 +3081,87 @@ class DemoRepository implements Repository {
   }
   final _taxModes = <String, SalesTaxMode?>{}; // ops 0195（示範版只存在這一次）
 
+  // ops 0288（示範版只存在這一次）：費率、課稅方式從哪個月起；進項發票
+  final _rateFrom = <String, List<(DateTime, double)>>{};
+  final _taxFrom = <String, List<(DateTime, SalesTaxMode?)>>{};
+  final _inputInvoices = <String>{};
+
+  static T _valueAt<T>(List<(DateTime, T)>? hist, DateTime m, T current) {
+    if (hist == null || hist.isEmpty) return current;
+    final at = hist.where((h) => !h.$1.isAfter(m)).toList();
+    if (at.isEmpty || identical(at.last, hist.last)) return current;
+    return at.last.$2;
+  }
+
+  static List<(DateTime, T)> _withFrom<T>(List<(DateTime, T)>? hist, DateTime from, T before, T value) {
+    final h = [...?hist];
+    if (h.isEmpty) h.add((DateTime(1900), before));
+    h.removeWhere((x) => !x.$1.isBefore(from));
+    h.add((from, value));
+    return h;
+  }
+
+  @override
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async {
+    final rate = await cardFeeRate(storeId);
+    final mode = _taxModes[storeId];
+    final out = <DateTime, PlMonthSettings>{};
+    for (final m0 in months) {
+      final m = DateTime(m0.year, m0.month, 1);
+      var amt = 0.0;
+      for (final p in await monthPurchases(storeId, m)) {
+        if (_inputInvoices.contains(p.id)) amt += p.amount;
+      }
+      out[m] = PlMonthSettings(
+        month: m,
+        cardFeeRate: _valueAt(_rateFrom[storeId], m, rate),
+        taxMode: _valueAt(_taxFrom[storeId], m, mode),
+        inputInvoiceAmount: amt,
+        inputTax: ((amt > 0 ? amt : 0) * 5 / 105).roundToDouble(),
+      );
+    }
+    return out;
+  }
+
+  @override
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) async {
+    if (from == null) {
+      _rateFrom.remove(storeId);
+    } else {
+      _rateFrom[storeId] = _withFrom(_rateFrom[storeId], DateTime(from.year, from.month, 1), await cardFeeRate(storeId), rate);
+    }
+    await saveCardFeeRate(storeId, rate);
+  }
+
+  @override
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) async {
+    if (from == null) {
+      _taxFrom.remove(storeId);
+    } else {
+      _taxFrom[storeId] = _withFrom(_taxFrom[storeId], DateTime(from.year, from.month, 1), _taxModes[storeId], mode);
+    }
+    await saveSalesTaxMode(storeId, mode);
+  }
+
+  @override
+  Future<bool?> purchaseInputInvoice(String purchaseId) async => _inputInvoices.contains(purchaseId);
+
+  @override
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async {
+    final out = <String, bool>{};
+    for (final p in await recentPurchases(storeId, limit: 300)) {
+      final name = (p.supplierName ?? '').trim();
+      if (name.isEmpty || out.containsKey(name)) continue;
+      out[name] = _inputInvoices.contains(p.id);
+    }
+    return out;
+  }
+
+  @override
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {
+    on ? _inputInvoices.add(purchaseId) : _inputInvoices.remove(purchaseId);
+  }
+
   // ops 0206 打平、目標營業額：示範用的虛構數字（不是兩家店的），只存在這一次
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
@@ -3392,7 +3478,10 @@ class DemoRepository implements Repository {
     bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
     final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e];
     double rs(double Function(RevenueEntry e) f) => rev.fold<double>(0, (a, e) => a + f(e));
-    final revenue = rs((e) => e.received);
+    // 退款／折讓（ops 0288）從營收扣（同資料庫 v_monthly_revenue_lines.refund）
+    final refund = rs((e) => e.refundTotal);
+    final gross = rs((e) => e.received); // 成本率、達成率照資料庫用沒扣退款的
+    final revenue = gross - refund;
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
     final cats = {for (final c in [..._categories, ...?_storeCats[storeId]]) c.code: c};
@@ -3431,8 +3520,8 @@ class DemoRepository implements Repository {
       ramenRevenue: rs((e) => e.ramen),
       drinkCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost, drinks + project),
       foodCostRate: ps.isEmpty && rev.isEmpty ? null : rate(foodCost, food),
-      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, revenue),
-      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, revenue),
+      totalCostRate: ps.isEmpty && rev.isEmpty ? null : rate(drinkCost + foodCost + coffeeCost + ramenCost, gross),
+      miscCostRate: ps.isEmpty && rev.isEmpty ? null : rate(miscCost, gross),
       purchaseCost: exclMisc,
       miscCost: miscCost,
       drinkCost: drinkCost,
@@ -3440,7 +3529,7 @@ class DemoRepository implements Repository {
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
       targetAmount: target,
-      targetRate: target == null || target == 0 ? null : rate(revenue, target),
+      targetRate: target == null || target == 0 ? null : rate(gross, target),
       // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
       lineAmounts: target != null && _linesOf(storeId).isNotEmpty
           ? _sampleLineAmounts(storeId, rev)
@@ -3454,6 +3543,7 @@ class DemoRepository implements Repository {
       deliveryFee: rs((e) => e.deliveryFee ?? 0),
       cashDiff: rs((e) => e.cashDiff ?? 0),
       cashDays: rev.where((e) => e.cashDiff != null).length,
+      refund: refund,
     );
   }
 
@@ -3462,7 +3552,7 @@ class DemoRepository implements Repository {
     final f = DateTime(from.year, from.month, from.day), t = DateTime(to.year, to.month, to.day);
     return [
       for (final e in _revList(storeId))
-        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (!e.bizDate.isBefore(f) && !e.bizDate.isAfter(t) && _revenueSeen(storeId, e)) DailyRevenue(e.bizDate, e.received - e.refundTotal, e.guests),
     ]..sort((a, b) => a.date.compareTo(b.date));
   }
 
@@ -3692,6 +3782,12 @@ class DemoRepository implements Repository {
       gapReason: e.gapReason,
       gapPending: e.gapPending,
       cashCounted: e.cashCounted,
+      // 退款／折讓（ops 0288）：手記的照存；點單的只有點單自己寫
+      refund: e.refund,
+      posRefund: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefund ?? 0,
+      posRefundCash: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefundCash ?? 0,
+      // 手記退現金（ops 0295）：資料庫擋 0 ≤ 退現金 ≤ 退款
+      refundCash: e.refundCash < 0 ? 0 : (e.refundCash > e.refund ? e.refund : e.refundCash),
       updatedAt: updatedAt ?? e.updatedAt,
     );
   }
@@ -6288,7 +6384,7 @@ class DemoRepository implements Repository {
 
   RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows,
       {String? batchId, bool replace = false, bool replaceImported = false}) {
-    final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
+    final multi = StoreFeatures.ofStore(storeId).multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
     final today = DateTime(n.year, n.month, n.day);
@@ -7972,6 +8068,7 @@ class DemoRepository implements Repository {
       punchType: a.punchType,
       at: a.at,
       storeName: a.storeName,
+      storeId: a.storeId,
       status: status,
       note: a.note,
     );
@@ -8716,8 +8813,7 @@ class DemoRepository implements Repository {
     final used = {for (final d in m.marks.values) ...d.values};
     // 照這家店的功能開關（同 ops 0164）：用班別的店看有沒有班別，用 V 的店看 V 有沒有設時間
     // （第四批驗收 2026-12-03：示範版寫死成 V，酒吧範本的店一直顯示「設定 V 的時間」）
-    final name = storeId == _newStore?.storeId ? _newStore!.storeName : (storeId == 'xc' ? _xcName : _ycName);
-    final codes = StoreFeatures.of(name).shiftCodes;
+    final codes = StoreFeatures.ofStore(storeId).shiftCodes;
     final opts = _optsOf(storeId);
     bool hasRange(String mk) =>
         RegExp(r'^\d{2}:\d{2}-\d{2}:\d{2}$').hasMatch(mk) ||
@@ -11567,7 +11663,9 @@ class DemoRepository implements Repository {
     // 實點現金、差額原因、來客數、備註照舊（GPT 第四輪 P0：原本實點現金會被清掉）
     list.add(RevenueEntry.withLines(
         id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
-        cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false));
+        cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false,
+        // 退款／折讓（ops 0288）照舊，不然點單一收款手記的退款就被清成 0（Codex P2）
+        refund: had?.refund ?? 0, posRefund: had?.posRefund ?? 0, posRefundCash: had?.posRefundCash ?? 0, refundCash: had?.refundCash ?? 0));
     _posRevLines[id] = pos;
   }
 

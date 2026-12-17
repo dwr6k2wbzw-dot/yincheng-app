@@ -133,7 +133,7 @@ class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepA
 
   /// 班表用 V（沒開班別代碼）而且還沒設 V 的時間：早到、遲到、早退、晚走比不出來
   bool _needsVTime(List<ShiftMarkTime> times) =>
-      !StoreFeatures.of(widget.membership.storeName).shiftCodes && !times.any((t) => t.mark == 'V');
+      !StoreFeatures.ofStore(widget.membership.storeId).shiftCodes && !times.any((t) => t.mark == 'V');
 
   Future<void> _editTimes() async {
     final changed = await editShiftMarkTimes(context, widget.membership.storeId);

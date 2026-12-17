@@ -257,6 +257,19 @@ abstract class Repository {
   /// ops 0195：營業稅怎麼課（公版；沒設定、資料庫還沒更新回 null）
   Future<SalesTaxMode?> salesTaxMode(String storeId);
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
+  /// ops 0288（公版）：每個月損益用的刷卡費率、課稅方式、進項（老闆）。資料庫還沒有 0288 或讀不到回 null＝照現在的設定算
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async => null;
+  /// 上次讀到的這個月設定（離線先畫用）；沒讀過＝null
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => null;
+  /// ops 0288（公版、老闆）：刷卡費率從 [from] 那個月起改成 [rate]（null＝全部月份都用這個）
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) => saveCardFeeRate(storeId, rate);
+  /// ops 0288（公版、老闆）：課稅方式從 [from] 那個月起改（null＝全部月份）
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) => saveSalesTaxMode(storeId, mode);
+  /// ops 0288：這筆進貨有沒有勾「有進項發票」（讀不到回 null）
+  Future<bool?> purchaseInputInvoice(String purchaseId) async => null;
+  /// ops 0288：每個廠商最近一筆進貨有沒有勾進項發票（新增時預設帶入）；key＝廠商名稱
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async => const {};
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {}
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 最近填的租金（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）

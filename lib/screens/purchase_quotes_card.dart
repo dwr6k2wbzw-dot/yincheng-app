@@ -62,7 +62,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
   bool get _canEdit => widget.membership.isManager;
 
   /// 公版照店型叫三類的名字（兩家店沒有店型，照舊）
-  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
 
   Future<void> _run(Future<void> Function() act, String done) async {
     try {

@@ -29,7 +29,7 @@ class AddBranchScreen extends StatefulWidget {
 class _AddBranchScreenState extends State<AddBranchScreen> {
   final _name = TextEditingController();
   final _nameFocus = FocusNode();
-  late String _kind = StoreFeatures.of(widget.membership.storeName).storeKind ??
+  late String _kind = StoreFeatures.ofStore(widget.membership.storeId).storeKind ??
       defaultShiftTemplate;
   String? _nameErr, _err;
   bool _busy = false, _demo = false;
@@ -43,7 +43,11 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
 
   Future<void> _submit() async {
     // 空白、太長；跟自己已經有的店同名也先在欄位下面講（第四份報告 Q31：原本要送出去才知道）
-    final same = AppScope.of(context).memberships.where((m) => m.storeName == _name.text.trim()).firstOrNull;
+    // ops 0291：店名只在同一個老闆帳號底下不能重複，所以只比自己當老闆的店（在別人的店當員工、同名沒關係）
+    final same = AppScope.of(context)
+        .memberships
+        .where((m) => m.role == Role.owner && m.storeName.trim().toLowerCase() == _name.text.trim().toLowerCase())
+        .firstOrNull;
     final e = signupNameError(_name.text, '分店名稱') ??
         (same == null ? null : '你已經有一家「${same.storeName}」，分店請換一個名字（例如加上地區或分店名）');
     setState(() {
