@@ -10269,11 +10269,12 @@ class DemoRepository implements Repository {
     // 勞健保・勞退（ops 0287，公版、自動算打開）：公司負擔＋薪資單上員工代扣，付款月的月底到期
     if (AppConfig.selfSignup && (_employerInsAuto[storeId] ?? true)) {
       final er = (await employerInsMonth(storeId, m))?.total ?? 0;
-      if (er > 0) {
-        var ee = 0.0;
-        for (final r in await payrollMonth(storeId, m)) {
-          ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
-        }
+      var ee = 0.0;
+      for (final r in await payrollMonth(storeId, m)) {
+        ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
+      }
+      // 公司負擔是 0（例如時薪都沒填級距）但薪資單有代扣員工的：還是要繳（Codex P2）
+      if (er + ee > 0) {
         String n(double v) => _thousands.format(v.round());
         out.add(item('ins', 'fixed', '勞健保・勞退',
             '${m.month} 月・公司負擔 ${n(er)}${ee > 0 ? '＋員工代扣 ${n(ee)}' : ''}・依投保級距試算，以繳費單為準', er + ee,

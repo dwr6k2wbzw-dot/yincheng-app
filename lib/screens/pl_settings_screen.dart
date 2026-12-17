@@ -445,7 +445,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   }
 
   // ---------------------------------------------------------------- 每月固定支出
-  Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName}) async {
+  Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName, DateTime? fromMonth}) async {
     final isNew = it == null;
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
     final amount = TextEditingController(
@@ -493,7 +493,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 payableKind: isNew && AppConfig.selfSignup && category == 'rent' && _repo.payableKindReady ? 'rent' : null,
               ),
               isNew: isNew,
-              fromMonth: isNew ? bizMonth() : null, // 從這個月起算，之前的月份不變（第四份報告 #13）
+              // 從這個月起算，之前的月份不變（第四份報告 #13）；每月固定支出頁照頁面上的月份（Codex P2）
+              fromMonth: isNew ? (fromMonth ?? bizMonth()) : null,
             );
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
@@ -886,7 +887,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               key: Key('fixed-quick-$n'),
               avatar: Icon(have.contains(n) ? Icons.check : Icons.add, size: 18),
               label: Text(n),
-              onPressed: have.contains(n) ? null : () => _editRecurring(null, presetName: n),
+              onPressed: have.contains(n) ? null : () => _editRecurring(null, presetName: n, fromMonth: _month),
             ),
         ]),
       ]),
@@ -1116,7 +1117,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                   style: TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading))),
           TextButton.icon(
-              onPressed: () => _editRecurring(null),
+              onPressed: () => _editRecurring(null, fromMonth: widget.fixedCosts ? _month : null),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('新增')),
         ]),
