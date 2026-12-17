@@ -1,0 +1,109 @@
+// 收費前第 3 批「打卡配對碼」（ops 0290）的畫面：平板輸入配對碼、退出打卡模式、老闆設退出密碼。
+// AppState 會載入網頁專用的程式，所以只能在瀏覽器跑：
+//   flutter test --platform chrome test/kiosk_pair_screen_test.dart
+@TestOn('browser')
+library;
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/screens/kiosk_pair_screen.dart';
+import 'package:yincheng_ops/screens/kiosk_setup_sheet.dart';
+import 'package:yincheng_ops/theme.dart';
+
+Widget _app(DemoRepository repo, Widget home) =>
+    AppScope(state: AppState(repo), child: MaterialApp(theme: buildTheme(StorePalette.gold), home: home));
+
+/// 開一個視窗、記下關掉時回的值
+class _Opener extends StatefulWidget {
+  const _Opener(this.builder);
+  final Widget Function(BuildContext) builder;
+  @override
+  State<_Opener> createState() => _OpenerState();
+}
+
+class _OpenerState extends State<_Opener> {
+  Object? result = 'open';
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+          child: TextButton(
+            key: const Key('open'),
+            onPressed: () async {
+              final r = await showDialog<bool>(context: context, builder: widget.builder);
+              setState(() => result = r);
+            },
+            child: Text('result:$result'),
+          ),
+        ),
+      );
+}
+
+void main() {
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  testWidgets('平板輸入不對的配對碼：講原因、沒有登入', (tester) async {
+    final repo = DemoRepository();
+    await tester.pumpWidget(_app(repo, const KioskPairScreen()));
+    await tester.enterText(find.byKey(const Key('kiosk-pair-input')), 'abc');
+    await tester.tap(find.byKey(const Key('kiosk-pair-submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('8 個英文字母和數字'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('kiosk-pair-input')), 'ABCD-EFGH');
+    await tester.tap(find.byKey(const Key('kiosk-pair-submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('配對碼不對'), findsOneWidget);
+    expect(repo.isSignedIn, isFalse);
+  });
+
+  testWidgets('平板輸入範例碼：登入成配對的打卡平板', (tester) async {
+    final repo = DemoRepository();
+    await tester.pumpWidget(_app(repo, const KioskPairScreen(prefill: 'K7PM-3QXD')));
+    await tester.tap(find.byKey(const Key('kiosk-pair-submit')));
+    await tester.pumpAndSettle();
+    expect(repo.isSignedIn, isTrue);
+    expect((await tester.runAsync(repo.kioskPairMe))!.paired, isTrue);
+  });
+
+  testWidgets('退出打卡模式：打錯講還能試幾次；打對才退出', (tester) async {
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.kioskPairClaim(DemoRepository.demoPairCode));
+    await tester.pumpWidget(_app(repo, _Opener((_) => const KioskExitDialog())));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin')), '1111');
+    await tester.tap(find.byKey(const Key('kiosk-exit-submit')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('再錯 4 次'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin')), '2580');
+    await tester.tap(find.byKey(const Key('kiosk-exit-submit')));
+    await tester.pumpAndSettle();
+    expect(find.text('result:true'), findsOneWidget);
+    expect((await tester.runAsync(repo.kioskPairMe))!.unbound, isTrue);
+  });
+
+  testWidgets('老闆設退出密碼：太好猜、兩次不一樣都擋；設好回 true', (tester) async {
+    final repo = DemoRepository();
+    await tester.runAsync(() => repo.signIn('owner@demo', 'x'));
+    await tester.pumpWidget(_app(repo, _Opener((_) => const KioskExitPinDialog(storeId: 'yc', first: true))));
+    await tester.tap(find.byKey(const Key('open')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin-a')), '1234');
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin-b')), '1234');
+    await tester.tap(find.byKey(const Key('kiosk-exit-pin-save')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('太好猜'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin-a')), '4826');
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin-b')), '4827');
+    await tester.tap(find.byKey(const Key('kiosk-exit-pin-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('兩次輸入的不一樣'), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('kiosk-exit-pin-b')), '4826');
+    await tester.tap(find.byKey(const Key('kiosk-exit-pin-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('result:true'), findsOneWidget);
+    expect(await tester.runAsync(() => repo.kioskExitPinStatus('yc')), isTrue);
+  });
+}

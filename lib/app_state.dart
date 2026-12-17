@@ -87,19 +87,47 @@ class AppState extends ChangeNotifier {
   KioskMine? kiosk;
   int _kioskSeq = 0;
 
+  /// 公版：用配對碼設好的打卡平板（ops 0290）：只有打卡鍵盤，退出要老闆的退出密碼
+  bool kioskPaired = false;
+
   /// 背景確認是不是打卡用帳號（不擋主畫面；登出、換人之後晚到的結果不套用）
   Future<void> _loadKiosk() async {
     final seq = ++_kioskSeq;
     final uid = repo.currentUserId;
     KioskMine? k;
+    KioskPairMe me = KioskPairMe.none;
     try {
-      k = await repo.kioskMine();
+      final r = await Future.wait<Object?>([
+        repo.kioskMine(),
+        if (AppConfig.selfSignup) repo.kioskPairMe(),
+      ]);
+      k = r[0] as KioskMine?;
+      if (r.length > 1) me = r[1] as KioskPairMe;
     } catch (_) {
       return; // 連不上：維持原狀，主畫面照常
     }
     if (seq != _kioskSeq || uid == null || repo.currentUserId != uid) return;
+    if (me.unbound) {
+      // 老闆已經解除這台（或在平板上退出過）：這個帳號什麼都不能用了，直接登出回登入頁
+      await repo.signOut();
+      return;
+    }
     kiosk = k;
+    kioskPaired = me.paired && me.active;
     notifyListeners();
+  }
+
+  /// 配對的平板定期問一次自己還能不能用（老闆在手機上解除了 → 自動登出）
+  Future<void> recheckKioskPair() async {
+    if (!kioskPaired) return;
+    final uid = repo.currentUserId;
+    final KioskPairMe me;
+    try {
+      me = await repo.kioskPairMe();
+    } catch (_) {
+      return;
+    }
+    if (uid != null && repo.currentUserId == uid && me.unbound) await repo.signOut();
   }
 
   /// 平台管理者（ops 0159）：只有公版那一份才問；是的話 ⋯ 選單多「客戶許願（平台）」
@@ -417,6 +445,7 @@ class AppState extends ChangeNotifier {
     _roleSeq++;
     current = null;
     kiosk = null;
+    kioskPaired = false;
     _kioskSeq++;
     platformAdmin = false;
     _adminSeq++;

@@ -43,6 +43,7 @@ import 'dashboard_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
 import 'pin_punch_screen.dart';
+import 'kiosk_pair_screen.dart' show PairedKioskView;
 import 'purchases_screen.dart';
 import 'revenue_screen.dart';
 import 'stock_counts_screen.dart';
@@ -225,6 +226,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         ),
         floatingActionButton: TextButton(onPressed: state.repo.signOut, child: const Text('登出')),
       ));
+    }
+    // 公版：用配對碼設好的打卡平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
+    final pairedKiosk = state.kiosk;
+    if (AppConfig.selfSignup && state.kioskPaired && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
+      return PairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
     }
     // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
     if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {

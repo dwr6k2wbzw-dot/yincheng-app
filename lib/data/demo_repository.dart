@@ -2377,6 +2377,7 @@ class DemoRepository implements Repository {
   @override
   Future<void> signOut() async {
     _signedIn = false;
+    _demoPaired = false;
     _newStore = null;
     _auth.add(false);
   }
@@ -8693,6 +8694,93 @@ class DemoRepository implements Repository {
       ];
   int _pinFails = 0;
   DateTime? _pinLockedUntil;
+
+  // 打卡平板配對碼（ops 0290）：示範版整個流程都走得過——老闆產生的碼（或畫面上的範例碼 K7PM-3QXD）在登入頁
+  // 「把這台設成打卡機」輸入，就登入成配對的平板（只有打卡鍵盤）；右上角「退出」輸入退出密碼（老闆設的，沒設過是 2580）
+  static const demoPairCode = 'K7PM-3QXD';
+  String? _demoPairLast; // 老闆最近產生的那組
+  String? _demoExitPin;
+  bool _demoPaired = false; // 這次是用配對碼登入的平板
+  bool _demoPairOut = false; // 已經退出（老闆解除）
+  int _demoExitFails = 0;
+  DateTime? _demoExitLock;
+
+  @override
+  Future<KioskPairCode> kioskPairCreate(String storeId) async {
+    _roGuard();
+    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能把平板設成打卡機,');
+    if (_demoExitPin == null) throw Exception('message: KIOSK_EXIT_PIN_NEEDED：請先設定平板的退出密碼,');
+    const a = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    final r = math.Random();
+    final c = List.generate(8, (_) => a[r.nextInt(a.length)]).join();
+    _demoPairLast = '${c.substring(0, 4)}-${c.substring(4)}';
+    return KioskPairCode(
+        pairingId: 'demo-pair', code: _demoPairLast!, expiresAt: DateTime.now().add(const Duration(minutes: 10)));
+  }
+
+  @override
+  Future<String> kioskPairState(String pairingId) async => 'waiting';
+
+  @override
+  Future<void> kioskPairCancel(String pairingId) async {}
+
+  @override
+  Future<String?> kioskPairClaim(String code) async {
+    await Future.delayed(const Duration(milliseconds: 400));
+    final c = normalizePairCode(code);
+    if (c == null || (c != demoPairCode && c != _demoPairLast)) {
+      throw const KioskPairError('配對碼不對，請再看一次老闆手機上的碼（示範版可以用 K7PM-3QXD）');
+    }
+    _demoPairLast = null;
+    _demoPairOut = false;
+    _demoExitFails = 0;
+    _demoExitLock = null;
+    await signIn('kiosk-paired@demo', '');
+    _demoPaired = true;
+    return _ycName;
+  }
+
+  @override
+  Future<KioskPairMe> kioskPairMe() async =>
+      _demoPaired && _isKiosk ? KioskPairMe(paired: true, active: !_demoPairOut) : KioskPairMe.none;
+
+  @override
+  Future<Set<String>> kioskPairedIds(String storeId) async => const {};
+
+  @override
+  Future<bool> kioskExitPinStatus(String storeId) async => _demoExitPin != null;
+
+  @override
+  Future<void> kioskExitPinSet(String storeId, String pin) async {
+    _roGuard();
+    if (_isManager || _isStaff || _isKiosk) throw Exception('message: 只有老闆能設定打卡平板的退出密碼,');
+    final bad = exitPinProblem(pin);
+    if (bad != null) throw Exception('message: $bad,');
+    _demoExitPin = pin;
+  }
+
+  @override
+  Future<KioskExitResult> kioskPairExit(String pin) async {
+    await Future.delayed(const Duration(milliseconds: 300));
+    if (!_demoPaired || !_isKiosk || _demoPairOut) throw Exception('message: 只有配對的打卡平板能用,');
+    final now = DateTime.now();
+    final lock = _demoExitLock;
+    if (lock != null && lock.isAfter(now)) {
+      return KioskExitResult(result: 'locked', remaining: 0, lockedUntil: lock, message: '退出密碼錯太多次，請 5 分鐘後再試');
+    }
+    if (pin != (_demoExitPin ?? '2580')) {
+      _demoExitFails++;
+      if (_demoExitFails >= 5) {
+        _demoExitFails = 0;
+        _demoExitLock = now.add(const Duration(minutes: 5));
+        return KioskExitResult(result: 'locked', remaining: 0, lockedUntil: _demoExitLock, message: '退出密碼錯太多次，請 5 分鐘後再試');
+      }
+      return KioskExitResult(
+          result: 'wrong', remaining: 5 - _demoExitFails, message: '退出密碼不對，再錯 ${5 - _demoExitFails} 次會先鎖住');
+    }
+    _demoPairOut = true;
+    return const KioskExitResult(result: 'ok');
+  }
 
   @override
   Future<KioskMine?> kioskMine() async {
