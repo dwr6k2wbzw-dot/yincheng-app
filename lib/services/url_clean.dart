@@ -49,3 +49,14 @@ void dropAiAuthParam() {
     _replaceState(null, ''.toJS, clean.toJS);
   } catch (_) {}
 }
+
+/// 網址拿掉 pair（打卡平板的配對網址，ops 0290）：配對碼只能用一次，重新整理不會又跳到輸入配對碼
+void dropPairParam() {
+  try {
+    final u = Uri.base;
+    if (!u.queryParameters.containsKey('pair')) return;
+    final q = Map.of(u.queryParameters)..remove('pair');
+    final clean = '${u.origin}${u.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
+    _replaceState(null, ''.toJS, clean.toJS);
+  } catch (_) {}
+}

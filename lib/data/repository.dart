@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'attendance_models.dart';
 import 'attendance_settings.dart';
 import 'attendance_setup.dart';
+import 'kiosk_pair.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
 import 'pos.dart';
@@ -39,6 +40,7 @@ import 'store_line.dart';
 import 'store_docs.dart';
 export 'attendance_models.dart';
 export 'attendance_settings.dart';
+export 'kiosk_pair.dart';
 export 'booking_assist.dart';
 export 'change_request_models.dart';
 export 'line_bind.dart';
@@ -794,6 +796,28 @@ abstract class Repository {
   Future<String> attendanceKioskInvite(String storeId);
   /// 登入的帳號是打卡用帳號就回它的店；不是（或資料庫還沒更新）回 null
   Future<KioskMine?> kioskMine();
+  /// 公版：老闆產生打卡平板的配對碼（ops 0290；10 分鐘、只能用一次、一家店同時一組）
+  Future<KioskPairCode> kioskPairCreate(String storeId);
+  /// 老闆的配對視窗等平板：waiting／done／expired／revoked／failed
+  Future<String> kioskPairState(String pairingId);
+  /// 老闆關掉配對視窗：還沒用的碼作廢
+  Future<void> kioskPairCancel(String pairingId);
+  /// 平板輸入配對碼（不用登入）：成功就直接登入成這家店的打卡平板，回店名；失敗丟 [KioskPairError]
+  Future<String?> kioskPairClaim(String code);
+  /// 登入的帳號是不是配對出來的打卡平板、還能不能用（資料庫還沒更新回 [KioskPairMe.none]）
+  Future<KioskPairMe> kioskPairMe();
+
+  /// 這次登入的帳號是不是配對出來的打卡平板（看登入狀態本身，不用連線；Supabase 版看 app_metadata 的 zg_kiosk）。
+  /// 連不上、還沒確認完時 App 用這個先擋在「連線中」，不會先顯示一般畫面
+  bool get isPairedKioskAccount;
+  /// 這家店哪幾台打卡機是配對的平板（老闆、店長；資料庫還沒更新回空的）
+  Future<Set<String>> kioskPairedIds(String storeId);
+  /// 這家店設過平板退出密碼沒（老闆、店長）
+  Future<bool> kioskExitPinStatus(String storeId);
+  /// 老闆設（或換）平板退出密碼：4 位數，不能太好猜
+  Future<void> kioskExitPinSet(String storeId, String pin);
+  /// 配對的平板按「退出打卡模式」：輸入老闆的退出密碼；ok＝這台已解除，接著登出
+  Future<KioskExitResult> kioskPairExit(String pin);
   /// 打卡用帳號：輸入自己的 4 位數密碼打卡（ops 0131：靠密碼認人，時間是伺服器時間）
   /// [type] 'in'／'out'＝員工自己按的（ops 0254）；null＝照舊讓系統判斷
   Future<PinPunchResult> pinPunch(String pin, {String? type});

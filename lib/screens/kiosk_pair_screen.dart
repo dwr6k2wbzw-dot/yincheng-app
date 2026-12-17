@@ -1,0 +1,242 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+
+import '../app_state.dart';
+import '../config.dart';
+import '../data/kiosk_pair.dart';
+import '../data/repository.dart';
+import '../theme.dart';
+import 'pin_punch_screen.dart';
+
+/// 平板這一邊：輸入老闆手機上的配對碼，把這台設成打卡機（ops 0290，只在公版）。
+/// 登入頁「把這台設成打卡機」、或打開「…/?pair=配對碼」的連結（碼已經填好，還是要按一下，免得老闆自己點開就用掉）。
+/// 成功＝雲端程式替這台登入好了，這頁關掉，主畫面第一頁就是打卡鍵盤。
+class KioskPairScreen extends StatefulWidget {
+  const KioskPairScreen({super.key, this.prefill});
+  final String? prefill;
+  @override
+  State<KioskPairScreen> createState() => _KioskPairScreenState();
+}
+
+class _KioskPairScreenState extends State<KioskPairScreen> {
+  late final _code = TextEditingController(text: widget.prefill ?? '');
+  bool _busy = false;
+  String? _err;
+
+  @override
+  void dispose() {
+    _code.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final code = normalizePairCode(_code.text);
+    if (code == null) {
+      setState(() => _err = '配對碼是 8 個英文字母和數字（例如 K7PM-3QXD）');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final repo = AppScope.of(context).repo;
+    final nav = Navigator.of(context);
+    try {
+      await repo.kioskPairClaim(code);
+      consumePairLinkCode();
+      if (mounted && nav.canPop()) nav.pop(true);
+    } on KioskPairError catch (e) {
+      if (mounted) setState(() => _err = e.message);
+    } catch (_) {
+      if (mounted) setState(() => _err = '暫時連不上，請稍後再試');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('把這台設成打卡機')),
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Icon(Icons.tablet_mac_outlined, size: 48, color: AppColors.primary),
+                  const SizedBox(height: 12),
+                  Text('請老闆在自己手機的掌櫃按「打卡 → 設定店裡的打卡平板 → 把一台平板設成打卡機」，把畫面上的 8 碼配對碼輸入在下面。',
+                      style: TextStyle(color: AppColors.muted, height: 1.6)),
+                  const SizedBox(height: 20),
+                  TextField(
+                    key: const Key('kiosk-pair-input'),
+                    controller: _code,
+                    textCapitalization: TextCapitalization.characters,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    style: const TextStyle(fontSize: AppType.title, letterSpacing: 3),
+                    textAlign: TextAlign.center,
+                    onChanged: (_) {
+                      if (_err != null) setState(() => _err = null);
+                    },
+                    onSubmitted: (_) => _busy ? null : _submit(),
+                    decoration: InputDecoration(labelText: '配對碼', hintText: 'XXXX-XXXX', errorText: _err, errorMaxLines: 3),
+                  ),
+                  const SizedBox(height: 16),
+                  FilledButton(
+                    key: const Key('kiosk-pair-submit'),
+                    onPressed: _busy ? null : _submit,
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    child: _busy
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Text('設成打卡機'),
+                  ),
+                  const SizedBox(height: 16),
+                  Text('不用 Email、不用密碼。設好之後這台第一頁就是打卡鍵盤；設好之後這台只能打卡；要退出請按右上角「退出」、輸入老闆的退出密碼，或請老闆在手機的「打卡機」解除這台。',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.6)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+}
+
+/// 配對的打卡平板（ops 0290）：整個畫面只有打卡鍵盤；右上角「退出」要老闆的 4 位數退出密碼。
+/// 每分鐘問一次自己還能不能用：老闆在手機上解除了就自動登出。
+class PairedKioskView extends StatefulWidget {
+  const PairedKioskView({super.key, required this.kiosk, this.recheck = const Duration(minutes: 1)});
+  final KioskMine kiosk;
+  final Duration recheck;
+  @override
+  State<PairedKioskView> createState() => _PairedKioskViewState();
+}
+
+class _PairedKioskViewState extends State<PairedKioskView> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    _timer = Timer.periodic(widget.recheck, (_) {
+      if (mounted) AppScope.of(context).recheckKioskPair();
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _exit() async {
+    final state = AppScope.of(context);
+    final ok = await showDialog<bool>(context: context, builder: (_) => const KioskExitDialog());
+    if (ok == true) await state.repo.signOut();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(
+          title: Text('${widget.kiosk.storeName}・打卡'),
+          automaticallyImplyLeading: false,
+          actions: [
+            TextButton.icon(
+              key: const Key('kiosk-exit'),
+              onPressed: _exit,
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text('退出'),
+            ),
+            const SizedBox(width: 8),
+          ],
+        ),
+        body: SafeArea(child: PinPunchScreen(key: ValueKey('pin-${widget.kiosk.storeId}'), kiosk: widget.kiosk)),
+      );
+}
+
+/// 平板上的「退出打卡模式」：輸入老闆的退出密碼。對了回 true（這台已解除，呼叫的地方接著登出）
+class KioskExitDialog extends StatefulWidget {
+  const KioskExitDialog({super.key});
+  @override
+  State<KioskExitDialog> createState() => _KioskExitDialogState();
+}
+
+class _KioskExitDialogState extends State<KioskExitDialog> {
+  final _pin = TextEditingController();
+  bool _busy = false;
+  String? _err;
+
+  @override
+  void dispose() {
+    _pin.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final pin = _pin.text.trim();
+    if (!RegExp(r'^[0-9]{4}$').hasMatch(pin)) {
+      setState(() => _err = '退出密碼是 4 位數字');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _err = null;
+    });
+    final repo = AppScope.of(context).repo;
+    final nav = Navigator.of(context);
+    try {
+      final r = await repo.kioskPairExit(pin);
+      if (!mounted) return;
+      if (r.ok) {
+        nav.pop(true);
+        return;
+      }
+      _pin.clear();
+      setState(() => _err = r.message ?? '退出密碼不對');
+    } catch (e) {
+      if (mounted) setState(() => _err = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('退出打卡模式'),
+        content: SizedBox(
+          width: 340,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('請老闆輸入 4 位數的退出密碼。退出後這台就不是打卡機了，要再用請老闆重新產生配對碼。',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            if (AppConfig.demo)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('示範版：退出密碼是老闆在配對時設的那組（沒設過是 2580）。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+              ),
+            const SizedBox(height: 12),
+            TextField(
+              key: const Key('kiosk-exit-pin'),
+              controller: _pin,
+              autofocus: true,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              maxLength: 4,
+              textAlign: TextAlign.center,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              style: const TextStyle(fontSize: AppType.title, letterSpacing: 8),
+              onSubmitted: (_) => _busy ? null : _submit(),
+              decoration: InputDecoration(labelText: '退出密碼', counterText: '', errorText: _err, errorMaxLines: 3),
+            ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: _busy ? null : () => Navigator.pop(context, false), child: const Text('取消')),
+          FilledButton(
+              key: const Key('kiosk-exit-submit'), onPressed: _busy ? null : _submit, child: const Text('退出')),
+        ],
+      );
+}

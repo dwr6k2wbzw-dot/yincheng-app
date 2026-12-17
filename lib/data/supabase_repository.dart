@@ -382,7 +382,15 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 店家 ----------------
   @override
+  bool get isPairedKioskAccount => _db.auth.currentUser?.appMetadata['zg_kiosk'] == true;
+
+  @override
   Future<List<Membership>> myMemberships() async {
+    // ops 0290：配對的打卡平板不能直接讀資料表（?select= 可以順著外鍵帶出別的表），改問 kiosk_pair_memberships，形狀一樣
+    if (isPairedKioskAccount) {
+      final raw = await _db.rpc('kiosk_pair_memberships');
+      return _remember(_ck('members', []), raw is List ? raw : const [], _parseMemberships);
+    }
     // 0116：順便讀每家店的功能開關；資料庫還沒更新（讀不到 store_features）就照舊只讀店名
     Future<List<Map<String, dynamic>>> load(String stores, {bool perms = false}) => _db
         .from('store_members')
@@ -4220,6 +4228,81 @@ class SupabaseRepository implements Repository {
     }
     return rows.isEmpty ? null : KioskMine.fromRow(rows.first);
   }
+
+  // ---------------- 打卡平板配對碼（ops 0290，只在公版） ----------------
+  @override
+  Future<KioskPairCode> kioskPairCreate(String storeId) async =>
+      KioskPairCode.fromRow(_rpcOne(await _db.rpc('kiosk_pair_create', params: {'p_store': storeId})));
+
+  @override
+  Future<String> kioskPairState(String pairingId) async =>
+      '${await _db.rpc('kiosk_pair_state', params: {'p_pairing': pairingId})}';
+
+  @override
+  Future<void> kioskPairCancel(String pairingId) async {
+    await _db.rpc('kiosk_pair_cancel', params: {'p_pairing': pairingId});
+  }
+
+  @override
+  Future<String?> kioskPairClaim(String code) async {
+    final Object? d;
+    try {
+      d = (await _db.functions.invoke('kiosk-pair', body: {'code': code})).data;
+    } on FunctionException catch (e) {
+      final x = e.details;
+      throw KioskPairError(x is Map && x['error'] is String
+          ? x['error'] as String
+          : e.status == 404
+              ? '配對功能還沒開通，請稍後再試'
+              : '暫時連不上，請稍後再試');
+    } catch (_) {
+      throw const KioskPairError('暫時連不上，請稍後再試');
+    }
+    if (d is! Map || d['ok'] != true || d['refresh_token'] is! String) {
+      throw KioskPairError(d is Map && d['error'] is String ? d['error'] as String : '暫時配對不了，請稍後再試');
+    }
+    // 雲端程式替平板登入好了：只拿到登入狀態，這台不知道（也不需要）帳號密碼
+    try {
+      await _db.auth.setSession(d['refresh_token'] as String);
+    } on AuthException catch (_) {
+      throw const KioskPairError('配對好了但登入失敗，請老闆在「打卡機」解除這台，再重新產生配對碼');
+    }
+    return d['store_name'] as String?;
+  }
+
+  @override
+  Future<KioskPairMe> kioskPairMe() async {
+    try {
+      return KioskPairMe.fromJson(await _db.rpc('kiosk_pair_me'));
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return KioskPairMe.none;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Set<String>> kioskPairedIds(String storeId) async {
+    try {
+      final r = await _db.rpc('kiosk_paired_ids', params: {'p_store': storeId});
+      return {for (final x in (r as List? ?? const [])) if (x is Map) '${x.values.first}' else '$x'};
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return const {};
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> kioskExitPinStatus(String storeId) async =>
+      (await _db.rpc('kiosk_exit_pin_status', params: {'p_store': storeId})) == true;
+
+  @override
+  Future<void> kioskExitPinSet(String storeId, String pin) async {
+    await _db.rpc('kiosk_exit_pin_set', params: {'p_store': storeId, 'p_pin': pin});
+  }
+
+  @override
+  Future<KioskExitResult> kioskPairExit(String pin) async =>
+      KioskExitResult.fromRow(_rpcOne(await _db.rpc('kiosk_pair_exit', params: {'p_pin': pin})));
 
   @override
   Future<PinPunchResult> pinPunch(String pin, {String? type}) async => PinPunchResult.fromRow(
