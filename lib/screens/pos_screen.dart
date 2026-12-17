@@ -1323,13 +1323,17 @@ class _PosScreenState extends State<PosScreen>
                       }),
                     ),
                   const SizedBox(width: 6),
-                  TextButton.icon(
-                    key: const Key('pos-extra'),
-                    onPressed: _busy ? null : _openExtra,
-                    icon: Icon(
-                        hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
-                        size: 18),
-                    label: Text(hasExtra ? _extraText() : '預訂・備註'),
+                  // 窄螢幕讓這顆縮、字變省略號，合計和展開鈕一定放得下（Codex P2）
+                  Flexible(
+                    child: TextButton.icon(
+                      key: const Key('pos-extra'),
+                      onPressed: _busy ? null : _openExtra,
+                      icon: Icon(
+                          hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
+                          size: 18),
+                      label: Text(hasExtra ? _extraText() : '預訂・備註',
+                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   ),
                   const Spacer(),
                   if (!empty || _editing != null || _parent != null)
@@ -1350,7 +1354,7 @@ class _PosScreenState extends State<PosScreen>
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                       child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.center, children: [
-                        if (!empty && MediaQuery.sizeOf(context).width < 900) ...[
+                        if (!empty && MediaQuery.sizeOf(context).width < 900 && MediaQuery.sizeOf(context).width >= 400) ...[
                           Text('${draftCount(_lines)} 份 ',
                               style: TextStyle(color: AppColors.muted, fontWeight: AppFont.label)),
                         ],
