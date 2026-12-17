@@ -2266,11 +2266,42 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
 
   /// 卡片下方的動態列：紅點＋最新一則＋共幾則
   /// 點這一列打開最新那筆的日期（第三輪實測 #6：卡片本身固定開今天）
-  Widget _eventsLine({bool compact = false, void Function(DateTime? day)? onOpen}) {
+  Widget _eventsLine({bool compact = false, bool flat = false, void Function(DateTime? day)? onOpen}) {
     final u = _unread;
     if (u.isEmpty) return const SizedBox.shrink();
     final e = u.first;
     final color = e.title == '訂位取消' ? AppColors.bad : (e.title == '改人數申請' ? AppColors.warn : AppColors.good);
+    // 公版總覽（2026-12-17）：新動態自己一列——上面是誰、幾點、幾位，下面小字是哪一種、多久以前（GPT P0-09）
+    if (flat) {
+      return InkWell(
+        key: const Key('res-card-event'),
+        onTap: onOpen == null ? null : () => onOpen(e.refMonth),
+        child: Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
+          padding: const EdgeInsets.only(top: 12, bottom: 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(e.body == null || e.body!.isEmpty ? e.title : e.body!,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+                const SizedBox(height: 2),
+                Row(children: [
+                  Container(width: 7, height: 7, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+                  const SizedBox(width: 6),
+                  Text('${e.title}・${_ago(e.createdAt)}', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+                ]),
+              ]),
+            ),
+            if (u.length > 1)
+              Padding(
+                padding: const EdgeInsets.only(left: 6),
+                child: Text('還有 ${u.length - 1} 則', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+              ),
+            if (onOpen != null) Padding(padding: const EdgeInsets.only(left: 4), child: Icon(Icons.chevron_right, size: 20, color: AppColors.muted)),
+          ]),
+        ),
+      );
+    }
     return InkWell(
       key: const Key('res-card-event'),
       onTap: onOpen == null ? null : () => onOpen(e.refMonth),
@@ -2390,15 +2421,18 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
               ),
             );
           }
+          // 公版總覽（老闆 2026-12-17）：不裝卡片、不放圖示方塊，組數和下一組放大；新動態另外一列
+          final flat = FlatSections.of(context);
           return SectionCard(
             padding: EdgeInsets.zero,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.lg),
               onTap: () => open(),
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                padding: flat ? const EdgeInsets.fromLTRB(4, 16, 0, 4) : const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Row(children: [
+                Row(crossAxisAlignment: flat ? CrossAxisAlignment.end : CrossAxisAlignment.center, children: [
+                  if (!flat) ...[
                   Container(
                     width: 40,
                     height: 40,
@@ -2406,24 +2440,30 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                     child: Icon(Icons.event_seat_outlined, size: 20, color: AppColors.primary),
                   ),
                   const SizedBox(width: 14),
+                  ],
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Text(title,
                           maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                       const SizedBox(height: 2),
                       Text(ready && list.isNotEmpty ? '${list.length} 組 · $guests 位' : sub,
-                          style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w500, fontFeatures: tabular)),
+                          style: TextStyle(
+                              fontSize: flat ? AppType.heading : AppType.title,
+                              fontWeight: flat ? AppFont.heading : FontWeight.w500,
+                              fontFeatures: tabular)),
                     ]),
                   ),
                   if (waiting.isNotEmpty)
                     Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text('下一組', style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
-                      Text(waiting.first, style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+                      Text(waiting.first, style: TextStyle(fontSize: flat ? AppType.heading : AppType.body, fontFeatures: tabular)),
                     ])
-                  else
+                  else if (!flat)
                     Icon(Icons.chevron_right, color: AppColors.muted),
+                  if (flat) Padding(padding: const EdgeInsets.only(left: 4, bottom: 3), child: Icon(Icons.chevron_right, size: 20, color: AppColors.muted)),
                 ]),
-                _eventsLine(onOpen: (d) => open(d, true)),
+                if (flat) const SizedBox(height: 12),
+                _eventsLine(flat: flat, onOpen: (d) => open(d, true)),
                 ]),
               ),
             ),

@@ -84,9 +84,11 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
     final n = b == null ? 0 : b.pendingCount(bizToday()) + b.unreadCount(me);
     final icon = Badge(
       isLabelVisible: n > 0,
-      backgroundColor: AppColors.warn,
+      // 公版（老闆 2026-12-17）：待辦是要你處理的事，用朱紅；圖示本身不變色。兩家店照舊
+      backgroundColor: AppConfig.selfSignup ? AppColors.seal : AppColors.warn,
+      textColor: AppConfig.selfSignup ? Colors.white : null,
       label: Text(n > 9 ? '9+' : '$n'),
-      child: Icon(Icons.checklist, color: n > 0 ? AppColors.warn : null),
+      child: Icon(Icons.checklist, color: n > 0 && !AppConfig.selfSignup ? AppColors.warn : null),
     );
     // 公版：圖示下面加字（修改清單 #31）
     if (widget.labeled) {
