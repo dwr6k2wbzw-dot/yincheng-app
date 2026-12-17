@@ -278,6 +278,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     setState(() {
       _includeToday = v;
       _busy = true;
+      _preview = null;
+      _rows = const [];
       _requestId = const Uuid().v4(); // 送出的天數不一樣了＝新的一批
     });
     try {
@@ -296,13 +298,16 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   /// 讀好的表交給資料庫預覽（看不懂就說原因）
   Future<void> _previewTable(RevenueImportTable t) async {
-    if (t.problem != null) {
-      setState(() => _fileProblem = t.problem);
-      return;
-    }
+    // 先清掉上一次的預覽：這次讀不出來（例如只剩今天、又改回先不匯入）就不能還拿舊的天數去匯入（Codex P2）
+    void fail(String why) => setState(() {
+          _fileProblem = why;
+          _preview = null;
+          _rows = const [];
+          _localSkipped = const [];
+        });
+    if (t.problem != null) return fail(t.problem!);
     if (t.rows.length > revenueImportMax) {
-      setState(() => _fileProblem = '這個檔案有 ${t.rows.length} 天，一次最多 $revenueImportMax 天，請分成幾個檔案');
-      return;
+      return fail('這個檔案有 ${t.rows.length} 天，一次最多 $revenueImportMax 天，請分成幾個檔案');
     }
     final p = t.rows.isEmpty ? const RevenueImportResult() : await _repo.previewRevenueImport(_store, t.rows, replace: _replace);
     if (!mounted) return;

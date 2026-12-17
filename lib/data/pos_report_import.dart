@@ -279,19 +279,42 @@ class _Cols {
       this.time);
 }
 
-_Cols? _findCols(List<String> h) {
+/// 只有幾點幾分、沒有日期的一格（「19:30」「19:30:05」）
+final _timeOnly = RegExp(r'^\d{1,2}[:：]\d{2}([:：]\d{2})?$');
+
+/// [sample]＝表頭下面的幾列資料：用來分辨「有日期的欄」和「只有幾點的欄」
+/// （例如「日期」「結帳時間」分兩欄：結帳時間名字比較優先，但它只有幾點，不能拿來當日期；Codex P2）
+_Cols? _findCols(List<String> h, {List<List<String>> sample = const []}) {
   final keys = [for (final c in h) _key(c)];
+  List<int> all(List<String> names, {Set<int> not = const {}}) => [
+        for (final n in names)
+          for (var c = 0; c < keys.length; c++)
+            if (!not.contains(c) && keys[c] == n) c,
+      ];
   int? pick(List<String> names, {Set<int> not = const {}}) {
-    for (final n in names) {
-      for (var c = 0; c < keys.length; c++) {
-        if (!not.contains(c) && keys[c] == n) return c;
-      }
-    }
-    return null;
+    final a = all(names, not: not);
+    return a.isEmpty ? null : a.first;
+  }
+
+  String cell(List<String> r, int c) => c < r.length ? r[c].trim() : '';
+  bool hasDates(int c) => sample.any((r) => posCellTime(cell(r, c)) != null);
+  bool onlyTimes(int c) {
+    final v = [for (final r in sample) cell(r, c)].where((x) => x.isNotEmpty);
+    return v.isNotEmpty && v.every(_timeOnly.hasMatch);
   }
 
   final biz = pick(_bizDateNames);
-  final date = biz ?? pick(_timeNames);
+  final timeCols = all(_timeNames);
+  final int? date;
+  if (biz != null) {
+    date = biz;
+  } else if (sample.isEmpty || timeCols.isEmpty) {
+    date = timeCols.isEmpty ? null : timeCols.first;
+  } else {
+    date = timeCols.firstWhere(hasDates,
+        orElse: () => timeCols.firstWhere((c) => !onlyTimes(c),
+            orElse: () => timeCols.first));
+  }
   if (date == null) return null;
   final payCols = <(int, String)>[
     for (var c = 0; c < h.length; c++)
@@ -313,9 +336,24 @@ _Cols? _findCols(List<String> h) {
     payCols,
     biz != null
         ? null
-        : pick(
-            const ['時間', 'time', '結帳時間', '下單時間', 'checkouttime', 'ordertime'],
-            not: {date}),
+        : sample.isEmpty
+            ? pick(const [
+                '時間',
+                'time',
+                '結帳時間',
+                '下單時間',
+                'checkouttime',
+                'ordertime'
+              ], not: {
+                date
+              })
+            : [
+                for (final c
+                    in all(const ['時間', 'time'], not: {date}) + timeCols)
+                  if (c != date) c
+              ]
+                .cast<int?>()
+                .firstWhere((c) => onlyTimes(c!), orElse: () => null),
   );
 }
 
@@ -443,7 +481,9 @@ PosReport readPosReport(
         RevenueImportTable([], '找不到日期和金額的欄位，看不出是哪一種 POS 報表'));
   }
   final h = cells[head];
-  final col = _findCols(h)!;
+  final col = _findCols(h, sample: [
+    for (var i = head + 1; i < cells.length && i <= head + 30; i++) cells[i]
+  ])!;
   String at(List<String> r, int c) => c >= 0 && c < r.length ? r[c].trim() : '';
   // 空白＝0；有字卻不是數字＝看不懂（null）
   double? money(String s) {
@@ -564,8 +604,10 @@ PosReport readPosReport(
 
     // 同一張訂單出現兩次：金額、付款方式都一樣＝重複的列，不再算
     final method = col.payMethod == null ? '' : at(r, col.payMethod!);
-    if (orderId.isNotEmpty && col.payAmount == null) {
-      final sig = '$date|$saleText|$method';
+    // 付款金額另外一欄時把付款金額也算進去：同一張訂單拆兩種付款照樣都算，一模一樣的列才去掉（Codex P2）
+    if (orderId.isNotEmpty) {
+      final paid = col.payAmount == null ? '' : at(r, col.payAmount!);
+      final sig = '$date|$saleText|$method|$paid';
       if (seenOrders['$orderId|$sig'] != null) {
         dupes++;
         continue;

@@ -221,4 +221,37 @@ void main() {
       expect(normMoney('-'), '');
     });
   });
+
+  group('Codex 找到的', () {
+    test('日期、結帳時間分兩欄：用有日期的那欄，接上時間分營業日', () {
+      final cells = <List<String>>[
+        ['單號', '日期', '結帳時間', '付款方式', '金額'],
+        ['A1', '2026/12/12', '19:30:00', '現金', '1,000'],
+        ['A2', '2026/12/13', '02:10:00', '信用卡', '2,000'], // 凌晨＝12/12
+        ['A3', '2026/12/13', '20:00:00', '現金', '500'],
+      ];
+      final t = readPosReport(cells, saleKey: 'food_revenue', now: _now).table;
+      expect(t.problem, isNull);
+      expect([for (final x in t.rows) x.date], ['2026-12-12', '2026-12-13']);
+      expect(t.rows[0].v('cash'), '1000');
+      expect(t.rows[0].v('credit_card'), '2000');
+      expect(t.rows[1].v('cash'), '500');
+    });
+
+    test('有付款金額欄：一模一樣的列只算一次，同一張拆兩種付款都算', () {
+      final cells = <List<String>>[
+        ['訂單編號', '結帳時間', '訂單金額', '付款方式', '付款金額'],
+        ['B1', '2026-12-12 20:00', '1,000', '現金', '1,000'],
+        ['B1', '2026-12-12 20:00', '1,000', '現金', '1,000'], // 重複
+        ['B2', '2026-12-12 21:00', '3,000', '現金', '1,000'],
+        ['B2', '2026-12-12 21:00', '3,000', 'Visa', '2,000'], // 拆付款
+      ];
+      final r = readPosReport(cells, saleKey: 'food_revenue', now: _now);
+      final d = r.table.rows.single;
+      expect(d.v('food_revenue'), '4000');
+      expect(d.v('cash'), '2000');
+      expect(d.v('credit_card'), '2000');
+      expect(r.notes, contains('重複出現的 1 列只算一次'));
+    });
+  });
 }
