@@ -103,8 +103,8 @@ void main() {
   group('#18、#19 新手待辦', () {
     const store = 'BIZ 咖啡';
     final owner = Membership(storeId: 's9', storeName: store, role: Role.owner, displayName: 'x');
-    setUp(() => StoreFeatures.remember(store, const StoreFeatures(schedule: true)));
-    tearDown(() => StoreFeatures.remember(store, null));
+    setUp(() => StoreFeatures.remember('s9', store, const StoreFeatures(schedule: true)));
+    tearDown(() => StoreFeatures.remember('s9', store, null));
     List<StartTodo> todos(String? focus) =>
         buildStartTodos(m: owner, s: const OnboardingStatus(), revenue: false, purchases: false, focus: focus);
     test('選「每天記帳、看成本」：記帳兩件先，訂位兩件放最後', () {
