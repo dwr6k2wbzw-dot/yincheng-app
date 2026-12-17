@@ -551,6 +551,12 @@ abstract class Repository {
       List<int> closedWeekdays = const [],
       int? maxGroups,
       int? maxGuests});
+  /// 訂位網址改一次（ops 0286，公版、只有老闆）：現在的代號、能不能改、改過的舊代號
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId);
+  /// 改訂位網址（只能一次，舊網址自動轉到新的）；回新的代號。錯誤訊息開頭 SLUG_… 或 ONBOARD_SLUG_…
+  Future<String> changeBookingSlug(String storeId, String slug);
+  /// 店是什麼時候開的（stores.created_at；新店前 7 天小掌櫃換開場問題、總覽放卡片）。讀不到回 null
+  Future<DateTime?> storeCreatedAt(String storeId);
   /// 新增或更新（老闆）
   Future<void> saveBookingProfile(String storeId, BookingProfile p);
   /// 上傳 logo／封面照到公開檔案區，回傳路徑（{店的 id}/{kind}-xxxx.{ext}）。kind＝logo／hero

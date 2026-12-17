@@ -2936,6 +2936,25 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId) async {
+    final r = await _db.rpc('booking_slug_info', params: {'p_store': storeId});
+    return BookingSlugInfo.fromJson(Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<String> changeBookingSlug(String storeId, String slug) async {
+    final r = await _db.rpc('booking_slug_change', params: {'p_store': storeId, 'p_slug': slug});
+    return (r as Map)['slug'] as String;
+  }
+
+  @override
+  Future<DateTime?> storeCreatedAt(String storeId) async {
+    final r = await _db.from('stores').select('created_at').eq('id', storeId).maybeSingle();
+    final v = r?['created_at'];
+    return v is String ? DateTime.tryParse(v)?.toLocal() : null;
+  }
+
+  @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     // 老闆才寫得進去（RLS）；寫不進去時 upsert 會丟錯，不會靜靜地沒存到
     final rows = await _db.from('booking_profiles').upsert({'store_id': storeId, ...p.toRow()}, onConflict: 'store_id').select('store_id');

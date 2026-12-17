@@ -2156,6 +2156,7 @@ class DemoRepository implements Repository {
       }
     } catch (_) {}
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
+    _newStoreAt = DateTime.now();
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
     // 點單（ops 0278 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
@@ -4824,6 +4825,71 @@ class DemoRepository implements Repository {
     _demoProfiles[storeId] = p;
     await _republishBooking(storeId);
   }
+  // 訂位網址改一次（示範，同 ops 0286）：只有老闆、只能改一次、舊網址會轉到新網址、舊代號別家不能拿
+  final Map<String, String> _demoOldSlugs = {};
+  @override
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId) async {
+    if (_isManager || _staffAt(storeId)) throw Exception('message: SLUG_OWNER：只有老闆能改訂位網址,');
+    final s = _resRow(storeId)?['slug'] as String?;
+    final old = _demoOldSlugs[storeId];
+    return BookingSlugInfo(slug: s, canChange: AppConfig.selfSignup && s != null && old == null, oldSlug: old);
+  }
+
+  @override
+  Future<String> changeBookingSlug(String storeId, String slug) async {
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_isManager || _staffAt(storeId)) throw Exception('message: SLUG_OWNER：只有老闆能改訂位網址,');
+    if (!AppConfig.selfSignup) throw Exception('message: SLUG_CLOSED：這家店的訂位網址不能自己改,');
+    final v = slug.trim().toLowerCase();
+    final err = slugError(v);
+    if (err != null) {
+      final code = reservedBookingSlugs.contains(v) ? 'ONBOARD_SLUG_RESERVED' : 'ONBOARD_SLUG_FORMAT';
+      throw Exception('message: $code：$err,');
+    }
+    final cur = _resRow(storeId)?['slug'] as String?;
+    if (cur == null) throw Exception('message: SLUG_NO_BOOKING：這家店還沒有線上訂位,');
+    if (_demoOldSlugs.containsKey(storeId)) throw Exception('message: SLUG_ONCE：訂位網址只能改一次，這家店已經改過了,');
+    if (v == cur) throw Exception('message: SLUG_SAME：跟現在的一樣,');
+    if (_demoTakenSlugs.contains(v) || _demoOldSlugs.values.contains(v) || v == 'demo' || v == 'demo-xc') {
+      throw Exception('message: ONBOARD_SLUG_TAKEN：這個訂位網址代號有人用了，請換一個,');
+    }
+    _demoOldSlugs[storeId] = cur;
+    (_demoResSettings[storeId] ??= {})['slug'] = v;
+    await _moveDemoBookingPage(cur, v);
+    await _republishBooking(storeId);
+    return v;
+  }
+
+  /// 示範訂位頁跟著換代號（Codex P2）：舊代號的訂位頁拿掉、記下舊 → 新（訂位頁 demo.js 的 booking_slug_resolve 讀，
+  /// 打開舊網址轉到新的）；這次示範已經訂的也換成新代號（正式版的訂位跟著店走、不跟著代號，取消、改人數照樣進 App）
+  static const _bookMovedKey = 'zg_demo_booking_moved';
+  Future<void> _moveDemoBookingPage(String from, String to) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // 訂位頁直接寫瀏覽器（App 的快取不知道）：先重讀，不然剛送出的訂位、剛取消的會被舊的蓋掉（Codex P2）
+      await prefs.reload();
+      final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map)..remove(from);
+      await prefs.setString(_bookKey, jsonEncode(all));
+      final moved = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookMovedKey) ?? '{}') as Map);
+      moved[from] = to;
+      await prefs.setString(_bookMovedKey, jsonEncode(moved));
+      final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
+      for (final b in list.whereType<Map>()) {
+        if (b['slug'] == from && b['session'] == _session) b['slug'] = to;
+      }
+      await prefs.setString(_bookedKey, jsonEncode(list));
+    } catch (_) {} // 測試環境、瀏覽器不讓寫：訂位頁就轉不過去，App 照常
+  }
+
+  /// 店是什麼時候開的（新店前 7 天總覽多一張「有問題問小掌櫃」）：示範新開的店＝這次登入建的；範例店是一年前開的
+  DateTime? _newStoreAt;
+  @override
+  Future<DateTime?> storeCreatedAt(String storeId) async {
+    if (storeId == _demoNewStoreId) return _newStoreAt ??= DateTime.now();
+    return DateTime.now().subtract(const Duration(days: 365));
+  }
+
   // 開店精靈（示範）：照資料庫的規則走（只能建一次、代號格式、保留字、有人用了）
   static const _demoNewStoreId = 'demo-new';
   static const _demoTakenSlugs = {'lane-bar', 'xiaocheng'};
@@ -10784,7 +10850,18 @@ class DemoRepository implements Repository {
       List<Map<String, String>> images = const []}) async {
     // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
-    if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    // 公版（ops 0286）：正職、兼職只能問 App 怎麼用（不查資料、不代改、不開需求單、不能附圖）；兩家店照舊不開放
+    if (_isStaff || _isKiosk || (AppConfig.selfSignup && _staffAt(storeId))) {
+      if (!AppConfig.selfSignup) throw DocAskError('AI 助理只開放老闆、店長使用');
+      if (images.isNotEmpty) throw DocAskError('附照片、截圖只有老闆、店長能用；請直接打字問我 App 怎麼用。');
+      final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
+      final f = w.isEmpty ? null : searchFaq(w).firstOrNull;
+      if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
+      return DocAnswer(
+          '我可以教你 App 怎麼用，例如去哪裡看班表、怎麼寫交接、怎麼盤點。店裡的數字或要改設定，請看 App 裡的畫面，或問老闆、店長。',
+          const [],
+          demoLabel: '示範版');
+    }
     if (images.isNotEmpty) {
       return DocAnswer('示範版不會讀圖。正式版會看你附的照片、截圖，照畫面上的內容回答，例如按鈕是什麼意思、哪裡出錯了。', const [],
           demoLabel: '示範版・附圖');
