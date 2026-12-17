@@ -1,3 +1,5 @@
+import 'pos_menu_screen.dart';
+import 'pos_setup_screen.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -100,7 +102,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'store',
               Icons.storefront_outlined,
               '店家資料',
-              '店名、地址、電話、訂位網址、抬頭',
+              AppScope.of(context).isPosMode(m.storeId) ? '店名、地址、電話、抬頭' : '店名、地址、電話、訂位網址、抬頭',
               () => _push(StoreInfoScreen(membership: m))
             ),
           // 修改清單 #37（ops 0215，只在公版）：營業時間與公休設一次，訂位和排班一起用；店長看得到、只有老闆能改
@@ -110,7 +112,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'hours',
               Icons.door_front_door_outlined,
               '營業時間與公休',
-              '每週公休、某一天公休；訂位和排班一起用',
+              AppScope.of(context).isPosMode(m.storeId) ? '每週公休、某一天公休；排班會照這個' : '每週公休、某一天公休；訂位和排班一起用',
               () => _load(
                     'hours',
                     () => _repo.storeHours(m.storeId),
@@ -121,6 +123,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ]
       ),
+      // 早餐店、小吃店放點單：這一段換成點單（ops 0278，老闆 2026-12-16）
+      if (AppScope.of(context).isPosMode(m.storeId))
+        (
+          '點單',
+          [
+            (
+              'posMenu',
+              Icons.restaurant_menu,
+              '菜單',
+              mgr ? '分類、餐點、價錢、加料這類選項' : '看菜單、標賣完',
+              () => _push(PosMenuScreen(membership: m))
+            ),
+            if (mgr)
+              (
+                'posCounter',
+                Icons.point_of_sale_outlined,
+                '點單設定',
+                '先收後做或先做後收、收哪些錢、一滑結帳',
+                () => _push(PosCounterSettingsScreen(membership: m))
+              ),
+          ]
+        )
+      else
       (
         '訂位',
         [
