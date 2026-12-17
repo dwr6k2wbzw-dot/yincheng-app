@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 /// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：班表公布、自己的班被別人改了；0228 加指定日期的提醒「今天要做」。
+/// ops 0292 多：每日營運摘要、訂位待確認、待匯款快到期、文件快到期、試用快到期，而且每一種可以自己關（跟著帳號）。
 /// 每支手機各自打開；iPhone 要先把 App 加到主畫面才收得到。
 class PushSettingsScreen extends StatefulWidget {
   const PushSettingsScreen({super.key, this.bridge});
@@ -28,6 +29,9 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
   String? _key;
   bool _on = false;
   bool _loading = true;
+  /// 這個帳號收得到的種類和開關（ops 0292）；空＝資料庫還沒 0292，照舊只列三種說明
+  List<PushPref> _prefs = const [];
+  final Set<String> _prefBusy = {};
   bool _busy = false;
   String? _err;
 
@@ -44,6 +48,11 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     _state = _b.info();
     String? key;
     var on = false;
+    try {
+      _prefs = await repo.pushPrefs();
+    } catch (_) {
+      _prefs = const []; // 讀不到設定不擋開關
+    }
     try {
       key = AppConfig.demo ? null : await repo.pushPublicKey();
       final sub = await _b.current();
@@ -89,6 +98,73 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  Future<void> _setPref(String kind, bool v) async {
+    if (_prefBusy.contains(kind)) return;
+    final repo = _repo;
+    final before = _prefs;
+    setState(() {
+      _prefBusy.add(kind);
+      _err = null;
+      _prefs = [for (final p in _prefs) p.kind == kind ? PushPref(kind, v) : p];
+    });
+    try {
+      await repo.pushPrefSet(kind, v);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _prefs = before;
+        _err = friendlyError(e);
+      });
+    } finally {
+      if (mounted) setState(() => _prefBusy.remove(kind));
+    }
+  }
+
+  static IconData _kindIcon(String kind) => switch (kind) {
+        'published' => Icons.event_available_outlined,
+        'changed' => Icons.swap_horiz,
+        'reminder' => Icons.alarm,
+        'digest' => Icons.wb_sunny_outlined,
+        'noshow' => Icons.event_seat_outlined,
+        'payables' => Icons.payments_outlined,
+        'document' => Icons.event_note_outlined,
+        'trial' => Icons.hourglass_bottom,
+        _ => Icons.notifications_outlined,
+      };
+
+  /// 一種通知一列，右邊開關（ops 0292）
+  Widget _prefRow(PushPref p) {
+    final info = pushKindInfo[p.kind]!;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 10),
+          child: Icon(_kindIcon(p.kind), color: AppColors.primary, size: 22),
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(info.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.body)),
+              const SizedBox(height: 2),
+              Text(info.desc, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+            ]),
+          ),
+        ),
+        Material(
+          type: MaterialType.transparency,
+          child: Switch(
+            key: Key('push-pref-${p.kind}'),
+            value: p.on,
+            onChanged: _prefBusy.contains(p.kind) ? null : (v) => _setPref(p.kind, v),
+          ),
+        ),
+      ]),
+    );
   }
 
   Widget _kind(IconData icon, String title, String desc) => Padding(
@@ -192,22 +268,34 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
-          child: Text('有這三件事，會推到這支手機：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          child: Text(
+              _prefs.isEmpty ? '有這三件事，會推到這支手機：' : '這幾種會推到你的手機，不想收的可以關掉（跟著帳號，每支手機都一樣）：',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
-        SectionCard(
-          child: Column(children: [
-            _kind(Icons.event_available_outlined, '班表公布', '老闆、店長公布新的班表時。'),
-            Divider(height: 16, color: AppColors.line),
-            _kind(Icons.swap_horiz, '你的班被換了', '別人改了、或對調了你某一天的班（自己改的不會通知）。'),
-            Divider(height: 16, color: AppColors.line),
-            _kind(Icons.alarm, '今天要做', '指定日期的提醒，到那天下午 3 點（指定給你、你當天有班、或沒指定給誰的）。'),
-          ]),
-        ),
+        if (_prefs.isNotEmpty)
+          SectionCard(
+            child: Column(children: [
+              for (final (i, p) in _prefs.indexed) ...[
+                if (i > 0) Divider(height: 12, color: AppColors.line),
+                _prefRow(p),
+              ],
+            ]),
+          )
+        else
+          SectionCard(
+            child: Column(children: [
+              _kind(Icons.event_available_outlined, '班表公布', '老闆、店長公布新的班表時。'),
+              Divider(height: 16, color: AppColors.line),
+              _kind(Icons.swap_horiz, '你的班被換了', '別人改了、或對調了你某一天的班（自己改的不會通知）。'),
+              Divider(height: 16, color: AppColors.line),
+              _kind(Icons.alarm, '今天要做', '指定日期的提醒，到那天下午 3 點（指定給你、你當天有班、或沒指定給誰的）。'),
+            ]),
+          ),
         const SizedBox(height: 16),
         SectionCard(child: _control()),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-          child: Text('班表只會通知你自己的班。點通知會打開那家店的班表或提醒。',
+          child: Text('班表只會通知你自己的班。點通知會打開那家店對應的那一頁。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ),
       ]),

@@ -13,6 +13,7 @@ import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
 import 'models.dart';
+import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
 import 'schedule_publish.dart';
 import 'store_hours.dart';
@@ -667,6 +668,10 @@ abstract class Repository {
   Future<void> pushUnsubscribe(String endpoint);
   /// 這支手機的訂閱是不是綁在現在登入的帳號（同一支手機換過帳號登入時不算）
   Future<bool> pushRegistered(String endpoint);
+  /// 這個帳號收得到哪幾種通知、各自開著沒（ops 0292；跟著帳號，不分手機）。資料庫還沒 0292 或沒開推播回空清單
+  Future<List<PushPref>> pushPrefs();
+  /// 開、關自己的某一種通知（ops 0292）
+  Future<void> pushPrefSet(String kind, bool on);
   // 打卡設定（ops 0163）：每家店自己設打卡開關、寬限、起算日、補登上限、店長看薪資；老闆、店長讀，只有老闆能改
   Future<AttendanceSettings> attendanceSettings(String storeId);
   /// 只送有改的項目（AttendanceSettings.changesFrom）

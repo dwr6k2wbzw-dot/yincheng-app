@@ -4,8 +4,9 @@
 final _uuid = RegExp(
     r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
 
-/// 點通知要打開哪一頁：schedule＝班表（0212）、reminders＝提醒（0228 指定日期的提醒）
-const pushOpenTargets = {'schedule', 'reminders'};
+/// 點通知要打開哪一頁：schedule＝班表（0212）、reminders＝提醒（0228 指定日期的提醒）；
+/// ops 0292 多：payables 待匯款、docs 資料庫（文件快到期）、reservations 那一天的訂位（&day=）、plan 方案與付款、overview 總覽（每日摘要）
+const pushOpenTargets = {'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview'};
 
 /// 通知要打開的店；不是點通知打開的回 null
 String? pushOpenStore(Uri u) {
@@ -14,8 +15,64 @@ String? pushOpenStore(Uri u) {
   return sid != null && _uuid.hasMatch(sid) ? sid.toLowerCase() : null;
 }
 
-/// 要切到哪一頁：班表回「班表」分頁、提醒回「提醒」（主畫面另外打開交接・提醒頁的提醒分頁）
-String pushOpenTab(Uri u) => u.queryParameters['open'] == 'reminders' ? '提醒' : '班表';
+final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
+
+/// 要切到哪裡：分頁名稱（「班表」「總覽」），或「提醒」、`push:payables`、`push:docs`、`push:plan`、
+/// `push:reservations:YYYY-MM-DD`（主畫面另外打開那一頁）
+String pushOpenTab(Uri u) {
+  switch (u.queryParameters['open']) {
+    case 'reminders':
+      return '提醒';
+    case 'overview':
+      return '總覽';
+    case 'payables':
+      return 'push:payables';
+    case 'docs':
+      return 'push:docs';
+    case 'plan':
+      return 'push:plan';
+    case 'reservations':
+      final d = u.queryParameters['day'];
+      return d != null && _day.hasMatch(d) && DateTime.tryParse(d) != null
+          ? 'push:reservations:$d'
+          : 'push:reservations';
+    default:
+      return '班表';
+  }
+}
+
+/// 手機通知的種類（ops 0292 public.push_prefs 回的 kind）：畫面上的名字、說明
+class PushKindInfo {
+  const PushKindInfo(this.title, this.desc);
+  final String title;
+  final String desc;
+}
+
+const pushKindInfo = <String, PushKindInfo>{
+  'published': PushKindInfo('班表公布', '老闆、店長公布新的班表時。'),
+  'changed': PushKindInfo('你的班被換了', '別人改了、或對調了你某一天的班（自己改的不會通知）。'),
+  'reminder': PushKindInfo('今天要做', '指定日期的提醒，到那天下午 3 點（指定給你、你當天有班、或沒指定給誰的）。'),
+  'digest': PushKindInfo('每日營運摘要', '每天早上 10 點：昨天營收、來客、跟上週同一天比，今天幾組訂位、有什麼待辦。'),
+  'noshow': PushKindInfo('訂位待確認', '昨天有訂位過了時間還沒按入座，早上 11 點提醒你確認來了沒。'),
+  'payables': PushKindInfo('待匯款快到期', '薪資、廠商、租金等款項到期前 3 天，早上 9 點多提醒。'),
+  'document': PushKindInfo('文件快到期', '合約、保險等文件快到期（你看得到的那幾份）。'),
+  'trial': PushKindInfo('試用快到期', '試用剩 7 天、3 天、1 天那天各提醒一次。'),
+};
+
+/// 這個帳號的一種通知開著沒（push_prefs 回的一筆）
+class PushPref {
+  const PushPref(this.kind, this.on);
+  final String kind;
+  final bool on;
+
+  /// 不認得的種類（之後資料庫多的）略過，畫面只列認得的
+  static List<PushPref> listFrom(Object? j) => [
+        if (j is List)
+          for (final x in j)
+            if (x is Map && x['kind'] is String && pushKindInfo.containsKey(x['kind']))
+              PushPref(x['kind'] as String, x['on'] != false),
+      ];
+}
 
 /// 推播的狀態（瀏覽器回的）
 enum PushState {

@@ -28,6 +28,36 @@ void main() {
     expect(pushOpenTab(Uri.parse('https://x.test/saas/')), '班表');
   });
 
+  test('ops 0292：待匯款、文件、那一天的訂位、方案、總覽', () {
+    String tab(String q) => pushOpenTab(Uri.parse('https://x.test/saas/?$q&sid=$sid'));
+    for (final o in ['payables', 'docs', 'reservations', 'plan', 'overview']) {
+      expect(pushOpenStore(Uri.parse('https://x.test/saas/?open=$o&sid=$sid')), sid, reason: o);
+    }
+    expect(tab('open=payables'), 'push:payables');
+    expect(tab('open=docs'), 'push:docs');
+    expect(tab('open=plan'), 'push:plan');
+    expect(tab('open=overview'), '總覽');
+    expect(tab('open=reservations&day=2026-12-16'), 'push:reservations:2026-12-16');
+    // 日期格式不對：照樣打開訂位（今天）
+    expect(tab('open=reservations&day=12/16'), 'push:reservations');
+    expect(tab('open=reservations'), 'push:reservations');
+  });
+
+  test('ops 0292：設定清單只留認得的種類', () {
+    final l = PushPref.listFrom([
+      {'kind': 'digest', 'on': true},
+      {'kind': 'payables', 'on': false},
+      {'kind': 'future_kind', 'on': true},
+      {'on': true},
+      'x',
+    ]);
+    expect([for (final p in l) '${p.kind}=${p.on}'], ['digest=true', 'payables=false']);
+    expect(PushPref.listFrom(null), isEmpty);
+    for (final k in ['published', 'changed', 'reminder', 'digest', 'noshow', 'payables', 'document', 'trial']) {
+      expect(pushKindInfo[k], isNotNull, reason: k);
+    }
+  });
+
   test('不是點通知打開的、格式不對：不切', () {
     expect(pushOpenStore(Uri.parse('https://x.test/saas/')), isNull);
     expect(pushOpenStore(Uri.parse('https://x.test/saas/?sid=$sid')), isNull);

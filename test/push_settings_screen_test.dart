@@ -11,6 +11,7 @@ import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/push_open.dart';
 import 'package:yincheng_ops/screens/push_settings_screen.dart';
 import 'package:yincheng_ops/services/push.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -20,6 +21,16 @@ const _ep = 'https://fcm.googleapis.com/fcm/send/this-phone';
 
 class _Repo extends DemoRepository {
   String? key = _key;
+  List<PushPref>? prefs; // null：照示範版（老闆，八種）
+  final prefSets = <String>[];
+  @override
+  Future<List<PushPref>> pushPrefs() async => prefs ?? await super.pushPrefs();
+  @override
+  Future<void> pushPrefSet(String kind, bool on) async {
+    prefSets.add('$kind=$on');
+    await super.pushPrefSet(kind, on);
+  }
+
   final registered = <String>{};
   final subscribed = <String>[];
   final unsubscribed = <String>[];
@@ -101,6 +112,38 @@ void main() {
     await _pump(tester, _Repo(), _Bridge(PushState.ok));
     expect(find.text('班表公布'), findsOneWidget);
     expect(find.text('你的班被換了'), findsOneWidget);
+  });
+
+  testWidgets('ops 0292：列出收得到的種類，每一種可以自己關', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, _Bridge(PushState.ok));
+    for (final t in ['每日營運摘要', '訂位待確認', '待匯款快到期', '文件快到期', '試用快到期']) {
+      expect(find.text(t), findsOneWidget, reason: t);
+    }
+    final sw = find.byKey(const Key('push-pref-digest'));
+    expect(tester.widget<Switch>(sw).value, isTrue);
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(repo.prefSets, ['digest=false']);
+    expect(tester.widget<Switch>(sw).value, isFalse);
+  });
+
+  testWidgets('ops 0292：正職只列班表、今天要做；資料庫還沒 0292 照舊寫三件事', (tester) async {
+    await _pump(
+        tester,
+        _Repo()
+          ..prefs = const [
+            PushPref('published', true),
+            PushPref('changed', true),
+            PushPref('reminder', false)
+          ],
+        _Bridge(PushState.ok));
+    expect(find.text('每日營運摘要'), findsNothing);
+    expect(tester.widget<Switch>(find.byKey(const Key('push-pref-reminder'))).value, isFalse);
+    await _pump(tester, _Repo()..prefs = const [], _Bridge(PushState.ok));
+    expect(find.text('有這三件事，會推到這支手機：'), findsOneWidget);
+    expect(find.byKey(const Key('push-pref-digest')), findsNothing);
   });
 
   testWidgets('讀不到公開金鑰：說稍後再試、開關按不了', (tester) async {
