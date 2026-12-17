@@ -74,6 +74,13 @@ class _DashboardData {
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
   PayrollEstimate? payrollEst;
+  /// 勞健保・勞退公司負擔（ops 0287，只在公版、只有老闆）；讀不到（資料庫還沒更新）＝null，照舊不加
+  EmployerInsMonth? employerIns;
+  /// 算進人事、但不是老闆記的那幾筆（勞健保公司負擔）：本月損益、匯出、打平都當人事明細，不在其他支出清單裡、不能點
+  List<ExpenseItem> get autoItems => [
+        if (AppConfig.selfSignup)
+          if (employerInsItem(employerIns, accountId: employerInsAccountId(accounts)) case final e?) e,
+      ];
   /// 租金基底照酒吧營收自動算（ops 0173，老闆 2026-11-29：小城外世代營業提成＝酒吧營收 5%）：(比例, 起算月)；沒設＝null
   (double, DateTime)? rentBar;
   /// 這個月沒填租金，沿用最近填的那個月（老闆 2026-12-13：損益跟待匯款一樣，一直沿用到改為止；小城外不用）；null＝不是沿用的
@@ -132,7 +139,7 @@ class _DashboardData {
     return _Trend(c, p, dim, delta);
   }
 
-  double itemsOf(String category) => items.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amount);
+  double itemsOf(String category) => [...items, ...autoItems].where((e) => e.category == category).fold(0.0, (a, e) => a + e.amount);
   /// 帳務「其他支出」裡的租金（這個月記的＋每月固定）
   double get rentFromExpenses => itemsOf('rent') + recurringOf('rent');
   double recurringOf(String category) =>
@@ -279,6 +286,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.recurring = recurring;
       d.cardFeeRate = rate;
       d.payrollEst = repo.peekPayrollEstimate(id, _month);
+      if (AppConfig.selfSignup) d.employerIns = repo.peekEmployerInsMonth(id, _month);
     }
     return d;
   }
@@ -299,6 +307,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final gapF = AppConfig.selfSignup
           ? repo.revenueGapPendingDays(id).then<List<DateTime>>((v) => v, onError: (_) => const <DateTime>[])
           : Future<List<DateTime>>.value(const []);
+      // 勞健保・勞退公司負擔（ops 0287，公版、老闆）：讀不到就當沒有，人事照舊
+      final insF = _isOwner && AppConfig.selfSignup
+          ? repo.employerInsMonth(id, _month).then<EmployerInsMonth?>((v) => v, onError: (_) => null)
+          : Future<EmployerInsMonth?>.value(null);
       // 全部同時查（原本老闆要一個等一個查 5 次）
       final r = await Future.wait<dynamic>([
         // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
@@ -336,6 +348,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       d.prev = months.sublist(1);
       d.lines = await linesF;
       d.gapDays = await gapF;
+      d.employerIns = await insF;
       if (_isOwner) {
         d.fixed = r[3] as FixedCosts;
         d.items = r[4] as List<ExpenseItem>;
@@ -391,6 +404,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.expenseItems(id, m),
           repo.payrollEstimate(id, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
         ],
+        // 勞健保・勞退公司負擔（ops 0287，公版）：算固定成本
+        for (final m in months)
+          AppConfig.selfSignup
+              ? repo.employerInsMonth(id, m).then<EmployerInsMonth?>((v) => v, onError: (_) => null)
+              : Future<EmployerInsMonth?>.value(null),
       ]);
       // 資料庫還沒有「打平怎麼算」（ops 0207）：標記存不進去，不自動算（審查 P2）
       if (!repo.breakevenKindReady) throw const BreakevenAutoUnavailable('資料庫還沒更新，暫時不能自動算');
@@ -406,7 +424,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ..rentBar = r[3] as (double, DateTime)?
           ..fixed = r[5 + i * 3] as FixedCosts
           ..items = r[6 + i * 3] as List<ExpenseItem>
-          ..payrollEst = r[7 + i * 3] as PayrollEstimate?;
+          ..payrollEst = r[7 + i * 3] as PayrollEstimate?
+          ..employerIns = r[5 + months.length * 3 + i] as EmployerInsMonth?;
         final s = sums[i];
         // 舊版手填的「刷卡手續費」明細：跟自動的一樣算變動，只算一次（審查 P2）
         final est = m.payrollEst;
@@ -423,7 +442,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           payroll: m.payrollAuto && !est!.published && est.counted.isEmpty ? null : m.payrollBase,
           payrollPartial: m.payrollAutoNote != null,
           recurring: m.recurring.fold(0.0, (a, e) => a + e.amountFor(months[i])),
-          items: [for (final e in m.items) if (!isManualCardFee(e)) e],
+          items: [for (final e in [...m.items, ...m.autoItems]) if (!isManualCardFee(e)) e],
         ));
       }
       final a = breakevenAuto(window,
@@ -1561,6 +1580,38 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  /// 每月固定支出（掌櫃收費前該做：操作便利性 2，只有公版、只有老闆）：房租、水電、網路、勞健保一頁設好
+  Future<void> _openFixedCosts(DateTime month) async {
+    await Navigator.push(context,
+        MaterialPageRoute<void>(builder: (_) => PlSettingsScreen(membership: widget.membership, fixedCosts: true, month: month)));
+    if (mounted) _reload();
+  }
+
+  /// 人事那一行下面：勞健保・勞退公司負擔（ops 0287）、沒填投保級距的人、可能跟其他支出重複算
+  List<Widget> _employerInsLines(_DashboardData d) {
+    final ins = d.employerIns;
+    if (ins == null) return const [];
+    final dup = ins.auto ? manualInsuranceNames(d.items, d.recurring, d.month) : const <String>[];
+    final missing = ins.auto ? ins.missingNames : const <String>[];
+    if (ins.cost <= 0 && dup.isEmpty && missing.isEmpty) return const [];
+    final caption = TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.4);
+    final warn = TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.4);
+    return [
+      InkWell(
+        key: const Key('pl-employer-ins'),
+        onTap: () => _openFixedCosts(d.month),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 2),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (ins.cost > 0) Text('其中勞健保・勞退公司負擔 ${ntd(ins.cost)}（$employerInsNote）', style: caption),
+            if (missing.isNotEmpty) Text('${missing.join('、')} 沒填投保級距，公司負擔沒算 ›', style: warn),
+            if (dup.isNotEmpty) Text('其他支出也記了「${dup.toSet().join('、')}」，勞健保可能算了兩次 ›', style: warn),
+          ]),
+        ),
+      ),
+    ];
+  }
+
   /// 本月損益（與 _profitCard 同一算法）
   double _profitOf(_DashboardData d, MonthlySummary s) {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
@@ -1723,11 +1774,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
             ),
           ),
+        // 公版的租金／人事未填已寫在各自那一行（總覽改版 #490），這行只給兩家店
         if (missing.isNotEmpty && !saas)
           Padding(
             padding: const EdgeInsets.only(top: 4),
-            child: Text('尚未輸入${missing.join('、')}，損益還不完整',
-                style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+            child: AppConfig.selfSignup
+                ? InkWell(
+                    key: const Key('pl-missing-fixed'),
+                    onTap: () => _openFixedCosts(d.month),
+                    child: Text('尚未輸入${missing.join('、')}，損益還不完整：去填每月固定支出 ›',
+                        style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                  )
+                : Text('尚未輸入${missing.join('、')}，損益還不完整',
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         if (d.payrollAutoNote != null)
           Padding(
@@ -1792,6 +1851,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         line('租金', rent),
         line('人事', payroll),
         ],
+        // 勞健保・勞退公司負擔（ops 0287，公版）：接在人事下面
+        if (AppConfig.selfSignup) ..._employerInsLines(d),
         line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
@@ -1885,7 +1946,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const SizedBox(height: 4),
         Text(
             AppConfig.selfSignup
-                ? '房租、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）。'
+                ? '房租、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）；勞健保・勞退的公司負擔照投保級距自動加進人事。'
                 : '房租、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         // 其他支出明細在「帳務」分頁（兩家店老闆 2026-12-08；公版 12-09 版面跟兩家店一樣）
@@ -1921,6 +1982,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (base != null) pl.PlLine(baseLabel, base),
           for (final it in d.recurring.where((e) => e.category == cat && !e.notStartedBy(d.month))) pl.PlLine(it.name, it.amountFor(d.month), '每月固定'),
           for (final it in d.items.where((e) => e.category == cat)) pl.PlLine(it.name, it.amount),
+          for (final it in d.autoItems.where((e) => e.category == cat)) pl.PlLine(it.name, it.amount, it.note),
         ];
     final cardFee = d.cardFee(s);
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
@@ -1989,7 +2051,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       cardFee: d.cardFee(s),
       deliveryFee: d.deliveryFee(s),
       cashShort: d.cashShort(s),
-      items: d.items,
+      items: [...d.items, ...d.autoItems],
       recurring: d.recurring,
       lineSet: d.lineSet,
       storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,

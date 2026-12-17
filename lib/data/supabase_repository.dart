@@ -4510,6 +4510,37 @@ class SupabaseRepository implements Repository {
       }))
           .toString();
 
+  // 勞健保・勞退公司負擔（ops 0287）：兩個請求一起，存成一包 {auto, rows} 給下次先顯示
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
+    try {
+      final r = await Future.wait<dynamic>([
+        _db.rpc('employer_ins_month', params: {'p_store': storeId, 'p_month': _month(month)}),
+        _db.rpc('employer_ins_auto_get', params: {'p_store': storeId}),
+      ]);
+      final EmployerInsMonth out = _remember(_ck('empins', [storeId, _mk(month)]), {'rows': r[0] ?? const [], 'auto': r[1]},
+          (raw) => _parseEmployerIns(raw, month));
+      return out;
+    } catch (_) {
+      return null; // 資料庫還沒 0287、只能看、沒權限：總覽照舊不加
+    }
+  }
+
+  static EmployerInsMonth _parseEmployerIns(dynamic raw, DateTime month) => EmployerInsMonth(
+        month: DateTime(month.year, month.month),
+        rows: _rows((raw as Map)['rows']).map(EmployerInsRow.fromRow).toList(),
+        auto: raw['auto'] as bool? ?? true,
+      );
+
+  @override
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) =>
+      _peek(_ck('empins', [storeId, _mk(month)]), (raw) => _parseEmployerIns(raw, month));
+
+  @override
+  Future<void> setEmployerInsAuto(String storeId, bool on) async {
+    await _db.rpc('employer_ins_auto_set', params: {'p_store': storeId, 'p_on': on});
+  }
+
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
           params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))

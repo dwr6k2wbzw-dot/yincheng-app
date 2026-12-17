@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/attendance_setup.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -18,6 +19,7 @@ import '../widgets/common.dart';
 import 'attendance_hub_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_screen.dart';
+import 'pl_settings_screen.dart';
 import 'start_actions.dart';
 
 /// 新手待辦（修改清單 #29，公版、老闆）：總覽「開始使用」、開店設定、打卡開始使用合成一份清單。
@@ -44,6 +46,15 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     if (AppScope.of(context).isPosMode(store))
       repo.posMenu(store).then<PosMenu?>((v) => v, onError: (_) => null),
   ]);
+  // 每月固定支出（只有老闆看得到損益）：有房租或任何一筆每月固定支出就算填了；讀不到就當還沒填
+  bool? fixed;
+  if (AppConfig.selfSignup && m.role == Role.owner) {
+    final f = await Future.wait<bool>([
+      repo.recurringExpenseItems(store).then((l) => l.isNotEmpty, onError: (_) => false),
+      repo.latestRent(store, bizMonth()).then((v) => v != null, onError: (_) => false),
+    ]);
+    fixed = f[0] || f[1];
+  }
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
   final focus = prefs.getString(startFocusKey(store));
@@ -59,6 +70,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
     posMenu: r.length > 4 ? !((r[4] as PosMenu?)?.isEmpty ?? true) : null,
     posQr: r.length > 4 && ((r[4] as PosMenu?)?.settings.acceptOnline ?? false),
+    fixedCosts: fixed,
   );
   return _Data(s, list, focus);
 }
@@ -74,6 +86,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'menu' => t.done ? PosMenuScreen(membership: m) : PosSetupScreen(membership: m),
     'qr' => PosQrScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
+    'fixed' => PlSettingsScreen(membership: m, fixedCosts: true),
     _ => null,
   };
   if (page == null) {
