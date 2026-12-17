@@ -235,9 +235,10 @@ final _excludedStatus = RegExp(
 String? _payColumnKind(String header) {
   final k = _key(header);
   if (k.isEmpty) return null;
-  // 手續費、筆數、折扣、退款不是收到的錢（「信用卡手續費」「現金筆數」；Codex P2）
+  // 手續費、筆數、折扣、退款不是收到的錢（「信用卡手續費」「信用卡（手續費）」「現金筆數」；
+  // 看原本的表頭，括號裡寫的也算；Codex P2）
   if (RegExp(r'(手續費|費用|fee|筆數|次數|count|折扣|discount|退款|refund|找零|change|tip|小費)')
-      .hasMatch(k)) return null;
+      .hasMatch(header.toLowerCase())) return null;
   if (RegExp(r'^(ae|amex|美國運通|運通|americanexpress)').hasMatch(k)) return 'amex';
   if (RegExp(r'^(信用卡|刷卡|creditcard|card|visa|master|jcb|銀聯|unionpay)')
       .hasMatch(k)) return 'card';

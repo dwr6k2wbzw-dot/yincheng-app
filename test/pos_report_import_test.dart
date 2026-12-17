@@ -223,6 +223,18 @@ void main() {
   });
 
   group('Codex 找到的', () {
+    test('「信用卡（手續費）」「Card (Fee)」也不算收款', () {
+      final r = readPosReport([
+        ['日期', '信用卡', '信用卡（手續費）', 'Card (Fee)'],
+        ['2026/12/10', '1000', '20', '20'],
+      ], saleKey: 'drink', now: DateTime(2026, 12, 17, 12));
+      expect(r.table.problem, isNull);
+      final j = r.table.rows.single.toJson().toString();
+      expect(j, contains('1000'));
+      expect(j, isNot(contains('1020')));
+      expect(j, isNot(contains('1040')));
+    });
+
     test('拆單付款又有訂單金額：營業額只算一次', () {
       final r = readPosReport([
         ['訂單編號', '日期', '訂單金額', '現金', '信用卡'],
