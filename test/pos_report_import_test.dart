@@ -223,6 +223,19 @@ void main() {
   });
 
   group('Codex 找到的', () {
+    test('有付款方式欄、沒有金額欄，只有現金、刷卡欄：照各欄加', () {
+      final r = readPosReport([
+        ['日期', '付款方式', '現金', '信用卡'],
+        ['2026-12-12', '現金', '1000', '0'],
+        ['2026-12-12', '信用卡', '0', '600'],
+      ], saleKey: 'drink', now: DateTime(2026, 12, 17, 12));
+      expect(r.table.problem, isNull);
+      final j = r.table.rows.single.toJson().toString();
+      expect(j, contains('1000'));
+      expect(j, contains('600'));
+      expect(j, contains('1600'));
+    });
+
     test('「信用卡（手續費）」「Card (Fee)」也不算收款', () {
       final r = readPosReport([
         ['日期', '信用卡', '信用卡（手續費）', 'Card (Fee)'],

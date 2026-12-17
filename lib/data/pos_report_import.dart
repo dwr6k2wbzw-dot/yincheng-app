@@ -575,6 +575,9 @@ PosReport readPosReport(
   final body = [for (var i = head + 1; i < cells.length; i++) i];
   (DateTime, bool)? when(List<String> r) => _when(r, col);
 
+  // 收款照現金、刷卡…各欄加：沒有付款方式欄，或有付款方式欄卻沒有任何金額欄（只能看各欄；Codex P2）
+  final usePayCols = col.payCols.isNotEmpty &&
+      (col.payMethod == null || (col.sale < 0 && col.payAmount == null));
   final hasTimes = !col.bizDate && body.any((i) => _timed(when(cells[i])));
   final cutoff = cutoffMinutes ?? bizCutoffMinutes;
   final today = currentBizDate(now, cutoffMinutes: cutoff);
@@ -628,7 +631,7 @@ PosReport readPosReport(
       if (payAmt == null) bad ??= '付款金額「${at(r, col.payAmount!)}」';
     }
     var cash = 0.0, card = 0.0, amex = 0.0;
-    if (col.payCols.isNotEmpty && col.payMethod == null) {
+    if (usePayCols) {
       for (final (c, kind) in col.payCols) {
         final v = money(at(r, c));
         if (v == null) {
@@ -669,13 +672,12 @@ PosReport readPosReport(
     // 付款金額另外一欄：收款照付款金額加，營業額每張訂單只算一次
     final firstOfOrder = orderId.isEmpty || countedSale.add('$date|$orderId');
     // 收款分好幾欄、另外有訂單金額：同一張訂單拆成幾列付款，營業額也只算一次（Codex P2）
-    if (col.payAmount != null ||
-        (col.payCols.isNotEmpty && col.payMethod == null && col.sale >= 0)) {
+    if (col.payAmount != null || (usePayCols && col.sale >= 0)) {
       if (firstOfOrder) day.sale += sale!;
     } else {
       day.sale += sale!;
     }
-    if (col.payCols.isEmpty || col.payMethod != null) {
+    if (!usePayCols) {
       final amt = payAmt ?? sale!;
       switch (_payKind(method)) {
         case 'card':
