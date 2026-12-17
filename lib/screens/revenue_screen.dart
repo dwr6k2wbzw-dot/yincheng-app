@@ -153,13 +153,35 @@ class _RevenueScreenState extends State<RevenueScreen> {
   void initState() {
     super.initState();
     settingsChanged.addListener(_onSettingsChanged);
+    posRevenueChanged.addListener(_onPosRevenue);
+    shownTab.addListener(_onShownTab);
   }
 
   @override
   void dispose() {
     _app?.actionRequest.removeListener(_onAction);
     settingsChanged.removeListener(_onSettingsChanged);
+    posRevenueChanged.removeListener(_onPosRevenue);
+    shownTab.removeListener(_onShownTab);
     super.dispose();
+  }
+
+  /// 點單收錢、退款了：營收頁看得到就馬上重讀，看不到就等切回來（GPT 第二輪 P0）
+  bool _posStale = false;
+  void _onPosRevenue() {
+    if (!mounted || !_started) return;
+    if (shownTab.value == null || shownTab.value == '營收') {
+      _reload();
+    } else {
+      _posStale = true;
+    }
+  }
+
+  void _onShownTab() {
+    if (_posStale && mounted && shownTab.value == '營收') {
+      _posStale = false;
+      _reload();
+    }
   }
 
   /// 公版「更多 → 設定」改了收款方式、營收分類回來：重讀（修改清單 #31，Codex P2）
@@ -256,7 +278,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
             Text('${DateFormat('M/d（E）', 'zh_TW').format(e.bizDate)} 日結',
                 style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
             const SizedBox(height: 4),
-            Text('${e.guests} 位', style: TextStyle(color: AppColors.muted)),
+            Text(_guestText(e.guests), style: TextStyle(color: AppColors.muted)),
             const Divider(height: 24),
             row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
             for (final (k, v) in pays) row('　$k', ntd(v)),
@@ -531,7 +553,7 @@ class _RevenueTile extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.title, color: AppColors.primary)),
                 const SizedBox(height: 4),
                 Text(
-                  '${e.guests} 位${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
+                  '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
                   '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
                   '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
@@ -1590,3 +1612,6 @@ class _ItemSales extends StatelessWidget {
         },
       );
 }
+
+/// 幾位客人；公版沒記人數（點單自動記的營收常常是 0）寫「沒記人數」，不寫「0 位」（GPT 第二輪 P2-07）
+String _guestText(int guests) => guests == 0 && AppConfig.selfSignup ? '沒記人數' : '$guests 位';

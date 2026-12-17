@@ -8,6 +8,7 @@ import 'attendance_settings.dart';
 import 'attendance_setup.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
+import 'pos.dart';
 import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
@@ -909,6 +910,80 @@ abstract class Repository {
 
   /// 送出需求單之後通知平台（Edge Function assistant 的 ticket_notify）；失敗不丟錯
   Future<void> notifyTicket(String storeId, String ticketId);
+
+  // ---------------- 早餐店、小吃店的點單（ops 0274、0278） ----------------
+  /// 下方分頁放點單（pos）還是訂位（booking）；資料庫還沒 0278、讀不到＝booking
+  Future<String> storeOrderMode(String storeId);
+  /// 整份菜單＋點單設定
+  Future<PosMenu> posMenu(String storeId);
+  /// 新增（[id] 空白）或修改分類；回傳 id（老闆、店長）
+  Future<String> savePosCategory(String storeId,
+      {String? id, required String name, int sortOrder = 0, bool active = true, String? revenueLineId});
+  /// 刪分類（還有品項的刪不掉，請先停用）
+  Future<void> deletePosCategory(String id);
+  /// 新增或修改品項（含用哪些選項群組）；回傳 id
+  Future<String> savePosItem(String storeId,
+      {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const [], bool? featured});
+  Future<void> deletePosItem(String id);
+  /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
+  Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
+  /// 新增或修改選項群組（連同裡面的選項：沒列到的舊選項刪掉）；回傳 id
+  Future<String> savePosGroup(String storeId,
+      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options});
+  Future<void> deletePosGroup(String id);
+  /// 標賣完／恢復（成員都可以；[kind] item／option）
+  Future<void> setPosSoldOut(String kind, String id, bool soldOut);
+  /// 改點單設定（老闆、店長）：accept_online、require_confirm、pause_minutes、max_open_orders、max_items、burst_limit
+  Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
+
+  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine；老闆、店長
+  Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
+
+  /// 開店範本菜單（western／chinese／noodle／bento；空菜單才能套），回放了幾樣
+  Future<int> posMenuTemplate(String storeId, String template);
+
+  /// 一頁改價：[{id, name?, price?, active?, featured?}]
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items);
+  /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
+  Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);
+
+  /// 某個時間之後有改過的單（點單分頁每 10 秒只抓這些；一次最多 500 張，超過就整批重抓）
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since);
+  /// 櫃檯、電話點單（送出就接單）；[clientKey] 防重送。回傳取餐號
+  Future<({String id, int number})> posCreateOrder(String storeId,
+      {required String clientKey,
+      required String source,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? note,
+      String? guestName,
+      String? phoneTail,
+      String? parentId,
+      DateTime? pickupAt});
+  /// 改還沒付款、還沒出餐的單（整張的品項換成 [lines]）
+  /// 一鍵結帳：建單＋收款同一個交易（[pay] null＝先做後收，只建單）；同一個 [clientKey] 重送只回同一張單、不會再收一次
+  Future<({String id, int number, int total})> posCheckout(String storeId,
+      {required String clientKey,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? pay,
+      int? received,
+      String source = 'counter',
+      String? note,
+      String? guestName,
+      String? phoneTail,
+      DateTime? pickupAt});
+
+  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
+  Future<void> posAcceptOrder(String orderId);
+  /// 製作進度：todo／doing／done／served
+  Future<void> posMakeOrder(String orderId, String make);
+  /// 收款；現金給 [received]（算找零）
+  Future<void> posPayOrder(String orderId, String method, {int? received});
+  /// 取消（已付款＝退款，只有老闆、店長）
+  Future<void> posCancelOrder(String orderId, String reason);
+  /// 當天收款彙總（老闆、店長、正職）
+  Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
@@ -916,7 +991,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|DAY_CUTOFF)：'), '');
   // 線上付款還沒開放：資料庫寫的「付款後馬上恢復」換成按得到的做法（ZG-01）
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');

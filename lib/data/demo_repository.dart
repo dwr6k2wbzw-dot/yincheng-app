@@ -42,6 +42,7 @@ import 'subscription.dart';
 import '../services/clock.dart';
 import 'schedule_publish.dart';
 import 'biz_cutoff.dart';
+import 'pos.dart';
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
@@ -2130,6 +2131,10 @@ class DemoRepository implements Repository {
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
+    // 點單（ops 0278 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
+    _posEmptyStart.add('demo-new');
+    _posMenus.remove('demo-new');
+    _posOrdersBy.remove('demo-new');
     // ops 0273：早餐店、小吃店開店時凌晨 3 點換日（跟資料庫 new_store_setup 一樣）
     rememberBizCutoff('demo-new', kind == 'other' ? '03:00' : null);
     _storeCats.remove('demo-new');
@@ -10659,4 +10664,645 @@ class DemoRepository implements Repository {
     return DocAnswer(_demoAiHelp, [], demoLabel: '示範版');
   }
 
+
+  // ---------------- 點單（ops 0274、0278；示範版存在記憶體） ----------------
+  final _posMenus = <String, PosMenu>{};
+  final _posOrdersBy = <String, List<PosOrder>>{};
+  final _posNumbers = <String, int>{};
+  int _posSeq = 0;
+
+  /// 早餐店、小吃店（店型 other）而且沒設過線上訂位＝點單（同 ops 0278 store_order_mode）
+  bool _posMode(String storeId) => _storeKinds[storeId] == 'other' && _resRow(storeId) == null;
+
+  @override
+  Future<String> storeOrderMode(String storeId) async => _posMode(storeId) ? 'pos' : 'booking';
+
+  /// 示範版自己開的早餐店從空的菜單開始（點單分頁會帶他走 3 步：選範本、改價、收錢習慣）；
+  /// 其他（測試、截圖）用範例菜單
+  final Set<String> _posEmptyStart = {};
+  PosMenu _posMenuOf(String storeId) => _posMenus.putIfAbsent(storeId,
+      () => _posEmptyStart.contains(storeId)
+          ? const PosMenu(settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000'))
+          : _posSampleMenu());
+
+  /// 示範用的早餐店菜單（正式版開店是空的，老闆自己建）
+  PosMenu _posSampleMenu() {
+    const add = PosOptionGroup(id: 'pg-add', name: '加料', min: 0, max: 2, options: [
+      PosOption(id: 'po-egg', groupId: 'pg-add', name: '加蛋', priceDelta: 10),
+      PosOption(id: 'po-cheese', groupId: 'pg-add', name: '加起司', priceDelta: 10, sortOrder: 1),
+    ]);
+    const ice = PosOptionGroup(id: 'pg-ice', name: '冰塊', min: 1, max: 1, sortOrder: 1, options: [
+      PosOption(id: 'po-ice', groupId: 'pg-ice', name: '正常冰'),
+      PosOption(id: 'po-less', groupId: 'pg-ice', name: '少冰', sortOrder: 1),
+      PosOption(id: 'po-noice', groupId: 'pg-ice', name: '去冰', sortOrder: 2),
+      PosOption(id: 'po-hot', groupId: 'pg-ice', name: '熱的', priceDelta: 5, sortOrder: 3),
+    ]);
+    return const PosMenu(
+      categories: [
+        PosCategory(id: 'pc-egg', name: '蛋餅', sortOrder: 1),
+        PosCategory(id: 'pc-burger', name: '漢堡吐司', sortOrder: 2),
+        PosCategory(id: 'pc-drink', name: '飲料', sortOrder: 3),
+      ],
+      items: [
+        PosItem(id: 'pi-egg', categoryId: 'pc-egg', name: '原味蛋餅', price: 30, groupIds: ['pg-add'], featured: true),
+        PosItem(id: 'pi-ham', categoryId: 'pc-egg', name: '火腿蛋餅', price: 40, sortOrder: 1, groupIds: ['pg-add'], featured: true),
+        PosItem(id: 'pi-corn', categoryId: 'pc-egg', name: '玉米蛋餅', price: 40, sortOrder: 2, groupIds: ['pg-add']),
+        PosItem(id: 'pi-burger', categoryId: 'pc-burger', name: '豬肉堡', price: 45, groupIds: ['pg-add'], featured: true),
+        PosItem(id: 'pi-toast', categoryId: 'pc-burger', name: '火腿蛋吐司', price: 35, sortOrder: 1, groupIds: ['pg-add']),
+        PosItem(id: 'pi-radish', categoryId: 'pc-burger', name: '蘿蔔糕', price: 35, sortOrder: 2, soldOut: true),
+        PosItem(id: 'pi-tea', categoryId: 'pc-drink', name: '紅茶', price: 20, groupIds: ['pg-ice'], featured: true),
+        PosItem(id: 'pi-milktea', categoryId: 'pc-drink', name: '奶茶', price: 30, sortOrder: 1, groupIds: ['pg-ice'], featured: true),
+        PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-ice']),
+      ],
+      groups: [add, ice],
+      settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000'),
+    );
+  }
+
+  @override
+  Future<PosMenu> posMenu(String storeId) async {
+    final m = _posMenuOf(storeId);
+    _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
+    return m;
+  }
+
+  /// 範本（同 ops 0278 app.pos_template）：分類（整類的群組）、品項（名稱、價錢、常用、另外加的群組）
+  static const _posTpl = <String, (List<(String, String, int, int, List<(String, int)>)>, List<(String, List<String>, List<(String, int, bool, List<String>)>)>)>{
+    'western': ([
+      ('add', '加料', 0, 4, [('加蛋', 10), ('加起司', 10), ('加火腿', 15), ('加培根', 15)]),
+      ('req', '要求', 0, 4, [('不要醬', 0), ('少醬', 0), ('加辣', 0), ('切開', 0)]),
+      ('ice', '冰量', 1, 1, [('正常冰', 0), ('少冰', 0), ('去冰', 0), ('熱的', 5)]),
+    ], [
+      ('蛋餅', ['add', 'req'], [('原味蛋餅', 30, true, []), ('火腿蛋餅', 40, true, []), ('起司蛋餅', 40, true, []), ('鮪魚蛋餅', 45, false, []), ('培根蛋餅', 45, false, []), ('玉米蛋餅', 40, false, [])]),
+      ('漢堡吐司', ['add', 'req'], [('豬肉漢堡', 45, true, []), ('雞腿漢堡', 65, false, []), ('火腿蛋吐司', 40, true, []), ('鮪魚吐司', 40, false, []), ('起司蛋吐司', 40, false, []), ('花生厚片', 30, false, [])]),
+      ('點心', ['req'], [('蘿蔔糕', 35, true, ['add']), ('薯餅', 25, true, []), ('雞塊', 40, false, []), ('熱狗', 20, false, [])]),
+      ('飲料', ['ice'], [('紅茶', 20, true, []), ('奶茶', 30, true, []), ('豆漿', 20, true, []), ('大冰奶', 35, false, []), ('咖啡', 40, false, [])]),
+    ]),
+    'chinese': ([
+      ('add', '加料', 0, 3, [('加蛋', 10), ('加肉鬆', 10), ('加起司', 10)]),
+      ('req', '要求', 0, 3, [('不要蔥', 0), ('加辣', 0), ('切開', 0)]),
+      ('sweet', '甜度', 1, 1, [('正常', 0), ('微糖', 0), ('無糖', 0)]),
+      ('temp', '溫度', 1, 1, [('冰的', 0), ('溫的', 0), ('熱的', 0)]),
+    ], [
+      ('燒餅油條', ['add', 'req'], [('燒餅油條', 35, true, []), ('燒餅夾蛋', 35, true, []), ('油條', 15, false, []), ('蔥油餅', 30, false, [])]),
+      ('飯糰', ['add', 'req'], [('傳統飯糰', 40, true, []), ('紫米飯糰', 45, false, []), ('肉鬆飯糰', 40, false, [])]),
+      ('蛋餅', ['add', 'req'], [('原味蛋餅', 25, true, []), ('蔥抓餅', 35, true, [])]),
+      ('飲料', ['temp'], [('豆漿', 20, true, ['sweet']), ('米漿', 25, true, []), ('紅茶', 20, false, []), ('大杯豆漿', 30, false, ['sweet'])]),
+    ]),
+    'noodle': ([
+      ('size', '份量', 1, 1, [('小', 0), ('大', 10)]),
+      ('add', '加料', 0, 3, [('加滷蛋', 15), ('加肉燥', 10), ('加青菜', 15)]),
+      ('req', '要求', 0, 3, [('不要蔥', 0), ('加辣', 0), ('不要香菜', 0)]),
+    ], [
+      ('麵', ['size', 'add', 'req'], [('乾麵', 40, true, []), ('陽春麵', 45, true, []), ('餛飩麵', 65, true, []), ('牛肉麵', 140, false, [])]),
+      ('飯', ['size', 'add', 'req'], [('滷肉飯', 35, true, []), ('雞肉飯', 40, true, [])]),
+      ('湯', ['req'], [('餛飩湯', 45, true, []), ('貢丸湯', 35, true, []), ('味噌湯', 25, false, [])]),
+      ('小菜', [], [('燙青菜', 35, true, []), ('滷蛋', 15, true, []), ('豆干', 15, false, []), ('海帶', 15, false, [])]),
+    ]),
+    'bento': ([
+      ('req', '要求', 0, 3, [('飯少', 0), ('飯多', 0), ('不要辣', 0)]),
+      ('ice', '冰量', 1, 1, [('正常冰', 0), ('少冰', 0), ('去冰', 0)]),
+    ], [
+      ('便當', ['req'], [('排骨便當', 90, true, []), ('雞腿便當', 110, true, []), ('控肉便當', 100, true, []), ('魚排便當', 100, false, []), ('素食便當', 80, false, [])]),
+      ('加點', [], [('加滷蛋', 15, true, []), ('加白飯', 10, true, []), ('加青菜', 20, false, [])]),
+      ('飲料', ['ice'], [('紅茶', 20, true, []), ('綠茶', 20, false, [])]),
+    ]),
+  };
+
+  @override
+  Future<int> posMenuTemplate(String storeId, String template) async {
+    _roGuard();
+    final t = _posTpl[template];
+    if (t == null) throw Exception('message: POS_MENU：沒有這個範本,');
+    final m = _posMenuOf(storeId);
+    if (m.items.isNotEmpty) throw Exception('message: POS_MENU：菜單已經有餐點了，範本只能用在空的菜單,');
+    final gids = <String, String>{};
+    final groups = [
+      ...m.groups,
+      for (final (gi, (key, name, mn, mx, opts)) in t.$1.indexed)
+        () {
+          final gid = 'pg-${++_posSeq}';
+          gids[key] = gid;
+          return PosOptionGroup(id: gid, name: name, min: mn, max: mx, sortOrder: gi, options: [
+            for (final (oi, (on, op)) in opts.indexed) PosOption(id: 'po-${++_posSeq}', groupId: gid, name: on, priceDelta: op, sortOrder: oi)
+          ]);
+        }()
+    ];
+    final cats = [...m.categories];
+    final items = <PosItem>[];
+    for (final (ci, (cname, cgroups, citems)) in t.$2.indexed) {
+      var cat = cats.where((c) => c.name == cname).firstOrNull;
+      if (cat == null) {
+        cat = PosCategory(id: 'pc-${++_posSeq}', name: cname, sortOrder: ci);
+        cats.add(cat);
+      }
+      for (final (ii, (iname, price, fav, extra)) in citems.indexed) {
+        items.add(PosItem(id: 'pi-${++_posSeq}', categoryId: cat.id, name: iname, price: price, sortOrder: ii, featured: fav,
+            groupIds: [for (final k in [...cgroups, ...extra]) gids[k]!]));
+      }
+    }
+    _setMenu(storeId, PosMenu(categories: cats, items: items, groups: groups, settings: m.settings));
+    return items.length;
+  }
+
+  @override
+  Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> rows) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final byId = {for (final r in rows) r['id'] as String: r};
+    if (byId.keys.any((id) => !m.items.any((i) => i.id == id))) throw Exception('message: POS_MENU：有一個餐點不是這家店的，請重新整理,');
+    for (final r in rows) {
+      if (r.containsKey('name') && ((r['name'] as String?) ?? '').trim().isEmpty) throw Exception('message: POS_MENU：餐點名稱要 1～30 個字,');
+      if (r.containsKey('price') && (r['price'] is! int || (r['price'] as int) < 0 || (r['price'] as int) > 99999)) {
+        throw Exception('message: POS_MENU：價錢要是 0～99999 的整數,');
+      }
+    }
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        if (byId[i.id] case final r?)
+          PosItem(id: i.id, categoryId: i.categoryId, name: r.containsKey('name') ? (r['name'] as String).trim() : i.name,
+              price: r['price'] as int? ?? i.price, sortOrder: i.sortOrder, active: r['active'] as bool? ?? i.active,
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: r['featured'] as bool? ?? i.featured, featuredSort: i.featuredSort)
+        else
+          i
+    ]));
+  }
+
+  @override
+  Future<void> setPosCounter(String storeId, Map<String, dynamic> v) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final methods = v['pay_methods'] == null ? null : [for (final x in posPayMethods) if ((v['pay_methods'] as List).contains(x)) x];
+    if (methods != null && !methods.contains('cash')) throw Exception('message: POS_SET：收款方式一定要有現金,');
+    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: m.settings.copyWith(
+      payFirst: v['pay_first'] as bool?,
+      swipePay: v['swipe_pay'] as bool?,
+      payMethods: methods,
+      defaultDine: v['default_dine'] as String?,
+    )));
+  }
+
+  @override
+  Future<({String id, int number, int total})> posCheckout(String storeId,
+      {required String clientKey,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? pay,
+      int? received,
+      String source = 'counter',
+      String? note,
+      String? guestName,
+      String? phoneTail,
+      DateTime? pickupAt}) async {
+    _roGuard();
+    final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
+    if (had != null) return (id: had.id, number: had.number, total: had.total);
+    // 先算好錢、檢查收的夠不夠，再建單（同資料庫：收款不成立整張不成立）
+    final priced = _posPrice(storeId, lines);
+    final total = priced.fold<int>(0, (s, l) => s + l.lineTotal);
+    if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
+    final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
+        note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt);
+    if (pay != null) await posPayOrder(r.id, pay, received: received);
+    return (id: r.id, number: r.number, total: total);
+  }
+
+  /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
+  List<PosOrder> _posSampleOrders(String storeId) {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day).subtract(Duration(days: beforeBizCutoff(now.hour * 60 + now.minute) ? 1 : 0));
+    PosOrderLine l(String id, String name, int price, int qty, [List<Map<String, dynamic>> opts = const []]) {
+      final unit = price + opts.fold<int>(0, (s, o) => s + (o['price'] as int));
+      return PosOrderLine(id: 'pl-${++_posSeq}', itemId: id, name: name, unitPrice: unit, qty: qty, options: opts, lineTotal: unit * qty);
+    }
+    final o1 = [l('pi-ham', '火腿蛋餅', 40, 1, [{'id': 'po-egg', 'group': '加料', 'name': '加蛋', 'price': 10}]), l('pi-milktea', '奶茶', 30, 1, [{'id': 'po-less', 'group': '冰塊', 'name': '少冰', 'price': 0}])];
+    final o2 = [l('pi-burger', '豬肉堡', 45, 2), l('pi-tea', '紅茶', 20, 2, [{'id': 'po-noice', 'group': '冰塊', 'name': '去冰', 'price': 0}])];
+    final o3 = [l('pi-toast', '火腿蛋吐司', 35, 1)];
+    int sum(List<PosOrderLine> x) => x.fold(0, (s, e) => s + e.lineTotal);
+    _posNumbers['$storeId|${_day(day)}'] = 3;
+    return [
+      PosOrder(id: 'po-1', bizDate: day, number: 1, dine: 'out', guestName: '王先生', makeStatus: 'served', total: sum(o3),
+          itemCount: 1, createdAt: now.subtract(const Duration(minutes: 18)), lines: o3),
+      PosOrder(id: 'po-2', bizDate: day, number: 2, dine: 'in', makeStatus: 'done', payStatus: 'paid', payMethod: 'cash', cashReceived: 200,
+          total: sum(o2), itemCount: 4, createdAt: now.subtract(const Duration(minutes: 9)), lines: o2),
+      PosOrder(id: 'po-3', bizDate: day, number: 3, dine: 'out', source: 'phone', guestName: '李小姐', phoneTail: '1234', makeStatus: 'doing',
+          total: sum(o1), itemCount: 2, createdAt: now.subtract(const Duration(minutes: 4)), lines: o1),
+    ];
+  }
+
+  static String _day(DateTime d) => '${d.year}-${d.month}-${d.day}';
+
+  void _setMenu(String storeId, PosMenu m) => _posMenus[storeId] = m;
+
+  @override
+  Future<String> savePosCategory(String storeId,
+      {String? id, required String name, int sortOrder = 0, bool active = true, String? revenueLineId}) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final n = name.trim();
+    if (m.categories.any((c) => c.name == n && c.id != id)) throw Exception('已經有「$n」這一類了');
+    final cid = id ?? 'pc-${++_posSeq}';
+    final c = PosCategory(id: cid, name: n, sortOrder: sortOrder, active: active, revenueLineId: revenueLineId);
+    _setMenu(storeId, PosMenu(
+        categories: [for (final x in m.categories) if (x.id != cid) x, c],
+        items: m.items, groups: m.groups, settings: m.settings));
+    return cid;
+  }
+
+  @override
+  Future<void> deletePosCategory(String id) async {
+    _roGuard();
+    for (final e in _posMenus.entries.toList()) {
+      final m = e.value;
+      if (!m.categories.any((c) => c.id == id)) continue;
+      _posMenus[e.key] = PosMenu(
+        categories: [for (final c in m.categories) if (c.id != id) c],
+        items: [
+          for (final i in m.items)
+            i.categoryId == id
+                ? PosItem(id: i.id, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active, soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: i.featuredSort)
+                : i
+        ],
+        groups: m.groups,
+        settings: m.settings,
+      );
+    }
+  }
+
+  @override
+  Future<String> savePosItem(String storeId,
+      {String? id,
+      required String name,
+      required int price,
+      String? categoryId,
+      int sortOrder = 0,
+      bool active = true,
+      List<String> groupIds = const [],
+      bool? featured}) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final iid = id ?? 'pi-${++_posSeq}';
+    final old = m.items.where((i) => i.id == iid).firstOrNull;
+    final it = PosItem(
+        id: iid, categoryId: categoryId, name: name.trim(), price: price, sortOrder: sortOrder, active: active,
+        soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false,
+        featuredSort: old?.featuredSort ?? 0);
+    _setMenu(storeId, PosMenu(
+        categories: m.categories, items: [for (final x in m.items) if (x.id != iid) x, it], groups: m.groups, settings: m.settings));
+    return iid;
+  }
+
+  @override
+  Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final rank = {for (final (i, id) in itemIds.indexed) id: i + 1};
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        if (rank[i.id] case final r?)
+          PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
+              soldOut: i.soldOut, groupIds: i.groupIds, featured: i.featured, featuredSort: r)
+        else
+          i
+    ]));
+  }
+
+  @override
+  Future<void> deletePosItem(String id) async {
+    _roGuard();
+    for (final e in _posMenus.entries.toList()) {
+      final m = e.value;
+      _posMenus[e.key] = PosMenu(categories: m.categories, items: [for (final i in m.items) if (i.id != id) i], groups: m.groups, settings: m.settings);
+    }
+  }
+
+  @override
+  Future<String> savePosGroup(String storeId,
+      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options}) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final gid = id ?? 'pg-${++_posSeq}';
+    final g = PosOptionGroup(id: gid, name: name.trim(), min: min, max: max, active: active, options: [
+      for (final (i, o) in options.indexed)
+        PosOption(
+            id: o.id.startsWith('new-') ? 'po-${++_posSeq}' : o.id,
+            groupId: gid, name: o.name.trim(), priceDelta: o.priceDelta, sortOrder: i, active: o.active, soldOut: o.soldOut)
+    ]);
+    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: [for (final x in m.groups) if (x.id != gid) x, g], settings: m.settings));
+    return gid;
+  }
+
+  @override
+  Future<void> deletePosGroup(String id) async {
+    _roGuard();
+    for (final e in _posMenus.entries.toList()) {
+      final m = e.value;
+      _posMenus[e.key] = PosMenu(
+        categories: m.categories,
+        items: [
+          for (final i in m.items)
+            PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
+                soldOut: i.soldOut, groupIds: [for (final g in i.groupIds) if (g != id) g], featured: i.featured)
+        ],
+        groups: [for (final g in m.groups) if (g.id != id) g],
+        settings: m.settings,
+      );
+    }
+  }
+
+  @override
+  Future<void> setPosSoldOut(String kind, String id, bool soldOut) async {
+    _roGuard();
+    for (final e in _posMenus.entries.toList()) {
+      final m = e.value;
+      _posMenus[e.key] = PosMenu(
+        categories: m.categories,
+        items: [for (final i in m.items) kind == 'item' && i.id == id ? i.copyWith(soldOut: soldOut) : i],
+        groups: [
+          for (final g in m.groups)
+            PosOptionGroup(id: g.id, name: g.name, min: g.min, max: g.max, sortOrder: g.sortOrder, active: g.active, options: [
+              for (final o in g.options) kind == 'option' && o.id == id ? o.copyWith(soldOut: soldOut) : o
+            ])
+        ],
+        settings: m.settings,
+      );
+    }
+  }
+
+  @override
+  Future<void> setPosSettings(String storeId, Map<String, dynamic> v) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    final s = m.settings;
+    final pause = v['pause_minutes'] as int?;
+    _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: s.copyWith(
+      acceptOnline: v['accept_online'] as bool?,
+      requireConfirm: v['require_confirm'] as bool?,
+      pausedUntil: pause == null ? null : () => pause == 0 ? null : DateTime.now().add(Duration(minutes: pause)),
+      maxOpenOrders: v['max_open_orders'] as int?,
+      maxItems: v['max_items'] as int?,
+    )));
+  }
+
+  @override
+  Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
+    final all = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
+    return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday)) o];
+  }
+
+  @override
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async =>
+      [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
+
+  /// 跟資料庫 pos_price_items 同一套：伺服器算錢、檢查下架賣完、必選
+  List<PosOrderLine> _posPrice(String storeId, List<PosDraftLine> lines) {
+    final m = _posMenuOf(storeId);
+    if (lines.isEmpty) throw Exception('message: POS_ITEMS：還沒點東西,');
+    return [
+      for (final l in lines) () {
+        final it = m.items.where((i) => i.id == l.itemId && i.active).firstOrNull;
+        if (it == null) throw Exception('message: POS_ITEMS：有餐點已經下架，請重新整理菜單,');
+        if (it.soldOut) throw Exception('message: POS_SOLD_OUT：「${it.name}」賣完了,');
+        final groups = m.groupsOf(it);
+        final opts = [for (final g in groups) for (final o in g.liveOptions) if (l.optionIds.contains(o.id)) (g, o)];
+        final bad = optionProblem(groups, l.optionIds.toSet());
+        if (bad != null) throw Exception('message: POS_ITEMS：「${it.name}」$bad,');
+        final sold = opts.where((x) => x.$2.soldOut).firstOrNull;
+        if (sold != null) throw Exception('message: POS_SOLD_OUT：「${sold.$2.name}」沒有了,');
+        final unit = it.price + opts.fold<int>(0, (s, x) => s + x.$2.priceDelta);
+        return PosOrderLine(
+            id: 'pl-${++_posSeq}', itemId: it.id, name: it.name, unitPrice: unit, qty: l.qty,
+            options: [for (final x in opts) {'id': x.$2.id, 'group': x.$1.name, 'name': x.$2.name, 'price': x.$2.priceDelta}],
+            lineTotal: unit * l.qty, note: l.note);
+      }()
+    ];
+  }
+
+  PosOrder _posCopy(PosOrder o,
+          {String? status, String? make, String? pay, String? method, int? received, bool clearReceived = false,
+          List<PosOrderLine>? lines, String? note, DateTime? editedAt, String? cancelReason}) =>
+      PosOrder(
+        id: o.id, bizDate: o.bizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
+        status: status ?? o.status, makeStatus: make ?? o.makeStatus, payStatus: pay ?? o.payStatus,
+        payMethod: method ?? o.payMethod,
+        total: lines == null ? o.total : lines.fold(0, (s, l) => s + l.lineTotal),
+        itemCount: lines == null ? o.itemCount : lines.fold(0, (s, l) => s + l.qty),
+        note: note ?? o.note, guestName: o.guestName, phoneTail: o.phoneTail,
+        cashReceived: clearReceived ? received : (received ?? o.cashReceived), parentId: o.parentId,
+        createdAt: o.createdAt, editedAt: editedAt ?? o.editedAt, cancelReason: cancelReason ?? o.cancelReason,
+        lines: lines ?? o.lines,
+        clientKey: o.clientKey,
+        pickupAt: o.pickupAt,
+      );
+
+  /// 做好又付好就結案（同資料庫 pos_order_touch）
+  PosOrder _posTouch(PosOrder o) =>
+      o.status == 'open' && o.makeStatus == 'served' && o.payStatus == 'paid' ? _posCopy(o, status: 'closed') : o;
+
+  (String, int) _posFind(String orderId) {
+    for (final e in _posOrdersBy.entries) {
+      final i = e.value.indexWhere((o) => o.id == orderId);
+      if (i >= 0) return (e.key, i);
+    }
+    throw Exception('找不到這張單');
+  }
+
+  void _posPut(String orderId, PosOrder Function(PosOrder) f) {
+    final (store, i) = _posFind(orderId);
+    final old = _posOrdersBy[store]![i];
+    final now = _posOrdersBy[store]![i] = _posTouch(f(old));
+    // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
+    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) _posSyncRevenue(store, now.bizDate);
+  }
+
+  /// 示範版的「收款自動寫進每日營收」，跟 ops 0278 `app.pos_revenue_sync` 同一套：
+  /// 只換點單管的那幾格（收款方式、點單分類對到的營收分類），手動記的其他格子不動；匯入的那天不碰。
+  void _posSyncRevenue(String storeId, DateTime day) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse) return;
+    final pays = [for (final l in set.all) if (l.isPay && l.active) l];
+    final sales = [for (final l in set.all) if (!l.isPay && l.active) l];
+    String? payLine(String method) {
+      RevenueLine? pick(bool Function(RevenueLine) t) => pays.where(t).firstOrNull;
+      return (switch (method) {
+            'mobile' => pick((l) => l.name.contains('行動')) ?? pick((l) => l.bucket == 'card'),
+            'card' => pick((l) => l.name.contains('刷卡') || l.name.contains('信用')) ?? pick((l) => l.bucket == 'card'),
+            'delivery' => pick((l) => l.bucket == 'delivery'),
+            _ => null,
+          } ??
+          pick((l) => l.name == '現金') ??
+          pick((l) => l.bucket == 'cash'))
+          ?.id;
+    }
+    String? saleLine(String? lineId, String? name) => (sales.where((l) => l.id == lineId).firstOrNull ??
+            sales.where((l) => l.name == name).firstOrNull ??
+            sales.where((l) => l.bucket == 'food').firstOrNull ??
+            sales.firstOrNull)
+        ?.id;
+    final sum = _posDaySummaryOf(storeId, day);
+    final calc = <String, double>{};
+    for (final e in sum.byMethod.entries) {
+      final id = payLine(e.key);
+      if (id != null) calc[id] = (calc[id] ?? 0) + e.value;
+    }
+    for (final c in sum.byCategory) {
+      final id = saleLine(c.revenueLineId, c.name);
+      if (id != null) calc[id] = (calc[id] ?? 0) + c.amount;
+    }
+    final managed = <String>{
+      ...[
+        for (final m in const ['cash', 'mobile', 'card', 'delivery', 'other']) payLine(m),
+        for (final c in _posMenuOf(storeId).categories) saleLine(c.revenueLineId, c.name),
+        saleLine(null, null),
+      ].whereType<String>(),
+      ...calc.keys,
+    };
+    final list = _revList(storeId);
+    final had = list.where((e) => _sameDay(e.bizDate, day)).firstOrNull;
+    if (had != null && had.source != 'app') return;
+    final lines = <String, double>{
+      for (final e in (had?.lines ?? const <String, double>{}).entries) if (!managed.contains(e.key)) e.key: e.value,
+      for (final e in calc.entries) if (e.value > 0) e.key: e.value,
+    };
+    if (had == null && lines.isEmpty) return;
+    list.removeWhere((e) => e.id == had?.id);
+    list.add(RevenueEntry.withLines(
+        id: had?.id ?? 'rev${++_seq}', bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note));
+  }
+
+  @override
+  Future<({String id, int number})> posCreateOrder(String storeId,
+      {required String clientKey,
+      required String source,
+      required String dine,
+      required List<PosDraftLine> lines,
+      String? note,
+      String? guestName,
+      String? phoneTail,
+      String? parentId,
+      DateTime? pickupAt}) async {
+    _roGuard();
+    final priced = _posPrice(storeId, lines);
+    // 同資料庫 pos_order_create：取餐時間要在 5 分鐘前到 7 天內
+    final now = DateTime.now();
+    if (pickupAt != null &&
+        (pickupAt.isBefore(now.subtract(const Duration(minutes: 5))) || pickupAt.isAfter(now.add(const Duration(days: 7))))) {
+      throw Exception('message: POS_ITEMS：取餐時間要在現在到 7 天內,');
+    }
+    if (phoneTail != null && phoneTail.isNotEmpty && !RegExp(r'^\d{4}$').hasMatch(phoneTail)) {
+      throw Exception('message: POS_ITEMS：電話末碼請填 4 個數字,');
+    }
+    final day = await businessDate(storeId);
+    final key = '$storeId|${_day(day)}';
+    final no = (_posNumbers[key] ?? 0) + 1;
+    _posNumbers[key] = no;
+    final list = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
+    final oid = 'po-${++_posSeq}';
+    list.add(PosOrder(
+      id: oid, bizDate: day, number: no, source: source, dine: dine,
+      total: priced.fold(0, (s, l) => s + l.lineTotal), itemCount: priced.fold(0, (s, l) => s + l.qty),
+      note: (note ?? '').trim().isEmpty ? null : note!.trim(),
+      guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
+      phoneTail: (phoneTail ?? '').isEmpty ? null : phoneTail,
+      parentId: parentId, createdAt: DateTime.now(), lines: priced, clientKey: clientKey, pickupAt: pickupAt,
+    ));
+    return (id: oid, number: no);
+  }
+
+  @override
+  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note}) async {
+    _roGuard();
+    final (store, i) = _posFind(orderId);
+    final o = _posOrdersBy[store]![i];
+    if (!o.isOpen) throw Exception('message: POS_STATE：這張單已經${o.status == 'cancelled' ? '取消了' : '結束了'},');
+    if (o.payStatus != 'unpaid') throw Exception('message: POS_STATE：已經收款的單不能改；要加點請另開一張追加單,');
+    if (o.makeStatus == 'served') throw Exception('message: POS_STATE：已經出餐了；要加點請另開一張追加單,');
+    final priced = _posPrice(store, lines);
+    String sig(String? item, List<Map<String, dynamic>> opts, String? n, int q) => '$item|${opts.map((x) => x['name']).join(',')}|${n ?? ''}|$q';
+    final done = {for (final l in o.lines) if (l.done) sig(l.itemId, l.options, l.note, l.qty)};
+    final kept = [
+      for (final l in priced)
+        PosOrderLine(id: l.id, itemId: l.itemId, name: l.name, unitPrice: l.unitPrice, qty: l.qty, options: l.options,
+            lineTotal: l.lineTotal, note: l.note, done: done.contains(sig(l.itemId, l.options, l.note, l.qty)))
+    ];
+    _posOrdersBy[store]![i] =
+        _posCopy(o, lines: kept, note: note, editedAt: DateTime.now(), make: o.makeStatus == 'done' ? 'doing' : null);
+  }
+
+  @override
+  Future<void> posAcceptOrder(String orderId) async {
+    _roGuard();
+    _posPut(orderId, (o) => o.status == 'pending' ? _posCopy(o, status: 'open') : o);
+  }
+
+  @override
+  Future<void> posMakeOrder(String orderId, String make) async {
+    _roGuard();
+    _posPut(orderId, (o) {
+      if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
+      return _posCopy(o, make: make, status: o.status == 'pending' ? 'open' : (o.status == 'closed' && make != 'served' ? 'open' : null));
+    });
+  }
+
+  @override
+  Future<void> posPayOrder(String orderId, String method, {int? received}) async {
+    _roGuard();
+    _posPut(orderId, (o) {
+      if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
+      if (o.payStatus == 'refunded') throw Exception('message: POS_STATE：這張單已經退款了,');
+      if (method == 'cash' && received != null && received < o.total) {
+        throw Exception('message: POS_PAY：收到的錢比應收的 ${o.total} 元少,');
+      }
+      return _posCopy(o, pay: 'paid', method: method, received: method == 'cash' ? received : null, clearReceived: true,
+          status: o.status == 'pending' ? 'open' : null);
+    });
+  }
+
+  @override
+  Future<void> posCancelOrder(String orderId, String reason) async {
+    _roGuard();
+    if (reason.trim().isEmpty) throw Exception('message: POS_STATE：請寫取消原因（60 字內）,');
+    _posPut(orderId, (o) => _posCopy(o, status: 'cancelled', pay: o.payStatus == 'paid' ? 'refunded' : null, cancelReason: reason.trim()));
+  }
+
+  @override
+  Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async => _posDaySummaryOf(storeId, date);
+
+  PosDaySummary _posDaySummaryOf(String storeId, DateTime date) {
+    final m = _posMenuOf(storeId);
+    final list = [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_day(o.bizDate) == _day(date)) o];
+    final paid = [for (final o in list) if (o.payStatus == 'paid') o];
+    final byMethod = <String, int>{};
+    for (final o in paid) {
+      byMethod[o.payMethod ?? 'other'] = (byMethod[o.payMethod ?? 'other'] ?? 0) + o.total;
+    }
+    final byCat = <String?, int>{};
+    for (final o in paid) {
+      for (final l in o.lines) {
+        final cat = m.items.where((i) => i.id == l.itemId).firstOrNull?.categoryId;
+        byCat[cat] = (byCat[cat] ?? 0) + l.lineTotal;
+      }
+    }
+    final unpaid = [for (final o in list) if (o.isUnpaid) o];
+    return PosDaySummary(
+      date: date,
+      orders: list.where((o) => o.status != 'cancelled').length,
+      cancelled: list.where((o) => o.status == 'cancelled').length,
+      paid: paid.fold(0, (s, o) => s + o.total),
+      paidCount: paid.length,
+      byMethod: byMethod,
+      refunded: list.where((o) => o.payStatus == 'refunded').fold(0, (s, o) => s + o.total),
+      refundCount: list.where((o) => o.payStatus == 'refunded').length,
+      unpaid: unpaid.fold(0, (s, o) => s + o.total),
+      unpaidCount: unpaid.length,
+      cashReceived: paid.where((o) => o.payMethod == 'cash').fold(0, (s, o) => s + (o.cashReceived ?? o.total)),
+      byCategory: [
+        for (final e in byCat.entries)
+          () {
+            final c = m.categories.where((c) => c.id == e.key).firstOrNull;
+            return PosCategoryAmount(categoryId: e.key, name: c?.name ?? '未分類', revenueLineId: c?.revenueLineId, amount: e.value);
+          }()
+      ],
+    );
+  }
 }

@@ -32,6 +32,10 @@ const startFocusChoices = [
   ('all', '都想先看看'),
 ];
 
+/// 點單的店（ops 0278）：第一個選項換成點單
+List<(String, String)> startFocusChoicesFor({bool pos = false}) =>
+    [for (final c in startFocusChoices) c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c];
+
 /// 選了之後排到最前面的幾件（其餘照原本的順序）
 const _focusFirst = {
   'booking': ['booking', 'page'],
@@ -64,18 +68,24 @@ List<StartTodo> buildStartTodos({
   String? storeKind,
   Set<String> skipped = const {},
   bool? staffingDone,
+  // 點單的店（ops 0278）：有沒有菜單了；null＝不是點單的店（照舊是線上訂位那兩件）
+  bool? posMenu,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};
   final attLeft = att == null
       ? null
       : AttendanceSetupStatus.required.length - att.requiredDone;
   final items = <StartTodo>[
-    StartTodo(
-        'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',
-        done: s.booking),
-    StartTodo('page', Icons.photo_outlined, '訂位頁的樣子',
-        s.booking ? '放 logo 或封面照、寫一段介紹；沒有也可以先用店名' : '先設好線上訂位，再來弄訂位頁',
-        done: s.page),
+    if (posMenu != null)
+      StartTodo('menu', Icons.restaurant_menu, '開始點單（3 步）', '選範本、改價錢、選收錢習慣；3 分鐘就能開始收錢', done: posMenu)
+    else ...[
+      StartTodo(
+          'booking', Icons.event_available_outlined, '設定線上訂位', '訂位網址、時段、每天收幾組',
+          done: s.booking),
+      StartTodo('page', Icons.photo_outlined, '訂位頁的樣子',
+          s.booking ? '放 logo 或封面照、寫一段介紹；沒有也可以先用店名' : '先設好線上訂位，再來弄訂位頁',
+          done: s.page),
+    ],
     StartTodo('members', Icons.group_add_outlined, '邀請同事', '店長、正職、兼職用自己的手機登入',
         done: s.members),
     if (acts['revenue'] case final a?)
@@ -101,7 +111,10 @@ List<StartTodo> buildStartTodos({
   // 早餐店、小吃店（店型 other）：線上訂位一律放最後，除非自己選了「讓客人線上訂位」；
   // 沒選或選「都想先看看」先記營收、進貨（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
   final breakfast = storeKind == 'other' && focus != 'booking';
-  final first = _focusFirst[focus] ?? (breakfast ? const ['revenue', 'purchases'] : const <String>[]);
+  // 點單的店：菜單一定先建（沒有菜單點不了單），選了「櫃檯點單、收錢」也是菜單先
+  final first = posMenu != null
+      ? ['menu', ...?_focusFirst[focus == 'booking' ? 'money' : focus], if (focus == null || focus == 'all') ...['revenue', 'purchases']]
+      : _focusFirst[focus] ?? (breakfast ? const ['revenue', 'purchases'] : const <String>[]);
   int rank(StartTodo t) {
     final i = first.indexOf(t.id);
     if (i >= 0) return i;

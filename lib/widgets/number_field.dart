@@ -166,6 +166,7 @@ class NumberField extends StatefulWidget {
     this.onChanged,
     this.onSubmitted,
     this.style,
+    this.selectAllOnFocus = false,
   });
 
   /// 金額欄：不收小數、負號，最多 [moneyMaxDigits] 位數（[grouping] 照存檔會不會拿掉逗號決定）
@@ -183,7 +184,8 @@ class NumberField extends StatefulWidget {
     this.style,
   })  : decimals = false,
         maxDigits = moneyMaxDigits,
-        tooLong = moneyTooLong;
+        tooLong = moneyTooLong,
+        selectAllOnFocus = false;
 
   final TextEditingController? controller;
   final InputDecoration decoration;
@@ -208,6 +210,9 @@ class NumberField extends StatefulWidget {
 
   /// 字的樣式（盤點的大字）；沒給照 TextField 預設
   final TextStyle? style;
+
+  /// 點進去就把原本的數字全選，直接打新的（開店改價錢；GPT 第二輪：$45 打 49 變成 $4495）
+  final bool selectAllOnFocus;
 
   @override
   State<NumberField> createState() => _NumberFieldState();
@@ -234,9 +239,27 @@ class _NumberFieldState extends State<NumberField> {
         },
       );
 
+  FocusNode? _focus;
+  FocusNode? get _focusNode {
+    if (!widget.selectAllOnFocus) return null;
+    return _focus ??= FocusNode()..addListener(_onFocus);
+  }
+
+  void _onFocus() {
+    final c = widget.controller;
+    if (c == null || !(_focus?.hasFocus ?? false)) return;
+    // 等點下去的游標位置放好再全選（不然會被蓋掉）
+    Future.delayed(const Duration(milliseconds: 30), () {
+      if (mounted && (_focus?.hasFocus ?? false)) {
+        c.selection = TextSelection(baseOffset: 0, extentOffset: c.text.length);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _clear?.cancel();
+    _focus?.dispose();
     super.dispose();
   }
 
@@ -255,6 +278,7 @@ class _NumberFieldState extends State<NumberField> {
   @override
   Widget build(BuildContext context) => TextField(
         controller: widget.controller,
+        focusNode: _focusNode,
         enabled: widget.enabled,
         autofocus: widget.autofocus,
         keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),

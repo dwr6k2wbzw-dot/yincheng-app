@@ -1,0 +1,1956 @@
+// 早餐店、小吃店的「點單」分頁（ops 0274、0278；老闆 2026-12-16 簡化：設定簡單、一鍵或一滑就結帳、不要變成負擔）。
+// 取代原本的「訂位」分頁。兩個畫面一鍵切換、記在這台裝置（`pos_view_<店>`）：
+//   櫃檯：分類（「常用」在第一個）、餐點按鈕（按一下就加，不跳選項框）、購物車（正在看的那一行下面是快速選項），
+//         最下面固定結帳區：主按鈕「現金收訖 $X」一下就好；收 100／500／1000 顯示找零；行動支付；先做後收。
+//         店家選先做後收的，主按鈕是「送出・稍後收」。打開一滑結帳的，主按鈕換成滑桿。
+//   出單：進行中／待收款／今天，一張單一顆「完成」；已完成還沒收錢的留在待收款、標紅。
+// 結帳是一個交易（建單＋收款），同一張單重按不會收兩次；沒回應時先查這張單成立了沒。
+// 購物車存在這台裝置（點到一半接電話、切頁不會不見）。
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:uuid/uuid.dart';
+
+import '../app_state.dart';
+import '../config.dart';
+import '../data/data_changes.dart';
+import '../data/models.dart';
+import '../data/pos.dart';
+import '../data/repository.dart';
+import '../services/voice.dart';
+import '../theme.dart';
+import '../widgets/auto_refresh.dart';
+import '../widgets/common.dart';
+import '../widgets/number_field.dart';
+import '../widgets/read_only.dart';
+import '../widgets/swipe_to_confirm.dart';
+import '../widgets/time_picker24.dart';
+import 'pos_day_sheet.dart';
+import 'pos_setup_screen.dart';
+
+class PosScreen extends StatefulWidget {
+  const PosScreen({super.key, required this.membership});
+  final Membership membership;
+
+  @override
+  State<PosScreen> createState() => _PosScreenState();
+}
+
+/// 結帳方式：現金（[given] 是客人給的面額，null＝剛好）、其他收款方式、先做後收（later）
+typedef PosPayPick = ({String method, int? given});
+
+class _PosScreenState extends State<PosScreen>
+    with WidgetsBindingObserver, AutoRefresh {
+  Repository get _repo => AppScope.of(context).repo;
+  String get _store => widget.membership.storeId;
+
+  PosMenu? _menu;
+  List<PosOrder> _orders = const [];
+  Object? _err;
+  bool _counter = true;
+  PosBoardTab _tab = PosBoardTab.active;
+  String _q = '';
+  final Set<String> _seenPending = {};
+  bool _firstOrders = true;
+  bool _busy = false;
+
+  /// 送出沒回應、也查不到單有沒有成立：先不能改這張單、訂單代號留著，
+  /// 再按一次結帳用同一個代號確認（不會重複收錢；Codex P2）
+  bool _unsure = false;
+
+  // 櫃檯正在點的這張單
+  List<PosDraftLine> _lines = const [];
+  int _active = -1; // 正在看的那一行（下面有快速選項）
+  String? _dineOverride; // null＝照店家預設
+  String _source = 'counter';
+  String? _cat;
+  PosOrder? _editing; // 改單
+  PosOrder? _parent; // 追加單
+  String _clientKey = const Uuid().v4();
+  final _guest = TextEditingController();
+  final _tail = TextEditingController();
+  final _note = TextEditingController();
+  PosPayPick? _pick; // null＝照店家預設（先收後做：現金剛好；先做後收：稍後收）
+  ({String id, int number, int total, String method, int? given})? _last;
+  DateTime? _pickupAt; // 電話預訂：幾點來拿
+  int _fails = 0; // 連續讀不到幾次（2 次以上才說連不上，不要一閃一閃；GPT 第二輪 P1-07）
+  ({PosDraftLine line, int index, String name})? _undo; // 剛拿掉一樣：5 秒內可以復原
+  Timer? _undoTimer;
+
+  @override
+  Duration get autoRefreshEvery => const Duration(seconds: 10);
+
+  @override
+  bool get autoRefreshPaused =>
+      shownTab.value != null && shownTab.value != '點單';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadView();
+    posMenuChanged.addListener(_reloadMenu); // 菜單頁改了菜單：回來就是新的（Codex P2）
+  }
+
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 第一次讀要等 initState 結束才能用 AppScope（在 initState 裡讀會出錯、畫面變成錯誤；Codex P2）
+    if (!_started) {
+      _started = true;
+      _load();
+    }
+  }
+
+  @override
+  void dispose() {
+    posMenuChanged.removeListener(_reloadMenu);
+    _undoTimer?.cancel();
+    _guest.dispose();
+    _tail.dispose();
+    _note.dispose();
+    super.dispose();
+  }
+
+  PosSettings get _settings => _menu?.settings ?? const PosSettings();
+  String get _dine => _dineOverride ?? _settings.defaultDine;
+  PosPayPick get _payPick {
+    final p =
+        _pick ?? (method: _settings.payFirst ? 'cash' : 'later', given: null);
+    // 客人給的錢比現在的合計少（又加了餐點）：回到剛好
+    if (p.method == 'cash' && p.given != null && p.given! < draftTotal(_lines))
+      return (method: 'cash', given: null);
+    return p;
+  }
+
+  Future<void> _loadView() async {
+    try {
+      final v =
+          (await SharedPreferences.getInstance()).getString('pos_view_$_store');
+      if (v != null && mounted) setState(() => _counter = v != 'board');
+    } catch (_) {}
+  }
+
+  void _setView(bool counter) {
+    setState(() => _counter = counter);
+    SharedPreferences.getInstance()
+        .then((p) =>
+            p.setString('pos_view_$_store', counter ? 'counter' : 'board'))
+        .ignore();
+  }
+
+  Future<void> _load() async {
+    try {
+      final r = await Future.wait(
+          [_repo.posMenu(_store), _repo.posOrders(_store, bizToday())]);
+      if (!mounted) return;
+      setState(() {
+        _menu = r[0] as PosMenu;
+        _takeOrders(r[1] as List<PosOrder>);
+        _err = null;
+        _lastFull = DateTime.now();
+        _fullDay = bizToday();
+      });
+      await _restoreCart();
+    } catch (e) {
+      if (mounted) setState(() => _err = e);
+    }
+    markRefreshed();
+  }
+
+  // 只抓有變動的單（老闆 2026-12-16）：每 5 分鐘、換營業日、或一次變動太多時才整批重抓
+  DateTime? _lastFull;
+  DateTime? _fullDay;
+
+  @override
+  Future<void> autoRefresh() async {
+    try {
+      final today = bizToday();
+      final since = posDeltaSince(_orders);
+      final full = since == null ||
+          _lastFull == null ||
+          _fullDay != today ||
+          DateTime.now().difference(_lastFull!) >= const Duration(minutes: 5);
+      var didFull = full;
+      List<PosOrder> list;
+      if (full) {
+        list = await _repo.posOrders(_store, today);
+      } else {
+        final changed = await _repo.posOrdersChanged(_store, since);
+        if (changed.length >= 500) {
+          list = await _repo.posOrders(_store, today);
+          didFull = true;
+        } else {
+          list = mergePosOrders(_orders, changed, today);
+        }
+      }
+      if (!mounted) return;
+      if (didFull) {
+        _lastFull = DateTime.now();
+        _fullDay = today;
+      }
+      setState(() {
+        _takeOrders(list);
+        _fails = 0;
+      });
+    } catch (_) {
+      // 連不上：重畫一次，「連不上」才會出現（Codex P2）；連續 2 次才算
+      if (mounted) setState(() => _fails++);
+      rethrow;
+    }
+  }
+
+  /// 換上新的訂單；有沒看過的掃碼新單就念一聲
+  void _takeOrders(List<PosOrder> list) {
+    final pending = {
+      for (final o in list)
+        if (o.status == 'pending') o.id
+    };
+    final fresh = pending.difference(_seenPending);
+    if (fresh.isNotEmpty && !_firstOrders) speak('有新的點單，${fresh.length} 張');
+    _seenPending.addAll(pending);
+    _firstOrders = false;
+    _orders = list;
+  }
+
+  Future<void> _reloadMenu() async {
+    try {
+      final m = await _repo.posMenu(_store);
+      if (mounted) setState(() => _menu = m);
+    } catch (_) {}
+  }
+
+  Future<void> _act(Future<void> Function() f,
+      {String? done, bool money = false}) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await f();
+      // 收錢、退款：資料庫已經改了每日營收，營收頁、總覽跟著重讀（GPT 第二輪 P0）
+      if (money) markPosRevenueChanged();
+      if (done != null && mounted) showMessage(context, done, top: true);
+      await autoRefresh();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  // ---------------- 購物車存在這台裝置 ----------------
+  String get _cartKey => 'pos_cart_$_store';
+
+  void _saveCart() {
+    // 改單、追加不存：重開 App 會被當成一張新單結帳（Codex P1）；手機裡原本那份一般購物車留著
+    if (_editing != null || _parent != null) return;
+    final data = _lines.isEmpty
+        ? null
+        : jsonEncode({
+            'key': _clientKey,
+            'lines': [for (final l in _lines) l.toSaved()],
+            'dine': _dineOverride,
+            'source': _source,
+            'guest': _guest.text,
+            'tail': _tail.text,
+            'note': _note.text,
+            'pickup': _pickupAt?.toIso8601String(),
+          });
+    SharedPreferences.getInstance()
+        .then((p) =>
+            data == null ? p.remove(_cartKey) : p.setString(_cartKey, data))
+        .ignore();
+  }
+
+  Future<void> _restoreCart() async {
+    if (_lines.isNotEmpty || _editing != null || _parent != null) return;
+    try {
+      final raw = (await SharedPreferences.getInstance()).getString(_cartKey);
+      if (raw == null || !mounted) return;
+      final j = jsonDecode(raw) as Map;
+      final saved = [
+        for (final x in (j['lines'] as List? ?? const []))
+          if (PosDraftLine.fromSaved(x) case final l?) l
+      ];
+      final menu = _menu;
+      final lines = menu == null ? saved : repriceDraft(saved, menu);
+      if (lines.isEmpty) return;
+      final changed = lines.length != saved.length ||
+          draftTotal(lines) != draftTotal(saved);
+      setState(() {
+        _lines = lines;
+        _active = lines.length - 1;
+        _clientKey = j['key'] as String? ?? const Uuid().v4();
+        _dineOverride = j['dine'] as String?;
+        _source = j['source'] == 'phone' ? 'phone' : 'counter';
+        _guest.text = j['guest'] as String? ?? '';
+        _tail.text = j['tail'] as String? ?? '';
+        _note.text = j['note'] as String? ?? '';
+        final pk = DateTime.tryParse(j['pickup'] as String? ?? '');
+        _pickupAt = pk != null && pk.isAfter(DateTime.now()) ? pk : null;
+        // 菜單改過：換訂單代號（內容跟原本那份不一樣了）
+        if (changed) _clientKey = const Uuid().v4();
+      });
+      if (changed) {
+        _saveCart();
+        showMessage(context, '菜單改過，購物車已照現在的價錢重算', top: true);
+      }
+    } catch (_) {}
+  }
+
+  // ---------------- 櫃檯：這張單 ----------------
+  void _clearDraft() {
+    final wasSide = _editing != null || _parent != null;
+    _undoTimer?.cancel();
+    setState(() {
+      _undo = null;
+      _unsure = false;
+      _pickupAt = null;
+      _lines = const [];
+      _active = -1;
+      _editing = null;
+      _parent = null;
+      _guest.clear();
+      _tail.clear();
+      _note.clear();
+      _dineOverride = null;
+      _source = 'counter';
+      _pick = null;
+      _clientKey = const Uuid().v4();
+    });
+    // 改單、追加做完：把之前存著的一般購物車拿回來
+    wasSide ? _restoreCart().ignore() : _saveCart();
+  }
+
+  /// 改了購物車：換一個訂單代號（之前那個號碼是給原本那份內容的）、存起來
+  bool _up(VoidCallback f) {
+    if (_busy) return false;
+    if (_unsure) {
+      showMessage(context, '上一張還不確定有沒有送到：先按下面再送一次確認（不會重複收），確認後才能改', error: true);
+      return false;
+    }
+    setState(() {
+      f();
+      if (_editing == null) _clientKey = const Uuid().v4();
+    });
+    _saveCart();
+    return true;
+  }
+
+  void _tapItem(PosItem it) {
+    if (_busy) return; // 送出中不能改購物車：送好會清空，新點的會不見（Codex P2）
+    if (it.soldOut) {
+      showMessage(context, '「${it.name}」賣完了；長按可以改回有貨');
+      return;
+    }
+    final r = tapAddLine(_lines, it, _menu!.groupsOf(it));
+    _up(() {
+      _lines = r.lines;
+      _active = r.index;
+    });
+  }
+
+  void _toggleOption(int index, PosOptionGroup g, PosOption o) {
+    final menu = _menu!;
+    final it =
+        menu.items.where((i) => i.id == _lines[index].itemId).firstOrNull;
+    if (it == null) return;
+    final r = toggleLineOption(_lines, index, it, menu.groupsOf(it), g, o);
+    _up(() {
+      _lines = r.lines;
+      _active = r.index;
+    });
+  }
+
+  /// 長按標賣完／改回有貨（不用再確認：可以再長按改回來）
+  Future<void> _toggleSoldOut(PosItem it) async {
+    await _act(() => _repo.setPosSoldOut('item', it.id, !it.soldOut),
+        done: it.soldOut ? '「${it.name}」有貨了' : '「${it.name}」標賣完了，長按可以改回');
+    await _reloadMenu();
+  }
+
+  bool _tailOk() {
+    final t = _tail.text.trim();
+    return t.isEmpty || RegExp(r'^\d{4}$').hasMatch(t);
+  }
+
+  /// 結帳（一鍵）：建單＋收款同一個交易；改單、追加單照原本的做法
+  Future<void> _checkout() async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    if (_lines.isEmpty || _busy) return;
+    if (!_tailOk()) {
+      showMessage(context, '電話末碼請填 4 個數字（在「預訂・備註」）', error: true);
+      return;
+    }
+    final pick = _payPick;
+    final pay = pick.method == 'later' ? null : pick.method;
+    final total = draftTotal(_lines);
+    final received = pay == 'cash' ? pick.given : null;
+    final note = _note.text.trim().isEmpty ? null : _note.text.trim();
+    final key = _clientKey;
+    // 追加單帶的取餐時間已經過了：不帶（不然送不出去、追加單又改不了時間；Codex P2）
+    if (_pickupAt != null && _pickupAt!.isBefore(DateTime.now().subtract(const Duration(minutes: 4)))) {
+      _pickupAt = null;
+    }
+    setState(() => _busy = true);
+    try {
+      ({String id, int number, int total}) r;
+      if (_editing != null) {
+        await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '');
+        if (pay != null)
+          await _repo.posPayOrder(_editing!.id, pay, received: received);
+        r = (id: _editing!.id, number: _editing!.number, total: total);
+      } else if (_parent != null) {
+        final c = await _repo.posCreateOrder(_store,
+            clientKey: key,
+            source: _source,
+            dine: _dine,
+            lines: _lines,
+            note: note,
+            guestName: _guest.text,
+            phoneTail: _tail.text,
+            parentId: _parent!.id,
+            pickupAt: _pickupAt);
+        if (pay != null) await _repo.posPayOrder(c.id, pay, received: received);
+        r = (id: c.id, number: c.number, total: total);
+      } else {
+        r = await _repo.posCheckout(_store,
+            clientKey: key,
+            dine: _dine,
+            lines: _lines,
+            pay: pay,
+            received: received,
+            source: _source,
+            note: note,
+            guestName: _guest.text,
+            phoneTail: _tail.text,
+            pickupAt: _pickupAt);
+      }
+      _done(r, pay ?? 'later', received);
+    } catch (e) {
+      // 沒回應：先查這張單到底成立了沒（成立了就當成功，不讓店員再收一次）
+      PosOrder? made;
+      var checked = false;
+      try {
+        await autoRefresh();
+        made = _orders.where((o) => o.clientKey == key).firstOrNull;
+        checked = _fails == 0;
+      } catch (_) {}
+      if (_editing == null && made == null && !checked && mounted) setState(() => _unsure = true);
+      if (made != null && (pay == null || made.isPaid)) {
+        _done((id: made.id, number: made.number, total: made.total),
+            pay ?? 'later', received);
+      } else if (made != null) {
+        // 單建好了、錢沒收成：當成送出，請到待收款收（不能再送一張；Codex P2）
+        _done((id: made.id, number: made.number, total: made.total), 'later', null);
+        if (mounted) showMessage(context, '第 ${made.number} 號送出了，但收款沒成功，請到「待收款」再收一次', error: true);
+      } else if (mounted) {
+        showMessage(context,
+            '${friendlyError(e)}${made == null ? (_unsure ? '\n不確定單有沒有送到；網路好了再按一次確認，不會重複收款' : '\n單還沒成立；網路好了再按一次，不會重複收款') : ''}',
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _done(
+      ({String id, int number, int total}) r, String method, int? given) {
+    // 先把手機裡存的購物車拿掉，不管畫面還在不在（送出中切到別家店，回來不能再冒出已經送出的單；Codex P2）
+    if (_editing == null && _parent == null) {
+      final k = _cartKey;
+      SharedPreferences.getInstance().then((p) => p.remove(k)).ignore();
+    }
+    // 收了錢：營收頁、總覽重讀（GPT 第二輪 P0；資料庫在同一個交易裡已經寫好每日營收）
+    if (method != 'later') markPosRevenueChanged();
+    if (!mounted) return;
+    _clearDraft();
+    setState(() => _last = (
+          id: r.id,
+          number: r.number,
+          total: r.total,
+          method: method,
+          given: given
+        ));
+    autoRefresh().catchError((_) {});
+  }
+
+  // ---------------- 出單：一張單的動作 ----------------
+  Future<void> _pay(PosOrder o) async {
+    final r = await showPosPaySheet(context, o, _settings);
+    if (r == null) return;
+    await _act(() => _repo.posPayOrder(o.id, r.method, received: r.given),
+        money: true,
+        done: r.method == 'cash' && r.given != null && r.given! > o.total
+            ? '第 ${o.number} 號收好了，找 ${ntd(r.given! - o.total)}'
+            : '第 ${o.number} 號收好了');
+  }
+
+  Future<void> _cancel(PosOrder o) async {
+    final reason =
+        await showPosCancelSheet(context, o, addOns: addOnsOf(_orders, o.id));
+    if (reason == null) return;
+    await _act(() => _repo.posCancelOrder(o.id, reason),
+        money: o.isPaid,
+        done: o.isPaid ? '第 ${o.number} 號退款了' : '第 ${o.number} 號取消了');
+  }
+
+  /// 待收款卡片上直接「收現 $X」：剛好付現金，一下就收好（GPT 第二輪 P2-05、前 5 項第 4 名）
+  Future<void> _payCash(PosOrder o) => _act(
+      () => _repo.posPayOrder(o.id, 'cash'),
+      money: true,
+      done: '第 ${o.number} 號收好了 ${ntd(o.total)}');
+
+  /// 「送出・稍後收」：一下就送出，不用先切換再按一次（GPT 第二輪 P1-03）
+  void _sendLater() {
+    if (_lines.isEmpty || _busy) return;
+    setState(() => _pick = (method: 'later', given: null));
+    _checkout();
+  }
+
+  /// 拿掉一樣：5 秒內可以復原（GPT 第二輪 P2-03）
+  void _removeLine(int i) {
+    final removed = _lines[i];
+    final name = removed.name;
+    // 送出中、還不確定時沒拿掉，就不記復原（不然復原會多加一份；Codex P2）
+    if (!_up(() {
+      _lines = [
+        for (final (j, x) in _lines.indexed)
+          if (j != i) x
+      ];
+      _active = -1;
+    })) return;
+    _undoTimer?.cancel();
+    setState(() => _undo = (line: removed, index: i, name: name));
+    _undoTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _undo = null);
+    });
+  }
+
+  void _undoRemove() {
+    final u = _undo;
+    if (u == null || _busy) return;
+    _undoTimer?.cancel();
+    // 只把拿掉的那一樣放回原本的位置；之後又加、又改的都留著（Codex P2：整份換回去會把後來點的弄丟）
+    _up(() {
+      final next = [..._lines];
+      final same = next.indexWhere((x) => x.sameAs(u.line));
+      if (same >= 0) {
+        next[same] = next[same].withQty((next[same].qty + u.line.qty).clamp(1, 99));
+      } else {
+        next.insert(u.index.clamp(0, next.length), u.line);
+      }
+      _lines = next;
+    });
+    setState(() => _undo = null);
+  }
+
+  void _edit(PosOrder o) {
+    if (_busy) return;
+    final drafts = [for (final l in o.lines) draftFromLine(l)];
+    if (drafts.contains(null)) {
+      showMessage(context, '這張單有品項已經從菜單刪掉了，不能改；要加點請開追加單', error: true);
+      return;
+    }
+    // 換到別張單：剛刪的那一樣不能復原進這張單（Codex P2）
+    _undoTimer?.cancel();
+    setState(() {
+      _undo = null;
+      _lines = drafts.cast<PosDraftLine>();
+      _active = -1;
+      _editing = o;
+      _parent = null;
+      _dineOverride = o.dine;
+      _guest.text = o.guestName ?? '';
+      _tail.text = o.phoneTail ?? '';
+      _note.text = o.note ?? '';
+      _pick = (method: 'later', given: null);
+    });
+    _setView(true);
+  }
+
+  void _addOn(PosOrder o) {
+    if (_busy) return;
+    // 不經過 _clearDraft：手機裡存的一般購物車留著，追加做完再拿回來
+    _undoTimer?.cancel();
+    setState(() {
+      _undo = null;
+      _lines = const [];
+      _active = -1;
+      _editing = null;
+      _note.clear();
+      // 電話預訂的追加：沿用原單的取餐時間、電話預訂（GPT 第三輪 P1：追加單變成外帶、排到原單前面，煎台會太早做）
+      _source = o.source == 'phone' ? 'phone' : 'counter';
+      _pick = null;
+      final pk = o.pickupAt;
+      _pickupAt = pk != null && pk.isAfter(DateTime.now().subtract(const Duration(minutes: 4))) ? pk : null;
+      _clientKey = const Uuid().v4();
+      _parent = o;
+      _dineOverride = o.dine;
+      _guest.text = o.guestName ?? '';
+      _tail.text = o.phoneTail ?? '';
+    });
+    _saveCart();
+    _setView(true);
+  }
+
+  // ---------------- 畫面 ----------------
+  @override
+  Widget build(BuildContext context) {
+    final menu = _menu;
+    if (menu == null) {
+      return _err != null
+          ? ErrorView(message: friendlyError(_err!), onRetry: _load)
+          : const Center(child: CircularProgressIndicator());
+    }
+    final pending = pendingOrders(_orders);
+    // 櫃檯：連不上、掃碼新單都放在固定高度的那一列（_statusRow），菜單位置不會上下跳（GPT 第二輪 P1-01）
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      _header(),
+      if (!_counter && _offline)
+        _strip(Icons.wifi_off, '連不上，畫面上的訂單可能不是最新的；網路好了會自己更新', AppColors.bad,
+            key: const Key('pos-offline')),
+      if (!_counter && pending.isNotEmpty)
+        InkWell(
+          key: const Key('pos-pending-banner'),
+          onTap: () {
+            _setView(false);
+            setState(() => _tab = PosBoardTab.active);
+          },
+          child: _strip(
+              Icons.notifications_active_outlined,
+              '${pending.length} 張掃碼新單等你接單（最久 ${pending.first.minutesSince(DateTime.now())} 分鐘）',
+              pending.first.minutesSince(DateTime.now()) >= 3
+                  ? AppColors.bad
+                  : AppColors.warn),
+        ),
+      Expanded(child: _counter ? _counterView(menu) : _boardView()),
+    ]);
+  }
+
+  bool get _offline => _fails >= 2;
+
+  Widget _strip(IconData icon, String text, Color color, {Key? key}) =>
+      Container(
+        key: key,
+        color: color.withValues(alpha: 0.14),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Row(children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(text,
+                  style: TextStyle(color: color, fontWeight: AppFont.label))),
+        ]),
+      );
+
+  Widget _header() {
+    final m = widget.membership;
+    final unpaid = boardOrders(_orders, PosBoardTab.unpaid, bizToday()).length;
+    final active = boardOrders(_orders, PosBoardTab.active, bizToday()).length;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: Row(children: [
+        Expanded(
+          child: SegmentedButton<bool>(
+            key: const Key('pos-view'),
+            segments: [
+              const ButtonSegment(value: true, label: Text('櫃檯')),
+              ButtonSegment(
+                  value: false,
+                  label: Text([
+                    '出單',
+                    if (active > 0) '$active',
+                    if (unpaid > 0) '・未收 $unpaid',
+                  ].join(' '))),
+            ],
+            selected: {_counter},
+            showSelectedIcon: false,
+            onSelectionChanged: (v) => _setView(v.first),
+          ),
+        ),
+        if (m.canSeeRevenue)
+          TextButton(
+            key: const Key('pos-day'),
+            onPressed: () => showPosDaySheet(context, m),
+            child: Text('今日 ${ntd(todayPaidTotal(_orders, bizToday()))}',
+                style: const TextStyle(fontWeight: AppFont.heading)),
+          ),
+      ]),
+    );
+  }
+
+  // ---------------- 櫃檯 ----------------
+  Widget _counterView(PosMenu menu) {
+    if (menu.isEmpty) return _emptyMenu();
+    final fav = menu.featuredItems;
+    final cats = menu.liveCategories;
+    final other = menu.uncategorized;
+    final catList = [
+      if (fav.isNotEmpty) ('_fav', '常用'),
+      for (final c in cats) (c.id, c.name),
+      if (other.isNotEmpty) ('_other', '其他'),
+    ];
+    // 選著的分類被停用、刪掉了：換回第一個（Codex P2）
+    final cat =
+        catList.any((c) => c.$1 == _cat) ? _cat : catList.firstOrNull?.$1;
+    final items = switch (cat) {
+      '_fav' => fav,
+      '_other' => other,
+      _ => menu.itemsIn(cat)
+    };
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final catBar = SizedBox(
+      height: 52,
+      child: ListView(
+          scrollDirection: wide ? Axis.vertical : Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          children: [
+            for (final (id, name) in catList)
+              Padding(
+                  padding: wide
+                      ? const EdgeInsets.only(bottom: 6)
+                      : const EdgeInsets.only(right: 6),
+                  child: SelectChip(
+                    key: Key('pos-cat-$id'),
+                    label: Text(name),
+                    selected: id == cat,
+                    onSelected: (_) => setState(() => _cat = id),
+                  )),
+          ]),
+    );
+    final grid = _itemGrid(items);
+    if (wide) {
+      return Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        SizedBox(width: 140, child: catBar),
+        Expanded(
+            child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+              _statusRow(),
+              Expanded(child: grid),
+            ])),
+        Container(
+          width: 380,
+          decoration: BoxDecoration(
+              border: Border(left: BorderSide(color: AppColors.line))),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Expanded(child: _cartList()),
+            _payBar(),
+          ]),
+        ),
+      ]);
+    }
+    final h = MediaQuery.sizeOf(context).height;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      catBar,
+      _statusRow(),
+      Expanded(child: grid),
+      if (_lines.isNotEmpty || _editing != null || _parent != null || _undo != null)
+        ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: h * 0.3),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: AppColors.line))),
+            child: _cartList(),
+          ),
+        ),
+      _payBar(),
+    ]);
+  }
+
+  Widget _emptyMenu() {
+    final mgr = widget.membership.isManager;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.restaurant_menu, size: 40, color: AppColors.muted),
+          const SizedBox(height: 12),
+          const Text('還沒有菜單',
+              style: TextStyle(
+                  fontSize: AppType.title, fontWeight: AppFont.heading)),
+          const SizedBox(height: 6),
+          Text(mgr ? '選一個範本、改一下價錢，3 分鐘就能開始收錢。' : '請老闆或店長先設定菜單。',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted)),
+          if (mgr) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('pos-setup-start'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) =>
+                        PosSetupScreen(membership: widget.membership)));
+                await _reloadMenu();
+              },
+              child: const Text('開始設定（3 步）'),
+            ),
+          ],
+        ]),
+      ),
+    );
+  }
+
+  /// 菜單上面固定高度的一列（有沒有東西都佔一樣的位置，菜單不會上下跳；GPT 第二輪 P1-01）：
+  /// 連不上 > 掃碼新單 > 上一單（收多少、找多少；退款了就寫已退款）> 提示；右邊「待收 N・$X」點了跳待收款
+  Widget _statusRow() {
+    final today = bizToday();
+    final unpaid = boardOrders(_orders, PosBoardTab.unpaid, today);
+    final pending = pendingOrders(_orders);
+    final l = _last;
+    IconData icon;
+    String text;
+    Color color;
+    VoidCallback? tap;
+    var big = false;
+    if (_offline) {
+      icon = Icons.wifi_off;
+      text = '連不上，網路好了會自己更新';
+      color = AppColors.bad;
+    } else if (pending.isNotEmpty) {
+      icon = Icons.notifications_active_outlined;
+      text = '${pending.length} 張掃碼新單等你接單';
+      color = AppColors.warn;
+      tap = () {
+        _setView(false);
+        setState(() => _tab = PosBoardTab.active);
+      };
+    } else if (l != null) {
+      final o = _orders.where((o) => o.id == l.id).firstOrNull;
+      final change =
+          l.method == 'cash' && l.given != null ? l.given! - l.total : null;
+      if (o != null && o.status == 'cancelled') {
+        // 退款、取消了：不要再寫「已收」（GPT 第二輪 P1-02）
+        icon = Icons.undo;
+        text = o.payStatus == 'refunded'
+            ? '第 ${o.number} 號已退款 ${ntd(o.total)}'
+            : '第 ${o.number} 號已取消';
+        color = AppColors.muted;
+      } else if (l.method == 'later' && !(o?.isPaid ?? false)) {
+        icon = Icons.schedule;
+        text = '第 ${l.number} 號送出了，還沒收 ${ntd(o?.total ?? l.total)}';
+        color = AppColors.warn;
+      } else {
+        icon = Icons.check_circle;
+        text = '第 ${l.number} 號已收 ${ntd(l.total)}${l.method == 'cash' || l.method == 'later' ? '' : '（${posPayText(l.method)}）'}'
+            '${change != null && change > 0 ? '，找 ${ntd(change)}' : ''}';
+        color = AppColors.good;
+        big = change != null && change > 0;
+      }
+      tap = () {
+        final o = _orders.where((o) => o.id == l.id).firstOrNull;
+        if (o != null) _openOrder(o);
+      };
+    } else {
+      icon = Icons.touch_app_outlined;
+      text = '按餐點加進來，最下面一下結帳';
+      color = AppColors.muted;
+    }
+    final due = unpaid.fold<int>(0, (s, o) => s + o.total);
+    return SizedBox(
+      key: const Key('pos-status'),
+      height: 44,
+      child: Material(
+        color: color == AppColors.muted ? Colors.transparent : color.withValues(alpha: 0.14),
+        child: Row(children: [
+          Expanded(
+            child: InkWell(
+              key: Key(l != null && !_offline && pending.isEmpty ? 'pos-last' : 'pos-status-main'),
+              onTap: tap,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(children: [
+                  Icon(icon, size: 18, color: color),
+                  const SizedBox(width: 8),
+                  Expanded(
+                      child: Text(text,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              color: color == AppColors.muted ? AppColors.muted : null,
+                              fontWeight: AppFont.heading,
+                              fontSize: big ? AppType.title : null))),
+                ]),
+              ),
+            ),
+          ),
+          if (unpaid.isNotEmpty)
+            TextButton(
+              key: const Key('pos-unpaid-jump'),
+              onPressed: () {
+                _setView(false);
+                setState(() => _tab = PosBoardTab.unpaid);
+              },
+              child: Text('待收 ${unpaid.length}・${ntd(due)} ›',
+                  style: TextStyle(color: AppColors.warn, fontWeight: AppFont.heading)),
+            ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _openOrder(PosOrder o) => showModalBottomSheet<void>(
+        context: context,
+        isScrollControlled: true,
+        useSafeArea: true,
+        // 品項很多也捲得到下面的按鈕（Codex P2）
+        builder: (c) => SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetTitle('上一單'),
+                _orderCard(o, inSheet: true),
+              ]),
+        ),
+      );
+
+  Widget _itemGrid(List<PosItem> items) => LayoutBuilder(builder: (c, box) {
+        final cols = (box.maxWidth / 130).floor().clamp(3, 7);
+        return GridView.count(
+          padding: const EdgeInsets.all(8),
+          crossAxisCount: cols,
+          mainAxisSpacing: 8,
+          crossAxisSpacing: 8,
+          childAspectRatio: 1.3,
+          children: [for (final it in items) _itemButton(it)],
+        );
+      });
+
+  Widget _itemButton(PosItem it) {
+    final n = _lines
+        .where((l) => l.itemId == it.id)
+        .fold<int>(0, (s, l) => s + l.qty);
+    return Material(
+      color:
+          it.soldOut ? AppColors.card.withValues(alpha: 0.5) : AppColors.card,
+      shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          side: BorderSide(
+              color: n > 0 ? AppColors.primary : AppColors.line,
+              width: n > 0 ? 2 : 1)),
+      child: InkWell(
+        key: Key('pos-item-${it.id}'),
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: () => _tapItem(it),
+        onLongPress: () => _toggleSoldOut(it),
+        child: Padding(
+          padding: const EdgeInsets.all(8),
+          child:
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Expanded(
+              child: Text(it.name,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: AppType.title,
+                      fontWeight: AppFont.heading,
+                      color: it.soldOut ? AppColors.muted : AppColors.text,
+                      decoration:
+                          it.soldOut ? TextDecoration.lineThrough : null)),
+            ),
+            Row(children: [
+              Text(it.soldOut ? '賣完' : ntd(it.price),
+                  style: TextStyle(
+                      color: it.soldOut ? AppColors.bad : AppColors.muted)),
+              const Spacer(),
+              if (n > 0)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(10)),
+                  child: Text('$n',
+                      style: TextStyle(
+                          color: AppColors.onPrimary,
+                          fontWeight: AppFont.heading)),
+                ),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  /// 購物車：每一行（點一下展開快速選項）；改單、追加單上面寫清楚
+  Widget _cartList() {
+    final title = _editing != null
+        ? '改第 ${_editing!.number} 號'
+        : _parent != null
+            ? '追加到第 ${_parent!.number} 號'
+            : null;
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 4),
+      shrinkWrap: true,
+      children: [
+        if (title != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(title,
+                style: TextStyle(
+                    color: AppColors.warn, fontWeight: AppFont.heading)),
+          ),
+        if (_undo case final u?)
+          Container(
+            key: const Key('pos-undo-row'),
+            margin: const EdgeInsets.only(top: 4),
+            padding: const EdgeInsets.only(left: 10),
+            decoration: BoxDecoration(
+                color: AppColors.cardHigh,
+                borderRadius: BorderRadius.circular(AppRadius.md)),
+            child: Row(children: [
+              Expanded(
+                  child: Text('拿掉了「${u.name}」',
+                      style: TextStyle(color: AppColors.muted))),
+              TextButton(
+                  key: const Key('pos-undo'),
+                  onPressed: _busy ? null : _undoRemove,
+                  child: const Text('復原')),
+            ]),
+          ),
+        if (_lines.isEmpty && _undo == null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Text('按餐點就加進來',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.muted)),
+          ),
+        for (final (i, l) in _lines.indexed) _lineRow(i, l),
+      ],
+    );
+  }
+
+  Widget _lineRow(int i, PosDraftLine l) {
+    final menu = _menu!;
+    final it = menu.items.where((x) => x.id == l.itemId).firstOrNull;
+    final groups = it == null ? const <PosOptionGroup>[] : menu.groupsOf(it);
+    final open = i == _active && groups.isNotEmpty;
+    return Container(
+      key: Key('pos-line-$i'),
+      margin: const EdgeInsets.symmetric(vertical: 3),
+      decoration: BoxDecoration(
+        color: open ? AppColors.cardHigh : null,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        InkWell(
+          onTap: () => setState(() => _active = open ? -1 : i),
+          child: Row(children: [
+            const SizedBox(width: 6),
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(l.name,
+                        style: const TextStyle(fontWeight: AppFont.heading)),
+                    if (l.optionNames.isNotEmpty || (l.note ?? '').isNotEmpty)
+                      Text(
+                          [
+                            if (l.optionNames.isNotEmpty) l.optionText,
+                            if ((l.note ?? '').isNotEmpty) l.note!
+                          ].join('・'),
+                          style: TextStyle(
+                              color: AppColors.muted, fontSize: AppType.small)),
+                    if (!open && groups.isNotEmpty)
+                      Text('點這裡加料、改口味',
+                          style: TextStyle(
+                              color: AppColors.muted, fontSize: AppType.small)),
+                  ]),
+            ),
+            // 按鈕 48×48、中間拉開，手忙、手上有油也不容易按錯（GPT 第二輪 P2-02）
+            IconButton(
+              key: Key('pos-minus-$i'),
+              tooltip: l.qty == 1 ? '拿掉' : '少一份',
+              icon: Icon(l.qty == 1 ? Icons.delete_outline : Icons.remove),
+              onPressed: () => l.qty == 1
+                  ? _removeLine(i)
+                  : _up(() => _lines = [
+                        for (final (j, x) in _lines.indexed)
+                          j == i ? x.withQty(x.qty - 1) : x
+                      ]),
+            ),
+            SizedBox(
+              width: 32,
+              child: Text('${l.qty}',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: AppType.title, fontWeight: AppFont.heading)),
+            ),
+            IconButton(
+              key: Key('pos-plus-$i'),
+              tooltip: '多一份',
+              icon: const Icon(Icons.add),
+              onPressed: l.qty >= 99
+                  ? null
+                  : () => _up(() => _lines = [
+                        for (final (j, x) in _lines.indexed)
+                          j == i ? x.withQty(x.qty + 1) : x
+                      ]),
+            ),
+            SizedBox(
+                width: 56,
+                child: Text(ntd(l.total), textAlign: TextAlign.right)),
+            const SizedBox(width: 6),
+          ]),
+        ),
+        if (open)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+            child: Wrap(spacing: 6, runSpacing: 6, children: [
+              for (final g in groups)
+                for (final o in g.liveOptions)
+                  SelectChip(
+                    key: Key('pos-opt-$i-${o.id}'),
+                    label: Text(
+                        '${o.name}${o.priceDelta > 0 ? ' +${o.priceDelta}' : ''}${o.soldOut ? '（沒了）' : ''}'),
+                    selected: l.optionIds.contains(o.id),
+                    onSelected:
+                        o.soldOut ? null : (_) => _toggleOption(i, g, o),
+                  ),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  /// 最下面固定的結帳區：內用外帶、預訂備註、合計；收款方式；主按鈕（或滑桿）
+  Widget _payBar() {
+    final total = draftTotal(_lines);
+    final pick = _payPick;
+    final s = _settings;
+    final empty = _lines.isEmpty;
+    final hasExtra = _source == 'phone' ||
+        _pickupAt != null ||
+        _guest.text.trim().isNotEmpty ||
+        _tail.text.trim().isNotEmpty ||
+        _note.text.trim().isNotEmpty;
+    return Material(
+      color: AppColors.cardHigh,
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 10),
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(children: [
+                  if (_editing == null)
+                    SelectChip(
+                      key: const Key('pos-dine'),
+                      label: Text(_dine == 'in' ? '內用' : '外帶'),
+                      selected: true,
+                      onSelected: (_) => _up(
+                          () => _dineOverride = _dine == 'in' ? 'out' : 'in'),
+                    ),
+                  const SizedBox(width: 6),
+                  TextButton.icon(
+                    key: const Key('pos-extra'),
+                    onPressed: _busy ? null : _openExtra,
+                    icon: Icon(
+                        hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
+                        size: 18),
+                    label: Text(hasExtra ? _extraText() : '預訂・備註'),
+                  ),
+                  const Spacer(),
+                  if (!empty || _editing != null || _parent != null)
+                    IconButton(
+                      key: const Key('pos-clear'),
+                      tooltip:
+                          _editing != null || _parent != null ? '不改了' : '清空',
+                      onPressed: _busy ? null : _confirmClear,
+                      icon: const Icon(Icons.close),
+                    ),
+                  Text(ntd(total),
+                      key: const Key('pos-total'),
+                      style: const TextStyle(
+                          fontSize: AppType.display,
+                          fontWeight: AppFont.figure)),
+                ]),
+                if (_editing == null) ...[
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    if (s.payFirst || pick.method == 'cash')
+                      for (final v in cashNotes(total))
+                        SelectChip(
+                          key: Key('pos-given-$v'),
+                          label: Text('收 $v'),
+                          selected: pick.method == 'cash' && pick.given == v,
+                          onSelected: empty
+                              ? null
+                              : (_) => _setPick(pick.given == v
+                                  ? null
+                                  : (method: 'cash', given: v)),
+                        ),
+                    if (!s.payFirst)
+                      SelectChip(
+                        key: const Key('pos-pick-cash'),
+                        label: const Text('現金'),
+                        selected: pick.method == 'cash',
+                        onSelected: empty
+                            ? null
+                            : (_) => _setPick(pick.method == 'cash'
+                                ? null
+                                : (method: 'cash', given: null)),
+                      ),
+                    for (final m in s.payMethods)
+                      if (m != 'cash')
+                        SelectChip(
+                          key: Key('pos-pick-$m'),
+                          label: Text(posPayText(m)),
+                          selected: pick.method == m,
+                          onSelected: empty
+                              ? null
+                              : (_) => _setPick(pick.method == m
+                                  ? null
+                                  : (method: m, given: null)),
+                        ),
+                    // 一下就送出（不用先切換再按一次；GPT 第二輪 P1-03）
+                    if (s.payFirst)
+                      ReadOnlyGate(
+                        label: '送出・稍後收',
+                        child: OutlinedButton.icon(
+                          key: const Key('pos-pick-later'),
+                          onPressed: empty || _busy ? null : _sendLater,
+                          icon: const Icon(Icons.schedule, size: 18),
+                          label: const Text('送出・稍後收'),
+                        ),
+                      ),
+                  ]),
+                ],
+                const SizedBox(height: 8),
+                ReadOnlyGate(
+                  label: '結帳',
+                  child: _mainButton(total, pick,
+                      s.swipePay && _editing == null && pick.method != 'later'),
+                ),
+              ]),
+        ),
+      ),
+    );
+  }
+
+  void _setPick(PosPayPick? p) => setState(() => _pick = p);
+
+  String _mainLabel(int total, PosPayPick p) {
+    if (_editing != null) return '更新這張單';
+    if (_busy) return '正在確認…請勿重複收款';
+    return switch (p.method) {
+      'later' => '送出・稍後收 ${ntd(total)}',
+      'cash' when p.given != null =>
+        '收 ${ntd(p.given!)}・找 ${ntd(p.given! - total)}',
+      'cash' => '現金收訖 ${ntd(total)}',
+      'mobile' => '行動支付已入帳 ${ntd(total)}',
+      'card' => '刷卡已入帳 ${ntd(total)}',
+      'delivery' => '外送平台 ${ntd(total)}',
+      _ => '其他方式已收 ${ntd(total)}',
+    };
+  }
+
+  Widget _mainButton(int total, PosPayPick p, bool swipe) {
+    final label = _mainLabel(total, p);
+    final can = _lines.isNotEmpty && !_busy;
+    if (swipe) {
+      return SwipeToConfirm(
+        key: const Key('pos-swipe'),
+        label: label,
+        enabled: can,
+        resetKey: '$total|${p.method}|${p.given}',
+        onConfirm: _checkout,
+      );
+    }
+    return SizedBox(
+      height: 56,
+      child: FilledButton(
+        key: const Key('pos-checkout'),
+        onPressed: can ? _checkout : null,
+        child: Text(label,
+            style: const TextStyle(
+                fontSize: AppType.title, fontWeight: AppFont.heading)),
+      ),
+    );
+  }
+
+  String _extraText() => [
+        if (_pickupAt != null) posPickupText(_pickupAt!) else if (_source == 'phone') '電話預訂',
+        if (_guest.text.trim().isNotEmpty) _guest.text.trim(),
+        if (_tail.text.trim().isNotEmpty) '末碼 ${_tail.text.trim()}',
+        if (_note.text.trim().isNotEmpty) '有備註',
+      ].join('・');
+
+  Future<void> _confirmClear() async {
+    if (_lines.length > 1) {
+      final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+                title: Text(
+                    _editing != null || _parent != null ? '不改了？' : '清空這張單？'),
+                content: Text('${draftCount(_lines)} 份餐點會拿掉。'),
+                actions: [
+                  TextButton(
+                      onPressed: () => Navigator.pop(c, false),
+                      child: const Text('留著')),
+                  FilledButton(
+                      key: const Key('pos-clear-go'),
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('清空')),
+                ],
+              ));
+      if (ok != true) return;
+    }
+    _clearDraft();
+  }
+
+  /// 預訂・備註：電話預訂、稱呼、末四碼、整張單備註（現場單不用填）
+  Future<void> _openExtra() async {
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        final tailBad = !_tailOk();
+        // 鍵盤打開時也捲得到下面的欄位和按鈕（Codex P2）
+        return SingleChildScrollView(
+          padding: EdgeInsets.fromLTRB(
+              16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
+          child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SheetTitle('預訂・備註'),
+                Text('現場點的不用填。電話、LINE 預訂的選幾點來拿、留末四碼，取餐時好找。',
+                    style: TextStyle(color: AppColors.muted)),
+                const SizedBox(height: 8),
+                // 幾點來拿：選了就是電話預訂、到店再收（GPT 第二輪 P1-04、前 5 項第 5 名）
+                if (_parent == null && _editing == null) ...[
+                  Text('幾點來拿', style: const TextStyle(fontWeight: AppFont.heading)),
+                  const SizedBox(height: 6),
+                  Wrap(spacing: 6, runSpacing: 6, children: [
+                    for (final m in posPickupMinutes)
+                      SelectChip(
+                        key: Key('pos-pickup-$m'),
+                        label: Text('$m 分鐘後'),
+                        selected: false,
+                        onSelected: (_) {
+                          _setPickup(posPickupAfter(DateTime.now(), m));
+                          set(() {});
+                        },
+                      ),
+                    SelectChip(
+                      key: const Key('pos-pickup-custom'),
+                      label: Text(_pickupAt == null ? '自訂時間' : posPickupText(_pickupAt!)),
+                      selected: _pickupAt != null,
+                      onSelected: (_) async {
+                        final now = DateTime.now();
+                        final t = await pickTime24(
+                            c,
+                            TimeOfDay.fromDateTime(_pickupAt ?? posPickupAfter(now, 15)),
+                            help: '客人幾點來拿');
+                        if (t == null) return;
+                        var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
+                        // 選的時間已經過了：當成明天（例如晚上接明天早上的單）
+                        if (at.isBefore(now.subtract(const Duration(minutes: 5)))) {
+                          at = at.add(const Duration(days: 1));
+                        }
+                        _setPickup(at);
+                        set(() {});
+                      },
+                    ),
+                    if (_pickupAt != null)
+                      TextButton(
+                          key: const Key('pos-pickup-clear'),
+                          onPressed: () {
+                            _up(() => _pickupAt = null);
+                            set(() {});
+                          },
+                          child: const Text('不用')),
+                  ]),
+                  const SizedBox(height: 8),
+                ],
+                if (_parent == null && _editing == null)
+                  SwitchListTile(
+                    key: const Key('pos-phone'),
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('電話、LINE 預訂'),
+                    value: _source == 'phone',
+                    onChanged: (v) {
+                      _up(() {
+                        _source = v ? 'phone' : 'counter';
+                        if (!v) _pickupAt = null;
+                      });
+                      set(() {});
+                    },
+                  ),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(
+                    flex: 3,
+                    child: TextField(
+                      key: const Key('pos-guest'),
+                      controller: _guest,
+                      maxLength: 20,
+                      // 改單只改餐點和備註，稱呼、末碼改了也存不進去：鎖起來（Codex P2）
+                      enabled: _editing == null,
+                      decoration: const InputDecoration(
+                          labelText: '稱呼', hintText: '王先生', counterText: ''),
+                      onChanged: (_) => _up(() {}),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    flex: 2,
+                    child: NumberField(
+                      key: const Key('pos-tail'),
+                      controller: _tail,
+                      enabled: _editing == null,
+                      grouping: false,
+                      maxDigits: 4,
+                      tooLong: '末碼只要 4 個數字',
+                      decoration: InputDecoration(
+                          labelText: '電話末四碼',
+                          errorText: tailBad ? '請填 4 個數字' : null),
+                      onChanged: (_) {
+                        _up(() {});
+                        set(() {});
+                      },
+                    ),
+                  ),
+                ]),
+                TextField(
+                  key: const Key('pos-note'),
+                  controller: _note,
+                  maxLength: 100,
+                  decoration: const InputDecoration(
+                      labelText: '整張單的備註', counterText: ''),
+                  onChanged: (_) => _up(() {}),
+                ),
+                const SizedBox(height: 8),
+                // 選了幾點來拿：這一下就送出預訂（到店再收），不用回去再按（目標 5 下）
+                if (_pickupAt != null && _editing == null && _parent == null && _lines.isNotEmpty)
+                  FilledButton(
+                      key: const Key('pos-book-go'),
+                      onPressed: tailBad || _busy
+                          ? null
+                          : () {
+                              Navigator.pop(c);
+                              _sendLater();
+                            },
+                      child: Text('確認預訂・${posPickupText(_pickupAt!)}・到店收 ${ntd(draftTotal(_lines))}'))
+                else
+                  FilledButton(
+                      onPressed: () => Navigator.pop(c), child: const Text('好了')),
+              ]),
+        );
+      }),
+    );
+    if (mounted) setState(() {});
+  }
+
+  void _setPickup(DateTime at) => _up(() {
+        _pickupAt = at;
+        _source = 'phone';
+        _dineOverride = 'out';
+      });
+
+  // ---------------- 出單 ----------------
+  Widget _boardView() {
+    final today = bizToday();
+    final base = boardOrders(_orders, _tab, today);
+    final list = _tab == PosBoardTab.today ? searchOrders(base, _q) : base;
+    final wide = MediaQuery.sizeOf(context).width >= 760;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SizedBox(
+        height: 52,
+        child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            children: [
+              for (final t in PosBoardTab.values)
+                Padding(
+                  padding: const EdgeInsets.only(right: 6),
+                  child: SelectChip(
+                    key: Key('pos-tab-${t.name}'),
+                    label: Text(() {
+                      final c = boardOrders(_orders, t, today).length;
+                      return t == PosBoardTab.today || c == 0
+                          ? t.label
+                          : '${t.label} $c';
+                    }()),
+                    selected: _tab == t,
+                    selectedColor: t == PosBoardTab.unpaid &&
+                            boardOrders(_orders, t, today)
+                                .any((o) => o.servedUnpaid)
+                        ? AppColors.bad.withValues(alpha: 0.18)
+                        : null,
+                    onSelected: (_) => setState(() {
+                      _tab = t;
+                      _q = '';
+                    }),
+                  ),
+                ),
+            ]),
+      ),
+      if (_tab == PosBoardTab.today)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
+          child: TextField(
+            key: const Key('pos-search'),
+            decoration: const InputDecoration(
+                prefixIcon: Icon(Icons.search),
+                hintText: '找取餐號、稱呼、末四碼',
+                isDense: true),
+            onChanged: (v) => setState(() => _q = v),
+          ),
+        ),
+      Expanded(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: list.isEmpty
+              ? ListView(children: [
+                  Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(_q.isNotEmpty ? '今天沒有找到「$_q」' : _emptyText(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: AppColors.muted)),
+                  )
+                ])
+              : wide
+                  ? SingleChildScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      padding: const EdgeInsets.all(8),
+                      child: Wrap(spacing: 8, runSpacing: 8, children: [
+                        for (final o in list)
+                          SizedBox(width: 340, child: _orderCard(o))
+                      ]),
+                    )
+                  : ListView(
+                      padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                      children: [
+                        for (final o in list)
+                          Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: _orderCard(o))
+                      ],
+                    ),
+        ),
+      ),
+    ]);
+  }
+
+  String _emptyText() => switch (_tab) {
+        PosBoardTab.active => '沒有在做的單',
+        PosBoardTab.unpaid => '都收好錢了',
+        PosBoardTab.today => '今天還沒有點單',
+      };
+
+  Widget _orderCard(PosOrder o, {bool inSheet = false}) {
+    final now = DateTime.now();
+    final mins = o.minutesSince(now);
+    final alert = o.servedUnpaid;
+    final payText = o.payText;
+    final payColor = o.payStatus == 'paid'
+        ? AppColors.good
+        : (o.payStatus == 'refunded' || o.status == 'cancelled'
+            ? AppColors.muted
+            : (alert ? AppColors.bad : AppColors.warn));
+    return Container(
+      key: Key('pos-order-${o.number}'),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(
+            color: alert ? AppColors.bad : AppColors.line,
+            width: alert ? 2 : 1),
+      ),
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${o.number}',
+              style: const TextStyle(
+                  fontSize: 32, fontWeight: AppFont.heading, height: 1)),
+          const SizedBox(width: 10),
+          Expanded(
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(o.whoText,
+                  style: const TextStyle(fontWeight: AppFont.heading)),
+              Text(
+                  [
+                    o.sourceText,
+                    if (o.isOpen) '$mins 分鐘前' else timeText(o.createdAt),
+                    if (o.parentId != null)
+                      switch (_orders.where((p) => p.id == o.parentId).firstOrNull) {
+                        final p? => '追加自第 ${p.number} 號',
+                        _ => '追加單',
+                      },
+                    if (o.editedAt != null) '改過',
+                  ].join('・'),
+                  style: TextStyle(
+                      color:
+                          o.editedAt != null ? AppColors.warn : AppColors.muted,
+                      fontSize: AppType.small)),
+            ]),
+          ),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(ntd(o.total),
+                style: const TextStyle(
+                    fontSize: AppType.title, fontWeight: AppFont.heading)),
+            Text(payText,
+                style: TextStyle(
+                    color: payColor,
+                    fontSize: AppType.small,
+                    fontWeight: AppFont.label)),
+          ]),
+        ]),
+        const SizedBox(height: 8),
+        if (o.pickupAt != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text('預訂・${posPickupText(o.pickupAt!)}',
+                key: Key('pos-pickup-${o.number}'),
+                style: TextStyle(
+                    color: AppColors.warn,
+                    fontSize: AppType.title,
+                    fontWeight: AppFont.heading)),
+          ),
+        for (final l in o.lines)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text.rich(TextSpan(children: [
+              TextSpan(
+                  text: '${l.qty} × ${l.name}',
+                  style: const TextStyle(fontWeight: AppFont.label)),
+              if (l.options.isNotEmpty || (l.note ?? '').isNotEmpty)
+                TextSpan(
+                    text: '　${[
+                      if (l.options.isNotEmpty) l.optionText,
+                      if ((l.note ?? '').isNotEmpty) l.note!
+                    ].join('・')}',
+                    style: TextStyle(
+                        color: AppColors.warn, fontWeight: AppFont.heading)),
+            ])),
+          ),
+        if ((o.note ?? '').isNotEmpty)
+          Text('備註：${o.note}', style: TextStyle(color: AppColors.warn)),
+        if (o.status == 'cancelled' && (o.cancelReason ?? '').isNotEmpty)
+          Text('${o.payStatus == 'refunded' ? '退款' : '取消'}原因：${o.cancelReason}',
+              style: TextStyle(color: AppColors.muted)),
+        const SizedBox(height: 8),
+        Row(children: [
+          Text(o.stateText,
+              style: TextStyle(
+                  color: o.status == 'pending'
+                      ? AppColors.warn
+                      : AppColors.muted)),
+          const Spacer(),
+          ..._orderButtons(o, inSheet: inSheet),
+          if (o.status != 'cancelled')
+            PopupMenuButton<String>(
+              key: Key('pos-more-${o.number}'),
+              tooltip: '更多',
+              onSelected: (v) {
+                if (inSheet) Navigator.pop(context);
+                switch (v) {
+                  case 'edit':
+                    _edit(o);
+                  case 'add':
+                    _addOn(o);
+                  case 'cancel':
+                    _cancel(o);
+                  case 'pay':
+                    _pay(o);
+                  case 'undo':
+                    _act(() => _repo.posMakeOrder(o.id, 'doing'),
+                        done: '第 ${o.number} 號改回進行中');
+                }
+              },
+              itemBuilder: (c) => [
+                if (o.isUnpaid)
+                  PopupMenuItem(value: 'pay', child: Text(posPayMenuText(_settings.payMethods))),
+                if (o.editable)
+                  const PopupMenuItem(value: 'edit', child: Text('改單')),
+                const PopupMenuItem(value: 'add', child: Text('追加（另開一張）')),
+                if (o.makeStatus == 'served' && o.isOpen)
+                  const PopupMenuItem(value: 'undo', child: Text('其實還沒完成')),
+                PopupMenuItem(
+                    value: 'cancel',
+                    child: Text(o.isPaid ? '退款（老闆、店長）' : '取消這張單')),
+              ],
+            ),
+        ]),
+      ]),
+    );
+  }
+
+  List<Widget> _orderButtons(PosOrder o, {bool inSheet = false}) {
+    Widget b(String key, String text, VoidCallback f, {bool filled = true}) =>
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: ReadOnlyGate(
+            label: text,
+            child: filled
+                ? FilledButton(
+                    key: Key('pos-$key-${o.number}'),
+                    onPressed: _busy ? null : f,
+                    child: Text(text))
+                : OutlinedButton(
+                    key: Key('pos-$key-${o.number}'),
+                    onPressed: _busy ? null : f,
+                    child: Text(text)),
+          ),
+        );
+    void run(VoidCallback f) {
+      if (inSheet) Navigator.pop(context);
+      f();
+    }
+
+    if (!o.isOpen) return const [];
+    return [
+      if (o.status == 'pending')
+        b(
+            'accept',
+            '接單',
+            () => run(() => _act(() => _repo.posAcceptOrder(o.id),
+                done: '第 ${o.number} 號接單了')))
+      else if (o.makeStatus != 'served')
+        b(
+            'done',
+            '完成',
+            () => run(() => _act(() => _repo.posMakeOrder(o.id, 'served'),
+                done: '第 ${o.number} 號完成了')),
+            filled: o.isPaid),
+      // 直接收現：一下就收好；找零、其他付款方式在「⋯」（GPT 第二輪 前 5 項第 4 名）
+      if (o.isUnpaid)
+        b('cash', '收現 ${ntd(o.total)}', () => run(() => _payCash(o))),
+    ];
+  }
+}
+
+/// 時間「07:42」
+String timeText(DateTime t) =>
+    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+
+// ---------------- 收款（出單那邊收還沒收的單）：一鍵現金收訖、面額算找零、其他收款方式 ----------------
+Future<PosPayPick?> showPosPaySheet(
+    BuildContext context, PosOrder o, PosSettings s) {
+  PosPayPick pick = (method: 'cash', given: null);
+  return showModalBottomSheet<PosPayPick>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => StatefulBuilder(builder: (c, set) {
+      final label = switch (pick.method) {
+        'cash' when pick.given != null =>
+          '收 ${ntd(pick.given!)}・找 ${ntd(pick.given! - o.total)}',
+        'cash' => '現金收訖 ${ntd(o.total)}',
+        'mobile' => '行動支付已入帳 ${ntd(o.total)}',
+        'card' => '刷卡已入帳 ${ntd(o.total)}',
+        'delivery' => '外送平台 ${ntd(o.total)}',
+        _ => '其他方式已收 ${ntd(o.total)}',
+      };
+      void go() => Navigator.pop(c, pick);
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SheetTitle('收款・第 ${o.number} 號'),
+              Text('應收 ${ntd(o.total)}',
+                  key: const Key('pos-pay-total'),
+                  style: const TextStyle(
+                      fontSize: AppType.display, fontWeight: AppFont.figure)),
+              const SizedBox(height: 12),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final v in cashNotes(o.total))
+                  SelectChip(
+                    key: Key('pos-cash-$v'),
+                    label: Text('收 $v'),
+                    selected: pick.method == 'cash' && pick.given == v,
+                    onSelected: (_) => set(() => pick = pick.given == v
+                        ? (method: 'cash', given: null)
+                        : (method: 'cash', given: v)),
+                  ),
+                for (final m in s.payMethods)
+                  if (m != 'cash')
+                    SelectChip(
+                      key: Key('pos-pay-$m'),
+                      label: Text(posPayText(m)),
+                      selected: pick.method == m,
+                      onSelected: (_) => set(() => pick = pick.method == m
+                          ? (method: 'cash', given: null)
+                          : (method: m, given: null)),
+                    ),
+              ]),
+              const SizedBox(height: 16),
+              if (s.swipePay)
+                SwipeToConfirm(
+                    key: const Key('pos-pay-swipe'),
+                    label: label,
+                    onConfirm: go,
+                    resetKey: '${pick.method}|${pick.given}')
+              else
+                SizedBox(
+                  height: 56,
+                  child: FilledButton(
+                    key: const Key('pos-pay-go'),
+                    onPressed: go,
+                    child: Text(label,
+                        style: const TextStyle(
+                            fontSize: AppType.title,
+                            fontWeight: AppFont.heading)),
+                  ),
+                ),
+              if (pick.method != 'cash') ...[
+                const SizedBox(height: 6),
+                Text('請先確認客人真的付成功、店家有收到。',
+                    style: TextStyle(
+                        color: AppColors.muted, fontSize: AppType.small)),
+              ],
+            ]),
+      );
+    }),
+  );
+}
+
+// ---------------- 取消／退款 ----------------
+Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
+    {List<PosOrder> addOns = const []}) {
+  const quick = ['客人不要了', '點錯了', '賣完了', '重複點單'];
+  final ctrl = TextEditingController();
+  String? err;
+  return showModalBottomSheet<String>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (c) => StatefulBuilder(
+        builder: (c, set) => Padding(
+              padding: EdgeInsets.fromLTRB(
+                  16, 0, 16, 16 + MediaQuery.viewInsetsOf(c).bottom),
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SheetTitle(
+                        o.isPaid ? '退款・第 ${o.number} 號' : '取消第 ${o.number} 號'),
+                    if (o.isPaid)
+                      Text(
+                          '這張已經收了 ${ntd(o.total)}（${posPayText(o.payMethod)}），取消就是整張退款，只有老闆、店長能做。記得把錢退給客人。',
+                          style: TextStyle(color: AppColors.warn)),
+                    // 有追加單：取消原單不會一起取消，講清楚（GPT 第二輪 P1-05）
+                    if (addOns.isNotEmpty)
+                      Padding(
+                        key: const Key('pos-cancel-addons'),
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                            '這張有追加單：${addOns.map((a) => '第 ${a.number} 號（${a.payText}）').join('、')}。取消這張不會一起取消，要的話另外取消。',
+                            style: TextStyle(color: AppColors.warn)),
+                      ),
+                    const SizedBox(height: 8),
+                    Wrap(spacing: 8, runSpacing: 8, children: [
+                      for (final q in quick)
+                        SelectChip(
+                            label: Text(q),
+                            selected: ctrl.text == q,
+                            onSelected: (_) => set(() => ctrl.text = q)),
+                    ]),
+                    const SizedBox(height: 8),
+                    TextField(
+                      key: const Key('pos-cancel-reason'),
+                      controller: ctrl,
+                      maxLength: 60,
+                      decoration:
+                          InputDecoration(labelText: '原因', errorText: err),
+                      onChanged: (_) => set(() => err = null),
+                    ),
+                    FilledButton(
+                      key: const Key('pos-cancel-go'),
+                      style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.bad),
+                      onPressed: () {
+                        if (ctrl.text.trim().isEmpty)
+                          return set(() => err = '請寫原因');
+                        Navigator.pop(c, ctrl.text.trim());
+                      },
+                      child: Text(o.isPaid ? '退款 ${ntd(o.total)}' : '取消這張單'),
+                    ),
+                  ]),
+            )),
+  );
+}
+
+/// 公版才有點單（兩家店不會用到這頁）
+bool get posAvailable => AppConfig.selfSignup;
+
+/// 總覽的「今日點單」卡（點單模式取代今日訂位卡）：幾張單、收了多少、還有幾張沒做、沒收錢。點了切到點單分頁
+class PosTodayCard extends StatefulWidget {
+  const PosTodayCard({super.key, required this.membership});
+  final Membership membership;
+  @override
+  State<PosTodayCard> createState() => _PosTodayCardState();
+}
+
+class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver, AutoRefresh {
+  List<PosOrder>? _orders;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_orders == null) autoRefresh().catchError((_) {});
+  }
+
+  @override
+  Future<void> autoRefresh() async {
+    final list = await AppScope.of(context).repo.posOrders(widget.membership.storeId, bizToday());
+    if (mounted) setState(() => _orders = list);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _orders;
+    final today = bizToday();
+    final all = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.today, today).where((o) => o.status != 'cancelled').toList();
+    final making = list == null ? 0 : boardOrders(list, PosBoardTab.active, today).length;
+    final unpaid = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.unpaid, today);
+    final paid = all.where((o) => o.isPaid).fold<int>(0, (s, o) => s + o.total);
+    final money = widget.membership.canSeeRevenue;
+    return InkWell(
+      key: const Key('pos-today-card'),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
+      onTap: () => AppScope.of(context).tabRequest.value = '點單',
+      child: SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Icon(Icons.receipt_long_outlined, size: 18, color: AppColors.muted),
+            const SizedBox(width: 6),
+            Text('今日點單・${dateText(today)}', style: TextStyle(color: AppColors.muted)),
+            const Spacer(),
+            Icon(Icons.chevron_right, color: AppColors.muted),
+          ]),
+          const SizedBox(height: 8),
+          if (list == null)
+            const LinearProgressIndicator(minHeight: 2)
+          else ...[
+            Text(all.isEmpty ? '今天還沒有點單' : '${all.length} 張單${money ? '・已收 ${ntd(paid)}' : ''}',
+                style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+            if (making > 0 || unpaid.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                  [
+                    if (making > 0) '$making 張還沒做好',
+                    if (unpaid.isNotEmpty) '${unpaid.length} 張還沒收錢${money ? '（${ntd(unpaid.fold<int>(0, (s, o) => s + o.total))}）' : ''}',
+                  ].join('・'),
+                  style: TextStyle(color: unpaid.any((o) => o.servedUnpaid) ? AppColors.bad : AppColors.warn)),
+            ],
+          ],
+        ]),
+      ),
+    );
+  }
+}
