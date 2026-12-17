@@ -223,6 +223,21 @@ void main() {
   });
 
   group('Codex 找到的', () {
+    test('日期欄寫到幾點的報表要走 POS 讀法（範本讀法會丟掉時間）', () {
+      expect(
+          posReportHasTimes([
+            ['日期', '現金'],
+            ['2026-12-17 12:00', '1000'],
+          ]),
+          isTrue);
+      expect(
+          posReportHasTimes([
+            ['日期', '現金'],
+            ['2026-12-16', '1000'],
+          ]),
+          isFalse);
+    });
+
     test('日期、結帳時間分兩欄：用有日期的那欄，接上時間分營業日', () {
       final cells = <List<String>>[
         ['單號', '日期', '結帳時間', '付款方式', '金額'],

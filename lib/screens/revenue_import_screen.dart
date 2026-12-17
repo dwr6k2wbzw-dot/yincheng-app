@@ -38,15 +38,20 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   bool _replace = false; // ops 0193：同一天已經有 App 手記的營收，用檔案取代
   List<ImportIssue> _localSkipped = const [];
   String? _fileProblem;
+
   /// 讀到的檔案內容（看不懂時「自己對應欄位」用）
   List<List<String>>? _cells;
+
   /// 這次讀的是 iCHEF 關帳報表（預覽上方提醒要補來客數）
   bool _ichef = false;
+
   /// 報表從哪一家 POS 來（老闆 2026-12-17「先做報表上傳」）：自動辨識或自己選
   PosSource _source = PosSource.auto;
+
   /// 這次是照 POS 報表讀的（Eats365、肚肚、其他）：讀的是哪一家、營業額記在哪、給人看的說明
   String? _posLabel, _posSale;
   List<String> _posNotes = const [];
+
   /// 報表裡有今天（可能還沒打烊）的訂單：先不匯入，除非選「今天已經打烊，一起匯入」
   String? _heldToday;
   bool _includeToday = false;
@@ -55,6 +60,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   String? _error;
   List<RevenueImportBatch>? _batches;
   String? _undoing;
+
   /// 用自己分類的店（ops 0185）：範本、讀檔、匯出照自己的收款方式、營收分類
   RevenueLineSet _lines = RevenueLineSet.empty;
   Future<void>? _linesLoad; // 讀好分類才產生範本、讀檔、匯出
@@ -62,8 +68,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
+
   /// POS 報表上傳只開給酒吧、餐廳、咖啡廳（老闆 2026-12-17：早餐店、小吃店不用；看建店時選的店型）
-  bool get _posOn => const {'bar', 'restaurant', 'cafe'}.contains(StoreFeatures.of(widget.membership.storeName).storeKind);
+  bool get _posOn => const {'bar', 'restaurant', 'cafe'}
+      .contains(StoreFeatures.of(widget.membership.storeName).storeKind);
   bool get _multi =>
       StoreFeatures.of(widget.membership.storeName).multiLineRevenue;
   static final _money = NumberFormat('#,##0');
@@ -74,7 +82,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     super.didChangeDependencies();
     if (_batches == null) {
       _loadBatches();
-      _linesLoad = _loadLines()..catchError((Object _) {}); // 失敗的話用的時候再讀一次（_linesReady）
+      _linesLoad = _loadLines()
+        ..catchError((Object _) {}); // 失敗的話用的時候再讀一次（_linesReady）
     }
   }
 
@@ -99,7 +108,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       await _linesLoad;
       return _linesOk;
     } catch (e) {
-      if (mounted) showMessage(context, '讀不到這家店的收款方式和營收分類，請稍後再試：${friendlyError(e)}', error: true);
+      if (mounted)
+        showMessage(context, '讀不到這家店的收款方式和營收分類，請稍後再試：${friendlyError(e)}',
+            error: true);
       return false;
     }
   }
@@ -118,7 +129,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     try {
       const name = '營收匯入範本.xlsx';
       final r = await pl.saveFile(
-          buildRevenueTemplate(multi: _multi, lines: _lines), name, reservationXlsxMime);
+          buildRevenueTemplate(multi: _multi, lines: _lines),
+          name,
+          reservationXlsxMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
     } catch (e) {
       if (mounted) {
@@ -154,10 +167,13 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         cells = parseCsv(decodeCsvBytes(f.bytes));
       } else if (lower.endsWith('.xlsx')) {
         bool accept(List<List<String>> c) =>
-            isIchefCloseReport(c) || readRevenueTable(c, lines: _lines).problem == null || (_posOn && posReportHeader(c) != null);
+            isIchefCloseReport(c) ||
+            readRevenueTable(c, lines: _lines).problem == null ||
+            (_posOn && posReportHeader(c) != null);
         var x = readXlsxCells(f.bytes, accept: accept);
         // iCHEF 關帳報表、POS 的交易明細：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
-        if (isIchefCloseReport(x.cells) || (_posOn && posReportHeader(x.cells) != null)) {
+        if (isIchefCloseReport(x.cells) ||
+            (_posOn && posReportHeader(x.cells) != null)) {
           x = readXlsxCells(f.bytes, accept: accept, fullTime: true);
         }
         if (x.problem != null) {
@@ -198,26 +214,35 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   /// 照選的 POS（或自動辨識）讀檔案
   Future<void> _readCells(List<List<String>> cells, String name) async {
     final detected = _posOn ? detectPos(cells, fileName: name) : null;
-    final src = !_posOn ? PosSource.auto : _source == PosSource.auto ? (detected ?? PosSource.auto) : _source;
-    if (src == PosSource.ichef || (src == PosSource.auto && isIchefCloseReport(cells))) {
+    final src = !_posOn
+        ? PosSource.auto
+        : _source == PosSource.auto
+            ? (detected ?? PosSource.auto)
+            : _source;
+    if (src == PosSource.ichef ||
+        (src == PosSource.auto && isIchefCloseReport(cells))) {
       if (!isIchefCloseReport(cells)) {
-        setState(() => _fileProblem = '這不是 iCHEF 的「小結／關帳」報表（找不到「操作完成時間」和「營業淨額」）。'
-            '請從 iCHEF 後台的小結／關帳下載，或改選「自動辨識」');
+        setState(
+            () => _fileProblem = '這不是 iCHEF 的「小結／關帳」報表（找不到「操作完成時間」和「營業淨額」）。'
+                '請從 iCHEF 後台的小結／關帳下載，或改選「自動辨識」');
         return;
       }
       // iCHEF 的小結／關帳報表：營業淨額要記在哪一類由使用者選（報表沒有分酒水、餐食）
-      final sale = await _askSale('這是 iCHEF 的關帳報表',
+      final sale = await _askSale(
+          '這是 iCHEF 的關帳報表',
           '每天的現金、刷卡會照報表帶進來（${bizCutoffText()}前關帳算前一天）。報表沒有分類，也沒有來客數：'
-          '營業淨額先整筆記在下面選的那一類，來客數匯入後到營收頁補。');
+              '營業淨額先整筆記在下面選的那一類，來客數匯入後到營收頁補。');
       if (sale == null || !mounted) return;
       _ichef = true;
-      await _previewTable(readIchefCloseReport(cells, lines: _lines, saleKey: sale));
+      await _previewTable(
+          readIchefCloseReport(cells, lines: _lines, saleKey: sale));
       return;
     }
     final pos = _posOn && posReportHeader(cells) != null;
     if (src == PosSource.eats365 || src == PosSource.dudoo) {
       if (!pos) {
-        setState(() => _fileProblem = '找不到日期和金額的欄位，看不出是 ${src.label} 的報表。可以自己對應欄位，或改選「自動辨識」');
+        setState(() => _fileProblem =
+            '找不到日期和金額的欄位，看不出是 ${src.label} 的報表。可以自己對應欄位，或改選「自動辨識」');
         return;
       }
       await _readPos(cells, src.label);
@@ -226,7 +251,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     // 自動辨識、其他：範本的讀法看得懂、每天只有一列就照範本；不然照 POS 報表（一筆訂單一列也行）
     final t = readRevenueTable(cells, lines: _lines);
     final days = {for (final r in t.rows) r.date};
-    if (pos && (t.problem != null || days.length < t.rows.length)) {
+    // 一天好幾列、或寫到交易時間（要照換日時間分、今天先不匯入）就照 POS 報表讀
+    if (pos &&
+        (t.problem != null ||
+            days.length < t.rows.length ||
+            posReportHasTimes(cells))) {
       await _readPos(cells, src == PosSource.auto ? 'POS' : src.label);
       return;
     }
@@ -236,12 +265,17 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   /// 讀 POS 報表（Eats365、肚肚、其他）：先問營業額記在哪一類
   Future<void> _readPos(List<List<String>> cells, String label) async {
     final sale = _posSale ??
-        await _askSale(label == 'POS' ? '這是 POS 的報表' : '這是 $label 的報表',
+        await _askSale(
+            label == 'POS' ? '這是 POS 的報表' : '這是 $label 的報表',
             '每天的收款會照報表加總帶進來，作廢、退款的訂單不算（${bizCutoffText()}前的訂單算前一天）。'
             '報表沒有分酒水、餐食：營業額先整筆記在下面選的那一類。');
     if (sale == null || !mounted) return;
     final r = readPosReport(cells,
-        lines: _lines, saleKey: sale, now: DateTime.now(), includeToday: _includeToday, source: label);
+        lines: _lines,
+        saleKey: sale,
+        now: DateTime.now(),
+        includeToday: _includeToday,
+        source: label);
     setState(() {
       _posLabel = label;
       _posSale = sale;
@@ -283,7 +317,12 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _requestId = const Uuid().v4(); // 送出的天數不一樣了＝新的一批
     });
     try {
-      final r = readPosReport(cells, lines: _lines, saleKey: sale, now: DateTime.now(), includeToday: v, source: label);
+      final r = readPosReport(cells,
+          lines: _lines,
+          saleKey: sale,
+          now: DateTime.now(),
+          includeToday: v,
+          source: label);
       setState(() {
         _posNotes = r.notes;
         _heldToday = r.heldToday;
@@ -309,7 +348,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     if (t.rows.length > revenueImportMax) {
       return fail('這個檔案有 ${t.rows.length} 天，一次最多 $revenueImportMax 天，請分成幾個檔案');
     }
-    final p = t.rows.isEmpty ? const RevenueImportResult() : await _repo.previewRevenueImport(_store, t.rows, replace: _replace);
+    final p = t.rows.isEmpty
+        ? const RevenueImportResult()
+        : await _repo.previewRevenueImport(_store, t.rows, replace: _replace);
     if (!mounted) return;
     setState(() {
       _fileProblem = null;
@@ -323,7 +364,14 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   Future<String?> _askSale(String title, String body) async {
     final opts = <(String, String)>[
       for (final t in revenueImportTargets(multi: _multi, lines: _lines))
-        if (t.$1.startsWith('sale:') || const ['drinks_revenue', 'food_revenue', 'coffee_revenue', 'ramen_revenue', 'project_amount'].contains(t.$1))
+        if (t.$1.startsWith('sale:') ||
+            const [
+              'drinks_revenue',
+              'food_revenue',
+              'coffee_revenue',
+              'ramen_revenue',
+              'project_amount'
+            ].contains(t.$1))
           t,
     ];
     if (opts.isEmpty) return null;
@@ -334,23 +382,37 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         builder: (c, set) => AlertDialog(
           title: Text(title),
           content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(body, style: const TextStyle(fontSize: AppType.small, height: 1.5)),
-              const SizedBox(height: 12),
-              Text(_ichef || title.contains('iCHEF') ? '營業淨額記在' : '營業額記在', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              RadioGroup<String>(
-                groupValue: pick,
-                onChanged: (v) => set(() => pick = v ?? pick),
-                child: Column(children: [
-                  for (final o in opts)
-                    RadioListTile<String>(contentPadding: EdgeInsets.zero, dense: true, value: o.$1, title: Text(o.$2)),
+            child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(body,
+                      style: const TextStyle(
+                          fontSize: AppType.small, height: 1.5)),
+                  const SizedBox(height: 12),
+                  Text(_ichef || title.contains('iCHEF') ? '營業淨額記在' : '營業額記在',
+                      style: TextStyle(
+                          color: AppColors.muted, fontSize: AppType.small)),
+                  RadioGroup<String>(
+                    groupValue: pick,
+                    onChanged: (v) => set(() => pick = v ?? pick),
+                    child: Column(children: [
+                      for (final o in opts)
+                        RadioListTile<String>(
+                            contentPadding: EdgeInsets.zero,
+                            dense: true,
+                            value: o.$1,
+                            title: Text(o.$2)),
+                    ]),
+                  ),
                 ]),
-              ),
-            ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, pick), child: const Text('讀這個檔案')),
+            TextButton(
+                onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            FilledButton(
+                onPressed: () => Navigator.pop(c, pick),
+                child: const Text('讀這個檔案')),
           ],
         ),
       ),
@@ -361,8 +423,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   Future<void> _mapColumns() async {
     final cells = _cells;
     if (cells == null || cells.isEmpty) return;
-    final m = await Navigator.of(context).push<RevenueColumnMap>(MaterialPageRoute(
-        builder: (_) => RevenueColumnMapScreen(cells: cells, targets: revenueImportTargets(multi: _multi, lines: _lines))));
+    final m = await Navigator.of(context).push<RevenueColumnMap>(
+        MaterialPageRoute(
+            builder: (_) => RevenueColumnMapScreen(
+                cells: cells,
+                targets: revenueImportTargets(multi: _multi, lines: _lines))));
     if (m == null || !mounted) return;
     setState(() {
       _busy = true;
@@ -383,7 +448,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     if (p == null || p.errors.isEmpty) return;
     if (p.errors.any((e) => e.line == 0)) return; // 整個檔案的問題（例如超過 2 年）不能只拿掉幾列
     final bad = {for (final e in p.errors) e.line};
-    final keep = [for (final r in _rows) if (!bad.contains(r.line)) r];
+    final keep = [
+      for (final r in _rows)
+        if (!bad.contains(r.line)) r
+    ];
     setState(() {
       _busy = true;
       _requestId = const Uuid().v4(); // 送出的列不一樣了＝新的一批
@@ -408,7 +476,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _error = null;
     });
     try {
-      final r = await _repo.importRevenue(_store, _rows, _fileName, _requestId, replace: _replace);
+      final r = await _repo.importRevenue(_store, _rows, _fileName, _requestId,
+          replace: _replace);
       if (r.errors.isEmpty) markOverviewDataChanged();
       if (!mounted) return;
       if (r.errors.isNotEmpty) {
@@ -465,8 +534,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       if (!mounted) return;
       _changed = true;
       final back = restored > 0 ? '，原本手記的 $restored 天放回去了' : '';
-      showMessage(context,
-          kept > 0 ? '已刪掉 $deleted 天，$kept 天改過或鎖帳所以留著$back' : '已復原，刪掉 $deleted 天$back');
+      showMessage(
+          context,
+          kept > 0
+              ? '已刪掉 $deleted 天，$kept 天改過或鎖帳所以留著$back'
+              : '已復原，刪掉 $deleted 天$back');
       await _loadBatches();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -486,7 +558,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       }
       final name = revenueXlsxName(widget.membership.storeName);
       final r = await pl.saveFile(
-          buildRevenueXlsx(rows, multi: _multi, lines: _lines), name, reservationXlsxMime);
+          buildRevenueXlsx(rows, multi: _multi, lines: _lines),
+          name,
+          reservationXlsxMime);
       if (mounted && r == 'downloaded') {
         showMessage(context, '已下載 $name（${rows.length} 天）');
       }
@@ -537,140 +611,154 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   Widget _importCard() {
     final own = _source == PosSource.auto || _source == PosSource.other;
     return SectionCard(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(_posOn ? '匯入營收' : '把過去的營收搬過來',
-              style: const TextStyle(
-                  fontSize: AppType.title, fontWeight: AppFont.heading)),
-          const SizedBox(height: 6),
-          Text(
-              _posOn
-                  ? 'POS 下載的報表或舊系統的每日營收，先看預覽才寫進去。已經有營收的日子會略過，不會重複算。'
-                  : '舊系統或自己記的每日營收一次帶進來，成本率、損益、比較去年才有東西看。已經有營收的日子不會被蓋掉。',
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(_posOn ? '匯入營收' : '把過去的營收搬過來',
+            style: const TextStyle(
+                fontSize: AppType.title, fontWeight: AppFont.heading)),
+        const SizedBox(height: 6),
+        Text(
+            _posOn
+                ? 'POS 下載的報表或舊系統的每日營收，先看預覽才寫進去。已經有營收的日子會略過，不會重複算。'
+                : '舊系統或自己記的每日營收一次帶進來，成本率、損益、比較去年才有東西看。已經有營收的日子不會被蓋掉。',
+            style: TextStyle(
+                color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        if (_posOn) ...[
+          const SizedBox(height: 16),
+          Text('報表來自',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
-                  height: 1.5)),
-          if (_posOn) ...[
-            const SizedBox(height: 16),
-            Text('報表來自', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final s in PosSource.values)
-                ChoiceChip(
-                  key: Key('pos-${s.name}'),
-                  label: Text(s.label),
-                  selected: _source == s,
-                  showCheckmark: false,
-                  onSelected: _busy ? null : (_) => _setSource(s),
-                ),
-            ]),
-            const SizedBox(height: 10),
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 160),
-              child: Text(_source.howTo,
-                  key: ValueKey(_source),
-                  style: const TextStyle(fontSize: AppType.small, height: 1.5)),
-            ),
-            if (own) ...[
-              const SizedBox(height: 6),
-              Text(_ownFileHint(), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
-            ],
-            const SizedBox(height: 16),
-          ] else ...[
-            const SizedBox(height: 14),
-            _step('1', _ownFileHint()),
-            _step('2', '選檔案，先看預覽，這時候還不會寫進去。看得懂 iCHEF「小結／關帳」下載的報表；欄名不一樣的可以自己對應'),
-            _step('3', '沒問題就確認匯入；匯錯了可以整批復原（一次最多 $revenueImportMax 天、2 年）'),
-            const SizedBox(height: 14),
-          ],
-          Row(children: [
-            if (!_posOn || own) ...[
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : _template,
-                  icon: const Icon(Icons.download_outlined, size: 20),
-                  label: const Text('下載範本'),
-                ),
+                  fontWeight: AppFont.label)),
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final s in PosSource.values)
+              ChoiceChip(
+                key: Key('pos-${s.name}'),
+                label: Text(s.label),
+                selected: _source == s,
+                showCheckmark: false,
+                onSelected: _busy ? null : (_) => _setSource(s),
               ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: FilledButton.icon(
-                key: const Key('revenue-import-pick'),
-                onPressed: _busy ? null : _pick,
-                icon: const Icon(Icons.upload_file_outlined, size: 20),
-                label: Text(_fileName == null
-                    ? (_posOn && !own ? '選 ${_source.label} 的報表' : '選擇檔案')
-                    : '換一個檔案'),
-              ),
-            ),
           ]),
-          if (_posOn) ...[
-            const SizedBox(height: 8),
-            Text('Excel（.xlsx）或 CSV；一次最多 $revenueImportMax 天、2 年，匯錯了可以整批復原。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          const SizedBox(height: 10),
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 160),
+            child: Text(_source.howTo,
+                key: ValueKey(_source),
+                style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+          ),
+          if (own) ...[
+            const SizedBox(height: 6),
+            Text(_ownFileHint(),
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.caption,
+                    height: 1.5)),
           ],
-          if (_busy) ...[
-            const SizedBox(height: 16),
-            Row(children: [
-              SizedBox(
-                  width: 16,
-                  height: 16,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2, color: AppColors.primary)),
-              const SizedBox(width: 10),
-              Text(_preview == null ? '正在檢查每一天…' : '正在匯入…',
-                  style: TextStyle(
-                      color: AppColors.muted, fontSize: AppType.small)),
-            ]),
-          ],
-          if (_fileProblem != null) ...[
-            const SizedBox(height: 16),
-            _heldToday != null && _rows.isEmpty
-                ? _notice(Icons.schedule_outlined, AppColors.warn, '還沒有可以匯入的日子', _fileProblem!)
-                : _notice(Icons.error_outline, AppColors.bad, '${_fileName ?? ''} 看不懂', _fileProblem!),
-            if (_cells != null && _cells!.isNotEmpty && !_ichef && _heldToday == null) ...[
-              const SizedBox(height: 10),
-              OutlinedButton.icon(
-                onPressed: _busy ? null : _mapColumns,
-                icon: const Icon(Icons.table_chart_outlined, size: 20),
-                label: const Text('自己對應欄位'),
+          const SizedBox(height: 16),
+        ] else ...[
+          const SizedBox(height: 14),
+          _step('1', _ownFileHint()),
+          _step('2', '選檔案，先看預覽，這時候還不會寫進去。看得懂 iCHEF「小結／關帳」下載的報表；欄名不一樣的可以自己對應'),
+          _step('3', '沒問題就確認匯入；匯錯了可以整批復原（一次最多 $revenueImportMax 天、2 年）'),
+          const SizedBox(height: 14),
+        ],
+        Row(children: [
+          if (!_posOn || own) ...[
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: _busy ? null : _template,
+                icon: const Icon(Icons.download_outlined, size: 20),
+                label: const Text('下載範本'),
               ),
-            ],
+            ),
+            const SizedBox(width: 10),
           ],
-          if (_error != null) ...[
-            const SizedBox(height: 16),
-            Text(_error!,
-                style:
-                    TextStyle(color: AppColors.bad, fontSize: AppType.small)),
-          ],
-          if (_done != null && !_busy) ...[
-            const SizedBox(height: 16),
-            _notice(
-                Icons.check_circle_outline,
-                AppColors.good,
-                '已匯入 ${_done!.inserted} 天',
-                [
-                  if (_done!.dateFrom != null)
-                    '${_ymd.format(_done!.dateFrom!)}～${_ymd.format(_done!.dateTo!)}。',
-                  if (_done!.skipped.isNotEmpty)
-                    '另外略過 ${_done!.skipped.length} 列（已經有了、公休或合計列）。',
-                  '在營收頁切到那個月就看得到。',
-                ].join('')),
-          ],
-          if (_heldToday != null || (_includeToday && _posLabel != null)) ...[
-            const SizedBox(height: 14),
-            _todayChoice(),
-          ],
-          if (_preview != null && !_busy) ..._previewBlock(_preview!),
+          Expanded(
+            child: FilledButton.icon(
+              key: const Key('revenue-import-pick'),
+              onPressed: _busy ? null : _pick,
+              icon: const Icon(Icons.upload_file_outlined, size: 20),
+              label: Text(_fileName == null
+                  ? (_posOn && !own ? '選 ${_source.label} 的報表' : '選擇檔案')
+                  : '換一個檔案'),
+            ),
+          ),
         ]),
-      );
+        if (_posOn) ...[
+          const SizedBox(height: 8),
+          Text('Excel（.xlsx）或 CSV；一次最多 $revenueImportMax 天、2 年，匯錯了可以整批復原。',
+              style:
+                  TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        ],
+        if (_busy) ...[
+          const SizedBox(height: 16),
+          Row(children: [
+            SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: AppColors.primary)),
+            const SizedBox(width: 10),
+            Text(_preview == null ? '正在檢查每一天…' : '正在匯入…',
+                style:
+                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          ]),
+        ],
+        if (_fileProblem != null) ...[
+          const SizedBox(height: 16),
+          _heldToday != null && _rows.isEmpty
+              ? _notice(Icons.schedule_outlined, AppColors.warn, '還沒有可以匯入的日子',
+                  _fileProblem!)
+              : _notice(Icons.error_outline, AppColors.bad,
+                  '${_fileName ?? ''} 看不懂', _fileProblem!),
+          if (_cells != null &&
+              _cells!.isNotEmpty &&
+              !_ichef &&
+              _heldToday == null) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _mapColumns,
+              icon: const Icon(Icons.table_chart_outlined, size: 20),
+              label: const Text('自己對應欄位'),
+            ),
+          ],
+        ],
+        if (_error != null) ...[
+          const SizedBox(height: 16),
+          Text(_error!,
+              style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
+        ],
+        if (_done != null && !_busy) ...[
+          const SizedBox(height: 16),
+          _notice(
+              Icons.check_circle_outline,
+              AppColors.good,
+              '已匯入 ${_done!.inserted} 天',
+              [
+                if (_done!.dateFrom != null)
+                  '${_ymd.format(_done!.dateFrom!)}～${_ymd.format(_done!.dateTo!)}。',
+                if (_done!.skipped.isNotEmpty)
+                  '另外略過 ${_done!.skipped.length} 列（已經有了、公休或合計列）。',
+                '在營收頁切到那個月就看得到。',
+              ].join('')),
+        ],
+        if (_heldToday != null || (_includeToday && _posLabel != null)) ...[
+          const SizedBox(height: 14),
+          _todayChoice(),
+        ],
+        if (_preview != null && !_busy) ..._previewBlock(_preview!),
+      ]),
+    );
   }
 
   /// 自己整理的檔案要長什麼樣子
   String _ownFileHint() => _lines.inUse
       ? '自己整理的檔案：第一列要有日期，加上這家店的收款方式和營收分類（'
-          '${[for (final l in [..._lines.shown('pay'), ..._lines.shown('sale')]) l.name].join('、')}），下載範本照著填最快'
+          '${[
+          for (final l in [..._lines.shown('pay'), ..._lines.shown('sale')])
+            l.name
+        ].join('、')}），下載範本照著填最快'
       : '自己整理的檔案：第一列要有日期，加上現金、刷卡、酒水、餐食這些欄，下載範本照著填最快';
 
   /// 報表裡有今天的訂單：今天可能還沒打烊，先不匯入；打烊了可以一起匯入
@@ -687,10 +775,16 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 12),
         value: _includeToday,
         onChanged: _busy ? null : _setIncludeToday,
-        title: const Text('今天已經打烊，一起匯入', style: TextStyle(fontSize: AppType.body)),
+        title:
+            const Text('今天已經打烊，一起匯入', style: TextStyle(fontSize: AppType.body)),
         subtitle: Text(
-            _includeToday ? '今天的訂單也會算進去。還沒打烊的話先關掉，打烊後再匯入一次' : '$day的訂單可能還沒結完，先不匯入',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.4)),
+            _includeToday
+                ? '今天的訂單也會算進去。還沒打烊的話先關掉，打烊後再匯入一次'
+                : '$day的訂單可能還沒結完，先不匯入',
+            style: TextStyle(
+                color: AppColors.muted,
+                fontSize: AppType.caption,
+                height: 1.4)),
       ),
     );
   }
@@ -789,7 +883,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(n,
                 style: TextStyle(
-                    color: n.startsWith('報表沒有') ? AppColors.warn : AppColors.muted,
+                    color:
+                        n.startsWith('報表沒有') ? AppColors.warn : AppColors.muted,
                     fontSize: AppType.small,
                     height: 1.45)),
           ),
@@ -828,7 +923,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         const SizedBox(height: 6),
         for (final r in ok.take(_previewMax)) _okRow(r),
       ],
-      if (hasErrors && !p.errors.any((e) => e.line == 0) && _rows.length > p.errors.length) ...[
+      if (hasErrors &&
+          !p.errors.any((e) => e.line == 0) &&
+          _rows.length > p.errors.length) ...[
         const SizedBox(height: 12),
         OutlinedButton(
           onPressed: _busy ? null : _dropErrors,
@@ -856,7 +953,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   Widget _replaceChoice(RevenueImportResult p) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(_replace ? '同一天已經有營收的日子' : '有 ${p.existing} 天已經有營收',
-          style: const TextStyle(fontSize: AppType.small, fontWeight: AppFont.label)),
+          style: const TextStyle(
+              fontSize: AppType.small, fontWeight: AppFont.label)),
       const SizedBox(height: 8),
       SegmentedButton<bool>(
         segments: const [
@@ -874,7 +972,8 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
                   ? '會取代 ${p.replace} 天 App 裡手記的營收。整批復原時會把原本的放回去。日報表、iCHEF 自動帶入、之前匯入的日子不會蓋。'
                   : '這些日子都不是 App 手記的（日報表、iCHEF 或之前匯入的），不會蓋。')
               : '選「用檔案取代」：App 裡手記的那幾天換成檔案的數字，整批復原時會放回去。',
-          style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+          style: TextStyle(
+              color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
     ]);
   }
 

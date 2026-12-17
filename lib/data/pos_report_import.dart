@@ -474,6 +474,46 @@ class _Day {
 /// 讀 POS 報表（Eats365、肚肚、其他）：照營業日加總。
 /// [saleKey]：營業額記在哪一欄（同 readIchefCloseReport）；[now]：現在時間（判斷今天打烊了沒）；
 /// [includeToday]：今天已經打烊，今天也一起匯入。
+String _cell(List<String> r, int c) =>
+    c >= 0 && c < r.length ? r[c].trim() : '';
+
+/// 有寫到幾點幾分（不是 00:00:00）
+bool _timed((DateTime, bool)? t) =>
+    t != null &&
+    t.$2 &&
+    (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0);
+
+/// 日期、時間分兩欄：日期那格沒寫幾點就接上時間那一欄
+(DateTime, bool)? _when(List<String> r, _Cols col) {
+  final t = posCellTime(_cell(r, col.date));
+  if (t == null || col.time == null) return t;
+  // 有寫幾點就用它；剛好 00:00:00 多半是 Excel 的日期格自己補的，照樣接上時間那一欄（Codex P2）
+  if (_timed(t)) return t;
+  final hm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$')
+      .firstMatch(_cell(r, col.time!).replaceAll('：', ':'));
+  if (hm == null) return t;
+  final hh = int.parse(hm[1]!),
+      mi = int.parse(hm[2]!),
+      ss = int.parse(hm[3] ?? '0');
+  if (hh > 23 || mi > 59 || ss > 59) return t;
+  return (DateTime(t.$1.year, t.$1.month, t.$1.day, hh, mi, ss), true);
+}
+
+/// 這是有寫到交易時間的 POS 報表嗎（一筆一列、要照換日時間分營業日）。
+/// 範本的讀法會把時間丟掉，這種要走 POS 的讀法（Codex P2）
+bool posReportHasTimes(List<List<String>> cells) {
+  final head = posReportHeader(cells);
+  if (head == null) return false;
+  final col = _findCols(cells[head], sample: [
+    for (var i = head + 1; i < cells.length && i <= head + 30; i++) cells[i]
+  ]);
+  if (col == null || col.bizDate) return false;
+  for (var i = head + 1; i < cells.length; i++) {
+    if (_timed(_when(cells[i], col))) return true;
+  }
+  return false;
+}
+
 PosReport readPosReport(
   List<List<String>> cells, {
   RevenueLineSet lines = RevenueLineSet.empty,
@@ -514,31 +554,9 @@ PosReport readPosReport(
 
   // 日期欄有沒有寫到幾點：有的話照換日時間分營業日；POS 已經給營業日的不再推
   final body = [for (var i = head + 1; i < cells.length; i++) i];
-  // 日期、時間分兩欄：日期那格沒寫幾點就接上時間那一欄
-  (DateTime, bool)? when(List<String> r) {
-    final t = posCellTime(at(r, col.date));
-    if (t == null || col.time == null) return t;
-    // 有寫幾點就用它；剛好 00:00:00 多半是 Excel 的日期格自己補的，照樣接上時間那一欄（Codex P2）
-    if (t.$2 && (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0)) {
-      return t;
-    }
-    final hm = RegExp(r'^(\d{1,2}):(\d{2})(?::(\d{2}))?$')
-        .firstMatch(at(r, col.time!).replaceAll('：', ':'));
-    if (hm == null) return t;
-    final hh = int.parse(hm[1]!),
-        mi = int.parse(hm[2]!),
-        ss = int.parse(hm[3] ?? '0');
-    if (hh > 23 || mi > 59 || ss > 59) return t;
-    return (DateTime(t.$1.year, t.$1.month, t.$1.day, hh, mi, ss), true);
-  }
+  (DateTime, bool)? when(List<String> r) => _when(r, col);
 
-  final hasTimes = !col.bizDate &&
-      body.any((i) {
-        final t = when(cells[i]);
-        return t != null &&
-            t.$2 &&
-            (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0);
-      });
+  final hasTimes = !col.bizDate && body.any((i) => _timed(when(cells[i])));
   final cutoff = cutoffMinutes ?? bizCutoffMinutes;
   final today = currentBizDate(now, cutoffMinutes: cutoff);
 
