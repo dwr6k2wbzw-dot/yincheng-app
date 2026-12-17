@@ -37,9 +37,10 @@ int? payrollTotal({
   double insurance = 0,
   double deduction = 0,
   PayExtras extras = const PayExtras(),
+  LsaHours lsa = const LsaHours(),
 }) {
   if (base == null) return null;
-  bonus += extras.income;
+  bonus += extras.income + lsa.extra(payType: payType, base: base, otMode: otMode);
   deduction += extras.deduction;
   return switch (payType) {
     'daily' => roundYuan(base * (days ?? 0) + bonus - deduction),
@@ -50,6 +51,148 @@ int? payrollTotal({
         deduction +
         (otMode == 'lsa' ? base / 240 * (1.34 * otHours + 1.67 * otHours2) : (otHours + otHours2) * otRate)),
   };
+}
+
+/// 時薪、日薪的加班、休息日、國定假日（ops 0283，必修 #7）旁邊固定寫的提醒
+const lsaNote = '依勞基法試算，請自行確認';
+
+/// 時薪、日薪的人在「依勞基法」的店：平日加班、休息日出勤、國定假日（含例假）出勤的時數（ops 0283）。
+/// 打卡帶入：一天超過 8 小時的部分是平日加班（第 9–10 小時、第 11 小時起）；週一到週日第 6 個上班日當休息日
+/// （前 2 小時、第 3–8 小時、第 9 小時起）；國定假日、同一週第 7 個上班日當國定假日加倍（每天最多 8 小時）。
+/// 加發的只有「加成」那一部分：上班時數本身已經照時薪、日薪算過一次。
+class LsaHours {
+  /// 平日加班：第 9–10 小時、第 11 小時起
+  final double ot1, ot2;
+  /// 休息日：前 2 小時、第 3–8 小時、第 9 小時起
+  final double rest1, rest2, rest3;
+  /// 國定假日（含例假）出勤時數（每天最多 8 小時；時薪用）
+  final double hol;
+  /// 國定假日（含例假）出勤天數（日薪用：加發一日工資）
+  final double holDays;
+  const LsaHours({this.ot1 = 0, this.ot2 = 0, this.rest1 = 0, this.rest2 = 0, this.rest3 = 0, this.hol = 0, this.holDays = 0});
+
+  /// 薪資列上的七格（lsa_ot1…lsa_hol_days）
+  factory LsaHours.fromRow(Map<String, dynamic> r) => LsaHours(
+        ot1: _num(r['lsa_ot1']),
+        ot2: _num(r['lsa_ot2']),
+        rest1: _num(r['lsa_rest1']),
+        rest2: _num(r['lsa_rest2']),
+        rest3: _num(r['lsa_rest3']),
+        hol: _num(r['lsa_hol']),
+        holDays: _num(r['lsa_hol_days']),
+      );
+
+  /// 打卡／班表帶入的分類（lsa_auto、sched_lsa：ot1…hol_days）；沒有＝null
+  static LsaHours? fromAuto(dynamic j) {
+    if (j is! Map) return null;
+    return LsaHours(
+      ot1: _num(j['ot1']),
+      ot2: _num(j['ot2']),
+      rest1: _num(j['rest1']),
+      rest2: _num(j['rest2']),
+      rest3: _num(j['rest3']),
+      hol: _num(j['hol']),
+      holDays: _num(j['hol_days']),
+    );
+  }
+
+  /// 存檔時併進 p_more 的七格
+  Map<String, dynamic> toJson() => {
+        'lsa_ot1': ot1,
+        'lsa_ot2': ot2,
+        'lsa_rest1': rest1,
+        'lsa_rest2': rest2,
+        'lsa_rest3': rest3,
+        'lsa_hol': hol,
+        'lsa_hol_days': holDays,
+      };
+
+  List<double> get _all => [ot1, ot2, rest1, rest2, rest3, hol, holDays];
+  bool get isZero => _all.every((v) => v == 0);
+  bool sameAs(LsaHours o) {
+    final a = _all, b = o._all;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
+
+  /// 這個月加發的金額（還沒四捨五入；同資料庫 app.payroll_lsa_extra）。
+  /// 只有「依勞基法」的店、時薪或日薪才有；其他一律 0（小城外、隱城是固定時薪，不受影響）
+  /// - 時薪：時薪 ×（0.34×平日第 9–10 小時＋0.67×第 11 小時起＋0.34×休息日前 2 小時＋0.67×第 3–8 小時＋1.67×第 9 小時起＋國定假日時數）
+  /// - 日薪：日薪÷8 ×（1.34×平日第 9–10 小時＋1.67×第 11 小時起＋0.34×休息日前 2 小時＋0.67×第 3–8 小時＋2.67×第 9 小時起）＋日薪×國定假日天數
+  double extra({required String payType, required double? base, required String otMode}) {
+    if (otMode != 'lsa' || base == null) return 0;
+    return switch (payType) {
+      'hourly' => base * (0.34 * ot1 + 0.67 * ot2 + 0.34 * rest1 + 0.67 * rest2 + 1.67 * rest3 + hol),
+      'daily' => base * (1.34 * ot1 + 1.67 * ot2 + 0.34 * rest1 + 0.67 * rest2 + 2.67 * rest3) / 8 + base * holDays,
+      _ => 0,
+    };
+  }
+}
+
+/// 打卡／班表帶入時，一天被算成什麼：rest 休息日、hol 國定假日、off 同一週第 7 個上班日（例假，比照國定假日）、work 一般上班超過 8 小時
+typedef LsaDay = ({DateTime day, double hours, String kind});
+
+List<LsaDay> lsaDaysFrom(dynamic auto) => [
+      if (auto is Map)
+        for (final d in (auto['days'] as List? ?? const []))
+          if (d is Map) (day: _date(d['d']), hours: _num(d['h']), kind: d['k'] as String? ?? 'work'),
+    ];
+
+String lsaDayKindLabel(String k) => switch (k) { 'rest' => '休息日', 'hol' => '國定假日', 'off' => '例假（一週第 7 天）', _ => '超過 8 小時' };
+
+/// 國定假日（勞動部公告的勞工放假日，只算當天，不含公務員的補假；同資料庫 app.lsa_holidays，ops 0283）
+final lsaHolidays = <DateTime>{
+  for (final d in const [
+    '2026-01-01', '2026-02-15', '2026-02-16', '2026-02-17', '2026-02-18', '2026-02-19', '2026-02-28', '2026-04-04',
+    '2026-04-05', '2026-05-01', '2026-06-19', '2026-09-25', '2026-09-28', '2026-10-10', '2026-10-25', '2026-12-25',
+    '2027-01-01', '2027-02-04', '2027-02-05', '2027-02-06', '2027-02-07', '2027-02-08', '2027-02-28', '2027-04-04',
+    '2027-04-05', '2027-05-01', '2027-06-09', '2027-09-15', '2027-09-28', '2027-10-10', '2027-10-25', '2027-12-25',
+  ])
+    DateTime.parse(d),
+};
+
+/// 每天的上班時數 → 這個月的分類（同資料庫 app.payroll_lsa_breakdown；示範版、測試用）。
+/// [byDay] 要從 [month] 第一天那一週的週一開始給（才知道月初那幾天是一週第幾個上班日）；只算 [month] 裡的日子
+({LsaHours hours, List<LsaDay> days}) lsaBreakdown(DateTime month, Map<DateTime, double> byDay, {Set<DateTime>? holidays}) {
+  final hol = holidays ?? lsaHolidays;
+  // 給的每一天都算一個上班日（同資料庫：打卡帶入只給有時數的日子，班表帶入連沒設時間的班也算）
+  final sorted = byDay.entries.toList()..sort((a, b) => a.key.compareTo(b.key));
+  final nth = <DateTime, int>{};
+  DateTime? week;
+  var n = 0;
+  for (final e in sorted) {
+    final d = DateTime(e.key.year, e.key.month, e.key.day);
+    final w = d.subtract(Duration(days: d.weekday - 1));
+    if (w != week) {
+      week = w;
+      n = 0;
+    }
+    nth[d] = ++n;
+  }
+  double ot1 = 0, ot2 = 0, r1 = 0, r2 = 0, r3 = 0, h = 0, hd = 0;
+  final days = <LsaDay>[];
+  for (final e in sorted) {
+    final d = DateTime(e.key.year, e.key.month, e.key.day), v = e.value;
+    if (d.year != month.year || d.month != month.month) continue;
+    final kind = hol.contains(d) ? 'hol' : (nth[d]! >= 7 ? 'off' : (nth[d] == 6 ? 'rest' : 'work'));
+    double clamp(double x, double hi) => x < 0 ? 0 : (x > hi ? hi : x);
+    if (kind == 'rest') {
+      r1 += clamp(v, 2);
+      r2 += clamp(v - 2, 6);
+      r3 += clamp(v - 8, double.infinity);
+    } else {
+      ot1 += clamp(v - 8, 2);
+      ot2 += clamp(v - 10, double.infinity);
+    }
+    if (kind == 'hol' || kind == 'off') {
+      h += clamp(v, 8);
+      hd += 1;
+    }
+    if (kind != 'work' || v > 8) days.add((day: d, hours: v, kind: kind));
+  }
+  return (hours: LsaHours(ot1: ot1, ot2: ot2, rest1: r1, rest2: r2, rest3: r3, hol: h, holDays: hd), days: days);
 }
 
 /// 時數只能是 0.5 小時的倍數（老闆 2026-11-15：打卡每段取整到半小時，手動輸入也一樣）
@@ -179,6 +322,16 @@ class PayrollRow {
   final double? autoOtHours, autoOtHours2;
   /// 店長手動改過加班時數（跟核准帶入的不一樣），之後不會被蓋掉
   final bool otManual;
+  /// 時薪、日薪在「依勞基法」的店：平日加班、休息日、國定假日時數（ops 0283）
+  final LsaHours lsa;
+  /// 打卡帶入的分類（null＝沒有帶入：不用打卡的人、固定時薪的店、資料庫還沒更新）
+  final LsaHours? lsaAuto;
+  /// 打卡帶入時哪幾天被算成休息日、國定假日、超過 8 小時
+  final List<LsaDay> lsaDays;
+  /// 店長手動改過（跟打卡帶入的不一樣），重新帶入不會蓋掉
+  final bool lsaManual;
+  /// 這個人會算勞基法的加班、休息日、國定假日（依勞基法的店、時薪或日薪）
+  bool get lsaApplies => otMode == 'lsa' && (payType == 'hourly' || payType == 'daily');
   const PayrollRow({
     required this.personId,
     required this.name,
@@ -211,6 +364,10 @@ class PayrollRow {
     this.autoOtHours,
     this.autoOtHours2,
     this.otManual = false,
+    this.lsa = const LsaHours(),
+    this.lsaAuto,
+    this.lsaDays = const [],
+    this.lsaManual = false,
   }) : slipName = slipName ?? name;
   factory PayrollRow.fromRow(Map<String, dynamic> r) => PayrollRow(
         personId: r['person_id'] as String,
@@ -244,6 +401,10 @@ class PayrollRow {
         autoOtHours: _numOrNull(r['auto_ot_hours']),
         autoOtHours2: _numOrNull(r['auto_ot_hours2']),
         otManual: r['ot_manual'] as bool? ?? false,
+        lsa: LsaHours.fromRow(r),
+        lsaAuto: LsaHours.fromAuto(r['lsa_auto']),
+        lsaDays: lsaDaysFrom(r['lsa_auto']),
+        lsaManual: r['lsa_manual'] as bool? ?? false,
       );
 
   bool get published => status == 'published';
@@ -324,6 +485,8 @@ class PayrollSlip {
   final double insurance;
   final double deduction;
   final PayExtras extras;
+  /// 時薪、日薪的平日加班、休息日、國定假日時數（ops 0283；只有依勞基法的店才會有）
+  final LsaHours lsa;
   /// 公司登記全名（薪資單抬頭）；沒設就用店名
   final String? companyName;
   final String? note;
@@ -347,6 +510,7 @@ class PayrollSlip {
     this.insurance = 0,
     this.deduction = 0,
     this.extras = const PayExtras(),
+    this.lsa = const LsaHours(),
     this.companyName,
     this.note,
     this.gross,
@@ -369,6 +533,7 @@ class PayrollSlip {
         insurance: _num(r['insurance']),
         deduction: _num(r['deduction']),
         extras: PayExtras.fromRow(r),
+        lsa: LsaHours.fromRow(r),
         companyName: r['company_name'] as String?,
         note: r['note'] as String?,
         gross: _numOrNull(r['gross']),
@@ -392,6 +557,7 @@ class PayrollSlip {
         insurance: r.insurance,
         deduction: r.deduction,
         extras: r.extras,
+        lsa: r.lsa,
         companyName: companyName,
         note: r.note,
         gross: r.gross,
@@ -408,6 +574,27 @@ class PayrollSlip {
 
   static String _n(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toString();
   static double _r(double v) => roundYuan(v).toDouble();
+
+  /// 時薪、日薪的勞基法加成（ops 0283）：平日加班、休息日出勤、國定假日加倍，各一行；有時數才列。
+  /// 上班時數本身已經算在「時薪」「日薪」那一行，這裡只列加發的部分
+  List<SlipLine> lsaLines() {
+    final b = baseAmount;
+    if (otMode != 'lsa' || b == null || (payType != 'hourly' && payType != 'daily')) return const [];
+    final daily = payType == 'daily';
+    final unit = daily ? '${_n(b)}÷8' : _n(b);
+    final per = daily ? b / 8 : b;
+    final ot = daily ? [(1.34, lsa.ot1), (1.67, lsa.ot2)] : [(0.34, lsa.ot1), (0.67, lsa.ot2)];
+    final rest = [(0.34, lsa.rest1), (0.67, lsa.rest2), (daily ? 2.67 : 1.67, lsa.rest3)];
+    double sum(List<(double, double)> t) => t.fold(0.0, (a, e) => a + e.$1 * e.$2);
+    String terms(List<(double, double)> t) => [for (final e in t) if (e.$2 > 0) '${_n(e.$1)}×${_n(e.$2)}'].join('＋');
+    final hol = daily ? lsa.holDays : lsa.hol;
+    return [
+      if (sum(ot) > 0) (label: '平日加班', detail: '$unit ×（${terms(ot)} 小時）', amount: _r(per * sum(ot))),
+      if (sum(rest) > 0) (label: '休息日出勤', detail: '$unit ×（${terms(rest)} 小時）', amount: _r(per * sum(rest))),
+      if (hol > 0)
+        (label: '國定假日加倍', detail: '${_n(b)} × ${_n(hol)} ${daily ? '天' : '小時'}', amount: _r(b * hol)),
+    ];
+  }
 
   /// 收入那一欄（不含進位調整）：本薪、加班費、全勤獎金、獎金、自訂收入。有金額才列；金額都是正的、四捨五入到元
   List<SlipLine> _incomeItems() {
@@ -426,6 +613,7 @@ class PayrollSlip {
               : '${_n(otHours + otHours2)} 小時 × ${_n(otRate)}',
           amount: otPay().toDouble()
         ),
+      ...lsaLines(),
       if (extras.attendanceBonus != 0) (label: '全勤獎金', detail: '', amount: _r(extras.attendanceBonus)),
       if (bonus != 0) (label: '獎金', detail: '', amount: _r(bonus)),
       for (final i in extras.items)
@@ -499,6 +687,10 @@ class PayrollEstimateRow {
   final bool published;
   /// 店長自己那一列：金額都是 null
   final bool hidden;
+  /// 依勞基法的店、時薪或日薪：照班表分出來的平日加班、休息日、國定假日（ops 0283；照薪資草稿算時是 null）
+  final LsaHours? schedLsa;
+  /// 算進預估的勞基法加成（平日加班、休息日、國定假日；沒有＝null 或 0）
+  final double? lsaExtra;
   const PayrollEstimateRow({
     required this.personId,
     required this.name,
@@ -515,6 +707,8 @@ class PayrollEstimateRow {
     this.actual,
     this.published = false,
     this.hidden = false,
+    this.schedLsa,
+    this.lsaExtra,
   });
   factory PayrollEstimateRow.fromRow(Map<String, dynamic> r) => PayrollEstimateRow(
         personId: r['person_id'] as String,
@@ -532,6 +726,8 @@ class PayrollEstimateRow {
         actual: _numOrNull(r['actual']),
         published: r['published'] as bool? ?? false,
         hidden: r['hidden'] as bool? ?? false,
+        schedLsa: LsaHours.fromAuto(r['sched_lsa']),
+        lsaExtra: _numOrNull(r['lsa_extra']),
       );
 
   /// 一行說明怎麼算的，例如「時薪 200 × 29.5 小時（班表）」
@@ -540,12 +736,14 @@ class PayrollEstimateRow {
     String g(num v) => v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
     final r = rate == null ? '' : ' ${g(rate!)}';
     final src = basis == 'payroll' ? '薪資草稿' : '班表';
+    // 依勞基法的加成（ops 0283）：只有時薪、日薪，而且有金額才寫
+    final lsa = (lsaExtra ?? 0) > 0 && (payType == 'daily' || payType == 'hourly') ? '＋加班、假日加成 ${g(lsaExtra!)}' : '';
     return switch (payType) {
       _ when basis == 'none' => '沒有薪資資料',
       _ when basis == 'exempt' => '不計薪',
       'monthly' => '月薪$r',
-      'daily' => '日薪$r × ${n(days ?? 0)} 天（$src）',
-      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時（$src）',
+      'daily' => '日薪$r × ${n(days ?? 0)} 天$lsa（$src）',
+      'hourly' => '時薪$r × ${n(hours ?? 0)} 小時$lsa（$src）',
       _ => '',
     };
   }

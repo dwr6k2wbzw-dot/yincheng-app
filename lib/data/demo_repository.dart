@@ -9058,6 +9058,7 @@ class DemoRepository implements Repository {
       insurance: r.insurance,
       deduction: r.deduction,
       extras: r.extras,
+      lsa: r.lsa,
     );
     return PayrollRow(
       personId: r.personId,
@@ -9085,6 +9086,10 @@ class DemoRepository implements Repository {
       autoOtHours: r.autoOtHours,
       autoOtHours2: r.autoOtHours2,
       otManual: r.otManual,
+      lsa: r.lsa,
+      lsaAuto: r.lsaAuto,
+      lsaDays: r.lsaDays,
+      lsaManual: r.lsaManual,
       gross: g?.toDouble(),
       editable: (status ?? r.status) == 'draft',
       missingRate: r.baseAmount == null,
@@ -9151,6 +9156,8 @@ class DemoRepository implements Repository {
             insurance: old?.insurance ?? (type == 'daily' ? 0 : prev?.insurance ?? 0),
             deduction: old?.deduction ?? 0,
             note: old?.note,
+            // 勞基法的加班、休息日、國定假日（ops 0283）：自己開的店沒有打卡，照自己填的；月薪的人清掉
+            lsa: type == 'monthly' ? const LsaHours() : old?.lsa ?? const LsaHours(),
           ),
           status: 'draft',
         );
@@ -9174,6 +9181,10 @@ class DemoRepository implements Repository {
           };
       final auto = storeId == 'yc' && _seedPerson(p.id);
       final sched = _schedPay(sm, p.id);
+      // 依勞基法的店、時薪或日薪（ops 0283）：範例店假裝打卡跟班表一樣，照班表分出平日加班、休息日、國定假日；
+      // 手動改過的不蓋掉（同正式 payroll_prepare）
+      final la = auto && _payOt.otMode == 'lsa' && type != 'monthly' ? await _schedLsa(storeId, month, sm, p.id) : null;
+      final lsaKeep = old != null && (old.lsaManual || (old.lsaAuto == null && !old.lsa.isZero));
       // 示範：勞保、健保、眷屬健保跟正式的一樣先帶上個月的（第四份報告 Q26：原本每個月都給同一組數字，改過的不會帶過去）；
       // 前面都沒有月份的才給一組範例數字，畫面才看得到新格式
       final prev = old == null ? _payPrev(storeId, p.id, month) : null;
@@ -9229,12 +9240,50 @@ class DemoRepository implements Repository {
           insurance: type == 'daily' ? 0 : old?.insurance ?? prev?.insurance ?? 0,
           deduction: old?.deduction ?? 0,
           note: old?.note,
+          lsa: type == 'monthly'
+              ? const LsaHours()
+              : la == null
+              ? old?.lsa ?? const LsaHours()
+              : lsaKeep
+              ? old.lsa
+              : la.hours,
+          lsaAuto: type == 'monthly' ? null : la?.hours ?? old?.lsaAuto,
+          lsaDays: type == 'monthly' ? const [] : la?.days ?? old?.lsaDays ?? const [],
+          lsaManual: type != 'monthly' && la != null && lsaKeep,
         ),
         status: 'draft',
       );
     }
     _payStatus[k] = 'draft';
     return rows.length;
+  }
+
+  /// 班表上這個人每天的時數（ops 0283 勞基法分類用；沒設時間的班算 0，跟 [_schedPay] 一樣）
+  Map<DateTime, double> _schedByDay(ShiftMonth sm, String personId) {
+    final codeHours = {
+      for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
+        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {}),
+    };
+    return {
+      for (final e in (sm.marks[personId] ?? const <int, String>{}).entries)
+        if (ShiftMonth.isOn(e.value))
+          DateTime(sm.month.year, sm.month.month, e.key): e.value == 'O' ? 0.0 : ShiftMonth.hoursOf(e.value, codeHours),
+    };
+  }
+
+  /// 照班表分出這個月的平日加班、休息日、國定假日（同資料庫 app.payroll_lsa_breakdown）；
+  /// 月初那一週從上個月的週一開始算，才知道月初是一週第幾個上班日
+  Future<({LsaHours hours, List<LsaDay> days})> _schedLsa(String storeId, DateTime month, ShiftMonth sm, String personId) async {
+    final first = DateTime(month.year, month.month, 1);
+    final byDay = _schedByDay(sm, personId);
+    if (first.weekday != DateTime.monday) {
+      final from = first.subtract(Duration(days: first.weekday - 1));
+      final prev = await shiftMonth(storeId, DateTime(month.year, month.month - 1));
+      for (final e in _schedByDay(prev, personId).entries) {
+        if (!e.key.isBefore(from)) byDay[e.key] = e.value;
+      }
+    }
+    return lsaBreakdown(month, byDay);
   }
 
   ({double h1, double h2}) _demoOt(String person, DateTime month) {
@@ -9324,6 +9373,11 @@ class DemoRepository implements Repository {
     final k = _payKey(storeId, month), sm = await shiftMonth(storeId, month);
     final pub = _payStatus[k] == 'published',
         self = _isManager ? _mePid : null; // 店長自己那一列（原本拿第一位＝老闆阿明）
+    // 依勞基法的店（ops 0283）：時薪、日薪照班表分出平日加班、休息日、國定假日，加成算進預估
+    final schedLsa = {
+      if (_payOt.otMode == 'lsa')
+        for (final p in sm.people) p.id: await _schedLsa(storeId, month, sm, p.id),
+    };
     return PayrollEstimate([
       for (final (i, p) in sm.people.indexed)
         // 不再加入排班、這個月也沒有班（例：離職日之前的月份才有班）：不列（重測 12/10，跟正式版 payroll_in_period 一樣）
@@ -9353,13 +9407,16 @@ class DemoRepository implements Repository {
             final extra = type == 'monthly'
                 ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
                 : 0.0;
+            final sl = type == 'monthly' ? null : schedLsa[p.id]?.hours;
+            final lsaExtra = roundYuan(sl?.extra(payType: type, base: base, otMode: _payOt.otMode) ?? 0).toDouble();
             final est =
                 switch (type) {
                   'daily' => base * (days + leave),
                   'hourly' => base * hours,
                   _ => base,
                 } +
-                extra;
+                extra +
+                lsaExtra;
             final hide = p.id == self;
             return PayrollEstimateRow(
               personId: p.id,
@@ -9372,11 +9429,13 @@ class DemoRepository implements Repository {
               schedDays: days,
               schedHours: hours,
               untimed: untimed,
-              extra: hide ? null : extra,
+              extra: hide ? null : extra + lsaExtra,
               estimate: hide ? null : est,
               actual: !hide && pub ? row?.laborCost : null, // 已發布：人事成本（同資料庫 0208）
               published: pub,
               hidden: hide,
+              schedLsa: hide ? null : sl,
+              lsaExtra: hide || sl == null ? null : lsaExtra,
             );
           }(),
       // 新來的（示範）不在班表名單：示範上當作這個月排了 3 班，沒薪率＝none、標了不計薪＝exempt（同 ops 0172）
@@ -9446,6 +9505,16 @@ class DemoRepository implements Repository {
         attendanceBonus: draft?.extras.attendanceBonus ?? 0,
         items: [for (final i in draft?.extras.items ?? const <PayItem>[]) if (i.income) i],
       );
+      // 依勞基法的店、時薪或日薪（ops 0283）：照薪資草稿算就用草稿填的時數，照班表算就照班表分類
+      final otm = draft?.otMode ?? _payOt.otMode;
+      final sl = typ == 'monthly' || otm != 'lsa'
+          ? null
+          : basis == 'payroll'
+          ? draft?.lsa
+          : (await _schedLsa(storeId, month, sm, p.id)).hours;
+      final lsaExtra = typ == 'monthly' || otm != 'lsa'
+          ? null
+          : roundYuan(sl?.extra(payType: typ, base: amt, otMode: otm) ?? 0).toDouble();
       int? gross(double? d, double? h) => payrollTotal(
             payType: typ,
             base: amt,
@@ -9457,6 +9526,7 @@ class DemoRepository implements Repository {
             otRate: draft?.otRate ?? _payOt.otRate,
             bonus: draft?.bonus ?? 0,
             extras: income,
+            lsa: sl ?? const LsaHours(),
           );
       rows.add(PayrollEstimateRow(
         personId: p.id,
@@ -9473,6 +9543,8 @@ class DemoRepository implements Repository {
         estimate: gross(useDays, useHours)?.toDouble(),
         actual: pub && draft != null ? draft.laborCost : null, // 已發布：人事成本（同資料庫 0208：實際入帳＋代扣）
         published: pub,
+        schedLsa: basis == 'schedule' ? sl : null,
+        lsaExtra: lsaExtra,
       ));
     }
     return PayrollEstimate(rows);
@@ -9528,6 +9600,7 @@ class DemoRepository implements Repository {
     double insurance = 0,
     double deduction = 0,
     PayExtras? extras,
+    LsaHours? lsa,
     String? note,
     String? reason,
   }) async {
@@ -9543,6 +9616,16 @@ class DemoRepository implements Repository {
       throw Exception('message: 日薪制不扣勞健保,');
     if ([hours, otHours, otHours2].any((v) => v != null && !isHalfHour(v))) {
       throw Exception('message: 時數只能填 0.5 小時的倍數,');
+    }
+    // 勞基法的加班、休息日、國定假日（同資料庫 0283 payroll_save_entry）
+    final lh = lsa ?? r.lsa;
+    if (lsa != null) {
+      final v = lsa.toJson().values.cast<double>();
+      if (v.any((x) => x < 0 || !isHalfHour(x))) throw Exception('message: 時數只能填 0.5 小時的倍數,');
+      if (lsa.holDays % 1 != 0) throw Exception('message: 國定假日天數只能填整數,');
+      if (!lsa.isZero && (r.otMode != 'lsa' || r.payType == 'monthly')) {
+        throw Exception('message: 加班、休息日、國定假日的時數只有「依勞基法」的店、時薪或日薪的人才能填,');
+      }
     }
     final ex = extras ?? r.extras;
     if (r.payType == 'daily' &&
@@ -9577,6 +9660,10 @@ class DemoRepository implements Repository {
             : r.otMode == 'lsa'
             ? (otHours != r.autoOtHours || otHours2 != (r.autoOtHours2 ?? 0))
             : otHours + otHours2 != r.autoOtHours! + (r.autoOtHours2 ?? 0),
+        lsa: lh,
+        lsaAuto: r.lsaAuto,
+        lsaDays: r.lsaDays,
+        lsaManual: r.lsaAuto == null ? r.lsaManual : !lh.sameAs(r.lsaAuto!),
       ),
     );
     if (ex.cashPaid > (n.gross ?? 0)) {
