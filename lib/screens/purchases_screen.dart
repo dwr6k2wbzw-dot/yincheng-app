@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/sales_tax.dart';
 import '../data/purchase_items_math.dart';
 import '../data/repository.dart';
 import '../data/vendor_rules.dart';
@@ -935,7 +936,9 @@ class _PurchaseDraft {
       required this.memo,
       this.photo,
       required this.noReceipt,
-      required this.items});
+      required this.items,
+      this.inputInvoice = false,
+      this.inputTouched = false});
   final String requestId;
   final String paidBy;
   final DateTime? date;
@@ -948,6 +951,9 @@ class _PurchaseDraft {
   final String? photo;
   final bool noReceipt;
   final List<PurchaseItem> items;
+  // 有進項發票（ops 0288）：自己點過的照留著，帶回來不再照廠商改掉（Codex P2）
+  final bool inputInvoice;
+  final bool inputTouched;
 }
 
 /// 隱城新增進貨：各付款方式不提供的進貨類別（老闆 2026-10-11 決定）
@@ -1008,6 +1014,51 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           : const <String>{};
   bool _isReturn = false;
   bool _noReceipt = false; // 沒有照片時一定要勾「缺憑」才能儲存（老闆 2026-10-12）
+  // 有進項發票（ops 0288，收費前 資料準確性 5）：只有公版老闆、課稅方式是一般營業人才顯示；
+  // 新增時照同一家廠商上一筆帶入，自己點過就不再帶
+  bool _inputShown = false; // 公版老闆、讀得到（修改時讀得到原本有沒有勾）
+  bool _inputInvoice = false;
+  bool? _inputStart; // 修改時原本有沒有勾
+  bool _inputTouched = false;
+  Map<String, bool> _inputByVendor = const {};
+  // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
+  final _taxByMonth = <DateTime, SalesTaxMode?>{};
+  final _taxLoading = <DateTime>{};
+  DateTime get _bookMonth => DateTime((_date ?? DateTime.now()).year, (_date ?? DateTime.now()).month);
+
+  /// 這筆進貨那個月是一般營業人才顯示（還沒讀到那個月＝先不顯示，讀到再出來）
+  bool get _inputVisible {
+    if (!_inputShown) return false;
+    final m = _bookMonth;
+    if (!_taxByMonth.containsKey(m)) {
+      _loadTaxMonth(m);
+      return false;
+    }
+    return _taxByMonth[m] == SalesTaxMode.general;
+  }
+
+  Future<void> _loadTaxMonth(DateTime m) async {
+    if (_taxLoading.contains(m) || !mounted) return;
+    _taxLoading.add(m);
+    final repo = AppScope.of(context).repo;
+    final id = widget.membership.storeId;
+    SalesTaxMode? mode;
+    try {
+      final ms = await repo.plMonthSettings(id, [m]);
+      mode = ms == null ? await repo.salesTaxMode(id) : ms[m]?.taxMode;
+    } catch (_) {
+      mode = null; // 讀不到就不顯示
+    }
+    _taxByMonth[m] = mode;
+    if (mounted) setState(() {});
+  }
+
+  void _inputFromVendor() {
+    if (_inputTouched || widget.editing != null || !_inputShown) return;
+    // 沒有這家廠商的紀錄（或清空廠商）＝不勾，不沿用上一家帶入的（Codex P2）
+    final v = _inputByVendor[_vendor.text.trim()] ?? false;
+    if (v != _inputInvoice && mounted) setState(() => _inputInvoice = v);
+  }
   bool _saving = false;
   // 改了沒存就按返回先問（掌櫃功能測試 #20 第二輪複查：新增進貨填到一半按返回沒提醒）
   String? _start; // 表單讀完時的內容；修改舊的進貨用來比有沒有改
@@ -1075,6 +1126,18 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           await _recentMonthlyVendors(repo, id, _rules, r[2] as DateTime);
     } catch (_) {} // 讀不到時清單只剩「手動新增廠商」
     _sups = r[1] as List<Supplier>;
+    if (AppConfig.selfSignup && widget.membership.role == Role.owner) {
+      try {
+        if (e != null) {
+          _inputStart = await repo.purchaseInputInvoice(e.id);
+          _inputInvoice = _inputStart ?? false;
+          _inputShown = _inputStart != null; // 讀不到就不顯示（存的時候也不動）
+        } else {
+          _inputByVendor = await repo.inputInvoiceByVendor(id);
+          _inputShown = true;
+        }
+      } catch (_) {} // 讀不到不影響新增
+    }
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(
         r[0] as List<CostCategory>, id, widget.membership.storeName);
@@ -1101,10 +1164,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _memo.text = d.memo;
       _photo = d.photo;
       _noReceipt = d.noReceipt;
+      _inputInvoice = d.inputInvoice;
+      _inputTouched = d.inputTouched;
       _items = d.items;
       _restored = true;
     }
     _ready = true;
+    _inputFromVendor();
+    _vendor.addListener(_inputFromVendor);
     _start = _snap();
     return (_cats, r[1] as List<Supplier>);
   }
@@ -1153,6 +1220,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _memo.text.trim(),
         _photo?.length,
         _noReceipt,
+        _inputInvoice,
         for (final i in _items)
           '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
       ].join('\u0001');
@@ -1223,6 +1291,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _photoVendor = _photoAmount = _photoCategory = null;
       _photoDate = _dateBeforePhoto = null;
       _date = bizToday(); // 日期回到今天的營業日
+      // 進項發票也回到沒手動勾的樣子，下一張照它自己的廠商帶（Codex P2）
+      _inputInvoice = false;
+      _inputTouched = false;
     });
   }
 
@@ -1247,13 +1318,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             memo: _memo.text,
             photo: _photo,
             noReceipt: _noReceipt,
-            items: _items);
+            items: _items,
+            inputInvoice: _inputInvoice,
+            inputTouched: _inputTouched);
       } else {
         _drafts.remove(_draftKey);
       }
     }
     _amount.dispose();
     _memo.dispose();
+    _vendor.removeListener(_inputFromVendor);
     _vendor.dispose();
     _vendorFocus.dispose();
     super.dispose();
@@ -1703,6 +1777,20 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             ),
           if (_photoErr != null && _photo == null && !_noReceipt)
             FieldNote(_photoErr!),
+          if (_inputVisible)
+            CheckboxListTile(
+              key: const Key('input-invoice'),
+              contentPadding: EdgeInsets.zero,
+              controlAffinity: ListTileControlAffinity.leading,
+              value: _inputInvoice,
+              onChanged: (v) => setState(() {
+                _inputInvoice = v ?? false;
+                _inputTouched = true;
+              }),
+              title: const Text('有進項發票（可扣營業稅）'),
+              subtitle: const Text('廠商開了有統編的發票才勾；損益的營業稅會扣掉這筆的進項（金額 × 5/105）',
+                  style: TextStyle(fontSize: AppType.small)),
+            ),
         ]),
       );
 
@@ -1908,6 +1996,15 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       );
       markOverviewDataChanged();
       if (itemsToSave != null) app.stockRevision.value++;
+      // 有進項發票（ops 0288）：進貨存好之後另外記；沒存到不影響進貨本身
+      final inputChanged = widget.editing == null ? _inputInvoice : _inputInvoice != _inputStart;
+      if (_inputVisible && inputChanged) {
+        try {
+          await app.repo.setPurchaseInputInvoice(savedId, _inputInvoice);
+        } catch (e) {
+          if (mounted) showMessage(context, '進貨存好了，但「有進項發票」沒存到：${friendlyError(e)}', error: true);
+        }
+      }
       if (mounted) {
         _saved = true;
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）

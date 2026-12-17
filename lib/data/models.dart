@@ -118,6 +118,8 @@ class MonthlySummary {
   final double deliveryFee;
   final double cashDiff;
   final int cashDays;
+  /// 用自己分類的店（ops 0288）：這個月的退款／折讓合計（手記＋點單跨日退款）。[revenue] 已經扣掉了
+  final double refund;
   MonthlySummary({
     required this.month,
     required this.revenue,
@@ -148,6 +150,7 @@ class MonthlySummary {
     this.deliveryFee = 0,
     this.cashDiff = 0,
     this.cashDays = 0,
+    this.refund = 0,
   });
 }
 
@@ -612,7 +615,8 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
         {Map<String, dynamic>? lines}) =>
     MonthlySummary(
       month: month,
-      revenue: _d(rev?['revenue']),
+      // 退款／折讓（ops 0288，公版）從營收扣：總覽、損益、打平、Excel 都用扣過的
+      revenue: _d(rev?['revenue']) - _d(lines?['refund']),
       guests: (_d(rev?['guests'])).round(),
       avgTicket: _dn(rev?['avg_ticket']),
       dailyAvgTicket: _dn(rev?['daily_avg_ticket']),
@@ -644,10 +648,13 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       deliveryFee: (lines?['delivery_fee'] as num?)?.toDouble() ?? 0,
       cashDiff: (lines?['cash_diff'] as num?)?.toDouble() ?? 0,
       cashDays: (lines?['cash_days'] as num?)?.toInt() ?? 0,
+      refund: _d(lines?['refund']),
     );
 
 DailyRevenue dailyFromRow(Map<String, dynamic> r) =>
-    DailyRevenue(_date(r['biz_date'])!, _d(r['revenue']), (_d(r['guests'])).round(), event: r['kind'] == 'event');
+    // 退款／折讓（ops 0288，公版才有這兩欄）從那天的營收扣
+    DailyRevenue(_date(r['biz_date'])!, _d(r['revenue']) - _d(r['refund']) - _d(r['pos_refund']), (_d(r['guests'])).round(),
+        event: r['kind'] == 'event');
 
 double toDouble(dynamic v) => _d(v);
 DateTime? toDate(dynamic v) => _date(v);
@@ -692,6 +699,13 @@ class RevenueEntry {
   /// 應有現金（「現金」那一個收款方式的金額，資料庫算；只讀）、這天外送平台的抽成（資料庫照當時的抽成 % 算；只讀）
   final double? cashExpected;
   final double? deliveryFee;
+  /// 退款／折讓（ops 0288，只有公版）：手記的，記在退款那天、從當天營收扣；點單跨日退款（只讀，點單自己寫）
+  final double refund;
+  final double posRefund;
+  /// 點單跨日退款裡從收銀機退現金的部分（只讀）：應有現金要扣掉
+  final double posRefundCash;
+  /// 手記退款裡從收銀機退現金的部分（ops 0295，只有公版）：應有現金也要扣掉，不然同一筆退款會再被算成短收
+  final double refundCash;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -718,8 +732,15 @@ class RevenueEntry {
     this.cashCounted,
     this.cashExpected,
     this.deliveryFee,
+    this.refund = 0,
+    this.posRefund = 0,
+    this.posRefundCash = 0,
+    this.refundCash = 0,
     this.updatedAt,
   });
+
+  /// 這天要從營收扣的退款（手記＋點單）
+  double get refundTotal => refund + posRefund;
 
   /// 現金溢收（正）／短收（負）：有填實點現金才有
   double? get cashDiff => cashCounted == null || cashExpected == null ? null : cashCounted! - cashExpected!;
@@ -737,6 +758,10 @@ class RevenueEntry {
     String? gapReason,
     bool gapPending = false,
     double? cashCounted,
+    double refund = 0,
+    double posRefund = 0,
+    double posRefundCash = 0,
+    double refundCash = 0,
     String? updatedAt,
   }) {
     final b = set.buckets(lines);
@@ -756,8 +781,13 @@ class RevenueEntry {
       gapReason: gapReason,
       gapPending: gapPending,
       cashCounted: cashCounted,
-      cashExpected: set.cashExpected(lines),
+      // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
+      cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
       deliveryFee: set.deliveryFee(lines),
+      refund: refund,
+      posRefund: posRefund,
+      posRefundCash: posRefundCash,
+      refundCash: refundCash,
       updatedAt: updatedAt,
     );
   }
@@ -786,11 +816,21 @@ class RevenueEntry {
         cashCounted: cashCounted,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
+        refund: refund,
+        posRefund: posRefund,
+        posRefundCash: posRefundCash,
+        refundCash: refundCash,
         updatedAt: updatedAt,
       );
 
-  /// 差額標記（ops 0197）、實點現金（ops 0237）要送的欄位；只有公版送
-  Map<String, dynamic> gapValues() => {'gap_reason': gapReason, 'gap_pending': gapPending, 'cash_counted': cashCounted};
+  /// 差額標記（ops 0197）、實點現金（ops 0237）、退款／折讓（ops 0288）、手記退現金（ops 0295）要送的欄位；只有公版送
+  Map<String, dynamic> gapValues() => {
+        'gap_reason': gapReason,
+        'gap_pending': gapPending,
+        'cash_counted': cashCounted,
+        'refund': refund,
+        'refund_cash': refundCash > refund ? refund : refundCash,
+      };
 
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
@@ -821,6 +861,10 @@ class RevenueEntry {
         cashCounted: (r['cash_counted'] as num?)?.toDouble(),
         cashExpected: (r['cash_expected'] as num?)?.toDouble(),
         deliveryFee: (r['delivery_fee'] as num?)?.toDouble(),
+        refund: _d(r['refund']),
+        posRefund: _d(r['pos_refund']),
+        posRefundCash: _d(r['pos_refund_cash']),
+        refundCash: _d(r['refund_cash']),
         updatedAt: r['updated_at'] as String?,
       );
 
