@@ -40596,7 +40596,7 @@ return A.aP(r,s,"").toLowerCase()},
 cLR(a){var s,r=A.d47(a)
 if(r.length===0)return null
 s=A.al("(\u624b\u7e8c\u8cbb|\u8cbb\u7528|fee|\u7b46\u6578|\u6b21\u6578|count|\u6298\u6263|discount|\u9000\u6b3e|refund|\u627e\u96f6|change|tip|\u5c0f\u8cbb)",!0,!1,!1)
-if(s.b.test(r))return null
+if(s.b.test(a.toLowerCase()))return null
 s=A.al("^(ae|amex|\u7f8e\u570b\u904b\u901a|\u904b\u901a|americanexpress)",!0,!1,!1)
 if(s.b.test(r))return"amex"
 s=A.al("^(\u4fe1\u7528\u5361|\u5237\u5361|creditcard|card|visa|master|jcb|\u9280\u806f|unionpay)",!0,!1,!1)
