@@ -28,7 +28,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
   bool _started = false;
   late String? _seedKind = _kind;
 
-  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
   Repository get _repo => AppScope.of(context).repo;
 
   @override

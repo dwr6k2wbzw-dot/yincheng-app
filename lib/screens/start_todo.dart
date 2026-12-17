@@ -54,7 +54,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     revenue: r[1] as bool,
     purchases: r[2] as bool,
     focus: focus,
-    storeKind: StoreFeatures.of(m.storeName).storeKind,
+    storeKind: StoreFeatures.ofStore(m.storeId).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
     posMenu: r.length > 4 ? !((r[4] as PosMenu?)?.isEmpty ?? true) : null,

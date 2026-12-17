@@ -8,8 +8,8 @@ void main() {
   Membership as(Role r) => Membership(storeId: 's1', storeName: store, role: r, displayName: 'x');
   List<String> ids(Role r) => [for (final a in startActionsFor(as(r))) a.id];
 
-  setUp(() => StoreFeatures.remember(store, const StoreFeatures(schedule: true)));
-  tearDown(() => StoreFeatures.remember(store, null));
+  setUp(() => StoreFeatures.remember('s1', store, const StoreFeatures(schedule: true)));
+  tearDown(() => StoreFeatures.remember('s1', store, null));
 
   test('老闆、店長：營收、進貨、排班、打卡', () {
     expect(ids(Role.owner), ['revenue', 'purchases', 'schedule', 'attendance']);
@@ -23,7 +23,7 @@ void main() {
   });
 
   test('沒開班表的店不列排班', () {
-    StoreFeatures.remember(store, const StoreFeatures());
+    StoreFeatures.remember('s1', store, const StoreFeatures());
     expect(ids(Role.owner), ['revenue', 'purchases', 'attendance']);
   });
 

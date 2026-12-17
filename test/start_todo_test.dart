@@ -11,8 +11,8 @@ void main() {
   final owner = Membership(
       storeId: 's1', storeName: store, role: Role.owner, displayName: 'x');
   setUp(
-      () => StoreFeatures.remember(store, const StoreFeatures(schedule: true)));
-  tearDown(() => StoreFeatures.remember(store, null));
+      () => StoreFeatures.remember('s1', store, const StoreFeatures(schedule: true)));
+  tearDown(() => StoreFeatures.remember('s1', store, null));
 
   List<StartTodo> todos({
     OnboardingStatus s = const OnboardingStatus(),
@@ -125,7 +125,7 @@ void main() {
   });
 
   test('沒開班表的店不列排班；訂位還沒設好時，訂位頁那件先叫人設訂位', () {
-    StoreFeatures.remember(store, const StoreFeatures());
+    StoreFeatures.remember('s1', store, const StoreFeatures());
     expect(ids(todos()), isNot(contains('schedule')));
     expect(todos().firstWhere((t) => t.id == 'page').desc, contains('先設好線上訂位'));
   });

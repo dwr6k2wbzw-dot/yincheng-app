@@ -145,7 +145,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
               ? [
                   '每週三平均營業額多少？',
                   // 成本率的名字照店型叫（公版咖啡廳＝飲品；兩家店照舊＝酒水）
-                  '這個月${costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind).drink}成本率多少？',
+                  '這個月${costGroupNames(StoreFeatures.ofStore(widget.membership.storeId).storeKind).drink}成本率多少？',
                   '明天有幾組訂位？',
                   '這週誰上班？',
                   '幫我寫一則今晚的 IG 限動文案'

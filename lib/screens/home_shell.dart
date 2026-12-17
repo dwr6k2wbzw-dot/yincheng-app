@@ -234,7 +234,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 營收分頁只給老闆／店長（資料庫也只允許這兩種角色讀寫營收）
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
-    final hasSchedule = StoreFeatures.of(m.storeName).schedule;
+    final hasSchedule = StoreFeatures.ofStore(m.storeId).schedule;
     // 老闆調過這個人的開關（ops 0275）：分頁照開關排；沒調過的跟原本一模一樣
     final custom = m.customized;
     final tabs = custom
@@ -475,7 +475,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               value: 'ai',
                               child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('AI'))),
                         // 進貨類別（ops 0165）：公版那一份才有，只有老闆；照日報表的店（隱城、小城外）不出現
-                        if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.of(m.storeName).excelSynced)
+                        if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.ofStore(m.storeId).excelSynced)
                           const PopupMenuItem(
                               value: 'cats',
                               child: ListTile(leading: Icon(Icons.category_outlined), title: Text('進貨類別'))),
@@ -729,7 +729,7 @@ class _StoreSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = state.current!;
-    final logo = storeLogo(m.storeName);
+    final logo = storeLogo(m.storeId);
     final sample = state.repo.isSampleStore(m.storeId);
     // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
     // 只能看（試用結束、申請刪除，ops 0190）的時候不能加
@@ -814,8 +814,8 @@ class _StoreSwitcher extends StatelessWidget {
             value: x.storeId,
             height: 60,
             child: Row(children: [
-              storeLogo(x.storeName) != null
-                  ? Image.asset(storeLogo(x.storeName)!, width: 32, height: 32, filterQuality: FilterQuality.medium)
+              storeLogo(x.storeId) != null
+                  ? Image.asset(storeLogo(x.storeId)!, width: 32, height: 32, filterQuality: FilterQuality.medium)
                   : Icon(Icons.storefront_outlined, color: AppColors.primary),
               const SizedBox(width: 14),
               Expanded(

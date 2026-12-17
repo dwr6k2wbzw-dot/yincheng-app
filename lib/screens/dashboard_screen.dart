@@ -372,7 +372,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   double? _fbRent, _fbPayroll;
 
   /// 損益的租金沿用最近填的（公版一直都有；隱城跟待匯款一起，小城外不用）
-  bool get _carryRent => AppConfig.selfSignup || StoreFeatures.of(widget.membership.storeName).payableExtras;
+  bool get _carryRent => AppConfig.selfSignup || StoreFeatures.ofStore(widget.membership.storeId).payableExtras;
   Future<BreakevenAuto> _loadAutoBreakeven() async {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
@@ -792,12 +792,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   List<Widget> _managerView(_DashboardData d) {
     final s = d.summary!;
-    final multi = isMultiLineStore(widget.membership.storeName);
+    final multi = isMultiLineStore(widget.membership.storeId);
     final lineAmounts = s.lineAmounts ?? const <String, double>{};
     final useLines = d.lineSet.inUse && s.lineAmounts != null;
     final parts0 = useLines
         ? lineParts(d.lineSet, lineAmounts)
-        : revenueParts(widget.membership.storeName,
+        : revenueParts(widget.membership.storeId,
             drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
             coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
     // 公版：沒分到類的營收列成「未分類」，占比才對（GPT63U #05）；兩家店照舊
@@ -810,7 +810,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ]
         : [('現金', s.cash), ('刷卡', s.card), if (!multi) ('訂金', s.deposit)];
     // 成本率兩組的名字照店型（試用報告 2026-12-02：咖啡廳看到「酒水」很怪）；隱城、小城外照舊叫酒水、餐食
-    final groups = costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind);
+    final groups = costGroupNames(StoreFeatures.ofStore(widget.membership.storeId).storeKind);
     // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
     final cocktail = s.drinksRevenue + s.foodRevenue + s.projectAmount;
     final avgTicket = multi ? (s.guests > 0 ? cocktail / s.guests : null) : s.avgTicket;
@@ -1597,10 +1597,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
     final parts = d.lineSet.inUse && s.lineAmounts != null
         ? lineParts(d.lineSet, s.lineAmounts!)
-        : revenueParts(widget.membership.storeName,
+        : revenueParts(widget.membership.storeId,
             drinks: s.drinksRevenue, food: s.foodRevenue, project: s.projectAmount,
             coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
-    final features = StoreFeatures.of(widget.membership.storeName);
+    final features = StoreFeatures.ofStore(widget.membership.storeId);
     final groups = costGroupNames(features.storeKind); // 進貨兩類照店型叫（兩家店照舊：酒水、餐食）
     final p = pl.ProfitStatement(
       storeName: widget.membership.storeName,
@@ -1652,7 +1652,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       storeName: widget.membership.storeName,
       month: d.month,
       summary: s,
-      multiLineRevenue: StoreFeatures.of(widget.membership.storeName).multiLineRevenue,
+      multiLineRevenue: StoreFeatures.ofStore(widget.membership.storeId).multiLineRevenue,
       payrollBase: d.payrollBase,
       rentBase: d.rentBase,
       cardFee: d.cardFee(s),
@@ -1661,7 +1661,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       items: d.items,
       recurring: d.recurring,
       lineSet: d.lineSet,
-      storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,
+      storeKind: StoreFeatures.ofStore(widget.membership.storeId).storeKind,
       warnings: [
         if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',

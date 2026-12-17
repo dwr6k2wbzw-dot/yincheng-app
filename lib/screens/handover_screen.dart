@@ -124,7 +124,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   String? get _me => _repo.currentUserId;
   // 提醒：任何成員都能新增；自己建的可以改、刪，老闆／店長可管理全部（0041）
   bool _canEditReminder(WorkReminder r) => _canManage || (_me != null && r.createdBy == _me);
-  bool get _hasSchedule => StoreFeatures.of(widget.membership.storeName).schedule;
+  bool get _hasSchedule => StoreFeatures.ofStore(widget.membership.storeId).schedule;
 
   @override
   void initState() {

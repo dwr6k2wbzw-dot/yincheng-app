@@ -92,7 +92,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
 
   List<(String, List<_Item>)> _groups() {
-    final features = StoreFeatures.of(m.storeName);
+    final features = StoreFeatures.ofStore(m.storeId);
     final mgr = m.isManager;
     return [
       (

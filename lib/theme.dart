@@ -111,9 +111,9 @@ enum DashboardStyle { gold, brand }
 
 /// 店家 logo（老闆 2026-10-14 提供，去背成透明 PNG）
 /// 哪家店用哪個 logo 由資料庫的功能開關決定（0116 store_features.logo）
-String? storeLogo(String? storeName) => AppConfig.selfSignup
+String? storeLogo(String? storeId) => AppConfig.selfSignup
     ? null // 公版那一份不帶兩家店的 logo（建置時也不打包，見 tool/build_demo.sh）
-    : switch (StoreFeatures.of(storeName).logo) {
+    : switch (StoreFeatures.ofStore(storeId).logo) {
         // 隱城的 logo 是香檳金細線，放在淺色底上看不到：淺色時換古銅色那一張（小城外的金色圓牌淺色底上看得清楚，不換）
         'yincheng' => AppColors.p.brightness == Brightness.light
             ? 'assets/logos/yincheng_light.png'
