@@ -11625,7 +11625,9 @@ class DemoRepository implements Repository {
     // 實點現金、差額原因、來客數、備註照舊（GPT 第四輪 P0：原本實點現金會被清掉）
     list.add(RevenueEntry.withLines(
         id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
-        cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false));
+        cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false,
+        // 退款／折讓（ops 0288）照舊，不然點單一收款手記的退款就被清成 0（Codex P2）
+        refund: had?.refund ?? 0, posRefund: had?.posRefund ?? 0, posRefundCash: had?.posRefundCash ?? 0));
     _posRevLines[id] = pos;
   }
 
