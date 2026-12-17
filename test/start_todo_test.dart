@@ -60,14 +60,15 @@ void main() {
   });
 
   test('照「最想先解決什麼」排：選的那幾件排最前面，其餘照原本順序', () {
+    // BIZ-1218 #18：選了別的事先做，訂位那兩件放最後（原本記帳完下一步又是兩件訂位）
     expect(ids(todos(focus: 'money')), [
       'revenue',
       'purchases',
-      'booking',
-      'page',
       'members',
       'schedule',
-      'attendance'
+      'attendance',
+      'booking',
+      'page',
     ]);
     expect(ids(todos(focus: 'attendance')).take(2), ['members', 'attendance']);
     expect(ids(todos(focus: 'schedule')).take(2), ['members', 'schedule']);
