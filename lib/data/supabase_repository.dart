@@ -4849,7 +4849,8 @@ class SupabaseRepository implements Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      DateTime? pickupAt}) async {
+      DateTime? pickupAt,
+      String? tableId}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -4864,6 +4865,8 @@ class SupabaseRepository implements Repository {
       },
       'p_source': source,
       'p_pickup_at': pickupAt?.toUtc().toIso8601String(),
+      // 櫃檯選的桌子（ops 0280）；沒選就不送
+      if (tableId != null) 'p_table': tableId,
     });
     final m = r as Map;
     return (id: m['id'] as String, number: (m['number'] as num).toInt(), total: (m['total'] as num).toInt());

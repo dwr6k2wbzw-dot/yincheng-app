@@ -972,7 +972,8 @@ abstract class Repository {
       String? note,
       String? guestName,
       String? phoneTail,
-      DateTime? pickupAt});
+      DateTime? pickupAt,
+      String? tableId});
 
   Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
   Future<void> posAcceptOrder(String orderId);

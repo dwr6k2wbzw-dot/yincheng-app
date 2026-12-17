@@ -1,5 +1,6 @@
 // 點單的菜單（ops 0274；老闆、店長）：分類、餐點、加料這類選項。賣完在這裡、櫃檯長按都能標。
 // 分類可以選「算進哪個營收分類」，帶入每日營收時照這個放（老闆 2026-12-16）。
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -157,12 +158,34 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
   /// 拖曳排「常用」的順序：櫃檯第一頁照這個排（GPT 第二輪 P2-06）
   Future<void> _editFeaturedOrder(PosMenu menu) async {
     var list = [...menu.featuredItems];
+    final start = [for (final i in list) i.id];
+    bool changed() => !listEquals(start, [for (final i in list) i.id]);
     final ok = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => Padding(
+        // 排過了沒存就關掉：先問一句（GPT 第四輪 P2-15）
+        builder: (c, set) => PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, result) async {
+            if (didPop) return;
+            if (!changed()) return Navigator.pop(c);
+            final save = await showDialog<bool>(
+                context: c,
+                builder: (d) => AlertDialog(
+                      title: const Text('剛剛排的順序要存嗎？'),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('不要了')),
+                        FilledButton(
+                            key: const Key('pos-fav-close-save'),
+                            onPressed: () => Navigator.pop(d, true),
+                            child: const Text('存好')),
+                      ],
+                    ));
+            if (save != null && c.mounted) Navigator.pop(c, save);
+          },
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SheetTitle('「常用」的順序'),
@@ -186,10 +209,11 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                         // 一下移到最上面（GPT 第三輪 P2：拖到第一位不好放準）
                         if (i > 0)
-                          IconButton(
+                          // 寫字：圖示沒出來也認得（GPT 第四輪 P1-6）
+                          TextButton.icon(
                             key: Key('pos-fav-top-${it.id}'),
-                            tooltip: '移到第一個',
-                            icon: const Icon(Icons.vertical_align_top),
+                            icon: const Icon(Icons.vertical_align_top, size: 18),
+                            label: const Text('移到第一個'),
                             onPressed: () => set(() => list.insert(0, list.removeAt(i))),
                           ),
                         ReorderableDragStartListener(
@@ -207,6 +231,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                 onPressed: () => Navigator.pop(c, true),
                 child: const Text('存好')),
           ]),
+        ),
         ),
       ),
     );
@@ -239,7 +264,11 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
 
   Widget _categoryTile(PosCategory c, PosMenu menu) {
     final n = menu.items.where((i) => i.categoryId == c.id).length;
-    final line = _sale.where((l) => l.id == c.revenueLineId).firstOrNull;
+    // 沒特別設：照點單寫營收時一樣的找法（同名、餐點類、第一個），寫實際會記到哪裡（GPT 第四輪 P2-2）
+    final line = _sale.where((l) => l.id == c.revenueLineId).firstOrNull ??
+        _sale.where((l) => l.name == c.name).firstOrNull ??
+        _sale.where((l) => l.bucket == 'food').firstOrNull ??
+        _sale.firstOrNull;
     return ListTile(
       key: Key('pos-cat-row-${c.id}'),
       contentPadding: EdgeInsets.zero,
@@ -270,7 +299,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
             if (i.featured) '常用',
             for (final g in menu.groupsOf(i)) g.name
           ].join('・')),
-          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          // 停用的不顯示有貨開關（GPT 第四輪 P2-5）
+          trailing: !i.active
+              ? Text('停用中', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
+              : Row(mainAxisSize: MainAxisSize.min, children: [
             Text(i.soldOut ? '賣完' : '有貨',
                 style: TextStyle(
                     color: i.soldOut ? AppColors.bad : AppColors.muted,
@@ -686,6 +718,18 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: AppType.small)),
+                        // 切回簡單的兩種（GPT 第四輪 P2-14）
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            key: const Key('pos-group-simple'),
+                            onPressed: () => set(() {
+                              advanced = false;
+                              one = min >= 1 && max == 1;
+                            }),
+                            child: const Text('回到簡單設定（可以加好幾個／一定選一個）'),
+                          ),
+                        ),
                         ],
                         const SizedBox(height: 8),
                         for (final (i, row) in rows.indexed)

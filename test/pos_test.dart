@@ -461,4 +461,11 @@ void main() {
     final r = toggleLineOption(start.lines, 0, it, const [g], g, opts[2]);
     expect(r.lines.single.optionIds, ['b', 'c']);
   });
+
+  test('取餐時間不是今天的寫「明天」（GPT 第四輪 P1-4）', () {
+    final now = DateTime(2026, 12, 17, 11, 31);
+    expect(posPickupText(DateTime(2026, 12, 17, 11, 50), now: now), '11:50 取');
+    expect(posPickupText(DateTime(2026, 12, 18, 8, 45), now: now), '明天 08:45 取');
+    expect(posPickupText(DateTime(2026, 12, 20, 8, 45), now: now), '12/20 08:45 取');
+  });
 }
