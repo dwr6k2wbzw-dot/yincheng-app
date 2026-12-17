@@ -783,6 +783,10 @@ class _StoreSwitcher extends StatelessWidget {
         if (multi) Icon(Icons.expand_more, size: 20, color: AppColors.muted),
         if (showTags) ...[
           const SizedBox(width: 8),
+          // 公版（老闆 2026-12-17）：身分、範例寫成一行灰色小字，不用框和底色
+          if (AppConfig.selfSignup)
+            Text(sample ? '$roleText・範例店' : roleText, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted))
+          else ...[
           // 身分：細框小字，不像系統標籤（2026-10-29）；放不下時藏起來，點店名的選單裡看得到
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
@@ -800,6 +804,7 @@ class _StoreSwitcher extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.xs)),
               child: Text('範例', style: tagStyle),
             ),
+          ],
           ],
         ],
       ]);

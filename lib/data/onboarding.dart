@@ -2,6 +2,8 @@
 /// 這裡只有不用連資料庫的部分（檢查、預設值、進度），畫面在 lib/screens/onboarding_screen.dart。
 library;
 
+import 'dart:math';
+
 /// 開店設定做到哪（`onboarding_status`）
 class OnboardingStatus {
   final bool booking; // 訂位設定建好了
@@ -135,6 +137,39 @@ String suggestSlug(String storeName) {
       ? s.substring(0, 30).replaceAll(RegExp(r'-$'), '')
       : s;
   return slugError(cut) == null ? cut : '';
+}
+
+/// 開店精靈先自動填一個能用的代號（收費前第 1 批，上手 3）：店名推得出英文就用，推不出（中文店名）用 shop- 加 6 碼。
+/// 老闆不用自己想英文；要換可以在「進階」改，建好之後還能在「店家資料」改一次。
+String autoSlug(String storeName, {Random? random}) {
+  final s = suggestSlug(storeName);
+  if (s.isNotEmpty) return s;
+  final r = random ?? Random.secure();
+  const chars = 'abcdefghjkmnpqrstuvwxyz23456789'; // 不用 0 o 1 l i，唸給客人聽不會搞混
+  return 'shop-${List.generate(6, (_) => chars[r.nextInt(chars.length)]).join()}';
+}
+
+/// 訂位網址改一次（ops 0286）：現在的代號、還能不能改、改過的舊代號
+class BookingSlugInfo {
+  final String? slug;
+  final bool canChange;
+  final String? oldSlug;
+  const BookingSlugInfo({this.slug, this.canChange = false, this.oldSlug});
+  factory BookingSlugInfo.fromJson(Map<String, dynamic> j) => BookingSlugInfo(
+      slug: j['slug'] as String?, canChange: j['can_change'] == true, oldSlug: j['old_slug'] as String?);
+}
+
+/// 改訂位網址的錯誤：照資料庫的代號換成好懂的話
+String bookingSlugChangeError(String raw) {
+  if (raw.contains('SLUG_ONCE')) return '訂位網址只能改一次，這家店已經改過了';
+  if (raw.contains('SLUG_SAME')) return '跟現在的網址一樣';
+  if (raw.contains('ONBOARD_SLUG_TAKEN')) return '這個網址有人用了，請換一個';
+  if (raw.contains('ONBOARD_SLUG_RESERVED')) return '這個代號是系統保留的，請換一個';
+  if (raw.contains('ONBOARD_SLUG_FORMAT')) return '只能用小寫英文、數字和減號（-），2～30 個字';
+  if (raw.contains('SLUG_OWNER')) return '只有老闆能改訂位網址';
+  if (raw.contains('SLUG_NO_BOOKING')) return '這家店還沒設定線上訂位';
+  if (raw.contains('READONLY')) return '現在只能看，不能修改';
+  return '改不了，請稍後再試';
 }
 
 /// 時段整理：去空白、補兩位數、排序、去重（「9:5」→ 09:05）；看不懂的丟掉

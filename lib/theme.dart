@@ -136,6 +136,9 @@ class AppColors {
   static Color get bad => p.bad;
   static Color get muted => p.muted;
   static Color get text => p.text;
+
+  /// 朱紅（取自掌櫃 logo 上那顆紅點，老闆 2026-12-17）：只標「等你處理」的小圓點和待辦數字，不當一般的強調色
+  static Color get seal => p.brightness == Brightness.light ? const Color(0xFFB8372B) : const Color(0xFFC7402D);
 }
 
 /// 字級（2026-10-29 統一）：全 App 只用這幾種大小，畫面才整齊
@@ -239,7 +242,9 @@ ThemeData buildTheme(StorePalette p) {
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: p.nav,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: p.primary.withValues(alpha: 0.16),
+      // 公版（老闆 2026-12-17）：選到的那一頁不畫膠囊底色，改在最上面畫一條短金線；兩家店照舊
+      indicatorColor: AppConfig.selfSignup ? Colors.transparent : p.primary.withValues(alpha: 0.16),
+      indicatorShape: AppConfig.selfSignup ? _NavTopLine(p.primary) : null,
       iconTheme: WidgetStateProperty.resolveWith((s) =>
           IconThemeData(color: s.contains(WidgetState.selected) ? p.primary : p.muted)),
       labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
@@ -286,6 +291,26 @@ ThemeData buildTheme(StorePalette p) {
       waitDuration: const Duration(milliseconds: 400),
     ),
   );
+}
+
+/// 下方分頁選到的記號（公版）：圖示上方、分頁列最上緣的一條短線
+class _NavTopLine extends ShapeBorder {
+  const _NavTopLine(this.color);
+  final Color color;
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) => Path()..addRect(rect);
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) => Path()..addRect(rect);
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {
+    final line = Rect.fromCenter(center: Offset(rect.center.dx, rect.top - 11), width: 28, height: 2);
+    canvas.drawRRect(RRect.fromRectAndRadius(line, const Radius.circular(1)), Paint()..color = color);
+  }
+
+  @override
+  ShapeBorder scale(double t) => this;
 }
 
 const _buttonShape = RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)));

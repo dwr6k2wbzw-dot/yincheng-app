@@ -10,6 +10,7 @@ import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show kIsWeb, listEquals, visibleForTesting;
 
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
@@ -18,7 +19,7 @@ import 'booking_import.dart';
 import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'help_topics.dart' show searchFaq;
-import 'insurance.dart' show calcInsurance;
+import 'insurance.dart' show calcInsurance, calcEmployerInsurance;
 import 'line_notify_events.dart';
 import 'models.dart';
 import 'staff_add.dart';
@@ -2155,6 +2156,7 @@ class DemoRepository implements Repository {
       }
     } catch (_) {}
     _newStore = Membership(storeId: 'demo-new', storeName: storeName.trim(), role: Role.owner, displayName: displayName.trim());
+    _newStoreAt = DateTime.now();
     // ops 0185：記下店型；進貨類別、收款方式、營收分類照店型帶入
     _storeKinds['demo-new'] = kind;
     // 點單（ops 0278 簡化）：示範開的早餐店從空菜單開始，點單分頁帶著走 3 步
@@ -2623,9 +2625,18 @@ class DemoRepository implements Repository {
     // 0038：正職只能動自己手動登記的（source=app），不能改 Excel 匯入的那筆
     if (_isStaff && e.source == 'import')
       throw Exception('message: 沒有權限執行這個動作。,');
+    // 同資料庫（收費前報告 資料準確性 8）：帶著打開時的修改時間，打開之後被改過、刪掉就不存
+    if (e.id != null && e.updatedAt != null) {
+      final cur = _revList(storeId).where((x) => x.id == e.id).firstOrNull;
+      if (cur == null) throw const RevenueConflict(RevenueConflictKind.deleted);
+      if (cur.updatedAt != null && !sameInstant(cur.updatedAt, e.updatedAt)) {
+        throw const RevenueConflict(RevenueConflictKind.changed);
+      }
+    }
+    final stamp = DateTime.now().toUtc().toIso8601String();
     final lineSet = RevenueLineSet(_linesOf(storeId));
     if (lineSet.inUse || e.lines != null) {
-      final saved = _withLines(storeId, e, lineSet);
+      final saved = _withLines(storeId, e, lineSet, updatedAt: stamp);
       final list = _revList(storeId);
       list.removeWhere((x) => x.id == saved.id);
       list.add(saved);
@@ -2648,6 +2659,7 @@ class DemoRepository implements Repository {
       source: e.source,
       gapReason: e.gapReason,
       gapPending: e.gapPending,
+      updatedAt: stamp,
     );
     final list = _revList(storeId);
     list.removeWhere((x) => x.id == saved.id);
@@ -3658,7 +3670,7 @@ class DemoRepository implements Repository {
   }
 
   /// 照分類記的一天：檢查金額、照「算在哪一格」加總（同資料庫 0185 的觸發器）
-  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set) {
+  RevenueEntry _withLines(String storeId, RevenueEntry e, RevenueLineSet set, {String? updatedAt}) {
     if (!set.inUse) throw Exception('message: REVENUE_LINES_UNSET：這家店的營收沒有用自己的分類');
     final lines = e.lines;
     if (lines == null) throw Exception('message: REVENUE_LINES_REQUIRED：這家店的營收照自己的分類填，請重新整理 App 再存');
@@ -3681,12 +3693,21 @@ class DemoRepository implements Repository {
       gapReason: e.gapReason,
       gapPending: e.gapPending,
       cashCounted: e.cashCounted,
+      updatedAt: updatedAt ?? e.updatedAt,
     );
   }
 
   void _lineOwnerCheck(String storeId) {
     if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以設定收款方式與營收分類');
     if (!AppConfig.selfSignup) throw Exception('message: REVENUE_LINES_EXCEL：這家店的營收照日報表，不能在 App 改');
+  }
+
+  @override
+  Future<void> setGuestsOff(String storeId, bool off) async {
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    if (_isStaff || _isManager || _isKiosk) throw Exception('message: 只有老闆可以改這個設定');
+    if (!AppConfig.selfSignup) throw Exception('message: 這家店的來客數照日報表記');
   }
 
   bool _lineUsed(String storeId, String id) =>
@@ -4824,6 +4845,71 @@ class DemoRepository implements Repository {
     _demoProfiles[storeId] = p;
     await _republishBooking(storeId);
   }
+  // 訂位網址改一次（示範，同 ops 0286）：只有老闆、只能改一次、舊網址會轉到新網址、舊代號別家不能拿
+  final Map<String, String> _demoOldSlugs = {};
+  @override
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId) async {
+    if (_isManager || _staffAt(storeId)) throw Exception('message: SLUG_OWNER：只有老闆能改訂位網址,');
+    final s = _resRow(storeId)?['slug'] as String?;
+    final old = _demoOldSlugs[storeId];
+    return BookingSlugInfo(slug: s, canChange: AppConfig.selfSignup && s != null && old == null, oldSlug: old);
+  }
+
+  @override
+  Future<String> changeBookingSlug(String storeId, String slug) async {
+    _roGuard();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    if (_isManager || _staffAt(storeId)) throw Exception('message: SLUG_OWNER：只有老闆能改訂位網址,');
+    if (!AppConfig.selfSignup) throw Exception('message: SLUG_CLOSED：這家店的訂位網址不能自己改,');
+    final v = slug.trim().toLowerCase();
+    final err = slugError(v);
+    if (err != null) {
+      final code = reservedBookingSlugs.contains(v) ? 'ONBOARD_SLUG_RESERVED' : 'ONBOARD_SLUG_FORMAT';
+      throw Exception('message: $code：$err,');
+    }
+    final cur = _resRow(storeId)?['slug'] as String?;
+    if (cur == null) throw Exception('message: SLUG_NO_BOOKING：這家店還沒有線上訂位,');
+    if (_demoOldSlugs.containsKey(storeId)) throw Exception('message: SLUG_ONCE：訂位網址只能改一次，這家店已經改過了,');
+    if (v == cur) throw Exception('message: SLUG_SAME：跟現在的一樣,');
+    if (_demoTakenSlugs.contains(v) || _demoOldSlugs.values.contains(v) || v == 'demo' || v == 'demo-xc') {
+      throw Exception('message: ONBOARD_SLUG_TAKEN：這個訂位網址代號有人用了，請換一個,');
+    }
+    _demoOldSlugs[storeId] = cur;
+    (_demoResSettings[storeId] ??= {})['slug'] = v;
+    await _moveDemoBookingPage(cur, v);
+    await _republishBooking(storeId);
+    return v;
+  }
+
+  /// 示範訂位頁跟著換代號（Codex P2）：舊代號的訂位頁拿掉、記下舊 → 新（訂位頁 demo.js 的 booking_slug_resolve 讀，
+  /// 打開舊網址轉到新的）；這次示範已經訂的也換成新代號（正式版的訂位跟著店走、不跟著代號，取消、改人數照樣進 App）
+  static const _bookMovedKey = 'zg_demo_booking_moved';
+  Future<void> _moveDemoBookingPage(String from, String to) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      // 訂位頁直接寫瀏覽器（App 的快取不知道）：先重讀，不然剛送出的訂位、剛取消的會被舊的蓋掉（Codex P2）
+      await prefs.reload();
+      final all = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookKey) ?? '{}') as Map)..remove(from);
+      await prefs.setString(_bookKey, jsonEncode(all));
+      final moved = Map<String, dynamic>.from(jsonDecode(prefs.getString(_bookMovedKey) ?? '{}') as Map);
+      moved[from] = to;
+      await prefs.setString(_bookMovedKey, jsonEncode(moved));
+      final list = jsonDecode(prefs.getString(_bookedKey) ?? '[]') as List;
+      for (final b in list.whereType<Map>()) {
+        if (b['slug'] == from && b['session'] == _session) b['slug'] = to;
+      }
+      await prefs.setString(_bookedKey, jsonEncode(list));
+    } catch (_) {} // 測試環境、瀏覽器不讓寫：訂位頁就轉不過去，App 照常
+  }
+
+  /// 店是什麼時候開的（新店前 7 天總覽多一張「有問題問小掌櫃」）：示範新開的店＝這次登入建的；範例店是一年前開的
+  DateTime? _newStoreAt;
+  @override
+  Future<DateTime?> storeCreatedAt(String storeId) async {
+    if (storeId == _demoNewStoreId) return _newStoreAt ??= DateTime.now();
+    return DateTime.now().subtract(const Duration(days: 365));
+  }
+
   // 開店精靈（示範）：照資料庫的規則走（只能建一次、代號格式、保留字、有人用了）
   static const _demoNewStoreId = 'demo-new';
   static const _demoTakenSlugs = {'lane-bar', 'xiaocheng'};
@@ -6201,7 +6287,8 @@ class DemoRepository implements Repository {
   };
   final _demoRevImportReq = <String, String>{};
 
-  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows, {String? batchId, bool replace = false}) {
+  RevenueImportResult _demoRevCheck(String storeId, List<RevenueImportRow> rows,
+      {String? batchId, bool replace = false, bool replaceImported = false}) {
     final multi = StoreFeatures.of(_demoStoreNames[storeId] ?? '').multiLineRevenue;
     final lineSet = RevenueLineSet(_linesOf(storeId));
     final n = DateTime.now().subtract(Duration(minutes: bizCutoffOf(storeId)));
@@ -6297,19 +6384,22 @@ class DemoRepository implements Repository {
       seen.add(d!);
       final old = have[d];
       if (old != null) {
-        if (!replace) {
-          skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）', 'exists': true});
+        // ops 0285：之前用檔案匯入的那天，選了「取代這幾天」就取代（日報表、點單帶入的照樣不蓋）
+        final imported = old.source == 'app' && old.fileImportId != null;
+        if (imported && replaceImported) {
+          replaceDays.add(d);
+        } else if (!replace) {
+          skipped.add({'row': i + 1, 'reason': '這天已經有營收資料（不會蓋掉）', 'exists': true, if (imported) 'imported': true});
           continue;
-        }
-        if (old.source != 'app') {
+        } else if (old.source != 'app') {
           skipped.add({'row': i + 1, 'reason': '這天的營收以日報表為準（不會蓋掉）'});
           continue;
-        }
-        if (old.fileImportId != null) {
-          skipped.add({'row': i + 1, 'reason': '這天是之前匯入的（要換請先復原那一批）'});
+        } else if (imported) {
+          skipped.add({'row': i + 1, 'reason': '這天是之前匯入的（要換請先復原那一批）', 'imported': true});
           continue;
+        } else {
+          replaceDays.add(d);
         }
-        replaceDays.add(d);
       }
       if (lines > 0 && lines != pay) {
         warnings.add({'row': i + 1, 'message': '營收分類合計 ${_fmtNum(lines)} 跟收款合計 ${_fmtNum(pay)} 不一樣（照樣匯入）'});
@@ -6340,7 +6430,7 @@ class DemoRepository implements Repository {
     final list = _revList(storeId);
     final gone = <RevenueEntry>[];
     list.removeWhere((x) {
-      final hit = x.fileImportId == null && replaceDays.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
+      final hit = replaceDays.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day));
       if (hit) gone.add(x);
       return hit;
     });
@@ -6392,17 +6482,19 @@ class DemoRepository implements Repository {
   static String _fmtNum(double v) => v == v.roundToDouble() ? '${v.round()}' : '$v';
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) async {
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+      {bool replace = false, bool replaceImported = false}) async {
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (rows.length > revenueImportMax) throw Exception('一次最多匯入 $revenueImportMax 天，請分成幾個檔案');
-    return _demoRevCheck(storeId, rows, replace: replace);
+    return _demoRevCheck(storeId, rows, replace: replace, replaceImported: replaceImported);
   }
 
   final _demoRevReplaced = <String, List<RevenueEntry>>{}; // ops 0193：每一批取代掉的手記（復原時放回去）
 
   @override
   Future<RevenueImportResult> importRevenue(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
+      {bool replace = false, bool replaceImported = false}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final prev = _demoRevImportReq[requestId];
@@ -6411,7 +6503,7 @@ class DemoRepository implements Repository {
       return RevenueImportResult(batchId: b.id, inserted: b.inserted, repeat: true);
     }
     final id = 'demo-rev-batch-${DateTime.now().microsecondsSinceEpoch}';
-    final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace);
+    final res = _demoRevCheck(storeId, rows, batchId: id, replace: replace, replaceImported: replaceImported);
     if (res.batchId == null) return res;
     _demoRevImportReq[requestId] = id;
     (_demoRevImports[storeId] ??= []).insert(
@@ -6480,6 +6572,12 @@ class DemoRepository implements Repository {
       if (i < 0) continue;
       final b = e.value[i];
       if (b.undoneAt != null) throw Exception('這一批已經復原過了');
+      // 同資料庫 0285：這一批有幾天後來被另一批「取代這幾天」換掉了，要先復原後來那一批（照順序倒回去）
+      for (final r in _demoRevReplaced.entries) {
+        if (r.key == batchId || !r.value.any((x) => x.fileImportId == batchId)) continue;
+        final later = e.value.where((x) => x.id == r.key).firstOrNull;
+        throw Exception('這一批有幾天後來被「${later?.fileName ?? '之後匯入的檔案'}」取代了，請先整批復原那一批');
+      }
       final list = _revList(e.key);
       final deletedDays = <DateTime>{};
       list.removeWhere((x) {
@@ -10188,6 +10286,54 @@ class DemoRepository implements Repository {
     _payableMerges[storeId]?.removeWhere((x) => x.name.toLowerCase() == name.trim().toLowerCase());
   }
 
+  // ---------------- 勞健保・勞退公司負擔（ops 0287）：照示範員工的薪率算，跟資料庫同一套規則 ----------------
+  final Map<String, bool> _employerInsAuto = {};
+  static final _thousands = NumberFormat('#,##0');
+
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
+    if (_isManager || _staffAt(storeId)) return null; // 只有老闆
+    final m0 = DateTime(month.year, month.month);
+    final m1 = DateTime(month.year, month.month + 1, 0);
+    final rows = <EmployerInsRow>[];
+    for (final e in await staffDirectory(storeId)) {
+      if (e.leaveDate != null ? e.leaveDate!.isBefore(m0) : !e.active) continue;
+      if (e.hireDate != null && e.hireDate!.isAfter(m1)) continue;
+      final rates = [...?_rates[e.personId]]..sort((a, b) => b.effectiveFrom.compareTo(a.effectiveFrom));
+      final rate = rates.where((r) => !r.effectiveFrom.isAfter(m1)).firstOrNull;
+      if (rate == null || rate.payType == 'daily') continue;
+      final ins = rate.insuredSalary ?? (rate.payType == 'monthly' ? rate.amount : null);
+      final c = calcEmployerInsurance(m0, ins, fullTime: e.kind == 'full');
+      rows.add(EmployerInsRow(
+        personId: e.personId,
+        name: e.name,
+        payType: rate.payType,
+        insured: ins,
+        missing: ins == null,
+        labor: (c?.labor ?? 0).toDouble(),
+        employment: (c?.employment ?? 0).toDouble(),
+        injury: (c?.injury ?? 0).toDouble(),
+        wageFund: (c?.wageFund ?? 0).toDouble(),
+        health: (c?.health ?? 0).toDouble(),
+        pension: (c?.pension ?? 0).toDouble(),
+        total: (c?.total ?? 0).toDouble(),
+        verified: c?.verified ?? true,
+      ));
+    }
+    rows.sort((a, b) => a.missing == b.missing ? a.name.compareTo(b.name) : (a.missing ? 1 : -1));
+    return EmployerInsMonth(month: m0, rows: rows, auto: _employerInsAuto[storeId] ?? true);
+  }
+
+  @override
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) => null;
+
+  @override
+  Future<void> setEmployerInsAuto(String storeId, bool on) async {
+    _roGuard();
+    if (_isManager || _staffAt(storeId)) throw Exception('message: 只有老闆可以改這個設定,');
+    _employerInsAuto[storeId] = on;
+  }
+
   void _payablesOwner(String storeId) {
     if (_isManager || _staffAt(storeId)) throw Exception('message: 待匯款只有老闆看得到,');
   }
@@ -10307,6 +10453,21 @@ class DemoRepository implements Repository {
           }
           break;
         }
+      }
+    }
+    // 勞健保・勞退（ops 0287，公版、自動算打開）：公司負擔＋薪資單上員工代扣，付款月的月底到期
+    if (AppConfig.selfSignup && (_employerInsAuto[storeId] ?? true)) {
+      final er = (await employerInsMonth(storeId, m))?.total ?? 0;
+      var ee = 0.0;
+      for (final r in await payrollMonth(storeId, m)) {
+        ee += r.insurance + r.extras.laborIns + r.extras.healthIns + r.extras.dependentsIns;
+      }
+      // 公司負擔是 0（例如時薪都沒填級距）但薪資單有代扣員工的：還是要繳（Codex P2）
+      if (er + ee > 0) {
+        String n(double v) => _thousands.format(v.round());
+        out.add(item('ins', 'fixed', '勞健保・勞退',
+            '${m.month} 月・公司負擔 ${n(er)}${ee > 0 ? '＋員工代扣 ${n(ee)}' : ''}・依投保級距試算，以繳費單為準', er + ee,
+            _payDay(pay, 31)));
       }
     }
     // 手動加的（ops 0226）
@@ -10812,7 +10973,18 @@ class DemoRepository implements Repository {
       List<Map<String, String>> images = const []}) async {
     // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
-    if (_isStaff || _isKiosk) throw DocAskError('AI 助理只開放老闆、店長使用');
+    // 公版（ops 0286）：正職、兼職只能問 App 怎麼用（不查資料、不代改、不開需求單、不能附圖）；兩家店照舊不開放
+    if (_isStaff || _isKiosk || (AppConfig.selfSignup && _staffAt(storeId))) {
+      if (!AppConfig.selfSignup) throw DocAskError('AI 助理只開放老闆、店長使用');
+      if (images.isNotEmpty) throw DocAskError('附照片、截圖只有老闆、店長能用；請直接打字問我 App 怎麼用。');
+      final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
+      final f = w.isEmpty ? null : searchFaq(w).firstOrNull;
+      if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
+      return DocAnswer(
+          '我可以教你 App 怎麼用，例如去哪裡看班表、怎麼寫交接、怎麼盤點。店裡的數字或要改設定，請看 App 裡的畫面，或問老闆、店長。',
+          const [],
+          demoLabel: '示範版');
+    }
     if (images.isNotEmpty) {
       return DocAnswer('示範版不會讀圖。正式版會看你附的照片、截圖，照畫面上的內容回答，例如按鈕是什麼意思、哪裡出錯了。', const [],
           demoLabel: '示範版・附圖');
