@@ -11160,7 +11160,8 @@ class DemoRepository implements Repository {
     }
     final list = _revList(storeId);
     final had = list.where((e) => _sameDay(e.bizDate, day)).firstOrNull;
-    if (had != null && had.source != 'app') return;
+    // 匯入、用檔案取代的那天不碰（同 ops 0280）
+    if (had != null && (had.source != 'app' || had.fileImportId != null)) return;
     // 只換點單自己那一份（ops 0280）：這一格＝現在的 − 上次點單帶進來的 ＋ 這次點單算的；手動加的留著
     final pos = <String, double>{for (final e in calc.entries) if (e.value > 0) e.key: e.value};
     final prev = had == null ? const <String, double>{} : (_posRevLines[had.id] ?? const <String, double>{});

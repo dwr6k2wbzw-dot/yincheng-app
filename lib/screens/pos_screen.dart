@@ -7,6 +7,7 @@
 // 結帳是一個交易（建單＋收款），同一張單重按不會收兩次；沒回應時先查這張單成立了沒。
 // 購物車存在這台裝置（點到一半接電話、切頁不會不見）。
 import 'dart:async';
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -827,7 +828,9 @@ class _PosScreenState extends State<PosScreen>
       final gridMin = tileH * 2 + 8 + 16;
       final room = box.maxHeight - 60 - 44 - _payH - gridMin;
       // 最少也要看得到一行加它的選項（約 100）
-      final cartMax = room.clamp(100.0, box.maxHeight / 3);
+      // 橫拿、鍵盤打開時高度很小：下限不能比上限大（Codex P2）
+      final top = box.maxHeight / 3;
+      final double cartMax = room.clamp(math.min(100.0, top), top).toDouble();
       return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         catBar,
         _statusRow(),
