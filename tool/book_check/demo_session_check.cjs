@@ -122,9 +122,22 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   try { await ctx.YC.rpc('request_party_change', { p_token: r6.token, p_party: 14 }); } catch (e) { er = e.message; }
   check('改人數超過一組上限被擋', er, '線上一組最多 6 位，更多人數請直接聯絡店家');
   check('改成 5 位可以', (await ctx.YC.rpc('request_party_change', { p_token: r6.token, p_party: 5 })).party_request_status, 'pending');
-  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, same_day_cutoff: '00:00' }, profile: {}, session: 'S6' } });
+  // 固定時鐘（ops 0295 起早上 6 點前的截止時間算今晚之後的凌晨，不能再用 00:00 當「一定過了」）
+  const at = (hhmm) => { const t = Date.parse(today + 'T' + hhmm + ':00+08:00'); ctx.Date = class extends Date { static now() { return t; } }; };
+  at('20:00');
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['23:59'], days_ahead: 3, same_day_cutoff: '18:00' }, profile: {}, session: 'S6' } });
   a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
-  check('過了當天截止：今天不列、回截止時間（同正式）', [a.days[0].date === today, a.today_closed_at], [false, '00:00']);
+  check('過了當天截止：今天不列、回截止時間（同正式）', [a.days[0].date === today, a.today_closed_at], [false, '18:00']);
+  // ops 0295：截止設 01:00、現在 00:10 → 昨晚還沒到的 00:30 訂得到；白天 15:00 今天也訂得到
+  const yday = new Date(Date.parse(today + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10);
+  store['flutter.zg_demo_booking'] = enc({ demo: { settings: { slot_times: ['19:00', '00:30'], days_ahead: 3, same_day_cutoff: '01:00' }, profile: {}, session: 'S7' } });
+  at('00:10');
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('半夜 00:10、截止 01:00：昨晚還沒到的 00:30 列在最前面', [a.days[0].date, a.days[0].slots.map((x) => x.time)], [yday, ['00:30']]);
+  at('15:00');
+  a = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('白天 15:00、截止 01:00：今天訂得到', [a.days[0].date, a.today_closed_at], [today, null]);
+  delete ctx.Date;
   for (const m of ['時段已經訂滿']) check('有翻譯：' + m, fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8').includes('[/' + m), true);
 
   // 最上面那一條跟著頁面換語言（第四批驗收 2026-12-03：頁面改回中文了，這一條還是英文）
