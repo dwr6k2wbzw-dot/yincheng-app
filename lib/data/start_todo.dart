@@ -72,6 +72,8 @@ List<StartTodo> buildStartTodos({
   bool? posMenu,
   // 點單的店：客人掃碼點餐打開了沒
   bool posQr = false,
+  // 每月固定支出填了沒（房租或任何一筆每月固定支出；掌櫃收費前該做：操作便利性 2）；null＝不列（不是老闆、讀不到）
+  bool? fixedCosts,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};
   final attLeft = att == null
@@ -96,6 +98,10 @@ List<StartTodo> buildStartTodos({
     if (acts['purchases'] case final a?)
       StartTodo('purchases', a.icon, '記第一筆進貨', a.desc,
           done: purchases, action: a),
+    if (fixedCosts != null)
+      StartTodo('fixed', Icons.event_repeat_outlined, '填每月固定支出（2 分鐘）',
+          '房租、水電、網路設一次，勞健保自動算；本月損益才完整',
+          done: fixedCosts),
     if (acts['schedule'] case final a?)
       StartTodo('schedule', a.icon, '設好排班人力', '每天要幾個人，之後按自動排班',
           done: staffingDone ?? s.staffing, action: a),

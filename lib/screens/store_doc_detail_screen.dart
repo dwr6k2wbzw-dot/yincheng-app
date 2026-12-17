@@ -317,7 +317,10 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                                         builder: (_) => StoreDocAskScreen(
                                             membership: widget.membership,
                                             aboutDoc: d,
+                                            // 公版的正職、兼職的小掌櫃只教 App 怎麼用（ops 0286）：問文件照舊走問資料
                                             assistant: canUseAssistant(
+                                                    widget.membership) &&
+                                                !supportHelpOnly(
                                                     widget.membership)))),
                                 icon: const Icon(Icons.mic_none, size: 18),
                                 label: const Text('問這份'),

@@ -35,6 +35,8 @@ h2 { font-size:15px; color:var(--muted); font-weight:500; margin:18px 0 8px; let
 .item .q { background:var(--gold); color:#0A0A09; border-radius:999px; padding:1px 9px; font-weight:700; font-size:14px; }
 .item.out { opacity:.5; cursor:not-allowed; }
 .item.out .n { text-decoration:line-through; }
+.item .ph { width:56px; height:56px; border-radius:10px; object-fit:cover; flex:none; background:var(--card2); }
+.pic { display:block; width:100%; aspect-ratio:4/3; object-fit:cover; border-radius:12px; margin:10px 0 6px; background:var(--card2); }
 .bar { position:fixed; left:0; right:0; bottom:0; z-index:10; background:#111; border-top:1px solid var(--line); padding:12px 16px calc(12px + env(safe-area-inset-bottom)); }
 .bar .in { max-width:640px; margin:0 auto; display:flex; align-items:center; gap:12px; }
 .bar .sum { flex:1; }
@@ -88,6 +90,11 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   var sending = false; // 送出中：購物車不能改（送好會清空，新加的會不見；Codex P2）
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  // 餐點照片（ops 0285）：只收自己店資料夾的 item-xxxx 檔名，其他一律不放
+  function photo(p) {
+    if (!p || !/^[0-9a-f-]{36}\/item-[a-z0-9]{6,40}\.(png|jpe?g|webp)$/.test(p) || DEMO) return '';
+    return SB_URL + '/storage/v1/object/public/pos-images/' + p;
+  }
   function money(n) { return '$' + Number(n || 0).toLocaleString('en-US'); }
   function clean(m) { return String(m || '').replace(/^[A-Z_]+：/, ''); }
   function uuid() {
@@ -223,6 +230,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       items.forEach(function (it) {
         var q = cart.filter(function (l) { return l.id === it.id; }).reduce(function (s, l) { return s + l.qty; }, 0);
         h += '<button class="item' + (it.sold_out ? ' out' : '') + '" data-item="' + it.id + '"' + (it.sold_out ? ' disabled aria-disabled="true"' : '') + '>' +
+          (photo(it.image) ? '<img class="ph" src="' + esc(photo(it.image)) + '" alt="" loading="lazy">' : '') +
           '<span class="n">' + esc(it.name) + '</span>' + (q ? '<span class="q">' + q + '</span>' : '') +
           '<span class="p">' + (it.sold_out ? '賣完了' : money(it.price)) + '</span></button>';
       });
@@ -274,7 +282,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     groups.forEach(function (g) { if (g.min === 1 && g.max === 1) { var f = g.options.filter(function (o) { return !o.sold_out; })[0]; if (f) chosen[f.id] = true; } });
     function unit() { var u = it.price; groups.forEach(function (g) { g.options.forEach(function (o) { if (chosen[o.id]) u += o.price; }); }); return u; }
     function draw() {
-      var h = '<h3>' + esc(it.name) + '</h3><div class="muted">' + money(it.price) + '</div>';
+      var h = '<h3>' + esc(it.name) + '</h3><div class="muted">' + money(it.price) + '</div>' +
+        (photo(it.image) ? '<img class="pic" src="' + esc(photo(it.image)) + '" alt="' + esc(it.name) + '">' : '');
       groups.forEach(function (g) {
         var rule = g.min > 0 && g.min === g.max ? '必選 ' + g.min + ' 個' : (g.min > 0 ? '至少 ' + g.min + ' 個、最多 ' + g.max + ' 個' : '可不選、最多 ' + g.max + ' 個');
         h += '<div class="grp">' + esc(g.name) + '<small>' + rule + '</small></div><div class="opts">' + g.options.map(function (o) {

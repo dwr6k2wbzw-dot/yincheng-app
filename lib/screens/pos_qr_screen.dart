@@ -128,6 +128,8 @@ class _PosQrScreenState extends State<PosQrScreen> {
                   const SizedBox(height: 16),
                   _linkCard(s),
                   const SizedBox(height: 16),
+                  _callCard(s),
+                  const SizedBox(height: 16),
                   _tablesCard(s),
                 ]),
     );
@@ -234,6 +236,36 @@ class _PosQrScreenState extends State<PosQrScreen> {
               onPressed: () => _print([('外帶點餐', url)]),
               icon: const Icon(Icons.print_outlined),
               label: const Text('印 QR')),
+        ]),
+      ]),
+    );
+  }
+
+  // ---------------- 取餐叫號螢幕（ops 0285） ----------------
+  Widget _callCard(PosSettings s) {
+    final url = posCallUrl(s.publicKey);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const Text('取餐叫號螢幕',
+            style: TextStyle(
+                fontSize: AppType.title, fontWeight: AppFont.heading)),
+        const SizedBox(height: 4),
+        Text('櫃檯旁邊放一台平板或電視，用瀏覽器打開這個網址就好，不用登入。'
+            '左邊是製作中，右邊大字是可以來拿；店員按「完成」，號碼就跳到右邊，10 分鐘後自己消失。'
+            '畫面只有號碼，不會出現客人名字和餐點。',
+            style: TextStyle(color: AppColors.muted)),
+        const SizedBox(height: 8),
+        SelectableText(url,
+            key: const Key('pos-call-url'),
+            style: const TextStyle(fontSize: AppType.small)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          CopyButton(text: url, label: '複製網址'),
+          OutlinedButton.icon(
+              key: const Key('pos-call-open'),
+              onPressed: () => openExternal(url),
+              icon: const Icon(Icons.open_in_new),
+              label: const Text('打開叫號螢幕')),
         ]),
       ]),
     );
