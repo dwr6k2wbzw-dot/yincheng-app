@@ -4,6 +4,8 @@ import 'dart:typed_data';
 import 'package:excel/excel.dart';
 import 'package:intl/intl.dart';
 
+import '../config.dart';
+
 export 'pl_account_xlsx.dart';
 
 /// 一鍵匯出當月損益表（老闆 2026-10-12）：產生 Excel（.xlsx），用手機的分享選單「儲存到檔案」。
@@ -134,7 +136,8 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   for (final x in p.miscDetail) {
     row(x.label, x.amount, indent: true, note: x.note);
   }
-  row('雜項合計', p.misc, strong: true);
+  // BIZ-1218 #22：公版的雜項合計含手續費、抽成，跟總覽進貨那一段的雜支不一樣，寫清楚
+  row(AppConfig.selfSignup ? '雜項合計（含手續費、抽成）' : '雜項合計', p.misc, strong: true);
   r++;
 
   header('四、租金');

@@ -845,6 +845,13 @@ class _PayablesScreenState extends State<PayablesScreen> {
                           fontWeight: FontWeight.w600,
                           color: it.paid ? AppColors.muted : AppColors.text)),
                 ),
+                // 勞健保・勞退是照投保級距試算的（ops 0287），跟已經校對的金額分開看得出來（BIZ-1218 #08）
+                if (it.key == 'ins')
+                  Padding(
+                    padding: const EdgeInsets.only(left: 6, top: 2),
+                    child: Text('試算', key: const Key('payable-ins-estimate'),
+                        style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
+                  ),
                 const SizedBox(width: 8),
                 Text(ntd(it.amount),
                     style: TextStyle(

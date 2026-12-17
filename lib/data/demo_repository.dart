@@ -3814,6 +3814,28 @@ class DemoRepository implements Repository {
   @override
   Future<RevenueLineSet> revenueLines(String storeId) async => RevenueLineSet(List.of(_linesOf(storeId)));
 
+  // 外送抽成重算（ops 0297）：照現在的抽成 % 重新算這幾天，其他都不動
+  @override
+  Future<({int days, double before, double after})> revenueFeeRecalc(String storeId, List<DateTime> days) async {
+    _roGuard();
+    if (_isStaff) throw Exception('message: 只有老闆、店長可以重算外送抽成,');
+    final set = RevenueLineSet(_linesOf(storeId));
+    final want = {for (final d in days) DateTime(d.year, d.month, d.day)};
+    final list = _revList(storeId);
+    var n = 0;
+    double before = 0, after = 0;
+    for (var i = 0; i < list.length; i++) {
+      final x = list[i];
+      if (x.lines == null || !want.contains(DateTime(x.bizDate.year, x.bizDate.month, x.bizDate.day))) continue;
+      before += x.deliveryFee ?? 0;
+      final y = _withLines(storeId, x, set, updatedAt: DateTime.now().toUtc().toIso8601String());
+      after += y.deliveryFee ?? 0;
+      list[i] = y;
+      n++;
+    }
+    return (days: n, before: before, after: after);
+  }
+
   @override
   RevenueLineSet? peekRevenueLines(String storeId) => RevenueLineSet(List.of(_linesOf(storeId)));
 

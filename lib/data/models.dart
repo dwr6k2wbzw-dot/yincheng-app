@@ -897,6 +897,28 @@ class FixedCosts {
   const FixedCosts({this.rent, this.payroll});
 }
 
+/// 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：每天的抽成照「新增、或金額改了那天」的 % 存（ops 0237），
+/// 之後才設或改抽成 %，以前的日子不會自己變。回（那天、存的、照現在的 % 算的），差不到 1 元的不算
+List<(RevenueEntry, double, double)> deliveryFeeMismatches(List<RevenueEntry> entries, RevenueLineSet set) {
+  if (!set.inUse) return const [];
+  return [
+    for (final e in entries)
+      if (e.lines != null)
+        if ((e.deliveryFee ?? 0, set.deliveryFee(e.lines!)) case (final had, final now) when (had - now).abs() >= 1) (e, had, now)
+  ]..sort((a, b) => a.$1.bizDate.compareTo(b.$1.bizDate));
+}
+
+/// 修改營收時，存下去之後這天的抽成會是多少（BIZ-1218 #01：畫面原本照現在的 % 算，存了卻沒變）：
+/// 金額跟原本一樣（只改備註、來客數）照原本存的；新增、或金額改了照現在的 %
+double deliveryFeeAfterSave(RevenueEntry? existing, Map<String, double> lines, RevenueLineSet set) {
+  final now = set.deliveryFee(lines);
+  if (existing == null || existing.lines == null) return now;
+  Map<String, double> nz(Map<String, double> m) => {for (final e in m.entries) if (e.value != 0) e.key: e.value};
+  final a = nz(existing.lines!), b = nz(lines);
+  final same = a.length == b.length && a.entries.every((e) => b[e.key] == e.value);
+  return same ? existing.deliveryFee ?? 0 : now;
+}
+
 /// 損益手動支出明細（0037，老闆專屬）。category：rent 租金／payroll 人事／misc 雜項
 class ExpenseItem {
   final String id;

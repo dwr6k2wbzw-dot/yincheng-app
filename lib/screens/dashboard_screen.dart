@@ -163,6 +163,14 @@ class _DashboardData {
   /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
   /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
   bool get hasManualDeliveryFee => items.any((e) => const {'外送抽成', '外送平台抽成'}.contains(e.name.trim()));
+  /// 公版叫「收款手續費」：照費率扣的不只信用卡，行動支付這類算在同一格的也算（BIZ-1218 #14）；兩家店照舊
+  String get cardFeeName => AppConfig.selfSignup ? '收款手續費' : '刷卡手續費';
+  /// 收款手續費是哪幾個收款方式各收多少：「信用卡 0、行動支付 $30,000」（公版、有自己的收款方式才有）
+  String? cardFeeDetail(MonthlySummary s) {
+    if (!AppConfig.selfSignup || !lineSet.inUse || s.lineAmounts == null) return null;
+    final ls = [for (final l in lineSet.pay) if (l.bucket == 'card') '${l.name} ${ntd(s.lineAmounts![l.id] ?? 0)}'];
+    return ls.isEmpty ? null : ls.join('、');
+  }
   double deliveryFee(MonthlySummary s) => hasManualDeliveryFee ? 0 : s.deliveryFee;
   /// 現金短收（正＝少了、要扣；負＝溢收）：只算有填實點現金的日子（ops 0237，公版）
   double cashShort(MonthlySummary s) => -s.cashDiff;
@@ -1092,7 +1100,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 Divider(height: 1, color: AppColors.line),
                 const SizedBox(height: 12),
                 Row(key: const Key('cost-misc'), children: [
-                  const Text('雜項', style: TextStyle(fontSize: AppType.small)),
+                  // BIZ-1218 #22：這裡只有進貨裡記成雜項的，跟損益、匯出的「雜項合計」不一樣
+                  const Text('進貨裡的雜支', style: TextStyle(fontSize: AppType.small)),
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(ntd(miscAmt.round()),
@@ -1918,8 +1927,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
-          line('雜項', misc - d.autoMisc(s)),
-          if (d.cardFee(s) != 0) line('刷卡手續費（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
+          // BIZ-1218 #22：這一行是進貨裡的雜支＋其他支出；手續費、抽成在下面各自一行
+          line('雜支與其他支出', misc - d.autoMisc(s)),
+          if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
           if (d.cashShort(s) > 0) line('現金短收', d.cashShort(s)),
@@ -2078,7 +2088,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       payroll: payroll,
       miscDetail: [
         pl.PlLine('進貨雜項', s.miscCost, '雜項類進貨'),
-        if (cardFee != 0) pl.PlLine('刷卡手續費', cardFee, '刷卡 ${ntd(s.card)} × ${_ratePct(d.cardFeeRate)}%'),
+        if (cardFee != 0)
+          pl.PlLine(d.cardFeeName, cardFee,
+              '${d.cardFeeDetail(s) ?? '刷卡 ${ntd(s.card)}'} × ${_ratePct(d.cardFeeRate)}%'),
         if (d.deliveryFee(s) != 0) pl.PlLine('外送抽成', d.deliveryFee(s), '外送平台金額 × 抽成 %'),
         if (d.cashShort(s) != 0)
           pl.PlLine(d.cashShort(s) > 0 ? '現金短收' : '現金溢收', d.cashShort(s), '實點現金 − 應有現金（${s.cashDays} 天）'),
@@ -2170,9 +2182,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
       // 刷卡手續費（自動：當月刷卡金額 × 費率）——一律顯示，讓老闆隨時能改費率（即使本月刷卡 0 或費率設 0）
-      _expItemRow('雜項', '刷卡手續費', cardFee,
-          tag: d.hasManualCardFee ? '本月已有手動、未重複計' : '自動 ${_ratePct(d.cardFeeRate)}%',
+      _expItemRow('雜項', d.cardFeeName, cardFee,
+          tag: d.hasManualCardFee
+              ? '本月已有手動、未重複計'
+              : '自動 ${_ratePct(d.cardFeeRate)}%${d.cardFeeDetail(s) == null ? '' : '・${d.cardFeeDetail(s)}'}',
           onTap: () => _editCardFeeRate(d)),
+      // 外送抽成（自動，ops 0237）：原本只在損益表，這裡看不到，店家以為漏記又手動補一次（BIZ-1218 #12）
+      if (s.deliveryFee != 0)
+        _expItemRow('雜項', '外送抽成', s.deliveryFee,
+            tag: d.hasManualDeliveryFee ? '本月已有手動記的，這筆不算' : '自動・已扣，不用再記',
+            onTap: () => _explainDeliveryFee(s)),
       // 每月固定支出
       for (final it in d.recurring)
         _expItemRow(ExpenseItem.categoryLabels[it.category] ?? it.category, it.name, it.amountFor(d.month),
@@ -2704,15 +2723,38 @@ String _ratePct(double rate) {
     }
   }
 
+  /// 外送抽成怎麼算（BIZ-1218 #12）：每天的外送金額 × 那天記的抽成 %；每天的在營收頁看
+  Future<void> _explainDeliveryFee(MonthlySummary s) => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${s.month.month} 月外送抽成 ${ntd(s.deliveryFee)}'),
+          content: const Text('每天的外送平台金額 × 那天記的抽成 %，自動扣在本月損益，不用再到這裡記一筆。\n'
+              '抽成 % 在「營收 → 收款方式」改；改了以後，以前的日子不會自己變，要照新的 % 算請到營收頁按「重算抽成」。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('知道了')),
+            FilledButton(
+                onPressed: () {
+                  Navigator.pop(c);
+                  AppScope.of(context).tabRequest.value = '營收';
+                },
+                child: const Text('到營收看每天的')),
+          ],
+        ),
+      );
+
   // 修改刷卡手續費率
   Future<void> _editCardFeeRate(_DashboardData d) async {
     final ctrl = TextEditingController(text: _ratePct(d.cardFeeRate));
     final v = await showDialog<double>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('刷卡手續費率'),
+        title: Text('${d.cardFeeName}率'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('刷卡手續費＝當月刷卡金額 × 此比率，自動算進雜項。', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
+          Text(
+              AppConfig.selfSignup
+                  ? '收款手續費＝當月「信用卡」那一類收款（行動支付這類設在同一類的也算）× 此比率，自動算進雜項。哪幾個算在這一類，在「營收 → 收款方式」看。'
+                  : '刷卡手續費＝當月刷卡金額 × 此比率，自動算進雜項。',
+              style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
           const SizedBox(height: 12),
           TextField(
             controller: ctrl,

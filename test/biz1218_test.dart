@@ -6,6 +6,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/onboarding.dart';
 import 'package:yincheng_ops/data/payroll.dart';
 import 'package:yincheng_ops/data/reservation_models.dart';
+import 'package:yincheng_ops/data/revenue_lines.dart';
 import 'package:yincheng_ops/data/schedule_health.dart';
 import 'package:yincheng_ops/data/start_todo.dart';
 import 'package:yincheng_ops/data/store_features.dart';
@@ -140,6 +141,31 @@ void main() {
     });
     test('短的照舊（原本找得到的不受影響）', () {
       expect(searchFaq('併桌'), isNotEmpty);
+    });
+  });
+
+  group('BIZ-1218 #01 外送抽成照當時的 %', () {
+    final set = RevenueLineSet(const [
+      RevenueLine(id: 'c', kind: 'pay', name: '現金', bucket: 'cash'),
+      RevenueLine(id: 'd', kind: 'pay', name: 'Uber Eats', bucket: 'delivery', feeRate: 30),
+    ]);
+    RevenueEntry day(int d, double fee, {double amt = 1000}) =>
+        RevenueEntry(bizDate: DateTime(2026, 12, d), lines: {'c': 500, 'd': amt}, deliveryFee: fee);
+
+    test('照現在的 % 對不上的日子才列出來，舊到新', () {
+      final m = deliveryFeeMismatches([day(5, 300), day(3, 250), day(4, 299.5)], set);
+      expect(m.map((x) => x.$1.bizDate.day), [3]);
+      expect(m.single.$2, 250);
+      expect(m.single.$3, 300);
+      expect(deliveryFeeMismatches([day(3, 250)], RevenueLineSet.empty), isEmpty);
+    });
+
+    test('只改備註、來客數：照原本存的；金額改了才照現在的 %', () {
+      final e = day(3, 250);
+      expect(deliveryFeeAfterSave(e, {'c': 500, 'd': 1000}, set), 250);
+      expect(deliveryFeeAfterSave(e, {'c': 500, 'd': 1000, 'x': 0}, set), 250);
+      expect(deliveryFeeAfterSave(e, {'c': 500, 'd': 2000}, set), 600);
+      expect(deliveryFeeAfterSave(null, {'d': 1000}, set), 300);
     });
   });
 }

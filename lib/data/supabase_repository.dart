@@ -1333,6 +1333,17 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<({int days, double before, double after})> revenueFeeRecalc(String storeId, List<DateTime> days) async {
+    final r = await _db.rpc('revenue_fee_recalc',
+        params: {'p_store': storeId, 'p_days': [for (final d in days) _day.format(d)]}) as Map<String, dynamic>;
+    return (
+      days: (r['days'] as num?)?.toInt() ?? 0,
+      before: (r['before'] as num?)?.toDouble() ?? 0,
+      after: (r['after'] as num?)?.toDouble() ?? 0,
+    );
+  }
+
+  @override
   RevenueLineSet? peekRevenueLines(String storeId) =>
       _linesBuild ? _peek(_ck('rlines', [storeId]), _parseLines) : RevenueLineSet.empty;
 
