@@ -26,7 +26,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
   bool _seeding = false;
 
   /// 「算在哪一類」的名稱照店型（ops 0185：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
-  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
 
   @override
   void didChangeDependencies() {

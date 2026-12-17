@@ -685,7 +685,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                   const SizedBox(height: 12),
                   // 損益表抬頭在「店家資料」（老闆 2026-12-12）；公版的手續費率在「收款方式與營收分類」
-                  if (StoreFeatures.of(widget.membership.storeName).excelSynced) ...[
+                  if (StoreFeatures.ofStore(widget.membership.storeId).excelSynced) ...[
                     _basicsCard(),
                     const SizedBox(height: 12),
                   ],

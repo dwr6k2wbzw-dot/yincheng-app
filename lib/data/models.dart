@@ -29,7 +29,7 @@ String roleLabel(Role r) => switch (r) {
 String _storeName(Map<String, dynamic> r) {
   final store = r['stores'] as Map?;
   final name = store?['name'] as String? ?? '';
-  StoreFeatures.remember(name, StoreFeatures.fromRow(store?['store_features']));
+  StoreFeatures.remember(r['store_id'] as String? ?? '', name, StoreFeatures.fromRow(store?['store_features']));
   return name;
 }
 

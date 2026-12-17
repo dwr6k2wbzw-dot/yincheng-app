@@ -29,7 +29,7 @@ List<StartAction> startActionsFor(Membership m) => [
         const StartAction('purchases', Icons.receipt_long_outlined, '記進貨',
             '拍送貨單，成本率自動算',
             tab: '進貨', open: 'purchases.new'),
-      if (StoreFeatures.of(m.storeName).schedule)
+      if (StoreFeatures.ofStore(m.storeId).schedule)
         const StartAction(
             'schedule', Icons.calendar_month_outlined, '排班', '設好人數，按自動排班',
             tab: '班表'),

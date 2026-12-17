@@ -79,12 +79,12 @@ void main() {
     });
 
     test('改了開關先記在 App 裡，其他開關不變；兩家店（這一份）一律照舊記', () {
-      StoreFeatures.remember('測試店', const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
-      StoreFeatures.setNoGuests('測試店', true);
-      final f = StoreFeatures.of('測試店');
+      StoreFeatures.remember('s-test', '測試店', const StoreFeatures(schedule: true, shiftCodes: true, storeKind: 'cafe'));
+      StoreFeatures.setNoGuests('s-test', true);
+      final f = StoreFeatures.ofStore('s-test');
       expect((f.noGuests, f.schedule, f.shiftCodes, f.storeKind), (true, true, true, 'cafe'));
-      expect(StoreFeatures.guestsOff('測試店'), AppConfig.selfSignup);
-      StoreFeatures.remember('測試店', null);
+      expect(StoreFeatures.guestsOff('s-test'), AppConfig.selfSignup);
+      StoreFeatures.remember('s-test', '測試店', null);
     });
   });
 

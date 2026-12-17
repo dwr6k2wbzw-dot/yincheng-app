@@ -50,7 +50,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
   bool get _canWrite => widget.membership.canSeeRevenue;
 
   /// 這店營收是否由 Dropbox 日報表同步（隱城、小城外都是）
-  bool get _excelSynced => StoreFeatures.of(widget.membership.storeName).excelSynced;
+  bool get _excelSynced => StoreFeatures.ofStore(widget.membership.storeId).excelSynced;
 
   /// 能不能點開這一筆：老闆／店長／正職都能點開看；
   /// 能不能「改」由表單判斷（Excel 匯入的那筆正職只能看，見 RevenueFormScreen._readOnly）
@@ -65,7 +65,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
   bool get _canImport => AppConfig.selfSignup && widget.membership.isManager;
 
   /// POS 報表上傳只開給酒吧、餐廳、咖啡廳（老闆 2026-12-17：早餐店、小吃店不用）
-  bool get _posImport => const {'bar', 'restaurant', 'cafe'}.contains(StoreFeatures.of(widget.membership.storeName).storeKind);
+  bool get _posImport => const {'bar', 'restaurant', 'cafe'}.contains(StoreFeatures.ofStore(widget.membership.storeId).storeKind);
 
   Future<void> _openImport() async {
     final changed = await Navigator.push<bool>(
@@ -89,7 +89,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
       }
       final name = revenueXlsxName(widget.membership.storeName);
       final r = await pl.saveFile(
-          buildRevenueXlsx(rows, multi: isMultiLineStore(widget.membership.storeName)), name, reservationXlsxMime);
+          buildRevenueXlsx(rows, multi: isMultiLineStore(widget.membership.storeId)), name, reservationXlsxMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name（${rows.length} 天）');
     } catch (e) {
       if (mounted) showMessage(context, '匯出失敗：${friendlyError(e)}', error: true);
@@ -257,7 +257,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
 
   /// 日結明細（公版，ZG-04）：收款合計、分類合計、差額一眼看完；查帳不用進修改畫面
   Future<void> _showDay(RevenueEntry e, RevenueLineSet lines) async {
-    final d = _dayCheck(e, lines, widget.membership.storeName);
+    final d = _dayCheck(e, lines, widget.membership.storeId);
     final amounts = e.lines ?? const <String, double>{};
     final pays = lines.inUse && e.lines != null
         ? [for (final l in lines.shown('pay', amounts)) if ((amounts[l.id] ?? 0) != 0) (l.name, amounts[l.id]!)]
@@ -281,7 +281,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
             Text('${DateFormat('M/d（E）', 'zh_TW').format(e.bizDate)} 日結',
                 style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
             const SizedBox(height: 4),
-            if (!StoreFeatures.guestsOff(widget.membership.storeName))
+            if (!StoreFeatures.guestsOff(widget.membership.storeId))
               Text(_guestText(e.guests), style: TextStyle(color: AppColors.muted)),
             const Divider(height: 24),
             row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
@@ -420,8 +420,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
               else
                 _WeekdayStats(
                     entries: _shown(data.week, today),
-                    multi: isMultiLineStore(widget.membership.storeName),
-                    noGuests: StoreFeatures.guestsOff(widget.membership.storeName)),
+                    multi: isMultiLineStore(widget.membership.storeId),
+                    noGuests: StoreFeatures.guestsOff(widget.membership.storeId)),
               // 銷售品項累計（老闆 2026-11-13）：只算有 iCHEF 的日子，沒有的列「未計入」；跟著切換的月份
               if (data.ichef.isNotEmpty)
                 MonthItemsSection(
@@ -460,7 +460,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     child: _RevenueTile(
                         e: e,
                         lines: data.lines,
-                        storeName: widget.membership.storeName,
+                        storeId: widget.membership.storeId,
                         ichef: fromIchef,
                         items: fromIchef ? _itemsFor(day) : null,
                         // 公版：先看日結明細（收款、分類、差額），要改再按「修改」（ChatGPT 驗收 ZG-04）
@@ -499,11 +499,11 @@ class _RevenueData {
 /// 當日占比：分母＝各項合計，與總覽的占比條同一算法；小城外的明細含訂金，隱城不含（用各組成項加總，依店別）
 /// 公版：營收分類一個都沒填（只記實收）寫「未填分類」、不標橘色，不是「明細不符」（ChatGPT 報告 ZG-03，老闆 2026-12-07）
 ({List<RevenuePart> parts, double base, bool noLines, bool mismatch, double gap}) _dayCheck(
-    RevenueEntry e, RevenueLineSet lines, String storeName) {
+    RevenueEntry e, RevenueLineSet lines, String storeId) {
   final amounts = e.lines ?? const <String, double>{};
   final parts = lines.inUse && e.lines != null
       ? lineParts(lines, amounts, onlyNonZero: true)
-      : revenueParts(storeName,
+      : revenueParts(storeId,
           drinks: e.drinks, food: e.food, project: e.project, coffee: e.coffee, ramen: e.ramen, deposit: e.deposit);
   final base = parts.fold<double>(0, (a, p) => a + p.amount);
   final noLines = AppConfig.selfSignup && base.abs() < 1 && e.received.abs() >= 1;
@@ -524,10 +524,10 @@ String _gapMark(RevenueEntry e, double gap) {
 
 class _RevenueTile extends StatelessWidget {
   const _RevenueTile(
-      {required this.e, required this.onTap, required this.storeName, this.lines = RevenueLineSet.empty, this.ichef = false, this.items});
+      {required this.e, required this.onTap, required this.storeId, this.lines = RevenueLineSet.empty, this.ichef = false, this.items});
   final RevenueEntry e;
   final RevenueLineSet lines;
-  final String storeName;
+  final String storeId;
   final VoidCallback? onTap;
   /// 這天的來客、酒水、餐食、現金、刷卡由 iCHEF 帶入（0096）
   final bool ichef;
@@ -535,12 +535,12 @@ class _RevenueTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final multi = isMultiLineStore(storeName);
+    final multi = isMultiLineStore(storeId);
     // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
     final avg = e.guests > 0 ? (multi ? e.drinks + e.food + e.project : e.received) / e.guests : null;
     final amounts = e.lines ?? const <String, double>{};
     final useLines = lines.inUse && e.lines != null;
-    final d = _dayCheck(e, lines, storeName);
+    final d = _dayCheck(e, lines, storeId);
     final parts = d.parts;
     final base = d.base;
     final noLines = d.noLines;
@@ -560,9 +560,9 @@ class _RevenueTile extends StatelessWidget {
                     style: TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.title, color: AppColors.primary)),
                 const SizedBox(height: 4),
                 Text(
-                  '${StoreFeatures.guestsOff(storeName) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
+                  '${StoreFeatures.guestsOff(storeId) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
-                  '${ichef ? '・iCHEF' : StoreFeatures.of(storeName).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
+                  '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
                   '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
                   style: TextStyle(
                       color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
@@ -971,10 +971,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
   }
 
-  bool get _multi => isMultiLineStore(widget.membership.storeName);
+  bool get _multi => isMultiLineStore(widget.membership.storeId);
 
   /// 公版店家選了不記來客數（ops 0285，收費前報告 操作便利性 1）；兩家店一律照舊
-  bool get _noGuests => StoreFeatures.guestsOff(widget.membership.storeName);
+  bool get _noGuests => StoreFeatures.guestsOff(widget.membership.storeId);
 
   /// 公版：明細是選填，寫清楚填了有什麼用（收費前報告 操作便利性 1）；兩家店照舊
   String get _saleLabel => AppConfig.selfSignup ? '營業收入明細（選填：填了才看得到各類占比）' : '營業收入明細';
@@ -1022,7 +1022,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   /// 明細合計（依店別；小城外含訂金，隱城不含）＝各組成項加總；用自己分類的店＝營收分類加總
   double _detailOf(RevenueEntry d) => _useLines
       ? _lineSet.saleTotal(d.lines ?? const {})
-      : revenueParts(widget.membership.storeName,
+      : revenueParts(widget.membership.storeId,
           drinks: d.drinks, food: d.food, project: d.project, coffee: d.coffee, ramen: d.ramen, deposit: d.deposit)
       .fold<double>(0, (a, p) => a + p.amount);
 
@@ -1126,7 +1126,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       }
     }
     if (_existing?.source == 'import' &&
-        StoreFeatures.of(widget.membership.storeName).excelSynced &&
+        StoreFeatures.ofStore(widget.membership.storeId).excelSynced &&
         !await _confirm('修改 Excel 匯入的資料',
             '這天是從日報表 Excel 匯入的。在 App 修改後，之後重新匯入 Excel 時會先停下來，避免蓋掉你的修改。')) {
       return;
@@ -1456,14 +1456,14 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             SizedBox(width: 10),
             Expanded(
                 child: Text(
-                    StoreFeatures.of(widget.membership.storeName).excelSynced
+                    StoreFeatures.ofStore(widget.membership.storeId).excelSynced
                         ? '這天是從日報表 Excel 匯入的，只有老闆／店長能修改。'
                         : '這天是匯入的資料，只有老闆／店長能修改。',
                     style: const TextStyle(fontSize: AppType.small))),
           ]),
         )
       // 「暫記」只有接了日報表的店才有（公版以 App 登記為準，試用報告 2026-12-02）
-      else if (!editing && StoreFeatures.of(widget.membership.storeName).excelSynced)
+      else if (!editing && StoreFeatures.ofStore(widget.membership.storeId).excelSynced)
         SectionCard(
           child: Row(children: [
             Icon(Icons.info_outline, color: AppColors.primary, size: 20),
@@ -1585,7 +1585,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool get _canDelete {
     final e = _existing;
     if (!AppConfig.selfSignup || e?.id == null || _readOnly || _wrote) return false;
-    if (StoreFeatures.of(widget.membership.storeName).excelSynced) return false;
+    if (StoreFeatures.ofStore(widget.membership.storeId).excelSynced) return false;
     return widget.membership.isManager;
   }
 
