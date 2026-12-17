@@ -155,6 +155,10 @@ function isAsset(rest) {
   return rest.startsWith('assets/') || rest.startsWith('icons/') || rest === 'manifest.json' || rest === 'favicon.png';
 }
 
+function buildBound(url) {
+  return /\.(otf|ttf|woff2?)$/i.test(url.pathname) || /(AssetManifest|FontManifest)[^/]*$/.test(url.pathname);
+}
+
 function assetKey(url, v) {
   const u = new URL(url.href);
   u.search = '';
@@ -180,6 +184,14 @@ async function assetCached(event, url) {
     }
     return res;
   });
+  // 字型、資產清單每一版都不一樣（圖示字型只留用到的圖示、中文字型只留用到的字）：
+  // 換版後先上網拿新的，連不上才用上一版的。不然新程式配到舊字型，圖示、新加的字會不見（GPT 第四輪 P1-6）
+  if (buildBound(url)) {
+    try {
+      const res = await fresh;
+      if (res.ok) return res;
+    } catch (e) {}
+  }
   // 上一版存的同一個檔案：先拿來用，新的在背景下載
   for (const r of await c.keys()) {
     const u = new URL(r.url);

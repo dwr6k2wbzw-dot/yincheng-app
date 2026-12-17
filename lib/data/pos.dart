@@ -783,8 +783,13 @@ String posPayMenuText(List<String> methods) => '收款（${[
 const posPickupMinutes = [10, 15, 20, 30];
 
 /// 「09:15 取」
-String posPickupText(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} 取';
+String posPickupText(DateTime t, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final days = DateTime(t.year, t.month, t.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+  // 不是今天的寫清楚（自訂時間選到已經過了的＝明天；GPT 第四輪 P1-4）
+  final day = days == 1 ? '明天 ' : (days > 1 ? '${t.month}/${t.day} ' : '');
+  return '$day${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} 取';
+}
 
 /// 幾分鐘後、對齊到 5 分鐘（09:12 的 10 分鐘後＝09:25，好記）
 DateTime posPickupAfter(DateTime now, int minutes) {

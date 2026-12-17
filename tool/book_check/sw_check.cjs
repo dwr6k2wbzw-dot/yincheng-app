@@ -89,13 +89,32 @@ function makeEnv(version, store, net) {
   net.down = false;
   net.body = (u) => 'v2:' + new URL(u).pathname;
   env = makeEnv('v2', store, net);
-  assert.ok((await env.get(font)).body.startsWith('v1:'), '換版後第一次先用上一版的');
-  assert.strictEqual(env.fetched.length, 1, '背景要下載新的');
+  assert.ok((await env.get(font)).body.startsWith('v2:'), '換版後字型先拿新的（每一版的字型不一樣，舊的配新程式會少圖示、少字）');
   env = makeEnv('v2', store, net);
   assert.ok((await env.get(font)).body.startsWith('v2:'));
   assert.strictEqual(env.fetched.length, 0);
   const fontKeys = [...store.keys()].filter((k) => k.includes('NotoSansTC-Medium'));
   assert.deepStrictEqual(fontKeys.length, 1, '同一個檔案只留最新的一份');
+  // 換版又連不上：字型照樣用上一版的（打得開比較重要）
+  net.body = (u) => 'v3:' + new URL(u).pathname;
+  net.down = true;
+  env = makeEnv('v3', store, net);
+  assert.ok((await env.get(font)).body.startsWith('v2:'), '連不上時用上一版的字型');
+  net.down = false;
+  // 圖示字型（每版只留用到的圖示）也一樣
+  const icons = SCOPE + 'assets/fonts/MaterialIcons-Regular.otf';
+  env = makeEnv('v3', store, net);
+  await env.get(icons);
+  net.body = (u) => 'v4:' + new URL(u).pathname;
+  env = makeEnv('v4', store, net);
+  assert.ok((await env.get(icons)).body.startsWith('v4:'), '換版後圖示字型拿新的');
+  // 圖片這種不會每版變的：照舊先用上一版的、背景下載
+  const img = SCOPE + 'assets/assets/brand/zhanggui.png';
+  env = makeEnv('v4', store, net);
+  await env.get(img);
+  net.body = (u) => 'v5:' + new URL(u).pathname;
+  env = makeEnv('v5', store, net);
+  assert.ok((await env.get(img)).body.startsWith('v4:'), '圖片換版後先用上一版的');
 
   // 網頁本身：有存過就直接打開、背景更新；帶 u= 的重新載入先上網
   net.body = () => 'page-v2';

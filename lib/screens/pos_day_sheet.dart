@@ -99,19 +99,19 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 12),
               for (final m in posPayMethods)
-                if (s.byMethod[m] case final v?) _row(posPayText(m), ntd(v)),
-              // 現金分開寫：收進來、找出去、淨收（GPT 第二輪 P1-06：退款後「客人交的現金」跟著變少看不懂）
-              if (s.byMethod['cash'] != null) ...[
-                _row('　收進來的現金', ntd(s.cashReceived), muted: true, key: const Key('pos-day-cash-in')),
-                _row('　找出去', ntd(s.cashReceived - (s.byMethod['cash'] ?? 0)), muted: true),
-                _row('　現金淨收', ntd(s.byMethod['cash'] ?? 0), muted: true),
-              ],
-              if (s.refundCount > 0) ...[
-                _row('退款 ${s.refundCount} 張', ntd(-s.refunded),
-                    color: AppColors.bad, key: const Key('pos-day-refund')),
-                Text('退掉的錢已經還給客人，上面的數字都不算這幾張。',
-                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              ],
+                if (s.byMethod[m] case final v?) ...[
+                  _row(posPayText(m), ntd(v)),
+                  // 現金的三行緊接在「現金」下面，不會看成行動支付的明細（GPT 第四輪 P2-3）
+                  if (m == 'cash') ...[
+                    _row('　收進來的現金', ntd(s.cashReceived), muted: true, key: const Key('pos-day-cash-in')),
+                    _row('　找出去', ntd(s.cashReceived - v), muted: true),
+                    _row('　現金淨收', ntd(v), muted: true),
+                  ],
+                ],
+              if (s.refundCount > 0)
+                // 退款已經從上面扣掉了，不要寫成 −$X 讓人以為還要再扣一次
+                _row('退款 ${s.refundCount} 張（已從上面扣掉）', ntd(s.refunded),
+                    color: AppColors.muted, key: const Key('pos-day-refund')),
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
                     color: AppColors.warn),
