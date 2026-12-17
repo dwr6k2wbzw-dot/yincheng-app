@@ -3771,6 +3771,8 @@ class DemoRepository implements Repository {
       refund: e.refund,
       posRefund: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefund ?? 0,
       posRefundCash: _revList(storeId).where((x) => x.id == e.id).firstOrNull?.posRefundCash ?? 0,
+      // 手記退現金（ops 0295）：資料庫擋 0 ≤ 退現金 ≤ 退款
+      refundCash: e.refundCash < 0 ? 0 : (e.refundCash > e.refund ? e.refund : e.refundCash),
     );
   }
 
@@ -11627,7 +11629,7 @@ class DemoRepository implements Repository {
         id: id, bizDate: DateTime(day.year, day.month, day.day), lines: lines, set: set, guests: had?.guests ?? 0, note: had?.note,
         cashCounted: had?.cashCounted, gapReason: had?.gapReason, gapPending: had?.gapPending ?? false,
         // 退款／折讓（ops 0288）照舊，不然點單一收款手記的退款就被清成 0（Codex P2）
-        refund: had?.refund ?? 0, posRefund: had?.posRefund ?? 0, posRefundCash: had?.posRefundCash ?? 0));
+        refund: had?.refund ?? 0, posRefund: had?.posRefund ?? 0, posRefundCash: had?.posRefundCash ?? 0, refundCash: had?.refundCash ?? 0));
     _posRevLines[id] = pos;
   }
 

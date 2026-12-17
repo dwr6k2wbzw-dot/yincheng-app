@@ -695,6 +695,8 @@ class RevenueEntry {
   final double posRefund;
   /// 點單跨日退款裡從收銀機退現金的部分（只讀）：應有現金要扣掉
   final double posRefundCash;
+  /// 手記退款裡從收銀機退現金的部分（ops 0295，只有公版）：應有現金也要扣掉，不然同一筆退款會再被算成短收
+  final double refundCash;
   RevenueEntry({
     this.id,
     required this.bizDate,
@@ -721,6 +723,7 @@ class RevenueEntry {
     this.refund = 0,
     this.posRefund = 0,
     this.posRefundCash = 0,
+    this.refundCash = 0,
   });
 
   /// 這天要從營收扣的退款（手記＋點單）
@@ -745,6 +748,7 @@ class RevenueEntry {
     double refund = 0,
     double posRefund = 0,
     double posRefundCash = 0,
+    double refundCash = 0,
   }) {
     final b = set.buckets(lines);
     return RevenueEntry(
@@ -763,12 +767,13 @@ class RevenueEntry {
       gapReason: gapReason,
       gapPending: gapPending,
       cashCounted: cashCounted,
-      // 應有現金跟資料庫一樣扣掉跨日從收銀機退的現金（ops 0288）
-      cashExpected: set.cashExpected(lines) - posRefundCash,
+      // 應有現金跟資料庫一樣扣掉從收銀機退的現金：點單跨日退（ops 0288）＋手記退（ops 0295）
+      cashExpected: set.cashExpected(lines) - posRefundCash - refundCash,
       deliveryFee: set.deliveryFee(lines),
       refund: refund,
       posRefund: posRefund,
       posRefundCash: posRefundCash,
+      refundCash: refundCash,
     );
   }
 
@@ -799,11 +804,17 @@ class RevenueEntry {
         refund: refund,
         posRefund: posRefund,
         posRefundCash: posRefundCash,
+        refundCash: refundCash,
       );
 
-  /// 差額標記（ops 0197）、實點現金（ops 0237）、退款／折讓（ops 0288）要送的欄位；只有公版送
-  Map<String, dynamic> gapValues() =>
-      {'gap_reason': gapReason, 'gap_pending': gapPending, 'cash_counted': cashCounted, 'refund': refund};
+  /// 差額標記（ops 0197）、實點現金（ops 0237）、退款／折讓（ops 0288）、手記退現金（ops 0295）要送的欄位；只有公版送
+  Map<String, dynamic> gapValues() => {
+        'gap_reason': gapReason,
+        'gap_pending': gapPending,
+        'cash_counted': cashCounted,
+        'refund': refund,
+        'refund_cash': refundCash > refund ? refund : refundCash,
+      };
 
   /// 收款合計（＝資料庫的 revenue）
   double get received => cash + creditCard + amex + deposit;
@@ -837,6 +848,7 @@ class RevenueEntry {
         refund: _d(r['refund']),
         posRefund: _d(r['pos_refund']),
         posRefundCash: _d(r['pos_refund_cash']),
+        refundCash: _d(r['refund_cash']),
       );
 
   /// 用自己分類的店只送 lines（固定欄位由資料庫算；送了舊值會被當成舊版 App 擋下，ops 0185）

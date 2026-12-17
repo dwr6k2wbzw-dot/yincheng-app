@@ -785,6 +785,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   final _cashCount = TextEditingController();
   // 退款／折讓（ops 0288，只有用自己分類的店）：記在退款那天，從當天營收扣
   final _refund = TextEditingController();
+  // 手記退款是從收銀機退現金（ops 0295）：應有現金跟著扣，不然實點對了也被算成短收、退款扣兩次（Codex P2）
+  bool _refundCash = false;
   /// 用自己分類的店（ops 0185）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
   RevenueLineSet _lineSet = RevenueLineSet.empty;
   final _lc = <String, TextEditingController>{};
@@ -815,6 +817,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         '$_gapPending',
         _cashCount.text,
         _refund.text,
+        '$_refundCash',
       ].join('|');
 
   @override
@@ -826,6 +829,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       c.addListener(() => setState(() {}));
     }
     _cashCount.addListener(() => setState(() {}));
+    _refund.addListener(() => setState(() {}));
     _init();
   }
 
@@ -917,6 +921,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _gapPending = false;
       _cashCount.text = '';
       _refund.text = ''; // 不能帶到別天，不然同一筆退款會扣兩次（Codex P1）
+      _refundCash = false;
     }
     await _loadIchefCash(d);
     _start = _snap();
@@ -972,6 +977,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _gapPending = e.gapPending;
     _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
     _refund.text = e.refund == 0 ? '' : NumberFormat('0.##').format(e.refund);
+    _refundCash = e.refundCash > 0;
   }
 
   bool get _multi => isMultiLineStore(widget.membership.storeName);
@@ -986,6 +992,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   double _v(String f) => double.tryParse(_c[f]!.text.replaceAll(',', '')) ?? 0;
   double _lv(String id) => double.tryParse(_lc[id]!.text.replaceAll(',', '')) ?? 0;
 
+  double get _refundAmount => double.tryParse(_refund.text.replaceAll(',', '')) ?? 0;
+
   RevenueEntry get _draft => _useLines
       ? RevenueEntry.withLines(
           id: _existing?.id,
@@ -996,9 +1004,11 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           note: _note.text,
           source: _existing?.source ?? 'app',
           cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
-          refund: double.tryParse(_refund.text.replaceAll(',', '')) ?? 0,
+          refund: _refundAmount,
           posRefund: _existing?.posRefund ?? 0,
           posRefundCash: _existing?.posRefundCash ?? 0,
+          // 收銀機那格（現金）才有應有現金；沒有現金收款方式的店不會打勾
+          refundCash: _refundCash && _lineSet.drawerLine != null ? _refundAmount : 0,
         )
       : RevenueEntry(
         id: _existing?.id,
@@ -1344,6 +1354,18 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
               )
             : const SizedBox(),
       ),
+      // 手記退款從收銀機退現金（ops 0295）：應有現金也扣，實點對得上就不會被算成短收
+      if (drawer != null && d.refund > 0)
+        CheckboxListTile(
+          key: const Key('refund-cash'),
+          value: _refundCash,
+          onChanged: _readOnly ? null : (v) => setState(() => _refundCash = v ?? false),
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('從收銀機退現金給客人'),
+          subtitle: Text('打勾的話，${drawer.name}的應有現金也扣掉這筆，打烊點收銀機才對得上', style: muted),
+        ),
       const SizedBox(height: 4),
       Text('以前收的錢今天才退、或打折讓利，填在這裡，會從今天的營收扣掉，不用回頭改原本那天', style: muted),
     ];

@@ -59,6 +59,34 @@ void main() {
       final e = RevenueEntry.fromRow({'id': 'r1', 'biz_date': '2026-11-03', 'pos_refund': 60, 'pos_refund_cash': 60});
       expect(e.posRefundCash, 60);
     });
+    // ops 0295（Codex P2）：手記退款從收銀機退現金，應有現金也扣，實點對得上就不算短收
+    test('手記退款從收銀機退現金：應有現金跟著扣、不會再被算成短收', () {
+      const set = RevenueLineSet([
+        RevenueLine(id: 'cash', kind: 'pay', name: '現金', bucket: 'cash', sortOrder: 1),
+        RevenueLine(id: 'drink', kind: 'sale', name: '酒水', bucket: 'drink', sortOrder: 2),
+      ]);
+      final notCash = RevenueEntry.withLines(
+          bizDate: DateTime(2026, 11, 3), lines: {'cash': 1000, 'drink': 1000}, set: set, cashCounted: 800, refund: 200);
+      expect(notCash.cashExpected, 1000);
+      expect(notCash.cashDiff, -200);
+      final fromDrawer = RevenueEntry.withLines(
+          bizDate: DateTime(2026, 11, 3),
+          lines: {'cash': 1000, 'drink': 1000},
+          set: set,
+          cashCounted: 800,
+          refund: 200,
+          posRefundCash: 50,
+          refundCash: 200);
+      expect(fromDrawer.cashExpected, 750);
+      expect(fromDrawer.refundCash, 200);
+      expect(fromDrawer.gapValues()['refund_cash'], 200);
+    });
+    test('讀資料列：手記退現金；送出時不會比退款多', () {
+      final e = RevenueEntry.fromRow({'id': 'r1', 'biz_date': '2026-11-03', 'refund': 120, 'refund_cash': 120});
+      expect(e.refundCash, 120);
+      expect(RevenueEntry(bizDate: DateTime(2026, 11, 3), refund: 50, refundCash: 120).gapValues()['refund_cash'], 50);
+      expect(RevenueEntry.fromRow({'id': 'r2', 'biz_date': '2026-11-03'}).refundCash, 0);
+    });
     test('損益表的營收明細多一行負的退款，合計對得起來', () {
       final s = summaryFromRows({'revenue': 10000, 'drinks_revenue': 6000, 'food_revenue': 4000}, null, DateTime(2026, 11),
           lines: {'refund': 500});
