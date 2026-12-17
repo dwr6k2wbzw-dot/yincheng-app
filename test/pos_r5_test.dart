@@ -242,7 +242,9 @@ void main() {
             pay: 'cash',
             received: 100),
         throwsA(predicate((e) => '$e'.contains('奶茶'))));
-    final rep = await repo.posSalesReport(store, bizToday(), bizToday());
+    final day = (await repo.posOrdersChanged(store, DateTime(2000))).firstWhere((o) => o.id == r.id).bizDate;
+    // 示範版的營業日照店家換日時間算，不同時區跑測試可能跟 bizToday() 差一天：用那張單自己的營業日
+    final rep = await repo.posSalesReport(store, day, day);
     expect(rep.items.firstWhere((i) => i.itemId == milk.id).comboQty, 1);
   });
 }
