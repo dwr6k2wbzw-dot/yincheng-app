@@ -38,6 +38,9 @@ class ProfitStatement {
   final String foodLabel;
   /// 營收、進貨是不是以日報表為準（公版的店是 App 內登記的，不寫日報表）
   final bool fromDailyReport;
+  /// 營業稅（ops 0288，公版有設課稅方式才有）：銷項、進項、應納
+  final List<PlLine> salesTax;
+  final double salesTaxDue;
   const ProfitStatement({
     required this.storeName,
     required this.month,
@@ -59,8 +62,11 @@ class ProfitStatement {
     this.drinkLabel = '酒水',
     this.foodLabel = '餐食',
     this.fromDailyReport = true,
+    this.salesTax = const [],
+    this.salesTaxDue = 0,
   });
   double get profit => revenue - purchaseCost - misc - rent - payroll;
+  double get profitAfterTax => profit - salesTaxDue;
   String get fileName => '${storeName}_損益表_${DateFormat('yyyy-MM').format(month)}.xlsx';
 }
 
@@ -146,6 +152,15 @@ Uint8List buildProfitXlsx(ProfitStatement p) {
   r++;
 
   row('本月損益（營收－進貨－雜項－租金－人事）', p.profit, strong: true, note: '占營收＝淨利率');
+  // 營業稅（ops 0288）：一般營業人＝銷項 − 進項，不小於 0（溢付留抵不算）
+  if (p.salesTax.isNotEmpty) {
+    r++;
+    header('六、營業稅（預估）');
+    for (final x in p.salesTax) {
+      row(x.label, x.amount, indent: true, share: false, note: x.note);
+    }
+    row('扣營業稅後損益', p.profitAfterTax, strong: true);
+  }
   if (p.warnings.isNotEmpty) {
     r++;
     put(0, TextCellValue('注意：${p.warnings.join('；')}'));

@@ -23,6 +23,7 @@ import '../theme.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/dot_leader.dart';
+import '../widgets/from_month.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
@@ -62,6 +63,16 @@ class _DashboardData {
   RevenueLineSet lineSet = RevenueLineSet.empty;
   String? plTitle; // 損益表抬頭的店名（例「小城外(一店)」）
   SalesTaxMode? taxMode; // 營業稅怎麼課（ops 0195，公版；沒設定＝不顯示）
+  double inputTax = 0; // 進項稅額（ops 0288，公版一般營業人：勾了「有進項發票」的進貨 × 5/105）
+  /// 營業稅：銷項、進項、應納（應納＝銷項 − 進項，不小於 0；ops 0288）
+  SalesTaxOfMonth salesTax(MonthlySummary s) => SalesTaxOfMonth.of(taxMode, s.revenue, inputTax: inputTax);
+  /// 刷卡費率、課稅方式套用這個月自己的設定（ops 0288 pl_month_settings；讀不到＝照現在的設定）
+  void applyMonthSettings(PlMonthSettings? m) {
+    if (m == null) return;
+    cardFeeRate = m.cardFeeRate;
+    taxMode = m.taxMode;
+    inputTax = m.inputTax;
+  }
   PlAccount? accountOf(String? id) => id == null ? null : accounts.where((a) => a.id == id).firstOrNull;
   DateTime month = DateTime.now();
   List<DailyRevenue> days = const []; // 本月與上個月每日營收（含活動；累計線用全部、較上月同星期只看每日營收）
@@ -298,6 +309,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final gapF = AppConfig.selfSignup
           ? repo.revenueGapPendingDays(id).then<List<DateTime>>((v) => v, onError: (_) => const <DateTime>[])
           : Future<List<DateTime>>.value(const []);
+      // 這個月的刷卡費率、課稅方式、進項（ops 0288，公版老闆）：讀不到照現在的設定算
+      final m0 = DateTime(_month.year, _month.month);
+      final monthSetF = AppConfig.selfSignup && _isOwner
+          ? repo.plMonthSettings(id, [m0]).then<Map<DateTime, PlMonthSettings>?>((v) => v, onError: (_) => null)
+          : Future<Map<DateTime, PlMonthSettings>?>.value(null);
       // 全部同時查（原本老闆要一個等一個查 5 次）
       final r = await Future.wait<dynamic>([
         // 本月＋前 3 個月（上個月／近 3 個月平均用）一次查：原本每個月各查兩次、一共 8 個請求，現在 2 個
@@ -345,8 +361,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.plTitle = r[9] as String?;
         d.rentBar = r[10] as (double, DateTime)?;
         if (AppConfig.selfSignup) d.taxMode = r[11] as SalesTaxMode?;
+        d.applyMonthSettings((await monthSetF)?[m0]);
         final latest = _carryRent ? r[AppConfig.selfSignup ? 12 : 11] as (double, DateTime)? : null;
-        final m0 = DateTime(_month.year, _month.month);
         if (d.fixed.rent == null && latest != null && latest.$2.isBefore(m0)) {
           d.fixed = FixedCosts(rent: latest.$1, payroll: d.fixed.payroll);
           d.rentCarriedFrom = latest.$2;
@@ -390,7 +406,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           repo.expenseItems(id, m),
           repo.payrollEstimate(id, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
         ],
+        // 每個月照那個月的刷卡費率（ops 0288，公版）；讀不到＝照現在的費率
+        if (AppConfig.selfSignup)
+          repo.plMonthSettings(id, months).then<Map<DateTime, PlMonthSettings>?>((v) => v, onError: (_) => null),
       ]);
+      final monthSet = AppConfig.selfSignup ? r[5 + months.length * 3] as Map<DateTime, PlMonthSettings>? : null;
       // 資料庫還沒有「打平怎麼算」（ops 0207）：標記存不進去，不自動算（審查 P2）
       if (!repo.breakevenKindReady) throw const BreakevenAutoUnavailable('資料庫還沒更新，暫時不能自動算');
       final sums = r[0] as List<MonthlySummary>;
@@ -406,6 +426,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ..fixed = r[5 + i * 3] as FixedCosts
           ..items = r[6 + i * 3] as List<ExpenseItem>
           ..payrollEst = r[7 + i * 3] as PayrollEstimate?;
+        final ms = monthSet?[DateTime(months[i].year, months[i].month)];
+        if (ms != null) m.cardFeeRate = ms.cardFeeRate;
         final s = sums[i];
         // 舊版手填的「刷卡手續費」明細：跟自動的一樣算變動，只算一次（審查 P2）
         final est = m.payrollEst;
@@ -1353,8 +1375,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 營業稅：損益看含稅還是未稅（ops 0195，公版；只是畫面上的切換，不存）
   bool _netOfTax = false;
-  /// 這個月的預估營業稅（沒設定、免稅＝0）
-  double _taxOf(_DashboardData d, MonthlySummary s) => d.taxMode?.taxIn(s.revenue) ?? 0;
+  /// 這個月的預估營業稅（沒設定、免稅＝0）：一般營業人扣進項（ops 0288），應納不小於 0
+  double _taxOf(_DashboardData d, MonthlySummary s) => d.salesTax(s).due;
   /// 損益用的營業收入：切到未稅就扣掉預估營業稅
   double _plRevenue(_DashboardData d, MonthlySummary s) => _netOfTax ? s.revenue - _taxOf(d, s) : s.revenue;
 
@@ -1513,11 +1535,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // 排序：租金、人事、進貨、雜項（老闆 2026-10-29）
         // 老闆 2026-12-10：每一列只寫名稱，括號裡的說明（含括號）都拿掉；刷卡手續費的「自動 N%」留著
         line('營業收入', revenue, minus: false),
-        if (tax > 0)
+        // 退款／折讓（ops 0288）：已經從營收扣掉
+        if (s.refund > 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text('已扣退款／折讓 ${ntd(s.refund)}',
+                key: const Key('pl-refund'), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
+        if (tax > 0 || d.salesTax(s).input > 0)
           Padding(
             padding: const EdgeInsets.only(bottom: 2),
             child: Text(
-                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}',
+                key: const Key('pl-tax'),
+                // 一般營業人有進項（ops 0288）：寫出銷項 − 進項，進項比較多時說明留抵不算
+                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}'
+                '${d.salesTax(s).input > 0 ? '（銷項 ${ntd(d.salesTax(s).output)} − 進項 ${ntd(d.salesTax(s).input)}）' : ''}'
+                '${d.salesTax(s).inputExceeds ? '；進項比銷項多，多的留抵下期這裡不算' : ''}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
         line('租金', rent),
@@ -1602,11 +1635,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
             coffee: s.coffeeRevenue, ramen: s.ramenRevenue, deposit: s.deposit);
     final features = StoreFeatures.of(widget.membership.storeName);
     final groups = costGroupNames(features.storeKind); // 進貨兩類照店型叫（兩家店照舊：酒水、餐食）
+    final tax = _taxLines(d, s);
     final p = pl.ProfitStatement(
       storeName: widget.membership.storeName,
       month: d.month,
       revenue: s.revenue,
-      revenueParts: [for (final x in parts) pl.PlLine(x.label, x.amount)],
+      revenueParts: [
+        for (final x in parts) pl.PlLine(x.label, x.amount),
+        // 退款／折讓（ops 0288）：記在退款那天、從營收扣
+        if (s.refund != 0) pl.PlLine('退款／折讓', -s.refund, '記在退款那天，從營收扣'),
+      ],
       guests: s.guests,
       cash: s.cash,
       card: s.card,
@@ -1634,6 +1672,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       drinkLabel: groups.drink,
       foodLabel: groups.food,
       fromDailyReport: features.excelSynced,
+      salesTax: [for (final x in tax) pl.PlLine(x.label, x.amount)],
+      salesTaxDue: tax.isEmpty ? 0 : d.salesTax(s).due,
     );
     try {
       final r = await pl.saveFile(pl.buildProfitXlsx(p), p.fileName, pl.xlsxMime);
@@ -1642,6 +1682,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } catch (e) {
       if (mounted) showMessage(context, '匯出失敗：$e', error: true);
     }
+  }
+
+  /// 匯出用的營業稅那幾列（ops 0288，公版有設課稅方式、稅率不是 0 才有）
+  List<PlDetail> _taxLines(_DashboardData d, MonthlySummary s) {
+    final m = d.taxMode;
+    if (!AppConfig.selfSignup || m == null || m.rate == 0) return const [];
+    final t = d.salesTax(s);
+    return [
+      PlDetail('銷項稅額（${m.title}）', t.output),
+      if (m == SalesTaxMode.general) PlDetail('進項稅額（有進項發票的進貨）', -t.input),
+      PlDetail(t.inputExceeds ? '應納營業稅（進項比較多，留抵不算）' : '應納營業稅', t.due),
+    ];
   }
 
   /// 會計科目格式（ops 0142，老闆 2026-11-23）：照科目加總，數字與上面卡片同一算法
@@ -1662,6 +1714,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       recurring: d.recurring,
       lineSet: d.lineSet,
       storeKind: StoreFeatures.of(widget.membership.storeName).storeKind,
+      salesTax: _taxLines(d, s),
+      salesTaxDue: _taxLines(d, s).isEmpty ? 0 : d.salesTax(s).due,
       warnings: [
         if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',
@@ -2232,8 +2286,21 @@ String _ratePct(double rate) {
       showMessage(context, '比率要在 0～100% 之間', error: true);
       return;
     }
+    final rate = (v * 100).round() / 10000;
+    // 公版（ops 0288）：問從哪個月開始用，之前的月份照原本的費率
+    FromMonth? from;
+    if (AppConfig.selfSignup) {
+      if (rate == d.cardFeeRate) return;
+      from = await askFromMonth(context, _month, what: '刷卡手續費率 ${_ratePct(rate)}% ');
+      if (from == null || !mounted) return;
+    }
     try {
-      await AppScope.of(context).repo.saveCardFeeRate(widget.membership.storeId, (v * 100).round() / 10000);
+      final repo = AppScope.of(context).repo;
+      if (from != null) {
+        await repo.setCardFeeRateFrom(widget.membership.storeId, rate, from.month);
+      } else {
+        await repo.saveCardFeeRate(widget.membership.storeId, rate);
+      }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);

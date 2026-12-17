@@ -285,6 +285,13 @@ class _RevenueScreenState extends State<RevenueScreen> {
             const Divider(height: 24),
             row('收款合計', ntd(e.received), bold: true, key: const Key('day-received')),
             for (final (k, v) in pays) row('　$k', ntd(v)),
+            // 退款／折讓（ops 0288，公版）：從這天的營收扣
+            if (e.refundTotal > 0) ...[
+              row('退款／折讓', ntdLess(e.refundTotal), color: AppColors.bad, key: const Key('day-refund')),
+              if (e.posRefund > 0) row('　點單退款（自動）', ntdLess(e.posRefund)),
+              if (e.posRefund > 0 && e.refund > 0) row('　手記', ntdLess(e.refund)),
+              row('這天營收', ntd(e.received - e.refundTotal), bold: true),
+            ],
             const SizedBox(height: 8),
             row('分類合計', d.noLines ? '未填分類' : ntd(d.base), bold: true, key: const Key('day-base')),
             for (final p in d.parts) row('　${p.label}', ntd(p.amount)),
@@ -569,6 +576,10 @@ class _RevenueTile extends StatelessWidget {
             Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Text(ntd(e.received), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: AppType.title)),
               const SizedBox(height: 2),
+              // 退款／折讓（ops 0288，公版）：記在退款那天、從當天營收扣
+              if (e.refundTotal > 0)
+                Text('退款 ${ntdLess(e.refundTotal)}',
+                    key: const Key('tile-refund'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
               if (useLines) ...[
                 for (final l in lines.shown('pay', amounts))
                   if ((amounts[l.id] ?? 0) != 0)
@@ -772,6 +783,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool _gapPending = false;
   // 打烊實點現金（ops 0237，只有用自己分類的店）：跟「現金」那一格比，算溢收／短收
   final _cashCount = TextEditingController();
+  // 退款／折讓（ops 0288，只有用自己分類的店）：記在退款那天，從當天營收扣
+  final _refund = TextEditingController();
   /// 用自己分類的店（ops 0185）：照店的收款方式、營收分類填，一個一格（key＝分類的 id）
   RevenueLineSet _lineSet = RevenueLineSet.empty;
   final _lc = <String, TextEditingController>{};
@@ -801,6 +814,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         _gapReason.text,
         '$_gapPending',
         _cashCount.text,
+        _refund.text,
       ].join('|');
 
   @override
@@ -826,6 +840,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _note.dispose();
     _gapReason.dispose();
     _cashCount.dispose();
+    _refund.dispose();
     super.dispose();
   }
 
@@ -955,6 +970,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     _gapReason.text = e.gapReason ?? '';
     _gapPending = e.gapPending;
     _cashCount.text = e.cashCounted == null ? '' : NumberFormat('0.##').format(e.cashCounted);
+    _refund.text = e.refund == 0 ? '' : NumberFormat('0.##').format(e.refund);
   }
 
   bool get _multi => isMultiLineStore(widget.membership.storeName);
@@ -979,6 +995,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           note: _note.text,
           source: _existing?.source ?? 'app',
           cashCounted: _cashCount.text.trim().isEmpty ? null : double.tryParse(_cashCount.text.replaceAll(',', '')),
+          refund: double.tryParse(_refund.text.replaceAll(',', '')) ?? 0,
+          posRefund: _existing?.posRefund ?? 0,
         )
       : RevenueEntry(
         id: _existing?.id,
@@ -1061,7 +1079,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (_newRowUnread && !await _rereadNewRow()) return;
     if (!mounted || _stale(gen)) return;
     final d = _draft;
-    if (d.received <= 0) {
+    // 只有退款、沒有收款的那天也可以存（ops 0288：以前收的錢今天退）
+    if (d.received <= 0 && !(_useLines && d.refund > 0)) {
       if (AppConfig.selfSignup) {
         // 公版：寫在收款那一欄下面、捲過去（試用報告 2026-12-02：底部提示條看不到是哪一欄）
         setState(() => _payErr = '至少填一種收款金額');
@@ -1084,7 +1103,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 公版：要確認的事一次列出來，不要一個對話框接一個（試用報告 2026-12-02）
       final warns = [
         if (huge != null) huge,
-        if (d.guests <= 0) '來客數是 0，客單價會無法計算。',
+        if (d.guests <= 0 && d.received > 0) '來客數是 0，客單價會無法計算。',
+        // 退款比當天收的還多：多問一句（可能填錯格）
+        if (d.refund > 0 && d.refund > d.received)
+          '退款 ${ntd(d.refund)} 比這天收的 ${ntd(d.received)} 還多；以前收的錢今天退沒關係，確定金額對嗎？',
         // 營收分類一個都沒填＝只記實收，不是記錯，存檔前不問；列表標「未填分類」（ChatGPT 報告 ZG-03）
         if (diff.abs() >= 1 && !explained && detail.abs() >= 1)
           '收款合計 ${ntd(d.received)}，明細合計 ${ntd(detail)}，相差 ${ntd(diff)}；成本率是用營業收入明細算的，建議先核對。',
@@ -1302,6 +1324,25 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         const SizedBox(height: 4),
         Text('打烊點收銀機的現金填這裡，跟「${drawer.name}」比；多的、少的記進本月損益', style: muted),
       ],
+      // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）
+      const SizedBox(height: 12),
+      _pair(
+        NumberField.money(
+          key: const Key('refund'),
+          controller: _refund,
+          enabled: !_readOnly,
+          decoration: const InputDecoration(labelText: '退款／折讓', prefixText: '\$ ', hintText: '選填'),
+        ),
+        (d.posRefund > 0)
+            ? InputDecorator(
+                key: const Key('pos-refund'),
+                decoration: const InputDecoration(labelText: '點單退款（自動）', border: InputBorder.none),
+                child: Text(ntdLess(d.posRefund), style: TextStyle(fontSize: AppType.title, fontFeatures: tabular, color: AppColors.bad)),
+              )
+            : const SizedBox(),
+      ),
+      const SizedBox(height: 4),
+      Text('以前收的錢今天才退、或打折讓利，填在這裡，會從今天的營收扣掉，不用回頭改原本那天', style: muted),
     ];
   }
 

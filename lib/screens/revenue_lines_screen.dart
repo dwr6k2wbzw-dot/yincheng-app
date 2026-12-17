@@ -4,11 +4,14 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../config.dart';
 import '../data/store_features.dart';
+import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/from_month.dart';
 
 /// 營收分類與收款方式（ops 0185，公版；只有老闆）。
 /// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
@@ -220,8 +223,18 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
       ),
     );
     if (v == null || !mounted) return;
+    // 公版（ops 0288）：費率有改就問從哪個月開始，之前的月份照原本的費率
+    FromMonth? from;
+    if (AppConfig.selfSignup && v != _rate) {
+      from = await askFromMonth(context, taipeiNow(), what: '刷卡手續費率 ${_pctText(v)}% ');
+      if (from == null || !mounted) return;
+    }
     try {
-      await _repo.saveCardFeeRate(widget.membership.storeId, v);
+      if (from != null) {
+        await _repo.setCardFeeRateFrom(widget.membership.storeId, v, from.month);
+      } else {
+        await _repo.saveCardFeeRate(widget.membership.storeId, v);
+      }
       markOverviewDataChanged();
       if (mounted) showMessage(context, '已儲存刷卡手續費率');
     } catch (e) {

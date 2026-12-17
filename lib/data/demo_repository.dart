@@ -3064,6 +3064,87 @@ class DemoRepository implements Repository {
   }
   final _taxModes = <String, SalesTaxMode?>{}; // ops 0195（示範版只存在這一次）
 
+  // ops 0288（示範版只存在這一次）：費率、課稅方式從哪個月起；進項發票
+  final _rateFrom = <String, List<(DateTime, double)>>{};
+  final _taxFrom = <String, List<(DateTime, SalesTaxMode?)>>{};
+  final _inputInvoices = <String>{};
+
+  static T _valueAt<T>(List<(DateTime, T)>? hist, DateTime m, T current) {
+    if (hist == null || hist.isEmpty) return current;
+    final at = hist.where((h) => !h.$1.isAfter(m)).toList();
+    if (at.isEmpty || identical(at.last, hist.last)) return current;
+    return at.last.$2;
+  }
+
+  static List<(DateTime, T)> _withFrom<T>(List<(DateTime, T)>? hist, DateTime from, T before, T value) {
+    final h = [...?hist];
+    if (h.isEmpty) h.add((DateTime(1900), before));
+    h.removeWhere((x) => !x.$1.isBefore(from));
+    h.add((from, value));
+    return h;
+  }
+
+  @override
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async {
+    final rate = await cardFeeRate(storeId);
+    final mode = _taxModes[storeId];
+    final out = <DateTime, PlMonthSettings>{};
+    for (final m0 in months) {
+      final m = DateTime(m0.year, m0.month, 1);
+      var amt = 0.0;
+      for (final p in await monthPurchases(storeId, m)) {
+        if (_inputInvoices.contains(p.id)) amt += p.amount;
+      }
+      out[m] = PlMonthSettings(
+        month: m,
+        cardFeeRate: _valueAt(_rateFrom[storeId], m, rate),
+        taxMode: _valueAt(_taxFrom[storeId], m, mode),
+        inputInvoiceAmount: amt,
+        inputTax: ((amt > 0 ? amt : 0) * 5 / 105).roundToDouble(),
+      );
+    }
+    return out;
+  }
+
+  @override
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) async {
+    if (from == null) {
+      _rateFrom.remove(storeId);
+    } else {
+      _rateFrom[storeId] = _withFrom(_rateFrom[storeId], DateTime(from.year, from.month, 1), await cardFeeRate(storeId), rate);
+    }
+    await saveCardFeeRate(storeId, rate);
+  }
+
+  @override
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) async {
+    if (from == null) {
+      _taxFrom.remove(storeId);
+    } else {
+      _taxFrom[storeId] = _withFrom(_taxFrom[storeId], DateTime(from.year, from.month, 1), _taxModes[storeId], mode);
+    }
+    await saveSalesTaxMode(storeId, mode);
+  }
+
+  @override
+  Future<bool?> purchaseInputInvoice(String purchaseId) async => _inputInvoices.contains(purchaseId);
+
+  @override
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async {
+    final out = <String, bool>{};
+    for (final p in await recentPurchases(storeId, limit: 300)) {
+      final name = (p.supplierName ?? '').trim();
+      if (name.isEmpty || out.containsKey(name)) continue;
+      out[name] = _inputInvoices.contains(p.id);
+    }
+    return out;
+  }
+
+  @override
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {
+    on ? _inputInvoices.add(purchaseId) : _inputInvoices.remove(purchaseId);
+  }
+
   // ops 0206 打平、目標營業額：示範用的虛構數字（不是兩家店的），只存在這一次
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
