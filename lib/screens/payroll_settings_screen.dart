@@ -13,7 +13,7 @@ String _num(double v) => v % 1 == 0
     ? v.toStringAsFixed(0)
     : v.toStringAsFixed(v * 10 % 1 == 0 ? 1 : 2);
 
-/// 加班費算法（月薪制）的視窗；按儲存回傳選好的，取消回 null。薪資頁、設定 → 薪資設定共用
+/// 加班費算法的視窗；按儲存回傳選好的，取消回 null。薪資頁、設定 → 薪資設定共用
 Future<({String mode, double rate})?> askPayrollOvertime(
     BuildContext context, PayrollSettings s) async {
   var mode = s.otMode;
@@ -23,7 +23,7 @@ Future<({String mode, double rate})?> askPayrollOvertime(
     context: context,
     builder: (d) => StatefulBuilder(
       builder: (d, set) => AlertDialog(
-        title: const Text('加班費算法（月薪制）'),
+        title: const Text('加班費算法'),
         content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -35,12 +35,14 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                   RadioListTile(
                       contentPadding: EdgeInsets.zero,
                       value: 'fixed',
-                      title: Text('固定時薪')),
+                      title: Text('固定時薪'),
+                      subtitle: Text('月薪的人加班照下面的加班時薪算；時薪、日薪的人不另外算加班、假日加倍')),
                   RadioListTile(
                       contentPadding: EdgeInsets.zero,
                       value: 'lsa',
                       title: Text('依勞基法計算'),
-                      subtitle: Text('月薪÷240，每次前 2 小時 ×1.34、第 3 小時起 ×1.67')),
+                      subtitle: Text('月薪÷240，每次前 2 小時 ×1.34、第 3 小時起 ×1.67；'
+                          '時薪、日薪的人也照勞基法算平日加班、休息日、國定假日加倍')),
                 ]),
               ),
               if (mode == 'fixed')
@@ -184,10 +186,10 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                           ListTile(
                             key: const Key('payset-ot'),
                             enabled: !_busy,
-                            title: const Text('加班費算法（月薪制）'),
+                            title: const Text('加班費算法'),
                             subtitle: Text(s.otMode == 'fixed'
                                 ? '固定時薪 ${_num(s.otRate)} 元／小時'
-                                : '依勞基法（月薪÷240，前 2 小時 ×1.34、之後 ×1.67）'),
+                                : '依勞基法（月薪、時薪、日薪都照勞基法算加班與假日）'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () async {
                               final v = await askPayrollOvertime(context, s);

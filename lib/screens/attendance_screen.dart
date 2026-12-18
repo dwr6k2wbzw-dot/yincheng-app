@@ -429,6 +429,7 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final rows = snap.data!;
             final missing = myMissingOutIds(rows, DateTime.now()); // 漏打下班不能顯示「正常」（老闆 2026-11-18）
+            final missingIn = myMissingInIds(rows); // CR-HR-33：只有下班卡，這段也沒算進工時
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
               // ops 0127：加班要先申請；沒有事先申請的，事後申請寫原因
               Padding(
@@ -447,11 +448,15 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(r.isPunch ? Icons.qr_code_2 : Icons.edit_calendar,
-                      color: missing.contains(r.id) ? AppColors.bad : r.status == 'pending' ? AppColors.warn : AppColors.muted),
+                      color: missing.contains(r.id) || missingIn.contains(r.id) ? AppColors.bad : r.status == 'pending' ? AppColors.warn : AppColors.muted),
                   title: Text('${punchTypeLabel(r.punchType)}・${_taipeiMdHm(r.at)}'),
                   subtitle: Text([
                     r.storeName,
-                    missing.contains(r.id) ? '漏打下班（請按「補登」補下班）' : r.statusLabel,
+                    missing.contains(r.id)
+                        ? '漏打下班（請按「補登」補下班）'
+                        : missingIn.contains(r.id)
+                            ? '漏打上班（這段不計入工時，請按「補登」補上班）'
+                            : r.statusLabel,
                     if (r.flags.isNotEmpty) r.flags.map(punchFlagLabel).join('、'),
                     if (r.note != null && r.note!.isNotEmpty) r.note!,
                   ].join('・')),
@@ -570,18 +575,17 @@ class _AmendmentFormState extends State<_AmendmentForm> {
     });
     try {
       final repo = AppScope.of(context).repo;
-      final id = await repo.requestAmendment(
-          widget.storeId, widget.personId, _type, taipeiInstant(_date, _time!.hour, _time!.minute), _reason.text.trim(),
-          fromSchedule: _fromSchedule);
+      final at = amendInstant(_date, _type, _time!.hour, _time!.minute, _sched);
       if (widget.approveNow) {
-        try {
-          await repo.decideAmendment(id, true, note: '替他補登，直接核准');
-        } catch (e) {
-          // 補登已經送出，只是沒辦法直接核准（例如資料庫不讓店長審）：照舊等人核准
-          if (mounted) Navigator.pop(context, false);
-          return;
-        }
+        // 替別人補登：送出＋核准在資料庫同一次做完（ops 0298，CR-HR-30；原本 0128 起只收本人申請，一定失敗）。
+        // 核准不過（這個人這個月補登太多次，要老闆核准）就留在待審，回 false
+        final ok = await repo.amendFor(widget.storeId, widget.personId, _type, at, _reason.text.trim(),
+            fromSchedule: _fromSchedule);
+        if (mounted) Navigator.pop(context, ok);
+        return;
       }
+      await repo.requestAmendment(widget.storeId, widget.personId, _type, at, _reason.text.trim(),
+          fromSchedule: _fromSchedule);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {

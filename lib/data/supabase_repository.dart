@@ -4127,6 +4127,20 @@ class SupabaseRepository implements Repository {
       }) as String;
 
   @override
+  Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
+      {bool fromSchedule = false}) async {
+    final r = await _db.rpc('attendance_amend_for', params: {
+      'p_store': storeId,
+      'p_person': personId,
+      'p_type': punchType,
+      'p_at': at.toUtc().toIso8601String(),
+      'p_reason': reason,
+      if (fromSchedule) 'p_prefill': 'schedule',
+    }) as Map<String, dynamic>;
+    return r['approved'] == true;
+  }
+
+  @override
   Future<void> cancelAmendment(String id) => _db.rpc('attendance_cancel_amendment', params: {'p_id': id});
 
   @override

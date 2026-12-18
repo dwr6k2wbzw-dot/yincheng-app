@@ -22,6 +22,7 @@ String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
   final day = DateFormat('yyyy-MM-dd'), time = DateFormat('yyyy-MM-dd HH:mm:ss');
   // 第四份報告 Q18：漏打下班的上班卡，原始紀錄寫「這段不計入工時」，CSV 原本卻寫「計入工時」
   final missing = missingOutPunchIds(rows, now ?? DateTime.now());
+  final missingIn = missingInPunchIds(rows); // CR-HR-33：只有下班卡也不計入工時
   final out = StringBuffer()
     ..write([
       '營業日', '姓名', '上班／下班', '打卡時間（台北）', '打卡店家', '來源', '狀態', '提醒', '審核', '審核原因', '補登原因', '算不算', '紀錄編號'
@@ -41,7 +42,11 @@ String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
         switch (r.review) { 'confirmed' => '已確認', 'rejected' => '不採用', 'as_in' => '改成上班', 'as_out' => '改成下班', _ => '' },
         r.reviewReason,
         r.amendmentReason,
-        r.counted && missing.contains(r.punchId) ? '漏打下班（這段不計入工時，要補登下班）' : r.countedLabel,
+        r.counted && missing.contains(r.punchId)
+            ? '漏打下班（這段不計入工時，要補登下班）'
+            : r.counted && missingIn.contains(r.punchId)
+                ? '漏打上班（這段不計入工時，要補登上班）'
+                : r.countedLabel,
         r.punchId,
       ].map(csvCell).join(','))
       ..write('\r\n');
