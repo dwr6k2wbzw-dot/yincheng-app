@@ -131,21 +131,29 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       widget.assistant && widget.saas && widget.aboutDoc == null;
   bool get _owner => widget.membership.role == Role.owner;
 
+  /// 公版的正職、兼職（ops 0286）：只問 App 怎麼用：不附圖、不改設定、不寫需求單（後台也擋）
+  bool get _helpOnly => _settings && supportHelpOnly(widget.membership, saas: widget.saas);
+
+  /// 新店前 7 天：開場的問題換成「怎麼開始」（看店的建立時間）
+  bool _isNew = false;
+  bool _newLoaded = false;
+
   /// 唸出來、麥克風：掌櫃客服拿掉（第 3 輪），兩家店、問文件照舊
   bool get _voice => !_settings;
 
   /// 附照片、截圖：只有掌櫃客服（示範版也放，讓老闆預覽時點得到；示範版不讀圖，回一句說明）
-  bool get _canAttach => _settings;
+  bool get _canAttach => _settings && !_helpOnly;
 
   List<String> get _suggestions => widget.aboutDoc != null
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
       : _settings
-          ? supportQuestions(screen: widget.screen, owner: _owner)
+          ? supportQuestions(
+              screen: widget.screen, owner: _owner, isNew: _isNew, role: _helpOnly ? widget.membership.role : null)
           : widget.assistant
               ? [
                   '每週三平均營業額多少？',
                   // 成本率的名字照店型叫（公版咖啡廳＝飲品；兩家店照舊＝酒水）
-                  '這個月${costGroupNames(StoreFeatures.of(widget.membership.storeName).storeKind).drink}成本率多少？',
+                  '這個月${costGroupNames(StoreFeatures.ofStore(widget.membership.storeId).storeKind).drink}成本率多少？',
                   '明天有幾組訂位？',
                   '這週誰上班？',
                   '幫我寫一則今晚的 IG 限動文案'
@@ -160,6 +168,10 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    if (_settings && !_helpOnly && !_newLoaded) {
+      _newLoaded = true;
+      _loadNew();
+    }
     if (!AppConfig.selfSignup &&
         widget.assistant &&
         !_aiLoaded &&
@@ -167,6 +179,13 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       _aiLoaded = true;
       _loadAi();
     }
+  }
+
+  Future<void> _loadNew() async {
+    try {
+      final at = await _repo.storeCreatedAt(widget.membership.storeId);
+      if (mounted && isNewStore(at)) setState(() => _isNew = true);
+    } catch (_) {/* 讀不到就照一般的問題 */}
   }
 
   Future<void> _loadAi() async {
@@ -230,10 +249,10 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final text = about == null ? asked : '（關於「${about.title}」）$asked';
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
-              routes: _settings ? const ['booking', 'shift', 'fix'] : const [],
+              routes: _settings && !_helpOnly ? const ['booking', 'shift', 'fix'] : const [],
               help: _settings ? helpForAi() : null,
               screen: _settings ? widget.screen : null,
-              tickets: _settings,
+              tickets: _settings && !_helpOnly,
               images: [for (final i in images) assistantImage(i)])
           : await _repo.askStoreDocs(widget.membership.storeId, text, history);
       if (!mounted) return;
@@ -431,7 +450,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                     : '問資料',
             overflow: TextOverflow.ellipsis),
         actions: [
-          if (_settings)
+          if (_settings && !_helpOnly)
             appBarAction(
                 key: const Key('ai-history'),
                 icon: Icons.history,
@@ -474,7 +493,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   about: widget.aboutDoc,
                   assistant: widget.assistant,
                   support: _settings,
-                  settingsNote: _settings
+                  helpOnly: _helpOnly,
+                  settingsNote: _settings && !_helpOnly
                       ? '也能用講的改${_owner ? '訂位、' : ''}排班設定（先列出改前、改後，你按確認才改）。'
                       : null,
                   aiLabel: widget.assistant &&
@@ -532,6 +552,7 @@ class _Intro extends StatelessWidget {
       this.assistant = false,
       this.support = false,
       this.settingsNote,
+      this.helpOnly = false,
       this.aiLabel,
       this.onAiSettings});
   final List<String> suggestions;
@@ -544,6 +565,9 @@ class _Intro extends StatelessWidget {
 
   /// 公版：也能改設定、問怎麼用（多一句說明）
   final String? settingsNote;
+
+  /// 公版的正職、兼職：只教 App 怎麼用
+  final bool helpOnly;
 
   /// 老闆才有：目前用誰的 AI（點了到 AI 設定）
   final String? aiLabel;
@@ -562,6 +586,8 @@ class _Intro extends StatelessWidget {
           Text(
               about != null
                   ? '問這份文件的內容'
+                  : support && helpOnly
+                      ? 'App 怎麼用，都可以問'
                   : support
                       ? '數字怎麼來的、App 怎麼用，都可以問'
                       : assistant
@@ -572,7 +598,9 @@ class _Intro extends StatelessWidget {
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
           Text(
-              support
+              support && helpOnly
+                  ? '我會教你 App 哪裡在哪、怎麼操作，例如去哪裡看班表、怎麼寫交接。店裡的數字、要改設定或回報問題，請看 App 的畫面或問老闆、店長。'
+                  : support
                   ? '我會查你在 App 看得到的資料，告訴你數字是怎麼來的、是哪幾筆算出來的；App 哪裡不會用、數字對不上也可以問。'
                       '${settingsNote ?? ''}'
                   : assistant && about == null

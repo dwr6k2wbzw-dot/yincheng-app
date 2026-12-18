@@ -43,6 +43,7 @@ import 'dashboard_screen.dart';
 import 'handover_screen.dart';
 import 'notifications_screen.dart';
 import 'pin_punch_screen.dart';
+import 'kiosk_pair_screen.dart' show PairedKioskView;
 import 'purchases_screen.dart';
 import 'revenue_screen.dart';
 import 'stock_counts_screen.dart';
@@ -226,6 +227,22 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
         floatingActionButton: TextButton(onPressed: state.repo.signOut, child: const Text('登出')),
       ));
     }
+    // 公版：用配對碼設好的打卡平板（ops 0290）只有打卡鍵盤，沒有分頁、沒有選單；退出要老闆的退出密碼
+    final pairedKiosk = state.kiosk;
+    if (state.kioskPairWaiting) {
+      // 還沒確認完是哪台打卡平板（連不上會一直重試）：先停在這裡，不顯示一般畫面
+      return const Scaffold(
+          key: Key('kiosk-pair-waiting'),
+          body: Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('打卡平板連線中…'),
+          ])));
+    }
+    if (AppConfig.selfSignup && state.kioskPaired && pairedKiosk != null && pairedKiosk.storeId == m.storeId) {
+      return PairedKioskView(key: ValueKey('paired-${m.storeId}'), kiosk: pairedKiosk);
+    }
     // 公版：條款改版，先看過、同意才進主畫面（ops 0188）。店裡的打卡平板（公用帳號）不擋
     if (AppConfig.selfSignup && state.termsPending.isNotEmpty && state.kiosk == null) {
       return col(Scaffold(body: TermsGateView(docs: state.termsPending)));
@@ -234,7 +251,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     // 營收分頁只給老闆／店長（資料庫也只允許這兩種角色讀寫營收）
     // 打卡用帳號（ops 0112）：第一頁是密碼打卡，其他分頁照原本的權限
     final kiosk = state.kiosk;
-    final hasSchedule = StoreFeatures.of(m.storeName).schedule;
+    final hasSchedule = StoreFeatures.ofStore(m.storeId).schedule;
     // 老闆調過這個人的開關（ops 0275）：分頁照開關排；沒調過的跟原本一模一樣
     final custom = m.customized;
     final tabs = custom
@@ -475,7 +492,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               value: 'ai',
                               child: ListTile(leading: Icon(Icons.auto_awesome_outlined), title: Text('AI'))),
                         // 進貨類別（ops 0165）：公版那一份才有，只有老闆；照日報表的店（隱城、小城外）不出現
-                        if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.of(m.storeName).excelSynced)
+                        if (AppConfig.selfSignup && m.role == Role.owner && !StoreFeatures.ofStore(m.storeId).excelSynced)
                           const PopupMenuItem(
                               value: 'cats',
                               child: ListTile(leading: Icon(Icons.category_outlined), title: Text('進貨類別'))),
@@ -729,7 +746,7 @@ class _StoreSwitcher extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final m = state.current!;
-    final logo = storeLogo(m.storeName);
+    final logo = storeLogo(m.storeId);
     final sample = state.repo.isSampleStore(m.storeId);
     // 公版的老闆：只有一家店也打得開選單，最下面「新增分店」（ops 0189，#48）。範例店不能加
     // 只能看（試用結束、申請刪除，ops 0190）的時候不能加
@@ -766,6 +783,10 @@ class _StoreSwitcher extends StatelessWidget {
         if (multi) Icon(Icons.expand_more, size: 20, color: AppColors.muted),
         if (showTags) ...[
           const SizedBox(width: 8),
+          // 公版（老闆 2026-12-17）：身分、範例寫成一行灰色小字，不用框和底色
+          if (AppConfig.selfSignup)
+            Text(sample ? '$roleText・範例店' : roleText, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted))
+          else ...[
           // 身分：細框小字，不像系統標籤（2026-10-29）；放不下時藏起來，點店名的選單裡看得到
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1),
@@ -783,6 +804,7 @@ class _StoreSwitcher extends StatelessWidget {
                   color: AppColors.primary.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(AppRadius.xs)),
               child: Text('範例', style: tagStyle),
             ),
+          ],
           ],
         ],
       ]);
@@ -814,8 +836,8 @@ class _StoreSwitcher extends StatelessWidget {
             value: x.storeId,
             height: 60,
             child: Row(children: [
-              storeLogo(x.storeName) != null
-                  ? Image.asset(storeLogo(x.storeName)!, width: 32, height: 32, filterQuality: FilterQuality.medium)
+              storeLogo(x.storeId) != null
+                  ? Image.asset(storeLogo(x.storeId)!, width: 32, height: 32, filterQuality: FilterQuality.medium)
                   : Icon(Icons.storefront_outlined, color: AppColors.primary),
               const SizedBox(width: 14),
               Expanded(

@@ -34,6 +34,9 @@ class AccountStatement {
   final List<PlDetail> payroll;
   final double payrollTotal;
   final List<String> warnings;
+  /// 營業稅（ops 0288，公版有設課稅方式才有）：銷項、進項、應納；本期淨利下面多一列「扣營業稅後淨利」
+  final List<PlDetail> salesTax;
+  final double salesTaxDue;
   const AccountStatement({
     required this.title,
     required this.sheetName,
@@ -49,8 +52,11 @@ class AccountStatement {
     required this.payroll,
     required this.payrollTotal,
     this.warnings = const [],
+    this.salesTax = const [],
+    this.salesTaxDue = 0,
   });
   double get profit => revenueTotal - purchaseTotal - miscTotal - rentTotal - payrollTotal;
+  double get profitAfterTax => profit - salesTaxDue;
   double share(double v) => revenueTotal == 0 ? 0 : v / revenueTotal;
 }
 
@@ -120,8 +126,10 @@ List<PlDetail> revenueLines(MonthlySummary s, {required bool multiLine, RevenueL
           PlDetail('餐食收入', s.foodRevenue),
           if (s.projectAmount != 0) PlDetail('專案收入', s.projectAmount),
         ];
-  final rest = s.revenue - lines.fold(0.0, (t, l) => t + l.amount);
-  return [...lines, if (rest.round() != 0) PlDetail('其他收入', rest)];
+  // 退款／折讓（ops 0288）：記在退款那天、從營收扣，這裡列一行負的，合計才對得起來
+  final refund = [if (s.refund != 0) PlDetail('退款／折讓', -s.refund)];
+  final rest = s.revenue - [...lines, ...refund].fold(0.0, (t, l) => t + l.amount);
+  return [...lines, if (rest.round() != 0) PlDetail('其他收入', rest), ...refund];
 }
 
 /// 進貨成本：酒水、餐食（不含算進雜項的類別；雜項類進貨在「其他費用-雜項」）。
@@ -165,6 +173,8 @@ AccountStatement accountStatementOf({
   List<String> warnings = const [],
   RevenueLineSet lineSet = RevenueLineSet.empty,
   String? storeKind,
+  List<PlDetail> salesTax = const [],
+  double salesTaxDue = 0,
 }) {
   final misc = <PlEntry>[
     PlEntry(autoKind: 'purchase_misc', label: '進貨雜項', amount: summary.miscCost),
@@ -215,5 +225,7 @@ AccountStatement accountStatementOf({
     payroll: payroll,
     payrollTotal: sum(payroll.map((e) => e.amount)),
     warnings: warnings,
+    salesTax: salesTax,
+    salesTaxDue: salesTaxDue,
   );
 }

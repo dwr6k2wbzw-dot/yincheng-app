@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'attendance_models.dart';
 import 'attendance_settings.dart';
 import 'attendance_setup.dart';
+import 'kiosk_pair.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
 import 'pos.dart';
@@ -24,6 +25,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'payroll.dart';
 import 'payables.dart';
+import 'employer_ins.dart';
 import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
@@ -38,11 +40,13 @@ import 'store_line.dart';
 import 'store_docs.dart';
 export 'attendance_models.dart';
 export 'attendance_settings.dart';
+export 'kiosk_pair.dart';
 export 'booking_assist.dart';
 export 'change_request_models.dart';
 export 'line_bind.dart';
 export 'payroll.dart';
 export 'payables.dart';
+export 'employer_ins.dart';
 export 'cloud_links.dart';
 export 'platform_wish.dart';
 export 'reservation_models.dart';
@@ -64,6 +68,22 @@ class AccountDeleteError implements Exception {
 class SignupMailError implements Exception {
   const SignupMailError(this.message);
   final String message;
+  @override
+  String toString() => message;
+}
+
+/// 存營收時發現這天在打開之後被別人改過、新增過或刪掉了（收費前報告 資料準確性 8）：
+/// 畫面跳「剛剛有人改過，要看最新的嗎」，不蓋掉別人的數字
+enum RevenueConflictKind { changed, added, deleted }
+
+class RevenueConflict implements Exception {
+  const RevenueConflict(this.kind);
+  final RevenueConflictKind kind;
+  String get message => switch (kind) {
+        RevenueConflictKind.changed => '你打開這天之後，有人改過這天的營收。',
+        RevenueConflictKind.added => '你打開這天之後，有人已經登記了這天的營收。',
+        RevenueConflictKind.deleted => '你打開這天之後，這天的營收被刪掉了。',
+      };
   @override
   String toString() => message;
 }
@@ -239,6 +259,19 @@ abstract class Repository {
   /// ops 0195：營業稅怎麼課（公版；沒設定、資料庫還沒更新回 null）
   Future<SalesTaxMode?> salesTaxMode(String storeId);
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode);
+  /// ops 0288（公版）：每個月損益用的刷卡費率、課稅方式、進項（老闆）。資料庫還沒有 0288 或讀不到回 null＝照現在的設定算
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async => null;
+  /// 上次讀到的這個月設定（離線先畫用）；沒讀過＝null
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => null;
+  /// ops 0288（公版、老闆）：刷卡費率從 [from] 那個月起改成 [rate]（null＝全部月份都用這個）
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) => saveCardFeeRate(storeId, rate);
+  /// ops 0288（公版、老闆）：課稅方式從 [from] 那個月起改（null＝全部月份）
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) => saveSalesTaxMode(storeId, mode);
+  /// ops 0288：這筆進貨有沒有勾「有進項發票」（讀不到回 null）
+  Future<bool?> purchaseInputInvoice(String purchaseId) async => null;
+  /// ops 0288：每個廠商最近一筆進貨有沒有勾進項發票（新增時預設帶入）；key＝廠商名稱
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async => const {};
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {}
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 最近填的租金（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）
@@ -301,6 +334,8 @@ abstract class Repository {
       {String? id, required String kind, required String name, required String bucket, bool active = true, double? feeRate});
   /// 刪掉一個（只有沒有營收用到的；用到的請停用）
   Future<void> deleteRevenueLine(String id);
+  /// 公版「不記來客數」（ops 0285）：只有老闆；兩家店不能改。呼叫的畫面再用 StoreFeatures.setNoGuests 記下來
+  Future<void> setGuestsOff(String storeId, bool off);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
   Future<void> reorderRevenueLines(String storeId, List<String> ids);
   /// 0185 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
@@ -549,6 +584,12 @@ abstract class Repository {
       List<int> closedWeekdays = const [],
       int? maxGroups,
       int? maxGuests});
+  /// 訂位網址改一次（ops 0286，公版、只有老闆）：現在的代號、能不能改、改過的舊代號
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId);
+  /// 改訂位網址（只能一次，舊網址自動轉到新的）；回新的代號。錯誤訊息開頭 SLUG_… 或 ONBOARD_SLUG_…
+  Future<String> changeBookingSlug(String storeId, String slug);
+  /// 店是什麼時候開的（stores.created_at；新店前 7 天小掌櫃換開場問題、總覽放卡片）。讀不到回 null
+  Future<DateTime?> storeCreatedAt(String storeId);
   /// 新增或更新（老闆）
   Future<void> saveBookingProfile(String storeId, BookingProfile p);
   /// 上傳 logo／封面照到公開檔案區，回傳路徑（{店的 id}/{kind}-xxxx.{ext}）。kind＝logo／hero
@@ -593,10 +634,12 @@ abstract class Repository {
   Future<Map<String, double?>> productCosts(String storeId);
   // 營收搬家（ops 0168，公版；老闆、店長）：過去的每日營收先預覽（資料庫檢查每一列、不寫入），沒問題再匯入；每一批可以整批復原
   /// [replace]（ops 0193）：同一天已經有 App 手記的營收，用檔案取代（整批復原時放回去）
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false});
+  /// [replaceImported]（ops 0285）：之前用檔案匯入過的日子也用這個檔案取代（日報表、點單帶入的照樣不蓋；整批復原時放回去）
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+      {bool replace = false, bool replaceImported = false});
   /// [requestId]：同一個檔案按兩次只匯一次
   Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
-      {bool replace = false});
+      {bool replace = false, bool replaceImported = false});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
   /// 匯入 POS 報表時付款方式記在哪個收款方式（ops 0282，用自己分類的店；老闆、店長）：
   /// payMethodKey（去空白、小寫的寫法）→ 收款方式 id
@@ -753,6 +796,28 @@ abstract class Repository {
   Future<String> attendanceKioskInvite(String storeId);
   /// 登入的帳號是打卡用帳號就回它的店；不是（或資料庫還沒更新）回 null
   Future<KioskMine?> kioskMine();
+  /// 公版：老闆產生打卡平板的配對碼（ops 0290；10 分鐘、只能用一次、一家店同時一組）
+  Future<KioskPairCode> kioskPairCreate(String storeId);
+  /// 老闆的配對視窗等平板：waiting／done／expired／revoked／failed
+  Future<String> kioskPairState(String pairingId);
+  /// 老闆關掉配對視窗：還沒用的碼作廢
+  Future<void> kioskPairCancel(String pairingId);
+  /// 平板輸入配對碼（不用登入）：成功就直接登入成這家店的打卡平板，回店名；失敗丟 [KioskPairError]
+  Future<String?> kioskPairClaim(String code);
+  /// 登入的帳號是不是配對出來的打卡平板、還能不能用（資料庫還沒更新回 [KioskPairMe.none]）
+  Future<KioskPairMe> kioskPairMe();
+
+  /// 這次登入的帳號是不是配對出來的打卡平板（看登入狀態本身，不用連線；Supabase 版看 app_metadata 的 zg_kiosk）。
+  /// 連不上、還沒確認完時 App 用這個先擋在「連線中」，不會先顯示一般畫面
+  bool get isPairedKioskAccount;
+  /// 這家店哪幾台打卡機是配對的平板（老闆、店長；資料庫還沒更新回空的）
+  Future<Set<String>> kioskPairedIds(String storeId);
+  /// 這家店設過平板退出密碼沒（老闆、店長）
+  Future<bool> kioskExitPinStatus(String storeId);
+  /// 老闆設（或換）平板退出密碼：4 位數，不能太好猜
+  Future<void> kioskExitPinSet(String storeId, String pin);
+  /// 配對的平板按「退出打卡模式」：輸入老闆的退出密碼；ok＝這台已解除，接著登出
+  Future<KioskExitResult> kioskPairExit(String pin);
   /// 打卡用帳號：輸入自己的 4 位數密碼打卡（ops 0131：靠密碼認人，時間是伺服器時間）
   /// [type] 'in'／'out'＝員工自己按的（ops 0254）；null＝照舊讓系統判斷
   Future<PinPunchResult> pinPunch(String pin, {String? type});
@@ -817,6 +882,14 @@ abstract class Repository {
   Future<void> setPayrollExempt(String storeId, String personId, bool exempt);
   /// 我的薪資單（已發布、綁定經老闆確認）
   Future<List<PayrollSlip>> myPayslips(String storeId);
+
+  // ---------------- 勞健保・勞退公司負擔（ops 0287，只在公版、只有老闆）----------------
+  /// 那個月每個人的公司負擔＋要不要自動算；資料庫還沒 0287 或讀不到＝null（總覽照舊不加）
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month);
+  /// 上次讀到的（總覽先顯示用；沒有＝null）
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) => null;
+  /// 自動算打開／關掉（關掉＝老闆自己在其他支出記，總覽、待匯款都不另外加）
+  Future<void> setEmployerInsAuto(String storeId, bool on);
 
   // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
   /// [month]＝損益的那個月（1 號）；那個月的帳下個月付

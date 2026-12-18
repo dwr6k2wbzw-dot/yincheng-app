@@ -293,6 +293,7 @@ class _StaffScreenState extends State<StaffScreen> {
     final repo = AppScope.of(context).repo;
     try {
       if (await repo.stopDepartedAccounts(_store) == 0) return;
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
       final ms = await repo.storeMembers(_store);
       if (mounted) setState(() => _members = ms);
     } catch (_) {} // 沒權限、沒網路：下次再說（雲端每天也會停）
@@ -338,6 +339,7 @@ class _StaffScreenState extends State<StaffScreen> {
         changed = true;
       } catch (_) {} // 沒權限、沒網路：下次再說
     }
+    if (changed) markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
     if (changed && mounted) {
       setState(() => _people = [for (final p in _people) gone.contains(p.id) && p.active ? inactiveCopy(p) : p]);
     }
@@ -477,6 +479,7 @@ class _StaffScreenState extends State<StaffScreen> {
         supportOnly: p?.supportOnly ?? false);
     try {
       await repo.saveShiftPerson(_store, np, isNew: p == null);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算（正職／兼職）
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return;
@@ -876,6 +879,7 @@ class _StaffScreenState extends State<StaffScreen> {
     }
     try {
       await repo.updateMember(storeId, m.userId, role: role, active: active);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算（停權、恢復）
       final person = _personOf(m.userId);
       final stillLeft = person != null && _departed(person);
       if (mounted) {
@@ -1523,6 +1527,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final created = d.people.where((p) => p.name == nick).firstOrNull;
       if (created == null) throw Exception('message: 新增好了，但找不到這個人，請重新整理,');
       await repo.assignShiftAccount(created.id, m.userId);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
       if (!mounted) return;
       showMessage(context, '已加到班表，自動連到帳號「${m.displayName}」');
     } catch (e) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/staff_add.dart';
 import '../data/repository.dart';
@@ -37,6 +38,7 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
     });
     try {
       await AppScope.of(context).repo.saveShiftPerson(widget.membership.storeId, np);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
     } catch (e) {
       if (!mounted) return;
       // 只把存失敗的那個人改回去（別人同時改好的不動；Codex P2）

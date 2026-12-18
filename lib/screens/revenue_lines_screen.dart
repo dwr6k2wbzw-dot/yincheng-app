@@ -4,11 +4,14 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../config.dart';
 import '../data/store_features.dart';
+import '../services/clock.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/from_month.dart';
 
 /// 營收分類與收款方式（ops 0185，公版；只有老闆）。
 /// 登記營收時照這些欄位填：收款方式（收到的錢分成幾種）、營收分類（賣了什麼，成本率照這裡算）。
@@ -28,7 +31,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
   bool _started = false;
   late String? _seedKind = _kind;
 
-  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
   Repository get _repo => AppScope.of(context).repo;
 
   @override
@@ -171,6 +174,8 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                               onTap: (l) => _edit('sale', l),
                               onReorder: (a, b) => _reorder('sale', a, b),
                             ),
+                            const SizedBox(height: 20),
+                            _guestsTile(),
                             const SizedBox(height: 24),
                             Text('拖曳右邊的把手排順序。已經有營收用到的不能刪除（可以停用），也不能改算在哪一格。',
                                 textAlign: TextAlign.center,
@@ -220,8 +225,18 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
       ),
     );
     if (v == null || !mounted) return;
+    // 公版（ops 0288）：費率有改就問從哪個月開始，之前的月份照原本的費率
+    FromMonth? from;
+    if (AppConfig.selfSignup && v != _rate) {
+      from = await askFromMonth(context, taipeiNow(), what: '刷卡手續費率 ${_pctText(v)}% ');
+      if (from == null || !mounted) return;
+    }
     try {
-      await _repo.saveCardFeeRate(widget.membership.storeId, v);
+      if (from != null) {
+        await _repo.setCardFeeRateFrom(widget.membership.storeId, v, from.month);
+      } else {
+        await _repo.saveCardFeeRate(widget.membership.storeId, v);
+      }
       markOverviewDataChanged();
       if (mounted) showMessage(context, '已儲存刷卡手續費率');
     } catch (e) {
@@ -276,8 +291,44 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
               : const Icon(Icons.playlist_add),
           label: const Text('換成自己的分類'),
         ),
+        const SizedBox(height: 32),
+        _guestsTile(),
       ],
     );
+  }
+
+  bool _guestsBusy = false;
+
+  /// 收費前報告 操作便利性 1：不算客單價的店可以關掉來客數（ops 0285；這個畫面只有公版老闆進得來）
+  Widget _guestsTile() {
+    final off = StoreFeatures.ofStore(widget.membership.storeId).noGuests;
+    return Material(
+      type: MaterialType.transparency,
+      child: SwitchListTile(
+        key: const Key('no-guests'),
+        contentPadding: EdgeInsets.zero,
+        title: const Text('不記來客數'),
+        subtitle: Text(
+            off ? '日結不會問來客數，也不算客單價' : '沒在算客單價的話可以打開，日結就不會問來客數',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        value: off,
+        onChanged: _guestsBusy ? null : _setGuestsOff,
+      ),
+    );
+  }
+
+  Future<void> _setGuestsOff(bool off) async {
+    setState(() => _guestsBusy = true);
+    try {
+      await _repo.setGuestsOff(widget.membership.storeId, off);
+      StoreFeatures.setNoGuests(widget.membership.storeId, off);
+      markOverviewDataChanged(); // 總覽的來客數、客單價跟著藏起來或出現
+      if (mounted) showMessage(context, off ? '已設定不記來客數' : '日結會再問來客數');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _guestsBusy = false);
+    }
   }
 }
 

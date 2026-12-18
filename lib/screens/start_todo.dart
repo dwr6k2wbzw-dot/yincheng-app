@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/attendance_setup.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -18,6 +19,7 @@ import '../widgets/common.dart';
 import 'attendance_hub_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_screen.dart';
+import 'pl_settings_screen.dart';
 import 'start_actions.dart';
 
 /// 新手待辦（修改清單 #29，公版、老闆）：總覽「開始使用」、開店設定、打卡開始使用合成一份清單。
@@ -44,6 +46,15 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     if (AppScope.of(context).isPosMode(store))
       repo.posMenu(store).then<PosMenu?>((v) => v, onError: (_) => null),
   ]);
+  // 每月固定支出（只有老闆看得到損益）：有房租或任何一筆每月固定支出就算填了；讀不到就當還沒填
+  bool? fixed;
+  if (AppConfig.selfSignup && m.role == Role.owner) {
+    final f = await Future.wait<bool>([
+      repo.recurringExpenseItems(store).then((l) => l.isNotEmpty, onError: (_) => false),
+      repo.latestRent(store, bizMonth()).then((v) => v != null, onError: (_) => false),
+    ]);
+    fixed = f[0] || f[1];
+  }
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
   final focus = prefs.getString(startFocusKey(store));
@@ -54,11 +65,12 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     revenue: r[1] as bool,
     purchases: r[2] as bool,
     focus: focus,
-    storeKind: StoreFeatures.of(m.storeName).storeKind,
+    storeKind: StoreFeatures.ofStore(m.storeId).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
     posMenu: r.length > 4 ? !((r[4] as PosMenu?)?.isEmpty ?? true) : null,
     posQr: r.length > 4 && ((r[4] as PosMenu?)?.settings.acceptOnline ?? false),
+    fixedCosts: fixed,
   );
   return _Data(s, list, focus);
 }
@@ -74,6 +86,7 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
     'menu' => t.done ? PosMenuScreen(membership: m) : PosSetupScreen(membership: m),
     'qr' => PosQrScreen(membership: m),
     'attendance' => AttendanceHubScreen(membership: m),
+    'fixed' => PlSettingsScreen(membership: m, fixedCosts: true),
     _ => null,
   };
   if (page == null) {
@@ -161,15 +174,15 @@ class _StartTodoCardState extends State<StartTodoCard> {
     if (d == null || _hidden) return const SizedBox.shrink();
     final open = startTodoOpen(d.list);
     final (done, total) = startTodoProgress(d.list);
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: SectionCard(
+    // 總覽不裝卡片時（老闆 2026-12-17）：下面接一條細線，不另外留空
+    final flat = FlatSections.of(context);
+    final card = SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _TodoHeader(done: done, total: total, showProgress: d.focus != null),
           if (d.focus == null) ...[
             // 第一次：先問最想先解決什麼，照答案排順序（不再一進來就跳開店設定）
             const SizedBox(height: 4),
-            Text('先選你最想先解決的事，清單照這個順序排；之後隨時可以改。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            Text('先選一件最想解決的，之後可以改', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 10),
             _FocusChips(selected: null, onPick: _pick),
           ] else if (open.isEmpty) ...[
@@ -186,8 +199,10 @@ class _StartTodoCardState extends State<StartTodoCard> {
             TextButton(onPressed: _hide, child: Text(d.focus != null && open.isEmpty ? '知道了，收起來' : '收起來')),
           ]),
         ]),
-      ),
-    );
+      );
+    return flat
+        ? Column(children: [card, Divider(height: 1, color: AppColors.line)])
+        : Padding(padding: const EdgeInsets.only(bottom: 12), child: card);
   }
 }
 
@@ -305,7 +320,8 @@ class _TodoHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
-          if (showTitle) ...[
+          // 總覽不裝卡片時不放旗子圖示（每個標題前面都有圖示是套版感的來源，2026-12-17）
+          if (showTitle && !FlatSections.of(context)) ...[
             Icon(Icons.flag_outlined, color: AppColors.primary, size: 22),
             const SizedBox(width: 8),
           ],

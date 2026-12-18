@@ -14,27 +14,31 @@ Map<String, dynamic> _member(String name, dynamic features, {bool withKey = true
 void main() {
   tearDown(() {
     for (final n in ['隱城', '小城外', '新客戶的店']) {
-      StoreFeatures.remember(n, null);
+      StoreFeatures.remember('s-$n', n, null);
+      StoreFeatures.remember('t-$n', n, null);
     }
   });
 
   test('資料庫沒給開關：兩家店照以前寫死的內容，不認得的店全部關閉', () {
-    final yc = StoreFeatures.of('隱城');
+    for (final n in ['隱城', '小城外', '新客戶的店']) {
+      StoreFeatures.remember('s-$n', n, null);
+    }
+    final yc = StoreFeatures.ofStore('s-隱城');
     expect([yc.schedule, yc.excelSynced, yc.vendorSlips, yc.paidByCategories], everyElement(isTrue));
     expect([yc.multiLineRevenue, yc.shiftCodes], everyElement(isFalse));
     expect(yc.logo, 'yincheng');
     expect(yc.showPartUnavailable, isTrue);
-    final xc = StoreFeatures.of('小城外');
+    final xc = StoreFeatures.ofStore('s-小城外');
     expect(xc.showPartUnavailable, isFalse);
     expect([xc.schedule, xc.excelSynced, xc.vendorSlips, xc.multiLineRevenue, xc.shiftCodes], everyElement(isTrue));
     expect(xc.paidByCategories, isFalse);
     expect(xc.logo, 'xcw');
-    final other = StoreFeatures.of('新客戶的店');
+    final other = StoreFeatures.ofStore('s-新客戶的店');
     expect(
         [other.schedule, other.excelSynced, other.vendorSlips, other.multiLineRevenue, other.shiftCodes, other.paidByCategories],
         everyElement(isFalse));
     expect(other.logo, isNull);
-    expect(StoreFeatures.of(null).schedule, isFalse);
+    expect(StoreFeatures.ofStore(null).schedule, isFalse);
   });
 
   test('讀到成員資格時用資料庫的開關，不看店名', () {
@@ -47,41 +51,44 @@ void main() {
       'paid_by_categories': false,
       'logo': 'xcw',
     }));
-    final f = StoreFeatures.of('新客戶的店');
+    final f = StoreFeatures.ofStore('s-新客戶的店');
     expect([f.schedule, f.multiLineRevenue, f.shiftCodes], everyElement(isTrue));
     expect([f.excelSynced, f.vendorSlips, f.paidByCategories], everyElement(isFalse));
-    expect(storeLogo('新客戶的店'), 'assets/logos/xcw.png');
+    expect(storeLogo('s-新客戶的店'), 'assets/logos/xcw.png');
 
     // 資料庫把隱城的開關關掉 → 以資料庫為準，不會退回寫死的內容
     Membership.fromRow(_member('隱城', {'schedule': false, 'logo': null}));
-    expect(StoreFeatures.of('隱城').schedule, isFalse);
-    expect(storeLogo('隱城'), isNull);
+    expect(StoreFeatures.ofStore('s-隱城').schedule, isFalse);
+    expect(storeLogo('s-隱城'), isNull);
   });
 
   test('班表顯示兼職不能上：照資料庫的開關（ops 0183），資料庫還沒有這一欄＝不顯示', () {
     Membership.fromRow(_member('新客戶的店', {'schedule': true, 'show_part_unavailable': true}));
-    expect(StoreFeatures.of('新客戶的店').showPartUnavailable, isTrue);
+    expect(StoreFeatures.ofStore('s-新客戶的店').showPartUnavailable, isTrue);
     Membership.fromRow(_member('隱城', {'schedule': true}));
-    expect(StoreFeatures.of('隱城').showPartUnavailable, isFalse);
+    expect(StoreFeatures.ofStore('s-隱城').showPartUnavailable, isFalse);
   });
 
   test('PostgREST 回陣列也讀得到；空的、沒有這個欄位（資料庫還沒更新）照以前寫死的', () {
     Membership.fromRow(_member('新客戶的店', [
       {'schedule': true}
     ]));
-    expect(StoreFeatures.of('新客戶的店').schedule, isTrue);
+    expect(StoreFeatures.ofStore('s-新客戶的店').schedule, isTrue);
 
     Membership.fromRow(_member('小城外', const []));
-    expect(StoreFeatures.of('小城外').multiLineRevenue, isTrue);
+    expect(StoreFeatures.ofStore('s-小城外').multiLineRevenue, isTrue);
     Membership.fromRow(_member('小城外', null));
-    expect(StoreFeatures.of('小城外').shiftCodes, isTrue);
+    expect(StoreFeatures.ofStore('s-小城外').shiftCodes, isTrue);
     final m = Membership.fromRow(_member('隱城', null, withKey: false));
     expect(m.storeName, '隱城');
-    expect(StoreFeatures.of('隱城').schedule, isTrue);
-    expect(storeLogo('隱城'), 'assets/logos/yincheng.png');
+    expect(StoreFeatures.ofStore('s-隱城').schedule, isTrue);
+    expect(storeLogo('s-隱城'), 'assets/logos/yincheng.png');
   });
 
   test('班表記號、班別時數只看功能開關和資料庫的班別清單，不看店名', () {
+    for (final n in ['隱城', '小城外', '新客戶的店']) {
+      StoreFeatures.remember('s-$n', n, null);
+    }
     final xcOpts = ShiftOptions([
       ShiftMarkOption.fromRow({'id': 'b', 'kind': 'code', 'mark': 'B', 'time_range': '17:00-00:30', 'sort_order': 10}),
       ShiftMarkOption.fromRow({'id': 'bh', 'kind': 'code', 'mark': 'BH', 'time_range': '17:00-01:30', 'sort_order': 20}),
@@ -95,41 +102,59 @@ void main() {
     ]);
 
     // 小城外（班別代碼）：跟以前 App 內建的結果一樣
-    expect(storeMarks('小城外', xcOpts), ['B', 'BH', 'RBK', '休', '指休', '特休']);
-    expect(storeCodeHours('小城外', xcOpts), {'B': 7.5, 'BH': 8.5, 'RBK': 7.0, 'BP': 5.5});
-    expect(storeCodeTimes('小城外', xcOpts)['BH'], '17:00-01:30');
-    expect(storeRanges('小城外', xcOpts), ['18:00-00:30']);
+    expect(storeMarks('s-小城外', xcOpts), ['B', 'BH', 'RBK', '休', '指休', '特休']);
+    expect(storeCodeHours('s-小城外', xcOpts), {'B': 7.5, 'BH': 8.5, 'RBK': 7.0, 'BP': 5.5});
+    expect(storeCodeTimes('s-小城外', xcOpts)['BH'], '17:00-01:30');
+    expect(storeRanges('s-小城外', xcOpts), ['18:00-00:30']);
     expect(hiddenCodes(xcOpts), {'BP'});
 
     // 隱城（V／O 記號、看天數）
-    expect(storeMarks('隱城', ycOpts), ['V', 'O', '休', '指休', '特休']);
-    expect(storeCodeHours('隱城', ycOpts), isNull);
-    expect(storeRanges('隱城', ycOpts), ['18:00-00:30']);
+    expect(storeMarks('s-隱城', ycOpts), ['V', 'O', '休', '指休', '特休']);
+    expect(storeCodeHours('s-隱城', ycOpts), isNull);
+    expect(storeRanges('s-隱城', ycOpts), ['18:00-00:30']);
 
     // 清單還沒讀到：不列班別、時數表是空的（不拿 App 內建的數字頂替）
-    expect(storeMarks('小城外', null), ['休', '指休', '特休']);
-    expect(storeCodeHours('小城外', null), isEmpty);
-    expect(storeRanges('小城外', null), isEmpty);
-    expect(storeMarks('隱城', null), ['V', 'O', '休', '指休', '特休']);
+    expect(storeMarks('s-小城外', null), ['休', '指休', '特休']);
+    expect(storeCodeHours('s-小城外', null), isEmpty);
+    expect(storeRanges('s-小城外', null), isEmpty);
+    expect(storeMarks('s-隱城', null), ['V', 'O', '休', '指休', '特休']);
 
     // 新的店：沒開班別代碼＝V／O；開了＝照它自己的班別清單
-    expect(storeMarks('新客戶的店', null), ['V', 'O', '休', '指休', '特休']);
-    expect(storeCodeHours('新客戶的店', null), isNull);
+    expect(storeMarks('s-新客戶的店', null), ['V', 'O', '休', '指休', '特休']);
+    expect(storeCodeHours('s-新客戶的店', null), isNull);
     Membership.fromRow(_member('新客戶的店', {'shift_codes': true}));
     final opts = ShiftOptions([
       ShiftMarkOption.fromRow({'id': 'o1', 'kind': 'code', 'mark': 'A', 'time_range': '10:00-18:00', 'sort_order': 1}),
     ]);
-    expect(storeMarks('新客戶的店', opts), ['A', '休', '指休', '特休']);
-    expect(storeCodeHours('新客戶的店', opts), {'A': 8.0});
+    expect(storeMarks('s-新客戶的店', opts), ['A', '休', '指休', '特休']);
+    expect(storeCodeHours('s-新客戶的店', opts), {'A': 8.0});
 
     // 資料庫把小城外的班別代碼關掉：改用 V／O、照天數
     Membership.fromRow(_member('小城外', {'shift_codes': false}));
-    expect(storeCodeHours('小城外', xcOpts), isNull);
-    expect(storeMarks('小城外', xcOpts).take(2), ['V', 'O']);
+    expect(storeCodeHours('s-小城外', xcOpts), isNull);
+    expect(storeMarks('s-小城外', xcOpts).take(2), ['V', 'O']);
   });
 
   test('不認得的 logo 代號不顯示 logo', () {
     Membership.fromRow(_member('新客戶的店', {'logo': 'somebody-else'}));
-    expect(storeLogo('新客戶的店'), isNull);
+    expect(storeLogo('s-新客戶的店'), isNull);
+  });
+
+  test('ops 0291：不同老闆的店可以同名，開關照店的 id 分開，不會拿到另一家的', () {
+    Membership.fromRow(_member('新客戶的店', {'schedule': true, 'shift_codes': true, 'logo': 'xcw'}));
+    Membership.fromRow({
+      'store_id': 't-新客戶的店',
+      'role': 'staff',
+      'display_name': '測試',
+      'stores': {'name': '新客戶的店', 'store_features': {'schedule': false, 'multi_line_revenue': true}},
+    });
+    final a = StoreFeatures.ofStore('s-新客戶的店');
+    final b = StoreFeatures.ofStore('t-新客戶的店');
+    expect([a.schedule, a.shiftCodes, a.multiLineRevenue], [true, true, false]);
+    expect([b.schedule, b.shiftCodes, b.multiLineRevenue], [false, false, true]);
+    expect(storeLogo('s-新客戶的店'), 'assets/logos/xcw.png');
+    expect(storeLogo('t-新客戶的店'), isNull);
+    expect(storeMarks('s-新客戶的店', null), ['休', '指休', '特休']);
+    expect(storeMarks('t-新客戶的店', null), ['V', 'O', '休', '指休', '特休']);
   });
 }

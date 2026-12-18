@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/booking_import.dart' show parseCsv, decodeCsvBytes;
 import '../data/repository.dart';
 import '../data/staff_import.dart';
@@ -172,6 +173,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
         setState(() => _preview = r);
         return;
       }
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
       setState(() {
         _done = r;
         _preview = null;
@@ -212,6 +214,7 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
     setState(() => _undoing = b.id);
     try {
       final r = await _repo.undoStaffImport(b.id);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
       if (!mounted) return;
       _changed = true;
       showMessage(

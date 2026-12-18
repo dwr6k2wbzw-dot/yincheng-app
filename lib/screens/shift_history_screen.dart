@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
@@ -79,6 +80,7 @@ class _ShiftHistoryScreenState extends State<ShiftHistoryScreen> {
     try {
       final n = await _repo.undoShiftChange(
           widget.membership.storeId, g.first.changeId);
+      markOverviewDataChanged(); // 收費前報告 資料準確性 7：總覽的人事、損益跟著重算
       if (!mounted) return;
       _changed = true;
       showMessage(context, '已還原 $n 格');

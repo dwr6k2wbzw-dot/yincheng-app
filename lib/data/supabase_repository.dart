@@ -382,7 +382,15 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 店家 ----------------
   @override
+  bool get isPairedKioskAccount => _db.auth.currentUser?.appMetadata['zg_kiosk'] == true;
+
+  @override
   Future<List<Membership>> myMemberships() async {
+    // ops 0290：配對的打卡平板不能直接讀資料表（?select= 可以順著外鍵帶出別的表），改問 kiosk_pair_memberships，形狀一樣
+    if (isPairedKioskAccount) {
+      final raw = await _db.rpc('kiosk_pair_memberships');
+      return _remember(_ck('members', []), raw is List ? raw : const [], _parseMemberships);
+    }
     // 0116：順便讀每家店的功能開關；資料庫還沒更新（讀不到 store_features）就照舊只讀店名
     Future<List<Map<String, dynamic>>> load(String stores, {bool perms = false}) => _db
         .from('store_members')
@@ -412,7 +420,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).eq('period_month', m).maybeSingle(),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
+        _db.from('v_monthly_revenue_lines').select('lines, delivery_fee, cash_diff, cash_days, refund').eq('store_id', storeId).eq('period_month', m).maybeSingle(),
     ]);
     return _remember(_ck('summary', [storeId, _mk(month)]), r, (raw) => _summaryOf(raw as List, month));
   }
@@ -424,7 +432,7 @@ class SupabaseRepository implements Repository {
       _db.from('v_monthly_revenue').select().eq('store_id', storeId).inFilter('period_month', keys),
       _db.from('v_monthly_cost').select().eq('store_id', storeId).inFilter('period_month', keys),
       if (_linesBuild)
-        _db.from('v_monthly_revenue_lines').select('period_month, lines, delivery_fee, cash_diff, cash_days').eq('store_id', storeId).inFilter('period_month', keys),
+        _db.from('v_monthly_revenue_lines').select('period_month, lines, delivery_fee, cash_diff, cash_days, refund').eq('store_id', storeId).inFilter('period_month', keys),
     ]);
     Map<String, dynamic>? pick(List<dynamic> rows, String key) {
       for (final x in rows) {
@@ -457,7 +465,11 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async {
-    var q = _db.from('daily_revenue').select('biz_date, revenue, guests, kind').eq('store_id', storeId);
+    // 公版：退款／折讓（ops 0288）從那天的營收扣
+    var q = _db
+        .from('daily_revenue')
+        .select('biz_date, revenue, guests, kind${AppConfig.selfSignup ? ', refund, pos_refund' : ''}')
+        .eq('store_id', storeId);
     // 每月總額（ops 0016 的 revenue）是所有 kind 加總，withEvents 就不篩
     if (!withEvents) q = q.eq('kind', 'daily');
     final rows = await q.gte('biz_date', _day.format(from)).lte('biz_date', _day.format(to)).order('biz_date');
@@ -489,10 +501,11 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 每日營收 ----------------
   static const _revCols = 'id, biz_date, cash, credit_card, amex, deposit, guests, '
-      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source'
+      'drinks_revenue, food_revenue, project_amount, coffee_revenue, ramen_revenue, note, source, updated_at'
       // ops 0185：公版的店照自己的分類記（隱城、小城外那一份不讀，舊資料庫也不會壞）
       // ops 0197：差額原因、待核對（也只有公版）
-      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee' : ''}';
+      // ops 0288：退款／折讓（手記、點單跨日退款）；ops 0295：手記退款從收銀機退的現金（不讀的話打開再存會被改回 0，Codex P2）
+      '${AppConfig.selfSignup ? ', lines, other_revenue, gap_reason, gap_pending, cash_counted, cash_expected, delivery_fee, refund, pos_refund, pos_refund_cash, refund_cash' : ''}';
 
   @override
   Future<List<RevenueEntry>> revenueEntries(String storeId, {int limit = 60}) async {
@@ -567,20 +580,40 @@ class SupabaseRepository implements Repository {
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e) async {
     if (e.id == null) {
       // 新增：updated_by／updated_at 由資料庫填入；同一天只能有一筆（資料庫唯一索引擋重複）
-      await _db.from('daily_revenue').insert({
-        'store_id': storeId,
-        'biz_date': _day.format(e.bizDate),
-        'kind': 'daily',
-        ...e.toValues(),
-        if (AppConfig.selfSignup) ...e.gapValues(),
-      });
+      try {
+        await _db.from('daily_revenue').insert({
+          'store_id': storeId,
+          'biz_date': _day.format(e.bizDate),
+          'kind': 'daily',
+          ...e.toValues(),
+          if (AppConfig.selfSignup) ...e.gapValues(),
+        });
+      } on PostgrestException catch (x) {
+        // 打開時這天還沒有，存的時候別人已經登記了（收費前報告 資料準確性 8）
+        if (x.code == '23505' && x.message.contains('daily_revenue_one_per_day')) {
+          throw const RevenueConflict(RevenueConflictKind.added);
+        }
+        rethrow;
+      }
     } else {
-      final rows = await _db
+      // 收費前報告 資料準確性 8：帶著打開時的修改時間，資料庫只改「打開之後沒人動過」的那一筆
+      // （App 每次改營收資料庫都會把 updated_at 換新，ops 0005）。舊的資料沒有修改時間就照舊不比。
+      var q = _db
           .from('daily_revenue')
           .update({...e.toValues(), if (AppConfig.selfSignup) ...e.gapValues()})
-          .eq('id', e.id!)
-          .select('id');
-      if (rows.isEmpty) throw Exception('message: 沒有權限修改這天的營收（可能已月結鎖帳）,');
+          .eq('id', e.id!);
+      final opened = e.updatedAt;
+      if (opened != null) q = q.eq('updated_at', opened);
+      final rows = await q.select('id');
+      if (rows.isEmpty) {
+        if (opened != null) {
+          // 改不到：先看是不是被別人改過、刪掉了（不是的話才是沒有權限、鎖帳）
+          final now = await _db.from('daily_revenue').select('updated_at').eq('id', e.id!).maybeSingle();
+          if (now == null) throw const RevenueConflict(RevenueConflictKind.deleted);
+          if (!sameInstant(now['updated_at'] as String?, opened)) throw const RevenueConflict(RevenueConflictKind.changed);
+        }
+        throw Exception('message: 沒有權限修改這天的營收（可能已月結鎖帳）,');
+      }
     }
   }
 
@@ -892,6 +925,115 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> saveSalesTaxMode(String storeId, SalesTaxMode? mode) async {
     await _db.from('store_settings').upsert({'store_id': storeId, 'sales_tax_mode': mode?.key}, onConflict: 'store_id');
+  }
+
+  // ---------------- 0288 每月費率、課稅方式、進項發票 ----------------
+  static PlMonthSettings _plMonthOf(Map r) => PlMonthSettings(
+        month: DateTime.parse(r['period_month'] as String),
+        cardFeeRate: r['card_fee_rate'] == null ? 0.02 : toDouble(r['card_fee_rate']),
+        taxMode: SalesTaxMode.of(r['sales_tax_mode'] as String?),
+        inputInvoiceAmount: toDouble(r['input_invoice_amount']),
+        inputTax: toDouble(r['input_tax']),
+      );
+
+  @override
+  PlMonthSettings? peekPlMonthSettings(String storeId, DateTime month) => !AppConfig.selfSignup
+      ? null
+      : _peek(_ck('plmonth', [storeId, _mk(DateTime(month.year, month.month))]), (raw) => _plMonthOf(raw as Map));
+
+  @override
+  Future<Map<DateTime, PlMonthSettings>?> plMonthSettings(String storeId, List<DateTime> months) async {
+    if (!AppConfig.selfSignup || months.isEmpty) return null;
+    final ms = {for (final m in months) DateTime(m.year, m.month, 1)}.toList()..sort();
+    try {
+      final rows = _rpcRows(await _db.rpc('pl_month_settings',
+          params: {'p_store': storeId, 'p_months': [for (final m in ms) _day.format(m)]}));
+      final out = <DateTime, PlMonthSettings>{};
+      for (final r in rows) {
+        final m = _plMonthOf(r);
+        out[m.month] = m;
+        // 記下來：離線打開看過的月份，還是用那個月自己的費率算（Codex P2）
+        RowCache.put(_ck('plmonth', [storeId, _mk(m.month)]), r);
+      }
+      return out;
+    } catch (_) {
+      return null; // 資料庫還沒有 0288、或不是老闆：照現在的設定算（跟以前一樣）
+    }
+  }
+
+  @override
+  Future<void> setCardFeeRateFrom(String storeId, double rate, DateTime? from) async {
+    if (!AppConfig.selfSignup) return saveCardFeeRate(storeId, rate);
+    try {
+      await _db.rpc('store_rate_set', params: {
+        'p_store': storeId,
+        'p_field': 'card_fee_rate',
+        'p_from': from == null ? null : _day.format(DateTime(from.year, from.month, 1)),
+        'p_card_fee_rate': rate,
+      });
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      await saveCardFeeRate(storeId, rate); // 資料庫還沒有 0288
+    }
+    RowCache.put(_ck('cardfee', [storeId]), {'v': rate});
+  }
+
+  @override
+  Future<void> setSalesTaxModeFrom(String storeId, SalesTaxMode? mode, DateTime? from) async {
+    if (!AppConfig.selfSignup) return saveSalesTaxMode(storeId, mode);
+    try {
+      await _db.rpc('store_rate_set', params: {
+        'p_store': storeId,
+        'p_field': 'sales_tax_mode',
+        'p_from': from == null ? null : _day.format(DateTime(from.year, from.month, 1)),
+        'p_sales_tax_mode': mode?.key,
+      });
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      await saveSalesTaxMode(storeId, mode);
+    }
+  }
+
+  @override
+  Future<bool?> purchaseInputInvoice(String purchaseId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      final r = await _db.from('purchase_input_invoices').select('purchase_id').eq('purchase_id', purchaseId).maybeSingle();
+      return r != null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async {
+    if (!AppConfig.selfSignup) return const {};
+    try {
+      final rows = await _db
+          .from('purchases')
+          .select('vendor_name, suppliers!purchases_supplier_same_store(name), '
+              'purchase_input_invoices!purchase_input_invoices_store_id_purchase_id_fkey(purchase_id)')
+          .eq('store_id', storeId)
+          .isFilter('superseded_by', null)
+          .order('created_at', ascending: false)
+          .limit(300);
+      final out = <String, bool>{};
+      for (final r in rows) {
+        final sup = r['suppliers'];
+        final name = ((sup is Map ? sup['name'] : null) ?? r['vendor_name'] ?? '').toString().trim();
+        if (name.isEmpty || out.containsKey(name)) continue; // 只看每個廠商最近一筆
+        final inv = r['purchase_input_invoices'];
+        out[name] = inv is Map || (inv is List && inv.isNotEmpty);
+      }
+      return out;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  @override
+  Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {
+    await _db.rpc('purchase_input_invoice_set', params: {'p_purchase': purchaseId, 'p_on': on});
   }
 
   // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------
@@ -1220,6 +1362,10 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> deleteRevenueLine(String id) => _db.rpc('revenue_line_delete', params: {'p_id': id});
+
+  @override
+  Future<void> setGuestsOff(String storeId, bool off) =>
+      _db.rpc('revenue_guests_off_set', params: {'p_store': storeId, 'p_off': off});
 
   @override
   Future<void> reorderRevenueLines(String storeId, List<String> ids) =>
@@ -2936,6 +3082,25 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<BookingSlugInfo> bookingSlugInfo(String storeId) async {
+    final r = await _db.rpc('booking_slug_info', params: {'p_store': storeId});
+    return BookingSlugInfo.fromJson(Map<String, dynamic>.from(r as Map));
+  }
+
+  @override
+  Future<String> changeBookingSlug(String storeId, String slug) async {
+    final r = await _db.rpc('booking_slug_change', params: {'p_store': storeId, 'p_slug': slug});
+    return (r as Map)['slug'] as String;
+  }
+
+  @override
+  Future<DateTime?> storeCreatedAt(String storeId) async {
+    final r = await _db.from('stores').select('created_at').eq('id', storeId).maybeSingle();
+    final v = r?['created_at'];
+    return v is String ? DateTime.tryParse(v)?.toLocal() : null;
+  }
+
+  @override
   Future<void> saveBookingProfile(String storeId, BookingProfile p) async {
     // 老闆才寫得進去（RLS）；寫不進去時 upsert 會丟錯，不會靜靜地沒存到
     final rows = await _db.from('booking_profiles').upsert({'store_id': storeId, ...p.toRow()}, onConflict: 'store_id').select('store_id');
@@ -3071,7 +3236,8 @@ class SupabaseRepository implements Repository {
 
   // ---------------- 營收搬家（ops 0168） ----------------
   Future<RevenueImportResult> _revenueImport(
-      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry, bool replace) async {
+      String storeId, List<RevenueImportRow> rows, String? fileName, String? requestId, bool dry, bool replace,
+      [bool replaceImported = false]) async {
     final r = await _db.rpc('revenue_import', params: {
       'p_store': storeId,
       'p_rows': [for (final x in rows) x.toJson()],
@@ -3079,18 +3245,21 @@ class SupabaseRepository implements Repository {
       'p_request': requestId,
       'p_dry_run': dry,
       if (replace) 'p_replace': true, // 沒選取代不帶：資料庫還沒有 0193 也照舊能匯
+      if (replaceImported) 'p_replace_imported': true, // ops 0285：沒選不帶，資料庫還沒有 0285 也照舊能匯
     });
     return RevenueImportResult.fromJson(Map<String, dynamic>.from(r as Map), rows);
   }
 
   @override
-  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows, {bool replace = false}) =>
-      _revenueImport(storeId, rows, null, null, true, replace);
+  Future<RevenueImportResult> previewRevenueImport(String storeId, List<RevenueImportRow> rows,
+          {bool replace = false, bool replaceImported = false}) =>
+      _revenueImport(storeId, rows, null, null, true, replace, replaceImported);
 
   @override
   Future<RevenueImportResult> importRevenue(
-          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId, {bool replace = false}) =>
-      _revenueImport(storeId, rows, fileName, requestId, false, replace);
+          String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
+          {bool replace = false, bool replaceImported = false}) =>
+      _revenueImport(storeId, rows, fileName, requestId, false, replace, replaceImported);
 
   /// ops 0282：{"map": [{"key", "name", "line"}]} → key → 收款方式 id
   static Map<String, String> _payMapOf(dynamic r) => {
@@ -4060,6 +4229,81 @@ class SupabaseRepository implements Repository {
     return rows.isEmpty ? null : KioskMine.fromRow(rows.first);
   }
 
+  // ---------------- 打卡平板配對碼（ops 0290，只在公版） ----------------
+  @override
+  Future<KioskPairCode> kioskPairCreate(String storeId) async =>
+      KioskPairCode.fromRow(_rpcOne(await _db.rpc('kiosk_pair_create', params: {'p_store': storeId})));
+
+  @override
+  Future<String> kioskPairState(String pairingId) async =>
+      '${await _db.rpc('kiosk_pair_state', params: {'p_pairing': pairingId})}';
+
+  @override
+  Future<void> kioskPairCancel(String pairingId) async {
+    await _db.rpc('kiosk_pair_cancel', params: {'p_pairing': pairingId});
+  }
+
+  @override
+  Future<String?> kioskPairClaim(String code) async {
+    final Object? d;
+    try {
+      d = (await _db.functions.invoke('kiosk-pair', body: {'code': code})).data;
+    } on FunctionException catch (e) {
+      final x = e.details;
+      throw KioskPairError(x is Map && x['error'] is String
+          ? x['error'] as String
+          : e.status == 404
+              ? '配對功能還沒開通，請稍後再試'
+              : '暫時連不上，請稍後再試');
+    } catch (_) {
+      throw const KioskPairError('暫時連不上，請稍後再試');
+    }
+    if (d is! Map || d['ok'] != true || d['refresh_token'] is! String) {
+      throw KioskPairError(d is Map && d['error'] is String ? d['error'] as String : '暫時配對不了，請稍後再試');
+    }
+    // 雲端程式替平板登入好了：只拿到登入狀態，這台不知道（也不需要）帳號密碼
+    try {
+      await _db.auth.setSession(d['refresh_token'] as String);
+    } on AuthException catch (_) {
+      throw const KioskPairError('配對好了但登入失敗，請老闆在「打卡機」解除這台，再重新產生配對碼');
+    }
+    return d['store_name'] as String?;
+  }
+
+  @override
+  Future<KioskPairMe> kioskPairMe() async {
+    try {
+      return KioskPairMe.fromJson(await _db.rpc('kiosk_pair_me'));
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return KioskPairMe.none;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<Set<String>> kioskPairedIds(String storeId) async {
+    try {
+      final r = await _db.rpc('kiosk_paired_ids', params: {'p_store': storeId});
+      return {for (final x in (r as List? ?? const [])) if (x is Map) '${x.values.first}' else '$x'};
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return const {};
+      rethrow;
+    }
+  }
+
+  @override
+  Future<bool> kioskExitPinStatus(String storeId) async =>
+      (await _db.rpc('kiosk_exit_pin_status', params: {'p_store': storeId})) == true;
+
+  @override
+  Future<void> kioskExitPinSet(String storeId, String pin) async {
+    await _db.rpc('kiosk_exit_pin_set', params: {'p_store': storeId, 'p_pin': pin});
+  }
+
+  @override
+  Future<KioskExitResult> kioskPairExit(String pin) async =>
+      KioskExitResult.fromRow(_rpcOne(await _db.rpc('kiosk_pair_exit', params: {'p_pin': pin})));
+
   @override
   Future<PinPunchResult> pinPunch(String pin, {String? type}) async => PinPunchResult.fromRow(
       _rpcOne(await _db.rpc('attendance_pin_punch', params: {'p_pin': pin, if (type != null) 'p_type': type})));
@@ -4490,6 +4734,37 @@ class SupabaseRepository implements Repository {
         'p_month': _day.format(DateTime(month.year, month.month, 1)),
       }))
           .toString();
+
+  // 勞健保・勞退公司負擔（ops 0287）：兩個請求一起，存成一包 {auto, rows} 給下次先顯示
+  @override
+  Future<EmployerInsMonth?> employerInsMonth(String storeId, DateTime month) async {
+    try {
+      final r = await Future.wait<dynamic>([
+        _db.rpc('employer_ins_month', params: {'p_store': storeId, 'p_month': _month(month)}),
+        _db.rpc('employer_ins_auto_get', params: {'p_store': storeId}),
+      ]);
+      final EmployerInsMonth out = _remember(_ck('empins', [storeId, _mk(month)]), {'rows': r[0] ?? const [], 'auto': r[1]},
+          (raw) => _parseEmployerIns(raw, month));
+      return out;
+    } catch (_) {
+      return null; // 資料庫還沒 0287、只能看、沒權限：總覽照舊不加
+    }
+  }
+
+  static EmployerInsMonth _parseEmployerIns(dynamic raw, DateTime month) => EmployerInsMonth(
+        month: DateTime(month.year, month.month),
+        rows: _rows((raw as Map)['rows']).map(EmployerInsRow.fromRow).toList(),
+        auto: raw['auto'] as bool? ?? true,
+      );
+
+  @override
+  EmployerInsMonth? peekEmployerInsMonth(String storeId, DateTime month) =>
+      _peek(_ck('empins', [storeId, _mk(month)]), (raw) => _parseEmployerIns(raw, month));
+
+  @override
+  Future<void> setEmployerInsAuto(String storeId, bool on) async {
+    await _db.rpc('employer_ins_auto_set', params: {'p_store': storeId, 'p_on': on});
+  }
 
   @override
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',

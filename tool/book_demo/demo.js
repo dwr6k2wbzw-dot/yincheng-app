@@ -5,6 +5,7 @@
 (function () {
   const KEY = 'flutter.zg_demo_booking'; // App 寫的：{ 代號: { settings, profile } }
   const BOOKED = 'flutter.zg_demo_booked'; // 這裡寫的：送出的訂位
+  const MOVED = 'flutter.zg_demo_booking_moved'; // App 寫的：老闆改過訂位網址 { 舊代號: 新代號 }（ops 0286）
   // App 用 shared_preferences 存：字串外面再包一層 JSON
   const read = (k, d) => {
     try {
@@ -93,6 +94,11 @@
 
   const calls = {
     reservation_availability: (a) => availability(a.p_slug),
+    // 舊網址轉新網址（同正式的 booking_slug_resolve）：只回新代號
+    booking_slug_resolve: (a) => {
+      const v = read(MOVED, {})[String(a.p_slug || '').trim().toLowerCase()];
+      return typeof v === 'string' && read(KEY, {})[v] ? v : null;
+    },
     book_reservation: (a) => {
       // 送出時照最新的資料再檢查一次（同正式的 book_reservation；訊息跟正式一樣，訂位頁才翻譯得到）
       const info = availability(a.p_slug);

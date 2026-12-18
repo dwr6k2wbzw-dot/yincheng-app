@@ -21,7 +21,8 @@ void main() {
     expect(g.gapPending, isTrue);
     expect((g.cash, g.drinks, g.note), (1000.0, 900.0, '雨天'));
     expect(e.withGap(reason: '   ').gapReason, isNull);
-    expect(g.gapValues(), {'gap_reason': '招待 1 杯', 'gap_pending': true, 'cash_counted': null});
+    // 退款／折讓（ops 0288）、手記退現金（ops 0295）也跟著公版一起送；pos_refund 只有點單同步會寫，App 不送
+    expect(g.gapValues(), {'gap_reason': '招待 1 杯', 'gap_pending': true, 'cash_counted': null, 'refund': 0.0, 'refund_cash': 0.0});
     // 固定欄位送出的內容不含標記（只有公版另外送 gapValues）
     expect(g.toValues().containsKey('gap_reason'), isFalse);
   });
