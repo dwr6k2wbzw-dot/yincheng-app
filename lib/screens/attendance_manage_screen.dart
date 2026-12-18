@@ -1026,6 +1026,8 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   late String? _payType = widget.entry.payType ??
       (AppConfig.selfSignup ? (widget.entry.ratePayType ?? (widget.entry.kind == 'full' ? 'monthly' : 'hourly')) : null);
   late bool _verified = widget.entry.userVerified;
+  /// 老闆按了「解除對應」（GPT CR-HR-07：原本的「取消確認」回員工頁又會被自動確認回去）
+  bool _unlinked = false;
   late bool? _hasPin = widget.pin?.hasPin;
   late bool? _punchExempt = widget.punchExempt;
   Future<List<PayRate>>? _rates;
@@ -1098,9 +1100,38 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     }
   }
 
+  /// 解除這個人跟 App 帳號的對應（不是本人、連錯人）：解除後不會再被自動確認回去
+  Future<void> _unlink() async {
+    final e = widget.entry;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => AlertDialog(
+        title: const Text('解除對應'),
+        content: Text('「${e.userName ?? '這個帳號'}」不再是 ${e.name}：看不到他的出勤、薪資單，也不能用這個名字打卡。'
+            '之後要連回來，再給他一組 App 邀請碼。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(d, true), child: const Text('解除')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await _repo.assignShiftAccount(e.personId, null);
+      if (!mounted) return;
+      setState(() {
+        _unlinked = true;
+        _verified = false;
+      });
+      showMessage(context, '已解除對應');
+    } catch (err) {
+      if (mounted) showMessage(context, friendlyError(err), error: true);
+    }
+  }
+
   Widget _binding() {
     final e = widget.entry;
-    if (e.userId == null) {
+    if (e.userId == null || _unlinked) {
       return InfoLine(
           text: sw('還沒對應 App 帳號'),
           icon: Icons.link_off,
@@ -1116,7 +1147,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         Align(
           alignment: Alignment.centerLeft,
           child: _verified
-              ? TextButton(onPressed: () => _verify(false), child: const Text('取消確認'))
+              ? TextButton(key: const Key('binding-unlink'), onPressed: _unlink, child: const Text('解除對應'))
               : FilledButton.tonal(onPressed: () => _verify(true), child: const Text('確認是本人')),
         )
       else if (!_verified)

@@ -17,6 +17,7 @@ import 'package:uuid/uuid.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
+import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
@@ -30,6 +31,18 @@ import '../widgets/swipe_to_confirm.dart';
 import '../widgets/time_picker24.dart';
 import 'pos_day_sheet.dart';
 import 'pos_setup_screen.dart';
+
+/// 點單頁、總覽卡片要不要寫今天收了多少（GPT CR-DB-10／POS-10）：照「營收」那一塊的權限和全店開關，
+/// 營收被關掉的店長、正職看不到金額（原本只看身分）
+bool posMoneyVisible(BuildContext context, Membership m) {
+  bool staffMoney;
+  try {
+    staffMoney = AppScope.of(context).staffMoney;
+  } catch (_) {
+    staffMoney = !AppConfig.selfSignup;
+  }
+  return revenueMoneyVisible(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
+}
 
 class PosScreen extends StatefulWidget {
   const PosScreen({super.key, required this.membership});
@@ -848,7 +861,7 @@ class _PosScreenState extends State<PosScreen>
                   onSelected: _pause,
                   itemBuilder: (c) => [for (final v in const [15, 30, 60]) PopupMenuItem(value: v, child: Text('暫停掃碼點餐 $v 分鐘'))],
                 ),
-        if (m.canSeeRevenue)
+        if (posMoneyVisible(context, m))
           TextButton(
             key: const Key('pos-day'),
             onPressed: () => showPosDaySheet(context, m),
@@ -2374,7 +2387,7 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
     final unpaid = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.unpaid, today);
     // 照收款那天算（昨天下單、今天收的算今天；GPT CR-POS-17）
     final paid = list == null ? 0 : todayPaidTotal(list, today);
-    final money = widget.membership.canSeeRevenue;
+    final money = posMoneyVisible(context, widget.membership);
     return InkWell(
       key: const Key('pos-today-card'),
       borderRadius: BorderRadius.circular(AppRadius.lg),

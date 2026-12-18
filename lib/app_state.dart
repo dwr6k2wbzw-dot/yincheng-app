@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'config.dart';
+import 'data/pending_invite.dart';
 import 'data/invite_link.dart' show normalizeInviteCode;
 import 'data/models.dart';
 import 'data/push_open.dart';
@@ -334,12 +335,21 @@ class AppState extends ChangeNotifier {
     try {
       prefs = await SharedPreferences.getInstance();
     } catch (_) {}
-    final local = prefs?.getString(pendingCodeKey);
+    // 只用這個 Email 記下的碼（GPT CR-DB-01：別的帳號在這台登入不會用掉）
+    final local = pendingInviteFor(prefs?.getString(pendingCodeKey), repo.currentUserEmail);
     // 必修 #4（公版）：建立帳號時邀請碼也存在帳號上，換手機、換瀏覽器點確認信登入也會自動加入。
     // 帳號上的資料使用者改得到，所以一樣交給資料庫的 claim_invite 檢查碼對不對。
     final saved = AppConfig.selfSignup ? repo.signupIntent.inviteCode : null;
     final code = (local != null && local.isNotEmpty) ? local : saved;
-    if (code == null || code.isEmpty || !repo.isSignedIn) return;
+    if (code == null || code.isEmpty || !repo.isSignedIn) {
+      // 別的帳號記的、舊版只記碼的：不用，順手清掉
+      if (local == null && (prefs?.getString(pendingCodeKey) ?? '').isNotEmpty && repo.isSignedIn) {
+        try {
+          await prefs?.remove(pendingCodeKey);
+        } catch (_) {}
+      }
+      return;
+    }
     var tried = false;
     try {
       final n = await repo.claimInvite(code);

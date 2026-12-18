@@ -32,6 +32,8 @@ class MemberPermsScreen extends StatefulWidget {
 
 class _MemberPermsScreenState extends State<MemberPermsScreen> {
   late Map<String, bool> _perms = widget.member.perms;
+  /// 資料庫現在存的開關（打開時讀到的、之後是自己送出去的）：存檔時帶去比，被別台改過就不存（GPT CR-DB-04）
+  late Map<String, bool> _sent = widget.member.perms;
   late String? _label = widget.member.label;
   late Map<String, bool> _effective =
       widget.member.effective ?? permsEffective(widget.member.role, widget.member.perms, staffMoney: _staffMoney);
@@ -60,7 +62,8 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
     final repo = AppScope.of(context).repo;
     setState(() => _saving = busy);
     try {
-      final eff = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label);
+      final eff = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label, expect: _sent);
+      _sent = next;
       if (!mounted) return;
       setState(() {
         _perms = {
