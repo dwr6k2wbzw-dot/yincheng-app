@@ -614,6 +614,9 @@ class PosOrderLine {
 class PosOrder {
   final String id;
   final DateTime bizDate;
+
+  /// 收款那天（營業日；ops 0278 paid_biz_date）：今日收款照這個算
+  final DateTime? paidBizDate;
   final int number;
   final String source; // qr／counter／phone
   final String dine; // in／out
@@ -645,6 +648,7 @@ class PosOrder {
   const PosOrder({
     required this.id,
     required this.bizDate,
+    this.paidBizDate,
     required this.number,
     this.source = 'counter',
     this.dine = 'out',
@@ -680,6 +684,7 @@ class PosOrder {
     return PosOrder(
       id: r['id'] as String,
       bizDate: DateTime.parse(r['biz_date'] as String),
+      paidBizDate: r['paid_biz_date'] == null ? null : DateTime.parse(r['paid_biz_date'] as String),
       number: (r['number'] as num).toInt(),
       source: r['source'] as String? ?? 'counter',
       dine: r['dine'] as String? ?? 'out',
@@ -835,15 +840,37 @@ DateTime posPickupAfter(DateTime now, int minutes) {
   return DateTime(t.year, t.month, t.day, t.hour, t.minute + up);
 }
 
-/// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」
-int todayPaidTotal(List<PosOrder> all, DateTime bizToday) => [
-      for (final o in all)
-        if (o.isPaid &&
-            o.bizDate.year == bizToday.year &&
-            o.bizDate.month == bizToday.month &&
-            o.bizDate.day == bizToday.day)
-          o.total
-    ].fold(0, (s, v) => s + v);
+/// 一鍵結帳的結果（ops 0302）：[again]＝這個訂單代號之前就送出過了，照那張單原本的樣子回（不會再收款）
+typedef PosCheckoutResult = ({String id, int number, int total, bool paid, bool again});
+
+/// 收款的結果（ops 0302）：[already]＝另一台已經收好了、這次沒改；[method]＝那張單現在的付款方式；[change]＝要找多少
+typedef PosPayResult = ({bool already, String? method, int? change});
+
+/// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；
+/// 跟每日營收同一套，GPT CR-POS-17）；讀不到收款日的舊資料照下單那天
+int todayPaidTotal(List<PosOrder> all, DateTime bizToday) {
+  final day = DateTime(bizToday.year, bizToday.month, bizToday.day);
+  var sum = 0;
+  for (final o in all) {
+    final d = o.paidBizDate ?? o.bizDate;
+    if (o.isPaid && DateTime(d.year, d.month, d.day) == day) sum += o.total;
+  }
+  return sum;
+}
+
+/// 日結的現金：收進來、找出去、退出去（退款）、淨收（GPT CR-POS-22：原本把退款算成找零）
+({int received, int change, int refund, int net}) posDayCash(PosDaySummary s) {
+  final net = s.byMethod['cash'] ?? 0;
+  final change = s.cashChange ?? (s.cashReceived - net);
+  final refund = s.cashChange == null ? 0 : s.cashReceived - change - net;
+  return (received: s.cashReceived, change: change, refund: refund < 0 ? 0 : refund, net: net);
+}
+
+/// 日結「取消 N 張」：沒收錢就取消的（照取消那天；舊資料庫照舊用取消數 − 退款數）
+int posDayCancelled(PosDaySummary s) {
+  final n = s.cancelUnpaid ?? (s.cancelled - s.refundCount);
+  return n < 0 ? 0 : n;
+}
 
 /// 這張單的追加單（取消原單時提醒；GPT 第二輪 P1-05）
 List<PosOrder> addOnsOf(List<PosOrder> all, String orderId) =>
@@ -910,6 +937,12 @@ class PosDaySummary {
   final int unpaid;
   final int unpaidCount;
   final int cashReceived;
+
+  /// 真的找出去的錢（ops 0302；舊資料庫沒有＝null，畫面照舊用「收進來 − 現金淨收」）
+  final int? cashChange;
+
+  /// 沒收錢就取消的張數，照取消那天算（ops 0302；舊資料庫沒有＝null）
+  final int? cancelUnpaid;
   final List<PosCategoryAmount> byCategory;
   const PosDaySummary({
     required this.date,
@@ -923,6 +956,8 @@ class PosDaySummary {
     this.unpaid = 0,
     this.unpaidCount = 0,
     this.cashReceived = 0,
+    this.cashChange,
+    this.cancelUnpaid,
     this.byCategory = const [],
   });
 
@@ -942,6 +977,8 @@ class PosDaySummary {
         unpaid: (j['unpaid'] as num?)?.toInt() ?? 0,
         unpaidCount: (j['unpaid_count'] as num?)?.toInt() ?? 0,
         cashReceived: (j['cash_received'] as num?)?.toInt() ?? 0,
+        cashChange: (j['cash_change'] as num?)?.toInt(),
+        cancelUnpaid: (j['cancel_unpaid'] as num?)?.toInt(),
         byCategory: [
           for (final x in (j['by_category'] as List? ?? const []))
             PosCategoryAmount(
@@ -1237,7 +1274,10 @@ List<PosOrder> mergePosOrders(List<PosOrder> old, List<PosOrder> changed, DateTi
   final day = DateTime(bizToday.year, bizToday.month, bizToday.day);
   return [
     for (final o in byId.values)
-      if (o.isOpen || DateTime(o.bizDate.year, o.bizDate.month, o.bizDate.day) == day) o
+      if (o.isOpen ||
+          DateTime(o.bizDate.year, o.bizDate.month, o.bizDate.day) == day ||
+          (o.paidBizDate != null && DateTime(o.paidBizDate!.year, o.paidBizDate!.month, o.paidBizDate!.day) == day))
+        o
   ]..sort((a, b) {
       final c = a.createdAt.compareTo(b.createdAt);
       return c != 0 ? c : a.id.compareTo(b.id);

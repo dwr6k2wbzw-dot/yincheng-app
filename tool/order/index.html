@@ -111,7 +111,11 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       body: JSON.stringify(args)
     }).then(function (r) {
       return r.json().catch(function () { return null; }).then(function (j) {
-        if (!r.ok) { var x = new Error(clean(j && j.message) || '連不上，請稍後再試'); x.unsure = r.status >= 500; throw x; }
+        if (!r.ok) {
+          var x = new Error(clean(j && j.message) || '連不上，請稍後再試'); x.unsure = r.status >= 500;
+          x.price = /POS_PRICE/.test((j && j.message) || ''); // 店家剛改了價錢（ops 0302）
+          throw x;
+        }
         // 成功卻讀不到內容（傳到一半斷線）：當成不確定，不能當成送好了（Codex P2）
         if (j === null) { var y = new Error('連不上，請檢查網路再試一次'); y.unsure = true; throw y; }
         return j;
@@ -376,17 +380,37 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           p_items: cart.map(function (l) { return { item: l.id, qty: l.qty, options: l.opts, note: l.note || undefined }; }),
           p_note: document.getElementById('onote').value.trim() || null,
           p_guest: { name: n || undefined, tail: t || undefined },
-          p_pickup_at: !menu.table && dine === 'out' && pickMin ? (sentPick || (sentPick = pickAt(pickMin).toISOString())) : undefined
+          p_pickup_at: !menu.table && dine === 'out' && pickMin ? (sentPick || (sentPick = pickAt(pickMin).toISOString())) : undefined,
+          // 客人看到的合計（ops 0302）：店家剛改了價錢就不下單，照新的價錢重算給客人看（GPT CR-POS-01）
+          p_expected_total: total()
         }).then(function (r) {
           sending = false; unsure = false; remember(r); cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); goStatus(r.view_key);
         }, function (e) {
           sending = false;
           // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
           if (e.unsure) { unsure = true; err = '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。'; }
+          else if (e.price) { sentPick = null; return reprice(e.message); }
           else { err = e.message; sentPick = null; }
           draw(); render();
         });
       };
+      // 店家剛改了價錢：重讀菜單、照現在的價錢重算購物車（下架、賣完的拿掉），換新的訂單代號，請客人再確認
+      function reprice(msg) {
+        rpc('pos_menu_public', { p_store_key: K, p_table_key: T }).then(function (m) {
+          menu = m;
+          cart = cart.map(function (l) {
+            var it = (m.items || []).filter(function (i) { return i.id === l.id; })[0];
+            if (!it || it.sold_out) return null;
+            var u = it.price;
+            (m.groups || []).forEach(function (g) { g.options.forEach(function (o) { if (l.opts.indexOf(o.id) >= 0) u += o.price; }); });
+            l.unit = u; return l;
+          }).filter(Boolean);
+          sendKey = uuid();
+          err = msg + '（購物車已照現在的價錢重算' + (cart.length ? '，合計 ' + money(total()) : '') + '）';
+          if (!cart.length) { closeSheet(); render(); return; }
+          draw(); render();
+        }, function () { err = msg + '，請重新整理頁面'; draw(); render(); });
+      }
       var gu = document.getElementById('giveup');
       if (gu) gu.onclick = function () { unsure = false; err = ''; cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); render(); };
     }
@@ -416,11 +440,13 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       else st = '製作中';
       // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）
       if (o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3) final = true;
-      var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : '請到櫃檯付款 ' + money(o.total));
+      // 店家取消了、還沒付錢：不用付（GPT CR-POS-21：原本同時寫「店家取消了」和「請到櫃檯付款」）
+      var noPay = o.status === 'cancelled' && o.pay_status === 'unpaid';
+      var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : (noPay ? '這張單取消了，不用付款' : '請到櫃檯付款 ' + money(o.total)));
       var h = '<header><h1>' + esc(o.store) + '</h1><div class="where">' + (o.table ? esc(o.table) + ' 桌・內用' : (o.dine === 'in' ? '內用' : '外帶')) +
         (o.pickup_at ? '・' + hhmm(new Date(o.pickup_at)) + ' 來拿' : '') + '</div></header>';
       h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' +
-        (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)') + '">' + esc(pay) + '</p></div>';
+        (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (noPay ? 'var(--muted)' : (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)')) + '">' + esc(pay) + '</p></div>';
       h += '<div class="card">' + (o.items || []).map(function (i) {
         var extra = (i.options || []).map(function (x) { return x.name; }).concat(i.note ? [i.note] : []).join('・');
         return '<div class="line"><div class="t">' + i.qty + ' × ' + esc(i.name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';

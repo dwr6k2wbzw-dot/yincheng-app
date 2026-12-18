@@ -88,8 +88,41 @@ async function page(b, url, routes) {
     ok(place && place.body.p_store_key === 'storekey' && place.body.p_table_key === 'tablekey' && place.body.p_dine === 'in', '送出帶店家、桌子、內用');
     ok(place && place.body.p_items[0].qty === 1 && Array.isArray(place.body.p_items[0].options), '品項格式對');
     ok(place && /^[0-9a-f-]{36}$/.test(place.body.p_client_key), '帶一次性的訂單代號');
+    ok(place && place.body.p_expected_total === 30, '帶客人看到的合計（ops 0302）');
     ok((await p.locator('.state').textContent()).includes('做好了'), '做好了寫請取餐');
     ok((await p.locator('.card').first().textContent()).includes('請到櫃檯付款'), '還沒付錢寫請到櫃檯付款');
+    await p.close();
+  }
+
+  console.log('正式版：店家剛改了價錢（ops 0302，GPT CR-POS-01）');
+  {
+    let price = 30;
+    const keys = [];
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey&t=tablekey`, (fn, body) => {
+      const m = JSON.parse(JSON.stringify(MENU)); m.table = { name: 'A3' }; m.items[0].price = price;
+      if (fn === 'pos_menu_public') return [200, m];
+      if (fn === 'pos_order_place') {
+        keys.push(body.p_client_key);
+        return body.p_expected_total === 40 ? [200, { number: 8, view_key: 'e'.repeat(32), total: 40, status: 'pending' }]
+          : [400, { message: 'POS_PRICE：店家剛剛改了價錢，現在合計 40 元，請確認後再送出' }];
+      }
+      if (fn === 'pos_order_view') return [200, { store: '測試早餐', number: 8, dine: 'in', table: 'A3', status: 'cancelled', make_status: 'todo', pay_status: 'unpaid', total: 40, items: [] }];
+      return [404, { message: 'x' }];
+    });
+    await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    price = 40; // 店家在客人點的時候改了價錢
+    await p.locator('#barGo').click();
+    await p.locator('#send').click();
+    await p.waitForFunction(() => (document.getElementById('cerr') || {}).textContent && document.getElementById('cerr').textContent.includes('重算'));
+    ok((await p.locator('#cerr').textContent()).includes('合計 $40'), '說價錢改了、照新的價錢重算');
+    ok(await p.locator('.num').count() === 0, '價錢不一樣就沒下單');
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    ok(keys.length === 2 && keys[0] !== keys[1], '重算後換新的訂單代號再送');
+    ok(calls.filter((c) => c.fn === 'pos_order_place').pop().body.p_expected_total === 40, '第二次帶新的合計');
+    const card = await p.locator('.card').first().textContent();
+    ok(card.includes('不用付款') && !card.includes('請到櫃檯付款'), '店家取消、還沒付錢：寫不用付款（GPT CR-POS-21）');
     await p.close();
   }
 

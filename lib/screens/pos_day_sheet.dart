@@ -3,12 +3,15 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/read_only.dart';
 import 'pos_sales_screen.dart';
+import 'pos_screen.dart' show showPosCancelSheet;
 
 Future<void> showPosDaySheet(BuildContext context, Membership m) =>
     showModalBottomSheet<void>(
@@ -115,9 +118,14 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   _row(posPayText(m), ntd(v)),
                   // 現金的三行緊接在「現金」下面，不會看成行動支付的明細（GPT 第四輪 P2-3）
                   if (m == 'cash') ...[
-                    _row('　收進來的現金', ntd(s.cashReceived), muted: true, key: const Key('pos-day-cash-in')),
-                    _row('　找出去', ntd(s.cashReceived - v), muted: true),
-                    _row('　現金淨收', ntd(v), muted: true),
+                    // 找零只算真的找出去的；退款另外一行（GPT CR-POS-22：原本把退款算成找零）
+                    if (posDayCash(s) case final c) ...[
+                      _row('　收進來的現金', ntd(c.received), muted: true, key: const Key('pos-day-cash-in')),
+                      _row('　找出去', ntd(c.change), muted: true, key: const Key('pos-day-cash-change')),
+                      if (c.refund > 0)
+                        _row('　退款退出去', ntd(c.refund), muted: true, key: const Key('pos-day-cash-refund')),
+                      _row('　現金淨收', ntd(c.net), muted: true),
+                    ],
                   ],
                 ],
               if (s.refundCount > 0)
@@ -127,13 +135,27 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               if (s.unpaidCount > 0)
                 _row('還沒收 ${s.unpaidCount} 張', ntd(s.unpaid),
                     color: AppColors.warn),
-              if (s.cancelled > s.refundCount)
-                _row('取消 ${s.cancelled - s.refundCount} 張', '', muted: true),
+              // 沒收錢就取消的，照取消那天算（GPT CR-POS-23）
+              if (posDayCancelled(s) > 0)
+                _row('取消 ${posDayCancelled(s)} 張（沒收錢）', '', muted: true, key: const Key('pos-day-cancelled')),
               if (s.byCategory.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text('各分類（已收的）', style: TextStyle(color: AppColors.muted)),
                 for (final c in s.byCategory) _row(c.name, ntd(c.amount)),
               ],
+              const SizedBox(height: 8),
+              // 這天的每一張單：隔天才要退款的單從這裡找（GPT CR-POS-16：結案的單過了一天就不在出單畫面）
+              OutlinedButton.icon(
+                key: const Key('pos-day-orders'),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => PosDayOrdersScreen(membership: widget.membership, day: _day)));
+                  // 在裡面退過款：回來重讀這天的數字（Codex P2）
+                  if (mounted) _load();
+                },
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: Text(isToday ? '看今天的每一張單' : '看這天的每一張單（可以退款）'),
+              ),
               const SizedBox(height: 16),
               Row(children: [
                 Icon(Icons.check_circle_outline, size: 16, color: AppColors.good),
@@ -162,4 +184,114 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   fontWeight: AppFont.label)),
         ]),
       );
+}
+
+/// 某一天的每一張單（建單那天或收款那天是這一天）：隔天才要退款的單從這裡退（GPT CR-POS-16）。
+/// 退款只有老闆、店長（資料庫也擋）；帶「打開時是已收款」，中間被別台退過就照實說
+class PosDayOrdersScreen extends StatefulWidget {
+  const PosDayOrdersScreen({super.key, required this.membership, required this.day});
+  final Membership membership;
+  final DateTime day;
+  @override
+  State<PosDayOrdersScreen> createState() => _PosDayOrdersScreenState();
+}
+
+class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
+  Repository get _repo => AppScope.of(context).repo;
+  List<PosOrder>? _list;
+  Object? _err;
+  bool _busy = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_list == null && _err == null) _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _err = null);
+    try {
+      final l = await _repo.posOrdersOfDay(widget.membership.storeId, widget.day);
+      if (mounted) setState(() => _list = l..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
+    } catch (e) {
+      if (mounted) setState(() => _err = e);
+    }
+  }
+
+  Future<void> _refund(PosOrder o) async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    if (_busy) return;
+    final reason = await showPosCancelSheet(context, o, addOns: addOnsOf(_list ?? const [], o.id));
+    if (reason == null || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final already = await _repo.posCancelOrder(o.id, reason, expectPaid: true);
+      markPosRevenueChanged();
+      if (mounted) {
+        showMessage(context,
+            already ? '第 ${o.number} 號剛剛已經有人退款了，這次沒有再退' : '第 ${o.number} 號退款了（記在今天）',
+            error: already);
+      }
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String _state(PosOrder o) => switch (o.payStatus) {
+        'refunded' => '已退款',
+        'paid' => '已收・${posPayText(o.payMethod)}',
+        _ => o.status == 'cancelled' ? '取消了' : '還沒收',
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    final list = _list;
+    final canRefund = widget.membership.isManager;
+    return Scaffold(
+      appBar: AppBar(title: Text('${dateText(widget.day)}的單')),
+      body: _err != null
+          ? ErrorView(message: friendlyError(_err!), onRetry: _load)
+          : list == null
+              ? const Center(child: CircularProgressIndicator())
+              : list.isEmpty
+                  ? Center(child: Text('這天沒有點單', style: TextStyle(color: AppColors.muted)))
+                  : ListView.separated(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                      itemCount: list.length + 1,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (_, i) {
+                        if (i == list.length) {
+                          return Padding(
+                            padding: const EdgeInsets.only(top: 16),
+                            child: Text(
+                                canRefund
+                                    ? '退款記在今天，從今天的營收扣掉；原本收款那天的營收不動。'
+                                    : '要退款請找老闆或店長。',
+                                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                          );
+                        }
+                        final o = list[i];
+                        final t = o.createdAt;
+                        final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+                        return ListTile(
+                          key: Key('pos-day-order-${o.id}'),
+                          contentPadding: EdgeInsets.zero,
+                          title: Text('第 ${o.number} 號・$hm・${ntd(o.total)}'),
+                          subtitle: Text(_state(o),
+                              style: TextStyle(color: o.isPaid ? AppColors.muted : AppColors.warn)),
+                          trailing: canRefund && o.isPaid && o.status != 'cancelled'
+                              ? TextButton(
+                                  key: Key('pos-day-refund-${o.id}'),
+                                  onPressed: _busy ? null : () => _refund(o),
+                                  child: const Text('退款'),
+                                )
+                              : null,
+                        );
+                      },
+                    ),
+    );
+  }
 }
