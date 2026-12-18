@@ -3917,7 +3917,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async {
     const cols = 'id, slot_date, slot_time, party_size, guest_name, phone, email, note, status, source, email_error, created_at, '
-        'requested_party, party_request_status, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref';
+        'requested_party, party_request_status, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref, updated_at';
     Future<List<Map<String, dynamic>>> read(String select) => _db
         .from('reservations')
         .select(select)
