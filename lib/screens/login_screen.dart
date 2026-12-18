@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../config.dart';
+import '../data/pending_invite.dart';
 import '../data/auto_update.dart';
 import '../data/invite_link.dart';
 import '../data/repository.dart';
@@ -157,7 +158,8 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       if (!_own) {
         try {
-          (await SharedPreferences.getInstance()).setString(AppState.pendingCodeKey, code.toUpperCase());
+          // 連 Email 一起記：只給這個 Email 的帳號用（GPT CR-DB-01）
+          (await SharedPreferences.getInstance()).setString(AppState.pendingCodeKey, pendingInviteValue(code, email));
         } catch (_) {}
         // 建好帳號登入後會自動用這組碼加入，主畫面就不用再問一次
         if (normalizeInviteCode(code) == inviteLinkCode) consumeInviteLinkCode();
@@ -191,6 +193,12 @@ class _LoginScreenState extends State<LoginScreen> {
         }
       }
     } catch (e) {
+      // 帳號沒建成：剛記下的邀請碼也不要留（GPT CR-DB-01）
+      if (!_own) {
+        try {
+          await (await SharedPreferences.getInstance()).remove(AppState.pendingCodeKey);
+        } catch (_) {}
+      }
       if (mounted) setState(() => _formErr = friendlyError(e));
     } finally {
       if (mounted) setState(() => _busy = false);

@@ -2308,7 +2308,8 @@ class DemoRepository implements Repository {
       ];
 
   @override
-  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label}) async {
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms,
+      {String? label, Map<String, bool>? expect}) async {
     _roGuard();
     if (_isStaff || _email.contains('manager')) throw Exception('message: 只有老闆可以調整成員的權限,');
     final i = _demoMembers.indexWhere((m) => m.userId == userId);

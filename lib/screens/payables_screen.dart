@@ -3,6 +3,7 @@ import 'package:intl/intl.dart';
 
 import '../app_state.dart';
 import '../config.dart';
+import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
@@ -417,7 +418,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
     // 還沒校對完：不是「沒有要匯的」，是還沒列進來（ChatGPT 驗收 ZG-11）
     final waiting = list.isEmpty && _confirms != null && payableConfirmKinds.contains(_tab) && !_confirms!.contains(_tab);
-    if (waiting) {
+    if (_tab == 'salary' && list.isEmpty && !widget.membership.sees('payroll')) {
+      // 帳務開、薪資關：員工薪資和帳號不列（ops 0304，老闆 2026-12-18，GPT CR-AC-43）
+      out.add(Padding(
+        key: const Key('payable-salary-hidden'),
+        padding: const EdgeInsets.symmetric(vertical: 24),
+        child: Text('員工薪資和帳號只有看得到「薪資」的人看得到，要匯薪資請找老闆。',
+            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
+      ));
+    } else if (waiting) {
       out.add(Padding(
         key: const Key('payable-waiting'),
         padding: const EdgeInsets.symmetric(vertical: 24),

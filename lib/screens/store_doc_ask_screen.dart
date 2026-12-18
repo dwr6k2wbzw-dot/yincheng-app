@@ -7,6 +7,7 @@ import '../config.dart';
 import '../data/assistant.dart';
 import '../data/data_changes.dart';
 import '../data/help_topics.dart';
+import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_docs.dart';
@@ -132,6 +133,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
   bool get _owner => widget.membership.role == Role.owner;
 
   /// 公版的正職、兼職（ops 0286）：只問 App 怎麼用：不附圖、不改設定、不寫需求單（後台也擋）
+  /// 排班那一塊是店長以上才轉去改排班（雲端那邊也會再問 shift_manage_ok；GPT CR-AI-07）
+  bool get _shiftOk => widget.membership.inArea('schedule')?.isManager ?? false;
   bool get _helpOnly => _settings && supportHelpOnly(widget.membership, saas: widget.saas);
 
   /// 新店前 7 天：開場的問題換成「怎麼開始」（看店的建立時間）
@@ -249,7 +252,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final text = about == null ? asked : '（關於「${about.title}」）$asked';
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
-              routes: _settings && !_helpOnly ? const ['booking', 'shift', 'fix'] : const [],
+              routes: _settings && !_helpOnly ? ['booking', if (_shiftOk) 'shift', 'fix'] : const [],
               help: _settings ? helpForAi() : null,
               screen: _settings ? widget.screen : null,
               tickets: _settings && !_helpOnly,

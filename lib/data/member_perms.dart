@@ -195,3 +195,10 @@ Map<String, bool> customPermsToggle(Map<String, bool> current, String key, bool 
   }
   return next;
 }
+
+/// 看不看得到營收的金額（GPT CR-DB-10／POS-10）：照「營收」那一塊的權限（被關掉就看不到）、身分和全店開關
+bool revenueMoneyVisible(Membership m, {required bool staffMoney, required bool saas}) {
+  final r = m.inArea('revenue');
+  if (r == null || !r.canSeeRevenue) return false;
+  return canSeeMoneyFor(r, staffMoney: staffMoney, saas: saas, area: 'revenue');
+}

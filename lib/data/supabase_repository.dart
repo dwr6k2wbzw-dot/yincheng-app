@@ -325,10 +325,17 @@ class SupabaseRepository implements Repository {
     return rows.map((r) => MemberInfo.fromRow(Map<String, dynamic>.from(r as Map))).toList();
   }
   @override
-  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms, {String? label}) async {
-    final r = await _db.rpc('member_set_perms',
-        params: {'p_store': storeId, 'p_user': userId, 'p_perms': perms, 'p_label': label});
-    return parsePerms(r);
+  Future<Map<String, bool>> setMemberPerms(String storeId, String userId, Map<String, bool> perms,
+      {String? label, Map<String, bool>? expect}) async {
+    final params = {'p_store': storeId, 'p_user': userId, 'p_perms': perms, 'p_label': label};
+    try {
+      final r = await _db.rpc('member_set_perms', params: {...params, if (expect != null) 'p_expect': expect});
+      return parsePerms(r);
+    } on PostgrestException catch (e) {
+      // 資料庫還沒 0304：不帶 p_expect 照舊存
+      if (expect == null || (e.code != 'PGRST202' && e.code != '42883')) rethrow;
+      return parsePerms(await _db.rpc('member_set_perms', params: params));
+    }
   }
   @override
   Future<String> createCustomInvite(List<String> storeIds, String name, String label, Map<String, bool> perms,
