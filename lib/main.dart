@@ -80,6 +80,8 @@ Future<void> _start() async {
     final state = AppState(repo);
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
     runApp(YinchengApp(state: state));
+    // 只給預覽分支：示範版網址加 a11y=1 打開無障礙樹，方便自動點選檢查
+    if (AppConfig.demo && Uri.base.queryParameters.containsKey('a11y')) WidgetsBinding.instance.ensureSemantics();
   } catch (e, st) {
     if (ErrorReport.enabled) ErrorReport.capture(e, st, where: '啟動');
     runApp(MaterialApp(
