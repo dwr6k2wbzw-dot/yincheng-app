@@ -10,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
@@ -162,6 +163,22 @@ void main() {
       await tester.scrollUntilVisible(find.text(t), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text(t), findsWidgets, reason: t);
     }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('掌櫃商圈（ops 0305）：看得到才列在 ⋯ 裡，跟文件庫同一組', (tester) async {
+    final state = await _pump(tester, Role.owner);
+    await _openMenu(tester);
+    expect(find.byKey(const Key('more-community')), findsNothing);
+    await tester.tapAt(const Offset(5, 5));
+    await tester.pumpAndSettle();
+    state.community = const CommunityStatus(available: true, role: 'owner');
+    // ignore: invalid_use_of_protected_member
+    state.notifyListeners();
+    await tester.pumpAndSettle();
+    await _openMenu(tester);
+    expect(find.byKey(const Key('more-community')), findsOneWidget);
+    expect(find.text('掌櫃商圈'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

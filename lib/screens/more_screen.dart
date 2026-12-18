@@ -15,6 +15,7 @@ import 'export_center_screen.dart';
 import 'help_screen.dart';
 import 'staff_screen.dart';
 import 'cloud_links_screen.dart';
+import 'community_screen.dart';
 import 'plan_screen.dart';
 import 'push_settings_screen.dart' show signOutWithCleanup;
 import 'settings_screen.dart';
@@ -79,6 +80,9 @@ class MoreMenuButton extends StatelessWidget {
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
+        // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
+        if (state.community.available)
+          _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () => push(CommunityScreen(membership: m))),
         if (m.sees('docs'))
           _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m.inArea('docs')!))),
       ],
