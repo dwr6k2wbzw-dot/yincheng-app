@@ -16,6 +16,10 @@ void main() {
           name: '', area: '大同區民生西路1號', kind: 'club', intro: 'x' * 41);
       expect(p.keys.toSet(), {'name', 'area', 'kind', 'intro'});
     });
+    test('區域放網址也擋（跟資料庫一樣）', () {
+      expect(communityCardProblems(name: '店', area: 'example.com', kind: 'bar')['area'],
+          '名片不能放網址或電話');
+    });
     test('區域有全形數字也擋', () {
       expect(communityCardProblems(name: '店', area: '大同區３號', kind: 'bar').keys,
           ['area']);

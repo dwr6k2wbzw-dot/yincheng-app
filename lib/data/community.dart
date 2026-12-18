@@ -107,6 +107,7 @@ Map<String, String> communityCardProblems({required String name, required String
   if (kind == null || !communityKinds.containsKey(kind)) out['kind'] = '請選店的類型';
   if (i.length > 40) out['intro'] = '最多 40 個字';
   if (!out.containsKey('name') && communityHasContact(n)) out['name'] = '名片不能放網址或電話';
+  if (!out.containsKey('area') && communityHasContact(a)) out['area'] = '名片不能放網址或電話';
   if (!out.containsKey('intro') && communityHasContact(i)) out['intro'] = '名片不能放網址或電話';
   return out;
 }
