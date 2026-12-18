@@ -313,25 +313,30 @@ class _PosScreenState extends State<PosScreen>
       final savedKey = j['key'] as String?;
       var sentUnsure = false;
       if (j['sent'] == true && savedKey != null) {
+        // 查的時候先鎖住購物車：不然店員趁這時候點了新的，查完會被蓋掉或連同新的一起清掉（Codex P2）
+        setState(() => _busy = true);
+        PosOrder? made;
         try {
-          final made = await _repo.posOrderByClientKey(_store, savedKey);
-          if (!mounted) return;
-          if (made != null) {
-            (await SharedPreferences.getInstance()).remove(_cartKey);
-            if (!mounted) return;
-            setState(() => _last = (
-                  id: made.id,
-                  number: made.number,
-                  total: made.total,
-                  method: made.isPaid ? (made.payMethod ?? 'cash') : 'later',
-                  given: made.cashReceived
-                ));
-            _say('上次那張第 ${made.number} 號已經送出了${made.isPaid ? '' : '（還沒收錢，在「待收款」）'}',
-                color: AppColors.warn, icon: Icons.info_outline);
-            return;
-          }
+          made = await _repo.posOrderByClientKey(_store, savedKey);
         } catch (_) {
           sentUnsure = true; // 查不到（連不上）：照原本的內容、原本的代號擺回來，鎖住等確認
+        } finally {
+          if (mounted) setState(() => _busy = false);
+        }
+        if (!mounted || _lines.isNotEmpty || _editing != null || _parent != null) return;
+        if (made case final m?) {
+          (await SharedPreferences.getInstance()).remove(_cartKey);
+          if (!mounted) return;
+          setState(() => _last = (
+                id: m.id,
+                number: m.number,
+                total: m.total,
+                method: m.isPaid ? (m.payMethod ?? 'cash') : 'later',
+                given: m.cashReceived
+              ));
+          _say('上次那張第 ${m.number} 號已經送出了${m.isPaid ? '' : '（還沒收錢，在「待收款」）'}',
+              color: AppColors.warn, icon: Icons.info_outline);
+          return;
         }
       }
       final menu = _menu;
