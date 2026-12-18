@@ -11435,7 +11435,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<({String id, int number, int total})> posCheckout(String storeId,
+  Future<PosCheckoutResult> posCheckout(String storeId,
       {required String clientKey,
       required String dine,
       required List<PosDraftLine> lines,
@@ -11446,13 +11446,18 @@ class DemoRepository implements Repository {
       String? guestName,
       String? phoneTail,
       DateTime? pickupAt,
-      String? tableId}) async {
+      String? tableId,
+      int? expectedTotal}) async {
     _roGuard();
+    // 同資料庫 0302：同一個代號再送＝照那張單原本的樣子回，不再收款
     final had = (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
-    if (had != null) return (id: had.id, number: had.number, total: had.total);
+    if (had != null) return (id: had.id, number: had.number, total: had.total, paid: had.isPaid, again: true);
     // 先算好錢、檢查收的夠不夠，再建單（同資料庫：收款不成立整張不成立）
     final priced = _posPrice(storeId, lines);
     final total = priced.fold<int>(0, (s, l) => s + l.lineTotal);
+    if (expectedTotal != null && expectedTotal != total) {
+      throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 $total 元，請確認後再送出,');
+    }
     if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
     // 同資料庫 pos_order_create：桌子要是這家店的、只有內用
     final table = tableId == null ? null : (_posTables[storeId] ?? const <PosTable>[]).where((t) => t.id == tableId && t.active).firstOrNull;
@@ -11461,8 +11466,18 @@ class DemoRepository implements Repository {
     final r = await posCreateOrder(storeId, clientKey: clientKey, source: source, dine: dine, lines: lines,
         note: note, guestName: guestName, phoneTail: phoneTail, pickupAt: pickupAt, tableName: table?.name);
     if (pay != null) await posPayOrder(r.id, pay, received: received);
-    return (id: r.id, number: r.number, total: total);
+    return (id: r.id, number: r.number, total: total, paid: pay != null, again: false);
   }
+
+  @override
+  Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey) async =>
+      (_posOrdersBy[storeId] ?? const <PosOrder>[]).where((o) => o.clientKey == clientKey).firstOrNull;
+
+  @override
+  Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async => [
+        for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[])
+          if (_day(o.bizDate) == _day(date) || (o.paidBizDate != null && _day(o.paidBizDate!) == _day(date))) o
+      ];
 
   /// 示範看板：一張在做、一張做好等取餐、一張出餐了還沒收錢
   List<PosOrder> _posSampleOrders(String storeId) {
@@ -11685,9 +11700,11 @@ class DemoRepository implements Repository {
 
   PosOrder _posCopy(PosOrder o,
           {String? status, String? make, String? pay, String? method, int? received, bool clearReceived = false,
-          List<PosOrderLine>? lines, String? note, DateTime? editedAt, String? cancelReason}) =>
-      PosOrder(
-        id: o.id, bizDate: o.bizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
+          List<PosOrderLine>? lines, String? note, DateTime? editedAt, String? cancelReason, DateTime? paidDay,
+          DateTime? cancelledAt}) {
+    if (cancelledAt != null) _posCancelledAt[o.id] = cancelledAt;
+    return PosOrder(
+        id: o.id, bizDate: o.bizDate, paidBizDate: paidDay ?? o.paidBizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
         status: status ?? o.status, makeStatus: make ?? o.makeStatus, payStatus: pay ?? o.payStatus,
         payMethod: method ?? o.payMethod,
         total: lines == null ? o.total : lines.fold(0, (s, l) => s + l.lineTotal),
@@ -11699,6 +11716,10 @@ class DemoRepository implements Repository {
         clientKey: o.clientKey,
         pickupAt: o.pickupAt,
       );
+  }
+
+  /// 示範版：哪天取消的（日結「取消 N 張」照取消那天算，同資料庫 0302）
+  final _posCancelledAt = <String, DateTime>{};
 
   /// 做好又付好就結案（同資料庫 pos_order_touch）
   PosOrder _posTouch(PosOrder o) =>
@@ -11827,9 +11848,14 @@ class DemoRepository implements Repository {
       String? phoneTail,
       String? parentId,
       DateTime? pickupAt,
-      String? tableName}) async {
+      String? tableName,
+      int? expectedTotal}) async {
     _roGuard();
     final priced = _posPrice(storeId, lines);
+    final sum = priced.fold<int>(0, (s, l) => s + l.lineTotal);
+    if (expectedTotal != null && expectedTotal != sum) {
+      throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 $sum 元，請確認後再送出,');
+    }
     // 同資料庫 pos_order_create：取餐時間要在 5 分鐘前到 7 天內
     final now = DateTime.now();
     if (pickupAt != null &&
@@ -11893,24 +11919,57 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> posPayOrder(String orderId, String method, {int? received}) async {
+  Future<PosPayResult> posPayOrder(String orderId, String method,
+      {int? received, int? expectedTotal, bool? expectUnpaid}) async {
     _roGuard();
+    var already = false;
+    String? now;
     _posPut(orderId, (o) {
       if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
       if (o.payStatus == 'refunded') throw Exception('message: POS_STATE：這張單已經退款了,');
+      // 同資料庫 0302：已經收好了（同一種，或從待收款按的）就什麼都不改
+      if (o.payStatus == 'paid' && (o.payMethod == method || expectUnpaid == true)) {
+        already = true;
+        now = o.payMethod;
+        return o;
+      }
+      if (expectedTotal != null && expectedTotal != o.total) {
+        throw Exception('message: POS_PRICE：這張單剛剛被改過，現在要收 ${o.total} 元，請重新確認,');
+      }
       if (method == 'cash' && received != null && received < o.total) {
         throw Exception('message: POS_PAY：收到的錢比應收的 ${o.total} 元少,');
       }
       return _posCopy(o, pay: 'paid', method: method, received: method == 'cash' ? received : null, clearReceived: true,
-          status: o.status == 'pending' ? 'open' : null);
+          status: o.status == 'pending' ? 'open' : null, paidDay: o.paidBizDate ?? bizToday());
     });
+    final (store, i) = _posFind(orderId);
+    final o = _posOrdersBy[store]![i];
+    return (
+      already: already,
+      method: now ?? method,
+      change: !already && method == 'cash' && received != null ? received - o.total : null,
+    );
   }
 
   @override
-  Future<void> posCancelOrder(String orderId, String reason) async {
+  Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid}) async {
     _roGuard();
     if (reason.trim().isEmpty) throw Exception('message: POS_STATE：請寫取消原因（60 字內）,');
-    _posPut(orderId, (o) => _posCopy(o, status: 'cancelled', pay: o.payStatus == 'paid' ? 'refunded' : null, cancelReason: reason.trim()));
+    var already = false;
+    _posPut(orderId, (o) {
+      if (o.status == 'cancelled') {
+        already = true;
+        return o;
+      }
+      if (expectPaid != null && o.isPaid != expectPaid) {
+        throw Exception(o.isPaid
+            ? 'message: POS_STATE：這張單剛剛有人收款了，現在取消會變成退款 ${o.total} 元，請重新確認,'
+            : 'message: POS_STATE：這張單的付款狀態剛剛變了，請重新確認,');
+      }
+      return _posCopy(o, status: 'cancelled', pay: o.payStatus == 'paid' ? 'refunded' : null, cancelReason: reason.trim(),
+          cancelledAt: DateTime.now());
+    });
+    return already;
   }
 
   @override
@@ -11977,6 +12036,13 @@ class DemoRepository implements Repository {
       unpaid: unpaid.fold(0, (s, o) => s + o.total),
       unpaidCount: unpaid.length,
       cashReceived: paid.where((o) => o.payMethod == 'cash').fold(0, (s, o) => s + (o.cashReceived ?? o.total)),
+      cashChange: paid
+          .where((o) => o.payMethod == 'cash')
+          .fold<int>(0, (s, o) => s + math.max<int>(0, (o.cashReceived ?? o.total) - o.total)),
+      cancelUnpaid: [
+        for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[])
+          if (o.status == 'cancelled' && o.payStatus == 'unpaid' && _day(_posCancelledAt[o.id] ?? o.bizDate) == _day(date)) o
+      ].length,
       byCategory: [
         for (final e in byCat.entries)
           () {

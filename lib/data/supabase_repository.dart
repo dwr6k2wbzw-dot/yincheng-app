@@ -5215,7 +5215,7 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_menu_quick_save', params: {'p_store': storeId, 'p_items': items});
 
   @override
-  Future<({String id, int number, int total})> posCheckout(String storeId,
+  Future<PosCheckoutResult> posCheckout(String storeId,
       {required String clientKey,
       required String dine,
       required List<PosDraftLine> lines,
@@ -5226,7 +5226,8 @@ class SupabaseRepository implements Repository {
       String? guestName,
       String? phoneTail,
       DateTime? pickupAt,
-      String? tableId}) async {
+      String? tableId,
+      int? expectedTotal}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -5243,9 +5244,42 @@ class SupabaseRepository implements Repository {
       'p_pickup_at': pickupAt?.toUtc().toIso8601String(),
       // 櫃檯選的桌子（ops 0280）；沒選就不送
       if (tableId != null) 'p_table': tableId,
+      // 畫面上的合計（ops 0302）：價錢被別台改過就不建單
+      if (expectedTotal != null) 'p_expected_total': expectedTotal,
     });
     final m = r as Map;
-    return (id: m['id'] as String, number: (m['number'] as num).toInt(), total: (m['total'] as num).toInt());
+    return (
+      id: m['id'] as String,
+      number: (m['number'] as num).toInt(),
+      total: (m['total'] as num).toInt(),
+      paid: m['pay_status'] == 'paid',
+      again: m['again'] == true,
+    );
+  }
+
+  @override
+  Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey) async {
+    final rows = await _db
+        .from('pos_orders')
+        .select('*, pos_order_items(*)')
+        .eq('store_id', storeId)
+        .eq('client_key', clientKey)
+        .limit(1);
+    return rows.isEmpty ? null : PosOrder.fromRow(Map<String, dynamic>.from(rows.first));
+  }
+
+  @override
+  Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async {
+    final d = _day.format(date);
+    final rows = await _db
+        .from('pos_orders')
+        .select('*, pos_order_items(*)')
+        .eq('store_id', storeId)
+        .or('biz_date.eq.$d,paid_biz_date.eq.$d')
+        .order('created_at')
+        .order('id')
+        .limit(1000);
+    return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
   }
 
   @override
@@ -5257,7 +5291,8 @@ class SupabaseRepository implements Repository {
           .from('pos_orders')
           .select('*, pos_order_items(*)')
           .eq('store_id', storeId)
-          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)}')
+          // 今天收款的也讀（昨天下單、今天才收的算今天的收款；GPT CR-POS-17）
+          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}')
           .order('created_at')
           .order('id')
           .range(from, from + 499);
@@ -5289,7 +5324,8 @@ class SupabaseRepository implements Repository {
       String? guestName,
       String? phoneTail,
       String? parentId,
-      DateTime? pickupAt}) async {
+      DateTime? pickupAt,
+      int? expectedTotal}) async {
     final r = await _db.rpc('pos_order_create', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -5304,6 +5340,7 @@ class SupabaseRepository implements Repository {
         if (phoneTail != null && phoneTail.trim().isNotEmpty) 'tail': phoneTail.trim(),
       },
       'p_parent': parentId,
+      if (expectedTotal != null) 'p_expected_total': expectedTotal,
     });
     final m = r as Map;
     return (id: m['id'] as String, number: (m['number'] as num).toInt());
@@ -5321,12 +5358,32 @@ class SupabaseRepository implements Repository {
       _db.rpc('pos_order_make', params: {'p_order': orderId, 'p_make': make});
 
   @override
-  Future<void> posPayOrder(String orderId, String method, {int? received}) =>
-      _db.rpc('pos_order_pay', params: {'p_order': orderId, 'p_method': method, 'p_received': received});
+  Future<PosPayResult> posPayOrder(String orderId, String method,
+      {int? received, int? expectedTotal, bool? expectUnpaid}) async {
+    final r = await _db.rpc('pos_order_pay', params: {
+      'p_order': orderId,
+      'p_method': method,
+      'p_received': received,
+      if (expectedTotal != null) 'p_expected_total': expectedTotal,
+      if (expectUnpaid != null) 'p_expect_unpaid': expectUnpaid,
+    });
+    final m = r is Map ? r : const {};
+    return (
+      already: m['already'] == true,
+      method: m['pay_method'] as String? ?? method,
+      change: (m['change'] as num?)?.toInt(),
+    );
+  }
 
   @override
-  Future<void> posCancelOrder(String orderId, String reason) =>
-      _db.rpc('pos_order_cancel', params: {'p_order': orderId, 'p_reason': reason});
+  Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid}) async {
+    final r = await _db.rpc('pos_order_cancel', params: {
+      'p_order': orderId,
+      'p_reason': reason,
+      if (expectPaid != null) 'p_expect_paid': expectPaid,
+    });
+    return r is Map && r['already'] == true;
+  }
 
   @override
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date) async {

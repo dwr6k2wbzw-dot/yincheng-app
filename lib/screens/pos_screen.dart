@@ -61,6 +61,9 @@ class _PosScreenState extends State<PosScreen>
   /// 再按一次結帳用同一個代號確認（不會重複收錢；Codex P2）
   bool _unsure = false;
 
+  /// 這份購物車按過送出、還沒確定有沒有成立（存在手機裡；重開 App 先用原本的訂單代號查，GPT CR-POS-04）
+  bool _sent = false;
+
   // 櫃檯正在點的這張單
   List<PosDraftLine> _lines = const [];
   int _active = -1; // 正在看的那一行（下面有快速選項）
@@ -287,6 +290,7 @@ class _PosScreenState extends State<PosScreen>
             'note': _note.text,
             'pickup': _pickupAt?.toIso8601String(),
             'table': _tableId, // 選的桌子也記著（Codex P2）
+            if (_sent) 'sent': true,
           });
     SharedPreferences.getInstance()
         .then((p) =>
@@ -304,15 +308,43 @@ class _PosScreenState extends State<PosScreen>
         for (final x in (j['lines'] as List? ?? const []))
           if (PosDraftLine.fromSaved(x) case final l?) l
       ];
+      // 上次按了送出、沒確定有沒有成立就關掉了：先用原本的訂單代號查（GPT CR-POS-04：原本重算價錢後換了代號，
+      // 那張單其實成立了的話會再建一張、錢記兩次）
+      final savedKey = j['key'] as String?;
+      var sentUnsure = false;
+      if (j['sent'] == true && savedKey != null) {
+        try {
+          final made = await _repo.posOrderByClientKey(_store, savedKey);
+          if (!mounted) return;
+          if (made != null) {
+            (await SharedPreferences.getInstance()).remove(_cartKey);
+            if (!mounted) return;
+            setState(() => _last = (
+                  id: made.id,
+                  number: made.number,
+                  total: made.total,
+                  method: made.isPaid ? (made.payMethod ?? 'cash') : 'later',
+                  given: made.cashReceived
+                ));
+            _say('上次那張第 ${made.number} 號已經送出了${made.isPaid ? '' : '（還沒收錢，在「待收款」）'}',
+                color: AppColors.warn, icon: Icons.info_outline);
+            return;
+          }
+        } catch (_) {
+          sentUnsure = true; // 查不到（連不上）：照原本的內容、原本的代號擺回來，鎖住等確認
+        }
+      }
       final menu = _menu;
-      final lines = menu == null ? saved : repriceDraft(saved, menu);
+      final lines = menu == null || sentUnsure ? saved : repriceDraft(saved, menu);
       if (lines.isEmpty) return;
-      final changed = lines.length != saved.length ||
-          draftTotal(lines) != draftTotal(saved);
+      final changed = !sentUnsure &&
+          (lines.length != saved.length || draftTotal(lines) != draftTotal(saved));
       setState(() {
         _lines = lines;
         _active = lines.length - 1;
-        _clientKey = j['key'] as String? ?? const Uuid().v4();
+        _clientKey = savedKey ?? const Uuid().v4();
+        _sent = sentUnsure;
+        _unsure = sentUnsure;
         _dineOverride = j['dine'] as String?;
         _source = j['source'] == 'phone' ? 'phone' : 'counter';
         _guest.text = j['guest'] as String? ?? '';
@@ -339,6 +371,7 @@ class _PosScreenState extends State<PosScreen>
     setState(() {
       _undo = null;
       _unsure = false;
+      _sent = false;
       _pickupAt = null;
       _tableId = null;
       _cartOpen = false;
@@ -435,13 +468,20 @@ class _PosScreenState extends State<PosScreen>
     if (_pickupAt != null && _pickupAt!.isBefore(DateTime.now().subtract(const Duration(minutes: 4)))) {
       _pickupAt = null;
     }
-    setState(() => _busy = true);
+    final plain = _editing == null && _parent == null;
+    setState(() {
+      _busy = true;
+      if (plain) _sent = true;
+    });
+    // 先記下「按過送出了」：送到一半關掉 App，重開會先用這個代號查（GPT CR-POS-04）
+    if (plain) _saveCart();
     try {
       ({String id, int number, int total}) r;
+      var method = pay ?? 'later';
       if (_editing != null) {
         await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '');
         if (pay != null)
-          await _repo.posPayOrder(_editing!.id, pay, received: received);
+          await _repo.posPayOrder(_editing!.id, pay, received: received, expectedTotal: total);
         r = (id: _editing!.id, number: _editing!.number, total: total);
       } else if (_parent != null) {
         final c = await _repo.posCreateOrder(_store,
@@ -453,11 +493,12 @@ class _PosScreenState extends State<PosScreen>
             guestName: _guest.text,
             phoneTail: _tail.text,
             parentId: _parent!.id,
-            pickupAt: _pickupAt);
-        if (pay != null) await _repo.posPayOrder(c.id, pay, received: received);
+            pickupAt: _pickupAt,
+            expectedTotal: total);
+        if (pay != null) await _repo.posPayOrder(c.id, pay, received: received, expectedTotal: total);
         r = (id: c.id, number: c.number, total: total);
       } else {
-        r = await _repo.posCheckout(_store,
+        final c = await _repo.posCheckout(_store,
             clientKey: key,
             dine: _dine,
             lines: _lines,
@@ -468,10 +509,22 @@ class _PosScreenState extends State<PosScreen>
             guestName: _guest.text,
             phoneTail: _tail.text,
             pickupAt: _pickupAt,
-            tableId: _dine == 'in' ? _tableId : null);
+            tableId: _dine == 'in' ? _tableId : null,
+            expectedTotal: total);
+        r = (id: c.id, number: c.number, total: c.total);
+        // 這個代號之前就送出過了（斷線重送）：照那張單原本的樣子，「稍後收」的不會被當成已收（GPT CR-POS-03）
+        if (c.again && !c.paid) method = 'later';
+        if (c.again && pay != null && !c.paid && mounted) {
+          showMessage(context, '第 ${c.number} 號之前已經送出了、還沒收錢；要收錢請到「待收款」收', error: true);
+        }
       }
-      _done(r, pay ?? 'later', received);
+      _done(r, method, method == 'cash' ? received : null);
     } catch (e) {
+      // 價錢剛剛被別台改過（ops 0302）：沒建單、沒收錢。照現在的價錢重算購物車，請店員再確認一次（GPT CR-POS-01）
+      if ('$e'.contains('POS_PRICE') && _editing == null) {
+        await _repriceAfterChange();
+        return;
+      }
       // 沒回應：先查這張單到底成立了沒（成立了就當成功，不讓店員再收一次）
       PosOrder? made;
       var checked = false;
@@ -481,6 +534,11 @@ class _PosScreenState extends State<PosScreen>
         checked = _fails == 0;
       } catch (_) {}
       if (_editing == null && made == null && !checked && mounted) setState(() => _unsure = true);
+      // 查過了、確定沒成立：不用再鎖
+      if (plain && made == null && checked && mounted) {
+        setState(() => _sent = false);
+        _saveCart();
+      }
       if (made != null && (pay == null || made.isPaid)) {
         _done((id: made.id, number: made.number, total: made.total),
             pay ?? 'later', received);
@@ -495,6 +553,31 @@ class _PosScreenState extends State<PosScreen>
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 價錢被別台改過：重讀菜單、照現在的價錢重算、換一個訂單代號（內容不一樣了），停在購物車讓店員再確認
+  Future<void> _repriceAfterChange() async {
+    try {
+      final m = await _repo.posMenu(_store);
+      if (!mounted) return;
+      final before = draftTotal(_lines);
+      setState(() {
+        _menu = m;
+        _lines = repriceDraft(_lines, m);
+        _active = _lines.isEmpty ? -1 : _active.clamp(-1, _lines.length - 1);
+        _clientKey = const Uuid().v4();
+        _sent = false;
+        _unsure = false;
+        _pick = null; // 「收 100」這類面額跟著新的合計重選
+      });
+      _saveCart();
+      _say('價錢剛剛改過了：合計 ${ntd(before)} → ${ntd(draftTotal(_lines))}，請跟客人確認後再收',
+          color: AppColors.warn, icon: Icons.info_outline, seconds: 8);
+    } catch (e) {
+      if (mounted) {
+        showMessage(context, '價錢剛剛改過了，但讀不到新的菜單：${friendlyError(e)}', error: true);
+      }
     }
   }
 
@@ -531,27 +614,48 @@ class _PosScreenState extends State<PosScreen>
   Future<void> _pay(PosOrder o) async {
     final r = await showPosPaySheet(context, o, _settings);
     if (r == null) return;
-    await _act(() => _repo.posPayOrder(o.id, r.method, received: r.given),
-        money: true,
-        done: r.method == 'cash' && r.given != null && r.given! > o.total
-            ? '第 ${o.number} 號收好了，找 ${ntd(r.given! - o.total)}'
-            : '第 ${o.number} 號收好了');
+    // 帶畫面上的應收、「從待收款收」（ops 0302）：另一台剛改過單就不收；另一台已經收好了就照實說，不改付款方式
+    await _act(() async {
+      final x = await _repo.posPayOrder(o.id, r.method, received: r.given, expectedTotal: o.total, expectUnpaid: true);
+      _sayPaid(o, x, fallback: r.method == 'cash' && r.given != null && r.given! > o.total ? r.given! - o.total : null);
+    }, money: true);
+  }
+
+  /// 收款後的那一句：另一台已經收過了要講清楚，不要兩台都寫「收好了」（GPT CR-POS-15）
+  void _sayPaid(PosOrder o, PosPayResult x, {int? fallback, bool withTotal = false}) {
+    if (!mounted) return;
+    if (x.already) {
+      _say('第 ${o.number} 號剛剛已經收好了（${posPayText(x.method)}），不用再收', color: AppColors.warn, icon: Icons.info_outline);
+      return;
+    }
+    final change = x.change ?? fallback;
+    _say(change != null && change > 0
+        ? '第 ${o.number} 號收好了，找 ${ntd(change)}'
+        : '第 ${o.number} 號收好了${withTotal ? ' ${ntd(o.total)}' : ''}');
   }
 
   Future<void> _cancel(PosOrder o) async {
     final reason =
         await showPosCancelSheet(context, o, addOns: addOnsOf(_orders, o.id));
     if (reason == null) return;
-    await _act(() => _repo.posCancelOrder(o.id, reason),
-        money: o.isPaid,
-        done: o.isPaid ? '第 ${o.number} 號退款了' : '第 ${o.number} 號取消了');
+    // 帶打開時是不是已收款（ops 0302）：中間被另一台收款，不會默默變成退款；已經有人退過就照實說
+    await _act(() async {
+      final already = await _repo.posCancelOrder(o.id, reason, expectPaid: o.isPaid);
+      if (!mounted) return;
+      if (already) {
+        _say('第 ${o.number} 號剛剛已經有人${o.isPaid ? '退款' : '取消'}了，這次沒有再${o.isPaid ? '退' : '取消'}',
+            color: AppColors.warn, icon: Icons.info_outline);
+      } else {
+        _say(o.isPaid ? '第 ${o.number} 號退款了' : '第 ${o.number} 號取消了');
+      }
+    }, money: o.isPaid);
   }
 
   /// 待收款卡片上直接「收現 $X」：剛好付現金，一下就收好（GPT 第二輪 P2-05、前 5 項第 4 名）
-  Future<void> _payCash(PosOrder o) => _act(
-      () => _repo.posPayOrder(o.id, 'cash'),
-      money: true,
-      done: '第 ${o.number} 號收好了 ${ntd(o.total)}');
+  Future<void> _payCash(PosOrder o) => _act(() async {
+        final x = await _repo.posPayOrder(o.id, 'cash', expectedTotal: o.total, expectUnpaid: true);
+        _sayPaid(o, x, withTotal: true);
+      }, money: true);
 
   /// 「送出・稍後收」：一下就送出，不用先切換再按一次（GPT 第二輪 P1-03）
   void _sendLater() {
@@ -2262,7 +2366,8 @@ class _PosTodayCardState extends State<PosTodayCard> with WidgetsBindingObserver
     final all = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.today, today).where((o) => o.status != 'cancelled').toList();
     final making = list == null ? 0 : boardOrders(list, PosBoardTab.active, today).length;
     final unpaid = list == null ? const <PosOrder>[] : boardOrders(list, PosBoardTab.unpaid, today);
-    final paid = all.where((o) => o.isPaid).fold<int>(0, (s, o) => s + o.total);
+    // 照收款那天算（昨天下單、今天收的算今天；GPT CR-POS-17）
+    final paid = list == null ? 0 : todayPaidTotal(list, today);
     final money = widget.membership.canSeeRevenue;
     return InkWell(
       key: const Key('pos-today-card'),

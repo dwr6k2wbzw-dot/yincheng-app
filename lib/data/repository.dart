@@ -1068,10 +1068,13 @@ abstract class Repository {
       String? guestName,
       String? phoneTail,
       String? parentId,
-      DateTime? pickupAt});
+      DateTime? pickupAt,
+      int? expectedTotal});
   /// 改還沒付款、還沒出餐的單（整張的品項換成 [lines]）
   /// 一鍵結帳：建單＋收款同一個交易（[pay] null＝先做後收，只建單）；同一個 [clientKey] 重送只回同一張單、不會再收一次
-  Future<({String id, int number, int total})> posCheckout(String storeId,
+  /// [expectedTotal]＝畫面上的合計（ops 0302）：跟資料庫照現在的價錢算的不一樣就丟 POS_PRICE、不建單。
+  /// 回 [again]＝這個代號之前就送出過了（照那張單原本的樣子回，不會再收款）；[paid]＝那張單現在是不是已收款
+  Future<PosCheckoutResult> posCheckout(String storeId,
       {required String clientKey,
       required String dine,
       required List<PosDraftLine> lines,
@@ -1082,16 +1085,25 @@ abstract class Repository {
       String? guestName,
       String? phoneTail,
       DateTime? pickupAt,
-      String? tableId});
+      String? tableId,
+      int? expectedTotal});
+
+  /// 用櫃檯送出時的訂單代號找那張單（斷線重開時先查有沒有送到；找不到回 null）
+  Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey);
+
+  /// 某一天的單（建單那天或收款那天是這一天），日結「看這天的訂單」用（跨日退款；GPT CR-POS-16）
+  Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date);
 
   Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);
-  /// 收款；現金給 [received]（算找零）
-  Future<void> posPayOrder(String orderId, String method, {int? received});
-  /// 取消（已付款＝退款，只有老闆、店長）
-  Future<void> posCancelOrder(String orderId, String reason);
+  /// 收款；現金給 [received]（算找零）。[expectedTotal]＝畫面上的應收（ops 0302：被別台改過就丟 POS_PRICE、不收）；
+  /// [expectUnpaid]＝從待收款按的：另一台已經收好了就回 already、不改付款方式
+  Future<PosPayResult> posPayOrder(String orderId, String method, {int? received, int? expectedTotal, bool? expectUnpaid});
+  /// 取消（已付款＝退款，只有老闆、店長）。[expectPaid]＝打開視窗時是不是已收款（ops 0302：中間被收款就丟錯、不默默退款）。
+  /// 回 true＝已經有人取消、退款過了，這次沒做事
+  Future<bool> posCancelOrder(String orderId, String reason, {bool? expectPaid});
   /// 當天收款彙總（老闆、店長、正職）
   Future<PosDaySummary> posDaySummary(String storeId, DateTime date);
   /// 銷售分析（ops 0285；老闆、店長、正職）：[from]～[to] 收到錢的單，餐點排行、選項排行、每小時幾張單
