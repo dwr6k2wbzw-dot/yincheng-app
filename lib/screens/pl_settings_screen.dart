@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../config.dart';
 import '../data/models.dart';
 import '../data/store_features.dart';
@@ -8,7 +9,10 @@ import '../data/sales_tax.dart';
 import '../data/pl_template.dart';
 import '../data/repository.dart';
 import '../theme.dart';
+import '../services/clock.dart';
 import '../widgets/common.dart';
+import '../widgets/from_month.dart';
+import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
 
 /// 損益設定（ops 0169，只有公版、只有老闆）：
@@ -16,9 +20,16 @@ import '../widgets/settings_path.dart';
 ///   * 會計科目：新增、改名、改大項、指定自動帶入、停用（不能刪，0142）
 ///   * 刷卡手續費率、損益表抬頭
 ///   * 每月固定支出：新增、改名稱／大項／科目、刪除（改金額到總覽，可以選從哪個月起，0090）
+///
+/// [fixedCosts]＝「每月固定支出」頁（掌櫃收費前該做：操作便利性 2，只在公版）：房租、勞健保（公司負擔自動算，ops 0287）、
+/// 水電網路這些一次列在一頁；新手待辦、總覽「損益還不完整」那行點了到這裡。跟損益設定共用同一套每月固定支出。
 class PlSettingsScreen extends StatefulWidget {
-  const PlSettingsScreen({super.key, required this.membership});
+  const PlSettingsScreen({super.key, required this.membership, this.fixedCosts = false, this.month});
   final Membership membership;
+  /// 只顯示每月固定支出（房租、勞健保、水電網路…）
+  final bool fixedCosts;
+  /// 房租、勞健保算哪個月（沒給＝這個月）
+  final DateTime? month;
   @override
   State<PlSettingsScreen> createState() => _PlSettingsScreenState();
 }
@@ -38,12 +49,20 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   SalesTaxMode? _tax; // ops 0195
   bool _taxSaving = false;
 
+  // 每月固定支出頁（fixedCosts）
+  EmployerInsMonth? _ins;
+  bool _insSaving = false;
+  double? _rent; // 這個月的房租（這個月沒填就沿用最近填的）
+  DateTime? _rentFrom; // 沿用的是哪個月填的（這個月自己填的＝null）
+  List<String> _manualIns = const [];
+
   final _rateCtl = TextEditingController();
   final _titleCtl = TextEditingController();
   String? _basicError;
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
+  DateTime get _month => widget.month ?? bizMonth();
 
   @override
   void didChangeDependencies() {
@@ -79,6 +98,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         _repo.recurringExpenseItems(_store),
       ]);
       final tax = await _repo.salesTaxMode(_store);
+      if (widget.fixedCosts) await _loadFixed(r[3] as List<RecurringExpenseItem>);
       final accounts = (r[0] as List<PlAccount>).toList()
         ..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
       var templates = _templates;
@@ -108,6 +128,25 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       if (!mounted) return;
       setState(() => _loadError = friendlyError(e));
     }
+  }
+
+  /// 每月固定支出頁另外要讀的：這個月房租、勞健保公司負擔、其他支出裡自己記的勞健保（讀不到就不顯示那一塊，不擋整頁）
+  Future<void> _loadFixed(List<RecurringExpenseItem> recurring) async {
+    final m = _month;
+    final r = await Future.wait<Object?>([
+      _repo.fixedCosts(_store, m).then<FixedCosts?>((v) => v, onError: (_) => null),
+      _repo.latestRent(_store, m).then<(double, DateTime)?>((v) => v, onError: (_) => null),
+      AppConfig.selfSignup
+          ? _repo.employerInsMonth(_store, m).then<EmployerInsMonth?>((v) => v, onError: (_) => null)
+          : Future<EmployerInsMonth?>.value(null),
+      _repo.expenseItems(_store, m).then<List<ExpenseItem>>((v) => v, onError: (_) => const <ExpenseItem>[]),
+    ]);
+    final fc = r[0] as FixedCosts?;
+    final latest = r[1] as (double, DateTime)?;
+    _rent = fc?.rent ?? latest?.$1;
+    _rentFrom = fc?.rent != null || latest == null ? null : latest.$2;
+    _ins = r[2] as EmployerInsMonth?;
+    _manualIns = manualInsuranceNames(r[3] as List<ExpenseItem>, recurring, m);
   }
 
   /// 費率顯示：百分比最多兩位小數、去掉尾端的 0（同總覽）
@@ -390,13 +429,20 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       setState(() => _basicError = '手續費率請填 0～100 的數字（單位 %，例如 2 或 1.91）');
       return;
     }
+    // 費率有改：問從哪個月開始（ops 0288，之前的月份照原本的費率）
+    final newRate = (v * 100).round() / 10000;
+    FromMonth? from;
+    if (newRate != _rate) {
+      from = await askFromMonth(context, taipeiNow(), what: '刷卡手續費率 ${_rateCtl.text.trim()}% ');
+      if (from == null || !mounted) return;
+    }
     setState(() {
       _busy = true;
       _basicError = null;
     });
     try {
       final rate = (v * 100).round() / 10000;
-      if (rate != _rate) await _repo.saveCardFeeRate(_store, rate);
+      if (rate != _rate && from != null) await _repo.setCardFeeRateFrom(_store, rate, from.month);
       if (!mounted) return;
       showMessage(context, '已儲存');
     } catch (e) {
@@ -409,9 +455,9 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   }
 
   // ---------------------------------------------------------------- 每月固定支出
-  Future<void> _editRecurring(RecurringExpenseItem? it) async {
+  Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName, DateTime? fromMonth}) async {
     final isNew = it == null;
-    final name = TextEditingController(text: it?.name ?? '');
+    final name = TextEditingController(text: it?.name ?? presetName ?? '');
     final amount = TextEditingController(
         text: it == null ? '' : it.amount.round().toString());
     final note = TextEditingController(text: it?.note ?? '');
@@ -457,8 +503,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 payableKind: isNew && AppConfig.selfSignup && category == 'rent' && _repo.payableKindReady ? 'rent' : null,
               ),
               isNew: isNew,
-              fromMonth: isNew ? bizMonth() : null, // 從這個月起算，之前的月份不變（第四份報告 #13）
+              // 從這個月起算，之前的月份不變（第四份報告 #13）；每月固定支出頁照頁面上的月份（Codex P2）
+              fromMonth: isNew ? (fromMonth ?? bizMonth()) : null,
             );
+            markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
             if (c.mounted && (ModalRoute.of(c)?.isCurrent ?? false)) {
@@ -514,7 +562,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                       )
                     else
                       Text(
-                          '每月金額 ${ntd(it.amountFor(DateTime.now()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
+                          '${widget.fixedCosts ? '${_month.month} 月' : '每月'}金額 ${ntd(it.amountFor(widget.fixedCosts ? _month : DateTime.now()))}。改金額請到總覽的本月損益點這一筆，可以選從哪個月起改。',
                           style: TextStyle(
                               color: AppColors.muted,
                               fontSize: AppType.small,
@@ -620,6 +668,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       if (ok != true) return;
       try {
         await _repo.deleteRecurringExpenseItem(it.id);
+        markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
         return;
@@ -632,7 +681,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: settingsTitle('損益設定')),
+      appBar: AppBar(title: settingsTitle(widget.fixedCosts ? '每月固定支出' : '損益設定')),
       body: !_loaded
           ? (_loadError != null
               ? ErrorView(message: _loadError!, onRetry: _load)
@@ -641,11 +690,11 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: [
+                children: widget.fixedCosts ? _fixedChildren() : [
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                   const SizedBox(height: 12),
                   // 損益表抬頭在「店家資料」（老闆 2026-12-12）；公版的手續費率在「收款方式與營收分類」
-                  if (StoreFeatures.of(widget.membership.storeName).excelSynced) ...[
+                  if (StoreFeatures.ofStore(widget.membership.storeId).excelSynced) ...[
                     _basicsCard(),
                     const SizedBox(height: 12),
                   ],
@@ -655,6 +704,205 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                 ],
               ),
             ),
+    );
+  }
+
+  // ---------------------------------------------------------------- 每月固定支出頁
+  List<Widget> _fixedChildren() {
+    final m = _month;
+    return [
+      Text(
+          '房租、水電、網路、勞健保這些每個月都有的，在這裡設一次，${m.month} 月起每個月自動算進總覽的本月損益。'
+          '只有這個月才有的，到帳務的「其他支出」記；待匯款只提醒你要付錢，不算進損益。',
+          style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+      const SizedBox(height: 12),
+      _rentCard(),
+      if (AppConfig.selfSignup) ...[
+        const SizedBox(height: 12),
+        _insCard(),
+      ],
+      const SizedBox(height: 12),
+      _quickAddCard(),
+      const SizedBox(height: 12),
+      _recurringCard(),
+    ];
+  }
+
+  Widget _rentCard() {
+    final m = _month;
+    return SectionCard(
+      child: InkWell(
+        key: const Key('fixed-rent'),
+        borderRadius: BorderRadius.circular(AppRadius.sm),
+        onTap: _editRent,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 52),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('房租', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+                const SizedBox(height: 2),
+                Text(
+                    _rent == null
+                        ? '還沒填。填一次，之後每個月沿用到你改為止（跟總覽「房租（每月金額）」是同一個數字）'
+                        : _rentFrom != null
+                            ? '沿用 ${_rentFrom!.year == m.year ? '' : '${_rentFrom!.year} 年 '}${_rentFrom!.month} 月填的；點一下改 ${m.month} 月起的金額'
+                            : '${m.month} 月的房租，之後每個月沿用到你改為止',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.4)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Text(_rent == null ? '去填' : ntd(_rent!),
+                style: TextStyle(
+                    fontSize: AppType.body,
+                    fontWeight: AppFont.label,
+                    color: _rent == null ? AppColors.primary : null)),
+            Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _editRent() async {
+    final m = _month;
+    final ctrl = TextEditingController(text: _rent == null ? '' : _rent!.round().toString());
+    String? err;
+    final v = await showDialog<double>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('${m.month} 月起的房租'),
+          content: NumberField.money(
+            controller: ctrl,
+            autofocus: true,
+            grouping: false,
+            onChanged: (_) => err == null ? null : set(() => err = null),
+            decoration: InputDecoration(prefixText: '\$ ', labelText: '每月金額（元）', errorText: err),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            FilledButton(
+                onPressed: () {
+                  final n = double.tryParse(ctrl.text.trim());
+                  if (n == null || n < 0) return set(() => err = '請填金額（沒有就填 0）');
+                  Navigator.pop(c, n);
+                },
+                child: const Text('儲存')),
+          ],
+        ),
+      ),
+    );
+    _disposeLater([ctrl]);
+    if (v == null || !mounted) return;
+    try {
+      await _repo.saveFixedCost(_store, m, 'rent', v);
+      if (mounted) showMessage(context, '已儲存房租');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+      return;
+    }
+    await _load();
+  }
+
+  /// 勞健保・勞退（公司負擔）：ops 0287 照投保級距自動算，跟總覽、匯出、待匯款同一個數字；關掉＝自己在其他支出記
+  Widget _insCard() {
+    final ins = _ins;
+    final small = TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5);
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(
+              child: Text(employerInsName,
+                  style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+          if (ins != null)
+            Switch(
+              key: const Key('fixed-ins-auto'),
+              value: ins.auto,
+              onChanged: _insSaving ? null : _setInsAuto,
+            ),
+        ]),
+        if (ins == null)
+          Text('現在讀不到，等一下再打開這頁看看。', style: small)
+        else ...[
+          Text(
+              ins.auto
+                  ? '照每個人的投保級距自動算公司要付的勞保、就保、職災（餐飲業）、墊償、健保和 6% 勞退，算進人事，不用自己填；待匯款也會每月多一筆「勞健保・勞退」提醒繳費。'
+                  : '已關掉自動算：總覽不會加這筆，待匯款也不提醒。請自己在其他支出或下面的每月固定支出記。',
+              style: small),
+          const SizedBox(height: 8),
+          if (ins.auto) ...[
+            Row(children: [
+              Expanded(child: Text('${_month.month} 月公司負擔', style: const TextStyle(fontSize: AppType.body))),
+              Text(ntd(ins.total), key: const Key('fixed-ins-total'),
+                  style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label)),
+            ]),
+            if (ins.counted.isNotEmpty)
+              Text('勞保局 ${ntd(ins.laborBill)}・健保署 ${ntd(ins.health)}・勞退 ${ntd(ins.pension)}', style: small),
+            for (final r in ins.counted)
+              Text('${r.name}　投保 ${ntd(r.insured ?? 0)}　公司付 ${ntd(r.total)}', style: small),
+            if (ins.rows.isEmpty) Text('這個月沒有要保的人（日薪、免出薪資單的不算）。', style: small),
+            if (ins.missingNames.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('${ins.missingNames.join('、')} 沒填投保級距，公司負擔沒算。到員工資料的薪資設定填「投保薪資」。',
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.5)),
+              ),
+            if (_manualIns.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('其他支出也記了「${_manualIns.join('、')}」，勞健保可能算了兩次：留自動算就把那筆刪掉，或把上面的開關關掉。',
+                    key: const Key('fixed-ins-dup'),
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.5)),
+              ),
+            if (ins.unverified)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('${_month.year} 年的費率還沒跟官方級距表逐級核對，先照公告的費率算。', style: small),
+              ),
+          ],
+          const SizedBox(height: 6),
+          Text(employerInsNote, style: small),
+        ],
+      ]),
+    );
+  }
+
+  Future<void> _setInsAuto(bool on) async {
+    if (_insSaving) return;
+    setState(() => _insSaving = true);
+    try {
+      await _repo.setEmployerInsAuto(_store, on);
+      if (mounted) showMessage(context, on ? '勞健保公司負擔改成自動算' : '已關掉自動算，請自己記勞健保');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _insSaving = false);
+    }
+    await _load();
+  }
+
+  static const _quickNames = ['電費', '水費', '瓦斯費', '網路費', '記帳費', '保全'];
+
+  Widget _quickAddCard() {
+    final have = {for (final it in _recurring) it.name};
+    return SectionCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('常見的，點一下加', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+        const SizedBox(height: 4),
+        Text('每月金額不一樣（像電費）就填平均，之後到總覽點那一筆改當月實際金額。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final n in _quickNames)
+            ActionChip(
+              key: Key('fixed-quick-$n'),
+              avatar: Icon(have.contains(n) ? Icons.check : Icons.add, size: 18),
+              label: Text(n),
+              onPressed: have.contains(n) ? null : () => _editRecurring(null, presetName: n, fromMonth: _month),
+            ),
+        ]),
+      ]),
     );
   }
 
@@ -794,7 +1042,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           const Text('營業稅',
               style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 4),
-          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算，不扣進項，只是預估。',
+          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算；一般營業人進貨時勾「有進項發票」，會扣掉進項（扣到 0 為止，留抵不算），只是預估。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
           const SizedBox(height: 8),
           RadioGroup<String>(
@@ -819,13 +1067,16 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
 
   Future<void> _saveTax(SalesTaxMode? m) async {
     if (m == _tax || _taxSaving) return;
+    // 從哪個月開始（ops 0288）：之前的月份照原本的課稅方式
+    final from = await askFromMonth(context, taipeiNow(), what: m == null ? '不顯示營業稅' : m.title);
+    if (from == null || !mounted) return;
     final before = _tax;
     setState(() {
       _tax = m;
       _taxSaving = true;
     });
     try {
-      await _repo.saveSalesTaxMode(_store, m);
+      await _repo.setSalesTaxModeFrom(_store, m, from.month);
       if (mounted) showMessage(context, m == null ? '已關掉營業稅預估' : '已儲存：${m.title}');
     } catch (e) {
       if (mounted) {
@@ -872,7 +1123,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       );
 
   Widget _recurringCard() {
-    final now = DateTime.now();
+    // 每月固定支出頁：照選的那個月的金額（從總覽點舊月份進來，金額要跟那個月的損益一樣，Codex P2）
+    final now = widget.fixedCosts ? _month : DateTime.now();
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -881,7 +1133,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                   style: TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading))),
           TextButton.icon(
-              onPressed: () => _editRecurring(null),
+              onPressed: () => _editRecurring(null, fromMonth: widget.fixedCosts ? _month : null),
               icon: const Icon(Icons.add, size: 18),
               label: const Text('新增')),
         ]),

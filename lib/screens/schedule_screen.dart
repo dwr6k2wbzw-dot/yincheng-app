@@ -126,14 +126,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   bool get _photoApi => _photoAi == 'api';
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
-  String get _storeName => widget.membership.storeName;
   ShiftOptions? get _opts => _data?.options;
-  List<String> get _marks => storeMarks(_storeName, _opts);
+  List<String> get _marks => storeMarks(_store, _opts);
   /// 兼職時段選項（0075：兩家店都有，可自己新增刪除）
-  List<String> get _ranges => storeRanges(_storeName, _opts);
+  List<String> get _ranges => storeRanges(_store, _opts);
   /// 以時數統計（小城外）：null 表示看天數（隱城）
-  Map<String, double>? get _codeHours => storeCodeHours(_storeName, _opts);
-  Map<String, String> get _codeTimes => storeCodeTimes(_storeName, _opts);
+  Map<String, double>? get _codeHours => storeCodeHours(_store, _opts);
+  Map<String, String> get _codeTimes => storeCodeTimes(_store, _opts);
   /// 公版：班別的中文名稱（ops 0196；兩家店是空的，照舊顯示代碼）
   Map<String, String> get _labels => storeCodeLabels(_opts);
 
@@ -292,7 +291,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     // 切月份時，上一個月份的資料比較晚回來也不能蓋掉現在看的月份（2026-11-13 健檢）
     final m = _month;
     // 只有用 V／O 的店要讀；讀不到就當沒設時間（V、O 不算時數，畫面會提醒），不擋班表
-    final times = StoreFeatures.of(_storeName).shiftCodes
+    final times = StoreFeatures.ofStore(_store).shiftCodes
         ? Future.value(const <ShiftMarkTime>[])
         : _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]);
     final comp = _repo.compLeaveCarry(_store, m).then<Map<String, double>?>((v) => v, onError: (_) => null);
@@ -430,7 +429,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   /// showPartUnavailable，ops 0183）。正職只有排班條件打開「班表標出不能上的日子」的才標（0186，
   /// 老闆 2026-12-03：張國偉、杜龍豪）；一般員工只讀得到自己的排班條件，所以只看得到自己的。
   bool _cantWork(ShiftPerson p, int day) =>
-      StoreFeatures.of(_storeName).showPartUnavailable &&
+      StoreFeatures.ofStore(_store).showPartUnavailable &&
       (!p.isFull || (_setup?.rules[p.id]?.markCantWork ?? false)) &&
       _setup?.requests[p.id]?[day] == 'off';
 
@@ -1496,7 +1495,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// 某一欄那個人有沒有填不能上（同 [_cantWork]，但看那一欄那個月的排班設定）
   bool _cantWorkAt(_Col c, ShiftPerson p) =>
-      StoreFeatures.of(_storeName).showPartUnavailable &&
+      StoreFeatures.ofStore(_store).showPartUnavailable &&
       (!p.isFull || (c.setup?.rules[p.id]?.markCantWork ?? false)) &&
       c.setup?.requests[p.id]?[c.day] == 'off';
 

@@ -100,6 +100,16 @@ Uint8List buildAccountPlXlsx(AccountStatement p) {
   put(2, DoubleCellValue(p.share(p.profit)), CellStyle(bold: true, numberFormat: percent));
   r++;
 
+  // 營業稅（ops 0288，公版有設課稅方式才有）：一般營業人＝銷項 − 進項，不小於 0
+  if (p.salesTax.isNotEmpty) {
+    r++;
+    section('營業稅（預估）');
+    for (final l in p.salesTax) {
+      line(l.label, l.amount, detail: true);
+    }
+    total('扣營業稅後淨利', p.profitAfterTax);
+  }
+
   if (p.warnings.isNotEmpty) {
     r++;
     put(0, TextCellValue('注意：${p.warnings.join('；')}'), CellStyle(fontColorHex: ExcelColor.fromHexString('#C00000')));

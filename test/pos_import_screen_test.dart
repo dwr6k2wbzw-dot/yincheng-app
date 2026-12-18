@@ -33,12 +33,12 @@ Membership _m(String name) => Membership(
 void main() {
   tearDown(() {
     for (final n in ['測試酒吧', '測試咖啡', '測試早餐']) {
-      StoreFeatures.remember(n, null);
+      StoreFeatures.remember('s-$n', n, null);
     }
   });
 
   testWidgets('酒吧：選 POS、看怎麼下載；選 Eats365 不用下載範本', (tester) async {
-    StoreFeatures.remember('測試酒吧', const StoreFeatures(storeKind: 'bar'));
+    StoreFeatures.remember('s-測試酒吧', '測試酒吧', const StoreFeatures(storeKind: 'bar'));
     await _pump(tester, _m('測試酒吧'));
     expect(find.text('匯入營收'), findsOneWidget);
     expect(find.text('報表來自'), findsOneWidget);
@@ -55,14 +55,14 @@ void main() {
   });
 
   testWidgets('咖啡廳、電腦寬度也一樣有', (tester) async {
-    StoreFeatures.remember('測試咖啡', const StoreFeatures(storeKind: 'cafe'));
+    StoreFeatures.remember('s-測試咖啡', '測試咖啡', const StoreFeatures(storeKind: 'cafe'));
     await _pump(tester, _m('測試咖啡'), size: const Size(1280, 800));
     expect(find.text('報表來自'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
   testWidgets('早餐店、小吃店：照舊，沒有 POS 報表', (tester) async {
-    StoreFeatures.remember('測試早餐', const StoreFeatures(storeKind: 'other'));
+    StoreFeatures.remember('s-測試早餐', '測試早餐', const StoreFeatures(storeKind: 'other'));
     await _pump(tester, _m('測試早餐'));
     expect(find.text('把過去的營收搬過來'), findsOneWidget);
     expect(find.text('報表來自'), findsNothing);

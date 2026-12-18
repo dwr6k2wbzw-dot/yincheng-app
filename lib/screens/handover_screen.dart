@@ -84,9 +84,11 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
     final n = b == null ? 0 : b.pendingCount(bizToday()) + b.unreadCount(me);
     final icon = Badge(
       isLabelVisible: n > 0,
-      backgroundColor: AppColors.warn,
+      // 公版（老闆 2026-12-17）：待辦是要你處理的事，用朱紅；圖示本身不變色。兩家店照舊
+      backgroundColor: AppConfig.selfSignup ? AppColors.seal : AppColors.warn,
+      textColor: AppConfig.selfSignup ? Colors.white : null,
       label: Text(n > 9 ? '9+' : '$n'),
-      child: Icon(Icons.checklist, color: n > 0 ? AppColors.warn : null),
+      child: Icon(Icons.checklist, color: n > 0 && !AppConfig.selfSignup ? AppColors.warn : null),
     );
     // 公版：圖示下面加字（修改清單 #31）
     if (widget.labeled) {
@@ -124,7 +126,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
   String? get _me => _repo.currentUserId;
   // 提醒：任何成員都能新增；自己建的可以改、刪，老闆／店長可管理全部（0041）
   bool _canEditReminder(WorkReminder r) => _canManage || (_me != null && r.createdBy == _me);
-  bool get _hasSchedule => StoreFeatures.of(widget.membership.storeName).schedule;
+  bool get _hasSchedule => StoreFeatures.ofStore(widget.membership.storeId).schedule;
 
   @override
   void initState() {

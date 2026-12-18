@@ -879,10 +879,20 @@ class _KioskTabState extends State<_KioskTab> {
   Repository get _repo => AppScope.of(context).repo;
   bool get _owner => widget.membership.role == Role.owner;
 
+  /// 公版：哪幾台是用配對碼設好的平板（ops 0290）
+  Set<String> _paired = const {};
+
   Future<List<KioskInfo>> _load() async {
     final prefs = await SharedPreferences.getInstance();
     _thisDevice = prefs.getString(kioskIdPref);
-    return _repo.kiosks(widget.membership.storeId);
+    final repo = _repo;
+    final list = await repo.kiosks(widget.membership.storeId);
+    if (AppConfig.selfSignup) {
+      try {
+        _paired = await repo.kioskPairedIds(widget.membership.storeId);
+      } catch (_) {}
+    }
+    return list;
   }
 
   /// 換成打卡機畫面：先登出（打卡機畫面自己也會再登出一次），清掉整個頁面堆疊，按返回回不到後台
@@ -913,16 +923,25 @@ class _KioskTabState extends State<_KioskTab> {
   }
 
   Future<void> _disable(KioskInfo k) async {
+    final paired = _paired.contains(k.id);
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
-        title: Text(k.isAccount ? '取消打卡用帳號「${k.accountName ?? k.name}」？' : '停用「${k.name}」？'),
-        content: Text(k.isAccount
-            ? '取消後這個帳號登入就沒有「打卡」頁，其他功能照舊。之前的打卡紀錄都保留。'
-            : '停用後這台的 QR 碼掃了會標「打卡機已停用」待確認。不能再開回來。'),
+        title: Text(paired
+            ? '解除打卡平板「${k.accountName ?? k.name}」？'
+            : k.isAccount
+                ? '取消打卡用帳號「${k.accountName ?? k.name}」？'
+                : '停用「${k.name}」？'),
+        content: Text(paired
+            ? '解除後那台平板會自動登出、不能再打卡。之前的打卡紀錄都保留。要再用請重新產生配對碼。'
+            : k.isAccount
+                ? '取消後這個帳號登入就沒有「打卡」頁，其他功能照舊。之前的打卡紀錄都保留。'
+                : '停用後這台的 QR 碼掃了會標「打卡機已停用」待確認。不能再開回來。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('取消')),
-          FilledButton(onPressed: () => Navigator.pop(d, true), child: Text(k.isAccount ? '取消打卡用帳號' : '停用')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: Text(paired ? '解除' : (k.isAccount ? '取消打卡用帳號' : '停用'))),
         ],
       ),
     );
@@ -963,15 +982,19 @@ class _KioskTabState extends State<_KioskTab> {
                 contentPadding: EdgeInsets.zero,
                 leading: Icon(k.isAccount ? Icons.person_pin_outlined : Icons.tablet_mac,
                     color: k.active ? AppColors.good : AppColors.muted),
-                title: Text(k.isAccount
-                    ? '打卡用帳號：${k.accountName ?? k.name}'
-                    : '${k.name}${k.id == _thisDevice ? '（這台）' : ''}'),
+                title: Text(_paired.contains(k.id)
+                    ? '打卡平板：${k.accountName ?? k.name}'
+                    : k.isAccount
+                        ? '打卡用帳號：${k.accountName ?? k.name}'
+                        : '${k.name}${k.id == _thisDevice ? '（這台）' : ''}'),
                 subtitle: Text(k.active
                     ? (k.lastSeenAt == null ? '還沒開過打卡畫面' : '最後連線 ${_mdHm(k.lastSeenAt!)}')
-                    : (k.isAccount ? '已取消' : '已停用')),
+                    : (_paired.contains(k.id) ? '已解除' : (k.isAccount ? '已取消' : '已停用'))),
                 // 打卡用帳號只有老闆能取消（店長取消會被資料庫擋）
                 trailing: k.active && (!k.isAccount || _owner)
-                    ? TextButton(onPressed: () => _disable(k), child: Text(k.isAccount ? '取消' : '停用'))
+                    ? TextButton(
+                        onPressed: () => _disable(k),
+                        child: Text(_paired.contains(k.id) ? '解除' : (k.isAccount ? '取消' : '停用')))
                     : null,
               ),
         ]),

@@ -40,14 +40,14 @@ const _wdNames = ['一', '二', '三', '四', '五', '六', '日'];
 String _wdName(int w) => '週${_wdNames[w - 1]}';
 final _md = DateFormat('M/d', 'zh_TW');
 
-List<String> _storeMarks(String storeName, ShiftOptions? o) =>
-    storeMarks(storeName, o);
+List<String> _storeMarks(String storeId, ShiftOptions? o) =>
+    storeMarks(storeId, o);
 bool _isWork(String? m) => ShiftMonth.isOn(m);
 
 /// 照班別設人數（公版試用報告 #19，ops 0191）：只在公版、用班別代碼的店；回傳要設人數的班別（停用的不算）。
 /// 空的＝照每天總人數（兩家店照舊）
-List<ShiftMarkOption> _markStaffCodes(String storeName, ShiftOptions? o) =>
-    AppConfig.selfSignup && StoreFeatures.of(storeName).shiftCodes ? (o?.codes ?? const []) : const [];
+List<ShiftMarkOption> _markStaffCodes(String storeId, ShiftOptions? o) =>
+    AppConfig.selfSignup && StoreFeatures.ofStore(storeId).shiftCodes ? (o?.codes ?? const []) : const [];
 
 /// 一個星期幾每個班別要幾人：存過就照存的（停用的班別拿掉），沒存過先把總人數分給前兩個班別
 Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) {
@@ -66,8 +66,8 @@ bool _planFull(ShiftPerson p, ShiftPlanSetup? s) =>
 /// 這家店沒設排班條件時，上班用的記號
 /// 班別清單讀得到、但班別（或時段）全部停用了 → 回空的，自動排班會先擋下來請店長處理，
 /// 不會偷偷排回已經停用的 B／BH（Codex P2）
-List<String> _defaultMarks(String storeName, bool full, ShiftOptions? o) {
-  if (!StoreFeatures.of(storeName).shiftCodes) return const ['V'];
+List<String> _defaultMarks(String storeId, bool full, ShiftOptions? o) {
+  if (!StoreFeatures.ofStore(storeId).shiftCodes) return const ['V'];
   if (o == null) return const [];
   if (full) return [for (final c in o.codes.take(2)) c.mark];
   return o.ranges.isNotEmpty ? [o.ranges.first] : const [];
@@ -774,7 +774,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
 
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
-  String get _storeName => widget.membership.storeName;
+
 
   @override
   void didChangeDependencies() {
@@ -859,7 +859,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   }
 
   /// 照班別設人數的班別（只在公版、用班別代碼的店）
-  List<ShiftMarkOption> get _markCodes => _markStaffCodes(_storeName, _options);
+  List<ShiftMarkOption> get _markCodes => _markStaffCodes(_store, _options);
 
   /// 存每天要幾個人；存好回 true（沒存就返回時「存好再離開」用）
   Future<bool> _saveStaff() async {
@@ -990,7 +990,6 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         builder: (_) => _RuleEditor(
             person: p,
             rule: r0,
-            storeName: _storeName,
             storeId: _store,
             repo: _repo,
             options: _options)));
@@ -1171,7 +1170,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   Future<void> _editPartWeekdayMarks() async {
     final marks = {...?_setup!.partWeekdayMarks};
     // 下拉選單不能有兩個一樣的選項：用集合去掉重複，已經停用或不在清單上的目前值也留著
-    final valid = storeRanges(_storeName, _options).toSet();
+    final valid = storeRanges(_store, _options).toSet();
     final choices = <String>{...valid, ...marks.values}.toList();
     final ok = await showDialog<bool>(
       context: context,
@@ -1738,7 +1737,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                         ),
                       ),
                       // ops 0174：只有看天數的店（沒開班別代碼，例隱城）；資料庫還沒有這個設定時不顯示
-                      if (_setup!.partWeekdayMarks != null && !StoreFeatures.of(_storeName).shiftCodes) ...[
+                      if (_setup!.partWeekdayMarks != null && !StoreFeatures.ofStore(_store).shiftCodes) ...[
                         const SizedBox(height: 10),
                         SectionCard(
                           child: InkWell(
@@ -1751,7 +1750,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                               Flexible(
                                 child: Text(
                                     partWeekdaySummary(_setup!.partWeekdayMarks!) +
-                                        (_setup!.partWeekdayMarks!.values.any((m) => !storeRanges(_storeName, _options).contains(m))
+                                        (_setup!.partWeekdayMarks!.values.any((m) => !storeRanges(_store, _options).contains(m))
                                             ? '\n有時段已不在清單，自動排班不會用，請重選'
                                             : ''),
                                     textAlign: TextAlign.end),
@@ -1863,14 +1862,12 @@ class _RuleEditor extends StatefulWidget {
   const _RuleEditor(
       {required this.person,
       required this.rule,
-      required this.storeName,
       required this.storeId,
       required this.repo,
       this.options});
   final ShiftOptions? options;
   final ShiftPerson person;
   final ShiftRule rule;
-  final String storeName;
   final String storeId;
   final Repository repo;
   @override
@@ -1899,10 +1896,10 @@ class _RuleEditorState extends State<_RuleEditor> {
   String _markName(String m) => _labels[m] ?? m;
 
   List<String> get _choices {
-    final work = _storeMarks(widget.storeName, widget.options)
+    final work = _storeMarks(widget.storeId, widget.options)
         .where((m) => !ShiftMonth.isAway(m))
         .toList();
-    final ranges = storeRanges(widget.storeName, widget.options);
+    final ranges = storeRanges(widget.storeId, widget.options);
     // 用集合去掉重複（好幾個星期用同一個、已經不在清單上的班別時，下拉選單不能有兩個一樣的選項；Codex P2）
     return <String>{...work, ...ranges, ..._marks, ..._wdMarks.values}.toList();
   }
@@ -1978,7 +1975,7 @@ class _RuleEditorState extends State<_RuleEditor> {
                 onChanged: (v) => setState(() => _asPart = v),
               ),
             // 0186：正職也在班表標出填了「不能上」的日子（只在有開這個功能的店）
-            if (p.isFull && StoreFeatures.of(widget.storeName).showPartUnavailable)
+            if (p.isFull && StoreFeatures.ofStore(widget.storeId).showPartUnavailable)
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('班表標出不能上的日子'),
@@ -2027,7 +2024,7 @@ class _RuleEditorState extends State<_RuleEditor> {
             Text('上班排哪些班別與上班時間（照點的順序，第一個優先）',
                 style: const TextStyle(fontWeight: FontWeight.w600)),
             Text(
-                '沒選＝${_defaultMarks(widget.storeName, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別與上班時間」恢復或新增）')}（有上個月的班就照上個月最常排的）',
+                '沒選＝${_defaultMarks(widget.storeId, p.isFull && !_asPart, widget.options).map(_markName).join('、').ifEmpty('（沒有可用的班別，請到「班別與上班時間」恢復或新增）')}（有上個月的班就照上個月最常排的）',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 6),
@@ -2414,7 +2411,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                                   fontSize: AppType.small)),
                           const SizedBox(height: 10),
                           // 不用班別代碼的店（班表上寫 V、O）：V、O 幾點到幾點也在這一頁設（老闆 2026-12-12「班別和上班時間合成一頁」）
-                          if (!StoreFeatures.of(_storeName).shiftCodes) ...[
+                          if (!StoreFeatures.ofStore(_store).shiftCodes) ...[
                             SectionCard(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 const Text('上班（V）、O 幾點到幾點', style: TextStyle(fontWeight: FontWeight.w600)),
@@ -2434,7 +2431,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                           ],
                           _section(
                               '班別',
-                              '點格子排班時可以選的班別代碼（例 A＝09:00-17:00）${StoreFeatures.of(_storeName).shiftCodes ? '；時數照時段算' : ''}',
+                              '點格子排班時可以選的班別代碼（例 A＝09:00-17:00）${StoreFeatures.ofStore(_store).shiftCodes ? '；時數照時段算' : ''}',
                               o.allCodes,
                               code: true),
                           const SizedBox(height: 10),

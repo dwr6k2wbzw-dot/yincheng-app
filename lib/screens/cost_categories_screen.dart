@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../config.dart';
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/store_features.dart';
@@ -25,7 +26,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
   bool _seeding = false;
 
   /// 「算在哪一類」的名稱照店型（ops 0185：咖啡廳＝飲品、餐點…；沒有店型＝酒水、餐食）
-  String? get _kind => StoreFeatures.of(widget.membership.storeName).storeKind;
+  String? get _kind => StoreFeatures.ofStore(widget.membership.storeId).storeKind;
 
   @override
   void didChangeDependencies() {
@@ -304,6 +305,7 @@ class _CostCategorySheetState extends State<CostCategorySheet> {
         inMiscRate: _misc,
         selectable: _active,
       );
+      markOverviewDataChanged(); // 類別歸到哪一組改了：總覽的成本率跟著重算（收費前報告 資料準確性 7）
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));

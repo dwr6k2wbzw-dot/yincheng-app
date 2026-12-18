@@ -213,3 +213,78 @@ InsuranceCalc? calcInsurance(DateTime month, double? insured,
     raisedToFirst: raised,
   );
 }
+
+// ---------------------------------------------------------------------------
+// 公司（雇主）負擔（掌櫃收費前該做：資料準確性 4，ops 0287）
+// 資料庫 app.ins_rate_years 是同一份（待匯款用），改一邊要改另一邊；test/employer_ins_test.dart 跟 ops tests/187 對同一組數字。
+//   勞保普通事故、就業保險：雇主 70%（勞保局 115.1.1 分擔金額表：29,500 → 2,375＋207）
+//   職業災害保險：住宿業、餐飲業 行業別 0.12%＋上下班 0.07%＝0.19%，全部雇主（勞動部職災費率表，費率編號 39，114.1.1 施行）
+//   積欠工資墊償基金 0.025%（雇主）
+//   健保：費率 × 60% ×（1＋平均眷口數 0.56）（健保署，29,500 → 1,428）
+//   勞退 6%：照勞退月提繳工資分級表（勞工退休金條例第 14 條；這裡用投保級距去找，實際應照每月工資）
+// 2027 的勞保 12% 跟上面的表一樣；健保第 1 級、眷口數、勞退級距照草案推，未驗證。
+// ---------------------------------------------------------------------------
+
+/// 餐飲業的職災費率（行業別 0.12%＋上下班 0.07%）
+const injuryRateFood = 0.0019;
+const wageFundRate = 0.00025;
+const healthEmployerShare = 0.6;
+const healthAvgDependents = 0.56;
+const pensionRate = 0.06;
+
+const _injuryUpper = [48200, 50600, 53000, 55400, 57800, 60800, 63800, 66800, 69800, 72800];
+const _pensionLow = [1500, 3000, 4500, 6000, 7500, 8700, 9900];
+final _pensionUpper = [for (final g in _healthUpper) if (g <= 150000) g];
+
+/// 職災投保薪資：勞保的等級再往上到 72,800
+List<int> injuryGradesOf(InsuranceTable t) => [...t.laborGrades, ..._injuryUpper];
+
+/// 勞退月提繳工資：1,500 起，跟勞保低的等級、健保的等級接起來，最高 150,000
+List<int> pensionGradesOf(InsuranceTable t) => [
+      ..._pensionLow,
+      ..._laborLow2026,
+      ...{29500, t.laborFirst, ...t.healthGrades.where((g) => g > 29500 && g <= 150000), ..._pensionUpper}.toList()
+        ..sort(),
+    ];
+
+class EmployerInsCalc {
+  final int laborGrade, healthGrade, pensionGrade;
+  final int labor, employment, injury, wageFund, health, pension;
+  final bool verified;
+  const EmployerInsCalc({
+    required this.laborGrade,
+    required this.healthGrade,
+    required this.pensionGrade,
+    required this.labor,
+    required this.employment,
+    required this.injury,
+    required this.wageFund,
+    required this.health,
+    required this.pension,
+    required this.verified,
+  });
+  int get total => labor + employment + injury + wageFund + health + pension;
+}
+
+/// 一個人一個月的公司負擔；這個月份沒有表、投保薪資沒填就回 null（跟 ops app.employer_ins_calc 一樣）
+EmployerInsCalc? calcEmployerInsurance(DateTime month, double? insured, {bool fullTime = false}) {
+  final t = insuranceTableOn(month);
+  if (t == null || insured == null || insured <= 0) return null;
+  final ins = fullTime && insured < t.laborFirst ? t.laborFirst.toDouble() : insured;
+  final lg = gradeFor(t.laborGrades, ins);
+  final ig = gradeFor(injuryGradesOf(t), ins);
+  final hg = gradeFor(t.healthGrades, ins);
+  final pg = gradeFor(pensionGradesOf(t), ins);
+  return EmployerInsCalc(
+    laborGrade: lg,
+    healthGrade: hg,
+    pensionGrade: pg,
+    labor: _round(lg * t.laborRate * 0.7),
+    employment: _round(lg * t.employmentRate * 0.7),
+    injury: _round(ig * injuryRateFood),
+    wageFund: _round(lg * wageFundRate),
+    health: _round(hg * t.healthRate * healthEmployerShare * (1 + healthAvgDependents)),
+    pension: _round(pg * pensionRate),
+    verified: t.verified,
+  );
+}
