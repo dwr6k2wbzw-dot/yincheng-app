@@ -36,7 +36,9 @@ async function run(name, plan, steps) {
 (async () => {
   await run('斷線後再按一次', ['drop', 'ok'], async (p, calls, st) => {
     await p.click('#submit'); await p.waitForTimeout(700);
-    check('斷線：顯示看得懂的中文、沒有顯示成功', await st(), { err: '連線失敗，請稍後再試', done: false });
+    // GPT CR-BK-06：不知道有沒有送到，請客人原樣再按一次（不重讀名額、不清掉選好的時段）
+    check('斷線：說不確定有沒有送到、請再按一次，沒有顯示成功', await st(), { err: '網路不穩，不確定剛剛有沒有送到。請再按一次「送出」確認，不會重複訂位。', done: false });
+    check('斷線：選好的時段還在', await p.$$eval('#slots .chip.on', (e) => e.length), 1);
     check('斷線：按鈕可以再按', await p.$eval('#submit', (e) => e.disabled), false);
     await p.click('#submit'); await p.waitForTimeout(700);
     check('再按一次：成功', (await st()).done, true);

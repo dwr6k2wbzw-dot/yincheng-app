@@ -1119,14 +1119,20 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         final settings = await _repo.reservationSettings(_store);
         final same = await _repo.reservations(_store, r.date, r.date);
         final sp = (await _repo.specialDays(_store, r.date, r.date)).firstOrNull;
+        final others = same.where((x) => x.id != r.id).toList();
         final over = settings == null
             ? const <String>[]
-            : settings.limitsFor(r.date, sp).overBy(same.where((x) => x.id != r.id).toList(), r.party);
+            : [
+                ...settings.limitsFor(r.date, sp).overBy(others, r.party),
+                // 時段名額也要看（GPT CR-BK-09：取消後時段被別人訂走，恢復會變成同時段兩組）
+                if (r.walkIn ? null : slotOverText(settings.maxGroupsPerSlot, others, r.time) case final t?) t,
+                if (sp?.closed == true) '這天設成不開放${sp?.note == null ? '' : '（${sp!.note}）'}',
+              ];
         if (over.isNotEmpty && mounted) {
           final ok = await showDialog<bool>(
             context: context,
             builder: (c) => AlertDialog(
-              title: const Text('超過這天的名額'),
+              title: const Text('超過名額'),
               content: Text('${over.join('\n')}\n還是要改嗎？'),
               actions: [
                 TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
@@ -1357,6 +1363,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
 
   // 公版：漏填的寫在那一欄下面、捲到那一欄（試用報告 2026-12-02 B：送出才在底部說必填）；隱城／小城外照舊用提示條
   static const _inline = AppConfig.selfSignup;
+  /// 現場客：選了「現場客」快選，或改的這筆本來就是現場客（改了稱呼也一樣；GPT CR-BK-07）
+  bool _walkInFor(String raw) => raw == _walkInName || (widget.existing?.walkIn ?? false);
   String? _timeErr, _nameErr, _phoneErr;
   final _timeKey = GlobalKey(), _nameKey = GlobalKey(), _phoneKey = GlobalKey();
 
@@ -1364,7 +1372,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   /// 改一筆原本就沒有稱呼的訂位（例：網路訂位的外國客人 Kenji）、名字沒動，不用補（第四份報告 Q15）
   bool _needTitle(String raw, String? title) =>
       raw.isNotEmpty &&
-      raw != _walkInName &&
+      !_walkInFor(raw) &&
       title == null &&
       !hasTitle(raw) &&
       !(widget.existing != null && raw == widget.existing!.name.trim());
@@ -1372,7 +1380,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   /// 公版的檢查：一次列出全部問題（電話、Email 至少要有一個，老闆 2026-12-03 選只在公版要求；現場客不用）
   bool _checkInline({required String? time, required String raw, required String? title, required String name,
       required String phone, required String email}) {
-    final walkIn = raw == _walkInName;
+    final walkIn = _walkInFor(raw);
     setState(() {
       _timeErr = time == null ? '請選時段' : null;
       _nameErr = _needTitle(raw, title)
@@ -1446,7 +1454,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     // 時間已經過了、人數特別多：先問一句（實測 1210 #22）；現場客本來就是現在，不問；改訂位沒動日期時間、人數不問
     final ex0 = widget.existing;
     final changed = ex0 == null || !sameDay(ex0.date, date) || ex0.time != time || ex0.party != party;
-    final warns = raw == _walkInName || !changed ? const <String>[] : reservationEntryWarnings(date, time, party, taipeiNow());
+    final warns = _walkInFor(raw) || !changed ? const <String>[] : reservationEntryWarnings(date, time, party, taipeiNow());
     if (warns.isNotEmpty) {
       final ok = await showDialog<bool>(
         context: context,
@@ -1475,12 +1483,12 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       final others = same.where((r) => r.id != widget.existing?.id).toList();
       final over = widget.settings.limitsFor(date, sp).overBy(others, party);
       // 每個時段最多幾組（現場客不算；改人數、改備註沒換時段不再問）
-      final slotOver = raw == _walkInName || widget.existing != null && widget.existing!.time == time && sameDay(widget.existing!.date, date)
+      final slotOver = _walkInFor(raw) || widget.existing != null && widget.existing!.time == time && sameDay(widget.existing!.date, date)
           ? null
           : slotOverText(widget.settings.maxGroupsPerSlot, others, time);
       if (slotOver != null) over.add(slotOver);
       // 現場客不佔時段名額，但這時段網路訂位已經滿了，存好後說一聲（BIZ-1218 #20）
-      final walkInFull = raw == _walkInName ? slotOverText(widget.settings.maxGroupsPerSlot, others, time) : null;
+      final walkInFull = _walkInFor(raw) ? slotOverText(widget.settings.maxGroupsPerSlot, others, time) : null;
       if (over.isNotEmpty) {
         final ok = await showDialog<bool>(
           context: context,
@@ -1512,8 +1520,10 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           'table_ids': tableIds,
         });
       } else {
+        // 選了「現場客」：記成真的現場客（不佔網路訂位名額、不會被標未到；GPT CR-BK-07）
         await repo.addReservation(widget.membership.storeId,
-            date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds);
+            date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds,
+            walkIn: _walkInFor(raw));
       }
       if (mounted) {
         showMessage(
@@ -1793,6 +1803,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     } catch (_) {
       h = StoreHours(closed: _closedDays.toList()..sort(), saas: true);
     }
+    // 打開營業時間之前資料庫存的時段（回來比對那一頁拿掉了哪些）
+    ReservationSettings? prior;
+    try {
+      prior = await repo.reservationSettings(widget.membership.storeId);
+    } catch (_) {}
     if (!mounted) return;
     final r = await Navigator.of(context)
         .push<StoreHours>(MaterialPageRoute(builder: (_) => StoreHoursScreen(membership: widget.membership, hours: h)));
@@ -1801,6 +1816,24 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         ..clear()
         ..addAll(r.closed));
     }
+    // 營業時間那一頁可能「一起拿掉」營業時間外的訂位時段：回來只把那一頁拿掉的時段從這頁拿掉，
+    // 這頁還沒存的新增、修改照樣留著（GPT CR-BK-10、Codex P2：原本這頁存檔會把剛拿掉的時段寫回去）
+    final before = prior;
+    if (r == null || before == null) return;
+    try {
+      final fresh = await repo.reservationSettings(widget.membership.storeId);
+      if (fresh == null || !mounted) return;
+      final removed = slotsRemovedBetween(before, fresh);
+      if (removed.isEmpty) return;
+      setState(() {
+        _slots.removeWhere(removed.contains);
+        for (final l in _wdSlots.values) {
+          l.removeWhere(removed.contains);
+        }
+        // 某個星期的時段全被拿掉：跟資料庫一樣改回照平常時段（Codex P2：留著空的會存不了）
+        _wdSlots.removeWhere((_, l) => l.isEmpty);
+      });
+    } catch (_) {}
   }
   late final _party = TextEditingController(text: '${widget.settings.maxParty}');
   late final _days = TextEditingController(text: '${widget.settings.daysAhead}');

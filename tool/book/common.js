@@ -12,12 +12,16 @@ window.YC = {
       });
     } catch (_) {
       // 手機斷線、訊號不好：瀏覽器丟的是英文訊息，換成看得懂的
-      throw new Error('連線失敗，請稍後再試');
+      const e = new Error('連線失敗，請稍後再試');
+      e.net = true;  // 不知道有沒有送到（GPT CR-BK-06）
+      throw e;
     }
     const body = await r.json().catch(() => null);
     if (!r.ok) {
       const e = new Error((body && body.message) || '連線失敗，請稍後再試');
       e.code = body && body.code;
+      // 沒有資料庫的回覆（閘道逾時等）：一樣不知道有沒有送到
+      if (!body || !body.message) e.net = true;
       throw e;
     }
     return body;
@@ -48,6 +52,11 @@ window.YC = {
     return body.pass;
   },
   week: ['日', '一', '二', '三', '四', '五', '六'],
+  // 客人真的要來的那一天（GPT CR-BK-05）：訂位的日期是營業日，換日時間（這家店自己設，沒給照 06:00）前的時段是隔天凌晨
+  arrival(iso, t, cutoff) {
+    if (!iso || !t || t >= (cutoff || '06:00')) return iso;
+    return new Date(Date.parse(iso + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  },
   dateLabel(iso) {
     const d = new Date(iso + 'T00:00:00');
     return (d.getMonth() + 1) + '/' + d.getDate() + '（週' + this.week[d.getDay()] + '）';

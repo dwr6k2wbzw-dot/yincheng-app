@@ -209,6 +209,10 @@ void main() {
           DateTime(2026, 12, 12, 19, 30));
       expect(posCellTime('2026-12-12T19:30:00+08:00')!.$1,
           DateTime(2026, 12, 12, 19, 30));
+      // GPT CR-AC-23：寫了時區的換成台灣時間
+      expect(posCellTime('2026-11-30T23:30:00Z')!.$1, DateTime(2026, 12, 1, 7, 30));
+      expect(posCellTime('2026-11-30T15:30:00.123+00:00')!.$1, DateTime(2026, 11, 30, 23, 30));
+      expect(posCellTime('2026-12-01T01:00:00+0900')!.$1, DateTime(2026, 12, 1, 0, 0));
       expect(posCellTime('2026-12-12')!.$2, isFalse);
       expect(posCellTime('2026-11-31 10:00'), isNull);
       expect(posCellTime('上午 12:10 2026/12/12'), isNull);
