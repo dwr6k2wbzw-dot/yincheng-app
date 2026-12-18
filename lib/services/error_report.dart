@@ -185,6 +185,54 @@ class ErrorReporter {
     ).join();
   }
 
+  static final _dartFrame =
+      RegExp(r'^#\d+\s+(.+?)\s+\((.+?):(\d+)(?::(\d+))?\)$');
+  static final _jsAt = RegExp(r'^at\s+(?:(.+?)\s+\()?(.+?):(\d+):(\d+)\)?$');
+  static final _jsAtSign = RegExp(r'^(.*?)@(.+?):(\d+):(\d+)$');
+
+  /// 把錯誤的呼叫順序拆成 Sentry 的 frames（最早呼叫的在前、出錯的地方在最後；最多 50 層）。
+  /// 認得 Dart（`#0 函式 (檔案:行:欄)`）、Chrome（`at 函式 (網址:行:欄)`）、Firefox／Safari（`函式@網址:行:欄`），
+  /// 全部都認不得時整行當函式名稱。網址拿掉 ? 和 # 後面；名稱照樣遮個資。
+  static List<Map<String, Object?>> stackFrames(StackTrace? stack) {
+    if (stack == null) return const [];
+    final out = <Map<String, Object?>>[];
+    for (final raw in stack.toString().split('\n')) {
+      final line = raw.trim();
+      if (line.isEmpty || line == '<asynchronous suspension>') continue;
+      if (out.length >= 50) break;
+      String? fn;
+      String? file;
+      int? lineNo;
+      int? col;
+      final m = _dartFrame.firstMatch(line) ??
+          _jsAt.firstMatch(line) ??
+          _jsAtSign.firstMatch(line);
+      if (m != null) {
+        fn = m.group(1);
+        file = m.group(2);
+        lineNo = int.tryParse(m.group(3) ?? '');
+        col = int.tryParse(m.group(4) ?? '');
+      } else {
+        fn = line;
+      }
+      if (file != null) {
+        file = file.split('?').first.split('#').first;
+      }
+      out.add({
+        if (fn != null && fn.isNotEmpty) 'function': scrub(fn),
+        if (file != null && file.isNotEmpty) 'filename': file,
+        if (lineNo != null) 'lineno': lineNo,
+        if (col != null) 'colno': col,
+        if (file != null)
+          'in_app': file.startsWith('package:yincheng') ||
+              file.contains('main.dart.js'),
+      });
+    }
+    // 有認得的層時，認不得的那幾行（例如 Chrome 第一行的錯誤訊息）不算一層
+    final known = out.where((f) => f.containsKey('filename')).toList();
+    return (known.isEmpty ? out : known).reversed.toList();
+  }
+
   /// 組一則 Sentry envelope（三行 JSON）
   String envelope(
     Object error,
@@ -195,7 +243,7 @@ class ErrorReporter {
     final id = eventId ?? _eventId();
     final now = _clock().toUtc();
     final type = error.runtimeType.toString();
-    final stackText = stack?.toString() ?? '';
+    final frames = stackFrames(stack);
     final event = <String, Object?>{
       'event_id': id,
       'timestamp': now.millisecondsSinceEpoch / 1000,
@@ -208,15 +256,14 @@ class ErrorReporter {
       'request': {'url': _path()},
       'exception': {
         'values': [
-          {'type': type, 'value': scrub(error.toString())},
+          {
+            'type': type,
+            'value': scrub(error.toString()),
+            // Sentry 照出錯的地方分組、顯示呼叫順序：要放在 stacktrace.frames（Codex #488）
+            if (frames.isNotEmpty) 'stacktrace': {'frames': frames},
+          },
         ],
       },
-      if (stackText.isNotEmpty)
-        'extra': {
-          'stack': stackText.length > 4000
-              ? stackText.substring(0, 4000)
-              : stackText,
-        },
     };
     final header = {
       'event_id': id,

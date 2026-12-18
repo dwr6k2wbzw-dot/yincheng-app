@@ -65,7 +65,50 @@ void main() {
     expect(ev['tags'], {'where': '畫面'});
     expect(ev['exception']['values'][0]['type'], 'StateError');
     expect(ev['exception']['values'][0]['value'], 'Bad state: 壞了 <email>');
-    expect(ev['extra']['stack'], '#0 main');
+    expect(ev.containsKey('extra'), isFalse);
+    expect(ev['exception']['values'][0]['stacktrace'], {
+      'frames': [
+        {'function': '#0 main'},
+      ],
+    });
+  });
+
+  test('錯誤的呼叫順序拆成 Sentry 的 frames（出錯的地方在最後）', () {
+    final dart = ErrorReporter.stackFrames(StackTrace.fromString(
+        '#0      Foo.bar (package:yincheng_app/a.dart:12:5)\n'
+        '<asynchronous suspension>\n'
+        '#1      main (package:flutter/src/b.dart:3)\n'));
+    expect(dart, [
+      {
+        'function': 'main',
+        'filename': 'package:flutter/src/b.dart',
+        'lineno': 3,
+        'in_app': false,
+      },
+      {
+        'function': 'Foo.bar',
+        'filename': 'package:yincheng_app/a.dart',
+        'lineno': 12,
+        'colno': 5,
+        'in_app': true,
+      },
+    ]);
+    final chrome = ErrorReporter.stackFrames(StackTrace.fromString('Error: x\n'
+        '    at Object.a (https://h/saas/main.dart.js?v=1:1:2345)\n'
+        '    at https://h/saas/other.js:4:5'));
+    expect(chrome.last, {
+      'function': 'Object.a',
+      'filename': 'https://h/saas/main.dart.js',
+      'lineno': 1,
+      'colno': 2345,
+      'in_app': true,
+    });
+    expect(chrome.first['filename'], 'https://h/saas/other.js');
+    expect(chrome, hasLength(2));
+    final ff = ErrorReporter.stackFrames(
+        StackTrace.fromString('b@https://h/saas/main.dart.js:7:8'));
+    expect(ff.single['function'], 'b');
+    expect(ErrorReporter.stackFrames(null), isEmpty);
   });
 
   test('同一個錯誤只送一次、一次最多 10 則、網路斷線不送、送不出去不影響', () async {
