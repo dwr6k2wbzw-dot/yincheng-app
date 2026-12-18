@@ -22,6 +22,7 @@ import 'help_topics.dart' show searchFaq;
 import 'insurance.dart' show calcInsurance, calcEmployerInsurance;
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
 import 'store_hours.dart';
 import 'pl_template.dart';
@@ -5855,6 +5856,24 @@ class DemoRepository implements Repository {
   Future<void> pushUnsubscribe(String endpoint) async {}
   @override
   Future<bool> pushRegistered(String endpoint) async => false;
+  // 0292：示範版照登入的身分列可以選的種類（存在記憶體）
+  final Map<String, bool> _pushPrefs = {};
+  @override
+  Future<List<PushPref>> pushPrefs() async {
+    final owner = _myUid == 'demo-user';
+    final mgr = owner || _myUid == 'u2';
+    final kinds = [
+      'published', 'changed', 'reminder',
+      if (mgr) ...['digest', 'document', 'noshow'],
+      if (owner) ...['payables', 'trial'],
+    ];
+    return [for (final k in kinds) PushPref(k, _pushPrefs[k] ?? true)];
+  }
+
+  @override
+  Future<void> pushPrefSet(String kind, bool on) async {
+    _pushPrefs[kind] = on; // 自己的通知設定：只能看的時候也能改（跟資料庫一樣，不算店的資料）
+  }
 
   // 0163：打卡設定（示範：第一家店開著打卡、其他店關著；寬限 30、補登 3）
   final Map<String, AttendanceSettings> _attSettings = {};

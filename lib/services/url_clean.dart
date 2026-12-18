@@ -21,7 +21,8 @@ void dropPushOpenParams() {
     if (!u.queryParameters.containsKey('open') && !u.queryParameters.containsKey('sid')) return;
     final q = Map.of(u.queryParameters)
       ..remove('open')
-      ..remove('sid');
+      ..remove('sid')
+      ..remove('day'); // ops 0292：訂位待確認帶那一天
     final clean = '${u.origin}${u.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
     _replaceState(null, ''.toJS, clean.toJS);
   } catch (_) {}

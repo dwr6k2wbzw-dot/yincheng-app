@@ -16,6 +16,7 @@ import 'booking_profile.dart';
 import 'comp_leave.dart';
 import 'line_notify_events.dart';
 import 'models.dart';
+import 'push_open.dart' show PushPref;
 import 'staff_add.dart';
 import 'store_hours.dart';
 import 'account_delete.dart';
@@ -3721,6 +3722,20 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> pushUnsubscribe(String endpoint) => _db.rpc('push_unsubscribe', params: {'p_endpoint': endpoint});
+
+  @override
+  Future<List<PushPref>> pushPrefs() async {
+    try {
+      return PushPref.listFrom(await _db.rpc('push_prefs'));
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return const []; // 資料庫還沒 0292：照舊只列三種說明
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> pushPrefSet(String kind, bool on) =>
+      _db.rpc('push_pref_set', params: {'p_kind': kind, 'p_on': on});
 
   @override
   Future<bool> pushRegistered(String endpoint) async {

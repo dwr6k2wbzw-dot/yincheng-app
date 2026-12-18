@@ -106,7 +106,35 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       }
       return;
     }
+    if (label.startsWith('push:')) {
+      _openFromPush(label.substring(5));
+      return;
+    }
     _go(label);
+  }
+
+  /// 點 ops 0292 的推播：待匯款、文件、那一天的訂位、方案（老闆的才打開；身分不對就回總覽）
+  void _openFromPush(String what) {
+    final m = _state?.current;
+    if (m == null) return;
+    final owner = m.role == Role.owner;
+    Widget? page;
+    if (what == 'payables' && owner) {
+      page = PayablesScreen(membership: m);
+    } else if (what == 'plan' && owner) {
+      page = PlanScreen(membership: m);
+    } else if (what == 'docs') {
+      page = StoreDocsScreen(membership: m);
+    } else if (what.startsWith('reservations')) {
+      final day = DateTime.tryParse(what.split(':').skip(1).firstOrNull ?? '');
+      page = ReservationsScreen(membership: m, initialDay: day);
+    }
+    if (page == null) {
+      _go('總覽');
+      return;
+    }
+    final p = page;
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => p));
   }
 
   /// 「只能看」擋下來的提示條上那顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）：只有老闆，從主畫面打開方案頁
