@@ -42,7 +42,7 @@ void main() {
         theme: buildTheme(StorePalette.gold),
         home: Scaffold(
             body: AssistHistorySheet(sources: [
-          AssistHistorySource(label: '修正', load: () async => [old, fresh], undo: (_) async {}, undoHours: 24),
+          AssistHistorySource(label: '修正', load: () async => [old, fresh], undo: (_) async => null, undoHours: 24),
         ]))));
     await t.pumpAndSettle();
     expect(find.text('改回去'), findsOneWidget);
@@ -62,7 +62,7 @@ void main() {
         theme: buildTheme(StorePalette.gold),
         home: Scaffold(
             body: AssistHistorySheet(sources: [
-          AssistHistorySource(label: '訂位和排班的修改', load: () async => [old], undo: (_) async {}, undoHours: 24),
+          AssistHistorySource(label: '訂位和排班的修改', load: () async => [old], undo: (_) async => null, undoHours: 24),
         ]))));
     await t.pumpAndSettle();
     expect(t.takeException(), isNull);

@@ -214,3 +214,16 @@ class AssistTurn {
   /// 建議卡片的狀態：null＝還沒決定、true＝套用了、false＝不用
   bool? applied;
 }
+
+
+/// booking_assist_undo 回的 {"skipped": ["2026-12-18", …]}（ops 0309 CR-AI-25：過去的日子沒辦法改回，其他照常改回）。
+/// 沒有跳過、資料庫還沒更新（回空的）→ null
+String? bookingUndoNote(Object? r) {
+  final skipped = r is Map && r['skipped'] is List ? [for (final x in r['skipped'] as List) x.toString()] : const <String>[];
+  if (skipped.isEmpty) return null;
+  final days = [
+    for (final d in skipped)
+      if (DateTime.tryParse(d) case final t?) '${t.month}/${t.day}' else d
+  ];
+  return '其他都改回去了；${days.join('、')} 已經過去，沒辦法改回';
+}

@@ -351,3 +351,11 @@ const aiConnectGuides = <AiConnectGuide>[
     link: 'https://chatgpt.com/plugins',
   ),
 ];
+
+
+/// 按「改回這一次」之後的提示（CR-AI-13：有沒改回的，這一次不算「已改回」，可以再按一次，只試剩下的）
+String aiUndoMessage(int done, int skipped) {
+  if (skipped == 0) return '已改回 $done 筆';
+  if (done == 0) return '沒有改回任何一筆：$skipped 筆之後又被改過或沒辦法改回，原因寫在每一筆下面；處理好可以再按一次';
+  return '已改回 $done 筆，$skipped 筆沒有動（原因寫在每一筆下面）；處理好可以再按一次，只會改回剩下的';
+}

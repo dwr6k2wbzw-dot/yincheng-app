@@ -24,6 +24,7 @@ class SubscriptionStatus {
     this.branchClosed = false,
     this.openStores,
     this.paidThrough,
+    this.canRestoreDb,
   });
 
   /// 有沒有訂閱紀錄（兩家店、還沒更新的資料庫＝false）
@@ -59,6 +60,13 @@ class SubscriptionStatus {
   /// 過了這天，資料庫就當成扣款失敗（status 回 past_due）
   final DateTime? paidThrough;
 
+  /// 資料庫說能不能恢復（ops 0309 CR-AI-38：過了保留期限、有分店不是老闆都不行）；資料庫還沒更新是 null
+  final bool? canRestoreDb;
+
+  /// 方案頁要不要給「恢復，繼續使用」：資料庫有說就照它，沒有就照刪除日期還沒到
+  bool canRestore([DateTime? now]) =>
+      closing && (canRestoreDb ?? (deleteAfter == null || (now ?? DateTime.now()).isBefore(deleteAfter!)));
+
   static const none = SubscriptionStatus(managed: false);
 
   bool get readOnly => managed && (access != 'full' || branchClosed);
@@ -90,6 +98,7 @@ class SubscriptionStatus {
       branchClosed: j['branch_closed'] == true,
       openStores: i(j['open_stores']),
       paidThrough: _day(j['paid_through']),
+      canRestoreDb: j['can_restore'] is bool ? j['can_restore'] as bool : null,
     );
   }
 }
@@ -101,7 +110,7 @@ class SubscriptionStatus {
   if (s.closing) {
     final when = s.deleteAfter == null ? '' : '，${closeDayText(s.deleteAfter!)}會刪除所有資料';
     return (
-      text: owner ? '這家店已經申請刪除$when。要繼續用，到「方案與付款」恢復。' : '這家店已經申請刪除$when，現在只能看。',
+      text: owner && s.canRestore(now) ? '這家店已經申請刪除$when。要繼續用，到「方案與付款」恢復。' : '這家店已經申請刪除$when，現在只能看。',
       warn: true
     );
   }

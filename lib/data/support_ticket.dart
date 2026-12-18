@@ -91,6 +91,7 @@ Map<String, dynamic> assistantRequestBody({
   String? screen,
   bool tickets = false,
   List<Map<String, String>> images = const [],
+  String? docId,
 }) =>
     {
       'store_id': storeId,
@@ -101,4 +102,6 @@ Map<String, dynamic> assistantRequestBody({
       if (screen != null) 'screen': screen,
       if (tickets) 'tickets': true,
       if (images.isNotEmpty) 'images': images,
+      // 「問這份」的文件（CR-AI-22）
+      if (docId != null) 'doc_id': docId,
     };

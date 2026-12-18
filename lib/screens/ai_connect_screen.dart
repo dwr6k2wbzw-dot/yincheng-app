@@ -526,8 +526,7 @@ class _AiCallSheetState extends State<_AiCallSheet> {
       markSettingsChanged();
       if (!mounted) return;
       Navigator.pop(context, true);
-      showMessage(context, r.skipped == 0 ? '已改回 ${r.done} 筆' : '已改回 ${r.done} 筆，${r.skipped} 筆沒有動（之後又被改過或沒辦法改回）',
-          top: true);
+      showMessage(context, aiUndoMessage(r.done, r.skipped), top: true);
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);

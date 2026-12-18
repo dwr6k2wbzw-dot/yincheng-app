@@ -3305,8 +3305,9 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> undoBookingAssist(String id) async {
-    await _db.rpc('booking_assist_undo', params: {'p_id': id});
+  Future<String?> undoBookingAssist(String id) async {
+    final r = await _db.rpc('booking_assist_undo', params: {'p_id': id});
+    return bookingUndoNote(r);
   }
 
   @override
@@ -3330,8 +3331,9 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> undoShiftAssist(String id) async {
+  Future<String?> undoShiftAssist(String id) async {
     await _db.rpc('shift_assist_undo', params: {'p_id': id});
+    return null;
   }
 
   @override
@@ -5150,12 +5152,14 @@ class SupabaseRepository implements Repository {
   Future<String> storeDocUrl(String storagePath) => _db.storage.from('store-docs').createSignedUrl(storagePath, 600);
 
   @override
-  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history) async {
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history, {String? docId}) async {
     try {
       final r = await _db.functions.invoke('doc-ask', body: {
         'store_id': storeId,
         'question': question,
         'history': [for (final h in history) {'q': h.$1, 'a': h.$2}],
+        // 「問這份」：直接帶文件的 id（CR-AI-22：用標題找可能找到同名的別份）
+        if (docId != null) 'doc_id': docId,
       });
       final d = r.data;
       if (d is Map && d['ok'] == true) {
@@ -5175,7 +5179,8 @@ class SupabaseRepository implements Repository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []}) async {
+      List<Map<String, String>> images = const [],
+      String? docId}) async {
     try {
       final r = await _db.functions.invoke('assistant',
           body: assistantRequestBody(
@@ -5186,7 +5191,8 @@ class SupabaseRepository implements Repository {
               help: help,
               screen: screen,
               tickets: tickets,
-              images: images));
+              images: images,
+              docId: docId));
       final d = r.data;
       final a = assistantAnswerFromJson(d);
       if (a != null) return a;

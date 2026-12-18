@@ -539,13 +539,23 @@ class _CloseCardState extends State<_CloseCard> {
           Text(body, style: TextStyle(color: AppColors.muted, height: 1.5)),
           const SizedBox(height: 12),
           if (s.closing) ...[
-            FilledButton(
-              onPressed: _busy ? null : _undo,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-              child: _busy
-                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                  : const Text('恢復，繼續使用'),
-            ),
+            if (s.canRestore())
+              FilledButton(
+                key: const Key('close-restore'),
+                onPressed: _busy ? null : _undo,
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                child: _busy
+                    ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Text('恢復，繼續使用'),
+              )
+            else
+              // 不能恢復（CR-AI-38）：過了保留期限，或有分店他不是老闆；不給一定會失敗的按鈕
+              Text(
+                  s.deleteAfter != null && !DateTime.now().isBefore(s.deleteAfter!)
+                      ? '保留期限已經結束，不能恢復了。'
+                      : '有分店你不是老闆，要每一家店都是老闆的人才能恢復。',
+                  key: const Key('close-restore-none'),
+                  style: TextStyle(color: AppColors.warn, height: 1.5)),
             const SizedBox(height: 20),
             const Divider(height: 1),
             const SizedBox(height: 16),

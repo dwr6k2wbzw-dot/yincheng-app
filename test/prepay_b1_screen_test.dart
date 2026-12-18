@@ -45,7 +45,8 @@ class _Repo extends DemoRepository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []}) async {
+      List<Map<String, String>> images = const [],
+      String? docId}) async {
     asks.add(_Ask(routes, tickets, images, help));
     return DocAnswer('到下面的「班表」分頁就看得到。', const []);
   }

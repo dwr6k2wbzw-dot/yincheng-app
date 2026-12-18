@@ -643,12 +643,13 @@ abstract class Repository {
   /// 最近用 AI 改過的紀錄
   Future<List<AssistRecord>> bookingAssistHistory(String storeId);
   /// 整筆改回去（之後又被改過的不能改回去）
-  Future<void> undoBookingAssist(String id);
+  /// 回傳要跟老闆說的話（過去的日子沒辦法改回，CR-AI-25）；都改回了回 null
+  Future<String?> undoBookingAssist(String id);
   // 排班的 AI 設定助理（ops 0154；老闆、店長；只有公版有入口）：同上，改的是每日人力、排班設定、個人排班條件
   Future<AssistReply> askShiftAssistant(String storeId, String message, List<AssistTurn> history);
   Future<void> applyShiftAssist(String storeId, String request, List<AssistChange> changes);
   Future<List<AssistRecord>> shiftAssistHistory(String storeId);
-  Future<void> undoShiftAssist(String id);
+  Future<String?> undoShiftAssist(String id);
   // 掌櫃客服修正（ops 0269；只有老闆）：客服列出改前改後，老闆按「確認修正」才改支出、科目的大項；24 小時內可以整筆改回去
   Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes);
   Future<List<AssistRecord>> supportFixHistory(String storeId);
@@ -1019,7 +1020,7 @@ abstract class Repository {
   /// 原始檔案的暫時網址（10 分鐘）
   Future<String> storeDocUrl(String storagePath);
   /// 問文件（history：前幾題的問與答）
-  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history);
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history, {String? docId});
 
   // 公版的試用與帳號狀態、條款（ops 0188）
   /// 這家店的訂閱狀態（兩家店、資料庫還沒更新 → SubscriptionStatus.none）
@@ -1054,7 +1055,8 @@ abstract class Repository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []});
+      List<Map<String, String>> images = const [],
+      String? docId});
 
   /// 送出客服寫的需求單（rpc support_ticket_create，存進 platform_wishes），回傳新的 id。
   /// 每家店每個月最多 20 張（P0001）；只有老闆、店長（42501）

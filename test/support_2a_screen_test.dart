@@ -25,7 +25,8 @@ class _Repo extends DemoRepository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []}) {
+      List<Map<String, String>> images = const [],
+      String? docId}) {
     routesSent.add(routes);
     return super.askAssistant(storeId, question, history,
         routes: routes, help: help, screen: screen, tickets: tickets, images: images);
