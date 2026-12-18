@@ -309,6 +309,8 @@ class _MyStoreViewState extends State<_MyStoreView> {
     });
     try {
       await widget.api.setDelegate(widget.storeId, m.userId, on);
+      // 重讀上一層的狀態：切到別的分頁再回來時，開關會照存好的資料畫，不會跳回舊值。
+      await widget.onChanged();
     } catch (e) {
       if (!mounted) return;
       setState(() => _managers = [for (final x in _managers) x.userId == m.userId ? x.copyWith(on: !on) : x]);
