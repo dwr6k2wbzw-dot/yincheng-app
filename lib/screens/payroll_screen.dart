@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
+import '../widgets/number_field.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
@@ -248,7 +249,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
             insurance: r.payType == 'daily' ? 0 : r.insurance,
             deduction: r.deduction,
             extras: r.extras,
-            lsa: r.lsaApplies ? r.lsa : null,
+            // CR-HR-01：照班表帶入時，加給也照班表（手動改過加給的不蓋）
+            lsa: !r.lsaApplies ? null : (!r.lsaManual && x.fill.lsa != null ? x.fill.lsa : r.lsa),
             note: r.note,
             reason: '照班表一次帶入');
         done++;
@@ -1098,6 +1100,23 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         );
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
 
+  bool _lsaSame(LsaHours x) {
+    final n = _lsaNow;
+    return n.ot1 == x.ot1 && n.ot2 == x.ot2 && n.rest1 == x.rest1 && n.rest2 == x.rest2 &&
+        n.rest3 == x.rest3 && n.hol == x.hol && n.holDays == x.holDays;
+  }
+
+  void _setLsa(LsaHours x) {
+    String t(double v) => v == 0 ? '' : _n(v);
+    _lOt1.text = t(x.ot1);
+    _lOt2.text = t(x.ot2);
+    _lR1.text = t(x.rest1);
+    _lR2.text = t(x.rest2);
+    _lR3.text = t(x.rest3);
+    _lHol.text = t(x.hol);
+    _lHolDays.text = t(x.holDays);
+  }
+
   /// 沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
   ScheduleFill? get _fill => scheduleFill(payType: r.payType, auto: _auto, sched: widget.sched);
 
@@ -1324,7 +1343,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         controller: c,
         enabled: r.editable,
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+        inputFormatters: [payrollNumberFormatter],
         onChanged: (_) => setState(() {}),
         decoration: InputDecoration(
             labelText: label, helperText: helper, helperMaxLines: 3, errorText: _error(c), errorMaxLines: 2),
@@ -1362,7 +1381,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             TextField(
                 controller: amount,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.]'))],
+                inputFormatters: [payrollNumberFormatter],
                 decoration: InputDecoration(labelText: '金額', errorText: err, errorMaxLines: 2)),
           ]),
           actions: [
@@ -1479,11 +1498,16 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 onPressed: () => setState(() => _qty.text = _n(_auto!)), child: Text('改回打卡帶入的 ${_n(_auto!)} $unit')),
           ),
         // 公版：沒開打卡的店、不用打卡的人，直接帶入班表排的（填的跟班表一樣就不用再出現）
-        if (_fill case final f? when _parse(_qty) != f.value) ...[
+        if (_fill case final f? when _parse(_qty) != f.value || (r.lsaApplies && f.lsa != null && !_lsaSame(f.lsa!))) ...[
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
-                onPressed: () => setState(() => _qty.text = _n(f.value)),
+                key: const Key('payroll-fill-schedule'),
+                onPressed: () => setState(() {
+                      _qty.text = _n(f.value);
+                      // CR-HR-01：加班、休息日、國定假日的加給也照班表帶入
+                      if (r.lsaApplies && f.lsa != null) _setLsa(f.lsa!);
+                    }),
                 icon: const Icon(Icons.event_note_outlined, size: 18),
                 label: Text('帶入班表的 ${_n(f.value)} $unit')),
           ),

@@ -438,7 +438,8 @@ class PayrollReport {
     this.costTotal,
   });
   factory PayrollReport.fromRow(Map<String, dynamic> r) => PayrollReport(
-        status: r['status'] as String?,
+        // 資料庫還沒建立這個月時回 'none'（ops 0208／0216），App 一律當 null（CR-HR-04：原本只是打開薪資頁就自動建草稿）
+        status: switch (r['status']) { final String s when s != 'none' => s, _ => null },
         people: (r['people'] as num?)?.toInt() ?? 0,
         total: _numOrNull(r['total']),
         revenue: _numOrNull(r['revenue']),
@@ -689,6 +690,8 @@ class PayrollEstimateRow {
   final bool hidden;
   /// 依勞基法的店、時薪或日薪：照班表分出來的平日加班、休息日、國定假日（ops 0283；照薪資草稿算時是 null）
   final LsaHours? schedLsa;
+  /// 班表上班天數＋特休天數（日薪照班表帶入用，不管預估照草稿還是班表；ops 0299，資料庫還沒有＝null）
+  final double? schedPaidDays;
   /// 算進預估的勞基法加成（平日加班、休息日、國定假日；沒有＝null 或 0）
   final double? lsaExtra;
   const PayrollEstimateRow({
@@ -708,6 +711,7 @@ class PayrollEstimateRow {
     this.published = false,
     this.hidden = false,
     this.schedLsa,
+    this.schedPaidDays,
     this.lsaExtra,
   });
   factory PayrollEstimateRow.fromRow(Map<String, dynamic> r) => PayrollEstimateRow(
@@ -727,6 +731,7 @@ class PayrollEstimateRow {
         published: r['published'] as bool? ?? false,
         hidden: r['hidden'] as bool? ?? false,
         schedLsa: LsaHours.fromAuto(r['sched_lsa']),
+        schedPaidDays: _numOrNull(r['sched_paid_days']),
         lsaExtra: _numOrNull(r['lsa_extra']),
       );
 
@@ -798,7 +803,9 @@ class ScheduleFill {
   final double? exact;
   /// 班表上沒設時間、沒算進時數的班（只有時薪會有）
   final int untimed;
-  const ScheduleFill(this.value, {this.exact, this.untimed = 0});
+  /// 依勞基法的店：照班表分出來的平日加班、休息日、國定假日（CR-HR-01：原本只帶時數、天數，加給漏掉）
+  final LsaHours? lsa;
+  const ScheduleFill(this.value, {this.exact, this.untimed = 0, this.lsa});
 }
 
 /// 這個人可不可以帶入班表排的天數／時數；不行回 null。
@@ -810,14 +817,22 @@ ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstima
   if (auto != null || sched == null) return null;
   if (payType == 'daily') {
     // 特休照算一天（掌櫃功能測試 #4，ops 0220）：薪資預估照班表算的天數含特休；資料庫還沒更新時跟上班天數一樣
-    final d = sched.basis == 'schedule' && sched.days != null ? sched.days! : sched.schedDays.toDouble();
-    return d > 0 ? ScheduleFill(d) : null;
+    // CR-HR-02：月份過完、已經有草稿以後，預估改照草稿（basis＝payroll），days 就不是班表的了；
+    // 一律用資料庫另外給的「班表上班＋特休」天數（ops 0299 sched_paid_days），沒有才退回舊算法
+    final d = sched.schedPaidDays ??
+        (sched.basis == 'schedule' && sched.days != null ? sched.days! : sched.schedDays.toDouble());
+    return d > 0 ? ScheduleFill(d, lsa: sched.schedLsa) : null;
   }
   if (payType != 'hourly') return null;
   final v = (sched.schedHours * 2).round() / 2;
   if (v <= 0) return null;
-  return ScheduleFill(v, exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed);
+  return ScheduleFill(v,
+      exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed, lsa: sched.schedLsa);
 }
+
+bool _lsaEq(LsaHours a, LsaHours b) =>
+    a.ot1 == b.ot1 && a.ot2 == b.ot2 && a.rest1 == b.rest1 && a.rest2 == b.rest2 &&
+    a.rest3 == b.rest3 && a.hol == b.hol && a.holDays == b.holDays;
 
 /// 一次帶入班表時數（BIZ-1218 #17：沒開打卡的店，每個兼職要一個一個點開、帶入、捲到底存）：
 /// 時薪、日薪，還是草稿、可以改、沒有打卡帶入值，**還沒手動改過時數／天數**，班表算得出來而且跟現在的不一樣的人。
@@ -832,7 +847,9 @@ List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> 
     final f = scheduleFill(payType: r.payType, auto: daily ? r.autoDays : r.autoHours, sched: sched[r.personId]);
     if (f == null) continue;
     final now = (daily ? r.days : r.hours) ?? 0;
-    if ((now - f.value).abs() < 1e-9) continue;
+    // CR-HR-01：時數一樣但加給跟班表不一樣（沒手動改過）也要帶
+    final lsaDiff = r.lsaApplies && !r.lsaManual && f.lsa != null && !_lsaEq(f.lsa!, r.lsa);
+    if ((now - f.value).abs() < 1e-9 && !lsaDiff) continue;
     out.add((row: r, fill: f));
   }
   return out;

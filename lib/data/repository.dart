@@ -758,6 +758,10 @@ abstract class Repository {
   Future<String> requestAmendment(String storeId, String personId, String punchType, DateTime at, String reason,
       {bool fromSchedule = false});
   Future<void> cancelAmendment(String id);
+  /// 老闆、店長替別人補登並直接核准（ops 0298，CR-HR-30）。回 true＝已核准算數；
+  /// false＝送出了但沒辦法直接核准（例如這個人這個月補登太多次，要老闆核准），留在待審
+  Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
+      {bool fromSchedule = false});
   /// 店長、老闆核准或退回（退回要寫原因）
   Future<void> decideAmendment(String id, bool approve, {String? note});
   /// 待確認的打卡：確認或不採用（要原因，可以再改）

@@ -8123,6 +8123,14 @@ class DemoRepository implements Repository {
   }
 
   @override
+  Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
+      {bool fromSchedule = false}) async {
+    final id = await requestAmendment(storeId, personId, punchType, at, reason, fromSchedule: fromSchedule);
+    await decideAmendment(id, true, note: '替他補登，直接核准');
+    return true;
+  }
+
+  @override
   Future<void> decideAmendment(String id, bool approve, {String? note}) async {
     _roGuard();
     return _setAmendment(id, approve ? 'approved' : 'rejected');

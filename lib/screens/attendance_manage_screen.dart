@@ -289,7 +289,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
         punchType: a.kind == 'missing_in' ? 'in' : 'out',
         approveNow: approveNow);
     if (ok == null || !mounted) return;
-    showMessage(context, !ok ? '已送出補登，但沒辦法直接核准，請到「待審補登」核准' : approveNow ? '已補登，馬上算數' : '已送出補登，核准後才算');
+    showMessage(context, !ok ? '已送出補登，但這一筆要老闆核准才算（這個人這個月補登比較多次）' : approveNow ? '已補登，馬上算數' : '已送出補登，核准後才算');
     widget.changed.value++;
   }
 

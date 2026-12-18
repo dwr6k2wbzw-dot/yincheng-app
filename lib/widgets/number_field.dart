@@ -294,3 +294,8 @@ class _NumberFieldState extends State<NumberField> {
         onSubmitted: widget.onSubmitted,
       );
 }
+
+/// 薪資的數字欄：整段不合（有負號、冒號、兩個小數點…）就整個不收，維持原本的字（CR-HR-15）。
+/// 原本只是把不合的字拿掉，貼上 -500 變 500、1:30 變 130 小時
+final payrollNumberFormatter =
+    TextInputFormatter.withFunction((o, n) => RegExp(r'^\d*\.?\d*$').hasMatch(n.text) ? n : o);
