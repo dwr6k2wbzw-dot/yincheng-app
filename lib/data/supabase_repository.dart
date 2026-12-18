@@ -1287,7 +1287,8 @@ class SupabaseRepository implements Repository {
   @override
   Future<DateTime> businessDate(String storeId) async {
     final r = await _db.rpc('business_date', params: {'p_store': storeId});
-    return toDate(r) ?? DateTime.now();
+    // 讀不到（舊資料庫兼職原始身分拿不到）照這家店的換日時間算，不用手機的日曆日（GPT CR-AC-24：凌晨記進貨跨月記錯）
+    return toDate(r) ?? bizToday();
   }
 
   @override
@@ -3830,8 +3831,9 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> addReservation(String storeId,
-      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const []}) async {
+      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const [], bool walkIn = false}) async {
     await _db.from('reservations').insert({
+      if (walkIn) 'walk_in': true,
       'store_id': storeId,
       'slot_date': _day.format(date),
       'slot_time': time,

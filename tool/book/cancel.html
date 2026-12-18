@@ -60,7 +60,9 @@
         if (!a || !(a.max_party >= 1)) return;
         maxP = a.max_party;
         const pp = document.getElementById('pp');
-        if (pp) { if (want > maxP) want = Math.max(maxP, 1); pp.disabled = want >= maxP; const pv = document.getElementById('pv'); if (pv) pv.textContent = want; }
+        // 原本訂的人數一定選得回去（店家後來調低上限也一樣；GPT CR-BK-18）
+        const top = Math.max(maxP, r.party);
+        if (pp) { if (want > top) want = Math.max(top, 1); pp.disabled = want >= top; const pv = document.getElementById('pv'); if (pv) pv.textContent = want; }
       }).catch(() => {});
     }
     // 訂位取消了，改人數的申請也跟著失效，不再寫「等待店家確認」（GPT63-06；店家 App 的 partyPending 也只看還有效的訂位）
@@ -69,7 +71,7 @@
     // 店名、地址照語言（同訂位頁：大標 title、外語地址 address_i18n；沒填用訂位設定的中文）
     // 店名的回退順序跟訂位頁一樣：這個語言的大標 → 中文大標 → 訂位設定的店名
     const pf = r.profile || {}, pk = (m) => (m && m[YCI.lang]) || '', pt = (m) => (m && (m[YCI.lang] ?? m.zh)) || '';
-    let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(r.date) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
+    let h = '<p class="big">' + YC.esc(pt(pf.title) || r.display_name) + '</p><p>' + YC.dateLabel(YC.arrival(r.date, r.time, r.day_cutoff)) + ' ' + r.time + '　' + T('guests', r.party) + '<br>' +
       YC.esc(YCI.name(r.name)) + '<br>' + T('statusLabel') + (status[r.status] || r.status) + '</p>' + (msg ? '<p class="ok">' + msg + '</p>' : '');
     // 已取消的訂位就是最後結果：不再寫「店家已確認改為 3 位」這種舊的改人數結果（GPT63U #09）
     const live = r.status === 'confirmed';
@@ -81,11 +83,13 @@
       h += '<div class="sep"></div><p class="label">' + T('changeParty') + '</p>' +
         '<div class="stepper"><button type="button" id="pm" aria-label="' + T('less') + '">−</button><b id="pv">' + want + '</b><button type="button" id="pp" aria-label="' + T('more') + '">＋</button></div>' +
         '<p class="note">' + T('changeNote', r.party) + '</p>' +
-        '<p class="err" id="perr" hidden></p><button class="primary ghost" id="pgo">' + (pending ? T('editChange') : T('sendChange')) + '</button>';
+        '<p class="err" id="perr" hidden></p><button class="primary ghost" id="pgo">' + (pending ? T('editChange') : T('sendChange')) + '</button>' +
+        // 待確認時可以直接撤回（GPT CR-BK-18）
+        (pending ? '<button class="primary ghost" id="pback">' + T('withdrawBtn', r.party) + '</button>' : '');
     }
     // 取消前先在頁面上問一次，寫出日期、時段、人數（實測 1210 #1：瀏覽器的 confirm 在 LINE 等 App 內建瀏覽器、自動化工具會被直接略過）
     if (r.can_cancel) h += '<div class="sep"></div><p class="err" id="err" hidden></p><button class="primary danger" id="go">' + T('cancelBtn') + '</button>' +
-      '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(r.date) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
+      '<div id="cfm" hidden><p class="ok" id="cfmText">' + T('cancelAsk', YC.dateLabel(YC.arrival(r.date, r.time, r.day_cutoff)) + ' ' + r.time + '・' + T('guests', r.party)) + '</p>' +
       '<button class="primary danger" id="cyes">' + T('cancelYes') + '</button><button class="primary ghost" id="cno">' + T('cancelKeep') + '</button></div>';
     const rows = [];
     if (r.address) {
@@ -103,10 +107,24 @@
     box.innerHTML = h;
     const pm = document.getElementById('pm'), pp = document.getElementById('pp'), pgo = document.getElementById('pgo');
     if (pm) {
-      const upd = () => { document.getElementById('pv').textContent = want; pgo.disabled = want === r.party && !pending; pp.disabled = want >= maxP; pm.disabled = want <= 1; };
+      const top = () => Math.max(maxP, r.party);
+      // 跟現在的申請一樣、或沒申請時跟原本一樣：不用送（GPT CR-BK-19：重複送會用掉次數）
+      const upd = () => { document.getElementById('pv').textContent = want; pgo.disabled = pending ? want === r.requested_party : want === r.party; pp.disabled = want >= top(); pm.disabled = want <= 1; };
       pm.onclick = () => { if (want > 1) { want--; upd(); } };
-      pp.onclick = () => { if (want < maxP) { want++; upd(); } };
+      pp.onclick = () => { if (want < top()) { want++; upd(); } };
       upd();
+      const pback = document.getElementById('pback');
+      if (pback) pback.onclick = async () => {
+        pback.disabled = true;
+        try {
+          const r2 = await YC.rpc('request_party_change', { p_token: t, p_party: r.party });
+          want = null;
+          show(r2, T('withdrawn'));
+        } catch (ex) {
+          const e = document.getElementById('perr'); e.textContent = YCI.err(ex.message); e.hidden = false;
+          pback.disabled = false;
+        }
+      };
       pgo.onclick = async () => {
         pgo.disabled = true; pgo.textContent = T('sending');
         try {

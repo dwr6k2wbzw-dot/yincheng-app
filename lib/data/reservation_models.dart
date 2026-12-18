@@ -295,6 +295,13 @@ const seatEarlyAskMinutes = 60;
 /// 清單照訂位現在的狀態改寫（實測 1210 #7）。訂位讀不到（刪了、不在範圍）照原本的字
 String? reservationNoticeBody(String title, String? body, Reservation? r) {
   if (body == null || r == null) return body;
+  // 改人數通知寫的是「那一次」申請（2 → 4 位）；同一筆後來又申請別的人數，現在的核准、婉拒不是這一則的（GPT CR-BK-20）
+  if (title == '改人數申請' && r.status != 'cancelled') {
+    final m = RegExp(r'(\d+) → (\d+) 位').firstMatch(body);
+    if (m != null && r.requestedParty != null && int.parse(m.group(2)!) != r.requestedParty) {
+      return body.endsWith('，待確認') ? '${body.substring(0, body.length - 4)}，之後又改了申請' : body;
+    }
+  }
   final String? now = r.status == 'cancelled'
       ? '已取消'
       : title == '改人數申請'

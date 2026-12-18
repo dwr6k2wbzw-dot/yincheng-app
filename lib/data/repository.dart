@@ -724,8 +724,9 @@ abstract class Repository {
   /// 只送有改的項目（AttendanceSettings.changesFrom）
   Future<void> saveAttendanceSettings(String storeId, Map<String, Object?> changes);
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to);
+  /// [walkIn]：從新增訂位選「現場客」（不佔網路訂位名額；GPT CR-BK-07）
   Future<void> addReservation(String storeId,
-      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const []});
+      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const [], bool walkIn = false});
   Future<void> updateReservation(String id, Map<String, dynamic> values);
   // 0061 時間軸：桌位、現場客
   Future<List<ReservationTable>> reservationTables(String storeId);

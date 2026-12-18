@@ -30,6 +30,10 @@ String minuteLabel(int m) {
   if (m >= 1440 + bizCutoffMinutes) {
     d = DateTime(day.year, day.month, day.day + 1);
     m -= 1440;
+  } else if (m < bizCutoffMinutes) {
+    // 時間軸左邊多畫的那一段（換日時間以前）是上一個營業日的凌晨（GPT CR-BK-33：原本會存成這天、變成隔天凌晨）
+    d = DateTime(day.year, day.month, day.day - 1);
+    m += 1440;
   }
   return (d, minuteLabel(m));
 }

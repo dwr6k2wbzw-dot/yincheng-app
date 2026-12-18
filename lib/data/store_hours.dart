@@ -190,20 +190,28 @@ Map<String, dynamic>? slotsWithout(ReservationSettings s, List<String> drop) {
 bool isClosedDay(ReservationSpecialDay d) => d.closed && (d.note?.contains('公休') ?? false);
 
 /// 設成公休時的說明：原本有寫別的（例如「節日限定菜單」）就留著、前面加「公休・」（Codex P2）。
+/// 那天原本就不開放（例如包場）的用「公休｜」，取消公休時照樣不開放（GPT CR-BK-11）。
 /// 加了會超過 100 字（資料庫上限）就回 null：不截掉原文，請老闆先把那天的說明改短
-String? closedNote(String? cur) {
+String? closedNote(String? cur, {bool wasClosed = false}) {
   final c = cur?.trim() ?? '';
   if (c.contains('公休')) return c;
+  if (wasClosed) {
+    final v = '公休｜${c.isEmpty ? '不開放線上訂位' : c}';
+    return v.length > 100 ? null : v;
+  }
   if (c.isEmpty) return '公休';
   final v = '公休・$c';
   return v.length > 100 ? null : v;
 }
 
+/// 取消公休後那天還是不開放嗎：設公休之前那天就不開放（[closedNote] 用「公休｜」記著）
+bool reopenedClosed(String? cur) => (cur?.trim() ?? '').startsWith('公休｜');
+
 /// 取消公休後要留的說明：拿掉 [closedNote] 加的「公休」，原本自己寫的放回去；沒有就是 null
 String? reopenedNote(String? cur) {
   final c = cur?.trim() ?? '';
   if (c.isEmpty || c == '公休') return null;
-  if (c.startsWith('公休・')) {
+  if (c.startsWith('公休・') || c.startsWith('公休｜')) {
     final rest = c.substring(3).trim();
     return rest.isEmpty ? null : rest;
   }

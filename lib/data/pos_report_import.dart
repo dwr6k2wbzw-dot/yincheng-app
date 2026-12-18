@@ -425,10 +425,22 @@ int? posReportHeader(List<List<String>> cells, {bool more = false}) {
       .replaceAll(RegExp(r'(am|pm|上午|下午|晚上|早上|凌晨)', caseSensitive: false), ' ')
       .replaceAll(RegExp(r'\s+'), ' ')
       .trim();
-  // 後面的時區、毫秒不管（POS 匯出的都是店家當地時間）
+  // 毫秒不管；有寫時區的（Z、+00:00）記下來，最後換成台灣時間（GPT CR-AC-23：原本直接拿掉，
+  // 2026-11-30T23:30:00Z 會被當成 11/30 23:30，其實是台灣 12/1 07:30）。沒寫時區的照店家當地時間
+  int? offsetMin;
   v = v.replaceFirstMapped(
-      RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?$'),
-      (m) => m[1]!);
+      RegExp(r'(\d{1,2}:\d{2}(?::\d{2})?)(?:\.\d+)?(Z|[+-]\d{2}:?\d{2})?$'),
+      (m) {
+    final z = m[2];
+    if (z == 'Z') {
+      offsetMin = 0;
+    } else if (z != null) {
+      final digits = z.substring(1).replaceAll(':', '');
+      final mins = int.parse(digits.substring(0, 2)) * 60 + int.parse(digits.substring(2));
+      offsetMin = z.startsWith('-') ? -mins : mins;
+    }
+    return m[1]!;
+  });
   int? y, mo, d;
   String? rest;
   var m =
@@ -462,6 +474,12 @@ int? posReportHeader(List<List<String>> cells, {bool more = false}) {
     final dt = DateTime(y, mo!, d!, hh, mi, ss);
     if (dt.year != y || dt.month != mo || dt.day != d)
       return null; // 11/31 這種不存在的不收
+    final off = offsetMin;
+    if (off != null && hasTime) {
+      // 寫了時區：先換回 UTC，再換成台灣時間（+8）
+      final tw = DateTime.utc(y, mo, d, hh, mi, ss).subtract(Duration(minutes: off)).add(const Duration(hours: 8));
+      return (DateTime(tw.year, tw.month, tw.day, tw.hour, tw.minute, tw.second), true);
+    }
     return (dt, hasTime);
   }
   if (RegExp(r'^\d{5}(?:\.\d+)?$').hasMatch(v)) {

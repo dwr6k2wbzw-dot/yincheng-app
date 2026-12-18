@@ -85,7 +85,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         .specialDays(widget.membership.storeId, day, day)
         .then((v) => v.where((d) => isSameDay(d.day, day)).firstOrNull, onError: (_) => null);
     if (!mounted) return;
-    if (closedNote(curDay?.note) == null) {
+    if (closedNote(curDay?.note, wasClosed: curDay?.closed ?? false) == null) {
       showMessage(context, '${dateText(day)} 在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
       return;
     }
@@ -137,7 +137,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               maxGroups: cur?.maxGroups,
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
-              note: closedNote(cur?.note) ?? cur?.note));
+              note: closedNote(cur?.note, wasClosed: cur?.closed ?? false) ?? cur?.note));
       if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -152,12 +152,15 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     setState(() => _daysBusy = true);
     try {
       final restored = reopenedNote(d.note);
-      final other = d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
+      // 設公休之前那天就不開放（包場）：取消公休照樣不開放（GPT CR-BK-11）
+      final stillClosed = reopenedClosed(d.note);
+      final other = stillClosed || d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
       if (other) {
         await repo.saveSpecialDay(
             widget.membership.storeId,
             ReservationSpecialDay(
                 day: d.day,
+                closed: stillClosed,
                 maxGroups: d.maxGroups,
                 maxGuests: d.maxGuests,
                 maxLarge: d.maxLarge,

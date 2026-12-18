@@ -90,5 +90,7 @@ void main() {
     test('凌晨 6 點前仍是同一個營業日', () => expect(slotFromTimeline(d, 25 * 60 + 30), (d, '01:30')));
     test('隔天 6 點以後算下一個營業日', () => expect(slotFromTimeline(d, 30 * 60 + 30), (DateTime(2026, 11, 2), '06:30')));
     test('月底跨月', () => expect(slotFromTimeline(DateTime(2026, 11, 30), 30 * 60), (DateTime(2026, 12, 1), '06:00')));
+    // GPT CR-BK-33：時間軸左邊多畫的那一小時（換日時間以前）是上一個營業日的凌晨
+    test('換日時間以前是上一個營業日的凌晨', () => expect(slotFromTimeline(d, 5 * 60 + 30), (DateTime(d.year, d.month, d.day - 1), '05:30')));
   });
 }

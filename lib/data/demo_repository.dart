@@ -7278,6 +7278,7 @@ class DemoRepository implements Repository {
     String? email,
     String? note,
     List<String> tableIds = const [],
+    bool walkIn = false,
   }) async {
     _roGuard();
     final list = _demoRes.putIfAbsent(storeId, () => []);
@@ -7295,6 +7296,7 @@ class DemoRepository implements Repository {
         source: 'app',
         createdAt: DateTime.now(),
         tableIds: tableIds,
+        walkIn: walkIn,
       ),
     );
     await _republishBooking(storeId);
