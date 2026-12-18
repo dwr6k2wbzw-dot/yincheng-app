@@ -89,14 +89,15 @@ void main() {
     expect(_tabs(tester), ['總覽', '訂位', '營收', '帳務', '進貨與庫存', '班表']);
     final bar = find.byType(AppBar);
     // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版的 AI 助理改名
-    for (final t in ['小掌櫃', '更多']) {
-      expect(find.descendant(of: bar, matching: find.byTooltip(t)), findsOneWidget, reason: t);
-    }
+    // BIZ-1218 #25：公版手機上小掌櫃、交接圖示下面也有字（原本只有滑過才有提示，手機上分不清）
+    expect(find.descendant(of: bar, matching: find.text('小掌櫃')), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.text('交接')), findsOneWidget);
+    expect(find.descendant(of: bar, matching: find.byTooltip('更多')), findsOneWidget);
     // 帳務是兩家店那一頁（薪資、月結廠商、待匯款、其他支出）
     await _tapTab(tester, '帳務');
     expect(find.byType(StoreLedgerScreen), findsOneWidget);
     // 在帳務分頁打開客服：帶「帳務」過去（客服先照這一頁回答）
-    await tester.tap(find.descendant(of: bar, matching: find.byTooltip('小掌櫃')));
+    await tester.tap(find.descendant(of: bar, matching: find.text('小掌櫃')));
     await tester.pumpAndSettle();
     expect(tester.widget<StoreDocAskScreen>(find.byType(StoreDocAskScreen)).screen, '帳務');
     await tester.pumpWidget(const SizedBox());
@@ -171,7 +172,7 @@ void main() {
     expect(find.byType(HandoverScreen), findsOneWidget);
     expect(find.byType(ReservationSummaryCard), findsNothing);
     expect(find.text('寫交接'), findsOneWidget);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.byTooltip('小掌櫃')), findsNothing);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('小掌櫃')), findsNothing);
     await _openMenu(tester);
     for (final k in ['settings', 'members', 'aiSettings', 'plan']) {
       expect(find.byKey(Key('more-$k')), findsNothing, reason: k);

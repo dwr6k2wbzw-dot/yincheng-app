@@ -1,7 +1,9 @@
 /// 低消說明在編輯畫面上的寫法：存的是 {amount}，老闆看到、打的是〔金額〕（第四批驗收 2026-12-03：看不懂 {amount}）
 const minAmountMark = '〔金額〕';
 String minTextForEdit(String stored) => stored.replaceAll('{amount}', minAmountMark);
-String minTextForSave(String edited) => edited.replaceAll(minAmountMark, '{amount}');
+/// 存檔時把〔金額〕換回 {amount}；自己打的【金額】[金額]（金額）這類長得像的括號也認得（BIZ-1218 #21：手打了【金額】，客人頁照字顯示）
+String minTextForSave(String edited) =>
+    edited.replaceAll(RegExp(r'[〔【\[［{｛(（「『〈《]\s*金額\s*[〕】\]］}｝)）」』〉》]'), '{amount}');
 
 /// 訂位頁上每家店自己的樣子（ops 0135 booking_profiles；0145 起 logo、封面照可以自己上傳）。
 /// 只有老闆能改；客人看到的是訂位頁讀資料庫的這一份。

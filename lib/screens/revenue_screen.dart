@@ -49,6 +49,76 @@ class _RevenueScreenState extends State<RevenueScreen> {
   /// 可手動登記營收：老闆／店長／正職（兼職、調酒師看不到這頁）
   bool get _canWrite => widget.membership.canSeeRevenue;
 
+  /// 外送抽成跟現在的 % 對不上（BIZ-1218 #01）：寫幾天、差多少，按了勾選要重算的日子
+  Widget _feeMismatchCard(_RevenueData data) {
+    final m = deliveryFeeMismatches(data.entries, data.lines);
+    final diff = m.fold<double>(0, (a, x) => a + x.$3 - x.$2);
+    return Padding(
+      key: const Key('fee-mismatch'),
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: SectionCard(
+        child: Row(children: [
+          Expanded(
+            child: Text('外送抽成有 ${m.length} 天是照當時的抽成 % 算的，跟現在的不一樣'
+                '（照現在的 % ${diff >= 0 ? '要多扣' : '要少扣'} ${ntd(diff.abs())}）',
+                style: TextStyle(fontSize: AppType.small, height: 1.45)),
+          ),
+          const SizedBox(width: 8),
+          ReadOnlyGate(
+            label: '重算抽成',
+            child: TextButton(key: const Key('fee-recalc'), onPressed: () => _recalcFees(m), child: const Text('重算抽成')),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _recalcFees(List<(RevenueEntry, double, double)> m) async {
+    final picks = [for (final x in m) _FeePick(x.$1, x.$2, x.$3)];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        final sum = picks.where((p) => p.on).fold<double>(0, (a, p) => a + p.now - p.had);
+        return AlertDialog(
+          title: const Text('照現在的抽成 % 重算'),
+          content: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('只重算勾的日子的外送抽成，收款金額、備註都不動。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              for (final p in picks)
+                CheckboxListTile(
+                  key: Key('fee-pick-${p.e.bizDate.month}-${p.e.bizDate.day}'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: p.on,
+                  onChanged: (v) => set(() => p.on = v ?? false),
+                  title: Text('${p.e.bizDate.month}/${p.e.bizDate.day}：${ntd(p.had)} → ${ntd(p.now)}'),
+                ),
+              const SizedBox(height: 6),
+              Text('本月損益${sum >= 0 ? '多扣' : '少扣'} ${ntd(sum.abs())}', style: const TextStyle(fontWeight: FontWeight.w600)),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+            FilledButton(
+                key: const Key('fee-recalc-go'),
+                onPressed: picks.any((p) => p.on) ? () => Navigator.pop(c, true) : null,
+                child: const Text('重算')),
+          ],
+        );
+      }),
+    );
+    if (ok != true || !mounted) return;
+    final days = [for (final p in picks) if (p.on) p.e.bizDate];
+    try {
+      final r = await AppScope.of(context).repo.revenueFeeRecalc(widget.membership.storeId, days);
+      markOverviewDataChanged();
+      if (mounted) showMessage(context, '已重算 ${r.days} 天：外送抽成 ${ntd(r.before)} → ${ntd(r.after)}', top: true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+    if (mounted) _reload();
+  }
+
   /// 這店營收是否由 Dropbox 日報表同步（隱城、小城外都是）
   bool get _excelSynced => StoreFeatures.ofStore(widget.membership.storeId).excelSynced;
 
@@ -375,7 +445,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
               onChanged: _switchMonth,
             );
             if (data.first == null && list.isEmpty) {
-              return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 96), children: [
+              // 最後一張卡片要整張捲得到浮動按鈕上面（BIZ-1218 #23）
+              return ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 128), children: [
                 if (banner != null) banner,
                 if (_canImport) _importEntry(),
                 if (_canExportOnly) _exportEntry(),
@@ -416,6 +487,9 @@ class _RevenueScreenState extends State<RevenueScreen> {
                 ),
               if (_canImport) _importEntry(),
               if (_canExportOnly) _exportEntry(),
+              // 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：老闆、店長可以勾選、看差額、重算
+              if (widget.membership.isManager && deliveryFeeMismatches(data.entries, data.lines).isNotEmpty)
+                _feeMismatchCard(data),
               // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到昨天和今天，不算星期平均
               if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
                 Padding(
@@ -454,7 +528,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
                 // 月份只有幾天、清單不滿一頁也要能下拉更新
                 physics: const AlwaysScrollableScrollPhysics(),
                 // 底部留 96：浮動按鈕高 56＋邊距 16，再多一點，捲到底最後一列才不會被蓋住
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 128),
                 itemCount: list.length + offset,
                 separatorBuilder: (_, __) => const SizedBox(height: 8),
                 itemBuilder: (_, i) {
@@ -486,6 +560,13 @@ class _RevenueScreenState extends State<RevenueScreen> {
 }
 
 /// 營收頁一次載入的資料：[month] 是這批資料的月份（換月份載入中，畫面上的月份列可能已經是下一個月）
+class _FeePick {
+  _FeePick(this.e, this.had, this.now);
+  final RevenueEntry e;
+  final double had, now;
+  bool on = true;
+}
+
 class _RevenueData {
   const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines);
   final DateTime month;
@@ -1359,13 +1440,20 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   List<Widget> _cashCountFields() {
     final drawer = _lineSet.drawerLine;
     final d = _draft;
-    final fee = d.deliveryFee ?? 0;
+    // 存下去會是多少（BIZ-1218 #01）：只改備註、來客數，照原本存的，不照現在的 % 重算
+    final feeNow = d.deliveryFee ?? 0;
+    final fee = _useLines ? deliveryFeeAfterSave(_existing, d.lines ?? const {}, _lineSet) : feeNow;
     final diff = d.cashDiff;
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
     return [
-      if (fee > 0) ...[
+      if (fee > 0 || feeNow > 0) ...[
         const SizedBox(height: 8),
         Text('外送抽成 ${ntd(fee)}（記在本月損益）', key: const Key('delivery-fee-note'), style: muted),
+      ],
+      if ((fee - feeNow).abs() >= 1) ...[
+        const SizedBox(height: 4),
+        Text('這天記的是當時的抽成 %；只改備註、來客數不會照現在的 % 重算（會是 ${ntd(feeNow)}）。要重算，到營收頁上面按「重算抽成」',
+            key: const Key('delivery-fee-old'), style: muted),
       ],
       if (drawer != null) ...[
         const SizedBox(height: 12),

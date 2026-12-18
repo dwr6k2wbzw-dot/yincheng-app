@@ -288,3 +288,39 @@ String? swapKindNote(ShiftPerson a, ShiftPerson b) {
   return '${full.label}是正職、${part.label}是兼職：對調後正職會排到兼職的時段、兼職會排到正職的班別，'
       '薪資照各自的計薪方式算。確定要這樣換嗎？';
 }
+
+/// 營業時間內沒人上班的時段（BIZ-1218 #10：咖啡廳週三只排 12–20、16–20，08:00 開店沒人，人數卻顯示夠）。
+/// [open]、[close] 是營業時間「HH:mm」（打烊比開門早＝過半夜）；[shifts] 是那天每個上班的人的時段「08:00-16:00」。
+/// 回「08:00–12:00」這種字串（不到 30 分鐘的空檔不算）；營業時間沒設、看不懂回空的
+List<String> uncoveredTimes(String? open, String? close, Iterable<String> shifts) {
+  int? min(String? s) {
+    final m = RegExp(r'^(\d{1,2}):(\d{2})').firstMatch(s ?? '');
+    return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+  }
+  final o = min(open), c0 = min(close);
+  if (o == null || c0 == null || o == c0) return const [];
+  final c = c0 < o ? c0 + 1440 : c0;
+  // 每個人的時段攤到營業那段時間上（過半夜的、隔天凌晨的都對得上）
+  final cover = <(int, int)>[];
+  for (final s in shifts) {
+    final p = s.split(RegExp(r'\s*[-~–]\s*'));
+    if (p.length != 2) continue;
+    final a = min(p[0]), b0 = min(p[1]);
+    if (a == null || b0 == null) continue;
+    final b = b0 <= a ? b0 + 1440 : b0;
+    for (final k in const [-1440, 0, 1440]) {
+      final lo = a + k < o ? o : a + k, hi = b + k > c ? c : b + k;
+      if (hi > lo) cover.add((lo, hi));
+    }
+  }
+  cover.sort((x, y) => x.$1.compareTo(y.$1));
+  String t(int m) => '${((m ~/ 60) % 24).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+  final gaps = <String>[];
+  var at = o;
+  for (final r in cover) {
+    if (r.$1 > at && r.$1 - at >= 30) gaps.add('${t(at)}–${t(r.$1)}');
+    if (r.$2 > at) at = r.$2;
+  }
+  if (c > at && c - at >= 30) gaps.add('${t(at)}–${t(c)}');
+  return gaps;
+}

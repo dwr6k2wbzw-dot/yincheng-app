@@ -109,6 +109,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Map<String, SpecialLeave>? _leave; // 特休自動算（ops 0138；null＝資料庫還沒更新，照舊手動填）
   // V／O 的時間（ops 0127「班的時間」）：用 V／O 記號的店（隱城），月統計的總時數照它算（老闆 2026-12-02）
   List<ShiftMarkTime> _markTimes = const [];
+  // 營業時間（BIZ-1218 #10，只在公版）：班表標出營業時間內沒人上班的時段；讀不到就不標
+  StoreHours? _hours;
   // 上個月底的未休／補休（老闆 2026-12-02 自動累計）；null＝讀不到，照舊只顯示手動填的
   Map<String, double>? _comp;
   bool _started = false;
@@ -305,6 +307,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     ]);
     // 公布狀態（ops 0247）：讀不到就不顯示，不擋班表
     final pub = await _repo.shiftMonthStatus(_store, m).then<ShiftMonthStatus?>((v) => v, onError: (_) => null);
+    final hours = AppConfig.selfSignup
+        ? await _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null)
+        : null;
     if (r.length > 3) {
       _photoAi = (r[3] as String?) ?? 'subscription';
       _photoAiLoaded = true;
@@ -317,6 +322,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _setup = r[1] as ShiftPlanSetup?;
       _leave = r[2] as Map<String, SpecialLeave>?;
       _markTimes = t;
+      _hours = hours;
       _comp = c;
       _pub = pub;
       if (_weekView) {
@@ -1102,7 +1108,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ]),
             if (_setup != null)
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
-                  AppConfig.selfSignup ? '紅色「3/4」＝排了 3 人、要 4 人' : '紅色＝比需要的人少'),
+                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
           ]);
           return RefreshIndicator(
             onRefresh: () async => _reload(),
@@ -1237,6 +1243,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 if (AppConfig.selfSignup) ...[legend, const SizedBox(height: 8)],
                 if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
                 SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
+                _gapNote(cols),
               ],
               if (!AppConfig.selfSignup) ...[const SizedBox(height: 8), legend],
               if (_codeHours != null)
@@ -1726,15 +1733,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null)) &&
                     cd.staffing(day) < dayNeed(cm, day, c.setup);
                 final need = dayNeed(cm, day, c.setup);
+                final gap = !short && _gapsOn(c).isNotEmpty;
                 return cell(
                   // 公版：少人的那天直接寫「排了幾人／要幾人」，不用對照圖例（ZG-10）
-                  Text(short && AppConfig.selfSignup ? '${cd.staffing(day)}/$need' : '${cd.staffing(day)}',
-                      semanticsLabel: short ? '${cd.staffing(day)} 人，少 ${need - cd.staffing(day)} 人' : null,
+                  Text(short && AppConfig.selfSignup ? '${cd.staffing(day)}/$need' : '${cd.staffing(day)}${gap ? '!' : ''}',
+                      semanticsLabel: short
+                          ? '${cd.staffing(day)} 人，少 ${need - cd.staffing(day)} 人'
+                          : gap
+                              ? '${cd.staffing(day)} 人，${_gapsOn(c).join('、')} 沒人上班'
+                              : null,
                       style: TextStyle(
                           fontSize: AppType.small,
                           fontWeight: FontWeight.w800,
-                          color: short ? AppColors.bad : AppColors.primary)),
-                  bg: short ? AppColors.bad.withValues(alpha: 0.18) : null,
+                          color: short || gap ? AppColors.bad : AppColors.primary)),
+                  bg: short || gap ? AppColors.bad.withValues(alpha: 0.18) : null,
                 );
               }(),
             sum(''),
@@ -1752,6 +1764,46 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       '剩餘＝起算的天數 − 班表上劃「特休」的天數 ＋ 照到職日自動加的天數。起算的天數點名字可以改。\n'
       '自動加照勞基法：滿半年 3 天、1 年 7 天、2 年 10 天、3～4 年 14 天、5～9 年 15 天，10 年起每年多 1 天，最多 30 天；'
       '加的天數到那天才算，之後排的特休排上去就先扣。沒填到職日不會自動加。';
+
+  /// 這一天營業時間內沒人上班的時段（BIZ-1218 #10，只在公版）。還沒排、公休、有人的班沒設時間（算不出來）都回空的
+  List<String> _gapsOn(_Col c) {
+    final h = _hours;
+    if (!c.ok || h == null || !h.hasHours) return const [];
+    final cd = c.data!, day = c.day!, date = c.date!;
+    if (h.closed.contains(date.weekday)) return const [];
+    final cm = DateTime(date.year, date.month);
+    if (c.setup != null && dayNeed(cm, day, c.setup) == 0) return const [];
+    final shifts = <String>[];
+    for (final p in cd.people) {
+      final m = cd.mark(p.id, day);
+      if (!ShiftMonth.isOn(m)) continue;
+      final t = ShiftMonth.isRange(m)
+          ? m
+          : (m == 'V' || m == 'O')
+              ? markTimeOn(_markTimes, m!, date)
+              : _codeTimes[m];
+      if (t == null || t.isEmpty) return const []; // 有人的班沒設時間：算不出來，不標
+      shifts.add(t);
+    }
+    if (shifts.isEmpty) return const []; // 這天還沒排
+    return uncoveredTimes(h.open, h.close, shifts);
+  }
+
+  /// 週格下面一行：哪幾天、幾點到幾點沒人上班
+  Widget _gapNote(List<_Col> cols) {
+    final rows = [
+      for (final c in cols)
+        if (_gapsOn(c) case final g when g.isNotEmpty)
+          '${c.date!.month}/${c.date!.day}（${const ['日', '一', '二', '三', '四', '五', '六'][c.date!.weekday % 7]}）${g.join('、')}'
+    ];
+    if (rows.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      key: const Key('schedule-gaps'),
+      padding: const EdgeInsets.fromLTRB(4, 10, 4, 0),
+      child: Text('營業時間內沒人上班：${rows.join('；')}',
+          style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.45)),
+    );
+  }
 
   /// 用 V／O 的店（隱城）一格幾小時：時段照實際時間；V、O 照「班的時間」（那天的星期另設的優先）。
   /// null＝有上班但沒設時間，算不出時數。

@@ -94,6 +94,14 @@ const helpGuides = <HelpGuide>[
 
 /// 常見問題：(問題, 回答)
 const helpFaq = <(String, String)>[
+  // BIZ-1218 #16：問「本店 12 月客單價怎麼算」「飲品成本率怎麼算」找不到
+  (
+    '客單價、成本率怎麼算？（酒水、飲品、餐點成本率）',
+    '客單價＝營收 ÷ 來客數，只算有填來客數的日子；總覽客單價下面寫「有客數 N/M 天」。'
+        '各類成本率＝那一類的進貨 ÷ 那一類的營收，例如酒水成本率＝酒水進貨 ÷ 酒水收入（咖啡廳叫飲品、餐點，餐廳叫飲料、餐點）。'
+        '進貨成本率＝進貨（不含雜項）÷ 營收；雜項另外算，是占總營收的比例。'
+        '數字都在總覽「進貨成本率」那一段；退貨會扣掉，按了「成本算到下個月」的進貨算在下個月。',
+  ),
   // GPT63D-07：搜「跨月」什麼都找不到
   (
     '跨月怎麼算？月底買、下個月才用的進貨，跨夜、跨年的班',
@@ -300,7 +308,50 @@ const helpSynonyms = <List<String>>[
   ['月費', '費用', '價錢', '收費', '方案', '訂閱'],
   ['匯出', '備份', '下載'],
   ['試用', '到期', '過期', '只能看', '開通'],
+  // BIZ-1218 #16
+  ['客單', '客單價', '平均消費'],
+  ['成本率', '酒水成本率', '飲品成本率', '餐點成本率', '飲料成本率', '進貨成本率'],
+  ['低消', '最低消費', '每人低消'],
+  ['抽成', '外送抽成', '平台抽成', '外送平台'],
+  ['雜項', '雜支', '其他支出'],
+  ['勞健保', '勞保', '健保', '勞退'],
 ];
+
+/// 整句問的時候，問句裡這些字不算關鍵字（BIZ-1218 #16：「怎麼設定每人低消，讓客人在訂位頁看到？」整句找不到）
+const _fillers = ['怎麼', '如何', '為什麼', '為何', '什麼', '哪裡', '哪個', '可以', '要怎麼', '請問', '請列', '本店', '這個', '那個',
+  '我們', '我的', '我要', '我想', '一下', '的', '了', '嗎', '呢', '吧', '在', '把', '讓', '跟', '和', '與', '還', '卻', '是', '有', '要', '會', '就', '都', '也'];
+
+/// 整句問：拆成認得的詞＋剩下兩個字一組，照中了幾個排，最多回 [limit] 個（至少要中兩個，或中一個認得的詞）
+List<T> _rank<T>(List<T> all, String Function(T) text, String query, {int limit = 5}) {
+  var q = query.toLowerCase().replaceAll(RegExp(r'[\s，。、？！?!,.：:；;（）()「」0-9a-z]+'), ' ');
+  for (final f in _fillers) {
+    q = q.replaceAll(f, ' ');
+  }
+  final known = <String>{}, grams = <String>{};
+  for (final chunk in q.split(RegExp(r'\s+')).where((w) => w.isNotEmpty)) {
+    final vocab = [for (final g in helpSynonyms) ...g];
+    for (final t in _terms(chunk)) {
+      if (vocab.contains(t)) {
+        known.add(t);
+      } else {
+        for (var i = 0; i + 1 < t.length; i++) {
+          grams.add(t.substring(i, i + 2));
+        }
+      }
+    }
+  }
+  if (known.isEmpty && grams.isEmpty) return const [];
+  final scored = <(T, int)>[];
+  for (final x in all) {
+    final t = text(x).toLowerCase();
+    final k = known.where((w) => _termHit(t, w)).length;
+    final g = grams.where(t.contains).length;
+    final score = k * 3 + g;
+    if (k > 0 || g >= 2) scored.add((x, score));
+  }
+  scored.sort((a, b) => b.$2.compareTo(a.$2));
+  return [for (final e in scored.take(limit)) e.$1];
+}
 
 /// 把一個搜尋字拆成認得的詞（最長的先比）＋剩下的字：「邀請員工」→「邀請」「員工」
 List<String> _terms(String word) {
@@ -347,7 +398,9 @@ bool _looseHit(String text, String query) {
 List<T> _search<T>(List<T> all, String Function(T) text, String query) {
   final exact = [for (final x in all) if (_hit(text(x), query)) x];
   if (exact.isNotEmpty || _words(query).isEmpty) return exact;
-  return [for (final x in all) if (_looseHit(text(x), query)) x];
+  final loose = [for (final x in all) if (_looseHit(text(x), query)) x];
+  if (loose.isNotEmpty) return loose;
+  return _rank(all, text, query); // 整句問（BIZ-1218 #16）
 }
 
 List<HelpGuide> searchGuides(String query) => _search(helpGuides, (g) => g._text, query);

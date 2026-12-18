@@ -97,6 +97,18 @@ Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, Onboardi
   markOverviewDataChanged(); // 回來時總覽的卡片、整頁清單重讀進度
 }
 
+/// 記下最想先解決什麼。選「現場、外帶為主」時，訂位那兩件一起記成略過——記在略過清單裡，之後按「放回來」才放得回來
+/// （BIZ-1218 #18；Codex P2：原本每次算的時候硬標略過，按了放回來也沒用）
+Future<void> _saveFocus(String store, String focus) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(startFocusKey(store), focus);
+    if (focus == 'walkin') {
+      await prefs.setStringList(startSkipKey(store), {...?prefs.getStringList(startSkipKey(store)), ...walkinSkips}.toList());
+    }
+  } catch (_) {}
+}
+
 Future<void> _setSkip(String store, String id, bool skip) async {
   final prefs = await SharedPreferences.getInstance();
   final cur = {...?prefs.getStringList(startSkipKey(store))};
@@ -157,9 +169,7 @@ class _StartTodoCardState extends State<StartTodoCard> {
   }
 
   Future<void> _pick(String focus) async {
-    try {
-      await (await SharedPreferences.getInstance()).setString(startFocusKey(_store), focus);
-    } catch (_) {}
+    await _saveFocus(_store, focus);
     await _load();
   }
 
@@ -244,9 +254,7 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
   }
 
   Future<void> _pick(String focus) async {
-    try {
-      await (await SharedPreferences.getInstance()).setString(startFocusKey(_store), focus);
-    } catch (_) {}
+    await _saveFocus(_store, focus);
     _reload();
   }
 

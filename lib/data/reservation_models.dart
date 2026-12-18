@@ -362,6 +362,44 @@ List<String> reservationEntryWarnings(DateTime date, String slotTime, int party,
   return out;
 }
 
+/// 換日時間（預設凌晨 6 點）前的時段是這個營業日晚上之後的凌晨（BIZ-1218 #04）：
+/// 「00:30」寫成「00:30（12/19 凌晨）」，客人、員工才不會以為是 12/18 剛過半夜那個 00:30。不是凌晨的回 null
+String? afterMidnightTag(DateTime bizDay, String time) {
+  final p = time.split(':');
+  final h = p.isEmpty ? null : int.tryParse(p[0]);
+  final m = p.length < 2 ? null : int.tryParse(p[1]);
+  if (h == null || m == null || !beforeBizCutoff(h * 60 + m)) return null;
+  final n = DateTime(bizDay.year, bizDay.month, bizDay.day + 1);
+  return '${n.month}/${n.day} 凌晨';
+}
+
+/// 還沒到訂位時間就要標未到時的提醒（BIZ-1218 #06）：「離 12/18 12:00 還有 11 小時 50 分」；時間已經到了回 null
+String? noShowTooEarlyText(Reservation r, DateTime taipeiWallNow) {
+  final at = reservationAt(r);
+  if (at == null) return null;
+  final now = DateTime.utc(taipeiWallNow.year, taipeiWallNow.month, taipeiWallNow.day, taipeiWallNow.hour, taipeiWallNow.minute);
+  final left = at.difference(now).inMinutes;
+  if (left <= 0) return null;
+  final when = '${at.month}/${at.day} ${r.time}';
+  if (left >= 24 * 60) return '離 $when 還有 ${left ~/ (24 * 60)} 天';
+  final h = left ~/ 60, m = left % 60;
+  return '離 $when 還有 ${h > 0 ? '$h 小時${m > 0 ? ' $m 分' : ''}' : '$m 分鐘'}';
+}
+
+/// 當天訂位截止的時間：早上 6 點前的算那天晚上之後的凌晨（ops 0295），寫「01:00（半夜）」
+String cutoffText(String hhmm) {
+  final t = hm(hhmm);
+  final p = t.split(':');
+  final h = int.tryParse(p.first), m = p.length < 2 ? null : int.tryParse(p[1]);
+  return h != null && m != null && h * 60 + m < 360 ? '$t（半夜）' : t;
+}
+
+/// 「00:30（12/19 凌晨）」；不是凌晨就照原本的時間
+String slotTimeText(DateTime bizDay, String time) {
+  final tag = afterMidnightTag(bizDay, time);
+  return tag == null ? time : '$time（$tag）';
+}
+
 /// 訂位那一刻（台北牆上時鐘；換日時間（預設凌晨 6 點）前的時段算營業日的隔天凌晨）；時間格式不對回 null
 DateTime? reservationAt(Reservation r) {
   final p = r.time.split(':');

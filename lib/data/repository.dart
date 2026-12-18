@@ -327,6 +327,8 @@ abstract class Repository {
 
   // 營收分類與收款方式（ops 0185，公版）：每家店自己的；沒有（隱城、小城外、0185 之前的店）＝空的，用原本的固定欄位
   Future<RevenueLineSet> revenueLines(String storeId);
+  /// 外送抽成照現在的抽成 % 重算這幾天（ops 0297，BIZ-1218 #01；老闆、店長）。收款金額不動；回幾天、重算前後的合計
+  Future<({int days, double before, double after})> revenueFeeRecalc(String storeId, List<DateTime> days);
   /// 手機裡存的上次資料（總覽先顯示用）；沒有＝null
   RevenueLineSet? peekRevenueLines(String storeId);
   /// 新增（[id] 空白）或修改一個；回傳 id。只有老闆；已經有營收用到的不能改算在哪一格

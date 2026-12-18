@@ -62,6 +62,8 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMixin {
   // 選到哪一頁記分頁名稱、不記位置：打卡頁（ops 0112）是背景讀到才插在最前面，原本選的頁不會跳成別頁
   String? _tabLabel;
+  // 畫面上是哪家店（切店時收掉上一家的提示條，BIZ-1218 #26）
+  String? _shownStore;
   // 營收頁看的月份：頁面以店家 id 當 key，切換店家會重建，月份記在這裡才能停在原本的月份（老闆 2026-11-25）
   DateTime? _revenueMonth;
   // 切換分頁時整頁淡入（不重建頁面，各頁的捲動位置、輸入都保留）
@@ -144,6 +146,13 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     if (cur != null && !state.loading) maybeShowInstallHint(context);
     // 公版：桌面上的名字、圖示換成這家店的（切店、改店名也跟著換）
     if (cur != null && !state.loading) syncHomeIcon(state.repo, cur).ignore();
+    // 切到別家店：上一家的提示條（例如「已完成盤點」）收掉，不要留到這一家（BIZ-1218 #26）
+    if (cur != null && _shownStore != null && _shownStore != cur.storeId) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ScaffoldMessenger.maybeOf(context)?.clearSnackBars();
+      });
+    }
+    if (cur != null) _shownStore = cur.storeId;
     final msg = state.inviteResult;
     if (msg != null && !state.loading) {
       state.inviteResult = null;
@@ -354,7 +363,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                     // 公版電腦版面：AI、交接兩個圖示下面加字，不然對話框圖示常被當成交接（GPT63D-08）；手機照舊只有圖示
                     // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名，打開時帶目前的分頁；兩家店照舊叫 AI 助理
                     if (canUseAssistant(m))
-                      wideBar
+                      wideBar || widget.saasNav // 公版手機也加字（BIZ-1218 #25：第一次點到小掌櫃，第二次才進交接）
                           ? LabeledIconButton(
                               key: ValueKey('ai-${m.storeId}'),
                               icon: const Icon(Icons.forum_outlined),
@@ -369,7 +378,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               onPressed: () => _openAssistant(m, labels[tab]),
                             ),
                     if (m.sees('handover'))
-                      HandoverButton(key: ValueKey('ho-${m.storeId}'), membership: m.inArea('handover')!, labeled: wideBar),
+                      HandoverButton(
+                          key: ValueKey('ho-${m.storeId}'), membership: m.inArea('handover')!, labeled: wideBar || widget.saasNav),
                     NotificationBell(
                       key: ValueKey('bell-${m.storeId}'),
                       membership: m,

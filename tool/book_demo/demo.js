@@ -31,7 +31,10 @@
       (b.status === 'confirmed' || b.status === 'arrived'));
     const days = [];
     let todayClosedAt = null;
-    for (let i = 0; i < (s.days_ahead || 14); i++) {
+    // ops 0295：當天截止設在半夜以後（例如 01:00），過了半夜還沒截止前，昨晚（營業日）還沒到的凌晨時段也能訂
+    const cut0 = String(s.same_day_cutoff || '24:00').slice(0, 5);
+    const lateOpen = hm < '06:00' && cut0 < '06:00' && hm < cut0;
+    for (let i = lateOpen ? -1 : 0; i < (s.days_ahead || 14); i++) {
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7; // 1＝週一…7＝週日（同資料庫）
       const sp = (c.special || {})[date] || {}; // App 設的特殊日期：整天不開放、改名額（Codex 審查）
@@ -41,10 +44,13 @@
       const maxLarge = cap('max_large', s.max_large_groups_per_day), large = s.large_party_size || 4;
       const wk = (s.weekday_slot_times || {})[String(dow)];
       let slots = ((wk && wk.length) ? wk : (s.slot_times || [])).map((t) => String(t).slice(0, 5));
-      if (date === today) {
-        const cut = String(s.same_day_cutoff || '24:00').slice(0, 5);
-        // 過了當天截止：今天不列（同正式的 reservation_first_day），回截止時間（ops 0219）
-        if (hm >= cut) { todayClosedAt = cut; continue; }
+      if (i === -1) {
+        slots = slots.filter((t) => t < '06:00' && t > hm); // 昨晚之後的凌晨，還沒到的才列（ops 0295）
+      } else if (date === today) {
+        const cut = cut0;
+        // 過了當天截止：今天不列（同正式的 reservation_first_day），回截止時間（ops 0219）；
+        // 早上 6 點前的截止時間是今晚之後的凌晨，白天不算過了（ops 0295）
+        if (cut >= '06:00' && hm >= cut) { todayClosedAt = cut; continue; }
         slots = slots.filter((t) => t < '06:00' || t > hm); // 早上 6 點前的時段是今晚之後的凌晨（ops 0239）
       }
       // 這天的訂位：訂位頁送出的＋App 那邊的（電話訂位、範例店的；現場客、匯入的不算，App 寫在 c.app）

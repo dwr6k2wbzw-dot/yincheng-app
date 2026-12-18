@@ -123,7 +123,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
           children: [
-            Text('同一個帳號、同一個方案，再開一家店。兩家的帳分開記，店名旁邊可以切換。',
+            Text('同一個帳號、同一個方案，再開一家店。每家店的帳分開記，店名旁邊可以切換。',
                 style: TextStyle(color: AppColors.muted, height: 1.5)),
             const SizedBox(height: 16),
             SectionCard(
@@ -175,7 +175,7 @@ class _AddBranchScreenState extends State<AddBranchScreen> {
                 enabled: !_busy,
                 onChanged: (k) => setState(() => _kind = k)),
             const SizedBox(height: 16),
-            Text('員工、班表、訂位都從空白開始：建好後照總覽的「新手待辦」一步一步來。同一個人兩家都要上班，在分店再邀請他一次。',
+            Text('員工、班表、訂位都從空白開始：建好後照總覽的「新手待辦」一步一步來。同一個人在幾家店都要上班，在分店再邀請他一次。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

@@ -819,6 +819,25 @@ ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstima
   return ScheduleFill(v, exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed);
 }
 
+/// 一次帶入班表時數（BIZ-1218 #17：沒開打卡的店，每個兼職要一個一個點開、帶入、捲到底存）：
+/// 時薪、日薪，還是草稿、可以改、沒有打卡帶入值，**還沒手動改過時數／天數**，班表算得出來而且跟現在的不一樣的人。
+/// 手動改過的不列（老闆自己決定的數字不蓋掉）
+List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> rows, PayrollEstimate? est) {
+  final sched = {for (final s in est?.rows ?? const <PayrollEstimateRow>[]) s.personId: s};
+  final out = <({PayrollRow row, ScheduleFill fill})>[];
+  for (final r in rows) {
+    if (r.status != 'draft' || !r.editable || r.hidden || r.exempt || r.missingRate) continue;
+    final daily = r.payType == 'daily';
+    if (daily ? r.daysOverride != null : r.hoursOverride != null) continue;
+    final f = scheduleFill(payType: r.payType, auto: daily ? r.autoDays : r.autoHours, sched: sched[r.personId]);
+    if (f == null) continue;
+    final now = (daily ? r.days : r.hours) ?? 0;
+    if ((now - f.value).abs() < 1e-9) continue;
+    out.add((row: r, fill: f));
+  }
+  return out;
+}
+
 /// 發布薪資前要提醒的事（實測 12/9：12/9 就能發布 12 月薪資；兼職 0 小時、$0，班表有 108 小時也沒提醒）。
 /// 只提醒、不擋：月份還沒過完；時薪、日薪的人帶入的時數或天數是 0，但班表上有班。
 List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {

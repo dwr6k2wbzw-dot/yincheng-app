@@ -535,6 +535,8 @@ Future<List<String>?> pickTables(BuildContext context,
     backgroundColor: AppColors.card,
     builder: (c) => StatefulBuilder(builder: (c, set) {
       final seats = act.where((t) => sel.contains(t.id)).fold<int>(0, (s, t) => s + t.seats);
+      final chosenNow = act.where((t) => sel.contains(t.id)).toList();
+      final cannotJoin = chosenNow.length > 1 ? [for (final t in chosenNow) if (!t.combinable) t.name] : const <String>[];
       return SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.of(c).size.height * 0.8),
@@ -584,6 +586,15 @@ Future<List<String>?> pickTables(BuildContext context,
                         ),
                     ]),
             ),
+            if (cannotJoin.isNotEmpty)
+              Padding(
+                key: const Key('table-cannot-join'),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text(
+                    '${cannotJoin.join('、')} 沒有打開「可以跟旁邊的桌子併桌」，不能跟別桌一起排。'
+                    '要併桌：訂位設定 → 桌位 → 點這張桌，打開那個開關。',
+                    style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.45)),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Row(children: [
@@ -592,14 +603,9 @@ Future<List<String>?> pickTables(BuildContext context,
                 TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: () async {
+                  onPressed: cannotJoin.isNotEmpty ? null : () async {
                     final chosen = act.where((t) => sel.contains(t.id)).toList();
                     // 併桌只能用「可併」的桌（Codex 審查）
-                    final bad = chosen.length > 1 ? chosen.where((t) => !t.combinable).map((t) => t.name).toList() : const <String>[];
-                    if (bad.isNotEmpty) {
-                      showMessage(c, '${bad.join('、')} 設定成不能併桌；要併桌請到桌位設定打開「可以併桌」', error: true);
-                      return;
-                    }
                     // 撞桌（第四份報告 #05）：選到這時段已經有人的桌，先講清楚是誰、幾點，確認了才排
                     final clash = [for (final t in chosen) if (busy.containsKey(t.id)) '${t.name}：${busy[t.id]!.join('、')}'];
                     if (clash.isNotEmpty) {
@@ -910,6 +916,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     final from = TextEditingController(text: '1');
     final to = TextEditingController(text: '6');
     final seats = TextEditingController(text: '2');
+    var comb = true; // BIZ-1218 #05：一排的桌通常可以併；預設打開，不想要可以取消
     String? err;
     ({List<String> add, List<String> skip})? plan() =>
         batchTablePlan(_all, prefix.text, int.tryParse(from.text.trim()) ?? -1, int.tryParse(to.text.trim()) ?? -1);
@@ -957,7 +964,14 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                   decimals: false,
                   decoration: InputDecoration(labelText: '每張最多坐幾位', errorText: err),
                   onChanged: (_) => set(() => err = null)),
-              const SizedBox(height: 10),
+              CheckboxListTile(
+                key: const Key('tables-batch-comb'),
+                contentPadding: EdgeInsets.zero,
+                value: comb,
+                onChanged: (v) => set(() => comb = v ?? false),
+                title: const Text('可以跟旁邊的桌子併桌'),
+              ),
+              const SizedBox(height: 4),
               Text(preview,
                   key: const Key('tables-batch-preview'),
                   style: TextStyle(color: pl == null || pl.add.isEmpty ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
@@ -987,7 +1001,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
     try {
       for (final (i, nm) in pl.add.indexed) {
         await _repo.saveReservationTable(
-            widget.storeId, ReservationTable(name: nm, seats: n, sort: nextSort + i, floor: floor));
+            widget.storeId, ReservationTable(name: nm, seats: n, combinable: comb, sort: nextSort + i, floor: floor));
         done++;
       }
       _changed = true;

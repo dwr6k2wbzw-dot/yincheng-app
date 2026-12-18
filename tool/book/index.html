@@ -279,6 +279,12 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   }
   // 名額以「整天」計算（0052）：每天幾組、幾位、大桌（4 位以上）幾組；公休／包場的日子不開放
   const large = () => info.large_party_size || 4;
+  // BIZ-1218 #04：早上 6 點前的時段是這天晚上之後的凌晨（ops 0239、0295），按鈕下面寫「12/19 凌晨」
+  function lateNight(d, t) {
+    if (!d || !t || t >= '06:00') return '';
+    const n = new Date(Date.parse(d + 'T00:00:00Z') + 864e5);
+    return T('lateNight', (n.getUTCMonth() + 1) + '/' + n.getUTCDate());
+  }
   function partyOk(d, p) {
     if (!d || d.closed || d.groups_left === 0) return false;
     if (d.guests_left != null && p > d.guests_left) return false;
@@ -288,7 +294,10 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
   // 成功頁的保留時間（ops 0219）：兩家店照原本那句；公版照店家設的分鐘數，沒開自動標未到就請客人晚到先來電
   function holdText() {
     if (!window.YC_SAAS) return T('hold');
-    return info && info.hold_minutes ? T('holdN', info.hold_minutes) : T('holdCall');
+    // BIZ-1218 #13：店家沒填電話就不叫客人來電；有填就把電話寫出來
+    const tel = info && info.phone;
+    if (info && info.hold_minutes) return tel ? T('holdN', info.hold_minutes) + ' ' + T('telIs', tel) : T('holdNNoTel', info.hold_minutes);
+    return tel ? T('holdCall') + ' ' + T('telIs', tel) : T('holdCallNoTel');
   }
   function render() {
     $('party').textContent = party;
@@ -301,13 +310,13 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     if (cur && cur.slots.some(s => s.time === time && s.left === 0)) time = null;
     $('slots').innerHTML = (cur && !cur.closed ? cur.slots : []).map(s =>
       '<button type="button" class="chip' + (s.time === time ? ' on' : '') + '" data-t="' + s.time + '"' + (ok && s.left !== 0 ? '' : ' disabled') + '>' + s.time +
-        (s.left === 0 && ok ? '<small>' + T('slotFull') + '</small>' : '') + '</button>'
+        (s.left === 0 && ok ? '<small>' + T('slotFull') + '</small>' : (lateNight(day, s.time) ? '<small>' + lateNight(day, s.time) + '</small>' : '')) + '</button>'
     ).join('') || '<p class="note">' + T('noSlots') + '</p>';
     let msg = '';
     if (cur && !cur.closed) {
-      if (cur.groups_left === 0 || cur.guests_left === 0) msg = T('dayFull');
+      if (cur.groups_left === 0 || cur.guests_left === 0) msg = T(info.phone ? 'dayFull' : 'dayFullNoTel');
       else if (cur.guests_left != null && party > cur.guests_left) msg = T('dayLeft', cur.guests_left);
-      else if (cur.large_left != null && party >= large() && cur.large_left < 1) msg = T('largeFull', large());
+      else if (cur.large_left != null && party >= large() && cur.large_left < 1) msg = T(info.phone ? 'largeFull' : 'largeFullNoTel', large());
       else if (cur.guests_left != null && cur.guests_left <= 6) msg = T('fewLeft', cur.guests_left);
     }
     // 特殊日期有寫說明（沒公休、只改名額的日子）也顯示給客人看（Codex 審查）

@@ -796,8 +796,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
       showMessage(
           context,
           r.overlapped.isEmpty
-              ? '已完成盤點（${lines.length} 項）'
-              : '已完成盤點（${lines.length} 項）。${r.overlapped.join('、')} 剛剛也有人盤過，以你這次的為準');
+              ? '${widget.membership.storeName}已完成盤點（${lines.length} 項）'
+              : '${widget.membership.storeName}已完成盤點（${lines.length} 項）。${r.overlapped.join('、')} 剛剛也有人盤過，以你這次的為準');
       Navigator.pop(context, true);
     } catch (e) {
       _triedRid = rid;

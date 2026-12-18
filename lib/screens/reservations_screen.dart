@@ -406,7 +406,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       if (!_showHidden && isHidden(r)) continue;
       byTime.putIfAbsent(r.time, () => []).add(r);
     }
-    final times = byTime.keys.toList()..sort();
+    // 照營業日的先後排：凌晨 00:30 排在晚上 23:30 後面（BIZ-1218 #04：原本照字排，00:30 跑到最上面）
+    final times = byTime.keys.toList()..sort((a, b) => bizMinute(minutesOf(a)).compareTo(bizMinute(minutesOf(b))));
     final twoPane = isDesktop(context) && (_useTimeline || _useFloor);
     Widget timelinePane() => ReservationTimeline(
             key: ValueKey(_day),
@@ -448,6 +449,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               Text(t,
                   style: TextStyle(
                       fontSize: AppType.display, fontWeight: FontWeight.w600, height: 1, color: AppColors.primary, fontFeatures: tabular)),
+              if (afterMidnightTag(_day, t) case final tag?)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(tag, key: Key('res-after-midnight-$t'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ),
               const Spacer(),
               Text('${byTime[t]!.where((r) => r.active).fold<int>(0, (s, r) => s + r.party)} 位',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.body, fontFeatures: tabular)),
@@ -889,7 +895,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
-            title: Text('${r.name}・${r.party} 位・${r.time}', style: const TextStyle(fontWeight: FontWeight.w700)),
+            title: Text('${r.name}・${r.party} 位・${slotTimeText(r.date, r.time)}', style: const TextStyle(fontWeight: FontWeight.w700)),
             // 時間軸點進來也看得到電話與完整備註（老闆 2026-10-23）
             subtitle: Text(
               [
@@ -1056,11 +1062,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     }
     // 未到也先問（第四份報告 #29：取消有確認、未到一點就生效；未到會記進熟客的未到次數）
     if (v == 'no_show') {
+      // 還沒到訂位時間就標未到（BIZ-1218 #06：中午那組凌晨就被記了一次未到）：先寫還有多久
+      final early = noShowTooEarlyText(r, taipeiNow());
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          title: const Text('標成未到？'),
-          content: Text('${r.name}・${r.party} 位・${r.time}\n名額會釋出，這位客人的未到次數會加一。'),
+          title: Text(early == null ? '標成未到？' : '還沒到訂位時間'),
+          content: Text('${r.name}・${r.party} 位・${slotTimeText(r.date, r.time)}\n'
+              '${early == null ? '' : '$early。客人可能還會來；要釋出名額可以改成「取消」。\n'}'
+              '名額會釋出，這位客人的未到次數會加一。',
+              key: const Key('noshow-text')),
           actions: [
             TextButton(key: const Key('noshow-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
             FilledButton(key: const Key('noshow-go'), onPressed: () => Navigator.pop(c, true), child: const Text('標成未到')),
@@ -1468,6 +1479,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           ? null
           : slotOverText(widget.settings.maxGroupsPerSlot, others, time);
       if (slotOver != null) over.add(slotOver);
+      // 現場客不佔時段名額，但這時段網路訂位已經滿了，存好後說一聲（BIZ-1218 #20）
+      final walkInFull = raw == _walkInName ? slotOverText(widget.settings.maxGroupsPerSlot, others, time) : null;
       if (over.isNotEmpty) {
         final ok = await showDialog<bool>(
           context: context,
@@ -1503,7 +1516,12 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds);
       }
       if (mounted) {
-        showMessage(context, _editing ? '已儲存修改' : '已新增訂位', top: AppConfig.selfSignup);
+        showMessage(
+            context,
+            walkInFull != null
+                ? '已新增現場客。$time 網路訂位已滿 ${widget.settings.maxGroupsPerSlot} 組，現場客另外加、不佔網路名額'
+                : (_editing ? '已儲存修改' : '已新增訂位'),
+            top: AppConfig.selfSignup);
         // 新增的回訂位那天，列表跳過去（修改清單 #39：新增別天的訂位，存完看不到）
         Navigator.pop(context, _editing ? true : date);
       }
@@ -2038,12 +2056,13 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('當天訂位截止'),
-                subtitle: const Text('這個時間以後不接受當天的線上訂位', style: TextStyle(fontSize: AppType.small)),
-                trailing: Text(_cutoff, style: const TextStyle(fontSize: AppType.title)),
+                subtitle: const Text('這個時間以後不接受當天的線上訂位；設在半夜以後（例如 01:00），過了半夜還能訂當晚剩下的時段',
+                    style: TextStyle(fontSize: AppType.small)),
+                trailing: Text(cutoffText(_cutoff), key: const Key('settings-cutoff'), style: const TextStyle(fontSize: AppType.title)),
                 onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
           ]),
           _section(icon: Icons.groups_outlined, title: '名額與限制', children: [
-            _hint('每天名額不限用餐時間；空白＝不限；${AppConfig.selfSignup ? '店家自己新增的' : '電話訂位'}可超收'),
+            _hint('「每天」是整天加起來的總量，「每個時段」是同一個時間最多幾組；空白＝不限；${AppConfig.selfSignup ? '店家自己新增的' : '電話訂位'}可超收'),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: TextField(controller: _groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾組'))),
@@ -2065,7 +2084,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: '每個時段最多幾組',
-                      helperText: '空白＝不限。滿了客人就選不到那個時段；現場客不算',
+                      helperText: '只管客人在訂位頁訂的：滿了客人就選不到那個時段。店家自己新增可以超收，現場客不算。空白＝不限',
                       helperMaxLines: 2)),
             ],
             const SizedBox(height: 12),
@@ -2370,7 +2389,7 @@ class _ReservationSummaryCardState extends State<ReservationSummaryCard> with Wi
                       ? '今天還沒有訂位'
                       : '今天 ${list.length} 組・$guests 位';
           // 下一組：還沒到店、時間還沒到的最早時段（過了時間還沒來的不算，掌櫃功能測試 #3）
-          final waiting = [for (final r in upcomingReservations(list, taipeiNow())) r.time];
+          final waiting = [for (final r in upcomingReservations(list, taipeiNow())) slotTimeText(r.date, r.time)];
           // 卡片固定打開今天；點下面的新動態那一列才跳到那筆的日期、算看過（第三輪實測 #6）
           Future<void> open([DateTime? day, bool seen = false]) async {
             if (seen && _unread.isNotEmpty) await _markSeen();

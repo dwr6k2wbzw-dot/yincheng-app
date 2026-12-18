@@ -1325,7 +1325,13 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (!mounted) return;
       setState(() => _rates = _repo.payRates(widget.entry.personId));
-      showMessage(context, old == null ? '已新增' : '已修改。已經發布的薪資單不會跟著變');
+      // BIZ-1218 #24：薪資是另外存好的，跟下面「儲存」那顆分開講；提示放上面，不擋住按鈕
+      showMessage(
+          context,
+          old == null
+              ? '薪資已存好（不用再按儲存）。下面的電話、身分資料改了才要按「儲存」'
+              : '薪資已修改。已經發布的薪資單不會跟著變',
+          top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
