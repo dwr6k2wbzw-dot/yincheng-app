@@ -20,6 +20,7 @@ import '../data/store_features.dart';
 import '../data/repository.dart';
 import '../data/weekday_compare.dart';
 import '../theme.dart';
+import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/dot_leader.dart';
@@ -2563,7 +2564,7 @@ String _ratePct(double rate) {
             ExpenseItem(
                 id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow(),
-                payableDay: dayNow()),
+                payableDay: dayNow(), updatedAt: item?.updatedAt),
             isNew: item == null,
             // 改既有的：自己換過才寫，畫面可能還是舊的（還沒補標），只改金額不能把補標過的蓋回一般（審查 P2）
             withKind: kindShown && (item == null || kindNow() != item.breakevenKind),
@@ -2586,6 +2587,9 @@ String _ratePct(double rate) {
             top: true);
         _reload();
       }
+    } on StaleWrite catch (st) {
+      // 打開之後別人改過這筆（GPT CR-AC-04）：沒存；看最新的＝重讀明細
+      if (mounted && await showStaleDialog(context, st)) _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

@@ -1212,12 +1212,24 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     setState(() => _saving = true);
     try {
       final store = widget.membership.storeId, p = widget.entry.personId;
-      await _repo.saveStaffHr(store, p,
-          phone: _t(_phone),
-          emergencyContact: _t(_ec),
-          emergencyPhone: _t(_ep),
-          leaveDate: _leave,
-          payType: _canEditPay ? _payType : null);
+      // 只寫這次改了的欄位：開著這頁時別人設了離職日、改了緊急聯絡人，存電話不會蓋回去（GPT CR-HR-10）
+      final e = widget.entry;
+      String? n(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
+      final changed = {
+        if (_t(_phone) != n(e.phone)) 'phone',
+        if (_t(_ec) != n(e.emergencyContact)) 'ec',
+        if (_t(_ep) != n(e.emergencyPhone)) 'ep',
+        if (_leave != e.leaveDate) 'leave',
+      };
+      if (changed.isNotEmpty || (_canEditPay && _payType != e.payType)) {
+        await _repo.saveStaffHr(store, p,
+            phone: _t(_phone),
+            emergencyContact: _t(_ec),
+            emergencyPhone: _t(_ep),
+            leaveDate: _leave,
+            payType: _canEditPay ? _payType : null,
+            only: changed);
+      }
       if (_canEditHire && _hire != widget.entry.hireDate) await _repo.saveHireDate(store, p, _hire);
       if (_owner) await _repo.saveStaffIdentity(store, p, nationalId: _t(_nid), bankCode: _t(_bank), bankAccount: _t(_acct));
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）

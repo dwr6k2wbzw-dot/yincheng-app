@@ -230,6 +230,8 @@ class Purchase {
   bool nextMonth;
   /// 有沒有讀到「算到下個月」的記號（GPT63D-01）：讀記號失敗時改走不含記號的讀法，這時不能說成本算在當月
   final bool costMonthKnown;
+  /// 讀到時的修改時間原字串（ops 0308）：修改時帶著比，跟畫面上的內容是同一次讀的（GPT CR-AC-04、Codex P2）
+  final String? updatedAtRaw;
   DateTime get bookMonth => periodMonth ?? DateTime(purchaseDate.year, purchaseDate.month);
   DateTime get costMonth => nextMonth ? DateTime(bookMonth.year, bookMonth.month + 1) : bookMonth;
   bool get superseded => supersededBy != null;
@@ -254,6 +256,7 @@ class Purchase {
     this.periodMonth,
     this.nextMonth = false,
     this.costMonthKnown = true,
+    this.updatedAtRaw,
   });
 
   factory Purchase.fromRow(Map<String, dynamic> r) => Purchase(
@@ -276,6 +279,7 @@ class Purchase {
         nextMonth: switch (r['purchase_cost_shifts']) { final List l => l.isNotEmpty, final Map _ => true, _ => false },
         // 查詢有帶記號欄位（沒有記號是 null）才算讀到；退回不含記號的讀法時這一欄整個不在（GPT63D-01）
         costMonthKnown: r.containsKey('purchase_cost_shifts'),
+        updatedAtRaw: r['updated_at'] as String?,
       );
 }
 
@@ -934,8 +938,11 @@ class ExpenseItem {
   final String? payableKind;
   /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
+  /// 讀到時的修改時間（改的時候帶著比，打開之後被改過就不存；GPT CR-AC-04）
+  final String? updatedAt;
   ExpenseItem(
-      {required this.id,
+      {this.updatedAt,
+      required this.id,
       required this.name,
       required this.category,
       required this.amount,
@@ -954,6 +961,7 @@ class ExpenseItem {
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
         payableKind: payableKindOf(r['payable_kind']),
         payableDay: payableDayOf(r['payable_day']),
+        updatedAt: r['updated_at'] as String?,
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
   static int? payableDayOf(Object? v) => v is num && v >= 1 && v <= 31 ? v.toInt() : null;

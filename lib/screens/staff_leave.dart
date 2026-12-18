@@ -119,7 +119,8 @@ Future<bool> _saveLeave(BuildContext context, Membership membership, StaffEntry 
         phone: entry.phone,
         emergencyContact: entry.emergencyContact,
         emergencyPhone: entry.emergencyPhone,
-        leaveDate: day);
+        leaveDate: day,
+        only: const {'leave'}); // 只改離職日（GPT CR-HR-10）
     for (final s in later) {
       await repo.setShift(membership.storeId, entry.personId, s.date, null);
     }
@@ -215,7 +216,8 @@ Future<bool> rejoinStaff(BuildContext context,
         phone: entry.phone,
         emergencyContact: entry.emergencyContact,
         emergencyPhone: entry.emergencyPhone,
-        leaveDate: null);
+        leaveDate: null,
+        only: const {'leave'});
     if (person != null && !person.active) await repo.saveShiftPerson(membership.storeId, person.asActive());
     markOverviewDataChanged();
     return true;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -108,6 +109,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
   }
 
+  /// 上一次送出、還沒確定存好的新增（內容＋代號）：一模一樣再送才用同一個代號，
+  /// 上次其實存好了也不會多一筆；內容不一樣就是另一筆、換新代號（Codex P2）
+  ({String fp, String id})? _manualPending;
+
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
     setState(() {
@@ -121,7 +126,12 @@ class _PayablesScreenState extends State<PayablesScreen> {
       ];
     });
     try {
-      await _repo.payableMark(_sid, _month, it.key, paid);
+      await _repo.payableMark(_sid, _month, it.key, paid, seen: it);
+    } on StaleWrite catch (st) {
+      // 金額、合併的廠商剛剛變了（GPT CR-AC-16）：沒勾，換成最新的
+      if (!mounted) return;
+      showMessage(context, st.message, error: true);
+      await _load();
     } catch (e) {
       if (!mounted) return;
       showMessage(context, friendlyError(e), error: true);
@@ -358,16 +368,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   /// 薪資、月結廠商「已校對完」（ops 0227）：打開才帶進待匯款
   Future<void> _setConfirm(String kind, bool on) async {
+    // 一開始就固定是哪個月：問的時候切了月份，也只會校對按下去那個月（GPT CR-AC-17）
+    final month = _month;
     // 薪資還是草稿就打開：先問一句（第二輪實測 8）
     if (on && kind == 'salary') {
       String? status;
       try {
-        status = (await _repo.payrollReport(_sid, _month)).status;
+        status = (await _repo.payrollReport(_sid, month)).status;
       } catch (_) {
         status = 'published'; // 讀不到就不擋
       }
       if (!mounted) return;
-      final w = salaryConfirmWarning(status, _month.month);
+      final w = salaryConfirmWarning(status, month.month);
       if (w != null && !await askSalaryConfirm(context, w)) return;
       if (!mounted) return;
     }
@@ -375,18 +387,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
     if (on && kind == 'vendor') {
       var open = 0;
       try {
-        open = (await _repo.monthPurchases(_sid, _month))
+        open = (await _repo.monthPurchases(_sid, month))
             .where((p) => p.paidBy != 'petty_cash' && p.counted && !p.reconciled)
             .length;
       } catch (_) {}
       if (!mounted) return;
-      if (open > 0 && !await askVendorConfirm(context, open, _month.month)) return;
+      if (open > 0 && !await askVendorConfirm(context, open, month.month)) return;
       if (!mounted) return;
     }
     try {
-      await _repo.setPayableConfirm(_sid, _month, kind, on);
+      await _repo.setPayableConfirm(_sid, month, kind, on);
       if (!mounted) return;
-      showMessage(context, on ? '已帶進待匯款' : '已拿出待匯款', top: true);
+      showMessage(context, on ? '${month.month} 月已帶進待匯款' : '${month.month} 月已拿出待匯款', top: true);
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -734,7 +746,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
         showMessage(context, r == 'stopped' ? '「${cur.name}」從 ${_month.month} 月的帳起不再出現' : '已刪掉「${cur.name}」',
             top: true);
       } else {
+        // 新增：同樣的內容再送用同一個代號，上次其實存好了、畫面沒收到，再按也不會多一筆（GPT CR-AC-18）
+        final fp = [_month.toIso8601String(), name.text.trim(), amount.text.trim(), day.text.trim(), recurring,
+            payee.text.trim(), bank.text.trim(), account.text.trim(), note.text.trim(), cat].join('\u0001');
+        String? req;
+        if (cur == null) {
+          if (_manualPending?.fp != fp) _manualPending = (fp: fp, id: const Uuid().v4());
+          req = _manualPending!.id;
+        }
         await _repo.savePayableManual(
+            requestId: req,
             _sid,
             _month,
             PayableManual(
@@ -749,12 +770,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
               note: note.text,
               category: cat,
             ));
+        if (cur == null) _manualPending = null;
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
       }
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+      // 可能其實存好了、只是沒收到回應：重讀，畫面上看得到（Codex P2）
+      if (mounted) await _load();
     }
   }
 

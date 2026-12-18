@@ -11,6 +11,7 @@ import '../data/repository.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
+import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
@@ -278,7 +279,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
     ], warns: payrollPublishWarnings(month, bizToday(), d.rows, d.estimate))) {
       return;
     }
-    await _run(() => _repo.publishPayroll(_store, month), '已發布');
+    // 帶確認框上的人數、總額：之後有人改了就不發布（GPT CR-HR-17），_run 會重讀
+    await _run(() => _repo.publishPayroll(_store, month, seen: r), '已發布');
   }
 
   /// 不計薪（只有老闆）：不領薪的人從應計薪名單拿掉，才能發布
@@ -1329,8 +1331,13 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           extras: _extras,
           lsa: r.lsaApplies ? _lsaNow : null,
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
-          reason: _reason.text.trim().isEmpty ? null : _reason.text.trim());
+          reason: _reason.text.trim().isEmpty ? null : _reason.text.trim(),
+          expectUpdatedAt: r.updatedAtRaw);
       if (mounted) Navigator.pop(context, true);
+    } on StaleWrite catch (st) {
+      // 打開之後被改過（別的主管核准了加班、補登重算；GPT CR-HR-03）：沒存，關掉讓清單重讀
+      if (mounted) setState(() => _saving = false);
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         setState(() => _saving = false);

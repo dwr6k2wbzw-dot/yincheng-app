@@ -15,6 +15,7 @@ import '../data/store_hours.dart';
 import '../services/clock.dart';
 import '../services/open_external.dart';
 import '../theme.dart';
+import '../widgets/stale_dialog.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
@@ -261,6 +262,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       showMessage(context, ok);
       _reload();
       return true;
+    } on StaleWrite catch (st) {
+      // 打開之後別人改過這筆（GPT CR-BK-01）：沒存，重讀讓畫面換成最新的
+      if (mounted) showMessage(context, '${st.message}，已換成最新的，請再確認一次', error: true);
+      _reload();
+      return false;
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
       return false;
@@ -806,7 +812,20 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   /// 熟客資料：標籤、備註；未到達到門檻時可以「解除」（之後可以再線上訂位）
   Future<void> _editGuest(Reservation r, ReservationSettings s) async {
     final digits = phoneDigitsOf(r.phone);
-    final g = _guests[digits];
+    // 打開前重讀這位客人的熟客資料：清單那時候讀不到（會當成沒資料）或別人剛改過，
+    // 用舊的空白內容存會蓋掉原本的標籤、備註（GPT CR-BK-02）
+    GuestStats? g;
+    if (digits.length >= 8) {
+      try {
+        g = (await _repo.guestStats(_store, {digits}))[digits];
+      } catch (_) {
+        if (mounted) showMessage(context, '熟客資料現在讀不到，為了不蓋掉原本的標籤、備註，請稍後再試', error: true);
+        return;
+      }
+      if (!mounted) return;
+    } else {
+      g = _guests[digits];
+    }
     final tags = {...?g?.profile?.tags};
     final note = TextEditingController(text: g?.profile?.note ?? '');
     final custom = TextEditingController();
@@ -1148,7 +1167,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       }
     }
     if (!mounted) return;
-    final done = await _run(() => _repo.updateReservation(r.id, {'status': v}), '已改成「${reservationStatusLabel[v]}」');
+    final done = await _run(() => _repo.updateReservation(r.id, {'status': v}, expectUpdatedAt: r.updatedAtRaw),
+        '已改成「${reservationStatusLabel[v]}」');
     // 入座成功、還沒排桌：順便排桌（失敗就不開；Codex 審查）
     if (done && v == 'arrived' && r.tableIds.isEmpty && _tables.any((t) => t.active) && mounted) {
       await _assignTables(r);
@@ -1167,7 +1187,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     final ids = await pickTables(context,
         tables: _tables, selected: r.tableIds, party: r.party, busy: busyTables(all, r, minute));
     if (ids == null || !mounted) return;
-    await _run(() => _repo.updateReservation(r.id, {'table_ids': ids}), ids.isEmpty ? '已取消排桌' : '已排桌');
+    await _run(() => _repo.updateReservation(r.id, {'table_ids': ids}, expectUpdatedAt: r.updatedAtRaw),
+        ids.isEmpty ? '已取消排桌' : '已排桌');
   }
 
   /// 現場客（0061）：直接入座；從時間軸空白處點進來會帶入那張桌
@@ -1518,12 +1539,36 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           'email': email.isEmpty ? null : email,
           'note': note.isEmpty ? null : note,
           'table_ids': tableIds,
-        });
+        }, expectUpdatedAt: ex.updatedAtRaw);
       } else {
         // 選了「現場客」：記成真的現場客（不佔網路訂位名額、不會被標未到；GPT CR-BK-07）
-        await repo.addReservation(widget.membership.storeId,
+        Future<void> add(bool allowOver) => repo.addReservation(widget.membership.storeId,
             date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds,
-            walkIn: _walkInFor(raw));
+            walkIn: _walkInFor(raw), allowOver: allowOver);
+        try {
+          // 上面問過「還是要新增」＝已經同意超收
+          await add(over.isNotEmpty);
+        } on ReservationFull catch (full) {
+          // 剛剛算的時候還有名額，存的時候被客人網路訂走了（GPT CR-BK-08）：再問一次
+          if (!mounted) return;
+          final go = await showDialog<bool>(
+            context: context,
+            builder: (c) => AlertDialog(
+              key: const Key('res-full-now'),
+              title: const Text('剛剛有人訂走了'),
+              content: Text('${full.message}\n${AppConfig.selfSignup ? '店家新增的訂位' : '電話訂位'}可以超收，還是要新增嗎？'),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+                FilledButton(key: const Key('res-full-now-go'), onPressed: () => Navigator.pop(c, true), child: const Text('還是新增')),
+              ],
+            ),
+          );
+          if (go != true || !mounted) {
+            if (mounted) setState(() => _saving = false);
+            return;
+          }
+          await add(true);
+        }
       }
       if (mounted) {
         showMessage(
@@ -1535,6 +1580,10 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
         // 新增的回訂位那天，列表跳過去（修改清單 #39：新增別天的訂位，存完看不到）
         Navigator.pop(context, _editing ? true : date);
       }
+    } on StaleWrite catch (st) {
+      // 打開之後別人改過這筆（GPT CR-BK-01：原本後存的會蓋掉別人剛核准的人數、排的桌）
+      if (mounted) setState(() => _saving = false);
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
         showMessage(context, friendlyError(e), error: true);

@@ -75,6 +75,29 @@ class SignupMailError implements Exception {
 
 /// 存營收時發現這天在打開之後被別人改過、新增過或刪掉了（收費前報告 資料準確性 8）：
 /// 畫面跳「剛剛有人改過，要看最新的嗎」，不蓋掉別人的數字
+/// 打開之後被別人改過、這次沒有存（資料庫回 40001、訊息開頭 *_STALE：／RESERVATION_CHANGED：；GPT 第 5 批）
+/// 新增訂位時資料庫算到名額滿了（剛剛有客人在網路上訂走；ops 0308）：[message] 寫超過了什麼
+class ReservationFull implements Exception {
+  const ReservationFull(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+class StaleWrite implements Exception {
+  const StaleWrite(this.message);
+  final String message;
+  @override
+  String toString() => message;
+}
+
+/// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
+StaleWrite? staleWriteOf(Object e) {
+  final s = e.toString();
+  final m = RegExp(r'(?:[A-Z_]+_STALE|RESERVATION_CHANGED)：([^,\n]+)').firstMatch(s);
+  return m == null ? null : StaleWrite(m.group(1)!.trim());
+}
+
 enum RevenueConflictKind { changed, added, deleted }
 
 class RevenueConflict implements Exception {
@@ -225,7 +248,8 @@ abstract class Repository {
   Future<RevenueEntry?> revenueEntryFor(String storeId, DateTime bizDate);
   Future<void> saveRevenueEntry(String storeId, RevenueEntry e);
   /// 刪掉一天的營收（公版，試用報告 2026-12-02）。權限照資料庫：老闆、店長都能刪；正職只能刪自己手動登記的
-  Future<void> deleteRevenueEntry(String storeId, String id);
+  /// [updatedAt]：打開時的修改時間，打開之後被改過就丟 [RevenueConflict]、不刪（GPT CR-AC-03）
+  Future<void> deleteRevenueEntry(String storeId, String id, {String? updatedAt});
   Future<DateTime?> lastExcelSync(String storeId);
   /// 有 iCHEF 資料的營業日（0096）：這些天的來客、酒水、餐食、現金、刷卡以 iCHEF 為準
   /// 給 [from]／[to] 只查那段期間（不限筆數）
@@ -377,9 +401,11 @@ abstract class Repository {
   /// items＝null 表示不動明細（例如改進貨時原品項讀不到）；negate＝退貨（庫存數量用負數）。
   /// 新增時用 purchase.clientRequestId 擋網路重送：同一張表單重送會接續存好既有那筆，不會被擋住（0089 修復）。
   /// 回傳進貨 id。
+  /// [expectedUpdatedAt]：打開這筆時的修改時間（[purchaseUpdatedAt]），之後被改過就丟 [StaleWrite]、不存（GPT CR-AC-04）
   Future<String> savePurchaseWithItems(
-      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false});
-  Future<void> setReconciled(String purchaseId, bool reconciled);
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt});
+  /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
+  Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);
   /// 進貨待確認清單（0104，只有老闆、店長；資料庫還沒更新或沒權限時回傳空清單）
   Future<List<PurchaseMatch>> purchaseMatchQueue(String storeId);
@@ -401,7 +427,7 @@ abstract class Repository {
   // 班表（同店成員可看；老闆／店長可改）
   Future<ShiftMonth> shiftMonth(String storeId, DateTime month);
   /// mark 為 null＝清除這一格
-  Future<void> setShift(String storeId, String personId, DateTime date, String? mark);
+  Future<void> setShift(String storeId, String personId, DateTime date, String? mark, {bool compare = false, String? expected});
   /// 換班（ops 0200）：兩格一次對調；[aExpected]／[bExpected]＝畫面上看到的記號，別人剛改過就整筆不換（SHIFT_CHANGED）
   Future<void> swapShift(String storeId, String aPerson, DateTime aDate, String bPerson, DateTime bDate,
       String? aExpected, String? bExpected);
@@ -418,7 +444,10 @@ abstract class Repository {
   Future<int?> readShiftPhotos(String storeId, DateTime month);
   Future<void> deleteShiftPhoto(String photoId); // 0070：一個月多張，刪掉其中一張
   /// 套用照片辨識草稿（0070）：整月換成照片上的班，回傳寫入格數
-  Future<int> applyShiftDraft(ShiftDraft d);
+  /// [monthVersion]、[notesVersion]＝打開預覽時的正式班表、備註版本：不一樣就不套用（GPT CR-HR-12）
+  Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion});
+  /// 這個月班表備註的版本（ops 0308；資料庫還沒有＝null）
+  Future<String?> shiftNotesVersion(String storeId, DateTime month);
   Future<void> dismissShiftDraft(String draftId);
   Future<String> shiftPhotoUrl(String path);
   /// 班別與上班時間清單（0075）：id 空白＝新增
@@ -463,7 +492,9 @@ abstract class Repository {
   Future<void> deleteShiftPairRule(String id);
   /// 套用自動排班：列出的人這個月整個換成 plan，回傳寫入格數
   /// expected：畫面載入時的班表版本（shiftMonthVersion）；有帶就會檢查班表有沒有被別人改過，並在成功後清掉草稿（0098）
-  Future<int> applyShiftPlan(String storeId, DateTime month, Map<String, Map<int, String>> plan, {String? expected});
+  /// [draftCheck]＝帶打開時看到的草稿修改時間 [draftAt]（null＝那時沒有草稿）：一樣才刪草稿（GPT CR-HR-11）
+  Future<int> applyShiftPlan(String storeId, DateTime month, Map<String, Map<int, String>> plan,
+      {String? expected, bool draftCheck = false, String? draftAt});
   // 0098：班表版本、排班草稿（只有老闆店長）、盡量不連上幾天、LINE 指休提醒
   Future<String> shiftMonthVersion(String storeId, DateTime month);
 
@@ -473,8 +504,11 @@ abstract class Repository {
   /// 公布這個月的班表：發小鈴鐺、手機通知（ops 0247，老闆、店長）
   Future<void> publishShiftMonth(String storeId, DateTime month);
   Future<ShiftPlanDraft?> shiftPlanDraft(String storeId, DateTime month);
-  Future<void> saveShiftPlanDraft(String storeId, DateTime month, Map<String, Map<int, String>> plan, Map<String, Set<int>> locked);
-  Future<void> deleteShiftPlanDraft(String storeId, DateTime month);
+  /// [check]＝帶打開時看到的草稿修改時間 [expectedAt]（null＝那時沒有草稿）：別人存過新的就不存、丟 [StaleWrite]。
+  /// 回新的修改時間（下一次存的時候帶）
+  Future<String?> saveShiftPlanDraft(String storeId, DateTime month, Map<String, Map<int, String>> plan, Map<String, Set<int>> locked,
+      {bool check = false, String? expectedAt});
+  Future<void> deleteShiftPlanDraft(String storeId, DateTime month, {bool check = false, String? expectedAt});
   Future<void> saveShiftPreferRun(String storeId, int? days);
   /// 0150 指休規則：同一天最多幾位正職、每人每月最多幾天（null＝不限）；只有老闆店長
   /// 兼職的預設上班時段（0174；星期 1～7 → 時段，空的＝不設）
@@ -644,7 +678,7 @@ abstract class Repository {
       {bool replace = false, bool replaceImported = false});
   /// [requestId]：同一個檔案按兩次只匯一次
   Future<RevenueImportResult> importRevenue(String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
-      {bool replace = false, bool replaceImported = false});
+      {bool replace = false, bool replaceImported = false, Map<String, dynamic>? expect});
   Future<List<RevenueImportBatch>> revenueImports(String storeId);
   /// 匯入 POS 報表時付款方式記在哪個收款方式（ops 0282，用自己分類的店；老闆、店長）：
   /// payMethodKey（去空白、小寫的寫法）→ 收款方式 id
@@ -725,9 +759,10 @@ abstract class Repository {
   Future<void> saveAttendanceSettings(String storeId, Map<String, Object?> changes);
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to);
   /// [walkIn]：從新增訂位選「現場客」（不佔網路訂位名額；GPT CR-BK-07）
+  /// 資料庫鎖住後再算一次名額（ops 0308，GPT CR-BK-08）：超過了而且 [allowOver] 是 false 就丟 [ReservationFull]
   Future<void> addReservation(String storeId,
-      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const [], bool walkIn = false});
-  Future<void> updateReservation(String id, Map<String, dynamic> values);
+      {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const [], bool walkIn = false, bool allowOver = false});
+  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt});
   // 0061 時間軸：桌位、現場客
   Future<List<ReservationTable>> reservationTables(String storeId);
   Future<void> saveReservationTable(String storeId, ReservationTable t);
@@ -852,9 +887,11 @@ abstract class Repository {
   Future<void> setPunchExempt(String storeId, String personId, bool exempt);
   /// 老闆確認（或取消確認）班表名字綁定的 App 帳號；userId＝畫面上看到的那個帳號，對不上就失敗
   Future<void> verifyBinding(String personId, String userId, {bool verify = true});
-  /// 聯絡資料（老闆、店長）；payType 老闆、店長（不是自己）能改，傳 null＝不動
+  /// 聯絡資料（老闆、店長）；payType 老闆、店長（不是自己）能改，傳 null＝不動。
+  /// [only]＝只寫這幾欄（'phone'、'ec'、'ep'、'leave'），沒列的照資料庫現在的值（GPT CR-HR-10：
+  /// 改電話不會把別人剛設的離職日清掉）；null＝全部寫
   Future<void> saveStaffHr(String storeId, String personId,
-      {String? phone, String? emergencyContact, String? emergencyPhone, DateTime? leaveDate, String? payType});
+      {String? phone, String? emergencyContact, String? emergencyPhone, DateTime? leaveDate, String? payType, Set<String>? only});
   /// 到職日（班表人員 shift_people.hire_date；老闆、店長能改，ops 0028）；null＝清掉
   Future<void> saveHireDate(String storeId, String personId, DateTime? hireDate);
   Future<List<PayRate>> payRates(String personId);
@@ -886,10 +923,11 @@ abstract class Repository {
   /// lsa（ops 0283）：時薪、日薪在依勞基法的店的平日加班、休息日、國定假日時數；傳 null＝不動
   Future<double?> savePayrollEntry(String storeId, String personId, DateTime month,
       {double? days, double? hours, double otHours = 0, double otHours2 = 0, double bonus = 0, double insurance = 0,
-      double deduction = 0, PayExtras? extras, LsaHours? lsa, String? note, String? reason});
+      double deduction = 0, PayExtras? extras, LsaHours? lsa, String? note, String? reason, String? expectUpdatedAt});
   /// 設公司登記全名（薪資單抬頭，ops 0126；只有老闆）。空白＝清掉，抬頭回到店名
   Future<void> setPayrollCompany(String storeId, String name);
-  Future<void> publishPayroll(String storeId, DateTime month);
+  /// [seen]＝確認框上的人數、總額：資料庫比對，不一樣就不發布、丟 [StaleWrite]（GPT CR-HR-17）
+  Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen});
   /// 重新開啟已發布的月份（只有老闆，要寫原因）
   Future<void> reopenPayroll(String storeId, DateTime month, String reason);
   /// 不計薪（只有老闆）：不領薪的人（例如老闆自己）從應計薪名單拿掉；有修改紀錄
@@ -908,7 +946,8 @@ abstract class Repository {
   // ---------------- 整月待匯款（ops 0224，只有老闆）----------------
   /// [month]＝損益的那個月（1 號）；那個月的帳下個月付
   Future<List<PayableItem>> payablesMonth(String storeId, DateTime month);
-  Future<void> payableMark(String storeId, DateTime month, String key, bool paid);
+  /// [seen]＝畫面上看到的那一筆：資料庫比對金額、合併的廠商，不一樣就不勾、丟 [StaleWrite]（GPT CR-AC-16）
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid, {PayableItem? seen});
   Future<PayableSettings> payableSettings(String storeId);
   Future<void> savePayableSettings(String storeId, PayableSettings s);
   /// 租金、固定支出的收款人、銀行、帳號；三個都空白＝清掉
@@ -916,7 +955,8 @@ abstract class Repository {
   /// 手動加的（ops 0226，只有老闆）：全部（每月都有的、只有某個月的）
   Future<List<PayableManual>> payableManuals(String storeId);
   /// 新增（[m].id 空白，從 [month] 那個月的帳開始）或修改；回 id
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m);
+  /// [requestId]＝這次新增的代號：同一個代號再送一次＝改剛剛那一筆（GPT CR-AC-18）
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId});
   /// 拿掉：只有這個月的＝刪掉；每個月都有的＝從 [month] 起不再出現。回 'deleted' 或 'stopped'
   Future<String> stopPayableManual(String storeId, String id, DateTime month);
   /// 那個月哪些已經校對完（ops 0227，老闆、店長）：'salary'、'vendor'
@@ -1040,8 +1080,12 @@ abstract class Repository {
   /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
   /// 新增或修改選項群組（連同裡面的選項：沒列到的舊選項刪掉）；回傳 id
+  /// 一個交易存好（ops 0308）；[removedIds]＝畫面上按了刪的選項（只刪這些，別台剛加的留著，GPT CR-POS-12）
   Future<String> savePosGroup(String storeId,
-      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options});
+      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
+      List<String> removedIds = const []});
+  /// 同一類都用一樣的選項：只換這幾樣餐點的選項連結，名字、價格不動（GPT CR-POS-11）
+  Future<void> setPosItemsGroups(String storeId, List<String> itemIds, List<String> groupIds);
   Future<void> deletePosGroup(String id);
   /// 標賣完／恢復（成員都可以；[kind] item／option）
   Future<void> setPosSoldOut(String kind, String id, bool soldOut);
@@ -1097,7 +1141,9 @@ abstract class Repository {
   /// 某一天的單（建單那天或收款那天是這一天），日結「看這天的訂單」用（跨日退款；GPT CR-POS-16）
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date);
 
-  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note});
+  /// [expectUpdatedAt]：打開這張單時的版本，別台改過就丟 [StaleWrite]（ops 0308，GPT CR-POS-06）
+  /// 回存好之後這張單的版本（下一次改、付款失敗重試時帶；Codex P2）
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt});
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);
@@ -1124,7 +1170,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
   // 線上付款還沒開放：資料庫寫的「付款後馬上恢復」換成按得到的做法（ZG-01）
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');

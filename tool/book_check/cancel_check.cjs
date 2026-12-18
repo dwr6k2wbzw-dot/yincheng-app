@@ -53,6 +53,23 @@ const visibleLangs = (p) => p.evaluate(() => [...document.querySelectorAll('nav.
     check('按確定取消才送出', cancelled, 1);
     await b.close();
   }
+  // GPT CR-BK-13（ops 0308）：取消帶看到的日期、時段、人數；店家剛改過（擋下來）就換成新的內容、不取消
+  {
+    const { b, p } = await open(['zh'], 6, 'zh-TW');
+    let sent = null;
+    await p.route('**/rest/v1/rpc/cancel_reservation', (r) => {
+      sent = JSON.parse(r.request().postData() || '{}');
+      r.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ code: '40001', message: 'RESERVATION_CHANGED：這筆訂位剛剛被店家改過，請看一下新的日期、時間、人數再決定要不要取消' }) });
+    });
+    await p.route('**/rest/v1/rpc/reservation_by_token', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ...booking(['zh']), party: 4 }) }));
+    await p.click('#go');
+    await p.click('#cyes');
+    await p.waitForTimeout(400);
+    check('取消時帶看到的日期時段人數', sent && sent.p_expect, { date: booking(['zh']).date, time: booking(['zh']).time, party: String(booking(['zh']).party) });
+    check('被店家改過：換成新的人數', /4 位/.test(await p.textContent('#box')), true);
+    check('被店家改過：說明剛剛被改過、沒有取消', /店家剛剛改過這筆訂位/.test(await p.textContent('body')), true);
+    await b.close();
+  }
   // GPT63-06：申請改人數後取消，不再寫「已申請改為 3 位，等待店家確認」
   {
     const { b, p } = await open(['zh'], 6, 'zh-TW', { requested_party: 3, party_request_status: 'pending' });

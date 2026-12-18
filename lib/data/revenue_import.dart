@@ -552,6 +552,10 @@ class RevenueImportResult {
 
   /// ops 0285：略過的日子裡，之前用檔案匯入過的有幾天（可以選「取代這幾天」）
   final int imported;
+
+  /// ops 0308：預覽時每一天的樣子（日期 → 要取代的那筆的修改時間，沒有＝null）；
+  /// 正式匯入帶回去，預覽之後有人登記或改過的那天就不蓋（GPT CR-AC-07）。資料庫還沒 0308＝null
+  final Map<String, dynamic>? expect;
   const RevenueImportResult({
     this.batchId,
     this.inserted = 0,
@@ -566,6 +570,7 @@ class RevenueImportResult {
     this.replace = 0,
     this.replaced = 0,
     this.imported = 0,
+    this.expect,
   });
 
   /// 加上 App 讀檔時就略過的列（合計列），照列號排好
@@ -583,6 +588,7 @@ class RevenueImportResult {
         replace: replace,
         replaced: replaced,
         imported: imported,
+        expect: expect,
       );
 
   /// rows：送出去的那些列（資料庫回的 row 是第幾個，從 1 開始；換成檔案裡的列號；0＝整個檔案）
@@ -615,6 +621,7 @@ class RevenueImportResult {
       replace: (j['replace'] as num?)?.toInt() ?? 0,
       replaced: (j['replaced'] as num?)?.toInt() ?? 0,
       imported: [for (final e in (j['skipped'] is List ? j['skipped'] as List : const [])) if ((e as Map)['imported'] == true) e].length,
+      expect: j['expect'] is Map ? Map<String, dynamic>.from(j['expect'] as Map) : null,
     );
   }
 }

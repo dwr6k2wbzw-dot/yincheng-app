@@ -1110,8 +1110,10 @@ class DemoRepository implements Repository {
     String storeId,
     String personId,
     DateTime date,
-    String? mark,
-  ) async {
+    String? mark, {
+    bool compare = false,
+    String? expected,
+  }) async {
     _roGuard();
     if (!_fresh) {
       // 範例店：班表是算出來的，改過的格子另外記，讀的時候蓋上去；修改紀錄照實記一筆
@@ -1306,7 +1308,9 @@ class DemoRepository implements Repository {
     }
   }
   @override
-  Future<int> applyShiftDraft(ShiftDraft d) async {
+  Future<String?> shiftNotesVersion(String storeId, DateTime month) async => null;
+  @override
+  Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion}) async {
     _roGuard();
     _demoDrafts.removeWhere((_, v) => v.id == d.id);
     return d.cellCount;
@@ -1489,9 +1493,12 @@ class DemoRepository implements Repository {
     DateTime month,
     Map<String, Map<int, String>> plan, {
     String? expected,
+    bool draftCheck = false,
+    String? draftAt,
   }) async {
     _roGuard();
-    _planDrafts.remove('$storeId|${month.year}-${month.month}');
+    final dk = '$storeId|${month.year}-${month.month}';
+    if (!draftCheck || _planDrafts[dk]?.updatedAtRaw == draftAt) _planDrafts.remove(dk);
     _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
     _demoShifts['${month.year}-${month.month}'] = {
       for (final e in plan.entries) e.key: {...e.value},
@@ -1526,14 +1533,21 @@ class DemoRepository implements Repository {
     DateTime month,
   ) async => _planDrafts['$storeId|${month.year}-${month.month}'];
   @override
-  Future<void> saveShiftPlanDraft(
+  Future<String?> saveShiftPlanDraft(
     String storeId,
     DateTime month,
     Map<String, Map<int, String>> plan,
-    Map<String, Set<int>> locked,
-  ) async {
+    Map<String, Set<int>> locked, {
+    bool check = false,
+    String? expectedAt,
+  }) async {
     _roGuard();
-    _planDrafts['$storeId|${month.year}-${month.month}'] = ShiftPlanDraft(
+    final dk = '$storeId|${month.year}-${month.month}';
+    if (check && _planDrafts[dk]?.updatedAtRaw != expectedAt) {
+      throw const StaleWrite('你打開之後，有人另外存了這個月的排班草稿。為了不蓋掉，這次沒有存');
+    }
+    final at = DateTime.now().toUtc().toIso8601String();
+    _planDrafts[dk] = ShiftPlanDraft(
         {
           for (final e in plan.entries) e.key: {...e.value},
         },
@@ -1542,12 +1556,18 @@ class DemoRepository implements Repository {
         },
         _myName,
         DateTime.now(),
+        updatedAtRaw: at,
       );
+    return at;
   }
   @override
-  Future<void> deleteShiftPlanDraft(String storeId, DateTime month) async {
+  Future<void> deleteShiftPlanDraft(String storeId, DateTime month, {bool check = false, String? expectedAt}) async {
     _roGuard();
-    _planDrafts.remove('$storeId|${month.year}-${month.month}');
+    final dk = '$storeId|${month.year}-${month.month}';
+    if (check && _planDrafts[dk] != null && _planDrafts[dk]?.updatedAtRaw != expectedAt) {
+      throw const StaleWrite('你打開之後，有人另外存了這個月的排班草稿，這次沒有丟掉。請關掉排班頁重新打開，看最新的草稿');
+    }
+    _planDrafts.remove(dk);
   }
   @override
   Future<void> saveShiftPreferRun(String storeId, int? days) async {
@@ -2613,7 +2633,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> deleteRevenueEntry(String storeId, String id) async {
+  Future<void> deleteRevenueEntry(String storeId, String id, {String? updatedAt}) async {
     _roGuard();
     await Future.delayed(const Duration(milliseconds: 300));
     final list = _revList(storeId);
@@ -4175,6 +4195,7 @@ class DemoRepository implements Repository {
     required NewPurchase purchase,
     List<PurchaseItem>? items,
     bool negate = false,
+    String? expectedUpdatedAt,
   }) async {
     _roGuard();
     final p = purchase;
@@ -4347,8 +4368,9 @@ class DemoRepository implements Repository {
     return _matches.removeWhere((m) => m.appId == appId);
   }
 
+
   @override
-  Future<void> setReconciled(String purchaseId, bool reconciled) async {
+  Future<Purchase?> setReconciled(String purchaseId, bool reconciled) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以核銷,');
     final i = _purchases.indexWhere((p) => p.id == purchaseId);
@@ -6632,7 +6654,7 @@ class DemoRepository implements Repository {
   @override
   Future<RevenueImportResult> importRevenue(
       String storeId, List<RevenueImportRow> rows, String? fileName, String requestId,
-      {bool replace = false, bool replaceImported = false}) async {
+      {bool replace = false, bool replaceImported = false, Map<String, dynamic>? expect}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 400));
     final prev = _demoRevImportReq[requestId];
@@ -7279,6 +7301,7 @@ class DemoRepository implements Repository {
     String? note,
     List<String> tableIds = const [],
     bool walkIn = false,
+    bool allowOver = false,
   }) async {
     _roGuard();
     final list = _demoRes.putIfAbsent(storeId, () => []);
@@ -7418,7 +7441,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> updateReservation(String id, Map<String, dynamic> values) async {
+  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt}) async {
     _roGuard();
     for (final e in _demoRes.entries) {
       final list = e.value;
@@ -9331,14 +9354,17 @@ class DemoRepository implements Repository {
     String? emergencyPhone,
     DateTime? leaveDate,
     String? payType,
+    Set<String>? only,
   }) async {
     _roGuard();
+    final old = _hr[personId];
+    bool w(String k) => only == null || only.contains(k) || old == null;
     _hr[personId] = {
-      'phone': phone,
-      'ec': emergencyContact,
-      'ep': emergencyPhone,
-      'leave': leaveDate,
-      'pay': payType ?? _hr[personId]?['pay'],
+      'phone': w('phone') ? phone : old!['phone'],
+      'ec': w('ec') ? emergencyContact : old!['ec'],
+      'ep': w('ep') ? emergencyPhone : old!['ep'],
+      'leave': w('leave') ? leaveDate : old!['leave'],
+      'pay': payType ?? old?['pay'],
     };
   }
 
@@ -10030,6 +10056,7 @@ class DemoRepository implements Repository {
     LsaHours? lsa,
     String? note,
     String? reason,
+    String? expectUpdatedAt,
   }) async {
     _roGuard();
     _payNeedManager();
@@ -10112,7 +10139,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> publishPayroll(String storeId, DateTime month) async {
+  Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen}) async {
     _roGuard();
     _payNeedManager();
     final k = _payKey(storeId, month), rows = _payRows[k];
@@ -10325,7 +10352,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m) async {
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId}) async {
     _roGuard();
     _payablesOwner(storeId);
     final mon = DateTime(month.year, month.month);
@@ -10643,7 +10670,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> payableMark(String storeId, DateTime month, String key, bool paid) async {
+  Future<void> payableMark(String storeId, DateTime month, String key, bool paid, {PayableItem? seen}) async {
     _roGuard();
     _payablesOwner(storeId);
     final m = DateTime(month.year, month.month);
@@ -11593,7 +11620,8 @@ class DemoRepository implements Repository {
 
   @override
   Future<String> savePosGroup(String storeId,
-      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options}) async {
+      {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
+      List<String> removedIds = const []}) async {
     _roGuard();
     final m = _posMenuOf(storeId);
     final gid = id ?? 'pg-${++_posSeq}';
@@ -11606,6 +11634,20 @@ class DemoRepository implements Repository {
     ]);
     _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: [for (final x in m.groups) if (x.id != gid) x, g], settings: m.settings));
     return gid;
+  }
+
+  @override
+  Future<void> setPosItemsGroups(String storeId, List<String> itemIds, List<String> groupIds) async {
+    _roGuard();
+    final m = _posMenuOf(storeId);
+    _setMenu(storeId, PosMenu(categories: m.categories, groups: m.groups, settings: m.settings, items: [
+      for (final i in m.items)
+        if (itemIds.contains(i.id))
+          PosItem(id: i.id, categoryId: i.categoryId, name: i.name, price: i.price, sortOrder: i.sortOrder, active: i.active,
+              soldOut: i.soldOut, groupIds: [...groupIds], featured: i.featured, featuredSort: i.featuredSort, imagePath: i.imagePath)
+        else
+          i
+    ]));
   }
 
   @override
@@ -11887,7 +11929,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note}) async {
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt}) async {
     _roGuard();
     final (store, i) = _posFind(orderId);
     final o = _posOrdersBy[store]![i];

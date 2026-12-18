@@ -1296,6 +1296,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (reload != true || !mounted) return;
     setState(() => _loading = true);
     try {
+      // 收款方式也重讀（別人可能新增了一種、記了錢；只重讀這天的話舊畫面不認得那一格，
+      // 再存一次就把它清掉；GPT CR-AC-02）
+      if (AppConfig.selfSignup) await _loadLines();
       await _loadDate(_date!);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1775,13 +1778,17 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (ok != true || !mounted) return;
     setState(() => _saving = true);
     try {
-      await AppScope.of(context).repo.deleteRevenueEntry(widget.membership.storeId, id);
+      // 帶打開時的修改時間：打開之後別人改過（或點單剛寫進收款）就不刪（GPT CR-AC-03、POS-09）
+      await AppScope.of(context).repo.deleteRevenueEntry(widget.membership.storeId, id, updatedAt: e.updatedAt);
       _wrote = true;
       markOverviewDataChanged();
       if (mounted) {
         showMessage(context, '已刪除');
         Navigator.pop(context, true);
       }
+    } on RevenueConflict catch (c) {
+      if (mounted) setState(() => _saving = false);
+      if (mounted) await _onConflict(c);
     } catch (err) {
       if (mounted) showMessage(context, friendlyError(err), error: true);
     } finally {
