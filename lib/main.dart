@@ -18,6 +18,7 @@ import 'screens/kiosk_screen.dart';
 import 'screens/login_screen.dart';
 import 'services/app_update.dart';
 import 'services/browser_theme_color.dart';
+import 'services/error_report.dart';
 import 'services/load_timing.dart';
 import 'services/missed_punch.dart';
 import 'services/theme_pref.dart';
@@ -29,10 +30,16 @@ import 'widgets/content_width_limit.dart';
 @JS('ycStage')
 external set _ycStage(String v);
 
-Future<void> main() async {
+// 錯誤回報有開時（公版、有 SENTRY_DSN）整個 App 包在 zone 裡，才接得到網頁版的非同步錯誤；
+// 沒開時（兩家店）直接跑，跟以前一樣。
+void main() => ErrorReport.run(_start);
+
+Future<void> _start() async {
   _ycStage = 'Dart 已啟動';
   markLoad('程式下載完、開始執行');
   WidgetsFlutterBinding.ensureInitialized();
+  // 錯誤回報（公版、建置時有給 SENTRY_DSN 才動作；兩家店那一份完全不送）
+  if (ErrorReport.enabled) ErrorReport.install(release: runningBuild());
   // 畫面元件出錯時顯示錯誤文字（預設是一片灰），方便截圖回報
   ErrorWidget.builder = (d) => Material(
         color: AppColors.bg,
@@ -73,7 +80,8 @@ Future<void> main() async {
     final state = AppState(repo);
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
     runApp(YinchengApp(state: state));
-  } catch (e) {
+  } catch (e, st) {
+    if (ErrorReport.enabled) ErrorReport.capture(e, st, where: '啟動');
     runApp(MaterialApp(
       debugShowCheckedModeBanner: false,
       home: Scaffold(
