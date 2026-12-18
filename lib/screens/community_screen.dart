@@ -404,7 +404,7 @@ class _MyStoreViewState extends State<_MyStoreView> {
                         child: Text('這家店還沒有店長。正職和兼職不能用商圈。',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       )
-                    : Column(children: [
+                    : _TileInk(Column(children: [
                         for (final m in _managers)
                           SwitchListTile(
                             key: Key('community-mgr-${m.userId}'),
@@ -414,18 +414,18 @@ class _MyStoreViewState extends State<_MyStoreView> {
                             value: m.on,
                             onChanged: _busyUsers.contains(m.userId) ? null : (v) => _toggle(m, v),
                           ),
-                      ]),
+                      ])),
               ),
             ],
             const SizedBox(height: 24),
             SectionCard(
               padding: EdgeInsets.zero,
-              child: ListTile(
+              child: _TileInk(ListTile(
                 leading: const Icon(Icons.menu_book_outlined),
                 title: const Text('商圈使用規則'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => showCommunityRules(context),
-              ),
+              )),
             ),
             if (owner) ...[
               const SizedBox(height: 32),
@@ -489,5 +489,18 @@ class _EditCardSheetState extends State<_EditCardSheet> {
             ),
           ]),
         ),
+      );
+}
+
+/// 卡片裡的列表列：自己帶一層透明 Material，按下去的水波紋才畫得出來，也不會蓋過卡片底色。
+class _TileInk extends StatelessWidget {
+  const _TileInk(this.child);
+  final Widget child;
+  @override
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        clipBehavior: Clip.antiAlias,
+        child: child,
       );
 }

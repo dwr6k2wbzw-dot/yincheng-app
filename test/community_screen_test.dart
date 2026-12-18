@@ -64,8 +64,19 @@ class _FakeApi extends CommunityApi {
   }
 
   @override
-  Future<void> setDelegate(String storeId, String userId, bool on) async =>
-      calls.add('delegate $userId $on');
+  Future<void> setDelegate(String storeId, String userId, bool on) async {
+    calls.add('delegate $userId $on');
+    s = CommunityStatus(
+        available: true,
+        role: s.role,
+        joined: s.joined,
+        card: s.card,
+        storeName: s.storeName,
+        rulesVersion: s.rulesVersion,
+        managers: [
+          for (final m in s.managers) m.userId == userId ? m.copyWith(on: on) : m
+        ]);
+  }
 }
 
 final _m = Membership(
@@ -149,6 +160,14 @@ void main() {
       await t.tap(find.byKey(const Key('community-mgr-u1')));
       await t.pumpAndSettle();
       expect(api.calls.last, 'delegate u1 true');
+      // 切到動態再切回本店，開關要照存好的值，不能跳回關（預覽時發現的問題）
+      await t.tap(find.text('動態'));
+      await t.pumpAndSettle();
+      await t.tap(find.text('本店'));
+      await t.pumpAndSettle();
+      expect(
+          t.widget<SwitchListTile>(find.byKey(const Key('community-mgr-u1'))).value,
+          isTrue);
 
       await t.tap(find.byKey(const Key('community-edit')));
       await t.pumpAndSettle();
