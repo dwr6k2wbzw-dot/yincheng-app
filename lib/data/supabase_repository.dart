@@ -2865,9 +2865,15 @@ class SupabaseRepository implements Repository {
 
 
   @override
-  Future<void> setReconciled(String purchaseId, bool reconciled) async {
-    final rows = await _db.from('purchases').update({'reconciled': reconciled}).eq('id', purchaseId).select('id');
+  Future<Purchase?> setReconciled(String purchaseId, bool reconciled) async {
+    final rows = await _db
+        .from('purchases')
+        .update({'reconciled': reconciled})
+        .eq('id', purchaseId)
+        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, '
+            'created_by, vendor_name, no_receipt, photo_path, updated_at, period_month, suppliers!purchases_supplier_same_store(name)');
     if (rows.isEmpty) throw Exception('message: 沒有權限修改這筆進貨（可能已核銷或已鎖帳）,');
+    return Purchase.fromRow(rows.first);
   }
 
   /// 日報表匯入的那筆沒有照片時，帶上被它取代的 App 暫記的照片（同一筆進貨）

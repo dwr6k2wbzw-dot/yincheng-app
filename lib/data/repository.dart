@@ -404,7 +404,8 @@ abstract class Repository {
   /// [expectedUpdatedAt]：打開這筆時的修改時間（[purchaseUpdatedAt]），之後被改過就丟 [StaleWrite]、不存（GPT CR-AC-04）
   Future<String> savePurchaseWithItems(
       {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt});
-  Future<void> setReconciled(String purchaseId, bool reconciled);
+  /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
+  Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);
   /// 進貨待確認清單（0104，只有老闆、店長；資料庫還沒更新或沒權限時回傳空清單）
   Future<List<PurchaseMatch>> purchaseMatchQueue(String storeId);

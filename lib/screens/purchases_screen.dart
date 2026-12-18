@@ -708,21 +708,24 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
 
   Future<void> _toggle(Purchase p) async {
     try {
-      await AppScope.of(context).repo.setReconciled(p.id, !p.reconciled);
+      final fresh = await AppScope.of(context).repo.setReconciled(p.id, !p.reconciled);
       setState(() {
         final i = _items.indexWhere((x) => x.id == p.id);
+        // 用改好之後讀回來的那一筆（內容和版本同一次讀的；之後點修改照這個版本比，Codex P2）
+        final f = fresh ?? p;
         _items[i] = Purchase(
-          id: p.id, purchaseDate: p.purchaseDate, categoryCode: p.categoryCode,
-          supplierName: p.supplierName,
-          memo: p.memo, amount: p.amount, paidBy: p.paidBy,
-          reconciled: !p.reconciled, source: p.source,
-          supersededBy: p.supersededBy, excelCovered: p.excelCovered,
-          createdBy: p.createdBy,
-          noReceipt: p.noReceipt,
-          photoPath: p.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
-          periodMonth: p.periodMonth,
+          id: f.id, purchaseDate: f.purchaseDate, categoryCode: f.categoryCode,
+          supplierName: f.supplierName,
+          memo: f.memo, amount: f.amount, paidBy: f.paidBy,
+          reconciled: fresh?.reconciled ?? !p.reconciled, source: f.source,
+          supersededBy: f.supersededBy, excelCovered: f.excelCovered,
+          createdBy: f.createdBy,
+          noReceipt: f.noReceipt,
+          photoPath: p.photoPath ?? f.photoPath, // 核銷後照片縮圖要留著（Codex 審查）
+          periodMonth: f.periodMonth ?? p.periodMonth,
           nextMonth: p.nextMonth, // 成本算到下個月的記號也要留著（0187，Codex P2）
           costMonthKnown: p.costMonthKnown,
+          updatedAtRaw: fresh?.updatedAtRaw,
         );
       });
     } catch (e) {

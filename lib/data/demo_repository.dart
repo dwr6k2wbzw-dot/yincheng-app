@@ -4370,7 +4370,7 @@ class DemoRepository implements Repository {
 
 
   @override
-  Future<void> setReconciled(String purchaseId, bool reconciled) async {
+  Future<Purchase?> setReconciled(String purchaseId, bool reconciled) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 只有老闆或店長可以核銷,');
     final i = _purchases.indexWhere((p) => p.id == purchaseId);
