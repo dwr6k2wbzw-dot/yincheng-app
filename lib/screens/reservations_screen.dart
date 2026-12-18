@@ -1830,6 +1830,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         for (final l in _wdSlots.values) {
           l.removeWhere(removed.contains);
         }
+        // 某個星期的時段全被拿掉：跟資料庫一樣改回照平常時段（Codex P2：留著空的會存不了）
+        _wdSlots.removeWhere((_, l) => l.isEmpty);
       });
     } catch (_) {}
   }
