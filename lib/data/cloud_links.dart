@@ -1,6 +1,11 @@
 // 信箱與雲端（ops 0225，老闆 2026-12-08）：連結 Google（Gmail 只讀＋雲端硬碟）、Dropbox，每天把帳務 Excel 備份到店家的雲端。
 // 只有老闆（入口只給老闆、資料庫也擋）。純資料與文字，方便測試。
 
+import '../config.dart';
+
+/// 選單和頁面標題：公版（ops 0293，收費前第 4 批）叫「雲端備份」、Google 只連雲端硬碟；兩家店照舊
+String get cloudMenuTitle => AppConfig.selfSignup ? '雲端備份' : '信箱與雲端';
+
 const gmailScope = 'https://www.googleapis.com/auth/gmail.readonly';
 const driveScope = 'https://www.googleapis.com/auth/drive.file';
 
@@ -54,13 +59,19 @@ class CloudLink {
 
 /// 這個環境設好了哪些服務（雲端程式 cloud-link?op=providers 回的；沒部署、連不上＝都還沒開）
 class CloudProviders {
-  const CloudProviders({this.google = false, this.dropbox = false});
+  const CloudProviders(
+      {this.google = false, this.dropbox = false, this.googleMail = true});
   final bool google;
   final bool dropbox;
+
+  /// Google 連結有沒有要 Gmail（ops 0293：公版只要雲端硬碟＝false；兩家店、舊版雲端程式沒回這個欄位＝true）
+  final bool googleMail;
   static const none = CloudProviders();
   factory CloudProviders.fromJson(Object? j) => j is Map
       ? CloudProviders(
-          google: j['google'] == true, dropbox: j['dropbox'] == true)
+          google: j['google'] == true,
+          dropbox: j['dropbox'] == true,
+          googleMail: j['google_mail'] != false)
       : none;
 }
 

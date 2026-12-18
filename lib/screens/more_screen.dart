@@ -71,7 +71,7 @@ class MoreMenuButton extends StatelessWidget {
         // 待匯款在「帳務」分頁（跟兩家店一樣）
         // 信箱與雲端：公版只在有雲端服務開通時才列（ensureCloudAvailable）
         if (owner && (!AppConfig.selfSignup || cloudAvailable.value == true))
-          _MoreItem('cloud', Icons.cloud_sync_outlined, '信箱與雲端', () => push(CloudLinksScreen(membership: m))),
+          _MoreItem('cloud', Icons.cloud_sync_outlined, cloudMenuTitle, () => push(CloudLinksScreen(membership: m))),
         if (mgr) _MoreItem('export', Icons.download_outlined, '匯出資料', () => push(ExportCenterScreen(membership: m))),
       ],
       [

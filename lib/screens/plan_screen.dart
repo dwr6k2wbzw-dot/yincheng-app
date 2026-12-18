@@ -4,7 +4,10 @@ import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/subscription.dart';
+import '../services/attendance_csv.dart';
+import '../services/clock.dart';
 import '../services/open_external.dart';
+import '../services/pl_export.dart' as pl;
 import '../widgets/copy_button.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
@@ -470,6 +473,27 @@ class _CloseCard extends StatefulWidget {
 
 class _CloseCardState extends State<_CloseCard> {
   bool _busy = false;
+  bool _downloading = false;
+
+  /// 刪除前下載全部出勤紀錄（ops 0293，收費前第 4 批 A4：打卡紀錄依勞基法要保存 5 年，刪了平台就沒有了）
+  Future<void> _downloadAttendance() async {
+    final m = widget.membership;
+    setState(() => _downloading = true);
+    try {
+      final now = taipeiNow(), from = DateTime(2000), to = DateTime(now.year, now.month, now.day);
+      final rows = await AppScope.of(context).repo.attendanceExport(m.storeId, from, to);
+      final first = rows.isEmpty ? to : rows.first.businessDate;
+      final name = attendanceCsvName(m.storeName, first, to);
+      final r = await pl.saveFile(attendanceCsvBytes(rows), name, csvMime);
+      if (mounted && r == 'downloaded') {
+        showMessage(context, rows.isEmpty ? '已下載 $name（這家店沒有打卡紀錄）' : '已下載 $name，共 ${rows.length} 筆打卡');
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _downloading = false);
+    }
+  }
 
   Future<void> _undo() async {
     final state = AppScope.of(context);
@@ -502,7 +526,7 @@ class _CloseCardState extends State<_CloseCard> {
     final title = s.closing ? '恢復這家店' : '刪除店家';
     final body = s.closing
         ? '${s.deleteAfter == null ? '保留期限到以前' : '${dateText(s.deleteAfter!)}以前'}都可以恢復，'
-            '恢復後回到申請前的狀態（試用照原本的到期日算）。'
+            '恢復後回到申請前的狀態（試用照原本的到期日算）。刪除前 14 天、3 天會寄信提醒老闆。'
         // 跟確認視窗同一個說法（第四份報告 Q29：這裡寫「帳號底下的店」、視窗寫「示範酒吧會一起刪除」，對不起來）
         : '刪除${s.storeCount > 1 ? '這個帳號底下全部 ${s.storeCount} 家店（含分店）' : '「${widget.membership.storeName}」'}和所有資料（營收、進貨、班表、薪資、訂位…）。'
             '按下去之後馬上變成只能看、線上訂位停止；資料保留 90 天，這段期間可以匯出、也可以恢復，之後就刪掉、救不回來。';
@@ -514,15 +538,34 @@ class _CloseCardState extends State<_CloseCard> {
           const SizedBox(height: 8),
           Text(body, style: TextStyle(color: AppColors.muted, height: 1.5)),
           const SizedBox(height: 12),
-          if (s.closing)
+          if (s.closing) ...[
             FilledButton(
               onPressed: _busy ? null : _undo,
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(48)),
               child: _busy
                   ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Text('恢復，繼續使用'),
-            )
-          else
+            ),
+            const SizedBox(height: 20),
+            const Divider(height: 1),
+            const SizedBox(height: 16),
+            const Text('刪除前先把資料帶走', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 6),
+            Text(
+                '打卡紀錄依勞基法要保存 5 年，刪除之後掌櫃這邊就沒有了，請先下載存好。'
+                '${s.storeCount > 1 ? '有分店的話，切到每一家店各下載一次。' : ''}其他資料在右上角 ⋯ →「匯出資料」。',
+                style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: AppType.small)),
+            const SizedBox(height: 10),
+            OutlinedButton.icon(
+              key: const Key('close-download-attendance'),
+              onPressed: _downloading ? null : _downloadAttendance,
+              style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+              icon: _downloading
+                  ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Icon(Icons.download, size: 20),
+              label: Text('下載全部出勤紀錄（${widget.membership.storeName}）'),
+            ),
+          ] else
             OutlinedButton(
               onPressed: _busy ? null : _close,
               style: OutlinedButton.styleFrom(
@@ -607,7 +650,12 @@ class _CloseDialogState extends State<_CloseDialog> {
           const SizedBox(height: 4),
           for (final t in widget.branch
               ? const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '月費不再算這一家', '資料留著，之後可以在這裡重新打開']
-              : const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '資料保留 90 天，可以匯出、也可以回來恢復', '90 天後全部刪掉，救不回來'])
+              : const [
+                  '馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）',
+                  '資料保留 90 天，可以匯出、也可以回來恢復',
+                  '刪除前 14 天、3 天會寄信提醒；記得先下載出勤紀錄（依法要保存 5 年）',
+                  '90 天後全部刪掉，救不回來',
+                ])
             Padding(
               padding: const EdgeInsets.only(top: 2),
               child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

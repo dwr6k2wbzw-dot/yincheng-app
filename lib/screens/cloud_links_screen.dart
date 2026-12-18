@@ -13,6 +13,7 @@ CloudReturn? pendingCloudReturn = cloudReturnOf(Uri.base);
 
 /// 信箱與雲端（ops 0225，老闆 2026-12-08）：連結 Google（Gmail 只讀＋雲端硬碟）、Dropbox，
 /// 每天凌晨 4 點把帳務 Excel 存一份到店家自己的雲端。只有老闆（入口只給老闆、資料庫也擋）。
+/// 公版（ops 0293，收費前第 4 批）叫「雲端備份」、Google 只連雲端硬碟（選單名稱 [cloudMenuTitle]）。
 class CloudLinksScreen extends StatefulWidget {
   const CloudLinksScreen({super.key, required this.membership, this.notice});
   final Membership membership;
@@ -95,7 +96,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
       context: context,
       builder: (c) => AlertDialog(
         title: Text('解除連結 ${cloudProviderName(provider)}？'),
-        content: Text('解除之後 App 讀不到${provider == 'google' ? '信、' : ''}也不會再備份。'
+        content: Text('解除之後 App ${provider == 'google' && _providers.googleMail ? '讀不到信、' : ''}不會再備份。'
             '已經存在雲端的備份檔不會刪掉。'),
         actions: [
           TextButton(
@@ -117,13 +118,16 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
   Widget build(BuildContext context) {
     final links = _links;
     return Scaffold(
-      appBar: AppBar(title: const Text('信箱與雲端')),
+      appBar: AppBar(title: Text(cloudMenuTitle)),
       body: RefreshIndicator(
         onRefresh: _load,
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
-            Text('連結店裡的雲端，App 每天凌晨 4 點會把帳務整理成一個 Excel 存一份進去。',
+            Text(
+                AppConfig.selfSignup
+                    ? '資料除了放在掌櫃，最好在你自己的雲端也留一份。連結之後，每天凌晨 4 點會把帳務整理成一個 Excel 存進去，不用自己記得匯出。'
+                    : '連結店裡的雲端，App 每天凌晨 4 點會把帳務整理成一個 Excel 存一份進去。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -138,12 +142,15 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
               )
             else ...[
               // 公版：還沒開通的服務整張不顯示（不出現「準備中」按鈕；公版正式上線整理 2026-12-09）；兩家店照舊
+              // 公版只連雲端硬碟（ops 0293，收費前第 4 批：Gmail 要 Google 送審，先只做每天備份）
               if (_shows('google', _providers.google))
                 _card(
                   provider: 'google',
-                  icon: Icons.mail_outline,
-                  title: 'Google（Gmail＋雲端硬碟）',
-                  about: 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌櫃的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱、把信和附件存進文件庫（Gmail 照舊只讀）。',
+                  icon: _providers.googleMail ? Icons.mail_outline : Icons.add_to_drive_outlined,
+                  title: _providers.googleMail ? 'Google（Gmail＋雲端硬碟）' : 'Google 雲端硬碟',
+                  about: _providers.googleMail
+                      ? 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌櫃的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱、把信和附件存進文件庫（Gmail 照舊只讀）。'
+                      : '每天凌晨把帳務 Excel 存一份到你自己的雲端硬碟「掌櫃備份」資料夾。只碰掌櫃自己建的資料夾，看不到你其他的檔案；不讀你的信。',
                   firstTime: AppConfig.selfSignup
                       ? null
                       : '第一次連結時 Google 會說「這個應用程式未經驗證」，這是店裡自己用的 App，按「進階」→「前往」就可以。',
@@ -230,8 +237,9 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
         ] else ...[
           small('帳號：${l.email ?? '（沒有讀到 Email）'}', color: AppColors.text),
           if (provider == 'google')
-            small(
-                '${l.canMail ? '✓' : '✗'} Gmail 只讀　${l.canStore ? '✓' : '✗'} 雲端硬碟'),
+            small(_providers.googleMail || l.canMail
+                ? '${l.canMail ? '✓' : '✗'} Gmail 只讀　${l.canStore ? '✓' : '✗'} 雲端硬碟'
+                : '${l.canStore ? '✓' : '✗'} 雲端硬碟'),
           small(cloudBackupLine(l)),
           if (l.lastError != null)
             small('上次失敗：${l.lastError}', color: AppColors.bad),
