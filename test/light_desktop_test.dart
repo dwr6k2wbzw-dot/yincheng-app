@@ -12,6 +12,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/store_features.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/services/theme_pref.dart';
@@ -127,10 +128,11 @@ void main() {
     final prefs = await tester.runAsync(SharedPreferences.getInstance);
     expect(prefs!.getString('theme_choice'), 'light');
     // 淺色時隱城的 logo 換古銅色那一張（香檳金細線在米白底上看不到）
+    StoreFeatures.remember('s-yc', '隱城', null);
     AppColors.p = StorePalette.light;
-    expect(storeLogo('隱城'), 'assets/logos/yincheng_light.png');
+    expect(storeLogo('s-yc'), 'assets/logos/yincheng_light.png');
     AppColors.p = StorePalette.gold;
-    expect(storeLogo('隱城'), 'assets/logos/yincheng.png');
+    expect(storeLogo('s-yc'), 'assets/logos/yincheng.png');
     await tester.pumpWidget(const SizedBox());
   });
 }

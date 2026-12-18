@@ -479,7 +479,7 @@ class _PurchaseListScreenState extends State<PurchaseListScreen> {
   /// 「App 登記」只有接日報表的店才有意義（公版以 App 登記為準，每一筆都是 App 登記）。
   /// 「計入／不計入」只要這個月有不計入的就出現（ChatGPT 驗收 ZG-05：摘要 10 筆、明細 11 筆要分得出來）
   List<(String, String)> get _filtersShown {
-    final synced = StoreFeatures.of(widget.membership.storeName).excelSynced;
+    final synced = StoreFeatures.ofStore(widget.membership.storeId).excelSynced;
     final hasOut = _items.any((p) => !p.fromExcel && p.excelCovered && !p.superseded);
     return [
       for (final f in _filters)

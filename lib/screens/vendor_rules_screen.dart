@@ -41,7 +41,8 @@ class _VendorRulesScreenState extends State<VendorRulesScreen> {
     final cats = (r[1] as List<CostCategory>)
         .where((c) =>
             c.selectable &&
-            (c.storeName == null || c.storeName == widget.membership.storeName))
+            // ops 0291：店名不同老闆可以重複，先比店的 id（同 categoriesOfStore）
+            c.belongsTo(widget.membership.storeId, widget.membership.storeName))
         .toList();
     return (rules, cats);
   }

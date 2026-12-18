@@ -37,6 +37,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   String _requestId = const Uuid().v4();
   RevenueImportResult? _preview;
   bool _replace = false; // ops 0193：同一天已經有 App 手記的營收，用檔案取代
+  bool _replaceImported = false; // ops 0285：之前用檔案匯入過的日子，用這個檔案取代（收費前報告 資料準確性 9）
   List<ImportIssue> _localSkipped = const [];
   String? _fileProblem;
 
@@ -81,9 +82,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
 
   /// POS 報表上傳只開給酒吧、餐廳、咖啡廳（老闆 2026-12-17：早餐店、小吃店不用；看建店時選的店型）
   bool get _posOn => const {'bar', 'restaurant', 'cafe'}
-      .contains(StoreFeatures.of(widget.membership.storeName).storeKind);
+      .contains(StoreFeatures.ofStore(widget.membership.storeId).storeKind);
   bool get _multi =>
-      StoreFeatures.of(widget.membership.storeName).multiLineRevenue;
+      StoreFeatures.ofStore(widget.membership.storeId).multiLineRevenue;
   static final _money = NumberFormat('#,##0');
   static final _ymd = DateFormat('yyyy/M/d');
 
@@ -221,6 +222,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     _fileProblem = null;
     _ichef = false;
     _replace = false;
+    _replaceImported = false;
     _rows = const [];
     _posLabel = null;
     _posSale = null;
@@ -514,7 +516,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     }
     final p = t.rows.isEmpty
         ? const RevenueImportResult()
-        : await _repo.previewRevenueImport(_store, t.rows, replace: _replace);
+        : await _repo.previewRevenueImport(_store, t.rows, replace: _replace, replaceImported: _replaceImported);
     if (!mounted) return;
     setState(() {
       _fileProblem = null;
@@ -641,7 +643,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     });
     try {
       final r = await _repo.importRevenue(_store, _rows, _fileName, _requestId,
-          replace: _replace);
+          replace: _replace, replaceImported: _replaceImported);
       if (r.errors.isEmpty) markOverviewDataChanged();
       if (!mounted) return;
       if (r.errors.isNotEmpty) {
@@ -660,7 +662,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
           r.repeat
               ? '這個檔案剛剛已經匯入過了'
               : r.replaced > 0
-                  ? '已匯入 ${r.inserted} 天的營收（其中 ${r.replaced} 天取代原本手記的）'
+                  ? '已匯入 ${r.inserted} 天的營收（其中 ${r.replaced} 天取代原本的，整批復原時會放回去）'
                   : '已匯入 ${r.inserted} 天的營收');
       _loadBatches();
     } catch (e) {
@@ -1083,9 +1085,13 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         _expand('要留意的 ${p.warnings.length} 天（照樣會匯入）',
             _issues(p.warnings, AppColors.warn)),
       ],
-      if (!hasErrors && (p.existing > 0 || _replace)) ...[
+      if (!hasErrors && (p.existing - (_replace ? 0 : p.imported) > 0 || _replace)) ...[
         const SizedBox(height: 14),
         _replaceChoice(p),
+      ],
+      if (!hasErrors && (p.imported > 0 || _replaceImported)) ...[
+        const SizedBox(height: 14),
+        _replaceImportedChoice(p),
       ],
       if (p.skipped.isNotEmpty) ...[
         const SizedBox(height: 4),
@@ -1197,7 +1203,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   /// 同一天已經有營收：略過（照舊）或用檔案取代 App 手記的（ops 0193，三份報告 #32）
   Widget _replaceChoice(RevenueImportResult p) {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      Text(_replace ? '同一天已經有營收的日子' : '有 ${p.existing} 天已經有營收',
+      Text(_replace ? '同一天已經有營收的日子' : '有 ${p.existing - p.imported} 天已經有營收',
           style: const TextStyle(
               fontSize: AppType.small, fontWeight: AppFont.label)),
       const SizedBox(height: 8),
@@ -1214,12 +1220,60 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       Text(
           _replace
               ? (p.replace > 0
-                  ? '會取代 ${p.replace} 天 App 裡手記的營收。整批復原時會把原本的放回去。日報表、iCHEF 自動帶入、之前匯入的日子不會蓋。'
+                  ? '會取代 App 裡手記的營收。整批復原時會把原本的放回去。日報表、iCHEF 自動帶入的日子不會蓋；之前匯入的看下面怎麼選。'
                   : '這些日子都不是 App 手記的（日報表、iCHEF 或之前匯入的），不會蓋。')
               : '選「用檔案取代」：App 裡手記的那幾天換成檔案的數字，整批復原時會放回去。',
           style: TextStyle(
               color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
     ]);
+  }
+
+  /// 之前用檔案匯入過的日子：略過（照舊）或用這個檔案取代（ops 0285，收費前報告 資料準確性 9）。
+  /// 日報表、點單帶入的日子資料庫一律不蓋；整批復原這一批時，被取代的放回去、還算原本那一批的
+  Widget _replaceImportedChoice(RevenueImportResult p) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(_replaceImported ? '之前匯入過的日子' : '有 ${p.imported} 天之前匯入過',
+          style: const TextStyle(fontSize: AppType.small, fontWeight: AppFont.label)),
+      const SizedBox(height: 8),
+      SegmentedButton<bool>(
+        key: const Key('replace-imported'),
+        segments: const [
+          ButtonSegment(value: false, label: Text('略過')),
+          ButtonSegment(value: true, label: Text('取代這幾天')),
+        ],
+        selected: {_replaceImported},
+        showSelectedIcon: false,
+        onSelectionChanged: _busy ? null : (v) => _setReplaceImported(v.first),
+      ),
+      const SizedBox(height: 6),
+      Text(
+          _replaceImported
+              ? '之前匯入的那幾天換成這個檔案的數字。這一批整批復原時會把原本的放回去；日報表、點單、iCHEF 帶入的日子不會蓋。'
+              : '重新匯入同一段日子時選「取代這幾天」，不用先把之前那一批整批復原。',
+          style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+    ]);
+  }
+
+  Future<void> _setReplaceImported(bool v) async {
+    if (v == _replaceImported) return;
+    setState(() {
+      _replaceImported = v;
+      _busy = true;
+      _requestId = const Uuid().v4(); // 選法不一樣＝新的一批
+    });
+    try {
+      await _previewTable(RevenueImportTable(_rows, null, _localSkipped));
+    } catch (e) {
+      // 新的預覽沒拿到：選法改回去，畫面上的預覽才跟送出去的一致
+      if (mounted) {
+        setState(() {
+          _replaceImported = !v;
+          _error = friendlyError(e);
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _setReplace(bool v) async {

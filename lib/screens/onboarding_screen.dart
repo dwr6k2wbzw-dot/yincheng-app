@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/onboarding.dart';
 import '../data/repository.dart';
@@ -50,15 +51,18 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _address = TextEditingController();
   final _phone = TextEditingController();
   // ② 訂位網址與時段
+  // 公版（收費前第 1 批）：直接幫他取好一個能用的（英文店名轉的，不然 shop- 加亂碼），收在「進階」
   late final _slug = TextEditingController(
-    text: suggestSlug(widget.membership.storeName),
+    text: AppConfig.selfSignup ? autoSlug(widget.membership.storeName) : suggestSlug(widget.membership.storeName),
   );
+  bool _slugOpen = false;
+  bool _slugTouched = false;
   final _groups = TextEditingController();
   // 每個時段最多幾組（ops 0219）：先放建議值，空白＝不限（掌櫃功能測試第二輪 #5：預設不限，新店沒去設就會超收）
   final _slotGroups = TextEditingController(text: '$suggestedSlotGroups');
   final _guests = TextEditingController();
   // 訂位時段照建店時選的店型（ops 0185 記在資料庫；舊的店記在這支手機，見 initState）
-  late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.of(widget.membership.storeName).storeKind)];
+  late List<String> _slots = [...onboardingSlotsFor(StoreFeatures.ofStore(widget.membership.storeId).storeKind)];
   final Set<int> _closed = {};
   // 公休先帶入「營業時間與公休」已經設好的（ops 0217：先設公休、後做線上訂位，公休被清掉）；自己點過就不再帶
   bool _closedTouched = false;
@@ -70,7 +74,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     // AppScope 要等第一個畫面掛上去才讀得到
     WidgetsBinding.instance.addPostFrameCallback((_) => _refresh(jumpToFirstOpen: true));
     // 訂位時段照建店時選的店型帶入（咖啡廳白天、酒吧晚上…）；還沒動過才換
-    if (StoreFeatures.of(widget.membership.storeName).storeKind != null) return;
+    if (StoreFeatures.ofStore(widget.membership.storeId).storeKind != null) return;
     SharedPreferences.getInstance().then((p) {
       final kind = p.getString(storeKindPrefKey(widget.membership.storeId));
       if (kind != null && mounted && _sameSlots(_slots, onboardingSlotsFor(null))) {
@@ -183,6 +187,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final (slotGroups, sErr) = parseDayLimit(_slotGroups.text, 999, '每個時段最多幾組');
     setState(() {
       _err['slug'] = slugErr;
+      if (slugErr != null) _slugOpen = true;
       _err['slots'] = _slots.isEmpty ? '至少要有一個訂位時段' : null;
       _err['weekdays'] = _closed.length == 7 ? '不能每天都公休' : null;
       _err['groups'] = gErr;
@@ -214,7 +219,10 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           SelectableText(url, style: TextStyle(color: AppColors.primary, fontSize: AppType.body)),
           const SizedBox(height: 12),
-          Text('建好之後代號就不能改了。時段、公休、名額之後都可以在「訂位設定」改。',
+          Text(
+              AppConfig.selfSignup
+                  ? '建好之後還可以在「店家資料」改一次，舊網址會自動轉到新的。時段、公休、名額之後都可以在「訂位設定」改。'
+                  : '建好之後代號就不能改了。時段、公休、名額之後都可以在「訂位設定」改。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
         ]),
         actions: [
@@ -256,7 +264,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       if (field == 'name' || field == 'phone' || field == 'address') {
         _go(0);
       }
-      setState(() => _err[field == 'limits' ? 'groups' : field] = msg);
+      // 自動取的代號剛好有人用了：換一個新的亂碼，請他再按一次（自己改過的就讓他自己換）
+      final taken = e.toString().contains('ONBOARD_SLUG_TAKEN');
+      final auto = AppConfig.selfSignup && taken && !_slugTouched;
+      if (auto) _slug.text = autoSlug('');
+      setState(() {
+        _err[field == 'limits' ? 'groups' : field] =
+            auto ? '原本的代號有人用了，幫你換成 ${_slug.text}，再按一次建立就好' : msg;
+        if (field == 'slug') _slugOpen = true;
+      });
       if (e.toString().contains('ONBOARD_EXISTS')) await _refresh();
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -478,39 +494,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   // ---------------------------------------------------------------- ②
   Widget _bookingStep() {
     final s = _status!;
-    if (s.booking) return _alreadyBooked('客人用這個網址訂位。時段、公休、名額之後都可以在「訂位設定」改。');
+    if (s.booking) {
+      return _alreadyBooked(AppConfig.selfSignup
+          ? '客人用這個網址訂位。時段、公休、名額之後都可以在「訂位設定」改；網址可以在「店家資料」改一次。'
+          : '客人用這個網址訂位。時段、公休、名額之後都可以在「訂位設定」改。');
+    }
     final slug = _slug.text.trim().toLowerCase();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('取一個訂位網址結尾，再選好開放訂位的時段。'),
+        _lead(AppConfig.selfSignup
+            ? '選好開放訂位的時段就能建好線上訂位。訂位網址已經幫你取好了，想換可以打開最下面的「進階」。'
+            : '取一個訂位網址結尾，再選好開放訂位的時段。'),
         const SizedBox(height: 20),
-        TextField(
-          controller: _slug,
-          maxLength: 30,
-          autocorrect: false,
-          keyboardType: TextInputType.url,
-          inputFormatters: [SlugInputGuard(_slugRejected)],
-          onChanged: (_) => setState(() => _err['slug'] = null),
-          decoration: InputDecoration(
-            labelText: '訂位網址結尾',
-            hintText: '例如：lane-bar',
-            counterText: '',
-            prefixIcon: const Icon(Icons.link),
-            helperText: '小寫英文、數字、減號，2～30 個字；建好之後不能改',
-            helperMaxLines: 2,
-            errorText: _err['slug'] ?? _slugNote,
-            errorMaxLines: 2,
-          ),
-        ),
-        if (slug.isNotEmpty && slugError(slug) == null) ...[
-          const SizedBox(height: 8),
-          Text(
-            reservationPageUrl(slug),
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),
-          ),
-        ],
-        const SizedBox(height: 24),
+        if (!AppConfig.selfSignup) ..._slugField(slug),
         _label('開放訂位的時段', '點一下拿掉；客人只能選這些時間'),
         const SizedBox(height: 8),
         Wrap(
@@ -607,6 +604,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             errorMaxLines: 3,
           ),
         ),
+        if (AppConfig.selfSignup) _slugAdvanced(slug),
         if (_err['other'] != null) ...[
           const SizedBox(height: 16),
           _fieldError(_err['other']!),
@@ -614,6 +612,68 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       ],
     );
   }
+
+  /// 訂位網址結尾的欄位（兩家店照舊放最上面；公版收在「進階」）
+  List<Widget> _slugField(String slug) => [
+        TextField(
+          controller: _slug,
+          maxLength: 30,
+          autocorrect: false,
+          keyboardType: TextInputType.url,
+          inputFormatters: [SlugInputGuard(_slugRejected)],
+          onChanged: (_) => setState(() {
+            _err['slug'] = null;
+            _slugTouched = true;
+          }),
+          decoration: InputDecoration(
+            labelText: '訂位網址結尾',
+            hintText: '例如：lane-bar',
+            counterText: '',
+            prefixIcon: const Icon(Icons.link),
+            helperText: AppConfig.selfSignup
+                ? '小寫英文、數字、減號，2～30 個字；建好之後可以在「店家資料」改一次'
+                : '小寫英文、數字、減號，2～30 個字；建好之後不能改',
+            helperMaxLines: 2,
+            errorText: _err['slug'] ?? _slugNote,
+            errorMaxLines: 2,
+          ),
+        ),
+        if (slug.isNotEmpty && slugError(slug) == null) ...[
+          const SizedBox(height: 8),
+          Text(
+            reservationPageUrl(slug),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption),
+          ),
+        ],
+        const SizedBox(height: 24),
+      ];
+
+  /// 公版：訂位網址收在「進階」（收起來時只顯示網址）
+  Widget _slugAdvanced(String slug) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const SizedBox(height: 24),
+          InkWell(
+            key: const Key('onboard-slug-advanced'),
+            onTap: () => setState(() => _slugOpen = !_slugOpen),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(children: [
+                Icon(_slugOpen ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    _slugOpen ? '進階：訂位網址' : '進階：訂位網址（${slugError(slug) == null ? reservationPageUrl(slug) : '要改一下'}）',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+                  ),
+                ),
+              ]),
+            ),
+          ),
+          if (_slugOpen) ...[const SizedBox(height: 8), ..._slugField(slug)],
+        ],
+      );
 
   // ---------------------------------------------------------------- ③
   Widget _pageStep() {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/payroll.dart';
 import '../data/repository.dart' show friendlyError;
@@ -148,6 +149,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
     setState(() => _busy = true);
     try {
       await f();
+      markOverviewDataChanged(); // 加班費算法改了：總覽的人事跟著重算（收費前報告 資料準確性 7）
       if (mounted) showMessage(context, done);
       await _load();
     } catch (e) {
