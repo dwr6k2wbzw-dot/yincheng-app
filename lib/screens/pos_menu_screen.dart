@@ -681,13 +681,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       // 同一類都用一樣的選項（不用一樣一樣設）
       if (sameForCat && cat != null) {
         final others = [for (final x in menu.items) if (x.categoryId == cat && x.id != it?.id) x];
-        await _run(() async {
-          for (final x in others) {
-            await _repo.savePosItem(_store,
-                id: x.id, name: x.name, price: x.price, categoryId: x.categoryId, sortOrder: x.sortOrder,
-                active: x.active, groupIds: groups, featured: x.featured);
-          }
-        }, '這一類 ${others.length + 1} 樣都用一樣的選項了');
+        // 只換選項連結：別台剛改的名字、價格不會被打開時的舊值蓋回去（GPT CR-POS-11）
+        await _run(() => _repo.setPosItemsGroups(_store, [for (final x in others) x.id], groups),
+            '這一類 ${others.length + 1} 樣都用一樣的選項了');
       }
     } else if (r == 'delete' && it != null) {
       if (!mounted) return;
@@ -1023,6 +1019,9 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             if (advanced && min > rows.length)
                               return set(() =>
                                   err = '至少選 $min 個，但只有 ${rows.length} 個選項');
+                            // 加價範圍跟資料庫一樣（GPT CR-POS-13：原本打太大，存到一半才被擋）
+                            if (rows.any((r) => (int.tryParse(r.$3.text.replaceAll(',', '')) ?? 0).abs() > 9999))
+                              return set(() => err = '加價最多 9,999 元');
                             Navigator.pop(ctx, 'save');
                           },
                           child: const Text('儲存'),
@@ -1060,6 +1059,11 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           soldOut: o.soldOut,
                           // 套餐連到餐點的選項（ops 0285）改名字、加價照樣連著
                           itemId: o.itemId)
+                  ],
+                  // 只刪畫面上按了垃圾桶的：別台剛加的選項留著（GPT CR-POS-12）
+                  removedIds: [
+                    for (final o in g?.options ?? const <PosOption>[])
+                      if (!rows.any((r) => r.$1.id == o.id)) o.id
                   ]),
           '選項存好了');
     } else if (r == 'delete' && g != null) {

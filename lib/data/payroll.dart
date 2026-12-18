@@ -326,6 +326,8 @@ class PayrollRow {
   final bool missingRate; // 應計薪名單上、還沒有這個月薪資列（沒有薪率，或薪率是帶入之後才加的）
   final bool exempt; // 老闆標了不計薪（不在應計薪名單上）
   final DateTime? updatedAt;
+  /// 資料庫給的原字串（網頁的 DateTime 只到毫秒，比對版本要用原字串；GPT CR-HR-03）
+  final String? updatedAtRaw;
   /// 核准的加班帶入（ops 0127；月薪制、開了打卡的店）：null＝沒有帶入
   final double? autoOtHours, autoOtHours2;
   /// 店長手動改過加班時數（跟核准帶入的不一樣），之後不會被蓋掉
@@ -369,6 +371,7 @@ class PayrollRow {
     this.missingRate = false,
     this.exempt = false,
     this.updatedAt,
+    this.updatedAtRaw,
     this.autoOtHours,
     this.autoOtHours2,
     this.otManual = false,
@@ -406,6 +409,7 @@ class PayrollRow {
         missingRate: r['missing_rate'] as bool? ?? false,
         exempt: r['exempt'] as bool? ?? false,
         updatedAt: _tsOrNull(r['updated_at']),
+        updatedAtRaw: r['updated_at'] as String?,
         autoOtHours: _numOrNull(r['auto_ot_hours']),
         autoOtHours2: _numOrNull(r['auto_ot_hours2']),
         otManual: r['ot_manual'] as bool? ?? false,

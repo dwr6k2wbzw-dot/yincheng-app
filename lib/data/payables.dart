@@ -125,6 +125,9 @@ class PayableItem {
   /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）
   bool get payeeEditable => kind == 'rent' || kind == 'fixed';
 
+  /// 合併匯款時「含哪幾家」（說明最後的「含 A、B」；資料庫 payable_mark 用同一段比對）
+  String? get mergedMembers => RegExp(r'含 (.*)$').firstMatch(detail)?.group(1);
+
   /// 手動加的那一筆的 id（ops 0226，key 'man:<id>'）；不是手動加的回 null
   String? get manualId => key.startsWith('man:') ? key.substring(4) : null;
 

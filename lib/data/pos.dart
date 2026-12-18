@@ -639,6 +639,8 @@ class PosOrder {
 
   /// 資料庫最後一次改到這張單的時間（只抓有變動的單用；伺服器時間）
   final DateTime? updatedAt;
+  /// 資料庫給的原字串（改單時帶回去比版本，網頁 DateTime 只到毫秒；GPT CR-POS-06）
+  final String? updatedAtRaw;
 
   /// 櫃檯送出時的訂單代號（結帳沒回應時，用它查這張單到底成立了沒）
   final String? clientKey;
@@ -669,6 +671,7 @@ class PosOrder {
     this.cancelReason,
     this.lines = const [],
     this.updatedAt,
+    this.updatedAtRaw,
     this.clientKey,
     this.pickupAt,
   });
@@ -705,6 +708,7 @@ class PosOrder {
       cancelReason: r['cancel_reason'] as String?,
       lines: [for (final x in sorted) PosOrderLine.fromRow(x)],
       updatedAt: r['updated_at'] == null ? null : DateTime.parse(r['updated_at'] as String).toUtc(),
+      updatedAtRaw: r['updated_at'] as String?,
       clientKey: r['client_key'] as String?,
       pickupAt: ts('pickup_at'),
     );

@@ -629,7 +629,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   Future<bool> _saveDraft({bool quiet = false}) async {
     setState(() => _busy = true);
     try {
-      await _repo.saveShiftPlanDraft(_store, _m, _planOut(), _locked);
+      final at = await _repo.saveShiftPlanDraft(_store, _m, _planOut(), _locked,
+          check: true, expectedAt: _saved?.updatedAtRaw);
       if (!mounted) return true;
       setState(() {
         _busy = false;
@@ -641,6 +642,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           },
           '你',
           DateTime.now(),
+          updatedAtRaw: at,
         );
       });
       if (!quiet) showMessage(context, '草稿存好了，還沒公布（員工看不到）');
@@ -675,7 +677,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     if (ok != true) return;
     setState(() => _busy = true);
     try {
-      await _repo.deleteShiftPlanDraft(_store, _m);
+      await _repo.deleteShiftPlanDraft(_store, _m, check: true, expectedAt: _saved?.updatedAtRaw);
       if (!mounted) return;
       _saved = null;
       _locked.clear();
@@ -793,6 +795,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _m,
         _planOut(),
         expected: _version,
+        draftCheck: true,
+        draftAt: _saved?.updatedAtRaw,
       );
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {

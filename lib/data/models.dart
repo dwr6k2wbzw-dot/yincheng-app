@@ -934,8 +934,11 @@ class ExpenseItem {
   final String? payableKind;
   /// 列入待匯款時下個月幾號匯（ops 0263，1–31，大於那個月天數＝月底）；null＝照待匯款設定的租金日／雜項日
   final int? payableDay;
+  /// 讀到時的修改時間（改的時候帶著比，打開之後被改過就不存；GPT CR-AC-04）
+  final String? updatedAt;
   ExpenseItem(
-      {required this.id,
+      {this.updatedAt,
+      required this.id,
       required this.name,
       required this.category,
       required this.amount,
@@ -954,6 +957,7 @@ class ExpenseItem {
         breakevenKind: breakevenKindLabels.containsKey(r['breakeven_kind']) ? r['breakeven_kind'] as String : 'normal',
         payableKind: payableKindOf(r['payable_kind']),
         payableDay: payableDayOf(r['payable_day']),
+        updatedAt: r['updated_at'] as String?,
       );
   /// 匯款日（ops 0263）：1–31 才算，其他當沒填
   static int? payableDayOf(Object? v) => v is num && v >= 1 && v <= 31 ? v.toInt() : null;

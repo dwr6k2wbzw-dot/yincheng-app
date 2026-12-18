@@ -169,6 +169,8 @@ class Reservation {
   final String? note;
   final String status; // confirmed / cancelled / arrived / no_show
   final String source; // web / app
+  /// 讀到時的修改時間（資料庫原字串）；改訂位時帶著比，打開之後被改過就不存（GPT CR-BK-01）
+  final String? updatedAtRaw;
   final String? ref; // 0091 網路訂位：客人從哪裡點進來（google／ig／fb…，沒有＝不知道）
   final String? emailError;
   final DateTime createdAt;
@@ -198,6 +200,7 @@ class Reservation {
     required this.status,
     required this.source,
     this.ref,
+    this.updatedAtRaw,
     this.emailError,
     required this.createdAt,
     this.requestedParty,
@@ -224,6 +227,7 @@ class Reservation {
         status: r['status'] as String,
         source: r['source'] as String,
         ref: r['ref'] as String?,
+        updatedAtRaw: r['updated_at'] as String?,
         emailError: r['email_error'] as String?,
         createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
         requestedParty: (r['requested_party'] as num?)?.toInt(),

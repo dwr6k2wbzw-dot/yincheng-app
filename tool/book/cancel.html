@@ -147,10 +147,14 @@
     if (cyes) cyes.onclick = async () => {
       cyes.disabled = true; cno.disabled = true; cyes.textContent = T('cancelling');
       try {
-        const r2 = await YC.rpc('cancel_reservation', { p_token: t });
+        // 帶客人看到的日期、時間、人數：店家剛幫他改過就不取消，先給他看新的（ops 0308，GPT CR-BK-13）
+        const r2 = await YC.rpc('cancel_reservation', { p_token: t, p_expect: { date: r.date, time: r.time, party: String(r.party) } });
         show(r2, T('cancelled'));
         YC.mail(t, 'cancel');
       } catch (ex) {
+        if (/RESERVATION_CHANGED/.test(ex.message || '')) {
+          try { const r3 = await YC.rpc('reservation_by_token', { p_token: t }); if (r3) { show(r3, T('changedReload')); return; } } catch (_) {}
+        }
         const e = document.getElementById('err'); e.textContent = YCI.err(ex.message); e.hidden = false;
         cyes.disabled = false; cno.disabled = false; cyes.textContent = T('cancelYes');
       }

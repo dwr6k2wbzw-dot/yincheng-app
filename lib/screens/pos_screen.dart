@@ -497,7 +497,8 @@ class _PosScreenState extends State<PosScreen>
       ({String id, int number, int total}) r;
       var method = pay ?? 'later';
       if (_editing != null) {
-        await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '');
+        // 帶打開時的版本：別台剛改過這張單就不存（ops 0308，GPT CR-POS-06）
+        await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '', expectUpdatedAt: _editing!.updatedAtRaw);
         if (pay != null)
           await _repo.posPayOrder(_editing!.id, pay, received: received, expectedTotal: total);
         r = (id: _editing!.id, number: _editing!.number, total: total);
@@ -537,6 +538,13 @@ class _PosScreenState extends State<PosScreen>
         }
       }
       _done(r, method, method == 'cash' ? received : null);
+    } on StaleWrite catch (st) {
+      // 別台剛改過這張單（GPT CR-POS-06）：沒存。離開改單、重讀，請店員重新打開這張單再改
+      _clearDraft();
+      try {
+        await autoRefresh();
+      } catch (_) {}
+      _say('${st.message}，請重新打開這張單', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
     } catch (e) {
       // 價錢剛剛被別台改過（ops 0302）：沒建單、沒收錢。照現在的價錢重算購物車，請店員再確認一次（GPT CR-POS-01）
       // 改單也一樣：改單那一步已經照現在的價錢存好了，重算之後再按一次就收得到（Codex P2）

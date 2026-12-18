@@ -266,6 +266,10 @@ class ShiftRequestScreen extends StatefulWidget {
 
 class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
   late DateTime _month = widget.month;
+  /// 畫面上的資料是哪個月的（GPT CR-HR-13：切月份時舊月份的資料還在畫面上，點下去寫到新月份）
+  DateTime? _dataMonth;
+  int _loadSeq = 0;
+  bool get _ready => !_loading && _dataMonth == _month;
   ShiftMonth? _sm;
   ShiftPlanSetup? _setup;
   late String? _personId = widget.personId; // 正在填誰的
@@ -292,17 +296,20 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
   }
 
   Future<void> _load({bool first = false}) async {
+    // 請求序號：快速切月份時只收最後一次（舊月份晚回來不蓋掉新月份，GPT CR-HR-13）
+    final seq = ++_loadSeq, month = _month;
     if (!first) setState(() => _loading = true);
     try {
       final r = await Future.wait<dynamic>([
-        _repo.shiftMonth(_store, _month),
-        shiftPlanSetupWithHours(_repo, _store, _month),
-        _repo.shiftOffTaken(_store, _month),
+        _repo.shiftMonth(_store, month),
+        shiftPlanSetupWithHours(_repo, _store, month),
+        _repo.shiftOffTaken(_store, month),
         // 第三輪實測 #4：公休日不能劃指休、特休；特休不夠先問（跟班表格子一樣）
         // ops 0253 起兩家店也有營業時間與公休
         _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null),
-        _repo.specialLeaveStatus(_store, _month).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
+        _repo.specialLeaveStatus(_store, month).then<Map<String, SpecialLeave>?>((v) => v, onError: (_) => null),
       ]);
+      if (!mounted || seq != _loadSeq) return;
       final sm = r[0] as ShiftMonth;
       final me = sm.people
           .where((p) =>
@@ -325,10 +332,12 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
                     ?.id
                 : null);
         if (!_manager) _personId = me?.id;
+        _dataMonth = month;
         _error = null;
         _loading = false;
       });
     } catch (e) {
+      if (!mounted || seq != _loadSeq) return;
       setState(() {
         _error = e;
         _loading = false;
@@ -357,6 +366,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
   Future<void> _tap(int day) async {
     final p = _person;
     if (p == null) return;
+    // 還在讀、或畫面上還是別的月份的資料：先不收（GPT CR-HR-13）
+    if (!_ready) return;
+    final month = _dataMonth!;
     if (!_open) {
       showMessage(context, '已經過了填寫截止日，要改請找老闆或店長', error: true);
       return;
@@ -443,6 +455,8 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
         if (ok != true || !mounted) return;
       }
     }
+    // 問的時候切了月份：不寫（日期要用這份資料所屬的月份）
+    if (!_ready || _dataMonth != month) return;
     setState(() {
       final m = _setup!.requests.putIfAbsent(p.id, () => {});
       if (next == null) {
@@ -456,7 +470,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
       }
     });
     try {
-      final repo = _repo, date = DateTime(_month.year, _month.month, day);
+      final repo = _repo, date = DateTime(month.year, month.month, day);
       await _writes.run(() => repo.setShiftRequest(_store, p.id, date, next));
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -576,7 +590,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             IconButton(
                 tooltip: '上個月',
                 onPressed: () {
-                  _month = DateTime(_month.year, _month.month - 1);
+                  setState(() => _month = DateTime(_month.year, _month.month - 1));
                   _load();
                 },
                 icon: const Icon(Icons.chevron_left)),
@@ -588,7 +602,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             IconButton(
                 tooltip: '下個月',
                 onPressed: () {
-                  _month = DateTime(_month.year, _month.month + 1);
+                  setState(() => _month = DateTime(_month.year, _month.month + 1));
                   _load();
                 },
                 icon: const Icon(Icons.chevron_right)),
@@ -691,7 +705,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             ? AppColors.good.withValues(alpha: 0.75)
             : null;
     return GestureDetector(
-      onTap: () => _tap(d),
+      onTap: _ready ? () => _tap(d) : null,
       child: Container(
         margin: const EdgeInsets.all(2),
         decoration: BoxDecoration(

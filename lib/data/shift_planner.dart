@@ -386,7 +386,9 @@ class ShiftPlanDraft {
   final Map<String, Set<int>> locked; // 人 → 手動改過的日子（再排一次不動）
   final String? updatedName;
   final DateTime? updatedAt;
-  const ShiftPlanDraft(this.plan, this.locked, this.updatedName, this.updatedAt);
+  /// 資料庫的修改時間原字串：存草稿、公布時帶著比，別人存了新的草稿不會被蓋掉、刪掉（GPT CR-HR-11）
+  final String? updatedAtRaw;
+  const ShiftPlanDraft(this.plan, this.locked, this.updatedName, this.updatedAt, {this.updatedAtRaw});
 
   factory ShiftPlanDraft.fromRow(Map<String, dynamic> r) => ShiftPlanDraft(
         {
@@ -402,6 +404,7 @@ class ShiftPlanDraft {
         },
         r['updated_name'] as String?,
         DateTime.tryParse('${r['updated_at'] ?? ''}')?.toLocal(),
+        updatedAtRaw: r['updated_at'] as String?,
       );
 }
 

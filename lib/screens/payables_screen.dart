@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:uuid/uuid.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -108,6 +109,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
   }
 
+  /// 正在新增的那一筆手動待匯款的代號（存好才清掉）
+  String? _manualRequest;
+
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
     setState(() {
@@ -121,7 +125,12 @@ class _PayablesScreenState extends State<PayablesScreen> {
       ];
     });
     try {
-      await _repo.payableMark(_sid, _month, it.key, paid);
+      await _repo.payableMark(_sid, _month, it.key, paid, seen: it);
+    } on StaleWrite catch (st) {
+      // 金額、合併的廠商剛剛變了（GPT CR-AC-16）：沒勾，換成最新的
+      if (!mounted) return;
+      showMessage(context, st.message, error: true);
+      await _load();
     } catch (e) {
       if (!mounted) return;
       showMessage(context, friendlyError(e), error: true);
@@ -358,16 +367,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   /// 薪資、月結廠商「已校對完」（ops 0227）：打開才帶進待匯款
   Future<void> _setConfirm(String kind, bool on) async {
+    // 一開始就固定是哪個月：問的時候切了月份，也只會校對按下去那個月（GPT CR-AC-17）
+    final month = _month;
     // 薪資還是草稿就打開：先問一句（第二輪實測 8）
     if (on && kind == 'salary') {
       String? status;
       try {
-        status = (await _repo.payrollReport(_sid, _month)).status;
+        status = (await _repo.payrollReport(_sid, month)).status;
       } catch (_) {
         status = 'published'; // 讀不到就不擋
       }
       if (!mounted) return;
-      final w = salaryConfirmWarning(status, _month.month);
+      final w = salaryConfirmWarning(status, month.month);
       if (w != null && !await askSalaryConfirm(context, w)) return;
       if (!mounted) return;
     }
@@ -375,18 +386,18 @@ class _PayablesScreenState extends State<PayablesScreen> {
     if (on && kind == 'vendor') {
       var open = 0;
       try {
-        open = (await _repo.monthPurchases(_sid, _month))
+        open = (await _repo.monthPurchases(_sid, month))
             .where((p) => p.paidBy != 'petty_cash' && p.counted && !p.reconciled)
             .length;
       } catch (_) {}
       if (!mounted) return;
-      if (open > 0 && !await askVendorConfirm(context, open, _month.month)) return;
+      if (open > 0 && !await askVendorConfirm(context, open, month.month)) return;
       if (!mounted) return;
     }
     try {
-      await _repo.setPayableConfirm(_sid, _month, kind, on);
+      await _repo.setPayableConfirm(_sid, month, kind, on);
       if (!mounted) return;
-      showMessage(context, on ? '已帶進待匯款' : '已拿出待匯款', top: true);
+      showMessage(context, on ? '${month.month} 月已帶進待匯款' : '${month.month} 月已拿出待匯款', top: true);
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -734,7 +745,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
         showMessage(context, r == 'stopped' ? '「${cur.name}」從 ${_month.month} 月的帳起不再出現' : '已刪掉「${cur.name}」',
             top: true);
       } else {
+        // 新增：同一次新增用同一個代號，上次其實存好了、畫面沒收到，再按也不會多一筆（GPT CR-AC-18）
+        if (cur == null) _manualRequest ??= const Uuid().v4();
         await _repo.savePayableManual(
+            requestId: cur == null ? _manualRequest : null,
             _sid,
             _month,
             PayableManual(
@@ -749,6 +763,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
               note: note.text,
               category: cat,
             ));
+        if (cur == null) _manualRequest = null;
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
       }

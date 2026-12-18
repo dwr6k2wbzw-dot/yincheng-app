@@ -548,7 +548,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       }
     });
     try {
-      await _repo.setShift(_store, p.id, DateTime(_month.year, _month.month, day), mark);
+      await _repo.setShift(_store, p.id, DateTime(_month.year, _month.month, day), mark, compare: true, expected: current);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       // 劃上或拿掉「特休」：特休剩餘是資料庫算的，重新讀一次（Codex P2）
       if (_leave != null && (mark == '特休' || current == '特休')) _refreshLeave();
@@ -1951,6 +1951,25 @@ class _DraftScreen extends StatefulWidget {
 class _DraftScreenState extends State<_DraftScreen> {
   bool _busy = false;
 
+  /// 打開預覽時的正式班表、備註版本：套用時帶回去，之後有人改了就不蓋（GPT CR-HR-12）
+  late final Future<(String?, String?)> _versions = () async {
+    try {
+      final r = await Future.wait([
+        widget.repo.shiftMonthVersion(widget.storeId, widget.month),
+        widget.repo.shiftNotesVersion(widget.storeId, widget.month),
+      ]);
+      return (r[0], r[1]);
+    } catch (_) {
+      return (null, null);
+    }
+  }();
+
+  @override
+  void initState() {
+    super.initState();
+    _versions; // 一打開就記下來
+  }
+
   ShiftDraft get _d => widget.draft;
   int get _days => DateTime(widget.month.year, widget.month.month + 1, 0).day;
 
@@ -2028,7 +2047,8 @@ class _DraftScreenState extends State<_DraftScreen> {
     if (ok != true) return;
     setState(() => _busy = true);
     try {
-      await widget.repo.applyShiftDraft(_d);
+      final v = await _versions;
+      await widget.repo.applyShiftDraft(_d, monthVersion: v.$1, notesVersion: v.$2);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) Navigator.pop(context, true);
     } catch (e) {

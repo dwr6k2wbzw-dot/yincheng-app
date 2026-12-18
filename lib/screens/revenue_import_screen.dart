@@ -643,7 +643,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     });
     try {
       final r = await _repo.importRevenue(_store, _rows, _fileName, _requestId,
-          replace: _replace, replaceImported: _replaceImported);
+          replace: _replace, replaceImported: _replaceImported, expect: p.expect);
       if (r.errors.isEmpty) markOverviewDataChanged();
       if (!mounted) return;
       if (r.errors.isNotEmpty) {

@@ -14,6 +14,7 @@ import '../data/repository.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
 import '../services/slip_scan.dart';
+import '../widgets/stale_dialog.dart';
 import '../widgets/dot_leader.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart' show confirmDiscard;
@@ -965,6 +966,8 @@ const _hiddenCatsByPaidBy = <String, Set<String>>{
 };
 
 class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
+  /// 打開這筆時的修改時間（只有修改時有；GPT CR-AC-04）
+  String? _openedAt;
   final _amount = TextEditingController();
   final _memo = TextEditingController();
   // 同一張表單只產生一次：網路重送時資料庫會以這個 id 擋下重複（帶回沒存的內容時沿用原本那個）
@@ -1101,6 +1104,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
     final e = widget.editing;
     if (e != null && _category == null) {
+      // 打開時的修改時間：存的時候比，打開之後被別人改過就不存（GPT CR-AC-04）
+      _openedAt = await repo.purchaseUpdatedAt(e.id);
       _date = e.purchaseDate;
       _category = e.categoryCode;
       _vendor.text = e.supplierName ?? '';
@@ -1993,6 +1998,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         ),
         items: itemsToSave,
         negate: isReturn,
+        expectedUpdatedAt: _openedAt,
       );
       markOverviewDataChanged();
       if (itemsToSave != null) app.stockRevision.value++;
@@ -2022,6 +2028,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           await _askReceive(savedId, stockLines, isReturn, name);
           return;
         }
+        Navigator.pop(context, true);
+      }
+    } on StaleWrite catch (st) {
+      // 打開之後別人改過這筆（GPT CR-AC-04）：沒存；看最新的＝關掉這頁、清單重讀後再打開
+      if (mounted) setState(() => _saving = false);
+      if (mounted && await showStaleDialog(context, st, reloadLabel: '關掉重新打開') && mounted) {
+        _saved = true;
         Navigator.pop(context, true);
       }
     } catch (e) {
