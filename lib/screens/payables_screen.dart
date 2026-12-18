@@ -109,8 +109,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
   }
 
-  /// 正在新增的那一筆手動待匯款的代號（存好才清掉）
-  String? _manualRequest;
+  /// 上一次送出、還沒確定存好的新增（內容＋代號）：一模一樣再送才用同一個代號，
+  /// 上次其實存好了也不會多一筆；內容不一樣就是另一筆、換新代號（Codex P2）
+  ({String fp, String id})? _manualPending;
 
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
@@ -745,10 +746,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
         showMessage(context, r == 'stopped' ? '「${cur.name}」從 ${_month.month} 月的帳起不再出現' : '已刪掉「${cur.name}」',
             top: true);
       } else {
-        // 新增：同一次新增用同一個代號，上次其實存好了、畫面沒收到，再按也不會多一筆（GPT CR-AC-18）
-        if (cur == null) _manualRequest ??= const Uuid().v4();
+        // 新增：同樣的內容再送用同一個代號，上次其實存好了、畫面沒收到，再按也不會多一筆（GPT CR-AC-18）
+        final fp = [_month.toIso8601String(), name.text.trim(), amount.text.trim(), day.text.trim(), recurring,
+            payee.text.trim(), bank.text.trim(), account.text.trim(), note.text.trim(), cat].join('\u0001');
+        String? req;
+        if (cur == null) {
+          if (_manualPending?.fp != fp) _manualPending = (fp: fp, id: const Uuid().v4());
+          req = _manualPending!.id;
+        }
         await _repo.savePayableManual(
-            requestId: cur == null ? _manualRequest : null,
+            requestId: req,
             _sid,
             _month,
             PayableManual(
@@ -763,13 +770,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
               note: note.text,
               category: cat,
             ));
-        if (cur == null) _manualRequest = null;
+        if (cur == null) _manualPending = null;
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
       }
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+      // 可能其實存好了、只是沒收到回應：重讀，畫面上看得到（Codex P2）
+      if (mounted) await _load();
     }
   }
 

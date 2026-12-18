@@ -1143,7 +1143,8 @@ abstract class Repository {
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date);
 
   /// [expectUpdatedAt]：打開這張單時的版本，別台改過就丟 [StaleWrite]（ops 0308，GPT CR-POS-06）
-  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt});
+  /// 回存好之後這張單的版本（下一次改、付款失敗重試時帶；Codex P2）
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt});
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);

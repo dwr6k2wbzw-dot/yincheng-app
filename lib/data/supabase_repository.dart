@@ -5510,7 +5510,7 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt}) async {
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt}) async {
     try {
       await _db.rpc('pos_order_edit', params: {
         'p_order': orderId,
@@ -5521,6 +5521,12 @@ class SupabaseRepository implements Repository {
     } on PostgrestException catch (e) {
       if (staleWriteOf(e) case final s?) throw s;
       rethrow;
+    }
+    try {
+      final r = await _db.from('pos_orders').select('updated_at').eq('id', orderId).maybeSingle();
+      return r?['updated_at'] as String?;
+    } catch (_) {
+      return null;
     }
   }
 

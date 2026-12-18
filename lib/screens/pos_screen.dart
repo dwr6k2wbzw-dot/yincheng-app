@@ -84,6 +84,8 @@ class _PosScreenState extends State<PosScreen>
   String _source = 'counter';
   String? _cat;
   PosOrder? _editing; // 改單
+  /// 這台改單存好之後的版本（還在改同一張單時用；換單、清掉就歸零）
+  String? _editVersion;
   PosOrder? _parent; // 追加單
   String _clientKey = const Uuid().v4();
   final _guest = TextEditingController();
@@ -396,6 +398,7 @@ class _PosScreenState extends State<PosScreen>
       _lines = const [];
       _active = -1;
       _editing = null;
+      _editVersion = null;
       _parent = null;
       _guest.clear();
       _tail.clear();
@@ -497,8 +500,10 @@ class _PosScreenState extends State<PosScreen>
       ({String id, int number, int total}) r;
       var method = pay ?? 'later';
       if (_editing != null) {
-        // 帶打開時的版本：別台剛改過這張單就不存（ops 0308，GPT CR-POS-06）
-        await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '', expectUpdatedAt: _editing!.updatedAtRaw);
+        // 帶打開時的版本：別台剛改過這張單就不存（ops 0308，GPT CR-POS-06）；
+        // 這台自己剛存過（之後收錢失敗重試）就帶存好之後的版本（Codex P2）
+        _editVersion = await _repo.posEditOrder(_editing!.id, _lines, note: note ?? '',
+            expectUpdatedAt: _editVersion ?? _editing!.updatedAtRaw);
         if (pay != null)
           await _repo.posPayOrder(_editing!.id, pay, received: received, expectedTotal: total);
         r = (id: _editing!.id, number: _editing!.number, total: total);
@@ -742,6 +747,7 @@ class _PosScreenState extends State<PosScreen>
       _lines = drafts.cast<PosDraftLine>();
       _active = -1;
       _editing = o;
+      _editVersion = null;
       _parent = null;
       _pickupAt = o.pickupAt; // 只顯示（改單不改取餐時間；GPT 第四輪 P2-9）
       _dineOverride = o.dine;
@@ -762,6 +768,7 @@ class _PosScreenState extends State<PosScreen>
       _lines = const [];
       _active = -1;
       _editing = null;
+      _editVersion = null;
       _note.clear();
       // 電話預訂的追加：沿用原單的取餐時間、電話預訂（GPT 第三輪 P1：追加單變成外帶、排到原單前面，煎台會太早做）
       _source = o.source == 'phone' ? 'phone' : 'counter';
