@@ -32,7 +32,8 @@ class AssistantConfig {
   final Future<AssistReply> Function(String message, List<AssistTurn> history) ask;
   final Future<void> Function(String request, List<AssistChange> changes) apply;
   final Future<List<AssistRecord>> Function() history;
-  final Future<void> Function(String id) undo;
+  /// 改回去；回傳字串＝要跟老闆說的話（例如過去的日子沒改回，CR-AI-25），其他（null、void）＝都改回了
+  final Future<Object?> Function(String id) undo;
 }
 
 class AssistantChatScreen extends StatefulWidget {
@@ -393,7 +394,8 @@ class AssistHistorySource {
           (now ?? DateTime.now()).difference(r.appliedAt) <
               Duration(hours: undoHours!));
   final Future<List<AssistRecord>> Function() load;
-  final Future<void> Function(String id) undo;
+  /// 改回去；回傳字串＝要跟老闆說的話（例如過去的日子沒改回，CR-AI-25），其他（null、void）＝都改回了
+  final Future<Object?> Function(String id) undo;
 }
 
 /// 最近用 AI 改的（可以整筆改回去）；AI 助理把訂位、排班的放在一起，照時間排
@@ -407,6 +409,7 @@ class AssistHistorySheet extends StatefulWidget {
 class _AssistHistorySheetState extends State<AssistHistorySheet> {
   List<(AssistHistorySource, AssistRecord)>? _rows;
   String? _error;
+  String? _note;
   String? _busy;
 
   @override
@@ -449,10 +452,12 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
     setState(() {
       _busy = r.id;
       _error = null;
+      _note = null;
     });
     try {
-      await s.undo(r.id);
+      final note = await s.undo(r.id);
       await _load();
+      if (note is String && mounted) setState(() => _note = note);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -487,6 +492,14 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
                   child: Text(_error!,
                       style: TextStyle(
                           color: AppColors.bad, fontSize: AppType.small)),
+                ),
+              if (_note != null)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Text(_note!,
+                      key: const Key('assist-undo-note'),
+                      style: TextStyle(
+                          color: AppColors.warn, fontSize: AppType.small)),
                 ),
               if (rows == null && _error == null)
                 const Padding(

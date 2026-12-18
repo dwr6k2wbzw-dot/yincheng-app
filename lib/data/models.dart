@@ -615,6 +615,14 @@ class CountLine {
 double? _exactRate(dynamic db, double amount, double revenue) =>
     db == null ? null : (revenue > 0 ? amount / revenue : _dn(db));
 
+/// 有退款時用扣掉退款的營收算；沒有退款照舊（[_exactRate]）
+double? _netRate(dynamic db, double amount, Map<String, dynamic>? rev, Map<String, dynamic>? lines) {
+  final refund = _d(lines?['refund']);
+  if (refund <= 0) return _exactRate(db, amount, _d(rev?['revenue']));
+  final net = _d(rev?['revenue']) - refund;
+  return net > 0 ? amount / net : null;
+}
+
 MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? cost, DateTime month,
         {Map<String, dynamic>? lines}) =>
     MonthlySummary(
@@ -639,9 +647,10 @@ MonthlySummary summaryFromRows(Map<String, dynamic>? rev, Map<String, dynamic>? 
       foodCostRate: _dn(cost?['food_cost_rate']),
       // 資料庫的比率已經四捨五入到萬分位（0.1545），App 再四捨五入一次會變 15.4%；
       // 同一頁用金額算的是 15.5%（GPT63D-02）。分母同是 v_monthly_revenue 的營收，改用金額自己算，只在顯示時四捨五入一次
-      totalCostRate: _exactRate(cost?['total_cost_rate'],
-          _d(cost?['drink_cost']) + _d(cost?['food_cost']) + _d(cost?['coffee_cost']) + _d(cost?['ramen_cost']), _d(rev?['revenue'])),
-      miscCostRate: _exactRate(cost?['misc_cost_rate'], _d(cost?['misc_cost']), _d(rev?['revenue'])),
+      // 總成本率、雜項率的分母用扣掉退款／折讓的營收（CR-AC-21，跟小掌櫃一樣）；扣完沒有營收就不算比率
+      totalCostRate: _netRate(cost?['total_cost_rate'],
+          _d(cost?['drink_cost']) + _d(cost?['food_cost']) + _d(cost?['coffee_cost']) + _d(cost?['ramen_cost']), rev, lines),
+      miscCostRate: _netRate(cost?['misc_cost_rate'], _d(cost?['misc_cost']), rev, lines),
       purchaseCost: _d(cost?['purchase_cost_excl_misc']),
       miscCost: _d(cost?['misc_cost']),
       drinkCost: _d(cost?['drink_cost']),

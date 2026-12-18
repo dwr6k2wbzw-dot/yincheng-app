@@ -91,7 +91,7 @@ class _StoreDocsScreenState extends State<StoreDocsScreen> {
   // AI 讀取中的文件：每 4 秒看一次，最多看 3 分鐘
   void _schedulePoll() {
     _poll?.cancel();
-    if (!(_docs ?? const []).any((d) => d.reading)) return;
+    if (!(_docs ?? const []).any((d) => d.reading && !d.stalled())) return;
     _pollUntil ??= DateTime.now().add(const Duration(minutes: 3));
     if (DateTime.now().isAfter(_pollUntil!)) return;
     _poll = Timer(const Duration(seconds: 4), _load);
@@ -362,7 +362,9 @@ class _DocTile extends StatelessWidget {
             ]),
           ),
           const SizedBox(width: 8),
-          if (doc.reading)
+          if (doc.stalled())
+            Text('還沒開始讀', style: TextStyle(color: AppColors.warn, fontSize: AppType.caption))
+          else if (doc.reading)
             Row(mainAxisSize: MainAxisSize.min, children: [
               SizedBox(
                   width: 14,

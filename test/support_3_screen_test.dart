@@ -44,7 +44,8 @@ class _Repo extends DemoRepository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []}) async {
+      List<Map<String, String>> images = const [],
+      String? docId}) async {
     asks.add(_Ask(question, history, tickets, images));
     if (question.contains('集點')) {
       return DocAnswer('App 現在沒有集點，我幫你寫了一張需求單，看過按「送出」。', const [],

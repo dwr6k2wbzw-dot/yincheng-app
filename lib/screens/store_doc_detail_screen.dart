@@ -108,7 +108,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
         if (d != null) _refreshUrl(d.storagePath);
       });
       _poll?.cancel();
-      if (doc.reading) _poll = Timer(const Duration(seconds: 4), _load);
+      if (doc.reading && !doc.stalled()) _poll = Timer(const Duration(seconds: 4), _load);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     }
@@ -328,10 +328,19 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                             ),
                           ]),
                           const SizedBox(height: 16),
-                          if (d.reading)
+                          if (d.reading && !d.stalled())
                             _banner(Icons.auto_awesome, 'AI 正在讀這份文件，大約一分鐘',
                                 AppColors.primary,
                                 spinner: true),
+                          if (d.stalled())
+                            _banner(Icons.schedule, 'AI 還沒開始讀這份（可能今天讀文件的次數用完了）',
+                                AppColors.warn,
+                                action: _canEdit
+                                    ? TextButton(
+                                        key: const Key('doc-reread-stalled'),
+                                        onPressed: _busy ? null : _reread,
+                                        child: const Text('重新讀'))
+                                    : null),
                           if (d.failed)
                             _banner(Icons.error_outline, d.error ?? 'AI 讀不出來',
                                 AppColors.bad,

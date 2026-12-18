@@ -803,7 +803,9 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                 ]);
               }
               final guests = r.fold<int>(0, (a, e) => a + e.guests);
-              final base = r.fold<double>(0, (a, e) => a + (widget.multi ? e.drinks + e.food + e.project : e.received));
+              // 客單只算有填來客那幾天（CR-AC-38，同資料庫 0208、匯出）
+              final base = r.fold<double>(
+                  0, (a, e) => a + (e.guests > 0 ? (widget.multi ? e.drinks + e.food + e.project : e.received) : 0));
               final top = avg[i] == best && best > 0;
               return Row(children: [
                 SizedBox(

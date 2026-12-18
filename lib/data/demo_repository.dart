@@ -5319,7 +5319,7 @@ class DemoRepository implements Repository {
   ];
 
   @override
-  Future<void> undoBookingAssist(String id) async {
+  Future<String?> undoBookingAssist(String id) async {
     _roGuard();
     for (final e in _demoAssist.entries) {
       final i = e.value.indexWhere((r) => r.id == id);
@@ -5338,8 +5338,9 @@ class DemoRepository implements Repository {
         changes: r.changes,
         undoneAt: DateTime.now(),
       );
-      return;
+      return null;
     }
+    return null;
   }
   // 排班的 AI 設定助理（示範，ops 0154）：不連 AI，只認得幾種說法，照真的流程走（建議 → 確認套用 → 可以改回去）
   final Map<String, List<AssistRecord>> _demoShiftAssist = {};
@@ -5645,7 +5646,7 @@ class DemoRepository implements Repository {
   Future<List<AssistRecord>> shiftAssistHistory(String storeId) async => [...?_demoShiftAssist[storeId]];
 
   @override
-  Future<void> undoShiftAssist(String id) async {
+  Future<String?> undoShiftAssist(String id) async {
     _roGuard();
     for (final e in _demoShiftAssist.entries) {
       final i = e.value.indexWhere((r) => r.id == id);
@@ -5660,8 +5661,9 @@ class DemoRepository implements Repository {
         throw Exception('message: SHIFT_ASSIST_STALE：這筆修改之後又被改過，不能直接改回去，請到排班條件手動調整,');
       }
       e.value[i] = AssistRecord(id: r.id, appliedAt: r.appliedAt, request: r.request, changes: r.changes, undoneAt: DateTime.now());
-      return;
+      return null;
     }
+    return null;
   }
   // 許願單（示範）：先放兩則平台已經回覆過的，新寫的狀態是「平台收到了」
   final Map<String, List<PlatformWish>> _demoWishes = {};
@@ -10974,7 +10976,7 @@ class DemoRepository implements Repository {
   Future<String> storeDocUrl(String storagePath) async => 'about:blank';
 
   @override
-  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history) async {
+  Future<DocAnswer> askStoreDocs(String storeId, String question, List<(String, String)> history, {String? docId}) async {
     await Future<void>.delayed(const Duration(milliseconds: 900));
     _seedDocs(storeId);
     if (_docs[storeId]!.isEmpty) {
@@ -11151,7 +11153,8 @@ class DemoRepository implements Repository {
       String? help,
       String? screen,
       bool tickets = false,
-      List<Map<String, String>> images = const []}) async {
+      List<Map<String, String>> images = const [],
+      String? docId}) async {
     // 示範版不連 AI：附圖回一句說明；說要回報、想要功能就寫一張示範需求單（照他打的字），其餘照舊用認得的問法回答
     await Future<void>.delayed(const Duration(milliseconds: 1100));
     // 公版（ops 0286）：正職、兼職只能問 App 怎麼用（不查資料、不代改、不開需求單、不能附圖）；兩家店照舊不開放

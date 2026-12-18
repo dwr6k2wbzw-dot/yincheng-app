@@ -256,8 +256,9 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
               help: _settings ? helpForAi() : null,
               screen: _settings ? widget.screen : null,
               tickets: _settings && !_helpOnly,
-              images: [for (final i in images) assistantImage(i)])
-          : await _repo.askStoreDocs(widget.membership.storeId, text, history);
+              images: [for (final i in images) assistantImage(i)],
+              docId: about?.id)
+          : await _repo.askStoreDocs(widget.membership.storeId, text, history, docId: about?.id);
       if (!mounted) return;
       setState(() => turn.setAnswer(a));
       if (_speak && _voice) voice.speak(a.answer);
