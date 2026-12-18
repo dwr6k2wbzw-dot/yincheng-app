@@ -409,6 +409,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
     );
   }
 
+  /// 看不看得到員工薪資：用這個人原本的身分判斷（從帳務分頁進來的是「帳務那一塊」的身分，會被當成老闆；Codex P2）
+  bool get _seesPayroll {
+    Membership m = widget.membership;
+    try {
+      m = AppScope.of(context).memberships.where((x) => x.storeId == _sid).firstOrNull ?? m;
+    } catch (_) {}
+    return m.sees('payroll');
+  }
+
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
     final out = <Widget>[];
@@ -418,7 +427,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
     // 還沒校對完：不是「沒有要匯的」，是還沒列進來（ChatGPT 驗收 ZG-11）
     final waiting = list.isEmpty && _confirms != null && payableConfirmKinds.contains(_tab) && !_confirms!.contains(_tab);
-    if (_tab == 'salary' && list.isEmpty && !widget.membership.sees('payroll')) {
+    if (_tab == 'salary' && list.isEmpty && !_seesPayroll) {
       // 帳務開、薪資關：員工薪資和帳號不列（ops 0304，老闆 2026-12-18，GPT CR-AC-43）
       out.add(Padding(
         key: const Key('payable-salary-hidden'),
