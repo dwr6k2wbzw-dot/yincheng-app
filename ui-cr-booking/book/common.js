@@ -10,12 +10,15 @@ window.YC = {
         body: JSON.stringify(args),
       });
     } catch (_) {
-      throw new Error('連線失敗，請稍後再試');
+      const e = new Error('連線失敗，請稍後再試');
+      e.net = true;
+      throw e;
     }
     const body = await r.json().catch(() => null);
     if (!r.ok) {
       const e = new Error((body && body.message) || '連線失敗，請稍後再試');
       e.code = body && body.code;
+      if (!body || !body.message) e.net = true;
       throw e;
     }
     return body;
@@ -44,6 +47,10 @@ window.YC = {
     return body.pass;
   },
   week: ['日', '一', '二', '三', '四', '五', '六'],
+  arrival(iso, t, cutoff) {
+    if (!iso || !t || t >= (cutoff || '06:00')) return iso;
+    return new Date(Date.parse(iso + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10);
+  },
   dateLabel(iso) {
     const d = new Date(iso + 'T00:00:00');
     return (d.getMonth() + 1) + '/' + d.getDate() + '（週' + this.week[d.getDay()] + '）';
