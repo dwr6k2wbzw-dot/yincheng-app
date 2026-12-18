@@ -44,6 +44,7 @@ import 'handover_screen.dart';
 import 'notifications_screen.dart';
 import 'pin_punch_screen.dart';
 import 'kiosk_pair_screen.dart' show PairedKioskView;
+import 'community_screen.dart';
 import 'purchases_screen.dart';
 import 'revenue_screen.dart';
 import 'stock_counts_screen.dart';
@@ -431,6 +432,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           Navigator.of(context).push(MaterialPageRoute(builder: (_) => CloudLinksScreen(membership: m)));
                           return;
                         }
+                        if (v == 'community') {
+                          Navigator.of(context).push(MaterialPageRoute(builder: (_) => CommunityScreen(membership: m)));
+                          return;
+                        }
                         if (v == 'members') {
                           // 老闆 2026-12-16：兩家店的「新增員工」改叫「員工」，打開員工名單（跟公版一樣），加人在名單裡按「新增員工」
                           Navigator.of(context)
@@ -508,6 +513,12 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               key: Key('menu-staff'),
                               value: 'members',
                               child: ListTile(leading: Icon(Icons.group_outlined), title: Text('員工'))),
+                        // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或被授權的店長才看得到
+                        if (state.community.available)
+                          const PopupMenuItem(
+                              key: Key('menu-community'),
+                              value: 'community',
+                              child: ListTile(leading: Icon(Icons.storefront_outlined), title: Text('掌櫃商圈'))),
                         // 資料庫（ops 0176，老闆 2026-11-30；12-01 排在成員管理後面）：兩家店、所有成員都有；看得到哪些文件照每份文件的設定
                         if (m.sees('docs'))
                         const PopupMenuItem(

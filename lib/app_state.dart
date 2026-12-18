@@ -11,6 +11,7 @@ import 'data/models.dart';
 import 'data/push_open.dart';
 import 'data/repository.dart';
 import 'data/subscription.dart';
+import 'data/community.dart';
 import 'services/load_timing.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
@@ -240,6 +241,26 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// 掌櫃商圈（ops 0305）：目前這家店、這個人看不看得到入口。平台沒開、不在試辦名單、不是老闆或授權的店長 → hidden。
+  /// 只在公版問；樣本店、打卡平板不問。選單照這個決定要不要放「掌櫃商圈」。
+  CommunityStatus community = CommunityStatus.hidden;
+  int _communitySeq = 0;
+
+  Future<void> loadCommunity() async {
+    final m = current;
+    if (!AppConfig.selfSignup || m == null || kiosk != null || repo.isSampleStore(m.storeId)) return;
+    final seq = ++_communitySeq;
+    CommunityStatus v;
+    try {
+      v = await const CommunityApi().status(m.storeId);
+    } catch (_) {
+      return; // 讀不到（包括資料庫還沒更新）：不顯示入口
+    }
+    if (seq != _communitySeq || current?.storeId != m.storeId) return;
+    community = v;
+    notifyListeners();
+  }
+
   /// 公版：我還沒同意的條款（ops 0188）。有的話主畫面先請他看過、同意（條款改版）
   List<TermsDoc> termsPending = const [];
   int _termsSeq = 0;
@@ -299,6 +320,7 @@ class AppState extends ChangeNotifier {
       loadSubscription();
       loadStaffMoney();
       loadOrderMode();
+      loadCommunity();
       return;
     }
     loading = true;
@@ -328,6 +350,7 @@ class AppState extends ChangeNotifier {
     loadSubscription();
     loadStaffMoney();
     loadOrderMode();
+    loadCommunity();
   }
 
   Future<void> _claimPendingCode() async {
@@ -452,11 +475,14 @@ class AppState extends ChangeNotifier {
   Future<void> switchStore(Membership m) async {
     current = m;
     sub = SubscriptionStatus.none;
+    community = CommunityStatus.hidden;
+    _communitySeq++;
     staffMoney = !AppConfig.selfSignup; // 換店：先當看不到，問到這家店的開關再說
     notifyListeners();
     loadSubscription();
     loadStaffMoney();
     loadOrderMode();
+    loadCommunity();
     try {
       (await SharedPreferences.getInstance()).setString('last_store_id', m.storeId);
     } catch (_) {}
@@ -474,6 +500,8 @@ class AppState extends ChangeNotifier {
     _adminSeq++;
     sub = SubscriptionStatus.none;
     _subSeq++;
+    community = CommunityStatus.hidden;
+    _communitySeq++;
     termsPending = const [];
     _termsSeq++;
     notifyListeners();
