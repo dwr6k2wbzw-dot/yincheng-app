@@ -4368,8 +4368,6 @@ class DemoRepository implements Repository {
     return _matches.removeWhere((m) => m.appId == appId);
   }
 
-  @override
-  Future<String?> purchaseUpdatedAt(String purchaseId) async => null; // 示範版只有一台：不比
 
   @override
   Future<void> setReconciled(String purchaseId, bool reconciled) async {

@@ -2498,7 +2498,7 @@ class SupabaseRepository implements Repository {
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30}) async {
     final rows = await _db
         .from('purchases')
-        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, '
+        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
             'suppliers!purchases_supplier_same_store(name)')
         .eq('store_id', storeId)
         .order('purchase_date', ascending: false)
@@ -2514,7 +2514,7 @@ class SupabaseRepository implements Repository {
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
     Future<List<Map<String, dynamic>>> load(String extra) => _db
         .from('purchases')
-        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, '
+        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
             'suppliers!purchases_supplier_same_store(name)$extra')
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
@@ -2539,7 +2539,7 @@ class SupabaseRepository implements Repository {
     for (var offset = 0;;) {
       final rows = await _db
           .from('purchases')
-          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, '
+          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
               'suppliers!purchases_supplier_same_store(name)')
           .eq('store_id', storeId)
           .gte('period_month', _day.format(DateTime(fromMonth.year, fromMonth.month, 1)))
@@ -2863,15 +2863,6 @@ class SupabaseRepository implements Repository {
     if (rows.isEmpty) throw Exception('message: 沒有權限刪除這筆進貨（只有建立的人或老闆、店長可以刪）,');
   }
 
-  @override
-  Future<String?> purchaseUpdatedAt(String purchaseId) async {
-    try {
-      final r = await _db.from('purchases').select('updated_at').eq('id', purchaseId).maybeSingle();
-      return r?['updated_at'] as String?;
-    } catch (_) {
-      return null; // 資料庫還沒 0308：不比
-    }
-  }
 
   @override
   Future<void> setReconciled(String purchaseId, bool reconciled) async {
@@ -5531,21 +5522,17 @@ class SupabaseRepository implements Repository {
   @override
   Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt}) async {
     try {
-      await _db.rpc('pos_order_edit', params: {
+      final r = await _db.rpc('pos_order_edit', params: {
         'p_order': orderId,
         'p_items': [for (final l in lines) l.toJson()],
         'p_note': note,
         if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
       });
+      // 同一個交易回的版本（ops 0308）：另外再讀可能讀到別台剛改的（Codex P2）
+      return r is Map ? r['updated_at'] as String? : null;
     } on PostgrestException catch (e) {
       if (staleWriteOf(e) case final s?) throw s;
       rethrow;
-    }
-    try {
-      final r = await _db.from('pos_orders').select('updated_at').eq('id', orderId).maybeSingle();
-      return r?['updated_at'] as String?;
-    } catch (_) {
-      return null;
     }
   }
 

@@ -230,6 +230,8 @@ class Purchase {
   bool nextMonth;
   /// 有沒有讀到「算到下個月」的記號（GPT63D-01）：讀記號失敗時改走不含記號的讀法，這時不能說成本算在當月
   final bool costMonthKnown;
+  /// 讀到時的修改時間原字串（ops 0308）：修改時帶著比，跟畫面上的內容是同一次讀的（GPT CR-AC-04、Codex P2）
+  final String? updatedAtRaw;
   DateTime get bookMonth => periodMonth ?? DateTime(purchaseDate.year, purchaseDate.month);
   DateTime get costMonth => nextMonth ? DateTime(bookMonth.year, bookMonth.month + 1) : bookMonth;
   bool get superseded => supersededBy != null;
@@ -254,6 +256,7 @@ class Purchase {
     this.periodMonth,
     this.nextMonth = false,
     this.costMonthKnown = true,
+    this.updatedAtRaw,
   });
 
   factory Purchase.fromRow(Map<String, dynamic> r) => Purchase(
@@ -276,6 +279,7 @@ class Purchase {
         nextMonth: switch (r['purchase_cost_shifts']) { final List l => l.isNotEmpty, final Map _ => true, _ => false },
         // 查詢有帶記號欄位（沒有記號是 null）才算讀到；退回不含記號的讀法時這一欄整個不在（GPT63D-01）
         costMonthKnown: r.containsKey('purchase_cost_shifts'),
+        updatedAtRaw: r['updated_at'] as String?,
       );
 }
 

@@ -1104,8 +1104,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
     final e = widget.editing;
     if (e != null && _category == null) {
-      // 打開時的修改時間：存的時候比，打開之後被別人改過就不存（GPT CR-AC-04）
-      _openedAt = await repo.purchaseUpdatedAt(e.id);
+      // 清單讀到的修改時間：跟表單帶入的內容是同一次讀的；存的時候比，之後被別人改過就不存（GPT CR-AC-04、Codex P2）
+      _openedAt = e.updatedAtRaw;
       _date = e.purchaseDate;
       _category = e.categoryCode;
       _vendor.text = e.supplierName ?? '';
