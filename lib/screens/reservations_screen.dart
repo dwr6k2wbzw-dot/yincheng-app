@@ -1803,6 +1803,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     } catch (_) {
       h = StoreHours(closed: _closedDays.toList()..sort(), saas: true);
     }
+    // 打開營業時間之前資料庫存的時段（回來比對那一頁拿掉了哪些）
+    ReservationSettings? prior;
+    try {
+      prior = await repo.reservationSettings(widget.membership.storeId);
+    } catch (_) {}
     if (!mounted) return;
     final r = await Navigator.of(context)
         .push<StoreHours>(MaterialPageRoute(builder: (_) => StoreHoursScreen(membership: widget.membership, hours: h)));
@@ -1811,18 +1816,20 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         ..clear()
         ..addAll(r.closed));
     }
-    // 營業時間那一頁可能「一起拿掉」營業時間外的訂位時段：回來照資料庫重讀時段，
-    // 不然這頁存檔會把剛拿掉的時段寫回去（GPT CR-BK-10）
+    // 營業時間那一頁可能「一起拿掉」營業時間外的訂位時段：回來只把那一頁拿掉的時段從這頁拿掉，
+    // 這頁還沒存的新增、修改照樣留著（GPT CR-BK-10、Codex P2：原本這頁存檔會把剛拿掉的時段寫回去）
+    final before = prior;
+    if (r == null || before == null) return;
     try {
       final fresh = await repo.reservationSettings(widget.membership.storeId);
       if (fresh == null || !mounted) return;
+      final removed = slotsRemovedBetween(before, fresh);
+      if (removed.isEmpty) return;
       setState(() {
-        _slots
-          ..clear()
-          ..addAll(fresh.slots);
-        _wdSlots
-          ..clear()
-          ..addAll({for (final e in fresh.weekdaySlotTimes.entries) e.key: [...e.value]});
+        _slots.removeWhere(removed.contains);
+        for (final l in _wdSlots.values) {
+          l.removeWhere(removed.contains);
+        }
       });
     } catch (_) {}
   }

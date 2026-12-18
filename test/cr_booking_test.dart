@@ -55,4 +55,18 @@ void main() {
       expect(isClosedDay(ReservationSpecialDay(day: DateTime(2026, 12, 25), closed: true, note: '公休｜包場')), isTrue);
     });
   });
+
+  group('營業時間那一頁拿掉的時段（GPT CR-BK-10、Codex P2）', () {
+    ReservationSettings st(List<String> slots, [Map<int, List<String>> wd = const {}]) => ReservationSettings(
+        storeId: 's', slug: 's', enabled: true, displayName: '店', firstSlot: '19:00', lastSlot: '23:00',
+        slotMinutes: 30, maxGuestsPerSlot: 20, maxParty: 6, daysAhead: 7, sameDayCutoff: '22:00',
+        slotTimes: slots, weekdaySlotTimes: wd);
+    test('只回那一頁拿掉的（一般和各星期的時段一起看）', () {
+      expect(slotsRemovedBetween(st(['19:00', '22:00'], {5: ['19:00', '23:00']}), st(['19:00'], {5: ['19:00']})),
+          {'22:00', '23:00'});
+    });
+    test('那一頁沒動時段：什麼都不拿', () {
+      expect(slotsRemovedBetween(st(['19:00', '22:00']), st(['19:00', '22:00'])), isEmpty);
+    });
+  });
 }

@@ -217,3 +217,10 @@ String? reopenedNote(String? cur) {
   }
   return c;
 }
+
+/// 營業時間那一頁拿掉了哪些訂位時段（打開前、回來後資料庫存的比；一般時段和各星期的時段一起看）
+Set<String> slotsRemovedBetween(ReservationSettings before, ReservationSettings after) {
+  final had = {...before.slots, for (final l in before.weekdaySlotTimes.values) ...l};
+  final has = {...after.slots, for (final l in after.weekdaySlotTimes.values) ...l};
+  return had.difference(has);
+}
