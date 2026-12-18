@@ -96,6 +96,14 @@ class LsaHours {
     );
   }
 
+  /// 薪資只收 0.5 小時的倍數、整數天（班表 09:00–17:15 會分出 0.25 小時的加班；Codex P2）：
+  /// 每一格四捨五入到半小時，跟時數帶入一樣
+  LsaHours halfRounded() {
+    double h(double v) => (v * 2).round() / 2;
+    return LsaHours(
+        ot1: h(ot1), ot2: h(ot2), rest1: h(rest1), rest2: h(rest2), rest3: h(rest3), hol: h(hol), holDays: holDays.roundToDouble());
+  }
+
   /// 存檔時併進 p_more 的七格
   Map<String, dynamic> toJson() => {
         'lsa_ot1': ot1,
@@ -821,13 +829,13 @@ ScheduleFill? scheduleFill({required String payType, double? auto, PayrollEstima
     // 一律用資料庫另外給的「班表上班＋特休」天數（ops 0299 sched_paid_days），沒有才退回舊算法
     final d = sched.schedPaidDays ??
         (sched.basis == 'schedule' && sched.days != null ? sched.days! : sched.schedDays.toDouble());
-    return d > 0 ? ScheduleFill(d, lsa: sched.schedLsa) : null;
+    return d > 0 ? ScheduleFill(d, lsa: sched.schedLsa?.halfRounded()) : null;
   }
   if (payType != 'hourly') return null;
   final v = (sched.schedHours * 2).round() / 2;
   if (v <= 0) return null;
   return ScheduleFill(v,
-      exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed, lsa: sched.schedLsa);
+      exact: (v - sched.schedHours).abs() < 1e-9 ? null : sched.schedHours, untimed: sched.untimed, lsa: sched.schedLsa?.halfRounded());
 }
 
 bool _lsaEq(LsaHours a, LsaHours b) =>

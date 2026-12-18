@@ -53,6 +53,14 @@ void main() {
     expect(batchScheduleFills([manual], est), isEmpty); // 手動改過加給的不蓋
   });
 
+  test('CR-HR-01（Codex P2）：班表分出 0.25 小時的加給，帶入時取到半小時', () {
+    const est = PayrollEstimateRow(personId: 'p', name: '甲', payType: 'hourly', schedHours: 8.25,
+        schedLsa: LsaHours(ot1: 0.25, hol: 8.25, holDays: 1));
+    final f = scheduleFill(payType: 'hourly', sched: est)!;
+    expect(f.lsa!.ot1, 0.5);
+    expect(f.lsa!.hol, 8.5);
+  });
+
   test('CR-HR-33：只有下班卡，我的出勤寫漏打上班', () {
     final rows = [
       MyAttendanceRecord(kind: 'punch', id: 'o1', punchType: 'out', at: DateTime.utc(2026, 12, 1, 10), storeName: '店', storeId: 's', status: 'ok'),
