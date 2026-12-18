@@ -434,6 +434,8 @@ class AppState extends ChangeNotifier {
       if (seq != _roleSeq || !repo.isSignedIn) return false;
       _applyRoles(fresh);
       notifyListeners();
+      // 商圈授權也跟著重查：老闆在別台授權或收回店長，這台的 ⋯ 選單入口跟著出現、消失（Codex P2）
+      unawaited(loadCommunity());
       return true;
     } catch (_) {
       if (seq == _roleSeq && rolesConfirmed) {
