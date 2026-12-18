@@ -5271,15 +5271,21 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<PosOrder>> posOrdersOfDay(String storeId, DateTime date) async {
     final d = _day.format(date);
-    final rows = await _db
-        .from('pos_orders')
-        .select('*, pos_order_items(*)')
-        .eq('store_id', storeId)
-        .or('biz_date.eq.$d,paid_biz_date.eq.$d')
-        .order('created_at')
-        .order('id')
-        .limit(1000);
-    return [for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))];
+    // 一頁 500 張，讀到沒有為止（Codex P2：很忙的一天超過一頁，後面的單也要找得到）
+    final out = <PosOrder>[];
+    for (var from = 0; from < 10000; from += 500) {
+      final rows = await _db
+          .from('pos_orders')
+          .select('*, pos_order_items(*)')
+          .eq('store_id', storeId)
+          .or('biz_date.eq.$d,paid_biz_date.eq.$d')
+          .order('created_at')
+          .order('id')
+          .range(from, from + 499);
+      out.addAll([for (final r in rows) PosOrder.fromRow(Map<String, dynamic>.from(r))]);
+      if (rows.length < 500) break;
+    }
+    return out;
   }
 
   @override

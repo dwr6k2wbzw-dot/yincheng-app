@@ -147,8 +147,12 @@ class _PosDaySheetState extends State<_PosDaySheet> {
               // 這天的每一張單：隔天才要退款的單從這裡找（GPT CR-POS-16：結案的單過了一天就不在出單畫面）
               OutlinedButton.icon(
                 key: const Key('pos-day-orders'),
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => PosDayOrdersScreen(membership: widget.membership, day: _day))),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => PosDayOrdersScreen(membership: widget.membership, day: _day)));
+                  // 在裡面退過款：回來重讀這天的數字（Codex P2）
+                  if (mounted) _load();
+                },
                 icon: const Icon(Icons.receipt_long_outlined),
                 label: Text(isToday ? '看今天的每一張單' : '看這天的每一張單（可以退款）'),
               ),

@@ -521,7 +521,8 @@ class _PosScreenState extends State<PosScreen>
       _done(r, method, method == 'cash' ? received : null);
     } catch (e) {
       // 價錢剛剛被別台改過（ops 0302）：沒建單、沒收錢。照現在的價錢重算購物車，請店員再確認一次（GPT CR-POS-01）
-      if ('$e'.contains('POS_PRICE') && _editing == null) {
+      // 改單也一樣：改單那一步已經照現在的價錢存好了，重算之後再按一次就收得到（Codex P2）
+      if ('$e'.contains('POS_PRICE')) {
         await _repriceAfterChange();
         return;
       }
@@ -566,10 +567,10 @@ class _PosScreenState extends State<PosScreen>
         _menu = m;
         _lines = repriceDraft(_lines, m);
         _active = _lines.isEmpty ? -1 : _active.clamp(-1, _lines.length - 1);
-        _clientKey = const Uuid().v4();
+        if (_editing == null) _clientKey = const Uuid().v4();
         _sent = false;
         _unsure = false;
-        _pick = null; // 「收 100」這類面額跟著新的合計重選
+        _pick = _editing == null ? null : _pick; // 「收 100」這類面額跟著新的合計重選（改單照原本選的付款方式）
       });
       _saveCart();
       _say('價錢剛剛改過了：合計 ${ntd(before)} → ${ntd(draftTotal(_lines))}，請跟客人確認後再收',
