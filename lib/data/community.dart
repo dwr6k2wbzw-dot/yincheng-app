@@ -1,4 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../config.dart';
+import 'models.dart';
 
 /// 掌櫃商圈 第 1 階段（ops 0305，老闆 2026-12-18 選「分階段做」）：入口、加入、店家名片、授權店長。
 /// 貼文、私訊是第 2 階段。誰看得到入口完全由資料庫決定（平台總開關＋試辦名單＋老闆或授權的店長），
@@ -123,6 +125,9 @@ bool communityHasContact(String s) {
 /// 商圈的資料庫函式（只在公版呼叫）
 class CommunityApi {
   const CommunityApi();
+
+  /// App 用哪一個：示範版（不連資料庫）用記在記憶體裡的假商圈，其他連資料庫
+  static CommunityApi forApp(Membership m) => AppConfig.demo ? DemoCommunityApi(m) : const CommunityApi();
   SupabaseClient get _db => Supabase.instance.client;
 
   Future<CommunityStatus> status(String storeId) async =>
@@ -154,4 +159,80 @@ class CommunityApi {
 
   Future<void> setDelegate(String storeId, String userId, bool on) async =>
       _db.rpc('community_delegate_set', params: {'p_store': storeId, 'p_user': userId, 'p_on': on});
+}
+
+/// 示範版的商圈（不連資料庫、重新整理就重來）：每家示範店都算在試辦名單裡、平台開關打開，
+/// 老闆看得到入口；店長要老闆在「本店」授權後才看得到（跟正式版同一套規則）
+class DemoCommunityApi extends CommunityApi {
+  DemoCommunityApi(this.m);
+  final Membership m;
+
+  static final _cards = <String, CommunityCard>{};
+  static final _delegates = <String, Set<String>>{};
+  static const rulesVersion = '2026-12-試辦草稿';
+  static const _demoManagers = [('demo-mgr-1', '店長小美'), ('demo-mgr-2', '店長阿明')];
+  // 示範版登入成店長時，算成名單上的第一位店長
+  static const _meAsManager = 'demo-mgr-1';
+
+  String? get _role {
+    if (m.role == Role.owner) return 'owner';
+    if (m.role == Role.manager && (_delegates[m.storeId]?.contains(_meAsManager) ?? false)) return 'delegate';
+    return null;
+  }
+
+  @override
+  Future<CommunityStatus> status(String storeId) async {
+    final role = _role;
+    if (role == null) return CommunityStatus.hidden;
+    final card = _cards[storeId];
+    final on = _delegates[storeId] ?? const <String>{};
+    return CommunityStatus(
+      available: true,
+      role: role,
+      joined: card != null,
+      card: card,
+      storeName: m.storeName,
+      rulesVersion: rulesVersion,
+      managers: role == 'owner'
+          ? [for (final (id, name) in _demoManagers) CommunityManager(userId: id, name: name, on: on.contains(id))]
+          : const [],
+    );
+  }
+
+  void _check(String name, String area, String kind, String? intro) {
+    final p = communityCardProblems(name: name, area: area, kind: kind, intro: intro);
+    if (p.isNotEmpty) throw Exception('message: ${p.values.first}');
+  }
+
+  @override
+  Future<void> join(String storeId,
+      {required String name, required String area, required String kind, String? intro, required String rulesVersion}) async {
+    if (_role != 'owner') throw Exception('message: 沒有權限');
+    if (_cards.containsKey(storeId)) throw Exception('message: 這家店已經加入商圈了');
+    _check(name, area, kind, intro);
+    final i = (intro ?? '').trim();
+    _cards[storeId] = CommunityCard(name: name.trim(), area: area.trim(), kind: kind, intro: i.isEmpty ? null : i);
+  }
+
+  @override
+  Future<void> saveCard(String storeId, {required String name, required String area, required String kind, String? intro}) async {
+    if (_role == null) throw Exception('message: 沒有權限');
+    if (!_cards.containsKey(storeId)) throw Exception('message: 這家店還沒加入商圈');
+    _check(name, area, kind, intro);
+    final i = (intro ?? '').trim();
+    _cards[storeId] = CommunityCard(name: name.trim(), area: area.trim(), kind: kind, intro: i.isEmpty ? null : i);
+  }
+
+  @override
+  Future<void> leave(String storeId) async {
+    if (_role != 'owner') throw Exception('message: 沒有權限');
+    _cards.remove(storeId);
+  }
+
+  @override
+  Future<void> setDelegate(String storeId, String userId, bool on) async {
+    if (_role != 'owner') throw Exception('message: 沒有權限');
+    final set = _delegates.putIfAbsent(storeId, () => <String>{});
+    on ? set.add(userId) : set.remove(userId);
+  }
 }

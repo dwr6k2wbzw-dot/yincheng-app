@@ -1,6 +1,7 @@
 // 掌櫃商圈第 1 階段（ops 0305）：名片檢查跟資料庫一樣、狀態解析（畫面在 community_screen_test.dart，要用瀏覽器跑）
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/community.dart';
+import 'package:yincheng_ops/data/models.dart';
 
 void main() {
   group('名片檢查（跟資料庫 0305 一樣）', () {
@@ -62,6 +63,34 @@ void main() {
       expect(s.card!.intro, isNull, reason: '空白介紹當作沒有');
       expect(s.managers.map((m) => '${m.name}:${m.on}'),
           ['店長小美:true', '店長阿明:false']);
+    });
+  });
+
+  group('示範版的商圈（預覽用，不連資料庫）', () {
+    test('老闆加入、授權店長；店長被授權前看不到，退出後名片下架', () async {
+      final owner = DemoCommunityApi(Membership(storeId: 'demo-a', storeName: '示範酒吧', role: Role.owner, displayName: '老闆'));
+      final mgr = DemoCommunityApi(Membership(storeId: 'demo-a', storeName: '示範酒吧', role: Role.manager, displayName: '店長'));
+      final staff = DemoCommunityApi(Membership(storeId: 'demo-a', storeName: '示範酒吧', role: Role.staff, displayName: '正職'));
+
+      var s = await owner.status('demo-a');
+      expect([s.available, s.joined, s.storeName, s.managers.length], [true, false, '示範酒吧', 2]);
+      expect((await mgr.status('demo-a')).available, isFalse);
+      expect((await staff.status('demo-a')).available, isFalse);
+
+      await expectLater(owner.join('demo-a', name: '示範酒吧', area: '大同區', kind: 'bar', intro: '電話 0225551234', rulesVersion: 'x'),
+          throwsA(isA<Exception>()));
+      await owner.join('demo-a', name: '示範酒吧', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
+      expect((await owner.status('demo-a')).joined, isTrue);
+
+      await owner.setDelegate('demo-a', 'demo-mgr-1', true);
+      s = await mgr.status('demo-a');
+      expect([s.available, s.role, s.managers], [true, 'delegate', isEmpty]);
+      await expectLater(mgr.leave('demo-a'), throwsA(isA<Exception>()));
+
+      await owner.leave('demo-a');
+      expect((await owner.status('demo-a')).joined, isFalse);
+      await owner.setDelegate('demo-a', 'demo-mgr-1', false);
+      expect((await mgr.status('demo-a')).available, isFalse);
     });
   });
 }

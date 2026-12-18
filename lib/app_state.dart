@@ -248,11 +248,11 @@ class AppState extends ChangeNotifier {
 
   Future<void> loadCommunity() async {
     final m = current;
-    if (!AppConfig.selfSignup || m == null || kiosk != null || repo.isSampleStore(m.storeId)) return;
+    if (!AppConfig.selfSignup || m == null || kiosk != null || (!AppConfig.demo && repo.isSampleStore(m.storeId))) return;
     final seq = ++_communitySeq;
     CommunityStatus v;
     try {
-      v = await const CommunityApi().status(m.storeId);
+      v = await CommunityApi.forApp(m).status(m.storeId);
     } catch (_) {
       return; // 讀不到（包括資料庫還沒更新）：不顯示入口
     }

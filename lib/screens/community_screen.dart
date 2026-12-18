@@ -10,7 +10,7 @@ import '../widgets/content_width_limit.dart' show saasColumnWidth;
 /// 掌櫃商圈（ops 0305 第 1 階段）：加入、店家名片、授權店長、退出。
 /// 動態、訊息兩個分頁先佔位，第 2 階段才有內容。進來時重新問一次資料庫（選單上的狀態可能是舊的）。
 class CommunityScreen extends StatefulWidget {
-  const CommunityScreen({super.key, required this.membership, this.api = const CommunityApi()});
+  CommunityScreen({super.key, required this.membership, CommunityApi? api}) : api = api ?? CommunityApi.forApp(membership);
   final Membership membership;
   final CommunityApi api;
   @override
