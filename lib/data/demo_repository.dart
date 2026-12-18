@@ -1564,7 +1564,10 @@ class DemoRepository implements Repository {
   Future<void> deleteShiftPlanDraft(String storeId, DateTime month, {bool check = false, String? expectedAt}) async {
     _roGuard();
     final dk = '$storeId|${month.year}-${month.month}';
-    if (!check || (expectedAt != null && _planDrafts[dk]?.updatedAtRaw == expectedAt)) _planDrafts.remove(dk);
+    if (check && _planDrafts[dk] != null && _planDrafts[dk]?.updatedAtRaw != expectedAt) {
+      throw const StaleWrite('你打開之後，有人另外存了這個月的排班草稿，這次沒有丟掉。請關掉排班頁重新打開，看最新的草稿');
+    }
+    _planDrafts.remove(dk);
   }
   @override
   Future<void> saveShiftPreferRun(String storeId, int? days) async {

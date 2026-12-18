@@ -50,5 +50,11 @@ void main() {
     // 帶的是同一份：丟掉
     await repo.applyShiftPlan('s', m, {'p': {1: 'V'}}, draftCheck: true, draftAt: a);
     expect(await repo.shiftPlanDraft('s', m), isNull);
+    // 丟掉草稿：打開時沒有、現在別人存了一份 → 不丟、說清楚（Codex P2）
+    final b = await repo.saveShiftPlanDraft('s', m, {'p': {3: 'V'}}, {}, check: true, expectedAt: null);
+    await expectLater(repo.deleteShiftPlanDraft('s', m, check: true, expectedAt: null), throwsA(isA<StaleWrite>()));
+    expect(await repo.shiftPlanDraft('s', m), isNotNull);
+    await repo.deleteShiftPlanDraft('s', m, check: true, expectedAt: b);
+    expect(await repo.shiftPlanDraft('s', m), isNull);
   });
 }

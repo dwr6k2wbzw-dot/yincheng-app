@@ -2319,11 +2319,30 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> deleteShiftPlanDraft(String storeId, DateTime month, {bool check = false, String? expectedAt}) async {
-    var q = _db.from('shift_plan_drafts').delete().eq('store_id', storeId).eq('month', _day.format(DateTime(month.year, month.month, 1)));
-    // 只丟掉打開時看到的那份（別人剛存的新草稿留著）
-    if (check && expectedAt != null) q = q.eq('updated_at', expectedAt);
-    if (check && expectedAt == null) return;
-    await q;
+    final m = _day.format(DateTime(month.year, month.month, 1));
+    const stale = StaleWrite('你打開之後，有人另外存了這個月的排班草稿，這次沒有丟掉。請關掉排班頁重新打開，看最新的草稿');
+    if (!check) {
+      await _db.from('shift_plan_drafts').delete().eq('store_id', storeId).eq('month', m);
+      return;
+    }
+    if (expectedAt == null) {
+      // 打開時沒有草稿：現在有＝別人剛存的，不丟、說清楚（Codex P2：不然之後存草稿一直撞到）
+      final r = await _db.from('shift_plan_drafts').select('month').eq('store_id', storeId).eq('month', m).maybeSingle();
+      if (r != null) throw stale;
+      return;
+    }
+    // 只丟掉打開時看到的那份；沒刪到＝別人剛存過新的（Codex P2）
+    final rows = await _db
+        .from('shift_plan_drafts')
+        .delete()
+        .eq('store_id', storeId)
+        .eq('month', m)
+        .eq('updated_at', expectedAt)
+        .select('month');
+    if (rows.isEmpty) {
+      final r = await _db.from('shift_plan_drafts').select('month').eq('store_id', storeId).eq('month', m).maybeSingle();
+      if (r != null) throw stale;
+    }
   }
 
   @override
