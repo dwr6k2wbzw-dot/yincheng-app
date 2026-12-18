@@ -18,6 +18,11 @@ void main() {
     // 白天班 09–17 下班不動
     expect(amendInstant(DateTime(2026, 12, 10), 'out', 17, 0, (inH: 9, inM: 0, outH: 17, outM: 0)).toUtc(),
         DateTime.utc(2026, 12, 10, 9));
+    // 白天班 18–22，手填實際下班 12:00：不挪到隔天（Codex P2）
+    expect(amendInstant(DateTime(2026, 12, 10), 'out', 12, 0, (inH: 18, inM: 0, outH: 22, outM: 0)).toUtc(),
+        DateTime.utc(2026, 12, 10, 4));
+    // 跨夜班 22–07，手填 12:00（離班表下班超過 4 小時）：照當天
+    expect(amendInstant(DateTime(2026, 12, 10), 'out', 12, 0, sched).toUtc(), DateTime.utc(2026, 12, 10, 4));
     // 上班不動
     expect(amendInstant(DateTime(2026, 12, 10), 'in', 22, 0, sched).toUtc(), DateTime.utc(2026, 12, 10, 14));
   });

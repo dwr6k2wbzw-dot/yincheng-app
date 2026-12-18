@@ -609,8 +609,14 @@ DateTime amendInstant(DateTime bizDate, String punchType, int hour, int minute,
     ({int inH, int inM, int outH, int outM})? sched) {
   final at = taipeiInstant(bizDate, hour, minute);
   if (punchType != 'out' || sched == null) return at;
-  final inMin = sched.inH * 60 + sched.inM, outMin = hour * 60 + minute;
-  if (outMin <= inMin && !beforeBizCutoff(outMin) && !beforeBizCutoff(inMin)) return at.add(const Duration(days: 1));
+  final inMin = sched.inH * 60 + sched.inM, schedOut = sched.outH * 60 + sched.outM, outMin = hour * 60 + minute;
+  // 只有班表本身是跨夜班（下班比上班早），而且填的下班時間落在班表下班前後 4 小時內才算隔天（Codex P2：
+  // 白天班 18:00–22:00 改上 09:00–12:00，手填 12:00 不能被挪到隔天）
+  final overnight = schedOut <= inMin;
+  if (overnight && outMin <= inMin && (outMin - schedOut).abs() <= 240 &&
+      !beforeBizCutoff(outMin) && !beforeBizCutoff(inMin)) {
+    return at.add(const Duration(days: 1));
+  }
   return at;
 }
 
