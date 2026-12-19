@@ -590,27 +590,30 @@ class _CheckEntry extends StatelessWidget {
   final String? vendor;
 
   @override
-  Widget build(BuildContext context) => ListTile(
-        key: const ValueKey('vendor-monthly-check'),
-        leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
-        title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(vendor == null
-            ? '${month.month} 月・填總額、匯入帳單或逐張核對'
-            : '${month.month} 月・這家廠商的全部進貨類別'),
-        trailing: const Icon(Icons.chevron_right),
-        onTap: () async {
-          final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
-            builder: (_) => VendorCheckScreen(
-              membership: membership, month: month, vendor: vendor, fromPurchaseRow: vendor != null,
-            ),
-          ));
-          if (!context.mounted) return;
-          if (selected != null && selected != month && onMonthChanged != null) {
-            onMonthChanged!(selected);
-          } else {
-            onReturn();
-          }
-        },
+  Widget build(BuildContext context) => Material(
+        type: MaterialType.transparency,
+        child: ListTile(
+          key: const ValueKey('vendor-monthly-check'),
+          leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
+          title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(vendor == null
+              ? '${month.month} 月・填總額、匯入帳單或逐張核對'
+              : '${month.month} 月・這家廠商的全部進貨類別'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () async {
+            final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
+              builder: (_) => VendorCheckScreen(
+                membership: membership, month: month, vendor: vendor, fromPurchaseRow: vendor != null,
+              ),
+            ));
+            if (!context.mounted) return;
+            if (selected != null && selected != month && onMonthChanged != null) {
+              onMonthChanged!(selected);
+            } else {
+              onReturn();
+            }
+          },
+        ),
       );
 }
 
