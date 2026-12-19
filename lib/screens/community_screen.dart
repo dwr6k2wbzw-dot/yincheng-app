@@ -6,9 +6,11 @@ import '../data/repository.dart' show friendlyError;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart' show saasColumnWidth;
+import 'community_inbox.dart';
+import 'community_posts.dart';
 
-/// 掌櫃商圈（ops 0305 第 1 階段）：加入、店家名片、授權店長、退出。
-/// 動態、訊息兩個分頁先佔位，第 2 階段才有內容。進來時重新問一次資料庫（選單上的狀態可能是舊的）。
+/// 掌櫃商圈：加入、店家名片、授權店長、退出（ops 0306 第 1 階段）；動態（需求布告欄）、訊息（邀請制私訊）、
+/// 封鎖、檢舉（ops 0310 第 2 階段）。進來時重新問一次資料庫（選單上的狀態可能是舊的）。
 class CommunityScreen extends StatefulWidget {
   CommunityScreen({super.key, required this.membership, CommunityApi? api}) : api = api ?? CommunityApi.forApp(membership);
   final Membership membership;
@@ -55,24 +57,54 @@ class _CommunityScreenState extends State<CommunityScreen> {
           ? _JoinView(storeId: widget.membership.storeId, status: s, api: widget.api, onDone: _load)
           : const _Center(icon: Icons.storefront_outlined, title: '老闆還沒加入商圈', text: '老闆加入之後，你就可以一起用。');
     } else {
+      final api = widget.api, id = widget.membership.storeId;
       return DefaultTabController(
         length: 3,
-        initialIndex: 2,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('掌櫃商圈'),
-            bottom: const TabBar(tabs: [Tab(text: '動態'), Tab(text: '訊息'), Tab(text: '本店')]),
+            bottom: TabBar(tabs: [
+              const Tab(key: Key('community-tab-feed'), text: '動態'),
+              Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
+              Tab(key: const Key('community-tab-me'), child: _TabLabel('本店', s.unread.comments)),
+            ]),
           ),
           body: TabBarView(children: [
-            const _Center(icon: Icons.dynamic_feed_outlined, title: '動態還在準備中', text: '開放後，加入的店家可以在這裡找人手、找合作、問問題。'),
-            const _Center(icon: Icons.forum_outlined, title: '訊息還在準備中', text: '開放後，店家之間可以在這裡私訊。'),
-            _MyStoreView(storeId: widget.membership.storeId, status: s, api: widget.api, onChanged: _load),
+            CommunityFeedView(storeId: id, api: api, onChanged: _load),
+            CommunityInboxView(storeId: id, api: api, onChanged: _load),
+            _MyStoreView(storeId: id, status: s, api: api, onChanged: _load),
           ]),
         ),
       );
     }
     return Scaffold(appBar: AppBar(title: const Text('掌櫃商圈')), body: body);
   }
+}
+
+/// 分頁名稱＋未讀數字
+class _TabLabel extends StatelessWidget {
+  const _TabLabel(this.text, this.count);
+  final String text;
+  final int count;
+  @override
+  Widget build(BuildContext context) => Semantics(
+        label: count > 0 ? '$text，$count 則未讀' : text,
+        excludeSemantics: true,
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text(text),
+          if (count > 0) ...[
+            const SizedBox(width: 6),
+            Container(
+              constraints: const BoxConstraints(minWidth: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(color: AppColors.seal, borderRadius: BorderRadius.circular(9)),
+              child: Text(count > 99 ? '99+' : '$count',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
+            ),
+          ],
+        ]),
+      );
 }
 
 class _Center extends StatelessWidget {
@@ -269,11 +301,14 @@ Future<void> showCommunityRules(BuildContext context) => showDialog<void>(
         title: const Text('商圈使用規則（試辦版）'),
         content: const SingleChildScrollView(
           child: Text(
-            '1. 商圈是店家之間互相幫忙的地方：找人手、找合作、二手設備、經驗交流。\n\n'
+            '1. 商圈是店家之間互相幫忙的地方：找人手、找合作、二手器材、經驗分享。\n\n'
             '2. 其他店只看得到你的名片和你發的內容。你的營收、薪資、員工、成本、帳務不會出現在商圈。\n\n'
             '3. 不要放客人或員工的個人資料，也不要轉貼別家店私下告訴你的事。\n\n'
-            '4. 不發廣告洗版、不騷擾、不詐騙。違規的內容平台會下架，情況嚴重的店家會被移出商圈。\n\n'
-            '5. 你隨時可以退出。退出後名片會下架。',
+            '4. 不要跟同業約定售價或分配客人、地區，這可能違反公平交易法。\n\n'
+            '5. 商圈不經手任何交易，二手器材、合作請雙方自己確認。\n\n'
+            '6. 私訊要對方接受邀請才能開始；對方婉拒後 30 天內不能再邀。\n\n'
+            '7. 不發廣告洗版、不騷擾、不詐騙。三家店檢舉同一則會先隱藏，違規的內容平台會下架，情況嚴重的店家會被移出商圈。\n\n'
+            '8. 你隨時可以退出。退出後名片和貼文會下架。',
             style: TextStyle(height: 1.6),
           ),
         ),
@@ -332,12 +367,28 @@ class _MyStoreViewState extends State<_MyStoreView> {
     }
   }
 
+  Future<void> _myPosts() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => Scaffold(
+        appBar: AppBar(title: const Text('我發的貼文')),
+        body: CommunityFeedView(storeId: widget.storeId, api: widget.api, onChanged: widget.onChanged, mine: true),
+      ),
+    ));
+    await widget.onChanged();
+  }
+
+  Future<void> _blocked() async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => _BlockedScreen(storeId: widget.storeId, api: widget.api),
+    ));
+  }
+
   Future<void> _leave() async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('退出掌櫃商圈？'),
-        content: const Text('名片會馬上下架，其他店家看不到你。之後想回來可以重新加入。'),
+        content: const Text('名片和本店的貼文會馬上下架，其他店家看不到你；已有的對話留給對方看，但不能再傳。之後想回來可以重新加入。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
           FilledButton(
@@ -420,12 +471,38 @@ class _MyStoreViewState extends State<_MyStoreView> {
             const SizedBox(height: 24),
             SectionCard(
               padding: EdgeInsets.zero,
-              child: _TileInk(ListTile(
-                leading: const Icon(Icons.menu_book_outlined),
-                title: const Text('商圈使用規則'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => showCommunityRules(context),
-              )),
+              child: _TileInk(Column(children: [
+                ListTile(
+                  key: const Key('community-my-posts'),
+                  leading: const Icon(Icons.article_outlined),
+                  title: const Text('我發的貼文'),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (widget.status.unread.comments > 0) ...[
+                      Text('${widget.status.unread.comments} 則新留言', style: TextStyle(color: AppColors.text, fontSize: AppType.small)),
+                      const SizedBox(width: 6),
+                      const CommunityDot(),
+                      const SizedBox(width: 4),
+                    ],
+                    const Icon(Icons.chevron_right),
+                  ]),
+                  onTap: _myPosts,
+                ),
+                Divider(height: 1, indent: 56, color: AppColors.line),
+                ListTile(
+                  key: const Key('community-blocked'),
+                  leading: const Icon(Icons.block),
+                  title: const Text('封鎖的店家'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _blocked,
+                ),
+                Divider(height: 1, indent: 56, color: AppColors.line),
+                ListTile(
+                  leading: const Icon(Icons.menu_book_outlined),
+                  title: const Text('商圈使用規則'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => showCommunityRules(context),
+                ),
+              ])),
             ),
             if (owner) ...[
               const SizedBox(height: 32),
@@ -503,4 +580,77 @@ class _TileInk extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: child,
       );
+}
+
+/// 封鎖的店家：解除封鎖
+class _BlockedScreen extends StatefulWidget {
+  const _BlockedScreen({required this.storeId, required this.api});
+  final String storeId;
+  final CommunityApi api;
+  @override
+  State<_BlockedScreen> createState() => _BlockedScreenState();
+}
+
+class _BlockedScreenState extends State<_BlockedScreen> {
+  List<CommunityBlocked>? _list;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final l = await widget.api.blocks(widget.storeId);
+      if (mounted) {
+        setState(() {
+          _list = l;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  Future<void> _unblock(CommunityBlocked b) async {
+    try {
+      await widget.api.block(widget.storeId, b.cid, false);
+      if (mounted) showMessage(context, '已解除封鎖 ${b.name}');
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = _list;
+    Widget body;
+    if (_error != null && l == null) {
+      body = communityLoadError(_error!, _load);
+    } else if (l == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (l.isEmpty) {
+      body = const CommunityNotice(icon: Icons.block, title: '沒有封鎖任何店家', text: '在店家名片或對話的 ⋯ 可以封鎖。封鎖後雙方互相看不到，也不能私訊。');
+    } else {
+      body = ListView(padding: const EdgeInsets.fromLTRB(16, 16, 16, 32), children: [
+        communityColumn(SectionCard(
+          padding: EdgeInsets.zero,
+          child: Column(children: [
+            for (final (i, b) in l.indexed) ...[
+              if (i > 0) Divider(height: 1, color: AppColors.line),
+              ListTile(
+                title: Text(b.name),
+                trailing: TextButton(key: Key('community-unblock-${b.cid}'), onPressed: () => _unblock(b), child: const Text('解除封鎖')),
+              ),
+            ],
+          ]),
+        )),
+      ]);
+    }
+    return Scaffold(appBar: AppBar(title: const Text('封鎖的店家')), body: body);
+  }
 }
