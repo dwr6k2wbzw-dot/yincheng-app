@@ -84,7 +84,7 @@
     const c = read(KEY, {})[r.slug] || {}, s = c.settings || {};
     const tpNow = tp(), future = r.date > isoDay(tpNow) || (r.date === isoDay(tpNow) && r.time > tpNow.toISOString().slice(11, 16));
     return {
-      ...r, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
+      ...r, party_request_count: r.party_request_count || 0, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null, profile: c.profile || {},
       can_cancel: r.status === 'confirmed' && future, can_change: r.status === 'confirmed' && future,
     };
@@ -161,10 +161,18 @@
       r.status = 'cancelled';
     }),
     request_party_change: (a) => update(a.p_token, (r) => {
-      // 一組最多幾位（同正式的 request_party_change，ops 0219）
+      const pending = r.party_request_status === 'pending';
+      if (a.p_withdraw_request != null && (!pending || r.status !== 'confirmed' ||
+          (r.party_request_count || 0) !== a.p_withdraw_request || r.party !== a.p_party)) {
+        fail('PARTY_CHANGED');
+      }
+      if (r.status !== 'confirmed') fail('這筆訂位不能更改（可能已取消或已過日期）');
+      if (pending && a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
+      if (pending && a.p_party === r.requested_party) return;
+      if (a.p_party === r.party) fail('人數和目前一樣');
       const max = ((conf(r.slug).settings || {}).max_party) || 6;
       if (!a.p_party || a.p_party < 1 || a.p_party > max) fail('線上一組最多 ' + max + ' 位，更多人數請直接聯絡店家');
-      if (a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
+      r.party_request_count = (r.party_request_count || 0) + 1;
       r.party_request_status = 'pending'; r.requested_party = a.p_party;
     }),
   };

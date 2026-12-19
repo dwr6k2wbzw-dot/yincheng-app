@@ -164,7 +164,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   var _resv = <String, Reservation>{};
   Map<String, String>? _reminders; // 提醒 id → 現在的名字（null＝沒讀到，照原本的字）
   String? _body(AppNotification n) {
-    if (n.kind == 'reservation' && n.refId != null) return reservationNoticeBody(n.title, n.body, _resv[n.refId]);
+    if (n.kind == 'reservation' && n.refId != null) return reservationNoticeBody(n.title, n.body, _resv[n.refId], requestSeq: n.partyRequestSeq);
     if (n.kind == 'reminder' && n.refId != null && _reminders != null) return reminderNoticeBody(n.body, _reminders![n.refId]);
     return n.body;
   }

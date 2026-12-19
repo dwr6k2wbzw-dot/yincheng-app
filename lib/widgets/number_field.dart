@@ -167,6 +167,7 @@ class NumberField extends StatefulWidget {
     this.onSubmitted,
     this.style,
     this.selectAllOnFocus = false,
+    this.keepInvalid = false,
   });
 
   /// 金額欄：不收小數、負號，最多 [moneyMaxDigits] 位數（[grouping] 照存檔會不會拿掉逗號決定）
@@ -183,6 +184,7 @@ class NumberField extends StatefulWidget {
     this.onSubmitted,
     this.style,
   })  : decimals = false,
+        keepInvalid = false,
         maxDigits = moneyMaxDigits,
         tooLong = moneyTooLong,
         selectAllOnFocus = false;
@@ -213,6 +215,9 @@ class NumberField extends StatefulWidget {
 
   /// 點進去就把原本的數字全選，直接打新的（開店改價錢；GPT 第二輪：$45 打 49 變成 $4495）
   final bool selectAllOnFocus;
+
+  /// 由表單驗證完整原文並擋下存檔。薪資欄逐鍵輸入 -500 或 1:30 時不能吞掉符號。
+  final bool keepInvalid;
 
   @override
   State<NumberField> createState() => _NumberFieldState();
@@ -283,7 +288,7 @@ class _NumberFieldState extends State<NumberField> {
         autofocus: widget.autofocus,
         keyboardType: TextInputType.numberWithOptions(decimal: widget.decimals),
         textInputAction: widget.textInputAction,
-        inputFormatters: [_guard],
+        inputFormatters: [widget.keepInvalid ? _keepNumberInput : _guard],
         style: widget.style,
         // 這一次打錯的原因優先；沒有就照畫面本來給的（例如存檔檢查的錯）
         decoration: widget.decoration.copyWith(
@@ -295,7 +300,10 @@ class _NumberFieldState extends State<NumberField> {
       );
 }
 
-/// 薪資的數字欄：整段不合（有負號、冒號、兩個小數點…）就整個不收，維持原本的字（CR-HR-15）。
+final _keepNumberInput = TextInputFormatter.withFunction((_, value) =>
+    value.composing.isCollapsed ? value.copyWith(text: halfWidthNumber(value.text)) : value);
+
+/// 舊版整段不合就不收的過濾器；薪資表單已改用 keepInvalid 配合驗證。
 /// 原本只是把不合的字拿掉，貼上 -500 變 500、1:30 變 130 小時
 final payrollNumberFormatter =
     TextInputFormatter.withFunction((o, n) => RegExp(r'^\d*\.?\d*$').hasMatch(n.text) ? n : o);

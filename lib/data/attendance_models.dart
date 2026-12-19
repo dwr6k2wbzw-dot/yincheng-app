@@ -603,21 +603,18 @@ class PayRate {
 DateTime taipeiInstant(DateTime bizDate, int hour, int minute) =>
     DateTime.utc(bizDate.year, bizDate.month, bizDate.day + (beforeBizCutoff(hour * 60 + minute) ? 1 : 0), hour, minute).subtract(taipeiOffset);
 
-/// 補登的時間點（CR-HR-14）：下班時間比那天班表的上班時間早（跨夜班），而且過了換日時間（例如 22:00–07:00、
-/// 凌晨 6 點換日），是隔天早上，不是那個營業日的早上。換日時間前的照 [taipeiInstant] 本來就算隔天
+/// 先照換日時間算出上班的實際日期，再加班別長度（同 ops 0127）。
+/// 手填下班若在排定時間前後四小時，連跨午夜的誤差一起算；改上另一班則沿用手填營業日。
 DateTime amendInstant(DateTime bizDate, String punchType, int hour, int minute,
     ({int inH, int inM, int outH, int outM})? sched) {
   final at = taipeiInstant(bizDate, hour, minute);
   if (punchType != 'out' || sched == null) return at;
-  final inMin = sched.inH * 60 + sched.inM, schedOut = sched.outH * 60 + sched.outM, outMin = hour * 60 + minute;
-  // 只有班表本身是跨夜班（下班比上班早），而且填的下班時間落在班表下班前後 4 小時內才算隔天（Codex P2：
-  // 白天班 18:00–22:00 改上 09:00–12:00，手填 12:00 不能被挪到隔天）
-  final overnight = schedOut <= inMin;
-  if (overnight && outMin <= inMin && (outMin - schedOut).abs() <= 240 &&
-      !beforeBizCutoff(outMin) && !beforeBizCutoff(inMin)) {
-    return at.add(const Duration(days: 1));
-  }
-  return at;
+  final start = taipeiInstant(bizDate, sched.inH, sched.inM);
+  final inMin = sched.inH * 60 + sched.inM, outMin = sched.outH * 60 + sched.outM;
+  final length = outMin - inMin + (outMin <= inMin ? 1440 : 0);
+  final delta = (hour * 60 + minute - outMin + 720) % 1440 - 720;
+  if (delta.abs() > 240 || length + delta <= 0) return at;
+  return start.add(Duration(minutes: length + delta));
 }
 
 /// 班表那格的上下班時間（補登「從班表帶入」）：時段 18:00-00:30 或班別代碼（照班別時段）；V、休假這類沒時間的回 null

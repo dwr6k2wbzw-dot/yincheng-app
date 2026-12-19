@@ -63,9 +63,9 @@ class SubscriptionStatus {
   /// 資料庫說能不能恢復（ops 0309 CR-AI-38：過了保留期限、有分店不是老闆都不行）；資料庫還沒更新是 null
   final bool? canRestoreDb;
 
-  /// 方案頁要不要給「恢復，繼續使用」：資料庫有說就照它，沒有就照刪除日期還沒到
+  /// 方案頁要不要給「恢復，繼續使用」：資料庫沒有拒絕，而且現在仍在保留期限內
   bool canRestore([DateTime? now]) =>
-      closing && (canRestoreDb ?? (deleteAfter == null || (now ?? DateTime.now()).isBefore(deleteAfter!)));
+      closing && canRestoreDb != false && (deleteAfter == null || (now ?? DateTime.now()).isBefore(deleteAfter!));
 
   static const none = SubscriptionStatus(managed: false);
 

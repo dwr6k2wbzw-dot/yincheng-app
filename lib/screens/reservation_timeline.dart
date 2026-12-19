@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../config.dart';
 import '../app_state.dart';
 import '../data/biz_time.dart';
+import '../data/models.dart' show bizToday;
 import '../services/clock.dart';
 
 export '../data/biz_time.dart';
@@ -703,10 +704,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
   bool _changed = false;
 
   Repository get _repo => AppScope.of(context).repo;
-  DateTime get _today {
-    final n = taipeiNow();
-    return DateTime(n.year, n.month, n.day);
-  }
+  DateTime get _today => bizToday();
 
   DateTime get _defaultDay {
     final d = widget.day;

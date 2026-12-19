@@ -102,6 +102,25 @@ class PosOptionGroup {
           if (o.active) o
       ];
 
+  /// 開啟編輯時的內容。用選項 id 當鍵，比對不受查詢回傳順序影響。
+  Map<String, dynamic> get editSnapshot => {
+        'name': name,
+        'min_select': min,
+        'max_select': max,
+        'active': active,
+        'options': {
+          for (final o in options)
+            o.id: {
+              'name': o.name,
+              'price_delta': o.priceDelta,
+              'sort_order': o.sortOrder,
+              'active': o.active,
+              'sold_out': o.soldOut,
+              'item_id': o.itemId,
+            }
+        },
+      };
+
   /// 「一定選一個」「可以加好幾個」；進階的寫幾個
   String get ruleText {
     if (min == 1 && max == 1) return '一定選一個';
@@ -617,6 +636,7 @@ class PosOrder {
 
   /// 收款那天（營業日；ops 0278 paid_biz_date）：今日收款照這個算
   final DateTime? paidBizDate;
+  final DateTime? paidAt;
   final int number;
   final String source; // qr／counter／phone
   final String dine; // in／out
@@ -651,6 +671,7 @@ class PosOrder {
     required this.id,
     required this.bizDate,
     this.paidBizDate,
+    this.paidAt,
     required this.number,
     this.source = 'counter',
     this.dine = 'out',
@@ -688,6 +709,7 @@ class PosOrder {
       id: r['id'] as String,
       bizDate: DateTime.parse(r['biz_date'] as String),
       paidBizDate: r['paid_biz_date'] == null ? null : DateTime.parse(r['paid_biz_date'] as String),
+      paidAt: ts('paid_at'),
       number: (r['number'] as num).toInt(),
       source: r['source'] as String? ?? 'counter',
       dine: r['dine'] as String? ?? 'out',
@@ -717,6 +739,15 @@ class PosOrder {
   bool get isOpen => status == 'pending' || status == 'open';
   bool get isPaid => payStatus == 'paid';
   bool get isUnpaid => payStatus == 'unpaid' && isOpen;
+
+  /// 重新開啟時找回原單。已取消、已退款都不能引導再收。
+  String get recoveredText {
+    if (payStatus == 'refunded') return '第 $number 號已退款，不用再收';
+    if (status == 'cancelled') return '第 $number 號已取消，不用再收';
+    if (isUnpaid) return '第 $number 號已送出，還沒收錢，在「待收款」';
+    if (isPaid) return '第 $number 號已收款，不用再收';
+    return '第 $number 號已送出，請核對訂單狀態';
+  }
 
   /// 已經出餐、還沒收錢：最容易漏收，卡片要醒目
   bool get servedUnpaid => isUnpaid && makeStatus == 'served';
@@ -849,6 +880,38 @@ typedef PosCheckoutResult = ({String id, int number, int total, bool paid, bool 
 
 /// 收款的結果（ops 0302）：[already]＝另一台已經收好了、這次沒改；[method]＝那張單現在的付款方式；[change]＝要找多少
 typedef PosPayResult = ({bool already, String? method, int? change});
+
+/// 只有按過送出的購物車需要保留付款意圖。舊資料沒有意圖時以待收款復原。
+({String method, int? given})? pendingPosPayment(Map saved) {
+  if (saved['sent'] != true) return null;
+  final method = saved['pay'];
+  final given = saved['received'];
+  if (method is! String || !posPayMethods.contains(method)) return (method: 'later', given: null);
+  return (method: method, given: method == 'cash' && given is int ? given : null);
+}
+
+/// 送出未確認的單不能因為讀取結果是空的就換代號、重算或刪除品項。
+/// 只有未按送出的草稿會依現在的菜單換價。回傳的代號為空時，呼叫端才產生新代號。
+({String? key, List<PosDraftLine> lines, ({String method, int? given})? pending, bool changed})
+    restorePosCart(Map saved, PosMenu? menu) {
+  final key = saved['key'] as String?;
+  final pending = key == null ? null : pendingPosPayment(saved);
+  final original = [
+    for (final x in (saved['lines'] as List? ?? const []))
+      if (PosDraftLine.fromSaved(x) case final l?) l
+  ];
+  final lines = menu == null || pending != null ? original : repriceDraft(original, menu);
+  final changed = lines.length != original.length || draftTotal(lines) != draftTotal(original);
+  return (key: changed ? null : key, lines: lines, pending: pending, changed: changed);
+}
+
+/// 連線逾時及查無原單都不能更換代號。重試時若店家先關掉點單，伺服器還沒拿到
+/// 建單鎖就會退回 POS_OFF，這時無法保證第一次送出失敗。
+bool posCheckoutRejected(Object error, {bool retry = false}) {
+  final text = error.toString();
+  if (retry && (text.contains('POS_OFF：') || text.contains('POS_ITEMS：訂單代號重複'))) return false;
+  return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：').hasMatch(text);
+}
 
 /// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；
 /// 跟每日營收同一套，GPT CR-POS-17）；讀不到收款日的舊資料照下單那天

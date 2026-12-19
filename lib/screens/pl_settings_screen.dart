@@ -837,8 +837,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               Text(ntd(ins.total), key: const Key('fixed-ins-total'),
                   style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label)),
             ]),
-            if (ins.counted.isNotEmpty)
+            if (ins.counted.isNotEmpty || ins.summaryOnly)
               Text('勞保局 ${ntd(ins.laborBill)}・健保署 ${ntd(ins.health)}・勞退 ${ntd(ins.pension)}', style: small),
+            if (ins.summaryMissing)
+              Text(employerInsIncomplete, style: TextStyle(color: AppColors.warn, fontSize: AppType.caption)),
             for (final r in ins.counted)
               Text('${r.name}　投保 ${ntd(r.insured ?? 0)}　公司付 ${ntd(r.total)}', style: small),
             if (ins.rows.isEmpty) Text('這個月沒有要保的人（日薪、免出薪資單的不算）。', style: small),

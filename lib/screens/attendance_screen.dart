@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
@@ -533,6 +534,9 @@ class _AmendmentFormState extends State<_AmendmentForm> {
   }
   TimeOfDay? _time;
   bool _fromSchedule = false;
+  // 同一張表單重送沿用同一個代號。第一次已生效但回應中斷時，伺服器會回傳原結果。
+  final _requestId = const Uuid().v4();
+  DateTime get _instant => amendInstant(_date, _type, _time!.hour, _time!.minute, _sched);
   final _reason = TextEditingController();
   bool _saving = false;
   /// 送不出去的原因：顯示在表單裡（提示條會被表單蓋住，看起來像按了沒反應；老闆 2026-11-18）
@@ -575,12 +579,12 @@ class _AmendmentFormState extends State<_AmendmentForm> {
     });
     try {
       final repo = AppScope.of(context).repo;
-      final at = amendInstant(_date, _type, _time!.hour, _time!.minute, _sched);
+      final at = _instant;
       if (widget.approveNow) {
         // 替別人補登：送出＋核准在資料庫同一次做完（ops 0298，CR-HR-30；原本 0128 起只收本人申請，一定失敗）。
         // 核准不過（這個人這個月補登太多次，要老闆核准）就留在待審，回 false
         final ok = await repo.amendFor(widget.storeId, widget.personId, _type, at, _reason.text.trim(),
-            fromSchedule: _fromSchedule);
+            fromSchedule: _fromSchedule, requestId: _requestId);
         if (mounted) Navigator.pop(context, ok);
         return;
       }
@@ -635,7 +639,7 @@ class _AmendmentFormState extends State<_AmendmentForm> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: Icon(Icons.schedule, color: noTime ? AppColors.bad : null),
-          title: Text(_time == null ? '選時間（必填）' : '${punchTypeLabel(_type)} ${_time!.hour.toString().padLeft(2, '0')}:${_time!.minute.toString().padLeft(2, '0')}${_fromSchedule ? '（班表帶入）' : ''}',
+          title: Text(_time == null ? '選時間（必填）' : '${punchTypeLabel(_type)} ${DateFormat('yyyy/MM/dd HH:mm').format(toTaipei(_instant))}${_fromSchedule ? '（班表帶入）' : ''}',
               style: noTime ? TextStyle(color: AppColors.bad) : null),
           onTap: () async {
             final t = await pickTime24(context, _time ?? const TimeOfDay(hour: 18, minute: 0));

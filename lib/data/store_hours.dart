@@ -207,6 +207,10 @@ String? closedNote(String? cur, {bool wasClosed = false}) {
 /// 取消公休後那天還是不開放嗎：設公休之前那天就不開放（[closedNote] 用「公休｜」記著）
 bool reopenedClosed(String? cur) => (cur?.trim() ?? '').startsWith('公休｜');
 
+/// 沒有前況欄、也沒有「原本關閉」記號的舊公休無法判斷，交給店家選。
+bool? closedAfterHoliday(ReservationSpecialDay d) =>
+    d.closedBeforeHoliday ?? (reopenedClosed(d.note) ? true : null);
+
 /// 取消公休後要留的說明：拿掉 [closedNote] 加的「公休」，原本自己寫的放回去；沒有就是 null
 String? reopenedNote(String? cur) {
   final c = cur?.trim() ?? '';
@@ -216,6 +220,16 @@ String? reopenedNote(String? cur) {
     return rest.isEmpty ? null : rest;
   }
   return c;
+}
+
+/// 只套用這次真的刪掉的時段，保留前頁新增但還沒存的時段。
+void removeSavedSlots(List<String> slots, Map<int, List<String>> weekdays, Set<String> removed) {
+  slots.removeWhere(removed.contains);
+  weekdays.removeWhere((_, day) {
+    if (day.isEmpty) return false;
+    day.removeWhere(removed.contains);
+    return day.isEmpty;
+  });
 }
 
 /// 營業時間那一頁拿掉了哪些訂位時段（打開前、回來後資料庫存的比；一般時段和各星期的時段一起看）

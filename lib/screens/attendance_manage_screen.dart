@@ -263,8 +263,10 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
 
   /// 漏打卡：店長在這裡替他送補登（資料庫本來就讓店長替店裡的人申請；核准照舊，店長不能審自己送的）。
   /// 第四份報告 Q29：異常卡片點不進去補登，只能叫本人自己補
-  bool _canAmend(AttendanceAnomaly a) =>
+  bool _missing(AttendanceAnomaly a) =>
       (a.kind == 'missing_out' || a.kind == 'missing_in') && a.personId != null && a.businessDate != null;
+
+  bool _canAmend(AttendanceAnomaly a) => _missing(a) && widget.data.hasActivePerson(a.personId);
 
   Future<void> _amend(AttendanceAnomaly a) async {
     // 老闆、店長替別人補登：送出就直接核准（實測 12/9：自己補登還要自己再核准一次）。
@@ -320,7 +322,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
             TextButton(onPressed: () => _decide(a, true), child: const Text('核准')),
             TextButton(onPressed: () => _decide(a, false), child: const Text('退回')),
           ],
-        _ when _canAmend(a) => [
+        _ when _missing(a) => [
             if (a.punchId != null) ...[
               TextButton(
                   key: Key('anomaly-flip-${a.punchId}'),
@@ -328,10 +330,13 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                   child: Text(a.kind == 'missing_out' ? '其實是下班' : '其實是上班')),
               TextButton(key: Key('anomaly-drop-${a.punchId}'), onPressed: () => _drop(a), child: const Text('多按的，不算')),
             ],
-            TextButton(
-                key: Key('anomaly-amend-${a.personId}'),
-                onPressed: () => _amend(a),
-                child: Text(a.kind == 'missing_out' ? '補下班時間' : '補上班時間')),
+            if (_canAmend(a))
+              TextButton(
+                  key: Key('anomaly-amend-${a.personId}'),
+                  onPressed: () => _amend(a),
+                  child: Text(a.kind == 'missing_out' ? '補下班時間' : '補上班時間'))
+            else
+              const Text('不在本店在職名單，無法代補。跨店支援請由本人申請補登，再由主管核准。'),
           ],
         _ => const [],
       };
@@ -481,9 +486,11 @@ class _SessionTabState extends State<_SessionTab> with AutomaticKeepAliveClientM
     setState(() => _exporting = true);
     try {
       final d = _rangeDates(_range);
-      final rows = await _repo.attendanceExport(widget.membership.storeId, d.from, d.to);
+      // 先用前後一天配對，輸出時只留所選營業日。以曆日加減避免手機所在地換季。
+      final rows = await _repo.attendanceExport(widget.membership.storeId,
+          DateTime(d.from.year, d.from.month, d.from.day - 1), DateTime(d.to.year, d.to.month, d.to.day + 1));
       final name = attendanceCsvName(widget.membership.storeName, d.from, d.to);
-      final r = await pl.saveFile(attendanceCsvBytes(rows), name, csvMime);
+      final r = await pl.saveFile(attendanceCsvBytes(rows, from: d.from, to: d.to), name, csvMime);
       if (mounted && r == 'downloaded') showMessage(context, '已下載 $name');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -573,19 +580,18 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
         _future = _load();
       });
 
-  /// 多讀前一天：前一個營業日晚上的上班卡，配今天早上的下班卡（Codex P2：不然看「今天」時下班卡變成漏打上班）。
+  /// 跨營業日的上下班都要配對，和 CSV 一樣多讀前後一天。
   /// 畫面上只列選的期間。
   Future<List<AttendanceExportRow>> _load() {
     final d = _rangeDates(_range);
     return AppScope.of(context).repo.attendanceExport(
-        widget.membership.storeId, d.from.subtract(const Duration(days: 1)), d.to);
+        widget.membership.storeId, DateTime(d.from.year, d.from.month, d.from.day - 1), DateTime(d.to.year, d.to.month, d.to.day + 1));
   }
 
   /// 選的期間裡的（照營業日）
   List<AttendanceExportRow> _shown(List<AttendanceExportRow> all) {
-    final f = _rangeDates(_range).from;
-    final from = DateTime(f.year, f.month, f.day);
-    return [for (final r in all) if (!DateTime(r.businessDate.year, r.businessDate.month, r.businessDate.day).isBefore(from)) r];
+    final d = _rangeDates(_range);
+    return [for (final r in all) if (inAttendanceRange(r, d.from, d.to)) r];
   }
 
   @override

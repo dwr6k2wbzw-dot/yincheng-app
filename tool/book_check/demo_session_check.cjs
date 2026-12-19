@@ -140,6 +140,16 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   delete ctx.Date;
   for (const m of ['時段已經訂滿']) check('有翻譯：' + m, fs.readFileSync(__dirname + '/../book/i18n.js', 'utf8').includes('[/' + m), true);
 
+  // BK-18 / NEW-07：撤回針對同一次申請，原本訂的人數不受新上限影響。
+  store['flutter.zg_demo_booking'] = enc({demo:{settings:{max_party:4},session:'S2'}});
+  store['flutter.zg_demo_booked'] = enc([{...old,session:'S2',date:tomorrow,party:6,requested_party:4,
+    party_request_status:'pending',party_request_count:2}]);
+  const back = seq => ctx.YC.rpc('request_party_change',{p_token:old.token,p_party:6,p_withdraw_request:seq});
+  check('不能撤回別次申請', await back(1).then(() => false,e => e.message.includes('PARTY_CHANGED')), true);
+  const kept = await back(2);
+  check('上限降成四位仍可維持原本六位',[kept.party,kept.party_request_status,kept.party_request_count],[6,null,2]);
+  check('撤回後不會再送成新申請',await back(2).then(() => false,e => e.message.includes('PARTY_CHANGED')),true);
+
   // 最上面那一條跟著頁面換語言（第四批驗收 2026-12-03：頁面改回中文了，這一條還是英文）
   const bar = made.find((e) => e.className === 'demo-bar');
   check('示範說明條有 data-i18n（換語言時一起換）', bar && bar.dataset.i18n, 'demoBar');

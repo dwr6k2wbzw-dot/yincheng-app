@@ -177,6 +177,9 @@ class AiCallChange {
   final DateTime? undoneAt;
   final String? undoNote;
 
+  /// 舊版資料庫重試成功後可能還留著第一次沒改回的原因。
+  String? get pendingUndoNote => undoneAt == null ? undoNote : null;
+
   factory AiCallChange.fromRow(Map<String, dynamic> r) => AiCallChange(
         id: (r['id'] as num).toInt(),
         table: r['table_name'] as String,

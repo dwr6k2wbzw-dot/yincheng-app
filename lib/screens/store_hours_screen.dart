@@ -17,7 +17,8 @@ import '../widgets/settings_path.dart';
 /// 某一天公休（老闆 2026-12-12「設公休那天兩邊一起」）：存在訂位的特殊日期（不開放線上訂位），自動排班那天也不排人。
 class StoreHoursScreen extends StatefulWidget {
   const StoreHoursScreen(
-      {super.key, required this.membership, required this.hours});
+      {super.key, required this.membership, required this.hours, this.onSlotsRemoved});
+  final ValueChanged<Set<String>>? onSlotsRemoved;
   final Membership membership;
   final StoreHours hours;
 
@@ -134,6 +135,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
           ReservationSpecialDay(
               day: day,
               closed: true,
+              updatedAtRaw: cur?.updatedAtRaw,
+              closedBeforeHoliday: cur != null && isClosedDay(cur)
+                  ? closedAfterHoliday(cur)
+                  : cur?.closed ?? false,
               maxGroups: cur?.maxGroups,
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
@@ -153,7 +158,19 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     try {
       final restored = reopenedNote(d.note);
       // 設公休之前那天就不開放（包場）：取消公休照樣不開放（GPT CR-BK-11）
-      final stillClosed = reopenedClosed(d.note);
+      final stillClosed = closedAfterHoliday(d) ?? await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('取消公休後，要開放線上訂位嗎？'),
+          content: Text('${dateText(d.day)}${restored == null ? '' : '・$restored'}\n沒有設定公休前的紀錄，請確認是否有包場。'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('開放訂位')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('維持不開放')),
+          ],
+        ),
+      );
+      if (stillClosed == null || !mounted) return;
       final other = stillClosed || d.maxGroups != null || d.maxGuests != null || d.maxLarge != null || restored != null;
       if (other) {
         await repo.saveSpecialDay(
@@ -161,12 +178,13 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             ReservationSpecialDay(
                 day: d.day,
                 closed: stillClosed,
+                updatedAtRaw: d.updatedAtRaw,
                 maxGroups: d.maxGroups,
                 maxGuests: d.maxGuests,
                 maxLarge: d.maxLarge,
                 note: restored));
       } else {
-        await repo.deleteSpecialDay(widget.membership.storeId, d.day);
+        await repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);
       }
       if (mounted) showMessage(context, '${dateText(d.day)} 不公休了');
     } catch (e) {
@@ -300,7 +318,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
     }
     try {
       final r = await repo.setStoreHours(store, closed: _closed.toList()..sort(), open: _open, close: _close);
-      if (dropSlots != null) await repo.saveReservationSettings(store, dropSlots);
+      if (dropSlots != null) {
+        await repo.saveReservationSettings(store, dropSlots);
+        widget.onSlotsRemoved?.call(outside.toSet());
+      }
       if (!mounted) return;
       showMessage(context, dropSlots != null ? '已儲存，${outside.join('、')} 也從訂位時段拿掉了' : '已儲存營業時間與公休', top: true);
       Navigator.pop(context, r);

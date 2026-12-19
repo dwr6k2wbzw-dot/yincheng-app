@@ -571,7 +571,8 @@ class _AiCallSheetState extends State<_AiCallSheet> {
                             height: 1.4,
                             decoration: c.undoneAt != null ? TextDecoration.lineThrough : null)),
                     for (final d in c.diffs) Text(d, style: note),
-                    if ((c.undoNote ?? '').isNotEmpty) Text(c.undoNote!, style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
+                    if ((c.pendingUndoNote ?? '').isNotEmpty)
+                      Text(c.pendingUndoNote!, style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
                   ]),
                 ),
               const SizedBox(height: 8),

@@ -1591,6 +1591,10 @@ class ShiftStats {
   final double? compUnused; // 未休／補休（小城外）
   final double? specialTotal; // 累計特休（小城外）
   const ShiftStats({this.shouldOff, this.prevUnused, this.compUnused, this.specialTotal});
+  factory ShiftStats.fromRow(Map row) => ShiftStats(
+      shouldOff: _dn(row['should_off']), prevUnused: _dn(row['prev_unused_special']),
+      compUnused: _dn(row['comp_unused']), specialTotal: _dn(row['special_total']));
+  List<double?> get values => [shouldOff, prevUnused, compUnused, specialTotal];
 }
 
 /// 一張原始班表照片
@@ -1612,6 +1616,7 @@ class ShiftDraft {
   final List<ShiftDraftPerson> people;
   final Map<String, Map<int, String>> entries; // 人名 → 日 → 記號
   final Map<int, String> notes;
+  final Map<String, ShiftStats> stats;
   final List<String> warnings;
   ShiftDraft({
     required this.id,
@@ -1623,6 +1628,7 @@ class ShiftDraft {
     this.people = const [],
     this.entries = const {},
     this.notes = const {},
+    this.stats = const {},
     this.warnings = const [],
   });
   bool get isPending => status == 'pending';
@@ -1657,6 +1663,10 @@ class ShiftDraft {
       people: people,
       entries: entries,
       notes: days(d['notes']),
+      stats: {
+        for (final e in ((d['stats'] as Map?) ?? const {}).entries)
+          if (e.value is Map) e.key.toString().trim(): ShiftStats.fromRow(e.value as Map),
+      },
       warnings: [for (final w in (d['warnings'] as List?) ?? const []) '$w'],
     );
   }
@@ -1692,6 +1702,7 @@ class ShiftMonth {
 
   int get days => DateTime(month.year, month.month + 1, 0).day;
   String? mark(String personId, int day) => marks[personId]?[day];
+  bool hasActivePerson(String? personId) => people.any((p) => p.active && p.id == personId);
   /// 這個月的班表要不要列這個人：顯示中的人，或已隱藏但這個月有排班（2026-12-01：
   /// 隱藏只是之後不再列，已經排好的月份照樣看得到、照樣算統計和時數）
   bool shows(ShiftPerson p) => p.active || (marks[p.id]?.isNotEmpty ?? false);
@@ -1908,7 +1919,9 @@ class AppNotification {
   final String? actorId;
   final String actorName;
   final DateTime createdAt;
+  final int? partyRequestSeq;
   AppNotification({
+    this.partyRequestSeq,
     required this.id,
     required this.kind,
     required this.title,
@@ -1920,6 +1933,7 @@ class AppNotification {
     required this.createdAt,
   });
   factory AppNotification.fromRow(Map<String, dynamic> r) => AppNotification(
+        partyRequestSeq: (r['party_request_seq'] as num?)?.toInt(),
         id: (r['id'] as num).toInt(),
         kind: r['kind'] as String,
         title: r['title'] as String,

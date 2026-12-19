@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../data/payable_pending.dart';
 import 'package:intl/intl.dart';
 
 import '../app_state.dart';
@@ -109,9 +112,36 @@ class _PayablesScreenState extends State<PayablesScreen> {
     }
   }
 
-  /// 上一次送出、還沒確定存好的新增（內容＋代號）：一模一樣再送才用同一個代號，
-  /// 上次其實存好了也不會多一筆；內容不一樣就是另一筆、換新代號（Codex P2）
-  ({String fp, String id})? _manualPending;
+  bool _manualBusy = false;
+
+  // 上次回應中斷。先查伺服器，讓店家區分同一筆重試與有意新增。
+  Future<String?> _prepareManual(Repository repo, String store, DateTime month,
+      PendingPayable pending, String? previous) async {
+    if (previous == null) return const Uuid().v4();
+    final found = (await repo.payableManuals(store)).where((x) => x.requestId == previous).firstOrNull;
+    if (!mounted || store != _sid || month != _month || repo.currentUserId != pending.user) return null;
+    if (found != null) {
+      await pending.finish(previous);
+      if (!mounted) return null;
+      showMessage(context, '上次那筆已儲存「${found.name}」${ntd(found.amount)}，已讀回最新資料，這次沒有新增');
+      await _load();
+      return null;
+    }
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('上次的新增還沒確認'),
+        content: const Text('目前查不到上次那筆。要重試同一筆，還是新增另一筆？如果上次已經送達，重試不會改寫原金額。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('回去核對')),
+          TextButton(onPressed: () => Navigator.pop(ctx, 'new'), child: const Text('另加一筆')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, 'retry'), child: const Text('重試同一筆')),
+        ],
+      ),
+    );
+    if (choice == null) return null;
+    return choice == 'retry' ? previous : const Uuid().v4();
+  }
 
   Future<void> _toggle(PayableItem it, bool paid) async {
     if (_busy.contains(it.key)) return;
@@ -603,6 +633,36 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   /// 手動加一筆／改（ops 0226）：[it] 空白＝新增（從現在看的這個月的帳開始）
   Future<void> _editManual(PayableItem? it, {String category = 'other'}) async {
+    if (_manualBusy) return;
+    _manualBusy = true;
+    try {
+      await _editManualOnce(it, category);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      _manualBusy = false;
+    }
+  }
+
+  Future<void> _editManualOnce(PayableItem? it, String category) async {
+    final store = _sid;
+    final month = _month;
+    final repo = _repo;
+    final user = repo.currentUserId;
+    String? requestId;
+    PendingPayable? pending;
+    if (it == null) {
+      if (AppConfig.demo) {
+        requestId = const Uuid().v4();
+      } else {
+        if (user == null) return;
+        pending = PendingPayable(await SharedPreferences.getInstance(), user, store, month);
+        final previous = await pending.read();
+        if (!mounted || _sid != store || _month != month || user != repo.currentUserId) return;
+        requestId = await _prepareManual(repo, store, month, pending, previous);
+        if (requestId == null) return;
+      }
+    }
     PayableManual? cur;
     if (it != null) {
       try {
@@ -735,7 +795,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         ),
       ),
     );
-    if (act == null || !mounted) return;
+    if (act == null || !mounted || store != _sid || month != _month || user != repo.currentUserId) return;
     // 刪掉、停用前先確認（GPT63U #06：原本一按就刪，沒說會不會影響之後的月份）
     if (act == 'stop' && !await _confirmStop(cur!, payMonth)) return;
     if (!mounted) return;
@@ -746,20 +806,14 @@ class _PayablesScreenState extends State<PayablesScreen> {
         showMessage(context, r == 'stopped' ? '「${cur.name}」從 ${_month.month} 月的帳起不再出現' : '已刪掉「${cur.name}」',
             top: true);
       } else {
-        // 新增：同樣的內容再送用同一個代號，上次其實存好了、畫面沒收到，再按也不會多一筆（GPT CR-AC-18）
-        final fp = [_month.toIso8601String(), name.text.trim(), amount.text.trim(), day.text.trim(), recurring,
-            payee.text.trim(), bank.text.trim(), account.text.trim(), note.text.trim(), cat].join('\u0001');
-        String? req;
-        if (cur == null) {
-          if (_manualPending?.fp != fp) _manualPending = (fp: fp, id: const Uuid().v4());
-          req = _manualPending!.id;
-        }
-        await _repo.savePayableManual(
-            requestId: req,
-            _sid,
-            _month,
+        if (pending != null) await pending.begin(requestId!);
+        if (!mounted || store != _sid || month != _month || user != repo.currentUserId) return;
+        await repo.savePayableManual(
+            store,
+            month,
             PayableManual(
               id: cur?.id,
+              updatedAtRaw: cur?.updatedAtRaw,
               name: name.text.trim(),
               amount: double.parse(amount.text.replaceAll(',', '').trim()),
               payDay: int.parse(day.text.trim()),
@@ -769,8 +823,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
               account: account.text,
               note: note.text,
               category: cat,
-            ));
-        if (cur == null) _manualPending = null;
+            ),
+            requestId: requestId);
+        if (pending != null) await pending.finish(requestId!);
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
       }

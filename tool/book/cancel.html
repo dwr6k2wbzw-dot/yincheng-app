@@ -114,29 +114,42 @@
       pp.onclick = () => { if (want < top()) { want++; upd(); } };
       upd();
       const pback = document.getElementById('pback');
-      if (pback) pback.onclick = async () => {
-        pback.disabled = true;
-        try {
-          const r2 = await YC.rpc('request_party_change', { p_token: t, p_party: r.party });
-          want = null;
-          show(r2, T('withdrawn'));
-        } catch (ex) {
-          const e = document.getElementById('perr'); e.textContent = YCI.err(ex.message); e.hidden = false;
-          pback.disabled = false;
+      async function changeParty(withdraw) {
+        const wanted = withdraw ? r.party : want;
+        // 舊版沒有申請序號，不能把「撤回」交給一般的改人數操作。
+        if (withdraw && !Number.isInteger(r.party_request_count)) {
+          const e = document.getElementById('perr'); e.textContent = T('withdrawUnavailable'); e.hidden = false;
+          return;
         }
-      };
-      pgo.onclick = async () => {
-        pgo.disabled = true; pgo.textContent = T('sending');
+        if (pback) pback.disabled = true;
+        pm.disabled = pp.disabled = pgo.disabled = true; pgo.textContent = T('sending');
         try {
-          const r2 = await YC.rpc('request_party_change', { p_token: t, p_party: want });
+          const r2 = await YC.rpc('request_party_change', {
+            p_token: t, p_party: wanted,
+            ...(withdraw ? {p_withdraw_request: r.party_request_count} : {}),
+          });
+          if (withdraw && (!r2 || r2.party !== r.party || r2.party_request_status != null)) {
+            throw new Error('PARTY_CHANGED');
+          }
           want = null;
-          show(r2, r2.party_request_status === 'pending' ? '' : T('withdrawn'));
-          if (r2.party_request_status === 'pending') YC.mail(t, 'party');
+          show(r2, withdraw ? T('withdrawn') : '');
+          if (!withdraw && r2.party_request_status === 'pending') YC.mail(t, 'party');
         } catch (ex) {
-          const e = document.getElementById('perr'); e.textContent = YCI.err(ex.message); e.hidden = false;
-          pgo.disabled = false; pgo.textContent = T('sendChange');
+          if (/PARTY_CHANGED/.test(ex.message || '')) {
+            try {
+              const current = await YC.rpc('reservation_by_token', { p_token: t });
+              if (current) { want = null; show(current, T('partyChanged')); return; }
+            } catch (_) {}
+          }
+          const e = document.getElementById('perr');
+          e.textContent = withdraw ? T('withdrawUnavailable') : YCI.err(ex.message); e.hidden = false;
+          if (pback) pback.disabled = false;
+          pgo.textContent = pending ? T('editChange') : T('sendChange');
+          upd();
         }
-      };
+      }
+      if (pback) pback.onclick = () => changeParty(true);
+      pgo.onclick = () => changeParty(pending && want === r.party);
     }
     const go = document.getElementById('go');
     const cfm = document.getElementById('cfm');

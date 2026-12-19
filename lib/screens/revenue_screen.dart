@@ -946,9 +946,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   /// 讀這家店的收款方式、營收分類，每一個一格（已經有的格子保留打好的字）
-  Future<void> _loadLines() async {
+  Future<void> _loadLines({int? generation}) async {
     final set = await AppScope.of(context).repo.revenueLines(widget.membership.storeId);
-    if (!mounted) return;
+    if (!mounted || (generation != null && _stale(generation))) return;
     _lineSet = set;
     for (final l in set.all) {
       _lc.putIfAbsent(l.id, () => TextEditingController()..addListener(() => setState(() {})));
@@ -981,6 +981,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     try {
       await _loadLines();
       if (widget.entry != null) {
+        if (!await _ensureLines(widget.entry!, _dayGen)) return;
         _fill(widget.entry!);
         await _loadIchefCash(widget.entry!.bizDate);
         _start = _snap();
@@ -1006,6 +1007,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (_stale(gen)) return;
     _newRowUnread = false;
     if (e != null) {
+      if (!await _ensureLines(e, gen)) return;
       _fill(e);
     } else {
       _existing = null;
@@ -1050,6 +1052,19 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     setState(() => _ichefRetrying = true);
     await _loadIchefCash(_date!);
     if (mounted) setState(() => _ichefRetrying = false);
+  }
+
+  // 先重讀未知的分類，不能拿新版日結配上舊欄位回存（AC-02）。
+  Future<bool> _ensureLines(RevenueEntry entry, int generation) async {
+    if (_stale(generation)) return false;
+    if (!_lineSet.coversAmounts(entry.lines)) {
+      await _loadLines(generation: generation);
+      if (_stale(generation)) return false;
+      if (!_lineSet.coversAmounts(entry.lines)) {
+        throw StateError('有收款方式或營收分類還沒讀到，請重新開啟這天的日結');
+      }
+    }
+    return true;
   }
 
   void _fill(RevenueEntry e) {
@@ -1195,6 +1210,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     final gen = _dayGen;
     if (_newRowUnread && !await _rereadNewRow()) return;
     if (!mounted || _stale(gen)) return;
+    if (!_lineSet.coversAmounts(_existing?.lines)) {
+      showMessage(context, '日結有還沒讀到的分類，為免漏記金額，請重新開啟這天的日結', error: true);
+      return;
+    }
     final d = _draft;
     // 只有退款、沒有收款的那天也可以存（ops 0288：以前收的錢今天退）
     // 點單跨日退款的日子（沒收款、只有點單退款）也能改備註、實點現金（Codex P2）
@@ -1345,6 +1364,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     if (!mounted) return true;
     if (saved != null) {
+      if (!await _ensureLines(saved, gen)) return true;
       _fill(saved);
       await _loadIchefCash(saved.bizDate);
       _start = _snap();
@@ -1367,7 +1387,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       final e = await AppScope.of(context).repo.revenueEntryFor(widget.membership.storeId, day);
       if (_stale(gen)) return false;
       if (e != null && !DateUtils.isSameDay(e.bizDate, day)) throw StateError('讀回的營業日不同');
-      if (e != null) _existing = e;
+      if (e != null) {
+        // 收到新的版本也要同步顯示該版內容，不拿舊草稿套用新版本。
+        if (!await _ensureLines(e, gen)) return false;
+        _fill(e);
+        _start = _snap();
+        _newRowUnread = false;
+        if (mounted) showMessage(context, '剛才的日結已存好，已讀回最新內容，請重新核對');
+        return false;
+      }
       _newRowUnread = false;
       return true;
     } catch (e) {

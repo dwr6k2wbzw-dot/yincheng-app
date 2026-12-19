@@ -109,6 +109,7 @@ class StoreDoc {
     this.pageCount,
     this.uploadedBy,
     required this.createdAt,
+    this.queuedAt,
     this.period,
     this.sourceLink,
   });
@@ -132,6 +133,9 @@ class StoreDoc {
   final String? uploadedBy;
   final DateTime createdAt;
 
+  /// 實際入庫時間（ops 0316）。信件的 createdAt 是收信時間，可能比這次匯入早好幾年。
+  final DateTime? queuedAt;
+
   /// 對帳單是哪個月的（每月 1 號；ops 0249）。一般文件是 null
   final DateTime? period;
 
@@ -142,7 +146,7 @@ class StoreDoc {
 
   /// 上傳超過 3 分鐘還沒開始讀（AI 次數用完、讀的請求沒送到）：不要一直轉圈，給「重新讀」（CR-AI-21）
   bool stalled([DateTime? now]) =>
-      status == 'pending' && (now ?? DateTime.now()).difference(createdAt) > const Duration(minutes: 3);
+      status == 'pending' && (now ?? DateTime.now()).difference(queuedAt ?? createdAt) > const Duration(minutes: 3);
   bool get failed => status == 'failed';
   bool get isImage => (mime ?? '').startsWith('image/');
   bool get isStatement => kind == 'statement';
@@ -178,6 +182,7 @@ class StoreDoc {
         pageCount: (r['page_count'] as num?)?.toInt(),
         uploadedBy: r['uploaded_by'] as String?,
         createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
+        queuedAt: _date(r['queued_at'])?.toLocal(),
         period: _date(r['period']),
         sourceLink: r['source_link'] as String?,
       );
