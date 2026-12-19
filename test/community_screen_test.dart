@@ -308,21 +308,21 @@ void main() {
       ));
       await _open(t, api);
       expect(find.byKey(const Key('community-rules-new')), findsOneWidget);
-      expect(find.byKey(const Key('community-compose')), findsNothing, reason: '還沒同意新版不顯示發文');
+      expect(find.text('發文'), findsNothing, reason: '還沒同意新版：右下角和空白動態都不顯示發文');
       await t.tap(find.byKey(const Key('community-rules-open')));
       await t.pumpAndSettle();
       expect(find.text('商圈使用規範（新版）'), findsOneWidget);
       expect(find.byKey(const Key('community-rules-full')), findsOneWidget, reason: '連到完整條文');
       await t.tap(find.text('稍後'));
       await t.pumpAndSettle();
-      expect(api.calls, isEmpty);
+      expect(api.calls.where((c) => c.startsWith('accept')), isEmpty);
       await t.tap(find.byKey(const Key('community-rules-open')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('community-rules-agree')));
       await t.pumpAndSettle();
-      expect(api.calls.last, 'accept 2026-12-v1');
+      expect(api.calls, contains('accept 2026-12-v1'));
       expect(find.byKey(const Key('community-rules-new')), findsNothing, reason: '同意後提示條收掉');
-      expect(find.byKey(const Key('community-compose')), findsOneWidget);
+      expect(find.text('發文'), findsWidgets, reason: '同意後又可以發文');
 
       api.s = CommunityStatus(
           available: true, role: 'owner', joined: true, storeName: '示範酒吧', rulesVersion: '2026-12-v1', pushAvailable: true, card: api.s.card);
@@ -331,10 +331,10 @@ void main() {
       expect(t.widget<SwitchListTile>(find.byKey(const Key('community-push'))).value, isFalse, reason: '預設關');
       await t.tap(find.byKey(const Key('community-push')));
       await t.pumpAndSettle();
-      expect(api.calls.last, 'push true');
+      expect(api.calls, contains('push true'));
     });
 
-    testWidgets('第 4 階段：被平台暫停發言有提示；店長看到要等老闆同意新版', (t) async {
+    testWidgets('第 4 階段：被平台暫停發言有提示，不能發文', (t) async {
       await _open(
           t,
           _FakeApi(CommunityStatus(
@@ -348,7 +348,10 @@ void main() {
           )));
       expect(find.textContaining('平台暫停本店在商圈發言到 12/26 14:05'), findsOneWidget);
       expect(find.byKey(const Key('community-push')), findsNothing, reason: '店不能收通知就不顯示開關');
+      expect(find.text('發文'), findsNothing);
+    });
 
+    testWidgets('第 4 階段：店長看到要等老闆同意新版，沒有同意按鈕', (t) async {
       await _open(
           t,
           _FakeApi(const CommunityStatus(

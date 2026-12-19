@@ -219,8 +219,8 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
           : CommunityNotice(
               icon: Icons.dynamic_feed_outlined,
               title: _category == null ? '商圈還沒有貼文' : '這個分類還沒有貼文',
-              text: '你可以發第一則，加入的店家都會看到。',
-              action: ('發文', _compose),
+              text: widget.canWrite ? '你可以發第一則，加入的店家都會看到。' : '現在還不能發文，上方有說明。',
+              action: widget.canWrite ? ('發文', _compose) : null,
             );
     } else {
       list = RefreshIndicator(

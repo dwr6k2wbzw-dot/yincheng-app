@@ -777,7 +777,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
           (x.target && x.target.hidden ? '<button class="btn" type="button" data-decide="restore" data-key="' + esc(key) + '">恢復顯示</button>' : '') +
           '<button class="btn danger" type="button" data-decide="remove" data-key="' + esc(key) + '">下架</button>') +
         '<button class="btn" type="button" data-decide="dismiss" data-key="' + esc(key) + '">不處理</button>' +
-        (sid ? '<button class="btn" type="button" data-suspend="7" data-store="' + esc(sid) + '" data-key="' + esc(key) + '">暫停這家店 7 天</button>' : '') +
+        (sid ? '<button class="btn" type="button" data-suspend="7" data-store="' + esc(sid) + '" data-until="' + esc(x.store.suspended_until || '') + '" data-key="' + esc(key) + '">暫停這家店 7 天</button>' : '') +
         '</div><p class="paymsg" id="cm-' + esc(key) + '" role="status"></p>';
     return '<article class="rep"><div class="rephead"><span class="kind">' + CK[x.kind] + '</span>' + storeLine(x.store) + flags +
       '<span class="muted">最近一次 ' + esc(ago(x.last_at)) + '</span></div>' + quote(x.kind, x.target) +
@@ -807,8 +807,8 @@ main { padding-bottom: env(safe-area-inset-bottom); }
           if (!s.pilot) stt += '・不在試辦名單'; if (!s.rules_ok && s.status === 'active') stt += '・還沒同意新版規範';
           return '<tr><td><div class="rephead">' + storeLine(s) + '</div><span class="muted">' + esc(s.area || '') + '</span></td><td>' + esc(stt) + '</td>' +
             '<td class="n">' + s.posts_30d + '</td><td class="n">' + s.open_reports + '</td><td><div class="act">' +
-            (s.suspended_until ? '<button class="btn" type="button" data-suspend="0" data-store="' + esc(s.store_id) + '">解除暫停</button>'
-                               : '<button class="btn" type="button" data-suspend="7" data-store="' + esc(s.store_id) + '">暫停 7 天</button>') +
+            (s.suspended_until ? '<button class="btn" type="button" data-suspend="0" data-store="' + esc(s.store_id) + '" data-until="' + esc(s.suspended_until) + '">解除暫停</button>'
+                               : '<button class="btn" type="button" data-suspend="7" data-store="' + esc(s.store_id) + '" data-until="">暫停 7 天</button>') +
             (s.pilot ? '<button class="btn danger" type="button" data-unpilot="' + esc(s.store_id) + '">移出試辦</button>' : '') +
             '</div><p class="paymsg" id="cm-s-' + esc(s.store_id) + '" role="status"></p></td></tr>';
         }).join('') + '</tbody></table>'
@@ -856,7 +856,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var kind = key.slice(0, i), id = key.slice(i + 1), msg = $('cm-' + key), note = ($('cn-' + key) || {}).value || '';
     if (act === 'remove' && !window.confirm('下架這則' + CK[kind] + '？\n\n下架後別家店看不到，發的店自己還看得到（標成隱藏）。之後還可以在「處理過」找到紀錄。')) return;
     document.querySelectorAll('[data-key="' + key + '"]').forEach(function (b) { b.disabled = true; });
-    var r = await sb.rpc('community_admin_decide', { p_kind: kind, p_id: id, p_action: act, p_note: note.trim() || null });
+    var item = (cdata.open || []).filter(function (x) { return x.kind + ':' + x.id === key; })[0];
+    // 多人同時處理：帶畫面上最後一次檢舉的時間，之後又有新檢舉就不照舊畫面處理（AGENTS.md 版本比對）
+    var r = await sb.rpc('community_admin_decide', { p_kind: kind, p_id: id, p_action: act, p_note: note.trim() || null,
+                                                     p_expect_last_at: item ? item.last_at : null });
+    if (r.error && r.error.code === '40001') { window.alert(rpcErr(r.error)); await reloadCView(); return; }
     if (r.error) {
       document.querySelectorAll('[data-key="' + key + '"]').forEach(function (b) { b.disabled = false; });
       msg.className = 'paymsg bad'; msg.textContent = '沒有處理成功：' + rpcErr(r.error); return;
@@ -870,12 +874,21 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var msg = $(key ? 'cm-' + key : 'cm-s-' + sid), note = key ? (($('cn-' + key) || {}).value || '').trim() : '';
     if (days > 0 && !window.confirm('暫停這家店在商圈發言 ' + days + ' 天？\n\n這段時間它可以看，但不能發文、留言、邀請、傳訊息。可以隨時在「加入的店」解除。')) return;
     btn.disabled = true;
-    var r = await sb.rpc('community_admin_suspend', { p_store: sid, p_days: days, p_note: note || null });
+    var r = await sb.rpc('community_admin_suspend', { p_store: sid, p_days: days, p_note: note || null,
+                                                      p_expect_until: btn.getAttribute('data-until') || null, p_check: true });
     btn.disabled = false;
+    if (r.error && r.error.code === '40001') { window.alert(rpcErr(r.error)); await reloadCView(); return; }
     if (r.error) { msg.className = 'paymsg bad'; msg.textContent = '沒有改成功：' + rpcErr(r.error); return; }
     msg.className = 'paymsg good'; msg.textContent = days > 0 ? '已暫停到 ' + dt(r.data && r.data.suspended_until) + '。' : '已解除暫停。';
     cdata.stores = null; cdata.log = null;
     if (cview === 'stores') { await loadCView('stores'); renderCommunity(); var m2 = $('cm-s-' + sid); if (m2) { m2.className = 'paymsg good'; m2.textContent = days > 0 ? '已暫停 ' + days + ' 天。' : '已解除暫停。'; } }
+  }
+  // 被別人處理過（40001）：重讀這一頁和待處理數字
+  async function reloadCView() {
+    cdata.open = null; cdata.closed = null; cdata.stores = null; cdata.log = null; renderCommunity();
+    try { await Promise.all([loadCView('open'), cview !== 'open' ? loadCView(cview) : null]); } catch (e) {}
+    $('repCount').textContent = cdata.open && cdata.open.length ? ' ' + cdata.open.length : '';
+    renderCommunity();
   }
   async function unpilot(btn) {
     var sid = btn.getAttribute('data-unpilot'), msg = $('cm-s-' + sid);
