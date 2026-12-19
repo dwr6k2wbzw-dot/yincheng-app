@@ -226,7 +226,76 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 .ctable td.n { font-variant-numeric: tabular-nums; white-space: nowrap; }
 .ctable .act { display: flex; flex-wrap: wrap; gap: var(--space-2xs); }
 .ctable .act .btn { min-height: 34px; padding: 0 var(--space-sm); font-size: var(--text-xs); }
-@media (max-width: 52rem) { .ctable thead { display: none; } .ctable tr { display: grid; padding: var(--space-xs) 0; border-bottom: 1px solid var(--color-rule); } .ctable td { border: 0; padding: var(--space-3xs) var(--space-xs); } }
+/* 商圈分頁沿用後台色票。名單桌面保留欄位對齊，窄螢幕將欄名移回每筆資料。 */
+#community .head h1 { font-size: var(--text-2xl); letter-spacing: .04em; }
+#cUpdated { font-size: var(--text-sm); font-variant-numeric: tabular-nums; }
+#cStat { display: flex; flex-wrap: wrap; gap: var(--space-2xs) var(--space-lg); margin-top: var(--space-sm); }
+#cStat span { display: inline-flex; align-items: baseline; gap: var(--space-xs); overflow-wrap: anywhere; }
+#cStat b { font-variant-numeric: tabular-nums; }
+#cStat .pilot-count { color: var(--color-focus); }
+#community .tools { margin-top: var(--space-lg); }
+#cTabs { overflow: visible; flex-wrap: wrap; border-bottom: 1px solid var(--color-rule); }
+#cTabs .tab { min-height: 44px; border: 0; border-radius: 0; border-bottom: 2px solid transparent; color: var(--color-ink-2); }
+#cTabs .tab[aria-pressed="true"] { color: var(--color-focus); border-bottom-color: var(--color-accent); background: transparent; font-weight: 600; }
+#cTabs .n { color: inherit; }
+#cList { border-top: none; }
+#community .rep { grid-template-columns: minmax(0, 1fr); padding: var(--space-lg); background: var(--color-paper-2); border: 1px solid var(--color-rule); border-radius: var(--radius-card); gap: var(--space-sm); overflow-wrap: anywhere; }
+#community .rep + .rep { margin-top: var(--space-md); }
+#community .rephead { min-width: 0; }
+#community .rephead b { font-size: var(--text-md); }
+#community .rephead .muted { font-size: var(--text-sm); }
+#community .kind { color: var(--color-focus); border-color: var(--color-accent); }
+#community .quote { background: var(--color-paper); border-left-color: var(--color-accent); width: 100%; max-width: none; }
+#community .quote p { max-width: 70ch; }
+#community .photo-toggle { min-height: 44px; color: var(--color-focus); }
+#community .photo-toggle[aria-expanded="true"] { background: var(--color-paper-3); }
+#community .photo-view { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink-2); }
+#community .photo-view > div { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: var(--space-sm); }
+#community .photo-view img { width: 100%; min-width: 0; max-height: 70vh; object-fit: contain; background: var(--color-paper); border-radius: var(--radius-control); }
+#community .repact input { background: var(--color-paper); }
+#community .repact input::placeholder { color: var(--color-muted); }
+#community .paymsg:empty { display: none; }
+#community .ctable th { background: var(--color-paper-2); color: var(--color-ink-2); padding: var(--space-sm); }
+#community .ctable td { padding: var(--space-md) var(--space-sm); }
+#community .ctable td.n { font-weight: 500; }
+#community .ctable .pending { color: var(--color-focus); }
+#community .ctable .cell-label { display: none; }
+#community .ctable .act { gap: var(--space-xs); }
+#community .ctable .act .btn { font-size: var(--text-sm); min-height: 38px; }
+@media (hover: hover) { #community .ctable tbody tr:hover { background: var(--color-paper-2); } }
+@media (max-width: 52rem) {
+  #community .ctable, #community .ctable tbody { display: block; }
+  #community .ctable thead { display: none; }
+  #community .ctable tr {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs);
+    background: var(--color-paper-2); border: 1px solid var(--color-rule);
+    border-radius: var(--radius-card); padding: var(--space-md);
+  }
+  #community .ctable tr + tr { margin-top: var(--space-sm); }
+  #community .ctable td { display: block; grid-column: 1 / -1; min-width: 0; border: 0; padding: 0; white-space: normal; }
+  #community .ctable .cell-label { display: block; font-size: var(--text-sm); font-weight: 400; color: var(--color-muted); }
+  #community .ctable .metric { grid-column: auto; background: var(--color-paper); padding: var(--space-xs) var(--space-sm); border-radius: var(--radius-control); font-size: var(--text-lg); }
+  #community .ctable .act { padding-top: var(--space-2xs); }
+  #community .ctable .act .btn { flex: 1 1 7rem; min-height: 44px; }
+  #community .ctable .paymsg:not(:empty) { margin-top: var(--space-xs); }
+  #community .history td { display: grid; grid-template-columns: 4.5em minmax(0, 1fr); gap: var(--space-xs); color: var(--color-ink-2); }
+  #community .history .cell-label { grid-column: 1; }
+  #community .history .decision { color: var(--color-focus); font-weight: 600; }
+}
+@media (max-width: 40rem) {
+  body:has(#community:not([hidden])) .bar .wrap { flex-wrap: wrap; gap: var(--space-2xs) var(--space-xs); padding-block: var(--space-xs); }
+  body:has(#community:not([hidden])) .bar .mark { flex: none; }
+  body:has(#community:not([hidden])) .bar .btn { min-height: 44px; white-space: nowrap; padding-inline: var(--space-sm); }
+  body:has(#community:not([hidden])) .bar .views { order: 1; flex: 1 0 100%; }
+  body:has(#community:not([hidden])) .views .tab { flex: 1 1 0; min-height: 44px; border-radius: var(--radius-control); }
+  #community .head { padding-top: var(--space-md); }
+  #community .tools { margin-top: var(--space-sm); }
+  #cStat { column-gap: var(--space-sm); }
+  #cTabs .tab { flex: 1 0 auto; padding: 0 var(--space-2xs); }
+  #community .rep { padding: var(--space-md); }
+  #community .repact input { flex-basis: 100%; font-size: var(--text-md); min-height: 44px; }
+  #community .repact .btn { min-height: 44px; padding-inline: var(--space-sm); flex: 1 0 auto; }
+}
 </style>
 </head>
 <body>
@@ -620,6 +689,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function render() { renderFigs(); renderTabs(); renderLedger(); $('updated').textContent = '更新於 ' + dt(data.generated_at); }
 
   function show(which) {
+    if (which !== 'community') document.querySelectorAll('#cList [data-photos][aria-expanded="true"]').forEach(closeReportPhotos);
     ['signin', 'board', 'community', 'notAdmin'].forEach(function (k) { $(k).hidden = k !== which; });
     var inBoard = which === 'board' || which === 'community';
     $('views').hidden = !inBoard;
@@ -737,7 +807,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   // ---------------------------------------------------------------
   var CK = { post: '貼文', comment: '留言', message: '私訊', store: '店家' };
   var REASONS = { spam: '廣告或洗版', fraud: '詐騙或可疑', harass: '騷擾或攻擊', privacy: '洩漏別人的個資', other: '其他' };
-  var DECISIONS = { restore: '恢復顯示', remove: '下架', dismiss: '不處理', suspend: '暫停發言', unsuspend: '解除暫停' };
+  var DECISIONS = { restore: '恢復顯示', remove: '下架', dismiss: '不處理', suspend: '暫停發言', unsuspend: '解除暫停', pilot: '加入試辦', unpilot: '移出試辦' };
   var CTABS = [['open', '待處理'], ['closed', '處理過'], ['stores', '加入的店'], ['log', '處理紀錄']];
   var cview = 'open', cdata = { open: null, closed: null, stores: null, log: null, status: null };
 
@@ -748,8 +818,9 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     return m.replace(/^COMMUNITY_[A-Z_]+：/, '');
   }
   async function loadRepCount() {
+    var target = cdata;
     var r = await sb.rpc('community_admin_reports', { p_status: 'open' });
-    if (!r.error) { cdata.open = r.data || []; $('repCount').textContent = cdata.open.length ? ' ' + cdata.open.length : ''; }
+    if (!r.error && target === cdata && view === 'stores') { cdata.open = r.data || []; $('repCount').textContent = cdata.open.length ? ' ' + cdata.open.length : ''; }
   }
   function storeLine(st) {
     if (!st) return '';
@@ -767,6 +838,59 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function reasonsText(rs) {
     return Object.keys(rs || {}).map(function (k) { return (REASONS[k] || k) + ' ' + rs[k]; }).join('、');
   }
+  function reportPhotoCount(item) {
+    var t = item && item.target, n = t && t.photo_count;
+    return t && item.kind === 'post' && !t.gone && !t.deleted && Number.isInteger(n) && n >= 1 && n <= 3 ? n : 0;
+  }
+  function photoToggle(item, key) {
+    var count = reportPhotoCount(item);
+    if (!count) return '';
+    var panel = 'photos-' + esc(key), label = '查看 ' + count + ' 張照片';
+    return '<div><button class="btn photo-toggle" type="button" data-photos="' + esc(item.id) + '" data-key="' + esc(key) +
+      '" data-label="' + label + '" aria-expanded="false" aria-controls="' + panel + '">' + label + '</button>' +
+      '<div class="photo-view" id="' + panel + '" aria-live="polite" hidden></div></div>';
+  }
+  function closeReportPhotos(btn) {
+    var panel = $(btn.getAttribute('aria-controls'));
+    btn.setAttribute('aria-expanded', 'false');
+    btn.textContent = btn.getAttribute('data-label');
+    if (panel) { panel.hidden = true; panel.replaceChildren(); }
+  }
+  async function reportImage(raw, index) {
+    // 只接受上限 384 KiB 的 JPEG，絕不把回傳字串當作網址或 HTML。
+    if (typeof raw !== 'string' || raw.length > 524288 || raw.length % 4 ||
+        !/^\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(raw) || !atob(raw).endsWith('\xff\xd9')) {
+      throw new Error('照片格式錯誤');
+    }
+    var img = document.createElement('img');
+    img.alt = '被檢舉貼文的第 ' + (index + 1) + ' 張照片';
+    img.src = 'data:image/jpeg;base64,' + raw;
+    await img.decode();
+    return img;
+  }
+  async function toggleReportPhotos(btn) {
+    if (btn.getAttribute('aria-expanded') === 'true') { closeReportPhotos(btn); return; }
+    var id = btn.getAttribute('data-photos'), panel = $(btn.getAttribute('aria-controls'));
+    var item = (cdata.open || []).find(function (x) { return x.kind === 'post' && x.id === id; });
+    var count = reportPhotoCount(item);
+    if (!panel || !count || cview !== 'open' || view !== 'community') return;
+    var batch = document.createElement('div');
+    batch.textContent = '正在讀取照片…';
+    panel.replaceChildren(batch);
+    panel.hidden = false;
+    btn.setAttribute('aria-expanded', 'true');
+    btn.textContent = '關閉照片';
+    try {
+      var r = await sb.rpc('community_admin_post_photos', { p_post: id });
+      // 若已關閉、改看另一頁或重新開啟，不再使用上一次讀取的結果。
+      if (!batch.isConnected) return;
+      if (r.error || !Array.isArray(r.data) || r.data.length !== count) throw new Error('照片無法讀取');
+      var images = await Promise.all(r.data.map(reportImage));
+      if (batch.isConnected) batch.replaceChildren.apply(batch, images);
+    } catch (e) {
+      if (batch.isConnected) batch.textContent = '無法讀取照片。請關閉後重試，或重新整理待處理清單。';
+    }
+  }
   function repCard(x, closed) {
     var key = x.kind + ':' + x.id, sid = x.store && x.store.store_id;
     var flags = (x.target && x.target.hidden ? '<span class="flag">' + (closed ? '已下架或隱藏' : '已自動隱藏') + '</span>' : '');
@@ -781,6 +905,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
         '</div><p class="paymsg" id="cm-' + esc(key) + '" role="status"></p>';
     return '<article class="rep"><div class="rephead"><span class="kind">' + CK[x.kind] + '</span>' + storeLine(x.store) + flags +
       '<span class="muted">最近一次 ' + esc(ago(x.last_at)) + '</span></div>' + quote(x.kind, x.target) +
+      (closed ? '' : photoToggle(x, key)) +
       '<p class="why">' + x.reporters + ' 家店檢舉：' + esc(reasonsText(x.reasons)) + '</p>' +
       (x.notes && x.notes.length ? '<ul class="notes">' + x.notes.slice(0, 3).map(function (n) { return '<li>「' + esc(n) + '」</li>'; }).join('') + '</ul>' : '') +
       acts + '</article>';
@@ -794,7 +919,10 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function renderCommunity() {
     renderCTabs();
     var st = cdata.status;
-    $('cStat').innerHTML = st ? '總開關 <b>' + (st.enabled ? '開' : '關') + '</b>・試辦名單 <b>' + (st.pilots || []).length + '</b> 家・規範版本 <b>' + esc(st.rules_version) + '</b>' : '';
+    $('cStat').innerHTML = st
+      ? '<span>總開關 <b>' + (st.enabled ? '開' : '關') + '</b></span>' +
+        '<span>試辦名單 <b class="pilot-count">' + (st.pilots || []).length + ' 家</b></span>' +
+        '<span>規範版本 <b>' + esc(st.rules_version) + '</b></span>' : '';
     var list = cdata[cview], box = $('cList');
     if (list == null) { box.innerHTML = '<div class="skel"></div><div class="skel"></div>'; return; }
     if (cview === 'open' || cview === 'closed') {
@@ -806,7 +934,9 @@ main { padding-bottom: env(safe-area-inset-bottom); }
           var stt = s.status === 'left' ? '已退出 ' + d(s.left_at) : '加入 ' + d(s.joined_at);
           if (!s.pilot) stt += '・不在試辦名單'; if (!s.rules_ok && s.status === 'active') stt += '・還沒同意新版規範';
           return '<tr><td><div class="rephead">' + storeLine(s) + '</div><span class="muted">' + esc(s.area || '') + '</span></td><td>' + esc(stt) + '</td>' +
-            '<td class="n">' + s.posts_30d + '</td><td class="n">' + s.open_reports + '</td><td><div class="act">' +
+            '<td class="n metric"><span class="cell-label">近 30 天貼文</span>' + esc(s.posts_30d) + ' 則</td>' +
+            '<td class="n metric' + (s.open_reports > 0 ? ' pending' : '') + '"><span class="cell-label">待處理檢舉</span>' + esc(s.open_reports) + ' 件</td>' +
+            '<td><div class="act">' +
             (s.suspended_until ? '<button class="btn" type="button" data-suspend="0" data-store="' + esc(s.store_id) + '" data-until="' + esc(s.suspended_until) + '">解除暫停</button>'
                                : '<button class="btn" type="button" data-suspend="7" data-store="' + esc(s.store_id) + '" data-until="">暫停 7 天</button>') +
             (s.pilot ? '<button class="btn danger" type="button" data-unpilot="' + esc(s.store_id) + '">移出試辦</button>' : '') +
@@ -814,42 +944,68 @@ main { padding-bottom: env(safe-area-inset-bottom); }
         }).join('') + '</tbody></table>'
         : '<div class="state"><h2>還沒有店加入商圈</h2><p>試辦名單上的店，老闆在 App 按「加入」之後會出現在這裡。</p></div>';
     } else {
-      box.innerHTML = list.length ? '<table class="ctable"><thead><tr><th>時間</th><th>處理</th><th>店家</th><th>備註</th><th>誰</th></tr></thead><tbody>' +
+      box.innerHTML = list.length ? '<table class="ctable history"><thead><tr><th>時間</th><th>處理</th><th>店家</th><th>備註</th><th>處理人</th></tr></thead><tbody>' +
         list.map(function (l) {
-          return '<tr><td class="n">' + esc(dt(l.at)) + '</td><td>' + esc(DECISIONS[l.action] || l.action) + (l.kind && l.kind !== 'store' ? '（' + CK[l.kind] + '）' : '') + '</td>' +
-            '<td><div class="rephead">' + storeLine(l.store) + '</div></td><td>' + esc(l.note || '') + '</td><td class="muted">' + esc(l.admin || '') + '</td></tr>';
+          return '<tr><td class="n"><span class="cell-label">時間</span>' + esc(dt(l.at)) + '</td>' +
+            '<td class="decision"><span class="cell-label">處理</span>' + esc(DECISIONS[l.action] || l.action) + (l.kind && l.kind !== 'store' ? '（' + esc(CK[l.kind] || l.kind) + '）' : '') + '</td>' +
+            '<td><span class="cell-label">店家</span><div class="rephead">' + (storeLine(l.store) || '—') + '</div></td>' +
+            '<td><span class="cell-label">備註</span>' + esc(l.note || '—') + '</td>' +
+            '<td class="muted"><span class="cell-label">處理人</span>' + esc(l.admin || '—') + '</td></tr>';
         }).join('') + '</tbody></table>'
         : '<div class="state"><h2>還沒有處理紀錄</h2></div>';
     }
   }
-  async function loadCView(which) {
-    var r;
+  async function loadCView(which, seq) {
+    var r, target = cdata;
     if (which === 'open' || which === 'closed') r = await sb.rpc('community_admin_reports', { p_status: which });
     else if (which === 'stores') r = await sb.rpc('community_admin_stores');
     else r = await sb.rpc('community_admin_log');
     if (r.error) throw r.error;
-    cdata[which] = r.data || [];
+    if (seq == null || seq === target.sequence) target[which] = r.data || [];
+  }
+  // 跨頁時只允許目前的資料批次更新畫面，避免延遲回來的錯誤蓋掉新分頁。
+  function currentCommunity(target) {
+    return target === cdata && view === 'community' && !$('community').hidden;
+  }
+  function communityLoadError(e) {
+    $('cUpdated').textContent = '';
+    $('cList').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(rpcErr(e)) + '</p><button class="btn" type="button" data-creload>再試一次</button></div>';
+  }
+  async function showCView() {
+    var which = cview, target = cdata;
+    if (target.failed) { await loadCommunity(); return; }
+    var seq = ++target.sequence;
+    renderCommunity();
+    // 首次開啟或操作後重整，等狀態與待處理件數完成後再讀取所選分頁。
+    if (target.open == null || target[which] != null) return;
+    try {
+      await loadCView(which, seq);
+      if (currentCommunity(target) && seq === target.sequence && which === cview) renderCommunity();
+    } catch (e) {
+      if (currentCommunity(target) && seq === target.sequence && which === cview) communityLoadError(e);
+    }
   }
   async function loadCommunity() {
     show('community'); view = 'community'; writeUrl();
-    cdata = { open: null, closed: null, stores: null, log: null, status: null };
+    var target = cdata = { sequence: 0, open: null, closed: null, stores: null, log: null, status: null };
     renderCommunity(); $('cUpdated').textContent = '讀取中…'; $('refresh').disabled = true;
     try {
       var s = await sb.rpc('community_admin_status');
+      if (!currentCommunity(target)) return;
       if (s.error) {
         if (s.error.code === '42501') { show('notAdmin'); return; }
         if (/JWT|token|auth/i.test(s.error.message || '')) { show('signin'); return; }
         throw s.error;
       }
-      cdata.status = s.data;
-      await Promise.all([loadCView('open'), cview !== 'open' ? loadCView(cview) : null]);
-      $('repCount').textContent = cdata.open.length ? ' ' + cdata.open.length : '';
+      target.status = s.data;
+      await loadCView('open');
+      if (!currentCommunity(target)) return;
+      $('repCount').textContent = target.open.length ? ' ' + target.open.length : '';
       $('cUpdated').textContent = '更新於 ' + dt(new Date().toISOString());
-      renderCommunity();
+      await showCView();
     } catch (e) {
-      $('cUpdated').textContent = '';
-      $('cList').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(rpcErr(e)) + '</p><button class="btn" type="button" data-creload>再試一次</button></div>';
-    } finally { $('refresh').disabled = false; }
+      if (currentCommunity(target)) { target.failed = true; communityLoadError(e); }
+    } finally { if (target === cdata && view === 'community') $('refresh').disabled = false; }
   }
   async function decide(btn) {
     var key = btn.getAttribute('data-key'), act = btn.getAttribute('data-decide'), i = key.indexOf(':');
@@ -865,50 +1021,61 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       document.querySelectorAll('[data-key="' + key + '"]').forEach(function (b) { b.disabled = false; });
       msg.className = 'paymsg bad'; msg.textContent = '沒有處理成功：' + rpcErr(r.error); return;
     }
-    cdata.open = cdata.open.filter(function (x) { return x.kind + ':' + x.id !== key; }); cdata.closed = null; cdata.log = null;
-    $('repCount').textContent = cdata.open.length ? ' ' + cdata.open.length : '';
-    renderCommunity();
+    // 處理期間可能已切到紀錄、已結案或店家清單。依回應當下的分頁重新讀取。
+    if (view === 'community' && !$('community').hidden) await loadCommunity();
+  }
+  function memberLabel(sid) {
+    var member = (cdata.stores || []).find(function (s) { return s.store_id === sid; });
+    var name = member && (member.card_name || member.store_name);
+    return name ? '「' + name + '」' : '這家店';
   }
   async function suspend(btn) {
     var sid = btn.getAttribute('data-store'), days = +btn.getAttribute('data-suspend'), key = btn.getAttribute('data-key');
     var msg = $(key ? 'cm-' + key : 'cm-s-' + sid), note = key ? (($('cn-' + key) || {}).value || '').trim() : '';
     if (days > 0 && !window.confirm('暫停這家店在商圈發言 ' + days + ' 天？\n\n這段時間它可以看，但不能發文、留言、邀請、傳訊息。可以隨時在「加入的店」解除。')) return;
+    if (days === 0 && !window.confirm('解除' + memberLabel(sid) + '的發言暫停？\n\n原訂暫停到 ' + dt(btn.getAttribute('data-until')) + '。解除後，符合商圈規範與權限的店家可以立即發文、留言、邀請和傳訊息。')) return;
     btn.disabled = true;
     var r = await sb.rpc('community_admin_suspend', { p_store: sid, p_days: days, p_note: note || null,
                                                       p_expect_until: btn.getAttribute('data-until') || null, p_check: true });
     btn.disabled = false;
     if (r.error && r.error.code === '40001') { window.alert(rpcErr(r.error)); await reloadCView(); return; }
     if (r.error) { msg.className = 'paymsg bad'; msg.textContent = '沒有改成功：' + rpcErr(r.error); return; }
-    msg.className = 'paymsg good'; msg.textContent = days > 0 ? '已暫停到 ' + dt(r.data && r.data.suspended_until) + '。' : '已解除暫停。';
-    cdata.stores = null; cdata.log = null;
-    if (cview === 'stores') { await loadCView('stores'); renderCommunity(); var m2 = $('cm-s-' + sid); if (m2) { m2.className = 'paymsg good'; m2.textContent = days > 0 ? '已暫停 ' + days + ' 天。' : '已解除暫停。'; } }
+    if (view !== 'community' || $('community').hidden) return;
+    // 多則檢舉可屬於同一家店，重新讀取所有待處理項目的停權狀態與版本。
+    await loadCommunity();
+    var updated = $(cview === 'stores' ? 'cm-s-' + sid : 'cm-' + key);
+    if (updated) {
+      updated.className = 'paymsg good';
+      updated.textContent = days > 0 ? '已暫停到 ' + dt(r.data && r.data.suspended_until) + '。' : '已解除暫停。';
+    }
   }
-  // 被別人處理過（40001）：重讀這一頁和待處理數字
   async function reloadCView() {
-    cdata.open = null; cdata.closed = null; cdata.stores = null; cdata.log = null; renderCommunity();
-    try { await Promise.all([loadCView('open'), cview !== 'open' ? loadCView(cview) : null]); } catch (e) {}
-    $('repCount').textContent = cdata.open && cdata.open.length ? ' ' + cdata.open.length : '';
-    renderCommunity();
+    if (view === 'community' && !$('community').hidden) await loadCommunity();
   }
   async function unpilot(btn) {
     var sid = btn.getAttribute('data-unpilot'), msg = $('cm-s-' + sid);
-    if (!window.confirm('把這家店移出試辦名單？\n\n移出後這家店看不到商圈，別家店也看不到它的名片和貼文。要回來得重新加進試辦名單。')) return;
+    if (!window.confirm('把' + memberLabel(sid) + '移出試辦名單？\n\n移出後這家店看不到商圈，別家店也看不到它的名片和貼文。要回來得重新加進試辦名單。')) return;
     btn.disabled = true;
     var r = await sb.rpc('community_admin_pilot', { p_store: sid, p_on: false, p_note: null });
-    btn.disabled = false;
-    if (r.error) { msg.className = 'paymsg bad'; msg.textContent = '沒有移出：' + rpcErr(r.error); return; }
-    await loadCView('stores'); renderCommunity();
+    if (r.error) { btn.disabled = false; msg.className = 'paymsg bad'; msg.textContent = '沒有移出：' + rpcErr(r.error); return; }
+    // 會員狀態、試辦家數和紀錄以同一次處理後的伺服器資料為準，勿在前端自行增減。
+    if (view === 'community' && !$('community').hidden) {
+      await loadCommunity();
+      var updated = $('cm-s-' + sid);
+      if (updated) { updated.className = 'paymsg good'; updated.textContent = '已移出試辦名單。'; }
+    }
   }
   document.addEventListener('click', async function (ev) {
     var v = ev.target.closest('[data-view]');
     if (v) { if (v.getAttribute('data-view') === 'community') loadCommunity(); else { view = 'stores'; writeUrl(); if (data) { show('board'); } else load(); } return; }
     var ct = ev.target.closest('[data-cview]');
     if (ct) {
-      cview = ct.getAttribute('data-cview'); renderCommunity();
-      if (cdata[cview] == null) { try { await loadCView(cview); } catch (e) { $('cList').innerHTML = '<div class="state"><h2>讀不到資料</h2><p>' + esc(rpcErr(e)) + '</p></div>'; return; } renderCommunity(); }
+      cview = ct.getAttribute('data-cview');
+      await showCView();
       return;
     }
     if (ev.target.closest('[data-creload]')) { loadCommunity(); return; }
+    var photo = ev.target.closest('[data-photos]'); if (photo) { toggleReportPhotos(photo); return; }
     var dc = ev.target.closest('[data-decide]'); if (dc) { decide(dc); return; }
     var sp = ev.target.closest('[data-suspend]'); if (sp) { suspend(sp); return; }
     var up = ev.target.closest('[data-unpilot]'); if (up) { unpilot(up); return; }

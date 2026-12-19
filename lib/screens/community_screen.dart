@@ -6,9 +6,12 @@ import '../data/repository.dart' show friendlyError;
 import '../data/subscription.dart' show termsUrl;
 import '../services/open_external.dart';
 import '../theme.dart';
+import 'community_access.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart' show saasColumnWidth;
 import 'community_inbox.dart';
+import 'community_identity.dart';
+import 'community_weekly.dart';
 import 'community_posts.dart';
 
 /// 掌櫃商圈：加入、店家名片、授權店長、退出（ops 0306 第 1 階段）；動態（需求布告欄）、訊息（邀請制私訊）、
@@ -21,26 +24,50 @@ class CommunityScreen extends StatefulWidget {
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
 
-class _CommunityScreenState extends State<CommunityScreen> {
+class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingObserver {
+  int _version = 0;
   CommunityStatus? _s;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (mounted && state == AppLifecycleState.resumed) _load();
+  }
+
   Future<void> _load() async {
+    if (!mounted) return;
+    final version = ++_version;
     setState(() => _error = null);
     try {
       final s = await widget.api.status(widget.membership.storeId);
-      if (!mounted) return;
+      if (!mounted || version != _version) return;
+      // 從背景回來時仍可能停在貼文或對話，撤銷授權後連同上層頁面一起更新。
+      if (_s?.joined == true && !s.available) {
+        notifyCommunityChanged(widget.membership.storeId, CommunityChange.visibility);
+      }
       setState(() => _s = s);
       final app = AppScope.of(context);
       if (app.current?.storeId == widget.membership.storeId) app.loadCommunity();
-    } catch (e) {
-      if (mounted) setState(() => _error = friendlyError(e));
+    } catch (_) {
+      if (mounted && version == _version) {
+        setState(() {
+          _s = null;
+          _error = '暫時無法確認商圈權限，請重新整理。';
+        });
+      }
     }
   }
 
@@ -54,7 +81,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
     if (ok != true || !mounted) return;
     try {
       await widget.api.acceptRules(widget.membership.storeId, s.rulesVersion);
-      if (mounted) showMessage(context, '已經同意新版規範');
+      if (mounted) showMessage(context, '已經同意新版規範', top: true);
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -81,12 +108,21 @@ class _CommunityScreenState extends State<CommunityScreen> {
         length: 3,
         child: Scaffold(
           appBar: AppBar(
-            title: const Text('掌櫃商圈'),
-            bottom: TabBar(tabs: [
-              const Tab(key: Key('community-tab-feed'), text: '動態'),
-              Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
-              Tab(key: const Key('community-tab-me'), child: _TabLabel('本店', s.unread.comments)),
+            title: Row(mainAxisSize: MainAxisSize.min, children: [
+              Icon(Icons.storefront_outlined, color: AppColors.primary, size: 22),
+              const SizedBox(width: 9),
+              const Flexible(child: Text('掌櫃商圈', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1.5))),
             ]),
+            centerTitle: true,
+            bottom: TabBar(
+                indicatorWeight: 2,
+                dividerColor: AppColors.line,
+                labelStyle: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
+                tabs: [
+                  const Tab(key: Key('community-tab-feed'), text: '動態'),
+                  Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
+                  Tab(key: const Key('community-tab-me'), child: _TabLabel('本店', s.unread.comments)),
+                ]),
           ),
           body: Column(children: [
             if (s.suspendedUntil != null)
@@ -102,7 +138,17 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ),
             Expanded(
               child: TabBarView(children: [
-                CommunityFeedView(storeId: id, api: api, onChanged: _load, canWrite: s.canWrite),
+                CommunityFeedView(
+                    storeId: id,
+                    api: api,
+                    onChanged: _load,
+                    canWrite: s.canWrite,
+                    onWeekly: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => CommunityWeekly(storeId: id, api: api, area: s.card!.area),
+                      ));
+                      if (mounted) await _load();
+                    }),
                 CommunityInboxView(storeId: id, api: api, onChanged: _load),
                 _MyStoreView(storeId: id, status: s, api: api, onChanged: _load),
               ]),
@@ -272,7 +318,7 @@ class _JoinViewState extends State<_JoinView> {
     try {
       await widget.api.join(widget.storeId,
           name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro, rulesVersion: widget.status.rulesVersion);
-      if (mounted) showMessage(context, '加入了，其他店家現在看得到你的名片');
+      if (mounted) showMessage(context, '加入了，其他店家現在看得到你的名片', top: true);
       await widget.onDone();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -288,10 +334,19 @@ class _JoinViewState extends State<_JoinView> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 480),
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              Text('先做一張店家名片。其他店只看得到這張名片和你發的內容，看不到你店裡的營收、員工或帳務。',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55)),
+              CommunityIdentity(card: _card, preview: true),
+              const SizedBox(height: 12),
+              Text('其他店家只看得到名片和你主動分享的內容。店內營運資料不會公開。', style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: AppType.small)),
               const SizedBox(height: 20),
-              _CardFields(initial: _card, problems: _problems, onChanged: (c) => _card = c),
+              _CardFields(
+                  initial: _card,
+                  problems: _problems,
+                  onChanged: (c) => setState(() {
+                        _card = c;
+                        if (_problems.isNotEmpty) {
+                          _problems = communityCardProblems(name: c.name, area: c.area, kind: c.kind, intro: c.intro);
+                        }
+                      })),
               const SizedBox(height: 8),
               CheckboxListTile(
                 key: const Key('community-agree'),
@@ -335,7 +390,7 @@ class _JoinViewState extends State<_JoinView> {
 const communityRulesPoints = [
   '商圈是店家互相幫忙的地方：找人手、找合作、二手器材、分享經驗。貼文、留言、私訊都以「店」的名義發出。',
   '別家店只看得到你的名片、你發的貼文和留言，以及你傳給對方的私訊。營收、薪資、員工、成本、帳務、訂位、客人資料都不會出現在商圈。',
-  '不要放客人、員工或其他人的個人資料，也不要轉貼別家店私下告訴你的事。',
+  '文字和照片都不要放客人、員工或其他人的個資。拍照先避開單據、班表及人臉，不要轉貼別家店私下告訴你的事。',
   '不要跟同業約定售價、一起漲價、分配客人或地區，這可能違反公平交易法。',
   '商圈不經手交易。二手器材、人手支援、合作，請雙方自己確認、自己負責。',
   '私訊要對方接受邀請才能開始；對方婉拒後 30 天內不能再邀。私訊只有雙方看得到，平台只在被檢舉時看被檢舉的那一則。',
@@ -346,7 +401,20 @@ const communityRulesPoints = [
 Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text(agree ? '商圈使用規範（新版）' : '商圈使用規範'),
+        insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 24),
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(agree ? '商圈使用規範（新版）' : '商圈使用規範', style: const TextStyle(fontSize: AppType.heading)),
+          Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text('共 ${communityRulesPoints.length} 點', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            TextButton.icon(
+              key: const Key('community-rules-full'),
+              style: TextButton.styleFrom(padding: EdgeInsets.zero),
+              onPressed: () => openExternal(termsUrl('legal/community.html')),
+              icon: const Icon(Icons.open_in_new, size: 18),
+              label: const Text('看完整規範'),
+            ),
+          ]),
+        ]),
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
@@ -359,13 +427,6 @@ Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => 
                     Expanded(child: Text(t, style: const TextStyle(height: 1.6))),
                   ]),
                 ),
-              TextButton.icon(
-                key: const Key('community-rules-full'),
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => openExternal(termsUrl('legal/community.html')),
-                icon: const Icon(Icons.open_in_new, size: 18),
-                label: const Text('看完整規範'),
-              ),
             ]),
           ),
         ),
@@ -418,8 +479,6 @@ class _MyStoreView extends StatefulWidget {
 }
 
 class _MyStoreViewState extends State<_MyStoreView> {
-  late List<CommunityManager> _managers = widget.status.managers;
-  final _busyUsers = <String>{};
   late bool _push = widget.status.pushOn;
   bool _pushBusy = false;
 
@@ -446,27 +505,17 @@ class _MyStoreViewState extends State<_MyStoreView> {
   void didUpdateWidget(covariant _MyStoreView old) {
     super.didUpdateWidget(old);
     if (old.status != widget.status) {
-      _managers = widget.status.managers;
       if (!_pushBusy) _push = widget.status.pushOn;
     }
   }
 
-  Future<void> _toggle(CommunityManager m, bool on) async {
-    setState(() {
-      _busyUsers.add(m.userId);
-      _managers = [for (final x in _managers) x.userId == m.userId ? x.copyWith(on: on) : x];
-    });
-    try {
-      await widget.api.setDelegate(widget.storeId, m.userId, on);
-      // 重讀上一層的狀態：切到別的分頁再回來時，開關會照存好的資料畫，不會跳回舊值。
-      await widget.onChanged();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _managers = [for (final x in _managers) x.userId == m.userId ? x.copyWith(on: !on) : x]);
-      showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busyUsers.remove(m.userId));
-    }
+  Future<void> _permissions() async {
+    if (!widget.status.isOwner) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+      settings: const RouteSettings(name: '/settings/store/permissions'),
+      builder: (_) => _OwnerAccess(storeId: widget.storeId, api: widget.api),
+    ));
+    if (mounted) await widget.onChanged();
   }
 
   Future<void> _edit() async {
@@ -502,7 +551,7 @@ class _MyStoreViewState extends State<_MyStoreView> {
       context: context,
       builder: (c) => AlertDialog(
         title: const Text('退出掌櫃商圈？'),
-        content: const Text('名片和本店的貼文會馬上下架，其他店家看不到你；已有的對話留給對方看，但不能再傳。之後想回來可以重新加入。'),
+        content: const Text('名片和本店的貼文會馬上下架，其他店家看不到你；已有的對話留給對方看，但不能再傳。重新加入時，舊貼文不會自動恢復。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
           FilledButton(
@@ -532,53 +581,19 @@ class _MyStoreViewState extends State<_MyStoreView> {
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: saasColumnWidth),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            SectionCard(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  CircleAvatar(
-                    radius: 24,
-                    backgroundColor: AppColors.cardHigh,
-                    child: Text(c.name.isEmpty ? '店' : c.name.characters.first,
-                        style: TextStyle(color: AppColors.primary, fontSize: AppType.heading, fontWeight: FontWeight.w600)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(c.name, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
-                      const SizedBox(height: 2),
-                      Text('${c.shortArea}　${c.kindLabel}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                    ]),
-                  ),
-                  TextButton(key: const Key('community-edit'), onPressed: _edit, child: const Text('編輯')),
-                ]),
-                if (c.intro != null) ...[
-                  const SizedBox(height: 12),
-                  Text(c.intro!, style: const TextStyle(height: 1.5)),
-                ],
-              ]),
-            ),
+            CommunityIdentity(card: c, onEdit: _edit),
             if (owner) ...[
-              const SizedBox(height: 24),
-              Text('哪些店長也能用商圈', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w500)),
-              const SizedBox(height: 8),
+              const SizedBox(height: 16),
               SectionCard(
                 padding: EdgeInsets.zero,
-                child: _managers.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text('這家店還沒有店長。正職和兼職不能用商圈。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                      )
-                    : _TileInk(Column(children: [
-                        for (final m in _managers)
-                          SwitchListTile(
-                            key: Key('community-mgr-${m.userId}'),
-                            title: Text(m.name),
-                            subtitle:
-                                Text(m.on ? '可以發文、私訊、改名片' : '看不到商圈', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                            value: m.on,
-                            onChanged: _busyUsers.contains(m.userId) ? null : (v) => _toggle(m, v),
-                          ),
-                      ])),
+                child: _TileInk(ListTile(
+                  key: const Key('community-access-settings'),
+                  leading: Icon(Icons.admin_panel_settings_outlined, color: AppColors.primary),
+                  title: const Text('哪些店長也能用商圈'),
+                  subtitle: const Text('前往店內權限設定，僅老闆可管理'),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _permissions,
+                )),
               ),
             ],
             const SizedBox(height: 24),
@@ -666,6 +681,7 @@ class _EditCardSheetState extends State<_EditCardSheet> {
     setState(() => _busy = true);
     try {
       await widget.api.saveCard(widget.storeId, name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro);
+      notifyCommunityChanged(widget.storeId, CommunityChange.posts);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
@@ -742,7 +758,7 @@ class _BlockedScreenState extends State<_BlockedScreen> {
 
   Future<void> _unblock(CommunityBlocked b) async {
     try {
-      await widget.api.block(widget.storeId, b.cid, false);
+      await changeCommunityBlock(widget.api, widget.storeId, b.cid, false);
       if (mounted) showMessage(context, '已解除封鎖 ${b.name}');
       await _load();
     } catch (e) {
@@ -778,4 +794,83 @@ class _BlockedScreenState extends State<_BlockedScreen> {
     }
     return Scaffold(appBar: AppBar(title: const Text('封鎖的店家')), body: body);
   }
+}
+
+/// 獨立的店內權限頁。進入時以最新老闆身分重讀，不使用商圈頁的快照。
+class _OwnerAccess extends StatefulWidget {
+  const _OwnerAccess({required this.storeId, required this.api});
+  final String storeId;
+  final CommunityApi api;
+  @override
+  State<_OwnerAccess> createState() => _OwnerAccessState();
+}
+
+class _OwnerAccessState extends State<_OwnerAccess> {
+  List<CommunityManager>? _list;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final s = await widget.api.status(widget.storeId);
+      if (!mounted) return;
+      setState(() {
+        final allowed = s.available && s.joined && s.isOwner;
+        _list = allowed ? s.managers : null;
+        _error = allowed ? null : '只有已加入的店家老闆能管理權限。';
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _list = null;
+          _error = '無法確認店內權限，請稍後再試。';
+        });
+      }
+    }
+  }
+
+  Future<void> _save(CommunityManager m, bool value) async {
+    if (_saving) return;
+    setState(() => _saving = true);
+    try {
+      await widget.api.setDelegate(widget.storeId, m.userId, value);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) await _load();
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(title: const Text('店內權限設定')),
+        body: _error != null
+            ? communityLoadError(_error!, _load)
+            : _list == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(padding: const EdgeInsets.all(20), children: [
+                    communityColumn(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      const Text('商圈使用權限', style: TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 8),
+                      Text('這份名單只有本店老闆看得到。開啟後，該店長能代表店家發文、私訊及編輯名片。', style: TextStyle(color: AppColors.muted, height: 1.6)),
+                      const SizedBox(height: 20),
+                      if (_list!.isEmpty) const Text('目前沒有可授權的店長。'),
+                      for (final m in _list!)
+                        SwitchListTile(
+                          key: Key('community-mgr-${m.userId}'),
+                          title: Text(m.name),
+                          subtitle: Text(m.on ? '已授權' : '未授權'),
+                          value: m.on,
+                          onChanged: _saving ? null : (v) => _save(m, v),
+                        ),
+                    ])),
+                  ]),
+      );
 }
