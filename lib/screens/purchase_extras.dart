@@ -72,14 +72,14 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           const SizedBox(height: 6),
           _kv('日期', DateFormat('yyyy/M/d（E）', 'zh_TW').format(p.purchaseDate)),
           _kv('類別', categoryName),
-          _kv('付款', p.paidBy == 'petty_cash' ? '零用金' : '月結廠商'),
+          _kv('付款', p.paidBy == 'petty_cash' ? '現金' : '月結廠商'),
           if (!p.fromExcel && (p.memo ?? '').trim().isNotEmpty) _kv('填表人', p.memo!.trim()),
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),
           _kv('單據', p.photoPath != null ? '有照片' : (p.noReceipt ? (AppConfig.selfSignup ? '沒有單據' : '缺憑（沒有單據）') : '沒有照片'),
               color: p.noReceipt ? AppColors.warn : null),
           // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）
           _kv(AppConfig.selfSignup ? '付款' : '核銷',
-              AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '零用金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
+              AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '現金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
           _kv(
               '成本算在',
               !p.costMonthKnown
@@ -344,7 +344,7 @@ class _PurchaseMatchScreenState extends State<PurchaseMatchScreen> {
   }
 
   Widget _who(PurchaseMatch m) => Text(
-        '${m.paidBy == 'petty_cash' ? '零用金' : '月結廠商'}${m.createdName == null ? '' : '・${m.createdName} 登記'}',
+        '${m.paidBy == 'petty_cash' ? '現金' : '月結廠商'}${m.createdName == null ? '' : '・${m.createdName} 登記'}',
         style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
       );
 

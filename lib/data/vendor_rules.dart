@@ -373,7 +373,7 @@ const vendorRuleLabels = <String, (String, String)>{
   'hint_remove': ('提示拿掉', '這個類別不提示這家廠商'),
   'hint_alias': ('提示改名', '提示裡的這個名字換成另一個'),
   'hint_hide': ('這類不提示', '這個類別不顯示常用廠商'),
-  'petty_hint_hide': ('零用金不帶廠商', '用零用金付款時，這個類別不自動帶入、不提示廠商'),
+  'petty_hint_hide': ('現金不帶廠商', '用現金付款時，這個類別不自動帶入、不提示廠商'),
 };
 
 /// 一條規則用一句話講出來（清單上顯示）
@@ -389,7 +389,7 @@ String describeVendorRule(VendorRule r, Map<String, String> catName) {
     'hint_remove' => '$cat：不提示 ${r.name}',
     'hint_alias' => '提示裡 ${r.name} → ${r.target}',
     'hint_hide' => '$cat：不顯示常用廠商',
-    'petty_hint_hide' => '$cat：零用金時不帶廠商',
+    'petty_hint_hide' => '$cat：現金時不帶廠商',
     _ => [r.category, r.name, r.target].whereType<String>().join(' '),
   };
 }
