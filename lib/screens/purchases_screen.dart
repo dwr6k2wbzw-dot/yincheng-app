@@ -873,7 +873,7 @@ class _PurchaseTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(
                       '${DateFormat('M/d').format(p.purchaseDate)}・$categoryName'
-                      '${p.paidBy == 'petty_cash' ? '・零用金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
+                      '${p.paidBy == 'petty_cash' ? '・現金' : ''}${p.noReceipt ? '・$_noReceiptWord' : ''}'
                       '${p.nextMonth && p.counted ? '・算到 ${p.costMonth.month} 月成本' : ''}'
                       '${!synced ? '' : p.source == 'import' ? '・日報表' : (p.counted ? '・App（點一下可改）' : '・以日報表為準，不計入')}',
                       style: TextStyle(
@@ -891,7 +891,7 @@ class _PurchaseTile extends StatelessWidget {
             // 公版：零用金是當場付的，不標「未付款」（掌櫃功能測試 #13）；兩家店照舊可以核銷零用金
             if (AppConfig.selfSignup && p.paidBy == 'petty_cash')
               IconButton(
-                tooltip: '零用金當場付清',
+                tooltip: '現金當場付清',
                 onPressed: null,
                 icon: Icon(Icons.verified,
                     color: AppColors.good.withValues(alpha: 0.6)),
@@ -1411,7 +1411,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       showDragHandle: true,
       builder: (ctx) => _NamePicker(
         title: '選擇廠商',
-        note: '本月與前兩個月的月結廠商（不含零用金店家），常用的在前面',
+        note: '本月與前兩個月的月結廠商（不含現金支出的店家），常用的在前面',
         names: _monthlyVendors,
         addLabel: '手動新增廠商',
       ),
@@ -1951,7 +1951,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           builder: (c) => AlertDialog(
             title: const Text('這筆是不是登記過了？'),
             content: Text(
-                '${DateFormat('M/d').format(_date!)} 已經有一筆一樣金額的${_paidBy == 'petty_cash' ? '零用金' : '月結'}進貨：\n'
+                '${DateFormat('M/d').format(_date!)} 已經有一筆一樣金額的${_paidBy == 'petty_cash' ? '現金' : '月結'}進貨：\n'
                 '「${dup.supplierName ?? '沒寫廠商'}」${ntd(dup.amount)}${(dup.memo ?? '').trim().isEmpty ? '' : '（${dup.memo!.trim()} 登記）'}'),
             actions: [
               TextButton(
@@ -2118,7 +2118,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         icon: Icon(Icons.storefront)),
                     ButtonSegment(
                         value: 'petty_cash',
-                        label: Text('零用金'),
+                        label: Text('現金'),
                         icon: Icon(Icons.payments_outlined)),
                   ],
                   selected: {_paidBy},

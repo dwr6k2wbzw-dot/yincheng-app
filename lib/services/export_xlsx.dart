@@ -51,7 +51,7 @@ Uint8List buildPurchasesXlsx(
         p.amount == p.amount.roundToDouble()
             ? IntCellValue(p.amount.round())
             : DoubleCellValue(p.amount));
-    put(5, TextCellValue(p.paidBy == 'petty_cash' ? '零用金' : '月結'));
+    put(5, TextCellValue(p.paidBy == 'petty_cash' ? '現金' : '月結'));
     put(6, TextCellValue(p.reconciled ? '是' : ''));
     put(7, TextCellValue(p.noReceipt ? '是' : ''));
     // 被同一筆取代、已經算在別筆的，金額不再計入（跟畫面、成本率同一個規則）

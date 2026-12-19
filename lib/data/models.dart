@@ -198,8 +198,8 @@ List<CostCategory> categoriesOfStore(Iterable<CostCategory> all, String storeId,
 
 /// 銷貨單分組（老闆 2026-10-12 改）：依當初新增進貨的付款方式分「月結銷貨單」「零用金發票／收據」。
 /// 對不到進貨的（舊 Dropbox 廠商進貨單、老闆／店長手動新增）都是廠商單據，歸月結銷貨單。
-const slipGroups = ['月結銷貨單', '零用金發票／收據'];
-String slipGroupOf(String? paidBy) => paidBy == 'petty_cash' ? '零用金發票／收據' : '月結銷貨單';
+const slipGroups = ['月結銷貨單', '現金發票／收據']; // 老闆 2026-12-19：零用金改叫現金
+String slipGroupOf(String? paidBy) => paidBy == 'petty_cash' ? '現金發票／收據' : '月結銷貨單';
 
 class Supplier {
   final String id;
