@@ -32,11 +32,12 @@ typedef _QuickChoice = ({String action, int? cents});
 extension _QuickFlow on _VendorCheckScreenState {
   Future<String?> _groupNote(VendorCheck v) async {
     if (!_owner) return null;
+    final month = _service.month;
     try {
       final merges = await _service.repo.payableVendorMerges(widget.membership.storeId)
           .timeout(const Duration(seconds: 8));
-      final target = payeeOf(v.vendor, payeeMapFor(merges, v.month));
-      final group = mergedInto(target, merges, v.month);
+      final target = payeeOf(v.vendor, payeeMapFor(merges, month));
+      final group = mergedInto(target, merges, month);
       if (group.isEmpty) return null;
       return '合併匯給「$target」。只填「${v.vendor}」自己的金額，'
           '其他廠商會另外加總，請勿填整組帳單。';
