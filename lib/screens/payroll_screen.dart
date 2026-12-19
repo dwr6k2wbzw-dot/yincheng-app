@@ -7,6 +7,7 @@ import '../data/insurance.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/payroll_schedule_save.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
@@ -235,27 +236,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
       ),
     );
     if (ok != true || !mounted || _busy) return;
-    final repo = AppScope.of(context).repo;
+    final repo = AppScope.of(context).repo, store = widget.membership.storeId;
     var done = 0;
     // 存的時候整頁的按鈕都停用（Codex P2：中途按發布或改別人，會只發布一半、或被這裡蓋掉）
     setState(() => _busy = true);
     try {
       for (final x in list) {
-        final r = x.row;
-        final version = r.updatedAtRaw;
-        if (version == null || version.isEmpty) throw const StaleWrite('讀不到薪資版本，請重讀後再試。');
-        await repo.savePayrollEntry(widget.membership.storeId, r.personId, d.month,
-            expectUpdatedAt: version,
-            days: r.payType == 'daily' ? x.fill.value : null,
-            hours: r.payType == 'hourly' ? x.fill.value : null,
-            bonus: r.bonus,
-            insurance: r.payType == 'daily' ? 0 : r.insurance,
-            deduction: r.deduction,
-            extras: r.extras,
-            // CR-HR-01：照班表帶入時，加給也照班表（手動改過加給的不蓋）
-            lsa: !r.lsaApplies ? null : (!keepScheduleExtras(r) && x.fill.lsa != null ? x.fill.lsa : r.lsa),
-            note: r.note,
-            reason: '照班表一次帶入');
+        await savePayrollScheduleRow(repo, store, d.month, x.row, x.fill);
         done++;
       }
       if (mounted) showMessage(context, '已照班表帶入 $done 人', top: true);
@@ -1572,7 +1559,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 key: const Key('payroll-fill-schedule'),
                 onPressed: () => _fillSchedule(f),
                 icon: const Icon(Icons.event_note_outlined, size: 18),
-                label: Text('帶入班表的 ${_n(f.value)} $unit')),
+                label: Text('帶入班表的 ${_n(f.value)} $unit${r.lsaApplies && f.lsa != null && !_lsaSame(f.lsa!) ? '（含加給）' : ''}')),
           ),
           if (f.exact != null || f.untimed > 0)
             Text(

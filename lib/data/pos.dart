@@ -890,10 +890,28 @@ typedef PosPayResult = ({bool already, String? method, int? change});
   return (method: method, given: method == 'cash' && given is int ? given : null);
 }
 
-/// 這些是資料庫明確退回結帳的訊息。連線逾時、查無原單都不能據此更換代號。
-bool posCheckoutRejected(Object error) => RegExp(
-      r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：',
-    ).hasMatch(error.toString());
+/// 送出未確認的單不能因為讀取結果是空的就換代號、重算或刪除品項。
+/// 只有未按送出的草稿會依現在的菜單換價。回傳的代號為空時，呼叫端才產生新代號。
+({String? key, List<PosDraftLine> lines, ({String method, int? given})? pending, bool changed})
+    restorePosCart(Map saved, PosMenu? menu) {
+  final key = saved['key'] as String?;
+  final pending = key == null ? null : pendingPosPayment(saved);
+  final original = [
+    for (final x in (saved['lines'] as List? ?? const []))
+      if (PosDraftLine.fromSaved(x) case final l?) l
+  ];
+  final lines = menu == null || pending != null ? original : repriceDraft(original, menu);
+  final changed = lines.length != original.length || draftTotal(lines) != draftTotal(original);
+  return (key: changed ? null : key, lines: lines, pending: pending, changed: changed);
+}
+
+/// 連線逾時及查無原單都不能更換代號。重試時若店家先關掉點單，伺服器還沒拿到
+/// 建單鎖就會退回 POS_OFF，這時無法保證第一次送出失敗。
+bool posCheckoutRejected(Object error, {bool retry = false}) {
+  final text = error.toString();
+  if (retry && (text.contains('POS_OFF：') || text.contains('POS_ITEMS：訂單代號重複'))) return false;
+  return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：').hasMatch(text);
+}
 
 /// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；
 /// 跟每日營收同一套，GPT CR-POS-17）；讀不到收款日的舊資料照下單那天

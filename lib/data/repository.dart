@@ -812,7 +812,7 @@ abstract class Repository {
   // 0052 特殊日期、熟客
   Future<List<ReservationSpecialDay>> specialDays(String storeId, DateTime from, DateTime to);
   Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d);
-  Future<void> deleteSpecialDay(String storeId, DateTime day);
+  Future<void> deleteSpecialDay(String storeId, DateTime day, {String? expectUpdatedAt});
   /// 這些電話（只取數字）在這家店的紀錄：來過幾次、未到幾次（解除那天以後）、標籤備註
   Future<Map<String, GuestStats>> guestStats(String storeId, Set<String> phoneDigits);
   Future<void> saveGuestProfile(String storeId, GuestProfile g, {bool resetNoshow = false});

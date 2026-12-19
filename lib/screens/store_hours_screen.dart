@@ -135,6 +135,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
           ReservationSpecialDay(
               day: day,
               closed: true,
+              updatedAtRaw: cur?.updatedAtRaw,
               closedBeforeHoliday: cur != null && isClosedDay(cur)
                   ? closedAfterHoliday(cur)
                   : cur?.closed ?? false,
@@ -177,12 +178,13 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             ReservationSpecialDay(
                 day: d.day,
                 closed: stillClosed,
+                updatedAtRaw: d.updatedAtRaw,
                 maxGroups: d.maxGroups,
                 maxGuests: d.maxGuests,
                 maxLarge: d.maxLarge,
                 note: restored));
       } else {
-        await repo.deleteSpecialDay(widget.membership.storeId, d.day);
+        await repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);
       }
       if (mounted) showMessage(context, '${dateText(d.day)} 不公休了');
     } catch (e) {

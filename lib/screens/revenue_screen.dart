@@ -1054,7 +1054,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (mounted) setState(() => _ichefRetrying = false);
   }
 
-  // 先重讀未知的分類，不能拿新版日結搭配舊欄位回存（AC-02）。
+  // 先重讀未知的分類，不能拿新版日結配上舊欄位回存（AC-02）。
   Future<bool> _ensureLines(RevenueEntry entry, int generation) async {
     if (_stale(generation)) return false;
     if (!_lineSet.coversAmounts(entry.lines)) {

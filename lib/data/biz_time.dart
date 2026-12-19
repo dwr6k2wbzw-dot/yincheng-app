@@ -22,7 +22,7 @@ String minuteLabel(int m) {
   return '${(x ~/ 60).toString().padLeft(2, '0')}:${(x % 60).toString().padLeft(2, '0')}';
 }
 
-/// 現場客立即入座，取同一瞬間的營業日和牆上時間。
+/// 現場客立即入座，取同一時刻的營業日和牆上時間。
 (DateTime, String) walkInSlot(DateTime taipei) =>
     (bizToday(taipei), minuteLabel(taipei.hour * 60 + taipei.minute));
 

@@ -177,6 +177,7 @@ class Reservation {
   // 0055 客人申請改人數（pending 待確認／approved／rejected）
   final int? requestedParty;
   final String? partyRequestStatus;
+  final int? partyRequestCount; // 0055 改人數申請序號，舊版未讀取時為 null
   final String lang; // 0058 客人訂位時選的語言 zh／en／ja
   // 0061 時間軸：排到哪幾張桌（併桌＝多張）、入座／清桌時間、現場客
   final List<String> tableIds;
@@ -205,6 +206,7 @@ class Reservation {
     required this.createdAt,
     this.requestedParty,
     this.partyRequestStatus,
+    this.partyRequestCount,
     this.lang = 'zh',
     this.tableIds = const [],
     this.seatedAt,
@@ -232,6 +234,7 @@ class Reservation {
         createdAt: DateTime.parse(r['created_at'] as String).toLocal(),
         requestedParty: (r['requested_party'] as num?)?.toInt(),
         partyRequestStatus: r['party_request_status'] as String?,
+        partyRequestCount: (r['party_request_count'] as num?)?.toInt(),
         lang: r['lang'] as String? ?? 'zh',
         tableIds: [for (final x in (r['table_ids'] as List? ?? const [])) x as String],
         seatedAt: r['seated_at'] == null ? null : DateTime.parse(r['seated_at'] as String).toLocal(),
@@ -267,6 +270,7 @@ class Reservation {
         createdAt: createdAt,
         requestedParty: clearPartyRequest ? null : (requestedParty ?? this.requestedParty),
         partyRequestStatus: clearPartyRequest ? null : (partyRequestStatus ?? this.partyRequestStatus),
+        partyRequestCount: partyRequestCount,
         lang: lang, tableIds: tableIds ?? this.tableIds, seatedAt: clearSeated ? null : (seatedAt ?? this.seatedAt),
         clearedAt: clearCleared ? null : (clearedAt ?? this.clearedAt), walkIn: walkIn,
         hiddenAt: clearHidden ? null : (hiddenAt ?? this.hiddenAt),
@@ -295,17 +299,34 @@ String reservationStatusText(Reservation r) => r.needsCheck
 /// 還沒到時間就按入座：差超過這麼多分鐘先問一句（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
 const seatEarlyAskMinutes = 60;
 
-/// 改人數通知由資料庫依「這一次」的序號寫入最後結果。舊資料無法推斷的只保留原申請內容。
+/// 新版通知由資料庫保留各次結果。尚待確認的通知若能核對同一次申請，顯示剛讀到的結果。
+/// 舊通知沒有序號，訂位若已有多次申請，不能憑相同人數推測結果。
 String? reservationNoticeBody(String title, String? body, Reservation? r, {int? requestSeq}) {
-  if (body == null) return null;
+  if (body == null || r == null) return body;
+  const pending = '，待確認';
+  final waiting = body.endsWith(pending);
+  final text = waiting ? body.substring(0, body.length - pending.length) : body;
   if (title == '改人數申請') {
-    return requestSeq == null && body.endsWith('，待確認')
-        ? body.substring(0, body.length - '，待確認'.length)
-        : body;
+    if (!waiting) return body;
+    final count = r.partyRequestCount;
+    if (requestSeq != null && requestSeq != count) {
+      return count != null && requestSeq < count ? '$text，之後又改了申請' : body;
+    }
+    if (r.status == 'cancelled') return '$text，已取消';
+    final m = RegExp(r'(\d+) → (\d+) 位').firstMatch(body);
+    if (m != null && r.requestedParty != null && int.parse(m.group(2)!) != r.requestedParty) {
+      return '$text，之後又改了申請';
+    }
+    if (requestSeq == null && count != null && count > 1) return text;
+    return switch (r.partyRequestStatus) {
+      'approved' => '$text，已核准',
+      'rejected' => '$text，已婉拒',
+      null when r.status == 'confirmed' => '$text，客人已撤回',
+      _ => body,
+    };
   }
-  if (r?.status != 'cancelled') return body;
-  if (body.endsWith('，待確認')) return '${body.substring(0, body.length - 4)}，已取消';
-  return '$body（已取消）';
+  if (r.status != 'cancelled') return body;
+  return waiting ? '$text，已取消' : '$body（已取消）';
 }
 
 /// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
@@ -590,11 +611,13 @@ class ReservationSpecialDay {
   final int? maxGroups, maxGuests, maxLarge;
   final String? note;
   final bool? closedBeforeHoliday; // null = 舊版未記錄
-  const ReservationSpecialDay({required this.day, this.closed = false, this.closedBeforeHoliday, this.maxGroups, this.maxGuests, this.maxLarge, this.note});
+  final String? updatedAtRaw;
+  const ReservationSpecialDay({required this.day, this.closed = false, this.updatedAtRaw, this.closedBeforeHoliday, this.maxGroups, this.maxGuests, this.maxLarge, this.note});
   factory ReservationSpecialDay.fromRow(Map<String, dynamic> r) => ReservationSpecialDay(
         day: DateTime.parse(r['day'] as String),
         closed: r['closed'] as bool? ?? false,
         closedBeforeHoliday: r['closed_before_holiday'] as bool?,
+        updatedAtRaw: r['updated_at'] as String?,
         maxGroups: (r['max_groups'] as num?)?.toInt(),
         maxGuests: (r['max_guests'] as num?)?.toInt(),
         maxLarge: (r['max_large'] as num?)?.toInt(),

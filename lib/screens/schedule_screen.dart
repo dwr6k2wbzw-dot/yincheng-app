@@ -1002,7 +1002,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           builder: (_) => _DraftScreen(storeId: store, month: month, current: preview.current, draft: preview.draft,
               monthVersion: preview.monthVersion, notesVersion: preview.notesVersion, repo: repo, markBg: _markBg)));
       if (applied == true && mounted) showMessage(context, '已套用照片上的 ${month.month} 月班表');
-    } catch (e) {
+    } catch (_) {
       if (mounted) showMessage(context, '讀不到完整的班表預覽，這次沒有套用。請重新整理後再試。', error: true);
     } finally {
       _openingDraft = false;

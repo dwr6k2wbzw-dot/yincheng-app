@@ -268,7 +268,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
         context: context,
         builder: (c) => AlertDialog(
           title: const Text('剛剛有人訂走了'),
-          content: Text('${full.message}\\n還是要恢復訂位嗎？'),
+          content: Text('${full.message}\n還是要恢復訂位嗎？'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('還是要改')),
@@ -1177,7 +1177,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             ),
           );
           if (ok != true) return;
-          allowOver = true;
+          allowOver = over.length > (sp?.closed == true ? 1 : 0);
         }
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -3014,6 +3014,8 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
           ReservationSpecialDay(
             day: pickedDay,
             closed: closed,
+            updatedAtRaw: d?.updatedAtRaw,
+            closedBeforeHoliday: closed && note.text.contains('公休') ? d?.closedBeforeHoliday : null,
             note: note.text.trim().isEmpty ? null : note.text.trim(),
             maxGroups: closed ? null : opt(groups),
             maxGuests: closed ? null : opt(guests),
@@ -3029,7 +3031,7 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
 
   Future<void> _delete(ReservationSpecialDay d) async {
     try {
-      await _repo.deleteSpecialDay(widget.membership.storeId, d.day);
+      await _repo.deleteSpecialDay(widget.membership.storeId, d.day, expectUpdatedAt: d.updatedAtRaw);
       if (!mounted) return;
       showMessage(context, '已刪除，這天照平常開放');
       setState(() => _future = _load());

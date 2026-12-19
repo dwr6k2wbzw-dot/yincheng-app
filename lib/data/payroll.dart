@@ -846,7 +846,6 @@ bool _lsaEq(LsaHours a, LsaHours b) =>
     a.ot1 == b.ot1 && a.ot2 == b.ot2 && a.rest1 == b.rest1 && a.rest2 == b.rest2 &&
     a.rest3 == b.rest3 && a.hol == b.hol && a.holDays == b.holDays;
 
-/// 一次帶入班表時數（BIZ-1218 #17：沒開打卡的店，每個兼職要一個一個點開、帶入、捲到底存）：
 /// 沒有打卡基準時，舊草稿的 lsa_manual 可能一直是 false，不能用班表取代已填的加給。
 bool keepScheduleExtras(PayrollRow row) =>
     row.lsaManual || (row.lsaAuto == null && !row.lsa.isZero);

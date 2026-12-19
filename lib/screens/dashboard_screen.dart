@@ -86,7 +86,7 @@ class _DashboardData {
   List<MonthlySummary?> prev = const [];
   /// 薪資預估（ops 0129）：人事基底沒手動填時自動用（發布了＝實際應發）；讀不到＝null
   PayrollEstimate? payrollEst;
-  /// 勞健保・勞退公司負擔（ops 0287，只在公版、只有老闆）；讀不到（資料庫還沒更新）＝null，照舊不加
+  /// 勞健保・勞退公司負擔（公版）：帳務權限能看合計，沒有薪資權限時不帶個人資料。
   EmployerInsMonth? employerIns;
   /// 算進人事、但不是老闆記的那幾筆（勞健保公司負擔）：本月損益、匯出、打平都當人事明細，不在其他支出清單裡、不能點
   List<ExpenseItem> get autoItems => [
@@ -338,7 +338,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final monthSetF = AppConfig.selfSignup && _isOwner
           ? repo.plMonthSettings(id, [m0]).then<Map<DateTime, PlMonthSettings>?>((v) => v, onError: (_) => null)
           : Future<Map<DateTime, PlMonthSettings>?>.value(null);
-      // 勞健保・勞退公司負擔（ops 0287，公版、老闆）：讀不到就當沒有，人事照舊
+      // 勞健保・勞退公司負擔（公版）：讀不到就提醒損益可能不完整。
       final insF = _isOwner && AppConfig.selfSignup
           ? repo.employerInsMonth(id, _month).then<EmployerInsMonth?>((v) => v, onError: (_) => null)
           : Future<EmployerInsMonth?>.value(null);

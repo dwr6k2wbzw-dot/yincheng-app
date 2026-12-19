@@ -26,11 +26,14 @@ import '../theme.dart';
 import '../widgets/auto_refresh.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_format.dart';
 import '../widgets/read_only.dart';
 import '../widgets/swipe_to_confirm.dart';
 import '../widgets/time_picker24.dart';
 import 'pos_day_sheet.dart';
 import 'pos_setup_screen.dart';
+
+export '../widgets/pos_format.dart' show timeText;
 
 /// 點單頁、總覽卡片要不要寫今天收了多少（GPT CR-DB-10／POS-10）：照「營收」那一塊的權限和全店開關，
 /// 營收被關掉的店長、正職看不到金額（原本只看身分）
@@ -326,16 +329,11 @@ class _PosScreenState extends State<PosScreen>
       final raw = (await SharedPreferences.getInstance()).getString(_cartKey);
       if (raw == null || !mounted) return;
       final j = jsonDecode(raw) as Map;
-      final saved = [
-        for (final x in (j['lines'] as List? ?? const []))
-          if (PosDraftLine.fromSaved(x) case final l?) l
-      ];
-      // 上次按了送出、沒確定有沒有成立就關掉了：先用原本的訂單代號查（GPT CR-POS-04：原本重算價錢後換了代號，
-      // 那張單其實成立了的話會再建一張、錢記兩次）
-      final savedKey = j['key'] as String?;
-      // 查無資料也可能是前一個交易還沒提交。保留原價、原代號，重試時由伺服器串行確認。
-      final pending = pendingPosPayment(j);
-      final sentUnsure = pending != null && savedKey != null;
+      // 查無資料也可能是前一個交易還沒提交。保留原價與代號，重試時由伺服器依序確認。
+      final cart = restorePosCart(j, _menu);
+      final savedKey = cart.key;
+      final pending = cart.pending;
+      final sentUnsure = pending != null;
       if (savedKey != null && pending != null) {
         // 查的時候先鎖住購物車：不然店員趁這時候點了新的，查完會被蓋掉或連同新的一起清掉（Codex P2）
         setState(() => _busy = true);
@@ -355,11 +353,9 @@ class _PosScreenState extends State<PosScreen>
           return;
         }
       }
-      final menu = _menu;
-      final lines = menu == null || sentUnsure ? saved : repriceDraft(saved, menu);
+      final lines = cart.lines;
       if (lines.isEmpty) return;
-      final changed = !sentUnsure &&
-          (lines.length != saved.length || draftTotal(lines) != draftTotal(saved));
+      final changed = cart.changed;
       setState(() {
         _lines = lines;
         _active = lines.length - 1;
@@ -376,8 +372,6 @@ class _PosScreenState extends State<PosScreen>
         _pickupAt = sentUnsure || (pk != null && pk.isAfter(DateTime.now())) ? pk : null;
         final tb = j['table'] as String?;
         _tableId = sentUnsure || _tables.any((t) => t.id == tb) ? tb : null;
-        // 菜單改過：換訂單代號（內容跟原本那份不一樣了）
-        if (changed) _clientKey = const Uuid().v4();
       });
       if (sentUnsure) {
         _say('上次的單還沒確認，請用原本的方式再送一次', color: AppColors.warn, icon: Icons.info_outline);
@@ -393,7 +387,7 @@ class _PosScreenState extends State<PosScreen>
     if (order.isPaid || order.payStatus == 'refunded') markPosRevenueChanged();
     if (!mounted) return;
     setState(() {
-      _last = order.status == 'cancelled' || order.payStatus == 'refunded'
+      _last = order.status == 'cancelled' || (!order.isPaid && !order.isUnpaid)
           ? null
           : (id: order.id, number: order.number, total: order.total,
              method: order.isPaid ? (order.payMethod ?? 'cash') : 'later', given: order.cashReceived);
@@ -573,6 +567,7 @@ class _PosScreenState extends State<PosScreen>
           if (found != null) {
             _showRecovered(found);
           } else {
+            if (c.paid) markPosRevenueChanged();
             setState(() => _last = null);
             _say('第 ${c.number} 號先前已送出，請到出單核對狀態', color: AppColors.warn, icon: Icons.info_outline);
           }
@@ -595,6 +590,7 @@ class _PosScreenState extends State<PosScreen>
           }
         } catch (e) {
           // 第一個交易已完成，收款失敗也不能再開一張追加單。
+          markPosRevenueChanged(); // 收款若只是回應逾時，重新整理時要讀到實際結果
           if (!mounted) return;
           _clearDraft();
           setState(() => _last = null);
@@ -606,19 +602,25 @@ class _PosScreenState extends State<PosScreen>
       _done(r, method, method == 'cash' ? received : null);
     } on StaleWrite catch (st) {
       // 別台剛改過這張單（GPT CR-POS-06）：沒存。離開改單、重讀，請店員重新打開這張單再改
+      if (!mounted) return;
       _clearDraft();
       try {
         await autoRefresh();
       } catch (_) {}
-      _say('${st.message}，請重新打開這張單', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
+      if (mounted) _say('${st.message}，請重新打開這張單', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
     } catch (e) {
       // 價錢剛剛被別台改過（ops 0302）：沒建單、沒收錢。照現在的價錢重算購物車，請店員再確認一次（GPT CR-POS-01）
-      // 改單也一樣：改單那一步已經照現在的價錢存好了，重算之後再按一次就收得到（Codex P2）
-      if ('$e'.contains('POS_PRICE')) {
+      if (!mounted) return;
+      if ('$e'.contains('POS_PRICE：')) {
+        // 已確定這次交易沒成立，即使重抓菜單失敗也能編輯原草稿。
+        setState(() {
+          _sent = false;
+          _unsure = false;
+        });
+        _saveCart().ignore();
         await _repriceAfterChange();
         return;
       }
-      if (!mounted) return;
       if (_editing != null) {
         showMessage(context, friendlyError(e), error: true);
         return;
@@ -633,7 +635,7 @@ class _PosScreenState extends State<PosScreen>
         _clearDraft();
         _showRecovered(made);
         autoRefresh().ignore();
-      } else if (posCheckoutRejected(e)) {
+      } else if (posCheckoutRejected(e, retry: retry)) {
         setState(() {
           _sent = false;
           _unsure = false;
@@ -2230,10 +2232,6 @@ class _PosScreenState extends State<PosScreen>
   }
 }
 
-/// 時間「07:42」
-String timeText(DateTime t) =>
-    '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
-
 // ---------------- 收款（出單那邊收還沒收的單）：一鍵現金收訖、面額算找零、其他收款方式 ----------------
 /// 客人給了多少現金（打數字）：比應收少不收，回 null＝不改
 Future<int?> askGivenAmount(BuildContext context, int total) async {
@@ -2374,18 +2372,6 @@ Future<PosPayPick?> showPosPaySheet(
 }
 
 // ---------------- 取消／退款 ----------------
-/// 取餐號每個營業日重新編排。清單和確認畫面都標出同一組建單、收款資訊。
-String posRefundIdentity(PosOrder o) {
-  final created = o.createdAt;
-  final paid = o.paidAt;
-  return [
-    '建單 ${dateText(created)} ${timeText(created)}',
-    if (!DateUtils.isSameDay(created, o.bizDate)) '建單營業日 ${dateText(o.bizDate)}',
-    if (paid != null) '收款 ${dateText(paid)} ${timeText(paid)}'
-    else if (o.paidBizDate != null) '收款營業日 ${dateText(o.paidBizDate!)}',
-  ].join('・');
-}
-
 Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
     {List<PosOrder> addOns = const []}) {
   const quick = ['客人不要了', '點錯了', '賣完了', '重複點單'];
@@ -2460,12 +2446,6 @@ Future<String?> showPosCancelSheet(BuildContext context, PosOrder o,
 
 /// 公版才有點單（兩家店不會用到這頁）
 bool get posAvailable => AppConfig.selfSignup;
-
-/// 今日新單按建單日算，今日已收按收款日算。看不到金額的人連有沒有跨日收款也不顯示。
-String posTodaySummary(int count, int paid, {required bool money}) {
-  if (count == 0 && (!money || paid == 0)) return '今天還沒有點單';
-  return '$count 張單${money ? '・已收 ${ntd(paid)}' : ''}';
-}
 
 /// 總覽的「今日點單」卡（點單模式取代今日訂位卡）：幾張單、收了多少、還有幾張沒做、沒收錢。點了切到點單分頁
 class PosTodayCard extends StatefulWidget {

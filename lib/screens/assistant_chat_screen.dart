@@ -7,7 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/demo_notice.dart';
 
 /// 用講的改設定（AI 設定助理）共用的畫面：訂位（ops 0147）、排班（ops 0154）。
-/// AI 只會「提出」要怎麼改（改前 → 改後一項一項列出來），按「確認套用」才會改；每一次套用都可以整筆改回去。
+/// AI 只會「提出」要怎麼改（改前 → 改後一項一項列出來），按「確認套用」才會改，改回時會略過已過期的訂位日期。
 class AssistantConfig {
   const AssistantConfig({
     required this.title,
@@ -398,7 +398,7 @@ class AssistHistorySource {
   final Future<Object?> Function(String id) undo;
 }
 
-/// 最近用 AI 改的（可以整筆改回去）；AI 助理把訂位、排班的放在一起，照時間排
+/// 最近用 AI 改的（可以查看改回結果）；AI 助理把訂位、排班的放在一起，照時間排
 class AssistHistorySheet extends StatefulWidget {
   const AssistHistorySheet({super.key, required this.sources});
   final List<AssistHistorySource> sources;
@@ -433,11 +433,12 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
   }
 
   Future<void> _undo(AssistHistorySource s, AssistRecord r) async {
+    final hasDay = r.changes.any((c) => c.op == 'day');
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('改回這次的設定？'),
-        content: Text(r.changes.any((c) => c.op == 'day')
+        title: Text(hasDay ? '改回這次的設定？' : '整筆改回去？'),
+        content: Text(hasDay
             ? '只會改回還能調整的項目，已經過去的日期會跳過。'
             : '這次改的 ${r.changes.length} 項都會回到改之前的樣子。'),
         actions: [

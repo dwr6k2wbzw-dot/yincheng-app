@@ -222,13 +222,14 @@ String? reopenedNote(String? cur) {
   return c;
 }
 
-/// 僅套用這次真的刪掉的時段，保留父頁新增但還沒存的時段。
+/// 只套用這次真的刪掉的時段，保留前頁新增但還沒存的時段。
 void removeSavedSlots(List<String> slots, Map<int, List<String>> weekdays, Set<String> removed) {
   slots.removeWhere(removed.contains);
-  for (final day in weekdays.values) {
+  weekdays.removeWhere((_, day) {
+    if (day.isEmpty) return false;
     day.removeWhere(removed.contains);
-  }
-  weekdays.removeWhere((_, day) => day.isEmpty);
+    return day.isEmpty;
+  });
 }
 
 /// 營業時間那一頁拿掉了哪些訂位時段（打開前、回來後資料庫存的比；一般時段和各星期的時段一起看）

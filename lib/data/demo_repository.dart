@@ -8,7 +8,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:flutter/foundation.dart' show kIsWeb, listEquals, visibleForTesting;
+import 'package:flutter/foundation.dart' show kIsWeb, listEquals, mapEquals, visibleForTesting;
 
 import 'package:intl/intl.dart' show NumberFormat;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1298,6 +1298,10 @@ class DemoRepository implements Repository {
       entries: entries,
       warnings: const ['示範版不會真的讀照片：下面是固定的範例結果，跟你傳的照片無關', '小魚 12 號看不清楚'],
     );
+    // 舊版示範流程直接拿辨識好的草稿套用。記下當時的正式班表，套用仍要比版本。
+    final ready = _demoDrafts[key]!;
+    final base = await shiftMonth(storeId, month);
+    _legacyPhotoVersions[ready] = (storeId, month, _photoMarks(base), _photoNotes(base));
     return entries.values.fold<int>(0, (a, e) => a + e.length);
   }
   @override
@@ -1316,6 +1320,7 @@ class DemoRepository implements Repository {
       for (final e in p.value.entries) [p.key, e.key, e.value],
   ]);
   final _photoStores = <String, (String, DateTime)>{};
+  final _legacyPhotoVersions = Expando<(String, DateTime, String, String)>();
   @override
   Future<String?> shiftNotesVersion(String storeId, DateTime month) async => _photoNotes(await shiftMonth(storeId, month));
   @override
@@ -1329,7 +1334,13 @@ class DemoRepository implements Repository {
   @override
   Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion}) async {
     _roGuard();
-    final scope = _photoStores[d.id];
+    var scope = _photoStores[d.id];
+    final legacy = _legacyPhotoVersions[d];
+    if (scope == null && monthVersion == null && notesVersion == null && legacy != null) {
+      scope = (legacy.$1, legacy.$2);
+      monthVersion = legacy.$3;
+      notesVersion = legacy.$4;
+    }
     if (scope == null) throw const StaleWrite('請先重讀照片草稿。');
     final current = await shiftPhotoPreview(scope.$1, scope.$2, d.id);
     if (monthVersion != current.monthVersion || notesVersion != current.notesVersion ||
@@ -2360,6 +2371,9 @@ class DemoRepository implements Repository {
     final i = _demoMembers.indexWhere((m) => m.userId == userId);
     if (i < 0) throw Exception('message: 找不到這位成員，請重新整理,');
     final m = _demoMembers[i];
+    if (expect != null && !mapEquals(expect, m.perms)) {
+      throw Exception('message: MEMBER_PERMS_STALE：這位成員的權限剛剛在別的地方改過了，請重新整理再改,');
+    }
     if (m.role == Role.owner) throw Exception('message: 老闆的權限不能調整,');
     final lbl = (label ?? '').trim();
     if (lbl.length > 12) throw Exception('message: 稱呼最多 12 個字,');
@@ -7342,9 +7356,10 @@ class DemoRepository implements Repository {
         phone: phone,
         email: email,
         note: note,
-        status: 'confirmed',
+        status: walkIn ? 'arrived' : 'confirmed',
         source: 'app',
         createdAt: DateTime.now(),
+        seatedAt: walkIn ? DateTime.now() : null,
         tableIds: tableIds,
         walkIn: walkIn,
       ),
@@ -7371,7 +7386,7 @@ class DemoRepository implements Repository {
     await _republishBooking(storeId);
   }
   @override
-  Future<void> deleteSpecialDay(String storeId, DateTime day) async {
+  Future<void> deleteSpecialDay(String storeId, DateTime day, {String? expectUpdatedAt}) async {
     _roGuard();
     _demoSpecial[storeId]?.remove(day.toIso8601String().substring(0, 10));
     await _republishBooking(storeId);
@@ -11539,6 +11554,7 @@ class DemoRepository implements Repository {
       throw Exception('message: POS_PRICE：價錢剛剛改過了，現在合計 $total 元，請確認後再送出,');
     }
     if (pay == 'cash' && received != null && received < total) throw Exception('message: POS_PAY：收到的錢比應收的 $total 元少,');
+    if (pay != null) _posCheckPayment(storeId, pay, bizToday());
     // 同資料庫 pos_order_create：桌子要是這家店的、只有內用
     final table = tableId == null ? null : (_posTables[storeId] ?? const <PosTable>[]).where((t) => t.id == tableId && t.active).firstOrNull;
     if (tableId != null && table == null) throw Exception('message: POS_ITEMS：這張桌子不能用,');
@@ -11772,7 +11788,8 @@ class DemoRepository implements Repository {
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
     final all = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     _posPublishCall(storeId); // 剛建的單（點單分頁每 10 秒讀一次）也寫給示範叫號頁
-    return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday)) o];
+    return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday) ||
+              (o.paidBizDate != null && _day(o.paidBizDate!) == _day(bizToday))) o];
   }
 
   @override
@@ -11880,7 +11897,9 @@ class DemoRepository implements Repository {
     if (!ready) _posReadyAt.remove(now.id);
     _posPublishCall(store);
     // 同資料庫觸發器（ops 0278）：收款、退款一變，那天的每日營收自動跟著改
-    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) _posSyncRevenue(store, now.bizDate);
+    if (now.payStatus != old.payStatus || now.payMethod != old.payMethod) {
+      _posSyncRevenue(store, now.paidBizDate ?? now.bizDate);
+    }
   }
 
   /// 示範版的「收款自動寫進每日營收」，跟 ops 0278 `app.pos_revenue_sync` 同一套：
@@ -11888,23 +11907,38 @@ class DemoRepository implements Repository {
   /// 每天點單上次帶進營收多少（營收 id → {分類 id: 金額}），同資料庫 daily_revenue.pos_lines（ops 0280）
   final Map<String, Map<String, double>> _posRevLines = {};
 
+  String? _posPayLine(List<RevenueLine> pays, String method) {
+    RevenueLine? pick(bool Function(RevenueLine) t) => pays.where(t).firstOrNull;
+    return (switch (method) {
+          'mobile' => pick((l) => l.name.contains('行動')) ?? pick((l) => l.bucket == 'card'),
+          'card' => pick((l) => l.name.contains('刷卡') || l.name.contains('信用')) ?? pick((l) => l.bucket == 'card'),
+          'delivery' => pick((l) => l.bucket == 'delivery') ?? pick((l) => l.name.contains('外送')),
+          _ => null,
+        } ??
+        pick((l) => l.name == '現金') ??
+        pick((l) => l.bucket == 'cash'))
+        ?.id;
+  }
+
+  // 0312 示範版也要先確認收款有對應。沒有自訂營收欄的舊制範例店維持原樣。
+  void _posCheckPayment(String storeId, String method, DateTime day) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse) return;
+    final pays = [for (final l in set.all) if (l.isPay && l.active) l];
+    final orders = _posOrdersBy[storeId] ?? const <PosOrder>[];
+    if (_posPayLine(pays, method) == null ||
+        (_posPayLine(pays, 'cash') == null && orders.any((o) =>
+          o.payMethod == 'cash' && (o.isPaid || o.payStatus == 'refunded') &&
+          _day(o.paidBizDate ?? o.bizDate) == _day(day)))) {
+      throw Exception('message: POS_CASH_LINE：這次沒有收款。請老闆到營收分類啟用現金，再試一次,');
+    }
+  }
+
   void _posSyncRevenue(String storeId, DateTime day) {
     final set = RevenueLineSet(_linesOf(storeId));
     if (!set.inUse) return;
     final pays = [for (final l in set.all) if (l.isPay && l.active) l];
     final sales = [for (final l in set.all) if (!l.isPay && l.active) l];
-    String? payLine(String method) {
-      RevenueLine? pick(bool Function(RevenueLine) t) => pays.where(t).firstOrNull;
-      return (switch (method) {
-            'mobile' => pick((l) => l.name.contains('行動')) ?? pick((l) => l.bucket == 'card'),
-            'card' => pick((l) => l.name.contains('刷卡') || l.name.contains('信用')) ?? pick((l) => l.bucket == 'card'),
-            'delivery' => pick((l) => l.bucket == 'delivery'),
-            _ => null,
-          } ??
-          pick((l) => l.name == '現金') ??
-          pick((l) => l.bucket == 'cash'))
-          ?.id;
-    }
     String? saleLine(String? lineId, String? name) => (sales.where((l) => l.id == lineId).firstOrNull ??
             sales.where((l) => l.name == name).firstOrNull ??
             sales.where((l) => l.bucket == 'food').firstOrNull ??
@@ -11913,7 +11947,7 @@ class DemoRepository implements Repository {
     final sum = _posDaySummaryOf(storeId, day);
     final calc = <String, double>{};
     for (final e in sum.byMethod.entries) {
-      final id = payLine(e.key);
+      final id = _posPayLine(pays, e.key);
       if (id != null) calc[id] = (calc[id] ?? 0) + e.value;
     }
     for (final c in sum.byCategory) {
@@ -12035,6 +12069,7 @@ class DemoRepository implements Repository {
     _roGuard();
     var already = false;
     String? now;
+    final (store, i) = _posFind(orderId);
     _posPut(orderId, (o) {
       if (o.status == 'cancelled') throw Exception('message: POS_STATE：這張單已經取消了,');
       if (o.payStatus == 'refunded') throw Exception('message: POS_STATE：這張單已經退款了,');
@@ -12050,10 +12085,10 @@ class DemoRepository implements Repository {
       if (method == 'cash' && received != null && received < o.total) {
         throw Exception('message: POS_PAY：收到的錢比應收的 ${o.total} 元少,');
       }
+      _posCheckPayment(store, method, o.paidBizDate ?? bizToday());
       return _posCopy(o, pay: 'paid', method: method, received: method == 'cash' ? received : null, clearReceived: true,
           status: o.status == 'pending' ? 'open' : null, paidDay: o.paidBizDate ?? bizToday());
     });
-    final (store, i) = _posFind(orderId);
     final o = _posOrdersBy[store]![i];
     return (
       already: already,
@@ -12121,8 +12156,9 @@ class DemoRepository implements Repository {
 
   PosDaySummary _posDaySummaryOf(String storeId, DateTime date) {
     final m = _posMenuOf(storeId);
-    final list = [for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) if (_day(o.bizDate) == _day(date)) o];
-    final paid = [for (final o in list) if (o.payStatus == 'paid') o];
+    final orders = _posOrdersBy[storeId] ?? const <PosOrder>[];
+    final list = [for (final o in orders) if (_day(o.bizDate) == _day(date)) o];
+    final paid = [for (final o in orders) if (o.isPaid && _day(o.paidBizDate ?? o.bizDate) == _day(date)) o];
     final byMethod = <String, int>{};
     for (final o in paid) {
       byMethod[o.payMethod ?? 'other'] = (byMethod[o.payMethod ?? 'other'] ?? 0) + o.total;

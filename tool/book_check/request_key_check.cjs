@@ -38,6 +38,8 @@ async function run(name, plan, steps) {
     await p.click('#submit'); await p.waitForTimeout(700);
     // GPT CR-BK-06：不知道有沒有送到，請客人原樣再按一次（不重讀名額、不清掉選好的時段）
     check('斷線：說不確定有沒有送到、請再按一次，沒有顯示成功', await st(), { err: '網路不穩，不確定剛剛有沒有送到。請再按一次「送出」確認，不會重複訂位。', done: false });
+    check('結果不明時不能換日期或時段', await p.evaluate(() => document.getElementById('slots').inert && document.getElementById('cal').inert), true);
+    check('先確認原本的 Email', await p.$eval('#email', e => e.readOnly), true);
     check('斷線：選好的時段還在', await p.$$eval('#slots .chip.on', (e) => e.length), 1);
     check('斷線：按鈕可以再按', await p.$eval('#submit', (e) => e.disabled), false);
     await p.click('#submit'); await p.waitForTimeout(700);
@@ -45,7 +47,7 @@ async function run(name, plan, steps) {
     check('兩次送的是同一個代號', calls.length === 2 && !!calls[0].p_request && calls[0].p_request === calls[1].p_request, true);
     check('代號是 uuid', /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(calls[0].p_request), true);
   });
-  await run('斷線後改了內容再送', ['drop', 'ok'], async (p, calls, st) => {
+  await run('確定沒成立之後，改了內容再送', ['full', 'ok'], async (p, calls, st) => {
     await p.click('#submit'); await p.waitForTimeout(700);
     await p.fill('#email', 'b@test.tw');
     await p.click('#submit'); await p.waitForTimeout(700);

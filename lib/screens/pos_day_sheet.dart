@@ -9,9 +9,10 @@ import '../data/pos.dart';
 import '../data/repository.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/pos_format.dart';
 import '../widgets/read_only.dart';
 import 'pos_sales_screen.dart';
-import 'pos_screen.dart' show posRefundIdentity, showPosCancelSheet;
+import 'pos_screen.dart' show showPosCancelSheet;
 
 Future<void> showPosDaySheet(BuildContext context, Membership m) =>
     showModalBottomSheet<void>(

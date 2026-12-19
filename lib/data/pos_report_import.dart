@@ -553,8 +553,8 @@ bool _timed((DateTime, bool)? t) =>
     t.$2 &&
     (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0);
 
-// 明確標了時區的時間戳轉到台灣後可能正好是 00:00。和 Excel 自動補的午夜區分。
-bool _zoned(String raw) => RegExp(r'(Z|[+-][0-9０-９]{2}[:：]?[0-9０-９]{2})$').hasMatch(raw);
+// 明確標了時區的交易時間轉到台灣後可能正好是 00:00。和 Excel 自動補的午夜區分。
+bool _zoned(String raw) => RegExp(r'[:：][0-9０-９]{2}(?:\.[0-9０-９]+)?(?:Z|[+-][0-9０-９]{2}[:：]?[0-9０-９]{2})$').hasMatch(raw);
 
 bool _rowHasTime(List<String> r, _Cols col) {
   final t = _when(r, col);

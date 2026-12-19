@@ -3957,7 +3957,7 @@ class SupabaseRepository implements Repository {
   @override
   Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async {
     const cols = 'id, slot_date, slot_time, party_size, guest_name, phone, email, note, status, source, email_error, created_at, '
-        'requested_party, party_request_status, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref, updated_at';
+        'requested_party, party_request_status, party_request_count, lang, table_ids, seated_at, cleared_at, walk_in, hidden_at, ref, updated_at';
     Future<List<Map<String, dynamic>>> read(String select) => _db
         .from('reservations')
         .select(select)
@@ -4141,19 +4141,32 @@ class SupabaseRepository implements Repository {
       'max_large': d.maxLarge,
       'note': d.note,
     };
+    Future<void> save() async {
+      final expected = d.updatedAtRaw;
+      if (expected == null) {
+        await _db.from('reservation_special_days').upsert(row, onConflict: 'store_id,day');
+        return;
+      }
+      final saved = await _db.from('reservation_special_days').update(row)
+          .eq('store_id', storeId).eq('day', _day.format(d.day)).eq('updated_at', expected).select('day');
+      if (saved.isEmpty) throw const StaleWrite('這天的設定已變更，請重新確認');
+    }
     try {
-      await _db.from('reservation_special_days').upsert(row, onConflict: 'store_id,day');
+      await save();
     } on PostgrestException catch (e) {
       // 舊資料庫沒有前況欄位，照舊保存說明，取消公休時再問。
       if (e.code != 'PGRST204' && e.code != '42703') rethrow;
       row.remove('closed_before_holiday');
-      await _db.from('reservation_special_days').upsert(row, onConflict: 'store_id,day');
+      await save();
     }
   }
 
   @override
-  Future<void> deleteSpecialDay(String storeId, DateTime day) async {
-    final r = await _db.from('reservation_special_days').delete().eq('store_id', storeId).eq('day', _day.format(day)).select('day');
+  Future<void> deleteSpecialDay(String storeId, DateTime day, {String? expectUpdatedAt}) async {
+    var query = _db.from('reservation_special_days').delete().eq('store_id', storeId).eq('day', _day.format(day));
+    if (expectUpdatedAt != null) query = query.eq('updated_at', expectUpdatedAt);
+    final r = await query.select('day');
+    if (r.isEmpty && expectUpdatedAt != null) throw const StaleWrite('這天的設定已變更，請重新確認');
     if (r.isEmpty) throw Exception('message: 只有老闆可以刪除特殊日期,');
   }
 
