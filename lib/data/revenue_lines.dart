@@ -84,6 +84,11 @@ class RevenueLineSet {
   /// 這家店用自己的分類（有任何一個收款方式或營收分類）
   bool get inUse => all.isNotEmpty;
 
+  /// 日結和分類分開讀，讀到新日結不代表手上的欄位夠用。
+  /// 停用但仍有歷史金額的分類也能顯示。零值舊欄不阻擋。
+  bool coversAmounts(Map<String, double>? values) =>
+      values == null || values.entries.every((x) => x.value == 0 || byId(x.key) != null);
+
   List<RevenueLine> _of(String kind) =>
       [for (final l in all) if (l.kind == kind) l]..sort((a, b) {
         final c = a.sortOrder.compareTo(b.sortOrder);

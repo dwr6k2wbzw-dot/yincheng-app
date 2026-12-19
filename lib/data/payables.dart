@@ -48,6 +48,8 @@ class PayableItem {
   final String kind;
   final String name;
   final String detail;
+  // 伺服器比對原文。公版畫面換詞不能改掉合併廠商名稱（NEW-17）。
+  final String? _originalDetail;
   final double amount;
   final DateTime dueDate;
   final String? payee;
@@ -66,6 +68,7 @@ class PayableItem {
     required this.kind,
     required this.name,
     this.detail = '',
+    String? originalDetail,
     required this.amount,
     required this.dueDate,
     this.payee,
@@ -75,13 +78,14 @@ class PayableItem {
     this.autoPaid = false,
     this.paidAt,
     this.paidAmount,
-  });
+  }) : _originalDetail = originalDetail;
 
   factory PayableItem.fromRow(Map<String, dynamic> r) => PayableItem(
         key: r['item_key'] as String,
         kind: r['kind'] as String,
         name: r['name'] as String? ?? '',
         detail: sw(r['detail'] as String? ?? ''),
+        originalDetail: r['detail'] as String?,
         amount: (r['amount'] as num?)?.toDouble() ?? 0,
         dueDate: DateTime.parse(r['due_date'] as String),
         payee: r['payee'] as String?,
@@ -107,6 +111,7 @@ class PayableItem {
         kind: kind,
         name: name,
         detail: detail,
+        originalDetail: _originalDetail,
         amount: amount,
         dueDate: dueDate,
         payee: payee ?? this.payee,
@@ -126,7 +131,7 @@ class PayableItem {
   bool get payeeEditable => kind == 'rent' || kind == 'fixed';
 
   /// 合併匯款時「含哪幾家」（說明最後的「含 A、B」；資料庫 payable_mark 用同一段比對）
-  String? get mergedMembers => RegExp(r'含 (.*)$').firstMatch(detail)?.group(1);
+  String? get mergedMembers => RegExp(r'含 (.*)$').firstMatch(_originalDetail ?? detail)?.group(1);
 
   /// 手動加的那一筆的 id（ops 0226，key 'man:<id>'）；不是手動加的回 null
   String? get manualId => key.startsWith('man:') ? key.substring(4) : null;
