@@ -295,31 +295,17 @@ String reservationStatusText(Reservation r) => r.needsCheck
 /// 還沒到時間就按入座：差超過這麼多分鐘先問一句（第三輪實測：23:30 的訂位 21:39 按入座，直接變已入座）
 const seatEarlyAskMinutes = 60;
 
-/// 訂位通知寫的是發出當下的狀態（「改人數申請…，待確認」）；之後核准、婉拒、取消了，
-/// 清單照訂位現在的狀態改寫（實測 1210 #7）。訂位讀不到（刪了、不在範圍）照原本的字
-String? reservationNoticeBody(String title, String? body, Reservation? r) {
-  if (body == null || r == null) return body;
-  // 改人數通知寫的是「那一次」申請（2 → 4 位）；同一筆後來又申請別的人數，現在的核准、婉拒不是這一則的（GPT CR-BK-20）
-  if (title == '改人數申請' && r.status != 'cancelled') {
-    final m = RegExp(r'(\d+) → (\d+) 位').firstMatch(body);
-    if (m != null && r.requestedParty != null && int.parse(m.group(2)!) != r.requestedParty) {
-      return body.endsWith('，待確認') ? '${body.substring(0, body.length - 4)}，之後又改了申請' : body;
-    }
+/// 改人數通知由資料庫依「這一次」的序號寫入最後結果。舊資料無法推斷的只保留原申請內容。
+String? reservationNoticeBody(String title, String? body, Reservation? r, {int? requestSeq}) {
+  if (body == null) return null;
+  if (title == '改人數申請') {
+    return requestSeq == null && body.endsWith('，待確認')
+        ? body.substring(0, body.length - '，待確認'.length)
+        : body;
   }
-  final String? now = r.status == 'cancelled'
-      ? '已取消'
-      : title == '改人數申請'
-          ? switch (r.partyRequestStatus) {
-              'approved' => '已核准',
-              'rejected' => '已婉拒',
-              // 申請被清掉：還是已確認＝客人自己撤回；入座、未到時店家沒處理就清掉了，不改字
-              null => r.status == 'confirmed' ? '客人已撤回' : null,
-              _ => null,
-            }
-          : null;
-  if (now == null) return body;
-  if (body.endsWith('，待確認')) return '${body.substring(0, body.length - 4)}，$now';
-  return '$body（$now）';
+  if (r?.status != 'cancelled') return body;
+  if (body.endsWith('，待確認')) return '${body.substring(0, body.length - 4)}，已取消';
+  return '$body（已取消）';
 }
 
 /// 前台工作台（公版店裡的公用帳號）上客人電話預設遮住（ChatGPT 驗收 ZG-08，老闆 2026-12-11 選「前台工作台」）：
@@ -603,10 +589,12 @@ class ReservationSpecialDay {
   final bool closed;
   final int? maxGroups, maxGuests, maxLarge;
   final String? note;
-  const ReservationSpecialDay({required this.day, this.closed = false, this.maxGroups, this.maxGuests, this.maxLarge, this.note});
+  final bool? closedBeforeHoliday; // null = 舊版未記錄
+  const ReservationSpecialDay({required this.day, this.closed = false, this.closedBeforeHoliday, this.maxGroups, this.maxGuests, this.maxLarge, this.note});
   factory ReservationSpecialDay.fromRow(Map<String, dynamic> r) => ReservationSpecialDay(
         day: DateTime.parse(r['day'] as String),
         closed: r['closed'] as bool? ?? false,
+        closedBeforeHoliday: r['closed_before_holiday'] as bool?,
         maxGroups: (r['max_groups'] as num?)?.toInt(),
         maxGuests: (r['max_guests'] as num?)?.toInt(),
         maxLarge: (r['max_large'] as num?)?.toInt(),

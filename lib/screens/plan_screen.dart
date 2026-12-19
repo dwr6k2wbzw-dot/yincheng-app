@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -132,7 +134,7 @@ class _StatusCard extends StatelessWidget {
         ? (
             '已經申請刪除',
             '${s.deleteAfter == null ? '保留期限到了以後' : '${dateText(s.deleteAfter!)}以後'}會刪除這個帳號底下所有店的資料（含分店），'
-                '刪了就救不回來。在那之前只能看、可以匯出，也可以按最下面的「恢復」繼續用。',
+                '刪了就救不回來。在那之前只能看、可以匯出。能不能恢復請看最下面的說明。',
             AppColors.bad
           )
         : switch ((s.status, s.access)) {
@@ -475,6 +477,47 @@ class _CloseCardState extends State<_CloseCard> {
   bool _busy = false;
   bool _downloading = false;
 
+  Timer? _deadline;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleDeadline();
+  }
+
+  @override
+  void didUpdateWidget(_CloseCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.s.deleteAfter != oldWidget.s.deleteAfter || widget.s.closing != oldWidget.s.closing) {
+      _scheduleDeadline();
+    }
+  }
+
+  @override
+  void dispose() {
+    _deadline?.cancel();
+    super.dispose();
+  }
+
+  // 0316：停在畫面上也要在保留到期時更新。Web 的單次計時不可超過 2^31 毫秒。
+  void _scheduleDeadline() {
+    _deadline?.cancel();
+    final until = widget.s.deleteAfter;
+    if (!widget.s.closing || until == null) return;
+    final remaining = until.difference(DateTime.now());
+    if (remaining <= Duration.zero) return;
+    const week = Duration(days: 7);
+    _deadline = Timer(remaining > week ? week : remaining, () {
+      if (!mounted) return;
+      if (DateTime.now().isBefore(until)) {
+        _scheduleDeadline();
+        return;
+      }
+      setState(() {});
+      unawaited(AppScope.of(context).loadSubscription());
+    });
+  }
+
   /// 刪除前下載全部出勤紀錄（ops 0293，收費前第 4 批 A4：打卡紀錄依勞基法要保存 5 年，刪了平台就沒有了）
   Future<void> _downloadAttendance() async {
     final m = widget.membership;
@@ -499,7 +542,14 @@ class _CloseCardState extends State<_CloseCard> {
     final state = AppScope.of(context);
     setState(() => _busy = true);
     try {
-      await state.repo.undoCloseOrg(widget.membership.storeId);
+      final storeId = widget.membership.storeId;
+      final latest = await state.repo.subscriptionStatus(storeId);
+      if (!mounted || widget.membership.storeId != storeId) return;
+      if (!latest.canRestore()) {
+        await state.loadSubscription();
+        return;
+      }
+      await state.repo.undoCloseOrg(storeId);
       await state.loadSubscription();
       if (mounted) showMessage(context, '已經恢復，照原本的方式繼續用。');
     } catch (e) {
@@ -523,8 +573,11 @@ class _CloseCardState extends State<_CloseCard> {
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
-    final title = s.closing ? '恢復這家店' : '刪除店家';
-    final body = s.closing
+    final canRestore = s.canRestore();
+    final title = canRestore ? '恢復這家店' : '刪除店家';
+    final body = s.closing && !canRestore
+        ? null
+        : s.closing
         ? '${s.deleteAfter == null ? '保留期限到以前' : '${dateText(s.deleteAfter!)}以前'}都可以恢復，'
             '恢復後回到申請前的狀態（試用照原本的到期日算）。刪除前 14 天、3 天會寄信提醒老闆。'
         // 跟確認視窗同一個說法（第四份報告 Q29：這裡寫「帳號底下的店」、視窗寫「示範酒吧會一起刪除」，對不起來）
@@ -536,10 +589,12 @@ class _CloseCardState extends State<_CloseCard> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text(title, style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 8),
-          Text(body, style: TextStyle(color: AppColors.muted, height: 1.5)),
-          const SizedBox(height: 12),
+          if (body != null) ...[
+            Text(body, style: TextStyle(color: AppColors.muted, height: 1.5)),
+            const SizedBox(height: 12),
+          ],
           if (s.closing) ...[
-            if (s.canRestore())
+            if (canRestore)
               FilledButton(
                 key: const Key('close-restore'),
                 onPressed: _busy ? null : _undo,

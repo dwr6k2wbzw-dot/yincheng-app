@@ -436,8 +436,10 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('整筆改回去？'),
-        content: Text('這次改的 ${r.changes.length} 項都會回到改之前的樣子。'),
+        title: const Text('改回這次的設定？'),
+        content: Text(r.changes.any((c) => c.op == 'day')
+            ? '只會改回還能調整的項目，已經過去的日期會跳過。'
+            : '這次改的 ${r.changes.length} 項都會回到改之前的樣子。'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(c, false),
@@ -535,9 +537,11 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
                               ),
                               const SizedBox(width: 12),
                               if (r.undoneAt != null)
-                                Text('已改回去',
+                                Text(r.partiallyUndone ? '部分改回' : '已改回去',
                                     style: TextStyle(
-                                        color: AppColors.muted,
+                                        color: r.partiallyUndone
+                                            ? AppColors.warn
+                                            : AppColors.muted,
                                         fontSize: AppType.small))
                               else if (!s.canUndo(r))
                                 Flexible(
@@ -557,6 +561,11 @@ class _AssistHistorySheetState extends State<AssistHistorySheet> {
                                     child:
                                         Text(_busy == r.id ? '改回去中…' : '改回去')),
                             ]),
+                            if (r.partiallyUndone)
+                              Text('未改回的日期：${r.undoSkipped.join('、')}',
+                                  style: TextStyle(
+                                      color: AppColors.warn,
+                                      fontSize: AppType.small)),
                             if ((r.request ?? '').isNotEmpty)
                               Text('「${r.request}」',
                                   style: const TextStyle(height: 1.4)),

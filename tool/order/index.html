@@ -202,7 +202,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       var was = menu.accepting; menu = m;
       if (m.accepting !== was) {
         render();
-        if (document.getElementById('send')) openCart(); // 購物車開著：送出鈕跟著換，填的字留著
+        if (cart.length && sheet.classList.contains('open') && document.getElementById('send')) openCart(); // 購物車開著：送出鈕跟著換，填的字留著
       }
       watchClosed();
     }, function () { watchClosed(); });
@@ -398,6 +398,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       function reprice(msg) {
         rpc('pos_menu_public', { p_store_key: K, p_table_key: T }).then(function (m) {
           menu = m;
+          // 改價期間店家可能剛暫停接單。跟第一次載入一樣，連購物車清空也要恢復輪詢。
+          watchClosed();
           cart = cart.map(function (l) {
             var it = (m.items || []).filter(function (i) { return i.id === l.id; })[0];
             if (!it || it.sold_out) return null;

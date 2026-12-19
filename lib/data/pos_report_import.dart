@@ -553,12 +553,21 @@ bool _timed((DateTime, bool)? t) =>
     t.$2 &&
     (t.$1.hour != 0 || t.$1.minute != 0 || t.$1.second != 0);
 
+// 明確標了時區的時間戳轉到台灣後可能正好是 00:00。和 Excel 自動補的午夜區分。
+bool _zoned(String raw) => RegExp(r'(Z|[+-][0-9０-９]{2}[:：]?[0-9０-９]{2})$').hasMatch(raw);
+
+bool _rowHasTime(List<String> r, _Cols col) {
+  final t = _when(r, col);
+  return t != null && t.$2 && (_timed(t) || _zoned(_cell(r, col.date)) ||
+      col.time != null && _clock(_cell(r, col.time!)) != null);
+}
+
 /// 日期、時間分兩欄：日期那格沒寫幾點就接上時間那一欄
 (DateTime, bool)? _when(List<String> r, _Cols col) {
   final t = posCellTime(_cell(r, col.date));
   if (t == null || col.time == null) return t;
   // 有寫幾點就用它；剛好 00:00:00 多半是 Excel 的日期格自己補的，照樣接上時間那一欄（Codex P2）
-  if (_timed(t)) return t;
+  if (_timed(t) || _zoned(_cell(r, col.date))) return t;
   final c = _clock(_cell(r, col.time!));
   if (c == null) return t;
   final (hh, mi, ss) = c;
@@ -575,7 +584,7 @@ bool posReportHasTimes(List<List<String>> cells) {
   ]);
   if (col == null || col.bizDate) return false;
   for (var i = head + 1; i < cells.length; i++) {
-    if (_timed(_when(cells[i], col))) return true;
+    if (_rowHasTime(cells[i], col)) return true;
   }
   return false;
 }
@@ -618,7 +627,7 @@ PosReport readPosReport(
   // 收款照現金、刷卡…各欄加：沒有付款方式欄，或有付款方式欄卻沒有任何金額欄（只能看各欄；Codex P2）
   final usePayCols = col.payCols.isNotEmpty &&
       (col.payMethod == null || (col.sale < 0 && col.payAmount == null));
-  final hasTimes = !col.bizDate && body.any((i) => _timed(when(cells[i])));
+  final hasTimes = !col.bizDate && body.any((i) => _rowHasTime(cells[i], col));
   final cutoff = cutoffMinutes ?? bizCutoffMinutes;
   final today = currentBizDate(now, cutoffMinutes: cutoff);
 
@@ -656,7 +665,7 @@ PosReport readPosReport(
       continue;
     }
     final dt = t.$1;
-    final biz = hasTimes && dt.hour * 60 + dt.minute < cutoff
+    final biz = hasTimes && t.$2 && dt.hour * 60 + dt.minute < cutoff
         ? DateTime(dt.year, dt.month, dt.day - 1)
         : dt;
     final date = _ymd(biz);

@@ -1651,12 +1651,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 人事那一行下面：勞健保・勞退公司負擔（ops 0287）、沒填投保級距的人、可能跟其他支出重複算
   List<Widget> _employerInsLines(_DashboardData d) {
     final ins = d.employerIns;
-    if (ins == null) return const [];
+    final warn = TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.4);
+    if (ins == null) return [Text('讀不到勞健保公司負擔，本月損益可能不完整。', style: warn)];
     final dup = ins.auto ? manualInsuranceNames(d.items, d.recurring, d.month) : const <String>[];
     final missing = ins.auto ? ins.missingNames : const <String>[];
-    if (ins.cost <= 0 && dup.isEmpty && missing.isEmpty) return const [];
+    if (ins.cost <= 0 && dup.isEmpty && missing.isEmpty && !(ins.auto && ins.summaryMissing)) return const [];
     final caption = TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.4);
-    final warn = TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.4);
     return [
       InkWell(
         key: const Key('pl-employer-ins'),
@@ -1665,6 +1665,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           padding: const EdgeInsets.only(bottom: 2),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (ins.cost > 0) Text('其中勞健保・勞退公司負擔 ${ntd(ins.cost)}（$employerInsNote）', style: caption),
+            if (ins.auto && ins.summaryMissing) Text(employerInsIncomplete, style: warn),
             if (missing.isNotEmpty) Text('${missing.join('、')} 沒填投保級距，公司負擔沒算 ›', style: warn),
             if (dup.isNotEmpty) Text('其他支出也記了「${dup.toSet().join('、')}」，勞健保可能算了兩次 ›', style: warn),
           ]),

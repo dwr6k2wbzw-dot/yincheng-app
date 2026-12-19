@@ -8,7 +8,9 @@ library;
 import 'models.dart';
 
 class EmployerInsRow {
-  final String personId;
+  /// 0304：有帳務但沒有薪資權限時，整個月只傳一列合計，沒有個人資料。
+  final String? personId;
+  bool get isSummary => personId == null;
   final String name;
   final String? payType;
   final double? insured;
@@ -33,10 +35,10 @@ class EmployerInsRow {
   });
   static double _n(Object? v) => v is num ? v.toDouble() : 0;
   factory EmployerInsRow.fromRow(Map<String, dynamic> r) => EmployerInsRow(
-        personId: r['person_id'] as String,
-        name: r['name'] as String? ?? '',
-        payType: r['pay_type'] as String?,
-        insured: r['insured'] is num ? (r['insured'] as num).toDouble() : null,
+        personId: r['person_id'] as String?,
+        name: r['person_id'] == null ? '' : (r['name'] as String? ?? ''),
+        payType: r['person_id'] == null ? null : r['pay_type'] as String?,
+        insured: r['person_id'] != null && r['insured'] is num ? (r['insured'] as num).toDouble() : null,
         missing: r['missing'] as bool? ?? false,
         labor: _n(r['labor']),
         employment: _n(r['employment']),
@@ -44,7 +46,7 @@ class EmployerInsRow {
         wageFund: _n(r['wage_fund']),
         health: _n(r['health']),
         pension: _n(r['pension']),
-        total: _n(r['total']),
+        total: (r['total'] as num).toDouble(),
         verified: r['verified'] as bool? ?? true,
       );
 
@@ -63,10 +65,12 @@ class EmployerInsMonth {
   double get laborBill => rows.fold(0.0, (a, r) => a + r.laborBill);
   double get health => rows.fold(0.0, (a, r) => a + r.health);
   double get pension => rows.fold(0.0, (a, r) => a + r.pension);
-  List<EmployerInsRow> get counted => [for (final r in rows) if (!r.missing) r];
-  List<String> get missingNames => [for (final r in rows) if (r.missing) r.name];
+  bool get summaryOnly => rows.any((r) => r.isSummary);
+  bool get summaryMissing => rows.any((r) => r.isSummary && r.missing);
+  List<EmployerInsRow> get counted => [for (final r in rows) if (!r.isSummary && !r.missing) r];
+  List<String> get missingNames => [for (final r in rows) if (!r.isSummary && r.missing) r.name];
   /// 用到還沒跟官方表逐級核對過的年份（2027）
-  bool get unverified => rows.any((r) => !r.missing && !r.verified);
+  bool get unverified => rows.any((r) => (r.isSummary || !r.missing) && !r.verified);
 
   /// 算進損益的金額（關掉自動算＝0）
   double get cost => auto ? total : 0;
@@ -74,6 +78,7 @@ class EmployerInsMonth {
 
 /// 畫面、匯出都寫這一句（老闆交辦：註明以繳費單為準）
 const employerInsNote = '依投保級距試算，請以勞保局、健保署繳費單為準';
+const employerInsIncomplete = '部分員工沒填投保級距，公司負擔只算已填的部分。';
 
 /// 本月損益、損益表裡那一筆的名稱
 const employerInsName = '勞健保・勞退（公司負擔）';

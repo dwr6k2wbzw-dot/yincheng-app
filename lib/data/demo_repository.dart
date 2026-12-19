@@ -1307,11 +1307,36 @@ class DemoRepository implements Repository {
       e.value.removeWhere((p) => p.id == photoId);
     }
   }
+  String _photoNotes(ShiftMonth m) => jsonEncode([
+    [for (final e in m.notes.entries) [e.key, e.value]],
+    [for (final e in m.stats.entries) [e.key, ...e.value.values]],
+  ]);
+  String _photoMarks(ShiftMonth m) => jsonEncode([
+    for (final p in m.marks.entries)
+      for (final e in p.value.entries) [p.key, e.key, e.value],
+  ]);
+  final _photoStores = <String, (String, DateTime)>{};
   @override
-  Future<String?> shiftNotesVersion(String storeId, DateTime month) async => null;
+  Future<String?> shiftNotesVersion(String storeId, DateTime month) async => _photoNotes(await shiftMonth(storeId, month));
+  @override
+  Future<ShiftPhotoPreview> shiftPhotoPreview(String storeId, DateTime month, String draftId) async {
+    final m = await shiftMonth(storeId, month);
+    final d = m.draft;
+    if (d == null || d.id != draftId || !d.isReady) throw const StaleWrite('照片草稿已變更，請重新整理。');
+    _photoStores[d.id] = (storeId, month);
+    return ShiftPhotoPreview(m, d, _photoMarks(m), _photoNotes(m));
+  }
   @override
   Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion}) async {
     _roGuard();
+    final scope = _photoStores[d.id];
+    if (scope == null) throw const StaleWrite('請先重讀照片草稿。');
+    final current = await shiftPhotoPreview(scope.$1, scope.$2, d.id);
+    if (monthVersion != current.monthVersion || notesVersion != current.notesVersion ||
+        d.processedAtRaw != current.draft.processedAtRaw) {
+      throw const StaleWrite('班表、備註或統計已改過，請重新打開預覽。');
+    }
+    _photoStores.remove(d.id);
     _demoDrafts.removeWhere((_, v) => v.id == d.id);
     return d.cellCount;
   }
@@ -2341,7 +2366,7 @@ class DemoRepository implements Repository {
     final p = permsNormalize(m.role, perms, staffMoney: _staffMoneyOk(storeId));
     final eff = permsEffective(m.role, p, staffMoney: _staffMoneyOk(storeId));
     _demoMembers[i] = m.withPerms(p, eff, lbl.isEmpty ? null : lbl);
-    return eff;
+    return SavedMemberPerms(eff, p);
   }
 
   @override
@@ -7443,7 +7468,7 @@ class DemoRepository implements Repository {
   }
 
   @override
-  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt}) async {
+  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt, bool? restoreAllowOver}) async {
     _roGuard();
     for (final e in _demoRes.entries) {
       final list = e.value;
@@ -8150,11 +8175,20 @@ class DemoRepository implements Repository {
     return _setAmendment(id, 'cancelled');
   }
 
+  final _amendReceipts = <(String, String), (String, String, DateTime, String, bool)>{};
+
   @override
   Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
-      {bool fromSchedule = false}) async {
+      {bool fromSchedule = false, String? requestId}) async {
+    final key = (storeId, requestId ?? '');
+    final input = (personId, punchType, at, reason.trim(), fromSchedule);
+    if (requestId != null && _amendReceipts.containsKey(key)) {
+      if (_amendReceipts[key] != input) throw const StaleWrite('這次代補已經送出，請重讀紀錄。');
+      return true;
+    }
     final id = await requestAmendment(storeId, personId, punchType, at, reason, fromSchedule: fromSchedule);
     await decideAmendment(id, true, note: '替他補登，直接核准');
+    if (requestId != null) _amendReceipts[key] = input;
     return true;
   }
 
@@ -9497,6 +9531,7 @@ class DemoRepository implements Repository {
     if (_isStaff) throw Exception('message: 只有老闆、店長能看薪資,');
   }
 
+  int _payRevision = 0;
   PayrollRow _payCalc(PayrollRow r, {String? status}) {
     final days = r.daysOverride ?? r.autoDays,
         hours = r.hoursOverride ?? r.autoHours;
@@ -9549,6 +9584,7 @@ class DemoRepository implements Repository {
       editable: (status ?? r.status) == 'draft',
       missingRate: r.baseAmount == null,
       updatedAt: DateTime.now(),
+      updatedAtRaw: 'demo-pay-${++_payRevision}',
     );
   }
 
@@ -10065,6 +10101,9 @@ class DemoRepository implements Repository {
     final k = _payKey(storeId, month), r = _payRows[k]?[personId];
     if (r == null) throw Exception('message: 這個人這個月還沒有薪資，請先帶入,');
     if (personId == _paySelf(k)) throw Exception('message: 你自己的薪資由老闆處理,');
+    if (expectUpdatedAt != null && r.updatedAtRaw != expectUpdatedAt) {
+      throw const StaleWrite('薪資剛被改過，請重讀後再試。');
+    }
     if (_payStatus[k] == 'published') throw Exception('message: 這個月已經發布，不能再改,');
     if (r.payType != 'monthly' && otHours + otHours2 > 0)
       throw Exception('message: 只有月薪制可以填加班時數,');
@@ -10361,13 +10400,21 @@ class DemoRepository implements Repository {
     final e = payableManualErrors(name: m.name, amount: '${m.amount}', day: '${m.payDay}');
     if (e.isNotEmpty) throw Exception('message: ${e.values.first},');
     final list = _payableManual.putIfAbsent(storeId, () => []);
+    if (m.id == null && requestId != null) {
+      final existing = list.where((x) => x.requestId == requestId).firstOrNull;
+      if (existing != null) return existing.id!;
+    }
     final old = m.id == null ? null : list.where((x) => x.id == m.id).firstOrNull;
+    if (m.updatedAtRaw != null && m.updatedAtRaw != old?.updatedAtRaw) {
+      throw Exception('message: PAYABLE_STALE：這筆待匯款已被修改，請重新整理,');
+    }
     if (m.id != null && old == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在了，請重新整理,');
     final id = m.id ?? 'man-${++_payableManualSeq}';
     String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
     final from = m.recurring ? (old?.fromMonth ?? mon) : mon;
     final saved = PayableManual(
       id: id, name: m.name.trim(), amount: m.amount.roundToDouble(), payDay: m.payDay, recurring: m.recurring,
+      requestId: old?.requestId ?? requestId, updatedAtRaw: DateTime.now().toUtc().toIso8601String(),
       fromMonth: from, untilMonth: m.recurring ? (old?.recurring == true ? old!.untilMonth : null) : mon,
       payee: t(m.payee), bank: t(m.bank), account: t(m.account), note: t(m.note), category: m.category,
     );
@@ -11624,12 +11671,27 @@ class DemoRepository implements Repository {
   @override
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
-      List<String> removedIds = const []}) async {
+      List<String> removedIds = const [], PosOptionGroup? expectedGroup}) async {
     _roGuard();
     final m = _posMenuOf(storeId);
     final gid = id ?? 'pg-${++_posSeq}';
-    final g = PosOptionGroup(id: gid, name: name.trim(), min: min, max: max, active: active, options: [
-      for (final (i, o) in options.indexed)
+    final old = m.group(gid);
+    if (id != null && (old == null ||
+        (expectedGroup != null && jsonEncode(old.editSnapshot) != jsonEncode(expectedGroup.editSnapshot)) ||
+        options.any((o) => !o.id.startsWith('new-') &&
+            (removedIds.contains(o.id) || !old.options.any((x) => x.id == o.id))))) {
+      throw const StaleWrite('這組選項剛被改過，請重新整理後再改');
+    }
+    final kept = [
+      ...options,
+      for (final x in old?.options ?? const <PosOption>[])
+        if (!removedIds.contains(x.id) && !options.any((o) => o.id == x.id)) x,
+    ];
+    if (kept.where((o) => o.active).length < min) {
+      throw Exception('message: POS_OPTIONS：啟用的選項少於必選數量，這次沒有儲存,');
+    }
+    final g = PosOptionGroup(id: gid, name: name.trim(), min: min, max: max, active: active, sortOrder: old?.sortOrder ?? 0, options: [
+      for (final (i, o) in kept.indexed)
         PosOption(
             id: o.id.startsWith('new-') ? 'po-${++_posSeq}' : o.id,
             groupId: gid, name: o.name.trim(), priceDelta: o.priceDelta, sortOrder: i, active: o.active, soldOut: o.soldOut,
@@ -11753,6 +11815,7 @@ class DemoRepository implements Repository {
     if (cancelledAt != null) _posCancelledAt[o.id] = cancelledAt;
     return PosOrder(
         id: o.id, bizDate: o.bizDate, paidBizDate: paidDay ?? o.paidBizDate, number: o.number, source: o.source, dine: o.dine, tableName: o.tableName,
+        paidAt: o.paidAt ?? (pay == 'paid' ? DateTime.now() : null),
         status: status ?? o.status, makeStatus: make ?? o.makeStatus, payStatus: pay ?? o.payStatus,
         payMethod: method ?? o.payMethod,
         total: lines == null ? o.total : lines.fold(0, (s, l) => s + l.lineTotal),

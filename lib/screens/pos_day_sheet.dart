@@ -11,7 +11,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/read_only.dart';
 import 'pos_sales_screen.dart';
-import 'pos_screen.dart' show showPosCancelSheet;
+import 'pos_screen.dart' show posRefundIdentity, showPosCancelSheet;
 
 Future<void> showPosDaySheet(BuildContext context, Membership m) =>
     showModalBottomSheet<void>(
@@ -72,17 +72,17 @@ class _PosDaySheetState extends State<_PosDaySheet> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const SheetTitle('點單收款'),
-            // 銷售分析（ops 0285）：哪樣賣最多、幾點最忙
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton.icon(
-                key: const Key('pos-sales-open'),
-                onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership))),
-                icon: const Icon(Icons.bar_chart),
-                label: const Text('銷售分析：排行、時段'),
+            if (posSalesVisible(widget.membership))
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  key: const Key('pos-sales-open'),
+                  onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(builder: (_) => PosSalesScreen(membership: widget.membership))),
+                  icon: const Icon(Icons.bar_chart),
+                  label: const Text('銷售分析：排行、時段'),
+                ),
               ),
-            ),
             Row(children: [
               IconButton(
                   key: const Key('pos-day-prev'),
@@ -274,13 +274,11 @@ class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
                           );
                         }
                         final o = list[i];
-                        final t = o.createdAt;
-                        final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
                         return ListTile(
                           key: Key('pos-day-order-${o.id}'),
                           contentPadding: EdgeInsets.zero,
-                          title: Text('第 ${o.number} 號・$hm・${ntd(o.total)}'),
-                          subtitle: Text(_state(o),
+                          title: Text('第 ${o.number} 號・${ntd(o.total)}'),
+                          subtitle: Text('${_state(o)}\n${posRefundIdentity(o)}',
                               style: TextStyle(color: o.isPaid ? AppColors.muted : AppColors.warn)),
                           trailing: canRefund && o.isPaid && o.status != 'cancelled'
                               ? TextButton(

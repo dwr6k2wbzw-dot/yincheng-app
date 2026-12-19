@@ -2,12 +2,13 @@
 window.YC = {
   url: 'https://yfulcyeoqavqarpfnznw.supabase.co',
   key: 'sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y', // 公開金鑰（publishable），本來就放在網頁裡
-  async rpc(fn, args) {
+  async rpc(fn, args, expectedArrival) {
     let r;
     try {
       r = await fetch(this.url + '/rest/v1/rpc/' + fn, {
         method: 'POST',
-        headers: { apikey: this.key, 'Content-Type': 'application/json' },
+        headers: { apikey: this.key, 'Content-Type': 'application/json',
+          ...(expectedArrival ? { 'X-Client-Info': 'yc-book/' + expectedArrival } : {}) },
         body: JSON.stringify(args),
       });
     } catch (_) {
@@ -21,8 +22,13 @@ window.YC = {
       const e = new Error((body && body.message) || '連線失敗，請稍後再試');
       e.code = body && body.code;
       // 沒有資料庫的回覆（閘道逾時等）：一樣不知道有沒有送到
-      if (!body || !body.message) e.net = true;
+      if (r.status >= 500 || r.status === 408 || !body || !body.message) e.net = true;
       throw e;
+    }
+    // 閘道回 200 但內容被截斷、沒有取消碼，也無法確定是否已經成立。
+    if (fn === 'book_reservation' && (!body || typeof body.token !== 'string' || !body.token.trim() ||
+        !body.date || !body.time || !Number.isInteger(body.party) || !body.name)) {
+      throw Object.assign(new Error('無法確認訂位結果'), { net: true });
     }
     return body;
   },

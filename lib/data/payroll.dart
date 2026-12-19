@@ -847,6 +847,10 @@ bool _lsaEq(LsaHours a, LsaHours b) =>
     a.rest3 == b.rest3 && a.hol == b.hol && a.holDays == b.holDays;
 
 /// 一次帶入班表時數（BIZ-1218 #17：沒開打卡的店，每個兼職要一個一個點開、帶入、捲到底存）：
+/// 沒有打卡基準時，舊草稿的 lsa_manual 可能一直是 false，不能用班表取代已填的加給。
+bool keepScheduleExtras(PayrollRow row) =>
+    row.lsaManual || (row.lsaAuto == null && !row.lsa.isZero);
+
 /// 時薪、日薪，還是草稿、可以改、沒有打卡帶入值，**還沒手動改過時數／天數**，班表算得出來而且跟現在的不一樣的人。
 /// 手動改過的不列（老闆自己決定的數字不蓋掉）
 List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> rows, PayrollEstimate? est) {
@@ -860,7 +864,7 @@ List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> 
     if (f == null) continue;
     final now = (daily ? r.days : r.hours) ?? 0;
     // CR-HR-01：時數一樣但加給跟班表不一樣（沒手動改過）也要帶
-    final lsaDiff = r.lsaApplies && !r.lsaManual && f.lsa != null && !_lsaEq(f.lsa!, r.lsa);
+    final lsaDiff = r.lsaApplies && !keepScheduleExtras(r) && f.lsa != null && !_lsaEq(f.lsa!, r.lsa);
     if ((now - f.value).abs() < 1e-9 && !lsaDiff) continue;
     out.add((row: r, fill: f));
   }

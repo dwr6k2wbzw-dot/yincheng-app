@@ -64,6 +64,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, _friendly(e), error: true);
+      if (mounted && (e is StaleWrite || staleWriteOf(e) != null)) await _load();
     }
   }
 
@@ -1045,6 +1046,8 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
       await _run(
           () => _repo.savePosGroup(_store,
                   id: g?.id,
+                  expectedGroup: g,
+                  active: g?.active ?? true,
                   name: name.text,
                   min: min,
                   max: max,
@@ -1057,6 +1060,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                           priceDelta:
                               int.tryParse(p.text.replaceAll(',', '')) ?? 0,
                           soldOut: o.soldOut,
+                          active: o.active,
                           // 套餐連到餐點的選項（ops 0285）改名字、加價照樣連著
                           itemId: o.itemId)
                   ],

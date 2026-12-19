@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../app_state.dart';
 import '../data/data_changes.dart';
@@ -225,7 +224,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     '${x.row.payType == 'daily' ? '天' : '小時'}${x.fill.untimed > 0 ? '（${x.fill.untimed} 班沒設時間，沒算進去）' : ''}'),
               ),
             const SizedBox(height: 6),
-            Text('手動改過時數、天數的人不在這裡，不會被蓋掉。存好還是可以點那個人再改。',
+            Text('手動改過時數、天數的人不在這裡。未填的加給會照班表帶入，已手填的加給會保留。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ]),
         ),
@@ -243,7 +242,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
     try {
       for (final x in list) {
         final r = x.row;
+        final version = r.updatedAtRaw;
+        if (version == null || version.isEmpty) throw const StaleWrite('讀不到薪資版本，請重讀後再試。');
         await repo.savePayrollEntry(widget.membership.storeId, r.personId, d.month,
+            expectUpdatedAt: version,
             days: r.payType == 'daily' ? x.fill.value : null,
             hours: r.payType == 'hourly' ? x.fill.value : null,
             bonus: r.bonus,
@@ -251,14 +253,30 @@ class _PayrollScreenState extends State<PayrollScreen> {
             deduction: r.deduction,
             extras: r.extras,
             // CR-HR-01：照班表帶入時，加給也照班表（手動改過加給的不蓋）
-            lsa: !r.lsaApplies ? null : (!r.lsaManual && x.fill.lsa != null ? x.fill.lsa : r.lsa),
+            lsa: !r.lsaApplies ? null : (!keepScheduleExtras(r) && x.fill.lsa != null ? x.fill.lsa : r.lsa),
             note: r.note,
             reason: '照班表一次帶入');
         done++;
       }
       if (mounted) showMessage(context, '已照班表帶入 $done 人', top: true);
     } catch (e) {
-      if (mounted) showMessage(context, '帶入了 $done 人，${list[done].row.name} 沒存成功：${friendlyError(e)}', error: true);
+      if (mounted) {
+        final saved = list.take(done).map((x) => x.row.name).join('、');
+        final pending = list.skip(done).map((x) => x.row.name).join('、');
+        await showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: const Text('整批帶入已停止'),
+            content: SingleChildScrollView(child: Text([
+              e is StaleWrite ? e.message : friendlyError(e),
+              if (done > 0) '已存 $done 人：$saved',
+              '未確認存入或尚未處理：$pending',
+              '請重讀後確認薪資再帶入。',
+            ].join('\n\n'))),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('重讀'))],
+          ),
+        );
+      }
     } finally {
       markOverviewDataChanged();
       if (mounted) {
@@ -1011,7 +1029,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   }
 
   static String _fmt(double? v) => v == null || v == 0 ? '' : _n(v);
-  static double? _parse(TextEditingController c) => c.text.trim().isEmpty ? null : double.tryParse(c.text.trim());
+  double? _parse(TextEditingController c) {
+    final (decimals, max) = _rules[c]!;
+    if (payrollNumberError(c.text, decimals: decimals, max: max) != null) return null;
+    return double.tryParse(c.text.trim());
+  }
 
   /// 各欄位的小數位數與上限，照 ops 0110 payroll_entries 欄位定義：
   /// 天數 numeric(4,1) 0–31；時數 0–744、加班 0–400（都要 0.5 的倍數，見 [_halfError]）；金額 numeric(10,2)
@@ -1117,6 +1139,41 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     _lR3.text = t(x.rest3);
     _lHol.text = t(x.hol);
     _lHolDays.text = t(x.holDays);
+  }
+
+  bool _editedExtras = false;
+
+  Future<void> _fillSchedule(ScheduleFill f) async {
+    final next = r.lsaApplies ? f.lsa : null;
+    var replace = next != null && !_lsaSame(next);
+    if (next != null && replace && (_editedExtras || keepScheduleExtras(r))) {
+      const labels = ['平日第 9–10 小時', '平日第 11 小時起', '休息日前 2 小時', '休息日第 3–8 小時', '休息日第 9 小時起', '國定假日時數', '國定假日天數'];
+      final values = [next.ot1, next.ot2, next.rest1, next.rest2, next.rest3, next.hol, next.holDays];
+      final fields = _lsaCtrls;
+      final choice = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('也要更換已填的加給嗎？'),
+          content: SingleChildScrollView(child: Text([
+            '目前填的 → 班表',
+            for (var i = 0; i < fields.length; i++)
+              if (_error(fields[i]) != null || (_parse(fields[i]) ?? 0) != values[i])
+                '${labels[i]}：${fields[i].text.isEmpty ? '0' : fields[i].text} → ${_n(values[i])}',
+          ].join('\n'))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
+            TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('改用班表加給')),
+            FilledButton(onPressed: () => Navigator.pop(c, false), child: const Text('保留已填加給')),
+          ],
+        ),
+      );
+      if (!mounted || choice == null) return;
+      replace = choice;
+    }
+    setState(() {
+      _qty.text = _n(f.value);
+      if (replace && next != null) _setLsa(next);
+    });
   }
 
   /// 沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
@@ -1346,12 +1403,14 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     }
   }
 
-  Widget _num(TextEditingController c, String label, {String? helper}) => TextField(
+  Widget _num(TextEditingController c, String label, {String? helper}) => NumberField(
         controller: c,
         enabled: r.editable,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        inputFormatters: [payrollNumberFormatter],
-        onChanged: (_) => setState(() {}),
+        decimals: true,
+        keepInvalid: true,
+        onChanged: (_) => setState(() {
+          if (_lsaCtrls.contains(c)) _editedExtras = true;
+        }),
         decoration: InputDecoration(
             labelText: label, helperText: helper, helperMaxLines: 3, errorText: _error(c), errorMaxLines: 2),
       );
@@ -1385,10 +1444,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 autofocus: true,
                 maxLength: payItemLabelMax,
                 decoration: InputDecoration(labelText: '項目名稱', hintText: income ? '例如：交通津貼' : '例如：制服費')),
-            TextField(
+            NumberField(
                 controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                inputFormatters: [payrollNumberFormatter],
+                decimals: true,
+                keepInvalid: true,
+                onChanged: (text) => set(() => err = payrollNumberError(text, decimals: 2, max: 9999999)),
                 decoration: InputDecoration(labelText: '金額', errorText: err, errorMaxLines: 2)),
           ]),
           actions: [
@@ -1510,11 +1570,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             alignment: Alignment.centerLeft,
             child: TextButton.icon(
                 key: const Key('payroll-fill-schedule'),
-                onPressed: () => setState(() {
-                      _qty.text = _n(f.value);
-                      // CR-HR-01：加班、休息日、國定假日的加給也照班表帶入
-                      if (r.lsaApplies && f.lsa != null) _setLsa(f.lsa!);
-                    }),
+                onPressed: () => _fillSchedule(f),
                 icon: const Icon(Icons.event_note_outlined, size: 18),
                 label: Text('帶入班表的 ${_n(f.value)} $unit')),
           ),

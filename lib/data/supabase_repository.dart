@@ -330,7 +330,7 @@ class SupabaseRepository implements Repository {
     final params = {'p_store': storeId, 'p_user': userId, 'p_perms': perms, 'p_label': label};
     try {
       final r = await _db.rpc('member_set_perms', params: {...params, if (expect != null) 'p_expect': expect});
-      return parsePerms(r);
+      return SavedMemberPerms.fromRpc(r);
     } on PostgrestException catch (e) {
       // 資料庫還沒 0304：不帶 p_expect 照舊存
       if (expect == null || (e.code != 'PGRST202' && e.code != '42883')) rethrow;
@@ -1735,13 +1735,25 @@ class SupabaseRepository implements Repository {
   }
 
   @override
+  Future<ShiftPhotoPreview> shiftPhotoPreview(String storeId, DateTime month, String draftId) async {
+    final start = DateTime(month.year, month.month);
+    final row = await _db.rpc('shift_photo_preview', params: {
+      'p_store': storeId, 'p_month': _day.format(start), 'p_id': draftId,
+    });
+    if (row is! Map) throw const StaleWrite('照片草稿已變更或無法讀取，請重新整理。');
+    return ShiftPhotoPreview.fromRow(start, draftId, row.cast<String, dynamic>());
+  }
+
+  @override
   Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion}) async {
+    if (monthVersion == null || notesVersion == null || notesVersion.isEmpty || d.processedAtRaw == null) {
+      throw const StaleWrite('班表版本不完整，請重讀後再試。');
+    }
     final n = await _db.rpc('apply_shift_draft', params: {
       'p_id': d.id,
       'p_expected': d.processedAtRaw,
-      // ops 0308：兩個都拿到才帶（資料庫還沒 0308 時 shiftNotesVersion 是 null，就照舊）
-      if (monthVersion != null && notesVersion != null) 'p_month_version': monthVersion,
-      if (monthVersion != null && notesVersion != null) 'p_notes_version': notesVersion,
+      'p_month_version': monthVersion,
+      'p_notes_version': notesVersion,
     });
     return (n as num?)?.toInt() ?? 0;
   }
@@ -3295,13 +3307,23 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<AssistRecord>> bookingAssistHistory(String storeId) async {
-    final rows = await _db
-        .from('booking_assist_changes')
-        .select('id, applied_at, request, changes, undone_at')
-        .eq('store_id', storeId)
-        .order('applied_at', ascending: false)
-        .limit(20);
-    return [for (final r in rows) AssistRecord.fromRow(r)];
+    const fields = 'id, applied_at, request, changes, undone_at';
+    Future<List<AssistRecord>> read(String columns) async {
+      final rows = await _db
+          .from('booking_assist_changes')
+          .select(columns)
+          .eq('store_id', storeId)
+          .order('applied_at', ascending: false)
+          .limit(20);
+      return [for (final r in rows) AssistRecord.fromRow(r)];
+    }
+
+    try {
+      return await read('$fields, undo_skipped');
+    } on PostgrestException catch (e) {
+      if (e.code != '42703' && e.code != 'PGRST204') rethrow;
+      return read(fields); // 0315 前沒有跳過的日期清單
+    }
   }
 
   @override
@@ -3984,7 +4006,26 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt}) async {
+  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt, bool? restoreAllowOver}) async {
+    if (restoreAllowOver != null) {
+      try {
+        await _db.rpc('reservation_staff_restore', params: {
+          'p_id': id, 'p_status': values['status'],
+          'p_expect_updated_at': expectUpdatedAt, 'p_allow_over': restoreAllowOver,
+        });
+      } on PostgrestException catch (e) {
+        final m = RegExp(r'RESERVATION_FULL：(.+)').firstMatch(e.message);
+        if (m != null) throw ReservationFull(m.group(1)!.trim());
+        if (e.message.contains('RESERVATION_CHANGED')) {
+          throw const StaleWrite('你打開之後，這筆訂位被別人改過了');
+        }
+        if (e.code == 'PGRST202') {
+          throw Exception('message: 目前無法確認名額，請稍後再試,');
+        }
+        rethrow;
+      }
+      return;
+    }
     // 帶打開時的修改時間：打開之後別人改過（人數、桌、狀態）就不存（GPT CR-BK-01）
     var q = _db.from('reservations').update(values).eq('id', id);
     if (expectUpdatedAt != null) q = q.eq('updated_at', expectUpdatedAt);
@@ -4090,7 +4131,8 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<void> saveSpecialDay(String storeId, ReservationSpecialDay d) async {
-    await _db.from('reservation_special_days').upsert({
+    final row = <String, dynamic>{
+      'closed_before_holiday': d.closedBeforeHoliday,
       'store_id': storeId,
       'day': _day.format(d.day),
       'closed': d.closed,
@@ -4098,7 +4140,15 @@ class SupabaseRepository implements Repository {
       'max_guests': d.maxGuests,
       'max_large': d.maxLarge,
       'note': d.note,
-    }, onConflict: 'store_id,day');
+    };
+    try {
+      await _db.from('reservation_special_days').upsert(row, onConflict: 'store_id,day');
+    } on PostgrestException catch (e) {
+      // 舊資料庫沒有前況欄位，照舊保存說明，取消公休時再問。
+      if (e.code != 'PGRST204' && e.code != '42703') rethrow;
+      row.remove('closed_before_holiday');
+      await _db.from('reservation_special_days').upsert(row, onConflict: 'store_id,day');
+    }
   }
 
   @override
@@ -4284,8 +4334,9 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
-      {bool fromSchedule = false}) async {
-    final r = await _db.rpc('attendance_amend_for', params: {
+      {bool fromSchedule = false, String? requestId}) async {
+    final r = await _db.rpc(requestId == null ? 'attendance_amend_for' : 'attendance_amend_for_once', params: {
+      if (requestId != null) 'p_request': requestId,
       'p_store': storeId,
       'p_person': personId,
       'p_type': punchType,
@@ -4887,6 +4938,8 @@ class SupabaseRepository implements Repository {
         'p_note': m.note,
         'p_category': m.category,
         if (m.id == null && requestId != null) 'p_request': requestId,
+        if (m.id == null && requestId != null) 'p_insert_only': true,
+        if (m.id != null && m.updatedAtRaw != null) 'p_expected_at': m.updatedAtRaw,
       }))
         .toString();
     return id;
@@ -5033,9 +5086,18 @@ class SupabaseRepository implements Repository {
   // 對帳單的月份、原信件連結（ops 0249）；資料庫還沒套用時退回舊欄位（App 比資料庫早上線也不壞）
   static const _docCols = '$_docColsBase, period, source_link';
   bool _docColsOld = false;
+  bool _docNoQueuedAt = false;
 
   Future<List<Map<String, dynamic>>> _docSelect(
       Future<List<Map<String, dynamic>>> Function(String cols) q) async {
+    if (!_docNoQueuedAt) {
+      try {
+        return await q('$_docCols, queued_at');
+      } on PostgrestException catch (e) {
+        if (e.code != '42703') rethrow;
+        _docNoQueuedAt = true;
+      }
+    }
     if (!_docColsOld) {
       try {
         return await q(_docCols);
@@ -5346,12 +5408,15 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
-      List<String> removedIds = const []}) async {
+      List<String> removedIds = const [], PosOptionGroup? expectedGroup}) async {
     // 一個交易存好；只刪畫面上按了刪的選項（ops 0308，GPT CR-POS-12、13）
     final r = await _db.rpc('pos_group_save', params: {
       'p_store': storeId,
       'p_id': id,
-      'p_row': {'name': name.trim(), 'min_select': min, 'max_select': max, 'active': active},
+      'p_row': {
+        'name': name.trim(), 'min_select': min, 'max_select': max, 'active': active,
+        if (expectedGroup != null) 'expected': expectedGroup.editSnapshot,
+      },
       'p_options': [
         for (final o in options)
           {

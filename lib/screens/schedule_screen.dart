@@ -989,11 +989,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
-  Future<void> _openDraft(ShiftMonth d, ShiftDraft dr) async {
-    final applied = await Navigator.of(context).push<bool>(MaterialPageRoute(
-        builder: (_) => _DraftScreen(storeId: _store, month: _month, current: d, draft: dr, repo: _repo, markBg: _markBg)));
-    if (applied == true && mounted) showMessage(context, '已套用照片上的 ${_month.month} 月班表');
-    _reload();
+  bool _openingDraft = false;
+
+  Future<void> _openDraft(ShiftDraft dr) async {
+    if (_openingDraft) return;
+    final store = _store, month = _month, repo = _repo;
+    _openingDraft = true;
+    try {
+      final preview = await repo.shiftPhotoPreview(store, month, dr.id);
+      if (!mounted || _store != store || _month != month) return;
+      final applied = await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => _DraftScreen(storeId: store, month: month, current: preview.current, draft: preview.draft,
+              monthVersion: preview.monthVersion, notesVersion: preview.notesVersion, repo: repo, markBg: _markBg)));
+      if (applied == true && mounted) showMessage(context, '已套用照片上的 ${month.month} 月班表');
+    } catch (e) {
+      if (mounted) showMessage(context, '讀不到完整的班表預覽，這次沒有套用。請重新整理後再試。', error: true);
+    } finally {
+      _openingDraft = false;
+      if (mounted && _month == month && _store == store) _reload();
+    }
   }
 
   /// 照片辨識草稿卡片（只有老闆／店長看得到）
@@ -1030,7 +1044,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       padding: const EdgeInsets.only(top: 8),
       child: SectionCard(
         child: InkWell(
-          onTap: dr.isReady ? () => _openDraft(d, dr) : (canRead ? _readPhotos : null),
+          onTap: dr.isReady ? () => _openDraft(dr) : (canRead ? _readPhotos : null),
           child: Row(children: [
             Icon(icon, color: color),
             const SizedBox(width: 12),
@@ -1935,12 +1949,15 @@ class _DraftScreen extends StatefulWidget {
       {required this.storeId,
       required this.month,
       required this.current,
+      required this.monthVersion,
+      required this.notesVersion,
       required this.draft,
       required this.repo,
       required this.markBg});
   final String storeId;
   final DateTime month;
   final ShiftMonth current;
+  final String monthVersion, notesVersion;
   final ShiftDraft draft;
   final Repository repo;
   final Color? Function(String?) markBg;
@@ -1951,31 +1968,32 @@ class _DraftScreen extends StatefulWidget {
 class _DraftScreenState extends State<_DraftScreen> {
   bool _busy = false;
 
-  /// 打開預覽時的正式班表、備註版本：套用時帶回去，之後有人改了就不蓋（GPT CR-HR-12）
-  late final Future<(String?, String?)> _versions = () async {
-    try {
-      final r = await Future.wait([
-        widget.repo.shiftMonthVersion(widget.storeId, widget.month),
-        widget.repo.shiftNotesVersion(widget.storeId, widget.month),
-      ]);
-      return (r[0], r[1]);
-    } catch (_) {
-      return (null, null);
-    }
-  }();
-
-  @override
-  void initState() {
-    super.initState();
-    _versions; // 一打開就記下來
-  }
-
   ShiftDraft get _d => widget.draft;
   int get _days => DateTime(widget.month.year, widget.month.month + 1, 0).day;
 
   String? _now(String name, int day) {
     final p = widget.current.people.where((x) => x.name == name).firstOrNull;
     return p == null ? null : widget.current.mark(p.id, day);
+  }
+
+  List<String> get _otherChanges {
+    const labels = ['應休', '原未休特休', '未休／補休', '累計特休'];
+    final changes = <String>[];
+    for (var i = 1; i <= _days; i++) {
+      final old = widget.current.notes[i], next = _d.notes[i];
+      if (old != next) changes.add('$i 日備註：${old ?? '空白'} → ${next ?? '清空'}');
+    }
+    for (final e in _d.stats.entries) {
+      final id = widget.current.people.where((p) => p.name == e.key).firstOrNull?.id;
+      final old = (widget.current.stats[id] ?? const ShiftStats()).values;
+      final next = e.value.values;
+      for (var i = 0; i < labels.length; i++) {
+        if (next[i] != null && next[i] != old[i]) {
+          changes.add('${e.key} ${labels[i]}：${old[i] ?? '空白'} → ${next[i]}');
+        }
+      }
+    }
+    return changes;
   }
 
   /// 跟目前班表不同的格子數（含目前有、照片上沒有的）
@@ -2036,6 +2054,7 @@ class _DraftScreenState extends State<_DraftScreen> {
           else '會把照片上的 ${_d.cellCount} 格排進 ${widget.month.month} 月班表。',
           if (_newPeople.isNotEmpty) '會新增班表人員：${_newPeople.join('、')}。',
           if (_dropped.isNotEmpty) '${_dropped.join('、')} 不在照片上，這個月的班會清空。',
+          if (_otherChanges.isNotEmpty) '備註或統計也會更動 ${_otherChanges.length} 項，請先確認預覽中的差異。',
           '套用後還是可以點格子修改。',
         ].join('\n\n')),
         actions: [
@@ -2047,8 +2066,7 @@ class _DraftScreenState extends State<_DraftScreen> {
     if (ok != true) return;
     setState(() => _busy = true);
     try {
-      final v = await _versions;
-      await widget.repo.applyShiftDraft(_d, monthVersion: v.$1, notesVersion: v.$2);
+      await widget.repo.applyShiftDraft(_d, monthVersion: widget.monthVersion, notesVersion: widget.notesVersion);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -2121,6 +2139,11 @@ class _DraftScreenState extends State<_DraftScreen> {
             '${widget.current.marks.values.any((m) => m.isNotEmpty) ? '框起來的是跟目前班表不同的格子（$_changed 格）。' : ''}'
             '文字辨識可能讀錯，請對照照片看過再套用。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        if (_otherChanges.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Text('備註與統計的變更', style: TextStyle(color: AppColors.warn)),
+          for (final change in _otherChanges) Text(change),
+        ],
         if (_d.warnings.isNotEmpty) ...[
           const SizedBox(height: 10),
           SectionCard(

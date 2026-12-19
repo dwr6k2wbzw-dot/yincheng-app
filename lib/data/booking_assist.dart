@@ -67,10 +67,13 @@ class AssistChange {
       // 第 2 階段 B（ops 0271）：一天的營收記錯日期，整筆移到正確的那天（金額、來客數不變）
       case 'revenue_date':
         final amt = raw['amount'];
+        final refund = raw['refund'];
+        final net = raw['net'];
         final g = raw['guests'];
         return [
           '營收的日期',
           if (amt is num) '${money.format(amt)} 元',
+          if (refund is num && refund != 0 && net is num) '退款 ${money.format(refund)} 元・淨額 ${money.format(net)} 元',
           if (g is num && g > 0) '來客 ${g.toInt()} 位',
         ].join('・');
       default:
@@ -171,19 +174,22 @@ class AssistReply {
       );
 }
 
-/// 套用過的一筆（可以整筆改回去）
+/// 套用過的一筆。改回時，已過去的訂位日期會跳過。
 class AssistRecord {
   const AssistRecord(
       {required this.id,
       required this.appliedAt,
       this.request,
       required this.changes,
-      this.undoneAt});
+      this.undoneAt,
+      this.undoSkipped = const []});
   final String id;
   final DateTime appliedAt;
   final String? request;
   final List<AssistChange> changes;
   final DateTime? undoneAt;
+  final List<String> undoSkipped;
+  bool get partiallyUndone => undoneAt != null && undoSkipped.isNotEmpty;
   factory AssistRecord.fromRow(Map<String, dynamic> r) => AssistRecord(
         id: r['id'] as String,
         appliedAt: DateTime.parse(r['applied_at'] as String).toLocal(),
@@ -195,6 +201,10 @@ class AssistRecord {
         undoneAt: r['undone_at'] == null
             ? null
             : DateTime.parse(r['undone_at'] as String).toLocal(),
+        undoSkipped: [
+          for (final d in (r['undo_skipped'] as List? ?? const []))
+            if (d is String) d,
+        ],
       );
 }
 

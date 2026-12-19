@@ -1,3 +1,5 @@
+import 'dart:collection';
+
 import '../config.dart';
 import 'models.dart';
 
@@ -72,6 +74,19 @@ Map<String, bool> parsePerms(Object? raw) {
     for (final e in raw.entries)
       if (e.value is bool && permArea('${e.key}') != null) '${e.key}': e.value as bool,
   };
+}
+
+/// 0313：仍能當成有效權限 Map 使用。下一次比對用伺服器實際保存的原始值。
+class SavedMemberPerms extends UnmodifiableMapView<String, bool> {
+  final Map<String, bool> stored;
+  SavedMemberPerms(Map<String, bool> effective, this.stored) : super(effective);
+
+  static Map<String, bool> fromRpc(Object? raw) {
+    final effective = parsePerms(raw);
+    return raw is Map && raw['_stored'] is Map
+        ? SavedMemberPerms(effective, parsePerms(raw['_stored']))
+        : effective;
+  }
 }
 
 /// 開關怎麼一句話講完：沒調過＝照身分；調過＝打開了哪些、關掉了哪些
@@ -202,3 +217,6 @@ bool revenueMoneyVisible(Membership m, {required bool staffMoney, required bool 
   if (r == null || !r.canSeeRevenue) return false;
   return canSeeMoneyFor(r, staffMoney: staffMoney, saas: saas, area: 'revenue');
 }
+
+/// 0304：今日收款另看全店金額設定，銷售分析只給營收區的老闆和店長。
+bool posSalesVisible(Membership m) => m.inArea('revenue')?.isManager == true;

@@ -98,6 +98,35 @@ StaleWrite? staleWriteOf(Object e) {
   return m == null ? null : StaleWrite(m.group(1)!.trim());
 }
 
+/// 空班表的 monthVersion 為空字串，null 則代表讀取失敗，不能套用。
+class ShiftPhotoPreview {
+  const ShiftPhotoPreview(this.current, this.draft, this.monthVersion, this.notesVersion);
+  final ShiftMonth current;
+  final ShiftDraft draft;
+  final String monthVersion;
+  final String notesVersion;
+
+  factory ShiftPhotoPreview.fromRow(DateTime month, String draftId, Map<String, dynamic> row) {
+    final mv = row['month_version'], nv = row['notes_version'];
+    if (mv is! String || nv is! String || nv.isEmpty || row['draft'] is! Map) {
+      throw const StaleWrite('班表版本不完整，請重讀後再試。');
+    }
+    final draft = ShiftDraft.fromRow((row['draft'] as Map).cast<String, dynamic>());
+    if (draft.id != draftId || !draft.isReady || draft.processedAtRaw == null) {
+      throw const StaleWrite('照片草稿已變更，請重讀後再試。');
+    }
+    final people = [for (final p in row['people'] as List) ShiftPerson.fromRow((p as Map).cast<String, dynamic>())];
+    final marks = <String, Map<int, String>>{};
+    for (final e in row['entries'] as List) {
+      (marks[e[0] as String] ??= {})[e[1] as int] = e[2] as String;
+    }
+    final notes = {for (final e in (row['notes'] as Map).entries) int.parse(e.key as String): e.value as String};
+    final stats = {for (final e in (row['stats'] as Map).entries) e.key as String: ShiftStats.fromRow(e.value as Map)};
+    final photos = [for (final p in row['photos'] as List) ShiftPhoto(p[0] as String, p[1] as String, null)];
+    return ShiftPhotoPreview(ShiftMonth(month, people, marks, notes, stats, photos, draft), draft, mv, nv);
+  }
+}
+
 enum RevenueConflictKind { changed, added, deleted }
 
 class RevenueConflict implements Exception {
@@ -443,6 +472,8 @@ abstract class Repository {
   /// api 模式：叫後臺立刻辨識這個月的照片（成功回讀到幾格；照片途中有變動回 null，請再按一次）
   Future<int?> readShiftPhotos(String storeId, DateTime month);
   Future<void> deleteShiftPhoto(String photoId); // 0070：一個月多張，刪掉其中一張
+  /// 照片、正式班表、備註、統計與版本必須一起讀，缺一不可。
+  Future<ShiftPhotoPreview> shiftPhotoPreview(String storeId, DateTime month, String draftId);
   /// 套用照片辨識草稿（0070）：整月換成照片上的班，回傳寫入格數
   /// [monthVersion]、[notesVersion]＝打開預覽時的正式班表、備註版本：不一樣就不套用（GPT CR-HR-12）
   Future<int> applyShiftDraft(ShiftDraft d, {String? monthVersion, String? notesVersion});
@@ -763,7 +794,7 @@ abstract class Repository {
   /// 資料庫鎖住後再算一次名額（ops 0308，GPT CR-BK-08）：超過了而且 [allowOver] 是 false 就丟 [ReservationFull]
   Future<void> addReservation(String storeId,
       {required DateTime date, required String time, required int party, required String name, required String phone, String? email, String? note, List<String> tableIds = const [], bool walkIn = false, bool allowOver = false});
-  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt});
+  Future<void> updateReservation(String id, Map<String, dynamic> values, {String? expectUpdatedAt, bool? restoreAllowOver});
   // 0061 時間軸：桌位、現場客
   Future<List<ReservationTable>> reservationTables(String storeId);
   Future<void> saveReservationTable(String storeId, ReservationTable t);
@@ -800,7 +831,7 @@ abstract class Repository {
   /// 老闆、店長替別人補登並直接核准（ops 0298，CR-HR-30）。回 true＝已核准算數；
   /// false＝送出了但沒辦法直接核准（例如這個人這個月補登太多次，要老闆核准），留在待審
   Future<bool> amendFor(String storeId, String personId, String punchType, DateTime at, String reason,
-      {bool fromSchedule = false});
+      {bool fromSchedule = false, String? requestId});
   /// 店長、老闆核准或退回（退回要寫原因）
   Future<void> decideAmendment(String id, bool approve, {String? note});
   /// 待確認的打卡：確認或不採用（要原因，可以再改）
@@ -1081,11 +1112,11 @@ abstract class Repository {
   Future<void> deletePosItem(String id);
   /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
-  /// 新增或修改選項群組（連同裡面的選項：沒列到的舊選項刪掉）；回傳 id
+  /// 新增或修改選項群組。傳回原本的 [expectedGroup]，若已變動就不儲存。
   /// 一個交易存好（ops 0308）；[removedIds]＝畫面上按了刪的選項（只刪這些，別台剛加的留著，GPT CR-POS-12）
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
-      List<String> removedIds = const []});
+      List<String> removedIds = const [], PosOptionGroup? expectedGroup});
   /// 同一類都用一樣的選項：只換這幾樣餐點的選項連結，名字、價格不動（GPT CR-POS-11）
   Future<void> setPosItemsGroups(String storeId, List<String> itemIds, List<String> groupIds);
   Future<void> deletePosGroup(String id);

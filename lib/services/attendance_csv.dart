@@ -17,8 +17,12 @@ String csvCell(String? v) {
   return RegExp(r'[",\r\n]').hasMatch(safe) ? '"${safe.replaceAll('"', '""')}"' : safe;
 }
 
+bool inAttendanceRange(AttendanceExportRow row, DateTime? from, DateTime? to) =>
+    (from == null || calendarDaysBetween(from, row.businessDate) >= 0) &&
+    (to == null || calendarDaysBetween(row.businessDate, to) >= 0);
+
 /// [now]：判斷漏打下班用（上班卡之後 14 小時內沒有下班卡；同「原始紀錄」分頁的 [missingOutPunchIds]）
-String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
+String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now, DateTime? from, DateTime? to}) {
   final day = DateFormat('yyyy-MM-dd'), time = DateFormat('yyyy-MM-dd HH:mm:ss');
   // 第四份報告 Q18：漏打下班的上班卡，原始紀錄寫「這段不計入工時」，CSV 原本卻寫「計入工時」
   final missing = missingOutPunchIds(rows, now ?? DateTime.now());
@@ -29,6 +33,7 @@ String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
     ].map(csvCell).join(','))
     ..write('\r\n');
   for (final r in rows) {
+    if (!inAttendanceRange(r, from, to)) continue;
     out
       ..write([
         day.format(r.businessDate),
@@ -54,8 +59,8 @@ String buildAttendanceCsv(List<AttendanceExportRow> rows, {DateTime? now}) {
   return out.toString();
 }
 
-Uint8List attendanceCsvBytes(List<AttendanceExportRow> rows, {DateTime? now}) =>
-    Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(buildAttendanceCsv(rows, now: now))]);
+Uint8List attendanceCsvBytes(List<AttendanceExportRow> rows, {DateTime? now, DateTime? from, DateTime? to}) =>
+    Uint8List.fromList([0xEF, 0xBB, 0xBF, ...utf8.encode(buildAttendanceCsv(rows, now: now, from: from, to: to))]);
 
 String attendanceCsvName(String store, DateTime from, DateTime to) {
   final f = DateFormat('yyyyMMdd');

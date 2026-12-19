@@ -217,6 +217,8 @@ String? payableDayError(String raw) {
 /// [fromMonth]／[untilMonth]：從哪個月的帳到哪個月的帳（帳下個月付）；只有這個月＝兩個一樣；每個月都有＝[untilMonth] 空白
 class PayableManual {
   final String? id;
+  final String? requestId;
+  final String? updatedAtRaw;
   final String name;
   final double amount;
   final int payDay;
@@ -231,6 +233,8 @@ class PayableManual {
   final String category;
   const PayableManual({
     this.id,
+    this.requestId,
+    this.updatedAtRaw,
     required this.name,
     required this.amount,
     required this.payDay,
@@ -246,6 +250,8 @@ class PayableManual {
 
   factory PayableManual.fromRow(Map<String, dynamic> r) => PayableManual(
         id: r['id'] as String?,
+        requestId: r['request_id'] as String?,
+        updatedAtRaw: r['updated_at'] as String?,
         name: r['name'] as String? ?? '',
         amount: (r['amount'] as num?)?.toDouble() ?? 0,
         payDay: (r['pay_day'] as num?)?.toInt() ?? 10,

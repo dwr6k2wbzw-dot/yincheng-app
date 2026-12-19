@@ -55,21 +55,15 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   /// 能不能調：看的人是老闆、對象不是老闆、不是打卡平板、沒被停權
   bool get _editable => _viewerIsOwner && !_isOwnerTarget && !_m.kiosk && _m.active;
 
-  /// 沒調過時這一塊開不開：調過的那塊預設就是反過來（資料庫只存跟預設不一樣的）
-  bool _defaultOf(String k) => _perms.containsKey(k) ? !_perms[k]! : (_effective[k] ?? false);
-
   Future<void> _save(Map<String, bool> next, {String? label, required String busy, String? okText}) async {
     final repo = AppScope.of(context).repo;
     setState(() => _saving = busy);
     try {
       final eff = await repo.setMemberPerms(widget.viewer.storeId, _m.userId, next, label: label, expect: _sent);
-      _sent = next;
+      _sent = eff is SavedMemberPerms ? eff.stored : next;
       if (!mounted) return;
       setState(() {
-        _perms = {
-          for (final e in next.entries)
-            if (eff.isEmpty || eff[e.key] == e.value) e.key: e.value
-        };
+        _perms = _sent;
         if (eff.isNotEmpty) _effective = eff;
         _label = label;
         _changed = true;
@@ -85,14 +79,9 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
   void _toggle(String k, bool on) {
     final next = Map<String, bool>.of(_perms);
     final other = k == 'accounts' ? 'revenue' : 'accounts';
-    final otherWas = _perms[other] ?? _defaultOf(other);
-    for (final e in permLinked(k, on).entries) {
-      if (e.value == _defaultOf(e.key)) {
-        next.remove(e.key);
-      } else {
-        next[e.key] = e.value;
-      }
-    }
+    final otherWas = _effective[other] ?? false;
+    // 全店預設可能已改變，讓資料庫依當下預設處理，不能把已保存值的反面視為預設。
+    next.addAll(permLinked(k, on));
     final a = permArea(k)!;
     // 依「現在這樣他能做什麼」講結果，不講技術名詞
     _save(next, label: _label, busy: k, okText: '已儲存：$_name${on ? a.on : a.off}${permLinkedNote(k, on, otherWas: otherWas)}');

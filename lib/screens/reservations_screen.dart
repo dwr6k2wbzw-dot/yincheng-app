@@ -255,13 +255,28 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   }
 
   /// 執行並顯示結果；成功回 true
-  Future<bool> _run(Future<void> Function() f, String ok) async {
+  Future<bool> _run(Future<void> Function() f, String ok, {Future<void> Function()? restoreOver}) async {
     try {
       await f();
       if (!mounted) return true; // 已經離開這個畫面（Codex 審查）
       showMessage(context, ok);
       _reload();
       return true;
+    } on ReservationFull catch (full) {
+      if (!mounted || restoreOver == null) return false;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('剛剛有人訂走了'),
+          content: Text('${full.message}\\n還是要恢復訂位嗎？'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('還是要改')),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return false;
+      return _run(restoreOver, ok);
     } on StaleWrite catch (st) {
       // 打開之後別人改過這筆（GPT CR-BK-01）：沒存，重讀讓畫面換成最新的
       if (mounted) showMessage(context, '${st.message}，已換成最新的，請再確認一次', error: true);
@@ -1133,7 +1148,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       }
     }
     // 從「取消／未到」改回有效：先檢查那個時段還有沒有名額（Codex 審查）
-    if (!r.active && (v == 'confirmed' || v == 'arrived')) {
+    final restoring = !r.active && (v == 'confirmed' || v == 'arrived');
+    var allowOver = false;
+    if (restoring) {
       try {
         final settings = await _repo.reservationSettings(_store);
         final same = await _repo.reservations(_store, r.date, r.date);
@@ -1160,6 +1177,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             ),
           );
           if (ok != true) return;
+          allowOver = true;
         }
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -1167,8 +1185,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       }
     }
     if (!mounted) return;
-    final done = await _run(() => _repo.updateReservation(r.id, {'status': v}, expectUpdatedAt: r.updatedAtRaw),
-        '已改成「${reservationStatusLabel[v]}」');
+    Future<void> save(bool over) => _repo.updateReservation(r.id, {'status': v},
+        expectUpdatedAt: r.updatedAtRaw, restoreAllowOver: restoring ? over : null);
+    final done = await _run(() => save(allowOver), '已改成「${reservationStatusLabel[v]}」',
+        restoreOver: restoring && !allowOver ? () => save(true) : null);
     // 入座成功、還沒排桌：順便排桌（失敗就不開；Codex 審查）
     if (done && v == 'arrived' && r.tableIds.isEmpty && _tables.any((t) => t.active) && mounted) {
       await _assignTables(r);
@@ -1385,7 +1405,24 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   // 公版：漏填的寫在那一欄下面、捲到那一欄（試用報告 2026-12-02 B：送出才在底部說必填）；隱城／小城外照舊用提示條
   static const _inline = AppConfig.selfSignup;
   /// 現場客：選了「現場客」快選，或改的這筆本來就是現場客（改了稱呼也一樣；GPT CR-BK-07）
-  bool _walkInFor(String raw) => raw == _walkInName || (widget.existing?.walkIn ?? false);
+  bool _walkInFor(String raw) => widget.existing?.walkIn ?? (raw == _walkInName);
+  (DateTime, String)? _walkInSelection;
+
+  void _pickWalkIn(bool selected) => setState(() {
+    _title = null;
+    _nameErr = null;
+    _phoneErr = null;
+    _name.text = selected ? _walkInName : '';
+    _walkInSelection = null;
+    if (selected && !_editing) {
+      final slot = walkInSlot(taipeiNow());
+      if (!sameDay(slot.$1, _date)) _tableIds = [];
+      _walkInSelection = slot;
+      _date = slot.$1;
+      _time = slot.$2;
+      _timeErr = null;
+    }
+  });
   String? _timeErr, _nameErr, _phoneErr;
   final _timeKey = GlobalKey(), _nameKey = GlobalKey(), _phoneKey = GlobalKey();
 
@@ -1439,10 +1476,16 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   Future<void> _save() async {
     if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
     // 先把表單內容固定下來，檢查名額期間就算有人改欄位，也不會混用新舊值（Codex 審查）
-    final date = _date;
-    final time = _time;
-    final party = _party;
     final raw = _name.text.trim();
+    final walkIn = !_editing && _walkInFor(raw);
+    final now = walkInSlot(taipeiNow());
+    if (walkIn && ((_date, _time) != _walkInSelection || !sameDay(_date, now.$1))) {
+      showMessage(context, '現場客只能現在入座，請重選現場客或改用一般訂位', error: true);
+      return;
+    }
+    final date = walkIn ? now.$1 : _date;
+    final time = walkIn ? now.$2 : _time;
+    final party = _party;
     final title = _title;
     final name = withTitle(raw, title);
     final phone = _phone.text.trim();
@@ -1542,9 +1585,13 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
         }, expectUpdatedAt: ex.updatedAtRaw);
       } else {
         // 選了「現場客」：記成真的現場客（不佔網路訂位名額、不會被標未到；GPT CR-BK-07）
-        Future<void> add(bool allowOver) => repo.addReservation(widget.membership.storeId,
-            date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds,
-            walkIn: _walkInFor(raw), allowOver: allowOver);
+        Future<void> add(bool allowOver) async {
+          final slot = walkIn ? walkInSlot(taipeiNow()) : (date, time);
+          if (!sameDay(slot.$1, date)) throw Exception('message: 已換日，請重選現場客,');
+          await repo.addReservation(widget.membership.storeId,
+              date: date, time: slot.$2, party: party, name: name, phone: phone, email: email, note: note, tableIds: tableIds,
+              walkIn: walkIn, allowOver: allowOver);
+        }
         try {
           // 上面問過「還是要新增」＝已經同意超收
           await add(over.isNotEmpty);
@@ -1619,12 +1666,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
             label: const Text(_walkInName),
             selected: _name.text.trim() == _walkInName,
             showCheckmark: false,
-            onSelected: (v) => setState(() {
-              _title = null;
-              _nameErr = null;
-              _phoneErr = null;
-              _name.text = v ? _walkInName : '';
-            }),
+            onSelected: _pickWalkIn,
           ),
         ]),
       ];
@@ -1747,10 +1789,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
                       selected: _name.text.trim() == _walkInName,
                       showCheckmark: false,
                       visualDensity: VisualDensity.compact,
-                      onSelected: (v) => setState(() {
-                        _title = null;
-                        _name.text = v ? _walkInName : '';
-                      }),
+                      onSelected: _pickWalkIn,
                     ),
                   ),
                 ]),
@@ -1852,37 +1891,21 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
     } catch (_) {
       h = StoreHours(closed: _closedDays.toList()..sort(), saas: true);
     }
-    // 打開營業時間之前資料庫存的時段（回來比對那一頁拿掉了哪些）
-    ReservationSettings? prior;
-    try {
-      prior = await repo.reservationSettings(widget.membership.storeId);
-    } catch (_) {}
     if (!mounted) return;
-    final r = await Navigator.of(context)
-        .push<StoreHours>(MaterialPageRoute(builder: (_) => StoreHoursScreen(membership: widget.membership, hours: h)));
+    final r = await Navigator.of(context).push<StoreHours>(MaterialPageRoute(
+      builder: (_) => StoreHoursScreen(
+        membership: widget.membership,
+        hours: h,
+        onSlotsRemoved: (removed) {
+          if (mounted) setState(() => removeSavedSlots(_slots, _wdSlots, removed));
+        },
+      ),
+    ));
     if (r != null && mounted) {
       setState(() => _closedDays
         ..clear()
         ..addAll(r.closed));
     }
-    // 營業時間那一頁可能「一起拿掉」營業時間外的訂位時段：回來只把那一頁拿掉的時段從這頁拿掉，
-    // 這頁還沒存的新增、修改照樣留著（GPT CR-BK-10、Codex P2：原本這頁存檔會把剛拿掉的時段寫回去）
-    final before = prior;
-    if (r == null || before == null) return;
-    try {
-      final fresh = await repo.reservationSettings(widget.membership.storeId);
-      if (fresh == null || !mounted) return;
-      final removed = slotsRemovedBetween(before, fresh);
-      if (removed.isEmpty) return;
-      setState(() {
-        _slots.removeWhere(removed.contains);
-        for (final l in _wdSlots.values) {
-          l.removeWhere(removed.contains);
-        }
-        // 某個星期的時段全被拿掉：跟資料庫一樣改回照平常時段（Codex P2：留著空的會存不了）
-        _wdSlots.removeWhere((_, l) => l.isEmpty);
-      });
-    } catch (_) {}
   }
   late final _party = TextEditingController(text: '${widget.settings.maxParty}');
   late final _days = TextEditingController(text: '${widget.settings.daysAhead}');
