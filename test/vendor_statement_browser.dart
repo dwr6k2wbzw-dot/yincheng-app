@@ -53,12 +53,17 @@ class _Review {
   final calls = <PickedFile>[];
   final returns = <Map<String, dynamic>?>[];
 
-  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, int? paperTotal}) async {
+  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, int? paperTotal, bool reuse = false}) async {
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = Size(width * 3, height * 3);
     addTearDown(tester.view.reset);
     final current = VendorCheck(
       vendor: _vendor, month: _month, snapshot: 'test-version', total: paperTotal,
+      statement: reuse ? VendorCheckStatement(
+        filename: '上次帳單.pdf', fingerprint: sha256.convert(file.bytes).toString(),
+        source: 'text', pages: 1, total: 12075, pageKinds: const ['details'],
+        lines: [VendorCheckLine(row: 2, page: 1, date: _month, number: '0001', cents: 12075)],
+      ) : null,
       rows: [
         VendorCheckRow(id: 'a', day: _month, slip: '0001', cents: 12075, stamp: 'v1'),
         VendorCheckRow(id: 'b', day: DateTime(2026, 11, 2), slip: '0002', cents: -2025, stamp: 'v2'),
@@ -87,7 +92,7 @@ class _Review {
     await tester.tap(find.text('開啟測試帳單'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
-    expect(_control('consent'), findsOneWidget);
+    expect(_control('consent'), reuse ? findsNothing : findsOneWidget);
     expect(calls, isEmpty, reason: '僅選取檔案不可送出辨識');
     expect(returns, isEmpty);
   }
@@ -95,6 +100,16 @@ class _Review {
 
 void registerVendorStatementBrowserTests() {
   group('PDF 與掃描帳單手機審閱', () {
+    testWidgets('重新選取相同內容即使改過檔名，也沿用覆核結果不再送 AI', (tester) async {
+      final view = _Review(() async => _scan());
+      await view.open(tester, reuse: true);
+      expect(find.textContaining('沒有重新上傳'), findsOneWidget);
+      await tester.tap(find.text('回到對帳'));
+      await tester.pumpAndSettle();
+      expect(view.calls, isEmpty);
+      expect(view.returns.single, isNull);
+    });
+
     testWidgets('320×568 同意前可直接取消，全程不送檔也不回傳帳務', (tester) async {
       final view = _Review(() async => _scan());
       await view.open(tester, width: 320, height: 568);

@@ -162,6 +162,31 @@ class _ReviewState extends State<_Review> {
     super.dispose();
   }
 
+  bool _reused = false;
+  late final String _fingerprint = sha256.convert(widget.file.bytes).toString();
+
+  @override
+  void initState() {
+    super.initState();
+    final old = widget.current.statement;
+    if (old == null || old.source == null || old.pages == null || old.total == null ||
+        old.fingerprint != _fingerprint || old.lines.any((l) => l.page == null)) return;
+    // 同一份有效帳單再選一次，沿用上次人工覆核的結果，避免重送檔案與消耗額度。
+    try {
+      _doc = VendorStatement.fromJson({
+        'ok': true, 'mode': old.source, 'pages': old.pages, 'page_kinds': old.pageKinds,
+        'total': old.total, 'count': old.count, 'complete': true, 'warnings': const <String>[],
+        'lines': [for (final line in old.lines) {...line.toJson(), 'uncertain': false}],
+      }, filename: old.filename, fingerprint: old.fingerprint);
+      _refresh();
+      _reused = true;
+    } on FormatException {
+      _doc = null;
+      _view = null;
+      _error = '已存明細不完整，請重新核對原檔。';
+    }
+  }
+
   Future<void> _read() async {
     if (_busy || _doc != null) return;
     setState(() {
@@ -172,7 +197,7 @@ class _ReviewState extends State<_Review> {
       final json = await widget.reader(widget.file);
       if (!mounted) return;
       _doc = VendorStatement.fromJson(json, filename: widget.file.name,
-          fingerprint: sha256.convert(widget.file.bytes).toString());
+          fingerprint: _fingerprint);
       _refresh();
     } on FormatException catch (e) {
       if (mounted) _error = e.message;
@@ -274,7 +299,7 @@ class _ReviewState extends State<_Review> {
       _space,
       _note('正在辨識這份帳單。離開會捨棄結果，已送出的檔案無法收回。'),
     ] else ...[
-      const Text('同意後，這份檔案會傳到掌櫃雲端，帳單文字或頁面影像會交由店家設定的 AI 服務辨識（OpenAI、Gemini 或 Claude）。'),
+      const Text('同意後，這份檔案會傳到掌櫃雲端，使用店家或平台設定的 AI 服務（OpenAI、Gemini 或 Claude），會依拍單規則計入用量。文字 PDF 送文字，掃描、含圖 PDF 或照片可能送整份檔案。'),
       _space,
       _note('請先確認有權提供檔案。辨識後可以逐筆更正，最後確認才會儲存對帳資料。不同意可返回改用紙本。'),
       if (_error != null) ...[_space, _note(_error!, color: AppColors.warn)],
@@ -296,6 +321,7 @@ class _ReviewState extends State<_Review> {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(doc.filename, style: _heading),
+        if (_reused) _note('與現有帳單相同，沿用已存明細，沒有重新上傳。', color: AppColors.good),
         _note('$mode・共 ${doc.pages} 頁'),
         if (doc.pageKinds.first == 'cover') _note('第 1 頁只讀到封面，請確認沒有明細。'),
         if (doc.pageKinds.last == 'summary') _note('第 ${doc.pages} 頁只有總計，請核對原件。'),
