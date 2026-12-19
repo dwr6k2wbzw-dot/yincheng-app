@@ -308,6 +308,7 @@ void main() {
       ));
       await _open(t, api);
       expect(find.byKey(const Key('community-rules-new')), findsOneWidget);
+      expect(find.byKey(const Key('community-compose')), findsNothing, reason: '還沒同意新版不顯示發文');
       await t.tap(find.byKey(const Key('community-rules-open')));
       await t.pumpAndSettle();
       expect(find.text('商圈使用規範（新版）'), findsOneWidget);
@@ -321,6 +322,7 @@ void main() {
       await t.pumpAndSettle();
       expect(api.calls.last, 'accept 2026-12-v1');
       expect(find.byKey(const Key('community-rules-new')), findsNothing, reason: '同意後提示條收掉');
+      expect(find.byKey(const Key('community-compose')), findsOneWidget);
 
       api.s = CommunityStatus(
           available: true, role: 'owner', joined: true, storeName: '示範酒吧', rulesVersion: '2026-12-v1', pushAvailable: true, card: api.s.card);

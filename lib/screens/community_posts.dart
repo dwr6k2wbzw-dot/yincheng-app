@@ -111,7 +111,8 @@ CommunityNotice communityLoadError(String error, VoidCallback retry) => Communit
 // 動態
 // ---------------------------------------------------------------------
 class CommunityFeedView extends StatefulWidget {
-  const CommunityFeedView({super.key, required this.storeId, required this.api, required this.onChanged, this.mine = false});
+  const CommunityFeedView(
+      {super.key, required this.storeId, required this.api, required this.onChanged, this.mine = false, this.canWrite = true});
   final String storeId;
   final CommunityApi api;
 
@@ -120,6 +121,9 @@ class CommunityFeedView extends StatefulWidget {
 
   /// 只看本店發的（本店頁「我發的貼文」）
   final bool mine;
+
+  /// 被暫停發言、規範還沒同意新版（ops 0320）：不顯示「發文」，上方提示條說明
+  final bool canWrite;
   @override
   State<CommunityFeedView> createState() => _CommunityFeedViewState();
 }
@@ -244,7 +248,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: widget.mine
+      floatingActionButton: widget.mine || !widget.canWrite
           ? null
           : FloatingActionButton.extended(
               key: const Key('community-compose'),

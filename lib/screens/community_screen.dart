@@ -102,7 +102,7 @@ class _CommunityScreenState extends State<CommunityScreen> {
               ),
             Expanded(
               child: TabBarView(children: [
-                CommunityFeedView(storeId: id, api: api, onChanged: _load),
+                CommunityFeedView(storeId: id, api: api, onChanged: _load, canWrite: s.canWrite),
                 CommunityInboxView(storeId: id, api: api, onChanged: _load),
                 _MyStoreView(storeId: id, status: s, api: api, onChanged: _load),
               ]),
@@ -347,24 +347,27 @@ Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => 
       context: context,
       builder: (c) => AlertDialog(
         title: Text(agree ? '商圈使用規範（新版）' : '商圈使用規範'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final (i, t) in communityRulesPoints.indexed)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  SizedBox(width: 22, child: Text('${i + 1}.', style: TextStyle(color: AppColors.muted, height: 1.6))),
-                  Expanded(child: Text(t, style: const TextStyle(height: 1.6))),
-                ]),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final (i, t) in communityRulesPoints.indexed)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    SizedBox(width: 22, child: Text('${i + 1}.', style: TextStyle(color: AppColors.muted, height: 1.6))),
+                    Expanded(child: Text(t, style: const TextStyle(height: 1.6))),
+                  ]),
+                ),
+              TextButton.icon(
+                key: const Key('community-rules-full'),
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: () => openExternal(termsUrl('legal/community.html')),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: const Text('看完整規範'),
               ),
-            TextButton.icon(
-              key: const Key('community-rules-full'),
-              style: TextButton.styleFrom(padding: EdgeInsets.zero),
-              onPressed: () => openExternal(termsUrl('legal/community.html')),
-              icon: const Icon(Icons.open_in_new, size: 18),
-              label: const Text('看完整規範'),
-            ),
-          ]),
+            ]),
+          ),
         ),
         actions: agree
             ? [
