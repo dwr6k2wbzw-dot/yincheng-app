@@ -1,7 +1,61 @@
 // 掌櫃商圈第 1 階段（ops 0305）：名片檢查跟資料庫一樣、狀態解析（畫面在 community_screen_test.dart，要用瀏覽器跑）
+import 'dart:typed_data';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/models.dart';
+
+DemoCommunityApi _demo(String storeId, {String scenario = '', Role role = Role.owner, DateTime Function()? now}) =>
+    DemoCommunityApi.preview(
+      Membership(storeId: storeId, storeName: '示範咖啡', role: role, displayName: '測試'),
+      Uri(queryParameters: {'cm': scenario}),
+      now: now,
+    );
+
+Future<void> _join(DemoCommunityApi api, {String name = '示範咖啡'}) =>
+    api.join(api.m.storeId, name: name, area: '大同區', kind: 'cafe', rulesVersion: DemoCommunityApi.rulesVersion);
+
+// 1 × 1 灰階 JPEG，測試不讀取檔案或相簿。
+Uint8List _jpeg() => Uint8List.fromList([
+      0xff,
+      0xd8,
+      0xff,
+      0xdb,
+      0,
+      67,
+      0,
+      ...List.filled(64, 1),
+      0xff,
+      0xc0,
+      0,
+      11,
+      8,
+      0,
+      1,
+      0,
+      1,
+      1,
+      1,
+      0x11,
+      0,
+      for (final table in [0, 0x10]) ...[0xff, 0xc4, 0, 20, table, 1, ...List.filled(16, 0)],
+      0xff,
+      0xda,
+      0,
+      8,
+      1,
+      1,
+      0,
+      0,
+      63,
+      0,
+      0x3f,
+      0xff,
+      0xd9,
+    ]);
+
+Future<CommunityPost> _publish(DemoCommunityApi api, List<Uint8List> photos, {String? clientId}) => api.createPhotoPost(api.m.storeId,
+    category: 'used', title: '出讓磨豆機', body: '大同區自取', clientId: clientId ?? communityClientId(), photos: photos);
 
 void main() {
   group('名片檢查（跟資料庫 0305 一樣）', () {
@@ -69,7 +123,12 @@ void main() {
       });
       expect([s.rulesOk, s.pushAvailable, s.pushOn, s.canWrite], [false, true, true, false]);
       expect(s.suspendedUntil!.toUtc(), DateTime.utc(2026, 12, 26, 6));
-      final ok = CommunityStatus.fromJson({'available': true, 'rules_ok': true, 'suspended_until': null, 'push': {'available': false}});
+      final ok = CommunityStatus.fromJson({
+        'available': true,
+        'rules_ok': true,
+        'suspended_until': null,
+        'push': {'available': false}
+      });
       expect([ok.canWrite, ok.pushAvailable, ok.pushOn], [true, false, false]);
     });
   });
@@ -111,6 +170,16 @@ void main() {
       expect(communityPostProblems(category: 'help', title: '好', body: '字' * 501).keys, ['body']);
       expect(communityPostProblems(category: 'news', title: 'www.a.com', body: ' https://b.com/x ').keys, ['body']);
       expect(communityPostProblems(category: 'news', title: '新菜單', body: '在 https://b.com/x'), isEmpty);
+    });
+
+    test('裸網域、子網域、混合多個網址不能發文，有說明與小數則可', () {
+      for (final body in ['example.com', 'cafe.example.com.tw:8080/m?d=1', 'a.tw、B.NET\nhttps://a.tw', 'www.cafe.tw']) {
+        expect(communityPostProblems(category: 'news', title: 'example.com', body: body).keys, ['body'], reason: body);
+      }
+      expect(communityPostProblems(category: 'news', title: '新菜單', body: 'example.com'), isEmpty);
+      expect(communityOnlyLink('咖啡豆 2.5 公斤'), isFalse);
+      expect(communityOnlyLink('2.5'), isFalse);
+      expect(communityOnlyLink('example.com，歡迎參考'), isFalse);
     });
 
     test('對話：從資料庫的格式讀出來，離開的店是「已離開的店家」', () {
@@ -172,6 +241,324 @@ void main() {
       final t = await api.invite('demo-p2', 'demo-mumian', '嗨', communityClientId());
       expect(t.state, 'invited_out');
       await expectLater(api.send('demo-p2', t.id, '在嗎', communityClientId()), throwsA(isA<Exception>()));
+    });
+  });
+
+  group('第 4 階段：示範版限制', () {
+    for (final scenario in ['rules', 'stop']) {
+      test('$scenario 可讀、可檢舉，不能發文、傳圖、留言、邀請或傳訊息', () async {
+        final id = 'demo-view-$scenario';
+        final api = _demo(id, scenario: scenario);
+        await _join(api);
+        expect((await api.status(id)).canWrite, isFalse);
+        final post = (await api.feed(id)).posts.first;
+        final thread = (await api.inbox(id)).firstWhere((t) => t.canSend);
+        final messages = (await api.messages(id, thread.id)).messages;
+        expect(messages, isNotEmpty);
+        await api.report(id, kind: 'post', id: post.id, reason: 'spam');
+        final blocked = throwsA(isA<Exception>().having(
+          (e) => e.toString(),
+          '原因',
+          contains(scenario == 'stop' ? '暫停' : '規範'),
+        ));
+        await expectLater(api.createPost(id, category: 'news', title: '新菜單', body: '飲品', clientId: 'p'), blocked);
+        await expectLater(_publish(api, [_jpeg()]), blocked);
+        await expectLater(api.addComment(id, post.id, '想了解', 'c'), blocked);
+        await expectLater(api.invite(id, 'demo-mumian', '想請教一下', 'i'), blocked);
+        await expectLater(api.send(id, thread.id, '你好', 'm'), blocked);
+        expect((await api.feed(id, mine: true)).posts, isEmpty);
+        expect((await api.post(id, post.id)).comments, post.comments);
+        expect((await api.messages(id, thread.id)).messages.length, messages.length);
+        expect((await api.storeCard(id, 'demo-mumian')).threadId, isNull);
+      });
+    }
+
+    test('只有老闆能接受正確版本，同店授權店長同步解鎖，其他店維持唯讀', () async {
+      const id = 'demo-rules-a';
+      final owner = _demo(id, scenario: 'rules');
+      final other = _demo('demo-rules-b', scenario: 'rules');
+      await _join(owner);
+      await _join(other);
+      await owner.setDelegate(id, 'demo-mgr-1', true);
+      final manager = _demo(id, role: Role.manager);
+      expect((await manager.status(id)).canWrite, isFalse);
+      await expectLater(manager.acceptRules(id, DemoCommunityApi.rulesVersion), throwsA(isA<Exception>()));
+      await expectLater(owner.acceptRules(id, 'old'), throwsA(isA<Exception>()));
+      expect((await owner.status(id)).rulesOk, isFalse);
+      await owner.acceptRules(id, DemoCommunityApi.rulesVersion);
+      expect((await manager.status(id)).canWrite, isTrue);
+      expect((await other.status(other.m.storeId)).rulesOk, isFalse);
+      await manager.createPost(id, category: 'help', title: '徵求', body: '外帶杯', clientId: 'p');
+      await manager.addComment(id, (await manager.feed(id)).posts.first.id, '已解決', 'c');
+      await manager.invite(id, 'demo-mumian', '你好', 'i');
+      final thread = (await manager.inbox(id)).firstWhere((t) => t.canSend);
+      await manager.send(id, thread.id, '你好', 'm');
+    });
+
+    test('暫停期限不因重查、重建 API 或退圈重加而延後，七天期滿恢復', () async {
+      const id = 'demo-fixed-stop';
+      final start = DateTime.utc(2026, 12, 19, 5);
+      var now = start;
+      final owner = _demo(id, scenario: 'stop', now: () => now);
+      await _join(owner);
+      final until = start.add(const Duration(days: 7));
+      expect((await owner.status(id)).suspendedUntil, until);
+      now = now.add(const Duration(hours: 2));
+      expect((await owner.status(id)).suspendedUntil, until);
+      final reopened = _demo(id, scenario: 'stop', now: () => now);
+      await reopened.leave(id);
+      await _join(reopened);
+      expect((await reopened.status(id)).suspendedUntil, until);
+      now = until;
+      expect((await reopened.status(id)).canWrite, isTrue);
+      await reopened.createPost(id, category: 'help', title: '借用', body: '杯子', clientId: 'p');
+    });
+
+    test('退圈重加不以新名片展示原貼文、留言或照片，重送代號也不復活舊資料', () async {
+      const id = 'demo-rejoin';
+      final api = _demo(id);
+      await _join(api);
+      final p = (await api.feed(id)).posts.first;
+      await expectLater(api.addComment(id, p.id, 'example.com', 'c'), throwsA(isA<Exception>()));
+      await api.addComment(id, p.id, '想了解', 'c');
+      expect((await api.post(id, p.id)).comments, p.comments + 1);
+      final old = await _publish(api, [_jpeg()], clientId: 'p');
+      await api.leave(id);
+      await expectLater(api.postPhotos(id, old.id), throwsA(isA<Exception>()));
+      await _join(api, name: '新名片');
+      expect((await api.feed(id, mine: true)).posts, isEmpty);
+      expect((await api.post(id, p.id)).comments, p.comments);
+      await expectLater(api.post(id, old.id), throwsA(isA<Exception>()));
+      await expectLater(api.postPhotos(id, old.id), throwsA(isA<Exception>()));
+      final fresh = await _publish(api, [_jpeg()], clientId: 'p');
+      expect(fresh.id, isNot(old.id));
+      expect(fresh.store.name, '新名片');
+    });
+  });
+
+  group('示範版私訊與封鎖（0310、0320、0327）', () {
+    test('往上翻不標已讀，最新一頁 50 則，兩頁時間順序正確且分界沒有重複', () async {
+      const id = 'demo-dm-history';
+      final api = _demo(id);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.canSend);
+      await api.messages(id, t.id, before: 1);
+      expect((await api.status(id)).unread.messages, 1);
+      final recent = await api.messages(id, t.id);
+      expect(recent.messages, hasLength(50));
+      expect(recent.more, isTrue);
+      expect((await api.status(id)).unread.messages, 0);
+      final older = await api.messages(id, t.id, before: recent.messages.first.id);
+      expect(older.more, isFalse);
+      expect(older.messages, isNotEmpty);
+      final all = [...older.messages, ...recent.messages];
+      for (var i = 1; i < all.length; i++) {
+        expect(all[i].id, greaterThan(all[i - 1].id));
+        expect(all[i].createdAt.isBefore(all[i - 1].createdAt), isFalse);
+      }
+      expect((await api.messages(id, t.id, before: all.first.id)).messages, isEmpty);
+    });
+
+    test('已離開的店家不顯示名片，舊對話只能讀取', () async {
+      const id = 'demo-dm-left';
+      final api = _demo(id);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.partner.left);
+      expect(t.partner.cid, isNull);
+      expect(t.state, 'closed');
+      final chat = await api.messages(id, t.id);
+      expect(chat.messages, isNotEmpty);
+      expect(chat.thread.canSend, isFalse);
+      await expectLater(api.send(id, t.id, '還在嗎？', 'msg'), throwsA(isA<Exception>()));
+      expect((await api.messages(id, t.id)).messages.length, chat.messages.length);
+    });
+
+    test('封鎖隱藏對方待回覆的邀請，解除後能接受、傳訊息，重送不重複', () async {
+      const id = 'demo-dm-block-invite';
+      final api = _demo(id);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.isInvite);
+      final cid = t.partner.cid!;
+      await api.block(id, cid, true);
+      expect((await api.status(id)).unread.invites, 0);
+      expect((await api.inbox(id)).any((x) => x.id == t.id), isFalse);
+      await expectLater(api.messages(id, t.id), throwsA(isA<Exception>()));
+      await expectLater(api.answerInvite(id, t.id, true), throwsA(isA<Exception>()));
+      await api.block(id, cid, false);
+      expect((await api.status(id)).unread.invites, 1);
+      expect((await api.answerInvite(id, t.id, true)).canSend, isTrue);
+      expect((await api.status(id)).unread.invites, 0);
+      await expectLater(api.answerInvite(id, t.id, false), throwsA(isA<Exception>()));
+      final msg = await api.send(id, t.id, '好啊！', 'reply');
+      expect((await api.send(id, t.id, '好啊！', 'reply')).id, msg.id);
+      await expectLater(api.send(id, t.id, '改過內容', 'reply'), throwsA(isA<Exception>()));
+      expect((await api.messages(id, t.id)).messages, hasLength(2));
+    });
+
+    test('封鎖已接受的對話會扣掉未讀總數、隱藏來源文章，解除後恢復', () async {
+      const id = 'demo-dm-block-chat';
+      final api = _demo(id);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.canSend);
+      final cid = t.partner.cid!;
+      expect(t.postId, isNotNull);
+      expect((await api.post(id, t.postId!)).store.cid, cid);
+      await api.block(id, cid, true);
+      expect((await api.status(id)).unread.messages, 0);
+      final closed = (await api.inbox(id)).firstWhere((x) => x.id == t.id);
+      expect(closed.state, 'closed');
+      expect(closed.partner.cid, isNull);
+      expect(closed.partner.name, '無法聯絡的店家');
+      expect(closed.partner.intro, isNull);
+      expect(closed.partner.area, isEmpty);
+      expect(closed.postId, isNull);
+      expect(closed.postTitle, isNull);
+      await expectLater(api.send(id, t.id, '測試', 'blocked'), throwsA(isA<Exception>()));
+      await api.block(id, cid, false);
+      expect((await api.status(id)).unread.messages, 1);
+      final reopened = (await api.inbox(id)).firstWhere((x) => x.id == t.id);
+      expect(reopened.partner.cid, cid);
+      expect(reopened.canSend, isTrue);
+      expect(reopened.postTitle, t.postTitle);
+      await api.send(id, t.id, '收到', 'ok');
+      expect((await api.status(id)).unread.messages, 0);
+      await api.block(id, cid, true);
+      expect((await api.messages(id, t.id)).messages.last.body, '收到');
+    });
+
+    test('本店遭婉拒，自回覆起滿 30 天才能重邀，封鎖或重開 API 不重設', () async {
+      const id = 'demo-dm-reinvite';
+      var now = DateTime.utc(2026, 12, 19);
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.state == 'declined');
+      final cid = t.partner.cid!;
+      final refused = throwsA(isA<Exception>().having((e) => e.toString(), '原因', contains('30 天')));
+      await expectLater(api.invite(id, cid, '邀請', 'again'), refused);
+      await api.block(id, cid, true);
+      await api.block(id, cid, false);
+      // 示範情境是三天前邀請、兩天前被婉拒，舊邀請先從收件匣消失。
+      now = now.add(const Duration(days: 28)).subtract(const Duration(seconds: 1));
+      final reopened = _demo(id, now: () => now);
+      expect((await reopened.inbox(id)).any((x) => x.id == t.id), isFalse);
+      await expectLater(reopened.invite(id, cid, '邀請', 'again'), refused);
+      now = now.add(const Duration(seconds: 1));
+      expect((await reopened.invite(id, cid, '邀請', 'again')).state, 'invited_out');
+    });
+
+    test('本店婉拒對方，仍可主動從對方自己的公開貼文送邀請', () async {
+      const id = 'demo-dm-decline';
+      final api = _demo(id);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.isInvite);
+      final cid = t.partner.cid!;
+      expect((await api.answerInvite(id, t.id, false)).state, 'declined');
+      expect((await api.status(id)).unread.invites, 0);
+      final posts = (await api.feed(id)).posts;
+      final other = posts.firstWhere((p) => p.store.cid != cid);
+      await expectLater(api.invite(id, cid, '合作', 'i', postId: other.id), throwsA(isA<Exception>()));
+      final post = posts.firstWhere((p) => p.store.cid == cid);
+      final thread = await api.invite(id, cid, '合作', 'i', postId: post.id);
+      expect(thread.state, 'invited_out');
+      expect(thread.postTitle, post.title);
+      expect((await api.invite(id, cid, '合作', 'i', postId: post.id)).id, thread.id);
+      await expectLater(api.invite(id, cid, '再邀', 'i2'), throwsA(isA<Exception>()));
+    });
+
+    test('超過 7 天的邀請不列未讀、不能接受，可重新發起，重送舊代號回最新狀態', () async {
+      const id = 'demo-dm-expire';
+      var now = DateTime.utc(2026, 12, 19);
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      final incoming = (await api.inbox(id)).firstWhere((t) => t.isInvite);
+      final outgoing = await api.invite(id, 'demo-mumian', '你好', 'i');
+      // 收到的邀請在示範開始前一天送出。
+      now = now.add(const Duration(days: 6));
+      expect((await api.status(id)).unread.invites, 1);
+      now = now.add(const Duration(seconds: 1));
+      expect((await api.status(id)).unread.invites, 0);
+      await expectLater(api.answerInvite(id, incoming.id, true), throwsA(isA<Exception>()));
+      expect((await api.storeCard(id, incoming.partner.cid!)).threadState, 'expired');
+      await expectLater(api.invite(id, 'demo-mumian', '再邀', 'i2'), throwsA(isA<Exception>()));
+      now = now.add(const Duration(days: 1));
+      expect((await api.invite(id, 'demo-mumian', '你好', 'i')).state, 'expired');
+      final fresh = await api.invite(id, 'demo-mumian', '再邀', 'i2');
+      expect(fresh.id, isNot(outgoing.id));
+      expect(fresh.state, 'invited_out');
+    });
+
+    test('每個對話一分鐘 20 則，重送不佔額度，滿一分鐘恢復', () async {
+      const id = 'demo-dm-limit';
+      var now = DateTime.utc(2026, 12, 19);
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      final t = (await api.inbox(id)).firstWhere((t) => t.canSend);
+      for (var i = 0; i < 20; i++) {
+        await api.send(id, t.id, '確認', 'msg-$i');
+      }
+      await api.send(id, t.id, '確認', 'msg-0');
+      await expectLater(api.send(id, t.id, '確認', 'next'), throwsA(isA<Exception>()));
+      now = now.add(const Duration(minutes: 1));
+      expect((await api.send(id, t.id, '確認', 'next')).createdAt, now);
+    });
+  });
+
+  group('商圈貼文照片', () {
+    test('舊版無照片欄位預設 0，更新貼文狀態保留張數', () {
+      expect(CommunityPost.fromJson({'id': 'p'}).photoCount, 0);
+      final p = CommunityPost.fromJson({'id': 'p', 'photo_count': 2});
+      expect(p.copyWith(status: 'solved').photoCount, 2);
+    });
+
+    test('限制 1 至 3 張 JPEG，超過單張容量或格式不符不建立貼文', () async {
+      final api = _demo('demo-photos-check');
+      await _join(api);
+      final image = _jpeg();
+      final large = Uint8List(communityPhotoMaxBytes + 1)
+        ..setAll(0, image)
+        ..setAll(communityPhotoMaxBytes - 1, [0xff, 0xd9]);
+      for (final invalid in <List<Uint8List>>[
+        [],
+        List.filled(4, image),
+        [Uint8List(0)],
+        [Uint8List(50)],
+        [image, large]
+      ]) {
+        await expectLater(_publish(api, invalid), throwsA(isA<Exception>()));
+      }
+      expect((await api.feed(api.m.storeId, mine: true)).posts, isEmpty);
+      final created = await _publish(api, List.filled(3, image));
+      expect(created.photoCount, 3);
+      expect((await api.postPhotos(api.m.storeId, created.id)).length, 3);
+    });
+
+    test('照片複製、重送、刪除、店家與角色隔離，封鎖後名片不列出貼文且圖片不可讀', () async {
+      const id = 'demo-photo-a';
+      const otherId = 'demo-photo-b';
+      final a = _demo(id);
+      final b = _demo(otherId);
+      await _join(a);
+      await _join(b);
+      final bytes = _jpeg();
+      final post = await _publish(a, [bytes], clientId: 'same');
+      bytes[0] = 0;
+      expect((await _publish(a, [_jpeg()], clientId: 'same')).id, post.id);
+      expect((await _publish(b, [_jpeg()], clientId: 'same')).id, isNot(post.id));
+      expect((await a.feed(id, mine: true)).posts.single.photoCount, 1);
+      final firstRead = (await a.postPhotos(id, post.id)).single;
+      expect(firstRead, orderedEquals(_jpeg()));
+      firstRead[1] = 0;
+      expect((await a.postPhotos(id, post.id)).single, orderedEquals(_jpeg()));
+      await expectLater(b.postPhotos(id, post.id), throwsA(isA<Exception>()));
+      await expectLater(b.postPhotos(otherId, post.id), throwsA(isA<Exception>()));
+      await expectLater(_demo(id, role: Role.staff).postPhotos(id, post.id), throwsA(isA<Exception>()));
+      await a.deletePost(id, post.id);
+      await expectLater(a.postPhotos(id, post.id), throwsA(isA<Exception>()));
+      final otherPost = (await a.feed(id)).posts.first;
+      expect(await a.postPhotos(id, otherPost.id), isEmpty);
+      await a.block(id, otherPost.store.cid!, true);
+      expect((await a.storeCard(id, otherPost.store.cid!)).posts, isEmpty);
+      await expectLater(a.postPhotos(id, otherPost.id), throwsA(isA<Exception>()));
     });
   });
 

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/community.dart';
 import '../data/repository.dart' show friendlyError;
 import '../theme.dart';
+import 'community_access.dart';
 import '../widgets/common.dart';
 import 'community_posts.dart';
 
@@ -19,10 +20,12 @@ class CommunityInboxView extends StatefulWidget {
   State<CommunityInboxView> createState() => _CommunityInboxViewState();
 }
 
-class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticKeepAliveClientMixin {
+class _CommunityInboxViewState extends State<CommunityInboxView>
+    with AutomaticKeepAliveClientMixin, CommunityVisibility<CommunityInboxView> {
   List<CommunityThread>? _threads;
   String? _error;
   final _busy = <String>{};
+  int _loadVersion = 0;
   Timer? _timer;
 
   @override
@@ -31,6 +34,10 @@ class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticK
   @override
   void initState() {
     super.initState();
+    watchCommunity(widget.storeId, () {
+      setState(() => _threads = null);
+      _load();
+    }, list: CommunityChange.inbox);
     _load();
     _timer = Timer.periodic(const Duration(seconds: 30), (_) {
       if (mounted && TickerMode.valuesOf(context).enabled) _load(quiet: true);
@@ -44,17 +51,24 @@ class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticK
   }
 
   Future<void> _load({bool quiet = false}) async {
+    if (!mounted) return;
+    final version = ++_loadVersion;
     if (!quiet) setState(() => _error = null);
     try {
       final t = await widget.api.inbox(widget.storeId);
+      if (version != _loadVersion) return;
       if (mounted) {
         setState(() {
           _threads = t;
           _error = null;
         });
       }
-    } catch (e) {
-      if (mounted && !quiet) setState(() => _error = friendlyError(e));
+    } catch (_) {
+      if (!mounted || version != _loadVersion) return;
+      setState(() {
+        _threads = null;
+        _error = '未能更新訊息，請確認連線及商圈權限。';
+      });
     }
   }
 
@@ -83,7 +97,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticK
       builder: (_) => CommunityThreadScreen(storeId: widget.storeId, api: widget.api, threadId: t.id, preview: t),
     ));
     await _load(quiet: true);
-    await widget.onChanged();
+    if (mounted) await widget.onChanged();
   }
 
   @override
@@ -105,7 +119,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticK
     }
     return RefreshIndicator(
       onRefresh: _load,
-      child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+      child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
         if (invites.isNotEmpty) ...[
           communityColumn(const _SectionLabel('邀請')),
           for (final t in invites) communityColumn(_InviteCard(t, busy: _busy.contains(t.id), onAnswer: (a) => _answer(t, a))),
@@ -256,7 +270,8 @@ class CommunityThreadScreen extends StatefulWidget {
   State<CommunityThreadScreen> createState() => _CommunityThreadScreenState();
 }
 
-class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
+class _CommunityThreadScreenState extends State<CommunityThreadScreen> with CommunityVisibility<CommunityThreadScreen> {
+  String? _restriction = '確認發言權限中…';
   late CommunityThread? _thread = widget.preview;
   List<CommunityMessage>? _messages;
   bool _more = false;
@@ -265,12 +280,22 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
   String _clientId = communityClientId();
   bool _sending = false;
   bool _answering = false;
+  int _loadVersion = 0;
   Timer? _timer;
   final _scroll = ScrollController();
 
   @override
   void initState() {
     super.initState();
+    watchCommunity(widget.storeId, () {
+      setState(() {
+        _restriction = '正在確認對話狀態…';
+        _thread = null;
+        _messages = null;
+        _more = false;
+      });
+      _load();
+    });
     _load();
     _timer = Timer.periodic(const Duration(seconds: 20), (_) {
       if (mounted && TickerMode.valuesOf(context).enabled) _load(quiet: true);
@@ -286,9 +311,19 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
   }
 
   Future<void> _load({bool quiet = false}) async {
+    if (!mounted) return;
+    final version = ++_loadVersion;
+    if (!quiet && _error != null) setState(() => _error = null);
     try {
+      final reason = communityRestriction(widget.api, widget.storeId);
       final c = await widget.api.messages(widget.storeId, widget.threadId);
+      final restriction = await reason;
+      if (version != _loadVersion) return;
       if (!mounted) return;
+      if (restriction == communityAccessDenied) {
+        _failed(version, communityAccessDenied);
+        return;
+      }
       final old = _messages;
       final lastOld = (old == null || old.isEmpty) ? null : old.last.id;
       final lastNew = c.messages.isEmpty ? null : c.messages.last.id;
@@ -299,6 +334,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
           ? const <CommunityMessage>[]
           : old.where((m) => m.id < firstNew && !fresh.contains(m.id)).toList();
       setState(() {
+        _restriction = restriction;
         _thread = c.thread;
         _messages = [...keep, ...c.messages];
         if (keep.isEmpty) _more = c.more;
@@ -306,27 +342,40 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
       });
       // 只有第一次打開或有新訊息才捲到底，正在往上看舊訊息時不打擾
       if (old == null || lastNew != lastOld) _toBottom();
-    } catch (e) {
-      if (mounted && !quiet) setState(() => _error = friendlyError(e));
+    } catch (_) {
+      _failed(version);
     }
   }
 
+  void _failed(int version, [String? reason]) {
+    if (!mounted || version != _loadVersion) return;
+    setState(() {
+      _loadVersion++;
+      _thread = null;
+      _messages = null;
+      _more = false;
+      _restriction = reason;
+      _error = reason ?? '無法更新訊息，請確認連線及商圈權限。';
+    });
+  }
+
   Future<void> _loadOlder() async {
+    final version = _loadVersion;
     final ms = _messages;
     if (ms == null || ms.isEmpty) return;
     try {
       final c = await widget.api.messages(widget.storeId, widget.threadId, before: ms.first.id);
-      if (mounted) {
+      if (mounted && version == _loadVersion && _messages != null) {
         setState(() {
-          // 接到目前畫面上的訊息前面（等回應時可能自動更新過、或剛傳了新的）
-          final now = _messages ?? ms;
+          // 失權或更新後，不把延遲回傳的舊訊息放回畫面。
+          final now = _messages!;
           final have = now.map((m) => m.id).toSet();
           _messages = [...c.messages.where((m) => !have.contains(m.id)), ...now];
           _more = c.more;
         });
       }
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } catch (_) {
+      _failed(version);
     }
   }
 
@@ -346,7 +395,11 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     }
     setState(() => _sending = true);
     try {
+      if (_restriction != null || !await communityMaySend(context, widget.api, widget.storeId) || !mounted) return;
+      if (_thread?.canSend != true || _restriction != null) return;
       await widget.api.send(widget.storeId, widget.threadId, text, _clientId);
+      notifyCommunityChanged(widget.storeId, CommunityChange.inbox);
+      if (!mounted) return;
       communityClearSent(_text, raw);
       _clientId = communityClientId();
       await _load();
@@ -361,6 +414,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     setState(() => _answering = true);
     try {
       await widget.api.answerInvite(widget.storeId, widget.threadId, accept);
+      notifyCommunityChanged(widget.storeId, CommunityChange.inbox);
       await _load();
       if (mounted && !accept) showMessage(context, '已婉拒，對方 30 天內不能再邀請你');
     } catch (e) {
@@ -389,7 +443,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
         final ok = await confirmCommunityBlock(context, t.partner.name);
         if (ok != true) return;
         try {
-          await widget.api.block(widget.storeId, cid, true);
+          await changeCommunityBlock(widget.api, widget.storeId, cid, true);
           if (mounted) showMessage(context, '已封鎖 ${t.partner.name}');
         } catch (e) {
           if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -422,7 +476,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     final ms = _messages;
     Widget body;
     if (_error != null && ms == null) {
-      body = CommunityNotice(icon: Icons.forum_outlined, title: '打不開這個對話', text: _error!);
+      body = CommunityNotice(icon: Icons.forum_outlined, title: '打不開這個對話', text: _error!, action: ('再試一次', _load));
     } else if (ms == null) {
       body = const Center(child: CircularProgressIndicator());
     } else {
@@ -440,9 +494,12 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
               )),
             if (_more) Center(child: TextButton(onPressed: _loadOlder, child: const Text('看更早的訊息'))),
             for (final (i, m) in ms.indexed)
-              communityColumn(_Bubble(m,
-                  showTime: i == ms.length - 1 || ms[i + 1].mine != m.mine || ms[i + 1].createdAt.difference(m.createdAt).inMinutes > 10,
-                  onLongPress: () => _messageMenu(m))),
+              communityColumn(SizedBox(
+                  width: double.infinity,
+                  child: _Bubble(m,
+                      showTime:
+                          i == ms.length - 1 || ms[i + 1].mine != m.mine || ms[i + 1].createdAt.difference(m.createdAt).inMinutes > 10,
+                      onLongPress: () => _messageMenu(m)))),
           ]),
         ),
         _footer(t),
@@ -450,9 +507,11 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     }
     return Scaffold(
       appBar: AppBar(
+        toolbarHeight: 72,
+        titleSpacing: 0,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(t?.partner.name ?? '對話'),
-          if (t != null && !t.partner.left)
+          Text(t?.partner.name ?? '對話', overflow: TextOverflow.ellipsis, maxLines: 1),
+          if (t != null && t.partner.cid != null)
             Text('${t.partner.shortArea}　${t.partner.kindLabel}', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ]),
         actions: [
@@ -476,6 +535,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
   /// 下面：能傳就是輸入列；不能傳就說原因和下一步
   Widget _footer(CommunityThread? t) {
     if (t == null) return const SizedBox.shrink();
+    if (t.canSend && _restriction != null) return CommunityReadOnly(_restriction!);
     if (t.canSend) {
       return CommunityComposer(
         controller: _text,
@@ -490,9 +550,9 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     final (title, text) = switch (t.state) {
       'invited_out' => ('等對方接受邀請', '對方接受前不能再傳。7 天沒回會自動過期。'),
       'invited_in' => ('${t.partner.name}想跟你聊', '接受之後才能回覆；婉拒的話，對方 30 天內不能再邀請你。'),
-      'declined' => ('邀請沒有成立', '婉拒後 30 天內不能再邀同一家店。'),
+      'declined' => ('邀請沒有成立', '邀請被婉拒後，發出邀請的店家 30 天內不能再邀。'),
       'expired' => ('邀請已過期', '對方 7 天沒有回覆。想再聊可以重新邀請。'),
-      _ => t.partner.left ? ('這家店已離開商圈', '之前的對話還留著給你看，但不能再傳訊息。') : ('已經不能傳訊息', '其中一方封鎖了對方。之前的對話還留著給你看。'),
+      _ => t.partner.left ? ('這家店已離開商圈', '之前的對話還留著給你看，但不能再傳訊息。') : ('已經不能傳訊息', '目前無法聯絡這家店，仍可查看之前的對話。'),
     };
     return Material(
       color: AppColors.card,
@@ -539,11 +599,11 @@ class _Bubble extends StatelessWidget {
         GestureDetector(
           onLongPress: mine ? null : onLongPress,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 440),
+            constraints: BoxConstraints(maxWidth: (MediaQuery.sizeOf(context).width * 0.76).clamp(160.0, 440.0).toDouble()),
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: mine ? AppColors.primary.withValues(alpha: 0.16) : AppColors.card,
+                color: mine ? AppColors.primary.withValues(alpha: 0.21) : AppColors.cardHigh,
                 border: Border.all(color: mine ? AppColors.primary.withValues(alpha: 0.35) : AppColors.line),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(AppRadius.lg),
@@ -559,7 +619,8 @@ class _Bubble extends StatelessWidget {
         if (showTime)
           Padding(
             padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
-            child: Text(communityClock(m.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            child: Text("${mine ? '本店' : '對方'}  ·  ${communityClock(m.createdAt)}",
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
       ]),
     );

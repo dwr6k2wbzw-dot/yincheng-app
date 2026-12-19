@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:uuid/uuid.dart';
 import '../config.dart';
@@ -220,6 +223,7 @@ class CommunityPost {
     required this.mine,
     required this.store,
     this.hidden = false,
+    this.photoCount = 0,
     this.comments = 0,
     this.newComments = 0,
     this.commentList = const [],
@@ -237,6 +241,9 @@ class CommunityPost {
 
   /// 被 3 家店檢舉、先隱藏了（只有發文的店自己看得到）
   final bool hidden;
+
+  /// 動態只帶張數，開啟貼文時再依當下權限讀照片。
+  final int photoCount;
   final int comments;
   final int newComments;
   final List<CommunityComment> commentList;
@@ -257,6 +264,7 @@ class CommunityPost {
         mine: mine,
         store: store,
         hidden: hidden,
+        photoCount: photoCount,
         comments: comments ?? this.comments,
         newComments: newComments,
         commentList: commentList ?? this.commentList,
@@ -272,6 +280,7 @@ class CommunityPost {
         mine: j['mine'] == true,
         store: CommunityStoreRef.fromJson(j['store']),
         hidden: j['hidden'] == true,
+        photoCount: _int(j['photo_count']),
         comments: _int(j['comments']),
         newComments: _int(j['new_comments']),
         commentList: [
@@ -389,18 +398,65 @@ class CommunityBlocked {
 /// 每次送出用的代號：網路重送同一個代號只算一次（ops 0310）
 String communityClientId() => const Uuid().v4();
 
-/// 只有網址、沒有別的字（跟資料庫 app.community_only_link 一樣）
-bool communityOnlyLink(String s) => s.replaceAll(RegExp(r'(https?://\S+|www\.\S+|line\.me/\S*)', caseSensitive: false), '').trim().isEmpty;
+// 有協定、www 開頭或裸網域都算。整個詞必須是連結，避免誤判數量「2.5」或吃掉前後的說明。
+final _communityLink = RegExp(
+  r'^(?:https?://\S+|www\.\S+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+'
+  r'(?:[a-z]{2,63}|xn--[a-z0-9-]{1,59})(?::[0-9]{1,5})?(?:[/?#]\S*)?)[.!?]*$',
+  caseSensitive: false,
+);
+final _communityLinkSeparator = RegExp(r'[\s，、；。！？「」【】（）]+');
 
-/// 發文的檢查（跟資料庫同一套），回每一欄的問題
+/// 發文合併標題和內容檢查，留言單獨檢查。
+bool communityOnlyLink(String s) => s.split(_communityLinkSeparator).where((word) => word.isNotEmpty).every(_communityLink.hasMatch);
+
+void _checkComment(String body) {
+  if (body.isEmpty || body.length > 300) throw Exception('message: 留言要 1 到 300 個字');
+  if (communityOnlyLink(body)) throw Exception('message: 只有網址不能留，請說明一下是什麼');
+}
+
+/// 發文的檢查，回每一欄的問題
+const communityPostTemplates = {
+  'help': '希望協助的事：\n區域：\n最晚回覆時間：',
+  'collab': '活動時間：\n我們可以提供：\n想找的合作夥伴：',
+  'used': '型號與尺寸：\n電壓與機況：\n可試機的區域：',
+  'news': '想跟大家分享：\n適用的店型：',
+};
+
 Map<String, String> communityPostProblems({String? category, required String title, required String body}) {
   final out = <String, String>{};
   final t = title.trim(), b = body.trim();
   if (category == null || !communityCategories.containsKey(category)) out['category'] = '請選分類';
   if (t.isEmpty || t.length > 40) out['title'] = '標題要 1 到 40 個字';
   if (b.isEmpty || b.length > 500) out['body'] = '內容要 1 到 500 個字';
+  if (b.isNotEmpty &&
+      communityPostTemplates.values.any((text) {
+        final labels = text.split('\n').toSet();
+        return b.split('\n').map((line) => line.trim()).every((line) => line.isEmpty || labels.contains(line));
+      })) {
+    out['body'] = '請先填寫範本內容';
+  }
   if (!out.containsKey('body') && !out.containsKey('title') && communityOnlyLink('$t $b')) out['body'] = '只有網址不能發，請說明一下是什麼';
   return out;
+}
+
+void _checkPost(String category, String title, String body) {
+  final problems = communityPostProblems(category: category, title: title, body: body);
+  if (problems.isNotEmpty) throw Exception('message: ${problems.values.first}');
+}
+
+const communityPhotoLimit = 3;
+const communityPhotoMaxBytes = 384 * 1024;
+
+void _checkPhotos(List<Uint8List> photos) {
+  if (photos.isEmpty || photos.length > communityPhotoLimit) throw Exception('message: 每篇可附 1 到 3 張照片');
+  for (final bytes in photos) {
+    if (bytes.length > communityPhotoMaxBytes) throw Exception('message: 每張照片最多 384 KB，請縮小再試');
+    // 這裡只做快速格式檢查，尺寸及 JPEG 段落另由伺服器驗證。
+    final n = bytes.length;
+    if (n < 16 || bytes[0] != 0xff || bytes[1] != 0xd8 || bytes[n - 2] != 0xff || bytes[n - 1] != 0xd9) {
+      throw Exception('message: 照片格式不符，請重新選擇照片');
+    }
+  }
 }
 
 /// 送出成功後輸入框該剩什麼：沒改過就清空；等回應時接著多打的只留多打的；整個改掉的回 null（不動）
@@ -521,14 +577,57 @@ class CommunityApi {
       CommunityPost.fromJson(await _db.rpc('community_post_get', params: {'p_store': storeId, 'p_post': postId}) as Map);
 
   Future<CommunityPost> createPost(String storeId,
-          {required String category, required String title, required String body, required String clientId}) async =>
-      CommunityPost.fromJson(await _db.rpc('community_post_create', params: {
-        'p_store': storeId,
-        'p_category': category,
-        'p_title': title.trim(),
-        'p_body': body.trim(),
-        'p_client_id': clientId,
-      }) as Map);
+      {required String category, required String title, required String body, required String clientId}) async {
+    _checkPost(category, title, body);
+    final result = await _db.rpc('community_post_create', params: {
+      'p_store': storeId,
+      'p_category': category,
+      'p_title': title.trim(),
+      'p_body': body.trim(),
+      'p_client_id': clientId,
+    });
+    return CommunityPost.fromJson(result as Map);
+  }
+
+  Future<CommunityPost> createPhotoPost(
+    String storeId, {
+    required String category,
+    required String title,
+    required String body,
+    required String clientId,
+    required List<Uint8List> photos,
+  }) async {
+    _checkPost(category, title, body);
+    _checkPhotos(photos);
+    final result = await _db.rpc('community_post_create_photos', params: {
+      'p_store': storeId,
+      'p_category': category,
+      'p_title': title.trim(),
+      'p_body': body.trim(),
+      'p_client_id': clientId,
+      'p_photos': [for (final bytes in photos) base64Encode(bytes)],
+    });
+    return CommunityPost.fromJson(result as Map);
+  }
+
+  Future<List<Uint8List>> postPhotos(String storeId, String postId) async {
+    final raw = await _db.rpc('community_post_photos', params: {'p_store': storeId, 'p_post': postId});
+    if (raw is! List || raw.length > communityPhotoLimit) throw Exception('message: 無法讀取照片，請稍後再試');
+    final photos = <Uint8List>[];
+    for (final item in raw) {
+      if (item is! String || item.length > (communityPhotoMaxBytes ~/ 3) * 4) {
+        throw Exception('message: 無法讀取照片，請稍後再試');
+      }
+      try {
+        photos.add(base64Decode(item));
+      } on FormatException {
+        // 格式錯誤時，不把原始字串帶到畫面或紀錄中。
+        throw Exception('message: 無法讀取照片，請稍後再試');
+      }
+    }
+    if (photos.isNotEmpty) _checkPhotos(photos);
+    return photos;
+  }
 
   Future<CommunityPost> solvePost(String storeId, String postId, bool solved) async => CommunityPost.fromJson(
       await _db.rpc('community_post_solve', params: {'p_store': storeId, 'p_post': postId, 'p_solved': solved}) as Map);
@@ -536,9 +635,17 @@ class CommunityApi {
   Future<void> deletePost(String storeId, String postId) async =>
       _db.rpc('community_post_delete', params: {'p_store': storeId, 'p_post': postId});
 
-  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async => CommunityComment.fromJson(
-      await _db.rpc('community_comment_add', params: {'p_store': storeId, 'p_post': postId, 'p_body': body.trim(), 'p_client_id': clientId})
-          as Map);
+  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async {
+    final b = body.trim();
+    _checkComment(b);
+    final result = await _db.rpc('community_comment_add', params: {
+      'p_store': storeId,
+      'p_post': postId,
+      'p_body': b,
+      'p_client_id': clientId,
+    });
+    return CommunityComment.fromJson(result as Map);
+  }
 
   Future<void> deleteComment(String storeId, String commentId) async =>
       _db.rpc('community_comment_delete', params: {'p_store': storeId, 'p_comment': commentId});
@@ -601,8 +708,25 @@ class CommunityApi {
 /// 示範版的商圈（不連資料庫、重新整理就重來）：每家示範店都算在試辦名單裡、平台開關打開，
 /// 老闆看得到入口；店長要老闆在「本店」授權後才看得到（跟正式版同一套規則）
 class DemoCommunityApi extends CommunityApi {
-  DemoCommunityApi(this.m);
+  DemoCommunityApi(Membership m) : this.preview(m, Uri.base);
+
+  // 僅示範版讀取網址情境。測試可傳入固定時間，驗證重建 API 和到期後的行為。
+  DemoCommunityApi.preview(this.m, Uri uri, {DateTime Function()? now, this.samplePhoto})
+      : _scenario = uri.queryParameters['cm'],
+        _now = now ?? DateTime.now;
+
   final Membership m;
+  // 由獨立示範入口提供，正式版與一般測試均不需要這份圖檔。
+  final Uint8List? samplePhoto;
+  final String? _scenario;
+  final DateTime Function() _now;
+  static final _pendingRules = <String>{};
+  static final _suspensions = <String, DateTime>{};
+
+  DateTime? _suspendedUntil(String storeId) {
+    final until = _suspensions[storeId];
+    return until != null && until.isAfter(_now()) ? until : null;
+  }
 
   static final _cards = <String, CommunityCard>{};
   static final _delegates = <String, Set<String>>{};
@@ -612,7 +736,8 @@ class DemoCommunityApi extends CommunityApi {
   // 示範版登入成店長時，算成名單上的第一位店長
   static const _meAsManager = 'demo-mgr-1';
 
-  String? get _role {
+  String? _role(String storeId) {
+    if (storeId != m.storeId) return null;
     if (m.role == Role.owner) return 'owner';
     if (m.role == Role.manager && (_delegates[m.storeId]?.contains(_meAsManager) ?? false)) return 'delegate';
     return null;
@@ -620,7 +745,7 @@ class DemoCommunityApi extends CommunityApi {
 
   @override
   Future<CommunityStatus> status(String storeId) async {
-    final role = _role;
+    final role = _role(storeId);
     if (role == null) return CommunityStatus.hidden;
     final card = _cards[storeId];
     final on = _delegates[storeId] ?? const <String>{};
@@ -635,6 +760,8 @@ class DemoCommunityApi extends CommunityApi {
           ? [for (final (id, name) in _demoManagers) CommunityManager(userId: id, name: name, on: on.contains(id))]
           : const [],
       unread: card == null ? CommunityUnread.none : _unread(storeId),
+      rulesOk: !_pendingRules.contains(storeId),
+      suspendedUntil: card == null ? null : _suspendedUntil(storeId),
       pushAvailable: true,
       pushOn: _push[m.storeId] ?? false,
     );
@@ -642,7 +769,10 @@ class DemoCommunityApi extends CommunityApi {
 
   @override
   Future<void> acceptRules(String storeId, String rulesVersion) async {
-    if (_role != 'owner') throw Exception('message: 只有老闆可以同意商圈規範');
+    if (_role(storeId) != 'owner') throw Exception('message: 只有老闆可以同意商圈規範');
+    _gate(storeId);
+    if (rulesVersion != DemoCommunityApi.rulesVersion) throw Exception('message: 規範又更新了，請重新整理再看一次');
+    _pendingRules.remove(storeId);
   }
 
   @override
@@ -656,17 +786,23 @@ class DemoCommunityApi extends CommunityApi {
   @override
   Future<void> join(String storeId,
       {required String name, required String area, required String kind, String? intro, required String rulesVersion}) async {
-    if (_role != 'owner') throw Exception('message: 沒有權限');
+    if (_role(storeId) != 'owner') throw Exception('message: 沒有權限');
     if (_cards.containsKey(storeId)) throw Exception('message: 這家店已經加入商圈了');
+    if (rulesVersion != DemoCommunityApi.rulesVersion) throw Exception('message: 商圈規範已更新，請重新閱讀後再加入');
     _check(name, area, kind, intro);
     final i = (intro ?? '').trim();
     _cards[storeId] = CommunityCard(name: name.trim(), area: area.trim(), kind: kind, intro: i.isEmpty ? null : i, cid: 'me-$storeId');
+    // 僅第一次加入時模擬規範更新或平台暫停。重開畫面或重新加入都不重設到期日。
+    if (!_posts.containsKey(storeId)) {
+      if (_scenario == 'rules') _pendingRules.add(storeId);
+      if (_scenario == 'stop') _suspensions[storeId] = _now().add(const Duration(days: 7));
+    }
     _seed(storeId);
   }
 
   @override
   Future<void> saveCard(String storeId, {required String name, required String area, required String kind, String? intro}) async {
-    if (_role == null) throw Exception('message: 沒有權限');
+    if (_role(storeId) == null) throw Exception('message: 沒有權限');
     if (!_cards.containsKey(storeId)) throw Exception('message: 這家店還沒加入商圈');
     _check(name, area, kind, intro);
     final i = (intro ?? '').trim();
@@ -675,13 +811,23 @@ class DemoCommunityApi extends CommunityApi {
 
   @override
   Future<void> leave(String storeId) async {
-    if (_role != 'owner') throw Exception('message: 沒有權限');
+    if (_role(storeId) != 'owner') throw Exception('message: 沒有權限');
+    _gate(storeId);
     _cards.remove(storeId);
+    _pendingRules.remove(storeId);
+    _clientIds.remove(storeId);
+    // 退圈前的公開內容不能在換名片重新加入後復活。保留原時間供發文限額計算。
+    for (final p in _posts[storeId]!) {
+      if (p.by == 'me') p.delete();
+      for (final c in p.comments) {
+        if (c.by == 'me') c.deleted = true;
+      }
+    }
   }
 
   @override
   Future<void> setDelegate(String storeId, String userId, bool on) async {
-    if (_role != 'owner') throw Exception('message: 沒有權限');
+    if (_role(storeId) != 'owner') throw Exception('message: 沒有權限');
     final set = _delegates.putIfAbsent(storeId, () => <String>{});
     on ? set.add(userId) : set.remove(userId);
   }
@@ -691,58 +837,111 @@ class DemoCommunityApi extends CommunityApi {
     'demo-mumian': CommunityStoreRef(cid: 'demo-mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant', intro: '巷子裡的家常菜'),
     'demo-riverside': CommunityStoreRef(cid: 'demo-riverside', name: '河岸麵包坊', area: '台北市大同區', kind: 'bakery', intro: '每天早上七點出爐'),
     'demo-night': CommunityStoreRef(cid: 'demo-night', name: '晚安滷味', area: '台北市萬華區', kind: 'other', intro: '開到凌晨兩點'),
+    'demo-corner': CommunityStoreRef(cid: 'demo-corner', name: '轉角咖啡', area: '台北市大同區', kind: 'cafe'),
     'demo-tea': CommunityStoreRef(cid: 'demo-tea', name: '青田茶屋', area: '台北市大安區', kind: 'cafe'),
   };
   static final _posts = <String, List<_DemoPost>>{};
   static final _threads = <String, List<_DemoThread>>{};
   static final _blocked = <String, Set<String>>{};
   static final _noticeSeen = <String, DateTime>{};
-  static final _clientIds = <String, Object>{};
+  static final _clientIds = <String, Map<String, Object>>{};
   static int _seq = 0;
   static String _id() => 'demo-${++_seq}';
 
   void _seed(String storeId) {
     if (_posts.containsKey(storeId)) return;
-    final now = DateTime.now();
+    final now = _now();
     _noticeSeen[storeId] = now;
     _posts[storeId] = [
-      _DemoPost(_id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎', '12/20 晚上 6 點到 11 點，會切菜和備料就可以，時薪另談。我們在中山區，捷運站走路 3 分鐘。',
+      _DemoPost(_id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎', '週六晚上 6 點到 11 點，會切菜和備料就可以，時薪另談。我們在中山區，捷運站走路 3 分鐘。',
           now.subtract(const Duration(minutes: 20)),
           comments: [
             _DemoComment(_id(), 'demo-night', '我們有一位兼職週六沒排班，可以幫你問問看。', now.subtract(const Duration(minutes: 10))),
             _DemoComment(_id(), 'demo-riverside', '我們週六也很缺人，等你找到經驗分享一下。', now.subtract(const Duration(minutes: 5))),
           ]),
-      _DemoPost(_id(), 'demo-riverside', 'collab', '想找附近的咖啡店一起做聖誕套餐', '我們出可頌和司康，想找能出飲料的店，一起在兩邊店裡賣。', now.subtract(const Duration(hours: 2)),
-          comments: [_DemoComment(_id(), 'demo-tea', '我們有興趣，晚點私訊你。', now.subtract(const Duration(hours: 1)))]),
+      _DemoPost(_id(), 'demo-riverside', 'collab', '想找附近的咖啡店一起做聖誕套餐', '我們出可頌和司康，想找能出飲料的店，一起在兩邊店裡賣。',
+          now.subtract(samplePhoto == null ? const Duration(hours: 2) : const Duration(minutes: 12)), photos: [
+        if (samplePhoto != null) Uint8List.fromList(samplePhoto!)
+      ], comments: [
+        _DemoComment(
+            _id(), 'demo-tea', '我們有興趣，晚點私訊你。', now.subtract(samplePhoto == null ? const Duration(hours: 1) : const Duration(minutes: 4)))
+      ]),
       _DemoPost(_id(), 'demo-night', 'used', '收一台二手製冰機', '一天大概要 60 公斤，有要換的店家可以留言。', now.subtract(const Duration(days: 1, hours: 2)),
           status: 'solved'),
       _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌櫃商圈送一杯試喝。', now.subtract(const Duration(days: 2))),
     ];
+    // 晚安滷味的對話超過一頁，從手機往上翻可看見最早的邀請。
+    const history = [
+      ('看到你們在找製冰機，還需要嗎？', '還需要，請問機器有多寬？'),
+      ('寬六十公分。', '深度呢？'),
+      ('五十五公分。', '是氣冷的嗎？'),
+      ('對，兩側要留散熱空間。', '了解，有附濾水器嗎？'),
+      ('濾水器要自己準備。', '沒問題，我們有。'),
+      ('你們需要什麼冰？', '做冷飲的方冰。'),
+      ('可以先來試冰。', '什麼時間方便？'),
+      ('下午可以。', '三點好嗎？'),
+      ('好，我們先開機。', '謝謝！'),
+      ('過來前再跟我說一聲。', '沒問題。'),
+      ('找到原廠排水管了，也會附上。', '太好了。'),
+      ('要先留一些冰塊嗎？', '好，我們會帶保冷袋。'),
+      ('到附近了嗎？', '再五分鐘。'),
+      ('門口見。', '看到你們了。'),
+      ('機器合用嗎？', '很適合，想約時間搬。'),
+      ('平日下午都可以。', '週三好嗎？'),
+      ('可以，兩點前都在。', '那我們一點半到。'),
+      ('記得帶推車。', '已經借到了。'),
+      ('前一天會先排空水。', '謝謝！'),
+      ('需要幫忙包裝嗎？', '我們會自備保護墊。'),
+      ('好，側門會先清空。', '太好了。'),
+      ('說明書會放在旁邊。', '收到。'),
+      ('清潔保養的部分也有附圖。', '這樣就方便多了。'),
+      ('要再附一把冰鏟嗎？', '好啊，謝謝。'),
+      ('還有其他需求嗎？', '想問一下附近好停車嗎？'),
+      ('側門可以臨停搬貨。', '好，我們會先把推車準備好。'),
+      ('到的時候再傳個訊息。', '沒問題，週三見！'),
+    ];
+    final start = now.subtract(const Duration(days: 1));
+    final declined = now.subtract(const Duration(days: 3));
+    final left = now.subtract(const Duration(days: 5));
+    final expired = now.subtract(const Duration(days: 9));
     _threads[storeId] = [
-      _DemoThread(_id(), 'demo-riverside', 'invited_in', now.subtract(const Duration(days: 1)),
-          [_DemoMsg(1, '看到你們的貼文，我們想一起做聖誕套餐，方便聊聊嗎？', false, now.subtract(const Duration(days: 1)))]),
+      _DemoThread(_id(), 'demo-riverside', 'invited_in', start, [_DemoMsg(++_seq, '我們想一起做聖誕套餐，方便聊聊嗎？', false, start)]),
       _DemoThread(
           _id(),
           'demo-night',
           'accepted',
-          now.subtract(const Duration(hours: 3)),
+          start,
           [
-            _DemoMsg(2, '你好，我們週六有一位外場可以調過去，想先了解工作內容。', true, now.subtract(const Duration(hours: 3))),
-            _DemoMsg(3, '太好了！主要是備料和洗碗，會給一份簡單的流程。', false, now.subtract(const Duration(hours: 2, minutes: 45))),
-            _DemoMsg(4, '沒問題，那幾點過去？', true, now.subtract(const Duration(hours: 2, minutes: 30))),
-            _DemoMsg(5, '那就週六 5 點半過去報到，謝謝你們。', false, now.subtract(const Duration(minutes: 25))),
+            for (final (i, pair) in history.indexed) ...[
+              _DemoMsg(++_seq, pair.$1, true, start.add(Duration(minutes: i * 45))),
+              _DemoMsg(++_seq, pair.$2, false, start.add(Duration(minutes: i * 45 + 5))),
+            ],
+            _DemoMsg(++_seq, '另外，徵求文已經改成已解決了，謝謝你們！', false, now.subtract(const Duration(minutes: 25))),
           ],
           unread: 1,
-          postTitle: '週六晚上缺一位內場，有人可以支援嗎'),
-      _DemoThread(_id(), 'demo-tea', 'expired', now.subtract(const Duration(days: 9)),
-          [_DemoMsg(6, '想問你們的茶葉是跟哪家進的？', true, now.subtract(const Duration(days: 9)))]),
+          postId: _posts[storeId]!.firstWhere((p) => p.by == 'demo-night').id),
+      _DemoThread(_id(), 'demo-corner', 'declined', declined, [_DemoMsg(++_seq, '有興趣一起辦週末市集嗎？', true, declined)],
+          answeredAt: now.subtract(const Duration(days: 2))),
+      // 已退出的店不在名片清單，仍保留對話記錄。
+      _DemoThread(_id(), 'demo-left', 'accepted', left, [
+        _DemoMsg(++_seq, '謝謝上次推薦的烘豆師。', true, left),
+        _DemoMsg(++_seq, '不客氣，很高興有幫上忙！', false, left.add(const Duration(minutes: 10))),
+      ]),
+      _DemoThread(_id(), 'demo-tea', 'expired', expired, [_DemoMsg(++_seq, '想問你們的茶葉是跟哪家進的？', true, expired)]),
     ];
   }
 
   void _gate(String storeId) {
-    if (_role == null) throw Exception('message: 只有老闆和授權的店長可以用商圈');
+    if (_role(storeId) == null) throw Exception('message: 只有老闆和授權的店長可以用商圈');
     if (!_cards.containsKey(storeId)) throw Exception('message: 這家店還沒加入商圈');
     _seed(storeId);
+  }
+
+  // 與 0320 相同，唯讀期間仍能瀏覽、檢舉和封鎖。
+  void _requireWrite(String storeId) {
+    _gate(storeId);
+    if (_suspendedUntil(storeId) != null) throw Exception('message: 平台暫停本店在商圈發言，這段時間只能瀏覽');
+    if (_pendingRules.contains(storeId)) throw Exception('message: 商圈使用規範更新了，請老闆同意新版後再發言');
   }
 
   CommunityStoreRef _ref(String storeId, String key) => key == 'me' ? _myRef(storeId) : (_others[key] ?? CommunityStoreRef.gone);
@@ -752,7 +951,7 @@ class DemoCommunityApi extends CommunityApi {
     return CommunityStoreRef(cid: c.cid, name: c.name, area: c.area, kind: c.kind, intro: c.intro);
   }
 
-  bool _visible(String storeId, _DemoPost p) => !p.deleted && (p.by == 'me' || !(_blocked[storeId]?.contains(p.by) ?? false));
+  bool _visible(String storeId, _DemoPost p) => !p.deleted && (p.by == 'me' || (!p.hidden && !_isBlocked(storeId, p.by)));
 
   CommunityPost _post(String storeId, _DemoPost p, {bool withComments = false}) {
     final seen = _noticeSeen[storeId] ?? DateTime(2000);
@@ -769,6 +968,8 @@ class DemoCommunityApi extends CommunityApi {
       createdAt: p.at,
       mine: p.by == 'me',
       store: _ref(storeId, p.by),
+      hidden: p.hidden,
+      photoCount: p.photos.length,
       comments: cs.length,
       newComments: p.by == 'me' ? cs.where((c) => c.by != 'me' && c.at.isAfter(seen)).length : 0,
       commentList: withComments
@@ -782,12 +983,12 @@ class DemoCommunityApi extends CommunityApi {
     final seen = _noticeSeen[storeId] ?? DateTime(2000);
     final ts = _threads[storeId] ?? const <_DemoThread>[];
     return CommunityUnread(
-      invites: ts.where((t) => t.state == 'invited_in' && !_isBlocked(storeId, t.partner)).length,
-      messages: ts.where((t) => t.state == 'accepted').fold(0, (a, t) => a + t.unread),
+      invites: ts.where((t) => _state(storeId, t) == 'invited_in').length,
+      messages: ts.where((t) => _state(storeId, t) == 'accepted').fold(0, (a, t) => a + t.unread),
       comments: (_posts[storeId] ?? const <_DemoPost>[])
           .where((p) => p.by == 'me' && !p.deleted)
           .expand((p) => p.comments)
-          .where((c) => c.by != 'me' && !c.deleted && c.at.isAfter(seen))
+          .where((c) => c.by != 'me' && !c.deleted && !_isBlocked(storeId, c.by) && c.at.isAfter(seen))
           .length,
     );
   }
@@ -796,10 +997,11 @@ class DemoCommunityApi extends CommunityApi {
 
   /// 同一個送出代號重送：回上次的結果
   T _once<T>(String clientId, T Function() make) {
-    final prev = _clientIds[clientId];
+    final previous = _clientIds.putIfAbsent(m.storeId, () => <String, Object>{});
+    final prev = previous[clientId];
     if (prev is T) return prev;
     final v = make();
-    _clientIds[clientId] = v as Object;
+    previous[clientId] = v as Object;
     return v;
   }
 
@@ -811,7 +1013,7 @@ class DemoCommunityApi extends CommunityApi {
         if (_visible(storeId, p) && (category == null || p.category == category) && (!mine || p.by == 'me')) p,
     ]..sort((a, b) => b.at.compareTo(a.at));
     final out = [for (final p in list) _post(storeId, p)];
-    if (mine) _noticeSeen[storeId] = DateTime.now();
+    if (mine) _noticeSeen[storeId] = _now();
     return CommunityFeedPage(out, false);
   }
 
@@ -825,17 +1027,43 @@ class DemoCommunityApi extends CommunityApi {
 
   @override
   Future<CommunityPost> createPost(String storeId,
-      {required String category, required String title, required String body, required String clientId}) async {
-    _gate(storeId);
-    final problems = communityPostProblems(category: category, title: title, body: body);
-    if (problems.isNotEmpty) throw Exception('message: ${problems.values.first}');
+          {required String category, required String title, required String body, required String clientId}) =>
+      _createPost(storeId, category, title, body, clientId);
+
+  @override
+  Future<CommunityPost> createPhotoPost(
+    String storeId, {
+    required String category,
+    required String title,
+    required String body,
+    required String clientId,
+    required List<Uint8List> photos,
+  }) =>
+      _createPost(storeId, category, title, body, clientId, photos: photos);
+
+  Future<CommunityPost> _createPost(String storeId, String category, String title, String body, String clientId,
+      {List<Uint8List>? photos}) async {
+    _requireWrite(storeId);
+    _checkPost(category, title, body);
+    if (photos != null) _checkPhotos(photos);
     return _once(clientId, () {
-      final today = _posts[storeId]!.where((p) => p.by == 'me' && DateTime.now().difference(p.at).inHours < 24).length;
+      final today = _posts[storeId]!.where((p) => p.by == 'me' && _now().difference(p.at).inHours < 24).length;
       if (today >= 5) throw Exception('message: 一家店一天最多發 5 篇，明天再發');
-      final p = _DemoPost(_id(), 'me', category, title.trim(), body.trim(), DateTime.now());
+      final p = _DemoPost(_id(), 'me', category, title.trim(), body.trim(), _now(), photos: [
+        if (photos != null)
+          for (final bytes in photos) Uint8List.fromList(bytes)
+      ]);
       _posts[storeId]!.add(p);
       return _post(storeId, p);
     });
+  }
+
+  @override
+  Future<List<Uint8List>> postPhotos(String storeId, String postId) async {
+    _gate(storeId);
+    final p = _posts[storeId]!.where((x) => x.id == postId && !x.hidden && _visible(storeId, x)).firstOrNull;
+    if (p == null) throw Exception('message: 這篇貼文已經看不到了');
+    return [for (final bytes in p.photos) Uint8List.fromList(bytes)];
   }
 
   _DemoPost _mine(String storeId, String postId) {
@@ -856,18 +1084,18 @@ class DemoCommunityApi extends CommunityApi {
   @override
   Future<void> deletePost(String storeId, String postId) async {
     _gate(storeId);
-    _mine(storeId, postId).deleted = true;
+    _mine(storeId, postId).delete();
   }
 
   @override
   Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async {
-    _gate(storeId);
+    _requireWrite(storeId);
     final b = body.trim();
-    if (b.isEmpty || b.length > 300) throw Exception('message: 留言要 1 到 300 個字');
+    _checkComment(b);
     final p = _posts[storeId]!.where((x) => x.id == postId && _visible(storeId, x)).firstOrNull;
     if (p == null) throw Exception('message: 這篇貼文已經看不到了');
     return _once(clientId, () {
-      final c = _DemoComment(_id(), 'me', b, DateTime.now());
+      final c = _DemoComment(_id(), 'me', b, _now());
       p.comments.add(c);
       return CommunityComment(id: c.id, body: b, createdAt: c.at, mine: true, store: _myRef(storeId));
     });
@@ -894,96 +1122,158 @@ class DemoCommunityApi extends CommunityApi {
       threadState: t == null ? null : _state(storeId, t),
       posts: [
         for (final p in _posts[storeId]!)
-          if (p.by == cid && !p.deleted) _post(storeId, p)
+          if (p.by == cid && _visible(storeId, p)) _post(storeId, p)
       ],
     );
   }
 
-  String _state(String storeId, _DemoThread t) =>
-      (t.state == 'accepted' || t.state.startsWith('invited')) && _isBlocked(storeId, t.partner) ? 'closed' : t.state;
+  // 封鎖是暫時的顯示狀態，解除時要回到原對話，邀請期限仍照常計算。
+  String _state(String storeId, _DemoThread t) {
+    if (t.pending && t.at.isBefore(_now().subtract(const Duration(days: 7)))) return 'expired';
+    if (t.state == 'declined' || t.state == 'expired') return t.state;
+    if (!_others.containsKey(t.partner) || _isBlocked(storeId, t.partner)) return 'closed';
+    return t.state;
+  }
 
-  CommunityThread _thread(String storeId, _DemoThread t) => CommunityThread(
-        id: t.id,
-        state: _state(storeId, t),
-        partner: _others[t.partner] ?? CommunityStoreRef.gone,
-        lastMessageAt: t.msgs.isEmpty ? t.at : t.msgs.last.at,
-        unread: t.state == 'accepted' ? t.unread : 0,
-        lastBody: t.msgs.isEmpty ? null : t.msgs.last.body,
-        lastMine: t.msgs.isNotEmpty && t.msgs.last.mine,
-        postTitle: t.postTitle,
-      );
+  bool _hiddenInvite(String storeId, _DemoThread t) => t.state == 'invited_in' && _isBlocked(storeId, t.partner);
+
+  CommunityThread _thread(String storeId, _DemoThread t) {
+    final state = _state(storeId, t);
+    final post = t.postId == null ? null : _posts[storeId]!.where((p) => p.id == t.postId && _visible(storeId, p)).firstOrNull;
+    return CommunityThread(
+      id: t.id,
+      state: state,
+      partner: _isBlocked(storeId, t.partner) ? const CommunityStoreRef(name: '無法聯絡的店家') : _others[t.partner] ?? CommunityStoreRef.gone,
+      lastMessageAt: t.msgs.last.at,
+      unread: state == 'accepted' ? t.unread : 0,
+      lastBody: String.fromCharCodes(t.msgs.last.body.runes.take(60)),
+      lastMine: t.msgs.last.mine,
+      postId: post?.id,
+      postTitle: post?.title,
+    );
+  }
+
+  // 邀請與一般訊息共用送出代號。重送只回原訊息或對話的最新狀態。
+  (_DemoThread, _DemoMsg)? _sent(String storeId, String clientId) {
+    for (final t in _threads[storeId]!) {
+      final msg = t.msgs.where((m) => m.clientId == clientId).firstOrNull;
+      if (msg != null) return (t, msg);
+    }
+    return null;
+  }
 
   @override
   Future<CommunityThread> invite(String storeId, String cid, String body, String clientId, {String? postId}) async {
-    _gate(storeId);
+    _requireWrite(storeId);
     final b = body.trim();
-    if (b.isEmpty || b.length > 200) throw Exception('message: 邀請的話要 1 到 200 個字');
+    final sent = _sent(storeId, clientId);
+    if (sent != null) {
+      final (t, msg) = sent;
+      if (t.outgoing && t.partner == cid && msg.body == b) return _thread(storeId, t);
+      throw Exception('message: 這一筆已經送出過了');
+    }
+    if (b.isEmpty || b.runes.length > 200) throw Exception('message: 邀請的話要 1 到 200 個字');
     if (!_others.containsKey(cid)) throw Exception('message: 這家店已經不在商圈了');
     if (_isBlocked(storeId, cid)) throw Exception('message: 你封鎖了這家店，先到本店解除封鎖');
-    return _once(clientId, () {
-      final live =
-          _threads[storeId]!.where((t) => t.partner == cid && (t.state == 'accepted' || t.state.startsWith('invited'))).firstOrNull;
-      if (live != null) {
-        throw Exception(live.state == 'accepted'
-            ? 'message: 你們已經在對話了，到訊息找這家店'
-            : live.state == 'invited_out'
-                ? 'message: 已經邀請過了，等對方回覆'
-                : 'message: 對方已經邀請你了，到訊息回覆');
-      }
-      final title = postId == null ? null : _posts[storeId]!.where((p) => p.id == postId).firstOrNull?.title;
-      final t = _DemoThread(_id(), cid, 'invited_out', DateTime.now(), [_DemoMsg(++_seq, b, true, DateTime.now())], postTitle: title);
-      _threads[storeId]!.add(t);
-      return _thread(storeId, t);
-    });
+    if (postId != null && !_posts[storeId]!.any((p) => p.id == postId && p.by == cid && _visible(storeId, p))) {
+      throw Exception('message: 這篇貼文已經看不到了');
+    }
+    final now = _now();
+    final threads = _threads[storeId]!;
+    final pair = threads.where((t) => t.partner == cid);
+    for (final t in pair) {
+      if (t.pending && _state(storeId, t) == 'expired') t.state = 'expired';
+    }
+    final live = pair.where((t) => t.state == 'accepted' || t.pending).firstOrNull;
+    if (live != null) {
+      throw Exception(live.state == 'accepted'
+          ? 'message: 你們已經在對話了，到訊息找這家店'
+          : live.state == 'invited_out'
+              ? 'message: 已經邀請過了，等對方回覆'
+              : 'message: 對方已經邀請你了，到訊息回覆');
+    }
+    // 只限制被婉拒的發起店，另一方仍可主動發起新邀請。
+    if (pair.any((t) => t.outgoing && t.state == 'declined' && t.answeredAt!.isAfter(now.subtract(const Duration(days: 30))))) {
+      throw Exception('message: 對方婉拒了上次的邀請，30 天內不能再邀');
+    }
+    if (threads.where((t) => t.outgoing && t.at.isAfter(now.subtract(const Duration(hours: 24)))).length >= 10) {
+      throw Exception('message: 一家店一天最多邀請 10 家，明天再邀');
+    }
+    final t = _DemoThread(_id(), cid, 'invited_out', now, [_DemoMsg(++_seq, b, true, now, clientId: clientId)], postId: postId);
+    threads.add(t);
+    return _thread(storeId, t);
   }
 
   @override
   Future<CommunityThread> answerInvite(String storeId, String threadId, bool accept) async {
     _gate(storeId);
-    final t = _threads[storeId]!.where((t) => t.id == threadId && t.state == 'invited_in').firstOrNull;
+    final t = _threads[storeId]!.where((t) => t.id == threadId && _state(storeId, t) == 'invited_in').firstOrNull;
     if (t == null) throw Exception('message: 這個邀請已經不能回覆了');
     t.state = accept ? 'accepted' : 'declined';
+    t.answeredAt = _now();
+    t.unread = 0;
     return _thread(storeId, t);
   }
 
   @override
   Future<List<CommunityThread>> inbox(String storeId) async {
     _gate(storeId);
-    final ts = [for (final t in _threads[storeId]!) _thread(storeId, t)]..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
-    return ts;
+    final now = _now();
+    final ts = <CommunityThread>[];
+    for (final t in _threads[storeId]!) {
+      if (_hiddenInvite(storeId, t)) continue;
+      if ((t.state == 'expired' || t.state == 'declined') && t.at.isBefore(now.subtract(const Duration(days: 30)))) continue;
+      if (t.pending && t.at.isBefore(now.subtract(const Duration(days: 37)))) continue;
+      ts.add(_thread(storeId, t));
+    }
+    return ts..sort((a, b) => b.lastMessageAt.compareTo(a.lastMessageAt));
   }
 
   @override
   Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async {
     _gate(storeId);
     final t = _threads[storeId]!.where((t) => t.id == threadId).firstOrNull;
-    if (t == null) throw Exception('message: 找不到這個對話');
-    t.unread = 0;
+    if (t == null || _hiddenInvite(storeId, t)) throw Exception('message: 找不到這個對話');
+    final page = t.msgs.reversed.where((m) => before == null || m.id < before).take(51).toList();
+    if (before == null) t.unread = 0;
     return CommunityConversation(
-        _thread(storeId, t), [for (final m in t.msgs) CommunityMessage(id: m.id, body: m.body, createdAt: m.at, mine: m.mine)], false);
+      _thread(storeId, t),
+      [for (final m in page.take(50).toList().reversed) m.toMessage()],
+      page.length > 50,
+    );
   }
 
   @override
   Future<CommunityMessage> send(String storeId, String threadId, String body, String clientId) async {
-    _gate(storeId);
+    _requireWrite(storeId);
+    final b = body.trim();
+    final sent = _sent(storeId, clientId);
+    if (sent != null) {
+      final (t, msg) = sent;
+      if (t.id == threadId && msg.body == b) return msg.toMessage();
+      throw Exception('message: 這一筆已經送出過了');
+    }
     final t = _threads[storeId]!.where((t) => t.id == threadId).firstOrNull;
     if (t == null) throw Exception('message: 找不到這個對話');
     final state = _state(storeId, t);
     if (state == 'invited_out') throw Exception('message: 對方接受邀請之後才能再傳');
     if (state == 'invited_in') throw Exception('message: 先接受邀請才能回覆');
     if (state != 'accepted') throw Exception('message: 這個對話已經不能傳訊息了');
-    final b = body.trim();
-    if (b.isEmpty || b.length > 1000) throw Exception('message: 訊息要 1 到 1000 個字');
-    return _once(clientId, () {
-      final m = _DemoMsg(++_seq, b, true, DateTime.now());
-      t.msgs.add(m);
-      return CommunityMessage(id: m.id, body: b, createdAt: m.at, mine: true);
-    });
+    if (b.isEmpty || b.runes.length > 1000) throw Exception('message: 訊息要 1 到 1000 個字');
+    final now = _now();
+    if (t.msgs.where((msg) => msg.mine && msg.at.isAfter(now.subtract(const Duration(minutes: 1)))).length >= 20) {
+      throw Exception('message: 傳太快了，等一下再傳');
+    }
+    final msg = _DemoMsg(++_seq, b, true, now, clientId: clientId);
+    t.msgs.add(msg);
+    t.unread = 0;
+    return msg.toMessage();
   }
 
   @override
   Future<void> block(String storeId, String cid, bool on) async {
     _gate(storeId);
+    if (!_others.containsKey(cid)) throw Exception('message: 找不到這家店');
     final set = _blocked.putIfAbsent(storeId, () => <String>{});
     on ? set.add(cid) : set.remove(cid);
   }
@@ -1002,7 +1292,8 @@ class DemoCommunityApi extends CommunityApi {
 }
 
 class _DemoPost {
-  _DemoPost(this.id, this.by, this.category, this.title, this.body, this.at, {this.status = 'open', List<_DemoComment>? comments})
+  _DemoPost(this.id, this.by, this.category, this.title, this.body, this.at,
+      {this.status = 'open', List<_DemoComment>? comments, this.photos = const []})
       : comments = comments ?? [];
   final String id;
   final String by; // 'me' 或別家店的 cid
@@ -1013,6 +1304,13 @@ class _DemoPost {
   String status;
   bool deleted = false;
   final List<_DemoComment> comments;
+  bool hidden = false;
+  List<Uint8List> photos;
+
+  void delete() {
+    deleted = true;
+    photos = const [];
+  }
 }
 
 class _DemoComment {
@@ -1025,20 +1323,26 @@ class _DemoComment {
 }
 
 class _DemoThread {
-  _DemoThread(this.id, this.partner, this.state, this.at, this.msgs, {this.unread = 0, this.postTitle});
+  _DemoThread(this.id, this.partner, this.state, this.at, this.msgs, {this.unread = 0, this.postId, this.answeredAt});
   final String id;
   final String partner;
   String state;
   final DateTime at;
   final List<_DemoMsg> msgs;
   int unread;
-  final String? postTitle;
+  final String? postId;
+  DateTime? answeredAt;
+  bool get outgoing => msgs.first.mine;
+  bool get pending => state == 'invited_in' || state == 'invited_out';
 }
 
 class _DemoMsg {
-  _DemoMsg(this.id, this.body, this.mine, this.at);
+  _DemoMsg(this.id, this.body, this.mine, this.at, {this.clientId});
   final int id;
   final String body;
   final bool mine;
   final DateTime at;
+  final String? clientId;
+
+  CommunityMessage toMessage() => CommunityMessage(id: id, body: body, createdAt: at, mine: mine);
 }

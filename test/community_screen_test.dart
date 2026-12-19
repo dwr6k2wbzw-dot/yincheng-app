@@ -4,6 +4,9 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/app_state.dart';
@@ -11,6 +14,7 @@ import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/community_screen.dart';
+import 'package:yincheng_ops/screens/community_weekly.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 假的商圈雲端：記住呼叫，狀態照呼叫改
@@ -88,10 +92,19 @@ class _FakeApi extends CommunityApi {
   int? msgPage; // 有設就分頁：每頁幾則
   int msgReads = 0;
   int failCreate = 0;
+  bool failFeed = false, failInbox = false;
+  Completer<void>? olderGate;
+  Completer<CommunityFeedPage>? pendingFeed;
 
   @override
   Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
     calls.add('feed ${category ?? 'all'}${mine ? ' mine' : ''}');
+    if (failFeed) throw StateError('不應顯示的連線細節');
+    final delayed = pendingFeed;
+    if (delayed != null) {
+      pendingFeed = null;
+      return delayed.future;
+    }
     return CommunityFeedPage([
       for (final p in posts)
         if ((category == null || p.category == category) && (!mine || p.mine)) p
@@ -120,6 +133,15 @@ class _FakeApi extends CommunityApi {
         store: const CommunityStoreRef(cid: 'me', name: '示範酒吧', area: '台北市大同區', kind: 'bar'));
     posts = [p, ...posts];
     return p;
+  }
+
+  @override
+  Future<List<Uint8List>> postPhotos(String storeId, String postId) async => const [];
+
+  @override
+  Future<void> deletePost(String storeId, String postId) async {
+    calls.add('delete $postId');
+    posts = posts.where((p) => p.id != postId).toList();
   }
 
   @override
@@ -163,12 +185,18 @@ class _FakeApi extends CommunityApi {
   }
 
   @override
-  Future<List<CommunityThread>> inbox(String storeId) async => threads;
+  Future<List<CommunityThread>> inbox(String storeId) async {
+    if (failInbox) throw StateError('不應顯示的連線細節');
+    return threads;
+  }
 
   @override
   Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async {
     msgReads++;
-    if (before != null) calls.add('older $threadId $before');
+    if (before != null) {
+      calls.add('older $threadId $before');
+      await olderGate?.future;
+    }
     final all = [
       for (final m in msgs[threadId] ?? const <CommunityMessage>[])
         if (before == null || m.id < before) m
@@ -285,22 +313,33 @@ void main() {
       await t.tap(find.byKey(const Key('community-tab-me')));
       await t.pumpAndSettle();
 
+      expect(find.text('店長小美'), findsNothing);
+      await t.tap(find.byKey(const Key('community-access-settings')));
+      await t.pumpAndSettle();
+      expect(find.text('店內權限設定'), findsOneWidget);
       await t.tap(find.byKey(const Key('community-mgr-u1')));
       await t.pumpAndSettle();
       expect(api.calls.last, 'delegate u1 true');
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('店長小美'), findsNothing);
       // 切到動態再切回本店，開關要照存好的值，不能跳回關（預覽時發現的問題）
       await t.tap(find.byKey(const Key('community-tab-feed')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('community-tab-me')));
       await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-access-settings')));
+      await t.pumpAndSettle();
       expect(t.widget<SwitchListTile>(find.byKey(const Key('community-mgr-u1'))).value, isTrue);
+      await t.pageBack();
+      await t.pumpAndSettle();
 
       await t.tap(find.byKey(const Key('community-edit')));
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('community-kind-cafe')));
       await t.tap(find.byKey(const Key('community-save')));
       await t.pumpAndSettle();
-      expect(api.calls.last, 'save 示範酒吧/台北市大同區/cafe');
+      expect(api.calls, containsAllInOrder(['save 示範酒吧/台北市大同區/cafe', 'feed all']), reason: '改名片後同步更新動態');
       expect(find.text('大同區　咖啡'), findsOneWidget);
 
       await t.tap(find.byKey(const Key('community-leave')));
@@ -426,6 +465,34 @@ void main() {
         store: _partner,
         comments: 2);
 
+    for (final stop in [false, true]) {
+      testWidgets('唯讀期間不可留言、邀請或送訊息（暫停 $stop）', (t) async {
+        final api = _FakeApi(CommunityStatus(
+            available: true,
+            role: 'owner',
+            joined: true,
+            card: joined.card,
+            rulesOk: stop,
+            suspendedUntil: stop ? DateTime.now().add(const Duration(days: 7)) : null))
+          ..posts = [other('p1', 'help', '週末支援')]
+          ..threads = [CommunityThread(id: 'read', partner: _partner, state: 'accepted', lastMessageAt: DateTime.now())];
+        await _open(t, api);
+        await t.tap(find.byKey(const Key('community-post-p1')));
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('community-comment-field')), findsNothing);
+        expect(find.byKey(const Key('community-post-message')), findsNothing);
+        expect(find.byKey(const Key('community-post-report')), findsOneWidget);
+        await t.pageBack();
+        await t.pumpAndSettle();
+        await t.tap(find.byKey(const Key('community-tab-inbox')));
+        await t.pumpAndSettle();
+        await t.tap(find.text('木棉小館').first);
+        await t.pumpAndSettle();
+        expect(find.byKey(const Key('community-thread-menu')), findsOneWidget);
+        expect(find.byKey(const Key('community-send-field')), findsNothing);
+      });
+    }
+
     testWidgets('動態：分類篩選、貼文卡片、未讀數字', (t) async {
       final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六缺一位內場'), other('p2', 'used', '收二手製冰機', status: 'solved')];
       await _open(t, api);
@@ -440,6 +507,342 @@ void main() {
       expect(api.calls.last, 'feed used');
       expect(find.text('週六缺一位內場'), findsNothing);
       expect(find.text('收二手製冰機'), findsOneWidget);
+    });
+
+    testWidgets('從名片封鎖後原貼文與動態立即消失，解除後原分類直接恢復', (t) async {
+      const id = 'block-screen-restore';
+      final m = Membership(storeId: id, storeName: '測試館', role: Role.owner, displayName: '老闆');
+      final api = DemoCommunityApi.preview(m, Uri());
+      await api.join(id, name: '測試館', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
+      final target = (await api.feed(id, category: 'collab')).posts.single;
+      final other = (await api.feed(id, category: 'help')).posts.single;
+      t.view.physicalSize = const Size(390, 844);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await t.pumpWidget(AppScope(
+          state: AppState(DemoRepository()),
+          child: MaterialApp(theme: buildTheme(StorePalette.gold), home: CommunityScreen(membership: m, api: api))));
+      await t.pumpAndSettle();
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await t.pumpAndSettle();
+        await t.tap(f);
+        await t.pumpAndSettle();
+      }
+
+      Finder key(String k) => find.byKey(Key('community-$k'));
+      Future<void> back() async {
+        Navigator.of(t.element(find.byType(Scaffold).last)).pop();
+        await t.pumpAndSettle();
+      }
+
+      await tap(key('cat-collab'));
+      expect(find.text(other.title), findsNothing);
+      await tap(key('post-${target.id}'));
+      await tap(find.text(target.store.name).first);
+      await tap(key('store-block'));
+      await tap(find.widgetWithText(FilledButton, '封鎖'));
+      expect(find.text(target.title), findsNothing);
+      expect(key('store-message'), findsNothing);
+      await back();
+      expect(find.text(target.title), findsNothing);
+      expect(key('comment-field'), findsNothing);
+      await back();
+      expect(find.text(target.title), findsNothing);
+      await tap(key('tab-me'));
+      await tap(key('blocked'));
+      await tap(key('unblock-${target.store.cid!}'));
+      expect(find.text('沒有封鎖任何店家'), findsOneWidget);
+      await back();
+      await tap(key('tab-feed'));
+      expect(find.text(target.title), findsOneWidget);
+      expect(find.text(other.title), findsNothing);
+      expect(t.takeException(), isNull);
+    });
+
+    testWidgets('從我發的貼文刪除後，動態不再保留舊貼文或照片', (t) async {
+      final api = _FakeApi(joined)
+        ..posts = [
+          CommunityPost(
+              id: 'mine',
+              category: 'used',
+              title: '釋出冷藏櫃',
+              body: '自取',
+              status: 'open',
+              createdAt: DateTime.now(),
+              mine: true,
+              store: const CommunityStoreRef(name: '示範酒吧', cid: 'me'),
+              photoCount: 1),
+        ];
+      await _open(t, api);
+      expect(find.text('釋出冷藏櫃'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-tab-me')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-my-posts')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-post-mine')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-post-delete')));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(FilledButton, '刪除'));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('delete mine'));
+      expect(find.text('本店還沒發過貼文'), findsOneWidget);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-tab-feed')));
+      await t.pumpAndSettle();
+      expect(find.text('釋出冷藏櫃', skipOffstage: false), findsNothing);
+      expect(find.text('商圈還沒有貼文'), findsOneWidget);
+    });
+    testWidgets('從背景回來時店長授權已撤銷，關閉貼文內容、留言和原列表', (t) async {
+      final api = _FakeApi(CommunityStatus(available: true, joined: true, role: 'delegate', card: joined.card))
+        ..posts = [other('p1', 'help', '原貼文')];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-post-p1')));
+      await t.pumpAndSettle();
+      expect(find.text('原貼文 的內容'), findsOneWidget);
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      api.s = CommunityStatus.hidden;
+      t.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pumpAndSettle();
+      expect(find.text('原貼文 的內容', skipOffstage: false), findsNothing);
+      expect(find.byKey(const Key('community-comment-field')), findsNothing);
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(find.text('商圈還沒對這家店開放'), findsOneWidget);
+      expect(find.text('原貼文'), findsNothing);
+    });
+    testWidgets('動態重新整理失敗清除舊文，可再試一次且不外露連線細節', (t) async {
+      final api = _FakeApi(joined)..posts = [other('p1', 'help', '原貼文')];
+      await _open(t, api);
+      api.failFeed = true;
+      await t.widget<RefreshIndicator>(find.byType(RefreshIndicator).first).onRefresh();
+      await t.pumpAndSettle();
+      expect(find.text('原貼文'), findsNothing);
+      expect(find.textContaining('不應顯示'), findsNothing);
+      expect(find.text('再試一次'), findsOneWidget);
+      api.failFeed = false;
+      api.posts = [other('p2', 'used', '新貼文')];
+      await t.tap(find.text('再試一次'));
+      await t.pumpAndSettle();
+      expect(find.text('新貼文'), findsOneWidget);
+    });
+    testWidgets('動態切換分類後略過較慢的前次回覆', (t) async {
+      final api = _FakeApi(joined)..posts = [other('p1', 'help', '原貼文'), other('p2', 'used', '新貼文')];
+      await _open(t, api);
+      final pending = Completer<CommunityFeedPage>();
+      api.pendingFeed = pending;
+      await t.tap(find.byKey(const Key('community-cat-help')));
+      await t.pump();
+      await t.tap(find.byKey(const Key('community-cat-used')));
+      await t.pumpAndSettle();
+      pending.complete(CommunityFeedPage([api.posts.first], false));
+      await t.pumpAndSettle();
+      expect(find.text('原貼文'), findsNothing);
+      expect(find.text('新貼文'), findsOneWidget);
+    });
+    testWidgets('訊息自動更新失敗移除對話摘要並提供重試', (t) async {
+      final api = _FakeApi(joined)
+        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: DateTime.now(), lastBody: '早上見')];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-tab-inbox')));
+      await t.pumpAndSettle();
+      expect(find.text('早上見'), findsOneWidget);
+      api.failInbox = true;
+      await t.pump(const Duration(seconds: 31));
+      await t.pumpAndSettle();
+      expect(find.text('早上見'), findsNothing);
+      expect(find.text('再試一次'), findsOneWidget);
+      expect(find.textContaining('不應顯示'), findsNothing);
+      api.failInbox = false;
+      await t.tap(find.text('再試一次'));
+      await t.pumpAndSettle();
+      expect(find.text('早上見'), findsOneWidget);
+    });
+    testWidgets('失權時隱藏對話及店名，延遲回傳的舊訊息也不能顯示', (t) async {
+      final now = DateTime.now();
+      final gate = Completer<void>();
+      final api = _FakeApi(joined)
+        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: now)]
+        ..msgPage = 1
+        ..olderGate = gate
+        ..msgs = {
+          't1': [
+            CommunityMessage(id: 1, body: '舊的', createdAt: now, mine: false),
+            CommunityMessage(id: 2, body: '新的', createdAt: now, mine: true)
+          ]
+        };
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-tab-inbox')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-thread-t1')));
+      await t.pumpAndSettle();
+      expect(find.text('新的'), findsOneWidget);
+      await t.tap(find.text('看更早的訊息'));
+      await t.pump();
+      api.s = CommunityStatus.hidden;
+      await t.pump(const Duration(seconds: 21));
+      await t.pumpAndSettle();
+      gate.complete();
+      await t.pumpAndSettle();
+      expect(find.text('木棉小館'), findsNothing);
+      expect(find.text('新的'), findsNothing);
+      expect(find.text('舊的'), findsNothing);
+      expect(find.byKey(const Key('community-send-field')), findsNothing);
+      expect(find.text('再試一次'), findsOneWidget);
+    });
+
+    test('本週精選：同名行政區須區分縣市，台臺通用，允許名片只填區名', () {
+      final now = DateTime.now();
+      CommunityPost post(String area) => CommunityPost(
+          id: area,
+          category: 'help',
+          title: area,
+          body: '支援',
+          status: 'open',
+          createdAt: now,
+          mine: false,
+          store: CommunityStoreRef(name: '示範', area: area));
+      final picks = weeklyPicks(['基隆市中山區', '臺北市中山區', '中山區', '台北市大同區', ''].map(post), now, '台北市中山區', {'help'}, true);
+      expect(picks.map((p) => p.id), unorderedEquals(['臺北市中山區', '中山區']));
+    });
+
+    const local = CommunityStoreRef(cid: 'bakery', name: '河岸麵包坊', area: '台北市大同區', kind: 'bakery');
+
+    test('本週精選：限近七天可見的其他店家貼文，同區優先，再依時間取五則', () {
+      final now = DateTime.utc(2026, 12, 19, 10);
+      CommunityPost post(String id, {int hours = 0, CommunityStoreRef store = _partner, bool hidden = false, bool mine = false}) =>
+          CommunityPost(
+            id: id,
+            category: 'help',
+            title: id,
+            body: '徵求內場支援',
+            status: 'open',
+            createdAt: now.subtract(Duration(hours: hours)),
+            mine: mine,
+            hidden: hidden,
+            store: store,
+          );
+      final posts = [
+        post('隱藏', hidden: true),
+        post('已離開', store: CommunityStoreRef.gone),
+        post('本店', mine: true),
+        post('已解決').copyWith(status: 'solved'),
+        post('未來', hours: -1),
+        post('已逾期', hours: 169, store: local),
+        for (var i = 5; i > 0; i--) post('外區$i', hours: i),
+        post('同區七天前', hours: 168, store: local),
+      ];
+      final picks = weeklyPicks(posts, now, '大同區', {'help'}, false);
+      expect(picks.map((p) => p.id), ['同區七天前', '外區1', '外區2', '外區3', '外區4']);
+    });
+
+    testWidgets('本週精選：同區和主題可組合篩選，重新整理後移除已解決的貼文', (t) async {
+      final nearby = CommunityPost(
+        id: 'nearby',
+        category: 'collab',
+        title: '一起辦早午餐市集',
+        body: '想找附近的咖啡店合作',
+        status: 'open',
+        createdAt: DateTime.now().subtract(const Duration(hours: 1)),
+        mine: false,
+        store: local,
+      );
+      final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六內場支援'), nearby];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-weekly')));
+      await t.pumpAndSettle();
+      expect(find.text('週六內場支援'), findsOneWidget);
+      expect(find.text(nearby.title), findsOneWidget);
+      await t.tap(find.widgetWithText(FilterChip, '只看大同區'));
+      await t.pumpAndSettle();
+      expect(find.text('週六內場支援'), findsNothing);
+      expect(find.text(nearby.title), findsOneWidget);
+      final collab = find.widgetWithText(FilterChip, '合作');
+      await t.tap(collab);
+      await t.pumpAndSettle();
+      expect(find.text(nearby.title), findsNothing);
+      await t.tap(collab);
+      await t.pumpAndSettle();
+      expect(find.text(nearby.title), findsOneWidget);
+      api.posts[1] = nearby.copyWith(status: 'solved');
+      await t.tap(find.byTooltip('重新整理'));
+      await t.pumpAndSettle();
+      expect(find.text(nearby.title), findsNothing);
+      expect(find.text('週六內場支援'), findsNothing, reason: '重新整理保留同區篩選');
+      expect(find.text('這週沒有符合的貼文，可以換個主題看看。'), findsOneWidget);
+    });
+
+    testWidgets('發文：換分類套用範本不覆蓋草稿，清空後才套用新範本', (t) async {
+      final api = _FakeApi(joined);
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-compose')));
+      await t.pumpAndSettle();
+      final template = find.byKey(const Key('community-template'));
+      final body = find.byKey(const Key('community-compose-body'));
+      String draft() => t.widget<TextField>(body).controller!.text;
+      await t.tap(template);
+      await t.pumpAndSettle();
+      expect(draft(), contains('希望協助的事'));
+      await t.enterText(body, '週末需要兩位夥伴');
+      await t.tap(find.byKey(const Key('community-compose-cat-used')));
+      await t.pumpAndSettle();
+      await t.tap(template);
+      await t.pumpAndSettle();
+      expect(draft(), '週末需要兩位夥伴');
+      await t.enterText(body, '');
+      await t.tap(template);
+      await t.pumpAndSettle();
+      expect(draft(), contains('型號與尺寸'));
+      expect(draft(), isNot(contains('希望協助的事')));
+      expect(api.posts, isEmpty);
+    });
+
+    testWidgets('發文：只套用範本未填內容，不送出空白範本', (t) async {
+      final api = _FakeApi(joined);
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-compose')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('community-compose-title')), '徵求週末內場支援');
+      await t.tap(find.byKey(const Key('community-template')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-compose-send')));
+      await t.pumpAndSettle();
+      expect(find.text('請先填寫範本內容'), findsOneWidget);
+      expect(find.byKey(const Key('community-compose-body')), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('create')), isEmpty);
+    });
+
+    testWidgets('發文：套用聯名範本，填妥後送出，動態顯示修改過的內容', (t) async {
+      final api = _FakeApi(joined);
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-compose')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-compose-cat-collab')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('community-compose-title')), '週日咖啡與麵包市集');
+      final body = find.byKey(const Key('community-compose-body'));
+      final send = find.byKey(const Key('community-compose-send'));
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(find.text('內容要 1 到 500 個字'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-template')));
+      await t.pumpAndSettle();
+      final draft = t.widget<TextField>(body).controller!.text;
+      expect(draft, contains('活動時間：'));
+      expect(draft, contains('我們可以提供：'));
+      expect(draft, contains('想找的合作夥伴：'));
+      final filled = draft.replaceFirst('活動時間：', '活動時間：週日上午').replaceFirst('我們可以提供：', '我們可以提供：場地').replaceFirst('想找的合作夥伴：', '想找的合作夥伴：烘焙店');
+      await t.enterText(body, filled);
+      await t.pumpAndSettle();
+      expect(find.text('內容要 1 到 500 個字'), findsNothing);
+      await t.tap(send);
+      await t.pumpAndSettle();
+      expect(api.posts.single.category, 'collab');
+      expect(api.posts.single.body, filled);
+      expect(find.text('週日咖啡與麵包市集'), findsOneWidget);
+      expect(find.text(filled), findsOneWidget);
     });
 
     testWidgets('發文：欄位檢查；失敗重按用同一個送出代號', (t) async {
@@ -463,6 +866,8 @@ void main() {
 
       await t.enterText(find.byKey(const Key('community-compose-title')), '一起辦聖誕市集');
       await t.enterText(find.byKey(const Key('community-compose-body')), '一月平日晚上，每家出一攤');
+      await t.pumpAndSettle();
+      expect(find.text('只有網址不能發，請說明一下是什麼'), findsNothing);
       await t.tap(find.byKey(const Key('community-compose-send')));
       await t.pumpAndSettle();
       expect(find.text('網路斷了'), findsOneWidget);

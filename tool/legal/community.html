@@ -6,6 +6,22 @@
 <meta name="robots" content="noindex">
 <title>掌櫃商圈使用規範｜掌櫃</title>
 <link rel="stylesheet" href="legal.css">
+<style>
+/* 只套用在商圈規範。保留條款共同的紙色與印刷樣式。 */
+.visibility th { white-space: nowrap; width: 1%; padding-right: 1.2em; }
+.visibility td, .wrap a { overflow-wrap: anywhere; }
+@media screen {
+  .visibility { background: var(--sheet); border-block: 1px solid var(--line); }
+  .visibility th, .visibility td { padding: .85rem 1rem; }
+  .visibility th { padding-right: 0; }
+}
+@media screen and (max-width: 30rem) {
+  nav.docs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+  nav.docs a { display: flex; align-items: center; min-height: 44px; border-bottom: 1px solid var(--line); }
+  .visibility th, .visibility td { padding: .75rem; }
+  .visibility th { padding-right: 0; }
+}
+</style>
 </head>
 <body>
 <main class="wrap">
@@ -25,11 +41,13 @@
     <li>貼文、留言、私訊都以「店」的名義發出。店家要為店裡的人在商圈發的內容負責。</li>
   </ul>
 
-  <h2><small>3</small>別家店看得到什麼</h2>
-  <table>
-    <tr><th>看得到</th><td>店家名片（名稱、地區、類型、介紹）、你發的貼文和留言、你在私訊裡傳給對方的訊息。</td></tr>
-    <tr><th>看不到</th><td>營收、薪資、員工、成本、帳務、訂位、客人資料，以及 App 裡其他所有資料。商圈和店裡的資料是分開的。</td></tr>
+  <h2 id="visibility-heading"><small>3</small>別家店看得到什麼</h2>
+  <table class="visibility" aria-labelledby="visibility-heading">
+    <tr><th scope="row">看得到</th><td>店家名片（名稱、地區、類型、介紹）、你發的貼文（含照片）和留言、你在私訊裡傳給對方的訊息。</td></tr>
+    <tr><th scope="row">看不到</th><td>營收、薪資、員工、成本、帳務、訂位、客人資料，以及 App 裡其他所有資料。商圈和店裡的資料是分開的。</td></tr>
   </table>
+
+  <p>發文時選的照片會隨貼文公開給商圈成員。送出前請檢查照片，避開人臉、單據、訂位畫面、班表和營運報表。系統不會自動遮住畫面上的個資。</p>
 
   <h2><small>4</small>不可以發的內容</h2>
   <ul>
