@@ -156,7 +156,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
       ];
     });
     try {
-      await _repo.payableMark(_sid, _month, it.key, paid, seen: it);
+      final month = _month;
+      await _repo.payableMark(_sid, month, it.key, paid, seen: it);
+      // 取消已付時若原單有變動，該筆要先移回待確認，不能直接用舊版再勾。
+      if (mounted && _month == month && it.checkVersion != null) await _load();
     } on StaleWrite catch (st) {
       // 金額、合併的廠商剛剛變了（GPT CR-AC-16）：沒勾，換成最新的
       if (!mounted) return;
@@ -431,11 +434,20 @@ class _PayablesScreenState extends State<PayablesScreen> {
       showMessage(context, on ? '${month.month} 月已帶進待匯款' : '${month.month} 月已拿出待匯款', top: true);
       await _load();
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (!mounted) return;
+      final stale = staleWriteOf(e);
+      showMessage(context, stale?.message ?? friendlyError(e), error: true);
+      if (stale != null) await _load();
     }
   }
 
   Widget _confirmTile(String kind) {
+    if (usesVendorChecks(_confirms, kind)) {
+      return const Card(
+        key: Key('payable-vendor-checks'),
+        child: ListTile(title: Text('月結對帳'), subtitle: Text(vendorChecksNote)),
+      );
+    }
     final on = _confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
     return Card(
@@ -482,7 +494,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
         key: const Key('payable-waiting'),
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-            '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
+            usesVendorChecks(_confirms, _tab)
+                ? '${_month.month} 月目前沒有可匯款的廠商。請到進貨的「月結對帳」查看進度。'
+                : '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.warn, height: 1.5)),
       ));

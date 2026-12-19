@@ -18,6 +18,8 @@ dependencies:
   shared_preferences: ^2.2.3
   excel: ^4.0.6  # 匯出損益表（.xlsx）
   archive: any  # 跟著 excel 的版本；讀 .xlsx 公式格的快取值（訂位搬家）
+  xml: any  # 讀取帳單工作表、檢查公式、隱藏列與金額格式
+  crypto: any  # 比對同一份帳單及示範資料版本
   qr_flutter: ^4.1.0
   mobile_scanner: ^7.5.0
 

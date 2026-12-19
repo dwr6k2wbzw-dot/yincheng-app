@@ -263,7 +263,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
               : '已取消校對完，${month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
           top: true);
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted) showMessage(context, staleWriteOf(e)?.message ?? friendlyError(e), error: true);
     } finally {
       if (mounted) {
         _busy.remove(kind);
@@ -358,6 +358,13 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   /// 「已校對完」開關（資料庫還沒更新時不顯示）
   Widget _confirmSwitch(_LedgerData d, String kind, {bool enabled = true}) {
     if (d.confirms == null) return const SizedBox.shrink();
+    if (usesVendorChecks(d.confirms, kind)) {
+      return Padding(
+        key: const Key('ledger-vendor-checks'),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        child: Text(vendorChecksNote, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      );
+    }
     final on = d.confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
     return ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(

@@ -33,6 +33,7 @@ import 'purchase_items_math.dart';
 import 'rent_base.dart';
 import 'repository.dart';
 import 'vendor_rules.dart';
+import 'vendor_check_service.dart' show VendorCheckDemoSource;
 import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
@@ -49,7 +50,7 @@ import 'invite_link.dart' show normalizeInviteCode;
 
 /// 示範資料：不連線，數字全部是虛構的示範值（不是真實營收），只用來看畫面與操作流程。
 /// 登入任何帳號都會以「老闆」身分進入；帳號含 staff 則以員工身分進入（可測試權限差異）。
-class DemoRepository implements Repository {
+class DemoRepository implements Repository, VendorCheckDemoSource {
   DemoRepository() {
     if (AppConfig.selfSignup) {
       // 公版的範例店跟一般公版的店一樣：以 App 登記為準（沒有日報表、iCHEF），沒有內建 logo
@@ -4096,6 +4097,7 @@ class DemoRepository implements Repository {
     final first = _products.where((p) => !_inactive.contains(p.id)).firstOrNull;
     return SlipReading(
       vendor: '示範酒商A',
+      vendorSlipNo: 'DEMO-0001',
       date: await businessDate(storeId),
       total: 6300,
       category: '酒水',
@@ -4238,6 +4240,8 @@ class DemoRepository implements Repository {
   }) async {
     _roGuard();
     final p = purchase;
+    final slip = p.vendorSlipNo?.trim();
+    final number = (slip == null || slip.isEmpty) ? null : slip;
     String id;
     if (purchaseId != null) {
       final i = _purchases.indexWhere((x) => x.id == purchaseId);
@@ -4247,6 +4251,7 @@ class DemoRepository implements Repository {
         purchaseDate: p.purchaseDate,
         categoryCode: p.categoryCode,
         supplierName: p.vendorName ?? o.supplierName,
+        vendorSlipNo: slip == null ? o.vendorSlipNo : number,
         memo: p.memo,
         amount: p.amount,
         paidBy: p.paidBy,
@@ -4261,6 +4266,9 @@ class DemoRepository implements Repository {
     } else {
       final existing = _requestIds[p.clientRequestId];
       if (existing != null) {
+        if (_purchases.where((row) => row.id == existing).firstOrNull?.vendorSlipNo != number) {
+          throw Exception('message: 單號已經不同，請重新打開這筆進貨再修改,');
+        }
         id = existing;
       } else {
         if (p.amount == 0) throw Exception('message: 金額不能為 0,');
@@ -4277,6 +4285,7 @@ class DemoRepository implements Repository {
                     .map((s) => s.name)
                     .firstOrNull ??
                 p.vendorName,
+            vendorSlipNo: number,
             memo: p.memo,
             amount: p.amount,
             paidBy: p.paidBy,
@@ -4419,6 +4428,7 @@ class DemoRepository implements Repository {
       purchaseDate: p.purchaseDate,
       categoryCode: p.categoryCode,
       supplierName: p.supplierName,
+      vendorSlipNo: p.vendorSlipNo,
       memo: p.memo,
       amount: p.amount,
       paidBy: p.paidBy,

@@ -1,0 +1,215 @@
+// 由 payable_manual_note_test.dart 的瀏覽器測試入口註冊。全部用虛構進貨，不連線。
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/vendor_check_service.dart';
+import 'package:yincheng_ops/screens/vendor_check_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+const _vendor = '試算食材行';
+final _month = DateTime(2026, 11);
+
+class _CheckRepo extends DemoRepository {
+  _CheckRepo(this.count);
+
+  final int count;
+  int reads = 0;
+
+  @override
+  String get currentUserId => 'test-user';
+
+  @override
+  Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
+    reads++;
+    expect(storeId, 'test-store');
+    expect(month, _month);
+    // 刻意倒序送回。原單保留前導零、角分，第二張是退貨。
+    return [
+      for (var i = count; i > 0; i--)
+        Purchase(
+          id: 'test-$i',
+          purchaseDate: DateTime(2026, 11, i),
+          categoryCode: 'food',
+          supplierName: _vendor,
+          vendorSlipNo: '000$i',
+          amount: i == 1 ? 120.75 : -20.25,
+          paidBy: 'vendor',
+          reconciled: false,
+          source: 'app',
+        ),
+    ];
+  }
+}
+
+Membership _member(Role role) => Membership(
+  storeId: 'test-store', storeName: '測試店', role: role, displayName: '測試者',
+);
+
+Finder _button(String id) => find.byKey(Key('vendor-check-$id'));
+
+Future<void> _tap(WidgetTester tester, String id, {bool scroll = false}) async {
+  final target = _button(id);
+  expect(target, findsOneWidget, reason: '應能找到 $id');
+  if (scroll) {
+    await tester.ensureVisible(target);
+    await tester.pumpAndSettle();
+  }
+  await tester.tap(target);
+  // 首次啟用的確認框底下會持續顯示儲存進度，不能等進度動畫停下才按確認。
+  // 兩次刻意操作隔開，另外測連點時不跳過下一張。
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 550));
+  await tester.pump();
+  if (find.byType(AlertDialog).evaluate().isEmpty) await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull, reason: '操作 $id 不應溢出或丟出例外');
+}
+
+Future<void> _show(WidgetTester tester, _CheckRepo repo, Membership member, {bool overview = false}) async {
+  await tester.pumpWidget(AppScope(
+    state: AppState(repo),
+    child: MaterialApp(
+      theme: buildTheme(StorePalette.gold),
+      home: VendorCheckScreen(membership: member, month: _month, vendor: overview ? null : _vendor),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+}
+
+void _phone(WidgetTester tester, {double width = 360, double height = 640}) {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = Size(width * 3, height * 3);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+}
+
+Future<void> _close(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+}
+
+void registerVendorCheckBrowserTests() {
+  group('月結對帳手機畫面', () {
+    testWidgets('360×640 紙本兩張，取消首次啟用不寫入，核對、撤回、續核、完成及重開', (tester) async {
+      _phone(tester);
+      final repo = _CheckRepo(2);
+      final member = _member(Role.owner);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      await _show(tester, repo, member, overview: true);
+      await _tap(tester, 'open-$_vendor');
+      expect(find.text('0001'), findsOneWidget);
+      expect(_button('finish'), findsNothing);
+      await _tap(tester, 'skip');
+      expect(find.text('0002'), findsOneWidget);
+      await _tap(tester, 'ok');
+      expect(find.text('啟用本月逐家對帳？'), findsOneWidget);
+      expect(find.textContaining('合併匯款須整組完成'), findsOneWidget);
+      await tester.tap(find.text('返回'));
+      await tester.pumpAndSettle();
+      final canceled = await service.load(_vendor);
+      expect(canceled.enabled, isFalse);
+      expect(canceled.marks, isEmpty);
+      expect(find.text('0002'), findsOneWidget);
+
+      await _tap(tester, 'ok');
+      await _tap(tester, 'confirm');
+      expect((await service.load(_vendor)).marks.keys, ['test-2']);
+      expect(find.text('0001'), findsOneWidget);
+      await _tap(tester, 'undo');
+      expect(find.text('0002'), findsOneWidget);
+      expect((await service.load(_vendor)).marks, isEmpty);
+      await _tap(tester, 'ok');
+      expect(_button('confirm'), findsNothing, reason: '已啟用的月份不應重複詢問');
+      await _close(tester);
+      await _show(tester, repo, member);
+      expect(find.text('0001'), findsOneWidget, reason: '重開應回到未核對的單據');
+      await _tap(tester, 'ok');
+      await _tap(tester, 'finish');
+      expect(find.text('整疊已翻完，確認完成'), findsOneWidget);
+      expect(find.text('未提供'), findsWidgets, reason: '沒有總表，不得把進貨加總寫成廠商總額');
+      expect((await service.load(_vendor)).done, isFalse);
+      await _tap(tester, 'confirm');
+      final completed = await service.load(_vendor);
+      expect(completed.done, isTrue);
+      expect(completed.total, isNull);
+      expect(completed.marks, hasLength(2));
+      expect(_button('ok'), findsNothing);
+      await _tap(tester, 'reopen');
+      await _tap(tester, 'confirm');
+      expect(_button('finish'), findsOneWidget);
+      final reopened = await service.load(_vendor);
+      expect(reopened.done, isFalse);
+      expect(reopened.marks, hasLength(2));
+      await _close(tester);
+    });
+
+    testWidgets('320×568 一張沒照片也能記差異、標待回覆，未釐清不能完成', (tester) async {
+      _phone(tester, width: 320, height: 568);
+      final repo = _CheckRepo(1);
+      final member = _member(Role.manager);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      await _show(tester, repo, member);
+      expect(find.textContaining('沒有照片'), findsOneWidget);
+      await _tap(tester, 'issue');
+      await _tap(tester, 'submit', scroll: true);
+      await _tap(tester, 'confirm');
+      expect((await service.load(_vendor)).marks['test-1']?.status, 'issue');
+      await _tap(tester, 'next');
+      await _tap(tester, 'review-waitBook', scroll: true);
+      expect(_button('finish'), findsNothing);
+      expect((await service.load(_vendor)).marks['test-1']?.status, 'waiting');
+      await _tap(tester, 'next');
+      await _tap(tester, 'review-waitBook', scroll: true);
+      expect((await service.load(_vendor)).marks['test-1']?.status, 'issue');
+      expect(_button('finish'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('同額帳單仍逐筆比對，紙本相符不能消掉電子差額，連按只核一張', (tester) async {
+      _phone(tester);
+      final repo = _CheckRepo(2);
+      final member = _member(Role.owner);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      final original = await service.load(_vendor);
+      await service.save(original, 'import', {
+        'filename': '測試帳單.csv',
+        'fingerprint': List.filled(64, 'a').join(),
+        'lines': [
+          {'row': 2, 'date': '2026-11-01', 'number': '0001', 'cents': 12076},
+          {'row': 3, 'date': '2026-11-02', 'number': '0002', 'cents': -2026},
+        ],
+      }, requestId: '00000000-0000-4000-8000-000000000003');
+      await _show(tester, repo, member);
+      expect(find.text('兩邊金額相同'), findsOneWidget);
+      expect(find.textContaining('待確認 2 筆'), findsOneWidget);
+      expect(_button('finish'), findsNothing);
+      await _tap(tester, 'paper');
+      await tester.tap(_button('ok'));
+      await tester.pump();
+      await tester.tap(_button('ok'));
+      await tester.pumpAndSettle();
+      expect((await service.load(_vendor)).marks.keys, ['test-1']);
+      expect(_button('row-test-2'), findsOneWidget);
+      await _tap(tester, 'electronic');
+      expect(find.textContaining('待確認 2 筆'), findsOneWidget);
+      expect(_button('finish'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('沒有主管身分，直接開指定廠商也不讀取進貨', (tester) async {
+      _phone(tester);
+      final repo = _CheckRepo(1);
+      await _show(tester, repo, _member(Role.staff));
+      expect(repo.reads, 0);
+      expect(find.textContaining('只有能管理進貨'), findsOneWidget);
+      expect(_button('ok'), findsNothing);
+      expect(_button('import'), findsNothing);
+      await _close(tester);
+    });
+  });
+}

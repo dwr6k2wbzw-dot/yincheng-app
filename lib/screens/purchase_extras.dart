@@ -72,6 +72,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           const SizedBox(height: 6),
           _kv('日期', DateFormat('yyyy/M/d（E）', 'zh_TW').format(p.purchaseDate)),
           _kv('類別', categoryName),
+          if (p.vendorSlipNo != null) _kv('銷貨單號', p.vendorSlipNo!),
           _kv('付款', p.paidBy == 'petty_cash' ? '現金' : '月結廠商'),
           if (!p.fromExcel && (p.memo ?? '').trim().isNotEmpty) _kv('填表人', p.memo!.trim()),
           if (p.fromExcel && p.supplierName != null && (p.memo ?? '').trim().isNotEmpty) _kv('摘要', p.memo!.trim()),

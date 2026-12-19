@@ -2506,16 +2506,28 @@ class SupabaseRepository implements Repository {
     return rows.map((r) => Supplier(r['id'] as String, r['name'] as String, r['default_category'] as String?)).toList();
   }
 
+  // 0321 尚未套用時只省略單號，不要連成本月份、修改版本也一起省略。
+  // 只在資料庫明確拒絕該欄時重試，網路錯誤、權限與其他失敗照原樣回報。
+  static Future<List<Map<String, dynamic>>> _purchaseRows(
+      Future<List<Map<String, dynamic>>> Function(String) query) async {
+    try {
+      return await query(', vendor_slip_no');
+    } on PostgrestException catch (e) {
+      if (!['42703', 'PGRST204'].contains(e.code) || !e.message.contains('vendor_slip_no')) rethrow;
+      return query('');
+    }
+  }
+
   @override
   Future<List<Purchase>> recentPurchases(String storeId, {int limit = 30}) async {
-    final rows = await _db
+    final rows = await _purchaseRows((slip) => _db
         .from('purchases')
-        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
+        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
             'suppliers!purchases_supplier_same_store(name)')
         .eq('store_id', storeId)
         .order('purchase_date', ascending: false)
         .order('created_at', ascending: false)
-        .limit(limit);
+        .limit(limit));
     return _withPhotos(rows.map(Purchase.fromRow).toList());
   }
 
@@ -2524,15 +2536,15 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
-    Future<List<Map<String, dynamic>>> load(String extra) => _db
+    Future<List<Map<String, dynamic>>> load(String extra) => _purchaseRows((slip) => _db
         .from('purchases')
-        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
+        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
             'suppliers!purchases_supplier_same_store(name)$extra')
         .eq('store_id', storeId)
         .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
         .order('purchase_date', ascending: false)
         .order('created_at', ascending: false)
-        .limit(2000);
+        .limit(2000));
     List<Map<String, dynamic>> rows;
     try {
       // 0187：purchase_cost_shifts 有兩條連到 purchases（purchase_id、inherited_from），一定要指定用哪一條，
@@ -2549,15 +2561,15 @@ class SupabaseRepository implements Repository {
     // 一次最多拿到資料庫設定的上限（Supabase 預設 1000 筆）：照日期、id 排好，一頁一頁讀到沒有為止
     final out = <Map<String, dynamic>>[];
     for (var offset = 0;;) {
-      final rows = await _db
+      final rows = await _purchaseRows((slip) => _db
           .from('purchases')
-          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at, '
+          .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
               'suppliers!purchases_supplier_same_store(name)')
           .eq('store_id', storeId)
           .gte('period_month', _day.format(DateTime(fromMonth.year, fromMonth.month, 1)))
           .order('purchase_date', ascending: false)
           .order('id')
-          .range(offset, offset + 499);
+          .range(offset, offset + 499));
       if (rows.isEmpty) break;
       out.addAll(rows);
       offset += rows.length;
@@ -2685,7 +2697,7 @@ class SupabaseRepository implements Repository {
     String? photoPath;
     if (purchaseId == null && p.photoJpeg != null) {
       // 路徑規則：receipts/{店家 id}/...（資料庫與 Storage 權限都會檢查）
-      photoPath = '${p.storeId}/slips/${p.clientRequestId}.jpg';
+      photoPath = '${p.storeId}/slips/${p.photoRequestId ?? p.clientRequestId}.jpg';
       try {
         await _db.storage.from('receipts').uploadBinary(photoPath, p.photoJpeg!,
             fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
@@ -2698,7 +2710,7 @@ class SupabaseRepository implements Repository {
     // 帳改了、庫存沒改）；新增時 client_request_id 衝突會接續存好既有那筆，不會被擋住（0089 修復）
     String id;
     try {
-      id = await _db.rpc('save_purchase_with_items', params: {
+      final params = <String, dynamic>{
         'p_purchase_id': purchaseId,
         'p_store_id': p.storeId,
         'p_purchase_date': _day.format(p.purchaseDate),
@@ -2713,7 +2725,25 @@ class SupabaseRepository implements Repository {
         'p_no_receipt': p.noReceipt && photoPath == null,
         'p_items': items == null ? null : [for (final it in items) it.toJson(negate: negate)],
         if (purchaseId != null && expectedUpdatedAt != null) 'p_expected_updated_at': expectedUpdatedAt,
-      }) as String;
+      };
+      final slip = p.vendorSlipNo?.trim();
+      if (purchaseId != null && slip == null) {
+        // 舊畫面沒讀取單號時不送這一欄，保留已存的號碼。
+        id = await _db.rpc('save_purchase_with_items', params: params) as String;
+      } else {
+        try {
+          id = await _db.rpc('save_purchase_with_items', params: {
+            ...params,
+            'p_expected_updated_at': expectedUpdatedAt,
+            'p_vendor_slip_no': slip,
+            if (p.vendorCheck != null) 'p_vendor_check': p.vendorCheck,
+          }) as String;
+        } on PostgrestException catch (e) {
+          // 0321 還沒部署：只有確定沒執行且沒有單號才走舊函式，不能靜默漏存。
+          if (e.code != 'PGRST202' || p.vendorCheck != null || (slip?.isNotEmpty ?? false)) rethrow;
+          id = await _db.rpc('save_purchase_with_items', params: params) as String;
+        }
+      }
     } on PostgrestException catch (e) {
       if (staleWriteOf(e) case final s?) throw s;
       // 資料庫還沒套用 save_purchase_with_items 函式：明確提示暫停儲存，不要退回舊的分兩步存法
@@ -2878,12 +2908,12 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<Purchase?> setReconciled(String purchaseId, bool reconciled) async {
-    final rows = await _db
+    final rows = await _purchaseRows((slip) => _db
         .from('purchases')
         .update({'reconciled': reconciled})
         .eq('id', purchaseId)
         .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, '
-            'created_by, vendor_name, no_receipt, photo_path, updated_at, period_month, suppliers!purchases_supplier_same_store(name)');
+            'created_by, vendor_name, no_receipt, photo_path, updated_at$slip, period_month, suppliers!purchases_supplier_same_store(name)'));
     if (rows.isEmpty) throw Exception('message: 沒有權限修改這筆進貨（可能已核銷或已鎖帳）,');
     return Purchase.fromRow(rows.first);
   }
@@ -4960,6 +4990,16 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<Set<String>> payableConfirms(String storeId, DateTime month) async {
+    try {
+      final result = await _db.rpc('payable_review', params: {
+        'p_store': storeId,
+        'p_month': _month(month),
+        'p_items': false,
+      });
+      return (result as List).cast<String>().toSet();
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+    }
     final rows = await _db
         .from('payable_confirms')
         .select('kind')
@@ -5047,14 +5087,31 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async => _rpcRows(await _db.rpc('payables_month',
-          params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}))
-      .map(PayableItem.fromRow)
-      .toList();
+  Future<List<PayableItem>> payablesMonth(String storeId, DateTime month) async {
+    final params = {'p_store': storeId, 'p_month': _month(month)};
+    try {
+      final rows = await _db.rpc('payable_review', params: {...params, 'p_items': true});
+      return _rpcRows(rows).map(PayableItem.fromRow).toList();
+    } on PostgrestException catch (e) {
+      if (e.code != 'PGRST202' && e.code != '42883') rethrow;
+      return _rpcRows(await _db.rpc('payables_month', params: params)).map(PayableItem.fromRow).toList();
+    }
+  }
 
   @override
   Future<void> payableMark(String storeId, DateTime month, String key, bool paid, {PayableItem? seen}) async {
     try {
+      if (seen != null && seen.checkVersion != null) {
+        await _db.rpc('payable_mark_checked', params: {
+          'p_store': storeId,
+          'p_month': _month(month),
+          'p_key': key,
+          'p_paid': paid,
+          'p_expect_amount': seen.amount,
+          'p_expect_version': seen.checkVersion,
+        });
+        return;
+      }
       await _db.rpc('payable_mark', params: {
         'p_store': storeId,
         'p_month': _day.format(DateTime(month.year, month.month, 1)),
