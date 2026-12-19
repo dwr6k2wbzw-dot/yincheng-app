@@ -220,7 +220,7 @@ void main() {
     expect(finish(applyVendorCheckDemo(replied, 'remove_extra', {'id': 'x'}), allSeen: true).done, isTrue);
   });
 
-  test('新版只比差異，換檔清電子等待與連結，保留紙本結果', () {
+  test('更正版先釐清變動的等待，保留未變動的人工連結及紙本', () {
     final before = [line(2, 'A'), line(3, 'B'), line(4, 'C'), line(5, 'C')];
     final after = [line(2, 'B', 12346), line(3, 'A'), line(4, 'C'), line(6, 'D')];
     expect(vendorCheckDiff(before, after), (added: 1, removed: 1, changed: 1, unchanged: 2));
@@ -230,12 +230,58 @@ void main() {
     expect(savedAs.revision, wait.revision + 1);
     expect(savedAs.waits, {3});
     expect(savedAs.links['a']!.row, 2);
-    final next = applyVendorCheckDemo(wait, 'import', bill(after, 'b').toJson());
+    expect(() => applyVendorCheckDemo(wait, 'import', bill(after, 'b').toJson()), throwsFormatException);
+    final resolved = applyVendorCheckDemo(wait, 'wait', {'row': 3, 'waiting': false});
+    final next = applyVendorCheckDemo(resolved, 'import', bill(after, 'b').toJson());
     expect(next.waits, isEmpty);
-    expect(next.links, isEmpty);
+    expect(next.links['a']!.row, 3);
+    expect(next.links['a']!.note, wait.links['a']!.note);
     expect(next.markFor(next.rows.first)!.status, 'ok');
     expect(wait.waits, {3});
     expect(wait.links, hasLength(1));
+  });
+
+  test('其他單更正時保留待回覆，即使新版合計相符也不能放行', () {
+    final before = check([book('a', 'A'), book('b', 'B')], [line(2, 'A'), line(3, '錯號')]);
+    final wait = applyVendorCheckDemo(link(before, 'b', 3), 'wait', {'row': 2, 'waiting': true});
+    final v = applyVendorCheckDemo(wait, 'import', bill([line(2, 'A'), line(3, 'B')], 'b').toJson());
+    expect(v.links, isEmpty);
+    expect(v.waits, {2});
+    final moved = applyVendorCheckDemo(v, 'import', bill([line(2, 'B'), line(3, 'A')], 'c').toJson());
+    expect(moved.waits, {3});
+    expect(evaluateVendorCheck(moved).gapCents, 0);
+    expect(() => finish(moved), throwsFormatException);
+    for (final rows in [[line(2, 'B')], [line(2, 'B'), line(3, 'A'), line(4, 'A')]]) {
+      expect(() => applyVendorCheckDemo(moved, 'import', bill(rows, 'd').toJson()), throwsFormatException);
+    }
+    expect(finish(applyVendorCheckDemo(moved, 'wait', {'row': 3, 'waiting': false})).done, isTrue);
+  });
+
+  test('重複的完全相同列僅限整組原位時保留等待', () {
+    final before = check([book('a', 'A')], [line(2, 'A'), line(3, 'A')]);
+    final wait = applyVendorCheckDemo(before, 'wait', {'row': 2, 'waiting': true});
+    final next = applyVendorCheckDemo(wait, 'import', bill([line(2, 'A'), line(3, 'A'), line(4, 'B')], 'b').toJson());
+    expect(next.waits, {2});
+    expect(() => applyVendorCheckDemo(next, 'import', bill([line(2, 'A'), line(4, 'A')], 'c').toJson()),
+        throwsFormatException);
+  });
+
+  test('撤回須確認現行檔案、原因及沒有待回覆，只解除電子帳單及連結', () {
+    final v = mark(link(check([book('a', 'A')], [line(2, 'A')]), 'a', 2), 'a', 'ok');
+    final action = {'fingerprint': v.statement!.fingerprint, 'note': '廠商選錯'};
+    expect(() => applyVendorCheckDemo(finish(v), 'withdraw', action), throwsFormatException);
+    final wait = applyVendorCheckDemo(v, 'wait', {'row': 2, 'waiting': true});
+    expect(() => applyVendorCheckDemo(wait, 'withdraw', action), throwsFormatException);
+    expect(() => applyVendorCheckDemo(v, 'withdraw', {...action, 'note': ' '}), throwsFormatException);
+    expect(() => applyVendorCheckDemo(v, 'withdraw', {...action, 'fingerprint': '舊檔'}), throwsFormatException);
+    final cleared = reload(applyVendorCheckDemo(v, 'withdraw', action));
+    expect(cleared.revision, v.revision + 1);
+    expect(cleared.statement, isNull);
+    expect(cleared.links, isEmpty);
+    expect(cleared.markFor(cleared.rows.single)!.status, 'ok');
+    expect(evaluateVendorCheck(cleared).vendorCents, isNull);
+    expect(() => finish(cleared), throwsFormatException);
+    expect(finish(cleared, allSeen: true).done, isTrue);
   });
 
   test('原單版本變動只重查受影響的紙本及手動配對', () {

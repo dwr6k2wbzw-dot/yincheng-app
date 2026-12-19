@@ -645,6 +645,8 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
         builder: (_) => _CategoryPurchasesScreen(
           title: '${widget.title}・$vendor',
           checkVendor: vendor == '未填廠商' ? null : vendor,
+          reloadFilter: (p) => widget.reloadFilter?.call(p) == true &&
+              vendorGroupName(p, _rules) == vendor,
           month: widget.month,
           items: _items
               .where((p) => vendorGroupName(p, _rules) == vendor)
@@ -656,6 +658,10 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
         ),
       ),
     );
+    await _reloadItems();
+  }
+
+  Future<void> _reloadItems() async {
     // 回來時重讀：在明細裡核銷、刪除、修改過，區塊的金額才會對
     final f = widget.reloadFilter;
     if (f == null || !mounted) return;
@@ -828,8 +834,7 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
                 membership: widget.membership,
                 month: widget.month,
                 vendor: widget.checkVendor,
-                // 對帳時有可能補登、修改。回到類別後依原篩選條件重讀。
-                onReturn: () => Navigator.of(context).pop(),
+                onReturn: _reloadItems,
               ),
             if (widget.vendorBlocks) ...[
               const SizedBox(height: 16),

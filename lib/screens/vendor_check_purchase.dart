@@ -43,7 +43,7 @@ Future<bool> openCheckPurchase(
         throw const VendorCheckException('帳單已變更，請重讀後再確認補登來源。');
       }
       if (cents == 0) {
-        throw const VendorCheckException('原進貨表單不接受零元，請先向廠商核對。');
+        throw const VendorCheckException('原進貨表單不接受零元，請先跟廠商核對。');
       }
       form = PurchaseFormScreen(
         membership: membership,
@@ -58,8 +58,7 @@ Future<bool> openCheckPurchase(
       if (row == null || row.source != 'app') {
         throw const VendorCheckException('找不到可修改的進貨，日報表的單據請回日報表更正。');
       }
-      final list = await repo.monthPurchases(membership.storeId, month);
-      final purchase = list.where((p) => p.id == id).firstOrNull;
+      final purchase = await service.purchase(id);
       if (purchase == null || purchase.source != 'app' || !purchase.counted ||
           purchase.paidBy != 'vendor' || purchase.bookMonth.year != month.year ||
           purchase.bookMonth.month != month.month || (purchase.amount * 100).round() != row.cents ||

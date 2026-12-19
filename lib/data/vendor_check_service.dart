@@ -113,6 +113,27 @@ class VendorCheckService {
     return VendorCheck.fromJson(body, month: month);
   }
 
+  /// 以對帳列的店別、歸屬月、進貨 ID 取回原單，編輯時不依賴進貨列表的排序或上限。
+  Future<Purchase?> purchase(String id) async {
+    _guard();
+    if (_demo) {
+      final all = await repo.monthPurchases(membership.storeId, month);
+      _guard();
+      return all.where((p) => p.id == id).firstOrNull;
+    }
+    final row = await Supabase.instance.client
+        .from('purchases')
+        .select('id,purchase_date,category_code,memo,amount,paid_by,reconciled,source,'
+            'superseded_by,excel_covered_at,created_by,vendor_name,no_receipt,photo_path,'
+            'updated_at,period_month,vendor_slip_no,suppliers!purchases_supplier_same_store(name)')
+        .eq('store_id', membership.storeId)
+        .eq('period_month', _day(month))
+        .eq('id', id)
+        .maybeSingle();
+    _guard();
+    return row == null ? null : Purchase.fromRow(row);
+  }
+
   Future<VendorCheck> load(String vendor) async {
     _guard();
     vendor = vendor.trim();
@@ -126,7 +147,7 @@ class VendorCheckService {
   Future<VendorCheck> save(VendorCheck check, String action, Map<String, dynamic> data,
       {required String requestId}) async {
     _guard();
-    if (requestId.isEmpty) throw const VendorCheckException('請重新開啟對帳。');
+    if (check.month != month || requestId.isEmpty) throw const VendorCheckException('請重新開啟對帳。');
     if (_demo) {
       final latest = _demoLoad(check.vendor, await _demoRows());
       final key = (_scope, check.vendor, requestId);
@@ -148,6 +169,9 @@ class VendorCheckService {
       }
       final next = applyVendorCheckDemo(latest, action, data, completedName: membership.displayName);
       if (file != null) _cache.files.add((store, file));
+      if (action == 'withdraw' && latest.statement != null) {
+        _cache.files.remove((store, latest.statement!.fingerprint));
+      }
       _cache.checks[(_scope, check.vendor)] = next;
       _cache.requests[key] = signature;
       return next;
@@ -198,8 +222,8 @@ class VendorCheckService {
     final prior = _cache.checks[(_scope, vendor)];
     final valid = prior != null && prior.done && prior.snapshot == snapshot;
     return _parse({
-      'completed_at': valid ? prior.completedAt?.toUtc().toIso8601String() : null,
-      'completed_name': valid ? prior.completedName : null,
+      'completed_at': valid ? prior?.completedAt?.toUtc().toIso8601String() : null,
+      'completed_name': valid ? prior?.completedName : null,
       'vendor': vendor, 'rows': rows, 'snapshot': snapshot, 'revision': prior?.revision ?? 0,
       'state': prior?.toJson()['state'] ?? <String, dynamic>{},
       'done': valid,
@@ -223,6 +247,8 @@ class VendorCheckService {
       }
       final prior = _cache.checks[(_scope, vendor)];
       final latest = _demoLoad(vendor, groups);
+      if (rows.isEmpty && latest.statement == null && latest.extras.isEmpty &&
+          latest.total == null && latest.count == null) continue;
       final status = prior == null ? 'new' : latest.done ? 'done' :
           prior.snapshot != latest.snapshot ? 'stale' :
           evaluateVendorCheck(latest).waiting.isNotEmpty ? 'waiting' : 'active';

@@ -160,7 +160,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start, children: body)),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('返回')),
+            TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('回上一步')),
             FilledButton(key: const Key('vendor-check-confirm'), onPressed: () => Navigator.pop(dialog, true), child: Text(submit)),
           ],
         ),
@@ -182,7 +182,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         final go = await _ask('啟用本月逐家對帳？', '啟用並儲存', [
           Text('${widget.membership.storeName}・${_monthName(_month)}', style: _heading),
           _gap,
-          const Text('儲存後，這個月的月結廠商改為逐家對帳，原本的整月確認開關會停用。每家完成後才列入待匯款，合併匯款須整組完成。'),
+          const Text('儲存後，這個月的月結廠商改為逐家對帳，原本的整月確認開關會停用。每家完成後才列入待匯款，合併匯款要整組完成。'),
           _gap,
           _hint('已匯款紀錄保留。對帳不會自動付款。'),
         ]);
@@ -196,7 +196,10 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         _result = result;
         final advanced = next.revision > current.revision + 1 || next.snapshot != current.snapshot;
         if (action == 'import') _paper = false;
-        if (advanced || action == 'import' || action == 'finish' || action == 'reopen') {
+        if (action == 'withdraw' && next.statement == null) {
+          _paper = next.rows.isNotEmpty || next.extras.isNotEmpty;
+        }
+        if (advanced || action == 'import' || action == 'withdraw' || action == 'finish' || action == 'reopen') {
           _focus = null;
           _undo.clear();
           _deferred.clear();
@@ -244,11 +247,36 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     await _write(v, 'import', payload, '帳單已比對');
   }
 
+  Future<void> _withdraw(VendorCheck v) async {
+    final statement = v.statement;
+    if (!_canEdit || statement == null || v != _check) return;
+    if (v.waits.isNotEmpty) {
+      showMessage(context, '這份電子帳單還有待回覆項目，請先確認回覆再撤回。', error: true);
+      return;
+    }
+    final data = await _edit(_EntryKind.withdraw);
+    if (!mounted || data == null || v != _check || !_canEdit) return;
+    final go = await _ask('確定撤回這份帳單？', '確認撤回', [
+      Text('${widget.membership.storeName}・${_monthName(_month)}'),
+      Text(v.vendor, style: _heading),
+      _gap,
+      _pair('檔名', statement.filename),
+      _pair('明細', '${statement.lines.length} 筆'),
+      _pair('撤回原因', data['note'] as String),
+      _gap,
+      const Text('會移除這份帳單的比對結果，保留紙本進度和操作紀錄。原進貨、付款與本月逐家對帳設定不變。'),
+    ]);
+    if (mounted && go) {
+      await _write(v, 'withdraw', {'fingerprint': statement.fingerprint, 'note': data['note']},
+          '已撤回帳單，請選擇正確的廠商重新匯入。');
+    }
+  }
+
   Future<void> _finish(VendorCheck v) async {
     if (!_canEdit || _result?.ready != true) return;
     final result = _result!;
     final paper = v.statement == null;
-    final go = await _ask('完成本期對帳', paper ? '整疊已翻完，確認完成' : '確認完成對帳', [
+    final go = await _ask('完成本期對帳', paper ? '已全部翻完，確認完成' : '確認完成對帳', [
       Text(v.vendor, style: _heading),
       _hint(_monthName(_month)),
       _gap,
@@ -257,7 +285,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       _pair('已相符', '${result.matched.length} 筆'),
       if (paper) ...[
         if (v.count != null) _pair('廠商提供張數', '${v.count} 張'),
-        _gap, const Text('請確認已經翻完整疊，手上沒有多出來的單據。'),
+        _gap, const Text('請確認紙本已全部翻完，手上沒有多出來的單據。'),
       ],
       _gap,
       _hint('完成後保留核對結果。請另至待匯款確認付款。'),
@@ -480,11 +508,11 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     if (!mounted || data == null || v != _check) return;
     final previous = v.markFor(row);
     if (previous != null && previous.status != 'ok' && !issue) {
-      final go = await _ask('這張的差異已釐清？', '確認紙本相符', [
+      final go = await _ask('這張的差異已確認？', '確認紙本相符', [
         Text(_slipNo(row.slip), style: _heading),
         if (previous.note.isNotEmpty) Text(previous.note),
         _gap,
-        _hint('會將這張的紙本註記換成相符，電子帳單仍會另外比對。'),
+        _hint('會把這張的紙本註記換成相符，電子帳單仍會另外比對。'),
       ]);
       if (!mounted || !go) return;
     }
@@ -548,7 +576,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               TextButton(key: const Key('vendor-check-extra'), onPressed: () => _extra(v), child: const Text('多一張')),
               if (current != null)
                 TextButton(key: const Key('vendor-check-skip'), onPressed: () => _skip(v, current),
-                    child: Text(_focus == null || v.markFor(current) == null ? '跳過' : '返回')),
+                    child: Text(_focus == null || v.markFor(current) == null ? '跳過' : '回上一步')),
             ]))
           else
             const SizedBox(height: 6),
@@ -600,7 +628,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             Icon(Icons.expand_more, color: AppColors.primary, semanticLabel: '切換廠商'),
           ])),
         ),
-        if (_locked) ...[_hint(v.locked ? '本月已鎖帳，只能查看。' : '目前為唯讀，只能查看。', color: AppColors.warn), _gap],
+        if (_locked) ...[_hint(v.locked ? '本月已鎖帳，只能查看。' : '目前只能查看。', color: AppColors.warn), _gap],
         if (v.done) ...[
           _gap,
           _tag('已完成對帳', AppColors.good, icon: Icons.check_circle_outline),
@@ -644,8 +672,13 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               Icon(Icons.description_outlined, size: 18, color: AppColors.muted),
               const SizedBox(width: 6),
               Expanded(child: _hint(statement.filename)),
-              if (_canEdit) TextButton(onPressed: () => _import(v), child: const Text('換帳單')),
             ]),
+            if (_canEdit)
+              Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
+                TextButton(onPressed: () => _import(v), child: const Text('換帳單')),
+                TextButton(key: const Key('vendor-check-withdraw'),
+                    onPressed: () => _withdraw(v), child: const Text('撤回選錯的帳單')),
+              ]),
           ],
           if (_paper || v.total != null || v.count != null) _paperInfo(v),
           if (!v.done && result.blockers.isNotEmpty)
@@ -710,12 +743,12 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             ],
             if (v.statement != null) ...[
               const SizedBox(height: 8),
-              _hint('紙本與電子共用進度，紙本相符仍須釐清電子帳單差異。'),
+              _hint('紙本與電子共用進度，紙本相符仍要確認電子帳單的差異。'),
             ],
           ],
         ))
       else
-        _hint(v.rows.isEmpty ? '還沒有這家廠商的月結進貨。若有紙本，請先記下多出來的單據。'
+        _hint(v.rows.isEmpty ? '還沒有這家廠商的月結進貨。如有紙本，請先記下多出來的單據。'
             : v.statement != null
                 ? '電子已相符的單據不用重看。請用「找單號」調出原單，核對其他差異。'
                 : '已看完掌櫃這期的進貨。手上有多出來的單據，請另記「多一張」。'),

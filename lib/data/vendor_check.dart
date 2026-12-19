@@ -79,7 +79,7 @@ class VendorCheckLine {
 
 int _add(int left, int right) {
   if ((right > 0 && left > _safeInt - right) || (right < 0 && left < -_safeInt - right)) {
-    throw const FormatException('合計金額超過可精確計算的範圍');
+    throw const FormatException('金額合計過大，請檢查明細');
   }
   return left + right;
 }
@@ -342,7 +342,7 @@ class VendorCheckMatch {
     'paper' => '紙本相符',
     'different' => '同號但日期或金額不同',
     'suggest' => '同日同額，請確認單號',
-    'ambiguous' => '有重號或多筆相似',
+    'ambiguous' => '重號或有多筆可能相符',
     'bookOnly' => '只有掌櫃有這張',
     'lineOnly' => '只有廠商有這張',
     'conflict' => waiting ? '待廠商回覆' : '紙本有差異',
@@ -540,6 +540,35 @@ bool _sameLines(List<VendorCheckLine> old, List<VendorCheckLine> next) {
   return true;
 }
 
+/// 與 0323 同步。原始單號、日期及金額完全相同才移交已核對的依據；
+/// 有多張一模一樣的單時，整組列號也須相同，否則無法分辨是哪一張。
+Map<int, int> _retainedRows(List<VendorCheckLine> previous, List<VendorCheckLine> next) {
+  Map<(String, String, int), Set<int>> group(List<VendorCheckLine> lines) {
+    final groups = <(String, String, int), Set<int>>{};
+    for (final line in lines) {
+      final key = (line.number, _dateKey(line.date), line.cents);
+      (groups[key] ??= <int>{}).add(line.row);
+    }
+    return groups;
+  }
+
+  final current = group(next);
+  final out = <int, int>{};
+  for (final entry in group(previous).entries) {
+    final oldRows = entry.value;
+    final newRows = current[entry.key];
+    if (newRows == null || newRows.length != oldRows.length) continue;
+    if (newRows.length == 1) {
+      out[oldRows.single] = newRows.single;
+    } else if (newRows.containsAll(oldRows)) {
+      for (final row in oldRows) {
+        out[row] = row;
+      }
+    }
+  }
+  return out;
+}
+
 /// 示範版沿用正式版的動作與限制。呼叫端檢查請求重送、對帳版號及最新進貨快照。
 /// 每次回傳新值，原快照可用於顯示差異或撤回，沒有任何付款、核銷或進貨寫入。
 VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, dynamic> data,
@@ -582,12 +611,20 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
       _validateDate(line.date, check.month);
       _validateCents(line.cents);
     }
-    // 另存新檔時若原始列號及內容完全相同，人工確認與待回覆依然有效。
-    if (statement != null && _sameLines(statement.lines, next.lines)) {
-      if (statement.fingerprint == next.fingerprint) return check;
-    } else {
-      waits.clear();
-      links.clear();
+    final previous = statement;
+    if (previous != null && _sameLines(previous.lines, next.lines)) {
+      if (previous.fingerprint == next.fingerprint) return check;
+    } else if (waits.isNotEmpty || links.isNotEmpty) {
+      final mapping = _retainedRows(previous?.lines ?? const [], next.lines);
+      if (!waits.every(mapping.containsKey)) {
+        throw const FormatException('待回覆的單據有變動，請先確認回覆再換帳單');
+      }
+      final moved = waits.map((row) => mapping[row]!).toList();
+      waits..clear()..addAll(moved);
+      links.removeWhere((_, link) => !mapping.containsKey(link.row));
+      links.updateAll((_, link) => VendorCheckLink(
+        row: mapping[link.row]!, stamp: link.stamp, note: link.note,
+      ));
     }
     statement = next;
   }
@@ -596,6 +633,14 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
   switch (action) {
     case 'import':
       break;
+    case 'withdraw':
+      if (statement == null || data['fingerprint'] != statement.fingerprint ||
+          note.isEmpty || (data['note'] as String).runes.length > 500) {
+        throw const FormatException('請確認目前帳單並填寫撤回原因，限 500 字');
+      }
+      if (waits.isNotEmpty) throw const FormatException('請先確認帳單上待回覆的單據，再撤回帳單');
+      statement = null;
+      links.clear();
     case 'mark':
       final marked = selectedBook();
       final status = data['status'];
@@ -652,7 +697,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     case 'finish':
       final result = evaluateVendorCheck(check, allSeen: data['all_seen'] == true);
       if (!result.canFinish) {
-        throw FormatException(result.blockers.firstOrNull ?? '請先確認整疊紙本已翻完');
+        throw FormatException(result.blockers.firstOrNull ?? '請先確認紙本已全部翻完');
       }
     case 'reopen':
       if (!check.done) throw const FormatException('這份對帳尚未完成');

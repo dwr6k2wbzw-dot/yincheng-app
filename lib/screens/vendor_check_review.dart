@@ -239,7 +239,7 @@ extension _Review on _VendorCheckScreenState {
           if (canAdd) option('add', '開啟補登草稿'),
           if (e != null) ...[
             option('waitExtra', m.waiting ? '已收到回覆，繼續核對' : '先標成待廠商回覆'),
-            option('remove', '已釐清，解除這張差異'),
+            option('remove', '已確認，解除這張差異'),
           ],
           if (l != null && !m.matched) ...[
             if (waiting || mark?.status != 'waiting') option('wait', waiting ? '已收到回覆，繼續核對' : '先標成待廠商回覆'),

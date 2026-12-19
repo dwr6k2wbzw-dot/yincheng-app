@@ -108,8 +108,8 @@ void registerVendorCheckBrowserTests() {
       expect(find.text('0002'), findsOneWidget);
       await _tap(tester, 'ok');
       expect(find.text('啟用本月逐家對帳？'), findsOneWidget);
-      expect(find.textContaining('合併匯款須整組完成'), findsOneWidget);
-      await tester.tap(find.text('返回'));
+      expect(find.textContaining('合併匯款要整組完成'), findsOneWidget);
+      await tester.tap(find.text('回上一步'));
       await tester.pumpAndSettle();
       final canceled = await service.load(_vendor);
       expect(canceled.enabled, isFalse);
@@ -130,7 +130,7 @@ void registerVendorCheckBrowserTests() {
       expect(find.text('0001'), findsOneWidget, reason: '重開應回到未核對的單據');
       await _tap(tester, 'ok');
       await _tap(tester, 'finish');
-      expect(find.text('整疊已翻完，確認完成'), findsOneWidget);
+      expect(find.text('已全部翻完，確認完成'), findsOneWidget);
       expect(find.text('未提供'), findsWidgets, reason: '沒有總表，不得把進貨加總寫成廠商總額');
       expect((await service.load(_vendor)).done, isFalse);
       await _tap(tester, 'confirm');
@@ -198,6 +198,44 @@ void registerVendorCheckBrowserTests() {
       await _tap(tester, 'electronic');
       expect(find.textContaining('待確認 2 筆'), findsOneWidget);
       expect(_button('finish'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('撤回選錯的帳單需原因和確認，取消不變更，確認後紙本進度保留', (tester) async {
+      _phone(tester, width: 390, height: 844);
+      final repo = _CheckRepo(2);
+      final member = _member(Role.owner);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      final marked = await service.save(await service.load(_vendor), 'mark', {
+        'id': 'test-1', 'status': 'ok', 'note': '',
+      }, requestId: '00000000-0000-4000-8000-000000000005');
+      final original = await service.save(marked, 'import', {
+        'filename': '誤掛帳單.csv', 'fingerprint': List.filled(64, 'c').join(),
+        'lines': [
+          {'row': 2, 'date': '2026-11-01', 'number': 'A99', 'cents': 500},
+        ],
+      }, requestId: '00000000-0000-4000-8000-000000000006');
+      await _show(tester, repo, member);
+      await _tap(tester, 'withdraw', scroll: true);
+      await _tap(tester, 'submit', scroll: true);
+      expect(find.textContaining('請填寫撤回原因'), findsOneWidget);
+      await tester.enterText(_button('note'), '選錯廠商');
+      await _tap(tester, 'submit', scroll: true);
+      expect(find.text('確定撤回這份帳單？'), findsOneWidget);
+      expect(find.text('選錯廠商'), findsOneWidget);
+      await tester.tap(find.text('回上一步'));
+      await tester.pumpAndSettle();
+      expect((await service.load(_vendor)).revision, original.revision);
+      await _tap(tester, 'withdraw', scroll: true);
+      await tester.enterText(_button('note'), '選錯廠商');
+      await _tap(tester, 'submit', scroll: true);
+      await _tap(tester, 'confirm');
+      final fresh = await service.load(_vendor);
+      expect(fresh.statement, isNull);
+      expect(fresh.marks.keys, ['test-1']);
+      expect(fresh.revision, original.revision + 1);
+      expect(_button('row-test-2'), findsOneWidget);
+      expect(_button('withdraw'), findsNothing);
       await _close(tester);
     });
 

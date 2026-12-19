@@ -62,6 +62,8 @@ class _ImportPageState extends State<_ImportPage> {
   int? _date, _number, _amount;
   List<VendorCheckLine> _lines = [];
   VendorCheckResult? _trial;
+  int _keptLinks = 0;
+  int _keptWaits = 0;
   String? _error;
   String _filename = '';
   bool _busy = true, _closing = false;
@@ -110,6 +112,8 @@ class _ImportPageState extends State<_ImportPage> {
   void _preview() {
     _lines = [];
     _trial = null;
+    _keptLinks = 0;
+    _keptWaits = 0;
     _error = null;
     if (_date == null || _number == null || _amount == null) {
       _error = '有些欄位看不出來，請指定要核對的欄位。';
@@ -120,15 +124,11 @@ class _ImportPageState extends State<_ImportPage> {
       final lines = table.lines(widget.month, date: _date!, number: _number!, amount: _amount!);
       final existing = widget.current;
       if (existing != null) {
-        // 和正式採用新版相同，只保留紙本進度，舊列號不延用。
-        _trial = evaluateVendorCheck(VendorCheck(
-          vendor: existing.vendor, month: widget.month, snapshot: existing.snapshot,
-          rows: existing.rows, marks: existing.marks, extras: existing.extras,
-          total: existing.total, count: existing.count,
-          statement: VendorCheckStatement(
-            filename: table.filename, fingerprint: table.fingerprint, lines: lines,
-          ),
-        ));
+        // 預覽沿用換版規則。相同明細才能延用人工確認；變動的待回覆項目先提示。
+        final preview = applyVendorCheckDemo(existing, 'import', table.payload(lines));
+        _keptLinks = preview.links.length;
+        _keptWaits = preview.waits.length;
+        _trial = evaluateVendorCheck(preview);
       }
       _lines = lines;
     } on FormatException catch (e) {
@@ -171,7 +171,13 @@ class _ImportPageState extends State<_ImportPage> {
     final replacing = widget.previous.isNotEmpty;
     final diff = vendorCheckDiff(widget.previous, _lines);
     final same = replacing && _lines.isNotEmpty &&
-        diff.changed == 0 && diff.added == 0 && diff.removed == 0;
+        widget.current?.statement?.fingerprint == _table?.fingerprint &&
+        widget.previous.length == _lines.length &&
+        _lines.indexed.every((item) {
+          final original = widget.previous[item.$1], next = item.$2;
+          return original.row == next.row && original.date == next.date &&
+              original.number == next.number && original.cents == next.cents;
+        });
     final total = _lines.fold<int>(0, (n, line) => n + line.cents);
     final missing = _lines.where((line) => line.normalized.isEmpty).length;
     final note = TextStyle(color: AppColors.muted, height: 1.5);
@@ -231,7 +237,7 @@ class _ImportPageState extends State<_ImportPage> {
                 else if (replacing) ...[
                   Text('新增 ${diff.added} 筆・變動 ${diff.changed} 筆・少了 ${diff.removed} 筆',
                       style: TextStyle(color: AppColors.warn)),
-                  Text('採用新版後會重新比對，請再確認電子帳單的手動配對與待回覆項目。', style: note),
+                  Text('新版會保留可確認未變動的人工配對 $_keptLinks 筆、待回覆 $_keptWaits 筆。其他明細重新比對。', style: note),
                 ],
                 if (missing > 0)
                   Text('$missing 筆沒有單號，需要手動核對。', style: TextStyle(color: AppColors.warn)),

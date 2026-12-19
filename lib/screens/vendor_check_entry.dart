@@ -1,6 +1,6 @@
 part of 'vendor_check_screen.dart';
 
-enum _EntryKind { vendor, totals, extra, flag, link }
+enum _EntryKind { vendor, totals, extra, flag, link, withdraw }
 
 /// 只有在按下確認時回傳草稿，沒有連動進貨或匯款。
 class _Entry extends StatefulWidget {
@@ -116,6 +116,12 @@ class _EntryState extends State<_Entry> {
           return;
         }
         data = {'id': widget.row!.id, 'row': widget.line!.row, 'note': note};
+      case _EntryKind.withdraw:
+        if (note.isEmpty || note.runes.length > 500) {
+          invalid('請填寫撤回原因，最多 500 字。');
+          return;
+        }
+        data = {'note': note};
     }
     _sent = true;
     Navigator.pop(context, data);
@@ -146,6 +152,7 @@ class _EntryState extends State<_Entry> {
       _EntryKind.extra => ('手上多一張', '記下這張紙本'),
       _EntryKind.flag => ('哪裡不一樣？', '記下差異，下一張'),
       _EntryKind.link => ('確認同一筆', '已核對原單，確認同一筆'),
+      _EntryKind.withdraw => ('撤回選錯的帳單', '下一步，確認撤回內容'),
     };
     final row = widget.row;
     final line = widget.line;
@@ -176,14 +183,14 @@ class _EntryState extends State<_Entry> {
                   decoration: const InputDecoration(labelText: '廠商名稱')),
             ],
             if (widget.kind == _EntryKind.totals) ...[
-              _hint('只算這一期，不含上期欠款。廠商沒提供的欄位留白，清空再存可取消原設定。'),
+              _hint('只算這一期，不含上期未付款。廠商沒提供的欄位留白，清空再存可取消原設定。'),
               _gap,
               _amountField('廠商本期總額（選填）'),
               NumberField(controller: _count, keepInvalid: true, grouping: false,
                   decoration: const InputDecoration(labelText: '廠商提供的張數（選填）', suffixText: '張')),
             ],
             if (widget.kind == _EntryKind.extra) ...[
-              _hint('先記下單據，釐清是否重複或跨期。確認收貨後，再決定是否補登。'),
+              _hint('先記下單據，確認是否重複或跨期。確認收貨後，再決定是否補登。'),
               _gap,
               _button(_day == null ? '選擇紙本日期' : dateText(_day!), _pickDate, primary: false, icon: Icons.calendar_today_outlined),
               _gap,
@@ -205,12 +212,22 @@ class _EntryState extends State<_Entry> {
               _hint('請先比對原始單據，確認兩邊是同一筆交易。此操作只記錄關聯，不會更改進貨。'),
               _gap,
             ],
-            if (row != null || widget.kind == _EntryKind.extra)
+            if (widget.kind == _EntryKind.withdraw) ...[
+              const Text('選錯廠商或帳期時才需要撤回。廠商寄來更正版，請用「換帳單」。'),
+              _gap,
+              _hint('撤回原因會保留在店內的操作紀錄。'),
+              _gap,
+            ],
+            if (row != null || widget.kind == _EntryKind.extra || widget.kind == _EntryKind.withdraw)
               TextField(
                 key: const Key('vendor-check-note'),
                 controller: _note,
                 minLines: 2, maxLines: 4, maxLength: widget.kind == _EntryKind.flag ? 460 : 500,
-                decoration: InputDecoration(labelText: widget.kind == _EntryKind.link ? '確認原因（必填）' : _flag == 'other' ? '差異說明（必填）' : '備註（選填）'),
+                decoration: InputDecoration(labelText: switch (widget.kind) {
+                  _EntryKind.withdraw => '撤回原因（必填）',
+                  _EntryKind.link => '確認原因（必填）',
+                  _ => _flag == 'other' ? '差異說明（必填）' : '備註（選填）',
+                }),
               ),
             if (_error != null) _hint(_error!, color: AppColors.bad),
             _gap,
