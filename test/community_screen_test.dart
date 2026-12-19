@@ -19,37 +19,27 @@ class _FakeApi extends CommunityApi {
   CommunityStatus s;
   final calls = <String>[];
 
-  CommunityStatus _joined(
-          String name, String area, String kind, String? intro) =>
-      CommunityStatus(
-          available: true,
-          role: s.role,
-          joined: true,
-          card: CommunityCard(name: name, area: area, kind: kind, intro: intro),
-          storeName: s.storeName,
-          rulesVersion: s.rulesVersion,
-          managers: s.managers);
+  CommunityStatus _joined(String name, String area, String kind, String? intro) => CommunityStatus(
+      available: true,
+      role: s.role,
+      joined: true,
+      card: CommunityCard(name: name, area: area, kind: kind, intro: intro),
+      storeName: s.storeName,
+      rulesVersion: s.rulesVersion,
+      managers: s.managers);
 
   @override
   Future<CommunityStatus> status(String storeId) async => s;
 
   @override
   Future<void> join(String storeId,
-      {required String name,
-      required String area,
-      required String kind,
-      String? intro,
-      required String rulesVersion}) async {
+      {required String name, required String area, required String kind, String? intro, required String rulesVersion}) async {
     calls.add('join $name/$area/$kind/${intro ?? '-'}/$rulesVersion');
     s = _joined(name, area, kind, intro);
   }
 
   @override
-  Future<void> saveCard(String storeId,
-      {required String name,
-      required String area,
-      required String kind,
-      String? intro}) async {
+  Future<void> saveCard(String storeId, {required String name, required String area, required String kind, String? intro}) async {
     calls.add('save $name/$area/$kind');
     s = _joined(name, area, kind, intro);
   }
@@ -57,23 +47,23 @@ class _FakeApi extends CommunityApi {
   @override
   Future<void> leave(String storeId) async {
     calls.add('leave');
-    s = CommunityStatus(
-        available: true,
-        role: 'owner',
-        storeName: s.storeName,
-        rulesVersion: s.rulesVersion);
+    s = CommunityStatus(available: true, role: 'owner', storeName: s.storeName, rulesVersion: s.rulesVersion);
   }
 
   // ---- 第 2 階段 ----
   List<CommunityPost> posts = [];
   List<CommunityThread> threads = [];
   Map<String, List<CommunityMessage>> msgs = {};
+  int? msgPage; // 有設就分頁：每頁幾則
   int failCreate = 0;
 
   @override
   Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
     calls.add('feed ${category ?? 'all'}${mine ? ' mine' : ''}');
-    return CommunityFeedPage([for (final p in posts) if ((category == null || p.category == category) && (!mine || p.mine)) p], false);
+    return CommunityFeedPage([
+      for (final p in posts)
+        if ((category == null || p.category == category) && (!mine || p.mine)) p
+    ], false);
   }
 
   @override
@@ -112,7 +102,9 @@ class _FakeApi extends CommunityApi {
     calls.add('comment $postId $body');
     final c = CommunityComment(
         id: 'c1', body: body, createdAt: DateTime.now(), mine: true, store: const CommunityStoreRef(cid: 'me', name: '示範酒吧'));
-    posts = [for (final p in posts) p.id == postId ? p.copyWith(comments: p.comments + 1, commentList: [...p.commentList, c]) : p];
+    posts = [
+      for (final p in posts) p.id == postId ? p.copyWith(comments: p.comments + 1, commentList: [...p.commentList, c]) : p
+    ];
     return c;
   }
 
@@ -142,8 +134,16 @@ class _FakeApi extends CommunityApi {
   Future<List<CommunityThread>> inbox(String storeId) async => threads;
 
   @override
-  Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async =>
-      CommunityConversation(threads.firstWhere((t) => t.id == threadId), msgs[threadId] ?? const [], false);
+  Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async {
+    calls.add('messages $threadId ${before ?? '-'}');
+    final all = [
+      for (final m in msgs[threadId] ?? const <CommunityMessage>[])
+        if (before == null || m.id < before) m
+    ];
+    final n = msgPage;
+    final page = (n == null || all.length <= n) ? all : all.sublist(all.length - n);
+    return CommunityConversation(threads.firstWhere((t) => t.id == threadId), page, page.length < all.length);
+  }
 
   @override
   Future<CommunityMessage> send(String storeId, String threadId, String body, String clientId) async {
@@ -174,16 +174,13 @@ class _FakeApi extends CommunityApi {
         card: s.card,
         storeName: s.storeName,
         rulesVersion: s.rulesVersion,
-        managers: [
-          for (final m in s.managers) m.userId == userId ? m.copyWith(on: on) : m
-        ]);
+        managers: [for (final m in s.managers) m.userId == userId ? m.copyWith(on: on) : m]);
   }
 }
 
 const _partner = CommunityStoreRef(cid: 'mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant');
 
-final _m = Membership(
-    storeId: 'a', storeName: '示範酒吧', role: Role.owner, displayName: '老闆');
+final _m = Membership(storeId: 'a', storeName: '示範酒吧', role: Role.owner, displayName: '老闆');
 
 Future<void> _open(WidgetTester t, _FakeApi api) async {
   t.view.physicalSize = const Size(1200, 2000);
@@ -191,9 +188,7 @@ Future<void> _open(WidgetTester t, _FakeApi api) async {
   addTearDown(t.view.reset);
   await t.pumpWidget(AppScope(
     state: AppState(DemoRepository()),
-    child: MaterialApp(
-        theme: buildTheme(StorePalette.gold),
-        home: CommunityScreen(membership: _m, api: api)),
+    child: MaterialApp(theme: buildTheme(StorePalette.gold), home: CommunityScreen(membership: _m, api: api)),
   ));
   await t.pumpAndSettle();
 }
@@ -207,13 +202,7 @@ void main() {
     });
 
     testWidgets('被授權的店長：老闆還沒加入就只看到說明', (t) async {
-      await _open(
-          t,
-          _FakeApi(const CommunityStatus(
-              available: true,
-              role: 'delegate',
-              storeName: '示範酒吧',
-              rulesVersion: 'v1')));
+      await _open(t, _FakeApi(const CommunityStatus(available: true, role: 'delegate', storeName: '示範酒吧', rulesVersion: 'v1')));
       expect(find.text('老闆還沒加入商圈'), findsOneWidget);
       expect(find.byKey(const Key('community-join')), findsNothing);
     });
@@ -226,12 +215,10 @@ void main() {
           rulesVersion: 'v1',
           managers: [CommunityManager(userId: 'u1', name: '店長小美', on: false)]));
       await _open(t, api);
-      expect(find.widgetWithText(TextField, '示範酒吧'), findsOneWidget,
-          reason: '店名先帶入');
+      expect(find.widgetWithText(TextField, '示範酒吧'), findsOneWidget, reason: '店名先帶入');
 
       await t.enterText(find.byKey(const Key('community-area')), '台北市大同區');
-      await t.enterText(
-          find.byKey(const Key('community-intro')), '訂位打 0225551234');
+      await t.enterText(find.byKey(const Key('community-intro')), '訂位打 0225551234');
       await t.tap(find.byKey(const Key('community-join')));
       await t.pumpAndSettle();
       expect(find.text('要先同意商圈使用規則'), findsOneWidget);
@@ -273,9 +260,7 @@ void main() {
       await t.pumpAndSettle();
       await t.tap(find.byKey(const Key('community-tab-me')));
       await t.pumpAndSettle();
-      expect(
-          t.widget<SwitchListTile>(find.byKey(const Key('community-mgr-u1'))).value,
-          isTrue);
+      expect(t.widget<SwitchListTile>(find.byKey(const Key('community-mgr-u1'))).value, isTrue);
 
       await t.tap(find.byKey(const Key('community-edit')));
       await t.pumpAndSettle();
@@ -295,8 +280,7 @@ void main() {
       await t.tap(find.widgetWithText(FilledButton, '退出'));
       await t.pumpAndSettle();
       expect(api.calls.last, 'leave');
-      expect(find.byKey(const Key('community-join')), findsOneWidget,
-          reason: '退出後回到加入畫面');
+      expect(find.byKey(const Key('community-join')), findsOneWidget, reason: '退出後回到加入畫面');
     });
 
     testWidgets('店長（被授權）：看得到本店名片，沒有授權名單、沒有退出', (t) async {
@@ -326,7 +310,7 @@ void main() {
       storeName: '示範酒吧',
       rulesVersion: 'v1',
       card: CommunityCard(name: '示範酒吧', area: '台北市大同區', kind: 'bar', cid: 'me'),
-      unread: CommunityUnread(invites: 1, messages: 2, comments: 3),
+      unread: CommunityUnread(invites: 1, messages: 2, comments: 4),
     );
     CommunityPost other(String id, String cat, String title, {String status = 'open'}) => CommunityPost(
         id: id,
@@ -340,15 +324,14 @@ void main() {
         comments: 2);
 
     testWidgets('動態：分類篩選、貼文卡片、未讀數字', (t) async {
-      final api = _FakeApi(joined)
-        ..posts = [other('p1', 'help', '週六缺一位內場'), other('p2', 'used', '收二手製冰機', status: 'solved')];
+      final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六缺一位內場'), other('p2', 'used', '收二手製冰機', status: 'solved')];
       await _open(t, api);
       expect(find.text('週六缺一位內場'), findsOneWidget);
       expect(find.text('徵求中'), findsOneWidget);
       expect(find.text('已解決'), findsOneWidget);
       expect(find.text('2 則留言'), findsNWidgets(2));
-      expect(find.text('3'), findsOneWidget, reason: '本店分頁：3 則新留言');
-      expect(find.text('3', skipOffstage: false), findsOneWidget);
+      expect(find.text('3'), findsOneWidget, reason: '訊息分頁：1 個邀請＋2 則新訊息');
+      expect(find.text('4'), findsOneWidget, reason: '本店分頁：4 則新留言');
       await t.tap(find.byKey(const Key('community-cat-used')));
       await t.pumpAndSettle();
       expect(api.calls.last, 'feed used');
@@ -445,6 +428,36 @@ void main() {
       await t.pumpAndSettle();
       expect(api.calls.last, 'send t1 週六 5 點半可以嗎');
       expect(find.text('週六 5 點半可以嗎'), findsOneWidget);
+    });
+
+    testWidgets('對話：往上載過的舊訊息，自動更新後還在', (t) async {
+      final now = DateTime.now();
+      final api = _FakeApi(joined)
+        ..threads = [CommunityThread(id: 't1', state: 'accepted', partner: _partner, lastMessageAt: now, lastBody: '第三則')]
+        ..msgPage = 2
+        ..msgs = {
+          't1': [
+            CommunityMessage(id: 1, body: '第一則', createdAt: now, mine: false),
+            CommunityMessage(id: 2, body: '第二則', createdAt: now, mine: true),
+            CommunityMessage(id: 3, body: '第三則', createdAt: now, mine: false),
+          ],
+        };
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-tab-inbox')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-thread-t1')));
+      await t.pumpAndSettle();
+      expect(find.text('第一則'), findsNothing);
+      await t.tap(find.text('看更早的訊息'));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'messages t1 2');
+      expect(find.text('第一則'), findsOneWidget);
+      expect(find.text('看更早的訊息'), findsNothing);
+      await t.pump(const Duration(seconds: 21));
+      await t.pumpAndSettle();
+      expect(api.calls.where((c) => c == 'messages t1 -').length, greaterThanOrEqualTo(2), reason: '有自動更新');
+      expect(find.text('第一則'), findsOneWidget, reason: '舊訊息沒被洗掉');
+      expect(find.text('第三則', skipOffstage: false), findsWidgets);
     });
   });
 }

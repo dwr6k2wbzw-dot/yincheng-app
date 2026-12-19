@@ -160,16 +160,17 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
   Future<void> _loadMore() async {
     final posts = _posts;
     if (posts == null || posts.isEmpty || _loadingMore) return;
+    final seq = _seq; // 換分類或重新整理後，舊的「看更多」結果就不要了
     setState(() => _loadingMore = true);
     try {
       final page = await widget.api.feed(widget.storeId, category: _category, before: posts.last.createdAt, mine: widget.mine);
-      if (!mounted) return;
+      if (!mounted || seq != _seq) return;
       setState(() {
         _posts = [...posts, ...page.posts];
         _more = page.more;
       });
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
+      if (mounted && seq == _seq) showMessage(context, friendlyError(e), error: true);
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }

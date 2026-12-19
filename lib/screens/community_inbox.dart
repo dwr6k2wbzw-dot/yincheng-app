@@ -289,14 +289,23 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     try {
       final c = await widget.api.messages(widget.storeId, widget.threadId);
       if (!mounted) return;
-      final grew = (c.messages.length) != (_messages?.length ?? -1);
+      final old = _messages;
+      final lastOld = (old == null || old.isEmpty) ? null : old.last.id;
+      final lastNew = c.messages.isEmpty ? null : c.messages.last.id;
+      // 已經往上載過的舊訊息留著，只把最新一頁接上去
+      final fresh = c.messages.map((m) => m.id).toSet();
+      final firstNew = c.messages.isEmpty ? null : c.messages.first.id;
+      final keep = (old == null || firstNew == null)
+          ? const <CommunityMessage>[]
+          : old.where((m) => m.id < firstNew && !fresh.contains(m.id)).toList();
       setState(() {
         _thread = c.thread;
-        _messages = c.messages;
-        _more = c.more;
+        _messages = [...keep, ...c.messages];
+        if (keep.isEmpty) _more = c.more;
         _error = null;
       });
-      if (grew) _toBottom();
+      // 只有第一次打開或有新訊息才捲到底，正在往上看舊訊息時不打擾
+      if (old == null || lastNew != lastOld) _toBottom();
     } catch (e) {
       if (mounted && !quiet) setState(() => _error = friendlyError(e));
     }
