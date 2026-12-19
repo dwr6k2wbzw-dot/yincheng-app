@@ -48,11 +48,32 @@ class _FakeApi extends CommunityApi {
   Future<void> acceptRules(String storeId, String rulesVersion) async {
     calls.add('accept $rulesVersion');
     s = CommunityStatus(
-        available: true, role: s.role, joined: true, card: s.card, storeName: s.storeName, rulesVersion: s.rulesVersion, managers: s.managers);
+        available: true,
+        role: s.role,
+        joined: true,
+        card: s.card,
+        storeName: s.storeName,
+        rulesVersion: s.rulesVersion,
+        managers: s.managers,
+        pushAvailable: s.pushAvailable,
+        pushOn: s.pushOn);
   }
 
   @override
-  Future<void> setPush(bool on) async => calls.add('push $on');
+  Future<void> setPush(bool on) async {
+    calls.add('push $on');
+    s = CommunityStatus(
+        available: true,
+        role: s.role,
+        joined: s.joined,
+        card: s.card,
+        storeName: s.storeName,
+        rulesVersion: s.rulesVersion,
+        rulesOk: s.rulesOk,
+        managers: s.managers,
+        pushAvailable: s.pushAvailable,
+        pushOn: on);
+  }
 
   @override
   Future<void> leave(String storeId) async {
@@ -324,8 +345,6 @@ void main() {
       expect(find.byKey(const Key('community-rules-new')), findsNothing, reason: '同意後提示條收掉');
       expect(find.text('發文'), findsWidgets, reason: '同意後又可以發文');
 
-      api.s = CommunityStatus(
-          available: true, role: 'owner', joined: true, storeName: '示範酒吧', rulesVersion: '2026-12-v1', pushAvailable: true, card: api.s.card);
       await t.tap(find.byKey(const Key('community-tab-me')));
       await t.pumpAndSettle();
       expect(t.widget<SwitchListTile>(find.byKey(const Key('community-push'))).value, isFalse, reason: '預設關');
