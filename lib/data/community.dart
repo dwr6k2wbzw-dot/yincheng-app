@@ -69,6 +69,10 @@ class CommunityStatus {
     this.rulesVersion = '',
     this.managers = const [],
     this.unread = CommunityUnread.none,
+    this.rulesOk = true,
+    this.suspendedUntil,
+    this.pushAvailable = false,
+    this.pushOn = false,
   });
   static const hidden = CommunityStatus(available: false);
 
@@ -88,7 +92,20 @@ class CommunityStatus {
   /// 未讀：新邀請、對話裡的新訊息、本店貼文的新留言（⋯ 選單和分頁上的紅點）
   final CommunityUnread unread;
 
+  /// 第 4 階段（ops 0320）：老闆同意過目前這一版規範沒有；沒同意前可以看、不能發
+  final bool rulesOk;
+
+  /// 平台暫停本店在商圈發言到什麼時候（沒暫停是 null）
+  final DateTime? suspendedUntil;
+
+  /// 這家店能收手機通知（平台設好推播、店在付費／試用中）；pushOn＝這個帳號打開了商圈通知
+  final bool pushAvailable;
+  final bool pushOn;
+
   bool get isOwner => role == 'owner';
+
+  /// 現在能不能發文、留言、邀請、傳訊息
+  bool get canWrite => rulesOk && suspendedUntil == null;
 
   factory CommunityStatus.fromJson(Object? j) {
     if (j is! Map || j['available'] != true) return hidden;
@@ -104,6 +121,10 @@ class CommunityStatus {
           if (x is Map) CommunityManager(userId: '${x['user_id']}', name: '${x['name'] ?? ''}', on: x['on'] == true),
       ],
       unread: CommunityUnread.fromJson(j['unread']),
+      rulesOk: j['rules_ok'] != false,
+      suspendedUntil: j['suspended_until'] is String ? DateTime.tryParse(j['suspended_until'] as String)?.toLocal() : null,
+      pushAvailable: j['push'] is Map && (j['push'] as Map)['available'] == true,
+      pushOn: j['push'] is Map && (j['push'] as Map)['on'] == true,
     );
   }
 }
@@ -474,6 +495,13 @@ class CommunityApi {
   Future<void> setDelegate(String storeId, String userId, bool on) async =>
       _db.rpc('community_delegate_set', params: {'p_store': storeId, 'p_user': userId, 'p_on': on});
 
+  /// 老闆同意新版規範（ops 0320）
+  Future<void> acceptRules(String storeId, String rulesVersion) async =>
+      _db.rpc('community_rules_accept', params: {'p_store': storeId, 'p_rules_version': rulesVersion});
+
+  /// 這個帳號的商圈手機通知（ops 0320；跟「手機通知」頁的同一個開關，預設關）
+  Future<void> setPush(bool on) async => _db.rpc('push_pref_set', params: {'p_kind': 'community', 'p_on': on});
+
   // ---------------- 第 2 階段：需求布告欄 ----------------
   Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
     final r = await _db.rpc('community_feed', params: {
@@ -578,7 +606,8 @@ class DemoCommunityApi extends CommunityApi {
 
   static final _cards = <String, CommunityCard>{};
   static final _delegates = <String, Set<String>>{};
-  static const rulesVersion = '2026-12-試辦草稿';
+  static const rulesVersion = '2026-12-v1';
+  static final _push = <String, bool>{};
   static const _demoManagers = [('demo-mgr-1', '店長小美'), ('demo-mgr-2', '店長阿明')];
   // 示範版登入成店長時，算成名單上的第一位店長
   static const _meAsManager = 'demo-mgr-1';
@@ -606,8 +635,18 @@ class DemoCommunityApi extends CommunityApi {
           ? [for (final (id, name) in _demoManagers) CommunityManager(userId: id, name: name, on: on.contains(id))]
           : const [],
       unread: card == null ? CommunityUnread.none : _unread(storeId),
+      pushAvailable: true,
+      pushOn: _push[m.storeId] ?? false,
     );
   }
+
+  @override
+  Future<void> acceptRules(String storeId, String rulesVersion) async {
+    if (_role != 'owner') throw Exception('message: 只有老闆可以同意商圈規範');
+  }
+
+  @override
+  Future<void> setPush(bool on) async => _push[m.storeId] = on;
 
   void _check(String name, String area, String kind, String? intro) {
     final p = communityCardProblems(name: name, area: area, kind: kind, intro: intro);

@@ -45,6 +45,37 @@ class _FakeApi extends CommunityApi {
   }
 
   @override
+  Future<void> acceptRules(String storeId, String rulesVersion) async {
+    calls.add('accept $rulesVersion');
+    s = CommunityStatus(
+        available: true,
+        role: s.role,
+        joined: true,
+        card: s.card,
+        storeName: s.storeName,
+        rulesVersion: s.rulesVersion,
+        managers: s.managers,
+        pushAvailable: s.pushAvailable,
+        pushOn: s.pushOn);
+  }
+
+  @override
+  Future<void> setPush(bool on) async {
+    calls.add('push $on');
+    s = CommunityStatus(
+        available: true,
+        role: s.role,
+        joined: s.joined,
+        card: s.card,
+        storeName: s.storeName,
+        rulesVersion: s.rulesVersion,
+        rulesOk: s.rulesOk,
+        managers: s.managers,
+        pushAvailable: s.pushAvailable,
+        pushOn: on);
+  }
+
+  @override
   Future<void> leave(String storeId) async {
     calls.add('leave');
     s = CommunityStatus(available: true, role: 'owner', storeName: s.storeName, rulesVersion: s.rulesVersion);
@@ -223,7 +254,7 @@ void main() {
       await t.enterText(find.byKey(const Key('community-intro')), '訂位打 0225551234');
       await t.tap(find.byKey(const Key('community-join')));
       await t.pumpAndSettle();
-      expect(find.text('要先同意商圈使用規則'), findsOneWidget);
+      expect(find.text('要先同意商圈使用規範'), findsOneWidget);
       expect(find.text('名片不能放網址或電話'), findsOneWidget);
       expect(api.calls, isEmpty);
 
@@ -283,6 +314,76 @@ void main() {
       await t.pumpAndSettle();
       expect(api.calls.last, 'leave');
       expect(find.byKey(const Key('community-join')), findsOneWidget, reason: '退出後回到加入畫面');
+    });
+
+    testWidgets('第 4 階段：規範改版要老闆同意新版；商圈通知開關', (t) async {
+      final api = _FakeApi(const CommunityStatus(
+        available: true,
+        role: 'owner',
+        joined: true,
+        storeName: '示範酒吧',
+        rulesVersion: '2026-12-v1',
+        rulesOk: false,
+        pushAvailable: true,
+        card: CommunityCard(name: '示範酒吧', area: '台北市大同區', kind: 'bar'),
+      ));
+      await _open(t, api);
+      expect(find.byKey(const Key('community-rules-new')), findsOneWidget);
+      expect(find.text('發文'), findsNothing, reason: '還沒同意新版：右下角和空白動態都不顯示發文');
+      await t.tap(find.byKey(const Key('community-rules-open')));
+      await t.pumpAndSettle();
+      expect(find.text('商圈使用規範（新版）'), findsOneWidget);
+      expect(find.byKey(const Key('community-rules-full')), findsOneWidget, reason: '連到完整條文');
+      await t.tap(find.text('稍後'));
+      await t.pumpAndSettle();
+      expect(api.calls.where((c) => c.startsWith('accept')), isEmpty);
+      await t.tap(find.byKey(const Key('community-rules-open')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-rules-agree')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('accept 2026-12-v1'));
+      expect(find.byKey(const Key('community-rules-new')), findsNothing, reason: '同意後提示條收掉');
+      expect(find.text('發文'), findsWidgets, reason: '同意後又可以發文');
+
+      await t.tap(find.byKey(const Key('community-tab-me')));
+      await t.pumpAndSettle();
+      expect(t.widget<SwitchListTile>(find.byKey(const Key('community-push'))).value, isFalse, reason: '預設關');
+      await t.tap(find.byKey(const Key('community-push')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('push true'));
+    });
+
+    testWidgets('第 4 階段：被平台暫停發言有提示，不能發文', (t) async {
+      await _open(
+          t,
+          _FakeApi(CommunityStatus(
+            available: true,
+            role: 'owner',
+            joined: true,
+            storeName: '示範酒吧',
+            rulesVersion: 'v1',
+            suspendedUntil: DateTime(2026, 12, 26, 14, 5),
+            card: const CommunityCard(name: '示範酒吧', area: '台北市大同區', kind: 'bar'),
+          )));
+      expect(find.textContaining('平台暫停本店在商圈發言到 12/26 14:05'), findsOneWidget);
+      expect(find.byKey(const Key('community-push')), findsNothing, reason: '店不能收通知就不顯示開關');
+      expect(find.text('發文'), findsNothing);
+    });
+
+    testWidgets('第 4 階段：店長看到要等老闆同意新版，沒有同意按鈕', (t) async {
+      await _open(
+          t,
+          _FakeApi(const CommunityStatus(
+            available: true,
+            role: 'delegate',
+            joined: true,
+            storeName: '示範酒吧',
+            rulesVersion: 'v1',
+            rulesOk: false,
+            card: CommunityCard(name: '示範酒吧', area: '台北市大同區', kind: 'bar'),
+          )));
+      expect(find.textContaining('老闆同意新版之後'), findsOneWidget);
+      expect(find.byKey(const Key('community-rules-open')), findsNothing);
     });
 
     testWidgets('店長（被授權）：看得到本店名片，沒有授權名單、沒有退出', (t) async {

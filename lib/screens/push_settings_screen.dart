@@ -132,6 +132,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
         'payables' => Icons.payments_outlined,
         'document' => Icons.event_note_outlined,
         'trial' => Icons.hourglass_bottom,
+        'community' => Icons.storefront_outlined,
         _ => Icons.notifications_outlined,
       };
 

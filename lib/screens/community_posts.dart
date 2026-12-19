@@ -111,7 +111,8 @@ CommunityNotice communityLoadError(String error, VoidCallback retry) => Communit
 // 動態
 // ---------------------------------------------------------------------
 class CommunityFeedView extends StatefulWidget {
-  const CommunityFeedView({super.key, required this.storeId, required this.api, required this.onChanged, this.mine = false});
+  const CommunityFeedView(
+      {super.key, required this.storeId, required this.api, required this.onChanged, this.mine = false, this.canWrite = true});
   final String storeId;
   final CommunityApi api;
 
@@ -120,6 +121,9 @@ class CommunityFeedView extends StatefulWidget {
 
   /// 只看本店發的（本店頁「我發的貼文」）
   final bool mine;
+
+  /// 被暫停發言、規範還沒同意新版（ops 0320）：不顯示「發文」，上方提示條說明
+  final bool canWrite;
   @override
   State<CommunityFeedView> createState() => _CommunityFeedViewState();
 }
@@ -215,8 +219,8 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
           : CommunityNotice(
               icon: Icons.dynamic_feed_outlined,
               title: _category == null ? '商圈還沒有貼文' : '這個分類還沒有貼文',
-              text: '你可以發第一則，加入的店家都會看到。',
-              action: ('發文', _compose),
+              text: widget.canWrite ? '你可以發第一則，加入的店家都會看到。' : '現在還不能發文，上方有說明。',
+              action: widget.canWrite ? ('發文', _compose) : null,
             );
     } else {
       list = RefreshIndicator(
@@ -244,7 +248,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
-      floatingActionButton: widget.mine
+      floatingActionButton: widget.mine || !widget.canWrite
           ? null
           : FloatingActionButton.extended(
               key: const Key('community-compose'),
