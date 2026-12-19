@@ -68,7 +68,7 @@ void main() {
   });
 
   test('草稿不切換整月，無進貨也能確認，失效總額可由老闆清除或轉回逐筆', () {
-    final first = VendorCheck.fromJson({..._reply(), 'legacy_month': true, 'rows': []}, month: _month);
+    final first = VendorCheck.fromJson({..._reply(), 'revision': 0, 'legacy_month': true, 'rows': []}, month: _month);
     final draft = applyVendorCheckDemo(first, 'quick_draft', {'cents': 11000});
     expect(draft.enabled, isFalse);
     expect(draft.legacyMonth, isTrue);
@@ -121,6 +121,17 @@ void main() {
       await service.save(check, 'mark', {'id': 'one', 'status': 'ok'}, requestId: 'mark');
       expect(calls, ['vendor_check_load', 'vendor_check_load', 'vendor_check_save']);
     }
+  });
+
+  test('打開時尚未整月列款，另一裝置在儲存前開啟也要保留其他廠商', () async {
+    final service = _service(Role.owner, (method, args) async {
+      expect(method, 'vendor_check_save');
+      expect(args['p_data'], {'total': 13000, 'keep_listed': true});
+      return {..._reply(), 'revision': 1, 'enabled': true};
+    });
+    final check = VendorCheck.fromJson({..._reply(), 'revision': 0, 'legacy_month': false}, month: _month);
+    final saved = await service.save(check, 'paper', {'total': 13000}, requestId: 'paper');
+    expect(saved.enabled, isTrue);
   });
 
   test('店長僅可暫存、清除，總額核准須老闆，RPC 只傳分與版本，失效總額仍受保護', () async {

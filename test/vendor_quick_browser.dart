@@ -148,6 +148,28 @@ void registerVendorQuickBrowserTests() {
       await _close(tester);
     });
 
+    testWidgets('已有紙本總表時可帶入差額，不把差額記成第一張的問題', (tester) async {
+      final repo = _QuickRepo();
+      final service = await _open(tester, repo);
+      await service.save(await service.load(_vendor), 'paper', {'total': 150000, 'count': 1},
+          requestId: 'paper-summary');
+      await _close(tester);
+      await _open(tester, repo);
+      await tester.scrollUntilVisible(_key('check-gap-total'), 150,
+          scrollable: find.byType(Scrollable).first);
+      await _tap(tester, 'check-gap-total');
+      expect(find.text('1500'), findsOneWidget);
+      await _tap(tester, 'quick-approve');
+      expect((await service.load(_vendor)).done, isFalse);
+      await _tap(tester, 'quick-confirm');
+      final after = await service.load(_vendor);
+      expect(after.quickCents, 150000);
+      expect(after.total, 150000);
+      expect(after.rows.single.cents, 120000);
+      expect(after.marks, isEmpty);
+      await _close(tester);
+    });
+
     testWidgets('店長只能暫存，草稿及清除都不切換整月，不小心按返回可留下', (tester) async {
       final service = await _open(tester, _QuickRepo(), role: Role.manager);
       await _tap(tester, 'check-quick');

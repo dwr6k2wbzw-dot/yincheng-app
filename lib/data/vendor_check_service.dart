@@ -184,7 +184,8 @@ class VendorCheckService {
     if (action == 'quick_clear' && data.isNotEmpty) {
       throw const VendorCheckException('請重新開啟對帳。');
     }
-    final payload = check.legacyMonth && check.quickSupported && !draft && action != 'quick'
+    // 開啟頁面後，另一台可能才開啟整月列款。交給伺服器取得鎖後依當下狀態判斷。
+    final payload = !check.enabled && check.quickSupported && !draft && action != 'quick'
         ? <String, dynamic>{...data, 'keep_listed': true} : data;
     if (_demo) {
       final groups = await _demoRows();

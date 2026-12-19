@@ -53,12 +53,13 @@ class _Review {
   final calls = <PickedFile>[];
   final returns = <Map<String, dynamic>?>[];
 
-  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, int? paperTotal, bool reuse = false}) async {
+  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, int? paperTotal,
+      bool reuse = false, bool quick = false}) async {
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = Size(width * 3, height * 3);
     addTearDown(tester.view.reset);
     final current = VendorCheck(
-      vendor: _vendor, month: _month, snapshot: 'test-version', total: paperTotal,
+      vendor: _vendor, month: _month, snapshot: 'test-version', total: paperTotal, quickSupported: quick,
       statement: reuse ? VendorCheckStatement(
         filename: '上次帳單.pdf', fingerprint: sha256.convert(file.bytes).toString(),
         source: 'text', pages: 1, total: 12075, pageKinds: const ['details'],
@@ -263,6 +264,37 @@ void registerVendorStatementBrowserTests() {
       expect(data['total'], 21020);
       expect(data['count'], isNull);
       expect(data.containsKey('lines'), isFalse);
+    });
+
+    testWidgets('支援填總額時，掃描到整元仍先讓店家選擇，不自動列款', (tester) async {
+      final view = _Review(() async => {
+        ..._scan(), 'pages': 1, 'page_kinds': ['summary'], 'total': 21000, 'count': null, 'lines': [],
+      });
+      await view.open(tester, quick: true, width: 320, height: 568);
+      await _tap(tester, 'consent');
+      await _tap(tester, 'review');
+      expect(view.returns, isEmpty);
+      expect(_control('import'), findsOneWidget);
+      await _tap(tester, 'quick');
+      final data = view.returns.single!;
+      expect(data['use_quick'], isTrue);
+      expect(data['paper_only'], isTrue);
+      expect(data['total'], 21000);
+      expect(data.containsKey('lines'), isFalse);
+      expect(view.calls, hasLength(1));
+    });
+
+    testWidgets('掃描到非整元不能截掉小數帶入應付', (tester) async {
+      final view = _Review(() async => {
+        ..._scan(), 'pages': 1, 'page_kinds': ['summary'], 'total': 21020, 'count': null, 'lines': [],
+      });
+      await view.open(tester, quick: true);
+      await _tap(tester, 'consent');
+      await _tap(tester, 'review');
+      expect(_control('quick'), findsNothing);
+      await _tap(tester, 'import');
+      expect(view.returns.single!['total'], 21020);
+      expect(view.returns.single!.containsKey('use_quick'), isFalse);
     });
 
     testWidgets('已登記紙本總額，辨識到另一總額不能直接覆蓋', (tester) async {

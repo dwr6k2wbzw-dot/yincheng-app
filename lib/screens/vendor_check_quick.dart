@@ -30,12 +30,12 @@ Widget _quickSummary(VendorCheck v, VendorCheckResult result) => SectionCard(
 typedef _QuickChoice = ({String action, int? cents});
 
 extension _QuickFlow on _VendorCheckScreenState {
-  Future<void> _quick(VendorCheck v, {int? scannedCents}) async {
+  Future<void> _quick(VendorCheck v, {int? prefillCents}) async {
     if (!_allowed || !_canEdit || !v.quickSupported || _loading || _check != v) return;
     final generation = _generation;
     final entry = _QuickEntry(
       check: v, result: _result!, owner: _owner, store: widget.membership.storeName,
-      month: _month, scannedCents: scannedCents,
+      month: _month, prefillCents: prefillCents,
     );
     final choice = await Navigator.of(context).push<_QuickChoice>(MaterialPageRoute(builder: (_) => entry));
     if (!mounted || choice == null || generation != _generation || v != _check ||
@@ -85,14 +85,14 @@ extension _QuickFlow on _VendorCheckScreenState {
 class _QuickEntry extends StatefulWidget {
   const _QuickEntry({
     required this.check, required this.result, required this.owner, required this.store,
-    required this.month, this.scannedCents,
+    required this.month, this.prefillCents,
   });
   final VendorCheck check;
   final VendorCheckResult result;
   final bool owner;
   final String store;
   final DateTime month;
-  final int? scannedCents;
+  final int? prefillCents;
 
   @override
   State<_QuickEntry> createState() => _QuickEntryState();
@@ -105,7 +105,7 @@ class _QuickEntryState extends State<_QuickEntry> {
   int? get _existing => _v.quickDraftCents ?? _v.quickCents;
   String get _clearLabel => _v.quickCents == null ? '清除草稿' : '清除失效總額';
   String _input(int? cents) => cents == null ? '' : (cents ~/ 100).toString();
-  late final _field = TextEditingController(text: _input(widget.scannedCents ?? _existing));
+  late final _field = TextEditingController(text: _input(widget.prefillCents ?? _existing));
   bool _sending = false;
 
   @override
@@ -203,7 +203,7 @@ class _QuickEntryState extends State<_QuickEntry> {
             Text(_v.vendor, style: _heading.copyWith(fontSize: AppType.heading)),
             _gap,
             _hint('請填這家廠商本期要付的金額，不含上期欠款。已扣的折讓或預付款不用再扣。'),
-            if (widget.scannedCents != null) _hint('已帶入帳單總額，請確認與原件相符。', color: AppColors.primary)
+            if (widget.prefillCents != null) _hint('已帶入帳單總額，請確認與原件相符。', color: AppColors.primary)
             else if (_v.quickCents != null) _hint('進貨已變更，請重新確認上次的金額。', color: AppColors.warn)
             else if (_v.quickDraftCents != null) _hint('已帶入上次暫存的草稿。', color: AppColors.primary),
             _gap,

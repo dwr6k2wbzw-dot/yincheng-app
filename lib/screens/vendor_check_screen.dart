@@ -274,7 +274,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     if (payload['paper_only'] == true) {
       if (v.statement != null || v.total != null || v.count != null || payload['total'] == null) return;
       if (v.quickSupported && payload['use_quick'] == true) {
-        await _quick(v, scannedCents: payload['total'] as int);
+        await _quick(v, prefillCents: payload['total'] as int);
         return;
       }
       await _write(v, 'paper', {'total': payload['total'], 'count': payload['count']},
@@ -679,7 +679,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           icon: Icons.arrow_forward, key: const Key('vendor-check-next'));
     } else if (v.quickSupported && validQuickCents(result.vendorCents) &&
         result.gapCents != null && result.gapCents != 0) {
-      action = _button('按帳單總額確認', () => _quick(v, scannedCents: result.vendorCents),
+      action = _button('按帳單總額確認', () => _quick(v, prefillCents: result.vendorCents),
           key: const Key('vendor-check-use-statement'));
     } else if (v.total != null || v.count != null) {
       action = _button('檢查紙本總表', () => _totalsEntry(v));
@@ -915,7 +915,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         if (_canEdit && v.quickSupported && validQuickCents(r.vendorCents))
           TextButton(
             key: const Key('vendor-check-gap-total'),
-            onPressed: () => _quick(v, scannedCents: r.vendorCents),
+            onPressed: () => _quick(v, prefillCents: r.vendorCents),
             child: Text('改用帳單總額 ${_cash(r.vendorCents!)}'),
           ),
       ] else if (gap == 0 && v.statement == null && r.issues.isNotEmpty)
