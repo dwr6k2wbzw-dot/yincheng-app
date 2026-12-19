@@ -13,6 +13,9 @@ import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/store_features.dart';
 import '../data/vendor_rules.dart';
+import '../data/vendor_check_summary.dart';
+import '../widgets/vendor_check_link.dart';
+import 'vendor_check_screen.dart';
 import '../theme.dart';
 import '../widgets/salary_confirm.dart';
 import '../data/gmail_link.dart';
@@ -28,7 +31,8 @@ import '../widgets/read_only.dart';
 /// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出。
 /// 只有老闆（入口只給老闆、資料庫也擋）。看的是「某個月的帳」，下個月付；一打開是上個月的帳。
 class PayablesScreen extends StatefulWidget {
-  const PayablesScreen({super.key, required this.membership, this.initialMonth});
+  const PayablesScreen({super.key, required this.membership, this.initialMonth, this.fromCheck = false});
+  final bool fromCheck;
   final Membership membership;
   /// 打開時看哪個月的帳（帳務分頁帶過來）；空白＝上個月
   final DateTime? initialMonth;
@@ -40,6 +44,9 @@ class PayablesScreen extends StatefulWidget {
 class _PayablesScreenState extends State<PayablesScreen> {
   late DateTime _month;
   List<PayableItem>? _items;
+  VendorCheckSummary _progress = VendorCheckSummary.unread;
+  int _loadId = 0;
+  Membership? get _checkMember => vendorCheckMember(widget.membership, AppScope.of(context).memberships);
   // 廠商照類別分段用（這個月的月結進貨、類別、廠商認法）；讀不到就不分段
   (List<Purchase>, List<CostCategory>, VendorRules)? _vendorCtx;
   /// 這個月哪些已經校對完（ops 0227）；null＝資料庫還沒更新，不顯示開關
@@ -65,13 +72,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final m = bizMonth();
     final i = widget.initialMonth;
     _month = i != null ? DateTime(i.year, i.month) : DateTime(m.year, m.month - 1); // 這個月要付的是上個月的帳
-    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _load();
+    });
   }
 
   Future<void> _load() async {
-    final m = _month;
+    final m = _month, sid = _sid, member = _checkMember, id = ++_loadId;
+    bool current() => mounted && id == _loadId && m == _month && sid == _sid;
     setState(() {
       _items = null;
+      _progress = VendorCheckSummary.unread;
       _error = null;
     });
     try {
@@ -84,8 +95,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
           Future<Map<String, String>>.value(const {})
         else
           _repo.payableLinks(_sid, m).then<Map<String, String>>((v) => v, onError: (_) => const <String, String>{}),
+        readVendorProgress(_repo, member, m),
       ]);
-      if (!mounted || m != _month) return;
+      if (!current()) return;
       final items = r[0] as List<PayableItem>;
       (List<Purchase>, List<CostCategory>, VendorRules)? ctx;
       if (items.any((i) => i.kind == 'vendor')) {
@@ -97,7 +109,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
           ]);
           ctx = (x[0] as List<Purchase>, x[1] as List<CostCategory>, x[2] as VendorRules);
         } catch (_) {}
-        if (!mounted || m != _month) return;
+        if (!current()) return;
       }
       setState(() {
         _items = items;
@@ -105,11 +117,34 @@ class _PayablesScreenState extends State<PayablesScreen> {
         _merges = r[2] as List<PayableVendorMerge>?;
         _links = r[3] as Map<String, String>;
         _vendorCtx = ctx;
+        _progress = member == null ? VendorCheckSummary.restricted : VendorCheckSummary.fromRows(
+          r[4] as List<Map<String, dynamic>>?, _confirms, items: items, payee: _payee,
+        );
       });
     } catch (e) {
-      if (!mounted || m != _month) return;
+      if (!current()) return;
       setState(() => _error = e);
     }
+  }
+
+  // 從對帳頁來時返回原本的頁面，避免兩頁互相堆疊。保留使用者最後選的帳期。
+  Future<void> _openChecks() async {
+    final member = _checkMember;
+    if (member == null || _busy.isNotEmpty) return;
+    final month = _month;
+    if (widget.fromCheck) {
+      Navigator.of(context).pop<DateTime>(month);
+      return;
+    }
+    final selected = await Navigator.of(context).push(MaterialPageRoute<DateTime>(
+      builder: (_) => VendorCheckScreen(membership: member, month: month, fromPayables: true),
+    ));
+    if (!mounted || member.storeId != _sid) return;
+    if (selected != null) {
+      _month = DateTime(selected.year, selected.month);
+      _tab = 'vendor';
+    }
+    await _load();
   }
 
   bool _manualBusy = false;
@@ -159,7 +194,10 @@ class _PayablesScreenState extends State<PayablesScreen> {
       final month = _month;
       await _repo.payableMark(_sid, month, it.key, paid, seen: it);
       // 取消已付時若原單有變動，該筆要先移回待確認，不能直接用舊版再勾。
-      if (mounted && _month == month && it.checkVersion != null) await _load();
+      if (mounted && _month == month &&
+          (it.checkVersion != null || (_items?.every((i) => i.paid) ?? false))) {
+        await _load();
+      }
     } on StaleWrite catch (st) {
       // 金額、合併的廠商剛剛變了（GPT CR-AC-16）：沒勾，換成最新的
       if (!mounted) return;
@@ -317,7 +355,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
   @override
   Widget build(BuildContext context) {
     final items = _items;
-    return Scaffold(
+    final initial = widget.initialMonth;
+    final returnMonth = initial != null && _month != DateTime(initial.year, initial.month) &&
+        Navigator.of(context).canPop();
+    return PopScope<Object?>(
+      canPop: !returnMonth,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && returnMonth) Navigator.of(context).pop<DateTime>(_month);
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('待匯款'),
         actions: [
@@ -363,6 +409,24 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 _summary(items),
                 const SizedBox(height: 12),
               ],
+              if (_tab == 'vendor' || _progress.hasWork) ...[
+                if (_checkMember != null)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      child: VendorCheckLink(
+                        key: const Key('payable-vendor-checks'),
+                        month: _month,
+                        notice: _progress.notice,
+                        onTap: _openChecks,
+                      ),
+                    ),
+                  )
+                else
+                  Text(VendorCheckSummary.restricted.notice,
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                const SizedBox(height: 8),
+              ],
               _tabs(items),
               const SizedBox(height: 12),
               ..._tabBody(items),
@@ -370,7 +434,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
           ],
         ),
       ),
-    );
+    ));
   }
 
   Widget _tabs(List<PayableItem> items) => SizedBox(
@@ -402,7 +466,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   /// 薪資、月結廠商「已校對完」（ops 0227）：打開才帶進待匯款
   Future<void> _setConfirm(String kind, bool on) async {
     // 一開始就固定是哪個月：問的時候切了月份，也只會校對按下去那個月（GPT CR-AC-17）
-    final month = _month;
+    final month = _month, sid = _sid;
     // 薪資還是草稿就打開：先問一句（第二輪實測 8）
     if (on && kind == 'salary') {
       String? status;
@@ -424,12 +488,14 @@ class _PayablesScreenState extends State<PayablesScreen> {
             .where((p) => p.paidBy != 'petty_cash' && p.counted && !p.reconciled)
             .length;
       } catch (_) {}
-      if (!mounted) return;
-      if (open > 0 && !await askVendorConfirm(context, open, month.month)) return;
+      if (!mounted || month != _month) return;
+      if (open > 0 && !await askVendorConfirm(context, open, month.month,
+          onReview: _checkMember == null ? null : _openChecks)) return;
       if (!mounted) return;
     }
+    if (month != _month || sid != _sid) return;
     try {
-      await _repo.setPayableConfirm(_sid, month, kind, on);
+      await _repo.setPayableConfirm(sid, month, kind, on);
       if (!mounted) return;
       showMessage(context, on ? '${month.month} 月已帶進待匯款' : '${month.month} 月已拿出待匯款', top: true);
       await _load();
@@ -442,12 +508,6 @@ class _PayablesScreenState extends State<PayablesScreen> {
   }
 
   Widget _confirmTile(String kind) {
-    if (usesVendorChecks(_confirms, kind)) {
-      return const Card(
-        key: Key('payable-vendor-checks'),
-        child: ListTile(title: Text('月結對帳'), subtitle: Text(vendorChecksNote)),
-      );
-    }
     final on = _confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
     return Card(
@@ -455,9 +515,11 @@ class _PayablesScreenState extends State<PayablesScreen> {
         key: Key('payable-confirm-$kind'),
         value: on,
         onChanged: (v) => _setConfirm(kind, v),
-        title: Text('${_month.month} 月$label已校對完'),
+        title: Text(kind == 'vendor' ? '整月按進貨合計列款' : '${_month.month} 月$label已校對完'),
         subtitle: Text(
-            on ? '已帶進待匯款；之後又改了，這裡會照最新的金額' : '校對完打開，才會把 ${_month.month} 月的$label列在這裡',
+            kind == 'vendor'
+                ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
+                : on ? '已帶進待匯款；之後又改了，這裡會照最新的金額' : '校對完打開，才會把 ${_month.month} 月的$label列在這裡',
             style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
       )),
     );
@@ -475,7 +537,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
     final out = <Widget>[];
-    if (_confirms != null && payableConfirmKinds.contains(_tab)) {
+    if (_confirms != null && payableConfirmKinds.contains(_tab) && !usesVendorChecks(_confirms, _tab)) {
       out.add(_confirmTile(_tab));
       out.add(const SizedBox(height: 8));
     }
@@ -489,14 +551,20 @@ class _PayablesScreenState extends State<PayablesScreen> {
         child: Text('員工薪資和帳號只有看得到「薪資」的人看得到，要匯薪資請找老闆。',
             textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
       ));
+    } else if (_tab == 'vendor' && list.isEmpty) {
+      out.add(Padding(
+        key: const Key('payable-waiting'),
+        padding: const EdgeInsets.symmetric(vertical: 20),
+        child: Text('${_month.month} 月目前沒有已列入的廠商款。'
+            '${usesVendorChecks(_confirms, _tab) ? '合併匯款要整組確認後才列入。' : ''}',
+            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
+      ));
     } else if (waiting) {
       out.add(Padding(
         key: const Key('payable-waiting'),
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-            usesVendorChecks(_confirms, _tab)
-                ? '${_month.month} 月目前沒有可匯款的廠商。請到進貨的「月結對帳」查看進度。'
-                : '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
+            '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
             textAlign: TextAlign.center,
             style: TextStyle(color: AppColors.warn, height: 1.5)),
       ));
@@ -853,13 +921,15 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   Widget _summary(List<PayableItem> items) {
     final t = PayablesTotal.of(items);
+    final saving = _busy.isNotEmpty;
     final done = t.unpaidCount == 0;
+    final clear = done && !_progress.hasWork && !saving;
     return SectionCard(
       child: Row(children: [
         Expanded(
           child:
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('合計',
+            Text('已列款項合計',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             Text(ntd(t.total),
@@ -870,16 +940,16 @@ class _PayablesScreenState extends State<PayablesScreen> {
         ),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-            Text(done ? '都匯好了' : '還沒匯（${'${countText(t.unpaidCount)} 筆'}）',
+            Text(saving ? '正在儲存…' : done ? '清單內的款項已匯' : '還沒匯（${countText(t.unpaidCount)} 筆）',
                 style: TextStyle(
-                    color: done ? AppColors.good : AppColors.muted,
+                    color: clear ? AppColors.good : AppColors.muted,
                     fontSize: AppType.small)),
-            Text(done ? '✓' : ntd(t.unpaid),
+            Text(saving ? '—' : clear ? '✓' : ntd(t.unpaid),
                 key: const Key('payables-unpaid'),
                 style: TextStyle(
                     fontSize: AppType.heading,
                     fontWeight: FontWeight.w600,
-                    color: done ? AppColors.good : AppColors.text)),
+                    color: clear ? AppColors.good : AppColors.text)),
           ]),
         ),
       ]),
@@ -982,7 +1052,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
                     key: Key('vendor-detail-${it.key}'),
                     onPressed: () => _vendorDetail(it),
                     icon: const Icon(Icons.list_alt_outlined, size: 18),
-                    label: Text(_membersOf(it).isEmpty ? '看各類別明細' : '分開看各家明細'),
+                    label: Text(_membersOf(it).isEmpty
+                        ? (_progress.quickAmounts.containsKey(it.name) || it.detail.contains('總額確認') ? '查看進貨明細' : '看各類別明細')
+                        : '分開看各家明細'),
                   ),
                   if (_merges != null && (_items ?? const []).where((x) => x.kind == 'vendor').length > 1)
                     TextButton.icon(
@@ -1163,13 +1235,30 @@ class _PayablesScreenState extends State<PayablesScreen> {
   Future<void> _vendorDetail(PayableItem it) async {
     final repo = _repo, month = _month;
     final members = _membersOf(it);
+    final names = {it.name, ...members}.map((n) => n.toLowerCase()).toSet();
+    final quick = {
+      for (final q in _progress.quickAmounts.entries)
+        if (names.contains(q.key.toLowerCase())) q.key.toLowerCase(): q,
+    };
+    double listedAmount(PayeePart part) {
+      final cents = quick[part.vendor.toLowerCase()]?.value;
+      return cents == null ? part.total : cents / 100;
+    }
+
     final future = () async {
       final list = await repo.monthPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
       final rules = await VendorRules.load(repo, _sid, widget.membership.storeName);
-      return members.isEmpty
+      final result = members.isEmpty
           ? [PayeePart(it.name, vendorCategoryBreakdown(list, cats, rules, it.name))]
           : payeeBreakdown(list, cats, rules, it.name, members);
+      // 只填應付總額，還沒補登進貨的合併成員也有金額，不能從各家明細消失。
+      for (final q in quick.values) {
+        if (!result.any((v) => v.vendor.toLowerCase() == q.key.toLowerCase())) {
+          result.add(PayeePart(q.key, const []));
+        }
+      }
+      return result;
     }();
     await showModalBottomSheet<void>(
       context: context,
@@ -1201,11 +1290,13 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   ]),
                   const SizedBox(height: 4),
                   Text(
-                      members.isEmpty
+                      quick.isNotEmpty || it.detail.contains('總額確認')
+                          ? '上方是本期列款金額。下方按類別列出原進貨，總額確認不會更改進貨成本。'
+                          : members.isEmpty
                           ? '同一家不分類別合併成一筆匯款；退貨照扣'
                           : '${[it.name, ...members].map((n) => '「$n」').join('')}匯給同一個人，合併成一筆；退貨照扣',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  if (vendors.every((v) => v.parts.isEmpty))
+                  if (quick.isEmpty && vendors.every((v) => v.parts.isEmpty))
                     Padding(
                       padding: const EdgeInsets.only(top: 16),
                       child: Text('找不到這家的進貨', style: TextStyle(color: AppColors.muted)),
@@ -1219,7 +1310,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
                               key: Key('payee-part-${v.vendor}'),
                               style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                         ),
-                        Text(ntd(v.total), style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
+                        Text(ntd(listedAmount(v)),
+                            style: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600)),
                       ]),
                       if (v.vendor.toLowerCase() != it.name.toLowerCase())
                         Align(
@@ -1234,6 +1326,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
                           ),
                         ),
                     ],
+                    if (quick.containsKey(v.vendor.toLowerCase()))
+                      Text(v.parts.isEmpty ? '尚未登記進貨，成本可能漏算' : '總額確認・原進貨 ${ntdExact(v.total)}',
+                          style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
                     for (final part in v.parts) ...[
                       const SizedBox(height: 16),
                       Row(children: [

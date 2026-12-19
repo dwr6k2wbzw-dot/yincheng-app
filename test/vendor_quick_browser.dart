@@ -1,0 +1,196 @@
+// 由 payable_manual_note_test.dart 註冊。使用虛構的單據及示範資料庫，不呼叫付款。
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/vendor_check_service.dart';
+import 'package:yincheng_ops/screens/vendor_check_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+const _vendor = '範例食材行';
+final _month = DateTime(2025, 10);
+
+class _QuickRepo extends DemoRepository {
+  _QuickRepo({this.legacy = false});
+  final bool legacy;
+  double amount = 1200;
+
+  @override
+  String get currentUserId => 'quick-test-owner';
+
+  @override
+  bool vendorMonthConfirmed(String store, DateTime month) => legacy && month == _month;
+
+  @override
+  Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async => [
+    if (month == _month)
+      for (final name in [_vendor, if (legacy) '另一家'])
+        Purchase(
+          id: 'quick-$name', purchaseDate: DateTime(2025, 10, 3), categoryCode: 'food',
+          supplierName: name, vendorSlipNo: '007', amount: amount, paidBy: 'vendor',
+          reconciled: false, source: 'app',
+        ),
+  ];
+}
+
+Finder _key(String name) => find.byKey(Key('vendor-$name'));
+
+Future<void> _tap(WidgetTester tester, String name) async {
+  final target = _key(name);
+  expect(target, findsOneWidget, reason: name);
+  await tester.ensureVisible(target);
+  await tester.pumpAndSettle();
+  await tester.tap(target);
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull, reason: name);
+}
+
+Future<void> _enter(WidgetTester tester, String value) async {
+  await tester.enterText(_key('quick-amount'), value);
+  await tester.pumpAndSettle();
+}
+
+Future<VendorCheckService> _open(WidgetTester tester, _QuickRepo repo, {
+  Role role = Role.owner, String? vendor = _vendor,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(960, 1704);
+  tester.view.devicePixelRatio = 3;
+  addTearDown(tester.view.reset);
+  final member = Membership(storeId: 'quick-store', storeName: '範例店', role: role, displayName: '測試者');
+  await tester.pumpWidget(AppScope(
+    state: AppState(repo),
+    child: MaterialApp(
+      theme: buildTheme(StorePalette.gold),
+      home: VendorCheckScreen(membership: member, month: _month, vendor: vendor),
+    ),
+  ));
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+  return VendorCheckService(membership: member, month: _month, repo: repo);
+}
+
+Future<void> _close(WidgetTester tester) async {
+  await tester.pump(const Duration(seconds: 5));
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+}
+
+void registerVendorQuickBrowserTests() {
+  group('手機只確認應付總額', () {
+    testWidgets('切月後返回，先退回清單，再把月份帶回原頁', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      DateTime? returned;
+      final member = Membership(storeId: 'quick-store', storeName: '範例店', role: Role.owner, displayName: '測試者');
+      await tester.pumpWidget(AppScope(
+        state: AppState(_QuickRepo()),
+        child: MaterialApp(
+          theme: buildTheme(StorePalette.gold),
+          home: Builder(builder: (context) => Scaffold(body: TextButton(
+            onPressed: () async {
+              returned = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
+                builder: (_) => VendorCheckScreen(membership: member, month: _month, fromPayables: true),
+              ));
+            },
+            child: const Text('開啟對帳'),
+          ))),
+        ),
+      ));
+      await tester.tap(find.text('開啟對帳'));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'check-open-$_vendor');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(_key('check-open-$_vendor'), findsOneWidget);
+      await tester.tap(find.byTooltip('上個月'));
+      await tester.pumpAndSettle();
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(returned, DateTime(2025, 9));
+      await _close(tester);
+    });
+
+    testWidgets('清單直接填入，拒絕無效金額，差額可返回修正，確認後可繼續下一家', (tester) async {
+      final service = await _open(tester, _QuickRepo(legacy: true), vendor: null);
+      await _tap(tester, 'check-fill-$_vendor');
+      for (final bad in ['0', '-30', '1,2', '1.25', '10000000000']) {
+        await _enter(tester, bad);
+        expect(tester.widget<FilledButton>(_key('quick-approve')).onPressed, isNull);
+        expect(tester.widget<OutlinedButton>(_key('quick-draft')).onPressed, isNull);
+      }
+      await _enter(tester, '１，２５０');
+      expect(find.textContaining('比進貨合計多'), findsOneWidget);
+      await _tap(tester, 'quick-approve');
+      expect(find.textContaining('其他已確認的廠商保留'), findsOneWidget);
+      await tester.tap(find.text('回去修改'));
+      await tester.pumpAndSettle();
+      expect((await service.load(_vendor)).enabled, isFalse);
+      await _enter(tester, '1190');
+      expect(find.textContaining('比進貨合計少'), findsOneWidget);
+      await _tap(tester, 'quick-approve');
+      await _tap(tester, 'quick-confirm');
+      final done = await service.load(_vendor);
+      expect(done.done, isTrue);
+      expect(done.quickCents, 119000);
+      expect(done.marks, isEmpty);
+      expect(done.rows.single.cents, 120000);
+      expect((await service.load('另一家')).legacyConfirmed, isTrue);
+      expect(_key('check-payables'), findsOneWidget);
+      await _tap(tester, 'check-another');
+      expect(find.text('已確認 2 / 2 家'), findsOneWidget);
+      await tester.tap(find.byTooltip('上個月'));
+      await tester.pumpAndSettle();
+      expect(find.text('2025 年 9 月'), findsOneWidget);
+      expect(_key('check-open-$_vendor'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('店長只能暫存，草稿及清除都不切換整月，不小心按返回可留下', (tester) async {
+      final service = await _open(tester, _QuickRepo(), role: Role.manager);
+      await _tap(tester, 'check-quick');
+      expect(_key('quick-approve'), findsNothing);
+      await _enter(tester, '1200');
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('unsaved-stay')));
+      await tester.pumpAndSettle();
+      await _tap(tester, 'quick-draft');
+      final draft = await service.load(_vendor);
+      expect(draft.enabled, isFalse);
+      expect(draft.quickDraftCents, 120000);
+      expect(draft.done, isFalse);
+      await _tap(tester, 'check-quick');
+      expect(find.text('1200'), findsOneWidget);
+      await _tap(tester, 'quick-clear');
+      await _tap(tester, 'quick-confirm');
+      final cleared = await service.load(_vendor);
+      expect(cleared.enabled, isFalse);
+      expect(cleared.quickDraftCents, isNull);
+      await _close(tester);
+    });
+
+    testWidgets('沒有進貨時再次確認，重開保留同一份應付總額草稿', (tester) async {
+      const other = '新廠商範例';
+      final service = await _open(tester, _QuickRepo(), vendor: other);
+      await _tap(tester, 'check-quick');
+      await _enter(tester, '307');
+      await _tap(tester, 'quick-approve');
+      expect(find.textContaining('本月沒有這家的進貨'), findsWidgets);
+      expect((await service.load(other)).done, isFalse);
+      await _tap(tester, 'quick-confirm');
+      final done = await service.load(other);
+      expect(done.quickCents, 30700);
+      expect(done.rows, isEmpty);
+      await _tap(tester, 'check-reopen');
+      await _tap(tester, 'check-confirm');
+      final reopened = await service.load(other);
+      expect(reopened.quickCents, isNull);
+      expect(reopened.quickDraftCents, 30700);
+      expect(reopened.done, isFalse);
+      await _close(tester);
+    });
+  });
+}

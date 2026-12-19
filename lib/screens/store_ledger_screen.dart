@@ -8,6 +8,9 @@ import '../data/payables.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
 import '../data/vendor_rules.dart';
+import '../data/vendor_check_summary.dart';
+import '../widgets/vendor_check_link.dart';
+import 'vendor_check_screen.dart';
 import '../theme.dart';
 import '../widgets/salary_confirm.dart';
 import '../widgets/common.dart';
@@ -69,6 +72,7 @@ class _LedgerData {
   int vendorCount = 0, vendorOpen = 0;
   double vendorTotal = 0;
   List<PayableItem>? payables; // 只有老闆
+  VendorCheckSummary progress = VendorCheckSummary.unread;
 }
 
 class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
@@ -81,7 +85,10 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   bool get _owner => _m.role == Role.owner;
   Membership? get _pm => widget.splitPayroll ? widget.payroll : _m; // 薪資那一塊的身分 // 調過開關的人由分頁傳進帳務那一塊的身分（ops 0275）
   Repository get _repo => AppScope.of(context).repo;
-  String get _access => '${_m.role.name}/${_pm?.role.name}';
+  Membership? get _checkMember => vendorCheckMember(_m, AppScope.of(context).memberships);
+  String get _access => '$_sid/${_m.role.name}/${_pm?.role.name}/${_checkMember?.role.name}';
+  String? _loadingAccess;
+  int _generation = 0;
 
   @override
   void initState() {
@@ -114,7 +121,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   void didUpdateWidget(covariant StoreLedgerScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (_future != null &&
-        (oldWidget.membership.role != widget.membership.role ||
+        (oldWidget.membership.storeId != widget.membership.storeId ||
+            oldWidget.membership.role != widget.membership.role ||
+            oldWidget.membership.perms != widget.membership.perms ||
             oldWidget.payroll?.role != widget.payroll?.role ||
             oldWidget.splitPayroll != widget.splitPayroll)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -134,7 +143,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       });
     }
     _visible = visible;
-    _future ??= _load();
+    if (_future == null || _loadingAccess != _access) _future = _load();
   }
 
   void _reload() => setState(() {
@@ -143,30 +152,38 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Future<_LedgerData> _load() async {
     final m = _month, repo = _repo, d = _LedgerData(m, _access);
-    final pm = _pm;
+    _loadingAccess = d.access;
+    final generation = ++_generation;
+    final pm = _pm, checkMember = _checkMember, sid = _sid, store = _m.storeName;
+    final owner = _owner;
     final payrollOk = pm != null &&
-        (pm.role == Role.owner || await repo.payrollAccess(_sid).catchError((_) => false));
+        (pm.role == Role.owner || await repo.payrollAccess(sid).catchError((_) => false));
     final r = await Future.wait<dynamic>([
       repo
-          .payableConfirms(_sid, m)
+          .payableConfirms(sid, m)
           .then<Set<String>?>((v) => v, onError: (_) => null),
       if (payrollOk)
         repo
-            .payrollReport(_sid, m)
+            .payrollReport(sid, m)
             .then<PayrollReport?>((v) => v, onError: (_) => null)
       else
         Future.value(null),
-      repo.monthPurchases(_sid, m),
-      if (_owner)
+      repo.monthPurchases(sid, m),
+      if (owner)
         repo
-            .payablesMonth(_sid, m)
+            .payablesMonth(sid, m)
             .then<List<PayableItem>?>((v) => v, onError: (_) => null)
       else
         Future.value(null),
+      readVendorProgress(repo, checkMember, m),
+      if (owner && checkMember != null)
+        repo.payableVendorMerges(sid).then<List<PayableVendorMerge>>((v) => v, onError: (_) => const <PayableVendorMerge>[])
+      else
+        Future.value(const <PayableVendorMerge>[]),
     ]);
     // 類別名稱、舊類別合併（0048）、廠商名稱設定（0166）：跟「進貨與庫存」同一套
     final costCats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
-    final rules = await VendorRules.load(repo, _sid, _m.storeName);
+    final rules = await VendorRules.load(repo, sid, store);
     d.confirms = r[0] as Set<String>?;
     d.payroll = r[1] as PayrollReport?;
     d.payrollHidden = !payrollOk;
@@ -217,10 +234,15 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     d.vendorCats = byCat.values.toList()..sort((a, b) => order(a.code, b.code));
     d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
+    d.progress = checkMember == null ? VendorCheckSummary.restricted : VendorCheckSummary.fromRows(
+      r[4] as List<Map<String, dynamic>>?, d.confirms,
+      items: d.payables, payee: payeeMapFor(r[5] as List<PayableVendorMerge>, m),
+    );
     // 第一次打開是上個月；上個月什麼都沒有（新開的店）就改看這個月（實測 12/9：一進來 11 月整頁空的）
-    if (_firstLoad) {
+    if (_firstLoad && generation == _generation && mounted) {
       _firstLoad = false;
-      final empty = d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty;
+      final empty = d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty &&
+          (r[4] == null || (r[4] as List).isEmpty);
       final now = bizMonth();
       if (empty && m == DateTime(now.year, now.month - 1) && mounted) {
         _month = now;
@@ -241,24 +263,41 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     });
   }
 
+  Future<void> _openChecks(DateTime month, {String? vendor}) async {
+    if (!mounted || month != _month) return;
+    final member = _checkMember;
+    if (member == null) return;
+    final selected = await Navigator.of(context).push(MaterialPageRoute<DateTime>(
+      builder: (_) => VendorCheckScreen(membership: member, month: month, vendor: vendor),
+    ));
+    if (!mounted || member.storeId != _sid) return;
+    if (selected != null) _month = DateTime(selected.year, selected.month);
+    _reload();
+  }
+
   Future<void> _setConfirm(DateTime month, String kind, bool on, {String? payrollStatus, int vendorOpen = 0}) async {
     if (_busy.contains(kind)) return;
+    final sid = _sid;
     if (on && kind == 'salary') {
       final w = salaryConfirmWarning(payrollStatus, month.month);
       if (w != null && !await askSalaryConfirm(context, w)) return;
       if (!mounted) return;
     }
     if (on && kind == 'vendor' && vendorOpen > 0) {
-      if (!await askVendorConfirm(context, vendorOpen, month.month)) return;
+      if (!await askVendorConfirm(context, vendorOpen, month.month,
+          onReview: _checkMember == null ? null : () => _openChecks(month))) return;
       if (!mounted) return;
     }
+    if (_sid != sid || month != _month) return;
     setState(() => _busy.add(kind));
     try {
       await _repo.setPayableConfirm(_sid, month, kind, on);
       if (!mounted) return;
       showMessage(
           context,
-          on
+          kind == 'vendor'
+              ? (on ? '${month.month} 月已照進貨合計列款' : '${month.month} 月已取消整月列款')
+              : on
               ? '${month.month} 月${payableConfirmLabels[kind]}已校對完${_owner ? '，已帶進待匯款' : '，老闆的待匯款會列出來'}'
               : '已取消校對完，${month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
           top: true);
@@ -358,13 +397,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
   /// 「已校對完」開關（資料庫還沒更新時不顯示）
   Widget _confirmSwitch(_LedgerData d, String kind, {bool enabled = true}) {
     if (d.confirms == null) return const SizedBox.shrink();
-    if (usesVendorChecks(d.confirms, kind)) {
-      return Padding(
-        key: const Key('ledger-vendor-checks'),
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text(vendorChecksNote, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-      );
-    }
+    if (usesVendorChecks(d.confirms, kind)) return const SizedBox.shrink();
     final on = d.confirms!.contains(kind);
     final label = payableConfirmLabels[kind]!;
     return ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(
@@ -374,10 +407,12 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       onChanged: !enabled || _busy.contains(kind) || d.month != _month
           ? null
           : (v) => _setConfirm(d.month, kind, v, payrollStatus: d.payroll?.status, vendorOpen: d.vendorOpen),
-      title: Text('${_month.month} 月$label已校對完',
+      title: Text(kind == 'vendor' ? '整月按進貨合計列款' : '${_month.month} 月$label已校對完',
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
-          on
+          kind == 'vendor'
+              ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
+              : on
               ? '已列進待匯款；之後又改了，待匯款照最新的金額'
               : '都核對好了再打開，${_month.month} 月的$label才會列進待匯款',
           style: TextStyle(
@@ -441,6 +476,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Widget _vendorCard(_LedgerData d) {
     final empty = d.vendorCats.isEmpty;
+    final member = _checkMember;
     return Card(
       key: const Key('ledger-vendor'),
       child: Padding(
@@ -459,9 +495,16 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           Text(
               empty
                   ? '${_month.month} 月沒有月結的進貨'
-                  : '${d.vendorCount} 家・${d.vendorOpen == 0 ? '全部核銷了' : '${d.vendorOpen} 筆還沒核銷'}（點類別可以看明細、核銷）',
+                  : '${countText(d.vendorCount)} 家・${d.vendorOpen == 0 ? '進貨單都已核銷' : '${countText(d.vendorOpen)} 筆進貨還沒核銷'}（核銷不代表已匯款）',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (member != null)
+            VendorCheckLink(
+              key: const Key('ledger-vendor-checks'),
+              month: d.month,
+              notice: d.progress.notice,
+              onTap: () => _openChecks(d.month),
+            ),
           for (final c in d.vendorCats) ...[
             const SizedBox(height: 8),
             InkWell(
@@ -469,7 +512,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
               borderRadius: BorderRadius.circular(AppRadius.xs),
               onTap: () async {
                 await openVendorCategory(context,
-                    membership: _m,
+                    membership: member ?? _m.withRole(Role.staff),
                     month: d.month,
                     code: c.code,
                     title: c.name,
@@ -496,8 +539,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
               ),
             ),
             for (final v in c.sorted)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 3, 18, 3),
+              InkWell(
+                key: ValueKey('ledger-check-${c.code}-${v.name}'),
+                onTap: member == null || v.name == '未填廠商' ? null : () => _openChecks(d.month, vendor: v.name),
+                child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
                 // 名稱和金額中間點點連起來，對照不會看錯行（老闆 2026-12-09）
                 child: LeaderRow(
                   name: Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis),
@@ -510,9 +556,11 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                     SizedBox(
                         width: 88,
                         child: Text(ntd(v.total), textAlign: TextAlign.right)),
+                    if (member != null && v.name != '未填廠商')
+                      Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
                   ],
                 ),
-              ),
+              )),
           ],
           _confirmSwitch(d, 'vendor'),
         ]),
@@ -530,10 +578,12 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () async {
-          await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) =>
-                  PayablesScreen(membership: _m, initialMonth: _month)));
-          if (mounted) _reload();
+          final accounts = _m;
+          final selected = await Navigator.of(context).push(MaterialPageRoute<DateTime>(
+              builder: (_) => PayablesScreen(membership: accounts, initialMonth: d.month)));
+          if (!mounted || accounts.storeId != _sid) return;
+          if (selected != null) _month = DateTime(selected.year, selected.month);
+          _reload();
         },
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
@@ -553,13 +603,16 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                             : items == null
                             ? '讀不到待匯款'
                             : items.isEmpty
-                                ? '還沒有要匯的（薪資、月結廠商校對完才會列進來）'
+                                ? '目前還沒有列入的款項'
                                 : unpaid.isEmpty
-                                ? '${_month.month} 月的帳都匯好了'
+                                ? '清單內的款項已匯'
                                 : '還沒匯 ${unpaid.length} 筆・${ntd(sum)}',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.small)),
-                    Text(
+                    if (!updating && d.progress.hasWork)
+                      Text(d.progress.notice, style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
+                    else
+                      Text(
                         AppConfig.selfSignup
                             // 公版：每月固定的租金自己列進去（ops 0241，第三輪實測 #9）
                             ? '薪資、月結廠商校對完自動帶入；每月固定的租金也會自己出現，其他的在裡面手動加'

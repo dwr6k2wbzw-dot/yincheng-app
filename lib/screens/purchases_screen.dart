@@ -486,14 +486,20 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             ]),
           ),
         ),
+        if (key == 'vendor' && canCheckVendors(widget.membership)) ...[
+          const Divider(height: 1),
+          _CheckEntry(
+            membership: widget.membership,
+            month: _month,
+            onReturn: _reload,
+            onMonthChanged: (month) {
+              _month = month;
+              _reload(quotes: false);
+            },
+          ),
+        ],
         if (open) ...[
           const Divider(height: 1),
-          if (key == 'vendor' && canCheckVendors(widget.membership))
-            _CheckEntry(
-              membership: widget.membership,
-              month: _month,
-              onReturn: _reload,
-            ),
           if (codes.isEmpty)
             Padding(
               padding: EdgeInsets.all(16),
@@ -573,12 +579,14 @@ class _CheckEntry extends StatelessWidget {
     required this.membership,
     required this.month,
     required this.onReturn,
+    this.onMonthChanged,
     this.vendor,
   });
 
   final Membership membership;
   final DateTime month;
   final VoidCallback onReturn;
+  final ValueChanged<DateTime>? onMonthChanged;
   final String? vendor;
 
   @override
@@ -586,15 +594,22 @@ class _CheckEntry extends StatelessWidget {
         key: const ValueKey('vendor-monthly-check'),
         leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
         title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(vendor == null ? '核對紙本或匯入廠商帳單' : '核對這家廠商當月所有類別'),
+        subtitle: Text(vendor == null
+            ? '${month.month} 月・填總額、匯入帳單或逐張核對'
+            : '${month.month} 月・這家廠商的全部進貨類別'),
         trailing: const Icon(Icons.chevron_right),
         onTap: () async {
-          await Navigator.of(context).push<void>(MaterialPageRoute(
+          final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
             builder: (_) => VendorCheckScreen(
               membership: membership, month: month, vendor: vendor,
             ),
           ));
-          if (context.mounted) onReturn();
+          if (!context.mounted) return;
+          if (selected != null && selected != month && onMonthChanged != null) {
+            onMonthChanged!(selected);
+          } else {
+            onReturn();
+          }
         },
       );
 }

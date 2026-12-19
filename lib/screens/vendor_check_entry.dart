@@ -150,7 +150,7 @@ class _EntryState extends State<_Entry> {
       _EntryKind.vendor => ('找不到廠商？', '查看這家廠商'),
       _EntryKind.totals => ('紙本總表', '儲存總表'),
       _EntryKind.extra => ('手上多一張', '記下這張紙本'),
-      _EntryKind.flag => ('哪裡不一樣？', '記下差異，下一張'),
+      _EntryKind.flag => ('這張哪裡不一樣？', '記下差異，下一張'),
       _EntryKind.link => ('確認同一筆', '已核對原單，確認同一筆'),
       _EntryKind.withdraw => ('撤回選錯的帳單', '下一步，確認撤回內容'),
     };
@@ -183,7 +183,7 @@ class _EntryState extends State<_Entry> {
                   decoration: const InputDecoration(labelText: '廠商名稱')),
             ],
             if (widget.kind == _EntryKind.totals) ...[
-              _hint('只算這一期，不含上期未付款。廠商沒提供的欄位留白，清空再存可取消原設定。'),
+              _hint('總表用來核對整月紙本，儲存後仍要逐張核對。只算本期，不含上期欠款。沒有的欄位留白，清空再存可取消原設定。'),
               _gap,
               _amountField('廠商本期總額（選填）'),
               NumberField(controller: _count, keepInvalid: true, grouping: false,

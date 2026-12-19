@@ -245,6 +245,8 @@ class _ReviewState extends State<_Review> {
     if (_confirming || !view.ready) return;
     _confirming = true;
     final paper = view.paperOnly;
+    final offerQuick = paper && widget.current.quickSupported && validQuickCents(view.total);
+    var useQuick = false;
     final replace = widget.current.statement != null;
     var answered = false;
     final yes = await showDialog<bool>(
@@ -257,14 +259,16 @@ class _ReviewState extends State<_Review> {
         }
         return AlertDialog(
           scrollable: true,
-          title: Text(paper ? '只記下廠商總額？' : replace ? '採用新版帳單？' : '確認帳單明細？'),
+          title: Text(offerQuick ? '這份帳單只有總額' : paper ? '只記下廠商總額？' : replace ? '採用新版帳單？' : '確認帳單明細？'),
           content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_target),
             Text(widget.current.vendor, style: _heading),
             _space,
             Text('${_doc!.pages} 頁・${paper ? '只有總額' : '${view.items.length} 筆'}・${_cash(view.total!)}'),
             _space,
-            Text(paper
+            Text(offerQuick
+                ? '請先核對原件和月份。要按這個金額付款，可帶到應付總額再確認。要逐張核對，請存成紙本總表。'
+                : paper
                 ? '請確認店家、廠商、月份和原件總額。儲存後還要逐張核對紙本。'
                 : '請確認店家、廠商、月份及金額與原件相符，全部頁面都已讀到，沒有漏單或重複。'),
             if (replace) _note('新版會取代目前帳單，變動的明細需要重新核對。', color: AppColors.warn),
@@ -274,15 +278,28 @@ class _ReviewState extends State<_Review> {
             TextButton(key: const Key('statement-cancel'), onPressed: () => answer(false), child: const Text('再檢查')),
             FilledButton(
               key: const Key('statement-import'), onPressed: () => answer(true),
-              child: Text(paper ? '確認，只存總額' : '已核對，儲存帳單'),
+              child: Text(offerQuick ? '存成紙本總表' : paper ? '確認，只存總額' : '已核對，儲存帳單'),
             ),
+            if (offerQuick)
+              FilledButton(
+                key: const Key('statement-quick'),
+                onPressed: () {
+                  if (answered) return;
+                  useQuick = true;
+                  answer(true);
+                },
+                child: const Text('帶到應付總額'),
+              ),
           ],
         );
       },
     );
     if (!mounted) return;
     if (yes == true && identical(_view, view) && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop(view.submit(confirmed: true));
+      Navigator.of(context).pop(<String, dynamic>{
+        ...view.submit(confirmed: true),
+        if (useQuick) 'use_quick': true,
+      });
     } else {
       _confirming = false;
     }
@@ -347,7 +364,9 @@ class _ReviewState extends State<_Review> {
           Text('廠商總額　${doc.total == null ? '未提供' : _cash(doc.total!)}', style: _heading),
         if (doc.count != null) _note('廠商列出 ${doc.count} 筆'),
         if (view.paperOnly)
-          _note('沒有逐筆明細，還要翻完紙本才能完成對帳。', color: AppColors.warn)
+          _note(widget.current.quickSupported && validQuickCents(view.total)
+              ? '沒有逐筆明細，可帶入應付總額或改用紙本核對。'
+              : '沒有逐筆明細，還要翻完紙本才能完成對帳。', color: AppColors.warn)
         else
           Text('明細 ${view.items.length} 筆・${view.sum == null ? '金額未齊' : _cash(view.sum!)}', style: _heading),
         for (final message in view.blockers) ...[_space, _note(message, color: AppColors.warn)],

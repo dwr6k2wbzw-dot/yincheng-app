@@ -16,11 +16,19 @@ import 'package:yincheng_ops/theme.dart';
 
 import 'vendor_camera_browser.dart';
 import 'vendor_check_browser.dart';
+import 'vendor_ledger_browser.dart';
+import 'vendor_purchase_entry_browser.dart';
+import 'vendor_quick_browser.dart';
+import 'vendor_quick_payables_browser.dart';
 import 'vendor_statement_browser.dart';
 import 'vendor_statement_reader_browser.dart';
 
 void main() {
   registerVendorCheckBrowserTests();
+  registerVendorLedgerBrowserTests();
+  registerVendorPurchaseEntryBrowserTests();
+  registerVendorQuickBrowserTests();
+  registerVendorQuickPayablesBrowserTests();
   registerVendorCameraBrowserTests();
   registerVendorStatementBrowserTests();
   registerVendorStatementReaderBrowserTests();
