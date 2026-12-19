@@ -169,7 +169,7 @@ class _EntryState extends State<_Entry> {
             if (row != null) ...[
               SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 _pair('掌櫃進貨', '${dateText(row.day)}・${_slipNo(row.slip)}'),
-                if (line != null) _pair('帳單第 ${line.row} 列', '${dateText(line.date)}・${_slipNo(line.number)}'),
+                if (line != null) _pair('帳單${line.sourceLabel}', '${dateText(line.date)}・${_slipNo(line.number)}'),
                 _pair(line == null ? '掌櫃金額' : '兩邊金額', _cash(row.cents)),
                 const Divider(height: 26),
                 _photo(context, row.photo),

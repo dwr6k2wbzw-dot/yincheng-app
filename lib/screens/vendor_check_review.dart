@@ -32,7 +32,7 @@ extension _Review on _VendorCheckScreenState {
       caption: [
         m.label,
         if (gap != 0) '差 ${_cash(gap.abs())}',
-        if (l != null) '第 ${l.row} 列',
+        if (l != null) l.sourceLabel,
       ].join('・'),
       color: m.matched ? AppColors.good : null,
       onTap: tap,
@@ -195,7 +195,7 @@ extension _Review on _VendorCheckScreenState {
         _hint('${v.vendor}・${_monthName(_month)}'),
         if (l != null) ...[
           _gap,
-          Text('電子帳單・第 ${l.row} 列', style: _heading),
+          Text('電子帳單・${l.sourceLabel}', style: _heading),
           _hint(v.statement!.filename),
           _slipRow(date: l.date, number: l.number, cents: l.cents, caption: '廠商請款'),
         ],

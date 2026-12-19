@@ -3,19 +3,25 @@ import 'package:flutter/material.dart';
 import '../data/vendor_check.dart';
 import '../data/vendor_check_import.dart';
 import '../services/file_pick.dart';
+import '../services/vendor_statement_reader.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 
-const _accept = '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+import 'vendor_statement_review.dart';
 
-/// 保留瀏覽器的使用者點擊，直接開選檔。預覽期間只讀本機，不呼叫資料庫。
+const _sheetAccept = '.xlsx,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv';
+
+const _accept = '$_sheetAccept,.pdf,.jpg,.jpeg,.png,.webp,application/pdf,image/jpeg,image/png,image/webp';
+
+/// 試算表在本機解析。PDF 及圖片先進入上傳同意畫面。
 Future<Map<String, dynamic>?> showVendorCheckImport(
   BuildContext context, {
   required String storeName,
   required String vendor,
   required DateTime month,
   required List<VendorCheckLine> previous,
-  VendorCheck? current,
+  required VendorCheck current,
+  required StatementReader reader,
 }) async {
   final PickedFile? file;
   try {
@@ -26,6 +32,10 @@ Future<Map<String, dynamic>?> showVendorCheckImport(
   }
   final selected = file;
   if (selected == null || !context.mounted) return null;
+  if (RegExp(r'\.(pdf|jpe?g|png|webp)$', caseSensitive: false).hasMatch(selected.name)) {
+    return showVendorStatementReview(context, file: selected, storeName: storeName,
+        current: current, month: month, reader: reader);
+  }
   return Navigator.of(context).push<Map<String, dynamic>>(
     MaterialPageRoute(builder: (_) => _ImportPage(
       storeName: storeName,
@@ -80,7 +90,7 @@ class _ImportPageState extends State<_ImportPage> {
   Future<void> _pick() async {
     setState(() => _busy = true);
     try {
-      final next = await pickFile(_accept, maxMb: 4);
+      final next = await pickFile(_sheetAccept, maxMb: 4);
       if (next != null && mounted) _read(next);
     } catch (_) {
       if (mounted) showMessage(context, '請選擇 4 MB 以內的檔案。', error: true);

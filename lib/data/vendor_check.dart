@@ -55,15 +55,19 @@ int _integer(Object? raw) {
 /// 帳單原始列號用於回查檔案。相同單號甚至完全相同的列都不能自行去重。
 class VendorCheckLine {
   final int row;
+  final int? page;
   final DateTime date;
   final String number;
   final int cents;
-  const VendorCheckLine({required this.row, required this.date, required this.number, required this.cents});
+  const VendorCheckLine({required this.row, this.page, required this.date, required this.number, required this.cents});
+
+  String get sourceLabel => page == null ? '第 $row 列' : '第 $page 頁・明細第 ${row - 1} 筆';
 
   String get normalized => normalizeVendorNumber(number);
 
   factory VendorCheckLine.fromJson(Map json) => VendorCheckLine(
     row: _integer(json['row']),
+    page: json['page'] == null ? null : _integer(json['page']),
     date: _date(json['date']),
     number: (json['number'] as String?) ?? '',
     cents: _integer(json['cents']),
@@ -71,6 +75,7 @@ class VendorCheckLine {
 
   Map<String, dynamic> toJson() => {
     'row': row,
+    if (page != null) 'page': page,
     'date': _dateKey(date),
     'number': number,
     'cents': cents,
@@ -95,8 +100,13 @@ String _required(Object? value) {
 class VendorCheckStatement {
   final String filename;
   final String fingerprint;
+  final String? source;
+  final int? pages;
+  final List<String>? pageKinds;
+  final int? total, count;
   final List<VendorCheckLine> lines;
-  VendorCheckStatement({required this.filename, required this.fingerprint, required List<VendorCheckLine> lines})
+  VendorCheckStatement({required this.filename, required this.fingerprint, required List<VendorCheckLine> lines,
+      this.source, this.pages, this.pageKinds, this.total, this.count})
       : lines = List.unmodifiable(lines) {
     final rows = <int>{};
     if (lines.isEmpty || lines.length > 5000 ||
@@ -108,12 +118,21 @@ class VendorCheckStatement {
   factory VendorCheckStatement.fromJson(Map json) => VendorCheckStatement(
     filename: _required(json['filename']),
     fingerprint: _required(json['fingerprint']),
+    source: json['source'] as String?,
+    pages: json['pages'] as int?,
+    pageKinds: json['page_kinds'] == null ? null : List<String>.unmodifiable(json['page_kinds'] as List),
+    total: json['total'] as int?,
+    count: json['count'] as int?,
     lines: [for (final line in json['lines'] as List) VendorCheckLine.fromJson(line as Map)],
   );
 
   Map<String, dynamic> toJson() => {
     'filename': filename,
     'fingerprint': fingerprint,
+    if (source != null) ...{
+      'source': source, 'pages': pages, 'total': total, 'count': count, 'reviewed': true,
+      if (pageKinds != null) 'page_kinds': pageKinds,
+    },
     'lines': [for (final line in lines) line.toJson()],
   };
 }
@@ -535,7 +554,7 @@ bool _sameLines(List<VendorCheckLine> old, List<VendorCheckLine> next) {
   if (old.length != next.length) return false;
   for (var i = 0; i < old.length; i++) {
     final a = old[i], b = next[i];
-    if (a.row != b.row || a.number != b.number || a.cents != b.cents || _dateKey(a.date) != _dateKey(b.date)) return false;
+    if (a.row != b.row || a.page != b.page || a.number != b.number || a.cents != b.cents || _dateKey(a.date) != _dateKey(b.date)) return false;
   }
   return true;
 }

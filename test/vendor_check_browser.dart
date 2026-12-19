@@ -239,6 +239,22 @@ void registerVendorCheckBrowserTests() {
       await _close(tester);
     });
 
+    testWidgets('從紙本打開翻單說明，沒開相機就回去不啟用也不寫入', (tester) async {
+      _phone(tester);
+      final repo = _CheckRepo(2);
+      final member = _member(Role.owner);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      await _show(tester, repo, member);
+      await _tap(tester, 'camera', scroll: true);
+      await _tap(tester, 'confirm');
+      expect(find.text('開啟相機'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('vendor-camera-back')));
+      await tester.pumpAndSettle();
+      expect((await service.load(_vendor)).enabled, isFalse);
+      expect(find.text('0001'), findsOneWidget);
+      await _close(tester);
+    });
+
     testWidgets('沒有主管身分，直接開指定廠商也不讀取進貨', (tester) async {
       _phone(tester);
       final repo = _CheckRepo(1);

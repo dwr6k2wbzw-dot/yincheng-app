@@ -620,17 +620,37 @@ window.ycCaptcha = function (siteKey) {
     document.head.appendChild(sc);
   });
 };
-window.ycOcr = async function (dataUrl) {
-  if (!window.Tesseract) {
-    await new Promise(function (ok, bad) {
+// 單張拍照與連續翻單共用下載，失敗後可重試。相機頁關閉時不會停止其他頁的單張辨識。
+var ycTesseractDownload;
+window.ycLoadTesseract = function () {
+  if (window.Tesseract) return Promise.resolve(window.Tesseract);
+  if (!ycTesseractDownload) {
+    ycTesseractDownload = new Promise(function (ok, bad) {
       var sc = document.createElement('script');
       sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
-      sc.onload = ok;
-      sc.onerror = function () { bad(new Error('辨識程式下載失敗，請檢查網路')); };
+      function fail() {
+        clearTimeout(timeout);
+        sc.remove();
+        bad(new Error('辨識程式下載失敗，請檢查網路'));
+      }
+      var timeout = setTimeout(fail, 45000);
+      sc.onload = function () {
+        clearTimeout(timeout);
+        if (window.Tesseract) ok(window.Tesseract);
+        else fail();
+      };
+      sc.onerror = fail;
       document.head.appendChild(sc);
+    }).catch(function (error) {
+      ycTesseractDownload = null;
+      throw error;
     });
   }
-  var worker = await Tesseract.createWorker(['chi_tra', 'eng']);
+  return ycTesseractDownload;
+};
+window.ycOcr = async function (dataUrl) {
+  var engine = await window.ycLoadTesseract();
+  var worker = await engine.createWorker(['chi_tra', 'eng']);
   try {
     var r = await worker.recognize(dataUrl);
     return r.data.text || '';
@@ -640,6 +660,11 @@ window.ycOcr = async function (dataUrl) {
 };
 </script>"""
 s = s.replace("</body>", scan + "\n</body>", 1)
+
+# 同一份驅動也由 Node 測試。內嵌在 index，避免 App 更新後讀到舊版的相機腳本。
+camera = pathlib.Path(__file__).with_name("vendor_camera.js").read_text(encoding="utf-8")
+s = re.sub(r'<script id="yc-vendor-camera">.*?</script>', "", s, flags=re.S)
+s = s.replace("</body>", '<script id="yc-vendor-camera">\n' + camera + '\n</script>\n</body>', 1)
 
 p.write_text(s, encoding="utf-8")
 print("index.html patched")

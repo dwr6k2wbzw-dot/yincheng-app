@@ -10,12 +10,14 @@ import '../data/repository.dart';
 import '../data/vendor_check.dart';
 import '../data/vendor_check_service.dart';
 import '../services/clock.dart';
+import '../services/vendor_statement_reader.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/photo_thumb.dart';
 import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
+import 'vendor_camera_screen.dart';
 import 'vendor_check_import.dart';
 import 'vendor_check_purchase.dart';
 
@@ -241,10 +243,59 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
 
   Future<void> _import(VendorCheck v) async {
     if (!_canEdit) return;
+    final generation = _generation;
     final payload = await showVendorCheckImport(context, storeName: widget.membership.storeName,
+        reader: vendorStatementReader(_service, v, canContinue: () =>
+            mounted && generation == _generation && _allowed && _canEdit && _check == v),
         vendor: v.vendor, month: _month, current: v, previous: v.statement?.lines ?? const []);
-    if (!mounted || payload == null) return;
+    if (!mounted || payload == null || _generation != generation || v != _check) return;
+    if (payload['paper_only'] == true) {
+      if (v.statement != null || v.total != null || v.count != null || payload['total'] == null) return;
+      await _write(v, 'paper', {'total': payload['total'], 'count': payload['count']},
+          '已記下總表，請繼續逐張核對', after: () => _paper = true);
+      return;
+    }
     await _write(v, 'import', payload, '帳單已比對');
+  }
+
+  Future<void> _camera(VendorCheck v) async {
+    if (!_canEdit || !_allowed || _loading || _check != v || v.statement != null) return;
+    final generation = _generation;
+    final service = _service;
+    bool valid() => mounted && generation == _generation && _allowed && !_locked &&
+        !_loading && service.repo.currentUserId == _user && _user != null && _check == v;
+    if (!v.enabled) {
+      final go = await _ask('啟用本月逐家對帳？', '繼續到相機說明', [
+        Text('${widget.membership.storeName}・${_monthName(_month)}', style: _heading),
+        _gap,
+        const Text('第一張核對儲存後，整月確認開關會停用。每家完成對帳才列入待匯款，合併匯款要整組完成。'),
+        _gap,
+        _hint('離開而未儲存不會啟用。翻單不會新增進貨或自動付款。'),
+      ]);
+      if (!go || !valid()) return;
+    }
+    var latest = v;
+    var saving = false;
+    await showVendorCamera(context, storeName: widget.membership.storeName, month: _month,
+        current: v, canContinue: valid, save: (before, id, status, note) async {
+      if (!valid() || saving || !identical(latest, before) || before.locked || before.done ||
+          (status != 'ok' && status != 'clear')) {
+        throw const VendorCheckException('請重新開啟對帳。');
+      }
+      saving = true;
+      try {
+        final next = await service.save(before, 'mark', {'id': id, 'status': status, 'note': note},
+            requestId: const Uuid().v4());
+        if (!before.enabled) markOverviewDataChanged();
+        if (!valid() || next.revision != before.revision + 1 || next.snapshot != before.snapshot) {
+          throw const VendorCheckException('對帳已變動，請重新載入。');
+        }
+        return latest = next;
+      } finally {
+        saving = false;
+      }
+    });
+    if (mounted && generation == _generation) await _load();
   }
 
   Future<void> _withdraw(VendorCheck v) async {
@@ -655,9 +706,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             _gap,
             _totals('掌櫃・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
             const Divider(height: 28),
-            const Text('選擇 Excel 或 CSV，一張銷貨單一列，含日期、單號與金額。'),
+            const Text('選擇 Excel、CSV、PDF 或帳單照片，限 4 MB。PDF 最多 8 頁，掃描辨識最多 150 筆。'),
             _gap,
-            _hint('會先顯示比對結果。確認後才儲存帳單，原本的紙本進度會保留。'),
+            _hint('試算表在本機讀取，PDF 和照片先徵求同意再送雲端辨識。核對後才儲存，保留紙本進度。'),
           ])),
           _gap,
           TextButton.icon(onPressed: () => _mode(true), icon: const Icon(Icons.receipt_long), label: const Text('改用紙本核對')),
@@ -671,7 +722,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             Row(children: [
               Icon(Icons.description_outlined, size: 18, color: AppColors.muted),
               const SizedBox(width: 6),
-              Expanded(child: _hint(statement.filename)),
+              Expanded(child: _hint(statement.pages == null ? statement.filename :
+                  '${statement.filename}・共 ${statement.pages} 頁，已人工覆核')),
             ]),
             if (_canEdit)
               Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
@@ -726,6 +778,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         ),
       ]),
       _progress(done, v.rows.length),
+      if (_canEdit && v.statement == null && remaining > 0)
+        OutlinedButton.icon(key: const Key('vendor-check-camera'), onPressed: () => _camera(v),
+            icon: const Icon(Icons.document_scanner_outlined), label: const Text('相機連續翻單')),
       if (row != null)
         SectionCard(key: ValueKey('vendor-check-row-${row.id}'), child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
