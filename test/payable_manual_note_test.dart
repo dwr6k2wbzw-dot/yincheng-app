@@ -14,7 +14,16 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
+import 'vendor_camera_browser.dart';
+import 'vendor_check_browser.dart';
+import 'vendor_statement_browser.dart';
+import 'vendor_statement_reader_browser.dart';
+
 void main() {
+  registerVendorCheckBrowserTests();
+  registerVendorCameraBrowserTests();
+  registerVendorStatementBrowserTests();
+  registerVendorStatementReaderBrowserTests();
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
   test('提醒的句子', () {

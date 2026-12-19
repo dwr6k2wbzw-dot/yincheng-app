@@ -213,6 +213,8 @@ class Purchase {
   final DateTime purchaseDate;
   final String categoryCode;
   final String? supplierName;
+  /// 廠商印在銷貨單的原始編號，保留前導零，跟銷貨單草稿的暫號分開。
+  final String? vendorSlipNo;
   final String? memo;
   final double amount;
   final String paidBy; // vendor / petty_cash
@@ -243,6 +245,7 @@ class Purchase {
     required this.purchaseDate,
     required this.categoryCode,
     this.supplierName,
+    this.vendorSlipNo,
     this.memo,
     required this.amount,
     required this.paidBy,
@@ -264,6 +267,7 @@ class Purchase {
         purchaseDate: _date(r['purchase_date'])!,
         categoryCode: r['category_code'] as String,
         supplierName: (r['suppliers'] as Map?)?['name'] as String? ?? r['vendor_name'] as String?,
+        vendorSlipNo: r['vendor_slip_no'] as String?,
         memo: r['memo'] as String?,
         amount: _d(r['amount']),
         paidBy: r['paid_by'] as String,
@@ -293,8 +297,12 @@ class NewPurchase {
   final double amount;
   final String paidBy;
   final String clientRequestId; // 防止網路重送造成重複
+  final String? photoRequestId; // 補登時的照片各自存放，避免兩台共用一個照片路徑
+  final Map<String, dynamic>? vendorCheck; // 0325 僅補登傳入，與進貨同交易重驗來源及版本
   final Uint8List? photoJpeg; // 送貨單照片（存到 receipts/{店家}/slips/）
   final bool slipDraft; // 照片要不要辨識成銷貨單草稿（有銷貨單分頁的店）
+  /// 修改時 null 表示未讀取此欄、保留原值，空字串表示明確清除。
+  final String? vendorSlipNo;
   final String? slipVendor; // 銷貨單草稿用的廠商名稱（選既有廠商時也帶名稱）
   final bool noReceipt; // 沒有照片、選了「缺憑」（0043）
   NewPurchase({
@@ -307,9 +315,12 @@ class NewPurchase {
     required this.amount,
     required this.paidBy,
     required this.clientRequestId,
+    this.photoRequestId,
+    this.vendorCheck,
     this.photoJpeg,
     this.slipDraft = false,
     this.slipVendor,
+    this.vendorSlipNo,
     this.noReceipt = false,
   });
 }
@@ -472,6 +483,7 @@ class PurchaseItem {
 /// 拍照辨識送貨單的結果（Edge Function slip-read）
 class SlipReading {
   final String? vendor;
+  final String? vendorSlipNo;
   final DateTime? date;
   final double? total;
   final String? category; // 酒水／餐食／雜項
@@ -479,9 +491,18 @@ class SlipReading {
   final String? notes;
   /// 示範版沒有真的讀照片（只有說明，不是讀不出來）：畫面用一般的提示，不顯示「再讀一次」
   final bool demoOnly;
-  SlipReading({this.vendor, this.date, this.total, this.category, required this.items, this.notes, this.demoOnly = false});
+  SlipReading({this.vendor, this.vendorSlipNo, this.date, this.total, this.category, required this.items, this.notes, this.demoOnly = false});
+
+  static String? _readSlipNo(Object? value) {
+    if (value is! String) return null;
+    final no = value.trim();
+    if (no.runes.length > 100 || no.startsWith('待補-') ||
+        RegExp(r'[\x00-\x1f\x7f]').hasMatch(no) || !RegExp('[0-9０-９]').hasMatch(no)) return null;
+    return no;
+  }
 
   factory SlipReading.fromJson(Map<String, dynamic> j) => SlipReading(
+        vendorSlipNo: _readSlipNo(j['vendor_slip_no']),
         vendor: j['vendor'] as String?,
         date: j['date'] is String ? DateTime.tryParse(j['date'] as String) : null,
         total: j['total'] == null ? null : _d(j['total']),

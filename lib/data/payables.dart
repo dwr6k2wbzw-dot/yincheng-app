@@ -50,6 +50,8 @@ class PayableItem {
   final String detail;
   // 伺服器比對原文。公版畫面換詞不能改掉合併廠商名稱（NEW-17）。
   final String? _originalDetail;
+  /// 0324 已啟用月結對帳的收款群組版本。金額沒變的換單、重新核對也要擋舊畫面。
+  final String? checkVersion;
   final double amount;
   final DateTime dueDate;
   final String? payee;
@@ -69,6 +71,7 @@ class PayableItem {
     required this.name,
     this.detail = '',
     String? originalDetail,
+    this.checkVersion,
     required this.amount,
     required this.dueDate,
     this.payee,
@@ -86,6 +89,7 @@ class PayableItem {
         name: r['name'] as String? ?? '',
         detail: sw(r['detail'] as String? ?? ''),
         originalDetail: r['detail'] as String?,
+        checkVersion: r['check_version'] as String?,
         amount: (r['amount'] as num?)?.toDouble() ?? 0,
         dueDate: DateTime.parse(r['due_date'] as String),
         payee: r['payee'] as String?,
@@ -112,6 +116,7 @@ class PayableItem {
         name: name,
         detail: detail,
         originalDetail: _originalDetail,
+        checkVersion: checkVersion,
         amount: amount,
         dueDate: dueDate,
         payee: payee ?? this.payee,
@@ -268,6 +273,12 @@ class PayableManual {
 
 /// 薪資、月結廠商「已校對完」（ops 0227）：打開之後那個月的才帶進待匯款。老闆、店長按
 const payableConfirmKinds = ['salary', 'vendor'];
+
+/// 0324 的月份不再由整月開關決定哪些廠商可付。與薪資校對互不影響。
+bool usesVendorChecks(Set<String>? confirms, String kind) =>
+    kind == 'vendor' && (confirms?.contains('vendor_checks') ?? false);
+
+const vendorChecksNote = '本月逐家對帳，完成才列入待匯款。合併匯款要整組完成。已匯款的紀錄會保留。';
 const payableConfirmLabels = {'salary': '薪資', 'vendor': '月結廠商'};
 
 /// 打開「薪資已校對完」之前要先問的話（第二輪實測 8：薪資還是草稿也照樣打得開）；不用問回 null
