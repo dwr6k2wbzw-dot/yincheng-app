@@ -30,12 +30,27 @@ Widget _quickSummary(VendorCheck v, VendorCheckResult result) => SectionCard(
 typedef _QuickChoice = ({String action, int? cents});
 
 extension _QuickFlow on _VendorCheckScreenState {
+  Future<String?> _groupNote(VendorCheck v) async {
+    if (!_owner) return null;
+    try {
+      final merges = await _service.repo.payableVendorMerges(widget.membership.storeId)
+          .timeout(const Duration(seconds: 8));
+      final target = payeeOf(v.vendor, payeeMapFor(merges, v.month));
+      final group = mergedInto(target, merges, v.month);
+      if (group.isEmpty) return null;
+      return '合併匯給「$target」。只填「${v.vendor}」自己的金額，'
+          '其他廠商會另外加總，請勿填整組帳單。';
+    } catch (_) {
+      return '無法確認合併設定。請先查看待匯款，避免重複計入其他廠商。';
+    }
+  }
+
   Future<void> _quick(VendorCheck v, {int? prefillCents}) async {
     if (!_allowed || !_canEdit || !v.quickSupported || _loading || _check != v) return;
     final generation = _generation;
     final entry = _QuickEntry(
       check: v, result: _result!, owner: _owner, store: widget.membership.storeName,
-      month: _month, prefillCents: prefillCents,
+      month: _month, prefillCents: prefillCents, groupNote: _groupNote(v),
     );
     final choice = await Navigator.of(context).push<_QuickChoice>(MaterialPageRoute(builder: (_) => entry));
     if (!mounted || choice == null || generation != _generation || v != _check ||
@@ -85,7 +100,7 @@ extension _QuickFlow on _VendorCheckScreenState {
 class _QuickEntry extends StatefulWidget {
   const _QuickEntry({
     required this.check, required this.result, required this.owner, required this.store,
-    required this.month, this.prefillCents,
+    required this.month, this.prefillCents, required this.groupNote,
   });
   final VendorCheck check;
   final VendorCheckResult result;
@@ -93,6 +108,7 @@ class _QuickEntry extends StatefulWidget {
   final String store;
   final DateTime month;
   final int? prefillCents;
+  final Future<String?> groupNote;
 
   @override
   State<_QuickEntry> createState() => _QuickEntryState();
@@ -118,7 +134,7 @@ class _QuickEntryState extends State<_QuickEntry> {
       _v.marks.values.any((m) => m.status != 'ok') ||
       (_v.statement != null && widget.result.issues.isNotEmpty);
 
-  Future<bool> _confirm(int? cents) async {
+  Future<bool> _confirm(int? cents, String? note) async {
     final clear = cents == null;
     var answered = false;
     return await showDialog<bool>(context: context, builder: (dialog) {
@@ -141,6 +157,7 @@ class _QuickEntryState extends State<_QuickEntry> {
             _pair('本期應付', _cash(cents), color: AppColors.primary),
             _pair('進貨合計', _cash(_book)),
             _quickDifference(_v, _book, cents),
+            if (note != null) _hint(note, color: AppColors.warn),
             if (widget.result.vendorCents != null && widget.result.vendorCents != cents)
               _hint('已存的帳單總額為 ${_cash(widget.result.vendorCents!)}，和這次輸入不同。', color: AppColors.warn),
             if (_openIssues) _hint('原有差異或待回覆的紀錄會保留。', color: AppColors.warn),
@@ -171,11 +188,17 @@ class _QuickEntryState extends State<_QuickEntry> {
     if ((approve && !widget.owner) || (clear ? _existing == null : !validQuickCents(cents))) return;
     setState(() => _sending = true);
     FocusScope.of(context).unfocus();
+    final note = approve ? await widget.groupNote : null;
+    if (!mounted) return;
+    if (ModalRoute.of(context)?.isCurrent != true) {
+      setState(() => _sending = false);
+      return;
+    }
     final mustCheck = clear || approve && (
-      !_v.enabled || _v.legacyConfirmed || _v.rows.isEmpty || _book != cents || _openIssues ||
+      note != null || !_v.enabled || _v.legacyConfirmed || _v.rows.isEmpty || _book != cents || _openIssues ||
       widget.result.vendorCents != null && widget.result.vendorCents != cents
     );
-    if (mustCheck && !await _confirm(cents)) {
+    if (mustCheck && !await _confirm(cents, note)) {
       if (mounted) setState(() => _sending = false);
       return;
     }
@@ -203,6 +226,14 @@ class _QuickEntryState extends State<_QuickEntry> {
             Text(_v.vendor, style: _heading.copyWith(fontSize: AppType.heading)),
             _gap,
             _hint('請填這家廠商本期要付的金額，不含上期欠款。已扣的折讓或預付款不用再扣。'),
+            if (widget.owner)
+              FutureBuilder<String?>(
+                future: widget.groupNote,
+                builder: (_, snap) => snap.data == null ? const SizedBox.shrink()
+                    : _hint(snap.data!, color: AppColors.warn),
+              )
+            else
+              _hint('合併匯款也只填這一家，其他廠商會另外加總。'),
             if (widget.prefillCents != null) _hint('已帶入帳單總額，請確認與原件相符。', color: AppColors.primary)
             else if (_v.quickCents != null) _hint('進貨已變更，請重新確認上次的金額。', color: AppColors.warn)
             else if (_v.quickDraftCents != null) _hint('已帶入上次暫存的草稿。', color: AppColors.primary),

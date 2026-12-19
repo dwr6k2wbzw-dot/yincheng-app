@@ -268,7 +268,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final member = _checkMember;
     if (member == null) return;
     final selected = await Navigator.of(context).push(MaterialPageRoute<DateTime>(
-      builder: (_) => VendorCheckScreen(membership: member, month: month, vendor: vendor),
+      builder: (_) => VendorCheckScreen(
+        membership: member, month: month, vendor: vendor, fromPurchaseRow: vendor != null,
+      ),
     ));
     if (!mounted || member.storeId != _sid) return;
     if (selected != null) _month = DateTime(selected.year, selected.month);

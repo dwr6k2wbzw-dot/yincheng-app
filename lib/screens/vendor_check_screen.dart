@@ -32,11 +32,13 @@ part 'vendor_check_review.dart';
 class VendorCheckScreen extends StatefulWidget {
   const VendorCheckScreen({
     super.key, required this.membership, required this.month, this.vendor, this.fromPayables = false,
+    this.fromPurchaseRow = false,
   });
   final Membership membership;
   final DateTime month;
   final String? vendor;
   final bool fromPayables;
+  final bool fromPurchaseRow;
 
   @override
   State<VendorCheckScreen> createState() => _VendorCheckScreenState();
@@ -54,6 +56,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   VendorCheck? _check;
   VendorCheckResult? _result;
   String? _selected;
+  bool _fromPurchaseRow = false;
   bool _paper = false;
   int _sort = 0;
   String? _focus;
@@ -100,6 +103,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     _generation++;
     _month = overviewMonth ?? DateTime(widget.month.year, widget.month.month);
     _selected = overviewMonth == null ? widget.vendor : null;
+    _fromPurchaseRow = widget.fromPurchaseRow && _selected != null;
     _busy = false;
     _check = null;
     _vendors = [];
@@ -116,6 +120,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     if (_busy) return;
     _top();
     _selected = name;
+    _fromPurchaseRow = false;
     _check = null;
     _load(openQuick: quick);
   }
@@ -147,6 +152,13 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       } else {
         final check = await _service.load(name);
         if (!mounted || generation != _generation) return;
+        // 當月列款可固定舊名稱，進貨頁卻可能已改用新別名。不能從舊的進貨列
+        // 直接打開另一個空帳，讓同一筆貨款被當成無進貨廠商再列一次。
+        if (_fromPurchaseRow && check.rows.isEmpty) {
+          _select(null);
+          showMessage(context, '這家廠商的名稱或進貨已變動，請從本月對帳清單重新選擇。', top: true);
+          return;
+        }
         final result = evaluateVendorCheck(check, month: _month);
         setState(() {
           _check = check;

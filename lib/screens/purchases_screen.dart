@@ -601,7 +601,7 @@ class _CheckEntry extends StatelessWidget {
         onTap: () async {
           final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
             builder: (_) => VendorCheckScreen(
-              membership: membership, month: month, vendor: vendor,
+              membership: membership, month: month, vendor: vendor, fromPurchaseRow: vendor != null,
             ),
           ));
           if (!context.mounted) return;

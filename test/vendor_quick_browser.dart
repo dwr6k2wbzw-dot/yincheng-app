@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/vendor_check_service.dart';
 import 'package:yincheng_ops/screens/vendor_check_screen.dart';
 import 'package:yincheng_ops/theme.dart';
@@ -13,8 +14,9 @@ const _vendor = '範例食材行';
 final _month = DateTime(2025, 10);
 
 class _QuickRepo extends DemoRepository {
-  _QuickRepo({this.legacy = false});
+  _QuickRepo({this.legacy = false, this.merged = false});
   final bool legacy;
+  final bool merged;
   double amount = 1200;
 
   @override
@@ -22,6 +24,11 @@ class _QuickRepo extends DemoRepository {
 
   @override
   bool vendorMonthConfirmed(String store, DateTime month) => legacy && month == _month;
+
+  @override
+  Future<List<PayableVendorMerge>> payableVendorMerges(String storeId) async => [
+    if (merged) PayableVendorMerge(name: _vendor, target: '合併收款行', fromMonth: _month),
+  ];
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async => [
@@ -53,7 +60,7 @@ Future<void> _enter(WidgetTester tester, String value) async {
 }
 
 Future<VendorCheckService> _open(WidgetTester tester, _QuickRepo repo, {
-  Role role = Role.owner, String? vendor = _vendor,
+  Role role = Role.owner, String? vendor = _vendor, bool fromPurchaseRow = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(960, 1704);
@@ -64,7 +71,7 @@ Future<VendorCheckService> _open(WidgetTester tester, _QuickRepo repo, {
     state: AppState(repo),
     child: MaterialApp(
       theme: buildTheme(StorePalette.gold),
-      home: VendorCheckScreen(membership: member, month: _month, vendor: vendor),
+      home: VendorCheckScreen(membership: member, month: _month, vendor: vendor, fromPurchaseRow: fromPurchaseRow),
     ),
   ));
   await tester.pumpAndSettle();
@@ -167,6 +174,29 @@ void registerVendorQuickBrowserTests() {
       expect(after.total, 150000);
       expect(after.rows.single.cents, 120000);
       expect(after.marks, isEmpty);
+      await _close(tester);
+    });
+
+    testWidgets('帳務上的名稱與當月對帳清單不一致，回清單而不另開空帳', (tester) async {
+      final repo = _QuickRepo();
+      final service = await _open(tester, repo, vendor: '別名變動', fromPurchaseRow: true);
+      expect(_key('check-open-$_vendor'), findsOneWidget);
+      expect(_key('check-quick'), findsNothing);
+      expect((await service.load('別名變動')).revision, 0);
+      await _close(tester);
+    });
+
+    testWidgets('合併收款人沒有進貨，必須看見只填本家金額的提醒', (tester) async {
+      final service = await _open(tester, _QuickRepo(merged: true), vendor: '合併收款行');
+      await _tap(tester, 'check-quick');
+      expect(find.textContaining('請勿填整組帳單'), findsOneWidget);
+      await _enter(tester, '1200');
+      await _tap(tester, 'quick-approve');
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('請勿填整組帳單')),
+          findsOneWidget);
+      await tester.tap(find.text('回去修改'));
+      await tester.pumpAndSettle();
+      expect((await service.load('合併收款行')).revision, 0);
       await _close(tester);
     });
 
