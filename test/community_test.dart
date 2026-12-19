@@ -54,6 +54,23 @@ void main() {
       expect(s.card!.kindLabel, '酒吧');
       expect(s.card!.intro, isNull, reason: '空白介紹當作沒有');
       expect(s.managers.map((m) => '${m.name}:${m.on}'), ['店長小美:true', '店長阿明:false']);
+      expect([s.rulesOk, s.suspendedUntil, s.pushAvailable, s.pushOn, s.canWrite], [true, null, false, false, true],
+          reason: '舊的資料庫（還沒 0320）沒有這些欄位：照舊可以發');
+    });
+    test('第 4 階段（0320）：規範要重新同意、被暫停、商圈通知', () {
+      final s = CommunityStatus.fromJson({
+        'available': true,
+        'role': 'owner',
+        'joined': true,
+        'rules_version': '2026-12-v1',
+        'rules_ok': false,
+        'suspended_until': '2026-12-26T06:00:00+00:00',
+        'push': {'available': true, 'on': true},
+      });
+      expect([s.rulesOk, s.pushAvailable, s.pushOn, s.canWrite], [false, true, true, false]);
+      expect(s.suspendedUntil!.toUtc(), DateTime.utc(2026, 12, 26, 6));
+      final ok = CommunityStatus.fromJson({'available': true, 'rules_ok': true, 'suspended_until': null, 'push': {'available': false}});
+      expect([ok.canWrite, ok.pushAvailable, ok.pushOn], [true, false, false]);
     });
   });
 

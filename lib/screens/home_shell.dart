@@ -20,6 +20,7 @@ import 'add_branch_screen.dart';
 import 'attendance_hub_screen.dart';
 import 'payables_screen.dart';
 import 'cloud_links_screen.dart';
+import 'community_screen.dart';
 import '../services/home_icon.dart';
 import '../services/url_clean.dart' show dropAiAuthParam, dropCloudParams;
 import 'plan_screen.dart';
@@ -123,6 +124,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       page = PayablesScreen(membership: m);
     } else if (what == 'plan' && owner) {
       page = PlanScreen(membership: m);
+    } else if (what == 'community') {
+      page = CommunityScreen(membership: m);
     } else if (what == 'docs') {
       page = StoreDocsScreen(membership: m);
     } else if (what.startsWith('reservations')) {

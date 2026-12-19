@@ -36,6 +36,8 @@ void main() {
     expect(tab('open=payables'), 'push:payables');
     expect(tab('open=docs'), 'push:docs');
     expect(tab('open=plan'), 'push:plan');
+    expect(tab('open=community'), 'push:community', reason: 'ops 0320 商圈通知');
+    expect(pushOpenStore(Uri.parse('https://x.test/saas/?open=community&sid=$sid')), sid);
     expect(tab('open=overview'), '總覽');
     expect(tab('open=reservations&day=2026-12-16'), 'push:reservations:2026-12-16');
     // 日期格式不對：照樣打開訂位（今天）

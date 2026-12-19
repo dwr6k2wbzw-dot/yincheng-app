@@ -6,7 +6,8 @@ final _uuid = RegExp(
 
 /// 點通知要打開哪一頁：schedule＝班表（0212）、reminders＝提醒（0228 指定日期的提醒）；
 /// ops 0292 多：payables 待匯款、docs 資料庫（文件快到期）、reservations 那一天的訂位（&day=）、plan 方案與付款、overview 總覽（每日摘要）
-const pushOpenTargets = {'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview'};
+/// ops 0320 多：community 掌櫃商圈（有新私訊、本店貼文有新留言）
+const pushOpenTargets = {'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview', 'community'};
 
 /// 通知要打開的店；不是點通知打開的回 null
 String? pushOpenStore(Uri u) {
@@ -31,6 +32,8 @@ String pushOpenTab(Uri u) {
       return 'push:docs';
     case 'plan':
       return 'push:plan';
+    case 'community':
+      return 'push:community';
     case 'reservations':
       final d = u.queryParameters['day'];
       return d != null && _day.hasMatch(d) && DateTime.tryParse(d) != null
@@ -57,6 +60,7 @@ const pushKindInfo = <String, PushKindInfo>{
   'payables': PushKindInfo('待匯款快到期', '薪資、廠商、租金等款項到期前 3 天，早上 9 點多提醒。'),
   'document': PushKindInfo('文件快到期', '合約、保險等文件快到期（你看得到的那幾份）。'),
   'trial': PushKindInfo('試用快到期', '試用剩 7 天、3 天、1 天那天各提醒一次。'),
+  'community': PushKindInfo('掌櫃商圈', '別家店傳訊息、留言給本店時（預設關；通知只寫「有新的商圈訊息」）。'),
 };
 
 /// 這個帳號的一種通知開著沒（push_prefs 回的一筆）
