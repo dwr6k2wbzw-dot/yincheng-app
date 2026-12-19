@@ -524,7 +524,8 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> {
   }
 
   Future<void> _send() async {
-    final text = _comment.text.trim();
+    final raw = _comment.text;
+    final text = raw.trim();
     if (text.isEmpty || _sending) return;
     if (text.length > 300) {
       showMessage(context, '留言最多 300 個字', error: true);
@@ -533,7 +534,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> {
     setState(() => _sending = true);
     try {
       await widget.api.addComment(widget.storeId, widget.postId, text, _clientId);
-      _comment.clear();
+      communityClearSent(_comment, raw);
       _clientId = communityClientId();
       await _load();
     } catch (e) {
@@ -1216,4 +1217,10 @@ class _ReportSheetState extends State<_ReportSheet> {
       ),
     );
   }
+}
+
+/// 送出成功後清掉已送出的字；等回應時又多打的字留著，整個改掉的也不動
+void communityClearSent(TextEditingController c, String sent) {
+  final next = communityAfterSent(c.text, sent);
+  if (next != null) c.value = TextEditingValue(text: next, selection: TextSelection.collapsed(offset: next.length));
 }

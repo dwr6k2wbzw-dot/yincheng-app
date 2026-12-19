@@ -6,23 +6,17 @@ import 'package:yincheng_ops/data/models.dart';
 void main() {
   group('名片檢查（跟資料庫 0305 一樣）', () {
     test('正常的名片沒有問題', () {
-      expect(
-          communityCardProblems(
-              name: '示範酒吧', area: '台北市大同區', kind: 'bar', intro: '老房子裡的調酒'),
-          isEmpty);
+      expect(communityCardProblems(name: '示範酒吧', area: '台北市大同區', kind: 'bar', intro: '老房子裡的調酒'), isEmpty);
     });
     test('店名、區域、類型、介紹各自擋', () {
-      final p = communityCardProblems(
-          name: '', area: '大同區民生西路1號', kind: 'club', intro: 'x' * 41);
+      final p = communityCardProblems(name: '', area: '大同區民生西路1號', kind: 'club', intro: 'x' * 41);
       expect(p.keys.toSet(), {'name', 'area', 'kind', 'intro'});
     });
     test('區域放網址也擋（跟資料庫一樣）', () {
-      expect(communityCardProblems(name: '店', area: 'example.com', kind: 'bar')['area'],
-          '名片不能放網址或電話');
+      expect(communityCardProblems(name: '店', area: 'example.com', kind: 'bar')['area'], '名片不能放網址或電話');
     });
     test('區域有全形數字也擋', () {
-      expect(communityCardProblems(name: '店', area: '大同區３號', kind: 'bar').keys,
-          ['area']);
+      expect(communityCardProblems(name: '店', area: '大同區３號', kind: 'bar').keys, ['area']);
     });
     test('電話、網址：半形、全形、只有網域都擋；一般字不擋', () {
       expect(communityHasContact('訂位請打 02-2555-1234'), isTrue);
@@ -49,13 +43,7 @@ void main() {
         'joined': true,
         'store_name': '示範酒吧',
         'rules_version': 'v1',
-        'card': {
-          'name': '示範酒吧',
-          'area': '台北市大同區',
-          'kind': 'bar',
-          'intro': '',
-          'status': 'active'
-        },
+        'card': {'name': '示範酒吧', 'area': '台北市大同區', 'kind': 'bar', 'intro': '', 'status': 'active'},
         'managers': [
           {'user_id': 'u1', 'name': '店長小美', 'on': true},
           {'user_id': 'u2', 'name': '店長阿明', 'on': false},
@@ -65,8 +53,7 @@ void main() {
       expect(s.card!.shortArea, '大同區');
       expect(s.card!.kindLabel, '酒吧');
       expect(s.card!.intro, isNull, reason: '空白介紹當作沒有');
-      expect(s.managers.map((m) => '${m.name}:${m.on}'),
-          ['店長小美:true', '店長阿明:false']);
+      expect(s.managers.map((m) => '${m.name}:${m.on}'), ['店長小美:true', '店長阿明:false']);
     });
   });
 
@@ -169,5 +156,12 @@ void main() {
       expect(t.state, 'invited_out');
       await expectLater(api.send('demo-p2', t.id, '在嗎', communityClientId()), throwsA(isA<Exception>()));
     });
+  });
+
+  test('送出後輸入框：沒改過清空、多打的留著、整個改掉不動', () {
+    expect(communityAfterSent('週六可以嗎', '週六可以嗎'), '');
+    expect(communityAfterSent('週六可以嗎 ', '週六可以嗎'), '');
+    expect(communityAfterSent('週六可以嗎 還有週日', '週六可以嗎'), '還有週日');
+    expect(communityAfterSent('改成週日', '週六可以嗎'), isNull);
   });
 }

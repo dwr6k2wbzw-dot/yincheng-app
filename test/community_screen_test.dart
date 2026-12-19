@@ -55,6 +55,7 @@ class _FakeApi extends CommunityApi {
   List<CommunityThread> threads = [];
   Map<String, List<CommunityMessage>> msgs = {};
   int? msgPage; // 有設就分頁：每頁幾則
+  int msgReads = 0;
   int failCreate = 0;
 
   @override
@@ -135,7 +136,8 @@ class _FakeApi extends CommunityApi {
 
   @override
   Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async {
-    calls.add('messages $threadId ${before ?? '-'}');
+    msgReads++;
+    if (before != null) calls.add('older $threadId $before');
     final all = [
       for (final m in msgs[threadId] ?? const <CommunityMessage>[])
         if (before == null || m.id < before) m
@@ -450,12 +452,13 @@ void main() {
       expect(find.text('第一則'), findsNothing);
       await t.tap(find.text('看更早的訊息'));
       await t.pumpAndSettle();
-      expect(api.calls.last, 'messages t1 2');
+      expect(api.calls.last, 'older t1 2');
       expect(find.text('第一則'), findsOneWidget);
       expect(find.text('看更早的訊息'), findsNothing);
+      final reads = api.msgReads;
       await t.pump(const Duration(seconds: 21));
       await t.pumpAndSettle();
-      expect(api.calls.where((c) => c == 'messages t1 -').length, greaterThanOrEqualTo(2), reason: '有自動更新');
+      expect(api.msgReads, greaterThan(reads), reason: '有自動更新');
       expect(find.text('第一則'), findsOneWidget, reason: '舊訊息沒被洗掉');
       expect(find.text('第三則', skipOffstage: false), findsWidgets);
     });

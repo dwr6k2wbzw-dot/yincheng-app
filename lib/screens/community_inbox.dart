@@ -318,7 +318,10 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
       final c = await widget.api.messages(widget.storeId, widget.threadId, before: ms.first.id);
       if (mounted) {
         setState(() {
-          _messages = [...c.messages, ...ms];
+          // 接到目前畫面上的訊息前面（等回應時可能自動更新過、或剛傳了新的）
+          final now = _messages ?? ms;
+          final have = now.map((m) => m.id).toSet();
+          _messages = [...c.messages.where((m) => !have.contains(m.id)), ...now];
           _more = c.more;
         });
       }
@@ -334,7 +337,8 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
       });
 
   Future<void> _send() async {
-    final text = _text.text.trim();
+    final raw = _text.text;
+    final text = raw.trim();
     if (text.isEmpty || _sending) return;
     if (text.length > 1000) {
       showMessage(context, '訊息最多 1000 個字', error: true);
@@ -343,7 +347,7 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
     setState(() => _sending = true);
     try {
       await widget.api.send(widget.storeId, widget.threadId, text, _clientId);
-      _text.clear();
+      communityClearSent(_text, raw);
       _clientId = communityClientId();
       await _load();
     } catch (e) {

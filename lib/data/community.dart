@@ -120,9 +120,8 @@ class CommunityUnread {
   int get inbox => invites + messages;
   int get total => invites + messages + comments;
 
-  static CommunityUnread fromJson(Object? j) => j is Map
-      ? CommunityUnread(invites: _int(j['invites']), messages: _int(j['messages']), comments: _int(j['comments']))
-      : none;
+  static CommunityUnread fromJson(Object? j) =>
+      j is Map ? CommunityUnread(invites: _int(j['invites']), messages: _int(j['messages']), comments: _int(j['comments'])) : none;
 }
 
 int _int(Object? v) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? 0;
@@ -254,7 +253,10 @@ class CommunityPost {
         hidden: j['hidden'] == true,
         comments: _int(j['comments']),
         newComments: _int(j['new_comments']),
-        commentList: [for (final c in (j['comment_list'] as List? ?? const [])) if (c is Map) CommunityComment.fromJson(c)],
+        commentList: [
+          for (final c in (j['comment_list'] as List? ?? const []))
+            if (c is Map) CommunityComment.fromJson(c)
+        ],
       );
 }
 
@@ -279,7 +281,10 @@ class CommunityStoreCard {
         blocked: j['blocked'] == true,
         threadId: (j['thread'] as Map?)?['id'] as String?,
         threadState: (j['thread'] as Map?)?['state'] as String?,
-        posts: [for (final p in (j['posts'] as List? ?? const [])) if (p is Map) CommunityPost.fromJson(p)],
+        posts: [
+          for (final p in (j['posts'] as List? ?? const []))
+            if (p is Map) CommunityPost.fromJson(p)
+        ],
       );
 }
 
@@ -364,8 +369,7 @@ class CommunityBlocked {
 String communityClientId() => const Uuid().v4();
 
 /// 只有網址、沒有別的字（跟資料庫 app.community_only_link 一樣）
-bool communityOnlyLink(String s) =>
-    s.replaceAll(RegExp(r'(https?://\S+|www\.\S+|line\.me/\S*)', caseSensitive: false), '').trim().isEmpty;
+bool communityOnlyLink(String s) => s.replaceAll(RegExp(r'(https?://\S+|www\.\S+|line\.me/\S*)', caseSensitive: false), '').trim().isEmpty;
 
 /// 發文的檢查（跟資料庫同一套），回每一欄的問題
 Map<String, String> communityPostProblems({String? category, required String title, required String body}) {
@@ -376,6 +380,13 @@ Map<String, String> communityPostProblems({String? category, required String tit
   if (b.isEmpty || b.length > 500) out['body'] = '內容要 1 到 500 個字';
   if (!out.containsKey('body') && !out.containsKey('title') && communityOnlyLink('$t $b')) out['body'] = '只有網址不能發，請說明一下是什麼';
   return out;
+}
+
+/// 送出成功後輸入框該剩什麼：沒改過就清空；等回應時接著多打的只留多打的；整個改掉的回 null（不動）
+String? communityAfterSent(String now, String sent) {
+  if (now.trim() == sent.trim()) return '';
+  if (now.startsWith(sent)) return now.substring(sent.length).trimLeft();
+  return null;
 }
 
 /// 「20 分鐘前」「昨天」「12/09」
@@ -472,7 +483,10 @@ class CommunityApi {
       'p_mine': mine,
     });
     final j = r as Map;
-    return CommunityFeedPage([for (final p in (j['posts'] as List? ?? const [])) if (p is Map) CommunityPost.fromJson(p)], j['more'] == true);
+    return CommunityFeedPage([
+      for (final p in (j['posts'] as List? ?? const []))
+        if (p is Map) CommunityPost.fromJson(p)
+    ], j['more'] == true);
   }
 
   Future<CommunityPost> post(String storeId, String postId) async =>
@@ -494,9 +508,9 @@ class CommunityApi {
   Future<void> deletePost(String storeId, String postId) async =>
       _db.rpc('community_post_delete', params: {'p_store': storeId, 'p_post': postId});
 
-  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async =>
-      CommunityComment.fromJson(await _db.rpc('community_comment_add',
-          params: {'p_store': storeId, 'p_post': postId, 'p_body': body.trim(), 'p_client_id': clientId}) as Map);
+  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async => CommunityComment.fromJson(
+      await _db.rpc('community_comment_add', params: {'p_store': storeId, 'p_post': postId, 'p_body': body.trim(), 'p_client_id': clientId})
+          as Map);
 
   Future<void> deleteComment(String storeId, String commentId) async =>
       _db.rpc('community_comment_delete', params: {'p_store': storeId, 'p_comment': commentId});
@@ -524,13 +538,17 @@ class CommunityApi {
 
   Future<CommunityConversation> messages(String storeId, String threadId, {int? before}) async {
     final j = await _db.rpc('community_messages', params: {'p_store': storeId, 'p_thread': threadId, 'p_before': before}) as Map;
-    return CommunityConversation(CommunityThread.fromJson(j),
-        [for (final m in (j['messages'] as List? ?? const [])) if (m is Map) CommunityMessage.fromJson(m)], j['more'] == true);
+    return CommunityConversation(
+        CommunityThread.fromJson(j),
+        [
+          for (final m in (j['messages'] as List? ?? const []))
+            if (m is Map) CommunityMessage.fromJson(m)
+        ],
+        j['more'] == true);
   }
 
-  Future<CommunityMessage> send(String storeId, String threadId, String body, String clientId) async => CommunityMessage.fromJson(
-      await _db.rpc('community_send', params: {'p_store': storeId, 'p_thread': threadId, 'p_body': body.trim(), 'p_client_id': clientId})
-          as Map);
+  Future<CommunityMessage> send(String storeId, String threadId, String body, String clientId) async => CommunityMessage.fromJson(await _db
+      .rpc('community_send', params: {'p_store': storeId, 'p_thread': threadId, 'p_body': body.trim(), 'p_client_id': clientId}) as Map);
 
   // ---------------- 第 2 階段：封鎖、檢舉 ----------------
   Future<void> block(String storeId, String cid, bool on) async =>
@@ -628,6 +646,7 @@ class DemoCommunityApi extends CommunityApi {
     final set = _delegates.putIfAbsent(storeId, () => <String>{});
     on ? set.add(userId) : set.remove(userId);
   }
+
   // ---------------- 第 2 階段（示範版）：假的店家、貼文、對話，只放在記憶體 ----------------
   static const _others = <String, CommunityStoreRef>{
     'demo-mumian': CommunityStoreRef(cid: 'demo-mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant', intro: '巷子裡的家常菜'),
@@ -648,29 +667,34 @@ class DemoCommunityApi extends CommunityApi {
     final now = DateTime.now();
     _noticeSeen[storeId] = now;
     _posts[storeId] = [
-      _DemoPost(_id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎',
-          '12/20 晚上 6 點到 11 點，會切菜和備料就可以，時薪另談。我們在中山區，捷運站走路 3 分鐘。', now.subtract(const Duration(minutes: 20)),
+      _DemoPost(_id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎', '12/20 晚上 6 點到 11 點，會切菜和備料就可以，時薪另談。我們在中山區，捷運站走路 3 分鐘。',
+          now.subtract(const Duration(minutes: 20)),
           comments: [
             _DemoComment(_id(), 'demo-night', '我們有一位兼職週六沒排班，可以幫你問問看。', now.subtract(const Duration(minutes: 10))),
             _DemoComment(_id(), 'demo-riverside', '我們週六也很缺人，等你找到經驗分享一下。', now.subtract(const Duration(minutes: 5))),
           ]),
-      _DemoPost(_id(), 'demo-riverside', 'collab', '想找附近的咖啡店一起做聖誕套餐',
-          '我們出可頌和司康，想找能出飲料的店，一起在兩邊店裡賣。', now.subtract(const Duration(hours: 2)),
+      _DemoPost(_id(), 'demo-riverside', 'collab', '想找附近的咖啡店一起做聖誕套餐', '我們出可頌和司康，想找能出飲料的店，一起在兩邊店裡賣。', now.subtract(const Duration(hours: 2)),
           comments: [_DemoComment(_id(), 'demo-tea', '我們有興趣，晚點私訊你。', now.subtract(const Duration(hours: 1)))]),
-      _DemoPost(_id(), 'demo-night', 'used', '收一台二手製冰機', '一天大概要 60 公斤，有要換的店家可以留言。',
-          now.subtract(const Duration(days: 1, hours: 2)), status: 'solved'),
-      _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌櫃商圈送一杯試喝。',
-          now.subtract(const Duration(days: 2))),
+      _DemoPost(_id(), 'demo-night', 'used', '收一台二手製冰機', '一天大概要 60 公斤，有要換的店家可以留言。', now.subtract(const Duration(days: 1, hours: 2)),
+          status: 'solved'),
+      _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌櫃商圈送一杯試喝。', now.subtract(const Duration(days: 2))),
     ];
     _threads[storeId] = [
       _DemoThread(_id(), 'demo-riverside', 'invited_in', now.subtract(const Duration(days: 1)),
           [_DemoMsg(1, '看到你們的貼文，我們想一起做聖誕套餐，方便聊聊嗎？', false, now.subtract(const Duration(days: 1)))]),
-      _DemoThread(_id(), 'demo-night', 'accepted', now.subtract(const Duration(hours: 3)), [
-        _DemoMsg(2, '你好，我們週六有一位外場可以調過去，想先了解工作內容。', true, now.subtract(const Duration(hours: 3))),
-        _DemoMsg(3, '太好了！主要是備料和洗碗，會給一份簡單的流程。', false, now.subtract(const Duration(hours: 2, minutes: 45))),
-        _DemoMsg(4, '沒問題，那幾點過去？', true, now.subtract(const Duration(hours: 2, minutes: 30))),
-        _DemoMsg(5, '那就週六 5 點半過去報到，謝謝你們。', false, now.subtract(const Duration(minutes: 25))),
-      ], unread: 1, postTitle: '週六晚上缺一位內場，有人可以支援嗎'),
+      _DemoThread(
+          _id(),
+          'demo-night',
+          'accepted',
+          now.subtract(const Duration(hours: 3)),
+          [
+            _DemoMsg(2, '你好，我們週六有一位外場可以調過去，想先了解工作內容。', true, now.subtract(const Duration(hours: 3))),
+            _DemoMsg(3, '太好了！主要是備料和洗碗，會給一份簡單的流程。', false, now.subtract(const Duration(hours: 2, minutes: 45))),
+            _DemoMsg(4, '沒問題，那幾點過去？', true, now.subtract(const Duration(hours: 2, minutes: 30))),
+            _DemoMsg(5, '那就週六 5 點半過去報到，謝謝你們。', false, now.subtract(const Duration(minutes: 25))),
+          ],
+          unread: 1,
+          postTitle: '週六晚上缺一位內場，有人可以支援嗎'),
       _DemoThread(_id(), 'demo-tea', 'expired', now.subtract(const Duration(days: 9)),
           [_DemoMsg(6, '想問你們的茶葉是跟哪家進的？', true, now.subtract(const Duration(days: 9)))]),
     ];
@@ -682,8 +706,7 @@ class DemoCommunityApi extends CommunityApi {
     _seed(storeId);
   }
 
-  CommunityStoreRef _ref(String storeId, String key) =>
-      key == 'me' ? _myRef(storeId) : (_others[key] ?? CommunityStoreRef.gone);
+  CommunityStoreRef _ref(String storeId, String key) => key == 'me' ? _myRef(storeId) : (_others[key] ?? CommunityStoreRef.gone);
 
   CommunityStoreRef _myRef(String storeId) {
     final c = _cards[storeId]!;
@@ -694,7 +717,10 @@ class DemoCommunityApi extends CommunityApi {
 
   CommunityPost _post(String storeId, _DemoPost p, {bool withComments = false}) {
     final seen = _noticeSeen[storeId] ?? DateTime(2000);
-    final cs = [for (final c in p.comments) if (!c.deleted && !(_blocked[storeId]?.contains(c.by) ?? false)) c];
+    final cs = [
+      for (final c in p.comments)
+        if (!c.deleted && !(_blocked[storeId]?.contains(c.by) ?? false)) c
+    ];
     return CommunityPost(
       id: p.id,
       category: p.category,
@@ -827,7 +853,10 @@ class DemoCommunityApi extends CommunityApi {
       blocked: _isBlocked(storeId, cid),
       threadId: t?.id,
       threadState: t == null ? null : _state(storeId, t),
-      posts: [for (final p in _posts[storeId]!) if (p.by == cid && !p.deleted) _post(storeId, p)],
+      posts: [
+        for (final p in _posts[storeId]!)
+          if (p.by == cid && !p.deleted) _post(storeId, p)
+      ],
     );
   }
 
@@ -853,7 +882,8 @@ class DemoCommunityApi extends CommunityApi {
     if (!_others.containsKey(cid)) throw Exception('message: 這家店已經不在商圈了');
     if (_isBlocked(storeId, cid)) throw Exception('message: 你封鎖了這家店，先到本店解除封鎖');
     return _once(clientId, () {
-      final live = _threads[storeId]!.where((t) => t.partner == cid && (t.state == 'accepted' || t.state.startsWith('invited'))).firstOrNull;
+      final live =
+          _threads[storeId]!.where((t) => t.partner == cid && (t.state == 'accepted' || t.state.startsWith('invited'))).firstOrNull;
       if (live != null) {
         throw Exception(live.state == 'accepted'
             ? 'message: 你們已經在對話了，到訊息找這家店'
@@ -890,8 +920,8 @@ class DemoCommunityApi extends CommunityApi {
     final t = _threads[storeId]!.where((t) => t.id == threadId).firstOrNull;
     if (t == null) throw Exception('message: 找不到這個對話');
     t.unread = 0;
-    return CommunityConversation(_thread(storeId, t),
-        [for (final m in t.msgs) CommunityMessage(id: m.id, body: m.body, createdAt: m.at, mine: m.mine)], false);
+    return CommunityConversation(
+        _thread(storeId, t), [for (final m in t.msgs) CommunityMessage(id: m.id, body: m.body, createdAt: m.at, mine: m.mine)], false);
   }
 
   @override
