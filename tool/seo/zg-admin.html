@@ -684,7 +684,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   $('signout').addEventListener('click', signOut);
   document.addEventListener('click', function (ev) {
     var t = ev.target.closest('[data-signout]'); if (t) { signOut(); return; }
-    var tab = ev.target.closest('.tab'); if (tab) { filter = tab.getAttribute('data-f'); writeUrl(); renderTabs(); renderLedger(); return; }
+    var tab = ev.target.closest('.tab[data-f]'); if (tab) { filter = tab.getAttribute('data-f'); writeUrl(); renderTabs(); renderLedger(); return; }
     if (ev.target.closest('[data-reset]')) { filter = 'all'; query = ''; $('q').value = ''; writeUrl(); renderTabs(); renderLedger(); return; }
     var cp = ev.target.closest('[data-copy]');
     if (cp) {
@@ -774,7 +774,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       ? '<p class="why">處理：<b>' + esc(DECISIONS[x.decision] || x.decision) + '</b>・' + esc(dt(x.decided_at)) + '</p>'
       : '<div class="repact"><input type="text" maxlength="200" placeholder="備註（可以不填，只有平台看得到）" aria-label="處理備註" id="cn-' + esc(key) + '">' +
         (x.kind === 'store' ? '' :
-          '<button class="btn" type="button" data-decide="restore" data-key="' + esc(key) + '">恢復顯示</button>' +
+          (x.target && x.target.hidden ? '<button class="btn" type="button" data-decide="restore" data-key="' + esc(key) + '">恢復顯示</button>' : '') +
           '<button class="btn danger" type="button" data-decide="remove" data-key="' + esc(key) + '">下架</button>') +
         '<button class="btn" type="button" data-decide="dismiss" data-key="' + esc(key) + '">不處理</button>' +
         (sid ? '<button class="btn" type="button" data-suspend="7" data-store="' + esc(sid) + '" data-key="' + esc(key) + '">暫停這家店 7 天</button>' : '') +
@@ -794,7 +794,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function renderCommunity() {
     renderCTabs();
     var st = cdata.status;
-    $('cStat').innerHTML = st ? '總開關 <b>' + (st.enabled ? '開' : '關') + '</b>・試辦名單 <b>' + (st.pilots || []).length + '</b> 家・規則版本 <b>' + esc(st.rules_version) + '</b>' : '';
+    $('cStat').innerHTML = st ? '總開關 <b>' + (st.enabled ? '開' : '關') + '</b>・試辦名單 <b>' + (st.pilots || []).length + '</b> 家・規範版本 <b>' + esc(st.rules_version) + '</b>' : '';
     var list = cdata[cview], box = $('cList');
     if (list == null) { box.innerHTML = '<div class="skel"></div><div class="skel"></div>'; return; }
     if (cview === 'open' || cview === 'closed') {
@@ -804,7 +804,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       box.innerHTML = list.length ? '<table class="ctable"><thead><tr><th>店家</th><th>狀態</th><th>近 30 天貼文</th><th>待處理檢舉</th><th>處理</th></tr></thead><tbody>' +
         list.map(function (s) {
           var stt = s.status === 'left' ? '已退出 ' + d(s.left_at) : '加入 ' + d(s.joined_at);
-          if (!s.pilot) stt += '・不在試辦名單'; if (!s.rules_ok && s.status === 'active') stt += '・還沒同意新版規則';
+          if (!s.pilot) stt += '・不在試辦名單'; if (!s.rules_ok && s.status === 'active') stt += '・還沒同意新版規範';
           return '<tr><td><div class="rephead">' + storeLine(s) + '</div><span class="muted">' + esc(s.area || '') + '</span></td><td>' + esc(stt) + '</td>' +
             '<td class="n">' + s.posts_30d + '</td><td class="n">' + s.open_reports + '</td><td><div class="act">' +
             (s.suspended_until ? '<button class="btn" type="button" data-suspend="0" data-store="' + esc(s.store_id) + '">解除暫停</button>'
