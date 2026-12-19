@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#0A0A09">
+<title>取餐叫號</title>
+<!--
+  取餐叫號螢幕（ops 0285；老闆 2026-12-17）。只有公版（…/saas/call/）和示範版（…/call/）。
+  ?k=<店家點餐代號>：店裡另一台平板或電視用瀏覽器打開，不用登入。左邊「製作中」、右邊「可以來拿」。
+  資料庫 pos_call_board 只回今天的號碼（按完成之後 10 分鐘內算可以來拿）；不回名字、電話、餐點、金額。
+  每 5 秒問一次；頁面看不到（切走、螢幕關）時不問，回來馬上問一次。
+  https://jturaszyuupfxtsehuxw.supabase.co／sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t 在建置時換掉（deploy.yml 公版那一步；示範版換成 demo：讀示範版 App 寫在這台瀏覽器的號碼）。
+-->
+<style>
+:root { color-scheme: dark; --bg:#0A0A09; --card:#141311; --ink:#F2EEE6; --muted:#A39D90; --line:#2B2822; --gold:#D3B16E; --gold-soft:rgba(211,177,110,.14); --bad:#E58A7A; }
+* { box-sizing:border-box; }
+html, body { margin:0; height:100%; background:var(--bg); color:var(--ink); font:16px/1.4 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-font-smoothing:antialiased; }
+body { display:flex; flex-direction:column; padding:max(16px, env(safe-area-inset-top)) max(20px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(20px, env(safe-area-inset-left)); }
+header { display:flex; align-items:baseline; gap:16px; padding-bottom:12px; border-bottom:1px solid var(--line); }
+h1 { margin:0; font-size:clamp(18px, 2.6vw, 30px); font-weight:600; flex:1; letter-spacing:.04em; }
+.clock { font-variant-numeric:tabular-nums; color:var(--muted); font-size:clamp(16px, 2.2vw, 26px); }
+.sound { background:none; border:1px solid var(--line); color:var(--muted); border-radius:999px; padding:6px 12px; font:inherit; font-size:14px; cursor:pointer; min-height:40px; }
+.sound.on { color:var(--gold); border-color:var(--gold); }
+.cols { flex:1; display:grid; grid-template-columns:1fr 1.5fr; gap:20px; padding-top:16px; min-height:0; }
+@media (max-aspect-ratio: 4/5) { .cols { grid-template-columns:1fr; grid-template-rows:auto 1fr; } }
+.col { min-height:0; display:flex; flex-direction:column; }
+.col h2 { margin:0 0 12px; font-size:clamp(18px, 2.4vw, 32px); font-weight:600; letter-spacing:.12em; }
+.making h2 { color:var(--muted); }
+.ready h2 { color:var(--gold); }
+.ready { background:var(--gold-soft); border-radius:20px; padding:16px 20px; }
+.nums { display:flex; flex-wrap:wrap; align-content:flex-start; gap:12px 18px; overflow:hidden; }
+.n { font-variant-numeric:tabular-nums; font-weight:600; line-height:1.05; }
+.making .n { color:var(--muted); font-size:clamp(30px, 4.6vw, 64px); min-width:2.2ch; }
+.ready .n { color:var(--gold); font-size:clamp(48px, 9vw, 140px); min-width:2ch; }
+.ready .n.new { animation:pop 1.2s ease-out 3; }
+@keyframes pop { 0% { opacity:.3; transform:scale(.9); } 40% { opacity:1; transform:scale(1.06); } 100% { opacity:1; transform:scale(1); } }
+@media (prefers-reduced-motion: reduce) { .ready .n.new { animation:none; } }
+.empty { color:var(--muted); font-size:clamp(16px, 2vw, 24px); }
+.err { color:var(--bad); font-size:14px; min-height:1.2em; padding-top:8px; }
+footer { color:var(--muted); font-size:12px; text-align:right; opacity:.6; padding-top:6px; }
+</style>
+</head>
+<body>
+<header><h1 id="store">取餐叫號</h1><button class="sound" id="sound" type="button">提示音：關</button><span class="clock" id="clock"></span></header>
+<div class="cols">
+  <section class="col making" aria-live="polite"><h2>製作中</h2><div class="nums" id="making"></div></section>
+  <section class="col ready" aria-live="assertive"><h2>可以來拿</h2><div class="nums" id="ready"></div></section>
+</div>
+<div class="err" id="err" role="status"></div>
+<footer>由「掌櫃」提供的取餐叫號</footer>
+<script>
+(function () {
+  'use strict';
+  var SB_URL = 'https://jturaszyuupfxtsehuxw.supabase.co', SB_KEY = 'sb_publishable_HdhjoAtSnj5LIUt8bHQ-vQ_V15Px36t';
+  var DEMO = SB_URL === 'demo';
+  var K = new URLSearchParams(location.search).get('k') || '';
+  var $ = function (id) { return document.getElementById(id); };
+  var seen = null, timer = null, fails = 0, audio = null, soundOn = false;
+
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function two(n) { return String(n).padStart(2, '0'); }
+  function tick() { var d = new Date(); $('clock').textContent = two(d.getHours()) + ':' + two(d.getMinutes()); }
+
+  function fetchBoard() {
+    if (DEMO) {
+      // 示範版：示範版 App 每次點單有變動就把號碼寫在這台瀏覽器（shared_preferences → localStorage）
+      return new Promise(function (ok) {
+        var raw = null;
+        try { raw = localStorage.getItem('flutter.zg_demo_call_' + K); } catch (e) {}
+        var b = { store: '示範早餐店', making: [], ready: [] };
+        try { if (raw) b = JSON.parse(JSON.parse(raw)); } catch (e) {}
+        var now = Date.now();
+        b.ready = (b.ready || []).filter(function (x) { return now - x.t < 10 * 60e3; })
+          .sort(function (a, c) { return c.t - a.t; }).map(function (x) { return x.n; });
+        ok(b);
+      });
+    }
+    return fetch(SB_URL + '/rest/v1/rpc/pos_call_board', {
+      method: 'POST',
+      headers: { apikey: SB_KEY, Authorization: 'Bearer ' + SB_KEY, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_store_key: K })
+    }).then(function (r) {
+      return r.json().catch(function () { return null; }).then(function (j) {
+        if (!r.ok || !j) { var e = new Error((j && j.message) || '連不上'); e.gone = r.status === 404 || (j && j.code === 'P0002'); throw e; }
+        return j;
+      });
+    });
+  }
+
+  function draw(b) {
+    $('store').textContent = (b.store || '') + '・取餐叫號';
+    document.title = (b.store || '') + '・取餐叫號';
+    var ready = (b.ready || []).slice(0, 20), making = (b.making || []).filter(function (n) { return ready.indexOf(n) < 0; });
+    var fresh = seen === null ? [] : ready.filter(function (n) { return seen.indexOf(n) < 0; });
+    seen = ready.slice();
+    $('ready').innerHTML = ready.length
+      ? ready.map(function (n) { return '<span class="n' + (fresh.indexOf(n) >= 0 ? ' new' : '') + '">' + esc(n) + '</span>'; }).join('')
+      : '<span class="empty">做好會出現在這裡</span>';
+    $('making').innerHTML = making.length
+      ? making.map(function (n) { return '<span class="n">' + esc(n) + '</span>'; }).join('')
+      : '<span class="empty">目前沒有</span>';
+    if (fresh.length) ding();
+  }
+
+  function load() {
+    clearTimeout(timer); timer = null;
+    if (!K) { $('err').textContent = '網址少了店家的代號，請從 App「設定 → 掃碼點餐」重新打開。'; return; }
+    fetchBoard().then(function (b) {
+      fails = 0; $('err').textContent = ''; draw(b); next();
+    }, function (e) {
+      if (e.gone) { $('err').textContent = '找不到這家店的叫號螢幕，請從 App 重新打開網址。'; return; }
+      fails += 1;
+      if (fails >= 2) $('err').textContent = '網路不穩，重試中…（號碼可能不是最新的）';
+      next();
+    });
+  }
+  function next() { if (!document.hidden) timer = setTimeout(load, fails ? 10000 : 5000); }
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) load(); else { clearTimeout(timer); timer = null; } });
+
+  // 提示音：瀏覽器規定要先點一下才能出聲
+  function ding() {
+    if (!soundOn || !audio) return;
+    try {
+      var t = audio.currentTime;
+      [0, 0.22].forEach(function (d, i) {
+        var o = audio.createOscillator(), g = audio.createGain();
+        o.type = 'sine'; o.frequency.value = i ? 1046 : 784;
+        g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(0.35, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.5);
+        o.connect(g); g.connect(audio.destination); o.start(t + d); o.stop(t + d + 0.55);
+      });
+    } catch (e) {}
+  }
+  $('sound').onclick = function () {
+    soundOn = !soundOn;
+    if (soundOn && !audio) { try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { soundOn = false; } }
+    if (audio && audio.state === 'suspended') audio.resume();
+    $('sound').textContent = '提示音：' + (soundOn ? '開' : '關');
+    $('sound').classList.toggle('on', soundOn);
+    if (soundOn) ding();
+  };
+
+  tick(); setInterval(tick, 15000);
+  load();
+})();
+</script>
+</body>
+</html>
