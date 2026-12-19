@@ -70,3 +70,8 @@ python3 tool/saas_check.py legal "$out/order"
 rm -rf "$out/call" && mkdir -p "$out/call" && cp tool/call/index.html "$out/call/"
 sed -i "s#__SUPABASE_URL__#demo#; s#__SUPABASE_KEY__#demo#" "$out/call/index.html"
 python3 tool/saas_check.py legal "$out/call"
+# 只給預覽：平台後台「掌櫃商圈」頁接假資料（…/zg-admin-demo.html?p=community）
+sed -e 's#<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>#<script src="zg_admin_mock.js"></script>#' \
+    -e "s#var ADMIN_VERSION = '[^']*';#var ADMIN_VERSION = 'preview';#" -e 's#location.replace(#void(#' tool/seo/zg-admin.html > "$out/zg-admin-demo.html"
+cp tool/preview/zg_admin_mock.js "$out/"
+grep -q 'zg_admin_mock.js' "$out/zg-admin-demo.html" || { echo "::error::預覽後台沒接上假資料"; exit 1; }

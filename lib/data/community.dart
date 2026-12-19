@@ -637,13 +637,19 @@ class DemoCommunityApi extends CommunityApi {
       unread: card == null ? CommunityUnread.none : _unread(storeId),
       pushAvailable: true,
       pushOn: _push[m.storeId] ?? false,
+      // 只給預覽：網址 ?cm=rules 看規範改版、?cm=stop 看被暫停
+      rulesOk: card == null || _accepted || Uri.base.queryParameters['cm'] != 'rules',
+      suspendedUntil: card != null && Uri.base.queryParameters['cm'] == 'stop' ? DateTime.now().add(const Duration(days: 7)) : null,
     );
   }
 
   @override
   Future<void> acceptRules(String storeId, String rulesVersion) async {
     if (_role != 'owner') throw Exception('message: 只有老闆可以同意商圈規範');
+    _accepted = true;
   }
+
+  static bool _accepted = false;
 
   @override
   Future<void> setPush(bool on) async => _push[m.storeId] = on;
