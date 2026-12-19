@@ -34,7 +34,7 @@ part 'purchase_extras.dart';
 /// 「缺憑」是兩家店老闆用的說法；公版寫白話（試用報告 2026-12-02：看不懂「缺憑」）
 const _noReceiptWord = AppConfig.selfSignup ? '沒單據' : '缺憑';
 
-/// 進貨管理：本月進貨分成「月結廠商」與「零用金支出」兩大類，
+/// 進貨管理：本月進貨分成「月結廠商」與「現金支出」（原本叫零用金支出）兩大類，
 /// 點大類展開各進貨類別的小計，點類別看該類別依廠商分組的明細（老闆／店長可在明細核銷）
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key, required this.membership});
@@ -334,7 +334,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                         _group('vendor', '月結廠商', '月結付款',
                             Icons.storefront_outlined, vendor, cats),
                         const SizedBox(height: 12),
-                        _group('petty', '零用金支出', '零用金付款',
+                        // 老闆 2026-12-19：「零用金支出」改叫「現金支出」（兩家店和公版）
+                        _group('petty', '現金支出', '現金付款',
                             Icons.payments_outlined, petty, cats),
                         const SizedBox(height: 12),
                         // 公版的正職、開關關著（ops 0209，第四份報告 Q09）：只看得到最近 2 天的進貨，不寫整月合計
