@@ -131,9 +131,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('上次的新增還沒確認'),
-        content: const Text('目前查不到上次那筆。要重試同一筆，還是新增另一筆？若上次已經送達，重試不會改寫原金額。'),
+        content: const Text('目前查不到上次那筆。要重試同一筆，還是新增另一筆？如果上次已經送達，重試不會改寫原金額。'),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('返回核對')),
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('回去核對')),
           TextButton(onPressed: () => Navigator.pop(ctx, 'new'), child: const Text('另加一筆')),
           FilledButton(onPressed: () => Navigator.pop(ctx, 'retry'), child: const Text('重試同一筆')),
         ],
