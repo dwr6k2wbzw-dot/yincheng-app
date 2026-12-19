@@ -279,8 +279,16 @@ class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
                           key: Key('pos-day-order-${o.id}'),
                           contentPadding: EdgeInsets.zero,
                           title: Text('第 ${o.number} 號・${ntd(o.total)}'),
-                          subtitle: Text('${_state(o)}\n${posRefundIdentity(o)}',
-                              style: TextStyle(color: o.isPaid ? AppColors.muted : AppColors.warn)),
+                          subtitle: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(_state(o),
+                                  style: TextStyle(color: o.isPaid ? AppColors.muted : AppColors.warn)),
+                              Text(posRefundIdentity(o),
+                                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                            ],
+                          ),
                           trailing: canRefund && o.isPaid && o.status != 'cancelled'
                               ? TextButton(
                                   key: Key('pos-day-refund-${o.id}'),
