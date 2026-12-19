@@ -33,7 +33,7 @@ import 'purchase_items_math.dart';
 import 'rent_base.dart';
 import 'repository.dart';
 import 'vendor_rules.dart';
-import 'vendor_check_service.dart' show VendorCheckDemoSource;
+import 'vendor_check_service.dart' show VendorCheckDemoSource, VendorCheckService;
 import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
@@ -10483,7 +10483,12 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
   Future<Set<String>> payableConfirms(String storeId, DateTime month) async {
     _confirmAllowed(storeId);
     final k = '$storeId|${month.year}-${month.month}|';
-    return {for (final c in _payableConfirms) if (c.startsWith(k)) c.substring(k.length)};
+    final kinds = {for (final c in _payableConfirms) if (c.startsWith(k)) c.substring(k.length)};
+    if (VendorCheckService.demoEnabled(this, storeId, month)) {
+      kinds.remove('vendor');
+      kinds.add('vendor_checks');
+    }
+    return kinds;
   }
 
   @override
@@ -10491,6 +10496,9 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
     _roGuard();
     _confirmAllowed(storeId);
     final k = '$storeId|${month.year}-${month.month}|$kind';
+    if (kind == 'vendor' && VendorCheckService.demoEnabled(this, storeId, month)) {
+      throw const StaleWrite('本月已改為逐家核對，請到進貨的月結對帳');
+    }
     on ? _payableConfirms.add(k) : _payableConfirms.remove(k);
   }
 
@@ -10610,7 +10618,7 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
     final mk = '$storeId|${m.year}-${m.month}';
     final out = <PayableItem>[];
     PayableItem item(String key, String kind, String name, String detail, double amount, DateTime due,
-        {String? payee, String? bank, String? account, bool autoPaid = false}) {
+        {String? payee, String? bank, String? account, bool autoPaid = false, String? version}) {
       final saved = _payablePayees['$storeId|$key'];
       final marked = _payableMarks['$mk|$key'];
       return PayableItem(
@@ -10627,6 +10635,7 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
         autoPaid: autoPaid,
         paidAt: _payablePaidAt['$mk|$key'],
         paidAmount: marked,
+        checkVersion: version,
       );
     }
 
@@ -10645,7 +10654,34 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
           bank: e?.bankCode, account: e?.bankAccount));
     }
     }
-    if (confirmed.contains('vendor')) {
+    if (VendorCheckService.demoEnabled(this, storeId, m)) {
+      final me = (await myMemberships()).where((x) => x.storeId == storeId).firstOrNull;
+      if (me == null) throw const StaleWrite('請重新選擇店家');
+      final contacts = await vendorContacts(storeId);
+      final payee = payeeMapFor(_payableMerges[storeId] ?? const [], m);
+      final checks = await VendorCheckService(repo: this, membership: me, month: m).demoChecks();
+      final names = {for (final c in checks) payeeOf(c.vendor, payee)};
+      for (final name in names) {
+        final key = 'ven:n:$name';
+        final paidAt = _payablePaidAt['$mk|$key'];
+        final group = checks.where((v) => payeeOf(v.vendor, payee) == name).toList()
+          ..sort((a, b) => a.vendor.compareTo(b.vendor));
+        final rows = group.expand((v) => v.rows);
+        final total = (rows.fold<int>(0, (n, row) => n + row.cents) / 100).roundToDouble();
+        final ready = group.every((v) => v.done);
+        if ((!ready || total <= 0) && paidAt == null) continue;
+        final members = group.where((v) => v.vendor != name).map((v) => v.vendor).join('、');
+        final c = contacts.where((c) => c.name.trim() == name).firstOrNull;
+        final day = int.tryParse(RegExp(r'\d{1,2}').firstMatch(c?.billingDay ?? '')?.group(0) ?? '');
+        final review = paidAt != null && (!ready || group.any((v) => v.completedAt?.isAfter(paidAt) == true));
+        out.add(item(key, 'vendor', name,
+            '${review ? '已匯款，請再核對・' : ''}${rows.length} 筆進貨${members.isEmpty ? '' : '・含 $members'}',
+            total, _payDay(pay, day != null && day >= 1 && day <= 31 ? day : st.vendorDay),
+            bank: c?.bank, account: c?.account,
+            version: jsonEncode([paidAt?.toIso8601String(),
+              for (final v in group) [v.vendor, v.revision, v.snapshot]])));
+      }
+    } else if (confirmed.contains('vendor')) {
     // 月結廠商：同廠商加總（不分類別）；打勾＝已匯款，跟核銷無關（ops 0230）；扣完是負的不列
     final contacts = await vendorContacts(storeId);
     final groups = <String, List<Purchase>>{};
@@ -10749,6 +10785,13 @@ class DemoRepository implements Repository, VendorCheckDemoSource {
     _payablesOwner(storeId);
     final m = DateTime(month.year, month.month);
     final k = '$storeId|${m.year}-${m.month}|$key';
+    if (key.startsWith('ven:') && VendorCheckService.demoEnabled(this, storeId, m)) {
+      final current = (await payablesMonth(storeId, m)).where((item) => item.key == key).firstOrNull;
+      if (current == null || seen == null || current.checkVersion != seen.checkVersion ||
+          current.amount != seen.amount || current.paid == paid) {
+        throw const StaleWrite('進貨、對帳或匯款狀態已變動，請重新核對');
+      }
+    }
     if (!paid) {
       _payableMarks.remove(k);
       _payablePaidAt.remove(k);

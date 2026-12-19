@@ -2137,16 +2137,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         return;
       }
       if (!mounted) return;
-      if (dup != null) {
+      if (dup case final Purchase duplicate) {
         final ok = await showDialog<bool>(
           context: context,
           builder: (c) => AlertDialog(
             title: const Text('這筆是不是登記過了？'),
             content: Text(_fromCheck
                 ? '已有同單號或同日同額的進貨，請先確認是否為同一張單。\n'
-                  '${DateFormat('M/d').format(dup.purchaseDate)}・${dup.vendorSlipNo ?? '未填單號'}・${ntd(dup.amount)}'
+                  '${DateFormat('M/d').format(duplicate.purchaseDate)}・${duplicate.vendorSlipNo ?? '未填單號'}・${ntdExact(duplicate.amount)}'
                 : '${DateFormat('M/d').format(_date!)} 已經有一筆一樣金額的${_paidBy == 'petty_cash' ? '現金' : '月結'}進貨：\n'
-                '「${dup.supplierName ?? '沒寫廠商'}」${ntd(dup.amount)}${(dup.memo ?? '').trim().isEmpty ? '' : '（${dup.memo!.trim()} 登記）'}'),
+                '「${duplicate.supplierName ?? '沒寫廠商'}」${ntdExact(duplicate.amount)}${(duplicate.memo ?? '').trim().isEmpty ? '' : '（${duplicate.memo!.trim()} 登記）'}'),
             actions: [
               TextButton(
                   onPressed: () => Navigator.pop(c, false),

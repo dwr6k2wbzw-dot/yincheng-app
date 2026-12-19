@@ -24,7 +24,8 @@ Future<Map<String, dynamic>?> showVendorCheckImport(
     if (context.mounted) showMessage(context, '讀取失敗，請選擇 4 MB 以內的帳單。', error: true);
     return null;
   }
-  if (file == null || !context.mounted) return null;
+  final selected = file;
+  if (selected == null || !context.mounted) return null;
   return Navigator.of(context).push<Map<String, dynamic>>(
     MaterialPageRoute(builder: (_) => _ImportPage(
       storeName: storeName,
@@ -32,7 +33,7 @@ Future<Map<String, dynamic>?> showVendorCheckImport(
       month: month,
       previous: previous,
       current: current,
-      file: file,
+      file: selected,
     )),
   );
 }

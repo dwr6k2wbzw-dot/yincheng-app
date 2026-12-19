@@ -190,7 +190,24 @@ class VendorCheckService {
   // 不把自選檔傳到雲端，換店或換月有獨立進度。
   static final _demos = Expando<_DemoProgress>();
   _DemoProgress get _cache => _demos[repo] ??= _DemoProgress();
-  String get _scope => jsonEncode([membership.storeId, _day(month)]);
+  static String _key(String store, DateTime m) => jsonEncode([store, _day(DateTime(m.year, m.month))]);
+  String get _scope => _key(membership.storeId, month);
+
+  static bool demoEnabled(Repository repo, String store, DateTime m) =>
+      _demos[repo]?.checks.keys.any((k) => k.$1 == _key(store, m)) ?? false;
+
+  // 示範版待匯款也要逐廠檢查，不能直接沿用原本的整月開關。
+  Future<List<VendorCheck>> demoChecks() async {
+    if (!_demo) throw StateError('僅供示範資料使用');
+    final groups = await _demoRows();
+    final names = <String>{
+      ...groups.keys.whereType<String>(),
+      for (final k in _cache.checks.keys) if (k.$1 == _scope) k.$2,
+    };
+    return names.map((n) => _demoLoad(n, groups)).where((v) =>
+        v.rows.isNotEmpty || v.statement != null || v.extras.isNotEmpty ||
+        v.total != null || v.count != null).toList();
+  }
 
   Future<Map<String?, List<Map<String, dynamic>>>> _demoRows() async {
     final all = await repo.monthPurchases(membership.storeId, month);
