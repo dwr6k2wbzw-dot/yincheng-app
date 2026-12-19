@@ -82,7 +82,10 @@ class MoreMenuButton extends StatelessWidget {
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)
-          _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () => push(CommunityScreen(membership: m))),
+          _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () async {
+            await push(CommunityScreen(membership: m));
+            state.loadCommunity(); // 回來時重讀未讀（紅點）
+          }, dot: state.community.unread.total > 0),
         if (m.sees('docs'))
           _MoreItem('docs', Icons.folder_copy_outlined, '文件庫', () => push(StoreDocsScreen(membership: m.inArea('docs')!))),
       ],
@@ -102,9 +105,18 @@ class MoreMenuButton extends StatelessWidget {
     ].where((g) => g.isNotEmpty).toList();
     final all = {for (final g in groups) for (final i in g) i.key: i};
 
+    // 有等你處理的（目前只有掌櫃商圈的新邀請、新訊息、新留言）：⋯ 和那一列都亮朱紅小點
+    final dot = groups.any((g) => g.any((i) => i.dot));
     return PopupMenuButton<String>(
       key: const Key('more-menu'),
-      tooltip: '更多',
+      tooltip: dot ? '更多（有新消息）' : '更多',
+      icon: Badge(
+        key: const Key('more-dot'),
+        isLabelVisible: dot,
+        smallSize: 8,
+        backgroundColor: AppColors.seal,
+        child: Icon(Icons.adaptive.more),
+      ),
       onSelected: (v) => all[v]?.open(),
       itemBuilder: (_) => [
         for (final (gi, g) in groups.indexed) ...[
@@ -116,6 +128,9 @@ class MoreMenuButton extends StatelessWidget {
               child: ListTile(
                 leading: Icon(i.icon),
                 title: Text(i.title),
+                trailing: i.dot
+                    ? Container(width: 8, height: 8, decoration: BoxDecoration(color: AppColors.seal, shape: BoxShape.circle))
+                    : null,
               ),
             ),
         ],
@@ -136,11 +151,14 @@ Future<void> ensureCloudAvailable(Future<CloudProviders> Function() ask) async {
 }
 
 class _MoreItem {
-  const _MoreItem(this.key, this.icon, this.title, this.open);
+  const _MoreItem(this.key, this.icon, this.title, this.open, {this.dot = false});
   final String key;
   final IconData icon;
   final String title;
   final FutureOr<void> Function() open;
+
+  /// 有等你處理的新消息
+  final bool dot;
 }
 
 /// 選外觀：跟手機設定、深色、淺色（選了馬上換）

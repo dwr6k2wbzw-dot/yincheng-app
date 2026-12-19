@@ -1,0 +1,554 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import '../data/community.dart';
+import '../data/repository.dart' show friendlyError;
+import '../theme.dart';
+import '../widgets/common.dart';
+import 'community_posts.dart';
+
+/// 掌櫃商圈第 2 階段（ops 0310）：訊息。別人邀你的放上面，按接受才開對話；
+/// 對話不是即時連線，打開時每 20 秒問一次（收件匣 30 秒），手機鎖定、切到別頁就停。
+
+class CommunityInboxView extends StatefulWidget {
+  const CommunityInboxView({super.key, required this.storeId, required this.api, required this.onChanged});
+  final String storeId;
+  final CommunityApi api;
+  final Future<void> Function() onChanged;
+  @override
+  State<CommunityInboxView> createState() => _CommunityInboxViewState();
+}
+
+class _CommunityInboxViewState extends State<CommunityInboxView> with AutomaticKeepAliveClientMixin {
+  List<CommunityThread>? _threads;
+  String? _error;
+  final _busy = <String>{};
+  Timer? _timer;
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) _load(quiet: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    if (!quiet) setState(() => _error = null);
+    try {
+      final t = await widget.api.inbox(widget.storeId);
+      if (mounted) {
+        setState(() {
+          _threads = t;
+          _error = null;
+        });
+      }
+    } catch (e) {
+      if (mounted && !quiet) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  Future<void> _answer(CommunityThread t, bool accept) async {
+    setState(() => _busy.add(t.id));
+    try {
+      final next = await widget.api.answerInvite(widget.storeId, t.id, accept);
+      if (!mounted) return;
+      await _load();
+      await widget.onChanged();
+      if (!mounted) return;
+      if (accept) {
+        await _open(next);
+      } else {
+        showMessage(context, '已婉拒，對方 30 天內不能再邀請你');
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy.remove(t.id));
+    }
+  }
+
+  Future<void> _open(CommunityThread t) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CommunityThreadScreen(storeId: widget.storeId, api: widget.api, threadId: t.id, preview: t),
+    ));
+    await _load(quiet: true);
+    await widget.onChanged();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final all = _threads;
+    if (_error != null && all == null) {
+      return communityLoadError(_error!, _load);
+    }
+    if (all == null) return const Center(child: CircularProgressIndicator());
+    final invites = all.where((t) => t.isInvite).toList();
+    final rest = all.where((t) => !t.isInvite).toList();
+    if (all.isEmpty) {
+      return const CommunityNotice(
+        icon: Icons.forum_outlined,
+        title: '還沒有訊息',
+        text: '看到想合作的店，在貼文或店家名片按「私訊這家店」。對方接受邀請後就能在這裡聊。',
+      );
+    }
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+        if (invites.isNotEmpty) ...[
+          communityColumn(const _SectionLabel('邀請')),
+          for (final t in invites) communityColumn(_InviteCard(t, busy: _busy.contains(t.id), onAnswer: (a) => _answer(t, a))),
+          const SizedBox(height: 12),
+        ],
+        if (rest.isNotEmpty) ...[
+          communityColumn(const _SectionLabel('對話')),
+          communityColumn(SectionCard(
+            padding: EdgeInsets.zero,
+            child: Material(
+              type: MaterialType.transparency,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              clipBehavior: Clip.antiAlias,
+              child: Column(children: [
+                for (final (i, t) in rest.indexed) ...[
+                  if (i > 0) Divider(height: 1, indent: 68, color: AppColors.line),
+                  _ThreadTile(t, onTap: () => _open(t)),
+                ],
+              ]),
+            ),
+          )),
+        ],
+      ]),
+    );
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel(this.text);
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
+        child: Text(text, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w500)),
+      );
+}
+
+/// 別人邀我：卡片上直接接受或婉拒
+class _InviteCard extends StatelessWidget {
+  const _InviteCard(this.t, {required this.busy, required this.onAnswer});
+  final CommunityThread t;
+  final bool busy;
+  final ValueChanged<bool> onAnswer;
+  @override
+  Widget build(BuildContext context) {
+    final left = 7 - DateTime.now().difference(t.lastMessageAt).inDays;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: SectionCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            CommunityAvatar(t.partner),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(t.partner.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                Text('${t.partner.shortArea}　${t.partner.kindLabel}', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              ]),
+            ),
+            Text(left <= 1 ? '今天過期' : '剩 $left 天', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ]),
+          if (t.postTitle != null) ...[
+            const SizedBox(height: 10),
+            Text('看到你的貼文：${t.postTitle}',
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ],
+          if (t.lastBody != null) ...[
+            const SizedBox(height: 10),
+            Text(t.lastBody!, style: const TextStyle(height: 1.55)),
+          ],
+          const SizedBox(height: 14),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(key: Key('community-decline-${t.id}'), onPressed: busy ? null : () => onAnswer(false), child: const Text('婉拒')),
+            const SizedBox(width: 8),
+            FilledButton(key: Key('community-accept-${t.id}'), onPressed: busy ? null : () => onAnswer(true), child: const Text('接受')),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+class _ThreadTile extends StatelessWidget {
+  const _ThreadTile(this.t, {required this.onTap});
+  final CommunityThread t;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    final note = t.stateNote;
+    final line = note ?? (t.lastBody == null ? '' : (t.lastMine ? '你：${t.lastBody}' : t.lastBody!));
+    final strong = t.unread > 0;
+    return InkWell(
+      key: Key('community-thread-${t.id}'),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        child: Row(children: [
+          CommunityAvatar(t.partner),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(t.partner.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontWeight: FontWeight.w600, color: t.partner.left ? AppColors.muted : AppColors.text)),
+              const SizedBox(height: 2),
+              Text(line,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: AppType.small,
+                      color: strong ? AppColors.text : AppColors.muted,
+                      fontWeight: strong ? FontWeight.w500 : FontWeight.w400)),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text(communityAgo(t.lastMessageAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            const SizedBox(height: 6),
+            if (strong)
+              Container(
+                constraints: const BoxConstraints(minWidth: 20),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                decoration: BoxDecoration(color: AppColors.seal, borderRadius: BorderRadius.circular(10)),
+                child: Text(t.unread > 99 ? '99+' : '${t.unread}',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.white, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
+              )
+            else
+              const SizedBox(height: 18),
+          ]),
+        ]),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------
+// 對話
+// ---------------------------------------------------------------------
+class CommunityThreadScreen extends StatefulWidget {
+  const CommunityThreadScreen({super.key, required this.storeId, required this.api, required this.threadId, this.preview});
+  final String storeId;
+  final CommunityApi api;
+  final String threadId;
+  final CommunityThread? preview;
+  @override
+  State<CommunityThreadScreen> createState() => _CommunityThreadScreenState();
+}
+
+class _CommunityThreadScreenState extends State<CommunityThreadScreen> {
+  late CommunityThread? _thread = widget.preview;
+  List<CommunityMessage>? _messages;
+  bool _more = false;
+  String? _error;
+  final _text = TextEditingController();
+  String _clientId = communityClientId();
+  bool _sending = false;
+  bool _answering = false;
+  Timer? _timer;
+  final _scroll = ScrollController();
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _timer = Timer.periodic(const Duration(seconds: 20), (_) {
+      if (mounted && TickerMode.valuesOf(context).enabled) _load(quiet: true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load({bool quiet = false}) async {
+    try {
+      final c = await widget.api.messages(widget.storeId, widget.threadId);
+      if (!mounted) return;
+      final grew = (c.messages.length) != (_messages?.length ?? -1);
+      setState(() {
+        _thread = c.thread;
+        _messages = c.messages;
+        _more = c.more;
+        _error = null;
+      });
+      if (grew) _toBottom();
+    } catch (e) {
+      if (mounted && !quiet) setState(() => _error = friendlyError(e));
+    }
+  }
+
+  Future<void> _loadOlder() async {
+    final ms = _messages;
+    if (ms == null || ms.isEmpty) return;
+    try {
+      final c = await widget.api.messages(widget.storeId, widget.threadId, before: ms.first.id);
+      if (mounted) {
+        setState(() {
+          _messages = [...c.messages, ...ms];
+          _more = c.more;
+        });
+      }
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    }
+  }
+
+  void _toBottom() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) {
+          _scroll.jumpTo(_scroll.position.maxScrollExtent);
+        }
+      });
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _sending) return;
+    if (text.length > 1000) {
+      showMessage(context, '訊息最多 1000 個字', error: true);
+      return;
+    }
+    setState(() => _sending = true);
+    try {
+      await widget.api.send(widget.storeId, widget.threadId, text, _clientId);
+      _text.clear();
+      _clientId = communityClientId();
+      await _load();
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  Future<void> _answer(bool accept) async {
+    setState(() => _answering = true);
+    try {
+      await widget.api.answerInvite(widget.storeId, widget.threadId, accept);
+      await _load();
+      if (mounted && !accept) showMessage(context, '已婉拒，對方 30 天內不能再邀請你');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _answering = false);
+    }
+  }
+
+  Future<void> _menu(String v) async {
+    final t = _thread;
+    final cid = t?.partner.cid;
+    if (t == null) return;
+    switch (v) {
+      case 'store':
+        if (cid != null) {
+          await openCommunityStore(context, storeId: widget.storeId, api: widget.api, cid: cid);
+        }
+      case 'report':
+        if (cid != null) {
+          await showCommunityReport(context,
+              storeId: widget.storeId, api: widget.api, kind: 'store', id: cid, what: '這家店', blockStore: t.partner);
+        }
+      case 'block':
+        if (cid == null) return;
+        final ok = await confirmCommunityBlock(context, t.partner.name);
+        if (ok != true) return;
+        try {
+          await widget.api.block(widget.storeId, cid, true);
+          if (mounted) showMessage(context, '已封鎖 ${t.partner.name}');
+        } catch (e) {
+          if (mounted) showMessage(context, friendlyError(e), error: true);
+        }
+    }
+    await _load(quiet: true);
+  }
+
+  Future<void> _messageMenu(CommunityMessage m) async {
+    if (m.mine) return;
+    final go = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (s) => SafeArea(
+        child: ListTile(
+          leading: const Icon(Icons.flag_outlined),
+          title: const Text('檢舉這則訊息'),
+          onTap: () => Navigator.pop(s, true),
+        ),
+      ),
+    );
+    if (go != true || !mounted) return;
+    await showCommunityReport(context,
+        storeId: widget.storeId, api: widget.api, kind: 'message', id: '${m.id}', what: '這則訊息', blockStore: _thread?.partner);
+    await _load(quiet: true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = _thread;
+    final ms = _messages;
+    Widget body;
+    if (_error != null && ms == null) {
+      body = CommunityNotice(icon: Icons.forum_outlined, title: '打不開這個對話', text: _error!);
+    } else if (ms == null) {
+      body = const Center(child: CircularProgressIndicator());
+    } else {
+      body = Column(children: [
+        Expanded(
+          child: ListView(controller: _scroll, padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), children: [
+            if (t?.postTitle != null)
+              communityColumn(Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text('從貼文開始：${t!.postTitle}',
+                    textAlign: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              )),
+            if (_more) Center(child: TextButton(onPressed: _loadOlder, child: const Text('看更早的訊息'))),
+            for (final (i, m) in ms.indexed)
+              communityColumn(_Bubble(m,
+                  showTime: i == ms.length - 1 || ms[i + 1].mine != m.mine || ms[i + 1].createdAt.difference(m.createdAt).inMinutes > 10,
+                  onLongPress: () => _messageMenu(m))),
+          ]),
+        ),
+        _footer(t),
+      ]);
+    }
+    return Scaffold(
+      appBar: AppBar(
+        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(t?.partner.name ?? '對話'),
+          if (t != null && !t.partner.left)
+            Text('${t.partner.shortArea}　${t.partner.kindLabel}', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        ]),
+        actions: [
+          if (t != null && t.partner.cid != null)
+            PopupMenuButton<String>(
+              key: const Key('community-thread-menu'),
+              tooltip: '更多',
+              onSelected: _menu,
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: 'store', child: Text('看店家名片')),
+                PopupMenuItem(value: 'report', child: Text('檢舉這家店')),
+                PopupMenuItem(value: 'block', child: Text('封鎖這家店')),
+              ],
+            ),
+        ],
+      ),
+      body: body,
+    );
+  }
+
+  /// 下面：能傳就是輸入列；不能傳就說原因和下一步
+  Widget _footer(CommunityThread? t) {
+    if (t == null) return const SizedBox.shrink();
+    if (t.canSend) {
+      return CommunityComposer(
+        controller: _text,
+        hint: '寫訊息給${t.partner.name}',
+        maxLength: 1000,
+        busy: _sending,
+        onSend: _send,
+        sendKey: const Key('community-send'),
+        fieldKey: const Key('community-send-field'),
+      );
+    }
+    final (title, text) = switch (t.state) {
+      'invited_out' => ('等對方接受邀請', '對方接受前不能再傳。7 天沒回會自動過期。'),
+      'invited_in' => ('${t.partner.name}想跟你聊', '接受之後才能回覆；婉拒的話，對方 30 天內不能再邀請你。'),
+      'declined' => ('邀請沒有成立', '婉拒後 30 天內不能再邀同一家店。'),
+      'expired' => ('邀請已過期', '對方 7 天沒有回覆。想再聊可以重新邀請。'),
+      _ => t.partner.left ? ('這家店已離開商圈', '之前的對話還留著給你看，但不能再傳訊息。') : ('已經不能傳訊息', '其中一方封鎖了對方。之前的對話還留著給你看。'),
+    };
+    return Material(
+      color: AppColors.card,
+      child: SafeArea(
+        top: false,
+        child: Container(
+          width: double.infinity,
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
+          child: communityColumn(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 4),
+            Text(text, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            if (t.state == 'invited_in') ...[
+              const SizedBox(height: 12),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                TextButton(
+                    key: const Key('community-thread-decline'),
+                    onPressed: _answering ? null : () => _answer(false),
+                    child: const Text('婉拒')),
+                const SizedBox(width: 8),
+                FilledButton(
+                    key: const Key('community-thread-accept'), onPressed: _answering ? null : () => _answer(true), child: const Text('接受')),
+              ]),
+            ],
+          ])),
+        ),
+      ),
+    );
+  }
+}
+
+class _Bubble extends StatelessWidget {
+  const _Bubble(this.m, {required this.showTime, required this.onLongPress});
+  final CommunityMessage m;
+  final bool showTime;
+  final VoidCallback onLongPress;
+  @override
+  Widget build(BuildContext context) {
+    final mine = m.mine;
+    return Padding(
+      padding: EdgeInsets.only(bottom: showTime ? 12 : 4),
+      child: Column(crossAxisAlignment: mine ? CrossAxisAlignment.end : CrossAxisAlignment.start, children: [
+        GestureDetector(
+          onLongPress: mine ? null : onLongPress,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 440),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                color: mine ? AppColors.primary.withValues(alpha: 0.16) : AppColors.card,
+                border: Border.all(color: mine ? AppColors.primary.withValues(alpha: 0.35) : AppColors.line),
+                borderRadius: BorderRadius.only(
+                  topLeft: const Radius.circular(AppRadius.lg),
+                  topRight: const Radius.circular(AppRadius.lg),
+                  bottomLeft: Radius.circular(mine ? AppRadius.lg : AppRadius.xs),
+                  bottomRight: Radius.circular(mine ? AppRadius.xs : AppRadius.lg),
+                ),
+              ),
+              child: SelectableText(m.body, style: const TextStyle(height: 1.55)),
+            ),
+          ),
+        ),
+        if (showTime)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
+            child: Text(communityClock(m.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
+      ]),
+    );
+  }
+}
