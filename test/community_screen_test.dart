@@ -860,6 +860,7 @@ void main() {
       await t.tap(find.byKey(const Key('community-comment-reply-c1')));
       await t.pumpAndSettle();
       expect(find.byKey(const Key('community-reply-chip')), findsOneWidget);
+      expect(find.text('回覆晚安滷味'), findsOneWidget);
       await t.enterText(find.byKey(const Key('community-comment-field')), '太好了，私訊你');
       await t.tap(find.byKey(const Key('community-comment-send')));
       await t.pumpAndSettle();
