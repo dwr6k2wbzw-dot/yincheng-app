@@ -388,6 +388,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     final theme = Theme.of(context);
     final fabTab = const {'營收', '進貨', '庫存', '帳務', '訂位', '進貨與庫存'}.contains(labels[tab]);
     final wideBar = widget.saasNav && isDesktop(context, saas: widget.saasNav) && state.kiosk == null;
+    final openApi = widget.saasNav ? null : openApiMenuAction(context, state, m);
     final appBar = AppBar(
             title: _StoreSwitcher(state: state),
             actions: [
@@ -422,6 +423,10 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                     if (!widget.saasNav) PopupMenuButton<String>(
                       tooltip: '更多',
                       onSelected: (v) async {
+                        if (v == 'open-api') {
+                          await openApi?.call();
+                          return;
+                        }
                         if (v == 'docs') {
                           Navigator.of(context)
                               .push(MaterialPageRoute(builder: (_) => StoreDocsScreen(membership: m.inArea('docs') ?? m)));
@@ -526,6 +531,11 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                               key: Key('menu-cloud'),
                               value: 'cloud',
                               child: ListTile(leading: Icon(Icons.cloud_sync_outlined), title: Text('信箱與雲端'))),
+                        if (openApi != null)
+                          const PopupMenuItem(
+                              key: Key('menu-open-api'),
+                              value: 'open-api',
+                              child: ListTile(leading: Icon(Icons.hub_outlined), title: Text('開放平台'))),
                         // 許願單、客戶許願（平台）：老闆 2026-12-15 拿掉
                         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
                         if (m.role == Role.owner || m.role == Role.manager)

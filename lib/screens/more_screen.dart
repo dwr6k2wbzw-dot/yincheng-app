@@ -17,11 +17,32 @@ import 'help_screen.dart';
 import 'staff_screen.dart';
 import 'cloud_links_screen.dart';
 import 'community_screen.dart';
+import 'open_api_screen.dart';
 import 'plan_screen.dart';
 import 'push_settings_screen.dart' show signOutWithCleanup;
 import 'settings_screen.dart';
 import 'start_todo.dart';
 import 'store_docs_screen.dart';
+
+/// 公版與兩家店的 ⋯ 選單共用。只保留開啟時的帳號和店別，換店或降權時卸載金鑰與日報。
+Future<void> Function()? openApiMenuAction(BuildContext context, AppState state, Membership member) {
+  final viewer = state.repo.currentUserId;
+  final storeId = member.storeId;
+  if (member.role != Role.owner || viewer == null || !state.openApiVisible || storeId != state.current?.storeId) {
+    return null;
+  }
+  return () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (context) {
+    final live = AppScope.of(context);
+    final store = live.current;
+    if (live.repo.currentUserId != viewer || !live.openApiVisible || store == null || store.storeId != storeId) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('開放平台')),
+        body: const Center(child: Text('權限或分店已變更，請返回後重新開啟。')),
+      );
+    }
+    return OpenApiScreen(membership: store, client: live.openApiFor(store));
+  }));
+}
 
 /// 公版右上角的「⋯」選單（老闆 2026-12-09：公版的版面跟兩家店一樣，原本下方的「更多」分頁收回這裡）。
 /// 這家店（設定、員工、方案…）、進階功能（AI 營運長、文件庫）、幫助、我的帳號、登出；這個身分不能用的不列。
@@ -42,6 +63,7 @@ class MoreMenuButton extends StatelessWidget {
     final owner = m.role == Role.owner;
     final mgr = m.isManager;
     final email = state.repo.currentUserEmail;
+    final openApi = openApiMenuAction(context, state, m);
     if (AppConfig.selfSignup && owner) ensureCloudAvailable(state.repo.cloudProviders);
     Future<void> push(Widget page) => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
 
@@ -80,6 +102,7 @@ class MoreMenuButton extends StatelessWidget {
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
+        if (openApi != null) _MoreItem('open-api', Icons.hub_outlined, '開放平台', openApi),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)
