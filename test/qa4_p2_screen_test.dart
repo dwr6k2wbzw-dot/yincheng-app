@@ -45,13 +45,6 @@ void main() {
 
   testWidgets('Q28 320 寬：訂位頁「列表／時間軸／座位圖」那排不擠出畫面，右邊的新增訂位看得到', (tester) async {
     final repo = await signIn(tester);
-    // 時間軸色塊裡的字在測試字型下比較高，高 3px（畫面上沒有），只略過這種；這個測試看的是上面那排有沒有被擠出畫面
-    final orig = FlutterError.onError;
-    FlutterError.onError = (d) {
-      if (d.exceptionAsString().contains('A RenderFlex overflowed by 3.0 pixels on the bottom')) return;
-      orig?.call(d);
-    };
-    addTearDown(() => FlutterError.onError = orig);
     await pump(tester, repo, ReservationsScreen(membership: _owner, embedded: true));
     final add = find.byKey(const Key('res-add-icon'));
     expect(add, findsOneWidget);

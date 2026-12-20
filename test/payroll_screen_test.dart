@@ -16,6 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payroll.dart';
@@ -23,8 +24,54 @@ import 'package:yincheng_ops/screens/payroll_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
 
+/// 公版示範店沒有缺薪率員工。僅在相關案例加入這筆測試資料，兩店版沿用原示範名單。
+class _MissingRateRepo extends DemoRepository {
+  static const _person = (id: 'demo-no-rate', name: '新來的（示範）', shifts: 3, hours: 24.0);
+  bool _exempt = false;
+
+  @override
+  Future<void> setPayrollExempt(String storeId, String personId, bool exempt) async {
+    await super.setPayrollExempt(storeId, personId, exempt);
+    if (AppConfig.selfSignup && storeId == 'yc' && personId == _person.id) _exempt = exempt;
+  }
+
+  @override
+  Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async {
+    final rows = await super.payrollMonth(storeId, month);
+    if (!AppConfig.selfSignup || storeId != 'yc' || (await super.payrollReport(storeId, month)).status != 'draft') return rows;
+    if (rows.any((r) => r.personId == _person.id)) throw StateError('測試人員已存在');
+    return [
+      ...rows,
+      PayrollRow(personId: _person.id, name: _person.name, payType: 'hourly',
+          scheduleBased: true, missingRate: !_exempt, exempt: _exempt),
+    ];
+  }
+
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async {
+    final data = await super.payrollEstimate(storeId, month);
+    if (!AppConfig.selfSignup || storeId != 'yc' || (await super.payrollReport(storeId, month)).published) return data;
+    if (data.rows.any((r) => r.personId == _person.id)) throw StateError('測試人員已存在');
+    return PayrollEstimate([
+      ...data.rows,
+      PayrollEstimateRow(personId: _person.id, name: _person.name,
+          basis: _exempt ? 'exempt' : 'none', schedDays: _person.shifts, schedHours: _person.hours),
+    ]);
+  }
+
+  @override
+  Future<PayrollReport> payrollReport(String storeId, DateTime month) async {
+    final report = await super.payrollReport(storeId, month);
+    if (!AppConfig.selfSignup || storeId != 'yc' || report.status != 'draft' || _exempt) return report;
+    // 缺薪率時比照示範資料隱藏合計及成本率。
+    return PayrollReport(status: report.status, people: report.people, revenue: report.revenue,
+        complete: report.complete, visibleTotal: report.visibleTotal, missingRate: report.missingRate + 1,
+        missingNames: [...report.missingNames, _person.name]);
+  }
+}
+
 /// 指定月份的清單會卡住，直到測試放行
-class _SlowRepo extends DemoRepository {
+class _SlowRepo extends _MissingRateRepo {
   DateTime? slowMonth;
   final gate = Completer<void>();
   @override
@@ -469,6 +516,7 @@ void main() {
     }
 
     testWidgets('老闆：缺薪率提示＋前往員工資料、加班費模式與費率、已手動調整、不計薪說明、發布彙總含總額', (tester) async {
+      repo = _MissingRateRepo();
       await phone(tester);
       var opened = 0;
       final hourly = await io(tester, () async {
@@ -764,6 +812,7 @@ void main() {
 
     // 2026-11-29 程式審查：還沒建立薪資的月份，下面沒有清單可以點，老闆要能直接在預估的提醒上取消不計薪
     testWidgets('老闆：預估提醒「標了不計薪但有排班」，月份還沒建立也能直接取消（ops 0172）', (tester) async {
+      repo = _MissingRateRepo();
       await phone(tester);
       await io(tester, () async {
         await repo.signIn('owner@x', 'x');
@@ -781,6 +830,7 @@ void main() {
       expect(find.textContaining('新來的（示範） 沒有薪資資料，預估算 0 元'), findsOneWidget);
     });
     testWidgets('店長：看不到自己那一列與總額；發布彙總不顯示總額、不能設不計薪', (tester) async {
+      repo = _MissingRateRepo();
       await phone(tester);
       final self = await io(tester, () async {
         await repo.signIn('owner@x', 'x');

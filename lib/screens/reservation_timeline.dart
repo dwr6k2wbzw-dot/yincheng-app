@@ -71,7 +71,8 @@ const _clashMin = 60;
 /// 色塊最窄的寬度：撞在一起的那組被縮到下一組開始前，要放得下紅框（2px）和人數（原本 36，人數會被擠出去）
 const _minBlockW = 44.0;
 const _hourW = 104.0;
-const _rowH = 58.0;
+// 時間、姓名、備註三行加上衝突紅框及內距，避免備註被截掉。
+const _rowH = 64.0;
 const _labelW = 74.0;
 const _headH = 44.0;
 
@@ -410,7 +411,7 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         ]),
       ),
       const SizedBox(height: 8),
-      Text('點色塊：入座、清桌、排桌等；點空白處：登記現場客。沒入座的訂位佔到入座為止，入座後佔到清桌為止。紅框＝前一組還沒清桌，或同一桌的時間撞在一起。',
+      Text('紅框表示前一組尚未清桌，或同桌訂位時間衝突。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
     ]);
   }
