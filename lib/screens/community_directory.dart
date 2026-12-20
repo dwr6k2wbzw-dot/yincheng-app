@@ -134,26 +134,28 @@ class _CommunityDirectoryScreenState extends State<CommunityDirectoryScreen> wit
             ),
           ])),
         ),
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-          child: Row(children: [
-            for (final (key, label) in [(null, '全部類型'), ...communityKinds.entries.map((e) => (e.key, e.value))])
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  key: Key('community-dir-kind-${key ?? 'all'}'),
-                  showCheckmark: false,
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(color: _kind == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
-                  shape: const StadiumBorder(),
-                  label: Text(label),
-                  selected: _kind == key,
-                  onSelected: (_) => _set(() => _kind = key),
-                ),
-              ),
-          ]),
-        ),
+        communityColumn(SizedBox(
+            width: double.infinity,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
+              child: Row(children: [
+                for (final (key, label) in [(null, '全部類型'), ...communityKinds.entries.map((e) => (e.key, e.value))])
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      key: Key('community-dir-kind-${key ?? 'all'}'),
+                      showCheckmark: false,
+                      selectedColor: AppColors.primary,
+                      labelStyle: TextStyle(color: _kind == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                      shape: const StadiumBorder(),
+                      label: Text(label),
+                      selected: _kind == key,
+                      onSelected: (_) => _set(() => _kind = key),
+                    ),
+                  ),
+              ]),
+            ))),
         Expanded(child: list),
       ]),
     );

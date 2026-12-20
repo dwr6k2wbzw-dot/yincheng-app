@@ -1379,14 +1379,30 @@ class CommunityComposer extends StatelessWidget {
             child: communityColumn(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               if (replyTo != null)
                 Padding(
+                  key: const Key('community-reply-chip'),
                   padding: const EdgeInsets.only(left: 6, bottom: 6),
-                  child: InputChip(
-                    key: const Key('community-reply-chip'),
-                    avatar: Icon(Icons.subdirectory_arrow_right, size: 16, color: AppColors.primary),
-                    label: Text('回覆$replyTo', overflow: TextOverflow.ellipsis),
-                    deleteButtonTooltipMessage: '不回覆了',
-                    onDeleted: onCancelReply,
-                    visualDensity: VisualDensity.compact,
+                  child: Container(
+                    padding: const EdgeInsets.only(left: 10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(18),
+                      border: Border.all(color: AppColors.primary.withValues(alpha: 0.35)),
+                    ),
+                    child: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Icon(Icons.subdirectory_arrow_right, size: 16, color: AppColors.primary),
+                      const SizedBox(width: 4),
+                      Flexible(
+                          child: Text('回覆$replyTo',
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w500))),
+                      IconButton(
+                        key: const Key('community-reply-cancel'),
+                        tooltip: '不回覆了',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(Icons.close, size: 18),
+                        onPressed: onCancelReply,
+                      ),
+                    ]),
                   ),
                 ),
               Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
