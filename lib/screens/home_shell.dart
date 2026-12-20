@@ -535,7 +535,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
                           const PopupMenuItem(
                               key: Key('menu-open-api'),
                               value: 'open-api',
-                              child: ListTile(leading: Icon(Icons.share_outlined), title: Text('開放平台'))),
+                              child: ListTile(leading: OpenApiMenuIcon(), title: Text('開放平台'))),
                         // 許願單、客戶許願（平台）：老闆 2026-12-15 拿掉
                         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
                         if (m.role == Role.owner || m.role == Role.manager)

@@ -102,7 +102,7 @@ class MoreMenuButton extends StatelessWidget {
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
-        if (openApi != null) _MoreItem('open-api', Icons.share_outlined, '開放平台', openApi),
+        if (openApi != null) _MoreItem.custom('open-api', const OpenApiMenuIcon(), '開放平台', openApi),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)
@@ -151,7 +151,7 @@ class MoreMenuButton extends StatelessWidget {
               key: Key('more-${i.key}'),
               value: i.key,
               child: ListTile(
-                leading: Icon(i.icon),
+                leading: i.leading,
                 title: Text(i.title),
                 trailing: i.dot
                     ? Container(width: 8, height: 8, decoration: BoxDecoration(color: AppColors.seal, shape: BoxShape.circle))
@@ -176,14 +176,57 @@ Future<void> ensureCloudAvailable(Future<CloudProviders> Function() ask) async {
 }
 
 class _MoreItem {
-  const _MoreItem(this.key, this.icon, this.title, this.open, {this.dot = false});
+  _MoreItem(this.key, IconData icon, this.title, this.open, {this.dot = false}) : leading = Icon(icon);
+  const _MoreItem.custom(this.key, this.leading, this.title, this.open) : dot = false;
   final String key;
-  final IconData icon;
+  final Widget leading;
   final String title;
   final FutureOr<void> Function() open;
 
   /// 有等你處理的新消息
   final bool dot;
+}
+
+/// 公版與兩店共用。更新後可能先載入上一版的圖示字型，直接畫出節點避免缺字。
+class OpenApiMenuIcon extends StatelessWidget {
+  const OpenApiMenuIcon({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = IconTheme.of(context);
+    return CustomPaint(
+      size: Size.square(theme.size ?? 24),
+      painter: _OpenApiIconPainter(theme.color ?? Theme.of(context).colorScheme.onSurface),
+    );
+  }
+}
+
+class _OpenApiIconPainter extends CustomPainter {
+  const _OpenApiIconPainter(this.color);
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2;
+    const center = Offset(5.5, 12);
+    const radius = 2.4;
+    canvas.save();
+    canvas.scale(size.width / 24, size.height / 24);
+    canvas.drawCircle(center, radius, stroke);
+    for (final node in const [Offset(18.5, 5), Offset(18.5, 19)]) {
+      final delta = node - center;
+      final inset = delta * (radius / delta.distance);
+      canvas.drawLine(center + inset, node - inset, stroke);
+      canvas.drawCircle(node, radius, stroke);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_OpenApiIconPainter oldDelegate) => oldDelegate.color != color;
 }
 
 /// 選外觀：跟手機設定、深色、淺色（選了馬上換）
