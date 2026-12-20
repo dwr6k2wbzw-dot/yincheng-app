@@ -61655,9 +61655,9 @@ cQW:function cQW(){},
 Y6:function Y6(a,b,c){this.c=a
 this.d=b
 this.a=c},
-dxh(a,b){var s=a.c.a
-if(s==="/"||s==="/kiosk")return b
-if(s==="/community")return new A.vO(b,1240,null)
+dxh(a,b){var s=a.c,r=s.a
+if(r==="/"||r==="/kiosk")return b
+if(J.t(s.b,"community-wide"))return new A.vO(b,1240,null)
 return new A.vO(b,880,null)},
 vO:function vO(a,b,c){this.c=a
 this.d=b
@@ -253543,9 +253543,9 @@ B.a5d=new A.b6w(0,"none")
 B.z7=new A.Ly(0,"pop")
 B.mX=new A.Ly(1,"doNotPop")
 B.a5e=new A.Ly(2,"bubble")
-B.a5f=new A.l2("/community",null)
 B.b31=new A.l2("/settings/store/permissions",null)
 B.mY=new A.l2(null,null)
+B.a5f=new A.l2(null,"community-wide")
 B.zq=new A.aw(16,16,B.iz,null)
 B.aw=new A.aw(10,null,null,null)
 B.ber=new A.v("\u4e0a\u7dda\u4e2d\u2026",null,null,null,null,null,null,null,null,null,null)
