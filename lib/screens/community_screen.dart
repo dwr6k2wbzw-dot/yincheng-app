@@ -751,7 +751,7 @@ class _EditCardSheetState extends State<_EditCardSheet> {
       await widget.api.saveCard(widget.storeId, name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro);
       final igNow = _ig.text.trim().replaceFirst(RegExp('^@'), '');
       if (_hours.text.trim() != (widget.card.hours ?? '') || igNow != (widget.card.ig ?? '')) {
-        await widget.api.saveCardMore(widget.storeId, hours: _hours.text, ig: igNow);
+        await widget.api.saveCardMore(widget.storeId, hours: _hours.text, ig: igNow, expect: (widget.card.hours, widget.card.ig));
       }
       notifyCommunityChanged(widget.storeId, CommunityChange.posts);
       if (mounted) Navigator.pop(context, true);

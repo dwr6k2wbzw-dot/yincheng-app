@@ -161,7 +161,7 @@ class _FakeApi extends CommunityApi {
   }
 
   @override
-  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig, required (String?, String?) expect}) async {
     calls.add('more ${hours ?? '-'}/${ig ?? '-'}');
     return null;
   }

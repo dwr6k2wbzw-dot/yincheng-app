@@ -748,13 +748,14 @@ class CommunityApi {
   Future<CommunityFeedPage> feed(String storeId,
       {String? category, DateTime? before, bool mine = false, bool local = false, String? q}) async {
     final query = (q ?? '').trim();
+    // 同區、搜尋有用到才送：雲端還是舊版（0334 之前）時，一般動態照樣讀得到（Codex）
     final r = await _db.rpc('community_feed', params: {
       'p_store': storeId,
       'p_category': category,
       'p_before': before?.toUtc().toIso8601String(),
       'p_mine': mine,
-      'p_local': local,
-      'p_q': query.isEmpty ? null : query,
+      if (local) 'p_local': true,
+      if (query.isNotEmpty) 'p_q': query,
     });
     final j = r as Map;
     return CommunityFeedPage([
@@ -783,11 +784,23 @@ class CommunityApi {
     return _create(storeId, category, title, body, clientId, photos, need);
   }
 
-  // 一支函式送出（ops 0334）：照片、徵求欄位和貼文同一筆，失敗整筆不算
+  // 有徵求欄位才用 0334 的新函式（照片、欄位和貼文同一筆，失敗整筆不算）；
+  // 沒填欄位照舊用原本的兩支，雲端還沒更新時發文也不受影響（Codex）
   Future<CommunityPost> _create(
       String storeId, String category, String title, String body, String clientId, List<Uint8List>? photos, CommunityNeed? need) async {
     _checkPost(category, title, body);
     final n = _checkNeed(category, need);
+    if (n == null) {
+      final result = await _db.rpc(photos == null ? 'community_post_create' : 'community_post_create_photos', params: {
+        'p_store': storeId,
+        'p_category': category,
+        'p_title': title.trim(),
+        'p_body': body.trim(),
+        'p_client_id': clientId,
+        if (photos != null) 'p_photos': [for (final bytes in photos) base64Encode(bytes)],
+      });
+      return CommunityPost.fromJson(result as Map);
+    }
     final result = await _db.rpc('community_post_create_more', params: {
       'p_store': storeId,
       'p_category': category,
@@ -833,7 +846,7 @@ class CommunityApi {
       'p_post': postId,
       'p_body': b,
       'p_client_id': clientId,
-      'p_reply_to': replyTo,
+      if (replyTo != null) 'p_reply_to': replyTo,
     });
     return CommunityComment.fromJson(result as Map);
   }
@@ -844,14 +857,16 @@ class CommunityApi {
   Future<CommunityStoreCard> storeCard(String storeId, String cid) async =>
       CommunityStoreCard.fromJson(await _db.rpc('community_store_card', params: {'p_store': storeId, 'p_cid': cid}) as Map);
 
-  /// 名片的營業時間、IG（ops 0334）；空白＝清掉
-  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+  /// 名片的營業時間、IG（ops 0334）；空白＝清掉。
+  /// expect：打開名片時看到的營業時間和 IG，別人先改過雲端就不存（40001 COMMUNITY_STALE）
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig, required (String?, String?) expect}) async {
     final p = communityCardMoreProblems(hours: hours, ig: ig);
     if (p.isNotEmpty) throw Exception('message: ${p.values.first}');
     return CommunityCard.fromJson(await _db.rpc('community_card_more_save', params: {
       'p_store': storeId,
       'p_hours': (hours ?? '').trim().isEmpty ? null : hours!.trim(),
       'p_ig': (ig ?? '').trim().isEmpty ? null : ig!.trim(),
+      'p_expect': {'hours': expect.$1, 'ig': expect.$2},
     }));
   }
 
@@ -1023,10 +1038,11 @@ class DemoCommunityApi extends CommunityApi {
   }
 
   @override
-  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig, required (String?, String?) expect}) async {
     if (_role(storeId) == null) throw Exception('message: 沒有權限');
     final c = _cards[storeId];
     if (c == null) throw Exception('message: 這家店還沒加入商圈');
+    if (c.hours != expect.$1 || c.ig != expect.$2) throw Exception('message: 名片剛剛被別人改過，請重新打開再改');
     final p = communityCardMoreProblems(hours: hours, ig: ig);
     if (p.isNotEmpty) throw Exception('message: ${p.values.first}');
     final h = (hours ?? '').trim(), i = (ig ?? '').trim().replaceFirst(RegExp('^@'), '');
