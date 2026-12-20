@@ -571,6 +571,19 @@ class StaffEntry {
 String payTypeLabel(String? t) => switch (t) { 'daily' => '日薪', 'monthly' => '月薪', 'hourly' => '時薪', _ => '未設定' };
 
 /// 薪率（生效日歷史；ops 0123 起可以修改、刪除、補更早的生效日）
+// 計薪以月底前最後一筆薪率為準，月中生效也不拆段。
+String rateMonthHint(DateTime from, Iterable<DateTime> otherDates) {
+  final later = otherDates.where((x) => x.isAfter(from)).toList()..sort();
+  final start = '${from.year} 年 ${from.month} 月';
+  if (later.isNotEmpty && later.first.year == from.year && later.first.month == from.month) {
+    return '$start 另有較晚生效的薪率。全月以月底前最後一筆計算，不分段。';
+  }
+  final end = later.isEmpty ? null : DateTime(later.first.year, later.first.month - 1);
+  final range = end == null ? '從$start 起' :
+      end.year == from.year && end.month == from.month ? start : '$start 至 ${end.year} 年 ${end.month} 月';
+  return '$range，建立或重新帶入時整月用這筆薪率，不分段。已發布薪資不變。';
+}
+
 class PayRate {
   final String id;
   final DateTime effectiveFrom;

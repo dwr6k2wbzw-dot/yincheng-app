@@ -80,6 +80,40 @@ class _ScheduleRepo extends DemoRepository {
   }
 }
 
+class _ReviewRepo extends _ScheduleRepo {
+  _ReviewRepo() : super(created: true);
+
+  double scheduled = 51;
+  double hourlyRate = 200;
+  String entryVersion = 'v1';
+  PayrollSettings settings = const PayrollSettings();
+
+  @override
+  Future<PayrollSettings> payrollSettings(String storeId) async => settings;
+
+  int published = 0;
+
+  @override
+  Future<PayrollReport> payrollReport(String storeId, DateTime month) async =>
+      const PayrollReport(status: 'draft', people: 1, total: 11555, complete: true);
+
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async => PayrollEstimate([
+    PayrollEstimateRow(personId: 'qa-a', name: '甲', payType: 'hourly', rate: hourlyRate, schedHours: scheduled),
+  ]);
+
+  @override
+  Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async => [
+    PayrollRow(personId: 'qa-a', name: '甲', payType: 'hourly', baseAmount: 200, updatedAtRaw: entryVersion,
+        editable: true, hours: 51, autoHours: 51, scheduleBased: true, gross: 11555, bonus: 1355),
+  ];
+
+  @override
+  Future<void> publishPayroll(String storeId, DateTime month, {PayrollReport? seen}) async {
+    published++;
+  }
+}
+
 void registerPayrollScheduleScreenTests() {
   group('薪資依班表帶入（手機）', () {
     const action = '照班表自動帶入薪資';
@@ -100,6 +134,121 @@ void registerPayrollScheduleScreenTests() {
       await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('開薪資後又改班，發布重新讀取主班表，可查看差異並取消', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.scheduled = 57.5;
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(find.text('實發預計增加 \$1,300'), findsOneWidget);
+      await tester.tap(find.text('查看差異'));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('57.5 小時'), findsWidgets);
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('班表沒變但時薪調高，發布前顯示新舊金額，取消不寫入', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.hourlyRate = 220;
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(find.textContaining(r'時薪 $200 → 時薪 $220'), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('工時薪率相同但加班算法有變，發布前先提醒，取消保留草稿', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.settings = const PayrollSettings(otMode: 'lsa');
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('加班費設定已變更'), findsOneWidget);
+      expect(find.textContaining('更新後預計實發'), findsNothing);
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('發布前別人已改明細，即使總額未變也要請店長重新確認', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.entryVersion = 'v2';
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(find.textContaining('薪資草稿已變動'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('查看差異時又改班，不沿用剛才的試算更新草稿', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      repo.scheduled = 57.5;
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      expect(find.text('實發預計增加 \$1,300'), findsOneWidget);
+      repo.scheduled = 61;
+      await tester.tap(find.widgetWithText(FilledButton, action));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('班表或薪資剛有變動'), findsOneWidget);
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+    });
+
+    testWidgets('最後確認期間又改班，不發布過期數字', (tester) async {
+      final repo = _ReviewRepo();
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      final publish = find.widgetWithText(FilledButton, '發布給員工');
+      await reveal(tester, publish);
+      await tester.tap(publish);
+      await tester.pumpAndSettle();
+      repo.scheduled = 57.5;
+      await tester.tap(find.widgetWithText(FilledButton, '發布'));
+      await tester.pumpAndSettle();
+      expect(repo.published, 0);
+      expect(repo.calls, isEmpty);
+      expect(find.textContaining('班表或薪資剛有變動'), findsOneWidget);
+    });
+
+    testWidgets('手機修改時，半小時限制貼近工時，儲存固定在可見範圍', (tester) async {
+      const row = PayrollRow(personId: 'qa-a', name: '甲', payType: 'hourly', baseAmount: 200, editable: true,
+          autoHours: 8, hours: 8, scheduleBased: true, gross: 1600, otMode: 'lsa');
+      await show(tester, _ReviewRepo(), PayrollEditScreen(membership: owner, month: month, row: row));
+      await tester.tap(find.text('修改').first);
+      await tester.pumpAndSettle();
+      final hours = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '上班時數');
+      final save = find.widgetWithText(FilledButton, '儲存');
+      expect(save.hitTestable(), findsOneWidget);
+      expect(find.text('平日加班：第 9–10 小時'), findsNothing);
+      await tester.enterText(hours, '4.2');
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(hours).decoration?.errorText, contains('4.5 小時'));
+      expect(tester.widget<FilledButton>(save).onPressed, isNull);
+      await tester.enterText(hours, '4.5');
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+      expect(save.hitTestable(), findsOneWidget);
+    });
 
     testWidgets('舊草稿缺人也不自動改掉，取消不寫入，確認一次才更新選定店月', (tester) async {
       final repo = _ScheduleRepo(created: true);

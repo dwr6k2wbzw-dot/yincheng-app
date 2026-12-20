@@ -1,0 +1,40 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/purchase_items_math.dart';
+import 'package:yincheng_ops/data/purchase_review.dart';
+
+void main() {
+  test('收貨前列出單據與品項的差額，折讓保留方向，沒品項只記帳', () {
+    final lines = [
+      PurchaseItem(name: '甲', qty: 6, unitPrice: 650),
+      PurchaseItem(name: '乙', qty: 2, unitPrice: 720),
+      PurchaseItem(name: '丙', qty: 3, unitPrice: 120),
+    ];
+    final diff = purchaseDifference(lines, '6,300')!;
+    expect(diff.entered, 6300);
+    expect(diff.items, 5700);
+    expect(diff.diff, 600);
+    expect(purchaseDifference(lines, '5699.5')!.diff, -0.5);
+    expect(purchaseDifference(lines, '5700'), isNull);
+    expect(purchaseDifference(lines, ''), isNull);
+    expect(purchaseDifference([], '1700'), isNull);
+    expect(lines.length, 3);
+  });
+
+  test('先捨入單價再計算，使用者看到的差額與實際儲存相同', () {
+    final lines = [PurchaseItem(name: '丁', qty: 4, unitPrice: 25.004)];
+    final diff = purchaseDifference(lines, '105')!;
+    expect(diff.items, 100);
+    expect(diff.diff, itemsForSave(lines, 105).last.amount);
+    expect(lines.first.unitPrice, 25.004);
+  });
+
+  test('修正數量、單位或品名時不套用原照片的入庫數量', () {
+    final original = PurchaseItem(name: '甲', qty: 6, unit: '瓶', hintStockQty: 6);
+    expect(sameReceiveLine(original, '甲', '瓶', 6), isTrue);
+    expect(sameReceiveLine(original, '甲', '瓶', 7), isFalse);
+    expect(sameReceiveLine(original, '甲', '箱', 6), isFalse);
+    expect(sameReceiveLine(original, '乙', '瓶', 6), isFalse);
+    expect(sameReceiveLine(null, '甲', '瓶', 6), isFalse);
+  });
+}

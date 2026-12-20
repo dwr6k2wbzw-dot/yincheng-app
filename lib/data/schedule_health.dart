@@ -324,3 +324,56 @@ List<String> uncoveredTimes(String? open, String? close, Iterable<String> shifts
   if (c > at && c - at >= 30) gaps.add('${t(at)}–${t(c)}');
   return gaps;
 }
+
+/// 兩個輸入入口與班表同一套跨夜規則。保留分鐘，不把 23:59 誤顯示成 24 小時。
+final _manualRange = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');
+({String value, String preview, bool fullDay})? manualShiftRange(String raw) {
+  final v = raw.trim().replaceAll('：', ':').replaceAll(RegExp(r'\s'), '').replaceAll(RegExp('[~～－—–]'), '-');
+  if (!_manualRange.hasMatch(v)) return null;
+  final a = v.substring(0, 5), b = v.substring(6);
+  final minutes = (ShiftMonth.hoursOf(v, const {}) * 60).round();
+  final duration = minutes % 30 == 0
+      ? '${minutes % 60 == 0 ? minutes ~/ 60 : minutes / 60} 小時'
+      : '${minutes >= 60 ? '${minutes ~/ 60} 小時 ' : ''}${minutes % 60} 分鐘';
+  return (value: v, preview: '$a → ${a.compareTo(b) >= 0 ? '隔日 ' : ''}$b，共 $duration', fullDay: a == b);
+}
+
+/// 排班設定、自動排班及手動週表共用。停用班別不再分配人力。
+Map<String, int> scheduleMarkNeed(StaffingNeed? s, List<String> codes) {
+  final saved = s?.marks;
+  if (saved != null) {
+    final m = {for (final c in codes) c: saved[c] ?? 0};
+    if (m.values.any((x) => x > 0) || saved.values.every((x) => x == 0)) return m;
+  }
+  return defaultMarkNeed(codes, s?.need ?? 3);
+}
+
+/// 當日人數夠也要看各班與最低正職數。跨夜時段用排班引擎的班別配對。
+({int need, List<String> notes}) scheduleDayCoverage(
+    ShiftMonth data, int day, ShiftPlanSetup setup, {required bool byCode}) {
+  final spec = setup.staffing[DateTime(data.month.year, data.month.month, day).weekday];
+  final codes = byCode ? data.options?.codes ?? const <ShiftMarkOption>[] : const <ShiftMarkOption>[];
+  final base = scheduleMarkNeed(spec, [for (final c in codes) c.mark]);
+  final byMark = setup.specialDays.containsKey(day) ? scaleMarkNeed(base, setup.specialDays[day]!) : base;
+  final need = byMark.isEmpty ? dayNeed(data.month, day, setup) : byMark.values.fold<int>(0, (a, b) => a + b);
+  final people = data.people.where((p) => ShiftMonth.isOn(data.mark(p.id, day))).toList();
+  final full = people.where((p) => p.isFull && !(setup.rules[p.id]?.planAsPart ?? false)).length;
+  final minFull = (spec?.minFull ?? 0).clamp(0, need);
+  final notes = <String>[];
+  if (byMark.isNotEmpty) {
+    final times = {for (final c in data.options!.allCodes) c.mark: c.timeRange};
+    final count = <String, int>{};
+    for (final p in people) {
+      final slot = markSlotOf(data.mark(p.id, day)!, times);
+      if (slot != null) count[slot] = (count[slot] ?? 0) + 1;
+    }
+    for (final c in codes) {
+      final missing = (byMark[c.mark] ?? 0) - (count[c.mark] ?? 0);
+      if (missing > 0) notes.add('${c.label ?? c.mark}少 $missing 人');
+    }
+  } else if (people.length < need) {
+    notes.add('少 ${need - people.length} 人');
+  }
+  if (full < minFull) notes.add('缺正職 ${minFull - full} 人');
+  return (need: need, notes: notes);
+}

@@ -31,7 +31,8 @@ import '../widgets/read_only.dart';
 /// 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出。
 /// 只有老闆（入口只給老闆、資料庫也擋）。看的是「某個月的帳」，下個月付；一打開是上個月的帳。
 class PayablesScreen extends StatefulWidget {
-  const PayablesScreen({super.key, required this.membership, this.initialMonth, this.fromCheck = false});
+  const PayablesScreen({super.key, required this.membership, this.initialMonth, this.fromCheck = false, this.openSalary = false});
+  final bool openSalary;
   final bool fromCheck;
   final Membership membership;
   /// 打開時看哪個月的帳（帳務分頁帶過來）；空白＝上個月
@@ -71,6 +72,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     super.initState();
     final m = bizMonth();
     final i = widget.initialMonth;
+    if (widget.openSalary) _tab = 'salary';
     _month = i != null ? DateTime(i.year, i.month) : DateTime(m.year, m.month - 1); // 這個月要付的是上個月的帳
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _load();
@@ -390,8 +392,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
               },
             ),
             Text(
-                '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付。'
-                '匯好了就勾起來。',
+                _tab == 'salary'
+                    ? salaryPeriodText(_month)
+                    : '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付。匯好了就勾起來。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -469,16 +472,24 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final month = _month, sid = _sid;
     // 薪資還是草稿就打開：先問一句（第二輪實測 8）
     if (on && kind == 'salary') {
-      String? status;
+      if (!_seesPayroll || !_busy.add('confirm-salary')) return;
+      final loadId = _loadId;
+      bool current() => mounted && loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
       try {
-        status = (await _repo.payrollReport(_sid, month)).status;
-      } catch (_) {
-        status = 'published'; // 讀不到就不擋
+        String? status;
+        try {
+          status = (await _repo.payrollReport(sid, month)).status;
+        } catch (_) {
+          if (current()) showMessage(context, '薪資狀態讀取失敗，請重試', error: true);
+          return;
+        }
+        if (!current()) return;
+        final w = salaryConfirmWarning(status, month.month);
+        if (w != null && !await askSalaryConfirm(context, w)) return;
+        if (!current()) return;
+      } finally {
+        _busy.remove('confirm-salary');
       }
-      if (!mounted) return;
-      final w = salaryConfirmWarning(status, month.month);
-      if (w != null && !await askSalaryConfirm(context, w)) return;
-      if (!mounted) return;
     }
     // 月結廠商還有沒核銷的（BIZ-1218 #09）：先問一句；讀不到就不擋
     if (on && kind == 'vendor') {
@@ -509,17 +520,17 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   Widget _confirmTile(String kind) {
     final on = _confirms!.contains(kind);
-    final label = payableConfirmLabels[kind]!;
+    final label = confirmSwitchTitle(kind, _month.month);
     return Card(
-      child: ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(
+      child: ReadOnlyGate(label: label, child: SwitchListTile(
         key: Key('payable-confirm-$kind'),
         value: on,
         onChanged: (v) => _setConfirm(kind, v),
-        title: Text(kind == 'vendor' ? '整月按進貨合計列款' : '${_month.month} 月$label已校對完'),
+        title: Text(label),
         subtitle: Text(
             kind == 'vendor'
                 ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
-                : on ? '已帶進待匯款；之後又改了，這裡會照最新的金額' : '校對完打開，才會把 ${_month.month} 月的$label列在這裡',
+                : salaryListingHint(on),
             style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
       )),
     );
@@ -537,7 +548,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
   List<Widget> _tabBody(List<PayableItem> items) {
     final list = payablesInTab(items, _tab);
     final out = <Widget>[];
-    if (_confirms != null && payableConfirmKinds.contains(_tab) && !usesVendorChecks(_confirms, _tab)) {
+    if ((_tab != 'salary' || _seesPayroll) && _confirms != null && payableConfirmKinds.contains(_tab) && !usesVendorChecks(_confirms, _tab)) {
       out.add(_confirmTile(_tab));
       out.add(const SizedBox(height: 8));
     }
@@ -564,9 +575,9 @@ class _PayablesScreenState extends State<PayablesScreen> {
         key: const Key('payable-waiting'),
         padding: const EdgeInsets.symmetric(vertical: 24),
         child: Text(
-            '${_month.month} 月的${payableConfirmLabels[_tab]}還沒校對完，所以還沒列在這裡。\n核對好了打開上面的「已校對完」，就會列進待匯款。',
+            '${_month.month} 月薪資尚未列入。核對好實發金額後，打開上方開關。',
             textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.warn, height: 1.5)),
+            style: TextStyle(color: AppColors.muted, height: 1.5)),
       ));
     } else if (list.isEmpty) {
       out.add(Padding(

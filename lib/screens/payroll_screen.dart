@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -7,6 +8,7 @@ import '../data/insurance.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/payroll_review.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
@@ -17,6 +19,7 @@ import '../widgets/read_only.dart';
 import '../widgets/unsaved_guard.dart';
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'payroll_settings_screen.dart';
+import 'payables_screen.dart';
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 
@@ -74,6 +77,7 @@ typedef _MonthData = ({
   PayrollReport report,
   List<PayrollRow> rows,
   PayrollEstimate? estimate,
+  ShiftPlanDraft? plan,
   Map<String, double?>? insured,
 });
 
@@ -94,7 +98,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   /// 公版、班表用「上班（V）」記號的店：沒設時間的班可以直接在這一頁設（用班別代碼的店，時間在「班別與上班時間」）
   bool get _setTimesHere => AppConfig.selfSignup && !StoreFeatures.ofStore(widget.membership.storeId).shiftCodes;
 
-  Future<_MonthData> _load() async {
+  Future<_MonthData> _load({bool autoPrepare = true}) async {
     final repo = AppScope.of(context).repo;
     final m = _month;
     final r = await Future.wait([
@@ -102,12 +106,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
       repo.payrollReport(_store, m),
       repo.payrollMonth(_store, m),
       repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
+      repo.shiftPlanDraft(_store, m).catchError((_) => null),
       // 公版：這個月適用的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）；讀不到不影響其他部分
       if (widget.insuranceCalc)
         repo.storePayRates(_store).then<Map<String, double?>?>(
             (v) => {for (final e in v.entries) e.key: insuredOn(e.value, m)},
             onError: (_) => null),
     ]);
+    final settings = r[0] as PayrollSettings;
     var report = r[1] as PayrollReport;
     var rows = r[2] as List<PayrollRow>;
     var estimate = r[3] as PayrollEstimate?;
@@ -121,7 +127,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
       for (final x in estimate?.rows ?? const <PayrollEstimateRow>[])
         if (!x.hidden && x.rate != null && x.basis != 'exempt') x.personId,
     };
-    if (report.status != null && !report.published && entries.isNotEmpty && entries.every((x) => x.scheduleBased) &&
+    if (autoPrepare && report.status != null && !report.published && entries.isNotEmpty &&
+        entries.every((x) => x.scheduleBased && !payrollOvertimeChanged(x, settings)) &&
+        payrollTypeChanges(m, rows, estimate).isEmpty &&
+        payrollScheduleChanges(rows, estimate).isEmpty &&
         rows.any((x) => x.missingRate && !x.hidden && !x.exempt && newlyRated.contains(x.personId)) &&
         _untimed(estimate) == 0 &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
@@ -140,12 +149,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
     }
     return (
       month: m,
-      settings: r[0] as PayrollSettings,
+      settings: settings,
       report: report,
       // 正職在前（2026-11-28）；沒有薪資資料、不計薪的照舊放後面
       rows: fullTimeFirst(rows, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
       estimate: estimate,
-      insured: r.length > 4 ? r[4] as Map<String, double?>? : null,
+      plan: r[4] as ShiftPlanDraft?,
+      insured: r.length > 5 ? r[5] as Map<String, double?>? : null,
     );
   }
 
@@ -208,21 +218,210 @@ class _PayrollScreenState extends State<PayrollScreen> {
       .where((x) => x.payType == 'hourly' && !x.hidden && x.basis != 'exempt')
       .fold<int>(0, (sum, x) => sum + x.untimed) ?? 0;
 
-  Future<void> _prepare(_MonthData d, bool again) async {
+  // 點發布之前別人可能已經改過兩人的明細，實發合計恰好互抵。不能只核對總額。
+  Map<String, Record> _entryVersions(_MonthData d) => {
+    for (final e in d.rows)
+      e.personId: (e.updatedAtRaw, e.hidden, e.exempt, e.missingRate, e.gross),
+  };
+
+  // 看過差異、打開確認框後若再改班或調薪，也須讓使用者重新確認。
+  Map<String, Record> _reviewInputs(_MonthData d) => {
+    'settings': (d.settings.otMode, d.settings.otRate, d.plan?.updatedAtRaw),
+    for (final e in d.estimate?.counted ?? const <PayrollEstimateRow>[])
+      'shift-${e.personId}': (e.payType, e.rate, e.schedHours, e.schedDays, e.schedPaidDays, e.untimed,
+          e.schedLsa?.toJson().toString()),
+  };
+
+  Future<_MonthData?> _review(_MonthData shown, {bool afterConfirm = false}) async {
+    if (_busy || shown.month != _month) return null;
+    final store = _store;
+    setState(() => _busy = true);
+    try {
+      final fresh = await _load(autoPrepare: false);
+      if (!mounted || shown.month != _month || store != _store) return null;
+      setState(() => _future = Future.value(fresh));
+      if (fresh.report.status != shown.report.status || fresh.report.people != shown.report.people ||
+          fresh.report.total != shown.report.total || fresh.report.visibleTotal != shown.report.visibleTotal ||
+          fresh.report.missingRate != shown.report.missingRate ||
+          !mapEquals(_entryVersions(shown), _entryVersions(fresh))) {
+        showMessage(context, '薪資草稿已變動，請重新確認。', error: true);
+        return null;
+      }
+      if (afterConfirm && !mapEquals(_reviewInputs(shown), _reviewInputs(fresh))) {
+        showMessage(context, '班表或薪資剛有變動，請重新核對後再確認。', error: true);
+        return null;
+      }
+      if (fresh.estimate == null) {
+        showMessage(context, '暫時無法核對主班表與薪資，請稍後重試。', error: true);
+        return null;
+      }
+      return fresh;
+    } catch (error) {
+      if (mounted) showMessage(context, friendlyError(error), error: true);
+      return null;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String? _overtimeChange(_MonthData d) {
+    if (!d.rows.any((r) => payrollOvertimeChanged(r, d.settings))) return null;
+    final rule = d.settings.otMode == 'lsa'
+        ? '依勞基法試算加班與假日加給'
+        : '月薪加班每小時 ${ntdExact(d.settings.otRate)}，時薪、日薪不另加計班表加給';
+    return '加班費設定已變更。重新帶入後，$rule。';
+  }
+
+  String _typeChange(PayTypeChange c) => [
+    '${c.row.name}　${payrollTypeLabel(c.row.payType)} ${c.row.baseAmount == null ? '未設定' : ntdExact(c.row.baseAmount!)}'
+        ' → ${payrollTypeLabel(c.next)} ${ntdExact(c.nextRate)}',
+    if (c.removed.isNotEmpty)
+      '會清除${c.removed.map((e) => '${e.name} ${ntdExact(e.amount)}').join('、')}。',
+  ].join('\n');
+
+  String _detail(PayrollChange c) {
+    final row = c.row, unit = row.payType == 'daily' ? '天' : '小時';
+    return [
+      '${row.name}　${row.autoSource}帶入 ${_n(c.previous)} → 主班表 ${_n(c.scheduled)} $unit',
+      if (c.manual != null) '保留手動調整的 ${_n(c.manual!)} $unit',
+      if (c.extrasChanged) '加班或假日加給有變動',
+      if (c.projected != null && row.gross != null)
+        '實發 ${ntd(row.gross!)} → 預計 ${ntd(c.projected!)}',
+    ].join('\n');
+  }
+
+  /// null 取消、true 更新並留在草稿、false 保留現值再進入發布確認。
+  Future<bool?> _reviewChanges(_MonthData d, List<PayrollChange> changes, List<PayTypeChange> switches,
+      String? overtimeChange) {
+    final total = d.report.total;
+    final rates = {for (final s in d.estimate!.counted) s.personId: s.rate};
+    final canSum = _owner && total != null && switches.isEmpty && overtimeChange == null && !d.estimate!.hasHidden &&
+        rates.length == d.rows.where((x) => !x.exempt).length &&
+        _untimed(d.estimate) == 0 &&
+        d.rows.every((x) => !x.hidden && (x.exempt || (rates[x.personId] == x.baseAmount &&
+            x.otMode == d.settings.otMode && (x.payType != 'monthly' || x.otMode != 'fixed' || x.otRate == d.settings.otRate)))) &&
+        changes.every((c) => c.projected != null && c.row.gross != null);
+    final delta = canSum ? changes.fold<int>(0, (n, c) => n + c.projected! - c.row.gross!.round()) : null;
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('payroll-review-changes'),
+        scrollable: true,
+        title: Text(changes.isEmpty ? '薪資或計薪方式有變動' : '有 ${changes.length} 人的班表與薪資草稿不同'),
+        content: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+          Text('${d.month.year} 年 ${d.month.month} 月・${widget.membership.storeName}'),
+          if (delta != null && total != null) ...[
+            const SizedBox(height: 10),
+            Text('目前草稿實發 ${ntd(total)}'),
+            Text('更新後預計實發 ${ntd(total + delta)}'),
+            Text(delta == 0 ? '預計實發總額不變' : '實發預計${delta > 0 ? '增加' : '減少'} ${ntd(delta.abs())}',
+                style: const TextStyle(fontWeight: AppFont.heading)),
+            if (widget.attendanceEnabled && d.rows.any((r) => !r.exempt && r.payType == 'monthly' && !r.otManual))
+              const Text('月薪加班費先按草稿試算，更新後請再核對新核准的加班。'),
+          ],
+          if (changes.isNotEmpty)
+            ExpansionTile(
+              tilePadding: EdgeInsets.zero,
+              title: const Text('查看差異'),
+              children: [
+                for (final c in changes)
+                  Padding(padding: const EdgeInsets.only(bottom: 10), child: Align(
+                      alignment: Alignment.centerLeft, child: Text(_detail(c)))),
+              ],
+            ),
+          if (overtimeChange != null)
+            Padding(padding: const EdgeInsets.only(top: 10), child: Text(overtimeChange)),
+          for (final c in switches)
+            Padding(padding: const EdgeInsets.only(top: 10), child: Text(_typeChange(c))),
+          const SizedBox(height: 10),
+          const Text('更新後仍是草稿，手動時數與天數會保留。發布前請再核對。'),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('保留目前草稿，繼續確認')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text(_prepareLabel)),
+        ],
+      ),
+    );
+  }
+
+  /// 只讀取排班草稿已排的工時，與薪資草稿及主班表分開。未設定的時間不當作完整金額。
+  Future<void> _planPreview(_MonthData d) async {
+    final plan = d.plan;
+    if (plan == null || d.estimate == null || _busy) return;
+    final store = _store;
+    setState(() => _busy = true);
+    try {
+      final values = await Future.wait<dynamic>([_repo.shiftMonth(store, d.month), _repo.shiftMarkTimes(store)]);
+      if (!mounted || d.month != _month || store != _store) return;
+      final sm = values[0] as ShiftMonth, times = values[1] as List<ShiftMarkTime>;
+      final codes = {for (final c in sm.options?.allCodes ?? const <ShiftMarkOption>[])
+        if (c.timeRange != null) c.mark: ShiftMonth.hoursOf(c.timeRange, const {})};
+      final lines = <String>[];
+      for (final r in d.estimate!.counted) {
+        final marks = plan.plan[r.personId];
+        if (marks == null || r.rate == null) continue;
+        var days = 0, seconds = 0, untimed = 0;
+        for (final e in marks.entries) {
+          if (ShiftMonth.isLeave(e.value)) {
+            days++;
+          } else if (ShiftMonth.isOn(e.value)) {
+            days++;
+            final date = DateTime(d.month.year, d.month.month, e.key);
+            final range = e.value == 'V' || e.value == 'O' ? markTimeOn(times, e.value, date) : e.value;
+            final hours = ShiftMonth.hoursOf(range, codes);
+            if (hours == 0) untimed++;
+            seconds += (hours * 3600).round();
+          }
+        }
+        final h = (seconds / 1800).round() / 2;
+        final salary = switch (r.payType) {
+          'daily' => '$days 天（含特休）　${ntd(roundYuan(days * r.rate!))}',
+          'hourly' => '${_n(h)} 小時　${ntd(roundYuan(h * r.rate!))}${untimed > 0 ? '（另有 $untimed 班未設時間）' : ''}',
+          _ => '月薪　${ntd(r.rate!)}',
+        };
+        lines.add('${r.name}　$salary');
+      }
+      await showDialog<void>(context: context, builder: (ctx) => AlertDialog(
+        title: Text('${d.month.month} 月排班草稿預估'),
+        scrollable: true,
+        content: Text([
+          '只列草稿中可查看且已設薪資的人。僅估底薪，未計加給、獎金、扣款與手動調整。',
+          if (lines.isEmpty) '尚無可試算的人員。' else ...lines,
+        ].join('\n\n')),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('關閉'))],
+      ));
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _prepare(_MonthData shown, bool again, {bool reviewedChanges = false}) async {
+    final d = await _review(shown, afterConfirm: reviewedChanges);
+    if (d == null || !mounted) return;
+    final switches = payrollTypeChanges(d.month, d.rows, d.estimate);
     final month = d.month;
     final untimed = _untimed(d.estimate);
-    if ((again || untimed > 0) &&
+    final confirm = again || untimed > 0 || d.plan != null;
+    if (confirm &&
         !await _confirm(
             '${month.year} 年 ${month.month} 月薪資',
             [
               _basis,
               if (untimed > 0) '有 $untimed 班沒設時間，這些班不會算進時數。',
-              if (again) '會更新薪率和計薪方式，保留手動調整的時數、天數、加給、獎金和勞健保。',
+              if (d.plan != null) '${month.month} 月另有排班草稿，尚未算入。只使用主班表，包含尚未公布的修改。',
+              if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
+              if (_overtimeChange(d) case final message?) message,
+              for (final c in switches) _typeChange(c),
               if (!_owner && d.rows.any((x) => x.hidden)) '你自己的薪資要請老闆帶入。',
             ].join('\n\n'),
             _prepareLabel)) {
       return;
     }
+    if (!mounted || _busy || month != _month) return;
+    if (confirm && await _review(d, afterConfirm: true) == null) return;
     if (!mounted || _busy || month != _month) return;
     final store = _store;
     await _run(() async {
@@ -232,17 +431,36 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 發布前彙總只給老闆看總額，以免店長反推自己的薪水。
-  Future<void> _publish(_MonthData d) async {
+  Future<void> _publish(_MonthData shown) async {
+    final d = await _review(shown);
+    if (d == null || !mounted) return;
     final month = d.month, r = d.report;
-    if (!await _confirm('發布 ${month.month} 月薪資', '發布後員工看得到自己的薪資單，而且不能再改（要改得請老闆重新開啟）。', '發布', facts: [
+    final changes = payrollScheduleChanges(d.rows, d.estimate, settings: d.settings);
+    final switches = payrollTypeChanges(month, d.rows, d.estimate);
+    final overtimeChange = _overtimeChange(d);
+    final changed = changes.isNotEmpty || switches.isNotEmpty || overtimeChange != null;
+    if (changed) {
+      final decision = await _reviewChanges(d, changes, switches, overtimeChange);
+      if (decision == null || !mounted || month != _month) return;
+      if (decision) {
+        await _prepare(d, true, reviewedChanges: true);
+        return;
+      }
+    }
+    if (!await _confirm('發布 ${month.month} 月薪資', '員工會看到自己的薪資單。發布不會匯款，要修改請老闆重新開啟。', '發布', facts: [
       '店別：${widget.membership.storeName}',
       '年月：${month.year} 年 ${month.month} 月',
       '計薪人數：${r.people} 人',
       '不計薪人數：${d.rows.where((x) => x.exempt).length} 人',
+      if (changed) '已選擇保留目前草稿，未帶入最新變動。',
+      if (d.plan != null) '未套用的排班草稿不計入本次薪資。',
+      if (_untimed(d.estimate) > 0) '主班表有 ${_untimed(d.estimate)} 班未設時間，不計入時薪工時。',
       if (_owner && r.total != null) '薪資總額：${ntd(r.total!)}',
     ], warns: payrollPublishWarnings(month, bizToday(), d.rows, d.estimate))) {
       return;
     }
+    if (!mounted || month != _month || _busy) return;
+    if (await _review(d, afterConfirm: true) == null || !mounted) return;
     // 帶確認框上的人數、總額：之後有人改了就不發布（GPT CR-HR-17），_run 會重讀
     await _run(() => _repo.publishPayroll(_store, month, seen: r), '已發布');
   }
@@ -325,7 +543,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-          Expanded(child: Text('${month.month} 月薪資預估（照班表）', style: TextStyle(color: AppColors.muted))),
+          Expanded(child: Text('${month.month} 月薪資預估（扣款前應發）', style: TextStyle(color: AppColors.muted))),
           if (e.published) Text('已發布', style: TextStyle(color: AppColors.good, fontSize: AppType.small)),
         ]),
         const SizedBox(height: 2),
@@ -336,7 +554,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         const SizedBox(height: 10),
         Row(children: [part('monthly', '月薪'), part('daily', '日薪'), part('hourly', '時薪')]),
         const SizedBox(height: 10),
-        Text('應發＝扣勞健保前。月薪算整月，日薪、時薪照班表的天數、時數；月份過完、薪資有填的改用填的；發布後改用實際應發。',
+        Text('月薪算整月，日薪、時薪依主班表計算。月份結束後優先用已填的薪資草稿。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         if (_owner)
           Padding(
@@ -411,7 +629,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
                         Text(
                             [
                               r.howLabel,
-                              if ((r.extra ?? 0) != 0) '獎金、加班等 ＋${ntd(r.extra!)}',
+                              // extra 已含 howLabel 列出的加班、假日加成，這裡只列其餘收入。
+                              if (roundYuan(r.extra ?? 0) > roundYuan(r.lsaExtra ?? 0))
+                                '其他收入 ＋${ntd(roundYuan(r.extra ?? 0) - roundYuan(r.lsaExtra ?? 0))}',
                               if (r.untimed > 0 && r.basis == 'schedule') '${r.untimed} 班沒設時間',
                             ].join('・'),
                             style: TextStyle(
@@ -450,6 +670,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
   /// locked：載入中（切月、重新整理）或正在做事，所有按鈕都先停用
   Widget _summary(_MonthData d, bool locked) {
     final r = d.report, s = d.settings, rows = d.rows, month = d.month;
+    final actual = AppScope.of(context).memberships.where((m) => m.storeId == _store).firstOrNull;
+    final accounts = actual != null && actual.sees('accounts') && actual.sees('payroll')
+        ? actual.inArea('accounts') : null;
     final hidden = rows.any((x) => x.hidden);
     final missing = r.missingNames.isNotEmpty || r.missingRate > 0;
     final missingCount = r.missingNames.isNotEmpty ? r.missingNames.length : r.missingRate;
@@ -491,7 +714,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         const SizedBox(height: 8),
         Wrap(spacing: 24, runSpacing: 8, children: [
           // 一個要計薪的人都沒有：不是「待補齊」（實測 1210 #26）
-          _figure('薪資總計', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 && !missing ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
+          _figure('${month.month} 月薪資（扣款後實發）', r.total != null ? ntd(r.total!) : (hidden ? '—' : r.people == 0 && !missing ? '這個月沒有要計薪的人' : '待補齊薪資資料')),
           if (r.costTotal != null) _figure('人事成本', ntd(r.costTotal!)),
           _figure('營業額', r.revenue != null ? ntd(r.revenue!) : '—'),
           _figure('人事成本率', pct(r.costRate)),
@@ -500,7 +723,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (r.costTotal != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('薪資總計＝實際入帳；人事成本＝實際入帳＋代扣的勞健保、所得稅（不含雇主負擔的勞健保、6% 勞退）',
+            child: Text('人事成本＝實發＋代扣的勞健保、所得稅，不含雇主負擔的勞健保及 6% 勞退。',
                 key: const Key('payroll-cost-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
         if (hidden)
@@ -620,6 +843,17 @@ class _PayrollScreenState extends State<PayrollScreen> {
           if (r.published && _owner) OutlinedButton(onPressed: locked ? null : () => _reopen(month), child: const Text('重新開啟')),
           OutlinedButton.icon(
               onPressed: locked ? null : () => _export(d), icon: const Icon(Icons.ios_share, size: 18), label: const Text('匯出薪資表')),
+          if (_owner && accounts != null && accounts.role == Role.owner && !month.isAfter(bizMonth()))
+            TextButton(
+              key: const Key('payroll-open-payables'),
+              onPressed: locked ? null : () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => PayablesScreen(membership: accounts, initialMonth: month, openSalary: true),
+                ));
+                if (mounted && _month == month) _reload();
+              },
+              child: Text('查看 ${month.month} 月薪資待匯款'),
+            ),
         ]),
       ]),
     );
@@ -659,6 +893,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
     }
     final edited = (r.payType == 'daily' && r.daysEdited) || (r.payType == 'hourly' && r.hoursEdited);
     final auto = r.payType == 'daily' ? r.autoDays : r.autoHours, unit = r.payType == 'daily' ? '天' : '小時';
+    final parts = r.gross == null || r.missingRate || r.exempt
+        ? null
+        : payrollBreakdown(PayrollSlip.fromPayrollRow(r, month, widget.membership.storeName));
     final info = Text(r.missingRate
           ? '應計薪但還沒帶入（沒有薪資，或薪資是之後才加的）${_owner && !published ? '・點這裡可設為不計薪' : ''}'
           : r.exempt
@@ -666,10 +903,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
               : [
                   payrollTypeLabel(r.payType) + (r.baseAmount != null ? ' ${ntd(r.baseAmount!)}' : ''),
                   if (_qty(r).isNotEmpty) _qty(r),
-                  // 「支出 −$2,052」整段不斷行：放不下就整段到下一行，不會只剩一個「−」留在上一行
-                  if (r.bonus + r.extras.income != 0) _noBreak('獎金等 ＋${ntd(r.bonus + r.extras.income)}'),
-                  if (r.insurance + r.deduction + r.extras.deduction != 0)
-                    _noBreak('支出 −${ntd(r.insurance + r.deduction + r.extras.deduction)}'),
+                  if (parts != null && (parts.additional != 0 || parts.deductions > 0)) ...[
+                    _noBreak('底薪 ${ntd(parts.base)}'),
+                    if (parts.additional > 0) _noBreak('加給等 ＋${ntd(parts.additional)}'),
+                    if (parts.additional < 0) _noBreak('進位調整 ${ntd(parts.additional)}'),
+                    if (parts.deductions > 0) _noBreak('支出 ${ntdLess(parts.deductions)}'),
+                  ],
                 ].join('・'));
     return ListTile(
       contentPadding: EdgeInsets.zero,
@@ -683,6 +922,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
             ]),
       trailing: Text(r.exempt ? '' : (r.gross == null ? '—' : ntd(r.gross!)),
+          semanticsLabel: r.gross == null || r.exempt ? null : '實發 ${ntd(r.gross!)}',
           style: TextStyle(fontSize: AppType.title, color: r.gross == null ? AppColors.bad : AppColors.text)),
       onTap: locked
           ? null
@@ -739,6 +979,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ],
+              if (d.plan != null && !d.report.published)
+                SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('薪資使用主班表，包含尚未公布的修改。${d.month.month} 月另有排班草稿，尚未算入。'),
+                  if (d.estimate != null)
+                    TextButton(onPressed: locked ? null : () => _planPreview(d), child: const Text('看草稿預估')),
+                ])),
               if (d.estimate != null) ...[_estimateCard(d.month, d.estimate!, locked: locked), const SizedBox(height: 8)],
               if (d.report.status == null)
                 SectionCard(
@@ -950,11 +1196,14 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   }
 
   /// 各欄位的小數位數與上限，照 ops 0110 payroll_entries 欄位定義：
-  /// 天數 numeric(4,1) 0–31；時數 0–744、加班 0–400（都要 0.5 的倍數，見 [_halfError]）；金額 numeric(10,2)
+  /// 天數 numeric(4,1) 0–31；時數 0–744、加班 0–400（都要 0.5 的倍數）；金額 numeric(10,2)
   String? _error(TextEditingController c) {
     final (decimals, max) = _rules[c]!;
     final e = payrollNumberError(c.text, decimals: decimals, max: max);
     if (e != null) return e;
+    final halfHour = (c == _qty && r.payType == 'hourly') || c == _ot1 || c == _ot2 ||
+        (c != _lHolDays && _lsaCtrls.contains(c));
+    if (halfHour && !isHalfHour(_parse(c) ?? 0)) return '請以半小時為單位，例如 4 或 4.5 小時';
     if (c == _lHolDays && (_parse(c) ?? 0) % 1 != 0) return '只能填整數天數（例如 1、2）';
     return null;
   }
@@ -1005,7 +1254,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     for (final (c, kind) in _fields) {
       if (_error(c) != null) return kind;
     }
-    return _halfError != null ? '時數' : null;
+    return null;
   }
 
   /// 畫面上現在填的其他項目（日薪制不扣勞健保）
@@ -1146,7 +1395,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     final extra = roundYuan(now.extra(payType: r.payType, base: r.baseAmount, otMode: r.otMode));
     final unit = daily ? '日薪÷8' : '時薪';
     return [
-      _head('加班、休息日、國定假日（$lsaNote）'),
+
       Text(
           '上班${daily ? '天數' : '時數'}已經照${daily ? '日薪' : '時薪'}算過，這裡只算加發的部分。'
           '一天超過 8 小時算加班；週一到週日第 6 個上班日當休息日，第 7 個比照國定假日。',
@@ -1197,20 +1446,6 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           child: Text('這個月加發 ${ntd(extra)}（$lsaNote）', key: const Key('lsa-extra'), style: const TextStyle(fontSize: AppType.body)),
         ),
     ];
-  }
-
-  /// 時數、加班時數只能 0.5 的倍數（老闆 2026-11-15）
-  String? get _halfError {
-    final fields = [
-      if (r.payType == 'hourly') _parse(_qty),
-      if (r.payType == 'monthly') _parse(_ot1),
-      if (r.payType == 'monthly' && _lsa) _parse(_ot2),
-      if (r.lsaApplies) ...[
-        for (final c in [_lOt1, _lOt2, _lR1, _lR2, _lR3]) _parse(c),
-        if (r.payType == 'hourly') _parse(_lHol),
-      ],
-    ];
-    return fields.any((v) => v != null && !isHalfHour(v)) ? '時數只能填 0.5 小時的倍數（例如 4、4.5）' : null;
   }
 
   int? get _preview => payrollTotal(
@@ -1447,26 +1682,45 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     final g = _preview;
     return UnsavedGuard(dirty: () => _snap() != _start, busy: _saving, child: Scaffold(
       appBar: AppBar(title: Text('${r.name}・${widget.month.month} 月')),
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-        SegmentedButton<bool>(
-          segments: const [
-            ButtonSegment(value: true, label: Text('薪資單'), icon: Icon(Icons.receipt_long_outlined)),
-            ButtonSegment(value: false, label: Text('修改'), icon: Icon(Icons.edit_outlined)),
-          ],
-          selected: {_showSlip},
-          onSelectionChanged: (v) => setState(() => _showSlip = v.first),
+      body: Column(children: [
+        Expanded(
+          child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('薪資單'), icon: Icon(Icons.receipt_long_outlined)),
+                ButtonSegment(value: false, label: Text('修改'), icon: Icon(Icons.edit_outlined)),
+              ],
+              selected: {_showSlip},
+              onSelectionChanged: (v) => setState(() => _showSlip = v.first),
+            ),
+            const SizedBox(height: 12),
+            if (_showSlip) ..._slipTab() else ..._form(unit),
+          ]),
         ),
-        const SizedBox(height: 12),
-        if (_showSlip) ..._slipTab() else ..._form(unit, g),
+        if (!_showSlip)
+          SafeArea(top: false, child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+              // 數字格式不對時不顯示新的試算，避免使用者把部分數字誤認為實發。
+              _blocked != null
+                  ? Text('實際入帳金額：$_blocked格式待修正，暫不計算',
+                      style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, color: AppColors.bad))
+                  : Text('實際入帳金額 ${g == null ? '—' : ntd(g)}',
+                      style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+              const SizedBox(height: 6),
+              FilledButton(
+                  onPressed: _saving || _blocked != null ? null : _save, child: Text(_saving ? '儲存中…' : '儲存')),
+            ]),
+          )),
       ]),
     ));
   }
 
-  List<Widget> _form(String unit, int? g) => [
+  List<Widget> _form(String unit) => [
         InfoLine(
             text: '${payrollTypeLabel(r.payType)} ${r.baseAmount == null ? '（沒有薪資）' : ntd(r.baseAmount!)}',
             icon: Icons.payments_outlined,
-            detail: '薪資在「員工資料」點人改；改完回這裡按「照班表自動帶入薪資」。'),
+            detail: '到「⋯ → 員工」改薪資後，回上一頁按「照班表自動帶入薪資」。'),
         if (r.payType != 'monthly')
           _num(_qty, r.payType == 'daily' ? '上班天數' : '上班時數',
               helper: _auto == null
@@ -1498,7 +1752,14 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 ].join('；'),
                 style: TextStyle(color: f.untimed > 0 ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
         ],
-        if (r.lsaApplies) ..._lsaForm(),
+        if (r.lsaApplies)
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: const Text('加班、休息日與假日加給'),
+            subtitle: Text('${_lsaCtrls.any((c) => _error(c) != null) ? '請展開修正時數' : ntd(roundYuan(_lsaNow.extra(payType: r.payType, base: r.baseAmount, otMode: r.otMode)))}・$lsaNote'),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: _lsaForm(),
+          ),
         if (r.payType == 'monthly') ...[
           if (_lsa) ...[
             _num(_ot1, '加班時數：每次前 2 小時（×1.34）'),
@@ -1508,11 +1769,6 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           // ops 0127：核准的加班自動帶入；手動改過的不會被蓋掉，可以一鍵改回
           if (r.autoOtHours != null) _approvedOt(r),
         ],
-        if (_halfError != null)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text(_halfError!, style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
-          ),
         _head('收入（有填金額的才會出現在薪資單上）'),
         _num(_att, '全勤獎金'),
         _num(_bonus, '獎金'),
@@ -1533,16 +1789,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ..._itemRows(false),
         TextField(controller: _note, enabled: r.editable, maxLength: 200, decoration: const InputDecoration(labelText: '備註（薪資單上看得到）')),
         TextField(controller: _reason, enabled: r.editable, maxLength: 200, decoration: const InputDecoration(labelText: '修改原因（記在修改紀錄，可空白）')),
-        const SizedBox(height: 12),
-        // 數字格式不對時不顯示新的試算（避免看起來像算好了）
-        _blocked != null
-            ? Text('實際入帳金額：$_blocked格式待修正，暫不計算',
-                style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading, color: AppColors.bad))
-            : Text('實際入帳金額 ${g == null ? '—' : ntd(g)}',
-                style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
-        const SizedBox(height: 16),
-        FilledButton(
-            onPressed: _saving || _blocked != null ? null : _save, child: Text(_saving ? '儲存中…' : '儲存')),
+
       ];
 }
 

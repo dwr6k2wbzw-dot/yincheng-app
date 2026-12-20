@@ -143,6 +143,11 @@ void registerVendorQuickBrowserTests() {
       expect(button.right, lessThan(tester.getTopLeft(find.text(r'$987,654,321')).dx));
       await _tap(tester, 'check-fill-$longName');
       expect(_key('quick-amount'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(_key('check-fill-$longName'), findsOneWidget);
+      expect(_key('check-paper'), findsNothing);
+      expect(_key('quick-amount'), findsNothing);
       await _close(tester);
     });
 
@@ -181,6 +186,7 @@ void registerVendorQuickBrowserTests() {
       expect(done.rows.single.cents, 120000);
       expect((await service.load('另一家')).legacyConfirmed, isTrue);
       expect(_key('check-payables'), findsOneWidget);
+      expect(find.text('回廠商清單'), findsOneWidget);
       await _tap(tester, 'check-another');
       expect(find.text('已確認 2 / 2 家'), findsOneWidget);
       expect(_key('check-fill-$_vendor'), findsNothing);

@@ -6,6 +6,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payables.dart';
+import 'package:yincheng_ops/data/payroll.dart' show PayrollReport;
 import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/screens/store_ledger_screen.dart';
 import 'package:yincheng_ops/screens/vendor_check_screen.dart';
@@ -47,6 +48,16 @@ class _LedgerRepo extends DemoRepository {
   }
 }
 
+class _FailedSalary extends _LedgerRepo {
+  int writes = 0;
+  @override
+  Future<PayrollReport> payrollReport(String storeId, DateTime month) async => throw StateError('離線');
+  @override
+  Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on) async {
+    writes++;
+  }
+}
+
 final _month = DateTime(2025, 11);
 final _owner = Membership(storeId: 'test-store', storeName: '測試店', role: Role.owner, displayName: '測試者');
 
@@ -68,6 +79,24 @@ Future<void> _show(WidgetTester tester, _LedgerRepo repo, {Membership? actual}) 
 
 void registerVendorLedgerBrowserTests() {
   const link = Key('payable-vendor-checks');
+
+  testWidgets('讀取薪資失敗不把草稿當作已發布，也不寫入待匯款', (tester) async {
+    final repo = _FailedSalary();
+    await _show(tester, repo);
+    final tab = find.byKey(const Key('payable-tab-salary'));
+    await tester.ensureVisible(tab);
+    await tester.tap(tab);
+    await tester.pumpAndSettle();
+    final button = find.byKey(const Key('payable-confirm-salary'));
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(repo.writes, 0);
+    expect(tester.widget<SwitchListTile>(button).value, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('待匯款僅剩已付時，仍提醒另一家未列款，按同店同月入口再返回重讀', (tester) async {
     final repo = _LedgerRepo();

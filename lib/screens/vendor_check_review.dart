@@ -22,6 +22,26 @@ extension _Review on _VendorCheckScreenState {
     final l = m.line;
     final b = m.book;
     final e = m.extra;
+    final suggestion = _groups.pairs[l?.row];
+    if (l != null && suggestion != null) {
+      final diff = l.cents - suggestion.cents;
+      return InkWell(
+        key: ValueKey('vendor-check-item-${l.row}'),
+        onTap: tap,
+        child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text('${dateText(l.date)}・可能是同一筆', style: _heading),
+            _hint('廠商 ${_slipNo(l.number)}・掌櫃 ${_slipNo(suggestion.slip)}'),
+            const SizedBox(height: 8),
+            _totals('廠商請款', l.cents, '掌櫃進貨', suggestion.cents),
+            const SizedBox(height: 6),
+            _hint('廠商${diff > 0 ? "多" : "少"}列 ${_cash(diff.abs())}・點開比對原單', color: AppColors.warn),
+          ]),
+        ),
+      );
+    }
+    final mark = b == null ? null : _check?.markFor(b);
+    final paper = paperAmountCents(mark);
     final cents = l?.cents ?? e?.cents ?? b!.cents;
     final gap = l != null && b != null ? l.cents - b.cents : 0;
     return _slipRow(
@@ -30,7 +50,14 @@ extension _Review on _VendorCheckScreenState {
       number: l?.number ?? e?.number ?? b?.slip,
       cents: cents,
       caption: [
-        m.label,
+        if (paper != null && b != null && paper != b.cents)
+          '紙本 ${_cash(paper)}，${paper > b.cents ? "多" : "少"} ${_cash((paper - b.cents).abs())}'
+        else if (m.type == 'lineOnly')
+          '未找到對應進貨'
+        else if (m.type == 'bookOnly')
+          '未找到對應帳單'
+        else
+          m.label,
         if (gap != 0) '差 ${_cash(gap.abs())}',
         if (l != null) l.sourceLabel,
       ].join('・'),
@@ -83,6 +110,7 @@ extension _Review on _VendorCheckScreenState {
   Future<void> _all(VendorCheck v, List<VendorCheckMatch> items, String title) async {
     final picked = await _choose(title, items, (m) => [
       if (m.book != null) _query(m.book!),
+      if (_groups.pairs[m.line?.row] case final other?) _query(other),
       if (m.line != null) '${m.line!.number} ${_cash(m.line!.cents)}',
       if (m.extra != null) '${m.extra!.number} ${_cash(m.extra!.cents)}',
     ].join(' '), _item);
@@ -142,7 +170,8 @@ extension _Review on _VendorCheckScreenState {
       final no = l?.number ?? e!.number;
       final cents = l?.cents ?? e!.cents;
       final same = v.rows.where((b) => b.day == day && b.cents == cents).length;
-      final go = await _ask('已確認這筆交易？', '開啟進貨草稿', [
+      final alternatives = _groups.candidates(m);
+      final go = await _ask(alternatives.isEmpty ? '已確認這筆交易？' : '確定是不同的單據？', '開啟進貨草稿', [
         Text(v.vendor, style: _heading),
         _gap,
         _pair('日期', dateText(day)),
@@ -150,6 +179,10 @@ extension _Review on _VendorCheckScreenState {
         _pair('金額', _cash(cents)),
         _gap,
         if (same > 0) ...[_hint('已有 $same 筆同日同額進貨，請先排除重複登記。', color: AppColors.warn), _gap],
+        if (alternatives.isNotEmpty) ...[
+          _hint('掌櫃同日另有 ${alternatives.length} 筆金額不同的進貨。只在確定是不同交易時補登。', color: AppColors.warn),
+          _gap,
+        ],
         Text(cents < 0 ? '請確認退貨或折讓已發生，且未重複登記。' : '請確認已收貨，並查過重複登記、跨期與退貨。'),
         _gap,
         _hint('離開對帳頁前往進貨表單。在進貨表單儲存後才會入帳。'),
@@ -185,7 +218,11 @@ extension _Review on _VendorCheckScreenState {
     final possible = e == null ? <VendorCheckRow>[] : v.rows.where((row) =>
         number.isNotEmpty && row.normalized == number || row.cents == e.cents && row.day == e.date).toList();
     final canAdd = external && b == null && !sameNumber && !m.waiting && _thisMonth(l?.date ?? e!.date);
-    final chosen = await _sheet<String>(context, m.label, (sheet) {
+    final alternatives = _groups.candidates(m);
+    final title = alternatives.isNotEmpty ? '同日進貨，請先比對'
+        : m.type == 'lineOnly' ? '未找到對應進貨'
+        : m.type == 'bookOnly' ? '未找到對應帳單' : m.label;
+    final chosen = await _sheet<String>(context, title, (sheet) {
       Widget option(String action, String title, {bool main = false}) => Padding(
         padding: const EdgeInsets.only(top: 10),
         child: _button(title, () => Navigator.pop(sheet, action),
@@ -198,6 +235,17 @@ extension _Review on _VendorCheckScreenState {
           Text('電子帳單・${l.sourceLabel}', style: _heading),
           _hint(v.statement!.filename),
           _slipRow(date: l.date, number: l.number, cents: l.cents, caption: '廠商請款'),
+        ],
+        if (l != null && alternatives.isNotEmpty) ...[
+          _hint('同日有 ${alternatives.length} 筆進貨金額不同。點選進貨查看原單，不會自動合併。', color: AppColors.warn),
+          for (final other in alternatives.take(3))
+            _slipRow(
+              key: ValueKey('vendor-check-compare-${other.id}'),
+              date: other.day, number: other.slip, cents: other.cents,
+              caption: '掌櫃進貨・廠商${l.cents > other.cents ? "多" : "少"}列 ${_cash((l.cents - other.cents).abs())}',
+              onTap: () => Navigator.pop(sheet, 'see:${other.id}'),
+            ),
+          if (alternatives.length > 3) option('allDay', '查看同日所有候選'),
         ],
         if (e != null) ...[
           _slipRow(date: e.date, number: e.number, cents: e.cents, caption: '手上的紙本'),
@@ -236,7 +284,7 @@ extension _Review on _VendorCheckScreenState {
           if (b != null && mark != null && mark.status != 'ok' && mark.status != 'waiting')
             option('clear', '差異已處理，清除紙本註記'),
           if (b != null && b.source == 'app' && !m.matched) option('edit', '查看或更正原進貨'),
-          if (canAdd) option('add', '開啟補登草稿'),
+          if (canAdd) option('add', alternatives.isEmpty ? '開啟補登草稿' : '分開處理，準備補登'),
           if (e != null) ...[
             option('waitExtra', m.waiting ? '已收到回覆，繼續核對' : '先標成待廠商回覆'),
             option('remove', '已確認，解除這張差異'),
@@ -252,8 +300,11 @@ extension _Review on _VendorCheckScreenState {
       ];
     });
     if (!mounted || chosen == null || v != _check) return;
-    if (chosen.startsWith('see:')) {
-      final id = chosen.substring(4);
+    if (chosen == 'allDay' || chosen.startsWith('see:')) {
+      final id = chosen == 'allDay' ? (await _choose('選擇當日進貨', alternatives, _query,
+          (b, tap) => _slipRow(date: b.day, number: b.slip, cents: b.cents, caption: '掌櫃進貨', onTap: tap)))?.id
+          : chosen.substring(4);
+      if (id == null || !mounted || v != _check) return;
       final row = [..._result!.issues, ..._result!.matched].where((i) => i.book?.id == id).firstOrNull;
       if (row != null) await _review(v, row);
       return;

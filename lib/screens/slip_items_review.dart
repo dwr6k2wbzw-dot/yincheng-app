@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 
 import '../data/models.dart';
 import '../data/purchase_items_math.dart';
+import '../data/purchase_review.dart';
 import '../theme.dart';
 import '../widgets/format.dart';
 import '../widgets/number_field.dart';
@@ -18,6 +19,7 @@ class SlipItemsReview extends StatelessWidget {
     required this.amount,
     required this.onChanged,
     this.enabled = true,
+    this.photo = true,
   });
 
   /// 不含「其他差額」那一行
@@ -27,6 +29,7 @@ class SlipItemsReview extends StatelessWidget {
   final TextEditingController amount;
   final ValueChanged<List<PurchaseItem>> onChanged;
   final bool enabled;
+  final bool photo;
 
   Future<void> _edit(BuildContext context, int? index) async {
     final old = index == null ? null : items[index];
@@ -45,6 +48,17 @@ class SlipItemsReview extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return Align(
+        alignment: Alignment.centerLeft,
+        child: TextButton.icon(
+          key: const Key('slip-item-add'),
+          onPressed: enabled ? () => _edit(context, null) : null,
+          icon: const Icon(Icons.add, size: 18),
+          label: const Text('補品項（選填）'),
+        ),
+      );
+    }
     return Container(
       key: const Key('slip-items'),
       margin: const EdgeInsets.only(top: 10),
@@ -54,7 +68,7 @@ class SlipItemsReview extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.sm),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('照片讀到的品項（${items.length} 項）', style: const TextStyle(fontWeight: FontWeight.w600)),
+        Text(photo ? '照片讀到的品項（${items.length} 項）' : '進貨品項（${items.length} 項）', style: const TextStyle(fontWeight: FontWeight.w600)),
         Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
           child: Text('點一行可以改或刪掉；存檔後會更新進貨報價。',
@@ -86,9 +100,9 @@ class SlipItemsReview extends StatelessWidget {
         ValueListenableBuilder<TextEditingValue>(
           valueListenable: amount,
           builder: (context, v, _) {
-            final total = itemsTotal(items);
-            final entered = double.tryParse(v.text.replaceAll(',', '').trim());
-            final diff = entered == null ? 0.0 : round2(entered - total);
+            final preview = purchaseDifference(items, v.text);
+            final total = itemsTotal(itemsForSave(items, 0).where((it) => !isDiffLine(it.name)));
+            final diff = preview?.diff ?? 0.0;
             return Padding(
               padding: const EdgeInsets.only(top: 4),
               child: Text(
@@ -153,24 +167,25 @@ class _ItemDialogState extends State<_ItemDialog> {
     final name = _name.text.trim();
     final qty = double.tryParse(_qty.text.replaceAll(',', '').trim());
     setState(() {
-      _nameErr = name.isEmpty ? '請填品名' : null;
+      _nameErr = name.isEmpty ? '請填品名' : isDiffLine(name) ? '這是系統保留的差額名稱，請換個品名' : null;
       _qtyErr = qty == null || qty <= 0 ? '請填數量' : null;
     });
-    if (_nameErr != null || _qtyErr != null) return;
+    if (_nameErr != null || _qtyErr != null || qty == null) return;
     final price = double.tryParse(_price.text.replaceAll(',', '').trim());
     final base = widget.item;
+    final keepHint = sameReceiveLine(base, name, _unit.text, qty);
     Navigator.pop(
       context,
       _EditResult.save(PurchaseItem(
         name: name,
-        qty: qty!,
+        qty: qty,
         unit: _unit.text.trim().isEmpty ? null : _unit.text.trim(),
         unitPrice: price,
-        source: base?.source ?? 'manual',
+        source: 'manual',
         sure: true,
         decided: true,
-        hintProductId: base?.hintProductId,
-        hintStockQty: base?.hintStockQty,
+        hintProductId: keepHint ? base?.hintProductId : null,
+        hintStockQty: keepHint ? base?.hintStockQty : null,
       )),
     );
   }

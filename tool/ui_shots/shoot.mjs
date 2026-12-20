@@ -9,7 +9,8 @@ const p = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFa
 p.on('pageerror', (e) => console.log('pageerror', e.message));
 await p.goto(url, { waitUntil: 'networkidle' });
 await p.waitForTimeout(6000); // 等 Flutter 與中文字型載入
-const tabs = Number(process.env.TABS || 5);
+// 老闆帳號有六個分頁，進貨與庫存和班表要各自截圖。
+const tabs = Number(process.env.TABS || 6);
 for (let i = 0; i < tabs; i++) {
   await p.mouse.click((390 / tabs) * (i + 0.5), 844 - 40);
   await p.waitForTimeout(2500);
@@ -24,5 +25,34 @@ for (let i = 0; i < tabs; i++) {
   await p.screenshot({ path: `${out}/tab${i}-c.png` });
   for (let k = 0; k < 20; k++) await p.mouse.wheel(0, -5000);
   await p.waitForTimeout(800);
+}
+// 僅操作本機示範版。用讀屏標籤進入內頁，不用猜按鈕的座標。
+// 舊版可能沒有捷徑，找不到時仍保留原本的首頁截圖。
+if (tabs === 6 && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
+  for (const [tab, label, name] of [
+    [5, /^\d+ 月薪資$/, 'payroll'],
+    [4, /月結對帳/, 'monthly'],
+    [4, /^庫存$/, 'stock'],
+  ]) {
+    const page = await b.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2,
+      locale: 'zh-TW', timezoneId: 'Asia/Taipei' });
+    try {
+      await page.goto(url, { waitUntil: 'networkidle' });
+      const placeholder = page.locator('flt-semantics-placeholder');
+      await placeholder.waitFor({state:'attached', timeout:12000});
+      await placeholder.dispatchEvent('click');
+      await page.waitForTimeout(2500);
+      await page.mouse.click(390 / tabs * (tab + 0.5), 804);
+      await page.waitForTimeout(1600);
+      const target = page.getByRole('button', { name: label }).or(page.getByText(label)).first();
+      await target.click({ timeout: 4500 });
+      await page.waitForTimeout(1600);
+      await page.screenshot({ path: `${out}/${name}.png` });
+    } catch (error) {
+      console.warn('略過內頁', name, error.message.split('\n')[0]);
+    } finally {
+      await page.close();
+    }
+  }
 }
 await b.close();

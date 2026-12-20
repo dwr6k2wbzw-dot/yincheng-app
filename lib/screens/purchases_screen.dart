@@ -11,6 +11,7 @@ import '../data/models.dart';
 import '../data/sales_tax.dart';
 import '../data/purchase_items_math.dart';
 import '../data/purchase_slip.dart';
+import '../data/purchase_review.dart';
 import '../data/repository.dart';
 import '../data/vendor_rules.dart';
 import '../theme.dart';
@@ -994,6 +995,7 @@ class PurchaseFormScreen extends StatefulWidget {
     required this.membership,
     this.editing,
     this.stockReceive,
+    this.selectPhoto,
     this.initialVendor,
     this.initialSlipNo,
     this.initialDate,
@@ -1014,6 +1016,9 @@ class PurchaseFormScreen extends StatefulWidget {
 
   /// 存好後問要不要把品項加進庫存（0203；測試可以指定，預設只在公版）
   final bool? stockReceive;
+
+  /// 測試時可依序提供兩張不同的單據，不開啟手機相機。
+  final Future<String?> Function(bool fromLibrary)? selectPhoto;
   @override
   State<PurchaseFormScreen> createState() => _PurchaseFormScreenState();
 }
@@ -1022,6 +1027,7 @@ class PurchaseFormScreen extends StatefulWidget {
 class _PurchaseDraft {
   const _PurchaseDraft(
       {required this.requestId,
+      this.photoRequestId,
       required this.paidBy,
       this.date,
       required this.dateTouched,
@@ -1029,6 +1035,12 @@ class _PurchaseDraft {
       required this.vendor,
       required this.slipNo,
       this.photoSlipNo,
+      this.photoVendor,
+      this.photoAmount,
+      this.photoCategory,
+      this.photoDate,
+      this.dateBeforePhoto,
+      this.itemsTouched = false,
       required this.amount,
       required this.isReturn,
       required this.memo,
@@ -1038,6 +1050,7 @@ class _PurchaseDraft {
       this.inputInvoice = false,
       this.inputTouched = false});
   final String requestId;
+  final String? photoRequestId;
   final String paidBy;
   final DateTime? date;
   final bool dateTouched;
@@ -1045,6 +1058,9 @@ class _PurchaseDraft {
   final String vendor;
   final String slipNo;
   final String? photoSlipNo;
+  final String? photoVendor, photoAmount, photoCategory;
+  final DateTime? photoDate, dateBeforePhoto;
+  final bool itemsTouched;
   final String amount;
   final bool isReturn;
   final String memo;
@@ -1071,6 +1087,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   final _memo = TextEditingController();
   // 同一張表單只產生一次：網路重送時資料庫會以這個 id 擋下重複（帶回沒存的內容時沿用原本那個）
   String _requestId = const Uuid().v4();
+  // 同張照片重試沿用路徑。換照片須換路徑，否則上次上傳成功、存檔失敗時會誤用舊圖。
+  String? _photoRequestId;
   // 新增到一半離開（按到返回、切到別頁）：內容先留著，下次進來帶回（只留在這次開著的 App 裡，重開 App 就沒了）
   static final _drafts = <String, _PurchaseDraft>{};
   // 留著的內容照「登入的人＋店」分開：同一支手機換人登入，不會帶到別人填到一半的（Codex 審查）
@@ -1170,6 +1188,27 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool _discard = false; // 選了「不要了」：離開時不留草稿
   // 品項明細（0087，老闆 2026-11-01：拍照辨識 → 品項 → 庫存）
   List<PurchaseItem> _items = [];
+  bool _itemsTouched = false;
+  bool _hadItems = false;
+  bool get _receive => widget.stockReceive ?? AppConfig.selfSignup;
+  // 既有明細可能已經入庫，修改進貨只開放替「原本完全沒品項」的單補登。
+  bool get _review => _receive && _itemsLoaded && !_hadItems;
+  void _discardAutoItems() {
+    // 已手動改過一行時，其他沒有改的辨識結果仍應該跟舊照片一起撤回。
+    _items = _itemsTouched ? _items.where((it) => it.source == 'manual').toList() : [];
+    _itemsTouched = _items.isNotEmpty;
+  }
+  final _reviewKey = GlobalKey();
+  late final String? _openedBy;
+  late final String _openedStore;
+  bool get _sameSession {
+    if (!mounted) return false;
+    final app = AppScope.of(context);
+    return _openedBy == app.repo.currentUserId &&
+        _openedStore == widget.membership.storeId &&
+        (app.current == null || app.current!.storeId == _openedStore);
+  }
+
   List<CostCategory> _cats = [];
   bool _itemsLoaded = true; // 修改時：讀得到原本的明細才能改（讀不到就不動明細）
   bool _reading = false; // 正在辨識照片
@@ -1188,8 +1227,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     super.didChangeDependencies();
     if (_started) return;
     _started = true;
-    _draftKey =
-        '${AppScope.of(context).repo.currentUserId ?? ''}|${widget.membership.storeId}';
+    _openedBy = AppScope.of(context).repo.currentUserId;
+    _openedStore = widget.membership.storeId;
+    _draftKey = '${_openedBy ?? ''}|$_openedStore';
     // 補登的草稿和日常新增分開，也不能帶到另一期或另一張單。
     if (_fromCheck) {
       _draftKey += '|check|${[
@@ -1276,6 +1316,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (e != null) {
       try {
         _items = withoutDiffLine(await repo.purchaseItems(e.id));
+        _hadItems = _items.isNotEmpty;
       } catch (_) {
         _itemsLoaded = false;
       }
@@ -1286,6 +1327,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final d = e == null ? _drafts[_draftKey] : null;
     if (d != null) {
       _requestId = d.requestId;
+      _photoRequestId = d.photoRequestId;
       _paidBy = d.paidBy;
       _date = d.date ?? _date;
       _dateTouched = d.dateTouched;
@@ -1293,6 +1335,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _vendor.text = d.vendor;
       _slipNo.text = d.slipNo;
       _photoSlipNo = d.photoSlipNo;
+      _photoVendor = d.photoVendor;
+      _photoAmount = d.photoAmount;
+      _photoCategory = d.photoCategory;
+      _photoDate = d.photoDate;
+      _dateBeforePhoto = d.dateBeforePhoto;
+      _itemsTouched = d.itemsTouched;
       _amount.text = d.amount;
       _isReturn = d.isReturn;
       _memo.text = d.memo;
@@ -1367,6 +1415,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       ? false
       : widget.editing == null
           ? _photo != null ||
+              _items.isNotEmpty ||
               _slipNo.text.trim().isNotEmpty ||
               _amount.text.trim().isNotEmpty ||
               _vendor.text.trim().isNotEmpty
@@ -1416,6 +1465,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     setState(() {
       _restored = false;
       _requestId = const Uuid().v4();
+      _photoRequestId = null;
       _paidBy = 'vendor';
       _dateTouched = false;
       _category = null;
@@ -1428,6 +1478,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _photo = null;
       _noReceipt = false;
       _items = [];
+      _itemsTouched = false;
       _readSeq++;
       _reading = false;
       _readMsg = null;
@@ -1447,12 +1498,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     if (widget.editing == null && !_saved && _ready) {
       final has = !_discard &&
           (_photo != null ||
+              _items.isNotEmpty ||
               _slipNo.text.trim().isNotEmpty ||
               _amount.text.trim().isNotEmpty ||
               _vendor.text.trim().isNotEmpty);
       if (has) {
         _drafts[_draftKey] = _PurchaseDraft(
             requestId: _requestId,
+            photoRequestId: _photoRequestId,
             paidBy: _paidBy,
             date: _date,
             dateTouched: _dateTouched,
@@ -1460,6 +1513,12 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             vendor: _vendor.text,
             slipNo: _slipNo.text,
             photoSlipNo: _photoSlipNo,
+            photoVendor: _photoVendor,
+            photoAmount: _photoAmount,
+            photoCategory: _photoCategory,
+            photoDate: _photoDate,
+            dateBeforePhoto: _dateBeforePhoto,
+            itemsTouched: _itemsTouched,
             amount: _amount.text,
             isReturn: _isReturn,
             memo: _memo.text,
@@ -1648,14 +1707,20 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   Future<void> _pickPhoto({bool fromLibrary = false}) async {
     String? photo;
     try {
-      photo = await pickSlipImage(fromLibrary: fromLibrary);
+      photo = await (widget.selectPhoto?.call(fromLibrary) ??
+          pickSlipImage(fromLibrary: fromLibrary));
     } catch (e) {
       if (mounted) showMessage(context, '照片讀取失敗：$e', error: true);
       return;
     }
-    if (photo == null || !mounted) return;
+    if (photo == null || !mounted || _saving || _saved || !_sameSession) return;
     setState(() {
-      if (_fromCheck && widget.initialLineId != null) _requestId = const Uuid().v4();
+      // 相機取消不改表單。拿到下一張時先撤回前一張的自動值，即使後續辨識失敗也不能混單。
+      if (_photo != null) _undoPhotoFill();
+      _discardAutoItems();
+      _noReceipt = false;
+      _photoErr = null;
+      _photoRequestId = const Uuid().v4();
       _photo = photo;
     });
     await _readSlip(photo);
@@ -1672,8 +1737,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       final r = await AppScope.of(context)
           .repo
           .readSlip(widget.membership.storeId, photo);
-      if (!mounted || seq != _readSeq) return;
-      await _applyReading(r);
+      if (!mounted || seq != _readSeq || !_sameSession) return;
+      await _applyReading(r, seq);
     } catch (e) {
       if (!mounted || seq != _readSeq) return;
       setState(() {
@@ -1685,14 +1750,58 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     }
   }
 
-  /// 把辨識結果填進表單：已經填了的欄位不蓋掉。
-  /// 老闆 2026-11-13：畫面不再顯示品項明細；照片讀到的品項留在背後，存檔時一起存，用來更新「進貨報價」。
-  Future<void> _applyReading(SlipReading r) async {
+  /// 自己填過的資料和新照片不一致時才詢問。月結補登的來源資料仍須依原單核對。
+  Future<void> _applyReading(SlipReading r, int seq) async {
     final filled = <String>[];
+    final vendor = (r.vendor ?? '').trim().isEmpty ? null : _matchVendor(r.vendor!);
+    final cat = r.category == null ? null : _categoryFor(r.category!);
+    final total = double.tryParse(_amount.text.replaceAll(',', ''));
+    final now = DateTime.now();
+    final date = r.date;
+    final validDate = date != null && !date.isBefore(DateTime(now.year, now.month - 2)) &&
+        !date.isAfter(DateTime(now.year, now.month + 2, 0));
+    final differentVendor = !_fromCheck && vendor != null && vendor.isNotEmpty &&
+        _vendor.text.trim().isNotEmpty && _vendor.text.trim() != vendor;
+    final differentNumber = !_fromCheck && r.vendorSlipNo != null &&
+        _slipNo.text.trim().isNotEmpty && _slipNo.text.trim() != r.vendorSlipNo;
+    final differentAmount = !_fromCheck && total != null && (r.total ?? 0) > 0 && total != r.total;
+    final differentDate = !_fromCheck && validDate && _dateTouched && _date != null && !isSameDay(_date!, date!);
+    final differentCat = cat != null && _category != null && _category != cat;
+    final changes = [
+      if (differentVendor) '廠商　${_vendor.text} → $vendor',
+      if (differentNumber) '單號　${_slipNo.text} → ${r.vendorSlipNo}',
+      if (differentAmount) '金額　${ntdExact(total!)} → ${ntdExact(r.total!)}',
+      if (differentDate) '日期　${dateText(_date!)} → ${dateText(date!)}',
+      if (differentCat) '類別　改用${r.category}',
+      if (_itemsTouched) '手動調整的品項共 ${_items.length} 項，改用照片後剩 ${r.items.length} 項',
+    ];
+    var replace = false;
+    if (changes.isNotEmpty) {
+      replace = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: const Text('這些欄位要改用照片的內容嗎？'),
+          content: SingleChildScrollView(child: Text(changes.join('\n'))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('保留手動內容')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('改用照片內容')),
+          ],
+        ),
+      ) == true;
+      if (!mounted || seq != _readSeq || !_sameSession) return;
+    }
     setState(() {
-      if (r.items.isNotEmpty) _items = r.items; // 換照片就換成新照片讀到的
-      if (r.vendor != null && _vendor.text.trim().isEmpty) {
-        _vendor.text = _matchVendor(r.vendor!);
+      if (replace) {
+        if (differentVendor) _vendor.clear();
+        if (differentNumber) _slipNo.clear();
+        if (differentAmount) _amount.clear();
+        if (differentDate) _dateTouched = false;
+        if (differentCat) _category = null;
+        _itemsTouched = false;
+      }
+      if (!_itemsTouched) _items = withoutDiffLine(r.items);
+      if (vendor != null && _vendor.text.trim().isEmpty) {
+        _vendor.text = vendor;
         _photoVendor = _vendor.text;
         filled.add('廠商');
       }
@@ -1718,10 +1827,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (d != null && _date != null && _dateTouched && !isSameDay(d, _date!)) {
         dateNote = '單據日期是 ${d.month}/${d.day}，跟你選的進貨日期不同，請確認。';
       } else if (d != null && _date != null) {
-        final today = DateTime.now();
-        final ok = !d.isBefore(DateTime(today.year, today.month - 2, 1)) &&
-            !d.isAfter(DateTime(today.year, today.month + 2, 0));
-        if (ok && !isSameDay(d, _date!)) {
+        if (validDate && !isSameDay(d, _date!)) {
           _dateBeforePhoto ??= _date;
           _date = DateTime(d.year, d.month, d.day);
           _photoDate = _date;
@@ -1729,7 +1835,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         }
       }
       if (r.category != null && _category == null) {
-        final c = _categoryFor(r.category!);
+        final c = cat;
         if (c != null) {
           _category = c;
           _photoCategory = c;
@@ -1741,13 +1847,15 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           }
         }
       }
-      _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty;
+      _readFailed = !r.demoOnly && r.items.isEmpty && filled.isEmpty && changes.isEmpty;
       _readMsg = [
         if (filled.isNotEmpty)
           '已帶入${filled.join('、')}，請對照單據核對。'
         else if (!_readFailed && !r.demoOnly)
           '欄位都已經填了，沒有更動。',
-        if (r.items.isNotEmpty)
+        if (_itemsTouched)
+          '已保留手動調整的品項，請再核對數量和單價。'
+        else if (r.items.isNotEmpty)
           AppConfig.selfSignup
               ? '讀到 ${r.items.length} 個品項，列在下面。'
               : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
@@ -1768,7 +1876,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _photoSlipNo = null;
     if (_photoAmount != null && _amount.text == _photoAmount) _amount.clear();
     if (_photoCategory != null && _category == _photoCategory) _category = null;
-    if (_photoDate != null &&
+    if (!_dateTouched && _photoDate != null &&
         _date != null &&
         isSameDay(_date!, _photoDate!) &&
         _dateBeforePhoto != null) {
@@ -1807,7 +1915,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             Icon(Icons.photo_camera_outlined, color: AppColors.primary),
             const SizedBox(width: 12),
             const Expanded(
-              child: Text('送貨單／發票照片（必附）',
+              child: Text('拍單自動帶入',
                   style: TextStyle(fontWeight: FontWeight.w600)),
             ),
           ]),
@@ -1884,17 +1992,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       child: const Text('再讀一次')),
               ]),
             ),
-          // 第四份報告 Q27（老闆 2026-12-07 選 B）：公版存檔前看得到、改得到照片讀到的品項；兩家店照 11/13 不顯示
-          if (AppConfig.selfSignup &&
-              !_reading &&
-              _items.isNotEmpty &&
-              (widget.editing == null || _itemsLoaded))
-            SlipItemsReview(
-              items: withoutDiffLine(_items),
-              amount: _amount,
-              enabled: !_saving,
-              onChanged: (v) => setState(() => _items = v),
-            ),
           if (_photo != null &&
               StoreFeatures.ofStore(widget.membership.storeId).vendorSlips &&
               !_isReturn)
@@ -1916,7 +2013,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             TextButton(
               onPressed: () => setState(() {
                 _photo = null;
-                _items = []; // 那張照片讀到的品項也不要了
+                _discardAutoItems();
                 _readSeq++; // 丟掉還在讀的結果
                 _reading = false;
                 _readMsg = null;
@@ -1934,9 +2031,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 _noReceipt = v ?? false;
                 if (_noReceipt) _photoErr = null;
               }),
-              title:
-                  const Text(AppConfig.selfSignup ? '沒有單據可以拍' : '缺憑（沒有單據可拍）'),
-              subtitle: const Text('沒有照片時一定要勾選才能儲存',
+              key: const Key('purchase-manual'),
+              title: const Text('無單據手動記帳'),
+              subtitle: const Text(AppConfig.selfSignup ? '沒有單據可以拍，請勾選後填寫下方欄位' : '缺憑（沒有單據可拍）',
                   style: TextStyle(fontSize: AppType.small)),
             ),
           if (_photoErr != null && _photo == null && !_noReceipt)
@@ -2034,7 +2131,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool _checkInline(double? raw) {
     setState(() {
       _photoErr = widget.editing == null && _photo == null && !_noReceipt
-          ? '請拍照或選照片附上單據；沒有單據請勾「沒有單據可以拍」'
+          ? '請附上單據照片，或勾選「無單據手動記帳」'
           : null;
       _catErr = _category == null ? '請選進貨類別' : null;
       _amountErr = raw == null || raw <= 0 ? '請填大於 0 的金額' : null;
@@ -2052,37 +2149,44 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     return first == null;
   }
 
-  /// 存好進貨後問要不要把照片讀到的品項加進庫存（0203，公版）：
-  /// 「入庫存」→ 換成加進庫存的畫面，一行一行確認（進貨表單照樣回報「存好了」）；
-  /// 「不入庫存」→ 這張單每一行都記成不入庫存（跟加進庫存頁每一行選「不入庫存」同一套），不再留在「待入庫」
-  /// （老闆 2026-12-09：原本是「稍後／現在確認」，改成「不入庫存／入庫存」兩個選項）
+  /// 只有明確選擇只記帳才寫入跳過決定，返回與稍後都保留待辦。
   Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines,
       bool isReturn, String vendor) async {
+    final recent = !_date!.isBefore(bizToday().subtract(const Duration(days: 30)));
     final now = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
       builder: (c) => AlertDialog(
-        title: Text(isReturn ? '要從庫存扣掉嗎？' : '要加進庫存嗎？'),
-        content: Text(isReturn
-            ? '這張單讀到 ${lines.length} 項品項。選「扣庫存」一行一行確認後，庫存就會扣掉；'
-                '選「不扣庫存」，這張單就不動庫存，也不會留在「待入庫」。'
-            : '這張單讀到 ${lines.length} 項品項。選「入庫存」一行一行確認後，庫存就會加上去；'
-                '選「不入庫存」，這張單就不加進庫存，也不會留在「待入庫」。'),
+        scrollable: true,
+        title: Text(isReturn ? '退貨已記帳，要扣庫存嗎？' : '進貨已記帳，要入庫嗎？'),
+        content: Text('共 ${lines.length} 項，逐項確認後才會${isReturn ? '扣除' : '增加'}庫存。'
+            '\n\n${recent ? '稍後可到庫存頁的「待入庫」繼續。' : '這張已超過 30 天，不會出現在待入庫，請現在確認。'}'
+            '選「這張只記帳」就不再提醒。'),
         actions: [
           TextButton(
               key: const Key('stock-receive-skip'),
               onPressed: () => Navigator.pop(c, false),
-              child: Text(isReturn ? '不扣庫存' : '不入庫存')),
+              child: const Text('這張只記帳')),
+          if (recent)
+            TextButton(
+                key: const Key('stock-receive-later'),
+                onPressed: () => Navigator.pop(c),
+                child: const Text('稍後處理')),
           FilledButton(
               key: const Key('stock-receive-now'),
               onPressed: () => Navigator.pop(c, true),
-              child: Text(isReturn ? '扣庫存' : '入庫存')),
+              child: Text(isReturn ? '現在扣庫存' : '現在入庫')),
         ],
       ),
     );
     if (!mounted) return;
-    if (now != true) {
-      await skipStockReceive(AppScope.of(context), purchaseId);
+    if (now != true || !_sameSession || storeReadOnly(context)) {
+      if (now == false && _sameSession && !storeReadOnly(context)) {
+        final done = await skipStockReceive(AppScope.of(context), purchaseId);
+        if (!done && mounted && _sameSession) {
+          showMessage(context, '已記帳，未能取消入庫提醒，請到庫存頁確認。', error: true);
+        }
+      }
       if (mounted) Navigator.pop(context, true);
       return;
     }
@@ -2106,6 +2210,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
 
   Future<void> _save() async {
     if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
+    if (!_sameSession) {
+      showMessage(context, '店別或登入身分已變更，請回清單重新打開。', error: true);
+      return;
+    }
+    if (storeReadOnly(context)) {
+      showReadOnlyNotice(context);
+      return;
+    }
     final slip = _slipNo.text.trim();
     if (slip.runes.length > 100 || slip.startsWith('待補-') || RegExp(r'[\x00-\x1f\x7f]').hasMatch(slip)) {
       showMessage(context, '請填單據上的完整單號，最多 100 字。不確定可以留空。', error: true);
@@ -2130,7 +2242,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       }
       // 新增進貨一定要附照片；沒有照片要勾「缺憑」（老闆 2026-10-12；修改舊資料不檢查）
       if (widget.editing == null && _photo == null && !_noReceipt) {
-        showMessage(context, '請拍照或選照片附上單據；沒有單據請勾選「缺憑」', error: true);
+        showMessage(context, '請附上單據照片，或勾選「無單據手動記帳」', error: true);
         return;
       }
     }
@@ -2182,6 +2294,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         }
       }
     }
+    if (!_sameSession || storeReadOnly(context)) {
+      setState(() => _saving = false);
+      showMessage(context, '店別或權限已變更，請回清單重新打開。', error: true);
+      return;
+    }
     final rows = itemsForSave(_items, raw);
     final name = _vendor.text.trim();
     final known = _sups.where((s) => s.name == name).firstOrNull;
@@ -2212,7 +2329,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               ? checkPurchaseRequestId(widget.membership.storeId, widget.initialVendor!,
                   widget.initialDate!, widget.initialLineId!)
               : _requestId,
-          photoRequestId: _fromCheck ? _requestId : null,
+          photoRequestId: _photo == null ? null : _photoRequestId,
           vendorCheck: _fromCheck ? _checkVersion! : null,
           slipDraft: StoreFeatures.ofStore(widget.membership.storeId).vendorSlips,
           slipVendor: name.isEmpty ? null : name,
@@ -2226,7 +2343,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (itemsToSave != null) app.stockRevision.value++;
       // 有進項發票（ops 0288）：進貨存好之後另外記；沒存到不影響進貨本身
       final inputChanged = widget.editing == null ? _inputInvoice : _inputInvoice != _inputStart;
-      if (_inputVisible && inputChanged) {
+      if (mounted && _sameSession && _inputVisible && inputChanged) {
         try {
           await app.repo.setPurchaseInputInvoice(savedId, _inputInvoice);
         } catch (e) {
@@ -2237,16 +2354,22 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _saved = true;
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
         if (widget.editing == null) _drafts.remove(_draftKey);
-        showMessage(context, widget.editing != null ? '已修改' : '已新增',
-            top: AppConfig.selfSignup);
+        if (!_sameSession) {
+          Navigator.pop(context, true);
+          return;
+        }
+        final feedback = widget.editing != null
+            ? '已修改'
+            : _receive && rows.isEmpty
+                ? '已記${isReturn ? '退貨' : '進貨'} ${ntdExact(raw)}，未登庫存'
+                : '已新增';
+        showMessage(context, feedback, top: AppConfig.selfSignup);
         // 公版（0203，老闆 2026-12-06）：照片讀到品項的新進貨，存好馬上問要不要加進庫存（店員逐行確認）
         final stockLines = [
           for (final it in rows)
             if (!isDiffLine(it.name) && !it.toStock) it
         ];
-        if ((widget.stockReceive ?? AppConfig.selfSignup) &&
-            widget.editing == null &&
-            stockLines.isNotEmpty) {
+        if (_review && stockLines.isNotEmpty) {
           await _askReceive(savedId, stockLines, isReturn, name);
           return;
         }
@@ -2286,6 +2409,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             if (!snap.hasData)
               return const Center(child: CircularProgressIndicator());
             final (cats, sups) = snap.data!;
+            final diff = _review ? purchaseDifference(_items, _amount.text) : null;
             return ListView(padding: const EdgeInsets.all(16), children: [
               if (widget.editing != null && !_itemsLoaded)
                 Container(
@@ -2435,6 +2559,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   ],
                   onChanged: (v) => setState(() {
                     _category = v;
+                    _photoCategory = null;
                     _catErr = null;
                     // 只有一家預設廠商、而且還沒填廠商時自動帶入（例：水果＝德哥）
                     // 依合併後類別比對；零用金時排除「零用金不帶廠商」來源類別的廠商（與提示一致）
@@ -2530,9 +2655,27 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                             ? null
                             : _amountErr,
                   ),
-                  onChanged: (_) =>
-                      setState(() => _amountErr = null), // 品項明細的差額跟著變
+                  onChanged: (_) => setState(() {
+                    _photoAmount = null;
+                    _amountErr = null;
+                  }),
                 ),
+                if (_review && !_reading) ...[
+                  SlipItemsReview(
+                    key: _reviewKey,
+                    items: withoutDiffLine(_items),
+                    photo: _photo != null && !_itemsTouched,
+                    amount: _amount,
+                    enabled: !_saving,
+                    onChanged: (v) => setState(() {
+                      _items = v;
+                      _itemsTouched = true;
+                    }),
+                  ),
+                  if (_items.isEmpty)
+                    Text('只填總額會記帳。要登庫存，請先補品項。',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ],
                 const SizedBox(height: 8),
                 SwitchListTile(
                   contentPadding: EdgeInsets.zero,
@@ -2562,9 +2705,27 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ),
                 const SizedBox(height: 12),
               ]),
-              const SizedBox(height: 24),
+              const SizedBox(height: 16),
+              if (diff != null)
+                Padding(
+                  key: const Key('purchase-difference'),
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('單據 ${ntdExact(diff.entered)}・品項 ${ntdExact(diff.items)}'),
+                    Text('單據${diff.diff > 0 ? '多' : '少'} ${ntdExact(diff.diff.abs())}，請核對運費、稅或折讓。',
+                        style: TextStyle(color: AppColors.warn, fontWeight: FontWeight.w600)),
+                    TextButton(
+                      onPressed: _saving ? null : () {
+                        final ctx = _reviewKey.currentContext;
+                        if (ctx != null) Scrollable.ensureVisible(ctx, duration: AppMotion.fast);
+                      },
+                      child: const Text('回去補品項或改金額'),
+                    ),
+                  ]),
+                ),
               FilledButton(
-                onPressed: _saving ? null : _save,
+                key: const Key('purchase-save'),
+                onPressed: _saving || _reading ? null : _save,
                 style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52)),
                 child: _saving
@@ -2572,8 +2733,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                         width: 22,
                         height: 22,
                         child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Text('儲存',
-                        style: TextStyle(fontSize: AppType.title)),
+                    : Text(diff == null ? '儲存' : '列為其他差額並儲存',
+                        style: const TextStyle(fontSize: AppType.title)),
               ),
             ]);
           },
@@ -2674,17 +2835,23 @@ class _NamePickerState extends State<_NamePicker> {
 
 /// 這張進貨每一行都記成「不入庫存」（跟加進庫存頁每一行選「不入庫存」同一套：productId、數量都是空的）。
 /// 失敗不擋（進貨已經存好了）：留在庫存頁的「待入庫」，之後照樣可以處理
-Future<void> skipStockReceive(AppState app, String purchaseId) async {
+Future<bool> skipStockReceive(AppState app, String purchaseId) async {
+  final user = app.repo.currentUserId;
+  final store = app.current?.storeId;
   try {
     final lines = await app.repo.stockReceiveLines(purchaseId);
     final send = [
       for (final l in lines)
         if (!l.done) StockReceiveDecision(l.itemId, null, null)
     ];
-    if (send.isEmpty) return;
+    if (send.isEmpty) return true;
+    if (user != app.repo.currentUserId || store != app.current?.storeId || app.sub.readOnly) return false;
     await app.repo.receiveStock(purchaseId, send);
     app.stockRevision.value++;
-  } catch (_) {}
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// 進貨頁一次讀回來的資料：記著是哪個月讀的（GPT63U #01）

@@ -33,7 +33,31 @@ import '../widgets/unsaved_guard.dart';
 /// - 盤點可以直接打數字、只盤一項、盤到一半離開會留著；送出一次存完（0104）
 const stockCategories = barStockCategories;
 
-String fmtQty(double q) => q == q.roundToDouble() ? q.toInt().toString() : q.toStringAsFixed(1);
+String fmtQty(double q) => fmtReceiveQty(q);
+
+String _qtyHint(Product p) => p.unit == '瓶'
+    ? '開過的打小數：3 瓶又剩 4 成＝3.4'
+    : '可以輸入兩位小數，例如 0.25 ${p.unit}';
+const _qtyError = '請輸入 0 到 9999，最多兩位小數';
+
+String _draftKeyFor(String store, String? user) => 'stock_draft_${store}_${user ?? ''}';
+
+Future<Map<String, dynamic>?> _readDraft(String key) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null) return null;
+    final d = jsonDecode(raw) as Map<String, dynamic>;
+    final at = DateTime.fromMillisecondsSinceEpoch((d['t'] as num).toInt());
+    if (DateTime.now().difference(at) > const Duration(hours: 18)) {
+      await prefs.remove(key);
+      return null;
+    }
+    return d['lines'] is Map ? d : null;
+  } catch (_) {
+    return null;
+  }
+}
 
 int _catOrder(String c, List<String> base) {
   final i = base.indexOf(c);
@@ -49,7 +73,7 @@ List<Product> _sorted(List<Product> list, List<String> base) => [...list]
 bool _isLow(Product p, double? current) => p.parLevel != null && current != null && current < p.parLevel!;
 
 /// 品項、最後盤點、（公版）盤點之後加進庫存的進貨、待入庫的進貨
-typedef _StockData = (List<Product>, Map<String, LastCount>, Map<String, StockLevel>, List<PendingStockPurchase>);
+typedef _StockData = (List<Product>, Map<String, LastCount>, Map<String, StockLevel>, List<PendingStockPurchase>, int);
 
 class StockCountsScreen extends StatefulWidget {
   const StockCountsScreen({super.key, required this.membership, this.saas});
@@ -96,6 +120,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final r = await Future.wait<dynamic>([
       repo.products(store),
       repo.stockLastCounts(store),
+      _readDraft(_draftKeyFor(store, repo.currentUserId)),
       // 公版（0203）：盤點之後加進庫存的進貨、待入庫（近 30 天）；讀不到不影響盤點
       if (_saas) repo.latestStock(store).catchError((_) => <String, StockLevel>{}),
       if (_saas)
@@ -103,11 +128,15 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             .pendingStockPurchases(store, bizToday().subtract(const Duration(days: 30)))
             .catchError((_) => <PendingStockPurchase>[]),
     ]);
+    final products = _sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership));
+    final draft = r[2] as Map<String, dynamic>?;
+    final lines = draft?['lines'] as Map?;
     return (
-      _sorted(r[0] as List<Product>, stockCategoriesOf(widget.membership)),
+      products,
       r[1] as Map<String, LastCount>,
-      _saas ? r[2] as Map<String, StockLevel> : const <String, StockLevel>{},
-      _saas ? r[3] as List<PendingStockPurchase> : const <PendingStockPurchase>[],
+      _saas ? r[3] as Map<String, StockLevel> : const <String, StockLevel>{},
+      _saas ? r[4] as List<PendingStockPurchase> : const <PendingStockPurchase>[],
+      products.where((p) => lines?[p.id] is num).length,
     );
   }
 
@@ -170,7 +199,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
   /// [always]：品項管理回來一律重讀（實測 1210 #16：停用品項後返回，清單、缺貨提醒還留著那一項）
   Future<void> _open(Widget screen, {bool always = false}) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => screen));
-    if ((changed == true || always) && mounted) _reload();
+    if ((changed == true || always || screen is StockCountScreen) && mounted) _reload();
   }
 
   @override
@@ -178,14 +207,22 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
         future: _future,
         builder: (context, snap) {
           final data = snap.data;
+          final count = data?.$1.where((p) => _cat == '全部' || p.category == _cat).length ?? 0;
+          final label = data != null && data.$5 > 0
+              ? '繼續盤點 ${data.$5}/${data.$1.length}'
+              : _cat == '全部' ? '開始盤點' : '盤點$_cat $count 項';
           // 往下捲時「開始盤點」收起來，不蓋住右邊的數量（試用報告 2026-12-02）
           return ScrollHidesFab(builder: (_, showFab) => Scaffold(
-            floatingActionButton: !showFab || data == null || data.$1.isEmpty
+            floatingActionButton: !showFab || data == null || (count == 0 && data.$5 == 0)
                 ? null
-                : ReadOnlyGate(label: '開始盤點', child: FloatingActionButton.extended(
-                    onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2, current: _currentMap(data.$1, data))),
+                : ReadOnlyGate(label: label, child: FloatingActionButton.extended(
+                    onPressed: () => _open(StockCountScreen(membership: widget.membership, products: data.$1, last: data.$2, current: _currentMap(data.$1, data),
+                        initialCategory: count == 0 ? '全部' : _cat)),
                     icon: const Icon(Icons.fact_check_outlined),
-                    label: const Text('開始盤點'),
+                    label: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * .55),
+                      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
                   )),
             body: snap.hasError
                 ? ErrorView(message: friendlyError(snap.error!), onRetry: _reload)
@@ -197,7 +234,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
       );
 
   Widget _body(_StockData data) {
-    final (products, last, _, pending) = data;
+    final (products, last, _, pending, _) = data;
     // 品項管理：老闆、店長、正職（0051，老闆 2026-10-16）＋兼職（0067，老闆 2026-10-26）
     final isMgr = widget.membership.isManager || widget.membership.role == Role.staff || widget.membership.isPartTime;
     final low = products.where((p) => _isLow(p, _current(p, data))).toList();
@@ -209,7 +246,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
       Row(children: [
         Expanded(
-            child: Text(_saas ? '目前庫存' : '最後盤點量',
+            child: Text(_saas ? '估計庫存' : '最後盤點量',
                 style: TextStyle(fontSize: AppType.small, color: AppColors.muted, letterSpacing: 2))),
         if (isMgr)
           TextButton.icon(
@@ -242,7 +279,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
         if (_saas)
           const InfoLine(
             icon: Icons.inventory_2_outlined,
-            text: '每一項是最後一次盤到的數量，加上之後加進庫存的進貨',
+            text: '上次盤點加上已入庫的進貨，未扣售出數量',
             detail: '進貨存好時一行一行確認的品項會加上去；賣掉的不會自動扣，下次盤點會校正，所以越久沒盤越不準。'
                 '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
           )
@@ -298,7 +335,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           ),
           const SizedBox(height: 12),
         ],
-        // 缺貨提醒
+        // 低於安全量仍可能有庫存，零才是已用完。
         if (low.isNotEmpty) ...[
           Container(
             padding: const EdgeInsets.all(16),
@@ -311,7 +348,7 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
               Row(children: [
                 Icon(Icons.warning_amber_rounded, color: AppColors.bad, size: 20),
                 const SizedBox(width: 8),
-                Text('缺貨提醒・${low.length} 項', style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w700)),
+                Text('低於安全量・${low.length} 項', style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w700)),
               ]),
               const SizedBox(height: 8),
               for (final p in low)
@@ -322,7 +359,9 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
                     Text(p.name),
                     Text.rich(TextSpan(children: [
                       TextSpan(
-                          text: '剩 ${fmtReceiveQty(_current(p, data)!)} ${p.unit}',
+                          text: _current(p, data) == 0 ? '已用完'
+                              : _current(p, data)! < 0 ? '數量為負，請盤點'
+                              : '剩 ${fmtReceiveQty(_current(p, data)!)} ${p.unit}',
                           style: TextStyle(color: AppColors.bad, fontWeight: FontWeight.w600, fontFeatures: tabular)),
                       TextSpan(
                           text: '（安全量 ${fmtQty(p.parLevel!)}・${countAge(last[p.id], who: false)}）',
@@ -513,8 +552,8 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
   String? _error;
 
   void _submit() {
-    final v = parseQty(_ctrl.text);
-    if (v == null) return setState(() => _error = '請打數量，例如 3 或 3.4');
+    final v = parseCountQty(_ctrl.text);
+    if (v == null) return setState(() => _error = _qtyError);
     Navigator.pop(context, v);
   }
 
@@ -542,7 +581,7 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
             decoration: InputDecoration(
               labelText: '現在有多少',
               suffixText: p.unit,
-              helperText: _error == null ? '開過的打小數：3 瓶又剩 4 成＝3.4' : null,
+              helperText: _error == null ? _qtyHint(p) : null,
               errorText: _error,
             ),
             onSubmitted: (_) => _submit(),
@@ -559,21 +598,23 @@ class _QuickCountSheetState extends State<_QuickCountSheet> {
   }
 }
 
-/// 開始盤點：每個品項填「整數＋剩幾成」，點過或按「同上次」（剛入庫的「同現在」、沒盤過的「確認」）才算有盤；只更新有盤的品項
+/// 盤點保留兩位小數，瓶裝可選幾成。只有輸入或按確認的品項才會送出。
 class StockCountScreen extends StatefulWidget {
-  const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.current = const {}});
+  const StockCountScreen({super.key, required this.membership, required this.products, required this.last, this.current = const {}, this.initialCategory = '全部'});
   final Membership membership;
   final List<Product> products;
   final Map<String, LastCount> last;
-  /// 上次盤點之後有加進庫存的品項：現在的量（公版，0203）。有的話預填這個、按鈕寫「同現在」
+  /// 上次盤點之後有加進庫存的品項：現在的量（公版，0203）。預填和確認按鈕使用同一個數量
   final Map<String, double> current;
+  final String initialCategory;
   @override
   State<StockCountScreen> createState() => _StockCountScreenState();
 }
 
 class _StockCountScreenState extends State<StockCountScreen> {
   final _whole = <String, int>{};
-  final _tenth = <String, int>{};
+  final _fraction = <String, int>{};
+  Map<String, double>? _cleared;
   final _done = <String>{};
   String _q = '';
   String _cat = '全部'; // 盤點時只看某一類（老闆 2026-10-27）
@@ -590,18 +631,30 @@ class _StockCountScreenState extends State<StockCountScreen> {
   String _draftKey = '';
   bool _draftStarted = false;
 
+  // 用百分之一保留收貨及上次盤點的精度，瓶裝的「幾成」只是輸入捷徑。
   void _put(String id, double qty) {
-    // 先四捨五入到 0.1 再拆整數與幾成（0.96 → 1.0，不會變成 0.9；Codex 審查）
-    final tenths = (qty * 10).round();
-    _whole[id] = tenths ~/ 10;
-    _tenth[id] = tenths % 10;
+    final units = qty < 0 ? 0 : (qty * 100).round();
+    _whole[id] = units ~/ 100;
+    _fraction[id] = units % 100;
+  }
+
+  double _baseQty(Product p) => widget.current[p.id] ?? widget.last[p.id]?.qty ?? 0;
+
+  String _keepLabel(Product p) {
+    final now = widget.current[p.id];
+    if (now != null && now < 0) return '填實際數量';
+    return countKeepLabel(
+      hasNow: now != null, hasLast: widget.last[p.id] != null,
+      amount: now == null ? null : '${fmtQty(now)} ${p.unit}',
+    );
   }
 
   @override
   void initState() {
     super.initState();
+    _cat = widget.initialCategory;
     for (final p in widget.products) {
-      _put(p.id, widget.current[p.id] ?? widget.last[p.id]?.qty ?? 0);
+      _put(p.id, _baseQty(p));
     }
   }
 
@@ -610,28 +663,21 @@ class _StockCountScreenState extends State<StockCountScreen> {
     super.didChangeDependencies();
     if (_draftStarted) return;
     _draftStarted = true;
-    _draftKey = 'stock_draft_${widget.membership.storeId}_${AppScope.of(context).repo.currentUserId ?? ''}';
+    _draftKey = _draftKeyFor(widget.membership.storeId, AppScope.of(context).repo.currentUserId);
     _restoreDraft();
   }
 
   /// 盤到一半離開（切去看訊息、被叫去忙）：已經盤的留在這支手機裡，18 小時內再進來會帶回
   Future<void> _restoreDraft() async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(_draftKey);
-      if (raw == null) return;
-      final d = jsonDecode(raw) as Map<String, dynamic>;
-      final at = DateTime.fromMillisecondsSinceEpoch((d['t'] as num).toInt());
-      if (DateTime.now().difference(at) > const Duration(hours: 18)) {
-        await _dropDraft(all: true);
-        return;
-      }
+      final d = await _readDraft(_draftKey);
+      if (d == null || !mounted) return;
       final lines = (d['lines'] as Map).cast<String, dynamic>();
       final mine = {for (final p in widget.products) p.id};
       if (d['rid'] is String && d['tried'] is Map) {
         _triedRid = d['rid'] as String;
         _triedLines = {for (final e in (d['tried'] as Map).entries) e.key as String: (e.value as num).toDouble()};
       }
-      if (!mounted) return;
       setState(() {
         for (final e in lines.entries) {
           if (!mine.contains(e.key)) {
@@ -667,30 +713,47 @@ class _StockCountScreenState extends State<StockCountScreen> {
     }
   }
 
-  /// 這次清單的草稿不要了（送出了、或清掉重盤）；不在這次清單的照樣留著。all＝整份過期，全部丟掉
-  Future<void> _dropDraft({bool all = false}) async {
+  /// 這次清單的草稿不要了（送出了、或清掉重盤）；不在這次清單的照樣留著
+  Future<void> _dropDraft() async {
     try {
-      await _writeDraft(await SharedPreferences.getInstance(), all ? const {} : _otherDraft);
+      await _writeDraft(await SharedPreferences.getInstance(), _otherDraft);
     } catch (_) {}
   }
 
   void _clearAll() {
     setState(() {
+      _cleared = {for (final id in _done) id: _qty(id)};
       _done.clear();
       _restored = 0;
       for (final p in widget.products) {
-        _put(p.id, widget.last[p.id]?.qty ?? 0);
+        _put(p.id, _baseQty(p));
       }
     });
     _dropDraft();
   }
 
-  double _qty(String id) => _whole[id]! + _tenth[id]! / 10;
-
-  void _set(String id, {int? whole, int? tenth, double? qty}) {
+  void _undoClear() {
+    final before = _cleared;
+    if (before == null) return;
     setState(() {
-      if (whole != null) _whole[id] = whole.clamp(0, 9999);
-      if (tenth != null) _tenth[id] = tenth;
+      for (final item in before.entries) {
+        _put(item.key, item.value);
+        _done.add(item.key);
+      }
+      _restored = _done.length;
+      _cleared = null;
+    });
+    _saveDraft();
+  }
+
+  double _qty(String id) => (_whole[id]! * 100 + _fraction[id]!) / 100;
+
+  void _set(String id, {int? whole, int? fraction, double? qty}) {
+    setState(() {
+      _cleared = null;
+      // 收貨後的庫存可能已超過手動輸入上限，減 1 仍須保留原來的量與小數。
+      if (whole != null) _whole[id] = whole;
+      if (fraction != null) _fraction[id] = fraction;
       if (qty != null) _put(id, qty);
       _done.add(id);
     });
@@ -706,8 +769,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
       builder: (c) => StatefulBuilder(
         builder: (c, setD) {
           void ok() {
-            final q = parseQty(ctrl.text);
-            if (q == null) return setD(() => error = '請打數量，例如 3 或 3.4');
+            final q = parseCountQty(ctrl.text);
+            if (q == null) return setD(() => error = _qtyError);
             Navigator.pop(c, q);
           }
 
@@ -722,7 +785,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
               decoration: InputDecoration(
                 labelText: '現在有多少',
                 suffixText: p.unit,
-                helperText: error == null ? '開過的打小數：3 瓶又剩 4 成＝3.4' : null,
+                helperText: error == null ? _qtyHint(p) : null,
                 errorText: error,
               ),
               onSubmitted: (_) => ok(),
@@ -860,6 +923,13 @@ class _StockCountScreenState extends State<StockCountScreen> {
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '搜尋品項'),
             onChanged: (v) => setState(() => _q = v.trim()),
           ),
+          if (_cat != '全部' && widget.products.any((p) => p.category != _cat && _done.contains(p.id)))
+            Text('已盤進度含其他分類，送出前可切回「全部」檢查。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (_cleared != null)
+            Row(children: [
+              const Expanded(child: Text('已清除這次的盤點進度')),
+              TextButton(onPressed: _saving ? null : _undoClear, child: const Text('復原')),
+            ]),
           if (_restored > 0)
             Container(
               margin: const EdgeInsets.only(top: 10),
@@ -895,10 +965,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
           ],
           const SizedBox(height: 10),
           Text(
-              countHelpText([
-                for (final p in widget.products)
-                  countKeepLabel(hasNow: widget.current[p.id] != null, hasLast: widget.last[p.id] != null)
-              ]),
+              countHelpText(list.map(_keepLabel), hasBottles: list.any((p) => p.unit == '瓶')),
               key: const Key('count-help'),
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
@@ -922,7 +989,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
     final done = _done.contains(p.id);
     final last = widget.last[p.id];
     final now = widget.current[p.id]; // 盤點後有入庫：現在的量
-    final w = _whole[p.id]!, t = _tenth[p.id]!;
+    final w = _whole[p.id]!, fraction = _fraction[p.id]!;
+    final bottle = p.unit == '瓶';
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
       decoration: BoxDecoration(
@@ -934,56 +1002,72 @@ class _StockCountScreenState extends State<StockCountScreen> {
         Row(children: [
           if (done) ...[Icon(Icons.check_circle, size: 16, color: AppColors.primary), const SizedBox(width: 6)],
           Expanded(child: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600))),
-          Text(
+          Flexible(flex: 2, child: Text(
               [
                 last == null ? '上次：沒盤過' : '上次 ${fmtQty(last.qty)}・${countAge(last, who: false)}',
                 if (now != null) '入庫後 ${fmtQty(now)}',
               ].join('・'),
               key: Key('count-base-${p.id}'),
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              textAlign: TextAlign.end,
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
         ]),
         const SizedBox(height: 4),
-        Row(children: [
-          IconButton(
-            tooltip: '減 1',
-            onPressed: w > 0 ? () => _set(p.id, whole: w - 1) : null,
-            icon: const Icon(Icons.remove_circle_outline),
-          ),
-          // 點數字直接打數量
-          InkWell(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-            onTap: () => _type(p),
-            child: Container(
-              width: 56,
-              height: 44,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                border: Border.all(color: AppColors.line),
-                borderRadius: BorderRadius.circular(AppRadius.sm),
-              ),
-              child: Text('$w', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, fontFeatures: tabular)),
+        Wrap(alignment: WrapAlignment.spaceBetween, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Row(mainAxisSize: MainAxisSize.min, children: [
+            IconButton(
+              tooltip: '減 1',
+              onPressed: w > 0 ? () => _set(p.id, whole: w - 1) : null,
+              icon: const Icon(Icons.remove_circle_outline),
             ),
-          ),
-          IconButton(tooltip: '加 1', onPressed: () => _set(p.id, whole: w + 1), icon: const Icon(Icons.add_circle_outline)),
-          const SizedBox(width: 4),
-          // 剩幾成
-          DropdownButton<int>(
-            value: t,
-            underline: const SizedBox.shrink(),
-            items: [
-              for (var i = 0; i <= 9; i++) DropdownMenuItem(value: i, child: Text(i == 0 ? '＋0' : '＋$i 成')),
-            ],
-            onChanged: (v) {
-              if (v != null) _set(p.id, tenth: v);
-            },
-          ),
-          Text(' ${p.unit}', style: TextStyle(color: AppColors.muted)),
-          const Spacer(),
+            InkWell(
+              key: Key('count-type-${p.id}'),
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              onTap: () => _type(p),
+              child: Container(
+                width: bottle ? 56 : 88,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: Border.all(color: AppColors.line),
+                  borderRadius: BorderRadius.circular(AppRadius.sm),
+                ),
+                child: FittedBox(fit: BoxFit.scaleDown, child: Text(bottle ? '$w' : fmtQty(_qty(p.id)),
+                    style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, fontFeatures: tabular))),
+              ),
+            ),
+            IconButton(
+              tooltip: '加 1',
+              onPressed: _qty(p.id) <= 9998 ? () => _set(p.id, whole: w + 1) : null,
+              icon: const Icon(Icons.add_circle_outline),
+            ),
+          ]),
+          if (bottle)
+            DropdownButton<int>(
+              value: fraction,
+              underline: const SizedBox.shrink(),
+              items: [
+                for (var i = 0; i <= 9; i++) DropdownMenuItem(value: i * 10, child: Text(i == 0 ? '＋0' : '＋$i 成')),
+                if (fraction % 10 != 0) DropdownMenuItem(value: fraction, child: Text('＋${fmtQty(fraction / 100)}')),
+              ],
+              onChanged: (v) {
+                if (v != null) _set(p.id, fraction: v);
+              },
+            ),
+          Text(p.unit, style: TextStyle(color: AppColors.muted)),
           if (!done)
-            TextButton(onPressed: () => _set(p.id), child: Text(countKeepLabel(hasNow: now != null, hasLast: last != null)))
+            TextButton(
+              key: Key('count-keep-${p.id}'),
+              onPressed: () {
+                if (_baseQty(p) < 0) {
+                  _type(p);
+                } else {
+                  _set(p.id, qty: _baseQty(p));
+                }
+              },
+              child: Text(_keepLabel(p)),
+            )
           else
             Text(fmtQty(_qty(p.id)), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700, fontFeatures: tabular)),
-          const SizedBox(width: 6),
         ]),
       ]),
     );
@@ -1314,7 +1398,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       AppScope.of(context).stockRevision.value++; // 別的分頁的庫存清單一起重讀
       // 新品項還沒有庫存數字：說清楚怎麼出現（實測 1210 #16：存完回「目前庫存」看不到）
       if (widget.product == null) {
-        showMessage(context, '已新增「$name」。盤點一次${AppConfig.selfSignup ? '（或進貨時加進庫存）' : ''}，就會出現在${AppConfig.selfSignup ? '目前庫存' : '最後盤點量'}');
+        showMessage(context, '已新增「$name」。盤點一次${AppConfig.selfSignup ? '（或進貨時加進庫存）' : ''}，就會出現在${AppConfig.selfSignup ? '估計庫存' : '最後盤點量'}');
       }
       Navigator.pop(context, true);
     } catch (e) {

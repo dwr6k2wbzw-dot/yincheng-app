@@ -73,6 +73,8 @@ class _LedgerData {
   double vendorTotal = 0;
   List<PayableItem>? payables; // 只有老闆
   VendorCheckSummary progress = VendorCheckSummary.unread;
+  Map<String, String> payee = const {};
+  bool mergesAvailable = false;
 }
 
 class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
@@ -177,7 +179,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         Future.value(null),
       readVendorProgress(repo, checkMember, m),
       if (owner && checkMember != null)
-        repo.payableVendorMerges(sid).then<List<PayableVendorMerge>>((v) => v, onError: (_) => const <PayableVendorMerge>[])
+        repo.payableVendorMerges(sid).then<List<PayableVendorMerge>?>((v) => v, onError: (_) => null)
       else
         Future.value(const <PayableVendorMerge>[]),
     ]);
@@ -234,14 +236,16 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     d.vendorCats = byCat.values.toList()..sort((a, b) => order(a.code, b.code));
     d.vendorCount = names.length;
     d.payables = r[3] as List<PayableItem>?;
+    d.mergesAvailable = r[5] != null;
+    d.payee = payeeMapFor((r[5] as List<PayableVendorMerge>?) ?? const [], m);
     d.progress = checkMember == null ? VendorCheckSummary.restricted : VendorCheckSummary.fromRows(
       r[4] as List<Map<String, dynamic>>?, d.confirms,
-      items: d.payables, payee: payeeMapFor(r[5] as List<PayableVendorMerge>, m),
+      items: d.payables, payee: d.payee,
     );
     // 第一次打開是上個月；上個月什麼都沒有（新開的店）就改看這個月（實測 12/9：一進來 11 月整頁空的）
     if (_firstLoad && generation == _generation && mounted) {
       _firstLoad = false;
-      final empty = d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty &&
+      final empty = (!payrollOk || d.payroll != null) && d.payroll?.status == null && d.vendorCats.isEmpty && (d.payables ?? const []).isEmpty &&
           (r[4] == null || (r[4] as List).isEmpty);
       final now = bizMonth();
       if (empty && m == DateTime(now.year, now.month - 1) && mounted) {
@@ -300,8 +304,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           kind == 'vendor'
               ? (on ? '${month.month} 月已照進貨合計列款' : '${month.month} 月已取消整月列款')
               : on
-              ? '${month.month} 月${payableConfirmLabels[kind]}已校對完${_owner ? '，已帶進待匯款' : '，老闆的待匯款會列出來'}'
-              : '已取消校對完，${month.month} 月${payableConfirmLabels[kind]}先不列進待匯款',
+              ? '${month.month} 月薪資已列入待匯款'
+              : '${month.month} 月薪資已移出待匯款',
           top: true);
     } catch (e) {
       if (mounted) showMessage(context, staleWriteOf(e)?.message ?? friendlyError(e), error: true);
@@ -401,22 +405,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     if (d.confirms == null) return const SizedBox.shrink();
     if (usesVendorChecks(d.confirms, kind)) return const SizedBox.shrink();
     final on = d.confirms!.contains(kind);
-    final label = payableConfirmLabels[kind]!;
-    return ReadOnlyGate(label: '${_month.month} 月$label已校對完', child: SwitchListTile(
+    final label = confirmSwitchTitle(kind, _month.month);
+    return ReadOnlyGate(label: label, child: SwitchListTile(
       key: Key('ledger-confirm-$kind'),
       contentPadding: EdgeInsets.zero,
       value: on,
       onChanged: !enabled || _busy.contains(kind) || d.month != _month
           ? null
           : (v) => _setConfirm(d.month, kind, v, payrollStatus: d.payroll?.status, vendorOpen: d.vendorOpen),
-      title: Text(kind == 'vendor' ? '整月按進貨合計列款' : '${_month.month} 月$label已校對完',
+      title: Text(label,
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
           kind == 'vendor'
               ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
-              : on
-              ? '已列進待匯款；之後又改了，待匯款照最新的金額'
-              : '都核對好了再打開，${_month.month} 月的$label才會列進待匯款',
+              : salaryListingHint(on),
           style: TextStyle(
               color: on ? AppColors.good : AppColors.muted,
               fontSize: AppType.small)),
@@ -427,7 +429,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final r = d.payroll;
     final status = d.payrollHidden
         ? '這家店的薪資由老闆處理'
-        : r == null || r.status == null
+        : r == null
+            ? '薪資狀態讀取失敗，請重試'
+            : r.status == null
             ? '${_month.month} 月的薪資還沒建立'
             : '${r.status == 'published' ? '已發布給員工' : '草稿（還沒發布）'}・${r.people} 人';
     return Card(
@@ -448,24 +452,27 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 child: const Text('打開薪資'),
               ),
           ]),
-          Text(status,
-              style:
-                  TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (!d.payrollHidden)
+            Text(salaryPeriodText(d.month), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          Text(status, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (!d.payrollHidden && r == null)
+            TextButton(key: const Key('ledger-payroll-retry'), onPressed: _reload, child: const Text('重新讀取薪資')),
           if (_owner && r?.total != null)
             Padding(
               padding: const EdgeInsets.only(top: 2),
-              child: Text('應發合計 ${ntd(r!.total!)}',
+              child: Text('扣款後實發 ${ntd(r!.total!)}',
                   style: TextStyle(fontSize: AppType.small)),
             ),
-          _confirmSwitch(d, 'salary', enabled: !d.payrollHidden || _owner),
+          if (!d.payrollHidden && r != null) _confirmSwitch(d, 'salary'),
         ]),
       ),
     );
   }
 
   Future<void> _openPayroll() async {
+    final month = _month, access = _access;
     final me = await _repo.attendanceMe(_sid).catchError((_) => null);
-    if (!mounted) return;
+    if (!mounted || _month != month || _access != access || _pm == null) return;
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => PayrollScreen(
             membership: _pm ?? _m,
@@ -478,6 +485,12 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Widget _vendorCard(_LedgerData d) {
     final empty = d.vendorCats.isEmpty;
+    // 同一廠商可能橫跨類別。請款是整家當月的金額，僅在首次出現的位置標一次。
+    final shown = <String>{};
+    final bills = <String, String>{
+      for (final v in d.progress.quickAmounts.keys)
+        v: d.progress.billLabel(v, d.mergesAvailable ? d.payables : null, d.payee),
+    };
     final member = _checkMember;
     return Card(
       key: const Key('ledger-vendor'),
@@ -546,22 +559,20 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 onTap: member == null || v.name == '未填廠商' ? null : () => _openChecks(d.month, vendor: v.name),
                 child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 0, 10),
-                // 名稱和金額中間點點連起來，對照不會看錯行（老闆 2026-12-09）
-                child: LeaderRow(
-                  name: Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-                  trailing: [
-                    Text('${v.count} 筆${v.open > 0 ? sw('・未核銷 ${v.open}') : ''}',
-                        style: TextStyle(
-                            color: v.open > 0 ? AppColors.warn : AppColors.muted,
-                            fontSize: AppType.small)),
-                    const SizedBox(width: 10),
-                    SizedBox(
-                        width: 88,
-                        child: Text(ntd(v.total), textAlign: TextAlign.right)),
-                    if (member != null && v.name != '未填廠商')
-                      Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
-                  ],
-                ),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  LeaderRow(
+                    name: Text(v.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    trailing: [
+                      Text(ntd(v.total), textAlign: TextAlign.right),
+                      if (member != null && v.name != '未填廠商')
+                        Icon(Icons.chevron_right, size: 18, color: AppColors.muted),
+                    ],
+                  ),
+                  if (bills.containsKey(v.name) && shown.add(v.name))
+                    Text(bills[v.name]!, style: const TextStyle(fontWeight: FontWeight.w600)),
+                  Text('進貨 ${v.count} 筆${v.open > 0 ? sw('・明細未核銷 ${v.open} 筆') : '・明細已核銷'}',
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                ]),
               )),
           ],
           _confirmSwitch(d, 'vendor'),

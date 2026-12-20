@@ -55,7 +55,8 @@ void main() {
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
       final tile = find.text('填 ${next.month} 月指休／可以上的日子');
       expect(tile, findsOneWidget);
-      expect(find.textContaining('替大家填，或請大家 ${now.month}/'), findsOneWidget);
+      final hint = tester.widget<Tooltip>(find.ancestor(of: tile, matching: find.byType(Tooltip)).first);
+      expect(hint.message, contains('替大家填，或請大家 ${now.month}/'));
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(find.text('${next.month} 月指休／可以上'), findsOneWidget);
@@ -76,10 +77,11 @@ void main() {
       }
     });
 
-    testWidgets('打卡卡片收起來：說得出薪資在裡面（員工資料 2026-12-16 起只在「員工」）', (tester) async {
+    testWidgets('老闆在收合與展開的打卡卡片都能直接開啟當月薪資', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
-      expect(find.text('出勤管理、薪資在這裡'), findsOneWidget);
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
+      expect(find.text('出勤管理、薪資在這裡'), findsNothing);
       expect(find.textContaining('員工資料'), findsNothing);
       await tester.tap(find.text('打卡・薪資'));
       await tester.pumpAndSettle();
@@ -91,6 +93,11 @@ void main() {
     testWidgets('用班別的店：時數說明寫班別名稱，不寫代碼', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'xc'));
+      final legend = find.byKey(const Key('schedule-legend'));
+      expect(legend, findsOneWidget);
+      await tester.ensureVisible(legend);
+      await tester.tap(legend);
+      await tester.pumpAndSettle();
       final caption = tester.widget<Text>(find.textContaining('時數：')).data!;
       expect(caption, contains('早班'));
       expect(caption, contains('午班'));

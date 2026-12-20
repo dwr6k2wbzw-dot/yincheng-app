@@ -13,6 +13,7 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/schedule_week.dart';
+import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -70,7 +71,7 @@ void main() {
     expect(find.text(DateFormat('yyyy 年 M 月', 'zh_TW').format(month0)),
         findsOneWidget);
 
-    await tester.tap(find.text('連續週'));
+    await tester.tap(find.text('跨月看週'));
     await tester.pumpAndSettle();
     final start0 = sundayOf(bizToday());
     expect(_range(tester), weekRangeText(start0));
@@ -121,7 +122,7 @@ void main() {
     expect(_range(tester), weekRangeText(start0));
 
     // 切回月檢視：看的是那一週所在的月份
-    await tester.tap(find.text('本月分週'));
+    await tester.tap(find.text('本月選週'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('week-range')), findsNothing);
     expect(prefs.getBool('schedule_week_view'), isFalse);
@@ -132,5 +133,82 @@ void main() {
     final (repo, m) = await _owner(tester);
     await _pump(tester, repo, m);
     expect(_range(tester), weekRangeText(sundayOf(bizToday())));
+  });
+
+  testWidgets('連續週跨月點格取消，不會沿用前月公布時間或草稿', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    var month = DateTime(bizMonth().year + 1, 1);
+    while (DateTime(month.year, month.month + 1).weekday == DateTime.sunday) {
+      month = DateTime(month.year, month.month + 1);
+    }
+    final next = DateTime(month.year, month.month + 1);
+    rememberScheduleMonth(m.storeId, month);
+    await tester.runAsync(() => repo.publishShiftMonth(m.storeId, month));
+    await tester.runAsync(() => repo.saveShiftPlanDraft(m.storeId, month, {}, {}));
+    await _pump(tester, repo, m);
+    expect(find.textContaining('${month.month} 月班表已公布'), findsOneWidget);
+    expect(find.text('繼續編輯 ${month.month} 月草稿'), findsOneWidget);
+    await tester.tap(find.text('跨月看週'));
+    await tester.pumpAndSettle();
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, next)))!;
+    final p = sm.people.firstWhere((x) => x.active && x.isFull);
+    final cell = find.byKey(Key('week-cell-${p.id}-${next.month}-1'));
+    for (var i = 0; i < 6 && cell.evaluate().isEmpty; i++) {
+      await tester.tap(find.byKey(const Key('week-next')));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(cell);
+    await tester.pumpAndSettle();
+    await tester.tapAt(const Offset(12, 12));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('本月選週'));
+    await tester.pumpAndSettle();
+    expect(find.text('${next.month} 月班表還沒公布'), findsOneWidget);
+    expect(find.text('繼續編輯 ${next.month} 月草稿'), findsNothing);
+    rememberScheduleMonth(m.storeId, bizMonth());
+  });
+
+  testWidgets('已存的自動排班會直接回到草稿，星期表點人名核對時數', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    final month = bizMonth();
+    rememberScheduleMonth(m.storeId, month);
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, month)))!;
+    await tester.runAsync(() => repo.saveShiftPlanDraft(m.storeId, month, sm.marks, {}));
+    await _pump(tester, repo, m);
+    expect(find.text('繼續編輯 ${month.month} 月草稿'), findsOneWidget);
+    final p = sm.people.firstWhere((x) => x.active && x.isFull);
+    await tester.tap(find.byKey(Key('schedule-week-hours-${p.id}')));
+    await tester.pumpAndSettle();
+    expect(find.text('${p.label}・本週時數'), findsOneWidget);
+    expect(find.textContaining('畫面所列日期共'), findsOneWidget);
+  });
+
+  testWidgets('同一時間要另確認隔日，按返回修改保留時段', (tester) async {
+    SharedPreferences.setMockInitialValues({'schedule_week_view': true});
+    final (repo, m) = await _owner(tester);
+    rememberScheduleMonth(m.storeId, bizMonth());
+    final today = bizToday();
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    final p = sm.people.firstWhere((x) => x.active && !x.isFull);
+    await _pump(tester, repo, m);
+    await tester.tap(find.byKey(Key('week-cell-${p.id}-${today.month}-${today.day}')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('其他時段'));
+    await tester.pumpAndSettle();
+    final field = find.byKey(const Key('shift-manual-range'));
+    await tester.enterText(field, '18:00-18:00');
+    await tester.pumpAndSettle();
+    expect(find.text('18:00 → 隔日 18:00，共 24 小時'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '確定'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('shift-confirm-24h')), findsOneWidget);
+    await tester.tap(find.text('返回修改'));
+    await tester.pumpAndSettle();
+    expect(find.text('18:00-18:00'), findsWidgets);
+    await tester.enterText(field, '19:00-01:30');
+    await tester.pumpAndSettle();
+    expect(find.text('19:00 → 隔日 01:30，共 6.5 小時'), findsOneWidget);
   });
 }
