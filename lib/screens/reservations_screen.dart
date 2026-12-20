@@ -318,7 +318,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
                     : ReadOnlyGate(label: '新增訂位', child: FloatingActionButton.extended(
                         onPressed: () => _add(settings),
                         icon: const Icon(Icons.add),
-                        label: Text(AppConfig.selfSignup ? '新增訂位' : '電話訂位'),
+                        label: const Text('新增訂位'),
                       )),
             body: _body(snap),
           ));
