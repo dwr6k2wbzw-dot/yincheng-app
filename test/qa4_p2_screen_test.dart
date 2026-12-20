@@ -1,5 +1,6 @@
 // 第四份報告剩下的（公版試用）：要畫出畫面的部分。人名都是示範資料（虛構）。畫面會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/qa4_p2_screen_test.dart
+//   flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/qa4_p2_screen_test.dart --plain-name '店員新增一般訂位'
 @TestOn('browser')
 library;
 
@@ -9,6 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/attendance_manage_screen.dart';
@@ -49,6 +51,73 @@ void main() {
     final add = find.byKey(const Key('res-add-icon'));
     expect(add, findsOneWidget);
     expect(tester.getRect(add).right, lessThanOrEqualTo(320));
+  });
+
+  testWidgets('店員新增一般訂位：電話和 Email 都可以空白，仍依選的時段訂位', (tester) async {
+    final repo = await signIn(tester);
+    final today = bizToday();
+    final day = DateTime(today.year, today.month, today.day + 3);
+    await pump(tester, repo,
+        ReservationsScreen(membership: _owner, initialDay: day, embedded: true),
+        size: const Size(390, 844));
+    await tester.tap(find.byKey(const Key('res-add-icon')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(SelectChip, '20:30'));
+    await tester.enterText(find.widgetWithText(TextField, '姓名'), '王');
+    await tester.tap(find.widgetWithText(SelectChip, '先生'));
+    await tester.pumpAndSettle();
+
+    Future<void> submit([String label = '新增訂位']) async {
+      final button = find.widgetWithText(FilledButton, label);
+      await tester.scrollUntilVisible(button, 160,
+          scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+    }
+
+    if (AppConfig.selfSignup) {
+      final phone = find.widgetWithText(TextField, '電話（選填）');
+      expect(find.widgetWithText(TextField, 'Email（選填）'), findsOneWidget);
+      expect(find.textContaining('至少留一個'), findsNothing);
+      await tester.enterText(phone, '123');
+      await submit();
+      expect(find.textContaining('電話看起來不完整'), findsOneWidget);
+      expect(await repo.reservations(_owner.storeId, day, day), isEmpty);
+      await tester.enterText(phone, '');
+    }
+
+    await submit();
+    final saved = (await repo.reservations(_owner.storeId, day, day)).single;
+    expect(saved.name, '王 先生');
+    expect(saved.time, '20:30');
+    expect(saved.party, 1);
+    expect(saved.phone, isEmpty);
+    expect(saved.email ?? '', isEmpty);
+    expect(saved.source, 'app');
+    expect(saved.status, 'confirmed');
+    expect(saved.walkIn, isFalse);
+    expect(saved.seatedAt, isNull);
+
+    if (AppConfig.selfSignup) {
+      final row = find.text(saved.name);
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      final edit = find.text('修改訂位內容');
+      await tester.ensureVisible(edit);
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('增加'));
+      await submit('儲存修改');
+      final updated = (await repo.reservations(_owner.storeId, day, day)).single;
+      expect(updated.id, saved.id);
+      expect(updated.party, 2);
+      expect(updated.phone, isEmpty);
+      expect(updated.email ?? '', isEmpty);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('Q28 320 寬：庫存的缺貨提醒不把品名擠斷、不會超出畫面', (tester) async {
