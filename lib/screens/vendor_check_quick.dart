@@ -5,7 +5,7 @@ String _activationNote(VendorCheck v, int? vendorCount) {
     return '其他已確認的廠商會保留。這家開始逐筆核對後，重新完成前暫停列款，合併匯款要整組完成。';
   }
   final scope = vendorCount == null ? '本月廠商' : '本月 $vendorCount 家廠商';
-  return '儲存後，${scope}改為逐家確認。已確認的廠商才列入待匯款，合併匯款要整組完成。';
+  return '儲存後，$scope改為逐家確認。已確認的廠商才列入待匯款，合併匯款要整組完成。';
 }
 
 Widget _quickDifference(VendorCheck check, int book, int cents) {

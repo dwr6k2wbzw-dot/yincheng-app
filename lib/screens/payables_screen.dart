@@ -474,19 +474,19 @@ class _PayablesScreenState extends State<PayablesScreen> {
     if (on && kind == 'salary') {
       if (!_seesPayroll || !_busy.add('confirm-salary')) return;
       final loadId = _loadId;
-      bool current() => mounted && loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
+      bool current() => loadId == _loadId && sid == _sid && month == _month && _seesPayroll;
       try {
         String? status;
         try {
           status = (await _repo.payrollReport(sid, month)).status;
         } catch (_) {
-          if (current()) showMessage(context, '薪資狀態讀取失敗，請重試', error: true);
+          if (mounted && current()) showMessage(context, '薪資狀態讀取失敗，請重試', error: true);
           return;
         }
-        if (!current()) return;
+        if (!mounted || !current()) return;
         final w = salaryConfirmWarning(status, month.month);
         if (w != null && !await askSalaryConfirm(context, w)) return;
-        if (!current()) return;
+        if (!mounted || !current()) return;
       } finally {
         _busy.remove('confirm-salary');
       }

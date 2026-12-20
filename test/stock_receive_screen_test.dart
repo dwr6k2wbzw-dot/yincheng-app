@@ -171,6 +171,27 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('繼續盤點 1/6'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('繼續盤點 1/6'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('酒水 0/4'));
+    await tester.pumpAndSettle();
+    expect(find.text('另有 1 項已盤，完成時會一起送出。'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('count-keep-p1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成盤點（已盤 2 項）'));
+    await tester.pumpAndSettle();
+    expect(find.text('這次會更新 2 項。其餘 4 項維持原數量。'), findsOneWidget);
+    expect(find.text('其中 1 項已盤，但目前清單沒顯示。'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StockCountScreen), findsNothing);
+    final submitted = (await repo.stockCounts('yc')).first;
+    expect(submitted.status, CountStatus.submitted);
+    final saved = await repo.countLines(submitted.id);
+    expect({for (final row in saved) row.productId: row.qty}, {'p5': 34.0, 'p1': 1.4});
+    expect(find.text('繼續盤點 1/6'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('一行設定：單位不同不帶數量、要換算；新增成庫存品項', (tester) async {

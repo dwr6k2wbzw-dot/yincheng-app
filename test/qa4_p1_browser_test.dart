@@ -106,15 +106,41 @@ void main() {
     testWidgets('從餐食開始可切回全部，輸入 0.25 不會變 0.3', (t) async {
       await pump(t, const {}, category: '餐食');
       expect(find.text(gin.name), findsNothing);
+      final empty = find.widgetWithText(FilledButton, '完成盤點（已盤 0 項）');
+      expect(t.widget<FilledButton>(empty).onPressed, isNull);
       await t.tap(find.byKey(const Key('count-type-l')));
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField).last, '0.25');
       await t.tap(find.text('確定'));
       await t.pumpAndSettle();
       expect(find.text('0.25'), findsWidgets);
+      expect(find.text('完成盤點（已盤 1 項）'), findsOneWidget);
       await t.tap(find.text('全部 1/2'));
       await t.pumpAndSettle();
       expect(find.text(gin.name), findsOneWidget);
+    });
+
+    testWidgets('搜尋隱藏已盤的品項時，確認前列出實際更新數和隱藏數，取消保留數量', (t) async {
+      t.view.physicalSize = const Size(390, 1100);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      await pump(t, const {}, resume: true);
+      await t.enterText(find.byType(TextField).first, 'Gin');
+      await t.pumpAndSettle();
+      expect(find.text(lemon.name), findsNothing);
+      expect(find.text('另有 1 項已盤，完成時會一起送出。'), findsOneWidget);
+      await t.tap(find.text('完成盤點（已盤 1 項）'));
+      await t.pumpAndSettle();
+      expect(find.text('這次會更新 1 項。其餘 1 項維持原數量。'), findsOneWidget);
+      expect(find.text('其中 1 項已盤，但目前清單沒顯示。'), findsOneWidget);
+      // 草稿的檸檬從上次 34 變成 0.25，須同時保留原本的大幅異動提醒。
+      expect(find.text('這幾項跟上次差很多'), findsOneWidget);
+      await t.tap(find.text('回去看看'));
+      await t.pumpAndSettle();
+      await t.enterText(find.byType(TextField).first, '');
+      await t.pumpAndSettle();
+      expect(find.text('0.25'), findsWidgets);
+      expect(find.textContaining('完成時會一起送出'), findsNothing);
     });
 
     testWidgets('沒有入庫（兩家店、或盤點後沒進貨）：跟以前一樣', (t) async {

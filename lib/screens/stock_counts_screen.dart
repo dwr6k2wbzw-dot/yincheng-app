@@ -815,14 +815,15 @@ class _StockCountScreenState extends State<StockCountScreen> {
               p
       ];
 
-  Future<void> _save() async {
+  Future<void> _save(int outside) async {
+    if (_saving) return;
     if (_done.isEmpty) {
       showMessage(context, '還沒有盤任何品項', error: true);
       return;
     }
     final left = widget.products.length - _done.length;
     final big = _bigChanges();
-    if (left > 0 || big.isNotEmpty) {
+    if (left > 0 || outside > 0 || big.isNotEmpty) {
       final ok = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -836,8 +837,12 @@ class _StockCountScreenState extends State<StockCountScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w600)),
                 ),
               if (big.isNotEmpty) const Text('確定沒有按錯再送出。'),
-              if (big.isNotEmpty && left > 0) const SizedBox(height: 10),
-              if (left > 0) Text('已盤 ${_done.length} 項，還有 $left 項沒盤。\n只會更新已盤的品項，沒盤的維持上次的數量。'),
+              if (big.isNotEmpty && (left > 0 || outside > 0)) const SizedBox(height: 10),
+              if (left > 0)
+                Text('這次會更新 ${_done.length} 項。其餘 $left 項維持原數量。')
+              else if (outside > 0)
+                Text('這次會更新 ${_done.length} 項。'),
+              if (outside > 0) Text('其中 $outside 項已盤，但目前清單沒顯示。'),
             ]),
           ),
           actions: [
@@ -884,6 +889,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
         .where((p) => _q.isEmpty || p.name.toLowerCase().contains(_q.toLowerCase()))
         .where((p) => _cat == '全部' || p.category == _cat)
         .toList();
+    // 分類和搜尋只控制顯示，確認時要說清楚會連同其他已盤品項一起送出。
+    final outside = _done.length - list.where((p) => _done.contains(p.id)).length;
     // 類別：照品項管理的順序，再接店裡自己加的類別
     final present = {for (final p in widget.products) p.category};
     final base = stockCategoriesOf(widget.membership);
@@ -928,8 +935,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '搜尋品項'),
             onChanged: (v) => setState(() => _q = v.trim()),
           ),
-          if (_cat != '全部' && widget.products.any((p) => p.category != _cat && _done.contains(p.id)))
-            Text('已盤進度含其他分類，送出前可切回「全部」檢查。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          if (outside > 0)
+            Text('另有 $outside 項已盤，完成時會一起送出。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           if (_cleared != null)
             Row(children: [
               const Expanded(child: Text('已清除這次的盤點進度')),
@@ -978,11 +985,11 @@ class _StockCountScreenState extends State<StockCountScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: FilledButton(
-              onPressed: _saving ? null : _save,
+              onPressed: _saving || _done.isEmpty ? null : () => _save(outside),
               style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
               child: _saving
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                  : Text('完成盤點（已盤 ${_done.length} / ${widget.products.length}）'),
+                  : Text('完成盤點（已盤 ${_done.length} 項）'),
             ),
           ),
         ),

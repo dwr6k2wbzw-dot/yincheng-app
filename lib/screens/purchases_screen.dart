@@ -1765,13 +1765,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final differentNumber = !_fromCheck && r.vendorSlipNo != null &&
         _slipNo.text.trim().isNotEmpty && _slipNo.text.trim() != r.vendorSlipNo;
     final differentAmount = !_fromCheck && total != null && (r.total ?? 0) > 0 && total != r.total;
-    final differentDate = !_fromCheck && validDate && _dateTouched && _date != null && !isSameDay(_date!, date!);
+    final differentDate = !_fromCheck && validDate && _dateTouched && _date != null && !isSameDay(_date!, date);
     final differentCat = cat != null && _category != null && _category != cat;
     final changes = [
       if (differentVendor) '廠商　${_vendor.text} → $vendor',
       if (differentNumber) '單號　${_slipNo.text} → ${r.vendorSlipNo}',
-      if (differentAmount) '金額　${ntdExact(total!)} → ${ntdExact(r.total!)}',
-      if (differentDate) '日期　${dateText(_date!)} → ${dateText(date!)}',
+      if (differentAmount) '金額　${ntdExact(total)} → ${ntdExact(r.total!)}',
+      if (differentDate) '日期　${dateText(_date!)} → ${dateText(date)}',
       if (differentCat) '類別　改用${r.category}',
       if (_itemsTouched) '手動調整的品項共 ${_items.length} 項，改用照片後剩 ${r.items.length} 項',
     ];

@@ -232,7 +232,9 @@ LsaHours? _scheduleLsa(dynamic raw) {
     if (item is! Map) return original;
     final date = item['d'], kind = item['k'], h = item['h'];
     if (date is! String || date.length != 10 || kind is! String || !kinds.contains(kind) ||
-        h is! num || !h.isFinite || h < 0 || h > 24 || (kind == 'work' && h <= 8)) return original;
+        h is! num || !h.isFinite || h < 0 || h > 24 || (kind == 'work' && h <= 8)) {
+      return original;
+    }
     final day = DateTime.tryParse(date);
     if (day == null || !day.toIso8601String().startsWith('${date}T') || !seen.add(date)) return original;
     if (date.substring(0, 7) != seen.first.substring(0, 7)) return original;
