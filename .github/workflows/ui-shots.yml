@@ -45,9 +45,6 @@ jobs:
           mkdir -p shots && cd shots && npm init -y >/dev/null && npm i playwright@1.48.2 >/dev/null && npx playwright install --with-deps chromium >/dev/null
           cp ../new/tool/ui_shots/shoot.mjs .
           for d in new old; do node shoot.mjs "http://localhost:8080/$d/?auto=1" "out/$d"; done
-          # 預覽專用（上線前拿掉）：電話訂位改叫新增訂位
-          cp ../new/tool/ui_shots/flow_booking_rename.mjs .
-          for d in new old; do node flow_booking_rename.mjs "http://localhost:8080/$d/" "out/flow_booking_rename/$d"; done
           ls out/*
       - name: 放到 ui-shots 分支
         run: |
