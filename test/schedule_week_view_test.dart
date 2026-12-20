@@ -16,6 +16,7 @@ import 'package:yincheng_ops/data/schedule_week.dart';
 import 'package:yincheng_ops/data/schedule_month_memory.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/common.dart' show SectionCard;
 
 Future<(DemoRepository, Membership)> _owner(WidgetTester tester) async {
   final repo = DemoRepository();
@@ -87,15 +88,44 @@ void main() {
     expect(find.byKey(Key('schedule-short-${today.day}')), findsOneWidget);
     await tester.tap(find.byKey(const Key('schedule-publish-back')));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('跨月看週'));
+    await tester.tap(find.text('連續週'));
     await tester.pumpAndSettle();
     final cell = find.byKey(Key('week-cell-${full.first.id}-${today.month}-${today.day}'));
     expect(find.descendant(of: cell, matching: find.text('V')), findsOneWidget);
-    final count = find.text('V').evaluate().length;
-    await tester.tap(find.byKey(const Key('schedule-legend')));
+    tester.view.physicalSize = const Size(1200, 4000);
     await tester.pumpAndSettle();
-    expect(find.text('V'), findsNWidgets(count + 1));
+    expect(find.text('圖例'), findsNothing);
+    final legend = find.ancestor(of: find.text('上班'), matching: find.byType(Row)).first;
+    expect(find.descendant(of: legend, matching: find.text('V')), findsOneWidget);
     expect(find.text('上'), findsNothing);
+  });
+
+  testWidgets('指休入口是獨立卡片，直接顯示期限和箭頭，點卡片可進下個月', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    final now = DateTime.now();
+    final next = DateTime(now.year, now.month + 1).month;
+    rememberScheduleMonth(m.storeId, now);
+    addTearDown(() => rememberScheduleMonth(m.storeId, bizMonth()));
+    await _pump(tester, repo, m, allowWeekView: false);
+    final title = find.text('填 $next 月指休／可以上的日子');
+    final card = find.ancestor(of: title, matching: find.byType(SectionCard));
+    final hint = find.descendant(of: card, matching: find.textContaining('替大家填，或請大家 ${now.month}/'));
+    for (final size in const [Size(1200, 4000), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byIcon(Icons.event_busy_outlined)), findsOneWidget);
+      expect(find.descendant(of: card, matching: find.byIcon(Icons.chevron_right)), findsWidgets);
+      expect(hint, findsOneWidget);
+      expect(tester.getTopLeft(hint).dy, greaterThan(tester.getTopLeft(title).dy));
+      expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(find.text('打卡・薪資')).dy));
+      expect(find.ancestor(of: title, matching: find.byType(TextButton)), findsNothing);
+    }
+    await tester.ensureVisible(hint);
+    await tester.tap(hint);
+    await tester.pumpAndSettle();
+    expect(find.text('$next 月指休／可以上'), findsOneWidget);
   });
 
   testWidgets('兩家店（沒有開週檢視）：沒有月／週切換', (tester) async {
@@ -116,7 +146,7 @@ void main() {
     expect(find.text(DateFormat('yyyy 年 M 月', 'zh_TW').format(month0)),
         findsOneWidget);
 
-    await tester.tap(find.text('跨月看週'));
+    await tester.tap(find.text('連續週'));
     await tester.pumpAndSettle();
     final start0 = sundayOf(bizToday());
     expect(_range(tester), weekRangeText(start0));
@@ -167,7 +197,7 @@ void main() {
     expect(_range(tester), weekRangeText(start0));
 
     // 切回月檢視：看的是那一週所在的月份
-    await tester.tap(find.text('本月選週'));
+    await tester.tap(find.text('本月分週'));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('week-range')), findsNothing);
     expect(prefs.getBool('schedule_week_view'), isFalse);
@@ -194,7 +224,7 @@ void main() {
     await _pump(tester, repo, m);
     expect(find.textContaining('${month.month} 月班表已公布'), findsOneWidget);
     expect(find.text('繼續編輯 ${month.month} 月草稿'), findsOneWidget);
-    await tester.tap(find.text('跨月看週'));
+    await tester.tap(find.text('連續週'));
     await tester.pumpAndSettle();
     final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, next)))!;
     final p = sm.people.firstWhere((x) => x.active && x.isFull);
@@ -207,7 +237,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tapAt(const Offset(12, 12));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('本月選週'));
+    await tester.tap(find.text('本月分週'));
     await tester.pumpAndSettle();
     expect(find.text('${next.month} 月班表還沒公布'), findsOneWidget);
     expect(find.text('繼續編輯 ${next.month} 月草稿'), findsNothing);

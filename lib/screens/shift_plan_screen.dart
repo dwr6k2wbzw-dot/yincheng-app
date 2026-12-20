@@ -169,17 +169,28 @@ class ShiftPlanCard extends StatelessWidget {
     final next = DateTime(now.year, now.month + 1);
     final manager = membership.isManager;
     Widget tile(IconData icon, String title, String sub, VoidCallback onTap) =>
-        manager ? Tooltip(
-          message: sub,
-          child: TextButton.icon(onPressed: onTap, icon: Icon(icon, size: 18), label: Text(title)),
-        ) : Material(color: Colors.transparent, child: ListTile(
-          contentPadding: EdgeInsets.zero,
+        InkWell(
           onTap: onTap,
-          leading: Icon(icon, color: AppColors.primary),
-          title: Text(title),
-          subtitle: Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          trailing: const Icon(Icons.chevron_right),
-        ));
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Row(children: [
+              Icon(icon, color: AppColors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title,
+                          style: const TextStyle(fontWeight: FontWeight.w600)),
+                      Text(sub,
+                          style: TextStyle(
+                              color: AppColors.muted, fontSize: AppType.small)),
+                    ]),
+              ),
+              const Icon(Icons.chevron_right),
+            ]),
+          ),
+        );
     Future<void> go(Widget w) async {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
       onChanged();
@@ -218,7 +229,7 @@ class ShiftPlanCard extends StatelessWidget {
         tile(
             Icons.auto_awesome_outlined,
             hasDraft ? '繼續編輯 ${viewMonth.month} 月草稿' : '自動排 ${viewMonth.month} 月班表',
-            hasDraft ? '草稿尚未公布，員工看不到' : '先出草稿，公布後員工才看得到',
+            hasDraft ? '草稿尚未公布，員工看不到' : '先出草稿，可以存起來慢慢調；公布後員工才看得到',
             () => storeReadOnly(context)
                 ? showReadOnlyNotice(context)
                 : go(ShiftAutoPlanScreen(membership: membership, month: viewMonth, markBg: markBg))),
@@ -237,7 +248,6 @@ class ShiftPlanCard extends StatelessWidget {
                 options: data.options))),
     ];
     if (tiles.isEmpty) return const SizedBox.shrink();
-    if (manager) return Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: tiles);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: SectionCard(

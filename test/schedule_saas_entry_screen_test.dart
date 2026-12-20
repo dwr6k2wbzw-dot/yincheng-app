@@ -16,6 +16,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/payroll_screen.dart' show payrollEntryLabel;
 import 'package:yincheng_ops/screens/schedule_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/common.dart' show SectionCard;
 
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
@@ -55,8 +56,9 @@ void main() {
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
       final tile = find.text('填 ${next.month} 月指休／可以上的日子');
       expect(tile, findsOneWidget);
-      final hint = tester.widget<Tooltip>(find.ancestor(of: tile, matching: find.byType(Tooltip)).first);
-      expect(hint.message, contains('替大家填，或請大家 ${now.month}/'));
+      final card = find.ancestor(of: tile, matching: find.byType(SectionCard));
+      expect(card, findsOneWidget);
+      expect(find.descendant(of: card, matching: find.textContaining('替大家填，或請大家 ${now.month}/')), findsOneWidget);
       await tester.tap(tile);
       await tester.pumpAndSettle();
       expect(find.text('${next.month} 月指休／可以上'), findsOneWidget);
@@ -70,7 +72,7 @@ void main() {
       await pump(tester, repo, cafe);
       final tile = find.text('填 ${next.month} 月指休／可以上的日子');
       if (now.day <= deadline) {
-        expect(tile, findsOneWidget);
+        expect(find.ancestor(of: tile, matching: find.byType(SectionCard)), findsOneWidget);
         expect(find.text('${now.month}/$deadline 前填好，排班會照著排'), findsOneWidget);
       } else {
         expect(tile, findsNothing);
@@ -94,11 +96,7 @@ void main() {
     testWidgets('用班別的店：時數說明寫班別名稱，不寫代碼', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'xc'));
-      final legend = find.byKey(const Key('schedule-legend'));
-      expect(legend, findsOneWidget);
-      await tester.ensureVisible(legend);
-      await tester.tap(legend);
-      await tester.pumpAndSettle();
+      expect(find.text('圖例'), findsNothing);
       final caption = tester.widget<Text>(find.textContaining('時數：')).data!;
       expect(caption, contains('早班'));
       expect(caption, contains('午班'));
