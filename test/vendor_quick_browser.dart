@@ -192,7 +192,12 @@ void registerVendorQuickBrowserTests() {
       expect(_key('check-fill-$_vendor'), findsNothing);
       expect(find.text('本期應付'), findsOneWidget);
       expect(find.text(r'$1,190'), findsOneWidget);
-      await tester.tap(find.byTooltip('上個月'));
+      // 清單會記住點廠商時的捲動位置，窄螢幕回來後須先捲回月份列。
+      final previousMonth = find.byTooltip('上個月');
+      await tester.ensureVisible(previousMonth);
+      await tester.pumpAndSettle();
+      expect(previousMonth.hitTestable(), findsOneWidget);
+      await tester.tap(previousMonth);
       await tester.pumpAndSettle();
       expect(find.text('2025 年 9 月'), findsOneWidget);
       expect(_key('check-open-$_vendor'), findsNothing);

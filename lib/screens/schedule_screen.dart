@@ -1322,7 +1322,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               if ((AppConfig.selfSignup || _hasDraft) &&
                   _canEdit &&
                   isMonthScheduled(d, _setup) &&
-                  !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
+                  !_month.isBefore(bizMonth()))
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -1489,7 +1489,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 if (!AppConfig.selfSignup && !_hasDraft &&
                     _canEdit &&
                     isMonthScheduled(d, _setup) &&
-                    !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
+                    !_month.isBefore(bizMonth()))
                   (
                     // 跟其他格子同大小，但用灰字灰框，不比其他按鈕顯眼
                     OutlinedButton.icon(

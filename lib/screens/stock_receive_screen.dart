@@ -169,7 +169,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
               else if (removed.isNotEmpty) '已從庫存扣除 ${removed.length} 行',
               if (changes.isEmpty) '已存好',
             ],
-            if (left > 0) '還有 $left 行在「待入庫」',
+            if (left > 0) '還有 $left 行在「${_lines.every((line) => line.qty < 0) ? '退貨待扣庫存' : '待入庫'}」',
           ].join('，'),
           top: true);
       Navigator.pop(context, true);
@@ -478,7 +478,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
             ]),
             if (_skip) ...[
               const SizedBox(height: 10),
-              Text('運費、袋子、清潔服務這類不用管庫存的，選這個；之後不會再出現在待入庫。',
+              Text(_returning ? '不影響庫存的退貨項目可選這個，之後不會再提醒扣庫存。' : '運費、袋子、清潔服務等不用入庫的項目可選這個，之後不會再提醒入庫。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             ] else ...[
               const SizedBox(height: 14),

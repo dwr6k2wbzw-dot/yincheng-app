@@ -239,7 +239,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
     try {
       final fresh = await _load(autoPrepare: false);
       if (!mounted || shown.month != _month || store != _store) return null;
-      setState(() => _future = Future.value(fresh));
+      setState(() {
+        _future = Future.value(fresh);
+      });
       if (fresh.report.status != shown.report.status || fresh.report.people != shown.report.people ||
           fresh.report.total != shown.report.total || fresh.report.visibleTotal != shown.report.visibleTotal ||
           fresh.report.missingRate != shown.report.missingRate ||

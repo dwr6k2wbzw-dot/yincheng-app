@@ -117,6 +117,8 @@ void registerPurchaseReviewTests() {
     await tester.enterText(slip, 'HAND003');
     await tester.tap(find.text('重拍'));
     await tester.pumpAndSettle();
+    expect(find.byType(CircularProgressIndicator), findsNothing,
+        reason: '辨識已完成，等候確認時應停止轉圈');
     await tester.tap(find.text('保留手動內容'));
     await tester.pumpAndSettle();
     expect(tester.widget<TextField>(slip).controller!.text, 'HAND003');
@@ -155,6 +157,10 @@ void registerPurchaseReviewTests() {
         await tester.pumpAndSettle();
       }
       expect(find.byKey(const Key('stock-receive-now')), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing,
+          reason: '畫面詢問入庫時，進貨已經儲存');
+      expect(tester.widget<FilledButton>(find.byKey(const Key('purchase-save'))).onPressed, isNull,
+          reason: '等候入庫決定期間不能再次記帳');
       await tester.tap(find.byKey(Key(later ? 'stock-receive-later' : 'stock-receive-skip')));
       await tester.pumpAndSettle();
       final pending = await repo.pendingStockPurchases(m.storeId, since);

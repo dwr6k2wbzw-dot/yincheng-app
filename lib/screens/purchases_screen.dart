@@ -1777,6 +1777,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     ];
     var replace = false;
     if (changes.isNotEmpty) {
+      // 辨識已結束，現在由對話框等使用者選擇，背景不再顯示讀取動畫。
+      setState(() => _reading = false);
       replace = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
@@ -1909,8 +1911,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   Widget _scanCard(List<Supplier> sups) => SectionCard(
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        child: Material(
+          type: MaterialType.transparency,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Row(children: [
             Icon(Icons.photo_camera_outlined, color: AppColors.primary),
             const SizedBox(width: 12),
@@ -2052,7 +2055,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               subtitle: const Text('廠商開了有統編的發票才勾；損益的營業稅會扣掉這筆的進項（金額 × 5/105）',
                   style: TextStyle(fontSize: AppType.small)),
             ),
-        ]),
+          ]),
+        ),
       );
 
   /// 補登時讀整個廠商的當期進貨，不受進貨頁筆數上限影響。找不到來源或讀取失敗就先不寫。
@@ -2153,6 +2157,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   Future<void> _askReceive(String purchaseId, List<PurchaseItem> lines,
       bool isReturn, String vendor) async {
     final recent = !_date!.isBefore(bizToday().subtract(const Duration(days: 30)));
+    final pending = isReturn ? '退貨待扣庫存' : '待入庫';
     final now = await showDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -2160,7 +2165,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         scrollable: true,
         title: Text(isReturn ? '退貨已記帳，要扣庫存嗎？' : '進貨已記帳，要入庫嗎？'),
         content: Text('共 ${lines.length} 項，逐項確認後才會${isReturn ? '扣除' : '增加'}庫存。'
-            '\n\n${recent ? '稍後可到庫存頁的「待入庫」繼續。' : '這張已超過 30 天，不會出現在待入庫，請現在確認。'}'
+            '\n\n${recent ? '稍後可到庫存頁的「$pending」繼續。' : '這張已超過 30 天，不會出現在「$pending」，請現在確認。'}'
             '選「這張只記帳」就不再提醒。'),
         actions: [
           TextButton(
@@ -2184,7 +2189,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       if (now == false && _sameSession && !storeReadOnly(context)) {
         final done = await skipStockReceive(AppScope.of(context), purchaseId);
         if (!done && mounted && _sameSession) {
-          showMessage(context, '已記帳，未能取消入庫提醒，請到庫存頁確認。', error: true);
+          showMessage(context, '已記帳，未能取消「$pending」提醒，請到庫存頁確認。', error: true);
         }
       }
       if (mounted) Navigator.pop(context, true);
@@ -2209,7 +2214,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   Future<void> _save() async {
-    if (_saving) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
+    if (_saving || _saved) return; // 防連按：同一格畫面裡按兩下，按鈕還沒變灰（三份報告 2026-12-04）
     if (!_sameSession) {
       showMessage(context, '店別或登入身分已變更，請回清單重新打開。', error: true);
       return;
@@ -2351,7 +2356,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         }
       }
       if (mounted) {
-        _saved = true;
+        // 已經入帳，等使用者決定是否入庫時保留防連按鎖，停止儲存動畫。
+        setState(() => _saved = true);
         // 只有存好「新增」才清掉填到一半的內容；修改別筆不能把它吃掉（Codex 審查）
         if (widget.editing == null) _drafts.remove(_draftKey);
         if (!_sameSession) {
@@ -2725,16 +2731,18 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 ),
               FilledButton(
                 key: const Key('purchase-save'),
-                onPressed: _saving || _reading ? null : _save,
+                onPressed: _saved || _saving || _reading ? null : _save,
                 style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(52)),
-                child: _saving
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2))
-                    : Text(diff == null ? '儲存' : '列為其他差額並儲存',
-                        style: const TextStyle(fontSize: AppType.title)),
+                child: _saved
+                    ? const Text('已儲存')
+                    : _saving
+                        ? const SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : Text(diff == null ? '儲存' : '列為其他差額並儲存',
+                            style: const TextStyle(fontSize: AppType.title)),
               ),
             ]);
           },

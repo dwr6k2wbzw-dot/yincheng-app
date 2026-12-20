@@ -243,6 +243,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
     final base = stockCategoriesOf(widget.membership);
     final cats = ['全部', ...base, ...{for (final p in products) p.category}.where((c) => !base.contains(c))];
     final shown = products.where((p) => _cat == '全部' || p.category == _cat).toList();
+    final arrivals = pending.where((p) => p.amount >= 0).toList();
+    final returns = pending.where((p) => p.amount < 0).toList();
     return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
       Row(children: [
         Expanded(
@@ -262,7 +264,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
       ]),
       // 待入庫（公版，0203）：進貨存好時還沒確認要不要加進庫存的品項。還沒有任何庫存品項也要列：
       // 第一張進貨按了「稍後」，要從這裡回去，用單據上的品項新增（Codex P2）
-      if (pending.isNotEmpty) ...[_pendingCard(pending), const SizedBox(height: 12)],
+      if (arrivals.isNotEmpty) ...[_pendingCard(arrivals), const SizedBox(height: 12)],
+      if (returns.isNotEmpty) ...[_pendingCard(returns, returning: true), const SizedBox(height: 12)],
       if (products.isEmpty)
         SectionCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -408,10 +411,11 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
   }
 
   /// 待入庫（公版，0203）：哪幾筆進貨還有品項沒確認要不要加進庫存；點了一行一行確認
-  Widget _pendingCard(List<PendingStockPurchase> pending) {
+  Widget _pendingCard(List<PendingStockPurchase> pending, {bool returning = false}) {
     final n = pending.fold<int>(0, (t, x) => t + x.items);
+    final action = returning ? '退貨待扣庫存' : '待入庫';
     return Container(
-      key: const Key('stock-pending-card'),
+      key: Key(returning ? 'stock-return-card' : 'stock-pending-card'),
       padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
       decoration: BoxDecoration(
         color: AppColors.primary.withValues(alpha: 0.08),
@@ -420,18 +424,19 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Row(children: [
-          Icon(Icons.move_to_inbox_outlined, color: AppColors.primary, size: 20),
+          Icon(returning ? Icons.undo : Icons.move_to_inbox_outlined, color: AppColors.primary, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text('待入庫・${pending.length} 筆進貨、$n 項', style: const TextStyle(fontWeight: FontWeight.w700))),
+          Expanded(child: Text(returning ? '$action・${pending.length} 筆、$n 項' : '待入庫・${pending.length} 筆進貨、$n 項',
+              style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
         const SizedBox(height: 4),
-        Text('進貨存好時還沒確認的品項；點一筆，一行一行確認要不要加進庫存',
+        Text(returning ? '點開退貨單，確認要從庫存扣掉的品項與數量。' : '點開進貨單，確認要加進庫存的品項與數量。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 4),
         for (final x in pending.take(6))
           Semantics(
             button: true,
-            label: '${DateFormat('M/d').format(x.date)} ${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}，${x.items} 項待入庫',
+            label: '${DateFormat('M/d').format(x.date)} ${(x.vendor ?? '').trim().isEmpty ? '沒寫廠商' : x.vendor!.trim()}，${x.items} 項$action',
             excludeSemantics: true,
             child: InkWell(
               key: Key('stock-pending-${x.id}'),
@@ -902,7 +907,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
           context: context,
           builder: (c) => AlertDialog(
             title: Text('已盤 ${_done.length} 項還沒送出，要離開嗎？'),
-            content: const Text('離開的話已盤的會先留著，再進來「開始盤點」會帶回；要按「送出」才算數。'),
+            content: const Text('進度會在這台裝置保留 18 小時。回庫存頁按「繼續盤點」就能接著盤，按「完成盤點」才會更新庫存。'),
             actions: [
               TextButton(key: const Key('unsaved-stay'), onPressed: () => Navigator.pop(c, false), child: const Text('留下來')),
               FilledButton(key: const Key('unsaved-leave'), onPressed: () => Navigator.pop(c, true), child: const Text('先離開')),
@@ -914,7 +919,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
         final messenger = ScaffoldMessenger.maybeOf(context);
         Navigator.of(context).pop();
         messenger
-            ?.showSnackBar(SnackBar(content: Text('已盤的 $n 項先留著，再進來「開始盤點」會帶回'), behavior: SnackBarBehavior.floating));
+            ?.showSnackBar(SnackBar(content: Text('已暫存 $n 項，回庫存頁按「繼續盤點」'), behavior: SnackBarBehavior.floating));
       },
       child: Scaffold(
         appBar: AppBar(title: Text('盤點・${DateFormat('M/d').format(bizToday())}')),

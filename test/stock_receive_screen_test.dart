@@ -140,6 +140,8 @@ void main() {
       return slip('return-gin', 1, true);
     });
     await _pump(tester, repo, StockCountsScreen(membership: _owner, saas: true));
+    expect(find.text('退貨待扣庫存・1 筆、1 項'), findsOneWidget);
+    expect(find.byKey(const Key('stock-pending-card')), findsNothing);
     await tester.tap(find.byKey(Key('stock-pending-$id')));
     await tester.pumpAndSettle();
     expect(find.text('退貨扣庫存'), findsOneWidget);
@@ -164,6 +166,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.pageBack();
     await tester.pumpAndSettle();
+    expect(find.textContaining('回庫存頁按「繼續盤點」'), findsOneWidget);
     await tester.tap(find.byKey(const Key('unsaved-leave')));
     await tester.pumpAndSettle();
     expect(find.text('繼續盤點 1/6'), findsOneWidget);

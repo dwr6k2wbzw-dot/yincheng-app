@@ -190,7 +190,8 @@ class ShiftPlanCard extends StatelessWidget {
     //     「排好了」＝上班人次到需要的八成（老闆 2026-11-16；原本「有任何一格」，先點一天特休卡片就不見）。
     //     排好後：排班條件、重新自動排改放在班表頁下方的按鈕
     //   * 「填指休」只在下個月以後才有（員工只能填下個月以後）；「自動排班」不排已經過去的月份
-    final thisMonth = DateTime(now.year, now.month);
+    // 自動排班和草稿讀取使用同一個營業月。指休截止日仍照日曆日。
+    final thisMonth = bizMonth();
     // 前台工作台（公版店裡的公用帳號）不是一個人，不填個人指休（ChatGPT 驗收 ZG-08）
     final desk = AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == membership.storeId;
     final showRequest = !desk && !scheduled && !viewMonth.isBefore(next);
