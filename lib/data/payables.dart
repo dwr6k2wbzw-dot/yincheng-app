@@ -281,6 +281,19 @@ bool usesVendorChecks(Set<String>? confirms, String kind) =>
 const vendorChecksNote = '本月逐家對帳，完成才列入待匯款。合併匯款要整組完成。已匯款的紀錄會保留。';
 const payableConfirmLabels = {'salary': '薪資', 'vendor': '月結廠商'};
 
+String salaryPeriodText(DateTime month) {
+  final next = DateTime(month.year, month.month + 1);
+  final year = next.year == month.year ? '' : '${next.year} 年 ';
+  return '${month.month} 月薪資・預計 $year${next.month} 月付';
+}
+
+String confirmSwitchTitle(String kind, int month) =>
+    kind == 'vendor' ? '整月按進貨合計列款' : '把 $month 月實發薪資列入待匯款';
+
+String salaryListingHint(bool on) => on
+    ? '已列入待匯款，金額隨薪資更新。匯款後再勾選已匯款。'
+    : '開啟後只列出待匯款項，不會自動匯款。';
+
 /// 打開「薪資已校對完」之前要先問的話（第二輪實測 8：薪資還是草稿也照樣打得開）；不用問回 null
 String? salaryConfirmWarning(String? payrollStatus, int month) => payrollStatus == 'published'
     ? null

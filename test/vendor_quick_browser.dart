@@ -143,6 +143,11 @@ void registerVendorQuickBrowserTests() {
       expect(button.right, lessThan(tester.getTopLeft(find.text(r'$987,654,321')).dx));
       await _tap(tester, 'check-fill-$longName');
       expect(_key('quick-amount'), findsOneWidget);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(_key('check-fill-$longName'), findsOneWidget);
+      expect(_key('check-paper'), findsNothing);
+      expect(_key('quick-amount'), findsNothing);
       await _close(tester);
     });
 
@@ -181,12 +186,18 @@ void registerVendorQuickBrowserTests() {
       expect(done.rows.single.cents, 120000);
       expect((await service.load('另一家')).legacyConfirmed, isTrue);
       expect(_key('check-payables'), findsOneWidget);
+      expect(find.text('回廠商清單'), findsOneWidget);
       await _tap(tester, 'check-another');
       expect(find.text('已確認 2 / 2 家'), findsOneWidget);
       expect(_key('check-fill-$_vendor'), findsNothing);
       expect(find.text('本期應付'), findsOneWidget);
       expect(find.text(r'$1,190'), findsOneWidget);
-      await tester.tap(find.byTooltip('上個月'));
+      // 清單會記住點廠商時的捲動位置，窄螢幕回來後須先捲回月份列。
+      final previousMonth = find.byTooltip('上個月');
+      await tester.ensureVisible(previousMonth);
+      await tester.pumpAndSettle();
+      expect(previousMonth.hitTestable(), findsOneWidget);
+      await tester.tap(previousMonth);
       await tester.pumpAndSettle();
       expect(find.text('2025 年 9 月'), findsOneWidget);
       expect(_key('check-open-$_vendor'), findsNothing);

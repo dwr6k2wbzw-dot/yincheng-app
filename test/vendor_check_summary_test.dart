@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/payables.dart';
+import 'package:yincheng_ops/data/attendance_models.dart' show rateMonthHint;
 import 'package:yincheng_ops/data/vendor_check_summary.dart';
 
 Map<String, dynamic> _row(String? vendor, int cents,
@@ -64,5 +65,30 @@ void main() {
     expect(VendorCheckSummary.fromRows([], null).hasWork, isTrue);
     expect(VendorCheckSummary.fromRows([_row('甲', 100, status: 'unknown')], enabled).hasWork, isTrue);
     expect(VendorCheckSummary.fromRows([], enabled).hasWork, isFalse);
+  });
+
+  test('確認的是整家請款，狀態取自付款清單，合併、未知及改款不得誤認', () {
+    final progress = VendorCheckSummary.fromRows([_row('甲', 590000, status: 'done', quick: 585000)], enabled);
+    PayableItem payment(String name, double value, {bool paid = false}) => PayableItem(
+      key: 'v1', kind: 'vendor', name: name, amount: value, dueDate: DateTime(2026, 12), paid: paid,
+      paidAmount: paid ? 5850 : null,
+    );
+    expect(progress.billLabel('甲', null, {}), r'本月已確認請款 $5,850');
+    expect(progress.billLabel('甲', [payment('甲', 5850)], {}), r'本月已確認請款 $5,850・尚未匯款');
+    expect(progress.billLabel('乙', [], {}), isEmpty);
+    expect(progress.billLabel('甲', [], {}), contains('未列入'));
+    expect(progress.billLabel('甲', [payment('甲', 5900)], {}), contains('複查'));
+    expect(progress.billLabel('甲', [payment('甲', 5900, paid: true)], {}), contains('已匯後異動'));
+    expect(progress.billLabel('甲', [payment('合併商', 7550)], {'甲': '合併商'}), contains('合併款尚未匯款'));
+  });
+
+  test('薪資與付款跨年、月中改薪率，以及同月已有更新一筆', () {
+    expect(salaryPeriodText(DateTime(2026, 12)), '12 月薪資・預計 2027 年 1 月付');
+    expect(confirmSwitchTitle('salary', 12), '把 12 月實發薪資列入待匯款');
+    expect(salaryListingHint(false), contains('不會自動匯款'));
+    final start = DateTime(2026, 12, 15);
+    expect(rateMonthHint(start, []), contains('整月用這筆'));
+    expect(rateMonthHint(start, [DateTime(2027, 3)]), contains('至 2027 年 2 月'));
+    expect(rateMonthHint(start, [DateTime(2026, 12, 26)]), contains('較晚生效'));
   });
 }

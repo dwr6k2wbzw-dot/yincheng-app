@@ -16,6 +16,25 @@ class VendorCheckSummary {
   final bool hasWork;
   final Map<String, int> quickAmounts;
 
+  /// 僅以待匯款資料判定付款狀態；不能從核銷筆數推論，也不把群組總額當單家請款。
+  String billLabel(String vendor, List<PayableItem>? items, Map<String, String> payee) {
+    final cents = quickAmounts[vendor];
+    if (cents == null) return '';
+    final amount = '本月已確認請款 ${ntdExact(cents / 100)}';
+    if (items == null) return amount;
+    final target = payeeOf(vendor, payee).toLowerCase();
+    final bill = items.where((i) => i.kind == 'vendor' && i.name.toLowerCase() == target).firstOrNull;
+    if (bill == null) return '$amount・未列入待匯款';
+    final group = payee.values.any((v) => v.toLowerCase() == target);
+    if (bill.paid && (bill.changed || bill.detail.startsWith('已匯款，請再核對'))) {
+      return '$amount・已匯後異動，請複查';
+    }
+    if (!group && bill.amount != cents / 100) return '$amount・待匯款金額有異，請複查';
+    if (bill.autoPaid) return '$amount・請查看付款紀錄';
+    final state = bill.paid ? '已匯款' : '尚未匯款';
+    return '$amount・${group ? '合併款' : ''}$state';
+  }
+
   static const unread = VendorCheckSummary._('讀不到廠商進度，請重新整理後再確認。', true, {});
   static const restricted = VendorCheckSummary._('請有進貨權限的老闆或店長查看對帳進度。', true, {});
 

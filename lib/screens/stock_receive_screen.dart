@@ -153,13 +153,23 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       await app.repo.receiveStock(widget.purchaseId, send);
       app.stockRevision.value++;
       if (!mounted) return;
-      final added = send.where((d) => d.productId != null).length;
+      final changes = send.where((d) => d.productId != null).toList();
+      final removed = changes.where((d) => d.qty! < 0).toList();
+      final added = changes.length - removed.length;
+      final single = removed.length == 1 ? removed.single : null;
+      final unit = _product(single?.productId)?.unit;
+      final modified = _lines.any((line) => line.done && send.any((d) => d.itemId == line.itemId));
       final left = _lines.length - _confirmed.length;
       showMessage(
           context,
           [
-            added > 0 ? '已加進庫存 $added 行' : '已存好',
-            if (left > 0) '還有 $left 行在「待入庫」',
+            if (modified) '已更新庫存紀錄' else ...[
+              if (added > 0) '已加進庫存 $added 行',
+              if (single != null && unit != null) '已扣除 ${fmtReceiveQty(single.qty!.abs())} $unit'
+              else if (removed.isNotEmpty) '已從庫存扣除 ${removed.length} 行',
+              if (changes.isEmpty) '已存好',
+            ],
+            if (left > 0) '還有 $left 行在「${_lines.every((line) => line.qty < 0) ? '退貨待扣庫存' : '待入庫'}」',
           ].join('，'),
           top: true);
       Navigator.pop(context, true);
@@ -173,7 +183,13 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
-          title: const Text('加進庫存'),
+          title: FutureBuilder<void>(
+            future: _future,
+            builder: (_, snap) => Text(snap.connectionState != ConnectionState.done || _lines.isEmpty
+                ? '確認庫存'
+                : _lines.every((l) => l.qty < 0) ? '退貨扣庫存'
+                : _lines.any((l) => l.qty < 0) ? '確認庫存異動' : '加進庫存'),
+          ),
           actions: [
             if (widget.afterSave)
               TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('稍後')),
@@ -208,7 +224,9 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
               InfoLine(
                 icon: Icons.inventory_2_outlined,
                 text: returning ? '一行一行確認，確認過的才會從庫存扣掉' : '一行一行確認，確認過的才會加進庫存',
-                detail: '點一行選它是哪個庫存品項、加幾個；單據跟庫存的單位不同要換算（例如 2 箱、一箱 24 瓶 → 48）。'
+                detail: returning
+                    ? '逐項選擇退貨品項與扣除數量。單位不同時請先換算，不需扣庫存的項目請選「不扣庫存」。'
+                    : '點一行選它是哪個庫存品項、加幾個；單據跟庫存的單位不同要換算（例如 2 箱、一箱 24 瓶 → 48）。'
                     '運費、袋子這類不用管庫存的選「不入庫存」。還沒確認的會留在庫存頁的「待入庫」，之後再補。',
               ),
               const SizedBox(height: 8),
@@ -246,16 +264,16 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     final String what;
     final Color? color;
     if (c == null || !c.complete && !c.skip && p == null) {
-      what = '還沒選要加進哪一項';
+      what = l.qty < 0 ? '還沒選要從哪一項扣除' : '還沒選要加進哪一項';
       color = AppColors.warn;
     } else if (c.skip) {
-      what = '不入庫存';
+      what = l.qty < 0 ? '不扣庫存' : '不入庫存';
       color = AppColors.muted;
     } else if (p == null) {
       what = '品項已經停用，請重新選';
       color = AppColors.warn;
     } else if (c.qty == null) {
-      what = '加進「${p.name}」・要換算成幾${p.unit}';
+      what = l.qty < 0 ? '從「${p.name}」扣除幾${p.unit}？' : '加進「${p.name}」・要換算成幾${p.unit}';
       color = AppColors.warn;
     } else {
       final q = c.qty!;
@@ -408,9 +426,9 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
       return;
     }
     final p = _product;
-    if (p == null) return setState(() => _error = '請選要加進哪個庫存品項，或選「不入庫存」');
+    if (p == null) return setState(() => _error = _returning ? '請選要扣除的庫存品項，或選「不扣庫存」' : '請選要加進哪個庫存品項，或選「不入庫存」');
     final v = parseReceiveQty(_qty.text);
-    if (v == null || v == 0) return setState(() => _error = '請打加幾個 ${p.unit}（例如 6 或 0.5）');
+    if (v == null || v == 0) return setState(() => _error = _returning ? '請輸入扣除數量（${p.unit}）' : '請打加幾個 ${p.unit}（例如 6 或 0.5）');
     Navigator.pop(context, (_Choice(productId: p.id, qty: _returning ? -v : v), _created));
   }
 
@@ -450,7 +468,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
                 }),
               ),
               SelectChip(
-                label: const Text('不入庫存'),
+                label: Text(_returning ? '不扣庫存' : '不入庫存'),
                 selected: _skip,
                 onSelected: (_) => setState(() {
                   _skip = true;
@@ -460,7 +478,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
             ]),
             if (_skip) ...[
               const SizedBox(height: 10),
-              Text('運費、袋子、清潔服務這類不用管庫存的，選這個；之後不會再出現在待入庫。',
+              Text(_returning ? '不影響庫存的退貨項目可選這個，之後不會再提醒扣庫存。' : '運費、袋子、清潔服務等不用入庫的項目可選這個，之後不會再提醒入庫。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             ] else ...[
               const SizedBox(height: 14),
@@ -505,7 +523,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
                       ? null
                       : unit.isNotEmpty && unit != p.unit.trim()
                           ? '單據寫「$unit」，庫存用「${p.unit}」算，請換算成幾${p.unit}'
-                          : '照單據帶入，實際收到的不一樣可以改',
+                          : _returning ? '照單據帶入，可改成實際退貨數量' : '照單據帶入，實際收到的不一樣可以改',
                   helperMaxLines: 2,
                 ),
                 onSubmitted: (_) => _submit(),

@@ -25,6 +25,14 @@ bool isStaleCount(LastCount? s) => s != null && _daysSince(s.date) > 14;
 
 String cycleLabel(String? c) => switch (c) { 'daily' => '每天盤', 'weekly' => '每週盤', _ => '' };
 
+/// 盤點跟收貨、資料庫的精度一致。多打小數位就讓使用者確認，不默默四捨五入。
+double? parseCountQty(String text) {
+  final value = text.trim();
+  if (!RegExp(r'^([0-9]+(\.[0-9]{0,2})?|\.[0-9]{1,2})$').hasMatch(value)) return null;
+  final qty = double.tryParse(value);
+  return qty != null && qty.isFinite && qty >= 0 && qty <= 9999 ? qty : null;
+}
+
 /// 打數量：可以打小數（3.4＝3 瓶又剩 4 成），四捨五入到 0.1。不合理的回傳 null
 double? parseQty(String text) {
   final v = double.tryParse(text.trim());

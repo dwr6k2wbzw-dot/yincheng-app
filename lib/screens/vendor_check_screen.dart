@@ -8,6 +8,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/vendor_check.dart';
+import '../data/vendor_check_groups.dart';
 import '../data/vendor_check_service.dart';
 import '../services/clock.dart';
 import '../services/vendor_statement_reader.dart';
@@ -57,13 +58,14 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   List<Map<String, dynamic>> _vendors = [];
   VendorCheck? _check;
   VendorCheckResult? _result;
+  late VendorReviewGroups _groups;
   String? _selected;
   bool _fromPurchaseRow = false;
   bool _paper = false;
   int _sort = 0;
   String? _focus;
   int _generation = 0;
-  final _scroll = ScrollController();
+  final _scroll = ScrollController(keepScrollOffset: false);
   final _undo = <({String id, VendorCheckMark? before})>[];
   Timer? _tap;
   final _deferred = <String>{};
@@ -165,14 +167,18 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         setState(() {
           _check = check;
           _result = result;
+          _groups = VendorReviewGroups(result);
           if (!keepMode) {
             _paper = check.statement == null && (check.rows.isNotEmpty || check.extras.isNotEmpty);
           }
         });
+        if (!check.enabled && !check.legacyMonth && !check.locked && _vendors.isEmpty) {
+          unawaited(_readVendorCount(generation));
+        }
         if (openQuick) {
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (mounted && generation == _generation && ModalRoute.of(context)?.isCurrent == true) {
-              _quick(check);
+              _quick(check, fromList: true);
             }
           });
         }
@@ -182,6 +188,26 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     } finally {
       if (mounted && generation == _generation) setState(() => _loading = false);
     }
+  }
+
+  // 其他頁直達單一廠商時，背景讀取本月清單，不讓家數的載入擋住看單。
+  Future<void> _readVendorCount(int generation) async {
+    try {
+      final items = await _service.vendors();
+      if (mounted && generation == _generation && _allowed && _user == _service.repo.currentUserId) {
+        setState(() => _vendors = items);
+      }
+    } catch (_) {
+      // 讀不到仍說明對整個月的影響，不猜測家數。
+    }
+  }
+
+  int? get _monthVendorCount {
+    if (_vendors.isEmpty) return null;
+    return <String>{
+      for (final item in _vendors) if (item['vendor'] case final String name) name,
+      if (_selected != null) _selected!,
+    }.length;
   }
 
   Future<bool> _ask(String title, String submit, List<Widget> body) async =>
@@ -217,7 +243,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             current.legacyConfirmed ? '開始核對' : '啟用並儲存', [
           Text('${widget.membership.storeName}・${_monthName(_month)}', style: _heading),
           _gap,
-          Text(_activationNote(current)),
+          Text(_activationNote(current, _monthVendorCount)),
           _gap,
           _hint('已匯款紀錄保留。對帳不會自動付款。'),
         ]);
@@ -229,6 +255,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       setState(() {
         _check = next;
         _result = result;
+        _groups = VendorReviewGroups(result);
         final advanced = next.revision > current.revision + 1 || next.snapshot != current.snapshot;
         if (action == 'import') _paper = false;
         if (action == 'withdraw' && next.statement == null) {
@@ -308,7 +335,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       final go = await _ask(v.legacyConfirmed ? '改為逐筆核對這家廠商？' : '啟用本月逐家對帳？', '繼續到相機說明', [
         Text('${widget.membership.storeName}・${_monthName(_month)}', style: _heading),
         _gap,
-        Text(_activationNote(v)),
+        Text(_activationNote(v, _monthVendorCount)),
         _gap,
         _hint('離開而未儲存不會啟用。翻單不會新增進貨或自動付款。'),
       ]);
@@ -469,7 +496,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
                         )),
                         if (_busy) const LinearProgressIndicator(semanticsLabel: '儲存中'),
                       ])),
-        bottomNavigationBar: visible && v != null && !_locked ? _actions(v, current) : null,
+        bottomNavigationBar: visible && v != null && !_locked && (v.done || _paper || v.statement != null)
+            ? _actions(v, current) : null,
       ),
     );
   }
@@ -504,7 +532,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final unassigned = _vendors.where((v) => v['vendor'] == null)
         .fold<int>(0, (total, v) => total + (v['count'] as int));
     return ListView.builder(
-      controller: _scroll,
+      key: PageStorageKey((widget.membership.storeId, _user, _month)),
+      primary: false,
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       itemCount: _vendors.length + 2,
@@ -524,7 +553,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               Text(assigned > 0 ? '已確認 $done / $assigned 家'
                   : unassigned > 0 ? '$unassigned 筆進貨未填廠商' : '本月還沒有月結進貨',
                   style: _digits.copyWith(fontSize: AppType.display)),
-              if (assigned > 0) _progress(done, assigned) else _gap,
+              if (assigned > 0) _progress(done, assigned, label: '已確認 $done 家，共 $assigned 家') else _gap,
               if (assigned > 0 && unassigned > 0)
                 _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
               if (_vendors.isEmpty)
@@ -696,9 +725,6 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final Widget action;
     if (v.done) {
       action = _doneActions(v);
-    } else if (!_paper && v.statement == null) {
-      action = _button('選擇帳單，自動比對', () => _import(v), icon: Icons.upload_file,
-          key: const Key('vendor-check-import'));
     } else if (_paper && current != null) {
       action = Row(children: [
         Expanded(flex: 4, child: _button('這張有問題', () => _record(v, current, issue: true),
@@ -768,6 +794,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final time = v.completedAt == null ? null : toTaipei(v.completedAt!);
     final statement = v.statement;
     final count = result.matched.length;
+    // 待確認的單據已在下方按工作分組。只排除重複的筆數訊息，保留真正的結案檢查。
+    final reminders = result.blockers.where((s) => s != '還有 ${result.pending.length} 筆待確認');
     final emptyTab = !_paper && statement == null && !v.done;
     return ListView(
       controller: _scroll,
@@ -806,7 +834,11 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             _hint('已按整月進貨合計確認，未逐筆核對。'),
           if (v.quickSupported && !_locked) ...[
             const SizedBox(height: 6),
-            _button(_quickEntryLabel, () => _quick(v), icon: Icons.payments_outlined, key: const Key('vendor-check-quick')),
+            Align(alignment: Alignment.centerLeft, child: TextButton.icon(
+              key: const Key('vendor-check-quick'), onPressed: () => _quick(v),
+              icon: const Icon(Icons.payments_outlined, size: 18),
+              label: const Text(_quickEntryLabel),
+            )),
             if (v.quickDraftCents != null)
               _hint('草稿 ${_cash(v.quickDraftCents!)}・尚未採用這個金額', color: AppColors.primary)
             else if (v.quickCents != null)
@@ -825,19 +857,24 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         if (v.done && v.quickCents != null) ...[
           if (result.issues.isNotEmpty || result.matched.isNotEmpty)
             OutlinedButton.icon(
-              onPressed: () => _all(v, [...result.issues, ...result.matched], '核對明細'),
+              onPressed: () => _all(v, [..._groups.pending, ...result.waiting, ...result.matched], '核對明細'),
               icon: const Icon(Icons.receipt_long_outlined),
               label: const Text('查看核對明細'),
             ),
         ] else if (emptyTab) ...[
           SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('還沒有電子帳單', style: _heading),
-            _gap,
-            _totals('掌櫃・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
-            const Divider(height: 28),
-            const Text('選擇 Excel、CSV、PDF 或帳單照片，限 4 MB。PDF 最多 8 頁，掃描辨識最多 150 筆。'),
+            Text('選擇廠商帳單', style: _heading),
+            const SizedBox(height: 6),
+            _hint('Excel、CSV、PDF 或照片，檔案上限 4 MB。PDF 最多 8 頁，掃描辨識最多 150 筆。'),
+            if (_canEdit) ...[
+              _gap,
+              _button('選擇帳單，自動比對', () => _import(v), icon: Icons.upload_file,
+                  key: const Key('vendor-check-import')),
+            ],
             _gap,
             _hint('試算表在本機讀取，PDF 和照片先徵求同意再送雲端辨識。核對後才儲存，保留紙本進度。'),
+            const Divider(height: 28),
+            _totals('掌櫃・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
           ])),
           _gap,
           TextButton.icon(onPressed: () => _mode(true), icon: const Icon(Icons.receipt_long), label: const Text('改用紙本核對')),
@@ -862,10 +899,11 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               ]),
           ],
           if (_paper || v.total != null || v.count != null) _paperInfo(v),
-          if (!v.done && result.blockers.isNotEmpty)
+          if (!v.done && reminders.isNotEmpty)
             Padding(padding: const EdgeInsets.symmetric(vertical: 8),
-                child: _hint(result.blockers.join('・'), color: AppColors.warn)),
-          if (result.pending.isNotEmpty) ..._section(v, result.pending, '待確認', AppColors.warn),
+                child: _hint(reminders.join('・'), color: AppColors.warn)),
+          if (_groups.pending.isNotEmpty)
+            ..._section(v, _groups.pending, v.statement == null && _paper && !_locked ? '差異' : '待確認', AppColors.warn),
           if (result.waiting.isNotEmpty) ..._section(v, result.waiting, '待廠商回覆', AppColors.primary),
           if (count > 0) ...[
             _gap,
@@ -889,11 +927,16 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final matched = {for (final item in _result!.matched) item.book?.id};
     final remaining = v.rows.where((r) => v.markFor(r) == null && !matched.contains(r.id)).length;
     final done = v.rows.length - remaining;
+    // 紙本已看過仍可能與電子帳單不同。相符數與結案使用同一份比對結果。
+    final unresolved = done - matched.length;
+    final issueLabel = v.statement == null ? '差異' : '待釐清';
+    final detail = '相符 ${matched.length}・$issueLabel $unresolved・未看 $remaining';
+    final progress = '已看 $done / ${v.rows.length} 張・$detail';
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       Row(children: [
-        Expanded(child: Text('已核 $done / ${v.rows.length} 張', style: _digits)),
+        Expanded(child: Text('已看 $done / ${v.rows.length} 張', style: _digits)),
         TextButton.icon(key: const Key('vendor-check-find'), icon: const Icon(Icons.search, size: 18),
-            onPressed: v.rows.isEmpty ? null : () => _find(v), label: const Text('找單號')),
+            onPressed: v.rows.isEmpty ? null : () => _find(v), label: const Text('找單號或金額')),
         PopupMenuButton<int>(
           tooltip: '核對順序',
           initialValue: _sort,
@@ -906,7 +949,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           ],
         ),
       ]),
-      _progress(done, v.rows.length),
+      _hint(detail),
+      _progress(done, v.rows.length, label: progress, clear: _result!.ready),
       if (_canEdit && v.statement == null && remaining > 0)
         OutlinedButton.icon(key: const Key('vendor-check-camera'), onPressed: () => _camera(v),
             icon: const Icon(Icons.document_scanner_outlined), label: const Text('相機連續翻單')),
@@ -934,7 +978,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       else
         _hint(v.rows.isEmpty ? '還沒有這家廠商的月結進貨。如有紙本，請先記下多出來的單據。'
             : v.statement != null
-                ? '電子已相符的單據不用重看。請用「找單號」調出原單，核對其他差異。'
+                ? '電子已相符的單據不用重看。請用「找單號或金額」調出原單，核對其他差異。'
                 : '已看完掌櫃這期的進貨。手上有多出來的單據，請另記「多一張」。'),
     ]);
   }
@@ -943,6 +987,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final gap = r.gapCents;
     final color = gap == null ? AppColors.muted : gap == 0 ? AppColors.good : AppColors.warn;
     final n = v.statement?.lines.length ?? v.count;
+    final pairs = _groups.pairs.length;
+    final suggested = _groups.pending.where((m) => m.type == 'suggest').length;
+    final others = _groups.pending.length - pairs - suggested;
     return SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       if (gap != null && gap != 0) ...[
         _hint(gap > 0 ? '本期帳單比進貨多' : '本期帳單比進貨少', color: color),
@@ -963,8 +1010,18 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       _gap,
       _totals('掌櫃・${v.rows.length} 筆', r.bookCents, n == null ? '廠商' : '廠商・$n 筆', r.vendorCents),
       if (v.statement != null) ...[
-        _progress(r.matched.length, r.matched.length + r.issues.length),
-        _hint('已相符 ${r.matched.length} 筆・待確認 ${r.pending.length} 筆・待回覆 ${r.waiting.length} 筆'),
+        _progress(r.matched.length, r.matched.length + _groups.pending.length + r.waiting.length,
+            clear: r.ready || v.done),
+        if (pairs == 0 && suggested == 0)
+          _hint('已相符 ${r.matched.length} 筆・待確認 ${r.pending.length} 筆・待回覆 ${r.waiting.length} 筆')
+        else
+          _hint([
+            '已相符 ${r.matched.length} 筆',
+            if (suggested > 0) '$suggested 筆同日同額待確認單號',
+            if (pairs > 0) '$pairs 組同日金額不同',
+            if (others > 0) '另有 $others 筆待確認',
+            if (r.waiting.isNotEmpty) '待回覆 ${r.waiting.length} 筆',
+          ].join('・')),
       ],
     ]));
   }

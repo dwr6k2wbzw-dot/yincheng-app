@@ -530,6 +530,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _leaveAdj.clear();
     _leaveUsed.clear();
     _planDrafts.clear();
+    _changedCells.clear();
+    _published.clear();
+    _sampleShiftEdits.clear();
+    _sampleShiftLog.clear();
     _partWeekdayMarks = {};
     _demoStaffPeople.clear();
     _demoStaffBatches.clear();
@@ -1124,6 +1128,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       final before = (await shiftMonth(storeId, date)).mark(personId, date.day);
       final after = (mark == null || mark.isEmpty) ? null : mark;
       if ((before ?? '') == (after ?? '')) return;
+      _noteChangedCell(storeId, personId, date);
       _sampleShiftEdits.putIfAbsent('$storeId|$key', () => {}).putIfAbsent(personId, () => {})[date.day] = after;
       _sampleShiftLog.putIfAbsent('$storeId|$key', () => []).add(ShiftChange(
             changeId: 's${_seq++}',
@@ -1138,6 +1143,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       return;
     }
     final cells = _demoShifts.putIfAbsent('${date.year}-${date.month}', () => {}).putIfAbsent(personId, () => {});
+    if ((cells[date.day] ?? '') == (mark ?? '')) return;
+    _noteChangedCell(storeId, personId, date);
     if (mark == null || mark.isEmpty) {
       cells.remove(date.day);
     } else {
@@ -1538,6 +1545,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _roGuard();
     final dk = '$storeId|${month.year}-${month.month}';
     if (!draftCheck || _planDrafts[dk]?.updatedAtRaw == draftAt) _planDrafts.remove(dk);
+    _changedCells.remove('$storeId|${month.year}-${month.month}');
     _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
     _demoShifts['${month.year}-${month.month}'] = {
       for (final e in plan.entries) e.key: {...e.value},
@@ -1555,12 +1563,23 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final _planDrafts = <String, ShiftPlanDraft>{};
   // 班表公布（ops 0247）：示範版存在記憶體
   final _published = <String, ShiftMonthStatus>{};
+  final _changedCells = <String, Set<(String, int)>>{};
+  void _noteChangedCell(String storeId, String personId, DateTime date) {
+    final key = '$storeId|${date.year}-${date.month}';
+    final status = _published[key];
+    if (status == null) return;
+    final changes = _changedCells.putIfAbsent(key, () => <(String, int)>{});
+    changes.add((personId, date.day));
+    _published[key] = ShiftMonthStatus(publishedAt: status.publishedAt, by: status.by, changedAfter: changes.length);
+  }
+
   @override
   Future<ShiftMonthStatus?> shiftMonthStatus(String storeId, DateTime month) async =>
       _published['$storeId|${month.year}-${month.month}'] ?? const ShiftMonthStatus();
   @override
   Future<void> publishShiftMonth(String storeId, DateTime month) async {
     _roGuard();
+    _changedCells.remove('$storeId|${month.year}-${month.month}');
     _published['$storeId|${month.year}-${month.month}'] = ShiftMonthStatus(publishedAt: DateTime.now(), by: _myName);
   }
   int? _preferRun = 5;

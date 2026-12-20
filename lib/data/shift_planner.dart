@@ -408,6 +408,71 @@ class ShiftPlanDraft {
       );
 }
 
+/// 草稿 JSON 另外記下開啟時的主班表，讓下次接著排時能分辨是誰改了哪一格。
+/// @base: 不可能是員工 UUID。舊版只取人員名單裡的鍵。公布一律只傳人員的格子。
+Map<String, Map<int, String>> snapshotPlanDraft(
+  Map<String, Map<int, String>> entries,
+  Map<String, Map<int, String>> live,
+) => {
+  for (final id in entries.keys) ...{
+    id: {...entries[id]!},
+    '@base:$id': {...?live[id]},
+  },
+};
+
+typedef PlanConflict = ({String id, int day, String? draft, String? live});
+
+/// 過去格以主班表為準，未來格只保護儲存後有異動的部分。舊草稿沒有基準，
+/// 主班表已有值的格子也先保護，店長可以逐格選回原先的草稿。
+({Map<String, Map<int, String>> entries, List<PlanConflict> conflicts}) restorePlanDraft({
+  required Iterable<String> ids,
+  required int days,
+  required int past,
+  required ShiftPlanDraft saved,
+  required Map<String, Map<int, String>> live,
+}) {
+  final rows = <String, Map<int, String>>{};
+  final conflicts = <PlanConflict>[];
+  for (final id in ids) {
+    final row = rows[id] = <int, String>{};
+    final base = saved.plan['@base:$id'];
+    for (var d = 1; d <= days; d++) {
+      final draft = saved.plan[id]?[d];
+      final now = live[id]?[d];
+      final changed = base == null ? now != null : now != base[d];
+      final conflict = changed && now != draft;
+      if (d > past && conflict) {
+        conflicts.add((id: id, day: d, draft: draft, live: now));
+      }
+      final value = d <= past || conflict ? now : draft;
+      if (value != null && value.isNotEmpty) row[d] = value;
+    }
+  }
+  return (entries: rows, conflicts: conflicts);
+}
+
+/// 只補缺班時只讓可排的空格進入候選。支援人員及最後工作日後的格子
+/// 不得新增班，也不能偷偷還原或清掉已有的草稿。
+Map<int, String> fixedDraftGaps({
+  required Map<int, String> draft,
+  required Map<int, String> live,
+  required Set<int> locked,
+  required int days,
+  required int past,
+  required bool supportOnly,
+  required int? leaveAfter,
+}) {
+  final row = {...draft};
+  for (var d = 1; d <= days; d++) {
+    if (d <= past) {
+      row[d] = live[d] ?? '';
+    } else if (supportOnly || locked.contains(d) || (leaveAfter != null && d > leaveAfter)) {
+      row[d] ??= '';
+    }
+  }
+  return row;
+}
+
 /// 排班用的人
 class PlanPerson {
   final String id;
@@ -937,7 +1002,10 @@ PlanResult planShifts({
   Map<String, String> markLabels = const {},
   int seed = 0,
   int tries = 40,
+  // 只補缺班時 fixed 是整份現有草稿，連休假和手動清掉的空格都保留。
+  bool gapsOnly = false,
 }) {
+  final original = fixed;
   fixed = withSpecialLeave(fixed, requests);
   final mDays = DateTime(year, month + 1, 0).day;
   final markNeed = _markDays(mDays, markNeedByDay);
@@ -959,7 +1027,17 @@ PlanResult planShifts({
         pairRules: pairRules,
         markNeed: markNeed,
         codeTimes: codeTimes,
+        gapsOnly: gapsOnly,
         seed: seed * 7919 + i);
+    if (gapsOnly) {
+      // 只接納新排的工作，避免把空白改成休、休改特休，或移動原有格子。
+      for (final row in e.entries) {
+        row.value.removeWhere((d, m) => !_isWork(m));
+        for (final cell in (original[row.key] ?? const <int, String>{}).entries) {
+          if (cell.value.isNotEmpty) row.value[cell.key] = cell.value;
+        }
+      }
+    }
     final c = validateSchedule(
         year: year,
         month: month,
@@ -998,6 +1076,7 @@ Map<String, Map<int, String>> _planOnce({
   required Map<int, Map<String, int>> markNeed,
   required Map<String, String?> codeTimes,
   required int seed,
+  required bool gapsOnly,
 }) {
   final rnd = Random(seed);
   final days = DateTime(year, month + 1, 0).day;
@@ -1140,6 +1219,19 @@ Map<String, Map<int, String>> _planOnce({
     return g;
   }
 
+  // 只補缺班不為了湊足個人天數多排人。一起上的兩人也都要補得到空缺。
+  bool fitsGap(List<PlanPerson> group, int d) {
+    if (!gapsOnly) return true;
+    if (group.length > room(d)) return false;
+    if (!isMark(d)) return true;
+    final before = cov(d).flow;
+    final trial = _matchDay([
+      for (final p in people)
+        if (work[p.id]!.contains(d) || group.contains(p)) slotsOf(p, d),
+    ], markNeed[d]!);
+    return trial.flow == before + group.length;
+  }
+
   void put(List<PlanPerson> g, int d) {
     for (final m in g) {
       addW(m.id, d);
@@ -1169,7 +1261,7 @@ Map<String, Map<int, String>> _planOnce({
       final c = <(PlanPerson, List<PlanPerson>)>[];
       for (final p in fullsList) {
         final g = groupFor(p, d);
-        if (g != null && g.length <= max(1, room(d))) c.add((p, g));
+        if (g != null && g.length <= max(1, room(d)) && fitsGap(g, d)) c.add((p, g));
       }
       if (c.isEmpty) {
         dead.add(d);
@@ -1200,7 +1292,7 @@ Map<String, Map<int, String>> _planOnce({
   }
 
   // ---- 1b. 每位正職補到該上的天數：補在最缺人的日子 ----
-  for (var guard = 0; guard < days * fullsList.length + 5; guard++) {
+  for (var guard = 0; !gapsOnly && guard < days * fullsList.length + 5; guard++) {
     PlanPerson? who;
     double worst = 0;
     for (final p in fullsList) {
@@ -1281,7 +1373,7 @@ Map<String, Map<int, String>> _planOnce({
     double bs = -1e9;
     for (final p in people) {
       final g = groupFor(p, d);
-      if (g == null || g.length > room(d)) continue;
+      if (g == null || g.length > room(d) || !fitsGap(g, d)) continue;
       if (isMark(d) && (g.length > open(d) || !hasGain(p, d))) continue;
       final s = want(p, d);
       if (s > bs) {
@@ -1320,7 +1412,7 @@ Map<String, Map<int, String>> _planOnce({
   }
 
   // ---- 3a. 缺正職的日子：把正職從正職比較多的日子換過來，原本那天找人頂 ----
-  for (var round = 0; round < 2; round++) {
+  for (var round = 0; !gapsOnly && round < 2; round++) {
     for (var d = 1; d <= days; d++) {
       var guard = 0;
       while (fullsOn(d) < mfOf(d) && guard++ < 6) {
@@ -1371,7 +1463,7 @@ Map<String, Map<int, String>> _planOnce({
   }
 
   // ---- 3b. 還缺人的日子：能上的人天數滿了 → 把他別天的班交給別人，換到這天 ----
-  for (var round = 0; round < 3; round++) {
+  for (var round = 0; !gapsOnly && round < 3; round++) {
     for (var d = 1; d <= days; d++) {
       var guard = 0;
       while (needsMore(d) && guard++ < 12) {
@@ -1421,7 +1513,7 @@ Map<String, Map<int, String>> _planOnce({
 
   // ---- 3c. 兼職沒到最少天數：跟同一天、天數比較多的兼職換 ----
   for (final p in people) {
-    if (p.full || p.minShifts == null) continue;
+    if (gapsOnly || p.full || p.minShifts == null) continue;
     var guard = 0;
     while (work[p.id]!.length < p.minShifts! && guard++ < days) {
       var done = false;
@@ -1453,7 +1545,7 @@ Map<String, Map<int, String>> _planOnce({
   }
 
   // ---- 3d. 照班別設人數的日子：人數夠了但班別不對（例：上班的人都只能上午班）→ 跟沒上班、補得到缺的人換 ----
-  if (markNeed.isNotEmpty) {
+  if (!gapsOnly && markNeed.isNotEmpty) {
     /// w 少了一天：正職沒上滿、兼職沒到最少天數，就排到別天還缺、他補得到的日子
     void refill(PlanPerson w, int skip) {
       final c = cap(w);

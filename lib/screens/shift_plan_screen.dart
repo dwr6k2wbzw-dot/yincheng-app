@@ -29,6 +29,24 @@ import '../widgets/settings_path.dart';
 
 part 'shift_auto_plan_screen.dart';
 
+/// 起訖相同是跨整日。需明確確認，避免輸入誤差直接計入薪資。
+Future<bool> confirmDayRange(BuildContext context, String value) async {
+  final range = manualShiftRange(value);
+  if (range == null || !range.fullDay) return true;
+  return await showDialog<bool>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: const Text('確定要排 24 小時？'),
+      content: Text('${range.preview}。這一班會計入 24 小時。'),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('返回修改')),
+        FilledButton(key: const Key('shift-confirm-24h'), onPressed: () => Navigator.pop(c, true),
+            child: const Text('確認排到隔日')),
+      ],
+    ),
+  ) == true;
+}
+
 /// 自動排班（老闆 2026-10-27，0073）
 ///   * 填想休／可以上：所有成員（含兼職），只能改自己的、下個月、截止日以前；老闆店長隨時可改任何人
 ///   * 排班條件：老闆、店長
@@ -50,14 +68,7 @@ List<ShiftMarkOption> _markStaffCodes(String storeId, ShiftOptions? o) =>
     AppConfig.selfSignup && StoreFeatures.ofStore(storeId).shiftCodes ? (o?.codes ?? const []) : const [];
 
 /// 一個星期幾每個班別要幾人：存過就照存的（停用的班別拿掉），沒存過先把總人數分給前兩個班別
-Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) {
-  final saved = s?.marks;
-  if (saved != null) {
-    final m = {for (final c in codes) c: saved[c] ?? 0};
-    if (m.values.any((x) => x > 0) || saved.values.every((x) => x == 0)) return m;
-  }
-  return defaultMarkNeed(codes, s?.need ?? 3);
-}
+Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) => scheduleMarkNeed(s, codes);
 
 /// 排班時算正職嗎（排班條件設「排班時當兼職」的正職，排班時跟兼職一樣；0074）
 bool _planFull(ShiftPerson p, ShiftPlanSetup? s) =>
@@ -83,6 +94,7 @@ class ShiftPlanCard extends StatelessWidget {
       required this.data,
       required this.viewMonth,
       required this.scheduled,
+      this.hasDraft = false,
       this.deadline,
       required this.markBg,
       required this.onChanged});
@@ -91,6 +103,7 @@ class ShiftPlanCard extends StatelessWidget {
   final DateTime viewMonth;
   /// 這個月排好了沒（班表頁用 isMonthScheduled 算：上班人次到當月需要的八成；2026-11-16 健檢）
   final bool scheduled;
+  final bool hasDraft;
   /// 每月幾號前填好下個月（讀不到是 null）；看這個月時「填下個月指休」的入口用
   final int? deadline;
   final MarkBg markBg;
@@ -156,28 +169,17 @@ class ShiftPlanCard extends StatelessWidget {
     final next = DateTime(now.year, now.month + 1);
     final manager = membership.isManager;
     Widget tile(IconData icon, String title, String sub, VoidCallback onTap) =>
-        InkWell(
+        manager ? Tooltip(
+          message: sub,
+          child: TextButton.icon(onPressed: onTap, icon: Icon(icon, size: 18), label: Text(title)),
+        ) : Material(color: Colors.transparent, child: ListTile(
+          contentPadding: EdgeInsets.zero,
           onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            child: Row(children: [
-              Icon(icon, color: AppColors.primary),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title,
-                          style: const TextStyle(fontWeight: FontWeight.w600)),
-                      Text(sub,
-                          style: TextStyle(
-                              color: AppColors.muted, fontSize: AppType.small)),
-                    ]),
-              ),
-              const Icon(Icons.chevron_right),
-            ]),
-          ),
-        );
+          leading: Icon(icon, color: AppColors.primary),
+          title: Text(title),
+          subtitle: Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          trailing: const Icon(Icons.chevron_right),
+        ));
     Future<void> go(Widget w) async {
       await Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
       onChanged();
@@ -188,7 +190,8 @@ class ShiftPlanCard extends StatelessWidget {
     //     「排好了」＝上班人次到需要的八成（老闆 2026-11-16；原本「有任何一格」，先點一天特休卡片就不見）。
     //     排好後：排班條件、重新自動排改放在班表頁下方的按鈕
     //   * 「填指休」只在下個月以後才有（員工只能填下個月以後）；「自動排班」不排已經過去的月份
-    final thisMonth = DateTime(now.year, now.month);
+    // 自動排班和草稿讀取使用同一個營業月。指休截止日仍照日曆日。
+    final thisMonth = bizMonth();
     // 前台工作台（公版店裡的公用帳號）不是一個人，不填個人指休（ChatGPT 驗收 ZG-08）
     final desk = AppConfig.selfSignup && AppScope.of(context).kiosk?.storeId == membership.storeId;
     final showRequest = !desk && !scheduled && !viewMonth.isBefore(next);
@@ -214,8 +217,8 @@ class ShiftPlanCard extends StatelessWidget {
       if (showAuto)
         tile(
             Icons.auto_awesome_outlined,
-            '自動排 ${viewMonth.month} 月班表',
-            '先出草稿，可以存起來慢慢調；公布後員工才看得到',
+            hasDraft ? '繼續編輯 ${viewMonth.month} 月草稿' : '自動排 ${viewMonth.month} 月班表',
+            hasDraft ? '草稿尚未公布，員工看不到' : '先出草稿，公布後員工才看得到',
             () => storeReadOnly(context)
                 ? showReadOnlyNotice(context)
                 : go(ShiftAutoPlanScreen(membership: membership, month: viewMonth, markBg: markBg))),
@@ -234,6 +237,7 @@ class ShiftPlanCard extends StatelessWidget {
                 options: data.options))),
     ];
     if (tiles.isEmpty) return const SizedBox.shrink();
+    if (manager) return Wrap(spacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: tiles);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: SectionCard(
@@ -511,6 +515,16 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             child: Text('${p.label}・${_month.month}/$day',
                 style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           ),
+          if (_manager && _sm != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Text([
+                for (final other in _sm!.people)
+                  if (other.active && other.id != p.id)
+                    if (_setup!.requests[other.id]?[day] case final String k)
+                      '${other.shortLabel}・${k == 'special' ? '特休' : k == 'on' ? '可上班' : '休／不能上'}',
+              ].join('　'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            ),
           for (final k in order.whereType<String>())
             ListTile(
               key: Key('request-pick-$k'),
@@ -663,7 +677,7 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
             crossAxisCount: 7,
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
-            childAspectRatio: 0.82,
+            mainAxisExtent: 28 + MediaQuery.textScalerOf(context).scale(34),
             children: [
               for (var i = 0; i < firstWd; i++) const SizedBox.shrink(),
               for (var d = 1; d <= days; d++)
@@ -2175,6 +2189,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
           title: Text(cur == null
               ? (code ? '新增班別' : '新增時段')
               : (code ? '修改班別' : '修改時段')),
+          scrollable: true,
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             if (code)
               TextField(
@@ -2193,11 +2208,14 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               ),
             TextField(
               controller: code ? t : m,
+              onChanged: (_) => set(() => errT = null),
               autofocus: !code && cur == null,
               decoration: InputDecoration(
                   labelText: '時段',
                   hintText: '例：18:00-00:30（過午夜照寫）',
                   errorText: errT,
+                  helperText: manualShiftRange((code ? t : m).text)?.preview,
+                  helperMaxLines: 2,
                   // 跟別的地方一樣用 24 小時的選時間（實測 1210 #19）；也可以直接打
                   suffixIcon: IconButton(
                     key: const Key('mark-pick-time'),
@@ -2243,7 +2261,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
             TextButton(
                 onPressed: () => Navigator.maybePop(c), child: const Text('取消')),
             FilledButton(
-              onPressed: () {
+              onPressed: () async {
                 final tr = code ? _norm(t.text) : null;
                 // 新增班別沒填代碼：照上班時間自動取一個，不撞已有的（實測 1210 #21）
                 final typed = m.text.trim().toUpperCase();
@@ -2265,6 +2283,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                   set(() {});
                   return;
                 }
+                if (!await confirmDayRange(c, tr ?? mk) || !c.mounted) return;
                 Navigator.pop(
                     c,
                     ShiftMarkOption(

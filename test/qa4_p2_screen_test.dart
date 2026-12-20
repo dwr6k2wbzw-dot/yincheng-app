@@ -62,7 +62,7 @@ void main() {
     final repo = await signIn(tester);
     await pump(tester, repo, StockCountsScreen(membership: _owner));
     // 有缺貨提醒就看每一個品名都在同一行（高度跟一行字一樣）
-    final low = find.textContaining('缺貨提醒');
+    final low = find.textContaining('低於安全量');
     if (low.evaluate().isNotEmpty) {
       for (final e in find.byType(Wrap).evaluate()) {
         final first = (e.widget as Wrap).children.firstOrNull;

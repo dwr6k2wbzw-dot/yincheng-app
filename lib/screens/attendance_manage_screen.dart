@@ -1264,12 +1264,10 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     String? amountErr, insuredErr, pensionErr;
     // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
     var others = const <PayRate>[];
-    if (AppConfig.selfSignup) {
-      try {
-        others = await (_rates ?? Future.value(const <PayRate>[]));
-      } catch (_) {}
-      if (!mounted) return;
-    }
+    try {
+      others = await (_rates ?? Future.value(const <PayRate>[]));
+    } catch (_) {}
+    if (!mounted) return;
     String? wageNote() {
       final a = double.tryParse(amount.text.trim());
       if (!AppConfig.selfSignup || a == null || a <= 0) return null;
@@ -1295,7 +1293,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text('生效日 ${DateFormat('yyyy/M/d').format(from)}'),
-                subtitle: const Text('從這一天起照這個金額算；可以填過去的日期'),
+                subtitle: Text(rateMonthHint(from, others.where((x) => x.id != old?.id).map((x) => x.effectiveFrom))),
                 trailing: const Icon(Icons.edit_calendar_outlined),
                 onTap: () async {
                   final x = await showDatePicker(

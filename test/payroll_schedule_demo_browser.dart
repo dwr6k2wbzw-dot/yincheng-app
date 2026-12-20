@@ -22,6 +22,17 @@ void registerPayrollScheduleDemoTests() {
       return (repo, store, id);
     }
 
+    test('公布後只計不同格數，重新公布歸零', () async {
+      final (repo, store, id) = await fresh('hourly', 200);
+      final date = DateTime(2026, 11, 4);
+      await repo.publishShiftMonth(store, date);
+      await repo.setShift(store, id, date, '16:00-23:30');
+      await repo.setShift(store, id, date, '18:00-23:30');
+      expect((await repo.shiftMonthStatus(store, date))!.changedAfter, 1);
+      await repo.publishShiftMonth(store, date);
+      expect((await repo.shiftMonthStatus(store, date))!.changedAfter, 0);
+    });
+
     test('三班各多 5 分鐘，按月合計後工時和加給才取半小時', () async {
       final (repo, store, id) = await fresh('hourly', 200);
       for (var d = 5; d <= 7; d++) {

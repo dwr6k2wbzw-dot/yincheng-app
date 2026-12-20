@@ -54,12 +54,12 @@ Widget _totals(String leftLabel, int left, String rightLabel, int? right) {
   ]);
 }
 
-Widget _progress(int done, int total) => Padding(
+Widget _progress(int done, int total, {String? label, bool clear = true}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: LinearProgressIndicator(
         value: total > 0 ? (done / total).clamp(0.0, 1.0).toDouble() : 0,
-        semanticsLabel: '已相符 $done，共 $total',
-        color: AppColors.good,
+        semanticsLabel: label ?? '已相符 $done，共 $total',
+        color: clear && done == total && total > 0 ? AppColors.good : AppColors.primary,
         backgroundColor: AppColors.line,
         minHeight: 6,
         borderRadius: BorderRadius.circular(AppRadius.sm),

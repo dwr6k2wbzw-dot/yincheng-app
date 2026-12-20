@@ -33,6 +33,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _keep = false;
   int _seed = 0;
   int _tries = 0;
+  final List<PlanConflict> _conflicts = [];
   Map<String, Map<int, String>>? _entries; // null＝還沒排出草稿
   final Map<String, Set<int>> _locked = {}; // 手動改過的格子
   PlanCheck? _check;
@@ -42,7 +43,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _dirty = false;
   bool _busy = false;
   bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
-  final _hScroll = ScrollController();
+  late final _hScroll = ScrollController(initialScrollOffset: _offsetFor(_pastDays + 1));
+  double _offsetFor(int day) => (_cellW + 2) * (day - 1) +
+      [for (var d = 2; d <= day; d++) if (_wd(d) == 1) d].length * 5.0;
   final _vScroll = ScrollController(); // 結果頁整頁：點問題清單時捲回草稿
   final _gridKey = GlobalKey(); // 草稿那一格：點問題清單時捲回來
 
@@ -130,14 +133,19 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _locked.clear();
       _off.clear();
       _dirty = false;
+      _conflicts.clear();
       if (_saved != null) {
         final ids = {for (final p in _people) p.id};
-        _entries = {
-          for (final id in ids)
-            id: Map<int, String>.from(_saved!.plan[id] ?? const {}),
-        };
+        final restored = restorePlanDraft(ids: ids, days: _days, past: _pastDays,
+            saved: _saved!, live: _cur!.marks);
+        _entries = restored.entries;
         for (final e in _saved!.locked.entries) {
-          if (ids.contains(e.key)) _locked[e.key] = {...e.value};
+          if (ids.contains(e.key)) _locked[e.key] = e.value.where((d) => d > _pastDays).toSet();
+        }
+        _conflicts.addAll(restored.conflicts);
+        for (final x in _conflicts) {
+          // 主班表有調整的格子（含被清空）先鎖住，直到店長自己解除。
+          _locked.putIfAbsent(x.id, () => {}).add(x.day);
         }
         _pre = _precheck();
         _validate();
@@ -359,11 +367,25 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   /// 排的時候不動的格子：已經排好的（有開「保留」）＋草稿裡手動改過的
-  Map<String, Map<int, String>> _fixed() {
+  Map<String, Map<int, String>> _fixed({bool gapsOnly = false}) {
     final f = <String, Map<int, String>>{};
     for (final p in _people) {
+      if (gapsOnly) {
+        f[p.id] = fixedDraftGaps(
+          draft: _entries![p.id] ?? const {},
+          live: _cur!.marks[p.id] ?? const {},
+          locked: _locked[p.id] ?? const {},
+          days: _days,
+          past: _pastDays,
+          supportOnly: p.supportOnly,
+          leaveAfter: _leaveAfter(p.id),
+        );
+        continue;
+      }
       final row = <int, String>{};
-      if (_keep) row.addAll(_cur!.marks[p.id] ?? const {});
+      if (_keep) {
+        row.addAll(_cur!.marks[p.id] ?? const {});
+      }
       // 過去的日子照現在的班表、不能改（空白＝留空白）
       for (var d = 1; d <= _pastDays; d++) {
         row[d] = _cur!.marks[p.id]?[d] ?? '';
@@ -382,6 +404,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         }
       }
       for (final d in _locked[p.id] ?? const <int>{}) {
+        if (d <= _pastDays || (leave != null && d > leave)) continue;
         final m = _entries?[p.id]?[d];
         // 手動清成空白的格子也要鎖住（空字串＝這格留空白、不能排；Codex P2）
         row[d] = m ?? '';
@@ -436,7 +459,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         title: const Text('有設定互相衝突，這次沒有重排'),
         content: SingleChildScrollView(
           child: Text(
-            '${_pre.where((i) => i.level == 0).map((i) => '・${i.text}').join('\n')}\n\n目前的草稿（包含你改過的格子）都還在。改好設定後再按「再排一次」。',
+            '${_pre.where((i) => i.level == 0).map((i) => '・${i.text}').join('\n')}\n\n目前的草稿（包含你改過的格子）都還在。改好設定後再按「整月重排」。',
           ),
         ),
         actions: [
@@ -456,14 +479,15 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     if (r == 'rules') _openRules();
   }
 
-  void _run() {
+  Future<void> _run({bool gapsOnly = false}) async {
     final res = planShifts(
       year: _m.year,
       month: _m.month,
       people: _planPeople(),
       needByDay: _need,
       minFullByDay: _minFull,
-      fixed: _fixed(),
+      fixed: _fixed(gapsOnly: gapsOnly),
+      gapsOnly: gapsOnly,
       requests: _setup!.requests,
       pairRules: _setup!.pairRules,
       markNeedByDay: _markNeed,
@@ -471,14 +495,108 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       markLabels: _markLabels,
       seed: _seed,
     );
+    final next = {for (final e in res.entries.entries) e.key: Map<int, String>.from(e.value)};
+    // 特休套用與既有草稿都不可覆寫已過營業日。
+    _retainPast(next);
+    if (_entries != null) {
+      final changes = _differences(_entries!, next);
+      if (changes.isEmpty) {
+        setState(_validate);
+        showMessage(context, gapsOnly ? '找不到符合條件的空格，原本的班都保留了' : '這次結果跟原本的草稿一樣');
+        return;
+      }
+      final accept = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text(gapsOnly ? '補上 ${changes.length} 個班？' : '重排會改 ${changes.length} 格'),
+          content: SingleChildScrollView(child: Text(changes.join('\n'))),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('更新草稿')),
+          ],
+        ),
+      );
+      if (!mounted) return;
+      if (accept != true) {
+        setState(_validate);
+        return;
+      }
+    }
     setState(() {
-      _entries = {
-        for (final e in res.entries.entries)
-          e.key: Map<int, String>.from(e.value),
-      };
-      _check = res.check == null ? null : _dropPast(res.check!);
+      _entries = next;
+      _validate();
       _tries = res.tries;
       _dirty = true;
+    });
+  }
+
+  void _retainPast(Map<String, Map<int, String>> plan) {
+    final past = _pastDays;
+    for (final entry in plan.entries) {
+      for (var d = 1; d <= past; d++) {
+        final mark = _cur!.mark(entry.key, d);
+        if (mark == null) {
+          entry.value.remove(d);
+        } else {
+          entry.value[d] = mark;
+        }
+      }
+    }
+  }
+
+  List<String> _differences(Map<String, Map<int, String>> a, Map<String, Map<int, String>> b) {
+    final labels = _markLabels;
+    String label(String? m) => labels[m] ?? m ?? '空白';
+    return [
+      for (final p in _people)
+        for (var d = 1; d <= _days; d++)
+          if (a[p.id]?[d] != b[p.id]?[d])
+            '${_m.month}/$d ${p.shortLabel}　${label(a[p.id]?[d])} → ${label(b[p.id]?[d])}',
+    ];
+  }
+
+  Future<void> _reviewConflicts() async {
+    final selected = <PlanConflict>{};
+    final names = {for (final p in _people) p.id: p.shortLabel};
+    final labels = _markLabels;
+    String label(String? m) => labels[m] ?? m ?? '空白';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(builder: (ctx, update) => AlertDialog(
+        title: const Text('草稿與主班表有差異'),
+        content: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+          const Text('先保留主班表。想改回草稿的格子請打勾。'),
+          for (final x in _conflicts)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text('${_m.month}/${x.day}　${names[x.id]}'),
+              subtitle: Text('主班表 ${label(x.live)}　草稿 ${label(x.draft)}'),
+              value: selected.contains(x),
+              onChanged: (v) => update(() {
+                if (v == true) { selected.add(x); } else { selected.remove(x); }
+              }),
+            ),
+        ])),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('取消')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true),
+              child: Text(selected.isEmpty ? '保留主班表' : '採用勾選的 ${selected.length} 格')),
+        ],
+      )),
+    );
+    if (!mounted || ok != true) return;
+    setState(() {
+      for (final x in selected) {
+        if (x.day <= _pastDays) continue;
+        if (x.draft == null) {
+          _entries![x.id]!.remove(x.day);
+        } else {
+          _entries![x.id]![x.day] = x.draft!;
+        }
+      }
+      _conflicts.clear();
+      _dirty = true;
+      _validate();
     });
   }
 
@@ -510,6 +628,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
   // ---------------- 改格子 ----------------
   Future<void> _editCell(ShiftPerson p, int d) async {
+    if (d <= _pastDays) return;
     final cur = _entries?[p.id]?[d];
     final locked = _locked[p.id]?.contains(d) ?? false;
     final req = _setup!.requests[p.id]?[d];
@@ -522,7 +641,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       context: context,
       backgroundColor: AppColors.card,
       builder: (c) => SafeArea(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -591,7 +710,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '改過的格子會鎖住（左上角有鎖），按「再排一次」不會動到。',
+                '改過的格子會鎖住（左上角有鎖），按「整月重排」不會動到。',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -602,8 +721,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
       ),
     );
-    if (picked == null) return;
+    if (!mounted || picked == null || d <= _pastDays) return;
     setState(() {
+      _conflicts.removeWhere((x) => x.id == p.id && x.day == d);
       if (picked == '\u0000') {
         _locked[p.id]?.remove(d);
       } else {
@@ -621,22 +741,32 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   // ---------------- 存草稿／公布 ----------------
-  Map<String, Map<int, String>> _planOut() => {
-        for (final p in _people)
-          p.id: Map<int, String>.from(_entries?[p.id] ?? const {}),
-      };
+  Map<String, Map<int, String>> _planOut() {
+    final plan = {
+      for (final p in _people)
+        p.id: Map<int, String>.from(_entries?[p.id] ?? const {}),
+    };
+    _retainPast(plan);
+    return plan;
+  }
 
   Future<bool> _saveDraft({bool quiet = false}) async {
+    if (_conflicts.isNotEmpty) {
+      await _reviewConflicts();
+      if (!mounted || _conflicts.isNotEmpty) return false;
+    }
     setState(() => _busy = true);
     try {
-      final at = await _repo.saveShiftPlanDraft(_store, _m, _planOut(), _locked,
+      final snapshot = snapshotPlanDraft(_planOut(), _cur!.marks);
+      final at = await _repo.saveShiftPlanDraft(_store, _m, snapshot, _locked,
           check: true, expectedAt: _saved?.updatedAtRaw);
       if (!mounted) return true;
       setState(() {
         _busy = false;
         _dirty = false;
+        _conflicts.clear();
         _saved = ShiftPlanDraft(
-          _planOut(),
+          snapshot,
           {
             for (final e in _locked.entries) e.key: {...e.value},
           },
@@ -680,6 +810,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       await _repo.deleteShiftPlanDraft(_store, _m, check: true, expectedAt: _saved?.updatedAtRaw);
       if (!mounted) return;
       _saved = null;
+      _conflicts.clear();
       _locked.clear();
       _entries = null;
       _check = null;
@@ -695,7 +826,14 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   }
 
   Future<void> _publish() async {
+    if (_conflicts.isNotEmpty) {
+      await _reviewConflicts();
+      if (!mounted || _conflicts.isNotEmpty) return;
+    }
+    _retainPast(_entries!);
+    setState(_validate);
     final c = _check!;
+    final diffs = _differences(_cur!.marks, _entries!);
     final blocks = [
       for (final i in c.issues)
         if (i.level == 0) i.text,
@@ -742,6 +880,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              if (hasData && diffs.isNotEmpty)
+                ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text('查看 ${diffs.length} 格變動'),
+                  children: [Text(diffs.join('\n'))],
+                ),
               if (probs.isNotEmpty) ...[
                 Text(
                   '還有 ${probs.length} 個問題沒處理：',
@@ -919,7 +1063,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           _validate();
         });
         if (rules && !(_check?.clean ?? true)) {
-          showMessage(context, '排班條件改了。按「再排一次」會照新的條件重排（鎖住的格子不動）');
+          showMessage(context, '排班條件改了。按「整月重排」會照新的條件重排（鎖住的格子不動）');
         }
       }
     } catch (e) {
@@ -950,7 +1094,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
     if (!_hScroll.hasClients) return;
     _hScroll.animateTo(
-      ((d - 2) * (_cellW + 2)).clamp(0.0, _hScroll.position.maxScrollExtent),
+      _offsetFor(d).clamp(0.0, _hScroll.position.maxScrollExtent),
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
     );
@@ -1198,6 +1342,54 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
       );
 
+  Future<void> _personSummary(ShiftPerson p) async {
+    final row = _entries![p.id] ?? const <int, String>{};
+    final labels = _markLabels;
+    final times = _codeTimes;
+    var defaults = const <ShiftMarkTime>[];
+    if (_codeHours == null && (row.containsValue('V') || row.containsValue('O'))) {
+      try {
+        defaults = await _repo.shiftMarkTimes(_store);
+      } catch (_) {
+        // 查不到班別時間就標示未計時，不能把缺資料的班算成零小時。
+      }
+      if (!mounted || _entries?[p.id] != row) return;
+    }
+    var hours = 0.0, untimed = 0;
+    final shifts = <String>[];
+    for (var d = 1; d <= _days; d++) {
+      final mark = row[d];
+      if (mark == null || !_isWork(mark)) continue;
+      final time = ShiftMonth.isRange(mark) ? mark
+          : (mark == 'V' || mark == 'O') && _codeHours == null
+              ? markTimeOn(defaults, mark, DateTime(_m.year, _m.month, d))
+              : times[mark];
+      if (time == null || time.isEmpty) {
+        untimed++;
+      } else {
+        hours += ShiftMonth.hoursOf(time, const {});
+      }
+      final label = labels[mark] ?? (mark == 'V' ? '上班' : mark);
+      shifts.add('${_m.month}/$d　$label${time == null || time.isEmpty ? '（缺時間）' : time == mark ? '' : '　$time'}');
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('${p.label}・${_m.month} 月草稿'),
+        content: SingleChildScrollView(child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('上班 ${shifts.length} 天，共 ${_n(hours)} 小時', style: const TextStyle(fontWeight: FontWeight.w700)),
+            if (untimed > 0) Text('有 $untimed 班缺時間，未計入時數'),
+            Text('休 ${row.values.where(ShiftMonth.isOff).length} 天，特休 ${row.values.where(ShiftMonth.isLeave).length} 天'),
+            if (shifts.isNotEmpty) ...[const Divider(), Text(shifts.join('\n'))],
+          ],
+        )),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('關閉'))],
+      ),
+    );
+  }
+
   Widget _body() {
     final wdf = DateFormat('E', 'zh_TW');
     final people = _people;
@@ -1236,11 +1428,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           p.shortLabel,
     ];
     // 正職應休設 0 天，但為了不連續上班太多天還是排了休：寫出來，不然跟設定對不上（掌櫃功能測試 #15）
-    final dim = DateTime(_m.year, _m.month + 1, 0).day;
     final forcedOff = [
       for (final pp in _planPeople())
         if (pp.full && pp.offTarget.round() == 0)
-          if (dim - (_cur!.marks[pp.id] ?? const <int, String>{}).values.where(ShiftMonth.isOn).length case final off when off > 0)
+          if ((c.restDays[pp.id] ?? 0) case final off when off > 0)
             '${pp.name}設 0 天休，為了不連續上班超過 ${pp.maxConsecutive} 天，幫他排了 $off 天休',
     ];
     double gapOf(int d) => (d > 1 && _wd(d) == 1) ? 5 : 0; // 週一前面留一點空，一週一週看得出來
@@ -1269,6 +1460,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               ? p.shortLabel
               : '${p.shortLabel}\n${p.isFull ? '當兼職' : '兼職'}',
           w: _nameW,
+          onTap: _busy ? null : () => _personSummary(p),
         );
     Widget dayRow(ShiftPerson p) {
       final row = _entries![p.id] ?? const <int, String>{};
@@ -1297,7 +1489,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   : (req[p.id]?[d] == 'off'
                       ? const Color(0xFFE0A34A)
                       : (req[p.id]?[d] == 'on' ? AppColors.good : null)),
-              onTap: _busy ? null : () => _editCell(p, d),
+              onTap: _busy || d <= _pastDays ? null : () => _editCell(p, d),
             ),
           _cell('$work', w: 34),
           _cell(
@@ -1323,15 +1515,18 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
     final fulls = people.where((p) => p.isFull).toList(),
         parts = people.where((p) => !p.isFull).toList();
+    final reminders = info.length + (loose.isEmpty ? 0 : 1);
     final summaryPart = <Widget>[
         // 結論：有沒有排好，照實講；缺人收成一句，清單放在草稿下面
         SectionCard(
           child: Row(
             children: [
               Icon(
-                c.clean ? Icons.check_circle_outline : Icons.error_outline,
+                c.clean
+                    ? (reminders == 0 ? Icons.check_circle_outline : Icons.info_outline)
+                    : Icons.error_outline,
                 color: c.clean
-                    ? AppColors.good
+                    ? (reminders == 0 ? AppColors.good : AppColors.primary)
                     : (hard.isNotEmpty ? AppColors.bad : AppColors.warn),
               ),
               const SizedBox(width: 10),
@@ -1339,18 +1534,21 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
                   c.clean
-                      ? '這份草稿沒有問題${_tries > 1 ? '（算了 $_tries 份挑最好的）' : ''}。還沒公布，員工看不到。'
+                      ? '人數已排足・尚未公布'
                       : '${[
                             if (hard.isNotEmpty) '${hard.length} 個一定要改',
                             if (rule.isNotEmpty) '${rule.length} 個違反排班條件',
-                            if (c.score[2] > 0)
+                            if (short.any((i) => i.code == 'noFull'))
                               '缺正職 ${short.where((i) => i.code == 'noFull').length} 天',
-                            if (c.score[3] > 0)
+                            if (short.any((i) => i.code == 'short'))
                               '缺人 ${short.where((i) => i.code == 'short').length} 天${mostShort == null ? '' : '（多半是 $mostShort）'}',
                           ].join('、')}'
                           '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
+                  if (reminders > 0)
+                    Text('還有 $reminders 項提醒，請在公布前確認。',
+                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   for (final t in forcedOff)
                     Padding(
                       key: ValueKey('plan-forced-off-$t'),
@@ -1363,7 +1561,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       key: const Key('plan-loose-note'),
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        '${loose.length} 位還沒填可以上的日子（${loose.join('、')}），先當作每天都能排；公布前先跟他們確認。',
+                        '${loose.length} 位還沒填可以上的日子（${loose.join('、')}），先當作每天都能排，公布前先跟他們確認。',
                         style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600, height: 1.45),
                       ),
                     ),
@@ -1376,7 +1574,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final gridPart = <Widget>[
         const SizedBox(height: 10),
         Text(
-          '點格子可以改。小圓點：橘＝指休／不能上，綠＝可以上，紅＝另一家店有班。紅框＝有問題。',
+          '點姓名看工時，點格子改班。金框與主班表不同，紅框要檢查。\n橘點是指休／不能上，綠點是可以上，紅點是另一家店有班。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
         if (_pastDays > 0)
@@ -1508,16 +1706,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             contentPadding: EdgeInsets.zero,
             title: const Text('保留已經排好的格子'),
             subtitle: Text(
-              _keep ? '只補空白的格子（藍框＝跟目前班表不同）' : '整個月重新排（藍框＝跟目前班表不同）',
+              _keep ? '重排時保留主班表已有的班' : '重排時可改主班表已有的班，鎖住的格子保留',
               style: const TextStyle(fontSize: AppType.small),
             ),
             value: _keep,
-            onChanged: _busy
-                ? null
-                : (v) {
-                    _keep = v;
-                    _start();
-                  },
+            onChanged: _busy ? null : (v) => setState(() => _keep = v),
           ),
     ];
     final issuesPart = <Widget>[
@@ -1640,10 +1833,32 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             ),
           ),
         // 草稿放最上面、問題清單收在下面（公版試用報告 #19；老闆 12/4：兩家店也換）
+        if (_conflicts.isNotEmpty)
+          TextButton.icon(
+            key: const Key('plan-review-conflicts'),
+            onPressed: _busy ? null : _reviewConflicts,
+            icon: const Icon(Icons.compare_arrows),
+            label: Text('先保留主班表的 ${_conflicts.length} 格，點此對照草稿'),
+          ),
         ...summaryPart,
         ...gridPart,
-        ...keepPart,
+        if (short.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            key: const Key('plan-fill-gaps'),
+            onPressed: _busy ? null : () {
+              if (_planPeople().any((p) => p.marks.isEmpty)) {
+                showMessage(context, '請先到「班別與上班時間」確認可用的班別', error: true);
+                return;
+              }
+              _run(gapsOnly: true);
+            },
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: const Text('只補缺班，保留其他安排'),
+          ),
+        ],
         ...issuesPart,
+        ...keepPart,
         const SizedBox(height: 20),
         Row(
           children: [
@@ -1656,7 +1871,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                         _start();
                       },
                 icon: const Icon(Icons.refresh),
-                label: const Text('再排一次'),
+                label: const Text('整月重排'),
               ),
             ),
             const SizedBox(width: 12),
@@ -1682,7 +1897,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          '「再排一次」會保留鎖住的格子，只重排其他格。公布後員工才看得到。',
+          '重排會保留鎖住的格子。公布後員工才看得到。${_tries > 1 ? '\n本次從 $_tries 份排班中挑選。' : ''}',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),

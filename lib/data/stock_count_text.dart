@@ -14,19 +14,22 @@ const countKeepNow = '同現在';
 const countKeepNew = '確認';
 
 /// 一個品項的按鈕寫什麼
-String countKeepLabel({required bool hasNow, required bool hasLast}) =>
-    hasNow ? countKeepNow : (hasLast ? countKeepLast : countKeepNew);
+String countKeepLabel({required bool hasNow, required bool hasLast, String? amount}) =>
+    hasNow ? (amount == null ? countKeepNow : '照 $amount') : (hasLast ? countKeepLast : countKeepNew);
 
 /// 盤點頁最下面的說明：只講這次清單裡真的會出現的按鈕
-String countHelpText(Iterable<String> labels) {
+String countHelpText(Iterable<String> labels, {bool hasBottles = true}) {
   final set = labels.toSet();
+  final current = set.where((label) => label.startsWith('照 ')).firstOrNull;
   final parts = [
     if (set.contains(countKeepLast)) '「$countKeepLast」照上次盤的量',
     if (set.contains(countKeepNow)) '「$countKeepNow」照入庫後現在的量',
+    if (current != null) '「$current」這類按鈕採用入庫後的估計庫存',
     if (set.contains(countKeepNew)) '沒盤過的按「$countKeepNew」照畫面上的數字',
   ];
   final keep = parts.isEmpty ? '' : '數量沒變按右邊的按鈕：${parts.join('、')}。';
-  return '數量＝整數＋剩幾成（例如 3 瓶又剩 4 成＝3.4）。點數字可以直接打；$keep';
+  final bottle = hasBottles ? '瓶裝可選剩幾成（例如 3 瓶又剩 4 成＝3.4）。' : '';
+  return '點數字可直接輸入，最多兩位小數。$bottle$keep';
 }
 
 

@@ -1,10 +1,11 @@
 part of 'vendor_check_screen.dart';
 
-String _activationNote(VendorCheck v) {
+String _activationNote(VendorCheck v, int? vendorCount) {
   if (v.legacyConfirmed || v.legacyMonth) {
     return '其他已確認的廠商會保留。這家開始逐筆核對後，重新完成前暫停列款，合併匯款要整組完成。';
   }
-  return '儲存後，這個月改為逐家確認。各家完成後才列入待匯款，合併匯款要整組完成。';
+  final scope = vendorCount == null ? '本月廠商' : '本月 $vendorCount 家廠商';
+  return '儲存後，$scope改為逐家確認。已確認的廠商才列入待匯款，合併匯款要整組完成。';
 }
 
 Widget _quickDifference(VendorCheck check, int book, int cents) {
@@ -46,16 +47,20 @@ extension _QuickFlow on _VendorCheckScreenState {
     }
   }
 
-  Future<void> _quick(VendorCheck v, {int? prefillCents}) async {
+  Future<void> _quick(VendorCheck v, {int? prefillCents, bool fromList = false}) async {
     if (!_allowed || !_canEdit || !v.quickSupported || _loading || _check != v) return;
     final generation = _generation;
     final entry = _QuickEntry(
       check: v, result: _result!, owner: _owner, store: widget.membership.storeName,
-      month: _month, prefillCents: prefillCents, groupNote: _groupNote(v),
+      month: _month, prefillCents: prefillCents, groupNote: _groupNote(v), vendorCount: _monthVendorCount,
     );
     final choice = await Navigator.of(context).push<_QuickChoice>(MaterialPageRoute(builder: (_) => entry));
-    if (!mounted || choice == null || generation != _generation || v != _check ||
+    if (!mounted || generation != _generation || v != _check ||
         _user != _service.repo.currentUserId || !_canEdit || !_allowed) return;
+    if (choice == null) {
+      if (fromList) _select(null);
+      return;
+    }
     if (choice.action == 'quick' && !_owner) return;
     final message = switch (choice.action) {
       'quick_clear' => v.quickCents == null ? '已清除總額草稿' : '已清除失效總額',
@@ -89,7 +94,7 @@ extension _QuickFlow on _VendorCheckScreenState {
         key: const Key('vendor-check-reopen'), onPressed: () => _reopen(v), child: const Text('重新核對'),
       )),
       Expanded(child: TextButton(
-        key: const Key('vendor-check-another'), onPressed: () => _select(null), child: const Text('處理下一家'),
+        key: const Key('vendor-check-another'), onPressed: () => _select(null), child: const Text('回廠商清單'),
       )),
     ]),
     if (_owner) _button('查看待匯款', _goPayables, icon: Icons.payments_outlined,
@@ -101,7 +106,7 @@ extension _QuickFlow on _VendorCheckScreenState {
 class _QuickEntry extends StatefulWidget {
   const _QuickEntry({
     required this.check, required this.result, required this.owner, required this.store,
-    required this.month, this.prefillCents, required this.groupNote,
+    required this.month, this.prefillCents, required this.groupNote, required this.vendorCount,
   });
   final VendorCheck check;
   final VendorCheckResult result;
@@ -109,6 +114,7 @@ class _QuickEntry extends StatefulWidget {
   final String store;
   final DateTime month;
   final int? prefillCents;
+  final int? vendorCount;
   final Future<String?> groupNote;
 
   @override
@@ -166,8 +172,9 @@ class _QuickEntryState extends State<_QuickEntry> {
             if (_v.legacyConfirmed || _v.legacyMonth)
               const Text('這家改用本次應付總額，其他已確認的廠商保留。')
             else if (!_v.enabled)
-              const Text('本月改為逐家確認，其他廠商也要各自確認。'),
-            const Text('合併匯款要整組完成。只確認總額，沒有逐筆核對，不會變更成本或自動匯款。'),
+              Text(_activationNote(_v, widget.vendorCount)),
+            if (_v.enabled || _v.legacyConfirmed || _v.legacyMonth) const Text('合併匯款要整組完成。'),
+            const Text('只確認總額，沒有逐筆核對，不會變更成本或自動匯款。'),
           ],
         ]),
         actions: [

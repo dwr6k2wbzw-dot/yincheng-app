@@ -73,8 +73,6 @@ Color? _markBg(String? m) => switch (m) {
     };
 
 const _markLabel = {'V': '上班', '休': '休假', '指休': '指定休', '特休': '特休', 'O': 'O'};
-final _rangeRe = RegExp(r'^([01]\d|2[0-3]):[0-5]\d-([01]\d|2[0-3]):[0-5]\d$');
-
 /// 格子裡顯示的字：時段拆成兩行
 String _cellText(String? m) => m == null ? '' : (ShiftMonth.isRange(m) ? m.replaceFirst('-', '\n') : m);
 
@@ -100,6 +98,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   // 公版：週檢視（修改清單 #52，老闆 2026-12-07）：一週七天排滿、跨月也一樣，左右切上一週／下一週。
   // 跨月時另一個月的班表放在 [_spill]；點那個月的格子會先把那個月換成主要的月份（_month），改班照原本的流程。
   bool _weekView = false;
+  bool _showLegend = false;
+  bool _showToday = false;
+  bool _hasDraft = false;
+  int _statusRead = 0;
+  int _draftRead = 0;
+  DateTime? _focusDay;
+  final _weekCard = GlobalKey();
   DateTime _weekStart = sundayOf(bizToday());
   ShiftMonth? _spill;
   ShiftPlanSetup? _spillSetup;
@@ -241,6 +246,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         final reuse = _spill != null && _spill!.month.year == nm.year && _spill!.month.month == nm.month;
         final oldData = _data, oldSetup = _setup;
         _month = nm;
+        _pub = null;
+        _hasDraft = false;
         rememberScheduleMonth(_store, nm);
         _data = reuse ? _spill : null;
         _setup = reuse ? _spillSetup : null;
@@ -265,6 +272,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     setState(() {
       final oldData = _data, oldSetup = _setup;
       _month = DateTime(o.month.year, o.month.month);
+      _pub = null;
+      _hasDraft = false;
       rememberScheduleMonth(_store, _month);
       _data = o;
       _setup = _spillSetup;
@@ -273,6 +282,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       _leave = null;
       _comp = null;
     });
+    _refreshStatus();
     // 特休剩餘、未休補休是每個月的：換月份後重讀（不重讀班表，才不會把剛改的格子蓋回去）
     final m = _month;
     try {
@@ -292,6 +302,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Future<ShiftMonth> _load() async {
     // 切月份時，上一個月份的資料比較晚回來也不能蓋掉現在看的月份（2026-11-13 健檢）
     final m = _month;
+    final status = _refreshStatus(notify: false);
     // 只有用 V／O 的店要讀；讀不到就當沒設時間（V、O 不算時數，畫面會提醒），不擋班表
     final times = StoreFeatures.ofStore(_store).shiftCodes
         ? Future.value(const <ShiftMarkTime>[])
@@ -306,7 +317,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       if (_canEdit && !_photoAiLoaded) _repo.shiftPhotoAiMode(_store).then<String?>((v) => v, onError: (_) => null),
     ]);
     // 公布狀態（ops 0247）：讀不到就不顯示，不擋班表
-    final pub = await _repo.shiftMonthStatus(_store, m).then<ShiftMonthStatus?>((v) => v, onError: (_) => null);
+    await status;
     final hours = AppConfig.selfSignup
         ? await _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null)
         : null;
@@ -317,14 +328,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final d = r[0] as ShiftMonth;
     final t = await times;
     final c = await comp;
-    if (m == _month) {
+    if (mounted && m == _month) {
       _data = d;
       _setup = r[1] as ShiftPlanSetup?;
       _leave = r[2] as Map<String, SpecialLeave>?;
       _markTimes = t;
       _hours = hours;
       _comp = c;
-      _pub = pub;
+
       if (_weekView) {
         // 週檢視跨月：另一個月也重讀（重新整理、改完設定回來時兩個月都要是新的）
         _spill = null;
@@ -337,6 +348,24 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   /// 這個月的公布狀態（ops 0247）；null＝資料庫還沒更新，不顯示
   ShiftMonthStatus? _pub;
+
+  /// 換月時同步刷新草稿入口。手排修改後只更新異動數，避免蓋掉尚未存完的其他格。
+  Future<void> _refreshStatus({bool notify = true, bool includeDraft = true}) async {
+    final m = _month, generation = ++_statusRead;
+    final repo = _repo, store = _store;
+    final draftGeneration = includeDraft ? ++_draftRead : null;
+    final status = Future<ShiftMonthStatus?>.sync(() => repo.shiftMonthStatus(store, m))
+        .then<ShiftMonthStatus?>((v) => v, onError: (_) => null);
+    final draft = includeDraft && _canEdit && !m.isBefore(bizMonth())
+        ? Future<ShiftPlanDraft?>.sync(() => repo.shiftPlanDraft(store, m)).then<bool>((v) => v != null, onError: (_) => false)
+        : null;
+    final pub = await status;
+    final hasDraft = await draft;
+    if (!mounted || m != _month || store != _store) return;
+    if (generation == _statusRead) _pub = pub;
+    if (hasDraft != null && draftGeneration == _draftRead) _hasDraft = hasDraft;
+    if (notify) setState(() {});
+  }
 
   /// 班表頂部：公布了沒＋「公布班表」（實測 1210 #9，老闆 2026-12-11）。
   /// 格子本來就是改了就看得到，公布是通知大家這個月排好了
@@ -370,21 +399,100 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     );
   }
 
+  ({int need, List<String> notes}) _coverage(ShiftMonth data, int day, ShiftPlanSetup setup) =>
+      scheduleDayCoverage(data, day, setup, byCode: AppConfig.selfSignup && StoreFeatures.ofStore(_store).shiftCodes);
+
+  Map<int, String> _monthShortages(ShiftMonth d) {
+    final setup = _setup;
+    if (!_canEdit || setup == null || !d.marks.values.any((r) => r.isNotEmpty)) return {};
+    final today = bizToday();
+    return {
+      for (var day = 1; day <= d.days; day++)
+        if (!DateTime(d.month.year, d.month.month, day).isBefore(today))
+          if (_coverage(d, day, setup).notes case final notes when notes.isNotEmpty) day: notes.join('、')
+    };
+  }
+
+  void _jumpToDay(int day) {
+    final date = DateTime(_month.year, _month.month, day);
+    setState(() {
+      _focusDay = date;
+      _week = _weekOf(date);
+      if (_weekView) _weekStart = sundayOf(date);
+    });
+    if (_weekView) _ensureSpill();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final card = _weekCard.currentContext;
+      if (mounted && card != null) Scrollable.ensureVisible(card, duration: const Duration(milliseconds: 180));
+    });
+  }
+
+  Widget _shortageList(BuildContext dialogContext, Map<int, String> days) => Column(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final e in days.entries)
+        TextButton(
+          key: Key('schedule-short-${e.key}'),
+          onPressed: () => Navigator.pop(dialogContext, e.key),
+          child: Row(children: [
+            Expanded(child: Text('${_month.month}/${e.key}　${e.value}')),
+            const Icon(Icons.chevron_right),
+          ]),
+        ),
+    ],
+  );
+
+  Widget _shortageButton(ShiftMonth d) {
+    final days = _monthShortages(d);
+    if (days.isEmpty) return const SizedBox.shrink();
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton.icon(
+        key: const Key('schedule-shortages'),
+        icon: Icon(Icons.event_busy_outlined, color: AppColors.warn, size: 18),
+        label: Text('${_month.month} 月有 ${days.length} 天缺人・查看日期'),
+        onPressed: () async {
+          final day = await showDialog<int>(context: context, builder: (c) => AlertDialog(
+            title: Text('${_month.month} 月缺人日期'),
+            scrollable: true,
+            content: _shortageList(c, days),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
+          ));
+          if (day != null && mounted) _jumpToDay(day);
+        },
+      ),
+    );
+  }
+
   Future<void> _publish() async {
     final m = _month;
-    final ok = await showDialog<bool>(
+    final missing = _monthShortages(_data!);
+    final result = await showDialog<int>(
       context: context,
       builder: (c) => AlertDialog(
         title: Text('公布 ${m.month} 月班表？'),
-        content: const Text('大家會收到「班表公布了」的通知（小鈴鐺；有開手機通知的也會收到）。\n'
-            '班表格子本來就看得到，公布是告訴大家這個月排好了；公布後還是可以點格子修改。'),
+        scrollable: true,
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (missing.isNotEmpty) ...[
+            Text('還有 ${missing.length} 天缺人，點日期回去調整。', style: TextStyle(color: AppColors.warn)),
+            _shortageList(c, missing),
+          ],
+          if (_setup == null) const Text('讀不到排班條件，暫時無法檢查缺班。'),
+          if (_hasDraft) const Text('另有未公布的自動排班草稿，這次不會套用。'),
+          const Text('手動改班後，員工就看得到。公布會通知大家這個月排好了，之後仍可改班。'),
+        ]),
         actions: [
-          TextButton(key: const Key('schedule-publish-back'), onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
-          FilledButton(key: const Key('schedule-publish-go'), onPressed: () => Navigator.pop(c, true), child: const Text('公布')),
+          TextButton(key: const Key('schedule-publish-back'), onPressed: () => Navigator.pop(c), child: const Text('先不要')),
+          FilledButton(key: const Key('schedule-publish-go'), onPressed: () => Navigator.pop(c, 0),
+              child: Text(missing.isEmpty ? '公布' : '仍要公布')),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (result == null || !mounted || m != _month) return;
+    if (result != 0) {
+      _jumpToDay(result);
+      return;
+    }
     try {
       await _repo.publishShiftMonth(_store, m);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
@@ -424,6 +532,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void _shiftMonth(int n) {
     _month = DateTime(_month.year, _month.month + n);
     rememberScheduleMonth(_store, _month);
+    _pub = null;
+    _hasDraft = false;
     _data = null; // 新月份的資料回來以前先轉圈，不拿舊月份的資料配新月份的日期
     _setup = null;
     _week = _weekOf(bizToday());
@@ -447,6 +557,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       );
 
   Future<void> _editCell(ShiftPerson p, int day, String? current) async {
+    final editMonth = _month;
+    var acceptedRange = false;
     final picked = await showModalBottomSheet<String>(
       context: context,
       backgroundColor: AppColors.card,
@@ -492,7 +604,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   label: const Text('其他時段'),
                   onPressed: () async {
                     final v = await _askRange(c, current);
-                    if (v != null && c.mounted) Navigator.pop(c, v);
+                    if (v != null && c.mounted) {
+                      acceptedRange = true;
+                      Navigator.pop(c, v);
+                    }
                   },
                 ),
               ]),
@@ -513,12 +628,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
         ),
       ),
     );
+    if (!mounted || editMonth != _month) return;
     if (picked == _swapPick) {
       setState(() => _swapFrom = (month: _month, personId: p.id, day: day));
       return;
     }
     if (picked == null || picked == current || (picked.isEmpty && current == null)) return;
     final mark = picked.isEmpty ? null : picked;
+    if (!acceptedRange && mark != null && ShiftMonth.isOn(mark)) {
+      final range = ShiftMonth.isRange(mark) ? mark : _codeTimes[mark] ??
+          markTimeOn(_markTimes, mark, DateTime(editMonth.year, editMonth.month, day));
+      if (range != null && !await confirmDayRange(context, range)) return;
+      if (!mounted || editMonth != _month) return;
+    }
     if (ShiftMonth.isOn(mark) && !await _checkEdit(p, day, mark!)) return;
     // 特休不夠還要劃（實測 12/9：累計 0 天也能劃、變成 −1）：先問一句，可以照樣劃（例如老闆同意預支）
     if (mark == '特休' && current != '特休') {
@@ -550,6 +672,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       await _repo.setShift(_store, p.id, DateTime(_month.year, _month.month, day), mark, compare: true, expected: current);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
+      if (mounted && editMonth == _month) _refreshStatus(includeDraft: false);
       // 劃上或拿掉「特休」：特休剩餘是資料庫算的，重新讀一次（Codex P2）
       if (_leave != null && (mark == '特休' || current == '特休')) _refreshLeave();
     } catch (e) {
@@ -642,6 +765,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     try {
       await _repo.swapShift(_store, pa.id, da, p.id, db, a, b);
       markOverviewDataChanged(); // 班表改了：總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
+      if (mounted && m0 == _month) _refreshStatus(includeDraft: false);
       if (mounted) showMessage(context, '已對調', top: true);
       if (_leave != null && (a == '特休' || b == '特休')) _refreshLeave();
     } catch (e) {
@@ -717,30 +841,36 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       ) ==
       true;
 
-  /// 還沒對應班表名字的人：班表頁最上面常駐一行（2026-11-16 健檢 A1；原本只藏在「填指休」裡）
   Future<String?> _askRange(BuildContext ctx, String? current) async {
-    final t = TextEditingController(text: ShiftMonth.isRange(current) ? current! : '');
+    var raw = ShiftMonth.isRange(current) ? current! : '';
     String? err;
     return showDialog<String>(
       context: ctx,
       builder: (d) => StatefulBuilder(
         builder: (d, set) => AlertDialog(
           title: const Text('輸入時段'),
-          content: TextField(
-            controller: t,
+          scrollable: true,
+          content: TextFormField(
+            key: const Key('shift-manual-range'),
+            initialValue: raw,
             autofocus: true,
-            decoration: InputDecoration(hintText: '例：18:00-00:30', errorText: err),
+            onChanged: (v) => set(() {
+              raw = v;
+              err = null;
+            }),
+            decoration: InputDecoration(hintText: '例：18:00-00:30', errorText: err,
+                helperText: manualShiftRange(raw)?.preview, helperMaxLines: 2),
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
             FilledButton(
-              onPressed: () {
-                final v = t.text.trim().replaceAll('：', ':').replaceAll(RegExp(r'\s'), '').replaceAll(RegExp('[~～－—–]'), '-');
-                if (!_rangeRe.hasMatch(v)) {
+              onPressed: () async {
+                final range = manualShiftRange(raw);
+                if (range == null) {
                   set(() => err = '格式：開始-結束，例 18:00-00:30');
                   return;
                 }
-                Navigator.pop(d, v);
+                if (await confirmDayRange(d, range.value) && d.mounted) Navigator.pop(d, range.value);
               },
               child: const Text('確定'),
             ),
@@ -1110,9 +1240,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               d.shows(p) || (_weekView && cols.any((c) => c.other && c.data != null && c.data!.shows(p)));
           final full = d.people.where((p) => shows(p) && p.isFull).toList();
           final part = d.people.where((p) => shows(p) && !p.isFull).toList();
-          // 圖例：公版放在週格上面，先知道顏色、數字代表什麼再看格子（ChatGPT 驗收 ZG-10）；兩家店照舊在下面
+          // 圖例需要時再展開，不占班表高度。
           final legend = Wrap(spacing: 12, runSpacing: 4, children: [
-            for (final m in _marks) _legend(_labels[m] ?? m, _markBg(m), _markDesc(m)),
+            for (final m in _marks) _legend(m == 'V' ? '上' : (_labels[m] ?? m), _markBg(m), _markDesc(m)),
             if (_ranges.isNotEmpty) _legend('時段', _markBg('18:00-00:30'), '兼職時段'),
             if (d.people.any((p) => _setup?.requests[p.id]?.keys.any((day) => _cantWork(p, day)) ?? false))
               Row(mainAxisSize: MainAxisSize.min, children: [
@@ -1122,7 +1252,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ]),
             if (_setup != null)
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
-                  AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
+                  AppConfig.selfSignup ? '3/4＝排 3 人、需 4 人' : '紅色＝比需要的人少'),
           ]);
           return RefreshIndicator(
             onRefresh: () async => _reload(),
@@ -1155,16 +1285,29 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
                 ]),
-              if (!_weekView) _publishBar(d),
-              _todayCard(d),
-              // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
-              if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
-                AttendanceCard(
+              if (!_weekView && _canEdit)
+                LayoutBuilder(builder: (context, box) {
+                  if (box.maxWidth < 620) return Column(children: [_publishBar(d), _shortageButton(d)]);
+                  return Row(children: [Expanded(child: _publishBar(d)), _shortageButton(d)]);
+                })
+              else if (!_weekView)
+                _publishBar(d)
+              else if (_canEdit)
+                _shortageButton(d),
+              if (AppScope.of(context).kiosk?.storeId == widget.membership.storeId)
+                _todayCard(d)
+              else
+                LayoutBuilder(builder: (context, box) {
+                  final payroll = AttendanceCard(
                     membership: widget.attendanceMembership ?? widget.membership,
                     data: d,
                     codeTimes: _codeTimes,
-                    // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）
-                    onPeopleChanged: AppConfig.selfSignup ? _reload : null),
+                    onPeopleChanged: AppConfig.selfSignup ? _reload : null,
+                  );
+                  return box.maxWidth >= 760 && _month == bizMonth()
+                      ? Row(children: [Expanded(child: _todayCard(d)), const SizedBox(width: 12), Expanded(child: payroll)])
+                      : Column(children: [_todayCard(d), payroll]);
+                }),
               _draftCard(d),
               if (d.people.any((p) => p.active))
                 ShiftPlanCard(
@@ -1172,13 +1315,14 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     data: d,
                     viewMonth: _month,
                     scheduled: isMonthScheduled(d, _setup),
+                    hasDraft: _hasDraft,
                     deadline: _setup?.deadline,
                     markBg: _markBg,
                     onChanged: _reload),
-              if (AppConfig.selfSignup &&
+              if ((AppConfig.selfSignup || _hasDraft) &&
                   _canEdit &&
                   isMonthScheduled(d, _setup) &&
-                  !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
+                  !_month.isBefore(bizMonth()))
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton.icon(
@@ -1190,29 +1334,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       _reload();
                     },
                     icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: Text('重新自動排 ${_month.month} 月'),
+                    label: Text(_hasDraft ? '繼續編輯 ${_month.month} 月草稿' : '重新自動排 ${_month.month} 月'),
                   ),
                 ),
               const SizedBox(height: 8),
               // 公版：月／週檢視（修改清單 #52）
               if (_allowWeek) ...[
-                Row(children: [
+                Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
                   SegmentedButton<bool>(
                     key: const Key('schedule-view'),
                     segments: const [
                       // ZG-10：「月」其實是這個月分週看，名字照實際寫
-                      ButtonSegment(value: false, label: Text('本月分週')),
-                      ButtonSegment(value: true, label: Text('連續週')),
+                      ButtonSegment(value: false, label: Text('本月選週')),
+                      ButtonSegment(value: true, label: Text('跨月看週')),
                     ],
                     selected: {_weekView},
                     showSelectedIcon: false,
                     onSelectionChanged: (v) => _setWeekView(v.first),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(_weekView ? '一週七天，可以跨月；左右箭頭換週' : '一次看一週，下面選第幾週',
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  ),
+                  if (d.people.isNotEmpty) _legendToggle(),
                 ]),
                 const SizedBox(height: 8),
               ],
@@ -1254,13 +1394,20 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ]),
                 )
               else ...[
-                if (AppConfig.selfSignup) ...[legend, const SizedBox(height: 8)],
+                if (!_allowWeek) Align(alignment: Alignment.centerLeft, child: _legendToggle()),
+                if (_showLegend) ...[legend, const SizedBox(height: 8)],
                 if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
-                SectionCard(padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
+                SectionCard(key: _weekCard, padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
+                if (_canEdit)
+                  for (final c in cols)
+                    if (c.ok && c.setup != null && (isMonthScheduled(c.data!, c.setup) ||
+                        c.data!.people.any((p) => c.data!.mark(p.id, c.day!) != null)))
+                      if (_coverage(c.data!, c.day!, c.setup!).notes case final notes when notes.isNotEmpty)
+                        Text('${c.date!.month}/${c.day}　${notes.join('、')}', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
                 _gapNote(cols),
               ],
-              if (!AppConfig.selfSignup) ...[const SizedBox(height: 8), legend],
-              if (_codeHours != null)
+
+              if (_showLegend && _codeHours != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text(
@@ -1268,7 +1415,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                       '時數：${_codeHours!.entries.where((e) => _marks.contains(e.key)).map((e) => '${_labels[e.key] ?? e.key} ${_num(e.value)}').join('、')}（小時）；兼職時段照實際時間算',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
-              if (_codeHours == null && _ranges.isNotEmpty)
+              if (_showLegend && _codeHours == null && _ranges.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: Text('兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 ${AppConfig.selfSignup ? 'V' : 'V／O'} 時改算班數',
@@ -1339,10 +1486,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ],
                 // 排好的月份也留一個不顯眼的「重新自動排」（老闆 2026-11-16 同意；會保留已經排好的格子）
                 // 公版放在上面「排班」那一區（ZG-09：本月在最下面、下月在最上面，位置不固定）
-                if (!AppConfig.selfSignup &&
+                if (!AppConfig.selfSignup && !_hasDraft &&
                     _canEdit &&
                     isMonthScheduled(d, _setup) &&
-                    !_month.isBefore(DateTime(DateTime.now().year, DateTime.now().month)))
+                    !_month.isBefore(bizMonth()))
                   (
                     // 跟其他格子同大小，但用灰字灰框，不比其他按鈕顯眼
                     OutlinedButton.icon(
@@ -1358,7 +1505,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                         _reload();
                       },
                       icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                      label: Text('重新自動排 ${_month.month} 月'),
+                      label: Text(_hasDraft ? '繼續編輯 ${_month.month} 月草稿' : '重新自動排 ${_month.month} 月'),
                     ),
                     true
                   ),
@@ -1421,6 +1568,13 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     });
   }
 
+  Widget _legendToggle() => TextButton.icon(
+    key: const Key('schedule-legend'),
+    onPressed: () => setState(() => _showLegend = !_showLegend),
+    icon: Icon(_showLegend ? Icons.expand_less : Icons.expand_more, size: 18),
+    label: const Text('圖例'),
+  );
+
   Widget _legend(String m, Color? bg, String label) => Row(mainAxisSize: MainAxisSize.min, children: [
         Container(
           constraints: const BoxConstraints(minWidth: 30),
@@ -1448,17 +1602,25 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }).toList();
     final off = d.people.where((p) => d.shows(p) && p.isFull && ShiftMonth.isAway(d.mark(p.id, now.day))).map((p) => p.shortLabel).toList();
     final note = d.notes[now.day];
-    return SectionCard(
+    return InkWell(
+      onTap: () => setState(() => _showToday = !_showToday),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          Text('今天 ${DateFormat('M/d（E）', 'zh_TW').format(now)}', style: const TextStyle(fontWeight: FontWeight.w700)),
-          const Spacer(),
-          Text(sw('人力 ${on.length}'), style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
-        ]),
-        if (note != null) Text(note, style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
-        const SizedBox(height: 6),
-        Text('上班：${on.isEmpty ? '—' : on.join('、')}', style: const TextStyle(fontSize: AppType.small)),
-        if (off.isNotEmpty) Text('休：${off.join('、')}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        SizedBox(height: 44, child: Row(children: [
+          Flexible(child: FittedBox(fit: BoxFit.scaleDown, child:
+              Text('今天 ${DateFormat('M/d（E）', 'zh_TW').format(now)}', style: const TextStyle(fontWeight: FontWeight.w700)))),
+          const SizedBox(width: 8),
+          FittedBox(fit: BoxFit.scaleDown, child:
+              Text('上班 ${on.length} 人', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700))),
+          const SizedBox(width: 8),
+          Expanded(child: Text(note ?? on.join('、'), maxLines: 1, overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: note == null ? AppColors.muted : AppColors.warn, fontSize: AppType.small))),
+          Icon(_showToday ? Icons.expand_less : Icons.expand_more, size: 18),
+        ])),
+        if (_showToday) ...[
+          if (note != null) Text(note, style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          Text('上班：${on.isEmpty ? '—' : on.join('、')}', style: const TextStyle(fontSize: AppType.small)),
+          if (off.isNotEmpty) Text('休：${off.join('、')}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ],
       ]),
     );
   }
@@ -1555,9 +1717,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     final spans = cols.where((c) => c.date != null).map((c) => c.date!.month).toSet().length > 1;
     return LayoutBuilder(builder: (context, box) {
       // 每格左右各有 1px 間距，要先扣掉，不然最右邊一欄會被裁掉（2026-10-29）
-      const nameW = 52.0, sumW = 28.0;
+      const sumW = 48.0;
+      final nameW = (box.maxWidth - sumW - 7 * 26).clamp(40.0, 52.0).toDouble();
       // 公版電腦版面：格子跟著卡片放大，不要只用一半寬（ChatGPT 驗收 ZG-12）
-      final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(30.0, AppConfig.selfSignup ? 110.0 : 60.0);
+      final cellW = ((box.maxWidth - nameW - sumW) / 7 - 2).clamp(20.0, AppConfig.selfSignup ? 130.0 : 60.0).toDouble();
       // [speech]：讀螢幕軟體念的一句（人名、日期、班別；修改清單 #40）
       Widget cell(Widget child, {Color? bg, VoidCallback? onTap, double h = 30, Border? border, String? speech, Key? key}) {
         final box = GestureDetector(
@@ -1589,7 +1752,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           );
       Widget sum(String t, {Color? color}) => SizedBox(
             width: sumW,
-            child: Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted)),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(t, textAlign: TextAlign.center, maxLines: 1,
+                softWrap: false, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted))),
           );
       String? markAt(_Col c, ShiftPerson p) => c.ok ? c.data!.mark(p.id, c.day!) : null;
       // 看天數的店（隱城）：這週兼職的班全是時段時，兼職也照時段算時數（0174；跨夜算到隔天）；有 V／O 就照舊算班數
@@ -1614,7 +1778,44 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           }).length}';
         }
         return Row(children: [
-          name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}'),
+          InkWell(
+            key: Key('schedule-week-hours-${p.id}'),
+            onTap: () {
+              var minutes = 0;
+              final unknown = <String>[];
+              final details = <String>[];
+              for (final c in cols) {
+                final date = c.date;
+                if (date == null) continue;
+                final m = markAt(c, p);
+                if (!c.ok) {
+                  unknown.add('${date.month}/${date.day}');
+                  continue;
+                }
+                if (!ShiftMonth.isOn(m)) continue;
+                final range = ShiftMonth.isRange(m) ? m : (m == 'V' || m == 'O')
+                    ? markTimeOn(_markTimes, m!, date) : _codeTimes[m];
+                final parsed = manualShiftRange(range ?? '');
+                if (parsed == null) {
+                  unknown.add('${date.month}/${date.day}');
+                  continue;
+                }
+                minutes += (ShiftMonth.hoursOf(parsed.value, const {}) * 60).round();
+                details.add('${date.month}/${date.day}　${parsed.preview}');
+              }
+              showDialog<void>(context: context, builder: (c) => AlertDialog(
+                scrollable: true,
+                title: Text('${p.label}・本週時數'),
+                content: Text([
+                  '畫面所列日期共 ${minutes ~/ 60} 小時${minutes % 60 == 0 ? '' : ' ${minutes % 60} 分鐘'}',
+                  ...details,
+                  if (unknown.isNotEmpty) '${unknown.join('、')} 缺少時段資料，未列入。',
+                ].join('\n')),
+                actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
+              ));
+            },
+            child: SizedBox(height: AppConfig.selfSignup ? 44 : 34, child: name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}')),
+          ),
           for (final c in cols)
             if (!c.ok)
               cell(const SizedBox.shrink())
@@ -1630,7 +1831,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   fit: BoxFit.scaleDown,
                   child: Padding(
                     padding: const EdgeInsets.symmetric(horizontal: 1),
-                    child: Text(_cellText(_labels[m] ?? m),
+                    child: Text(_cellText(m == 'V' ? '上' : (_labels[m] ?? m)),
                         textAlign: TextAlign.center,
                         style: TextStyle(
                             fontSize: ShiftMonth.isRange(m) ? (AppConfig.selfSignup ? 11 : 9) : (AppConfig.selfSignup ? 13 : 12),
@@ -1682,7 +1883,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     ? ''
                     : (spans && (i == 0 || date.day == 1) ? '${date.month}/${date.day}' : '${date.day}');
                 return cell(
-                  Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
                     Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: isToday ? AppColors.onPrimary : AppColors.muted)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
@@ -1692,9 +1893,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                               fontWeight: FontWeight.w700,
                               color: isToday ? AppColors.onPrimary : null)),
                     ),
-                  ]),
+                  ])),
                   h: 36,
                   bg: isToday ? AppColors.primary : null,
+                  border: date != null && date == _focusDay ? Border.all(color: AppColors.warn, width: 2) : null,
                   onTap: c.ok && _canEdit ? () => _tapNote(c) : null,
                 );
               }(),
@@ -1719,21 +1921,30 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 }(),
               sum(''),
             ]),
-          const SizedBox(height: 4),
-          // 外面是橫向捲動（寬度不限），要給固定寬度 Spacer 才推得開；原本「休」會擠在「正職」旁邊（2026-11-10）
-          SizedBox(
-            width: nameW + sumW + (cellW + 2) * 7,
-            child: Row(children: [name('正職', color: AppColors.muted), const Spacer(), sum('休', color: AppColors.muted)]),
-          ),
-          for (final p in full) personRow(p),
-          if (part.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            SizedBox(
-              width: nameW + sumW + (cellW + 2) * 7,
-              child: Row(children: [name('兼職', color: AppColors.muted), const Spacer(), sum(partHours ? '時' : '班', color: AppColors.muted)]),
+          // 多人班表只捲動人員列，保留日期、備註與人力。姓名和日期一起適應手機寬度。
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.54),
+            child: SingleChildScrollView(
+              primary: false,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const SizedBox(height: 4),
+                // 外面是橫向捲動（寬度不限），要給固定寬度 Spacer 才推得開；原本「休」會擠在「正職」旁邊（2026-11-10）
+                SizedBox(
+                  width: nameW + sumW + (cellW + 2) * 7,
+                  child: Row(children: [name('正職', color: AppColors.muted), const Spacer(), sum('休', color: AppColors.muted)]),
+                ),
+                for (final p in full) personRow(p),
+                if (part.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  SizedBox(
+                    width: nameW + sumW + (cellW + 2) * 7,
+                    child: Row(children: [name('兼職', color: AppColors.muted), const Spacer(), sum(partHours ? '時' : '班', color: AppColors.muted)]),
+                  ),
+                  for (final p in part) personRow(p),
+                ],
+              ]),
             ),
-            for (final p in part) personRow(p),
-          ],
+          ),
           const SizedBox(height: 4),
           Row(children: [
             name(sw('人力'), bold: true, color: AppColors.primary),
@@ -1741,25 +1952,23 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               () {
                 if (!c.ok) return cell(const Text(''));
                 final cd = c.data!, day = c.day!;
-                final cm = DateTime(c.date!.year, c.date!.month);
-                // 比需要的人少就標紅（2026-11-16 健檢 B2；讀不到排班設定就不標；還沒開始排的日子不標，整片紅只會干擾）
-                final short = c.setup != null &&
-                    (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null)) &&
-                    cd.staffing(day) < dayNeed(cm, day, c.setup);
-                final need = dayNeed(cm, day, c.setup);
-                final gap = !short && _gapsOn(c).isNotEmpty;
+                final coverage = c.setup == null ? null : _coverage(cd, day, c.setup!);
+                final details = coverage?.notes ?? const <String>[];
+                final short = details.isNotEmpty &&
+                    (isMonthScheduled(cd, c.setup) || cd.people.any((p) => cd.mark(p.id, day) != null));
+                final need = coverage?.need ?? 0;
+                final gap = _gapsOn(c).isNotEmpty;
                 return cell(
-                  // 公版：少人的那天直接寫「排了幾人／要幾人」，不用對照圖例（ZG-10）
-                  Text(short && AppConfig.selfSignup ? '${cd.staffing(day)}/$need' : '${cd.staffing(day)}${gap ? '!' : ''}',
-                      semanticsLabel: short
-                          ? '${cd.staffing(day)} 人，少 ${need - cd.staffing(day)} 人'
-                          : gap
-                              ? '${cd.staffing(day)} 人，${_gapsOn(c).join('、')} 沒人上班'
-                              : null,
-                      style: TextStyle(
-                          fontSize: AppType.small,
-                          fontWeight: FontWeight.w800,
-                          color: short || gap ? AppColors.bad : AppColors.primary)),
+                  FittedBox(fit: BoxFit.scaleDown, child: Text(
+                    short && cd.staffing(day) < need ? '${cd.staffing(day)}/$need'
+                        : gap ? '${cd.staffing(day)} 人\n有空班'
+                        : short ? '${cd.staffing(day)} 人\n缺班' : '${cd.staffing(day)}',
+                    textAlign: TextAlign.center,
+                    semanticsLabel: short ? '${cd.staffing(day)} 人，${details.join('、')}'
+                        : gap ? '${cd.staffing(day)} 人，${_gapsOn(c).join('、')} 沒人上班' : null,
+                    style: TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w800,
+                        color: short || gap ? AppColors.bad : AppColors.primary),
+                  )),
                   bg: short || gap ? AppColors.bad.withValues(alpha: 0.18) : null,
                 );
               }(),

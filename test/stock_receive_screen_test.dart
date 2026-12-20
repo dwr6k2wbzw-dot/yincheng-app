@@ -64,15 +64,29 @@ Future<void> _pump(
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
+  testWidgets('收貨量已超過手動輸入上限，減 1 不會截掉超過 9999 的部分', (tester) async {
+    await _pump(tester, DemoRepository(), StockCountScreen(
+      membership: _owner,
+      products: [Product('large', '散裝食材', '餐食', '克')],
+      last: const {},
+      current: const {'large': 25000.25},
+    ));
+    final add = find.ancestor(of: find.byIcon(Icons.add_circle_outline), matching: find.byType(IconButton));
+    expect(tester.widget<IconButton>(add).onPressed, isNull);
+    await tester.tap(find.byTooltip('減 1'));
+    await tester.pumpAndSettle();
+    expect(find.text('24999.25'), findsWidgets);
+  });
+
   testWidgets('待入庫 → 一行一行確認 → 庫存加上去、待入庫消失', (tester) async {
     final repo = DemoRepository();
     final id = await tester.runAsync(() => _buy(repo));
     await _pump(
         tester, repo, StockCountsScreen(membership: _owner, saas: true));
-    expect(find.text('目前庫存'), findsOneWidget);
+    expect(find.text('估計庫存'), findsOneWidget);
     expect(find.text('待入庫・1 筆進貨、2 項'), findsOneWidget);
     // Hendrick's 盤了 1.4 瓶，低於安全量 2
-    expect(find.text('缺貨提醒・2 項'), findsOneWidget);
+    expect(find.text('低於安全量・2 項'), findsOneWidget);
 
     await tester.tap(find.byKey(Key('stock-pending-$id')));
     await tester.pumpAndSettle();
@@ -102,8 +116,82 @@ void main() {
     // 1.4 ＋ 3 ＝ 4.4，不缺了
     expect(find.text('4.4 瓶', findRichText: true), findsOneWidget);
     expect(find.textContaining('＋入庫 3'), findsOneWidget);
-    expect(find.text('缺貨提醒・1 項'), findsOneWidget);
+    expect(find.text('低於安全量・1 項'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5)); // 上方的「已加進庫存」提示收起來
+  });
+
+  testWidgets('退貨頁標題、提示、數量一致，7 瓶退 1 瓶剩 6 瓶', (tester) async {
+    final repo = DemoRepository();
+    Future<String> slip(String ref, double qty, bool returning) =>
+        repo.savePurchaseWithItems(
+          purchase: NewPurchase(
+            storeId: 'yc', purchaseDate: bizToday(), categoryCode: 'yc_drink',
+            vendorName: '示範酒商C', amount: returning ? -100 : 560,
+            paidBy: 'vendor', clientRequestId: ref,
+          ),
+          items: [PurchaseItem(name: "Hendrick's Gin", qty: qty, unit: '瓶', unitPrice: 100)],
+          negate: returning,
+        );
+    final id = await tester.runAsync(() async {
+      final incoming = await slip('receive-gin', 5.6, false);
+      final line = (await repo.stockReceiveLines(incoming)).single;
+      await repo.receiveStock(incoming, [StockReceiveDecision(line.itemId, 'p1', 5.6)]);
+      expect((await repo.latestStock('yc'))['p1']!.qty, closeTo(7, .0001));
+      return slip('return-gin', 1, true);
+    });
+    await _pump(tester, repo, StockCountsScreen(membership: _owner, saas: true));
+    expect(find.text('退貨待扣庫存・1 筆、1 項'), findsOneWidget);
+    expect(find.byKey(const Key('stock-pending-card')), findsNothing);
+    await tester.tap(find.byKey(Key('stock-pending-$id')));
+    await tester.pumpAndSettle();
+    expect(find.text('退貨扣庫存'), findsOneWidget);
+    await tester.tap(find.byKey(Key('stock-receive-check-$id#0')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('stock-receive-save')));
+    await tester.pumpAndSettle();
+    expect(find.text('已扣除 1 瓶'), findsOneWidget);
+    expect(find.text('6 瓶', findRichText: true), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('庫存分類會帶進盤點，離開未送出後顯示進度', (tester) async {
+    final repo = DemoRepository();
+    await _pump(tester, repo, StockCountsScreen(membership: _owner, saas: true));
+    await tester.tap(find.text('餐食').first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('盤點餐食 2 項'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('count-keep-p1')), findsNothing);
+    await tester.tap(find.byKey(const Key('count-keep-p5')));
+    await tester.pumpAndSettle();
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.textContaining('回庫存頁按「繼續盤點」'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unsaved-leave')));
+    await tester.pumpAndSettle();
+    expect(find.text('繼續盤點 1/6'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('繼續盤點 1/6'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('酒水 0/4'));
+    await tester.pumpAndSettle();
+    expect(find.text('另有 1 項已盤，完成時會一起送出。'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('count-keep-p1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成盤點（已盤 2 項）'));
+    await tester.pumpAndSettle();
+    expect(find.text('這次會更新 2 項。其餘 4 項維持原數量。'), findsOneWidget);
+    expect(find.text('其中 1 項已盤，但目前清單沒顯示。'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, '完成'));
+    await tester.pumpAndSettle();
+    expect(find.byType(StockCountScreen), findsNothing);
+    final submitted = (await repo.stockCounts('yc')).first;
+    expect(submitted.status, CountStatus.submitted);
+    final saved = await repo.countLines(submitted.id);
+    expect({for (final row in saved) row.productId: row.qty}, {'p5': 34.0, 'p1': 1.4});
+    expect(find.text('繼續盤點 1/6'), findsNothing);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   testWidgets('一行設定：單位不同不帶數量、要換算；新增成庫存品項', (tester) async {

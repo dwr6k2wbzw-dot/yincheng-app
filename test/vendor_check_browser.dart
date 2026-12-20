@@ -110,6 +110,7 @@ void registerVendorCheckBrowserTests() {
       expect(find.text('0002'), findsOneWidget);
       await _tap(tester, 'ok');
       expect(find.text('啟用本月逐家對帳？'), findsOneWidget);
+      expect(find.textContaining('本月 1 家廠商'), findsOneWidget);
       expect(find.textContaining('合併匯款要整組完成'), findsOneWidget);
       await tester.tap(find.text('回上一步'));
       await tester.pumpAndSettle();
@@ -161,6 +162,10 @@ void registerVendorCheckBrowserTests() {
       await _tap(tester, 'submit', scroll: true);
       await _tap(tester, 'confirm');
       expect((await service.load(_vendor)).marks['test-1']?.status, 'issue');
+      expect(find.text('已看 1 / 1 張'), findsOneWidget);
+      expect(find.text('相符 0・差異 1・未看 0'), findsOneWidget);
+      expect(find.text('找單號或金額'), findsOneWidget);
+      expect(find.textContaining('還有 1 筆待確認'), findsNothing);
       await _tap(tester, 'next');
       await _tap(tester, 'review-waitBook', scroll: true);
       expect(_button('finish'), findsNothing);
@@ -169,6 +174,46 @@ void registerVendorCheckBrowserTests() {
       await _tap(tester, 'review-waitBook', scroll: true);
       expect((await service.load(_vendor)).marks['test-1']?.status, 'issue');
       expect(_button('finish'), findsNothing);
+      await _close(tester);
+    });
+
+    testWidgets('電子帳單的主要操作緊接格式說明，仍能改填請款金額', (tester) async {
+      _phone(tester, width: 320, height: 568);
+      await _show(tester, _CheckRepo(1), _member(Role.owner));
+      await _tap(tester, 'electronic');
+      expect(tester.widget(_button('quick')), isA<TextButton>());
+      expect(tester.widget(_button('import')), isA<FilledButton>());
+      final instructions = tester.getRect(find.textContaining('檔案上限 4 MB'));
+      final action = tester.getRect(_button('import'));
+      expect(action.top - instructions.bottom, inInclusiveRange(0, 32));
+      await _close(tester);
+    });
+
+    testWidgets('同日不同額先看原進貨，再決定是否補登，全程不代為連結或新增', (tester) async {
+      _phone(tester, width: 320, height: 568);
+      final repo = _CheckRepo(1);
+      final member = _member(Role.owner);
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      final original = await service.save(await service.load(_vendor), 'import', {
+        'filename': '測試帳單.csv', 'fingerprint': List.filled(64, 'b').join(),
+        'lines': [
+          {'row': 2, 'date': '2026-11-01', 'number': '', 'cents': 11975},
+        ],
+      }, requestId: '00000000-0000-4000-8000-000000000007');
+      await _show(tester, repo, member);
+      expect(find.textContaining('1 組同日金額不同'), findsOneWidget);
+      expect(_button('finish'), findsNothing);
+      await _tap(tester, 'next');
+      expect(find.text('同日進貨，請先比對'), findsOneWidget);
+      expect(find.textContaining(r'掌櫃進貨・廠商少列 $1'), findsOneWidget);
+      expect(_button('review-link'), findsNothing);
+      await _tap(tester, 'compare-test-1', scroll: true);
+      expect(_button('review-edit'), findsOneWidget);
+      expect(_button('review-add'), findsNothing);
+      final after = await service.load(_vendor);
+      expect(after.revision, original.revision);
+      expect(after.rows, hasLength(1));
+      expect(after.links, isEmpty);
       await _close(tester);
     });
 
@@ -197,6 +242,7 @@ void registerVendorCheckBrowserTests() {
       await tester.pumpAndSettle();
       expect((await service.load(_vendor)).marks.keys, ['test-1']);
       expect(_button('row-test-2'), findsOneWidget);
+      expect(find.text('相符 0・待釐清 1・未看 1'), findsOneWidget);
       await _tap(tester, 'electronic');
       expect(find.textContaining('待確認 2 筆'), findsOneWidget);
       expect(_button('finish'), findsNothing);
