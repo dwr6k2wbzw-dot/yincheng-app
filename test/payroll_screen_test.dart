@@ -166,11 +166,17 @@ void registerPayrollScheduleScreenTests() {
       await tester.tap(find.text('修改').first);
       await tester.pumpAndSettle();
       final hours = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '上班時數');
-      expect(tester.widget<TextField>(hours).decoration?.helperText, contains('留空會使用班表帶入的 8 小時'));
+      final input = tester.widget<TextField>(hours);
+      expect(input.decoration?.helperText, contains('留空會使用班表帶入的 8 小時'));
+      expect(input.controller!.text, '6');
       expect(find.textContaining('改回打卡帶入的'), findsNothing);
       final reset = find.widgetWithText(TextButton, '改回班表帶入的 8 小時');
-      await tester.ensureVisible(reset);
+      if (reset.hitTestable().evaluate().isEmpty) await tester.ensureVisible(reset);
       await tester.tap(reset);
+      await tester.pumpAndSettle();
+      // ensureVisible 有可能把按鈕上方的欄位捲出畫面。先核對真實輸入值，再回頂端驗證表單。
+      expect(input.controller!.text, '8');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 600));
       await tester.pumpAndSettle();
       expect(tester.widget<TextField>(hours).controller!.text, '8');
       expect(reset, findsNothing);
