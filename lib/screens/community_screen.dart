@@ -12,7 +12,6 @@ import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart' show saasColumnWidth;
 import 'community_inbox.dart';
 import 'community_identity.dart';
-import 'community_weekly.dart';
 import 'community_posts.dart';
 
 /// 螢幕至少這麼寬，動態和訊息並排
@@ -110,17 +109,7 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
       final api = widget.api, id = widget.membership.storeId;
       // 電腦上（夠寬）：動態和訊息並排成一頁，只剩「動態・訊息」「本店」兩個分頁（12/20 實測）
       final wide = MediaQuery.sizeOf(context).width >= communityWideMin;
-      final feed = CommunityFeedView(
-          storeId: id,
-          api: api,
-          onChanged: _load,
-          canWrite: s.canWrite,
-          onWeekly: () async {
-            await Navigator.of(context).push(MaterialPageRoute(
-              builder: (_) => CommunityWeekly(storeId: id, api: api, area: s.card!.area),
-            ));
-            if (mounted) await _load();
-          });
+      final feed = CommunityFeedView(storeId: id, api: api, onChanged: _load, canWrite: s.canWrite);
       final inbox = CommunityInboxView(storeId: id, api: api, onChanged: _load);
       return DefaultTabController(
         key: ValueKey('community-tabs-$wide'),
@@ -686,7 +675,7 @@ class _MyStoreViewState extends State<_MyStoreView> {
                     key: const Key('community-push'),
                     secondary: const Icon(Icons.notifications_outlined),
                     title: const Text('手機通知'),
-                    subtitle: Text('別家店傳訊息、留言給本店時通知你。通知只寫「有新的商圈訊息」，不會出現內容。這支手機要先在「我的帳號 → 手機通知」打開。',
+                    subtitle: Text('別家店傳訊息、留言給本店時通知你；每週一早上也會說這週同區有幾則新貼文。通知不會出現內容。這支手機要先在「我的帳號 → 手機通知」打開。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
                     value: _push,
                     onChanged: _pushBusy ? null : _setPush,
@@ -739,13 +728,31 @@ class _EditCardSheetState extends State<_EditCardSheet> {
   Map<String, String> _problems = const {};
   bool _busy = false;
 
+  // 營業時間、IG（ops 0334，可以不填）
+  late final _hours = TextEditingController(text: widget.card.hours ?? '');
+  late final _ig = TextEditingController(text: widget.card.ig ?? '');
+
+  @override
+  void dispose() {
+    _hours.dispose();
+    _ig.dispose();
+    super.dispose();
+  }
+
   Future<void> _save() async {
-    final problems = communityCardProblems(name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro);
+    final problems = {
+      ...communityCardProblems(name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro),
+      ...communityCardMoreProblems(hours: _hours.text, ig: _ig.text),
+    };
     setState(() => _problems = problems);
     if (problems.isNotEmpty) return;
     setState(() => _busy = true);
     try {
       await widget.api.saveCard(widget.storeId, name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro);
+      final igNow = _ig.text.trim().replaceFirst(RegExp('^@'), '');
+      if (_hours.text.trim() != (widget.card.hours ?? '') || igNow != (widget.card.ig ?? '')) {
+        await widget.api.saveCardMore(widget.storeId, hours: _hours.text, ig: igNow, expect: (widget.card.hours, widget.card.ig));
+      }
       notifyCommunityChanged(widget.storeId, CommunityChange.posts);
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
@@ -764,7 +771,23 @@ class _EditCardSheetState extends State<_EditCardSheet> {
             const SheetTitle('編輯名片'),
             const SizedBox(height: 12),
             _CardFields(initial: _card, problems: _problems, onChanged: (c) => _card = c),
-            const SizedBox(height: 16),
+            const SizedBox(height: 4),
+            TextField(
+              key: const Key('community-hours'),
+              controller: _hours,
+              maxLength: 24,
+              decoration: InputDecoration(labelText: '營業時間（可以不填）', hintText: '18:00–02:00，週一休', errorText: _problems['hours']),
+            ),
+            const SizedBox(height: 4),
+            TextField(
+              key: const Key('community-ig'),
+              controller: _ig,
+              maxLength: 31,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              decoration: InputDecoration(labelText: 'IG 帳號（可以不填）', prefixText: '@', hintText: 'your.shop', errorText: _problems['ig']),
+            ),
+            const SizedBox(height: 12),
             FilledButton(
               key: const Key('community-save'),
               onPressed: _busy ? null : _save,
