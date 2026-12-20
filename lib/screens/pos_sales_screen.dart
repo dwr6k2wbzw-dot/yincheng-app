@@ -131,7 +131,7 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
       const SizedBox(height: 16),
       _hoursCard(r),
       const SizedBox(height: 12),
-      Text('只算收到錢的單，退款的不算。套餐裡選的飲料，份數另外寫在那樣飲料下面，錢算在套餐上。',
+      Text('只計已收款且未退款的訂單。套餐飲料另列份數，金額計入套餐。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
     ];
   }

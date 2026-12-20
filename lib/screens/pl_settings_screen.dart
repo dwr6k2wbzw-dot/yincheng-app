@@ -387,7 +387,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: const Text('使用中'),
-                          subtitle: Text('停用後新增支出時選不到；舊的支出照樣算在這個科目（科目不能刪）',
+                          subtitle: Text('停用後無法新增，舊支出照常計入。',
                               style: TextStyle(
                                   color: AppColors.muted,
                                   fontSize: AppType.caption)),
@@ -712,8 +712,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     final m = _month;
     return [
       Text(
-          '房租、水電、網路、勞健保這些每個月都有的，在這裡設一次，${m.month} 月起每個月自動算進總覽的本月損益。'
-          '只有這個月才有的，到帳務的「其他支出」記；待匯款只提醒你要付錢，不算進損益。',
+          '${m.month} 月起每月計入損益。'
+          '單筆支出請記在「其他支出明細」。手動新增待匯款只提醒付款。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
       const SizedBox(height: 12),
       _rentCard(),
@@ -847,7 +847,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
             if (ins.missingNames.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 6),
-                child: Text('${ins.missingNames.join('、')} 沒填投保級距，公司負擔沒算。到員工資料的薪資設定填「投保薪資」。',
+                child: Text('${ins.missingNames.join('、')} 未填投保級距，公司負擔未計入。請補填「投保薪資」。',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.caption, height: 1.5)),
               ),
             if (_manualIns.isNotEmpty)
@@ -892,7 +892,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('常見的，點一下加', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('每月金額不一樣（像電費）就填平均，之後到總覽點那一筆改當月實際金額。',
+        Text('金額不固定可先填平均，再到總覽調整。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -914,7 +914,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('選一種最像你的店，先帶一組常用科目；匯出損益表就會照科目分類。之後可以改名、停用、自己加。',
+          Text('依店型帶入常用科目，之後可調整。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -988,7 +988,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('新增')),
         ]),
-        Text('匯出損益表照這些科目分類、照這個順序排。點一下可以改名、改大項或停用。',
+        Text('損益表按此分類與順序匯出。',
             style: TextStyle(
                 color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         for (final cat in const ['payroll', 'rent', 'misc'])
@@ -1044,7 +1044,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           const Text('營業稅',
               style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 4),
-          Text('選你的店怎麼課營業稅，總覽的本月損益會多一行「預估營業稅」，也可以切換看含稅或未稅。營收當成含稅算；一般營業人進貨時勾「有進項發票」，會扣掉進項（扣到 0 為止，留抵不算），只是預估。',
+          Text('按含稅營收預估。一般營業人勾選「有進項發票」可扣進項，最低扣至 0，不計留抵。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
           const SizedBox(height: 8),
           RadioGroup<String>(
@@ -1139,9 +1139,8 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               icon: const Icon(Icons.add, size: 18),
               label: const Text('新增')),
         ]),
-        Text('設一次，每個月自動帶進本月損益（例：記帳費、系統月費、保全）。',
-            style: TextStyle(
-                color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        if (!widget.fixedCosts)
+          Text('每月自動計入損益。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         if (_recurring.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 12),

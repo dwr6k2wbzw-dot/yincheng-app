@@ -499,7 +499,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
                   support: _settings,
                   helpOnly: _helpOnly,
                   settingsNote: _settings && !_helpOnly
-                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定（先列出改前、改後，你按確認才改）。'
+                      ? '也能用講的改${_owner ? '訂位、' : ''}排班設定，確認後才套用。'
                       : null,
                   aiLabel: widget.assistant &&
                           widget.membership.role == Role.owner &&
@@ -603,14 +603,14 @@ class _Intro extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
               support && helpOnly
-                  ? '我會教你 App 哪裡在哪、怎麼操作，例如去哪裡看班表、怎麼寫交接。店裡的數字、要改設定或回報問題，請看 App 的畫面或問老闆、店長。'
+                  ? '可以問班表、交接怎麼用。查店內數字、改設定或回報問題請找老闆、店長。'
                   : support
-                  ? '我會查你在 App 看得到的資料，告訴你數字是怎麼來的、是哪幾筆算出來的；App 哪裡不會用、數字對不上也可以問。'
+                  ? '只使用你看得到的資料回答。'
                       '${settingsNote ?? ''}'
                   : assistant && about == null
-                  ? '營業額、訂位、班表、進貨、薪資、文件都查得到，只會用你在 App 看得到的資料回答；也可以請它寫文案、翻譯。'
+                  ? '可查你有權查看的店內資料，也能寫文案、翻譯。'
                       '${settingsNote ?? ''}'
-                  : '只會用你看得到的文件回答，並告訴你在哪份文件、第幾頁。',
+                  : '只使用你看得到的文件回答，並附出處和頁碼。',
               textAlign: TextAlign.center,
               style: TextStyle(
                   color: AppColors.muted,
@@ -619,7 +619,7 @@ class _Intro extends StatelessWidget {
           // 示範版不連 AI（試用報告 2026-12-02：固定的答案要講明是示範）
           if (AppConfig.demo) ...[
             const SizedBox(height: 16),
-            const DemoNote('示範版不會真的問 AI：只認得下面這幾種問法，回答裡的數字、文件都是範例，不是你店裡的資料。'),
+            const DemoNote('示範版僅支援下列問法，使用範例資料，不連線至 AI。'),
           ],
           if (aiLabel != null) ...[
             const SizedBox(height: 14),
@@ -1120,7 +1120,7 @@ class _TicketCard extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         head,
         const SizedBox(height: 4),
-        Text('看一下，要改直接改，按「送出」才會寄給我們。',
+        Text('可先修改，按「送出」後才會寄出。',
             style: TextStyle(
                 color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         const SizedBox(height: 10),

@@ -390,7 +390,6 @@ class _ReviewState extends State<_Review> {
       if (!view.paperOnly) ...[
         _space,
         const Text('逐筆檢查', style: _heading),
-        _note('點開可更正日期、單號和金額。'),
         if (view.pending.isNotEmpty)
           Align(alignment: Alignment.centerLeft, child: FilterChip(
             label: Text('只看待確認 ${view.pending.length} 筆'), selected: _pendingOnly,

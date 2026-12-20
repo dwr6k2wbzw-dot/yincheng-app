@@ -350,7 +350,7 @@ class _AiConnectScreenState extends State<AiConnectScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _title('讓這家店可以接'),
             _muted(
-                on ? '開著：老闆、店長都可以把自己的 AI 接上這家店。關掉之後誰的 AI 都查不到' : '關著：誰的 AI 都查不到這家店。按上面的「複製網址」接的時候會自動打開',
+                on ? '老闆、店長可連接自己的 AI。關閉後所有 AI 都無法讀取本店資料。' : '所有 AI 都無法讀取本店資料。複製網址時會自動開啟。',
                 top: 4),
           ]),
         ),

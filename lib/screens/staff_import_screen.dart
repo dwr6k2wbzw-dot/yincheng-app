@@ -291,17 +291,17 @@ class _StaffImportScreenState extends State<StaffImportScreen> {
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('員工名單和起薪一次帶進來。班表上已經有同一個暱稱的人會略過、不改原本的資料。',
+          Text('匯入名單與起薪，略過班表上已有的暱稱。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
           const SizedBox(height: 14),
-          _step('1', '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有暱稱或姓名）'),
-          _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
-          _step('3', '沒問題就確認匯入；匯錯了可以整批復原（停用，不刪除）'),
+          _step('1', '填寫範本或使用 Excel／CSV，首列需有暱稱或姓名'),
+          _step('2', '選檔預覽，尚未匯入'),
+          _step('3', '確認匯入，可整批復原（停用，不刪除）'),
           const SizedBox(height: 4),
-          Text('身分證、銀行帳號不在匯入裡，請之後在「員工」點人一位一位填。',
+          Text('身分證、銀行帳號需另至「員工」填寫。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.caption,

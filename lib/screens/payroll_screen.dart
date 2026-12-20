@@ -554,15 +554,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
               style: TextStyle(color: AppColors.good, fontSize: AppType.small, fontFeatures: tabular)),
         const SizedBox(height: 10),
         Row(children: [part('monthly', '月薪'), part('daily', '日薪'), part('hourly', '時薪')]),
-        const SizedBox(height: 10),
-        Text('月薪算整月，日薪、時薪依主班表計算。月份結束後優先用已填的薪資草稿。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-        if (_owner)
-          Padding(
-            padding: const EdgeInsets.only(top: 2),
-            child: Text('總覽的人事薪資沒手動填時，自動用${e.published ? '實際應發' : '這個數字'}。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-          ),
         if (e.missingNames.isNotEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -620,6 +611,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
             childrenPadding: const EdgeInsets.only(bottom: 8),
             title: Text('每個人怎麼算（${visible.length} 人）', style: const TextStyle(fontSize: AppType.small)),
             children: [
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text('月薪按整月，日薪、時薪按主班表。月底後優先採用薪資草稿。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              ),
               for (final r in visible)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 5),
@@ -724,7 +720,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         if (r.costTotal != null)
           Padding(
             padding: const EdgeInsets.only(top: 6),
-            child: Text('人事成本＝實發＋代扣的勞健保、所得稅，不含雇主負擔的勞健保及 6% 勞退。',
+            child: Text('人事成本不含雇主負擔的勞健保及 6% 勞退。',
                 key: const Key('payroll-cost-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
         if (hidden)
@@ -814,7 +810,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         const Divider(height: 24),
         Row(children: [
           Expanded(
-            child: Text('加班費：${otModeLabel(s.otMode)}${s.otMode == 'fixed' ? ' ${_n(s.otRate)} 元／小時' : '（月薪÷240，1.34／1.67）'}',
+            child: Text('加班費：${otModeLabel(s.otMode)}${s.otMode == 'fixed' ? ' ${_n(s.otRate)} 元／小時' : ''}',
                 style: const TextStyle(fontSize: AppType.small)),
           ),
           if (_owner) TextButton(onPressed: locked ? null : () => _editOvertime(s), child: const Text('修改')),
@@ -1184,7 +1180,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 key: const Key('ins-apply'), onPressed: () => _applyCalc(c), child: Text(empty ? '帶入試算' : '改用試算')),
         ]),
         if (!same && r.editable)
-          Text('按了只換下面的數字，按「儲存」才會存起來', style: muted),
+          Text('試算結果需按「儲存」才生效', style: muted),
       ]),
     );
   }
@@ -1493,8 +1489,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   List<Widget> _slipTab() => [
         Text(
             _dirty
-                ? '照你剛改、還沒儲存的數字預覽；按「修改」分頁下面的「儲存」才會存起來。'
-                : '${r.slipName}會收到的薪資單長這樣。發布前員工看不到；要改數字到「修改」分頁。',
+                ? '預覽含未儲存的修改。請回「修改」儲存。'
+                : '發布後${r.slipName}才能看到這份薪資單。',
             style: TextStyle(color: _dirty ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 10),
         if (_blocked != null)

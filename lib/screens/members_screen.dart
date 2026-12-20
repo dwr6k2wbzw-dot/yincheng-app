@@ -232,7 +232,7 @@ class _InviteScreenState extends State<InviteScreen> {
           groupValue: _shift,
           onChanged: many ? null : (_) => _pickPerson(),
           title: Text(_person == null ? '他已經在班表上' : '他是班表上的「${_person!.label}」'),
-          subtitle: Text(many ? '邀好幾家店時不能選（班表上的人是一家店的）' : (_person == null ? '點這裡選是誰' : '點這裡改選'),
+          subtitle: Text(many ? '限邀請到單一分店時選用' : (_person == null ? '點這裡選是誰' : '點這裡改選'),
               style: const TextStyle(fontSize: AppType.small)),
           contentPadding: EdgeInsets.zero,
         ),
@@ -240,7 +240,7 @@ class _InviteScreenState extends State<InviteScreen> {
       if (_shift == 'person' && _person != null && _pendingFor(_person!) != null)
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 4),
-          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。忘了碼可以回員工頁「等待加入」按「重發」，不用再產生一組。',
+          child: Text('「${_person!.label}」${pendingInviteNote(_pendingFor(_person!)!)}。可在「等待加入」重發邀請碼。',
               style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
         ),
       RadioListTile<String>(
@@ -248,7 +248,6 @@ class _InviteScreenState extends State<InviteScreen> {
         groupValue: _shift,
         onChanged: (v) => setState(() => _shift = v!),
         title: const Text('只用 App，不上班表'),
-        subtitle: const Text('只用 App、不在班表上的人（例如另一位老闆、會計）', style: TextStyle(fontSize: AppType.small)),
         contentPadding: EdgeInsets.zero,
       ),
     ];

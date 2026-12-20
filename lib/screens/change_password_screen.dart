@@ -133,8 +133,8 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                           const SizedBox(height: 6),
                           Text(
                               widget.recovery
-                                  ? '設好之後，下次就用新密碼登入。'
-                                  : '請先設一組只有你自己知道的新密碼，之後都用新密碼登入。',
+                                  ? '下次請用新密碼登入。'
+                                  : '請設定新密碼後再登入。',
                               textAlign: TextAlign.center,
                               style: TextStyle(color: AppColors.muted)),
                           const SizedBox(height: 24),

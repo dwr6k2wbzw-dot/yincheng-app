@@ -273,8 +273,8 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
             const SizedBox(height: 6),
             Text(
                 isMgr
-                    ? '先到「品項管理」新增要盤點的東西（名稱、類別、單位、安全量），就可以開始盤點。'
-                    : '請老闆、店長、正職或兼職先到「品項管理」新增要盤點的品項。',
+                    ? '請到「品項管理」新增品項。'
+                    : '請店內同事先到「品項管理」新增品項。',
                 style: TextStyle(color: AppColors.muted, height: 1.5)),
           ]),
         )
@@ -283,15 +283,13 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           const InfoLine(
             icon: Icons.inventory_2_outlined,
             text: '上次盤點加上已入庫的進貨，未扣售出數量',
-            detail: '進貨存好時一行一行確認的品項會加上去；賣掉的不會自動扣，下次盤點會校正，所以越久沒盤越不準。'
-                '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
+            detail: '盤點後會校正估計庫存。可單獨盤點，老闆、店長可設定每天或每週盤點的重點品項。',
           )
         else
           const InfoLine(
             icon: Icons.inventory_2_outlined,
-            text: '每一項是最後一次盤到的數量，盤了才會更新',
-            detail: '這裡不會自動加上之後的進貨、也不會扣掉賣掉的，所以越久沒盤越不準。'
-                '每一項都標了幾天前盤的。點品項可以只盤那一項；老闆、店長可以在品項管理把常用的設成重點品項（每天或每週盤）。',
+            text: '僅顯示上次盤點量，未計入後續進貨或銷售',
+            detail: '可單獨盤點，老闆、店長可設定每天或每週盤點的重點品項。',
           ),
         const SizedBox(height: 8),
         // 重點品項：該盤的排最上面（老闆 2026-11-13：正職盤、店長追蹤）
@@ -429,9 +427,6 @@ class _StockCountsScreenState extends State<StockCountsScreen> {
           Expanded(child: Text(returning ? '$action・${pending.length} 筆、$n 項' : '待入庫・${pending.length} 筆進貨、$n 項',
               style: const TextStyle(fontWeight: FontWeight.w700))),
         ]),
-        const SizedBox(height: 4),
-        Text(returning ? '點開退貨單，確認要從庫存扣掉的品項與數量。' : '點開進貨單，確認要加進庫存的品項與數量。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         const SizedBox(height: 4),
         for (final x in pending.take(6))
           Semantics(
@@ -1510,8 +1505,6 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               for (final o in const [(null, '不追蹤'), ('daily', '每天盤'), ('weekly', '每週盤')])
                 SelectChip(label: Text(o.$2), selected: _cycle == o.$1, onSelected: (_) => setState(() => _cycle = o.$1)),
             ]),
-            const SizedBox(height: 6),
-            Text('設成重點品項後，該盤的時候會列在庫存頁最上面。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ] else if (_cycle != null) ...[
             const SizedBox(height: 14),
             Text('重點品項：${cycleLabel(_cycle)}（老闆、店長設定）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

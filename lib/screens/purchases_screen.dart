@@ -330,8 +330,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           InfoLine(
                             text:
                                 '每小時從日報表帶入・最後 ${last == null ? '尚無紀錄' : DateFormat('M/d HH:mm').format(last)}',
-                            detail: '來自日報表的進貨不能在 App 修改。按「新增進貨」手動輸入的會先計入；'
-                                '之後日報表有同一筆，就改以日報表為準、不重複計算。自己新增的可以點進去修改或刪除。',
+                            detail: '日報表進貨要回原表修改。手動進貨先計入，日報表有同一筆時以日報表為準，不重複計算。',
                           ),
                           const SizedBox(height: 4),
                         ],
@@ -1609,7 +1608,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       showDragHandle: true,
       builder: (ctx) => _NamePicker(
         title: '選擇廠商',
-        note: '本月與前兩個月的月結廠商（不含現金支出的店家），常用的在前面',
+        note: '近三個月的月結廠商，常用優先',
         names: _monthlyVendors,
         addLabel: '手動新增廠商',
       ),
@@ -1674,7 +1673,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         isEmpty: name.isEmpty,
         decoration: InputDecoration(
           labelText: '廠商名稱',
-          hintText: '點這裡選擇廠商',
+          hintText: '選擇廠商',
           errorText: name.isEmpty ? _vendorErr : null,
           suffixIcon: name.isEmpty
               ? const Icon(Icons.arrow_drop_down)
@@ -1859,7 +1858,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           '已保留手動調整的品項，請再核對數量和單價。'
         else if (r.items.isNotEmpty)
           AppConfig.selfSignup
-              ? '讀到 ${r.items.length} 個品項，列在下面。'
+              ? '讀到 ${r.items.length} 個品項。'
               : sw('讀到 ${r.items.length} 個品項的單價，存檔後會更新進貨報價。'),
         if (dateNote != null) dateNote,
         if (slipNote != null) slipNote,
@@ -1941,12 +1940,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               ),
             ),
           ]),
-          Padding(
-            padding: EdgeInsets.only(top: 6),
-            child: Text('拍好會自動帶入廠商、日期、金額，請對照單據核對後再存。',
-                style:
-                    TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ),
           if (_reading)
             Padding(
               padding: const EdgeInsets.only(top: 10),
@@ -1995,17 +1988,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       child: const Text('再讀一次')),
               ]),
             ),
-          if (_photo != null &&
-              StoreFeatures.ofStore(widget.membership.storeId).vendorSlips &&
-              !_isReturn)
-            Padding(
-              padding: EdgeInsets.only(top: 6),
-              child: Text('儲存後，照片會顯示在這筆進貨上，點縮圖可以看大圖。',
-                  style: TextStyle(
-                      color: AppColors.muted,
-                      fontSize: AppType.small,
-                      height: 1.4)),
-            ),
           if (_photo != null) ...[
             const SizedBox(height: 8),
             ClipRRect(
@@ -2036,8 +2018,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
               }),
               key: const Key('purchase-manual'),
               title: const Text('無單據手動記帳'),
-              subtitle: const Text(AppConfig.selfSignup ? '沒有單據可以拍，請勾選後填寫下方欄位' : '缺憑（沒有單據可拍）',
-                  style: TextStyle(fontSize: AppType.small)),
             ),
           if (_photoErr != null && _photo == null && !_noReceipt)
             FieldNote(_photoErr!),
@@ -2052,7 +2032,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 _inputTouched = true;
               }),
               title: const Text('有進項發票（可扣營業稅）'),
-              subtitle: const Text('廠商開了有統編的發票才勾；損益的營業稅會扣掉這筆的進項（金額 × 5/105）',
+              subtitle: const Text('限有本店統編的發票',
                   style: TextStyle(fontSize: AppType.small)),
             ),
           ]),
@@ -2425,7 +2405,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     color: AppColors.warn.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(AppRadius.md),
                   ),
-                  child: Text('原本的品項明細讀不到，金額、退貨先鎖住，避免金額跟品項明細合計不一致；品項讀到後才能改。',
+                  child: Text('品項明細讀取失敗，暫時無法修改金額和退貨狀態。',
                       style: TextStyle(
                           color: AppColors.warn,
                           fontSize: AppType.small,
@@ -2679,7 +2659,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     }),
                   ),
                   if (_items.isEmpty)
-                    Text('只填總額會記帳。要登庫存，請先補品項。',
+                    Text('只填總額會記帳，不會入庫。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ],
                 const SizedBox(height: 8),

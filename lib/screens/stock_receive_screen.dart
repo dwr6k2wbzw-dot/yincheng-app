@@ -223,11 +223,10 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
                 ),
               InfoLine(
                 icon: Icons.inventory_2_outlined,
-                text: returning ? '一行一行確認，確認過的才會從庫存扣掉' : '一行一行確認，確認過的才會加進庫存',
+                text: returning ? '僅扣除已確認的品項' : '僅更新已確認的品項',
                 detail: returning
-                    ? '逐項選擇退貨品項與扣除數量。單位不同時請先換算，不需扣庫存的項目請選「不扣庫存」。'
-                    : '點一行選它是哪個庫存品項、加幾個；單據跟庫存的單位不同要換算（例如 2 箱、一箱 24 瓶 → 48）。'
-                    '運費、袋子這類不用管庫存的選「不入庫存」。還沒確認的會留在庫存頁的「待入庫」，之後再補。',
+                    ? '單位不同時請先換算。不用扣除的品項選「不扣庫存」。'
+                    : '單位不同時請先換算。運費等費用選「不入庫存」。未確認的品項可稍後處理。',
               ),
               const SizedBox(height: 8),
               for (final l in _lines) ...[_lineCard(l), const SizedBox(height: 8)],
@@ -478,7 +477,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
             ]),
             if (_skip) ...[
               const SizedBox(height: 10),
-              Text(_returning ? '不影響庫存的退貨項目可選這個，之後不會再提醒扣庫存。' : '運費、袋子、清潔服務等不用入庫的項目可選這個，之後不會再提醒入庫。',
+              Text(_returning ? '儲存後不再提醒扣庫存。' : '儲存後不再提醒入庫。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             ] else ...[
               const SizedBox(height: 14),
@@ -489,7 +488,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
                   onChanged: (_) => setState(() {}),
                 ),
               if (_products.isEmpty)
-                Text('還沒有庫存品項，可以直接用這一行新增一個。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text('尚無庫存品項。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               for (final x in ranked.take(8))
                 _ProductOption(product: x, selected: x.id == _productId, onTap: () => _pick(x)),
               if (ranked.length > 8)

@@ -244,7 +244,7 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
               textAlign: TextAlign.center, style: TextStyle(color: AppColors.warn)),
         ],
         SizedBox(height: 24 * z),
-        Text('${PinPunchScreen.backAfter.inSeconds} 秒後回到打卡畫面，點一下馬上回去',
+        Text('${PinPunchScreen.backAfter.inSeconds} 秒後返回，輕點立即返回',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ]),
     );
@@ -347,7 +347,7 @@ class _PinPunchScreenState extends State<PinPunchScreen> {
         ),
       ]),
       SizedBox(height: 16 * z),
-      Text('還沒有打卡密碼：在自己的 App 班表頁設定\n忘記密碼請找店長重設',
+      Text('到「班表」設定打卡密碼，忘記密碼請找店長重設',
           textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small * z)),
     ]);
   }

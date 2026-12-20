@@ -125,9 +125,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
           children: [
             Text(
-                AppConfig.selfSignup
-                    ? '資料除了放在掌櫃，最好在你自己的雲端也留一份。連結之後，每天凌晨 4 點會把帳務整理成一個 Excel 存進去，不用自己記得匯出。'
-                    : '連結店裡的雲端，App 每天凌晨 4 點會把帳務整理成一個 Excel 存一份進去。',
+                '連結後，每天凌晨 4 點自動備份帳務 Excel 到雲端。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -170,7 +168,7 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
               const SizedBox(height: 16),
               Text(
                   '備份裡有：每日營收、進貨明細、品項、訂位、班表、員工名冊。'
-                  '為了安全，員工的身分證字號、銀行帳號不放進備份。備份檔全部留著，要刪請到雲端自己刪。',
+                  '備份不含員工身分證字號及銀行帳號。備份檔需自行到雲端刪除。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,

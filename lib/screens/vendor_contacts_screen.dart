@@ -135,7 +135,7 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
                       Text('最近進貨有、還沒建資料（${missing.length}）',
                           style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
                       const SizedBox(height: 2),
-                      Text('建好填上匯款帳號，待匯款就帶得出來；是同一家的另一種寫法，就到那一家的「也叫做」加上去。',
+                      Text('匯款帳號會帶入待匯款。同一廠商的其他名稱請填在「也叫做」。',
                           style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
                       for (final e in missing.take(12))
                         ListTile(
@@ -158,7 +158,7 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
                     child: Text(
                       _q.trim().isNotEmpty
                           ? '找不到「${_q.trim()}」'
-                          : '還沒有${VendorContact.kinds[_kind]}\n按右下角「新增廠商」加第一筆',
+                          : '還沒有${VendorContact.kinds[_kind]}',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: AppColors.muted, height: 1.6),
                     ),
@@ -464,7 +464,7 @@ class _VendorContactFormScreenState extends State<VendorContactFormScreen> {
           ),
           TextButton(key: const Key('alias-add'), onPressed: _addAliasNow, child: const Text('加入')),
         ]),
-        Text('這些寫法的進貨會算成同一家：進貨分組、帳務、待匯款都合在一起，帳號也照這一筆。',
+        Text('進貨、帳務與待匯款會合併，使用同一匯款帳號。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
       ]),
     );

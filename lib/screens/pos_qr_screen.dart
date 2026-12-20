@@ -91,8 +91,8 @@ class _PosQrScreenState extends State<PosQrScreen> {
                             title: const Text('客人掃碼點餐',
                                 style: TextStyle(fontWeight: AppFont.heading)),
                             subtitle: Text(s.acceptOnline
-                                ? '開著：客人掃桌上的 QR 或外帶網址就能點'
-                                : '關著：客人掃了只看得到菜單、點不了'),
+                                ? '可掃桌上 QR 碼或用外帶網址點餐'
+                                : '只能看菜單，無法點餐'),
                             value: s.acceptOnline,
                             onChanged: _busy
                                 ? null
@@ -106,7 +106,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
                               key: const Key('pos-require-confirm'),
                               contentPadding: EdgeInsets.zero,
                               title: const Text('掃碼的單要店員按「接單」才開始做'),
-                              subtitle: const Text('建議打開：有人在店外亂點，不會直接做'),
+                              subtitle: const Text('可避免誤做店外送出的訂單'),
                               value: s.requireConfirm,
                               onChanged: _busy
                                   ? null
@@ -119,7 +119,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
                                 1,
                                 500,
                                 'max_open_orders',
-                                '櫃檯照樣能點；做掉幾張客人就又能掃碼點'),
+                                '低於上限自動恢復，櫃檯不受影響'),
                             _numberRow('客人一張單最多幾份', 'pos-max-items', s.maxItems,
                                 1, 200, 'max_items', null),
                           ],
@@ -142,8 +142,8 @@ class _PosQrScreenState extends State<PosQrScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Text(
             paused
-                ? '暫停到 ${_hm(s.pausedUntil!)}（太忙時用，櫃檯照樣能點）'
-                : '店裡太忙：先暫停掃碼點餐幾分鐘',
+                ? '暫停至 ${_hm(s.pausedUntil!)}，櫃檯仍可點餐'
+                : '暫停掃碼點餐',
             style: TextStyle(color: paused ? AppColors.warn : null)),
         const SizedBox(height: 6),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -218,7 +218,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
             style: TextStyle(
                 fontSize: AppType.title, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('放在 IG、LINE、Google 商家：客人先在網路上點好，到店取餐（外帶要留稱呼）。',
+        Text('外帶點餐需留稱呼，到店取餐。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         SelectableText(url,
@@ -250,9 +250,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
             style: TextStyle(
                 fontSize: AppType.title, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('櫃檯旁邊放一台平板或電視，用瀏覽器打開這個網址就好，不用登入。'
-            '左邊是製作中，右邊大字是可以來拿；店員按「完成」，號碼就跳到右邊，10 分鐘後自己消失。'
-            '畫面只有號碼，不會出現客人名字和餐點。',
+        Text('免登入，只顯示號碼。按「完成」後，取餐號碼會保留 10 分鐘。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         SelectableText(url,
@@ -295,7 +293,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
                   label: const Text('加桌子')),
             ),
         ]),
-        Text('每張桌一個 QR，客人掃了就是這張桌內用。外帶為主的店可以不加桌子，用上面的外帶網址就好。',
+        Text('內用每桌一個 QR 碼，只做外帶免設桌位。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 8),
         if (_tables.isEmpty)

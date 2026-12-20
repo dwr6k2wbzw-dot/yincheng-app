@@ -92,12 +92,10 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
               child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
-                    Text(
-                        _canEdit
-                            ? '先建分類，再把餐點放進去；加蛋、冰塊這類選項建好後勾到餐點上。'
-                            : '只有老闆、店長能改菜單；賣完可以在櫃檯長按餐點標。',
-                        style: TextStyle(color: AppColors.muted)),
-                    const SizedBox(height: 16),
+                    if (!_canEdit) ...[
+                      Text('僅老闆、店長可改菜單。長按櫃檯餐點可標記賣完。', style: TextStyle(color: AppColors.muted)),
+                      const SizedBox(height: 16),
+                    ],
                     _sectionTitle(
                         '分類',
                         _canEdit ? () => _editCategory(null) : null,
@@ -205,7 +203,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SheetTitle('「常用」的順序'),
-            Text('按住右邊的把手上下拖，櫃檯第一頁就照這個順序排。', style: TextStyle(color: AppColors.muted)),
+            Text('拖曳調整櫃檯首頁順序。', style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
             Flexible(
               child: ReorderableListView(
@@ -461,7 +459,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
     final url = posImageUrl(ph.path);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       const Text('照片', style: TextStyle(fontWeight: AppFont.heading)),
-      Text('只放在客人掃碼點餐的頁面；櫃檯照舊大字好按。',
+      Text('照片僅顯示於掃碼點餐頁。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       const SizedBox(height: 8),
       Row(children: [
@@ -635,7 +633,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                         SwitchListTile(
                             contentPadding: EdgeInsets.zero,
                             title: const Text('使用中'),
-                            subtitle: const Text('不賣了就關掉；今天賣完用「賣完」，明天再打開'),
+                            subtitle: const Text('暫時缺貨請標記「賣完」，補貨後再開啟。'),
                             value: active,
                             onChanged: (v) => set(() => active = v)),
                         FilledButton(
@@ -737,7 +735,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           child: SingleChildScrollView(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
               const SheetTitle('做成套餐'),
-              Text('主餐＋客人選一杯飲料，一個套餐價。飲料加價照單點價錢差多少算，之後可以在下面「選項」裡改。',
+              Text('套餐含主餐和一杯飲料。飲料加價按單點價差計算，可在「選項」調整。',
                   style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(

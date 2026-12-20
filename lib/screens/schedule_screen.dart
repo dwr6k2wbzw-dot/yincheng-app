@@ -1541,7 +1541,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           child: Text(m, style: const TextStyle(fontSize: AppType.caption)),
         ),
         const SizedBox(width: 4),
-        Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        Flexible(child: Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
       ]);
 
   Widget _todayCard(ShiftMonth d) {

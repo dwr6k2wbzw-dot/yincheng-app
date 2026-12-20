@@ -1167,7 +1167,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                   label: const Text('新增桌位'),
                 )),
                 body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                  Text('時間軸照這裡的順序排。某一天臨時多一張：新增時選「只有一天加開」；某一天不開：點垃圾桶選「只有某一天不開」，其他天都不受影響。',
+                  Text('桌位順序會同步到時間軸。單日停用請在刪除選單選「只有某一天不開」。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   Align(
                     alignment: Alignment.centerLeft,

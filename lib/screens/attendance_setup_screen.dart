@@ -232,7 +232,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     SetupStep.enable,
                     1,
                     '開放打卡',
-                    '打開之後，店裡的平板才能打卡，出勤管理也會出現打卡紀錄。要暫停也在這裡關。',
+                    '開啟後可用平板打卡，紀錄見「出勤管理」。',
                     _enableBody(s),
                   ),
                   _step(
@@ -240,7 +240,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     SetupStep.kiosk,
                     2,
                     '店裡的打卡平板',
-                    '店裡放一台平板，用一個店裡共用的帳號登入，第一頁就是打卡鍵盤。',
+                    '在店內平板設定打卡鍵盤。',
                     _kioskBody(s),
                   ),
                   _step(
@@ -248,7 +248,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     SetupStep.pins,
                     3,
                     '每個人的打卡密碼',
-                    '「新增員工」時會自動產生，平板上輸入這 4 個數字打卡。',
+                    '新增員工時自動產生 4 位數密碼。',
                     _pinsBody(s),
                   ),
                   _step(
@@ -256,7 +256,7 @@ class _AttendanceSetupScreenState extends State<AttendanceSetupScreen> {
                     SetupStep.times,
                     4,
                     '班的時間',
-                    '設好每種班幾點到幾點，才能跟打卡比對遲到、早退、加班。',
+                    '用於比對遲到、早退和加班。',
                     _timesBody(s),
                   ),
                   _step(

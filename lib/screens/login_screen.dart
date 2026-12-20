@@ -382,16 +382,16 @@ class _LoginScreenState extends State<LoginScreen> {
                     const Text('隱城 · 小城外', textAlign: TextAlign.center,
                         style: TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, letterSpacing: 4)),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                      AppConfig.demo && !AppConfig.selfSignup // 公版的畫面預覽（示範＋自助註冊）顯示客人真的會看到的說明
-                          ? '示範模式：任意帳密即可登入（帳號含 staff 以員工、含 manager 以店長身分登入）'
-                          : _signUp
-                              ? (_own
-                                  ? '用你的 Email 建立帳號，下一步幫你的店取名字'
-                                  : '第一次使用：用你的 Email 建立帳號，並輸入老闆給你的邀請碼')
-                              : (AppConfig.selfSignup ? '用你的 Email 和密碼登入' : '以店家提供的帳號登入'),
-                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                  if (!AppConfig.selfSignup || _signUp) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                        AppConfig.demo && !AppConfig.selfSignup
+                            ? '示範模式：任意帳密即可登入（帳號含 staff 以員工、含 manager 以店長身分登入）'
+                            : !_signUp
+                                ? '以店家提供的帳號登入'
+                                : _own ? '下一步為店家取名' : '請輸入老闆提供的邀請碼',
+                        textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+                  ],
                   if (pendingPunch != null) ...[
                     const SizedBox(height: 12),
                     Text('登入後會自動打卡；QR 碼 30 秒換一次，登入太久會標「待確認」，可回打卡機重掃',
@@ -490,7 +490,7 @@ class _LoginScreenState extends State<LoginScreen> {
                             prefixIcon: const Icon(Icons.key_outlined),
                             errorText: _codeErr,
                             // 從邀請連結打開：碼已經填好；已經有帳號的人回到登入，登入後主畫面會問要不要加入
-                            helperText: _fromLink ? '已經從邀請連結帶入。已經有帳號？按下面「回到登入」，登入後會問你要不要加入' : null,
+                            helperText: _fromLink ? '已帶入邀請碼。已有帳號可回到登入，登入後再確認加入。' : null,
                             helperMaxLines: 3),
                       ),
                     ],

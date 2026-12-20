@@ -17,7 +17,7 @@ class BookingAssistantScreen extends StatelessWidget {
       config: AssistantConfig(
         title: '用講的改訂位設定',
         examples: const ['這週六包場，不開放線上訂位', '英文介紹改得更有畫面一點', '加開日文版', '低消改成每人 700'],
-        canChange: '目前能改：訂位頁的大標、介紹、外語地址、低消、開哪些語言，還有某一天整天不開放。',
+        canChange: '可改大標、介紹、外語地址、低消、語言，也能暫停指定日期的訂位。',
         hint: '例如：12/24 包場不開放',
         applied: '改好了，客人重新整理訂位頁就看得到',
         ask: (m, h) => repo.askBookingAssistant(store, m, h),

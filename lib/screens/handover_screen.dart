@@ -240,7 +240,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
               child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 Text(editing ? '修改交接' : '寫交接', style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('一項一行，接班的人做完一項勾一項；全部勾完才能按「已處理」。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text('每行一項，全部勾選後才能標為已處理。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 const SizedBox(height: 10),
                 for (var i = 0; i < items.length; i++)
                   Padding(
@@ -315,7 +315,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                             ? '這家店的 LINE 群組沒接（或沒打開重要交接），只會在 App 裡標成紅色「重要」'
                             : editing && (n.important)
                                 ? '已經發過；取消勾選不會收回 LINE 訊息'
-                                : '一般交接只在 App 裡看；真的要大家馬上知道的才勾',
+                                : '一般交接僅顯示在 App。',
                         style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   ),
                 ),
@@ -683,8 +683,8 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         // 一句話＋ⓘ（老闆 2026-10-29 的寫法），點了才展開完整說明
         const InfoLine(
           icon: null,
-          text: '大家都能寫、改、刪；全部勾完才能按「已處理」',
-          detail: '大家都能寫交接、修改、刪除；做完一項勾一項，全部勾完才能按「已處理」。勾「重要」的才會發到 LINE 群組。打開這頁就會記錄你已讀。',
+          text: '全部勾選後才能標為已處理',
+          detail: '所有人都能新增、修改、刪除交接。僅重要交接會通知已開啟通知的 LINE 群組。開啟本頁即記為已讀。',
         ),
         // LINE 設定放在交接清單下面：每天要看的是交接，設定不用佔最上面（2026-11-10）
         // LINE 的設定集中在一頁（老闆 2026-12-12「LINE 設定改成一頁照步驟走」）；這裡只留一行入口
@@ -701,7 +701,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
                   leading: Icon(Icons.forum_outlined, color: AppColors.primary),
                   title: const Text('LINE', style: TextStyle(fontWeight: FontWeight.w600)),
                   subtitle: Text(
-                      _handoverToLine == true ? '重要交接會發到 LINE 群組' : '群組通知、私訊助理：點這裡設定',
+                      _handoverToLine == true ? '重要交接會發到 LINE 群組' : '群組通知與私訊助理',
                       style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
                   trailing: const Icon(Icons.chevron_right),
                   onTap: () async {
@@ -832,7 +832,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           ),
         for (final (r, occ, dn) in items) _todayTile(b, r, occ, dn, today),
         const SizedBox(height: 4),
-        Text('點一下打勾；做完的會記錄是誰、幾點做的。${bizCutoffText()}前還算前一天。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        Text('勾選後記錄完成人與時間。${bizCutoffText()}前算前一天。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const SizedBox(height: 20),
         if (all.isNotEmpty) ...[
           Text('全部提醒', style: TextStyle(color: AppColors.muted)),
@@ -866,7 +866,7 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
         if (!_canManage)
           Padding(
             padding: EdgeInsets.only(top: 12),
-            child: Text('每個人都能新增提醒；自己建的可以修改、刪除。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            child: Text('只能修改或刪除自己新增的提醒。', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
       ]),
     );

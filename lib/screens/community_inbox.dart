@@ -114,7 +114,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
       return const CommunityNotice(
         icon: Icons.forum_outlined,
         title: '還沒有訊息',
-        text: '看到想合作的店，在貼文或店家名片按「私訊這家店」。對方接受邀請後就能在這裡聊。',
+        text: '從貼文或名片發出邀請，對方接受後即可私訊。',
       );
     }
     return RefreshIndicator(

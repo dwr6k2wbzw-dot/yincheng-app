@@ -116,7 +116,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
           child: ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
             children: [
-              Text('新增進貨時選這些類別；成本率照每個類別「算在哪一類」加總。', style: note),
+              Text('成本率依「算在哪一類」加總。', style: note),
               const SizedBox(height: 12),
               for (final c in active) ...[
                 _CategoryTile(c: c, labels: costGroupLabelsFor(_kind), onTap: () => _edit(c, all)),
@@ -125,7 +125,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
               if (off.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Text(
-                  '已停用（新增進貨選不到，舊的進貨照常計入）',
+                  '已停用（舊進貨照常計入）',
                   style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -140,7 +140,7 @@ class _CostCategoriesScreenState extends State<CostCategoriesScreen> {
               ],
               const SizedBox(height: 8),
               Text(
-                '類別不能刪除；不用的請停用。已經有進貨的類別，不能改算在哪一類。',
+                '類別只能停用。已有進貨的類別無法更改成本分類。',
                 textAlign: TextAlign.center,
                 style: note,
               ),

@@ -229,7 +229,7 @@ class _ImportPageState extends State<_ImportPage> {
                 ],
                 if (_table == null && !_busy) ...[
                   const SizedBox(height: 8),
-                  Text('請用一張 Excel 工作表或 UTF-8 CSV，第一列放日期、銷貨單號和金額。每張單一列，單號可空白。', style: note),
+                  Text('Excel 單一工作表或 UTF-8 CSV。首列為日期、銷貨單號、金額，每張單一列，單號可留空。', style: note),
                 ],
               ])),
               if (_lines.isNotEmpty) ...[

@@ -441,9 +441,9 @@ class _MyAttendanceScreenState extends State<MyAttendanceScreen> {
                 ),
               ),
               const InfoLine(
-                  text: '最近 62 天・時間是伺服器時間（台北）',
+                  text: '近 62 天・伺服器時間（台北）',
                   icon: Icons.info_outline,
-                  detail: '忘了打卡可以按「補登」，店長核准後才算。待確認的打卡（例如 QR 碼過期）由店長確認。原始打卡紀錄不能修改、刪除。'),
+                  detail: '補登需經核准。待確認的打卡由店長確認。原始紀錄不得修改或刪除。'),
               if (rows.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('還沒有打卡紀錄'))),
               for (final r in rows)
                 ListTile(

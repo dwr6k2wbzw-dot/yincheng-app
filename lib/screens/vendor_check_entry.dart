@@ -177,13 +177,13 @@ class _EntryState extends State<_Entry> {
               _gap,
             ],
             if (widget.kind == _EntryKind.vendor) ...[
-              _hint('本月還沒登記進貨也能先核對帳單。請填店內使用的廠商全名，避免同一家重複建檔。'),
+              _hint('請填店內使用的廠商全名，避免重複建檔。'),
               _gap,
               TextField(controller: _name, autofocus: true, maxLength: 600,
                   decoration: const InputDecoration(labelText: '廠商名稱')),
             ],
             if (widget.kind == _EntryKind.totals) ...[
-              _hint('總表用來核對整月紙本，儲存後仍要逐張核對。只算本期，不含上期欠款。沒有的欄位留白，清空再存可取消原設定。'),
+              _hint('不含上期欠款，儲存後仍要逐張核對。清空再存可取消原設定。'),
               _gap,
               _amountField('廠商本期總額（選填）'),
               NumberField(controller: _count, keepInvalid: true, grouping: false,
@@ -209,7 +209,7 @@ class _EntryState extends State<_Entry> {
               if (_flag == 'amount') _amountField('紙本金額'),
             ],
             if (widget.kind == _EntryKind.link) ...[
-              _hint('請先比對原始單據，確認兩邊是同一筆交易。此操作只記錄關聯，不會更改進貨。'),
+              _hint('請核對原單，確認為同一筆交易。配對不會更改進貨。'),
               _gap,
             ],
             if (widget.kind == _EntryKind.withdraw) ...[

@@ -355,7 +355,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                             fontSize: AppType.title,
                             fontWeight: FontWeight.w600)),
                     const SizedBox(height: 4),
-                    Text('訂位頁右上角可以切換的語言；中文一定會有，沒開的語言不會出現。',
+                    Text('中文固定開啟。',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.small)),
                     const SizedBox(height: 8),
@@ -515,8 +515,6 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
   Widget _themeCard() => SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('配色', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
-          const SizedBox(height: 4),
-          Text('客人訂位頁、我的訂位頁的顏色。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 12),
           // 四種排成一列（手機 390 寬也放得下，不會剩一個掉到下一行）
           ConstrainedBox(
@@ -690,7 +688,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         decoration: InputDecoration(
             labelText: saasZh ? '大標（以前另外填的）' : '大標',
             hintText: zh ? widget.settings.displayName : null,
-            helperText: saasZh ? '清空＝訂位頁用店名（店名在「店家資料」改）' : zh ? '空白＝用訂位設定的店名' : null,
+            helperText: saasZh ? '清空後改用店名' : zh ? '空白＝用訂位設定的店名' : null,
             helperMaxLines: 2),
       ),
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示
@@ -704,9 +702,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         TextField(
             controller: f.intro,
             maxLength: 80,
-            decoration: const InputDecoration(
-                labelText: '一句話介紹（姊妹店卡片上用）',
-                helperText: '顯示在另一家店訂位頁的「姊妹店」卡片上，這家店自己的訂位頁不顯示')),
+            decoration: const InputDecoration(labelText: '一句話介紹（僅限姊妹店卡片）')),
       ],
       if (!zh) ...[
         TextField(
@@ -720,7 +716,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
       ] else
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
-          child: Text('中文地址、電話在「訂位設定」裡改。',
+          child: Text('中文地址與電話請到「店家資料」修改。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),
@@ -832,9 +828,9 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
           Text(
               AppConfig.selfSignup
                   // 公版：營業時間那一列跟著「營業時間與公休」自動寫（ops 0221，掌櫃功能測試 #8）
-                  ? '地址、電話、低消下面多加的列，例如注意事項（最多 8 列；現在編輯的是「${BookingProfile.langNames[_tab]}」）。'
-                      '標題是「營業時間」的那一列會照「設定 → 營業時間與公休」自動更新，到那裡改就好。'
-                  : '地址、電話、低消下面多加的列，例如營業時間、注意事項（最多 8 列；現在編輯的是「${BookingProfile.langNames[_tab]}」）。',
+                  ? '${BookingProfile.langNames[_tab]}・最多 8 列。'
+                      '「營業時間」會與「營業時間與公休」同步。'
+                  : '${BookingProfile.langNames[_tab]}・最多 8 列，例如營業時間、注意事項。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           for (final (i, r) in _rows.indexed) ...[
@@ -882,7 +878,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: FontWeight.w600)),
           const SizedBox(height: 4),
-          Text('訂位頁下面會出現「也可以訂另一家」的卡片；那一天滿了也會推薦客人改訂這家。',
+          Text('訂位頁會顯示姊妹店，滿額時推薦客人改訂該店。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 8),

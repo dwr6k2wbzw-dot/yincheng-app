@@ -85,9 +85,9 @@ class _StoreDocCompareScreenState extends State<StoreDocCompareScreen> {
                     children: [
                       InfoLine(
                         icon: Icons.info_outline,
-                        text: '報價單上的價格，對照最近一次實際進貨',
-                        detail: '同一個品項各家報價由便宜到貴排；「最近進貨」是進貨紀錄裡最後一次的單價。'
-                            '品名照文字比對，容量寫法不同可能對不起來；報價單的品項可以在文件裡修改。',
+                        text: '報價與最近進貨單價',
+                        detail: '報價由低到高排列。'
+                            '按品名比對，容量寫法不同可能漏列，可在文件中修正。',
                       ),
                       if (overCount > 0) ...[
                         const SizedBox(height: 4),
@@ -107,7 +107,7 @@ class _StoreDocCompareScreenState extends State<StoreDocCompareScreen> {
                       const SizedBox(height: 8),
                       if (rows.isEmpty)
                         SectionCard(
-                          child: Text('報價單還沒有讀到品項。上傳報價單後，AI 會把品項和單價讀出來，這裡就能比價。',
+                          child: Text('尚無報價品項。上傳報價單並讀取品項後即可比價。',
                               style: TextStyle(
                                   color: AppColors.muted,
                                   fontSize: AppType.small,

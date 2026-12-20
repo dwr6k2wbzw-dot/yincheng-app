@@ -361,7 +361,7 @@ class _AnomalyTabState extends State<_AnomalyTab> with AutomaticKeepAliveClientM
                     _future = _load();
                   })),
               InfoLine(
-                  text: '店長每天看一次：漏打、待確認、待審補登、跟班表差超過 $grace 分鐘',
+                  text: '漏打、待審或與班表相差超過 $grace 分鐘',
                   icon: Icons.info_outline,
                   detail: '每一筆按一個就好：漏打下班的那筆如果其實是離開時打的，按「其實是下班」，再補上班時間；多按的按「多按的，不算」；'
                       '真的忘了打就按「補下班時間」（老闆、店長替別人補，送出就算數）。10 分鐘內重複按的：「算數」或「刪除重複」。'
@@ -611,9 +611,9 @@ class _RawTabState extends State<_RawTab> with AutomaticKeepAliveClientMixin, _R
                   _future = _load();
                 })),
             const InfoLine(
-                text: '每一筆原始打卡；點一筆看歷程、重新審核',
+                text: '打卡歷程與重新審核',
                 icon: Icons.info_outline,
-                detail: '已確認、不採用的也可以再改，每一次都要寫原因，舊的審核留在歷程裡，以最新一次為準。原始打卡本身不能改。'),
+                detail: '重新審核需填原因，以最後一次為準。保留原始打卡與歷次審核。'),
             if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load())),
             if (!snap.hasData && !snap.hasError) const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator())),
             if (snap.hasData && _shown(snap.data!).isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('這段期間沒有打卡'))),
@@ -1425,7 +1425,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: Text(_hire == null ? '到職日：未填' : '到職日：${DateFormat('yyyy/M/d').format(_hire!)}'),
-          subtitle: _hire == null && _canEditHire ? const Text('點這裡選日期；算薪的名單會用到') : null,
+          subtitle: _hire == null && _canEditHire ? const Text('影響計薪名單') : null,
           trailing: _hire == null || !_canEditHire
               ? null
               : IconButton(tooltip: '清除', onPressed: () => setState(() => _hire = null), icon: const Icon(Icons.clear)),
@@ -1503,8 +1503,6 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                 Expanded(child: Text('薪資（生效日歷史）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
                 if (_canEditPay) TextButton.icon(onPressed: () => _editRate(), icon: const Icon(Icons.add, size: 18), label: const Text('新增')),
               ]),
-              if (_canEditPay && (snap.data?.isNotEmpty ?? false))
-                Text('點一筆可以修改', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (snap.hasError) Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad)),
               for (final r in snap.data ?? const <PayRate>[])
                 ListTile(

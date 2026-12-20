@@ -75,8 +75,8 @@ class _SupportStartCardState extends State<SupportStartCard> {
               const SizedBox(height: 4),
               Text(
                   staff
-                      ? 'App 哪裡不會用，直接問：去哪裡看班表、怎麼寫交接都可以。之後在右上角的對話圖示也找得到。'
-                      : '剛開店不知道從哪裡開始？直接問：怎麼排班、怎麼記第一天的營收、怎麼邀員工。之後在右上角的對話圖示也找得到。',
+                      ? '可以問我怎麼查班表、寫交接。'
+                      : '可以問我怎麼排班、記營收、邀請員工。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 4, children: [

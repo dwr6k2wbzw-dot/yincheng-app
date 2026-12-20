@@ -114,7 +114,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'hours',
               Icons.door_front_door_outlined,
               '營業時間與公休',
-              AppScope.of(context).isPosMode(m.storeId) ? '每週公休、某一天公休；排班會照這個' : '每週公休、某一天公休；訂位和排班一起用',
+              AppScope.of(context).isPosMode(m.storeId) ? '公休日套用至排班' : '公休日套用至訂位與排班',
               () => _load(
                     'hours',
                     () => _repo.storeHours(m.storeId),
@@ -297,7 +297,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'fixed',
               Icons.event_repeat_outlined,
               '每月固定支出',
-              '房租、水電、網路設一次，勞健保公司負擔自動算',
+              '房租、水電、網路與勞健保公司負擔',
               () => _push(PlSettingsScreen(membership: m, fixedCosts: true))
             ),
         ]

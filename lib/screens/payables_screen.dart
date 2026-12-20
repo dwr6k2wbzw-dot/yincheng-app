@@ -11,7 +11,6 @@ import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/saas_words.dart';
-import '../data/store_features.dart';
 import '../data/vendor_rules.dart';
 import '../data/vendor_check_summary.dart';
 import '../widgets/vendor_check_link.dart';
@@ -394,7 +393,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
             Text(
                 _tab == 'salary'
                     ? salaryPeriodText(_month)
-                    : '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付。匯好了就勾起來。',
+                    : '${_month.month} 月的帳，${DateTime(_month.year, _month.month + 1).month} 月付',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -644,19 +643,6 @@ class _PayablesScreenState extends State<PayablesScreen> {
           label: const Text('手動加一筆'),
         ),
       ));
-      // 雜項分頁不放說明（老闆 2026-12-14：「待匯款的這句刪掉」），只留下面的手動加提醒
-      if (_tab == 'rent') {
-        out.add(Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Text(
-              // ops 0263（掌櫃、隱城）：總覽填的租金每個月自己帶入；ops 0262（三家都一樣）：帳務「其他支出」勾了列入租金的也會
-              StoreFeatures.ofStore(widget.membership.storeId).payableExtras
-                  ? '總覽填的房租每個月會自己出現（沒改就沿用上次的金額）；帳務「其他支出明細」選了「列入租金」的也會。'
-                      '其他要付的（停車位、押金…）可以手動加。'
-                  : '帳務「其他支出明細」選了「列入租金」的會自己出現；其他要付的（停車位、押金…）可以手動加。',
-              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-        ));
-      }
       // 手動加的不算成本、損益（老闆 2026-12-13，三家都放；GPT63U #07）
       out.add(const SizedBox(height: 8));
       out.add(_manualNote(const Key('payable-manual-note')));
@@ -1413,6 +1399,5 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
 /// 手動加的待匯款只提醒付款的說明（老闆 2026-12-13 定的句子，三家一樣）
 abstract final class PayablesScreenNote {
-  static const text = '在這裡手動新增的款項只用來提醒付款，不會算進成本和損益。'
-      '要列入成本，請到「帳務」分頁的「其他支出明細」新增。';
+  static const text = '手動新增只提醒付款，不會算進成本和損益。要入帳請到「其他支出明細」新增。';
 }

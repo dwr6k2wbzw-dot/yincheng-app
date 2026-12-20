@@ -620,7 +620,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           ]),
         ],
         const SizedBox(height: 8),
-        Text('點桌子：有客人＝入座、清桌、換桌等；空桌＝登記現場客坐這桌。兩指放大可以看到人名；上方切換時間看之後哪幾桌有訂位。',
+        Text('點空桌登記現場客，雙指放大查看姓名。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
       ],
     ]);

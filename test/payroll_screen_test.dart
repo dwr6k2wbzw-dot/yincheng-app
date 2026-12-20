@@ -1,8 +1,8 @@
 // 程式審查 2026-11-15 第 4 項：薪資畫面切月時，舊月份的資料還在畫面上，但不能編輯、列印、發布（避免用新月份去存舊資料）。
-// 行銷審閱 2026-11-15 的 8 項畫面修改：不合法時數不試算、不計薪範圍、缺薪率提示、加班費比較、已手動調整、發布彙總、已發布唯讀；
+// 行銷審閱 2026-11-15 的 8 項畫面修改：不合法時數不試算、不計薪範圍、缺薪率提示、加班費設定、已手動調整、發布彙總、已發布唯讀；
 // 手機尺寸（360×780）跑過，版面溢出會讓測試失敗。
 // 程式審查 2026-11-15（05c90fd）：數字欄位格式不對要停止試算、不能存（列印 2026-11-18 拿掉）。
-// 程式審查 2026-11-15（32aab98）＋秘書：小數位數照資料庫欄位（天數 1 位、金額 2 位）；時數／天數留空＝用原始帶入值；「1,500」自動變 1500。
+// 程式審查 2026-11-15（32aab98）＋秘書：小數位數照資料庫欄位（天數 1 位、金額 2 位）；時數／天數留空＝用原始帶入值；「1,500」要更正為 1500 才能儲存。
 // 人名、金額都是示範資料（虛構）。
 // 畫面會載入網頁專用的程式（列印、載入速度），要用瀏覽器跑：
 //   flutter test --platform chrome test/payroll_screen_test.dart
@@ -134,6 +134,24 @@ void registerPayrollScheduleScreenTests() {
       await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
     }
+
+    testWidgets('薪資預估預設收起算法，展開可查看，未計入時數仍會提醒', (tester) async {
+      final repo = _ScheduleRepo(created: true, untimed: 1);
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      const note = '月薪按整月，日薪、時薪按主班表。月底後優先採用薪資草稿。';
+      expect(find.text('8 月薪資預估（扣款前應發）'), findsOneWidget);
+      expect(find.textContaining('有 1 班沒有設時間，沒算進時數'), findsOneWidget);
+      expect(find.textContaining('總覽的人事薪資沒手動填時'), findsNothing);
+      expect(find.text(note), findsNothing);
+      final toggle = find.text('每個人怎麼算（1 人）');
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text(note), findsOneWidget);
+      await tester.tap(toggle);
+      await tester.pumpAndSettle();
+      expect(find.text(note), findsNothing);
+      expect(repo.calls, isEmpty);
+    });
 
     testWidgets('開薪資後又改班，發布重新讀取主班表，可查看差異並取消', (tester) async {
       final repo = _ReviewRepo();
@@ -360,11 +378,13 @@ void main() {
 
     expect(find.textContaining('${shown.year} 年 ${shown.month} 月・'), findsOneWidget);
     expect(btn('照班表自動帶入薪資').onPressed, isNotNull);
+    await tester.scrollUntilVisible(rowTitle, 200, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<ListTile>(rowTitle).onTap, isNotNull);
     // 應計薪名單缺人：列出名字、不能發布
     expect(find.textContaining('新來的（示範）'), findsWidgets);
     expect(btn('發布給員工').onPressed, isNull);
 
+    await tester.scrollUntilVisible(find.byTooltip('上個月'), -200, scrollable: find.byType(Scrollable).first);
     await tester.tap(find.byTooltip('上個月'));
     await tester.pump();
     // 還在載入上個月：畫面留著原本月份的資料，但全部停用
@@ -372,8 +392,10 @@ void main() {
     expect(find.textContaining('${shown.year} 年 ${shown.month} 月・'), findsOneWidget);
     expect(btn('照班表自動帶入薪資').onPressed, isNull);
     expect(btn('發布給員工').onPressed, isNull);
+    await tester.scrollUntilVisible(rowTitle, 200, scrollable: find.byType(Scrollable).first);
     expect(tester.widget<ListTile>(rowTitle).onTap, isNull);
 
+    await tester.scrollUntilVisible(find.byTooltip('上個月'), -200, scrollable: find.byType(Scrollable).first);
     repo.gate.complete();
     await tester.pumpAndSettle();
     expect(find.textContaining('載入'), findsNothing);
@@ -426,9 +448,14 @@ void main() {
     }
 
     Future<void> pump(WidgetTester tester, Widget home) async {
+      await tester.pumpWidget(const SizedBox());
       await tester.pumpWidget(AppScope(
           state: AppState(repo), child: MaterialApp(theme: buildTheme(StorePalette.gold), home: home)));
       await tester.pumpAndSettle();
+      if (home is PayrollEditScreen && home.row.editable) {
+        await tester.tap(find.text('修改').first);
+        await tester.pumpAndSettle();
+      }
     }
 
     Future<T> io<T>(WidgetTester tester, Future<T> Function() f) async => (await tester.runAsync(f)) as T;
@@ -441,11 +468,12 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    testWidgets('老闆：缺薪率提示＋前往員工資料、加班費每人一列、已手動調整、不計薪說明、發布彙總含總額', (tester) async {
+    testWidgets('老闆：缺薪率提示＋前往員工資料、加班費模式與費率、已手動調整、不計薪說明、發布彙總含總額', (tester) async {
       await phone(tester);
       var opened = 0;
       final hourly = await io(tester, () async {
         await repo.signIn('owner@x', 'x');
+        await repo.setPayrollOvertime('yc', 'fixed', 225);
         await repo.preparePayroll('yc', month);
         final h = (await repo.payrollMonth('yc', month)).firstWhere((r) => r.payType == 'hourly' && r.gross != null);
         await repo.savePayrollEntry('yc', h.personId, month, hours: 10);
@@ -461,10 +489,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(opened, 1);
 
-      // 5. 加班費提醒：每個偏低的人一列，目前設定與依法比較（元／小時）
-      expect(find.text('加班費可能低於勞基法第 24 條（元／小時）'), findsOneWidget);
-      expect(find.text('目前設定 200'), findsWidgets);
-      expect(find.textContaining('依法比較：前 2 小時 '), findsWidgets);
+      // 5. 顯示店內設定的加班費模式與費率，不再列出逐人比較。
+      final overtime = find.text('加班費：固定時薪 225 元／小時');
+      await scrollTo(tester, overtime);
+      expect(overtime, findsOneWidget);
+      expect(find.textContaining('加班費可能低於勞基法'), findsNothing);
+      expect(find.textContaining('依法比較：'), findsNothing);
 
       // 6. 手動改過的時數：「已手動調整」標籤，原始帶入放下一行
       final row = find.widgetWithText(ListTile, hourly.name);
@@ -521,6 +551,7 @@ void main() {
       await phone(tester);
       final rows = await io(tester, () async {
         await repo.signIn('owner@x', 'x');
+        await repo.setPayrollOvertime('yc', 'fixed', 200);
         await repo.preparePayroll('yc', month);
         return repo.payrollMonth('yc', month);
       });
@@ -556,11 +587,12 @@ void main() {
       await ok('獎金', '');
       await blocked('勞保費（自付）', '..', '金額');
       await ok('勞保費（自付）', '300');
-      // 輸入框本來就只收數字和小數點：字母、負號打不進去
-      await type('獎金', 'abc');
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, '獎金')).controller!.text, '');
-      await type('獎金', '-500');
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, '獎金')).controller!.text, '500');
+      // 錯誤輸入要保留原文，避免字母變空白、負數變正數後被誤存。
+      for (final invalid in ['abc', '-500']) {
+        await blocked('獎金', invalid, '金額');
+        expect(tester.widget<TextField>(find.widgetWithText(TextField, '獎金')).controller!.text, invalid);
+      }
+      await ok('獎金', '500');
 
       // 日薪：天數
       final d = rows.firstWhere((r) => r.payType == 'daily' && r.gross != null);
@@ -575,7 +607,7 @@ void main() {
       await ok('加班時數', '8.5');
     });
 
-    testWidgets('小數位數照資料庫：1.25 天、100.555 元擋下；「1,500」自動變 1500', (tester) async {
+    testWidgets('小數位數照資料庫：1.25 天、100.555 元擋下；「1,500」要更正為 1500 才能儲存', (tester) async {
       await phone(tester);
       final rows = await io(tester, () async {
         await repo.signIn('owner@x', 'x');
@@ -624,10 +656,12 @@ void main() {
       await type('獎金', '100.55');
       expect(save().onPressed, isNotNull);
 
-      // 「1,500」：輸入框只收數字和小數點，逗點會被自動拿掉，當成 1500（不出紅字）
+      // 千分位逗號保留並提示，更正後才恢復試算及儲存。
       await type('獎金', '');
       final before = preview();
-      await type('獎金', '1,500');
+      await blocked('獎金', '1,500', '金額', '格式不對：只能填 0 或正數（例如 4、4.5、1500）');
+      expect(field('獎金').text, '1,500');
+      await type('獎金', '1500');
       expect(field('獎金').text, '1500');
       expect(find.textContaining('格式不對'), findsNothing);
       expect(preview(), before + 1500);
@@ -650,6 +684,8 @@ void main() {
                     child: const Text('開啟'))));
         await tester.tap(find.text('開啟'));
         await tester.pumpAndSettle();
+        await tester.tap(find.text('修改').first);
+        await tester.pumpAndSettle();
         for (final MapEntry(:key, :value) in input.entries) {
           await tester.enterText(find.widgetWithText(TextField, key), value);
           await tester.pump();
@@ -662,6 +698,7 @@ void main() {
 
       final rows = await io(tester, () async {
         await repo.signIn('owner@x', 'x');
+        await repo.setPayrollOvertime('yc', 'fixed', 200);
         await repo.preparePayroll('yc', month);
         return repo.payrollMonth('yc', month);
       });
@@ -761,6 +798,7 @@ void main() {
       expect(find.text('新來的（示範） 標了不計薪，但 ${month.month} 月有排 3 班，沒算進預估。要算進來請老闆取消不計薪。'), findsOneWidget);
       expect(find.textContaining('的不計薪'), findsNothing);
       final selfRow = find.widgetWithText(ListTile, self.name);
+      await scrollTo(tester, selfRow);
       expect(find.descendant(of: selfRow, matching: find.text('你自己的薪資由老闆處理，這裡看不到')), findsOneWidget);
       expect(tester.widget<ListTile>(selfRow).onTap, isNull);
       await scrollTo(tester, find.text('發布給員工'));

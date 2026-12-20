@@ -223,7 +223,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               const Text('你的店比較像哪一種？', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
               // ops 0185：店型也帶入進貨類別、收款方式、營收分類（試用報告 2026-12-02：咖啡廳拿到酒吧的分類）
-              Text('排班、進貨類別、收款方式和營收分類會先照這類店帶入，之後隨時可以改。',
+              Text('排班、進貨、收款與營收分類依店型預設，可再調整。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
               ShiftTemplatePicker(
@@ -238,7 +238,7 @@ class _CreateStoreViewState extends State<CreateStoreView> {
               // ops 0273：早餐店、小吃店開店凌晨 3 點換日；開到更晚的宵夜店要自己改（老闆 2026-12-16）
               if (_kind == 'other') ...[
                 const SizedBox(height: 8),
-                Text('早餐店、小吃店是凌晨 3 點換日（3 點前記的算前一天）。開到凌晨 3 點以後的店，開好店後到「設定 → 店家資料 → 營業日換日」改晚一點。',
+                Text('預設凌晨 3 點換日，之前算前一天。可在「店家資料」調整。',
                     key: const Key('kind-cutoff-note'),
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ],

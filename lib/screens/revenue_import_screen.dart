@@ -1072,7 +1072,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       ],
       if (hasErrors) ...[
         const SizedBox(height: 14),
-        Text('有問題的列：改好檔案後再選一次，或先匯入沒問題的（整個檔案都還沒匯入）',
+        Text('尚未匯入。可修正檔案重選，或只匯入正確的列。',
             style: TextStyle(
                 color: AppColors.bad,
                 fontSize: AppType.small,

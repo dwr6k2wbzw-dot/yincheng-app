@@ -441,7 +441,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('客人在訂位頁和確認信上會看到這些。地址、電話之後也可以再補。'),
+        _lead('訂位頁與確認信會顯示以下資料。地址、電話可稍後補填。'),
         const SizedBox(height: 20),
         TextField(
           controller: _name,
@@ -504,11 +504,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _lead(AppConfig.selfSignup
-            ? '選好開放訂位的時段就能建好線上訂位。訂位網址已經幫你取好了，想換可以打開最下面的「進階」。'
+            ? '已預設訂位網址，可在「進階」修改。'
             : '取一個訂位網址結尾，再選好開放訂位的時段。'),
         const SizedBox(height: 20),
         if (!AppConfig.selfSignup) ..._slugField(slug),
-        _label('開放訂位的時段', '點一下拿掉；客人只能選這些時間'),
+        _label('開放訂位的時段', '客人只能選以下時段'),
         const SizedBox(height: 8),
         Wrap(
           spacing: 8,
@@ -558,7 +558,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ),
         if (_err['weekdays'] != null) _fieldError(_err['weekdays']!),
         const SizedBox(height: 24),
-        _label('每天名額', '空白＝不限；店家自己新增的訂位不受限制'),
+        _label('每天名額', '留空不限，店家新增訂位可超收'),
         const SizedBox(height: 8),
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -591,7 +591,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
           ],
         ),
         const SizedBox(height: 24),
-        _label('每個時段最多幾組', '同一個時段最多接幾組，通常是店裡的桌數；空白＝不限'),
+        _label('每個時段最多幾組', '留空不限'),
         const SizedBox(height: 8),
         NumberField(
           key: const Key('onboard-slot-groups'),
@@ -681,7 +681,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('放上 logo 或封面照，客人打開訂位頁就知道是哪一家；放好一張，這一項就會打勾。沒有 logo 也沒關係，訂位頁會顯示店名。'),
+        _lead('上傳 logo 或封面照即可完成。沒有 logo 會顯示店名。'),
         const SizedBox(height: 20),
         _StatusRow(
           done: s.page,
@@ -729,7 +729,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _lead('產生邀請碼給同事，他們用自己的帳號加入，就能一起看訂位、班表、交接。'),
+        _lead('同事可用邀請碼加入。'),
         const SizedBox(height: 20),
         _StatusRow(
           // 發過邀請（或已經有同事）才打勾，跟完成頁、新手待辦一樣（程式審查 2026-12-08）

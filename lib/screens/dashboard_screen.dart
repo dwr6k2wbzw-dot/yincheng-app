@@ -1499,9 +1499,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Padding(
           padding: const EdgeInsets.only(bottom: 2),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (ins.cost > 0) Text('其中勞健保・勞退公司負擔 ${ntd(ins.cost)}（$employerInsNote）', style: caption),
+            if (ins.cost > 0) Text('含勞健保、勞退公司負擔約 ${ntd(ins.cost)}', style: caption),
             if (ins.auto && ins.summaryMissing) Text(employerInsIncomplete, style: warn),
-            if (missing.isNotEmpty) Text('${missing.join('、')} 沒填投保級距，公司負擔沒算 ›', style: warn),
+            if (missing.isNotEmpty) Text('${missing.join('、')} 未填投保級距，公司負擔未計入 ›', style: warn),
             if (dup.isNotEmpty) Text('其他支出也記了「${dup.toSet().join('、')}」，勞健保可能算了兩次 ›', style: warn),
           ]),
         ),
@@ -1582,24 +1582,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ]),
           ),
         ]),
-        Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
+        Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           Text(ntd(profit),
               style: TextStyle(fontSize: AppType.display, fontWeight: AppFont.figure, color: profit >= 0 ? AppColors.good : AppColors.bad, fontFeatures: tabular)),
-          const SizedBox(width: 8),
           Text(ofRevenue(profit),
               style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.figure, color: profit >= 0 ? AppColors.good : AppColors.bad, fontFeatures: tabular)),
+          if (midMonthLines(s.month, bizToday(), rentMissing: missing.contains('租金')) case final lines?)
+            Tooltip(
+              triggerMode: TooltipTriggerMode.tap,
+              message: missing.contains('人事')
+                  ? '${lines.first}，${missing.contains('租金') ? '租金、人事尚未填寫' : '租金按整月計，人事尚未填寫'}'
+                  : lines.join('，'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+                child: Text('暫估', key: const Key('pl-midmonth'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ),
+            ),
         ]),
-        if (midMonthNote(s.month, bizToday()) case final note?)
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Text(note, key: const Key('pl-midmonth'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ),
         if (AppConfig.selfSignup && d.accounts.isEmpty)
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child: InkWell(
               onTap: _openPlSettings,
-              child: Text('還沒有會計科目：到「損益設定」選店型，一鍵帶入常用科目 ›',
+              child: Text('尚無會計科目，選店型帶入 ›',
                   style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
             ),
           ),
@@ -1674,8 +1679,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (d.cashShort(s) < 0) line('現金溢收', -d.cashShort(s), minus: false),
         ] else
           line('雜項', misc),
-        const SizedBox(height: 2),
-        Text('百分比＝占本月營業收入', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         const Divider(height: 20),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1687,18 +1690,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 autoNote: d.rentAuto
                     ? '自動・酒吧營收 ${_ratePct(d.rentBar!.$1)}%'
                     : d.rentCarriedFrom != null
-                        ? '沿用 ${d.rentCarriedFrom!.year == d.month.year ? '' : '${d.rentCarriedFrom!.year} 年 '}${d.rentCarriedFrom!.month} 月的金額，要改點這裡'
+                        ? '沿用 ${d.rentCarriedFrom!.year == d.month.year ? '' : '${d.rentCarriedFrom!.year} 年 '}${d.rentCarriedFrom!.month} 月金額'
                         : null),
             const SizedBox(width: 12),
             _payrollBaseItem(d, s.revenue),
           ]),
         ),
-        const SizedBox(height: 4),
-        Text(
-            AppConfig.selfSignup
-                ? '房租、人事先各填一個每月金額；「帳務」分頁的支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算出來要發的薪水）；勞健保・勞退的公司負擔照投保級距自動加進人事。'
-                : '房租、人事的單一金額當基底；「帳務」分頁的其他支出明細會另外加上去。人事沒填的月份，自動用薪資預估（照薪資和班表算的應發）。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         // 其他支出明細在「帳務」分頁：點了直接過去（老闆 2026-12-19：公版保留、兩家店也加）
         const SizedBox(height: 8),
         Divider(height: 1, color: AppColors.line),
@@ -2167,7 +2164,7 @@ String _ratePct(double rate) {
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('每月固定', style: TextStyle(fontSize: AppType.body)),
-                subtitle: const Text('設一次，之後每個月自動帶入，不用再輸入', style: TextStyle(fontSize: AppType.small)),
+                subtitle: const Text('每月自動帶入', style: TextStyle(fontSize: AppType.small)),
                 value: recurring,
                 onChanged: (v) => setSheet(() => recurring = v),
               ),
@@ -2531,7 +2528,7 @@ String _ratePct(double rate) {
               Text(v == null ? '' : '占營收 ${revenue > 0 ? pct(v / revenue) : '—'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (autoNote != null) Text(autoNote, style: TextStyle(color: AppColors.primary, fontSize: AppType.caption)),
-              if (expenseNote) Text('照帳務的其他支出', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              if (expenseNote) Text('來自其他支出', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
             ]),
           ),
         ),
@@ -2555,8 +2552,7 @@ String _ratePct(double rate) {
     final sub = v == null
         ? ''
         : d.payrollAuto
-            // 寫清楚是照班表預估的（實測 1210 #2：跟薪資頁的草稿金額對不起來）
-            ? (est!.published ? '自動・已發布薪資' : '自動・照班表預估')
+            ? (est!.published ? '已發布薪資' : '薪資預估')
             : est == null
                 ? '手動輸入'
                 : '預估 ${ntd(est.autoBase)}';

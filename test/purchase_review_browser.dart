@@ -100,6 +100,9 @@ void registerPurchaseReviewTests() {
     ));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('purchase-manual')), findsOneWidget);
+    expect(find.text('無單據手動記帳'), findsOneWidget);
+    expect(find.textContaining('拍好會自動帶入'), findsNothing);
+    expect(find.textContaining('沒有單據可以拍'), findsNothing);
     await tester.tap(find.text('拍照'));
     await tester.pumpAndSettle();
     expect(find.text('測試甲品項'), findsOneWidget);
@@ -114,6 +117,7 @@ void registerPurchaseReviewTests() {
     expect(tester.widget<TextField>(slip).controller!.text, 'BBB002');
     expect(tester.widget<NumberField>(find.byType(NumberField)).controller!.text, '500');
     expect(find.text('補品項（選填）'), findsOneWidget);
+    expect(find.text('只填總額會記帳，不會入庫。'), findsOneWidget);
     await tester.enterText(slip, 'HAND003');
     await tester.tap(find.text('重拍'));
     await tester.pumpAndSettle();

@@ -628,8 +628,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                       Text(
                         AppConfig.selfSignup
                             // 公版：每月固定的租金自己列進去（ops 0241，第三輪實測 #9）
-                            ? '薪資、月結廠商校對完自動帶入；每月固定的租金也會自己出現，其他的在裡面手動加'
-                            : '薪資、月結廠商校對完自動帶入；租金和其他的在裡面手動加',
+                            ? '自動帶入已核對的薪資、月結款與固定租金。'
+                            : '自動帶入已核對的薪資與月結款，租金需手動新增。',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.caption)),
                   ]),

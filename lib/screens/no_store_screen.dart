@@ -63,7 +63,7 @@ class _NoStoreViewState extends State<NoStoreView> {
               const Text('這個帳號還沒有加入任何店家',
                   textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
-              Text('員工請輸入老闆給的邀請碼；要自己開店的，按「建立新的店」。',
+              Text('員工請用邀請碼加入。',
                   textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.5)),
               const SizedBox(height: 28),
               FilledButton.icon(

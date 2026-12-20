@@ -1073,7 +1073,7 @@ class _PosScreenState extends State<PosScreen>
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text(mgr ? '選一個範本、改一下價錢，3 分鐘就能開始收錢。' : '請老闆或店長先設定菜單。',
+          Text(mgr ? '選擇菜單範本後即可調整售價。' : '請老闆或店長先設定菜單。',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted)),
           if (mgr) ...[
@@ -1152,7 +1152,7 @@ class _PosScreenState extends State<PosScreen>
     } else {
       icon = Icons.touch_app_outlined;
       // 長按＝賣完寫在這裡，第一次用就知道（GPT 第四輪 P2-11）
-      text = '按餐點加進來，最下面一下結帳・長按餐點＝賣完';
+      text = '點選加入訂單，長按標記賣完';
       color = AppColors.muted;
     }
     final due = unpaid.fold<int>(0, (s, o) => s + o.total);
@@ -1783,7 +1783,7 @@ class _PosScreenState extends State<PosScreen>
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SheetTitle('預訂・備註'),
-                Text('現場點的不用填。電話、LINE 預訂的選幾點來拿、留末四碼，取餐時好找。',
+                Text('現場點餐免填。預訂可留取餐時間和電話末四碼。',
                     style: TextStyle(color: AppColors.muted)),
                 const SizedBox(height: 8),
                 // 幾點來拿：選了就是電話預訂、到店再收（GPT 第二輪 P1-04、前 5 項第 5 名）

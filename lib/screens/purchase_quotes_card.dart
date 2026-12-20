@@ -178,8 +178,8 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
           error
               ? sw('進貨報價暫時讀不到，下拉可以重新整理')
               : live.isEmpty && hidden.isEmpty
-                  ? '還沒有資料。新增進貨時拍送貨單，讀到的品項和單價會自動列在這裡${_canEdit ? '；也可以自己新增' : ''}。'
-                  : '每個品項最近一次的進貨單價，來自拍照讀到的送貨單${_canEdit ? '；點一項可以修改、搬到別的類別或拿掉' : ''}',
+                  ? '尚無報價。拍送貨單後會帶入品項與單價。'
+                  : '各品項最近一次的進貨單價',
           style: TextStyle(
               color: AppColors.muted, fontSize: AppType.small, height: 1.45),
         ),
@@ -465,7 +465,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text(_isNew ? '新增品項' : '修改報價', style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 4),
+            if (q != null) const SizedBox(height: 4),
             if (q != null && !q.custom)
               Text(
                 '進貨資料：${q.rawName}${q.rawUnit == null ? '' : '／${q.rawUnit}'}・${ntd(q.rawPrice)}'
@@ -473,9 +473,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
                 style: sub,
               )
             else if (q != null)
-              Text('手動新增・${DateFormat('M/d').format(q.date)}${(q.edit?.by ?? '').isEmpty ? '' : '・${q.edit!.by}'}', style: sub)
-            else
-              Text('還沒進過、或送貨單讀不到的品項，可以自己加進報價表。', style: sub),
+              Text('手動新增・${DateFormat('M/d').format(q.date)}${(q.edit?.by ?? '').isEmpty ? '' : '・${q.edit!.by}'}', style: sub),
             const SizedBox(height: 14),
             TextField(
                 controller: _name,
@@ -511,7 +509,7 @@ class _QuoteEditSheetState extends State<_QuoteEditSheet> {
             const SizedBox(height: 6),
             Text(
                 _error ??
-                    (_custom ? '手動新增的品項不會被進貨資料蓋掉，要改就點它修改。' : '改過的單價會一直顯示，直到下一次進這個品項（那時改看新的進貨單價）。'),
+                    (_custom ? '進貨不會覆蓋手動新增的品項。' : '下次進貨時會更新單價。'),
                 style: TextStyle(color: _error == null ? AppColors.muted : AppColors.bad, fontSize: AppType.small, height: 1.45)),
             const SizedBox(height: 16),
             FilledButton(

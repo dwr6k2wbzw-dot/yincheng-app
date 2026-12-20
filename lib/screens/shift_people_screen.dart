@@ -128,9 +128,8 @@ class _ShiftPeopleScreenState extends State<ShiftPeopleScreen> {
               : ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
                   const InfoLine(
                     icon: Icons.info_outline,
-                    text: '只手動排班＝照樣能打卡，自動排班不排他，你可以手動排',
-                    detail: '改了馬上存。只手動排班的人你還是可以在班表上手動排他。正職、兼職決定自動排班怎麼排（正職排滿班、兼職照想上的時段），要改到「員工」點那個人。'
-                        '已經離職的人不列在這裡。',
+                    text: '只手動排班的員工仍可打卡',
+                    detail: '變更會立即儲存。正職、兼職身分請到「員工」修改。',
                   ),
                   if (people.isNotEmpty)
                     SectionCard(

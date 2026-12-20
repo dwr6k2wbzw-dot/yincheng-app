@@ -102,6 +102,31 @@ Membership _as(Membership m, Role role) =>
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
+  testWidgets('損益保留金額與帳務入口，月中點暫估才顯示計算期間', (tester) async {
+    await _open(tester, confirmed: true);
+    await tester.ensureVisible(find.byKey(const Key('pl-to-ledger')));
+    await tester.pumpAndSettle();
+    expect(find.text('本月損益'), findsWidgets);
+    expect(find.text('其他支出明細'), findsWidgets);
+    expect(find.text('百分比＝占本月營業收入'), findsNothing);
+    expect(find.textContaining('房租、人事的單一金額當基底'), findsNothing);
+    final today = bizToday();
+    final badge = find.byKey(const Key('pl-midmonth'));
+    if (today.day == DateTime(today.year, today.month + 1, 0).day) {
+      expect(badge, findsNothing);
+    } else {
+      expect(tester.widget<Text>(badge).data, '暫估');
+      final detail = find.textContaining('營收、進貨算到', findRichText: true);
+      expect(detail, findsNothing);
+      await tester.ensureVisible(badge);
+      await tester.tap(badge);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(detail, findsOneWidget);
+      await tester.pump(const Duration(seconds: 4));
+      await tester.pumpAndSettle();
+    }
+  });
+
   testWidgets('身分還沒確認：不顯示打平、目標和設定按鈕；確認是老闆之後才出現', (tester) async {
     final state = await _open(tester, confirmed: false);
     expect(find.byKey(const Key('breakeven-edit')), findsNothing);

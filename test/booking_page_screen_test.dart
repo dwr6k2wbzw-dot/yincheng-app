@@ -11,7 +11,9 @@ import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/screens/booking_page_screen.dart';
+import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 class _Repo extends DemoRepository {
@@ -57,13 +59,49 @@ Future<void> _save(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('訂位設定精簡說明後，仍可編輯時段並查看跨日、名額規則', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final owner = Membership(storeId: 'demo', storeName: '示範店', role: Role.owner, displayName: '老闆');
+    const settings = ReservationSettings(
+      storeId: 'demo', slug: 'demo', displayName: '示範店', enabled: true,
+      firstSlot: '18:00', lastSlot: '19:00', slotMinutes: 60,
+      maxGuestsPerSlot: 10, maxParty: 4, daysAhead: 7, sameDayCutoff: '01:00',
+      slotTimes: ['18:00', '19:00'], slotLimitSupported: true,
+    );
+    await tester.pumpWidget(AppScope(
+      state: AppState(DemoRepository()),
+      child: MaterialApp(
+        theme: buildTheme(StorePalette.gold),
+        home: ReservationSettingsScreen(membership: owner, settings: settings),
+      ),
+    ));
+    await tester.pumpAndSettle();
+    expect(find.text('開放線上訂位'), findsOneWidget);
+    expect(find.textContaining('關閉後訂位頁會顯示'), findsNothing);
+    expect(find.textContaining('點 ✕ 刪除'), findsNothing);
+    expect(find.text('新增時段'), findsOneWidget);
+    expect(find.text('依星期另設時段'), findsOneWidget);
+    expect(find.textContaining('跨日後仍可訂'), findsOneWidget);
+    await tester.tap(find.byTooltip('刪除 18:00'));
+    await tester.pumpAndSettle();
+    expect(find.text('18:00'), findsNothing);
+    expect(find.text('19:00'), findsOneWidget);
+    await _show(tester, find.text('每日名額留空不限，店家新增訂位可超收'));
+    expect(find.text('滿額後無法線上預訂，現場客不計。留空不限。'), findsOneWidget);
+  });
+
   testWidgets('讀出原本的內容：預覽顯示大標；介紹只在欄位裡（訂位頁本身不顯示介紹）', (tester) async {
-    await _open(tester);
+    await _open(tester, sisters: [
+      Membership(storeId: 'xc', storeName: '示範咖啡館', role: Role.owner, displayName: '示範'),
+    ]);
     expect(find.text('示範酒吧'), findsWidgets);
     expect(find.descendant(of: find.byType(AspectRatio), matching: find.text('老宅二樓的小酒吧')), findsNothing);
     expect(find.text('預覽'), findsOneWidget);
     expect(find.text('English'), findsWidgets);
-    await _show(tester, find.text('一句話介紹（姊妹店卡片上用）'));
+    await _show(tester, find.text('一句話介紹（僅限姊妹店卡片）'));
     expect(find.text('老宅二樓的小酒吧'), findsOneWidget);
   });
 

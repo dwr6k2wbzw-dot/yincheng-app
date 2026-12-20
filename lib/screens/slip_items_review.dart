@@ -71,7 +71,7 @@ class SlipItemsReview extends StatelessWidget {
         Text(photo ? '照片讀到的品項（${items.length} 項）' : '進貨品項（${items.length} 項）', style: const TextStyle(fontWeight: FontWeight.w600)),
         Padding(
           padding: const EdgeInsets.only(top: 2, bottom: 4),
-          child: Text('點一行可以改或刪掉；存檔後會更新進貨報價。',
+          child: Text('存檔後會更新進貨報價。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
         ),
         for (var i = 0; i < items.length; i++)
