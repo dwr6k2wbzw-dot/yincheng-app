@@ -54,6 +54,13 @@ class CommunityIdentity extends StatelessWidget {
                 const SizedBox(height: 14),
                 Padding(padding: const EdgeInsets.only(right: 120), child: Text(intro, style: const TextStyle(height: 1.5, fontSize: 14))),
               ],
+              if (card.hours != null || card.ig != null) ...[
+                const SizedBox(height: 10),
+                Padding(
+                    padding: const EdgeInsets.only(right: 120),
+                    child: Text([if (card.hours != null) '營業 ${card.hours}', if (card.ig != null) 'IG @${card.ig}'].join('\n'),
+                        style: TextStyle(height: 1.6, fontSize: 13, color: Color.lerp(AppColors.muted, AppColors.text, .42)))),
+              ],
             ])),
       ]),
     );

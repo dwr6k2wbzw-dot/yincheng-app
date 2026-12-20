@@ -224,7 +224,7 @@ void main() {
       final api = DemoCommunityApi(Membership(storeId: 'demo-p2', storeName: '示範酒吧', role: Role.owner, displayName: '老闆'));
       await api.join('demo-p2', name: '示範酒吧', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
       final feed = await api.feed('demo-p2');
-      expect(feed.posts.length, 4);
+      expect(feed.posts.length, 5); // B 批多一篇過期的徵求
       expect(feed.posts.first.title, '週六晚上缺一位內場，有人可以支援嗎');
       final s = await api.status('demo-p2');
       expect([s.unread.invites, s.unread.messages], [1, 1]);
@@ -572,8 +572,7 @@ void main() {
 
   group('12/20 介面修正', () {
     test('範本填一半：空的那一行要填好或刪掉', () {
-      expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：洗杯\n區域：\n最晚回覆時間：週四')['body'],
-          '「區域」還沒填，填好或刪掉這一行');
+      expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：洗杯\n區域：\n最晚回覆時間：週四')['body'], '「區域」還沒填，填好或刪掉這一行');
       expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：洗杯\n區域：大同區\n最晚回覆時間：週四'), isEmpty);
       expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：\n區域：\n最晚回覆時間：')['body'], '請先填寫範本內容');
     });
@@ -598,6 +597,116 @@ void main() {
       expect(communityDayLabel(DateTime(2026, 12, 19, 23), now: now), '昨天');
       expect(communityDayLabel(DateTime(2026, 12, 18, 9), now: now), '12/18（五）');
       expect(communityDayLabel(DateTime(2025, 12, 31, 9), now: now), '2025/12/31（三）');
+    });
+  });
+
+  group('B 批（ops 0334）：徵求欄位、名片、同區、名錄、回覆', () {
+    test('徵求欄位：解析、送出格式、卡片文字', () {
+      final n = CommunityNeed.fromJson({'on': '2026-12-26', 'time': ' 18:00–23:00 ', 'people': 2, 'pay': '時薪 220'})!;
+      expect(n.dateLabel, '12/26（六）');
+      expect(n.parts, ['12/26（六）', '18:00–23:00', '2 位', '時薪 220']);
+      expect(n.toJson(), {'on': '2026-12-26', 'time': '18:00–23:00', 'people': 2, 'pay': '時薪 220'});
+      expect(CommunityNeed.fromJson({'on': null, 'time': ''}), isNull, reason: '都沒填當作沒有');
+      final p = CommunityPost.fromJson({
+        'id': 'p',
+        'category': 'help',
+        'status': 'open',
+        'need': {'people': 1},
+        'expired': true
+      });
+      expect(p.need!.people, 1);
+      expect(p.expired, isTrue);
+      expect(p.copyWith(status: 'solved').expired, isFalse, reason: '改成已解決就不算過期');
+    });
+
+    test('徵求欄位檢查：時間格式不算電話，日期限今天到 120 天', () {
+      final today = DateTime(2026, 12, 20);
+      expect(communityNeedProblems(const CommunityNeed(time: '18:00–02:00'), today: today), isEmpty);
+      expect(communityNeedProblems(const CommunityNeed(time: '１８：００–２３：００'), today: today), isEmpty);
+      expect(communityNeedProblems(const CommunityNeed(time: '打 0912345678'), today: today)['time'], '不能放網址或電話');
+      expect(communityNeedProblems(const CommunityNeed(pay: 'line.me/x'), today: today)['pay'], '不能放網址或電話');
+      expect(communityNeedProblems(CommunityNeed(on: DateTime(2026, 12, 19)), today: today)['on'], isNotNull);
+      expect(communityNeedProblems(CommunityNeed(on: DateTime(2027, 4, 19)), today: today)['on'], isNull);
+      expect(communityNeedProblems(CommunityNeed(on: DateTime(2027, 4, 20)), today: today)['on'], isNotNull);
+      expect(communityNeedProblems(const CommunityNeed(people: 21), today: today)['people'], isNotNull);
+    });
+
+    test('名片營業時間和 IG 檢查', () {
+      expect(communityCardMoreProblems(hours: '18:00–02:00，週一休', ig: '@demo.bar_tw'), isEmpty);
+      expect(communityCardMoreProblems(hours: '訂位 0225551234')['hours'], '不能放網址或電話');
+      expect(communityCardMoreProblems(hours: '晚' * 25)['hours'], '最多 24 個字');
+      expect(communityCardMoreProblems(ig: 'bad ig')['ig'], isNotNull);
+      final c = CommunityStoreCard.fromJson({
+        'store': {'cid': 'x', 'name': '河岸', 'area': '台北市大同區', 'kind': 'bakery'},
+        'hours': '07:00–19:00',
+        'ig': 'riverside',
+        'blocked': false,
+      });
+      expect(c.store.hours, '07:00–19:00');
+      expect(c.store.ig, 'riverside');
+    });
+
+    test('同區：縣市要一樣，台臺通用，舊名片只寫區也算', () {
+      expect(communitySameArea('臺北市中山區', '台北市中山區'), isTrue);
+      expect(communitySameArea('基隆市中山區', '台北市中山區'), isFalse);
+      expect(communitySameArea('中山區', '台北市中山區'), isTrue);
+      expect(communitySameArea('', '台北市中山區'), isFalse);
+    });
+
+    test('留言的回覆對象', () {
+      final c = CommunityComment.fromJson({
+        'id': 'c2',
+        'body': '好',
+        'mine': true,
+        'store': {'name': '本店'},
+        'reply_to': {
+          'id': 'c1',
+          'store': {'cid': 'n', 'name': '晚安滷味'}
+        },
+      });
+      expect(c.replyToId, 'c1');
+      expect(c.replyToStore!.name, '晚安滷味');
+      expect(CommunityComment.fromJson({'id': 'c3', 'store': null}).replyToId, isNull);
+    });
+
+    test('示範版：徵求欄位、同區、搜尋、回覆、名錄、營業時間', () async {
+      final api = _demo('demo-b');
+      await api.join('demo-b', name: '示範酒吧', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
+      final all = await api.feed('demo-b');
+      final help = all.posts.firstWhere((p) => p.title.startsWith('週六晚上缺一位內場'));
+      expect(help.need!.people, 1);
+      expect(all.posts.any((p) => p.expired), isTrue, reason: '示範一篇過期的徵求');
+      final local = await api.feed('demo-b', local: true);
+      expect(local.posts.map((p) => p.store.area).toSet(), {'台北市大同區'});
+      expect((await api.feed('demo-b', q: '製冰機')).posts.single.title, '收一台二手製冰機');
+      await expectLater(api.feed('demo-b', q: '字' * 31), throwsA(isA<Exception>()));
+
+      final post = await api.post('demo-b', help.id);
+      final first = post.commentList.first;
+      final mine = await api.addComment('demo-b', help.id, '我們也可以', communityClientId(), replyTo: first.id);
+      expect(mine.replyToStore!.name, first.store.name);
+      await expectLater(api.addComment('demo-b', help.id, '回覆不存在的', communityClientId(), replyTo: 'nope'), throwsA(isA<Exception>()));
+
+      final created = await api.createPost('demo-b',
+          category: 'help', title: '週日缺外場', body: '會點餐就可以', clientId: communityClientId(), need: const CommunityNeed(people: 2));
+      expect(created.need!.people, 2);
+      final news = await api.createPost('demo-b',
+          category: 'news', title: '新品上市', body: '冬季限定熱紅酒', clientId: communityClientId(), need: const CommunityNeed(people: 2));
+      expect(news.need, isNull, reason: '分享不帶徵求欄位');
+
+      final dir = await api.directory('demo-b');
+      expect(communitySameArea(dir.first.store.area, '台北市大同區'), isTrue, reason: '同區排前面');
+      expect((await api.directory('demo-b', kind: 'cafe')).every((e) => e.store.kind == 'cafe'), isTrue);
+      expect((await api.directory('demo-b', area: '台北市萬華區')).single.store.name, '晚安滷味');
+      await api.block('demo-b', 'demo-night', true);
+      expect((await api.directory('demo-b')).any((e) => e.store.cid == 'demo-night'), isFalse, reason: '封鎖的不列');
+
+      final card = await api.saveCardMore('demo-b', hours: '18:00–02:00', ig: '@demo.bar', expect: (null, null));
+      expect(card!.ig, 'demo.bar');
+      await api.saveCard('demo-b', name: '示範酒吧', area: '台北市大同區', kind: 'bar');
+      expect((await api.status('demo-b')).card!.hours, '18:00–02:00', reason: '改名片不會清掉營業時間');
+      await expectLater(api.saveCardMore('demo-b', hours: '訂位 0225551234', expect: ('18:00–02:00', 'demo.bar')), throwsA(isA<Exception>()));
+      await expectLater(api.saveCardMore('demo-b', hours: '19:00 開', expect: (null, null)), throwsA(isA<Exception>()), reason: '別人先改過就不存');
     });
   });
 }
