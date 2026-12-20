@@ -435,6 +435,12 @@ Map<String, String> communityPostProblems({String? category, required String tit
       })) {
     out['body'] = '請先填寫範本內容';
   }
+  if (!out.containsKey('body')) {
+    // 範本填了一半：留下空的「區域：」這種行，貼出去會很像漏寫（12/20 實測）
+    final labels = {for (final text in communityPostTemplates.values) ...text.split('\n')};
+    final empty = b.split('\n').map((line) => line.trim()).where(labels.contains).firstOrNull;
+    if (empty != null) out['body'] = '「${empty.replaceAll('：', '')}」還沒填，填好或刪掉這一行';
+  }
   if (!out.containsKey('body') && !out.containsKey('title') && communityOnlyLink('$t $b')) out['body'] = '只有網址不能發，請說明一下是什麼';
   return out;
 }
@@ -486,6 +492,18 @@ String communityClock(DateTime t, {DateTime? now}) {
   final hm = '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
   if (t.year == n.year && t.month == n.month && t.day == n.day) return hm;
   return '${t.month}/${t.day.toString().padLeft(2, '0')} $hm';
+}
+
+/// 對話裡的日期分隔：今天、昨天，其他寫月日和星期
+String communityDayLabel(DateTime t, {DateTime? now}) {
+  final n = now ?? DateTime.now();
+  final today = DateTime(n.year, n.month, n.day), day = DateTime(t.year, t.month, t.day);
+  final diff = today.difference(day).inDays;
+  if (diff == 0) return '今天';
+  if (diff == 1) return '昨天';
+  const week = ['一', '二', '三', '四', '五', '六', '日'];
+  final md = '${t.month}/${t.day}（${week[t.weekday - 1]}）';
+  return t.year == n.year ? md : '${t.year}/$md';
 }
 
 /// 名片內容的檢查（跟資料庫同一套），回每一欄的問題；沒有問題回空的

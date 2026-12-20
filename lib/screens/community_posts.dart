@@ -71,6 +71,18 @@ class CommunityTag extends StatelessWidget {
       );
 }
 
+/// 貼文的標籤：還在找的用金色標分類；解決了分類變一般色、旁邊標「已解決」。
+/// 原本「徵求」旁邊再放「徵求中」，兩個字重複（12/20 實測）。
+List<Widget> communityPostTags(CommunityPost p) => [
+      if (!p.hasStatus)
+        CommunityTag(p.categoryLabel)
+      else if (p.solved) ...[
+        CommunityTag(p.categoryLabel, quiet: true),
+        const CommunityTag('已解決', quiet: true),
+      ] else
+        CommunityTag(p.categoryLabel, strong: true),
+    ];
+
 /// 有未讀時的小紅點（朱紅：等你處理）
 class CommunityDot extends StatelessWidget {
   const CommunityDot({super.key, this.size = 8});
@@ -402,12 +414,7 @@ class CommunityPostCard extends StatelessWidget {
                     spacing: 8,
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Wrap(spacing: 6, runSpacing: 5, children: [
-                        CommunityTag(p.categoryLabel),
-                        if (p.hasStatus) ...[
-                          p.solved ? const CommunityTag('已解決', quiet: true) : const CommunityTag('徵求中', strong: true),
-                        ]
-                      ]),
+                      Wrap(spacing: 6, runSpacing: 5, children: communityPostTags(p)),
                       if (p.newComments > 0)
                         Row(mainAxisSize: MainAxisSize.min, children: [
                           const CommunityDot(),
@@ -761,32 +768,21 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
   }
 
   Future<void> _commentMenu(CommunityComment c) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      builder: (s) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          if (c.mine)
-            ListTile(
-              leading: Icon(Icons.delete_outline, color: AppColors.bad),
-              title: Text('刪除這則留言', style: TextStyle(color: AppColors.bad)),
-              onTap: () => Navigator.pop(s, 'delete'),
-            )
-          else ...[
-            if (c.store.cid != null)
-              ListTile(
-                leading: const Icon(Icons.storefront_outlined),
-                title: Text('看 ${c.store.name} 的名片'),
-                onTap: () => Navigator.pop(s, 'store'),
-              ),
-            ListTile(
-              leading: const Icon(Icons.flag_outlined),
-              title: const Text('檢舉這則留言'),
-              onTap: () => Navigator.pop(s, 'report'),
+    // 別家店的留言：⋯ 只剩檢舉，直接打開；看名片改成點頭像或店名（12/20 實測）
+    final action = !c.mine
+        ? 'report'
+        : await showModalBottomSheet<String>(
+            context: context,
+            builder: (s) => SafeArea(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                ListTile(
+                  leading: Icon(Icons.delete_outline, color: AppColors.bad),
+                  title: Text('刪除這則留言', style: TextStyle(color: AppColors.bad)),
+                  onTap: () => Navigator.pop(s, 'delete'),
+                ),
+              ]),
             ),
-          ],
-        ]),
-      ),
-    );
+          );
     if (!mounted || action == null) return;
     if (action == 'delete') {
       try {
@@ -796,9 +792,6 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
       }
-    } else if (action == 'store') {
-      await openCommunityStore(context, storeId: widget.storeId, api: widget.api, cid: c.store.cid!);
-      await _load();
     } else if (action == 'report') {
       await showCommunityReport(context,
           storeId: widget.storeId, api: widget.api, kind: 'comment', id: c.id, what: '這則留言', blockStore: c.store);
@@ -841,13 +834,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                       : () => openCommunityStore(context, storeId: widget.storeId, api: widget.api, cid: p.store.cid!),
                 ),
                 const SizedBox(height: 16),
-                Row(children: [
-                  CommunityTag(p.categoryLabel),
-                  if (p.hasStatus) ...[
-                    const SizedBox(width: 6),
-                    p.solved ? const CommunityTag('已解決', quiet: true) : const CommunityTag('徵求中', strong: true),
-                  ],
-                ]),
+                Wrap(spacing: 6, runSpacing: 5, children: communityPostTags(p)),
                 const SizedBox(height: 12),
                 SelectableText(p.title, style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, height: 1.35)),
                 const SizedBox(height: 10),
@@ -895,7 +882,15 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                 Text(p.commentList.isEmpty ? (_loaded ? '還沒有留言' : '留言') : '${p.commentList.length} 則留言',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w500)),
                 const SizedBox(height: 8),
-                for (final c in p.commentList) _CommentTile(c, onMore: () => _commentMenu(c)),
+                for (final c in p.commentList)
+                  _CommentTile(c,
+                      onMore: () => _commentMenu(c),
+                      onStore: c.mine || c.store.cid == null || c.store.left
+                          ? null
+                          : () async {
+                              await openCommunityStore(context, storeId: widget.storeId, api: widget.api, cid: c.store.cid!);
+                              await _load();
+                            }),
               ])),
             ]),
           ),
@@ -937,44 +932,58 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
 }
 
 class _CommentTile extends StatelessWidget {
-  const _CommentTile(this.c, {required this.onMore});
+  const _CommentTile(this.c, {required this.onMore, this.onStore});
   final CommunityComment c;
   final VoidCallback onMore;
+
+  /// 點頭像或店名打開名片；自己的留言、已離開的店沒有
+  final VoidCallback? onStore;
   @override
-  Widget build(BuildContext context) => InkWell(
-        onLongPress: onMore,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            CommunityAvatar(c.store, size: 32),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Flexible(
-                    child: Text(c.mine ? '${c.store.name}（本店）' : c.store.name,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: AppType.small, color: c.store.left ? AppColors.muted : AppColors.text)),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(communityAgo(c.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-                ]),
-                const SizedBox(height: 4),
-                SelectableText(c.body, style: const TextStyle(height: 1.55)),
-              ]),
-            ),
-            IconButton(
-              key: Key('community-comment-more-${c.id}'),
-              tooltip: c.mine ? '刪除留言' : '檢舉或看名片',
-              visualDensity: VisualDensity.compact,
-              icon: Icon(Icons.more_horiz, color: AppColors.muted),
-              onPressed: onMore,
-            ),
+  Widget build(BuildContext context) {
+    final name = Text(c.mine ? '${c.store.name}（本店）' : c.store.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(fontWeight: FontWeight.w600, fontSize: AppType.small, color: c.store.left ? AppColors.muted : AppColors.text));
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Semantics(
+          button: onStore != null,
+          label: onStore == null ? null : '看 ${c.store.name} 的名片',
+          excludeSemantics: onStore != null,
+          child: InkWell(
+            key: Key('community-comment-store-${c.id}'),
+            onTap: onStore,
+            customBorder: const CircleBorder(),
+            child: CommunityAvatar(c.store, size: 32),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Flexible(
+                child: onStore == null
+                    ? name
+                    : InkWell(onTap: onStore, borderRadius: BorderRadius.circular(4), child: name),
+              ),
+              const SizedBox(width: 8),
+              Text(communityAgo(c.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            ]),
+            const SizedBox(height: 4),
+            SelectableText(c.body, style: const TextStyle(height: 1.55)),
           ]),
         ),
-      );
+        IconButton(
+          key: Key('community-comment-more-${c.id}'),
+          tooltip: c.mine ? '刪除留言' : '檢舉這則留言',
+          visualDensity: VisualDensity.compact,
+          icon: Icon(c.mine ? Icons.more_horiz : Icons.flag_outlined, color: AppColors.muted, size: 20),
+          onPressed: onMore,
+        ),
+      ]),
+    );
+  }
 }
 
 /// 下面的輸入列
@@ -1003,7 +1012,7 @@ class CommunityComposer extends StatelessWidget {
           top: false,
           child: Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
-            padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
             child: communityColumn(Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
               Expanded(
                 child: TextField(
@@ -1013,17 +1022,35 @@ class CommunityComposer extends StatelessWidget {
                   maxLines: 5,
                   maxLength: maxLength,
                   textInputAction: TextInputAction.newline,
-                  decoration: InputDecoration(hintText: hint, counterText: '', isDense: true),
+                  // 不留字數那一行的空間，輸入框才會跟右邊的送出鈕齊底
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                    enabledBorder:
+                        const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                    focusedBorder: OutlineInputBorder(
+                        borderRadius: const BorderRadius.all(Radius.circular(22)),
+                        borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.6))),
+                  ),
                 ),
               ),
-              const SizedBox(width: 4),
-              IconButton.filled(
-                key: sendKey,
-                tooltip: '送出',
-                onPressed: busy ? null : onSend,
-                icon: busy
-                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                    : const Icon(Icons.arrow_upward),
+              const SizedBox(width: 10),
+              SizedBox(
+                width: 44,
+                height: 44,
+                child: IconButton.filled(
+                  key: sendKey,
+                  tooltip: '送出',
+                  padding: EdgeInsets.zero,
+                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: const Size(44, 44)),
+                  onPressed: busy ? null : onSend,
+                  icon: busy
+                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Icon(Icons.arrow_upward),
+                ),
               ),
             ])),
           ),

@@ -10,6 +10,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../services/theme_pref.dart';
 import '../theme.dart';
+import '../widgets/content_width_limit.dart' show communityRouteName;
 import 'account_screen.dart';
 import 'export_center_screen.dart';
 import 'help_screen.dart';
@@ -83,7 +84,8 @@ class MoreMenuButton extends StatelessWidget {
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)
           _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () async {
-            await push(CommunityScreen(membership: m));
+            await Navigator.of(context).push(MaterialPageRoute<void>(
+                settings: const RouteSettings(arguments: communityRouteName), builder: (_) => CommunityScreen(membership: m)));
             state.loadCommunity(); // 回來時重讀未讀（紅點）
           }, dot: state.community.unread.total > 0),
         if (m.sees('docs'))

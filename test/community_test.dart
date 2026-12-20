@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/tw_districts.dart';
 
 DemoCommunityApi _demo(String storeId, {String scenario = '', Role role = Role.owner, DateTime Function()? now}) =>
     DemoCommunityApi.preview(
@@ -567,5 +568,36 @@ void main() {
     expect(communityAfterSent('週六可以嗎 ', '週六可以嗎'), '');
     expect(communityAfterSent('週六可以嗎 還有週日', '週六可以嗎'), '還有週日');
     expect(communityAfterSent('改成週日', '週六可以嗎'), isNull);
+  });
+
+  group('12/20 介面修正', () {
+    test('範本填一半：空的那一行要填好或刪掉', () {
+      expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：洗杯\n區域：\n最晚回覆時間：週四')['body'],
+          '「區域」還沒填，填好或刪掉這一行');
+      expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：洗杯\n區域：大同區\n最晚回覆時間：週四'), isEmpty);
+      expect(communityPostProblems(category: 'help', title: '缺人', body: '希望協助的事：\n區域：\n最晚回覆時間：')['body'], '請先填寫範本內容');
+    });
+
+    test('區域：拆回縣市和區，臺和空白也認得；對不上回 null', () {
+      expect(splitTwArea('台北市大同區'), ('台北市', '大同區'));
+      expect(splitTwArea('臺南市 中西區'), ('台南市', '中西區'));
+      expect(splitTwArea('新竹縣竹北市'), ('新竹縣', '竹北市'));
+      expect(splitTwArea('大同區'), isNull);
+      expect(splitTwArea('台北市不存在區'), isNull);
+      for (final e in twDistricts.entries) {
+        for (final d in e.value) {
+          expect('${e.key}$d'.length, lessThanOrEqualTo(12), reason: '名片區域最多 12 個字');
+          expect(communityCardProblems(name: '店', area: '${e.key}$d', kind: 'bar'), isEmpty, reason: '${e.key}$d');
+        }
+      }
+    });
+
+    test('對話日期分隔：今天、昨天、月日星期、跨年加年份', () {
+      final now = DateTime(2026, 12, 20, 18);
+      expect(communityDayLabel(DateTime(2026, 12, 20, 9), now: now), '今天');
+      expect(communityDayLabel(DateTime(2026, 12, 19, 23), now: now), '昨天');
+      expect(communityDayLabel(DateTime(2026, 12, 18, 9), now: now), '12/18（五）');
+      expect(communityDayLabel(DateTime(2025, 12, 31, 9), now: now), '2025/12/31（三）');
+    });
   });
 }
