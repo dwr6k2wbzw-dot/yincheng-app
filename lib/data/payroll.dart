@@ -180,13 +180,22 @@ final lsaHolidays = <DateTime>{
     }
     nth[d] = ++n;
   }
-  double ot1 = 0, ot2 = 0, r1 = 0, r2 = 0, r3 = 0, h = 0, hd = 0;
   final days = <LsaDay>[];
   for (final e in sorted) {
     final d = DateTime(e.key.year, e.key.month, e.key.day), v = e.value;
     if (d.year != month.year || d.month != month.month) continue;
     final kind = hol.contains(d) ? 'hol' : (nth[d]! >= 7 ? 'off' : (nth[d] == 6 ? 'rest' : 'work'));
-    double clamp(double x, double hi) => x < 0 ? 0 : (x > hi ? hi : x);
+    if (kind != 'work' || v > 8) days.add((day: d, hours: v, kind: kind));
+  }
+  return (hours: _classifiedHours(days), days: days);
+}
+
+/// 已分好工作日、休息日和假日的明細。同 0283 的七格合計，不重新判定日期。
+LsaHours _classifiedHours(Iterable<LsaDay> days) {
+  double ot1 = 0, ot2 = 0, r1 = 0, r2 = 0, r3 = 0, h = 0, hd = 0;
+  double clamp(double x, double hi) => x < 0 ? 0 : (x > hi ? hi : x);
+  for (final day in days) {
+    final v = day.hours, kind = day.kind;
     if (kind == 'rest') {
       r1 += clamp(v, 2);
       r2 += clamp(v - 2, 6);
@@ -199,9 +208,44 @@ final lsaHolidays = <DateTime>{
       h += clamp(v, 8);
       hd += 1;
     }
-    if (kind != 'work' || v > 8) days.add((day: d, hours: v, kind: kind));
   }
-  return (hours: LsaHours(ot1: ot1, ot2: ot2, rest1: r1, rest2: r2, rest3: r3, hol: h, holDays: hd), days: days);
+  return LsaHours(ot1: ot1, ot2: ot2, rest1: r1, rest2: r2, rest3: r3, hol: h, holDays: hd);
+}
+
+/// 0283 的班表預估每天先捨到 0.01 小時，0331 帶入則先按月合計。
+/// 0075、0127 的班表精度為分鐘，單日誤差最多 0.3 分鐘，可還原為整分鐘。
+/// 只讀 sched_lsa；打卡、已儲存的 lsa_auto 和預估卡金額維持原值。
+LsaHours? _scheduleLsa(dynamic raw) {
+  if (raw is! Map) return null;
+  const fields = ['ot1', 'ot2', 'rest1', 'rest2', 'rest3', 'hol', 'hol_days'];
+  for (final key in fields) {
+    final value = raw[key];
+    if (value != null && (value is! num || !value.isFinite)) return null;
+  }
+  final original = LsaHours.fromAuto(raw)!;
+  final days = raw['days'];
+  if (days is! List || days.isEmpty || days.length > 31 || fields.any((k) => raw[k] == null)) return original;
+  const kinds = {'work', 'rest', 'hol', 'off'};
+  final seen = <String>{};
+  final reported = <LsaDay>[], restored = <LsaDay>[];
+  for (final item in days) {
+    if (item is! Map) return original;
+    final date = item['d'], kind = item['k'], h = item['h'];
+    if (date is! String || date.length != 10 || kind is! String || !kinds.contains(kind) ||
+        h is! num || !h.isFinite || h < 0 || h > 24 || (kind == 'work' && h <= 8)) return original;
+    final day = DateTime.tryParse(date);
+    if (day == null || !day.toIso8601String().startsWith('${date}T') || !seen.add(date)) return original;
+    if (date.substring(0, 7) != seen.first.substring(0, 7)) return original;
+    final hours = (h * 60).round() / 60;
+    if ((hours * 100).round() / 100 != h) return original;
+    reported.add((day: day, hours: h.toDouble(), kind: kind));
+    restored.add((day: day, hours: hours, kind: kind));
+  }
+  final summary = _classifiedHours(reported)._all, expected = original._all;
+  for (var i = 0; i < summary.length; i++) {
+    if ((summary[i] - expected[i]).abs() > 1e-9) return original;
+  }
+  return _classifiedHours(restored);
 }
 
 /// 時數只能是 0.5 小時的倍數（老闆 2026-11-15：打卡每段取整到半小時，手動輸入也一樣）
@@ -748,7 +792,7 @@ class PayrollEstimateRow {
         actual: _numOrNull(r['actual']),
         published: r['published'] as bool? ?? false,
         hidden: r['hidden'] as bool? ?? false,
-        schedLsa: LsaHours.fromAuto(r['sched_lsa']),
+        schedLsa: _scheduleLsa(r['sched_lsa']),
         schedPaidDays: _numOrNull(r['sched_paid_days']),
         lsaExtra: _numOrNull(r['lsa_extra']),
       );

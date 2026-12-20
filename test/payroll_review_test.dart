@@ -12,6 +12,60 @@ void main() {
     PayrollEstimateRow(personId: 'a', name: '甲', payType: 'hourly', rate: 200,
         basis: 'payroll', hours: 51, schedHours: 57.5, schedLsa: premium),
   ]);
+  group('班表預估保留分鐘到月底，與整批帶入一致', () {
+    const days = [
+      {'d': '2026-12-01', 'h': 8.08, 'k': 'work'},
+      {'d': '2026-12-02', 'h': 8.08, 'k': 'work'},
+      {'d': '2026-12-03', 'h': 8.08, 'k': 'work'},
+    ];
+    const summary = {
+      'ot1': 0.24, 'ot2': 0, 'rest1': 0, 'rest2': 0, 'rest3': 0, 'hol': 0, 'hol_days': 0,
+    };
+    PayrollEstimateRow parse(Map<String, dynamic> value) => PayrollEstimateRow.fromRow({
+      'person_id': 'a', 'name': '甲', 'pay_type': 'hourly', 'rate': 200,
+      'sched_hours': 24.25, 'sched_lsa': value, 'lsa_extra': 16.32,
+    });
+
+    test('三天各加班 5 分，重帶後加班半小時、實發多 34 元；不修改原先加給或預估卡', () {
+      const raw = {...summary, 'days': days};
+      final sched = parse(raw);
+      const draft = PayrollRow(personId: 'a', name: '甲', payType: 'hourly', baseAmount: 200,
+          scheduleBased: true, autoHours: 24.5, hours: 24.5, gross: 4900, otMode: 'lsa', lsaAuto: LsaHours());
+      final change = payrollScheduleChanges([draft], PayrollEstimate([sched])).single;
+      expect(change.scheduled, 24.5);
+      expect(change.extrasChanged, isTrue);
+      expect(change.projected, 4934);
+      expect(scheduleFill(payType: 'hourly', sched: sched)!.lsa!.ot1, 0.5);
+      expect(sched.lsaExtra, 16.32);
+      expect(LsaHours.fromAuto(raw)!.ot1, 0.24);
+    });
+
+    test('保留伺服器的休息日、例假和假日，不能用不完整日期重新排第六天', () {
+      final sched = parse({
+        ...summary, 'ot1': 0, 'rest1': 6, 'rest2': 18, 'rest3': 0.24, 'hol': 0.24, 'hol_days': 3,
+        'days': [
+          for (final d in days) {...d, 'k': 'rest'},
+          {'d': '2026-12-04', 'h': 0.08, 'k': 'hol'},
+          {'d': '2026-12-05', 'h': 0.08, 'k': 'off'},
+          {'d': '2026-12-06', 'h': 0.08, 'k': 'hol'},
+        ],
+      });
+      final lsa = sched.schedLsa!.halfRounded();
+      expect([lsa.ot1, lsa.rest1, lsa.rest2, lsa.rest3, lsa.hol, lsa.holDays], [0, 6, 18, 0.5, 0.5, 3]);
+    });
+
+    test('缺明細、錯誤格式、日期重複、七格合計不符都保留原值', () {
+      for (final invalid in [
+        null, 'bad', [], days.take(2).toList(), [days.first, days.first, days.last],
+        for (final fields in [{'d': '2026-12-32'}, {'k': 'unknown'}, {'h': '8.08'}])
+          [{...days.first, ...fields}, ...days.skip(1)],
+      ]) {
+        expect(parse({...summary, 'days': invalid}).schedLsa!.ot1, 0.24);
+      }
+      expect(parse({...summary, 'rest2': 1, 'days': days}).schedLsa!.ot1, 0.24);
+      expect(parse({...summary, 'days': days}..remove('rest1')).schedLsa!.ot1, 0.24);
+    });
+  });
   test('月底已過仍比主班表，非零時數變動、加給與扣項只算一次', () {
     final c = payrollScheduleChanges([row], estimate).single;
     expect(c.previous, 51);

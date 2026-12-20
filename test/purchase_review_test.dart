@@ -4,6 +4,15 @@ import 'package:yincheng_ops/data/purchase_items_math.dart';
 import 'package:yincheng_ops/data/purchase_review.dart';
 
 void main() {
+  test('改過辨識品項仍保留原始來源，表單標記會隨複製保留且不送到資料庫', () {
+    final original = PurchaseItem(name: '甲', qty: 2, source: 'ai');
+    final edited = PurchaseItem(name: '乙', qty: 1, source: 'ai', editedInReview: true);
+    final rows = itemsForSave([original, edited], 0);
+    expect(rows.map((e) => e.editedInReview), [false, true]);
+    expect(rows.last.toJson()['source'], 'ai');
+    expect(rows.last.toJson(), isNot(contains('editedInReview')));
+  });
+
   test('收貨前列出單據與品項的差額，折讓保留方向，沒品項只記帳', () {
     final lines = [
       PurchaseItem(name: '甲', qty: 6, unitPrice: 650),

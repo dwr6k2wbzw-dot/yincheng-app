@@ -1195,7 +1195,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool get _review => _receive && _itemsLoaded && !_hadItems;
   void _discardAutoItems() {
     // 已手動改過一行時，其他沒有改的辨識結果仍應該跟舊照片一起撤回。
-    _items = _itemsTouched ? _items.where((it) => it.source == 'manual').toList() : [];
+    _items = _itemsTouched ? _items.where((it) => it.editedInReview).toList() : [];
     _itemsTouched = _items.isNotEmpty;
   }
   final _reviewKey = GlobalKey();

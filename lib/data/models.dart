@@ -432,6 +432,8 @@ class PurchaseItem {
   String? productId; // 對應的庫存品項（null＝不入庫存）
   double? stockQty; // 加進庫存幾個「品項單位」（null＝不入庫存）
   String source; // ai＝拍照辨識、manual＝手動
+  // 僅表單使用。修正辨識值不改品項來源，換照片時另外判斷哪些手動修改要保留。
+  final bool editedInReview;
   bool sure; // 辨識有把握（只在畫面上用，不存）
   bool decided; // 店員已決定要不要入庫存（只在畫面上用；辨識有對應、或讀回已存的＝true）
   /// 拍照辨識建議對應的庫存品項、加幾個（0203 公版「加進庫存」預先帶入用；只在畫面上用，不存）
@@ -445,6 +447,7 @@ class PurchaseItem {
     this.productId,
     this.stockQty,
     this.source = 'manual',
+    this.editedInReview = false,
     this.sure = true,
     bool? decided,
     this.hintProductId,
@@ -454,7 +457,8 @@ class PurchaseItem {
   double get amount => ((unitPrice ?? 0) * qty * 100).round() / 100;
   PurchaseItem copy() => PurchaseItem(
       name: name, qty: qty, unit: unit, unitPrice: unitPrice, productId: productId, stockQty: stockQty,
-      source: source, sure: sure, decided: decided, hintProductId: hintProductId, hintStockQty: hintStockQty);
+      source: source, editedInReview: editedInReview, sure: sure, decided: decided,
+      hintProductId: hintProductId, hintStockQty: hintStockQty);
   bool get toStock => productId != null && stockQty != null && stockQty != 0;
 
   /// negate＝退貨：數量、庫存都用負數（明細合計才會等於進貨的負數金額，0006 核銷檢查）
