@@ -394,11 +394,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
             Text(
                 owner
                     ? (AppConfig.selfSignup
-                        ? '設好訂位時段，就能在這裡自己新增訂位、記現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。'
-                        : '設好訂位時段，就能在這裡記電話訂位、現場客；\n客人也能自己上網訂位（不想開放可以先暫停）。')
+                        ? '設定時段後即可新增訂位、登記現場客。線上訂位可暫停。'
+                        : '設定時段後即可登記電話訂位和現場客。線上訂位可暫停。')
                     : (AppConfig.selfSignup
-                        ? '請老闆到「開店設定」設好訂位，之後就能在這裡自己新增訂位。'
-                        : '請老闆到「開店設定」設好訂位，之後就能在這裡記電話訂位。'),
+                        ? '請老闆先設定訂位時段，才能新增訂位。'
+                        : '請老闆先設定訂位時段，才能登記電話訂位。'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.55)),
             if (owner) ...[
@@ -1274,7 +1274,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       builder: (c) => AlertDialog(
         title: const Text('客人訂位頁'),
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('把這個網址放在 IG、Google 商家、LINE 官方帳號，客人就能直接訂位：', style: TextStyle(fontSize: AppType.small)),
+          const Text('客人訂位網址', style: TextStyle(fontSize: AppType.small)),
           const SizedBox(height: 8),
           SelectableText(url, style: TextStyle(fontSize: AppType.small, color: AppColors.primary)),
         ]),
@@ -1349,7 +1349,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   Future<void> _pickTables() async {
     final time = _time;
     if (time == null) {
-      showMessage(context, '請先選時段，才知道哪些位置有人', error: true);
+      showMessage(context, '請先選時段查看空桌', error: true);
       return;
     }
     List<Reservation> same = const [];
@@ -1647,7 +1647,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           maxLength: 36,
           onChanged: (_) => setState(() => _nameErr = null), // 也讓「現場客」的勾選狀態跟著變
           // 稱呼要選，先寫在欄位下面（第四份報告 Q15：沒標，送出才跳紅字）
-          decoration: InputDecoration(labelText: '姓名', counterText: '', errorText: _nameErr, helperText: '下面選先生或小姐（現場客不用）'),
+          decoration: InputDecoration(labelText: '姓名', counterText: '', errorText: _nameErr, helperText: '請選稱呼，現場客免填'),
         ),
         const SizedBox(height: 8),
         Wrap(spacing: 10, runSpacing: 8, children: [
@@ -2104,16 +2104,15 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('開放線上訂位'),
-              subtitle: const Text('關閉後訂位頁會顯示「暫停線上訂位」', style: TextStyle(fontSize: AppType.small)),
               value: _enabled,
               onChanged: (v) => setState(() => _enabled = v),
             ),
             // 訂位頁上的店名、地址、電話在「店家資料」改（老闆 2026-12-12：同一件事只在一個地方改）
-            _hint('訂位頁上的店名、地址、電話：在「設定 → 店家資料」改'),
+            _hint('店名、地址與電話請到「店家資料」修改。'),
           ]),
           _section(icon: Icons.schedule, title: '訂位時段', children: [
             Row(children: [
-              Expanded(child: _hint(_wdSlots.isEmpty ? '客人可以選的時間（點 ✕ 刪除）' : '平常的時段（點 ✕ 刪除）')),
+              if (_wdSlots.isNotEmpty) Expanded(child: _hint('平常時段')) else const Spacer(),
               TextButton.icon(onPressed: _addSlot, icon: const Icon(Icons.add, size: 18), label: const Text('新增時段')),
             ]),
             Wrap(spacing: 6, runSpacing: 6, children: [
@@ -2155,19 +2154,19 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 child: TextButton.icon(
                   onPressed: _addWeekday,
                   icon: const Icon(Icons.event_repeat, size: 18),
-                  label: const Text('依星期另設時段（例如週五、週六晚一點開始）'),
+                  label: const Text('依星期另設時段'),
                 ),
               ),
             ListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('當天訂位截止'),
-                subtitle: const Text('這個時間以後不接受當天的線上訂位；設在半夜以後（例如 01:00），過了半夜還能訂當晚剩下的時段',
+                subtitle: const Text('例如設為 01:00，跨日後仍可訂當晚剩餘時段。',
                     style: TextStyle(fontSize: AppType.small)),
                 trailing: Text(cutoffText(_cutoff), key: const Key('settings-cutoff'), style: const TextStyle(fontSize: AppType.title)),
                 onTap: () => _pick(_cutoff, (v) => _cutoff = v)),
           ]),
           _section(icon: Icons.groups_outlined, title: '名額與限制', children: [
-            _hint('「每天」是整天加起來的總量，「每個時段」是同一個時間最多幾組；空白＝不限；${AppConfig.selfSignup ? '店家自己新增的' : '電話訂位'}可超收'),
+            _hint('每日名額留空不限，店家新增訂位可超收'),
             const SizedBox(height: 8),
             Row(children: [
               Expanded(child: TextField(controller: _groups, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '每天最多幾組'))),
@@ -2189,7 +2188,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: '每個時段最多幾組',
-                      helperText: '只管客人在訂位頁訂的：滿了客人就選不到那個時段。店家自己新增可以超收，現場客不算。空白＝不限',
+                      helperText: '滿額後無法線上預訂，現場客不計。留空不限。',
                       helperMaxLines: 2)),
             ],
             const SizedBox(height: 12),
@@ -2209,7 +2208,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                       labelText: '超過幾分鐘還沒入座，標成「待確認」',
-                      helperText: '空白＝不標。訂位頁和確認信會寫「座位保留 N 分鐘，超過時間店家會跟您確認」，不會說自動取消。待確認的不會記成未到：來了按入座、沒來標未到；隔天早上 11 點還沒處理的，小鈴鐺會提醒一次',
+                      helperText: '留空不標記。超時後不會自動取消或記為未到。隔天上午 11 點仍待確認的訂位會提醒一次。',
                       helperMaxLines: 3)),
             ],
             if (_showBurst) ...[
@@ -2219,14 +2218,14 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                   controller: _burst,
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
-                      labelText: '10 分鐘內最多幾筆網路訂位（防止被灌爆）',
-                      helperText: '超過時客人會看到「目前訂位的人很多，請稍後再試」。建議 30，可以填 5～300',
+                      labelText: '10 分鐘內最多幾筆網路訂位',
+                      helperText: '可填 5～300 筆，建議 30 筆。超過時會請客人稍後再試。',
                       helperMaxLines: 2)),
             ],
           ]),
           _section(icon: Icons.event_busy_outlined, title: '公休與特殊日期', children: [
             // 公版（ops 0215，修改清單 #37）：這裡的公休跟「營業時間與公休」同一個，自動排班也照這裡不排人
-            _hint('每週固定公休（不開放線上訂位，自動排班也不排人）'),
+            _hint('每週公休不開放線上訂位，也不自動排班。'),
             const SizedBox(height: 6),
             // 公休只在「營業時間與公休」改一個地方（重測 12/10；ops 0253 起兩家店也是）
               Row(children: [
@@ -2253,8 +2252,8 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 decoration: InputDecoration(
                     labelText: '其他店家資訊',
                     helperText: _showContactI18n
-                        ? '例如注意事項，會顯示在訂位頁和確認信；改了中文，記得一起改英文、日文'
-                        : '例如注意事項，會顯示在訂位頁和確認信',
+                        ? '顯示於訂位頁和確認信。請同步更新英文、日文。'
+                        : '顯示於訂位頁和確認信。',
                     helperMaxLines: 2)),
             if (_showContactI18n)
               for (final (l, name) in [('en', '英文'), ('ja', '日文')]) ...[
@@ -2265,7 +2264,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                     maxLines: 3,
                     decoration: InputDecoration(
                         labelText: '其他店家資訊（$name）',
-                        helperText: '客人選$name時顯示；空白＝顯示中文')),
+                        helperText: '留空則顯示中文')),
               ],
             const SizedBox(height: 8),
             // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（只有老闆，跟這個畫面一樣）
@@ -2297,7 +2296,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
           // 公版收進標題列的 AI 助理（老闆 2026-12-08「AI 助理只留一個入口」），這裡只留給兩家店
           if (!AppConfig.selfSignup)
             _section(icon: Icons.auto_awesome_outlined, title: '用講的改設定', children: [
-              _hint('例如「這週六包場不開放」「低消改 700」；AI 先列出要改什麼，你確認了才會改。'),
+              _hint('AI 會先列出建議，確認後才套用。'),
               const SizedBox(height: 8),
               OutlinedButton.icon(
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(
@@ -3056,7 +3055,7 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
             final list = snap.data!;
             if (list.isEmpty) {
               return Center(
-                  child: Text('還沒有特殊日期\n按右下角新增公休、包場或改名額的日子',
+                  child: Text('尚未設定特殊日期',
                       textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)));
             }
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [

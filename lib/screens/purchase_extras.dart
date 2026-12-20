@@ -297,7 +297,7 @@ class _PurchaseMatchScreenState extends State<PurchaseMatchScreen> {
           return RefreshIndicator(
             onRefresh: () async => setState(() => _future = _load()),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
-              Text('帳一律以日報表為準。這裡列的是 App 有登記、但跟日報表對不太上的進貨，每天看一下就好。',
+              Text('進貨以日報表為準。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               if (list.isEmpty)
                 Padding(
@@ -312,7 +312,7 @@ class _PurchaseMatchScreenState extends State<PurchaseMatchScreen> {
                 const SizedBox(height: 20),
                 Text('日報表沒有的・${un.length} 筆', style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('日報表已經記過那幾天，卻沒有這一筆，所以目前沒有算進成本。漏記的請補進日報表（補了會自動對上）；不用補的按「知道了」。',
+                Text('以下進貨未計入成本。如有漏記，請補登日報表。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
                 for (final m in un) ...[const SizedBox(height: 10), _unmatched(m, repo)],
               ],
@@ -321,7 +321,7 @@ class _PurchaseMatchScreenState extends State<PurchaseMatchScreen> {
                 Text('跟日報表對不太上的・${pairs.length} 筆',
                     style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 4),
-                Text('金額一樣所以先當成同一筆，但日期、名稱或類別不同。看一下是不是真的同一筆。',
+                Text('金額相同，但日期、名稱或類別不同，請確認是否為同一筆。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
                 if (easy.length >= 2) ...[
                   const SizedBox(height: 10),
@@ -542,7 +542,7 @@ class _PurchaseListScreenState extends State<PurchaseListScreen> {
         if (_filter == 'uncounted')
           Padding(
             padding: const EdgeInsets.only(top: 10),
-            child: Text('App 有登記，但日報表已經記過那幾天、卻沒有這一筆，所以沒有算進成本。漏記的補進日報表後會自動對上。',
+            child: Text('日報表無此筆，未計入成本。補登後會自動比對。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ),
         if (list.isEmpty)

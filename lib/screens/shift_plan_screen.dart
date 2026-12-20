@@ -1044,7 +1044,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('自訂規則', style: TextStyle(fontWeight: FontWeight.w700)),
-          Text('例如：誰跟誰不能同一天上班、新人要跟誰一起上。自動排班一定照著排；只有老闆、店長看得到。',
+          Text('自動排班一定會套用，僅老闆、店長可見。',
               style:
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 4),
@@ -1240,7 +1240,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               Text(
                   choices.isEmpty
                       ? '時段清單還沒有時段，先到「班別與上班時間清單」新增。'
-                      : '自動排班排到兼職時，排這裡那天的時段；個人排班條件指定了時段的照個人的。排好後每一格還是可以點開改。',
+                      : '兼職依星期安排時段，個人設定優先。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             ]),
           ),
@@ -1449,8 +1449,6 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
     return SectionCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('每天需要幾個人（照班別）', style: TextStyle(fontWeight: FontWeight.w700)),
-        Text('每個班別要幾人，點一天改。「正職至少」＝這天至少要有幾個正職。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
         if (codes.any((c) => c.timeRange != null))
           Text(
@@ -1648,10 +1646,6 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                               const Text('每天需要幾個人',
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
-                              Text('「正職至少」＝這天至少要有幾個正職',
-                                  style: TextStyle(
-                                      color: AppColors.muted,
-                                      fontSize: AppType.small)),
                               const SizedBox(height: 6),
                               for (var w = 1; w <= 7; w++)
                                 if (_closedWd.contains(w))
@@ -2085,7 +2079,7 @@ class _RuleEditorState extends State<_RuleEditor> {
               const SizedBox(height: 16),
               const Text('依星期排不同的班別與上班時間',
                   style: TextStyle(fontWeight: FontWeight.w600)),
-              Text(AppConfig.selfSignup ? '例如週五六排晚班、其他天排早班。沒設的星期用上面的第一個。' : '例如週五六排 BH、其他天排 B。沒設的星期用上面的第一個。',
+              Text('未設定的星期沿用第一個班別。',
                   style: TextStyle(
                       color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 6),

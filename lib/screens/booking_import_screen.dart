@@ -263,15 +263,15 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
               style: TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('已經訂好的未來訂位一次帶進來。不寄信給客人、不算線上名額，重複的會自動略過。',
+          Text('只匯入未來訂位。重複的自動略過，不寄信、不占線上名額。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
           const SizedBox(height: 14),
-          _step('1', '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有日期、時間、人數、姓名）'),
-          _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
-          _step('3', '沒問題就確認匯入；匯錯了可以整批復原'),
+          _step('1', 'Excel／CSV 第一列要有日期、時間、人數、姓名'),
+          _step('2', '選檔預覽，確認前不會寫入'),
+          _step('3', '確認匯入後可整批復原'),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(
@@ -323,7 +323,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                 '已匯入 ${_done!.inserted} 筆',
                 _done!.skipped.isEmpty
                     ? '在訂位管理照日期就看得到。'
-                    : '另外略過 ${_done!.skipped.length} 筆（重複或不是有效訂位）。在訂位管理照日期就看得到。'),
+                    : '另略過 ${_done!.skipped.length} 筆重複或無效訂位。'),
           ],
           if (_preview != null && !_busy) ..._previewBlock(_preview!),
         ]),

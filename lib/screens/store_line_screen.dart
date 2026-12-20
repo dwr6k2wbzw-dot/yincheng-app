@@ -286,7 +286,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                   style: TextStyle(
                       fontSize: AppType.title, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              Text('接上之後，通知會用你自己的官方帳號發到工作群組（免費方案每個月能發的訊息有限，發到群組照群組人數算）；在群組 @機器人 也能問店裡的事。',
+              Text('官方帳號可發群組通知，也能在群組 @機器人 提問。免費額度有限，訊息按群組人數計算。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,
@@ -494,12 +494,12 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
                       s.connected
                           ? Padding(
                               padding: const EdgeInsets.only(top: 6),
-                              child: Text('已經接上了：按最上面卡片的「產生群組綁定代碼」。',
+                              child: Text('已接上，可產生群組綁定代碼。',
                                   style: TextStyle(color: AppColors.primary, fontSize: AppType.small, height: 1.5)),
                             )
                           : Padding(
                               padding: const EdgeInsets.only(top: 6),
-                              child: Text('接上官方帳號（第 5 步）之後，「產生群組綁定代碼」會出現在這裡。',
+                              child: Text('完成第 5 步後即可產生群組綁定代碼。',
                                   style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.5)),
                             ),
                     if (storeLineStepLinks[i] case final links?)
@@ -570,7 +570,7 @@ class _StoreLineScreenState extends State<StoreLineScreen> {
             style: const TextStyle(
                 fontSize: AppType.title, fontWeight: AppFont.heading)),
         const SizedBox(height: 6),
-        Text('兩組都在 LINE Developers 你的 channel 裡。存好之後這裡只會顯示最後 4 碼，誰都看不到完整的。',
+        Text('兩組金鑰都在 LINE Developers 的 Channel。儲存後只顯示末 4 碼。',
             style: TextStyle(
                 color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         const SizedBox(height: 16),

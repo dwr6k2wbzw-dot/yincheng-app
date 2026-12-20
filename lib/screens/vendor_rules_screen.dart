@@ -109,7 +109,7 @@ class _VendorRulesScreenState extends State<VendorRulesScreen> {
               child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
-                    Text('只影響 App 顯示：進貨資料、日報表、成本率都不會改。',
+                    Text('只改顯示，不影響進貨、日報表或成本率。',
                         style: TextStyle(
                             color: AppColors.muted,
                             fontSize: AppType.small,
@@ -127,7 +127,7 @@ class _VendorRulesScreenState extends State<VendorRulesScreen> {
                     const SizedBox(height: 12),
                     _section(
                       title: '新增進貨「選擇廠商」清單',
-                      note: '清單照最近三個月的月結廠商自動列；這裡可以改名、不顯示、一定列出',
+                      note: '預設列出近三個月的月結廠商',
                       rules: of({'list_alias', 'list_hide', 'list_add'}),
                       addLabel: '新增清單設定',
                       onAdd: () => _edit(null, 'list_hide', cats),
@@ -137,7 +137,7 @@ class _VendorRulesScreenState extends State<VendorRulesScreen> {
                     const SizedBox(height: 12),
                     _section(
                       title: '常用廠商提示',
-                      note: '新增進貨選了類別後，下面會出現常用廠商，點一下就帶入',
+                      note: '依進貨類別顯示常用廠商',
                       rules: of({
                         'hint_add',
                         'hint_remove',

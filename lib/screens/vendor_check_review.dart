@@ -185,7 +185,7 @@ extension _Review on _VendorCheckScreenState {
         ],
         Text(cents < 0 ? '請確認退貨或折讓已發生，且未重複登記。' : '請確認已收貨，並查過重複登記、跨期與退貨。'),
         _gap,
-        _hint('離開對帳頁前往進貨表單。在進貨表單儲存後才會入帳。'),
+        _hint('進貨表單儲存後才會入帳。'),
       ]);
       if (!go || !mounted || _check != v || !_canEdit) return;
     }

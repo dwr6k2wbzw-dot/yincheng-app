@@ -410,7 +410,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
                                     padding: const EdgeInsets.all(16),
                                     child: Text(
                                         _canEdit
-                                            ? '還沒有要提醒的日期，點右上 + 新增'
+                                            ? '尚無提醒日期'
                                             : '沒有要提醒的日期',
                                         style: TextStyle(
                                             color: AppColors.muted,
@@ -569,7 +569,7 @@ class _StoreDocDetailScreenState extends State<StoreDocDetailScreen> {
           Expanded(
             child: Text(
               d.fromEmail
-                  ? '${statementMonthText(d)}的對帳單，${DateFormat('M/d').format(d.createdAt)} 從信箱自動存進來。之後每個月收到新的也會自動存。'
+                  ? '${statementMonthText(d)}對帳單・${DateFormat('M/d').format(d.createdAt)} 從信箱自動存入'
                   : '${statementMonthText(d)}的對帳單。',
               style: TextStyle(
                   color: AppColors.text, fontSize: AppType.small, height: 1.6),

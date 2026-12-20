@@ -90,7 +90,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         taken: taken);
     setState(() {
       _nameErr = problem;
-      _labelErr = custom && label.isEmpty ? '請填稱呼，名單上用它認出這個人做什麼' : null;
+      _labelErr = custom && label.isEmpty ? '請填稱呼' : null;
     });
     if (problem != null || _labelErr != null) return;
     return _send(() async {
@@ -241,7 +241,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         const InfoLine(
             icon: Icons.send_outlined,
             text: '會產生打卡密碼和 App 邀請碼',
-            detail: '下一步一鍵複製，用 LINE 傳給他；他用邀請碼加入就自動連好'),
+            detail: '使用邀請碼加入後會自動連結。'),
         const SizedBox(height: 12),
         ReadOnlyGate(
           label: '新增員工',
@@ -309,7 +309,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             style: TextStyle(color: AppColors.warn, fontSize: AppType.small, height: 1.4)),
       ],
       const SizedBox(height: 16),
-      Text('${r.pin == null ? '邀請碼' : r.code == null ? '打卡密碼' : '密碼和邀請碼'}只顯示這一次。按下面的按鈕複製，貼到 LINE 傳給他。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      Text('${r.pin == null ? '邀請碼' : r.code == null ? '打卡密碼' : '密碼和邀請碼'}只顯示這一次，請複製後交給本人。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       const SizedBox(height: 8),
       CopyButton(
           key: const Key('staff-add-copy'), text: _message(r), label: '複製給他的訊息', copied: '已複製，貼到 LINE', filled: true),

@@ -302,7 +302,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 const InfoLine(
                   icon: null,
                   text: '新訂位、取消訂位、新交接、新提醒、改班表、App 新版本會通知',
-                  detail: '客人線上訂位或取消、有人新增電話訂位、新增交接、新增提醒、修改班表時會通知；自己做的不會通知自己。打開這頁就算看過。',
+                  detail: '訂位、交接、提醒與班表異動會通知你，自己的操作除外。開啟本頁即為已讀。',
                 ),
               ]),
             );

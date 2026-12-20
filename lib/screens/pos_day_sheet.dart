@@ -162,7 +162,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                 Icon(Icons.check_circle_outline, size: 16, color: AppColors.good),
                 const SizedBox(width: 6),
                 Expanded(
-                  child: Text('收的錢已經自動記進每日營收（隔天才退的款記在退款那天）。',
+                  child: Text('收款自動計入每日營收，退款記在退款當天。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 ),
               ]),

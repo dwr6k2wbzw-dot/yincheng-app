@@ -121,7 +121,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             style: TextStyle(
                 fontSize: AppType.heading, fontWeight: AppFont.heading)),
         const SizedBox(height: 4),
-        Text('選一個最像的，菜單、加料、冰量都先幫你放好，下一步改價錢就好。',
+        Text('範本含菜單與選項，可調整售價。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 12),
         for (final (kind, name, sub) in posTemplateChoices)
@@ -159,7 +159,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                   style: TextStyle(
                       fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              Text('價錢是範例，請照你的店改。不賣的取消勾選；星號＝常用，放在櫃檯第一頁。其他的之後在「設定 → 菜單」補。',
+              Text('請確認範例售價，取消勾選不賣的餐點。星號代表櫃檯首頁常用餐點。',
                   style: TextStyle(color: AppColors.muted)),
               for (final c in cats) ...[
                 const SizedBox(height: 16),
@@ -240,9 +240,6 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
             const Text('收錢習慣',
                 style: TextStyle(
                     fontSize: AppType.heading, fontWeight: AppFont.heading)),
-            const SizedBox(height: 4),
-            Text('照你平常的做法選，之後在「設定 → 點單設定」隨時能改。',
-                style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 12),
             PosHabitsForm(
                 value: _habits, onChanged: (v) => setState(() => _habits = v)),
@@ -294,14 +291,14 @@ class PosHabitsForm extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             value: true,
             title: Text('點餐時先收錢'),
-            subtitle: Text('外帶為主的早餐店。櫃檯一按「現金收訖」就送出。'),
+            subtitle: Text('按「現金收訖」即送出訂單。'),
           ),
           RadioListTile<bool>(
             key: Key('pos-habit-paylater'),
             contentPadding: EdgeInsets.zero,
             value: false,
             title: Text('吃完、取餐再收'),
-            subtitle: Text('內用為主的麵店、小吃店。先送出，客人要走時在「出單 → 待收款」收。'),
+            subtitle: Text('先送單，再到「出單 → 待收款」收款。'),
           ),
         ]),
       ),
@@ -340,7 +337,7 @@ class PosHabitsForm extends StatelessWidget {
         contentPadding: EdgeInsets.zero,
         value: v.swipePay,
         title: const Text('一滑結帳'),
-        subtitle: const Text('怕誤按的店打開：結帳鈕改成往右滑到底才算。手上常有油、水的建議維持一鍵。'),
+        subtitle: const Text('開啟後需往右滑到底才能結帳，避免誤按。'),
         onChanged: (x) => onChanged(v.copyWith(swipePay: x)),
       ),
     ]);

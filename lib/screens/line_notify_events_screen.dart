@@ -116,7 +116,7 @@ class _LineNotifyEventsScreenState extends State<LineNotifyEventsScreen> {
                   Padding(
                     padding: const EdgeInsets.fromLTRB(4, 4, 4, 12),
                     child: Text(
-                      '勾了的才會發到這家店的 LINE 工作群組；App 的小鈴鐺照舊全部都有。',
+                      '群組只收到勾選的通知，App 仍保留全部通知。',
                       style: TextStyle(
                         color: AppColors.muted,
                         fontSize: AppType.small,
@@ -174,7 +174,7 @@ class _LineNotifyEventsScreenState extends State<LineNotifyEventsScreen> {
                   const SizedBox(height: 8),
                   const InfoLine(
                     icon: null,
-                    text: '發到群組是照群組人數算則數',
+                    text: '訊息則數按群組人數計算',
                     detail:
                         'LINE 發到群組的訊息照群組人數計算（群組 14 人，發一則＝14 則）。官方帳號的免費方案每月 200 則，勾越多用得越快。'
                         '功能許願、許願單只有老闆、店長看得到，群組裡有兼職，所以不提供發到群組。',

@@ -283,16 +283,16 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
           const SizedBox(height: 6),
           Text(
               _owner
-                  ? '盤點要用的品項一次帶進來。已經有同名品項的會自動略過。'
-                  : '盤點要用的品項一次帶進來。已經有同名品項的會自動略過；成本價只有老闆能匯入。',
+                  ? '自動略過同名品項。'
+                  : '自動略過同名品項。成本價只有老闆能匯入。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
                   height: 1.5)),
           const SizedBox(height: 14),
-          _step('1', '下載範本填好，或用舊系統匯出的 Excel／CSV（第一列要有品名、單位、分類）'),
-          _step('2', '選檔案，先看預覽，這時候還不會寫進去'),
-          _step('3', '沒問題就確認匯入；匯錯了可以整批復原（品項停用，不會刪掉）'),
+          _step('1', '使用範本或 Excel／CSV，首列要有品名、單位、分類'),
+          _step('2', '選檔後先預覽，確認才匯入'),
+          _step('3', '整批復原會停用品項，保留紀錄'),
           const SizedBox(height: 14),
           Row(children: [
             Expanded(
@@ -426,7 +426,7 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
       ]),
       if (hasErrors) ...[
         const SizedBox(height: 14),
-        Text('有問題的列：改好檔案後再選一次（整個檔案都還沒匯入）',
+        Text('尚未匯入。請修正以下資料後重新選檔。',
             style: TextStyle(
                 color: AppColors.bad,
                 fontSize: AppType.small,
@@ -622,8 +622,8 @@ class _ProductImportScreenState extends State<ProductImportScreen> {
               const SizedBox(height: 4),
               Text(
                   _owner
-                      ? 'Excel 檔：目前的品項（含成本價）、最後盤點量，和進貨單價表。第一頁可以直接拿去另一家店匯入。'
-                      : 'Excel 檔：目前的品項、最後盤點量，和進貨單價表（不含成本價）。第一頁可以直接拿去另一家店匯入。',
+                      ? '品項（含成本價）、最後盤點量及進貨單價。首張工作表可匯入其他店。'
+                      : '品項、最後盤點量及進貨單價（不含成本價）。首張工作表可匯入其他店。',
                   style: TextStyle(
                       color: AppColors.muted,
                       fontSize: AppType.small,

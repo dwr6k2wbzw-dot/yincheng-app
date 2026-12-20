@@ -112,6 +112,8 @@ void registerVendorQuickBrowserTests() {
       ));
       await tester.tap(find.text('開啟對帳'));
       await tester.pumpAndSettle();
+      expect(find.textContaining('免逐筆核對'), findsNothing);
+      expect(find.textContaining('點廠商名稱'), findsNothing);
       final name = tester.getRect(find.text(_vendor));
       final fill = _key('check-fill-$_vendor');
       expect(find.descendant(of: fill, matching: find.text('輸入廠商請款金額')), findsOneWidget);
@@ -163,6 +165,10 @@ void registerVendorQuickBrowserTests() {
     testWidgets('清單直接填入，拒絕無效金額，差額可返回修正，確認後可繼續下一家', (tester) async {
       final service = await _open(tester, _QuickRepo(legacy: true), vendor: null);
       await _tap(tester, 'check-fill-$_vendor');
+      expect(find.text('不含上期欠款，折讓或預付款勿重複扣除。'), findsOneWidget);
+      expect(find.text('只確認總額，不改進貨成本，需另行匯款。'), findsOneWidget);
+      expect(find.text('草稿不影響對帳方式及待匯款。'), findsOneWidget);
+      expect(find.textContaining('請勿填整組帳單'), findsNothing);
       for (final bad in ['0', '-30', '1,2', '1.25', '10000000000']) {
         await _enter(tester, bad);
         expect(tester.widget<FilledButton>(_key('quick-approve')).onPressed, isNull);
@@ -239,6 +245,7 @@ void registerVendorQuickBrowserTests() {
       final service = await _open(tester, _QuickRepo(merged: true), vendor: '合併收款行');
       await _tap(tester, 'check-quick');
       expect(find.textContaining('請勿填整組帳單'), findsOneWidget);
+      expect(find.textContaining('要整組確認'), findsOneWidget);
       await _enter(tester, '1200');
       await _tap(tester, 'quick-approve');
       expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('請勿填整組帳單')),

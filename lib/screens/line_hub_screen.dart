@@ -66,9 +66,9 @@ class _LineHubScreenState extends State<LineHubScreen> {
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           InfoLine(
             icon: Icons.info_outline,
-            text: _isOwner ? '照順序做，店裡的通知就會發到 LINE 群組' : '綁定之後可以私訊機器人問店裡的事',
+            text: _isOwner ? 'LINE 群組通知' : '綁定之後可以私訊機器人問店裡的事',
             detail: AppConfig.selfSignup
-                ? '通知從你自己的 LINE 官方帳號發出；免費方案每個月能發的訊息有限，發到群組照群組人數算。'
+                ? '通知由店家官方帳號發送。免費額度有限，訊息按群組人數計算。'
                 : '只有勾「重要」的交接會發到群組。',
           ),
           const SizedBox(height: 8),
@@ -197,7 +197,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
                     ? '讀取中…'
                     : _lineStatus!.connected
                         ? '已接上「${_lineStatus!.botName ?? _lineStatus!.basicId ?? 'LINE 官方帳號'}」，通知從這個帳號發出'
-                        : '還沒接上。通知會從你自己的官方帳號發出；免費方案每個月能發的訊息有限，發到群組照群組人數算',
+                        : '尚未連接。群組通知按人數扣除訊息額度。',
                 TextButton(
                   onPressed: () async {
                     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => StoreLineScreen(membership: widget.membership)));
@@ -254,7 +254,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
                   unbound
                       ? '綁好上面的 LINE 群組才會發'
                       : on
-                          ? (AppConfig.selfSignup ? '下面勾選的通知會發到這家店的 LINE 群組' : '勾「重要」的交接會發到這家店的 LINE 群組')
+                          ? (AppConfig.selfSignup ? '只發送已勾選的通知' : '勾「重要」的交接會發到這家店的 LINE 群組')
                           : (AppConfig.selfSignup ? '已關掉，通知只在 App 裡看' : '已關掉，交接只在 App 裡看'),
                   style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
             ),

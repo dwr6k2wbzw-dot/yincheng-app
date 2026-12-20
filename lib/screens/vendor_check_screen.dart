@@ -556,12 +556,6 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               if (assigned > 0) _progress(done, assigned, label: '已確認 $done 家，共 $assigned 家') else _gap,
               if (assigned > 0 && unassigned > 0)
                 _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
-              if (_vendors.isEmpty)
-                _hint('收到帳單了嗎？從「其他廠商」填入廠商名稱。')
-              else if (assigned > 0)
-                _hint(_vendors.any(canFill)
-                    ? '免逐筆核對，按「$_quickEntryLabel」。要核對明細，點廠商名稱。'
-                    : '點廠商名稱查看對帳明細。'),
             ],
           ));
         }
@@ -916,7 +910,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           ],
           if (_paper && !v.done) ...[
             _gap,
-            _hint('每次確認都會儲存。可隨時離開，下次從未核對的單據繼續。'),
+            _hint('每筆確認後自動儲存，可接續核對。'),
           ],
         ],
       ],

@@ -36,7 +36,7 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                       contentPadding: EdgeInsets.zero,
                       value: 'fixed',
                       title: Text('固定時薪'),
-                      subtitle: Text('月薪的人加班照下面的加班時薪算；時薪、日薪的人不另外算加班、假日加倍')),
+                      subtitle: Text('僅月薪制適用。時薪、日薪不另計加班及假日加給。')),
                   RadioListTile(
                       contentPadding: EdgeInsets.zero,
                       value: 'lsa',
@@ -55,7 +55,7 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                     decoration:
                         InputDecoration(labelText: '加班時薪', errorText: err)),
               const SizedBox(height: 8),
-              Text('改了之後，還沒發布的月份在薪資頁按「照班表自動帶入薪資」才會照新的算',
+              Text('未發布的月份需按「照班表自動帶入薪資」重算。',
                   style: TextStyle(
                       color: AppColors.muted, fontSize: AppType.caption)),
             ]),
@@ -97,7 +97,7 @@ Future<String?> askPayrollCompany(
         decoration: const InputDecoration(
             labelText: '公司登記全名',
             hintText: '例如：○○股份有限公司',
-            helperText: '請填跟扣繳憑單上一樣的公司全名。留空白＝薪資單抬頭用店名。',
+            helperText: '請與扣繳憑單一致，留空則用店名。',
             helperMaxLines: 3),
       ),
       actions: [
@@ -189,7 +189,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                             title: const Text('加班費算法'),
                             subtitle: Text(s.otMode == 'fixed'
                                 ? '固定時薪 ${_num(s.otRate)} 元／小時'
-                                : '依勞基法（月薪、時薪、日薪都照勞基法算加班與假日）'),
+                                : '依勞基法'),
                             trailing: const Icon(Icons.chevron_right),
                             onTap: () async {
                               final v = await askPayrollOvertime(context, s);
@@ -205,8 +205,8 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                       const SizedBox(height: 8),
                       const InfoLine(
                         icon: Icons.info_outline,
-                        text: '每個人的時薪、月薪在員工資料改',
-                        detail: '改了加班費算法，還沒發布的月份在薪資頁按「照班表自動帶入薪資」才會照新的算；已經發布的不會變。',
+                        text: '修改算法後需重新帶入薪資',
+                        detail: '在薪資頁按「照班表自動帶入薪資」。已發布的月份不受影響。',
                       ),
                     ]),
     );

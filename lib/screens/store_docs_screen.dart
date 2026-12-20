@@ -537,8 +537,8 @@ class _EmptyDocs extends StatelessWidget {
           const SizedBox(height: 6),
           Text(
             canUpload
-                ? '合約、廠商報價單、保固卡、保險單都可以。AI 會讀出重點和到期日，之後用問的就找得到。'
-                : '老闆或店長上傳文件後，這裡就看得到，也可以用問的找資料。',
+                ? '上傳合約、報價單等文件，AI 會整理重點和到期日。'
+                : '可查看老闆或店長分享的文件。',
             textAlign: TextAlign.center,
             style: TextStyle(
                 color: AppColors.muted, fontSize: AppType.small, height: 1.5),

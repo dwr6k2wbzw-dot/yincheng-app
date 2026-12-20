@@ -85,6 +85,7 @@ void main() {
         tester, repo, StockCountsScreen(membership: _owner, saas: true));
     expect(find.text('估計庫存'), findsOneWidget);
     expect(find.text('待入庫・1 筆進貨、2 項'), findsOneWidget);
+    expect(find.textContaining('點開進貨單'), findsNothing);
     // Hendrick's 盤了 1.4 瓶，低於安全量 2
     expect(find.text('低於安全量・2 項'), findsOneWidget);
 
@@ -141,6 +142,7 @@ void main() {
     });
     await _pump(tester, repo, StockCountsScreen(membership: _owner, saas: true));
     expect(find.text('退貨待扣庫存・1 筆、1 項'), findsOneWidget);
+    expect(find.textContaining('點開退貨單'), findsNothing);
     expect(find.byKey(const Key('stock-pending-card')), findsNothing);
     await tester.tap(find.byKey(Key('stock-pending-$id')));
     await tester.pumpAndSettle();

@@ -201,7 +201,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('某一天公休', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
-        Text('臨時公休、過年：那天不開放線上訂位，自動排班也不排人。改了馬上存。',
+        Text('單日公休會即時儲存。',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         const SizedBox(height: 8),
         if (_daysError != null)
@@ -343,8 +343,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
           children: [
             Text(
                 AppConfig.selfSignup
-                    ? '設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人；客人訂位頁上的營業時間也會跟著改。'
-                    : '設一次，訂位和排班一起用：公休那天不開放線上訂位，自動排班也不排人。（訂位頁上寫的營業時間在「訂位頁的樣子」改）',
+                    ? '公休不開放線上訂位，也不自動排班。營業時間同步至訂位頁。'
+                    : '公休不開放線上訂位，也不自動排班。訂位頁的營業時間請在「訂位頁的樣子」修改。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,
@@ -379,12 +379,6 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                         ),
                     ]),
                     if (_closedErr != null) FieldNote(_closedErr!),
-                    const SizedBox(height: 8),
-                    Text('跟「訂位設定」的每週公休是同一個。某一天公休在下面。',
-                        style: TextStyle(
-                            color: AppColors.muted,
-                            fontSize: AppType.small,
-                            height: 1.5)),
                   ]),
             ),
             const SizedBox(height: 12),
@@ -424,7 +418,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                       ),
                     ],
                     const SizedBox(height: 8),
-                    Text('打烊比開門早就是過半夜，例如 18:00 開到隔天 02:00。',
+                    Text('打烊時間早於開門時間，視為隔天打烊。',
                         style: TextStyle(
                             color: AppColors.muted,
                             fontSize: AppType.small,

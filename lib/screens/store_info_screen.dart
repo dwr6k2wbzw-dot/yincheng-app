@@ -399,7 +399,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const Text('營業日幾點換日', style: TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
             const SizedBox(height: 4),
-            Text('這個時間之前記的營收、進貨、打卡算前一天。凌晨還在營業的店選晚一點，一早開店的店選早一點。'
+            Text('換日時間前的營收、進貨和打卡算前一天。'
                 '已經記好的營收、進貨、打卡日期不會變；還沒到的凌晨訂位，客人到店的時間不變，但會改算到另一個營業日，'
                 '排在「只有那天加開」的桌如果新的那天沒開，會改成待排桌。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -532,7 +532,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
                 if (v.isNotEmpty && slugError(v) == null)
                   Text(reservationPageUrl(v), style: TextStyle(color: AppColors.primary, fontSize: AppType.small)),
                 const SizedBox(height: 12),
-                Text('只能改一次。改了之後舊網址會自動轉到新網址，已經發出去的連結、印好的 QR code 照樣能用。',
+                Text('只能改一次。舊網址自動轉址，原有連結和 QR 碼仍可用。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               ]),
             ),
@@ -579,7 +579,7 @@ class _StoreInfoScreenState extends State<StoreInfoScreen> {
           decoration: InputDecoration(
               labelText: '損益表抬頭',
               hintText: m.storeName,
-              helperText: '匯出的損益表最上面用這個名字（例：一店、二店）；空白＝用店名。',
+              helperText: '損益表抬頭，留空則使用店名。',
               helperMaxLines: 3),
         ),
         actions: [

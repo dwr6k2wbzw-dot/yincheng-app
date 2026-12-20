@@ -420,7 +420,7 @@ class _StoreAiScreenState extends State<StoreAiScreen> {
               ],
             ),
             const SizedBox(height: 6),
-            Text('第一個是建議的。要選看得懂照片的模型（送貨單、班表照片辨識會傳照片）。', style: note),
+            Text('辨識送貨單或班表會傳送照片，請選支援圖片的模型。', style: note),
           ],
         ],
       ),

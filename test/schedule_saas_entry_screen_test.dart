@@ -51,6 +51,24 @@ void main() {
     final now = DateTime.now();
     final next = DateTime(now.year, now.month + 1);
 
+    testWidgets('320 寬的班表圖例可換行，指休仍在卡片內', (tester) async {
+      final (repo, ms) = await signIn(tester);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 4000);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(AppScope(
+          state: AppState(repo),
+          child: MaterialApp(
+              theme: buildTheme(StorePalette.gold),
+              home: Scaffold(body: ScheduleScreen(membership: ms.singleWhere((m) => m.storeId == 'yc'))))));
+      await tester.pumpAndSettle();
+      final legend = find.textContaining('營業中有空檔');
+      expect(legend, findsOneWidget);
+      expect(tester.getTopRight(legend).dx, lessThanOrEqualTo(320));
+      expect(find.ancestor(of: find.textContaining('月指休／可以上的日子'), matching: find.byType(SectionCard)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('老闆看這個月：直接有「填下個月指休」的入口，點了到下個月的填指休', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));

@@ -40,8 +40,7 @@ extension _QuickFlow on _VendorCheckScreenState {
       final target = payeeOf(v.vendor, payeeMapFor(merges, month));
       final group = mergedInto(target, merges, month);
       if (group.isEmpty) return null;
-      return '合併匯給「$target」。只填「${v.vendor}」自己的金額，'
-          '其他廠商會另外加總，請勿填整組帳單。';
+      return '合併匯給「$target」，要整組確認。只填「${v.vendor}」的金額，請勿填整組帳單。';
     } catch (_) {
       return '無法確認合併設定。請先查看待匯款，避免重複計入其他廠商。';
     }
@@ -233,7 +232,7 @@ class _QuickEntryState extends State<_QuickEntry> {
             _hint(_where),
             Text(_v.vendor, style: _heading.copyWith(fontSize: AppType.heading)),
             _gap,
-            _hint('請照廠商帳單填本期應付金額，不含上期欠款。已扣的折讓或預付款不用再扣。'),
+            _hint('不含上期欠款，折讓或預付款勿重複扣除。'),
             if (widget.owner)
               FutureBuilder<String?>(
                 future: widget.groupNote,
@@ -272,7 +271,7 @@ class _QuickEntryState extends State<_QuickEntry> {
               _pair('本期進貨 ${_v.rows.length} 筆', _cash(_book)),
               if (valid && amount != null) _quickDifference(_v, _book, amount),
               if (_openIssues) _hint('還有明細未釐清，確認總額仍會保留原紀錄。', color: AppColors.warn),
-              if (widget.owner) _hint('只確認總額，不改進貨成本。請另行匯款，合併款要整組確認。')
+              if (widget.owner) _hint('只確認總額，不改進貨成本，需另行匯款。')
               else _hint('店長可先存草稿，請老闆確認應付總額。'),
             ])),
             _gap,
@@ -287,7 +286,7 @@ class _QuickEntryState extends State<_QuickEntry> {
               TextButton(key: const Key('vendor-quick-clear'),
                   onPressed: enabled ? () => _submit('quick_clear') : null, child: Text(_clearLabel)),
             const SizedBox(height: 6),
-            _hint('草稿不影響整月的對帳方式或原有的待匯款。'),
+            _hint('草稿不影響對帳方式及待匯款。'),
           ]),
         )),
       ),

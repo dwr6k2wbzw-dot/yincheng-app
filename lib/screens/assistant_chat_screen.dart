@@ -191,7 +191,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
               style: TextStyle(
                   fontSize: AppType.heading, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text('會先列出「改前 → 改後」，你按確認才會改；改錯了可以整筆改回去。',
+          Text('確認後才套用，可整筆還原。',
               style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -205,7 +205,7 @@ class _AssistantChatScreenState extends State<AssistantChatScreen> {
           // 示範版不連 AI，只認得固定幾種說法（試用報告 2026-12-02：要講明）
           if (AppConfig.demo) ...[
             const SizedBox(height: 12),
-            const DemoNote('示範版不會真的問 AI：只認得下面這幾種說法，其他的說法它看不懂。'),
+            const DemoNote('示範版僅支援下方範例，不會連線到 AI。'),
           ],
           const SizedBox(height: 16),
           Wrap(spacing: 8, runSpacing: 8, children: [

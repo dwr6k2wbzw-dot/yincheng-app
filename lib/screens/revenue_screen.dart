@@ -494,7 +494,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
               if (AppConfig.selfSignup && !AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Text('你可以記日結，看得到昨天和今天的；更早的、月合計只有老闆、店長看得到',
+                  child: Text('僅顯示今天和昨天的日結，歷史紀錄與月合計限老闆、店長查看。',
                       key: const Key('revenue-money-note'),
                       textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                 )
@@ -1511,7 +1511,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        Text('打烊點收銀機的現金填這裡，跟「${drawer.name}」比；多的、少的記進本月損益', style: muted),
+        Text('實收現金與「${drawer.name}」的差額計入本月損益。', style: muted),
       ],
       // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）
       const SizedBox(height: 12),
@@ -1543,7 +1543,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           subtitle: Text('打勾的話，${drawer.name}的應有現金也扣掉這筆，打烊點收銀機才對得上', style: muted),
         ),
       const SizedBox(height: 4),
-      Text('以前收的錢今天才退、或打折讓利，填在這裡，會從今天的營收扣掉，不用回頭改原本那天', style: muted),
+      Text('退款或折讓扣在當天，不影響原收款日。', style: muted),
     ];
   }
 

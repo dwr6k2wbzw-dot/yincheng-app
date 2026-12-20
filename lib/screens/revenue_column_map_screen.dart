@@ -106,7 +106,7 @@ class _RevenueColumnMapScreenState extends State<RevenueColumnMapScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            Text('選每一欄是什麼，不要的選「不要」。至少要有日期和一欄金額；同一個項目只能選一欄。',
+            Text('至少選日期和一欄金額，每個項目限選一欄。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

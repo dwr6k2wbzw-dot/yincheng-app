@@ -107,10 +107,8 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
               const InfoLine(
                 icon: Icons.local_shipping_outlined,
-                text: '低於安全量的品項，建議叫到補滿安全量',
-                detail: '數量＝安全量減掉現在大概剩多少（最後盤點量加上之後加進庫存的進貨，賣掉的不會自動扣），'
-                    '無條件進位。廠商照最近一次加進庫存的進貨帶；點一項可以改數量、換廠商。'
-                    '每家廠商一段文字，複製後貼到 LINE 或簡訊傳給廠商。',
+                text: '建議補足安全量',
+                detail: '依估計庫存補足差額，無條件進位。庫存未扣除售出數量。預設使用最近入庫的廠商。',
               ),
               const SizedBox(height: 8),
               if (_items.isEmpty)
@@ -118,7 +116,7 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('目前沒有低於安全量的品項', style: TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 6),
-                    Text('在「品項管理」幫常用的品項設安全量，低於就會列在這裡；還沒盤過、也沒加進庫存的品項不知道剩多少，不會列。',
+                    Text('只列出已設安全量，且有盤點或入庫紀錄的品項。',
                         style: TextStyle(color: AppColors.muted, height: 1.5)),
                   ]),
                 )
@@ -149,7 +147,7 @@ class _StockOrderScreenState extends State<StockOrderScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 4),
             child:
-                Text('之前沒有加進庫存的進貨，不知道跟哪家叫；點品項可以填廠商', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                Text('點選品項補填廠商', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
         const SizedBox(height: 6),
         for (final p in list) _row(p),
@@ -263,7 +261,7 @@ class _OrderLineSheetState extends State<_OrderLineSheet> {
             controller: _qty,
             autofocus: true,
             grouping: false,
-            decoration: InputDecoration(labelText: '叫幾個', suffixText: p.unit, helperText: '打 0 或清空＝這次不叫'),
+            decoration: InputDecoration(labelText: '叫幾個', suffixText: p.unit, helperText: '填 0 或留空表示不叫貨'),
             onSubmitted: (_) => _ok(),
           ),
           const SizedBox(height: 12),

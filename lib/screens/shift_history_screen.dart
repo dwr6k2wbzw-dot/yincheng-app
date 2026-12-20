@@ -122,10 +122,6 @@ class _ShiftHistoryScreenState extends State<ShiftHistoryScreen> {
             return ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                 children: [
-                  Text('每一次修改一張卡片，點開看改了哪幾格。這個功能上線以前的修改沒有紀錄。',
-                      style: TextStyle(
-                          color: AppColors.muted, fontSize: AppType.small)),
-                  const SizedBox(height: 8),
                   if (list.isEmpty)
                     Padding(
                       padding: const EdgeInsets.all(24),

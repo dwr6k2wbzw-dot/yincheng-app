@@ -791,7 +791,7 @@ class _StaffScreenState extends State<StaffScreen> {
           const SizedBox(height: 12),
           Text('登入帳號：${m.email}', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 4),
-          Text('只會顯示這一次，關掉就看不到了。他登入後會被要求設新密碼。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          Text('僅顯示一次，登入後需設定新密碼。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ]),
         actions: [
           CopyButton(text: temp, label: '複製'),
@@ -1600,14 +1600,6 @@ class _StaffScreenState extends State<StaffScreen> {
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                    InfoLine(
-                      icon: Icons.info_outline,
-                      text: _isOwner ? '點一個人：改資料、打卡密碼、他在 App 能看什麼' : '點一個人：改資料、打卡密碼、看他在 App 能看什麼',
-                      detail: '每個人下面三個勾：App 帳號、打卡密碼、薪資。不用 App 也沒關係，有打卡密碼就能在店裡的平板打卡；'
-                          '有 App 帳號，他的手機才看得到自己的班表、出勤和薪資單。\n'
-                          '他在 App 能看什麼，一開始照身分（店長、正職、兼職）預設；老闆可以替某個人多開或關掉某一塊，'
-                          '調過的人，名字下面會用橘色寫出調了什麼。',
-                    ),
                     if (noAccount > 0 || noFull > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -1637,7 +1629,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     if (shown.length > 1)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 2),
-                        child: Text('長按人名可以拖曳調整班表上的順序（正職排在兼職前面）',
+                        child: Text('長按人名調整順序，正職在前',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ),
                     ReorderableListView(

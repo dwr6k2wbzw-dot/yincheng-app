@@ -710,7 +710,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                '改過的格子會鎖住（左上角有鎖），按「整月重排」不會動到。',
+                '手動修改後會鎖定，整月重排時保留。',
                 style: TextStyle(
                   color: AppColors.muted,
                   fontSize: AppType.small,
@@ -1214,7 +1214,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          '自動排班會照這個天數排休（特休另外算）。先帶上個月的數字，不對請改。確認後會存到班表下方的「應休」。',
+          '預設沿用上月天數，特休另計。確認後存入班表「應休」。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
         const SizedBox(height: 12),

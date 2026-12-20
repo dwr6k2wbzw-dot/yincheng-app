@@ -41,6 +41,7 @@ void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
   test('提醒的句子', () {
+    expect(PayablesScreenNote.text, contains('只提醒付款'));
     expect(PayablesScreenNote.text, contains('不會算進成本和損益'));
     expect(PayablesScreenNote.text, contains('「其他支出明細」新增'));
   });
@@ -67,6 +68,8 @@ void main() {
     for (final tab in ['rent', 'other']) {
       await tester.tap(find.byKey(Key('payable-tab-$tab')));
       await tester.pumpAndSettle();
+      expect(find.textContaining('匯好了就勾起來'), findsNothing);
+      expect(find.textContaining('總覽填的房租每個月會自己出現'), findsNothing);
       expect(find.byKey(const Key('payable-manual-note')), findsOneWidget, reason: '$tab 分頁下面要有提醒');
     }
     await tester.tap(find.byKey(const Key('payable-manual-add')));

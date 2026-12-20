@@ -227,7 +227,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       body: ListView(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Text('店裡的資料隨時都可以匯出成 Excel，帶走、備份或交給會計都可以。試用結束、只能看的時候也照樣能匯出。',
+            Text('試用結束或唯讀期間仍可匯出 Excel。',
                 style: TextStyle(color: AppColors.muted, height: 1.5)),
             const SizedBox(height: 12),
             SizedBox(

@@ -33,8 +33,8 @@ Future<bool> showKioskSetup(BuildContext context, Membership m) async {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
           child: Text(
               pair
-                  ? '店裡放一台平板，第一頁就是打卡鍵盤；員工輸入自己的 4 位數密碼打卡。'
-                  : '店裡放一台平板，用一個店裡共用的帳號登入，第一頁就是打卡鍵盤；員工輸入自己的 4 位數密碼打卡。',
+                  ? '員工使用自己的 4 位數密碼打卡。'
+                  : '用共用帳號登入平板，員工各自輸入 4 位數密碼打卡。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ),
         if (pair)
@@ -42,7 +42,7 @@ Future<bool> showKioskSetup(BuildContext context, Membership m) async {
             key: const Key('kiosk-setup-pair'),
             leading: const Icon(Icons.tablet_mac_outlined),
             title: const Text('把一台平板設成打卡機'),
-            subtitle: const Text('手機上出現配對碼，平板輸入就好，不用 Email（建議）', style: TextStyle(fontSize: AppType.small)),
+            subtitle: const Text('輸入配對碼，免用 Email（建議）', style: TextStyle(fontSize: AppType.small)),
             onTap: () => Navigator.pop(c, 'pair'),
           )
         else
@@ -50,14 +50,14 @@ Future<bool> showKioskSetup(BuildContext context, Membership m) async {
           key: const Key('kiosk-setup-invite'),
           leading: const Icon(Icons.tablet_mac_outlined),
           title: const Text('平板還沒有帳號：產生平板用的邀請碼'),
-          subtitle: const Text('在平板上用邀請碼建立一個店裡共用的帳號（建議）', style: TextStyle(fontSize: AppType.small)),
+          subtitle: const Text('在平板建立共用帳號（建議）', style: TextStyle(fontSize: AppType.small)),
           onTap: () => Navigator.pop(c, 'invite'),
         ),
         ListTile(
           key: const Key('kiosk-setup-account'),
           leading: const Icon(Icons.person_pin_outlined),
           title: const Text('店裡已經有共用的帳號：選它'),
-          subtitle: const Text('原本的功能不變，登入後第一頁多一個打卡', style: TextStyle(fontSize: AppType.small)),
+          subtitle: const Text('保留原有功能，首頁改為打卡', style: TextStyle(fontSize: AppType.small)),
           onTap: () => Navigator.pop(c, 'account'),
         ),
         const SizedBox(height: 8),

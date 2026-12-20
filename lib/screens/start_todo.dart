@@ -192,12 +192,12 @@ class _StartTodoCardState extends State<StartTodoCard> {
           if (d.focus == null) ...[
             // 第一次：先問最想先解決什麼，照答案排順序（不再一進來就跳開店設定）
             const SizedBox(height: 4),
-            Text('先選一件最想解決的，之後可以改', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+            Text('先選一項，之後可更改', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             const SizedBox(height: 10),
             _FocusChips(selected: null, onPick: _pick),
           ] else if (open.isEmpty) ...[
             const SizedBox(height: 6),
-            Text(total == 0 ? '都略過了，需要時從「看全部」放回來。' : '都做完了。每天要做的事在下面的分頁。',
+            Text(total == 0 ? '都略過了，需要時從「看全部」放回來。' : '都做完了。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ] else ...[
             const SizedBox(height: 4),

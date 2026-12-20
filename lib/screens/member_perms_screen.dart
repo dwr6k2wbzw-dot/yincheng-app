@@ -180,8 +180,6 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
               contentPadding: const EdgeInsets.symmetric(horizontal: 4),
               leading: const Icon(Icons.sell_outlined),
               title: Text(_label == null ? '加一個稱呼（選填）' : '稱呼：$_label'),
-              subtitle:
-                  Text('名單上顯示，例如「會計」，一看就知道他做什麼', style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
               trailing: _saving == 'label'
                   ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
                   : const Icon(Icons.edit_outlined, size: 20),
@@ -221,11 +219,11 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
             if (_m.active)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
-                child: Text('改身分之後，開關會回到新身分的預設。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                child: Text('改身分會重設權限。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ),
           ],
           const SizedBox(height: 16),
-          Text('開關存好就生效：他下次打開 App 就照這樣看得到、看不到。資料庫也會照開關擋，不只是畫面藏起來。',
+          Text('權限儲存後立即生效。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ]),
       ),
@@ -238,7 +236,7 @@ class _MemberPermsScreenState extends State<MemberPermsScreen> {
       _ when _isOwnerTarget => (Icons.verified_user_outlined, '老闆什麼都看得到，不用調', null),
       _ when _m.kiosk => (Icons.tablet_mac_outlined, '店裡打卡平板的帳號只能打卡，不用調', null),
       _ when !_m.active => (Icons.block, '已停權，恢復權限後才能調', AppColors.warn),
-      _ when !_viewerIsOwner => (Icons.lock_outline, '只有老闆能調整，這裡讓你看他看得到什麼', null),
+      _ when !_viewerIsOwner => (Icons.lock_outline, '只有老闆能調整權限', null),
       _ when adjusted.isEmpty => (Icons.check_circle_outline, '照「${roleLabel(_m.role)}」的預設，還沒調過', null),
       _ => (Icons.tune, '調過 ${adjusted.length} 項（標「已調整」的），其他照「${roleLabel(_m.role)}」預設', AppColors.warn),
     };

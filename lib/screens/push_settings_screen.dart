@@ -231,7 +231,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     final String? why;
     Widget? extra;
     if (AppConfig.demo) {
-      why = '示範版不會真的送通知。正式使用時，在這裡打開就好。';
+      why = '示範版不會傳送通知。';
     } else if (_key == null) {
       why = '現在讀不到手機通知的設定，請稍後再打開這一頁試試。';
     } else {
@@ -274,7 +274,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Text(
-              _prefs.isEmpty ? '有這三件事，會推到這支手機：' : '這幾種會推到你的手機，不想收的可以關掉（跟著帳號，每支手機都一樣）：',
+              _prefs.isEmpty ? '有這三件事，會推到這支手機：' : '通知項目會同步到同帳號的所有手機。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
         if (_prefs.isNotEmpty)
@@ -298,7 +298,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 12, 4, 0),
-          child: Text('班表只會通知你自己的班。點通知會打開那家店對應的那一頁。',
+          child: Text('只通知你自己的班別異動。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
         ),
       ]),

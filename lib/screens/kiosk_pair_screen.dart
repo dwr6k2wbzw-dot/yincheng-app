@@ -68,7 +68,7 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Icon(Icons.tablet_mac_outlined, size: 48, color: AppColors.primary),
                   const SizedBox(height: 12),
-                  Text('請老闆在自己手機的掌櫃按「打卡 → 設定店裡的打卡平板 → 把一台平板設成打卡機」，把畫面上的 8 碼配對碼輸入在下面。',
+                  Text('請老闆在手機「打卡 → 設定店裡的打卡平板」取得 8 碼配對碼。',
                       style: TextStyle(color: AppColors.muted, height: 1.6)),
                   const SizedBox(height: 20),
                   TextField(
@@ -95,7 +95,7 @@ class _KioskPairScreenState extends State<KioskPairScreen> {
                         : const Text('設成打卡機'),
                   ),
                   const SizedBox(height: 16),
-                  Text('不用 Email、不用密碼。設好之後這台第一頁就是打卡鍵盤；設好之後這台只能打卡；要退出請按右上角「退出」、輸入老闆的退出密碼，或請老闆在手機的「打卡機」解除這台。',
+                  Text('配對後將進入打卡模式。退出需輸入老闆的退出密碼，或由老闆在手機解除配對。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.6)),
                 ]),
               ),
@@ -209,7 +209,7 @@ class _KioskExitDialogState extends State<KioskExitDialog> {
         content: SizedBox(
           width: 340,
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text('請老闆輸入 4 位數的退出密碼。退出後這台就不是打卡機了，要再用請老闆重新產生配對碼。',
+            Text('請老闆輸入 4 位數退出密碼。退出後需重新配對。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
             if (AppConfig.demo)
               Padding(

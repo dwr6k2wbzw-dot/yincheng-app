@@ -133,7 +133,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                           children: [
-                            Text('登記營收時照這些欄位填。改名、新增、停用都不會動到已經記好的金額。',
+                            Text('改名、新增或停用不影響原有金額。',
                                 style: TextStyle(
                                     color: AppColors.muted,
                                     fontSize: AppType.small,
@@ -177,7 +177,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                             const SizedBox(height: 20),
                             _guestsTile(),
                             const SizedBox(height: 24),
-                            Text('拖曳右邊的把手排順序。已經有營收用到的不能刪除（可以停用），也不能改算在哪一格。',
+                            Text('已用過的項目只能停用，無法刪除或改分類。',
                                 textAlign: TextAlign.center,
                                 style: TextStyle(
                                     color: AppColors.muted,
@@ -684,7 +684,7 @@ class _RevenueLineSheetState extends State<RevenueLineSheet> {
                     },
                   ),
                   const SizedBox(height: 4),
-                  Text('改了抽成，從之後新增、修改過的那幾天開始照新的算；以前的日子不變', style: muted),
+                  Text('新抽成只適用於之後新增或修改的營收。', style: muted),
                 ],
               ]
               else ...[

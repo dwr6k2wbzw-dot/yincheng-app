@@ -245,13 +245,7 @@ Future<void> pickThemeChoice(BuildContext context) async {
               Icon(o == themeChoice.value ? Icons.radio_button_checked : Icons.radio_button_unchecked,
                   color: o == themeChoice.value ? AppColors.primary : AppColors.muted, size: 22),
               const SizedBox(width: 14),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(themeChoiceLabel(o), style: const TextStyle(fontSize: AppType.body)),
-                  if (o == ThemeChoice.system)
-                    Text('手機設成深色就深色、淺色就淺色', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                ]),
-              ),
+              Expanded(child: Text(themeChoiceLabel(o), style: const TextStyle(fontSize: AppType.body))),
             ]),
           ),
       ],

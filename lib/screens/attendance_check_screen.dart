@@ -269,7 +269,7 @@ class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepA
                 }),
               ),
               InfoLine(
-                text: '跟班表差超過 $_grace 分鐘就列出來',
+                text: '與班表相差超過 $_grace 分鐘',
                 icon: Icons.info_outline,
                 detail:
                     '早到、遲到、早退、晚走都是跟班表上的時間比；沒排班（或排休）卻有打卡、有排班卻整天沒打卡也列出來。'
@@ -293,7 +293,7 @@ class _ScheduleCheckTabState extends State<ScheduleCheckTab> with AutomaticKeepA
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        '班表上的 V 沒有幾點到幾點，早到、遲到、早退、晚走比不出來；先設好平常（和週五六）的時間',
+                        '請先設定 V 的時間，才能比對出勤。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
                       ),
                       Align(
@@ -458,10 +458,10 @@ class _OvertimeTabState extends State<OvertimeTab> with AutomaticKeepAliveClient
                 }),
               ),
               const InfoLine(
-                text: '加班要先申請；沒有事先申請的，事後申請要寫原因',
+                text: '請事先申請加班，事後補申請需填原因',
                 icon: Icons.info_outline,
                 detail:
-                    '加班只能本人在「我的出勤」申請（老闆 2026-11-18）。核准時可以改時數（0.5 小時為一格）；退回要寫原因。'
+                    '限本人申請。核准時以半小時為單位調整，退回需填原因。'
                     '店長不能核准自己的加班（老闆可以）。核准的加班會自動帶進那個月的薪資（月薪制的加班費；時薪、日薪按班表計算）；'
                     '薪資已經發布的月份要老闆重新開啟、再按「照班表自動帶入薪資」。',
               ),
@@ -727,7 +727,7 @@ class _OvertimeFormState extends State<_OvertimeForm> {
         ),
         const SizedBox(height: 4),
         Text(
-          '加班要先申請、店長核准才算；忘了事先申請的，事後申請要寫清楚原因',
+          '加班需經核准，事後補申請需填原因。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
         if (widget.hint != null) ...[
@@ -769,7 +769,7 @@ class _OvertimeFormState extends State<_OvertimeForm> {
           maxLength: 200,
           onChanged: (_) => setState(() => _error = null),
           decoration: InputDecoration(
-              labelText: _after ? '原因（事後申請一定要寫清楚）' : '原因（例如：包場、盤點）',
+              labelText: _after ? '原因（事後申請必填）' : '原因（例如：包場、盤點）',
               errorText: _tried && _reason.text.trim().length < 2 ? '請寫原因' : null),
         ),
         if (_error != null)
@@ -844,7 +844,7 @@ class _MyOvertimeSectionState extends State<MyOvertimeSection> {
           ),
           const SizedBox(height: 4),
           Text(
-            '要加班先申請；忘了先申請的，事後申請寫原因',
+            '請事先申請加班，事後補申請需填原因',
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
           ),
           const SizedBox(height: 8),

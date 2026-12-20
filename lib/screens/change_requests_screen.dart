@@ -124,13 +124,13 @@ class _ChangeRequestsScreenState extends State<ChangeRequestsScreen> {
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
                     SectionCard(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('寫下想怎麼改「${widget.membership.storeName}」的 App，後臺會直接改好，給你一個預覽網址先試用。另一家店不受影響。',
+                        Text('只修改「${widget.membership.storeName}」，完成後可先預覽。',
                             style: TextStyle(height: 1.5)),
                         const SizedBox(height: 6),
                         Text(
                           widget.membership.role == Role.owner
-                              ? '看過預覽沒問題，按「上線」大家的 App 才會換成新版。'
-                              : '看過預覽沒問題就「送審」，老闆按「上線」大家的 App 才會換成新版。',
+                              ? '按「上線」後才會更新。'
+                              : '送審後由老闆確認上線。',
                           style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5),
                         ),
                         if (q != null) ...[

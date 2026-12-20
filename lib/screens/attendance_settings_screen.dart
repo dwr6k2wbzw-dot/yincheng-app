@@ -171,9 +171,9 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
               children: [
                 InfoLine(
                   icon: Icons.info_outline,
-                  text: _canEdit ? '只有老闆能改，改了會記在出勤異動紀錄' : '只有老闆能改，你看得到目前的設定',
+                  text: _canEdit ? '修改會記入出勤異動紀錄' : '僅老闆可修改',
                   detail:
-                      '打卡紀錄本身不能改也不能刪（勞基法要保存 5 年）。這裡改的是規則：之後的異常清單、比對班表、補登核准照新的規則算。',
+                      '新規則適用於異常清單、班表比對與補登核准。原始打卡紀錄不得修改或刪除。',
                 ),
                 // 開放打卡只留一個開關，在「開始使用」（老闆 2026-12-12）
                 _section(
@@ -239,7 +239,7 @@ class _AttendanceSettingsScreenState extends State<AttendanceSettingsScreen> {
                               })
                           : null,
                       title: const Text('補登店長都能核准'),
-                      subtitle: const Text('關掉＝同一個人一個月補登太多次，要老闆才能核准',
+                      subtitle: const Text('關閉後，每人每月超過上限需由老闆核准。',
                           style: TextStyle(fontSize: AppType.small)),
                     ),
                     if (!_amendUnlimited)

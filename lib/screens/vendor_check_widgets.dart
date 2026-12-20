@@ -96,7 +96,7 @@ Widget _slipRow({
 
 Widget _photo(BuildContext context, String? path) {
   if (path == null || path.trim().isEmpty) {
-    return _hint('這筆沒有照片，可以直接核對手上的單據。');
+    return _hint('沒有照片，請核對紙本。');
   }
   return Row(children: [
     PhotoThumb(key: ValueKey(path), path: path, size: 62),

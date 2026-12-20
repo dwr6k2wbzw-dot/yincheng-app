@@ -131,9 +131,7 @@ class _VendorSlipsScreenState extends State<VendorSlipsScreen> {
               ],
               const SizedBox(height: 8),
               Text(
-                '資料來自「新增進貨」時拍的送貨單照片，存檔時自動建立；依新增進貨的付款方式分「月結銷貨單」與「現金發票／收據」。'
-                '點照片可放大；照片上傳 2 個月後自動刪除。'
-                '這裡只是明細參考，成本率與進貨金額仍以日報表為準。',
+                '進貨照片上傳 2 個月後自動刪除。成本率與進貨金額以日報表為準。',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5),
               ),
             ]),
