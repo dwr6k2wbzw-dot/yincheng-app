@@ -31,7 +31,7 @@ for (let i = 0; i < tabs; i++) {
 if (tabs === 6 && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
   for (const [tab, label, name] of [
     [5, /^\d+ 月薪資$/, 'payroll'],
-    [5, /天缺人・查看日期/, 'shortage'],
+    [5, /打卡・薪資/, 'attendance'],
     [4, /月結對帳/, 'monthly'],
     [4, /^庫存$/, 'stock'],
     [4, /^新增進貨$/, 'purchase'],
@@ -57,9 +57,8 @@ if (tabs === 6 && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
         }
       };
       if (name === 'payroll' && !(await find(label).isVisible())) {
-        await open(/打卡・薪資/); // 舊版需先展開卡片
+        await open(/打卡・薪資/); // 薪資入口放在打卡卡片裡
       }
-      if (name === 'shortage' && !(await find(label).isVisible())) continue;
       await open(label, name);
       // 僅查看，不確認請款、不存進貨、不送出盤點。
       if (name === 'monthly') await open(/^輸入廠商請款金額$/, 'quick');

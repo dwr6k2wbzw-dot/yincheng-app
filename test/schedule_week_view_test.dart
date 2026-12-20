@@ -53,6 +53,51 @@ String _range(WidgetTester tester) =>
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
+  testWidgets('今天直接列出上班、跨夜時段和休假，格子和圖例用 V，公布前仍檢查缺人', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    final today = bizToday();
+    rememberScheduleMonth(m.storeId, bizMonth());
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, today)))!;
+    final full = sm.people.where((p) => p.active && p.isFull).toList();
+    final part = sm.people.firstWhere((p) => p.active && !p.isFull);
+    await tester.runAsync(() async {
+      await repo.setShift(m.storeId, full.first.id, today, 'V');
+      await repo.setShift(m.storeId, full.last.id, today, '休');
+      await repo.setShift(m.storeId, part.id, today, '18:00-01:30');
+      await repo.setShiftStaffingDay(m.storeId, today, sm.people.length);
+    });
+    await _pump(tester, repo, m);
+    final on = find.textContaining(RegExp(r'^上班：'));
+    final off = find.textContaining(RegExp(r'^休：'));
+    final attendance = find.text('打卡・薪資');
+    for (final size in const [Size(1200, 4000), Size(390, 844)]) {
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final names = tester.widget<Text>(on);
+      expect(names.data, contains(full.first.shortLabel));
+      expect(names.data, contains('${part.shortLabel}（18:00-01:30）'));
+      expect(names.maxLines, isNull);
+      expect(tester.widget<Text>(off).data, contains(full.last.shortLabel));
+      expect(tester.getTopLeft(attendance).dy, greaterThan(tester.getBottomLeft(off).dy));
+      expect(find.byKey(const Key('schedule-shortages')), findsNothing);
+    }
+    await tester.tap(find.byKey(const Key('schedule-publish')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(Key('schedule-short-${today.day}')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('schedule-publish-back')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('跨月看週'));
+    await tester.pumpAndSettle();
+    final cell = find.byKey(Key('week-cell-${full.first.id}-${today.month}-${today.day}'));
+    expect(find.descendant(of: cell, matching: find.text('V')), findsOneWidget);
+    final count = find.text('V').evaluate().length;
+    await tester.tap(find.byKey(const Key('schedule-legend')));
+    await tester.pumpAndSettle();
+    expect(find.text('V'), findsNWidgets(count + 1));
+    expect(find.text('上'), findsNothing);
+  });
+
   testWidgets('兩家店（沒有開週檢視）：沒有月／週切換', (tester) async {
     SharedPreferences.setMockInitialValues({'schedule_week_view': true});
     final (repo, m) = await _owner(tester);
