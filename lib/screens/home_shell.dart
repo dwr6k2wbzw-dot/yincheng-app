@@ -137,7 +137,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       return;
     }
     final p = page;
-    Navigator.of(context).push(MaterialPageRoute(builder: (_) => p));
+    Navigator.of(context).push(MaterialPageRoute(
+        settings: p is CommunityScreen ? const RouteSettings(name: communityRouteName) : null, builder: (_) => p));
   }
 
   /// 「只能看」擋下來的提示條上那顆「方案與付款」（掌櫃全 10 情境重測 P0 #1）：只有老闆，從主畫面打開方案頁

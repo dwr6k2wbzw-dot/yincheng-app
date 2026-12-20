@@ -493,13 +493,16 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> with Comm
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
               )),
             if (_more) Center(child: TextButton(onPressed: _loadOlder, child: const Text('看更早的訊息'))),
-            for (final (i, m) in ms.indexed)
+            for (final (i, m) in ms.indexed) ...[
+              // 換一天的第一則上面標日期（12/20 實測：只看到時間，分不出是哪一天）
+              if (i == 0 || !_sameDay(ms[i - 1].createdAt, m.createdAt)) communityColumn(_DayLabel(m.createdAt)),
               communityColumn(SizedBox(
                   width: double.infinity,
                   child: _Bubble(m,
                       showTime:
                           i == ms.length - 1 || ms[i + 1].mine != m.mine || ms[i + 1].createdAt.difference(m.createdAt).inMinutes > 10,
                       onLongPress: () => _messageMenu(m)))),
+            ],
           ]),
         ),
         _footer(t),
@@ -585,6 +588,25 @@ class _CommunityThreadScreenState extends State<CommunityThreadScreen> with Comm
   }
 }
 
+bool _sameDay(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
+
+class _DayLabel extends StatelessWidget {
+  const _DayLabel(this.t);
+  final DateTime t;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        child: Row(children: [
+          Expanded(child: Divider(color: AppColors.line, height: 1)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(communityDayLabel(t), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
+          Expanded(child: Divider(color: AppColors.line, height: 1)),
+        ]),
+      );
+}
+
 class _Bubble extends StatelessWidget {
   const _Bubble(this.m, {required this.showTime, required this.onLongPress});
   final CommunityMessage m;
@@ -603,7 +625,7 @@ class _Bubble extends StatelessWidget {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
               decoration: BoxDecoration(
-                color: mine ? AppColors.primary.withValues(alpha: 0.21) : AppColors.cardHigh,
+                color: mine ? AppColors.primary.withValues(alpha: 0.30) : AppColors.cardHigh,
                 border: Border.all(color: mine ? AppColors.primary.withValues(alpha: 0.35) : AppColors.line),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(AppRadius.lg),
@@ -619,7 +641,8 @@ class _Bubble extends StatelessWidget {
         if (showTime)
           Padding(
             padding: const EdgeInsets.only(top: 4, left: 4, right: 4),
-            child: Text("${mine ? '本店' : '對方'}  ·  ${communityClock(m.createdAt)}",
+            // 上面已經有日期分隔，這裡只寫幾點幾分
+            child: Text("${mine ? '本店' : '對方'}  ·  ${m.createdAt.hour.toString().padLeft(2, '0')}:${m.createdAt.minute.toString().padLeft(2, '0')}",
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
           ),
       ]),

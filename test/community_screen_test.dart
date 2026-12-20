@@ -115,6 +115,12 @@ class _FakeApi extends CommunityApi {
   Future<CommunityPost> post(String storeId, String postId) async => posts.firstWhere((p) => p.id == postId);
 
   @override
+  Future<CommunityStoreCard> storeCard(String storeId, String cid) async {
+    calls.add('card $cid');
+    return CommunityStoreCard(store: cid == _partner.cid ? _partner : CommunityStoreRef(cid: cid, name: cid), blocked: false);
+  }
+
+  @override
   Future<CommunityPost> createPost(String storeId,
       {required String category, required String title, required String body, required String clientId}) async {
     calls.add('create $category/$title/$body/$clientId');
@@ -243,8 +249,9 @@ const _partner = CommunityStoreRef(cid: 'mumian', name: '木棉小館', area: '�
 
 final _m = Membership(storeId: 'a', storeName: '示範酒吧', role: Role.owner, displayName: '老闆');
 
-Future<void> _open(WidgetTester t, _FakeApi api) async {
-  t.view.physicalSize = const Size(1200, 2000);
+/// 預設手機寬度；[wide] 是電腦寬度（動態和訊息並排）
+Future<void> _open(WidgetTester t, _FakeApi api, {bool wide = false}) async {
+  t.view.physicalSize = Size(wide ? 1240 : 800, 2000);
   t.view.devicePixelRatio = 1;
   addTearDown(t.view.reset);
   await t.pumpWidget(AppScope(
@@ -278,7 +285,14 @@ void main() {
       await _open(t, api);
       expect(find.widgetWithText(TextField, '示範酒吧'), findsOneWidget, reason: '店名先帶入');
 
-      await t.enterText(find.byKey(const Key('community-area')), '台北市大同區');
+      await t.tap(find.byKey(const Key('community-city')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('台北市').last);
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-district-台北市')));
+      await t.pumpAndSettle();
+      await t.tap(find.text('大同區').last);
+      await t.pumpAndSettle();
       await t.enterText(find.byKey(const Key('community-intro')), '訂位打 0225551234');
       await t.tap(find.byKey(const Key('community-join')));
       await t.pumpAndSettle();
@@ -497,7 +511,7 @@ void main() {
       final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六缺一位內場'), other('p2', 'used', '收二手製冰機', status: 'solved')];
       await _open(t, api);
       expect(find.text('週六缺一位內場'), findsOneWidget);
-      expect(find.text('徵求中'), findsOneWidget);
+      expect(find.text('徵求中'), findsNothing, reason: '分類旁不再重複標「徵求中」');
       expect(find.text('已解決'), findsOneWidget);
       expect(find.text('2 則留言'), findsNWidgets(2));
       expect(find.text('3'), findsOneWidget, reason: '訊息分頁：1 個邀請＋2 則新訊息');
@@ -877,6 +891,35 @@ void main() {
       expect(creates.length, 2);
       expect(creates[0], creates[1], reason: '同一張表單重送，代號不變，資料庫只收一篇');
       expect(find.text('一起辦聖誕市集'), findsOneWidget);
+    });
+
+    testWidgets('貼文內頁：點留言的店家頭像或店名開名片，⋯ 直接檢舉', (t) async {
+      final post = other('p1', 'help', '週六缺一位內場').copyWith(commentList: [
+        CommunityComment(id: 'c9', body: '我們可以幫忙', createdAt: DateTime.now(), mine: false, store: _partner),
+      ]);
+      final api = _FakeApi(joined)..posts = [post];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-post-p1')));
+      await t.pumpAndSettle();
+      expect(find.text('徵求中'), findsNothing);
+      await t.tap(find.byKey(const Key('community-comment-store-c9')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('card mumian'));
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-comment-more-c9')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('community-report-send')), findsOneWidget, reason: '別家店的留言 ⋯ 直接開檢舉');
+    });
+
+    testWidgets('電腦寬度：動態和訊息並排，只有兩個分頁', (t) async {
+      final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六缺一位內場')];
+      await _open(t, api, wide: true);
+      expect(find.text('週六缺一位內場'), findsOneWidget);
+      expect(find.byKey(const Key('community-tab-inbox')), findsNothing);
+      expect(find.text('動態・訊息'), findsOneWidget);
+      expect(find.byKey(const Key('community-tab-me')), findsOneWidget);
+      expect(find.text('訊息'), findsOneWidget, reason: '右欄標題');
     });
 
     testWidgets('貼文內頁：留言、私訊這家店（從貼文邀請）、檢舉要選原因', (t) async {

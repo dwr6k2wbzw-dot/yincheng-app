@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/community.dart';
+import '../data/tw_districts.dart';
 import '../data/models.dart';
 import '../data/repository.dart' show friendlyError;
 import '../data/subscription.dart' show termsUrl;
@@ -13,6 +14,9 @@ import 'community_inbox.dart';
 import 'community_identity.dart';
 import 'community_weekly.dart';
 import 'community_posts.dart';
+
+/// 螢幕至少這麼寬，動態和訊息並排
+const communityWideMin = 1024.0;
 
 /// 掌櫃商圈：加入、店家名片、授權店長、退出（ops 0306 第 1 階段）；動態（需求布告欄）、訊息（邀請制私訊）、
 /// 封鎖、檢舉（ops 0310 第 2 階段）。進來時重新問一次資料庫（選單上的狀態可能是舊的）。
@@ -104,8 +108,23 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
           : const _Center(icon: Icons.storefront_outlined, title: '老闆還沒加入商圈', text: '老闆加入之後，你就可以一起用。');
     } else {
       final api = widget.api, id = widget.membership.storeId;
+      // 電腦上（夠寬）：動態和訊息並排成一頁，只剩「動態・訊息」「本店」兩個分頁（12/20 實測）
+      final wide = MediaQuery.sizeOf(context).width >= communityWideMin;
+      final feed = CommunityFeedView(
+          storeId: id,
+          api: api,
+          onChanged: _load,
+          canWrite: s.canWrite,
+          onWeekly: () async {
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => CommunityWeekly(storeId: id, api: api, area: s.card!.area),
+            ));
+            if (mounted) await _load();
+          });
+      final inbox = CommunityInboxView(storeId: id, api: api, onChanged: _load);
       return DefaultTabController(
-        length: 3,
+        key: ValueKey('community-tabs-$wide'),
+        length: wide ? 2 : 3,
         child: Scaffold(
           appBar: AppBar(
             title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -119,8 +138,12 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
                 dividerColor: AppColors.line,
                 labelStyle: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
                 tabs: [
-                  const Tab(key: Key('community-tab-feed'), text: '動態'),
-                  Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
+                  if (wide)
+                    Tab(key: const Key('community-tab-feed'), child: _TabLabel('動態・訊息', s.unread.inbox))
+                  else ...[
+                    const Tab(key: Key('community-tab-feed'), text: '動態'),
+                    Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
+                  ],
                   Tab(key: const Key('community-tab-me'), child: _TabLabel('本店', s.unread.comments)),
                 ]),
           ),
@@ -138,18 +161,25 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
               ),
             Expanded(
               child: TabBarView(children: [
-                CommunityFeedView(
-                    storeId: id,
-                    api: api,
-                    onChanged: _load,
-                    canWrite: s.canWrite,
-                    onWeekly: () async {
-                      await Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => CommunityWeekly(storeId: id, api: api, area: s.card!.area),
-                      ));
-                      if (mounted) await _load();
-                    }),
-                CommunityInboxView(storeId: id, api: api, onChanged: _load),
+                if (wide)
+                  Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Expanded(flex: 3, child: feed),
+                    VerticalDivider(width: 1, color: AppColors.line),
+                    Expanded(
+                      flex: 2,
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+                          child: Text('訊息', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+                        ),
+                        Expanded(child: inbox),
+                      ]),
+                    ),
+                  ])
+                else ...[
+                  feed,
+                  inbox,
+                ],
                 _MyStoreView(storeId: id, status: s, api: api, onChanged: _load),
               ]),
             ),
@@ -227,16 +257,21 @@ class _CardFields extends StatefulWidget {
 
 class _CardFieldsState extends State<_CardFields> {
   late final _name = TextEditingController(text: widget.initial.name);
-  late final _area = TextEditingController(text: widget.initial.area);
+  late final (String, String)? _split = splitTwArea(widget.initial.area);
+  late String? _city = _split?.$1;
+  late String? _district = _split?.$2;
+
+  /// 舊名片的區域對不上選單時，沒重選前照舊保留原本的字
+  late final String _legacyArea = _split == null ? widget.initial.area.trim() : '';
+  String get _areaText => _city != null && _district != null ? '$_city$_district' : (_city == null ? _legacyArea : '');
   late final _intro = TextEditingController(text: widget.initial.intro ?? '');
   late String _kind = widget.initial.kind;
 
-  void _emit() => widget.onChanged(CommunityCard(name: _name.text, area: _area.text, kind: _kind, intro: _intro.text));
+  void _emit() => widget.onChanged(CommunityCard(name: _name.text, area: _areaText, kind: _kind, intro: _intro.text));
 
   @override
   void dispose() {
     _name.dispose();
-    _area.dispose();
     _intro.dispose();
     super.dispose();
   }
@@ -253,12 +288,48 @@ class _CardFieldsState extends State<_CardFields> {
         decoration: InputDecoration(labelText: '對外店名', errorText: p['name']),
       ),
       const SizedBox(height: 8),
-      TextField(
-        key: const Key('community-area'),
-        controller: _area,
-        maxLength: 12,
-        onChanged: (_) => _emit(),
-        decoration: InputDecoration(labelText: '區域', helperText: '只填到區，不放地址', errorText: p['area']),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            key: const Key('community-city'),
+            initialValue: _city,
+            isExpanded: true,
+            menuMaxHeight: 360,
+            decoration: InputDecoration(labelText: '縣市', errorText: p['area'] != null && _city == null ? p['area'] : null),
+            items: [for (final c in twDistricts.keys) DropdownMenuItem(value: c, child: Text(c))],
+            onChanged: (v) {
+              setState(() {
+                _city = v;
+                _district = null;
+              });
+              _emit();
+            },
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: DropdownButtonFormField<String>(
+            // 換縣市時整個重建，選項才會跟著換
+            key: ValueKey('community-district-$_city'),
+            initialValue: _district,
+            isExpanded: true,
+            menuMaxHeight: 360,
+            decoration: InputDecoration(labelText: '區', errorText: p['area'] != null && _city != null ? p['area'] : null),
+            items: [for (final d in twDistricts[_city] ?? const <String>[]) DropdownMenuItem(value: d, child: Text(d))],
+            onChanged: _city == null
+                ? null
+                : (v) {
+                    setState(() => _district = v);
+                    _emit();
+                  },
+          ),
+        ),
+      ]),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+        child: Text(
+            _legacyArea.isNotEmpty && _city == null ? '目前名片寫的是「$_legacyArea」，選好縣市和區就會換成新的寫法。' : '只放到區，別家店看不到地址。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
       ),
       const SizedBox(height: 12),
       Text('類型', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

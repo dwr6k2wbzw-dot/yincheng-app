@@ -28,9 +28,25 @@ Future<List<Uint8List>> pickCommunityPhotos(int remaining, {Future<void>? cancel
   final finish = done.toJS;
   input.addEventListener('change', finish);
   input.addEventListener('cancel', finish);
+  // 有些瀏覽器（較舊的 iOS Safari、部分 Android）按「取消」不會發 cancel 事件，
+  // 畫面會一直停在「處理照片中」。選檔視窗關掉、頁面拿回焦點後等一下，還是沒有檔案就當成取消（12/20 實測）。
+  Timer? focusWait;
+  void regained(web.Event _) {
+    focusWait?.cancel();
+    focusWait = Timer(const Duration(milliseconds: 1500), () {
+      final files = input.files;
+      if (!picked.isCompleted && (files == null || files.length == 0)) picked.complete();
+    });
+  }
+
+  final onFocus = regained.toJS;
   web.document.body!.append(input);
   try {
     input.click();
+    // 等選檔視窗真的打開後才開始聽，避免點下去的那一刻就被當成取消
+    Timer(const Duration(milliseconds: 600), () {
+      if (!picked.isCompleted) web.window.addEventListener('focus', onFocus);
+    });
     await picked.future.timeout(const Duration(minutes: 4), onTimeout: () => throw const FormatException('選取照片逾時，請再選一次。'));
     if (cancelled) return const [];
     final files = input.files;
@@ -52,6 +68,8 @@ Future<List<Uint8List>> pickCommunityPhotos(int remaining, {Future<void>? cancel
     }
     return photos;
   } finally {
+    focusWait?.cancel();
+    web.window.removeEventListener('focus', onFocus);
     input.removeEventListener('change', finish);
     input.removeEventListener('cancel', finish);
     input.remove();

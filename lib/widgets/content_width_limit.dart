@@ -42,5 +42,13 @@ const saasColumnWidth = 880.0;
 Widget pageWidthLimit(PageRoute<dynamic> route, Widget child) {
   final name = route.settings.name;
   if (name == '/' || name == '/kiosk') return child;
+  // 掌櫃商圈電腦上分左右兩欄，自己決定寬度（12/20 實測：880 一欄兩側都空著）
+  if (name == communityRouteName) return ContentWidthLimit(maxWidth: communityWideWidth, child: child);
   return ContentWidthLimit(maxWidth: saasColumnWidth, child: child);
 }
+
+/// 掌櫃商圈的頁面名稱（[pageWidthLimit] 認這個名字放寬）
+const communityRouteName = '/community';
+
+/// 掌櫃商圈在電腦上最寬多少（左邊動態、右邊訊息）
+const communityWideWidth = 1240.0;
