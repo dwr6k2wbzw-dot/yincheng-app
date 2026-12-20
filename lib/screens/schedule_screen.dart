@@ -1694,11 +1694,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   style: TextStyle(fontSize: AppType.small, height: 1.2, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: color)),
             ),
           );
-      Widget sum(String t, {Color? color}) => SizedBox(
-            width: sumW,
-            child: FittedBox(fit: BoxFit.scaleDown, child: Text(t, textAlign: TextAlign.center, maxLines: 1,
-                softWrap: false, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted))),
-          );
+      // 原版右側合計照欄寬換行。系統放大字體時才縮放，避免班表列被拉得過高。
+      final enlarged = MediaQuery.textScalerOf(context).scale(AppType.small) > AppType.small;
+      Widget sum(String t, {Color? color}) {
+        final text = Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted));
+        return SizedBox(width: sumW, child: enlarged ? FittedBox(fit: BoxFit.scaleDown, child: text) : text);
+      }
       String? markAt(_Col c, ShiftPerson p) => c.ok ? c.data!.mark(p.id, c.day!) : null;
       // 看天數的店（隱城）：這週兼職的班全是時段時，兼職也照時段算時數（0174；跨夜算到隔天）；有 V／O 就照舊算班數
       final partHours = _codeHours != null ||
@@ -1826,21 +1827,26 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 final label = date == null
                     ? ''
                     : (spans && (i == 0 || date.day == 1) ? '${date.month}/${date.day}' : '${date.day}');
+                final focused = date != null && date == _focusDay;
+                final header = Column(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+                  Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: isToday ? AppColors.onPrimary : AppColors.muted)),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(label,
+                        style: TextStyle(
+                            fontSize: AppType.small,
+                            fontWeight: FontWeight.w700,
+                            color: isToday ? AppColors.onPrimary : null)),
+                  ),
+                ]);
                 return cell(
-                  FittedBox(fit: BoxFit.scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Text(wd[i], style: TextStyle(fontSize: AppType.micro, color: isToday ? AppColors.onPrimary : AppColors.muted)),
-                    FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: Text(label,
-                          style: TextStyle(
-                              fontSize: AppType.small,
-                              fontWeight: FontWeight.w700,
-                              color: isToday ? AppColors.onPrimary : null)),
-                    ),
-                  ])),
+                  // 保留原版日期的字級和位置。行高稍高於格子時讓字型的下緣留白延伸到間距。
+                  enlarged || focused
+                      ? FittedBox(fit: BoxFit.scaleDown, child: header)
+                      : OverflowBox(alignment: Alignment.topCenter, minHeight: 36, maxHeight: double.infinity, child: header),
                   h: 36,
                   bg: isToday ? AppColors.primary : null,
-                  border: date != null && date == _focusDay ? Border.all(color: AppColors.warn, width: 2) : null,
+                  border: focused ? Border.all(color: AppColors.warn, width: 2) : null,
                   onTap: c.ok && _canEdit ? () => _tapNote(c) : null,
                 );
               }(),
