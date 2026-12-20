@@ -17,6 +17,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/open_api.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
+import 'package:yincheng_ops/screens/more_screen.dart' show OpenApiMenuIcon;
 import 'package:yincheng_ops/screens/purchases_screen.dart';
 import 'package:yincheng_ops/screens/reservations_screen.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
@@ -246,6 +247,8 @@ void main() {
       await _pump(tester, Role.owner, saas: saas, withApi: true);
       await _openMenu(tester);
       expect(entry, findsOneWidget);
+      final icon = find.descendant(of: entry, matching: find.byType(OpenApiMenuIcon));
+      expect(tester.getSize(icon), const Size.square(24));
       await tester.ensureVisible(entry);
       await tester.pumpAndSettle();
       await tester.tap(entry);
