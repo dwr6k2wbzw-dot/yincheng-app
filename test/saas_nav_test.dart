@@ -246,6 +246,7 @@ void main() {
       await _pump(tester, Role.owner, saas: saas, withApi: true);
       await _openMenu(tester);
       expect(entry, findsOneWidget);
+      expect(find.descendant(of: entry, matching: find.byIcon(Icons.share_outlined)), findsOneWidget);
       await tester.ensureVisible(entry);
       await tester.pumpAndSettle();
       await tester.tap(entry);
