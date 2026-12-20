@@ -597,7 +597,7 @@ class _CheckEntry extends StatelessWidget {
           leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
           title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
           subtitle: Text(vendor == null
-              ? '${month.month} 月・填總額、匯入帳單或逐張核對'
+              ? '${month.month} 月・輸入廠商請款金額、匯入帳單或逐張核對'
               : '${month.month} 月・這家廠商的全部進貨類別'),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {

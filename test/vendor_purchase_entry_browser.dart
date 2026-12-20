@@ -16,7 +16,8 @@ class _PurchaseDemo extends DemoRepository {
 
 void registerVendorPurchaseEntryBrowserTests() {
   test('說明能找到輸入總額和進貨核銷的差別', () {
-    expect(searchFaq('只填總額').first.$2, contains('填總額'));
+    expect(searchFaq('只填總額').first.$2, contains('廠商名稱旁的「輸入廠商請款金額」'));
+    expect(searchFaq('輸入廠商請款金額').first.$2, contains('進貨合計'));
     expect(searchFaq('進貨已核銷').first.$2, contains('不會自動轉帳'));
   });
 

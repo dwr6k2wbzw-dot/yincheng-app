@@ -14,9 +14,10 @@ const _vendor = '範例食材行';
 final _month = DateTime(2025, 10);
 
 class _QuickRepo extends DemoRepository {
-  _QuickRepo({this.legacy = false, this.merged = false});
+  _QuickRepo({this.legacy = false, this.merged = false, this.vendorName = _vendor});
   final bool legacy;
   final bool merged;
+  final String vendorName;
   double amount = 1200;
 
   @override
@@ -27,13 +28,13 @@ class _QuickRepo extends DemoRepository {
 
   @override
   Future<List<PayableVendorMerge>> payableVendorMerges(String storeId) async => [
-    if (merged) PayableVendorMerge(name: _vendor, target: '合併收款行', fromMonth: _month),
+    if (merged) PayableVendorMerge(name: vendorName, target: '合併收款行', fromMonth: _month),
   ];
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async => [
     if (month == _month)
-      for (final name in [_vendor, if (legacy) '另一家'])
+      for (final name in [vendorName, if (legacy) '另一家'])
         Purchase(
           id: 'quick-$name', purchaseDate: DateTime(2025, 10, 3), categoryCode: 'food',
           supplierName: name, vendorSlipNo: '007', amount: amount, paidBy: 'vendor',
@@ -88,8 +89,11 @@ Future<void> _close(WidgetTester tester) async {
 
 void registerVendorQuickBrowserTests() {
   group('手機只確認應付總額', () {
-    testWidgets('切月後返回，先退回清單，再把月份帶回原頁', (tester) async {
+    testWidgets('390 寬請款按鈕緊接廠商名，點名稱仍進明細，切月後可帶回原頁', (tester) async {
       SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
       DateTime? returned;
       final member = Membership(storeId: 'quick-store', storeName: '範例店', role: Role.owner, displayName: '測試者');
       await tester.pumpWidget(AppScope(
@@ -108,7 +112,18 @@ void registerVendorQuickBrowserTests() {
       ));
       await tester.tap(find.text('開啟對帳'));
       await tester.pumpAndSettle();
-      await _tap(tester, 'check-open-$_vendor');
+      final name = tester.getRect(find.text(_vendor));
+      final fill = _key('check-fill-$_vendor');
+      expect(find.descendant(of: fill, matching: find.text('輸入廠商請款金額')), findsOneWidget);
+      final button = tester.getRect(fill);
+      expect(name.center.dy, inInclusiveRange(button.top, button.bottom));
+      expect(button.left, greaterThanOrEqualTo(name.right));
+      expect(button.right, lessThan(tester.getTopLeft(find.text(r'$1,200')).dx));
+      expect(find.text('進貨合計'), findsOneWidget);
+      await tester.tap(find.text(_vendor));
+      await tester.pumpAndSettle();
+      expect(_key('check-quick'), findsOneWidget);
+      expect(_key('quick-amount'), findsNothing);
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(_key('check-open-$_vendor'), findsOneWidget);
@@ -117,6 +132,17 @@ void registerVendorQuickBrowserTests() {
       await tester.pageBack();
       await tester.pumpAndSettle();
       expect(returned, DateTime(2025, 9));
+      await _close(tester);
+    });
+
+    testWidgets('320 寬長廠商名與大額進貨，請款按鈕仍在金額左側且可直接輸入', (tester) async {
+      const longName = '範例生鮮食材進口貿易股份有限公司北區營業處';
+      final repo = _QuickRepo(vendorName: longName)..amount = 987654321;
+      await _open(tester, repo, vendor: null);
+      final button = tester.getRect(_key('check-fill-$longName'));
+      expect(button.right, lessThan(tester.getTopLeft(find.text(r'$987,654,321')).dx));
+      await _tap(tester, 'check-fill-$longName');
+      expect(_key('quick-amount'), findsOneWidget);
       await _close(tester);
     });
 
@@ -148,6 +174,9 @@ void registerVendorQuickBrowserTests() {
       expect(_key('check-payables'), findsOneWidget);
       await _tap(tester, 'check-another');
       expect(find.text('已確認 2 / 2 家'), findsOneWidget);
+      expect(_key('check-fill-$_vendor'), findsNothing);
+      expect(find.text('本期應付'), findsOneWidget);
+      expect(find.text(r'$1,190'), findsOneWidget);
       await tester.tap(find.byTooltip('上個月'));
       await tester.pumpAndSettle();
       expect(find.text('2025 年 9 月'), findsOneWidget);

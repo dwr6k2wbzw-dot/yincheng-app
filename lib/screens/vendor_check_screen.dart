@@ -28,6 +28,8 @@ part 'vendor_check_quick.dart';
 part 'vendor_check_widgets.dart';
 part 'vendor_check_review.dart';
 
+const _quickEntryLabel = '輸入廠商請款金額';
+
 /// 同一廠商、帳期只維護一份對帳紀錄。不在此畫面直接寫進貨或付款。
 class VendorCheckScreen extends StatefulWidget {
   const VendorCheckScreen({
@@ -493,6 +495,10 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       (item['legacy_month'] == true && item['vendor'] != null && (item['count'] as int) > 0);
 
   Widget _overview() {
+    final readOnly = storeReadOnly(context);
+    bool canFill(Map<String, dynamic> item) =>
+        item['vendor'] != null && item['status'] != 'done' && item['quick_supported'] == true &&
+        item['locked'] != true && (_owner || item['quick_cents'] == null) && !readOnly;
     final done = _vendors.where((v) => v['status'] == 'done' || _legacyListed(v)).length;
     final assigned = _vendors.where((v) => v['vendor'] != null).length;
     final unassigned = _vendors.where((v) => v['vendor'] == null)
@@ -520,9 +526,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               if (assigned > 0) _progress(done, assigned) else _gap,
               if (unassigned > 0) _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
               _hint(_vendors.isEmpty ? '收到帳單了嗎？從「其他廠商」填入廠商名稱。'
-                  : _vendors.any((e) => e['quick_supported'] == true)
-                      ? '只想確認本期金額，按「填總額」。要比對帳單或逐張核對，點廠商。'
-                      : '選一家廠商，用電子帳單或紙本接著核對。'),
+                  : _vendors.any(canFill)
+                      ? '免逐筆核對，按「$_quickEntryLabel」。要核對明細，點廠商名稱。'
+                      : '點廠商名稱查看對帳明細。'),
             ],
           ));
         }
@@ -537,8 +543,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         final draft = item['quick_draft_cents'] as int?;
         final book = item['cents'] as int;
         final legacy = _legacyListed(item);
-        final canFill = name != null && !confirmed && item['quick_supported'] == true && item['locked'] != true &&
-            (_owner || item['quick_cents'] == null) && !storeReadOnly(context);
+        final showEntry = canFill(item);
         final (status, color) = switch (item['status']) {
           'stale' => ('進貨已變更，請重查', AppColors.warn),
           _ when legacy => ('已按進貨合計確認', AppColors.muted),
@@ -555,28 +560,43 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             key: name == null ? null : ValueKey('vendor-check-open-$name'),
             onTap: name == null ? null : () => _select(name),
             child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 16),
-              child: Row(children: [
-                Expanded(flex: 6, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(name ?? '尚未填寫廠商', style: _heading),
-                  const SizedBox(height: 5),
+              padding: EdgeInsets.symmetric(vertical: showEntry ? 9 : 16),
+              child: LayoutBuilder(builder: (context, bounds) => Row(children: [
+                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  // 操作跟著廠商名稱走。名稱太長時，按鈕在左欄換行，金額保持靠右。
+                  Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                    Text(name ?? '尚未填寫廠商', style: _heading),
+                    if (showEntry)
+                      OutlinedButton(
+                        key: ValueKey('vendor-check-fill-$name'),
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 36),
+                          tapTargetSize: MaterialTapTargetSize.padded,
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                          side: BorderSide(color: AppColors.line),
+                        ),
+                        onPressed: () => _select(name, quick: true),
+                        child: const Text(_quickEntryLabel),
+                      ),
+                  ]),
+                  if (!showEntry) const SizedBox(height: 5),
                   _hint(name == null ? '請先回進貨補上廠商' : '${item['count']} 筆・$status', color: color),
                   if (draft != null && !confirmed) _hint('草稿 ${_cash(draft)}', color: AppColors.primary),
                   if (quick != null && quick != book)
                     _hint(item['count'] == 0 ? '未登進貨' : '差 ${_cash((quick - book).abs())} 待查', color: AppColors.warn),
                 ])),
-                const SizedBox(width: 8),
-                Flexible(flex: 4, child: Align(alignment: Alignment.centerRight,
-                    child: _amount(quick ?? book, size: AppType.title))),
-                if (canFill)
-                  TextButton(
-                    key: ValueKey('vendor-check-fill-$name'),
-                    onPressed: () => _select(name, quick: true),
-                    child: const Text('填總額'),
-                  )
-                else if (name != null)
+                const SizedBox(width: 12),
+                ConstrainedBox(
+                  constraints: BoxConstraints(maxWidth: bounds.maxWidth * .4),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                    _hint(quick == null ? '進貨合計' : '本期應付'),
+                    const SizedBox(height: 3),
+                    _amount(quick ?? book, size: AppType.title),
+                  ]),
+                ),
+                if (!showEntry && name != null)
                   Icon(Icons.chevron_right, color: AppColors.muted),
-              ]),
+              ])),
             ),
           ),
         ]);
@@ -782,7 +802,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
             _hint('已按整月進貨合計確認，未逐筆核對。'),
           if (v.quickSupported && !_locked) ...[
             const SizedBox(height: 6),
-            _button('只填應付總額', () => _quick(v), icon: Icons.payments_outlined, key: const Key('vendor-check-quick')),
+            _button(_quickEntryLabel, () => _quick(v), icon: Icons.payments_outlined, key: const Key('vendor-check-quick')),
             if (v.quickDraftCents != null)
               _hint('草稿 ${_cash(v.quickDraftCents!)}・尚未採用這個金額', color: AppColors.primary)
             else if (v.quickCents != null)
