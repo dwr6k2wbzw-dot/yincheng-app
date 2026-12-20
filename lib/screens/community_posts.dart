@@ -460,42 +460,49 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
             ])),
           ),
         if (!widget.mine)
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-            child: Row(children: [
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: FilterChip(
-                  key: const Key('community-local'),
-                  avatar: Icon(Icons.near_me_outlined, size: 16, color: _local ? AppColors.onPrimary : AppColors.primary),
-                  showCheckmark: false,
-                  selectedColor: AppColors.primary,
-                  labelStyle: TextStyle(color: _local ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
-                  shape: const StadiumBorder(),
-                  label: const Text('同區'),
-                  tooltip: '只看跟本店同一區的店家',
-                  selected: _local,
-                  onSelected: (_) => _toggleLocal(),
+          // 電腦上跟搜尋框、貼文同一欄靠左（12/20 預覽）
+          Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: communityColumn(SizedBox(
+                width: double.infinity,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(0, 10, 0, 8),
+                  child: Row(children: [
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        key: const Key('community-local'),
+                        avatar: Icon(Icons.near_me_outlined, size: 16, color: _local ? AppColors.onPrimary : AppColors.primary),
+                        showCheckmark: false,
+                        selectedColor: AppColors.primary,
+                        labelStyle: TextStyle(color: _local ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                        shape: const StadiumBorder(),
+                        label: const Text('同區'),
+                        tooltip: '只看跟本店同一區的店家',
+                        selected: _local,
+                        onSelected: (_) => _toggleLocal(),
+                      ),
+                    ),
+                    Container(width: 1, height: 22, margin: const EdgeInsets.only(right: 8), color: AppColors.line),
+                    for (final (key, label) in [(null, '全部'), ...communityCategories.entries.map((e) => (e.key, e.value))])
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          key: Key('community-cat-${key ?? 'all'}'),
+                          showCheckmark: false,
+                          selectedColor: AppColors.primary,
+                          labelStyle:
+                              TextStyle(color: _category == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                          shape: const StadiumBorder(),
+                          label: Text(label),
+                          selected: _category == key,
+                          onSelected: (_) => _pick(key),
+                        ),
+                      ),
+                  ]),
                 ),
-              ),
-              Container(width: 1, height: 22, margin: const EdgeInsets.only(right: 8), color: AppColors.line),
-              for (final (key, label) in [(null, '全部'), ...communityCategories.entries.map((e) => (e.key, e.value))])
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    key: Key('community-cat-${key ?? 'all'}'),
-                    showCheckmark: false,
-                    selectedColor: AppColors.primary,
-                    labelStyle: TextStyle(color: _category == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
-                    shape: const StadiumBorder(),
-                    label: Text(label),
-                    selected: _category == key,
-                    onSelected: (_) => _pick(key),
-                  ),
-                ),
-            ]),
-          ),
+              ))),
         Expanded(child: list),
       ]),
     );
