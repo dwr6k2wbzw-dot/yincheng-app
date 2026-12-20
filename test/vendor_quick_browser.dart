@@ -146,6 +146,15 @@ void registerVendorQuickBrowserTests() {
       await _close(tester);
     });
 
+    testWidgets('進貨都沒填廠商時，只提示先補廠商，不指向不存在的按鈕', (tester) async {
+      await _open(tester, _QuickRepo(vendorName: ''), vendor: null);
+      expect(find.text('1 筆進貨未填廠商'), findsOneWidget);
+      expect(find.text('請先回進貨補上廠商'), findsOneWidget);
+      expect(find.textContaining('點廠商名稱'), findsNothing);
+      expect(find.textContaining('輸入廠商請款金額'), findsNothing);
+      await _close(tester);
+    });
+
     testWidgets('清單直接填入，拒絕無效金額，差額可返回修正，確認後可繼續下一家', (tester) async {
       final service = await _open(tester, _QuickRepo(legacy: true), vendor: null);
       await _tap(tester, 'check-fill-$_vendor');

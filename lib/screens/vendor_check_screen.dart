@@ -521,14 +521,18 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               ),
               _hint(widget.membership.storeName),
               const SizedBox(height: 8),
-              Text(_vendors.isEmpty ? '本月還沒有月結進貨' : '已確認 $done / $assigned 家',
+              Text(assigned > 0 ? '已確認 $done / $assigned 家'
+                  : unassigned > 0 ? '$unassigned 筆進貨未填廠商' : '本月還沒有月結進貨',
                   style: _digits.copyWith(fontSize: AppType.display)),
               if (assigned > 0) _progress(done, assigned) else _gap,
-              if (unassigned > 0) _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
-              _hint(_vendors.isEmpty ? '收到帳單了嗎？從「其他廠商」填入廠商名稱。'
-                  : _vendors.any(canFill)
-                      ? '免逐筆核對，按「$_quickEntryLabel」。要核對明細，點廠商名稱。'
-                      : '點廠商名稱查看對帳明細。'),
+              if (assigned > 0 && unassigned > 0)
+                _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
+              if (_vendors.isEmpty)
+                _hint('收到帳單了嗎？從「其他廠商」填入廠商名稱。')
+              else if (assigned > 0)
+                _hint(_vendors.any(canFill)
+                    ? '免逐筆核對，按「$_quickEntryLabel」。要核對明細，點廠商名稱。'
+                    : '點廠商名稱查看對帳明細。'),
             ],
           ));
         }
