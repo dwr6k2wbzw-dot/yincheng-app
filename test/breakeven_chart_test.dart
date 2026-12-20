@@ -59,7 +59,7 @@ void main() {
     expect(isMonthEnded(DateTime(2025, 12), taipei), isTrue);
   });
 
-  Widget chart({double? breakeven, double? target, int days = 20, bool auto = false}) => MaterialApp(
+  Widget chart({double? breakeven, double? target, int days = 20, bool auto = false, VoidCallback? onTapTarget}) => MaterialApp(
         home: Scaffold(
           body: SizedBox(
             width: 360,
@@ -71,10 +71,19 @@ void main() {
               breakeven: breakeven,
               breakevenAuto: auto,
               target: target,
+              onTapTarget: onTapTarget,
             ),
           ),
         ),
       );
+
+  testWidgets('老闆能設定目標但尚未設定時，打平線照常顯示且不出現空目標按鈕', (t) async {
+    await t.pumpWidget(chart(breakeven: 300000, onTapTarget: () {}));
+    expect(t.takeException(), isNull);
+    expect(find.text('打平（手動）300,000'), findsOneWidget);
+    expect(find.byKey(const Key('target-line')), findsNothing);
+    expect(find.byKey(const Key('target-label')), findsNothing);
+  });
 
   testWidgets('有打平、目標：線旁寫名稱和金額，標出過打平的那天', (t) async {
     await t.pumpWidget(chart(breakeven: 300000, target: 480000));
