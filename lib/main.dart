@@ -8,6 +8,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'app_state.dart';
 import 'config.dart';
 import 'data/demo_repository.dart';
+import 'data/attendance_models.dart' show PayRate;
+import 'data/models.dart' show ShiftPerson, Membership, Role;
+import 'screens/payroll_screen.dart';
 import 'data/repository.dart';
 import 'data/row_cache.dart';
 import 'data/supabase_repository.dart';
@@ -56,7 +59,33 @@ Future<void> _start() async {
     _ycStage = '日期格式完成，連線 Supabase 中';
     final Repository repo;
     if (AppConfig.demo) {
-      repo = DemoRepository();
+      final demo = DemoRepository();
+      if (Uri.base.queryParameters['auto'] == '1') {
+        await demo.signUp('sample@demo', 'demo-preview');
+        final store = await demo.signupCreateStore('月光小店', '店主');
+        await demo.setPayrollOvertime(store, 'lsa', 200);
+        await demo.setPayrollCompany(store, '月光餐飲有限公司');
+        final month = DateTime(2026, 11);
+        for (final name in ['小安', '小禾']) {
+          await demo.saveShiftPerson(store, ShiftPerson(id: '', name: name, kind: 'part'), isNew: true);
+          final id = (await demo.shiftMonth(store, month)).people.singleWhere((v) => v.name == name).id;
+          await demo.addPayRate(store, id, PayRate(id: '', effectiveFrom: month, payType: 'hourly', amount: 200));
+          final slots = name == '小安'
+              ? ['17:00-00:00','17:00-00:00']
+              : ['11:00-18:00','11:00-17:00','11:00-17:00','11:00-17:00'];
+          for (final (i, slot) in slots.indexed) {
+            await demo.setShift(store, id, DateTime(2026, 11, i + 2), slot);
+          }
+        }
+        await demo.preparePayroll(store, month);
+        final owner = Membership(storeId: store, storeName: '月光小店', role: Role.owner, displayName: '店主');
+        AppColors.p = StorePalette.gold;
+        runApp(AppScope(state: AppState(demo), child: MaterialApp(
+          debugShowCheckedModeBanner: false, theme: buildTheme(StorePalette.gold),
+          home: PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month))));
+        return;
+      }
+      repo = demo;
     } else {
       // 忘記密碼信裡的連結（網址帶 reset=1）：Supabase 初始化會把網址上的登入資料用掉，先記下來
       SupabaseRepository.recoveryLink = Uri.base.queryParameters['reset'] == '1';
