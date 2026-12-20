@@ -919,7 +919,7 @@ void main() {
       expect(find.byKey(const Key('community-tab-inbox')), findsNothing);
       expect(find.text('動態・訊息'), findsOneWidget);
       expect(find.byKey(const Key('community-tab-me')), findsOneWidget);
-      expect(find.text('訊息'), findsOneWidget, reason: '右欄標題');
+      expect(find.byType(VerticalDivider), findsOneWidget, reason: '左右兩欄');
     });
 
     testWidgets('貼文內頁：留言、私訊這家店（從貼文邀請）、檢舉要選原因', (t) async {

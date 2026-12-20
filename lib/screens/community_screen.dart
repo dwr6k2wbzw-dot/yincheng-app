@@ -165,16 +165,8 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
                   Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Expanded(flex: 3, child: feed),
                     VerticalDivider(width: 1, color: AppColors.line),
-                    Expanded(
-                      flex: 2,
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                          child: Text('訊息', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w600)),
-                        ),
-                        Expanded(child: inbox),
-                      ]),
-                    ),
+                    // 右欄就是訊息分頁原本的內容（邀請、對話），分頁名稱已經寫了「訊息」
+                    Expanded(flex: 2, child: inbox),
                   ])
                 else ...[
                   feed,
@@ -279,6 +271,8 @@ class _CardFieldsState extends State<_CardFields> {
   @override
   Widget build(BuildContext context) {
     final p = widget.problems;
+    // 區域沒選時用選單的說法；有選但資料庫不收時照原本的訊息
+    final areaError = p['area'] == null ? null : (_areaText.isEmpty ? '請選縣市和區' : p['area']);
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       TextField(
         key: const Key('community-name'),
@@ -295,7 +289,7 @@ class _CardFieldsState extends State<_CardFields> {
             initialValue: _city,
             isExpanded: true,
             menuMaxHeight: 360,
-            decoration: InputDecoration(labelText: '縣市', errorText: p['area'] != null && _city == null ? p['area'] : null),
+            decoration: InputDecoration(labelText: '縣市', errorText: areaError != null && _city == null ? areaError : null),
             items: [for (final c in twDistricts.keys) DropdownMenuItem(value: c, child: Text(c))],
             onChanged: (v) {
               setState(() {
@@ -314,7 +308,7 @@ class _CardFieldsState extends State<_CardFields> {
             initialValue: _district,
             isExpanded: true,
             menuMaxHeight: 360,
-            decoration: InputDecoration(labelText: '區', errorText: p['area'] != null && _city != null ? p['area'] : null),
+            decoration: InputDecoration(labelText: '區', errorText: areaError != null && _city != null ? areaError : null),
             items: [for (final d in twDistricts[_city] ?? const <String>[]) DropdownMenuItem(value: d, child: Text(d))],
             onChanged: _city == null
                 ? null
@@ -325,12 +319,12 @@ class _CardFieldsState extends State<_CardFields> {
           ),
         ),
       ]),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-        child: Text(
-            _legacyArea.isNotEmpty && _city == null ? '目前名片寫的是「$_legacyArea」，選好縣市和區就會換成新的寫法。' : '只放到區，別家店看不到地址。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
-      ),
+      if (areaError == null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+          child: Text(_legacyArea.isNotEmpty && _city == null ? '目前名片寫的是「$_legacyArea」，選好縣市和區就會換成新的寫法。' : '只放到區，別家店看不到地址。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
+        ),
       const SizedBox(height: 12),
       Text('類型', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       const SizedBox(height: 8),
