@@ -219,14 +219,14 @@ class _QuickEntryState extends State<_QuickEntry> {
       dirty: () => _field.text != _input(_existing),
       busy: _sending,
       child: Scaffold(
-        appBar: AppBar(title: const Text('只填應付總額')),
+        appBar: AppBar(title: const Text(_quickEntryLabel)),
         body: SafeArea(top: false, child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(18, 8, 18, 30),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             _hint(_where),
             Text(_v.vendor, style: _heading.copyWith(fontSize: AppType.heading)),
             _gap,
-            _hint('請填這家廠商本期要付的金額，不含上期欠款。已扣的折讓或預付款不用再扣。'),
+            _hint('請照廠商帳單填本期應付金額，不含上期欠款。已扣的折讓或預付款不用再扣。'),
             if (widget.owner)
               FutureBuilder<String?>(
                 future: widget.groupNote,

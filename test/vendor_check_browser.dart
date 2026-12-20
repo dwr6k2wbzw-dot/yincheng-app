@@ -101,7 +101,9 @@ void registerVendorCheckBrowserTests() {
       final member = _member(Role.owner);
       final service = VendorCheckService(membership: member, month: _month, repo: repo);
       await _show(tester, repo, member, overview: true);
-      await _tap(tester, 'open-$_vendor');
+      await tester.tap(find.text(_vendor));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
       expect(find.text('0001'), findsOneWidget);
       expect(_button('finish'), findsNothing);
       await _tap(tester, 'skip');
