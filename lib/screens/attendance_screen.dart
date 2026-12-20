@@ -266,34 +266,27 @@ class _AttendanceCardState extends State<AttendanceCard> {
           final last = me.lastPunchedAt;
           // 老闆帳號：只留出勤管理、薪資，不放自己的打卡狀態與密碼
           final mine = me.personId != null && !_owner;
-          // 管理者仍照權限與所選月份開薪資，收合時也能一鍵進入。
-          final quickPay = !_open && me.canManage && _payrollOk && !me.bindingPending &&
-              (!mine || MediaQuery.sizeOf(context).width >= 420) && MediaQuery.textScalerOf(context).scale(16) <= 21;
           return Padding(
             padding: const EdgeInsets.only(top: 8),
             child: SectionCard(
-              padding: quickPay ? const EdgeInsets.symmetric(horizontal: 12, vertical: 4) : const EdgeInsets.all(16),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Row(children: [
-                  Expanded(child: InkWell(
-                    onTap: _toggle,
-                    child: Row(children: [
-                      Icon(Icons.dialpad, color: AppColors.primary),
-                      const SizedBox(width: 8),
-                      Expanded(
-                          child: Text(
-                              attendanceCardTitle(
-                                  canManage: me.canManage, payroll: _payrollOk, mine: mine && !me.bindingPending),
-                              style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
-                      if (mine)
-                        Text(me.onShift ? '上班中' : '未上班',
-                            style: TextStyle(color: me.onShift ? AppColors.good : AppColors.muted, fontSize: AppType.small)),
-                      Icon(_open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
-                    ]),
-                  )),
-                  if (quickPay) _payrollButtons(me).first,
-                ]),
-                if (!quickPay || mine) const SizedBox(height: 6),
+                InkWell(
+                  onTap: _toggle,
+                  child: Row(children: [
+                    Icon(Icons.dialpad, color: AppColors.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text(
+                            attendanceCardTitle(
+                                canManage: me.canManage, payroll: _payrollOk, mine: mine && !me.bindingPending),
+                            style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
+                    if (mine)
+                      Text(me.onShift ? '上班中' : '未上班',
+                          style: TextStyle(color: me.onShift ? AppColors.good : AppColors.muted, fontSize: AppType.small)),
+                    Icon(_open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                  ]),
+                ),
+                const SizedBox(height: 6),
                 if (AppScope.of(context).kiosk?.storeId == widget.membership.storeId)
                   Text('這是店裡的打卡用帳號：打卡請用第一頁「打卡」，輸入自己的 4 位數密碼',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
@@ -344,7 +337,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   ),
                 // 收起來時說裡面有什麼（薪資、員工資料、薪資單都收在這張卡片裡，只看到「打卡」兩個字找不到）
-                if (!quickPay && !_open && AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
+                if (!_open && AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
                   if (attendanceCardHint(
                           canManage: me.canManage,
                           payroll: _payrollOk,

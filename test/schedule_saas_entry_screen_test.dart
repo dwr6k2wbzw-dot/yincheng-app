@@ -77,15 +77,16 @@ void main() {
       }
     });
 
-    testWidgets('老闆在收合與展開的打卡卡片都能直接開啟當月薪資', (tester) async {
+    testWidgets('打卡卡片收合時顯示提示，展開才顯示出勤管理和當月薪資', (tester) async {
       final (repo, ms) = await signIn(tester);
       await pump(tester, repo, ms.singleWhere((m) => m.storeId == 'yc'));
-      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
-      expect(find.text('出勤管理、薪資在這裡'), findsNothing);
+      expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsNothing);
+      expect(find.text('出勤管理、薪資在這裡'), findsOneWidget);
       expect(find.textContaining('員工資料'), findsNothing);
       await tester.tap(find.text('打卡・薪資'));
       await tester.pumpAndSettle();
       expect(find.text('出勤管理、薪資在這裡'), findsNothing, reason: '展開之後按鈕都看得到，不用再說');
+      expect(find.text('出勤管理'), findsOneWidget);
       // 跟著班表正在看的月份（實測 1210 #20）：班表一打開是營業日這個月
       expect(find.widgetWithText(OutlinedButton, payrollEntryLabel(bizMonth())), findsOneWidget);
     });
