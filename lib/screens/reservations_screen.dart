@@ -235,7 +235,9 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
 
   void _reload() {
     markRefreshed();
-    setState(() => _future = _load());
+    setState(() {
+      _future = _load();
+    });
   }
 
   // 從別的分頁、別的 App 切回來馬上重讀（第四份報告 Q14：在訂位頁訂完切回來，原本要隔 20 秒以上才讀）；
@@ -1435,17 +1437,24 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       !hasTitle(raw) &&
       !(widget.existing != null && raw == widget.existing!.name.trim());
 
-  /// 公版的檢查：一次列出全部問題（電話、Email 至少要有一個，老闆 2026-12-03 選只在公版要求；現場客不用）
+  // 店家新增可以不留聯絡方式，日後修改這筆訂位也不用補填。
+  // 既有聯絡方式仍不可全部清空，網路訂位維持原規則。
+  bool get _contactOptional {
+    final r = widget.existing;
+    return r == null || r.walkIn ||
+        (r.source == 'app' && r.phone.trim().isEmpty && (r.email ?? '').trim().isEmpty);
+  }
+
+  /// 公版的檢查：一次列出全部問題。
   bool _checkInline({required String? time, required String raw, required String? title, required String name,
       required String phone, required String email}) {
-    final walkIn = _walkInFor(raw);
     setState(() {
       _timeErr = time == null ? '請選時段' : null;
       _nameErr = _needTitle(raw, title)
           ? '請選先生或小姐'
           : (name.isEmpty ? '請填姓名' : null);
       _phoneErr = reservationPhoneProblem(phone, original: widget.existing?.phone) ??
-          (phone.isEmpty && email.isEmpty && !walkIn ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
+          (!_contactOptional && phone.isEmpty && email.isEmpty ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
     });
     final first = [(_timeErr, _timeKey), (_nameErr, _nameKey), (_phoneErr, _phoneKey)]
         .where((x) => x.$1 != null)
@@ -1805,9 +1814,8 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               onChanged: _inline ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
               decoration: _inline
                   ? InputDecoration(
-                      labelText: '電話',
-                      // 選了「現場客」就不用留（第四批驗收 2026-12-03：提示還寫至少留一個）
-                      helperText: _name.text.trim() == _walkInName ? '現場客可以不留電話' : '電話和 Email 至少留一個',
+                      labelText: _contactOptional ? '電話（選填）' : '電話',
+                      helperText: _contactOptional ? null : '電話和 Email 至少留一個',
                       counterText: '',
                       errorText: _phoneErr,
                       errorMaxLines: 2)
@@ -1817,11 +1825,11 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
               controller: _email,
               maxLength: 120,
               keyboardType: TextInputType.emailAddress,
-              onChanged: _inline ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
+              onChanged: _inline && !_contactOptional ? (_) => _phoneErr == null ? null : setState(() => _phoneErr = null) : null,
               decoration: _inline
                   ? InputDecoration(
-                      labelText: 'Email',
-                      helperText: _editing ? '修改不會另外寄信' : '不寄確認信，會寄當天下午的提醒信',
+                      labelText: _contactOptional ? 'Email（選填）' : 'Email',
+                      helperText: _editing ? '修改不會另外寄信' : '填寫後只寄當天下午的提醒信',
                       counterText: '')
                   : InputDecoration(
                       labelText: _editing ? 'Email（選填；修改不會另外寄信）' : 'Email（選填；不寄確認信，會寄當天下午的提醒信）',
