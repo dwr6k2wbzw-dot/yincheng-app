@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import '../data/community.dart';
@@ -7,6 +8,7 @@ import 'community_access.dart';
 import 'community_photos.dart';
 import '../widgets/common.dart';
 import 'community_inbox.dart' show CommunityThreadScreen;
+import 'community_directory.dart';
 
 /// 掌櫃商圈第 2 階段（ops 0310）：需求布告欄、貼文內頁、發文、別家店的名片、檢舉。
 /// 每篇貼文是一個需求，發文的店可以改成「已解決」；沒有按讚和收藏。網址、電話照字顯示，不會變成連結。
@@ -79,9 +81,37 @@ List<Widget> communityPostTags(CommunityPost p) => [
       else if (p.solved) ...[
         CommunityTag(p.categoryLabel, quiet: true),
         const CommunityTag('已解決', quiet: true),
+      ] else if (p.expired) ...[
+        // 徵求的日期過了、發文的店還沒改已解決（ops 0334）
+        CommunityTag(p.categoryLabel, quiet: true),
+        const CommunityTag('已過期', quiet: true),
       ] else
         CommunityTag(p.categoryLabel, strong: true),
     ];
+
+/// 徵求的日期、時段、人數、薪資：一格一個，有填的才出現
+class CommunityNeedLine extends StatelessWidget {
+  const CommunityNeedLine(this.need, {super.key, this.dim = false});
+  final CommunityNeed need;
+
+  /// 已解決、已過期：字變灰
+  final bool dim;
+  @override
+  Widget build(BuildContext context) {
+    final color = dim ? AppColors.muted : AppColors.text;
+    Widget item(IconData icon, String text) => Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 16, color: dim ? AppColors.muted : AppColors.primary),
+          const SizedBox(width: 5),
+          Text(text, style: TextStyle(fontSize: AppType.small, color: color, fontWeight: FontWeight.w500)),
+        ]);
+    return Wrap(spacing: 14, runSpacing: 6, children: [
+      if (need.dateLabel != null) item(Icons.event_outlined, need.dateLabel!),
+      if (need.time != null) item(Icons.schedule_outlined, need.time!),
+      if (need.people != null) item(Icons.group_outlined, '${need.people} 位'),
+      if (need.pay != null) item(Icons.payments_outlined, need.pay!),
+    ]);
+  }
+}
 
 /// 有未讀時的小紅點（朱紅：等你處理）
 class CommunityDot extends StatelessWidget {
@@ -134,13 +164,7 @@ CommunityNotice communityLoadError(String error, VoidCallback retry) => Communit
 // ---------------------------------------------------------------------
 class CommunityFeedView extends StatefulWidget {
   const CommunityFeedView(
-      {super.key,
-      required this.storeId,
-      required this.api,
-      required this.onChanged,
-      this.mine = false,
-      this.canWrite = true,
-      this.onWeekly});
+      {super.key, required this.storeId, required this.api, required this.onChanged, this.mine = false, this.canWrite = true});
   final String storeId;
   final CommunityApi api;
 
@@ -152,13 +176,20 @@ class CommunityFeedView extends StatefulWidget {
 
   /// 被暫停發言、規範還沒同意新版（ops 0320）：不顯示「發文」，上方提示條說明
   final bool canWrite;
-  final VoidCallback? onWeekly;
   @override
   State<CommunityFeedView> createState() => _CommunityFeedViewState();
 }
 
 class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKeepAliveClientMixin, CommunityVisibility<CommunityFeedView> {
   String? _category;
+
+  /// 只看同區（ops 0334，取代原本的「本週精選」）
+  bool _local = false;
+
+  /// 搜尋標題和內容
+  final _search = TextEditingController();
+  String _q = '';
+  Timer? _searchWait;
   List<CommunityPost>? _posts;
   bool _more = false;
   bool _loadingMore = false;
@@ -181,6 +212,45 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     _load();
   }
 
+  @override
+  void dispose() {
+    _searchWait?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  // 打字停一下再查，不要每個字都問一次資料庫
+  void _typed(String v) {
+    setState(() {}); // 有字才出現清除鈕
+    _searchWait?.cancel();
+    _searchWait = Timer(const Duration(milliseconds: 450), () => _searchNow(v));
+  }
+
+  void _searchNow(String v) {
+    _searchWait?.cancel();
+    final q = v.trim();
+    if (q == _q || !mounted) return;
+    setState(() {
+      _q = q;
+      _posts = null;
+    });
+    _load();
+  }
+
+  void _toggleLocal() {
+    setState(() {
+      _local = !_local;
+      _posts = null;
+    });
+    _load();
+  }
+
+  Future<void> _directory() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => CommunityDirectoryScreen(storeId: widget.storeId, api: widget.api)));
+  }
+
+  bool get _filtered => _local || _q.isNotEmpty;
+
   Future<void> _load() async {
     if (!mounted) return;
     final seq = ++_seq;
@@ -189,7 +259,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
       _error = null;
     });
     try {
-      final page = await widget.api.feed(widget.storeId, category: _category, mine: widget.mine);
+      final page = await widget.api.feed(widget.storeId, category: _category, mine: widget.mine, local: _local, q: _q);
       if (!mounted || seq != _seq) return;
       setState(() {
         _posts = page.posts;
@@ -217,7 +287,8 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     final seq = _seq; // 換分類或重新整理後，舊的「看更多」結果就不要了
     setState(() => _loadingMore = true);
     try {
-      final page = await widget.api.feed(widget.storeId, category: _category, before: posts.last.createdAt, mine: widget.mine);
+      final page =
+          await widget.api.feed(widget.storeId, category: _category, before: posts.last.createdAt, mine: widget.mine, local: _local, q: _q);
       if (!mounted || seq != _seq) return;
       setState(() {
         _posts = [...posts, ...page.posts];
@@ -270,12 +341,27 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     } else if (posts.isEmpty) {
       list = widget.mine
           ? const CommunityNotice(icon: Icons.edit_note_outlined, title: '本店還沒發過貼文', text: '到「動態」按發文，附近的店家都會看到。')
-          : CommunityNotice(
-              icon: Icons.dynamic_feed_outlined,
-              title: _category == null ? '商圈還沒有貼文' : '這個分類還沒有貼文',
-              text: widget.canWrite ? '你可以發第一則，加入的店家都會看到。' : '現在還不能發文，上方有說明。',
-              action: widget.canWrite ? ('發文', _compose) : null,
-            );
+          : _filtered
+              ? CommunityNotice(
+                  icon: Icons.search_off_outlined,
+                  title: _q.isNotEmpty ? '找不到「$_q」' : '同區還沒有貼文',
+                  text: _q.isNotEmpty ? '換個字試試，或看全部的店家。' : '可以看看全部的動態，或打開店家名錄找附近的店。',
+                  action: _q.isNotEmpty
+                      ? (
+                          '清除搜尋',
+                          () {
+                            _search.clear();
+                            _searchNow('');
+                          }
+                        )
+                      : ('看全部', _toggleLocal),
+                )
+              : CommunityNotice(
+                  icon: Icons.dynamic_feed_outlined,
+                  title: _category == null ? '商圈還沒有貼文' : '這個分類還沒有貼文',
+                  text: widget.canWrite ? '你可以發第一則，加入的店家都會看到。' : '現在還不能發文，上方有說明。',
+                  action: widget.canWrite ? ('發文', _compose) : null,
+                );
     } else {
       list = RefreshIndicator(
         onRefresh: _load,
@@ -304,7 +390,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
     }
     return Scaffold(
       backgroundColor: Colors.transparent,
-      bottomNavigationBar: _error != null || widget.mine || (!widget.canWrite && widget.onWeekly == null)
+      bottomNavigationBar: _error != null || widget.mine || !widget.canWrite
           ? null
           : Container(
               decoration: BoxDecoration(color: AppColors.bg, border: Border(top: BorderSide(color: AppColors.line))),
@@ -317,36 +403,83 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
                         heightFactor: 1,
                         child: ConstrainedBox(
                           constraints: const BoxConstraints(maxWidth: communityColumnWidth),
-                          child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                            if (widget.onWeekly != null)
-                              Flexible(
-                                  child: TextButton.icon(
-                                key: const Key('community-weekly'),
-                                onPressed: widget.onWeekly,
-                                icon: const Icon(Icons.auto_stories_outlined, size: 20),
-                                label: const Text('本週精選'),
-                              )),
-                            if (widget.canWrite) ...[
-                              const SizedBox(width: 12),
-                              Expanded(
-                                  child: FilledButton.icon(
-                                key: const Key('community-compose'),
-                                onPressed: _compose,
-                                icon: const Icon(Icons.add_rounded, size: 20),
-                                label: const Text('發文'),
-                                style: FilledButton.styleFrom(minimumSize: const Size(0, 46), shape: const StadiumBorder()),
-                              )),
-                            ],
-                          ]),
+                          child: FilledButton.icon(
+                            key: const Key('community-compose'),
+                            onPressed: _compose,
+                            icon: const Icon(Icons.add_rounded, size: 20),
+                            label: const Text('發文'),
+                            style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 46), shape: const StadiumBorder()),
+                          ),
                         )),
                   )),
             ),
       body: Column(children: [
         if (!widget.mine)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: communityColumn(Row(children: [
+              Expanded(
+                child: TextField(
+                  key: const Key('community-search'),
+                  controller: _search,
+                  maxLength: 30,
+                  onChanged: _typed,
+                  onSubmitted: _searchNow,
+                  textInputAction: TextInputAction.search,
+                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  decoration: InputDecoration(
+                    hintText: '搜尋貼文',
+                    isDense: true,
+                    prefixIcon: const Icon(Icons.search, size: 20),
+                    suffixIcon: _search.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: '清除搜尋',
+                            icon: const Icon(Icons.close, size: 18),
+                            onPressed: () {
+                              _search.clear();
+                              _searchNow('');
+                            }),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                    enabledBorder:
+                        const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                    focusedBorder: OutlineInputBorder(
+                        borderRadius: const BorderRadius.all(Radius.circular(22)),
+                        borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.6))),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              IconButton(
+                key: const Key('community-directory'),
+                tooltip: '店家名錄',
+                onPressed: _directory,
+                icon: const Icon(Icons.storefront_outlined),
+              ),
+            ])),
+          ),
+        if (!widget.mine)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
             child: Row(children: [
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: FilterChip(
+                  key: const Key('community-local'),
+                  avatar: Icon(Icons.near_me_outlined, size: 16, color: _local ? AppColors.onPrimary : AppColors.primary),
+                  showCheckmark: false,
+                  selectedColor: AppColors.primary,
+                  labelStyle: TextStyle(color: _local ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                  shape: const StadiumBorder(),
+                  label: const Text('同區'),
+                  tooltip: '只看跟本店同一區的店家',
+                  selected: _local,
+                  onSelected: (_) => _toggleLocal(),
+                ),
+              ),
+              Container(width: 1, height: 22, margin: const EdgeInsets.only(right: 8), color: AppColors.line),
               for (final (key, label) in [(null, '全部'), ...communityCategories.entries.map((e) => (e.key, e.value))])
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
@@ -394,6 +527,10 @@ class CommunityPostCard extends StatelessWidget {
             Text(p.title,
                 style:
                     TextStyle(fontSize: 19, fontWeight: FontWeight.w600, height: 1.35, color: p.solved ? AppColors.muted : AppColors.text)),
+            if (p.need != null) ...[
+              const SizedBox(height: 10),
+              CommunityNeedLine(p.need!, dim: p.solved || p.expired),
+            ],
             const SizedBox(height: 6),
             Text(p.body,
                 maxLines: 3,
@@ -513,10 +650,39 @@ class _ComposeSheetState extends State<_ComposeSheet> {
   Map<String, String> _problems = const {};
   bool _busy = false;
 
+  // 徵求的日期、時段、人數、薪資（ops 0334，都可以不填）
+  DateTime? _needOn;
+  int? _needPeople;
+  final _needTime = TextEditingController();
+  final _needPay = TextEditingController();
+  Map<String, String> _needProblems = const {};
+
+  CommunityNeed? get _need {
+    if (_category != 'help') return null;
+    String? t(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
+    final n = CommunityNeed(on: _needOn, time: t(_needTime), people: _needPeople, pay: t(_needPay));
+    return n.isEmpty ? null : n;
+  }
+
+  Future<void> _pickDate() async {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _needOn ?? today,
+      firstDate: today,
+      lastDate: today.add(const Duration(days: 120)),
+      helpText: '哪一天需要',
+    );
+    if (d != null && mounted) setState(() => _needOn = d);
+  }
+
   @override
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _needTime.dispose();
+    _needPay.dispose();
     super.dispose();
   }
 
@@ -524,8 +690,13 @@ class _ComposeSheetState extends State<_ComposeSheet> {
     if (_busy || _picking) return;
     _tried = true;
     final problems = communityPostProblems(category: _category, title: _title.text, body: _body.text);
-    setState(() => _problems = problems);
-    if (problems.isNotEmpty) return;
+    final need = _need;
+    final needProblems = need == null ? const <String, String>{} : communityNeedProblems(need);
+    setState(() {
+      _problems = problems;
+      _needProblems = needProblems;
+    });
+    if (problems.isNotEmpty || needProblems.isNotEmpty) return;
     setState(() => _busy = true);
     try {
       if (!await communityMaySend(context, widget.api, widget.storeId) || !mounted) {
@@ -533,9 +704,15 @@ class _ComposeSheetState extends State<_ComposeSheet> {
         return;
       }
       final p = _photos.isEmpty
-          ? await widget.api.createPost(widget.storeId, category: _category, title: _title.text, body: _body.text, clientId: _clientId)
+          ? await widget.api
+              .createPost(widget.storeId, category: _category, title: _title.text, body: _body.text, clientId: _clientId, need: need)
           : await widget.api.createPhotoPost(widget.storeId,
-              category: _category, title: _title.text, body: _body.text, clientId: _clientId, photos: List.unmodifiable(_photos));
+              category: _category,
+              title: _title.text,
+              body: _body.text,
+              clientId: _clientId,
+              photos: List.unmodifiable(_photos),
+              need: need);
       if (mounted) Navigator.pop(context, p);
     } catch (e) {
       if (mounted) {
@@ -574,6 +751,20 @@ class _ComposeSheetState extends State<_ComposeSheet> {
               textInputAction: TextInputAction.next,
               decoration: InputDecoration(labelText: '標題', hintText: '一句話說要找什麼', errorText: _problems['title']),
             ),
+            if (_category == 'help') ...[
+              _NeedFields(
+                on: _needOn,
+                people: _needPeople,
+                time: _needTime,
+                pay: _needPay,
+                problems: _needProblems,
+                enabled: !_busy,
+                onPickDate: _pickDate,
+                onClearDate: () => setState(() => _needOn = null),
+                onPeople: (v) => setState(() => _needPeople = v),
+              ),
+              const SizedBox(height: 8),
+            ],
             Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
@@ -623,6 +814,112 @@ class _ComposeSheetState extends State<_ComposeSheet> {
       );
 }
 
+/// 徵求的四個欄位：哪一天、時段、幾位、薪資（都可以不填）
+class _NeedFields extends StatelessWidget {
+  const _NeedFields({
+    required this.on,
+    required this.people,
+    required this.time,
+    required this.pay,
+    required this.problems,
+    required this.enabled,
+    required this.onPickDate,
+    required this.onClearDate,
+    required this.onPeople,
+  });
+  final DateTime? on;
+  final int? people;
+  final TextEditingController time;
+  final TextEditingController pay;
+  final Map<String, String> problems;
+  final bool enabled;
+  final VoidCallback onPickDate;
+  final VoidCallback onClearDate;
+  final ValueChanged<int?> onPeople;
+
+  @override
+  Widget build(BuildContext context) {
+    final date = on == null ? null : CommunityNeed(on: on).dateLabel;
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
+      decoration: BoxDecoration(
+        color: AppColors.primary.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text('時間和人數（可以不填，填了別家店一眼就看到）', style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: InkWell(
+              key: const Key('community-need-on'),
+              onTap: enabled ? onPickDate : null,
+              borderRadius: BorderRadius.circular(AppRadius.sm),
+              child: InputDecorator(
+                isEmpty: date == null,
+                decoration: InputDecoration(
+                  labelText: '哪一天',
+                  isDense: true,
+                  errorText: problems['on'],
+                  suffixIcon: date == null
+                      ? const Icon(Icons.event_outlined, size: 20)
+                      : IconButton(
+                          key: const Key('community-need-on-clear'),
+                          tooltip: '清除日期',
+                          icon: const Icon(Icons.close, size: 18),
+                          onPressed: enabled ? onClearDate : null),
+                ),
+                child: Text(date ?? ''),
+              ),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: const Key('community-need-time'),
+              controller: time,
+              enabled: enabled,
+              maxLength: 20,
+              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+              decoration: InputDecoration(labelText: '時段', hintText: '18:00–23:00', isDense: true, errorText: problems['time']),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: DropdownButtonFormField<int>(
+              key: const Key('community-need-people'),
+              initialValue: people,
+              isExpanded: true,
+              menuMaxHeight: 320,
+              decoration: InputDecoration(labelText: '幾位', isDense: true, errorText: problems['people']),
+              items: [
+                const DropdownMenuItem<int>(value: null, child: Text('不填')),
+                for (var i = 1; i <= 20; i++) DropdownMenuItem(value: i, child: Text('$i 位')),
+              ],
+              onChanged: enabled ? onPeople : null,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              key: const Key('community-need-pay'),
+              controller: pay,
+              enabled: enabled,
+              maxLength: 20,
+              buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+              decoration: InputDecoration(labelText: '薪資', hintText: '時薪 220', isDense: true, errorText: problems['pay']),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+      ]),
+    );
+  }
+}
+
 // ---------------------------------------------------------------------
 // 貼文內頁
 // ---------------------------------------------------------------------
@@ -643,8 +940,17 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
   bool _loaded = false;
   String? _error;
   final _comment = TextEditingController();
+  final _commentFocus = FocusNode();
   String _clientId = communityClientId();
   bool _sending = false;
+
+  /// 正在回覆哪一則留言（ops 0334）
+  CommunityComment? _replyTo;
+
+  void _reply(CommunityComment c) {
+    setState(() => _replyTo = c);
+    _commentFocus.requestFocus();
+  }
 
   @override
   void initState() {
@@ -663,6 +969,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
   @override
   void dispose() {
     _comment.dispose();
+    _commentFocus.dispose();
     super.dispose();
   }
 
@@ -711,11 +1018,12 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
     try {
       final epoch = _epoch;
       if (!await communityMaySend(context, widget.api, widget.storeId) || !mounted || epoch != _epoch) return;
-      await widget.api.addComment(widget.storeId, widget.postId, text, _clientId);
+      await widget.api.addComment(widget.storeId, widget.postId, text, _clientId, replyTo: _replyTo?.id);
       notifyCommunityChanged(widget.storeId, CommunityChange.posts);
       if (!mounted) return;
       communityClearSent(_comment, raw);
       _clientId = communityClientId();
+      setState(() => _replyTo = null);
       await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
@@ -803,7 +1111,8 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
     final p = _post!;
     final cid = p.store.cid;
     if (cid == null || _restriction != null) return;
-    final t = await showCommunityInvite(context, storeId: widget.storeId, api: widget.api, store: p.store, postId: p.id);
+    final t = await showCommunityInvite(context,
+        storeId: widget.storeId, api: widget.api, store: p.store, postId: p.id, initial: communityInterestText(p));
     if (t == null || !mounted) return;
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => CommunityThreadScreen(storeId: widget.storeId, api: widget.api, threadId: t.id, preview: t),
@@ -837,6 +1146,10 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                 Wrap(spacing: 6, runSpacing: 5, children: communityPostTags(p)),
                 const SizedBox(height: 12),
                 SelectableText(p.title, style: const TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w600, height: 1.35)),
+                if (p.need != null) ...[
+                  const SizedBox(height: 12),
+                  CommunityNeedLine(p.need!, dim: p.solved || p.expired),
+                ],
                 const SizedBox(height: 10),
                 SelectableText(p.body, style: const TextStyle(fontSize: AppType.body, height: 1.7)),
                 if (_loaded && !p.hidden && p.photoCount > 0) ...[
@@ -870,12 +1183,20 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                     ),
                   ])
                 else if (p.store.cid != null && _restriction == null && _loaded)
-                  FilledButton.tonalIcon(
-                    key: const Key('community-post-message'),
-                    onPressed: _message,
-                    icon: const Icon(Icons.chat_bubble_outline),
-                    label: const Text('私訊這家店'),
-                  ),
+                  // 徵求、合作還在找：一鍵「我有興趣」，邀請先帶好一句話（ops 0334）
+                  communityInterested(p)
+                      ? FilledButton.icon(
+                          key: const Key('community-post-message'),
+                          onPressed: _message,
+                          icon: const Icon(Icons.waving_hand_outlined),
+                          label: const Text('我有興趣'),
+                        )
+                      : FilledButton.tonalIcon(
+                          key: const Key('community-post-message'),
+                          onPressed: _message,
+                          icon: const Icon(Icons.chat_bubble_outline),
+                          label: const Text('私訊這家店'),
+                        ),
                 const SizedBox(height: 24),
                 Divider(color: AppColors.line, height: 1),
                 const SizedBox(height: 16),
@@ -885,6 +1206,7 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
                 for (final c in p.commentList)
                   _CommentTile(c,
                       onMore: () => _commentMenu(c),
+                      onReply: _restriction != null || p.hidden || !_loaded ? null : () => _reply(c),
                       onStore: c.mine || c.store.cid == null || c.store.left
                           ? null
                           : () async {
@@ -900,7 +1222,10 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
         else if (!p.hidden && _loaded)
           CommunityComposer(
             controller: _comment,
-            hint: '公開留言，加入的店家都看得到',
+            focusNode: _commentFocus,
+            replyTo: _replyTo?.store.name,
+            onCancelReply: () => setState(() => _replyTo = null),
+            hint: _replyTo == null ? '公開留言，加入的店家都看得到' : '回覆${_replyTo!.store.name}，大家都看得到',
             maxLength: 300,
             busy: _sending,
             onSend: _send,
@@ -932,9 +1257,12 @@ class _CommunityPostScreenState extends State<CommunityPostScreen> with Communit
 }
 
 class _CommentTile extends StatelessWidget {
-  const _CommentTile(this.c, {required this.onMore, this.onStore});
+  const _CommentTile(this.c, {required this.onMore, this.onStore, this.onReply});
   final CommunityComment c;
   final VoidCallback onMore;
+
+  /// 回覆這則（ops 0334）；不能發言時沒有
+  final VoidCallback? onReply;
 
   /// 點頭像或店名打開名片；自己的留言、已離開的店沒有
   final VoidCallback? onStore;
@@ -963,15 +1291,42 @@ class _CommentTile extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               Flexible(
-                child: onStore == null
-                    ? name
-                    : InkWell(onTap: onStore, borderRadius: BorderRadius.circular(4), child: name),
+                child: onStore == null ? name : InkWell(onTap: onStore, borderRadius: BorderRadius.circular(4), child: name),
               ),
               const SizedBox(width: 8),
               Text(communityAgo(c.createdAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
             ]),
+            if (c.replyToStore != null) ...[
+              const SizedBox(height: 3),
+              Row(children: [
+                Icon(Icons.subdirectory_arrow_right, size: 14, color: AppColors.muted),
+                const SizedBox(width: 3),
+                Flexible(
+                  child: Text('回覆${c.replyToStore!.name}',
+                      key: Key('community-comment-replyto-${c.id}'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+                ),
+              ]),
+            ],
             const SizedBox(height: 4),
             SelectableText(c.body, style: const TextStyle(height: 1.55)),
+            if (onReply != null && !c.mine)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                  key: Key('community-comment-reply-${c.id}'),
+                  onPressed: onReply,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 0),
+                    minimumSize: const Size(44, 32),
+                    foregroundColor: AppColors.muted,
+                    textStyle: const TextStyle(fontSize: AppType.caption, fontWeight: FontWeight.w600),
+                  ),
+                  child: const Text('回覆'),
+                ),
+              ),
           ]),
         ),
         IconButton(
@@ -997,7 +1352,15 @@ class CommunityComposer extends StatelessWidget {
     required this.onSend,
     this.sendKey,
     this.fieldKey,
+    this.focusNode,
+    this.replyTo,
+    this.onCancelReply,
   });
+  final FocusNode? focusNode;
+
+  /// 正在回覆的店名（留言用）；按 × 取消
+  final String? replyTo;
+  final VoidCallback? onCancelReply;
   final TextEditingController controller;
   final String hint;
   final int maxLength;
@@ -1013,45 +1376,60 @@ class CommunityComposer extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(border: Border(top: BorderSide(color: AppColors.line))),
             padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
-            child: communityColumn(Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: TextField(
-                  key: fieldKey,
-                  controller: controller,
-                  minLines: 1,
-                  maxLines: 5,
-                  maxLength: maxLength,
-                  textInputAction: TextInputAction.newline,
-                  // 不留字數那一行的空間，輸入框才會跟右邊的送出鈕齊底
-                  buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
-                  decoration: InputDecoration(
-                    hintText: hint,
-                    isDense: true,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                    border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
-                    enabledBorder:
-                        const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
-                    focusedBorder: OutlineInputBorder(
-                        borderRadius: const BorderRadius.all(Radius.circular(22)),
-                        borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.6))),
+            child: communityColumn(Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              if (replyTo != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6, bottom: 6),
+                  child: InputChip(
+                    key: const Key('community-reply-chip'),
+                    avatar: Icon(Icons.subdirectory_arrow_right, size: 16, color: AppColors.primary),
+                    label: Text('回覆$replyTo', overflow: TextOverflow.ellipsis),
+                    deleteButtonTooltipMessage: '不回覆了',
+                    onDeleted: onCancelReply,
+                    visualDensity: VisualDensity.compact,
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              SizedBox(
-                width: 44,
-                height: 44,
-                child: IconButton.filled(
-                  key: sendKey,
-                  tooltip: '送出',
-                  padding: EdgeInsets.zero,
-                  style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: const Size(44, 44)),
-                  onPressed: busy ? null : onSend,
-                  icon: busy
-                      ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                      : const Icon(Icons.arrow_upward),
+              Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Expanded(
+                  child: TextField(
+                    key: fieldKey,
+                    focusNode: focusNode,
+                    controller: controller,
+                    minLines: 1,
+                    maxLines: 5,
+                    maxLength: maxLength,
+                    textInputAction: TextInputAction.newline,
+                    // 不留字數那一行的空間，輸入框才會跟右邊的送出鈕齊底
+                    buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                    decoration: InputDecoration(
+                      hintText: hint,
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                      enabledBorder:
+                          const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(22)), borderSide: BorderSide.none),
+                      focusedBorder: OutlineInputBorder(
+                          borderRadius: const BorderRadius.all(Radius.circular(22)),
+                          borderSide: BorderSide(color: AppColors.primary.withValues(alpha: 0.6))),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 44,
+                  height: 44,
+                  child: IconButton.filled(
+                    key: sendKey,
+                    tooltip: '送出',
+                    padding: EdgeInsets.zero,
+                    style: IconButton.styleFrom(tapTargetSize: MaterialTapTargetSize.shrinkWrap, minimumSize: const Size(44, 44)),
+                    onPressed: busy ? null : onSend,
+                    icon: busy
+                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.arrow_upward),
+                  ),
+                ),
+              ]),
             ])),
           ),
         ),
@@ -1175,6 +1553,10 @@ class _CommunityStoreScreenState extends State<CommunityStoreScreen> with Commun
             const SizedBox(height: 14),
             Text(s.intro!, style: const TextStyle(height: 1.55)),
           ],
+          if (s.hours != null || s.ig != null) ...[
+            const SizedBox(height: 12),
+            CommunityContactLines(hours: s.hours, ig: s.ig),
+          ],
           const SizedBox(height: 20),
           if (c.blocked)
             Text('你封鎖了這家店：互相看不到貼文，也不能私訊。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
@@ -1228,6 +1610,28 @@ class _CommunityStoreScreenState extends State<CommunityStoreScreen> with Commun
   }
 }
 
+/// 名片上的營業時間和 IG（ops 0334）。IG 只顯示帳號、可以複製，不做成連結（跟貼文裡的網址一樣）
+class CommunityContactLines extends StatelessWidget {
+  const CommunityContactLines({super.key, this.hours, this.ig});
+  final String? hours;
+  final String? ig;
+  @override
+  Widget build(BuildContext context) {
+    Widget line(IconData icon, Widget text) => Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Row(children: [
+            Icon(icon, size: 17, color: AppColors.muted),
+            const SizedBox(width: 8),
+            Expanded(child: text),
+          ]),
+        );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (hours != null) line(Icons.schedule_outlined, Text(hours!, key: const Key('community-card-hours'))),
+      if (ig != null) line(Icons.photo_camera_outlined, SelectableText('IG　@$ig', key: const Key('community-card-ig'))),
+    ]);
+  }
+}
+
 Future<bool?> confirmCommunityBlock(BuildContext context, String name) => showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
@@ -1243,27 +1647,34 @@ Future<bool?> confirmCommunityBlock(BuildContext context, String name) => showDi
 // ---------------------------------------------------------------------
 // 私訊邀請
 // ---------------------------------------------------------------------
+/// 徵求、合作還沒解決也沒過期：按鈕叫「我有興趣」
+bool communityInterested(CommunityPost p) => (p.category == 'help' || p.category == 'collab') && !p.solved && !p.expired;
+
+/// 「我有興趣」先帶好的第一句話（可以改）；不是徵求、合作就不帶
+String? communityInterestText(CommunityPost p) => communityInterested(p) ? '看到你們的「${p.title}」，我們有興趣，方便聊聊嗎？' : null;
+
 Future<CommunityThread?> showCommunityInvite(BuildContext context,
-        {required String storeId, required CommunityApi api, required CommunityStoreRef store, String? postId}) =>
+        {required String storeId, required CommunityApi api, required CommunityStoreRef store, String? postId, String? initial}) =>
     showModalBottomSheet<CommunityThread>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _InviteSheet(storeId: storeId, api: api, store: store, postId: postId),
+      builder: (_) => _InviteSheet(storeId: storeId, api: api, store: store, postId: postId, initial: initial),
     );
 
 class _InviteSheet extends StatefulWidget {
-  const _InviteSheet({required this.storeId, required this.api, required this.store, this.postId});
+  const _InviteSheet({required this.storeId, required this.api, required this.store, this.postId, this.initial});
   final String storeId;
   final CommunityApi api;
   final CommunityStoreRef store;
   final String? postId;
+  final String? initial;
   @override
   State<_InviteSheet> createState() => _InviteSheetState();
 }
 
 class _InviteSheetState extends State<_InviteSheet> {
-  final _text = TextEditingController();
+  late final _text = TextEditingController(text: widget.initial);
   final _clientId = communityClientId();
   String? _problem;
   bool _busy = false;

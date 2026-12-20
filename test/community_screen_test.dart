@@ -1,5 +1,6 @@
 // 掌櫃商圈畫面（假的雲端）：第 1 階段（ops 0306）加入、本店名片、授權店長、退出；
-// 第 2 階段（ops 0310）動態、發文、私訊邀請、對話、檢舉、未讀
+// 第 2 階段（ops 0310）動態、發文、私訊邀請、對話、檢舉、未讀；
+// B 批（ops 0334）徵求欄位、我有興趣、回覆留言、同區和搜尋、店家名錄、名片營業時間和 IG
 // App 會載入網頁專用的程式，要用瀏覽器跑（pr-check 的 chrome 那一行）
 @TestOn('browser')
 library;
@@ -14,7 +15,6 @@ import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/community_screen.dart';
-import 'package:yincheng_ops/screens/community_weekly.dart';
 import 'package:yincheng_ops/theme.dart';
 
 /// 假的商圈雲端：記住呼叫，狀態照呼叫改
@@ -97,8 +97,9 @@ class _FakeApi extends CommunityApi {
   Completer<CommunityFeedPage>? pendingFeed;
 
   @override
-  Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
-    calls.add('feed ${category ?? 'all'}${mine ? ' mine' : ''}');
+  Future<CommunityFeedPage> feed(String storeId,
+      {String? category, DateTime? before, bool mine = false, bool local = false, String? q}) async {
+    calls.add('feed ${category ?? 'all'}${mine ? ' mine' : ''}${local ? ' local' : ''}${q != null && q.isNotEmpty ? ' q=$q' : ''}');
     if (failFeed) throw StateError('不應顯示的連線細節');
     final delayed = pendingFeed;
     if (delayed != null) {
@@ -107,7 +108,11 @@ class _FakeApi extends CommunityApi {
     }
     return CommunityFeedPage([
       for (final p in posts)
-        if ((category == null || p.category == category) && (!mine || p.mine)) p
+        if ((category == null || p.category == category) &&
+            (!mine || p.mine) &&
+            (!local || p.store.area == '台北市大同區') &&
+            (q == null || q.isEmpty || p.title.contains(q) || p.body.contains(q)))
+          p
     ], false);
   }
 
@@ -122,8 +127,8 @@ class _FakeApi extends CommunityApi {
 
   @override
   Future<CommunityPost> createPost(String storeId,
-      {required String category, required String title, required String body, required String clientId}) async {
-    calls.add('create $category/$title/$body/$clientId');
+      {required String category, required String title, required String body, required String clientId, CommunityNeed? need}) async {
+    calls.add('create $category/$title/$body/$clientId${need == null ? '' : ' need=${need.toJson()}'}');
     if (failCreate > 0) {
       failCreate--;
       throw Exception('message: 網路斷了');
@@ -136,6 +141,7 @@ class _FakeApi extends CommunityApi {
         status: 'open',
         createdAt: DateTime.now(),
         mine: true,
+        need: need,
         store: const CommunityStoreRef(cid: 'me', name: '示範酒吧', area: '台北市大同區', kind: 'bar'));
     posts = [p, ...posts];
     return p;
@@ -143,6 +149,22 @@ class _FakeApi extends CommunityApi {
 
   @override
   Future<List<Uint8List>> postPhotos(String storeId, String postId) async => const [];
+
+  List<CommunityDirectoryEntry> directoryList = [];
+  @override
+  Future<List<CommunityDirectoryEntry>> directory(String storeId, {String? kind, String? area}) async {
+    calls.add('directory ${kind ?? 'all'} ${area ?? 'all'}');
+    return [
+      for (final e in directoryList)
+        if ((kind == null || e.store.kind == kind) && (area == null || e.store.area.startsWith(area))) e
+    ];
+  }
+
+  @override
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+    calls.add('more ${hours ?? '-'}/${ig ?? '-'}');
+    return null;
+  }
 
   @override
   Future<void> deletePost(String storeId, String postId) async {
@@ -158,10 +180,17 @@ class _FakeApi extends CommunityApi {
   }
 
   @override
-  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async {
-    calls.add('comment $postId $body');
+  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId, {String? replyTo}) async {
+    calls.add('comment $postId $body${replyTo == null ? '' : ' reply=$replyTo'}');
+    final target = posts.expand((p) => p.commentList).where((c) => c.id == replyTo).firstOrNull;
     final c = CommunityComment(
-        id: 'c1', body: body, createdAt: DateTime.now(), mine: true, store: const CommunityStoreRef(cid: 'me', name: '示範酒吧'));
+        id: 'c-new',
+        body: body,
+        createdAt: DateTime.now(),
+        mine: true,
+        store: const CommunityStoreRef(cid: 'me', name: '示範酒吧'),
+        replyToId: target?.id,
+        replyToStore: target?.store);
     posts = [
       for (final p in posts) p.id == postId ? p.copyWith(comments: p.comments + 1, commentList: [...p.commentList, c]) : p
     ];
@@ -707,85 +736,175 @@ void main() {
       expect(find.text('再試一次'), findsOneWidget);
     });
 
-    test('本週精選：同名行政區須區分縣市，台臺通用，允許名片只填區名', () {
-      final now = DateTime.now();
-      CommunityPost post(String area) => CommunityPost(
-          id: area,
-          category: 'help',
-          title: area,
-          body: '支援',
-          status: 'open',
-          createdAt: now,
-          mine: false,
-          store: CommunityStoreRef(name: '示範', area: area));
-      final picks = weeklyPicks(['基隆市中山區', '臺北市中山區', '中山區', '台北市大同區', ''].map(post), now, '台北市中山區', {'help'}, true);
-      expect(picks.map((p) => p.id), unorderedEquals(['臺北市中山區', '中山區']));
-    });
-
-    const local = CommunityStoreRef(cid: 'bakery', name: '河岸麵包坊', area: '台北市大同區', kind: 'bakery');
-
-    test('本週精選：限近七天可見的其他店家貼文，同區優先，再依時間取五則', () {
-      final now = DateTime.utc(2026, 12, 19, 10);
-      CommunityPost post(String id, {int hours = 0, CommunityStoreRef store = _partner, bool hidden = false, bool mine = false}) =>
+    testWidgets('B 批：同區和搜尋會帶到雲端，找不到時可以清除', (t) async {
+      const near = CommunityStoreRef(cid: 'bakery', name: '河岸麵包坊', area: '台北市大同區', kind: 'bakery');
+      final api = _FakeApi(joined)
+        ..posts = [
+          other('p1', 'help', '週六內場支援'),
           CommunityPost(
-            id: id,
-            category: 'help',
-            title: id,
-            body: '徵求內場支援',
-            status: 'open',
-            createdAt: now.subtract(Duration(hours: hours)),
-            mine: mine,
-            hidden: hidden,
-            store: store,
-          );
-      final posts = [
-        post('隱藏', hidden: true),
-        post('已離開', store: CommunityStoreRef.gone),
-        post('本店', mine: true),
-        post('已解決').copyWith(status: 'solved'),
-        post('未來', hours: -1),
-        post('已逾期', hours: 169, store: local),
-        for (var i = 5; i > 0; i--) post('外區$i', hours: i),
-        post('同區七天前', hours: 168, store: local),
-      ];
-      final picks = weeklyPicks(posts, now, '大同區', {'help'}, false);
-      expect(picks.map((p) => p.id), ['同區七天前', '外區1', '外區2', '外區3', '外區4']);
+              id: 'p2',
+              category: 'collab',
+              title: '一起辦早午餐市集',
+              body: '想找附近的咖啡店',
+              status: 'open',
+              createdAt: DateTime.now(),
+              mine: false,
+              store: near),
+        ];
+      await _open(t, api);
+      expect(find.byKey(const Key('community-weekly')), findsNothing, reason: '本週精選換成同區');
+      await t.tap(find.byKey(const Key('community-local')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'feed all local');
+      expect(find.text('週六內場支援'), findsNothing);
+      expect(find.text('一起辦早午餐市集'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-local')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('community-search')), '內場');
+      await t.pump(const Duration(milliseconds: 500));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'feed all q=內場');
+      expect(find.text('週六內場支援'), findsOneWidget);
+      expect(find.text('一起辦早午餐市集'), findsNothing);
+      await t.enterText(find.byKey(const Key('community-search')), '找不到的字');
+      await t.testTextInput.receiveAction(TextInputAction.search);
+      await t.pumpAndSettle();
+      expect(find.text('找不到「找不到的字」'), findsOneWidget);
+      await t.tap(find.text('清除搜尋'));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'feed all');
+      expect(find.text('週六內場支援'), findsOneWidget);
     });
 
-    testWidgets('本週精選：同區和主題可組合篩選，重新整理後移除已解決的貼文', (t) async {
-      final nearby = CommunityPost(
-        id: 'nearby',
-        category: 'collab',
-        title: '一起辦早午餐市集',
-        body: '想找附近的咖啡店合作',
-        status: 'open',
-        createdAt: DateTime.now().subtract(const Duration(hours: 1)),
-        mine: false,
-        store: local,
-      );
-      final api = _FakeApi(joined)..posts = [other('p1', 'help', '週六內場支援'), nearby];
+    testWidgets('B 批：徵求可以填日期以外的時段、人數、薪資；換到別的分類就不帶', (t) async {
+      final api = _FakeApi(joined);
       await _open(t, api);
-      await t.tap(find.byKey(const Key('community-weekly')));
+      await t.tap(find.byKey(const Key('community-compose')));
       await t.pumpAndSettle();
-      expect(find.text('週六內場支援'), findsOneWidget);
-      expect(find.text(nearby.title), findsOneWidget);
-      await t.tap(find.widgetWithText(FilterChip, '只看大同區'));
+      expect(find.byKey(const Key('community-need-time')), findsOneWidget, reason: '預設徵求，有欄位');
+      await t.enterText(find.byKey(const Key('community-compose-title')), '週六缺一位內場');
+      await t.enterText(find.byKey(const Key('community-compose-body')), '會切菜備料就可以');
+      await t.enterText(find.byKey(const Key('community-need-time')), '打 0912345678');
+      await t.tap(find.byKey(const Key('community-compose-send')));
       await t.pumpAndSettle();
-      expect(find.text('週六內場支援'), findsNothing);
-      expect(find.text(nearby.title), findsOneWidget);
-      final collab = find.widgetWithText(FilterChip, '合作');
-      await t.tap(collab);
+      expect(find.text('不能放網址或電話'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('create')), isEmpty);
+      await t.enterText(find.byKey(const Key('community-need-time')), '18:00–23:00');
+      await t.enterText(find.byKey(const Key('community-need-pay')), '時薪 220');
+      await t.tap(find.byKey(const Key('community-need-people')));
       await t.pumpAndSettle();
-      expect(find.text(nearby.title), findsNothing);
-      await t.tap(collab);
+      await t.tap(find.text('2 位').last);
       await t.pumpAndSettle();
-      expect(find.text(nearby.title), findsOneWidget);
-      api.posts[1] = nearby.copyWith(status: 'solved');
-      await t.tap(find.byTooltip('重新整理'));
+      await t.tap(find.byKey(const Key('community-compose-send')));
       await t.pumpAndSettle();
-      expect(find.text(nearby.title), findsNothing);
-      expect(find.text('週六內場支援'), findsNothing, reason: '重新整理保留同區篩選');
-      expect(find.text('這週沒有符合的貼文，可以換個主題看看。'), findsOneWidget);
+      expect(api.calls.where((c) => c.startsWith('create')).single, endsWith('need={time: 18:00–23:00, people: 2, pay: 時薪 220}'));
+      expect(find.text('18:00–23:00'), findsOneWidget, reason: '動態卡片上看得到時段');
+      expect(find.text('2 位'), findsOneWidget);
+
+      await t.tap(find.byKey(const Key('community-compose')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-compose-cat-news')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('community-need-time')), findsNothing, reason: '分享沒有時段欄位');
+    });
+
+    testWidgets('B 批：別家店的徵求按「我有興趣」，邀請先帶好一句話；過期的只能私訊', (t) async {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final api = _FakeApi(joined)
+        ..posts = [
+          other('p1', 'help', '週六內場支援'),
+          CommunityPost(
+              id: 'p2',
+              category: 'help',
+              title: '上週的徵求',
+              body: '已經過了',
+              status: 'open',
+              createdAt: DateTime.now().subtract(const Duration(days: 3)),
+              mine: false,
+              store: _partner,
+              need: CommunityNeed(on: DateTime(yesterday.year, yesterday.month, yesterday.day), people: 1),
+              expired: true),
+        ];
+      await _open(t, api);
+      expect(find.text('已過期'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-post-p1')));
+      await t.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, '我有興趣'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-post-message')));
+      await t.pumpAndSettle();
+      final field = t.widget<TextField>(find.byKey(const Key('community-invite-text')));
+      expect(field.controller!.text, '看到你們的「週六內場支援」，我們有興趣，方便聊聊嗎？');
+      await t.tap(find.byKey(const Key('community-invite-send')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'invite mumian 看到你們的「週六內場支援」，我們有興趣，方便聊聊嗎？ p1');
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.pageBack();
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-post-p2')));
+      await t.pumpAndSettle();
+      expect(find.text('我有興趣'), findsNothing);
+      expect(find.text('私訊這家店'), findsOneWidget);
+    });
+
+    testWidgets('B 批：回覆某一則留言，送出帶回覆對象，留言上寫回覆誰', (t) async {
+      final c1 = CommunityComment(
+          id: 'c1', body: '我們有兼職可以支援', createdAt: DateTime.now(), mine: false, store: const CommunityStoreRef(cid: 'night', name: '晚安滷味'));
+      final api = _FakeApi(joined)
+        ..posts = [
+          other('p1', 'help', '週六內場支援').copyWith(commentList: [c1], comments: 1)
+        ];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-post-p1')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-comment-reply-c1')));
+      await t.pumpAndSettle();
+      expect(find.byKey(const Key('community-reply-chip')), findsOneWidget);
+      await t.enterText(find.byKey(const Key('community-comment-field')), '太好了，私訊你');
+      await t.tap(find.byKey(const Key('community-comment-send')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('comment p1 太好了，私訊你 reply=c1'));
+      expect(find.byKey(const Key('community-reply-chip')), findsNothing, reason: '送出後就不在回覆狀態');
+      expect(find.byKey(const Key('community-comment-replyto-c-new')), findsOneWidget);
+      expect(find.text('回覆晚安滷味'), findsOneWidget);
+    });
+
+    testWidgets('B 批：店家名錄照類型篩，點進去看名片的營業時間和 IG', (t) async {
+      final api = _FakeApi(joined)
+        ..directoryList = [
+          const CommunityDirectoryEntry(
+              CommunityStoreRef(cid: 'mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant', hours: '11:30–21:00'), 3),
+          const CommunityDirectoryEntry(CommunityStoreRef(cid: 'corner', name: '轉角咖啡', area: '台北市大同區', kind: 'cafe'), 0),
+        ];
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-directory')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'directory all all');
+      expect(find.text('木棉小館'), findsOneWidget);
+      expect(find.text('近 30 天 3 篇'), findsOneWidget);
+      await t.tap(find.byKey(const Key('community-dir-kind-cafe')));
+      await t.pumpAndSettle();
+      expect(api.calls.last, 'directory cafe all');
+      expect(find.text('木棉小館'), findsNothing);
+      expect(find.text('轉角咖啡'), findsOneWidget);
+    });
+
+    testWidgets('B 批：名片頁顯示營業時間和 IG；本店名片可以改', (t) async {
+      final api = _FakeApi(joined);
+      await _open(t, api);
+      await t.tap(find.byKey(const Key('community-tab-me')));
+      await t.pumpAndSettle();
+      await t.tap(find.byKey(const Key('community-edit')));
+      await t.pumpAndSettle();
+      await t.enterText(find.byKey(const Key('community-hours')), '18:00–02:00，週一休');
+      await t.enterText(find.byKey(const Key('community-ig')), 'bad ig!');
+      await t.tap(find.byKey(const Key('community-save')));
+      await t.pumpAndSettle();
+      expect(find.text('只能有英文、數字、底線和點，最多 30 個字'), findsOneWidget);
+      await t.enterText(find.byKey(const Key('community-ig')), '@demo.bar');
+      await t.tap(find.byKey(const Key('community-save')));
+      await t.pumpAndSettle();
+      expect(api.calls, contains('more 18:00–02:00，週一休/demo.bar'));
     });
 
     testWidgets('發文：換分類套用範本不覆蓋草稿，清空後才套用新範本', (t) async {

@@ -10,6 +10,8 @@ import 'models.dart';
 /// 第 2 階段（ops 0310）：需求布告欄（貼文、留言、已解決）、店對店私訊（邀請制）、封鎖、檢舉、未讀。誰看得到入口完全由資料庫決定（平台總開關＋試辦名單＋老闆或授權的店長），
 /// App 不自己判斷身分；平台沒開的時候 community_status 只回 available=false，選單不出現。
 /// 只在公版那一份呼叫；兩家店的資料庫也有這些函式，但它們不是公版的店，永遠回 false。
+/// B 批（ops 0334，老闆 2026-12-20「功能改善接著做」）：徵求的日期／時段／人數／薪資、回覆某則留言、
+/// 名片營業時間和 IG、店家名錄、動態「同區」和搜尋。
 
 /// 店的類型（跟資料庫 community_cards.kind 同一組）
 const communityKinds = <String, String>{
@@ -22,12 +24,17 @@ const communityKinds = <String, String>{
 
 /// 對外的店家名片
 class CommunityCard {
-  const CommunityCard({required this.name, required this.area, required this.kind, this.intro, this.active = true, this.cid});
+  const CommunityCard(
+      {required this.name, required this.area, required this.kind, this.intro, this.active = true, this.cid, this.hours, this.ig});
   final String name;
   final String area;
   final String kind;
   final String? intro;
   final bool active;
+
+  /// 營業時間、IG 帳號（ops 0334，可以不填）
+  final String? hours;
+  final String? ig;
 
   /// 對外代號（第 2 階段）：別家店看到的、拿來私訊和檢舉的就是這個，不是店真正的代號
   final String? cid;
@@ -48,9 +55,16 @@ class CommunityCard {
           intro: (j['intro'] as String?)?.trim().isEmpty ?? true ? null : j['intro'] as String,
           active: j['status'] != 'left',
           cid: j['cid'] as String?,
+          hours: _text(j['hours']),
+          ig: _text(j['ig']),
         )
       : null;
+
+  CommunityCard copyWith({String? hours, String? ig}) =>
+      CommunityCard(name: name, area: area, kind: kind, intro: intro, active: active, cid: cid, hours: hours, ig: ig);
 }
+
+String? _text(Object? v) => v is String && v.trim().isNotEmpty ? v.trim() : null;
 
 /// 老闆看的店長名單（誰被授權用商圈）
 class CommunityManager {
@@ -170,7 +184,8 @@ const communityReportReasons = <String, String>{
 
 /// 別家店（名片）：用對外代號 cid，不是店真正的代號。離開或被刪掉的店名字是「已離開的店家」
 class CommunityStoreRef {
-  const CommunityStoreRef({this.cid, required this.name, this.area = '', this.kind = 'other', this.intro, this.left = false});
+  const CommunityStoreRef(
+      {this.cid, required this.name, this.area = '', this.kind = 'other', this.intro, this.left = false, this.hours, this.ig});
   static const gone = CommunityStoreRef(name: '已離開的店家', left: true);
   final String? cid;
   final String name;
@@ -178,6 +193,10 @@ class CommunityStoreRef {
   final String kind;
   final String? intro;
   final bool left;
+
+  /// 只有名片頁和名錄帶（ops 0334）
+  final String? hours;
+  final String? ig;
 
   String get kindLabel => communityKinds[kind] ?? '其他';
   String get shortArea => CommunityCard(name: name, area: area, kind: kind).shortArea;
@@ -191,25 +210,140 @@ class CommunityStoreRef {
           kind: '${j['kind'] ?? 'other'}',
           intro: j['intro'] as String?,
           left: j['left'] == true,
+          hours: _text(j['hours']),
+          ig: _text(j['ig']),
         )
       : gone;
 }
 
+/// 名錄裡的一家店
+class CommunityDirectoryEntry {
+  const CommunityDirectoryEntry(this.store, this.posts30d);
+  final CommunityStoreRef store;
+
+  /// 近 30 天發了幾篇（看得到的）
+  final int posts30d;
+}
+
 class CommunityComment {
-  const CommunityComment({required this.id, required this.body, required this.createdAt, required this.mine, required this.store});
+  const CommunityComment(
+      {required this.id,
+      required this.body,
+      required this.createdAt,
+      required this.mine,
+      required this.store,
+      this.replyToId,
+      this.replyToStore});
   final String id;
   final String body;
   final DateTime createdAt;
   final bool mine;
   final CommunityStoreRef store;
 
-  static CommunityComment fromJson(Map j) => CommunityComment(
-        id: '${j['id']}',
-        body: '${j['body'] ?? ''}',
-        createdAt: _time(j['created_at']),
-        mine: j['mine'] == true,
-        store: CommunityStoreRef.fromJson(j['store']),
-      );
+  /// 回覆哪一則留言（ops 0334）；那則被刪、下架或封鎖就不帶
+  final String? replyToId;
+  final CommunityStoreRef? replyToStore;
+
+  static CommunityComment fromJson(Map j) {
+    final r = j['reply_to'];
+    return CommunityComment(
+      id: '${j['id']}',
+      body: '${j['body'] ?? ''}',
+      createdAt: _time(j['created_at']),
+      mine: j['mine'] == true,
+      store: CommunityStoreRef.fromJson(j['store']),
+      replyToId: r is Map ? '${r['id']}' : null,
+      replyToStore: r is Map ? CommunityStoreRef.fromJson(r['store']) : null,
+    );
+  }
+}
+
+/// 徵求的日期、時段、人數、薪資（ops 0334，只有「徵求」能填，都可以不填）
+class CommunityNeed {
+  const CommunityNeed({this.on, this.time, this.people, this.pay});
+
+  /// 哪一天（只看日期）
+  final DateTime? on;
+  final String? time;
+  final int? people;
+  final String? pay;
+
+  bool get isEmpty => on == null && time == null && people == null && pay == null;
+
+  /// 「12/27（六）」
+  String? get dateLabel {
+    final d = on;
+    if (d == null) return null;
+    const week = ['一', '二', '三', '四', '五', '六', '日'];
+    return '${d.month}/${d.day}（${week[d.weekday - 1]}）';
+  }
+
+  /// 卡片上的一行：日期、時段、人數、薪資，有填的才出現
+  List<String> get parts => [
+        if (dateLabel != null) dateLabel!,
+        if (time != null) time!,
+        if (people != null) '$people 位',
+        if (pay != null) pay!,
+      ];
+
+  Map<String, Object> toJson() => {
+        if (on != null) 'on': '${on!.year}-${on!.month.toString().padLeft(2, '0')}-${on!.day.toString().padLeft(2, '0')}',
+        if (time != null) 'time': time!,
+        if (people != null) 'people': people!,
+        if (pay != null) 'pay': pay!,
+      };
+
+  static CommunityNeed? fromJson(Object? j) {
+    if (j is! Map) return null;
+    final d = DateTime.tryParse('${j['on'] ?? ''}');
+    final n = CommunityNeed(
+      on: d == null ? null : DateTime(d.year, d.month, d.day),
+      time: _text(j['time']),
+      people: j['people'] == null ? null : _int(j['people']),
+      pay: _text(j['pay']),
+    );
+    return n.isEmpty ? null : n;
+  }
+}
+
+/// 時段、營業時間先拿掉「18:00」這種時間再檢查電話（跟資料庫 app.community_time_text_ok 一樣）
+bool communityTimeHasContact(String s) => communityHasContact(s
+    .replaceAllMapped(RegExp('[０-９：]'), (m) => String.fromCharCode(m[0]!.codeUnitAt(0) - 0xFEE0))
+    .replaceAll(RegExp(r'[0-9]{1,2}:[0-9]{2}'), ''));
+
+/// 徵求欄位的檢查，回每一欄的問題
+Map<String, String> communityNeedProblems(CommunityNeed n, {DateTime? today}) {
+  final out = <String, String>{};
+  final t = today ?? DateTime.now();
+  final day0 = DateTime(t.year, t.month, t.day);
+  if (n.on != null && (n.on!.isBefore(day0) || n.on!.isAfter(day0.add(const Duration(days: 120))))) {
+    out['on'] = '日期要在今天到 120 天內';
+  }
+  if ((n.time ?? '').length > 20) {
+    out['time'] = '最多 20 個字';
+  } else if (communityTimeHasContact(n.time ?? '')) {
+    out['time'] = '不能放網址或電話';
+  }
+  if (n.people != null && (n.people! < 1 || n.people! > 20)) out['people'] = '1 到 20 位';
+  if ((n.pay ?? '').length > 20) {
+    out['pay'] = '最多 20 個字';
+  } else if (communityHasContact(n.pay ?? '')) {
+    out['pay'] = '不能放網址或電話';
+  }
+  return out;
+}
+
+/// 名片的營業時間、IG 檢查（跟資料庫 community_card_more_save 一樣）
+Map<String, String> communityCardMoreProblems({String? hours, String? ig}) {
+  final out = <String, String>{};
+  final h = (hours ?? '').trim(), i = (ig ?? '').trim().replaceFirst(RegExp('^@'), '');
+  if (h.length > 24) {
+    out['hours'] = '最多 24 個字';
+  } else if (communityTimeHasContact(h)) {
+    out['hours'] = '不能放網址或電話';
+  }
+  if (i.isNotEmpty && !RegExp(r'^[A-Za-z0-9._]{1,30}$').hasMatch(i)) out['ig'] = '只能有英文、數字、底線和點，最多 30 個字';
+  return out;
 }
 
 class CommunityPost {
@@ -227,6 +361,8 @@ class CommunityPost {
     this.comments = 0,
     this.newComments = 0,
     this.commentList = const [],
+    this.need,
+    this.expired = false,
   });
   final String id;
   final String category;
@@ -248,6 +384,12 @@ class CommunityPost {
   final int newComments;
   final List<CommunityComment> commentList;
 
+  /// 徵求的日期、時段、人數、薪資（ops 0334）
+  final CommunityNeed? need;
+
+  /// 還沒解決、日期已經過了
+  final bool expired;
+
   String get categoryLabel => communityCategories[category] ?? '分享';
   bool get solved => status == 'solved';
 
@@ -268,6 +410,8 @@ class CommunityPost {
         comments: comments ?? this.comments,
         newComments: newComments,
         commentList: commentList ?? this.commentList,
+        need: need,
+        expired: (status ?? this.status) == 'solved' ? false : expired,
       );
 
   static CommunityPost fromJson(Map j) => CommunityPost(
@@ -287,6 +431,8 @@ class CommunityPost {
           for (final c in (j['comment_list'] as List? ?? const []))
             if (c is Map) CommunityComment.fromJson(c)
         ],
+        need: CommunityNeed.fromJson(j['need']),
+        expired: j['expired'] == true,
       );
 }
 
@@ -307,7 +453,8 @@ class CommunityStoreCard {
   final List<CommunityPost> posts;
 
   static CommunityStoreCard fromJson(Map j) => CommunityStoreCard(
-        store: CommunityStoreRef.fromJson(j['store']),
+        // 營業時間和 IG 在外層（ops 0334）
+        store: CommunityStoreRef.fromJson(j['store'] is Map ? {...j['store'] as Map, 'hours': j['hours'], 'ig': j['ig']} : null),
         blocked: j['blocked'] == true,
         threadId: (j['thread'] as Map?)?['id'] as String?,
         threadState: (j['thread'] as Map?)?['state'] as String?,
@@ -450,6 +597,14 @@ void _checkPost(String category, String title, String body) {
   if (problems.isNotEmpty) throw Exception('message: ${problems.values.first}');
 }
 
+/// 只有徵求能帶欄位；沒填的回 null
+CommunityNeed? _checkNeed(String category, CommunityNeed? need) {
+  if (need == null || need.isEmpty || category != 'help') return null;
+  final problems = communityNeedProblems(need);
+  if (problems.isNotEmpty) throw Exception('message: ${problems.values.first}');
+  return need;
+}
+
 const communityPhotoLimit = 3;
 const communityPhotoMaxBytes = 384 * 1024;
 
@@ -531,6 +686,18 @@ bool communityHasContact(String s) {
   return digits >= 8;
 }
 
+/// 同區（跟資料庫 app.community_same_area 一樣）：都有縣市就要一樣；只寫區的舊名片比區
+bool communitySameArea(String a, String b) {
+  String normalize(String area) => area.replaceAll(RegExp(r'\s+'), '').replaceAll('臺', '台');
+  final x = normalize(a), y = normalize(b);
+  if (x.isEmpty || y.isEmpty) return false;
+  if (x == y) return true;
+  final full = RegExp(r'^(.+?[縣市])(.+[區鄉鎮市])$');
+  final first = full.firstMatch(x), second = full.firstMatch(y);
+  if (first != null && second != null) return false;
+  return first?.group(2) == y || second?.group(2) == x;
+}
+
 /// 商圈的資料庫函式（只在公版呼叫）
 class CommunityApi {
   const CommunityApi();
@@ -577,12 +744,17 @@ class CommunityApi {
   Future<void> setPush(bool on) async => _db.rpc('push_pref_set', params: {'p_kind': 'community', 'p_on': on});
 
   // ---------------- 第 2 階段：需求布告欄 ----------------
-  Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
+  /// local：只看同區的店；q：搜尋標題和內容（最多 30 字）
+  Future<CommunityFeedPage> feed(String storeId,
+      {String? category, DateTime? before, bool mine = false, bool local = false, String? q}) async {
+    final query = (q ?? '').trim();
     final r = await _db.rpc('community_feed', params: {
       'p_store': storeId,
       'p_category': category,
       'p_before': before?.toUtc().toIso8601String(),
       'p_mine': mine,
+      'p_local': local,
+      'p_q': query.isEmpty ? null : query,
     });
     final j = r as Map;
     return CommunityFeedPage([
@@ -595,17 +767,8 @@ class CommunityApi {
       CommunityPost.fromJson(await _db.rpc('community_post_get', params: {'p_store': storeId, 'p_post': postId}) as Map);
 
   Future<CommunityPost> createPost(String storeId,
-      {required String category, required String title, required String body, required String clientId}) async {
-    _checkPost(category, title, body);
-    final result = await _db.rpc('community_post_create', params: {
-      'p_store': storeId,
-      'p_category': category,
-      'p_title': title.trim(),
-      'p_body': body.trim(),
-      'p_client_id': clientId,
-    });
-    return CommunityPost.fromJson(result as Map);
-  }
+          {required String category, required String title, required String body, required String clientId, CommunityNeed? need}) =>
+      _create(storeId, category, title, body, clientId, null, need);
 
   Future<CommunityPost> createPhotoPost(
     String storeId, {
@@ -614,16 +777,25 @@ class CommunityApi {
     required String body,
     required String clientId,
     required List<Uint8List> photos,
-  }) async {
-    _checkPost(category, title, body);
+    CommunityNeed? need,
+  }) {
     _checkPhotos(photos);
-    final result = await _db.rpc('community_post_create_photos', params: {
+    return _create(storeId, category, title, body, clientId, photos, need);
+  }
+
+  // 一支函式送出（ops 0334）：照片、徵求欄位和貼文同一筆，失敗整筆不算
+  Future<CommunityPost> _create(
+      String storeId, String category, String title, String body, String clientId, List<Uint8List>? photos, CommunityNeed? need) async {
+    _checkPost(category, title, body);
+    final n = _checkNeed(category, need);
+    final result = await _db.rpc('community_post_create_more', params: {
       'p_store': storeId,
       'p_category': category,
       'p_title': title.trim(),
       'p_body': body.trim(),
       'p_client_id': clientId,
-      'p_photos': [for (final bytes in photos) base64Encode(bytes)],
+      'p_photos': photos == null ? null : [for (final bytes in photos) base64Encode(bytes)],
+      'p_need': n?.toJson(),
     });
     return CommunityPost.fromJson(result as Map);
   }
@@ -653,7 +825,7 @@ class CommunityApi {
   Future<void> deletePost(String storeId, String postId) async =>
       _db.rpc('community_post_delete', params: {'p_store': storeId, 'p_post': postId});
 
-  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async {
+  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId, {String? replyTo}) async {
     final b = body.trim();
     _checkComment(b);
     final result = await _db.rpc('community_comment_add', params: {
@@ -661,6 +833,7 @@ class CommunityApi {
       'p_post': postId,
       'p_body': b,
       'p_client_id': clientId,
+      'p_reply_to': replyTo,
     });
     return CommunityComment.fromJson(result as Map);
   }
@@ -670,6 +843,27 @@ class CommunityApi {
 
   Future<CommunityStoreCard> storeCard(String storeId, String cid) async =>
       CommunityStoreCard.fromJson(await _db.rpc('community_store_card', params: {'p_store': storeId, 'p_cid': cid}) as Map);
+
+  /// 名片的營業時間、IG（ops 0334）；空白＝清掉
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+    final p = communityCardMoreProblems(hours: hours, ig: ig);
+    if (p.isNotEmpty) throw Exception('message: ${p.values.first}');
+    return CommunityCard.fromJson(await _db.rpc('community_card_more_save', params: {
+      'p_store': storeId,
+      'p_hours': (hours ?? '').trim().isEmpty ? null : hours!.trim(),
+      'p_ig': (ig ?? '').trim().isEmpty ? null : ig!.trim(),
+    }));
+  }
+
+  /// 店家名錄（ops 0334）：同區的排前面；kind 類型、area 縣市或區（前綴）
+  Future<List<CommunityDirectoryEntry>> directory(String storeId, {String? kind, String? area}) async {
+    final a = (area ?? '').trim();
+    final j = await _db.rpc('community_directory', params: {'p_store': storeId, 'p_kind': kind, 'p_area': a.isEmpty ? null : a}) as Map;
+    return [
+      for (final x in (j['stores'] as List? ?? const []))
+        if (x is Map) CommunityDirectoryEntry(CommunityStoreRef.fromJson(x), _int(x['posts_30d'])),
+    ];
+  }
 
   // ---------------- 第 2 階段：私訊（邀請制） ----------------
   Future<CommunityThread> invite(String storeId, String cid, String body, String clientId, {String? postId}) async =>
@@ -823,8 +1017,46 @@ class DemoCommunityApi extends CommunityApi {
     if (_role(storeId) == null) throw Exception('message: 沒有權限');
     if (!_cards.containsKey(storeId)) throw Exception('message: 這家店還沒加入商圈');
     _check(name, area, kind, intro);
-    final i = (intro ?? '').trim();
-    _cards[storeId] = CommunityCard(name: name.trim(), area: area.trim(), kind: kind, intro: i.isEmpty ? null : i, cid: 'me-$storeId');
+    final i = (intro ?? '').trim(), old = _cards[storeId]!;
+    _cards[storeId] = CommunityCard(
+        name: name.trim(), area: area.trim(), kind: kind, intro: i.isEmpty ? null : i, cid: 'me-$storeId', hours: old.hours, ig: old.ig);
+  }
+
+  @override
+  Future<CommunityCard?> saveCardMore(String storeId, {String? hours, String? ig}) async {
+    if (_role(storeId) == null) throw Exception('message: 沒有權限');
+    final c = _cards[storeId];
+    if (c == null) throw Exception('message: 這家店還沒加入商圈');
+    final p = communityCardMoreProblems(hours: hours, ig: ig);
+    if (p.isNotEmpty) throw Exception('message: ${p.values.first}');
+    final h = (hours ?? '').trim(), i = (ig ?? '').trim().replaceFirst(RegExp('^@'), '');
+    return _cards[storeId] = c.copyWith(hours: h.isEmpty ? null : h, ig: i.isEmpty ? null : i);
+  }
+
+  @override
+  Future<List<CommunityDirectoryEntry>> directory(String storeId, {String? kind, String? area}) async {
+    _gate(storeId);
+    final myArea = _cards[storeId]!.area;
+    final a = (area ?? '').replaceAll(RegExp(r'\s+'), '').replaceAll('臺', '台');
+    final since = _now().subtract(const Duration(days: 30));
+    final out = [
+      for (final s in _others.values)
+        if (!_isBlocked(storeId, s.cid!) &&
+            (kind == null || s.kind == kind) &&
+            (a.isEmpty || s.area.replaceAll('臺', '台').startsWith(a) || communitySameArea(s.area, a)))
+          CommunityDirectoryEntry(s, _posts[storeId]!.where((p) => p.by == s.cid && _visible(storeId, p) && p.at.isAfter(since)).length),
+    ];
+    int near(CommunityDirectoryEntry e) => communitySameArea(e.store.area, myArea) ? 1 : 0;
+    DateTime last(CommunityDirectoryEntry e) => _posts[storeId]!
+        .where((p) => p.by == e.store.cid && _visible(storeId, p))
+        .fold(DateTime(2000), (t, p) => p.at.isAfter(t) ? p.at : t);
+    return out
+      ..sort((x, y) {
+        final n = near(y) - near(x);
+        if (n != 0) return n;
+        final l = last(y).compareTo(last(x));
+        return l != 0 ? l : x.store.name.compareTo(y.store.name);
+      });
   }
 
   @override
@@ -852,8 +1084,16 @@ class DemoCommunityApi extends CommunityApi {
 
   // ---------------- 第 2 階段（示範版）：假的店家、貼文、對話，只放在記憶體 ----------------
   static const _others = <String, CommunityStoreRef>{
-    'demo-mumian': CommunityStoreRef(cid: 'demo-mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant', intro: '巷子裡的家常菜'),
-    'demo-riverside': CommunityStoreRef(cid: 'demo-riverside', name: '河岸麵包坊', area: '台北市大同區', kind: 'bakery', intro: '每天早上七點出爐'),
+    'demo-mumian':
+        CommunityStoreRef(cid: 'demo-mumian', name: '木棉小館', area: '台北市中山區', kind: 'restaurant', intro: '巷子裡的家常菜', hours: '11:30–21:00，週一休'),
+    'demo-riverside': CommunityStoreRef(
+        cid: 'demo-riverside',
+        name: '河岸麵包坊',
+        area: '台北市大同區',
+        kind: 'bakery',
+        intro: '每天早上七點出爐',
+        hours: '07:00–19:00',
+        ig: 'riverside.bakery'),
     'demo-night': CommunityStoreRef(cid: 'demo-night', name: '晚安滷味', area: '台北市萬華區', kind: 'other', intro: '開到凌晨兩點'),
     'demo-corner': CommunityStoreRef(cid: 'demo-corner', name: '轉角咖啡', area: '台北市大同區', kind: 'cafe'),
     'demo-tea': CommunityStoreRef(cid: 'demo-tea', name: '青田茶屋', area: '台北市大安區', kind: 'cafe'),
@@ -871,8 +1111,13 @@ class DemoCommunityApi extends CommunityApi {
     final now = _now();
     _noticeSeen[storeId] = now;
     _posts[storeId] = [
-      _DemoPost(_id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎', '週六晚上 6 點到 11 點，會切菜和備料就可以，時薪另談。我們在中山區，捷運站走路 3 分鐘。',
-          now.subtract(const Duration(minutes: 20)),
+      _DemoPost(
+          _id(), 'demo-mumian', 'help', '週六晚上缺一位內場，有人可以支援嗎', '會切菜和備料就可以。我們在中山區，捷運站走路 3 分鐘。', now.subtract(const Duration(minutes: 20)),
+          need: CommunityNeed(
+              on: DateTime(now.year, now.month, now.day).add(Duration(days: (DateTime.saturday - now.weekday) % 7)),
+              time: '18:00–23:00',
+              people: 1,
+              pay: '時薪 220'),
           comments: [
             _DemoComment(_id(), 'demo-night', '我們有一位兼職週六沒排班，可以幫你問問看。', now.subtract(const Duration(minutes: 10))),
             _DemoComment(_id(), 'demo-riverside', '我們週六也很缺人，等你找到經驗分享一下。', now.subtract(const Duration(minutes: 5))),
@@ -887,6 +1132,9 @@ class DemoCommunityApi extends CommunityApi {
       _DemoPost(_id(), 'demo-night', 'used', '收一台二手製冰機', '一天大概要 60 公斤，有要換的店家可以留言。', now.subtract(const Duration(days: 1, hours: 2)),
           status: 'solved'),
       _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌櫃商圈送一杯試喝。', now.subtract(const Duration(days: 2))),
+      _DemoPost(_id(), 'demo-corner', 'help', '週日早上缺一位吧台', '會基本手沖就可以。', now.subtract(const Duration(days: 4)),
+          need:
+              CommunityNeed(on: DateTime(now.year, now.month, now.day).subtract(const Duration(days: 2)), time: '08:00–12:00', people: 1)),
     ];
     // 晚安滷味的對話超過一頁，從手機往上翻可看見最早的邀請。
     const history = [
@@ -990,10 +1238,27 @@ class DemoCommunityApi extends CommunityApi {
       photoCount: p.photos.length,
       comments: cs.length,
       newComments: p.by == 'me' ? cs.where((c) => c.by != 'me' && c.at.isAfter(seen)).length : 0,
-      commentList: withComments
-          ? [for (final c in cs) CommunityComment(id: c.id, body: c.body, createdAt: c.at, mine: c.by == 'me', store: _ref(storeId, c.by))]
-          : const [],
+      commentList: withComments ? [for (final c in cs) _comment(storeId, c, cs)] : const [],
+      need: p.need,
+      expired: p.status == 'open' && p.need?.on != null && p.need!.on!.isBefore(_today()),
     );
+  }
+
+  DateTime _today() {
+    final n = _now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  CommunityComment _comment(String storeId, _DemoComment c, List<_DemoComment> visible) {
+    final r = c.replyTo == null ? null : visible.where((x) => x.id == c.replyTo).firstOrNull;
+    return CommunityComment(
+        id: c.id,
+        body: c.body,
+        createdAt: c.at,
+        mine: c.by == 'me',
+        store: _ref(storeId, c.by),
+        replyToId: r?.id,
+        replyToStore: r == null ? null : _ref(storeId, r.by));
   }
 
   CommunityUnread _unread(String storeId) {
@@ -1024,11 +1289,20 @@ class DemoCommunityApi extends CommunityApi {
   }
 
   @override
-  Future<CommunityFeedPage> feed(String storeId, {String? category, DateTime? before, bool mine = false}) async {
+  Future<CommunityFeedPage> feed(String storeId,
+      {String? category, DateTime? before, bool mine = false, bool local = false, String? q}) async {
     _gate(storeId);
+    final query = (q ?? '').trim().toLowerCase();
+    if (query.length > 30) throw Exception('message: 搜尋最多 30 個字');
+    final myArea = _cards[storeId]!.area;
     final list = [
       for (final p in _posts[storeId]!)
-        if (_visible(storeId, p) && (category == null || p.category == category) && (!mine || p.by == 'me')) p,
+        if (_visible(storeId, p) &&
+            (category == null || p.category == category) &&
+            (!mine || p.by == 'me') &&
+            (!local || communitySameArea(_ref(storeId, p.by).area, myArea)) &&
+            (query.isEmpty || '${p.title}\n${p.body}'.toLowerCase().contains(query)))
+          p,
     ]..sort((a, b) => b.at.compareTo(a.at));
     final out = [for (final p in list) _post(storeId, p)];
     if (mine) _noticeSeen[storeId] = _now();
@@ -1045,8 +1319,8 @@ class DemoCommunityApi extends CommunityApi {
 
   @override
   Future<CommunityPost> createPost(String storeId,
-          {required String category, required String title, required String body, required String clientId}) =>
-      _createPost(storeId, category, title, body, clientId);
+          {required String category, required String title, required String body, required String clientId, CommunityNeed? need}) =>
+      _createPost(storeId, category, title, body, clientId, need: need);
 
   @override
   Future<CommunityPost> createPhotoPost(
@@ -1056,18 +1330,20 @@ class DemoCommunityApi extends CommunityApi {
     required String body,
     required String clientId,
     required List<Uint8List> photos,
+    CommunityNeed? need,
   }) =>
-      _createPost(storeId, category, title, body, clientId, photos: photos);
+      _createPost(storeId, category, title, body, clientId, photos: photos, need: need);
 
   Future<CommunityPost> _createPost(String storeId, String category, String title, String body, String clientId,
-      {List<Uint8List>? photos}) async {
+      {List<Uint8List>? photos, CommunityNeed? need}) async {
     _requireWrite(storeId);
     _checkPost(category, title, body);
     if (photos != null) _checkPhotos(photos);
+    final n = _checkNeed(category, need);
     return _once(clientId, () {
       final today = _posts[storeId]!.where((p) => p.by == 'me' && _now().difference(p.at).inHours < 24).length;
       if (today >= 5) throw Exception('message: 一家店一天最多發 5 篇，明天再發');
-      final p = _DemoPost(_id(), 'me', category, title.trim(), body.trim(), _now(), photos: [
+      final p = _DemoPost(_id(), 'me', category, title.trim(), body.trim(), _now(), need: n, photos: [
         if (photos != null)
           for (final bytes in photos) Uint8List.fromList(bytes)
       ]);
@@ -1106,16 +1382,21 @@ class DemoCommunityApi extends CommunityApi {
   }
 
   @override
-  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId) async {
+  Future<CommunityComment> addComment(String storeId, String postId, String body, String clientId, {String? replyTo}) async {
     _requireWrite(storeId);
     final b = body.trim();
     _checkComment(b);
     final p = _posts[storeId]!.where((x) => x.id == postId && _visible(storeId, x)).firstOrNull;
     if (p == null) throw Exception('message: 這篇貼文已經看不到了');
+    final visible = [
+      for (final c in p.comments)
+        if (!c.deleted && !_isBlocked(storeId, c.by)) c
+    ];
+    if (replyTo != null && !visible.any((c) => c.id == replyTo)) throw Exception('message: 要回覆的留言已經看不到了');
     return _once(clientId, () {
-      final c = _DemoComment(_id(), 'me', b, _now());
+      final c = _DemoComment(_id(), 'me', b, _now(), replyTo: replyTo);
       p.comments.add(c);
-      return CommunityComment(id: c.id, body: b, createdAt: c.at, mine: true, store: _myRef(storeId));
+      return _comment(storeId, c, [...visible, c]);
     });
   }
 
@@ -1311,8 +1592,9 @@ class DemoCommunityApi extends CommunityApi {
 
 class _DemoPost {
   _DemoPost(this.id, this.by, this.category, this.title, this.body, this.at,
-      {this.status = 'open', List<_DemoComment>? comments, this.photos = const []})
+      {this.status = 'open', List<_DemoComment>? comments, this.photos = const [], this.need})
       : comments = comments ?? [];
+  final CommunityNeed? need;
   final String id;
   final String by; // 'me' 或別家店的 cid
   final String category;
@@ -1332,7 +1614,8 @@ class _DemoPost {
 }
 
 class _DemoComment {
-  _DemoComment(this.id, this.by, this.body, this.at);
+  _DemoComment(this.id, this.by, this.body, this.at, {this.replyTo});
+  final String? replyTo;
   final String id;
   final String by;
   final String body;
