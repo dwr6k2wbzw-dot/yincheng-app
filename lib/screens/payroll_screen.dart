@@ -117,8 +117,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
     // 補了時薪 250，預估寫 1,000，草稿卻還是 0 人、不能發布）
     final autoKey = payrollAutoPrepareKey(_store, m, estimate);
     final entries = rows.where((x) => !x.hidden && !x.exempt && !x.missingRate);
+    final newlyRated = {
+      for (final x in estimate?.rows ?? const <PayrollEstimateRow>[])
+        if (!x.hidden && x.rate != null && x.basis != 'exempt') x.personId,
+    };
     if (report.status != null && !report.published && entries.isNotEmpty && entries.every((x) => x.scheduleBased) &&
-        (report.missingRate > 0 || report.missingNames.isNotEmpty) &&
+        rows.any((x) => x.missingRate && !x.hidden && !x.exempt && newlyRated.contains(x.personId)) &&
+        _untimed(estimate) == 0 &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
       try {
         await repo.preparePayroll(_store, m);
@@ -199,11 +204,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
   static const _prepareLabel = '照班表自動帶入薪資';
   static const _basis = '時薪按班表時數，日薪按排班天數加有薪特休。月薪另帶入已核准的加班。';
 
+  int _untimed(PayrollEstimate? estimate) => estimate?.rows
+      .where((x) => x.payType == 'hourly' && !x.hidden && x.basis != 'exempt')
+      .fold<int>(0, (sum, x) => sum + x.untimed) ?? 0;
+
   Future<void> _prepare(_MonthData d, bool again) async {
     final month = d.month;
-    final untimed = d.estimate?.rows
-        .where((x) => x.payType == 'hourly' && !x.hidden && x.basis != 'exempt')
-        .fold<int>(0, (sum, x) => sum + x.untimed) ?? 0;
+    final untimed = _untimed(d.estimate);
     if ((again || untimed > 0) &&
         !await _confirm(
             '${month.year} 年 ${month.month} 月薪資',
@@ -217,7 +224,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
       return;
     }
     if (!mounted || _busy || month != _month) return;
-    await _run(() => _repo.preparePayroll(_store, month), again ? '已照班表更新薪資' : '已建立 ${month.month} 月薪資');
+    final store = _store;
+    await _run(() async {
+      await _repo.preparePayroll(store, month);
+      _autoPrepared.add(payrollAutoPrepareKey(store, month, d.estimate));
+    }, again ? '已照班表更新薪資' : '已建立 ${month.month} 月薪資');
   }
 
   /// 發布前彙總只給老闆看總額，以免店長反推自己的薪水。
@@ -358,8 +369,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
             padding: const EdgeInsets.only(top: 6),
             child: Text(
                 _setTimesHere
-                    ? '有 ${e.untimed} 班沒有設時間，沒算進時數。設好之後會自動算進來。'
-                    : '有 ${e.untimed} 班沒有設時間，沒算進時數。到「出勤管理 → 比對班表 → 班的時間」設定後會自動算進來。',
+                    ? '有 ${e.untimed} 班沒有設時間，沒算進時數。設好後，已有草稿請再按「$_prepareLabel」。'
+                    : '有 ${e.untimed} 班沒有設時間，沒算進時數。到「出勤管理 → 比對班表 → 班的時間」設定。已有草稿請再按「$_prepareLabel」。',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
           ),
         // 公版：沒開打卡的店沒有「出勤管理」可以去，直接在這裡設（班表頁盤點 2026-12-05）

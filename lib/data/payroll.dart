@@ -99,7 +99,8 @@ class LsaHours {
   /// 薪資只收 0.5 小時的倍數、整數天（班表 09:00–17:15 會分出 0.25 小時的加班；Codex P2）：
   /// 每一格四捨五入到半小時，跟時數帶入一樣
   LsaHours halfRounded() {
-    double h(double v) => (v * 2).round() / 2;
+    // 先還原秒數，避免 8 小時 5 分的三段加班合計因浮點誤差略低於 15 分鐘。
+    double h(double v) => ((v * 3600).round() / 1800).round() / 2;
     return LsaHours(
         ot1: h(ot1), ot2: h(ot2), rest1: h(rest1), rest2: h(rest2), rest3: h(rest3), hol: h(hol), holDays: holDays.roundToDouble());
   }

@@ -165,13 +165,14 @@ void registerPayrollScheduleScreenTests() {
       await show(tester, _ScheduleRepo(created: true), PayrollEditScreen(membership: owner, month: month, row: row));
       await tester.tap(find.text('修改').first);
       await tester.pumpAndSettle();
-      expect(find.textContaining('留空會使用班表帶入的 8 小時'), findsOneWidget);
+      final hours = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '上班時數');
+      expect(tester.widget<TextField>(hours).decoration?.helperText, contains('留空會使用班表帶入的 8 小時'));
       expect(find.textContaining('改回打卡帶入的'), findsNothing);
       final reset = find.widgetWithText(TextButton, '改回班表帶入的 8 小時');
       await tester.ensureVisible(reset);
       await tester.tap(reset);
       await tester.pumpAndSettle();
-      expect(tester.widget<TextField>(find.widgetWithText(TextField, '上班時數')).controller!.text, '8');
+      expect(tester.widget<TextField>(hours).controller!.text, '8');
       expect(reset, findsNothing);
     });
   });

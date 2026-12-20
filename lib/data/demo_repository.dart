@@ -9713,7 +9713,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           kind: p.kind,
           payType: type,
           baseAmount: base,
-          extras: ex,
+          // 改為日薪時依照正式版清掉保費，其他手填的收支仍然保留。
+          extras: type == 'daily'
+              ? PayExtras(attendanceBonus: ex.attendanceBonus, incomeTax: ex.incomeTax, cashPaid: ex.cashPaid, items: ex.items)
+              : ex,
           scheduleBased: true,
           autoDays: type == 'daily' ? (sched.days + sched.leave).toDouble() : null,
           autoHours: type == 'hourly' ? (sched.hours * 2).round() / 2 : null,

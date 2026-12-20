@@ -1,4 +1,4 @@
-// 由 payroll_screen_test.dart 的 Chrome 測試入口註冊，只用記憶體中的示範資料。
+// 由 payable_manual_note_test.dart 的 Chrome 測試入口註冊，只用記憶體中的示範資料。
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/attendance_models.dart';
@@ -21,6 +21,18 @@ void registerPayrollScheduleDemoTests() {
       await repo.addPayRate(store, id, PayRate(id: '', effectiveFrom: start, payType: type, amount: rate));
       return (repo, store, id);
     }
+
+    test('三班各多 5 分鐘，按月合計後工時和加給才取半小時', () async {
+      final (repo, store, id) = await fresh('hourly', 200);
+      for (var d = 5; d <= 7; d++) {
+        await repo.setShift(store, id, DateTime(2026, 10, d), '09:00-17:05');
+      }
+      await repo.preparePayroll(store, DateTime(2026, 10));
+      final row = (await repo.payrollMonth(store, DateTime(2026, 10))).single;
+      expect(row.hours, 24.5);
+      expect(row.lsa.ot1, 0.5);
+      expect(row.gross, 4934);
+    });
 
     test('新店沒打卡也照班表。跨月只接續週次，跨日班、班別和 V 按當月合計，七格各自取半小時', () async {
       final (repo, store, id) = await fresh('hourly', 200);
@@ -94,6 +106,21 @@ void registerPayrollScheduleDemoTests() {
       expect(published.status, 'published');
       expect(published.scheduleBased, isTrue);
       expect(published.gross, 5600);
+    });
+
+    test('時薪換日薪再帶入，清掉保費但保留全勤與所得稅', () async {
+      final (repo, store, id) = await fresh('hourly', 200);
+      final month = DateTime(2026, 8);
+      await repo.setShift(store, id, DateTime(2026, 8, 3), '09:00-17:00');
+      await repo.preparePayroll(store, month);
+      await repo.savePayrollEntry(store, id, month, extras: const PayExtras(
+          laborIns: 100, healthIns: 200, dependentsIns: 100, attendanceBonus: 500, incomeTax: 50));
+      await repo.addPayRate(store, id, PayRate(id: '', effectiveFrom: month, payType: 'daily', amount: 1600));
+      await repo.preparePayroll(store, month);
+      final r = (await repo.payrollMonth(store, month)).single;
+      expect(r.days, 1);
+      expect(r.extras.deduction, 50);
+      expect(r.gross, 2050);
     });
 
     test('店長只能更新其他人的草稿。自己沒帶入時不能漏掉發布，老闆帶入過就原樣保留', () async {
