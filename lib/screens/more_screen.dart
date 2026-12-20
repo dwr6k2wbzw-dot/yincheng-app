@@ -85,7 +85,7 @@ class MoreMenuButton extends StatelessWidget {
         if (state.community.available)
           _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(
-                settings: const RouteSettings(name: communityRouteName), builder: (_) => CommunityScreen(membership: m)));
+                settings: const RouteSettings(arguments: communityRouteName), builder: (_) => CommunityScreen(membership: m)));
             state.loadCommunity(); // 回來時重讀未讀（紅點）
           }, dot: state.community.unread.total > 0),
         if (m.sees('docs'))
