@@ -14,6 +14,8 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
+import 'payroll_schedule_demo_browser.dart';
+import 'payroll_screen_test.dart' show registerPayrollScheduleScreenTests;
 import 'vendor_camera_browser.dart';
 import 'vendor_check_browser.dart';
 import 'vendor_ledger_browser.dart';
@@ -24,6 +26,8 @@ import 'vendor_statement_browser.dart';
 import 'vendor_statement_reader_browser.dart';
 
 void main() {
+  registerPayrollScheduleDemoTests();
+  registerPayrollScheduleScreenTests();
   registerVendorCheckBrowserTests();
   registerVendorLedgerBrowserTests();
   registerVendorPurchaseEntryBrowserTests();

@@ -31,7 +31,9 @@ void main() {
       final w = payrollPublishWarnings(DateTime(2026, 12), DateTime(2026, 12, 9), rows, est);
       expect(w.length, 2);
       expect(w[0], contains('12 月還沒過完'));
-      expect(w[1], '小兼：0 小時（班表有 108 小時）');
+      expect(w[1], '有 1 人排了班，計薪時數或天數仍是 0。請確認後再發布。');
+      expect(w.join(), isNot(contains('小兼')));
+      expect(w.join(), isNot(contains('班表有 108 小時')));
     });
     test('過完的月份、時數有填：不提醒', () {
       final ok = [const PayrollRow(personId: 'p1', name: '小兼', payType: 'hourly', slipName: '小兼', hours: 100)];

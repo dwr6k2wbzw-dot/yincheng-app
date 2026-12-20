@@ -462,8 +462,8 @@ class _OvertimeTabState extends State<OvertimeTab> with AutomaticKeepAliveClient
                 icon: Icons.info_outline,
                 detail:
                     '加班只能本人在「我的出勤」申請（老闆 2026-11-18）。核准時可以改時數（0.5 小時為一格）；退回要寫原因。'
-                    '店長不能核准自己的加班（老闆可以）。核准的加班會自動帶進那個月的薪資（月薪制的加班費；時薪、日薪照打卡時數算）；'
-                    '薪資已經發布的月份要老闆重新開啟、再按「重新帶入」。',
+                    '店長不能核准自己的加班（老闆可以）。核准的加班會自動帶進那個月的薪資（月薪制的加班費；時薪、日薪按班表計算）；'
+                    '薪資已經發布的月份要老闆重新開啟、再按「照班表自動帶入薪資」。',
               ),
               if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: reload),
               if (!snap.hasData && !snap.hasError)

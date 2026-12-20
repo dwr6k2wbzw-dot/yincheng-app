@@ -99,7 +99,8 @@ class LsaHours {
   /// 薪資只收 0.5 小時的倍數、整數天（班表 09:00–17:15 會分出 0.25 小時的加班；Codex P2）：
   /// 每一格四捨五入到半小時，跟時數帶入一樣
   LsaHours halfRounded() {
-    double h(double v) => (v * 2).round() / 2;
+    // 先還原秒數，避免 8 小時 5 分的三段加班合計因浮點誤差略低於 15 分鐘。
+    double h(double v) => ((v * 3600).round() / 1800).round() / 2;
     return LsaHours(
         ot1: h(ot1), ot2: h(ot2), rest1: h(rest1), rest2: h(rest2), rest3: h(rest3), hol: h(hol), holDays: holDays.roundToDouble());
   }
@@ -292,7 +293,10 @@ class PayrollRow {
   final String status; // draft 草稿／published 已發布
   final String payType;
   final double? baseAmount;
-  final double? autoDays; // 打卡帶入（隱城；已確認的出勤段）
+  /// 以這筆草稿建立／更新時的來源為準。舊版資料、舊月份不能誤標為班表。
+  final bool scheduleBased;
+  String get autoSource => scheduleBased ? '班表' : '打卡';
+  final double? autoDays;
   final double? autoHours;
   final double? daysOverride; // 店長手動改的（null＝用帶入值）
   final double? hoursOverride;
@@ -334,11 +338,11 @@ class PayrollRow {
   final bool otManual;
   /// 時薪、日薪在「依勞基法」的店：平日加班、休息日、國定假日時數（ops 0283）
   final LsaHours lsa;
-  /// 打卡帶入的分類（null＝沒有帶入：不用打卡的人、固定時薪的店、資料庫還沒更新）
+  /// 自動帶入的分類（舊月份可能是打卡）
   final LsaHours? lsaAuto;
-  /// 打卡帶入時哪幾天被算成休息日、國定假日、超過 8 小時
+  /// 自動帶入時哪幾天被算成休息日、國定假日、超過 8 小時
   final List<LsaDay> lsaDays;
-  /// 店長手動改過（跟打卡帶入的不一樣），重新帶入不會蓋掉
+  /// 店長手動改過（跟自動帶入的不一樣），重新帶入不會蓋掉
   final bool lsaManual;
   /// 這個人會算勞基法的加班、休息日、國定假日（依勞基法的店、時薪或日薪）
   bool get lsaApplies => otMode == 'lsa' && (payType == 'hourly' || payType == 'daily');
@@ -349,6 +353,7 @@ class PayrollRow {
     this.status = 'draft',
     required this.payType,
     this.baseAmount,
+    this.scheduleBased = false,
     this.autoDays,
     this.autoHours,
     this.daysOverride,
@@ -387,6 +392,7 @@ class PayrollRow {
         status: r['status'] as String? ?? 'draft',
         payType: r['pay_type'] as String? ?? 'hourly',
         baseAmount: _numOrNull(r['base_amount']),
+        scheduleBased: r['schedule_based'] == true,
         autoDays: _numOrNull(r['auto_days']),
         autoHours: _numOrNull(r['auto_hours']),
         daysOverride: _numOrNull(r['days_override']),
@@ -821,7 +827,7 @@ class ScheduleFill {
 }
 
 /// 這個人可不可以帶入班表排的天數／時數；不行回 null。
-///   * 月薪不用；有打卡帶入值（[auto]）的照打卡，不提供（老闆 12/5 兩家店也開）
+///   * 月薪不用；有自動帶入值（[auto]）的用該值，不提供（老闆 12/5 兩家店也開）
 ///   * 日薪：班表上班天數；時薪：班表時數四捨五入到 0.5 小時（薪資時數只收 0.5 的倍數）
 ///   * 班表上沒排、或排的班都沒設時間（算不出時數）：不提供
 /// [sched]：薪資預估裡這個人那一列（sched_days／sched_hours 一律照班表算）
@@ -875,13 +881,16 @@ List<({PayrollRow row, ScheduleFill fill})> batchScheduleFills(List<PayrollRow> 
 List<String> payrollPublishWarnings(DateTime month, DateTime today, List<PayrollRow> rows, PayrollEstimate? est) {
   final out = <String>[];
   if (today.year < month.year || (today.year == month.year && today.month <= month.month)) {
-    out.add('${month.month} 月還沒過完（今天 ${today.month}/${today.day}），之後的打卡、班表不會算進去');
+    out.add('${month.month} 月還沒過完（今天 ${today.month}/${today.day}），發布後再改班表，薪資不會跟著變');
   }
-  return out..addAll(payrollScheduleGaps(rows, est));
+  // 只在最後確認提醒人數，不在薪資頁或對話框逐人列出差異。
+  final count = payrollScheduleGaps(rows, est).length;
+  if (count > 0) out.add('有 $count 人排了班，計薪時數或天數仍是 0。請確認後再發布。');
+  return out;
 }
 
 /// 班表有排、薪資草稿卻是 0 的時薪／日薪人員（GPT63D-04：預估照班表 1,250、草稿 0 元，畫面沒說差在哪、怎麼補）。
-/// 薪資頁直接列出來，發布前的確認也會再列一次
+/// 僅供發布前統計。
 List<String> payrollScheduleGaps(List<PayrollRow> rows, PayrollEstimate? est) {
   String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
   final out = <String>[];
@@ -892,8 +901,8 @@ List<String> payrollScheduleGaps(List<PayrollRow> rows, PayrollEstimate? est) {
     if (s == null) continue;
     if (r.payType == 'hourly' && (r.hours ?? 0) == 0 && s.schedHours > 0) {
       out.add('${r.slipName}：0 小時（班表有 ${n(s.schedHours)} 小時）');
-    } else if (r.payType == 'daily' && (r.days ?? 0) == 0 && s.schedDays > 0) {
-      out.add('${r.slipName}：0 天（班表有 ${s.schedDays} 天）');
+    } else if (r.payType == 'daily' && (r.days ?? 0) == 0 && (s.schedPaidDays ?? s.schedDays) > 0) {
+      out.add('${r.slipName}：0 天（班表有 ${s.schedPaidDays ?? s.schedDays} 天）');
     }
   }
   return out;

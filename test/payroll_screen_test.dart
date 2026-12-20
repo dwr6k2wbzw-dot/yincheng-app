@@ -2,7 +2,7 @@
 // 行銷審閱 2026-11-15 的 8 項畫面修改：不合法時數不試算、不計薪範圍、缺薪率提示、加班費比較、已手動調整、發布彙總、已發布唯讀；
 // 手機尺寸（360×780）跑過，版面溢出會讓測試失敗。
 // 程式審查 2026-11-15（05c90fd）：數字欄位格式不對要停止試算、不能存（列印 2026-11-18 拿掉）。
-// 程式審查 2026-11-15（32aab98）＋秘書：小數位數照資料庫欄位（天數 1 位、金額 2 位）；時數／天數留空＝用打卡帶入值；「1,500」自動變 1500。
+// 程式審查 2026-11-15（32aab98）＋秘書：小數位數照資料庫欄位（天數 1 位、金額 2 位）；時數／天數留空＝用原始帶入值；「1,500」自動變 1500。
 // 人名、金額都是示範資料（虛構）。
 // 畫面會載入網頁專用的程式（列印、載入速度），要用瀏覽器跑：
 //   flutter test --platform chrome test/payroll_screen_test.dart
@@ -34,8 +34,159 @@ class _SlowRepo extends DemoRepository {
   }
 }
 
+/// 模擬升級前的草稿和新版回傳值。刻意讓舊草稿有缺薪率的人，重現打開頁面就重帶的風險。
+class _ScheduleRepo extends DemoRepository {
+  _ScheduleRepo({required this.created, this.untimed = 0});
+  bool created;
+  final int untimed;
+  final calls = <(String, DateTime)>[];
+
+  @override
+  Future<PayrollSettings> payrollSettings(String storeId) async => const PayrollSettings(companyName: '範例公司');
+
+  @override
+  Future<PayrollReport> payrollReport(String storeId, DateTime month) async {
+    if (!created) return const PayrollReport();
+    if (calls.isEmpty) return const PayrollReport(status: 'draft', people: 1, missingRate: 1, missingNames: ['乙']);
+    return const PayrollReport(status: 'draft', people: 1, total: 2100, complete: true);
+  }
+
+  @override
+  Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async => PayrollEstimate([
+        PayrollEstimateRow(personId: 'qa-a', name: '甲', payType: 'hourly', rate: 250, hours: 8, schedHours: 8,
+            estimate: 2000, untimed: untimed),
+      ]);
+
+  @override
+  Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async {
+    if (!created) return [];
+    final updated = calls.isNotEmpty;
+    return [
+      PayrollRow.fromRow({
+        'person_id': 'qa-a', 'name': '甲', 'pay_type': 'hourly', 'base_amount': 250,
+        'auto_hours': updated ? 8 : 0, 'hours': updated ? 8 : 0, 'bonus': 100,
+        'gross': updated ? 2100 : 100, 'editable': true,
+        if (updated) 'schedule_based': true,
+      }),
+      if (!updated) const PayrollRow(personId: 'qa-b', name: '乙', payType: 'daily', missingRate: true),
+    ];
+  }
+
+  @override
+  Future<int> preparePayroll(String storeId, DateTime month) async {
+    calls.add((storeId, month));
+    created = true;
+    return 1;
+  }
+}
+
+void registerPayrollScheduleScreenTests() {
+  group('薪資依班表帶入（手機）', () {
+    const action = '照班表自動帶入薪資';
+    final month = DateTime(2026, 8);
+    final owner = Membership(storeId: 'qa-store', storeName: '示範店', role: Role.owner, displayName: '示範');
+
+    Future<void> show(WidgetTester tester, _ScheduleRepo repo, Widget home) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(AppScope(
+          state: AppState(repo), child: MaterialApp(theme: buildTheme(StorePalette.gold), home: home)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> reveal(WidgetTester tester, Finder target) async {
+      await tester.scrollUntilVisible(target, 160, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('舊草稿缺人也不自動改掉，取消不寫入，確認一次才更新選定店月', (tester) async {
+      final repo = _ScheduleRepo(created: true);
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      final button = find.widgetWithText(OutlinedButton, action);
+      await reveal(tester, button);
+      expect(repo.calls, isEmpty);
+      expect(find.text('重新帶入'), findsNothing);
+      expect(find.byKey(const Key('payroll-batch-fill')), findsNothing);
+      expect(find.byKey(const Key('payroll-schedule-gaps')), findsNothing);
+      expect(find.textContaining('草稿跟班表對不起來'), findsNothing);
+      expect(find.textContaining('0 小時（班表有'), findsNothing);
+      expect(find.textContaining('草稿照打卡算'), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(FilledButton, action), findsOneWidget);
+      expect(find.textContaining('手動'), findsWidgets);
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, action));
+      await tester.pumpAndSettle();
+      expect(repo.calls, [(owner.storeId, month)]);
+      await reveal(tester, find.widgetWithText(ListTile, '甲'));
+      expect(find.textContaining('8 小時（班表'), findsOneWidget);
+      expect(find.textContaining('8 小時（打卡'), findsNothing);
+      expect(find.text(ntd(2100)), findsWidgets);
+    });
+
+    testWidgets('未開打卡也能從尚未建立的月份按班表建立薪資', (tester) async {
+      final repo = _ScheduleRepo(created: false);
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: false, initialMonth: month, insuranceCalc: false));
+      final button = find.widgetWithText(FilledButton, '建立 8 月薪資');
+      await reveal(tester, button);
+      expect(repo.calls, isEmpty);
+      expect(find.textContaining('建立後時數、天數要自己填'), findsNothing);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(repo.calls, [(owner.storeId, month)]);
+      await reveal(tester, find.widgetWithText(OutlinedButton, action));
+      expect(find.textContaining('照班表一次帶入'), findsNothing);
+    });
+
+    testWidgets('有班沒設時間時，建立前先提醒，取消不產生草稿', (tester) async {
+      final repo = _ScheduleRepo(created: false, untimed: 1);
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
+      final button = find.widgetWithText(FilledButton, '建立 8 月薪資');
+      await reveal(tester, button);
+      await tester.tap(button);
+      await tester.pumpAndSettle();
+      expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('1 班沒設時間')), findsOneWidget);
+      await tester.tap(find.widgetWithText(TextButton, '取消'));
+      await tester.pumpAndSettle();
+      expect(repo.calls, isEmpty);
+      expect(button, findsOneWidget);
+    });
+
+    testWidgets('手調後可改回班表時數，舊打卡值不混進新草稿', (tester) async {
+      const row = PayrollRow(personId: 'qa-a', name: '甲', payType: 'hourly', baseAmount: 250, editable: true,
+          autoHours: 8, hours: 6, hoursOverride: 6, scheduleBased: true, gross: 1500);
+      await show(tester, _ScheduleRepo(created: true), PayrollEditScreen(membership: owner, month: month, row: row));
+      await tester.tap(find.text('修改').first);
+      await tester.pumpAndSettle();
+      final hours = find.byWidgetPredicate((w) => w is TextField && w.decoration?.labelText == '上班時數');
+      final input = tester.widget<TextField>(hours);
+      expect(input.decoration?.helperText, contains('留空會使用班表帶入的 8 小時'));
+      expect(input.controller!.text, '6');
+      expect(find.textContaining('改回打卡帶入的'), findsNothing);
+      final reset = find.widgetWithText(TextButton, '改回班表帶入的 8 小時');
+      if (reset.hitTestable().evaluate().isEmpty) await tester.ensureVisible(reset);
+      await tester.tap(reset);
+      await tester.pumpAndSettle();
+      // ensureVisible 有可能把按鈕上方的欄位捲出畫面。先核對真實輸入值，再回頂端驗證表單。
+      expect(input.controller!.text, '8');
+      await tester.drag(find.byType(ListView).first, const Offset(0, 600));
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(hours).controller!.text, '8');
+      expect(reset, findsNothing);
+    });
+  });
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
+  registerPayrollScheduleScreenTests();
 
   testWidgets('切月載入中：顯示「載入中」、所有操作停用；載入完才換成新月份', (tester) async {
     SharedPreferences.setMockInitialValues({});
@@ -59,7 +210,7 @@ void main() {
     final rowTitle = find.widgetWithText(ListTile, (await tester.runAsync(() => repo.payrollMonth('yc', shown)))!.first.name);
 
     expect(find.textContaining('${shown.year} 年 ${shown.month} 月・'), findsOneWidget);
-    expect(btn('重新帶入').onPressed, isNotNull);
+    expect(btn('照班表自動帶入薪資').onPressed, isNotNull);
     expect(tester.widget<ListTile>(rowTitle).onTap, isNotNull);
     // 應計薪名單缺人：列出名字、不能發布
     expect(find.textContaining('新來的（示範）'), findsWidgets);
@@ -70,7 +221,7 @@ void main() {
     // 還在載入上個月：畫面留著原本月份的資料，但全部停用
     expect(find.textContaining('載入 ${prev.year} 年 ${prev.month} 月中'), findsOneWidget);
     expect(find.textContaining('${shown.year} 年 ${shown.month} 月・'), findsOneWidget);
-    expect(btn('重新帶入').onPressed, isNull);
+    expect(btn('照班表自動帶入薪資').onPressed, isNull);
     expect(btn('發布給員工').onPressed, isNull);
     expect(tester.widget<ListTile>(rowTitle).onTap, isNull);
 
@@ -334,7 +485,7 @@ void main() {
       expect(save().onPressed, isNotNull);
     });
 
-    testWidgets('時數／天數留空＝取消手動修改、用打卡帶入值；加班、獎金、勞健保留空存 0', (tester) async {
+    testWidgets('時數／天數留空＝取消手動修改、用班表帶入值；加班、獎金、勞健保留空存 0', (tester) async {
       await phone(tester);
       String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : '$v';
       Future<PayrollRow> row(String id) async =>
@@ -366,7 +517,7 @@ void main() {
         return repo.payrollMonth('yc', month);
       });
 
-      // 時薪：先手動改成 80，再留空 → 回到打卡帶入值
+      // 時薪：先手動改成 80，再留空 → 回到班表帶入值
       final h = rows.firstWhere((r) => r.payType == 'hourly' && r.autoHours != null);
       await edit(h, {'上班時數': '80', '獎金': '500', '勞保費（自付）': '300'});
       var saved = await row(h.personId);
@@ -376,8 +527,7 @@ void main() {
       await pump(tester, PayrollEditScreen(membership: owner, month: month, row: saved));
       await tester.enterText(find.widgetWithText(TextField, '上班時數'), '');
       await tester.pump();
-      expect(find.text('留空會使用打卡帶入的 ${n(h.autoHours!)} 小時（只算已確認的，每段四捨五入到半小時）；改了會保留原始值和修改紀錄'),
-          findsOneWidget);
+      expect(find.textContaining('留空會使用班表帶入的 ${n(h.autoHours!)} 小時'), findsOneWidget);
       // ops 0126：勞健保拆成勞保、健保（示範資料的健保照帶入值）
       expect(
           find.text(
@@ -449,9 +599,10 @@ void main() {
       final self = await io(tester, () async {
         await repo.signIn('owner@x', 'x');
         await repo.setPayrollExempt('yc', 'demo-no-rate', true);
+        await repo.preparePayroll('yc', month);
         await repo.signIn('manager@x', 'x');
         await repo.preparePayroll('yc', month);
-        return (await repo.payrollMonth('yc', month)).first;
+        return (await repo.payrollMonth('yc', month)).singleWhere((r) => r.hidden);
       });
       final mgr = Membership(storeId: 'yc', storeName: '隱城', role: Role.manager, displayName: '示範');
       await pump(tester, PayrollScreen(membership: mgr, attendanceEnabled: true));

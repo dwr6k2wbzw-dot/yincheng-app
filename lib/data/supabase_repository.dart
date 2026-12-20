@@ -4740,8 +4740,17 @@ class SupabaseRepository implements Repository {
       _db.rpc('payroll_set_overtime', params: {'p_store': storeId, 'p_mode': mode, 'p_rate': rate});
 
   @override
-  Future<int> preparePayroll(String storeId, DateTime month) async =>
-      ((await _db.rpc('payroll_prepare', params: {'p_store': storeId, 'p_month': _month(month)})) as num).toInt();
+  Future<int> preparePayroll(String storeId, DateTime month) async {
+    // 舊資料庫仍可讀取薪資，但不能退回打卡版的帶入，否則畫面與實際計薪來源不同。
+    try {
+      return ((await _db.rpc('payroll_prepare_schedule', params: {'p_store': storeId, 'p_month': _month(month)})) as num).toInt();
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') {
+        throw Exception('message: 系統更新中，暫時無法照班表帶入薪資，請稍後再試。,');
+      }
+      rethrow;
+    }
+  }
 
   @override
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month) async =>

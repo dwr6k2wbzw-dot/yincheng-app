@@ -55,7 +55,7 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                     decoration:
                         InputDecoration(labelText: '加班時薪', errorText: err)),
               const SizedBox(height: 8),
-              Text('改了之後，還沒發布的月份在薪資頁按「重新帶入」才會照新的算',
+              Text('改了之後，還沒發布的月份在薪資頁按「照班表自動帶入薪資」才會照新的算',
                   style: TextStyle(
                       color: AppColors.muted, fontSize: AppType.caption)),
             ]),
@@ -206,7 +206,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                       const InfoLine(
                         icon: Icons.info_outline,
                         text: '每個人的時薪、月薪在員工資料改',
-                        detail: '改了加班費算法，還沒發布的月份在薪資頁按「重新帶入」才會照新的算；已經發布的不會變。',
+                        detail: '改了加班費算法，還沒發布的月份在薪資頁按「照班表自動帶入薪資」才會照新的算；已經發布的不會變。',
                       ),
                     ]),
     );
