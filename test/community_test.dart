@@ -701,11 +701,12 @@ void main() {
       await api.block('demo-b', 'demo-night', true);
       expect((await api.directory('demo-b')).any((e) => e.store.cid == 'demo-night'), isFalse, reason: '封鎖的不列');
 
-      final card = await api.saveCardMore('demo-b', hours: '18:00–02:00', ig: '@demo.bar');
+      final card = await api.saveCardMore('demo-b', hours: '18:00–02:00', ig: '@demo.bar', expect: (null, null));
       expect(card!.ig, 'demo.bar');
       await api.saveCard('demo-b', name: '示範酒吧', area: '台北市大同區', kind: 'bar');
       expect((await api.status('demo-b')).card!.hours, '18:00–02:00', reason: '改名片不會清掉營業時間');
-      await expectLater(api.saveCardMore('demo-b', hours: '訂位 0225551234'), throwsA(isA<Exception>()));
+      await expectLater(api.saveCardMore('demo-b', hours: '訂位 0225551234', expect: ('18:00–02:00', 'demo.bar')), throwsA(isA<Exception>()));
+      await expectLater(api.saveCardMore('demo-b', hours: '19:00 開', expect: (null, null)), throwsA(isA<Exception>()), reason: '別人先改過就不存');
     });
   });
 }
