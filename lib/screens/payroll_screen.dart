@@ -7,7 +7,6 @@ import '../data/insurance.dart';
 import '../data/min_wage.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
-import '../data/payroll_schedule_save.dart';
 import '../data/staff_order.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
@@ -21,7 +20,7 @@ import 'payroll_settings_screen.dart';
 import '../services/payroll_export.dart' as px;
 import '../services/pl_export.dart' as pl;
 
-/// 薪資（老闆、店長；ops 0110）：每月帶入薪率與打卡時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
+/// 薪資（老闆、店長；ops 0110）：每月帶入薪率與班表時數 → 逐人填獎金、勞健保、加班 → 發布給員工看薪資單。
 /// 店長看不到、改不到自己的那一列，月報也不給總計（避免反推）。發布後不能改，老闆寫原因才能重新開啟。
 /// 薪資頁一打開看哪個月：上個月（月初做上個月的薪資）
 DateTime payrollDefaultMonth(DateTime today) => DateTime(today.year, today.month - 1, 1);
@@ -39,7 +38,7 @@ class PayrollScreen extends StatefulWidget {
       this.insuranceCalc = AppConfig.selfSignup,
       this.initialMonth});
   final Membership membership;
-  final bool attendanceEnabled; // 有開打卡的店：時數、天數從已確認的出勤帶入
+  final bool attendanceEnabled; // 保留既有呼叫介面，計薪不依打卡開關切換
   final Future<void> Function()? onOpenStaff; // 缺薪率時「前往員工資料」
   /// 勞健保照投保級距試算（修改清單 #59，老闆 2026-12-06：只在公版）
   final bool insuranceCalc;
@@ -112,12 +111,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
     var report = r[1] as PayrollReport;
     var rows = r[2] as List<PayrollRow>;
     var estimate = r[3] as PayrollEstimate?;
-    // 草稿寫「缺少薪資」：先自動重新帶入一次（公版實測 12/9：薪資明明設好了，要自己按「重新帶入」才正常）。
+    // 只替已整批使用班表的草稿補薪率。舊草稿、混合來源、沒有明細的月份都要明確按鈕才可切換。
     // 重新帶入不動手動填的天數、時數、獎金、勞健保；帶完還缺才是真的沒設薪資
     // 鑰匙帶上「預估裡有薪率的人」：缺薪資的人之後補上時薪，回來會再自動帶一次（GPT63U #03：
     // 補了時薪 250，預估寫 1,000，草稿卻還是 0 人、不能發布）
     final autoKey = payrollAutoPrepareKey(_store, m, estimate);
-    if (report.status != null && !report.published && (report.missingRate > 0 || report.missingNames.isNotEmpty) &&
+    final entries = rows.where((x) => !x.hidden && !x.exempt && !x.missingRate);
+    if (report.status != null && !report.published && entries.isNotEmpty && entries.every((x) => x.scheduleBased) &&
+        (report.missingRate > 0 || report.missingNames.isNotEmpty) &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
       try {
         await repo.preparePayroll(_store, m);
@@ -174,14 +175,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
         context: context,
         builder: (d) => AlertDialog(
           title: Text(title),
+          scrollable: true,
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final f in facts)
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(f, style: const TextStyle(fontWeight: AppFont.heading))),
             if (facts.isNotEmpty) const SizedBox(height: 8),
             if (warns.isNotEmpty) ...[
-              Text('發布前請確認：', key: const Key('payroll-publish-warns'), style: TextStyle(color: AppColors.warn, fontWeight: AppFont.heading)),
+              Text('發布前請確認：', key: const Key('payroll-publish-warns'), style: const TextStyle(fontWeight: AppFont.heading)),
               for (final w in warns)
-                Padding(padding: const EdgeInsets.only(top: 2), child: Text('・$w', style: TextStyle(color: AppColors.warn))),
+                Padding(padding: const EdgeInsets.only(top: 2), child: Text('・$w')),
               const SizedBox(height: 8),
             ],
             Text(body),
@@ -194,85 +196,31 @@ class _PayrollScreenState extends State<PayrollScreen> {
       ) ==
       true;
 
-  Future<void> _prepare(DateTime month, bool again) async {
-    if (again &&
+  static const _prepareLabel = '照班表自動帶入薪資';
+  static const _basis = '時薪按班表時數，日薪按排班天數加有薪特休。月薪另帶入已核准的加班。';
+
+  Future<void> _prepare(_MonthData d, bool again) async {
+    final month = d.month;
+    final untimed = d.estimate?.rows
+        .where((x) => x.payType == 'hourly' && !x.hidden && x.basis != 'exempt')
+        .fold<int>(0, (sum, x) => sum + x.untimed) ?? 0;
+    if ((again || untimed > 0) &&
         !await _confirm(
-            '重新帶入',
-            '重新帶入薪資、計薪方式${widget.attendanceEnabled ? '和打卡時數' : '（這家店沒開打卡，時數、天數不會從班表帶，要自己填）'}。手動填的天數、時數、獎金、勞健保、加班時數都不會動。',
-            '重新帶入')) {
+            '${month.year} 年 ${month.month} 月薪資',
+            [
+              _basis,
+              if (untimed > 0) '有 $untimed 班沒設時間，這些班不會算進時數。',
+              if (again) '會更新薪率和計薪方式，保留手動調整的時數、天數、加給、獎金和勞健保。',
+              if (!_owner && d.rows.any((x) => x.hidden)) '你自己的薪資要請老闆帶入。',
+            ].join('\n\n'),
+            _prepareLabel)) {
       return;
     }
-    await _run(() => _repo.preparePayroll(_store, month), again ? '已重新帶入' : '已建立 ${month.month} 月薪資');
+    if (!mounted || _busy || month != _month) return;
+    await _run(() => _repo.preparePayroll(_store, month), again ? '已照班表更新薪資' : '已建立 ${month.month} 月薪資');
   }
 
-  /// 發布前彙總：店別、年月、計薪人數、不計薪人數；總額只給老闆看（店長看不到總額，避免反推自己的薪水）
-  /// 一次帶入班表時數（BIZ-1218 #17）：先列出誰、從多少改成多少，確認才存；手動改過的不在名單上
-  Future<void> _batchFill(_MonthData d) async {
-    final list = batchScheduleFills(d.rows, d.estimate);
-    if (list.isEmpty) return;
-    String n(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        title: const Text('照班表一次帶入'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (final x in list)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(
-                    '${x.row.name}：${n((x.row.payType == 'daily' ? x.row.days : x.row.hours) ?? 0)} → ${n(x.fill.value)} '
-                    '${x.row.payType == 'daily' ? '天' : '小時'}${x.fill.untimed > 0 ? '（${x.fill.untimed} 班沒設時間，沒算進去）' : ''}'),
-              ),
-            const SizedBox(height: 6),
-            Text('手動改過時數、天數的人不在這裡。未填的加給會照班表帶入，已手填的加給會保留。',
-                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          ]),
-        ),
-        actions: [
-          TextButton(key: const Key('payroll-batch-back'), onPressed: () => Navigator.pop(c, false), child: const Text('不要')),
-          FilledButton(key: const Key('payroll-batch-go'), onPressed: () => Navigator.pop(c, true), child: Text('帶入 ${list.length} 人')),
-        ],
-      ),
-    );
-    if (ok != true || !mounted || _busy) return;
-    final repo = AppScope.of(context).repo, store = widget.membership.storeId;
-    var done = 0;
-    // 存的時候整頁的按鈕都停用（Codex P2：中途按發布或改別人，會只發布一半、或被這裡蓋掉）
-    setState(() => _busy = true);
-    try {
-      for (final x in list) {
-        await savePayrollScheduleRow(repo, store, d.month, x.row, x.fill);
-        done++;
-      }
-      if (mounted) showMessage(context, '已照班表帶入 $done 人', top: true);
-    } catch (e) {
-      if (mounted) {
-        final saved = list.take(done).map((x) => x.row.name).join('、');
-        final pending = list.skip(done).map((x) => x.row.name).join('、');
-        await showDialog<void>(
-          context: context,
-          builder: (c) => AlertDialog(
-            title: const Text('整批帶入已停止'),
-            content: SingleChildScrollView(child: Text([
-              e is StaleWrite ? e.message : friendlyError(e),
-              if (done > 0) '已存 $done 人：$saved',
-              '未確認存入或尚未處理：$pending',
-              '請重讀後確認薪資再帶入。',
-            ].join('\n\n'))),
-            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('重讀'))],
-          ),
-        );
-      }
-    } finally {
-      markOverviewDataChanged();
-      if (mounted) {
-        setState(() => _busy = false);
-        _reload();
-      }
-    }
-  }
-
+  /// 發布前彙總只給老闆看總額，以免店長反推自己的薪水。
   Future<void> _publish(_MonthData d) async {
     final month = d.month, r = d.report;
     if (!await _confirm('發布 ${month.month} 月薪資', '發布後員工看得到自己的薪資單，而且不能再改（要改得請老闆重新開啟）。', '發布', facts: [
@@ -295,9 +243,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
         exempt
             ? '「不計薪」是這個員工的設定，不只這個月：之後每個還沒發布的月份都不會帶入他的薪資，也不算缺人。'
                 '已經帶入的薪資列不會刪除，已發布的月份不受影響。\n\n'
-                '要恢復：回到薪資清單點他的名字，按「取消不計薪」，有薪資後再按「重新帶入」。'
+                '要恢復：回到薪資清單點他的名字，按「取消不計薪」，有薪資後再按「$_prepareLabel」。'
                 '要領薪的人請不要設，改到「員工資料」點人新增薪資。'
-            : '取消後這個人回到應計薪名單（之後每個還沒發布的月份都算），要有薪資、按「重新帶入」後才能發布。',
+            : '取消後這個人回到應計薪名單（之後每個還沒發布的月份都算），要有薪資、按「$_prepareLabel」後才能發布。',
         exempt ? '設為不計薪' : '取消不計薪');
     if (!ok) return;
     await _run(() => _repo.setPayrollExempt(_store, personId, exempt), exempt ? '已設為不計薪' : '已取消不計薪');
@@ -527,7 +475,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           Expanded(
               child: Text('${month.year} 年 ${month.month} 月・${r.people} 人',
                   style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))),
-          Text(r.published ? '已發布' : '草稿', style: TextStyle(color: r.published ? AppColors.good : AppColors.warn)),
+          Text(r.published ? '已發布' : '草稿', style: TextStyle(color: r.published ? AppColors.good : AppColors.muted)),
         ]),
         const SizedBox(height: 8),
         Wrap(spacing: 24, runSpacing: 8, children: [
@@ -550,36 +498,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
             child: Text('不含你自己那一列，看不到總計和成本率；其他人合計 ${ntd(r.visibleTotal ?? 0)}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ),
-        // 一次帶入班表的時數、天數（BIZ-1218 #17）：手動改過的不動
-        if (!r.published && batchScheduleFills(d.rows, d.estimate).isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: ReadOnlyGate(
-              label: '照班表一次帶入',
-              child: OutlinedButton.icon(
-                key: const Key('payroll-batch-fill'),
-                onPressed: locked ? null : () => _batchFill(d),
-                icon: const Icon(Icons.playlist_add_check, size: 18),
-                label: Text('照班表一次帶入（${batchScheduleFills(d.rows, d.estimate).length} 人）'),
-              ),
-            ),
-          ),
-        // 班表有排、草稿是 0（GPT63D-04）：寫出差多少、怎麼補；發布前的確認也會再列一次
-        if (!r.published && payrollScheduleGaps(d.rows, d.estimate).isNotEmpty)
-          Padding(
-            key: const Key('payroll-schedule-gaps'),
-            padding: const EdgeInsets.only(top: 6),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('草稿跟班表對不起來', style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
-              for (final g in payrollScheduleGaps(d.rows, d.estimate))
-                Text(g, style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
-              Text(
-                  widget.attendanceEnabled
-                      ? '草稿照打卡算；沒打卡的班不會算進去。確認過再點那個人補時數、天數'
-                      : '這家店沒開打卡，時數、天數不會自動帶入：點下面那個人，照班表填上時數、天數',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            ]),
-          ),
         if (missing)
           Padding(
             padding: const EdgeInsets.only(top: 6),
@@ -589,15 +507,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (r.missingNames.isNotEmpty)
                 Text(r.missingNames.join('、'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
               Text(
-                  '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「重新帶入」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
+                  '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「$_prepareLabel」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              // 預估裡已經有薪率、草稿還寫缺（GPT63U #03）：直接更新草稿，不用找「重新帶入」
+              // 預估裡已經有薪率、草稿還寫缺（GPT63U #03）：直接更新草稿，不用找「$_prepareLabel」
               if (!r.published && d.estimate != null && d.estimate!.missingNames.length < missingCount)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: FilledButton.tonal(
                       key: const Key('payroll-refresh-draft'),
-                      onPressed: locked ? null : () => _run(() => _repo.preparePayroll(_store, month), '已更新草稿'),
+                      onPressed: locked ? null : () => _prepare(d, true),
                       child: const Text('薪資已補上，更新草稿')),
                 ),
               if (widget.onOpenStaff != null)
@@ -644,7 +562,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
               Text(
                   '${wage.from.year} 年最低工資：時薪 ${_n(wage.hourly.toDouble())} 元、正職月薪 ${_n(wage.monthly.toDouble())} 元。'
-                  '${r.published ? '' : '到「員工資料」點人新增一筆 ${month.month} 月 1 日起的薪資，再按「重新帶入」。'}',
+                  '${r.published ? '' : '到「員工資料」點人新增一筆 ${month.month} 月 1 日起的薪資，再按「$_prepareLabel」。'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (widget.onOpenStaff != null && !r.published && !missing)
                 TextButton.icon(
@@ -686,7 +604,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (!r.published) ...[
             FilledButton(onPressed: locked || missing ? null : () => _publish(d), child: const Text('發布給員工')),
-            OutlinedButton(onPressed: locked ? null : () => _prepare(month, true), child: const Text('重新帶入')),
+            OutlinedButton(onPressed: locked ? null : () => _prepare(d, true), child: const Text(_prepareLabel)),
           ],
           if (r.published && _owner) OutlinedButton(onPressed: locked ? null : () => _reopen(month), child: const Text('重新開啟')),
           OutlinedButton.icon(
@@ -703,7 +621,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   /// 手動調整過的天數／時數：清單上標「已手動調整」，原始帶入的放下一行（見 [_row]）
   String _qty(PayrollRow r) {
-    String mark(double? auto, bool edited, String unit) => !edited && auto != null ? '（打卡）' : '';
+    String mark(double? auto, bool edited, String unit) => !edited && auto != null ? '（${r.autoSource}）' : '';
     return switch (r.payType) {
       'daily' => '${_n(r.days ?? 0)} 天${mark(r.autoDays, r.daysEdited, '天')}',
       'hourly' => '${_n(r.hours ?? 0)} 小時${mark(r.autoHours, r.hoursEdited, '小時')}',
@@ -817,13 +735,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     Text('${d.month.month} 月薪資還沒建立', style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
                     const SizedBox(height: 6),
                     Text(
-                        widget.attendanceEnabled
-                            ? '建立時會帶入每個人的薪資，以及這個月「已確認」的打卡時數、天數（待確認的不算）。勞保、健保預設帶上個月的。'
-                            : '這家店還沒開打卡：建立後時數、天數要自己填，點人進去可以直接帶入班表排的。勞保、健保預設帶上個月的。',
+                        '$_basis 勞保、健保預設帶上個月的。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                     const SizedBox(height: 12),
                     FilledButton(
-                        onPressed: locked ? null : () => _prepare(d.month, false), child: Text('建立 ${d.month.month} 月薪資')),
+                        onPressed: locked ? null : () => _prepare(d, false), child: Text('建立 ${d.month.month} 月薪資')),
                   ]),
                 )
               else ...[
@@ -865,7 +781,7 @@ class PayrollEditScreen extends StatefulWidget {
 
 class _PayrollEditScreenState extends State<PayrollEditScreen> {
   PayrollRow get r => widget.row;
-  // 天數／時數：0 也照實顯示（空白代表「用打卡帶入的」，不能和 0 混在一起）
+  // 天數／時數：0 也照實顯示（空白代表「用自動帶入的」，不能和 0 混在一起）
   late final _qty = TextEditingController(text: switch (r.payType) {
     'daily' => r.days == null ? '' : _n(r.days!),
     'hourly' => r.hours == null ? '' : _n(r.hours!),
@@ -1097,7 +1013,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   bool get _lsa => r.otMode == 'lsa';
 
   /// 畫面上現在填的勞基法時數（不適用的人照原本存的，不會送出）。日薪不顯示時數、時薪不顯示天數，
-  /// 那一格也照控制項讀（打開時是原本存的，「改回打卡帶入的」會一起換；Codex 審查：不然改不回自動帶入）
+  /// 那一格也照控制項讀（打開時是原本存的，「改回自動帶入的」會一起換；Codex 審查：不然改不回自動帶入）
   LsaHours get _lsaNow => !r.lsaApplies
       ? r.lsa
       : LsaHours(
@@ -1163,7 +1079,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     });
   }
 
-  /// 沒有打卡帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
+  /// 沒有自動帶入值的日薪、時薪，可以帶入班表排的天數／時數（沒得帶＝null）
   ScheduleFill? get _fill => scheduleFill(payType: r.payType, auto: _auto, sched: widget.sched);
 
   @override
@@ -1174,7 +1090,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     super.dispose();
   }
 
-  /// 天數／時數：留空或跟打卡帶入的一樣＝不算手動改（存 null，用帶入值；秘書 2026-11-15）
+  /// 天數／時數：留空或跟自動帶入的一樣＝不算手動改（存 null，用帶入值；秘書 2026-11-15）
   double? get _override {
     final v = _parse(_qty);
     return v == null || v == _auto ? null : v;
@@ -1228,7 +1144,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
-              '打卡帶入：${[for (final d in r.lsaDays) '${d.day.month}/${d.day.day}（${_wd[d.day.weekday - 1]}）${lsaDayKindLabel(d.kind)}${d.hours == 0 ? '' : ' ${_n(d.hours)} 小時'}'].join('、')}',
+              '${r.autoSource}帶入：${[for (final d in r.lsaDays) '${d.day.month}/${d.day.day}（${_wd[d.day.weekday - 1]}）${lsaDayKindLabel(d.kind)}${d.hours == 0 ? '' : ' ${_n(d.hours)} 小時'}'].join('、')}',
               key: const Key('lsa-days'),
               style: muted),
         ),
@@ -1247,7 +1163,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
             Icon(same ? Icons.check_circle_outline : Icons.edit_note, size: 18, color: same ? AppColors.good : AppColors.warn),
             const SizedBox(width: 6),
             Expanded(
-                child: Text(same ? '跟打卡帶入的一樣' : '跟打卡帶入的不一樣；改過的重新帶入不會蓋掉',
+                child: Text(same ? '跟${r.autoSource}帶入的一樣' : '已手動調整，更新薪資時會保留',
                     style: TextStyle(color: same ? AppColors.muted : AppColors.warn, fontSize: AppType.small))),
             if (!same)
               TextButton(
@@ -1261,7 +1177,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                         _lHol.text = _fmt(a.hol);
                         _lHolDays.text = _fmt(a.holDays);
                       }),
-                  child: const Text('改回打卡帶入的')),
+                  child: Text('改回${r.autoSource}帶入的')),
           ]),
         ),
       if (_blocked == null && extra != 0)
@@ -1497,7 +1413,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
       const SizedBox(height: 8),
       if (r.payType != 'monthly')
         _ro(r.payType == 'daily' ? '上班天數' : '上班時數',
-            '${_n(q ?? 0)} $unit${_auto == null ? '' : (q == _auto ? '（打卡帶入）' : '（已手動調整，原始帶入 ${_n(_auto!)} $unit）')}'),
+            '${_n(q ?? 0)} $unit${_auto == null ? '' : (q == _auto ? '（${r.autoSource}帶入）' : '（已手動調整，原始帶入 ${_n(_auto!)} $unit）')}'),
       if (r.payType == 'monthly') ...[
         if (_lsa) ...[
           _ro('加班時數（前 2 小時 ×1.34）', '${_n(r.otHours)} 小時'),
@@ -1539,19 +1455,21 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         InfoLine(
             text: '${payrollTypeLabel(r.payType)} ${r.baseAmount == null ? '（沒有薪資）' : ntd(r.baseAmount!)}',
             icon: Icons.payments_outlined,
-            detail: '薪資在「員工資料」點人改；改完回這裡按重新帶入。'),
+            detail: '薪資在「員工資料」點人改；改完回這裡按「照班表自動帶入薪資」。'),
         if (r.payType != 'monthly')
           _num(_qty, r.payType == 'daily' ? '上班天數' : '上班時數',
               helper: _auto == null
                   ? (r.payType == 'hourly' ? '手動填，0.5 小時的倍數' : '手動填')
-                  : '留空會使用打卡帶入的 ${_n(_auto!)} $unit（只算已確認的${r.payType == 'hourly' ? '，每段四捨五入到半小時' : ''}）；改了會保留原始值和修改紀錄'),
+                  : r.scheduleBased
+                      ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時）' : '（含有薪特休）'}。手動調整會保留紀錄。'
+                      : '留空會使用打卡帶入的 ${_n(_auto!)} $unit（只算已確認的${r.payType == 'hourly' ? '，每段四捨五入到半小時' : ''}）；改了會保留原始值和修改紀錄'),
         if (r.payType != 'monthly' && _auto != null && _override != null)
           Align(
             alignment: Alignment.centerLeft,
             child: TextButton(
-                onPressed: () => setState(() => _qty.text = _n(_auto!)), child: Text('改回打卡帶入的 ${_n(_auto!)} $unit')),
+                onPressed: () => setState(() => _qty.text = _n(_auto!)), child: Text('改回${r.autoSource}帶入的 ${_n(_auto!)} $unit')),
           ),
-        // 公版：沒開打卡的店、不用打卡的人，直接帶入班表排的（填的跟班表一樣就不用再出現）
+        // 沒有自動值的舊草稿仍可逐人帶入班表（填的跟班表一樣就不用再出現）
         if (_fill case final f? when _parse(_qty) != f.value || (r.lsaApplies && f.lsa != null && !_lsaSame(f.lsa!))) ...[
           Align(
             alignment: Alignment.centerLeft,

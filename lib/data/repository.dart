@@ -913,7 +913,7 @@ abstract class Repository {
   Future<void> pinClear(String personId);
   /// 員工資料一覽：老闆全部；店長身分證、帳號遮罩，看得到別人的薪率（ops 0110）、看不到可改自己的；其他人只有自己
   Future<List<StaffEntry>> staffDirectory(String storeId);
-  /// 不用打卡的人（ops 0134；老闆、店長讀得到）：異常清單、打卡比對不列，薪資天數不從打卡帶
+  /// 不用打卡的人（ops 0134；老闆、店長讀得到）：異常清單、打卡比對不列，薪資仍照班表帶入
   Future<Set<String>> punchExemptIds(String storeId);
   /// 設定／取消不用打卡（只有老闆）
   Future<void> setPunchExempt(String storeId, String personId, bool exempt);
@@ -942,7 +942,7 @@ abstract class Repository {
   Future<PayrollSettings> payrollSettings(String storeId);
   /// 加班費算法（只有老闆）：fixed 固定時薪／lsa 依勞基法
   Future<void> setPayrollOvertime(String storeId, String mode, double rate);
-  /// 建立或重新帶入這個月（薪率、打卡時數；不動手動填的）；回傳幾個人
+  /// 建立或重新帶入這個月（薪率、班表時數與天數；不動手動填的）；回傳幾個人
   Future<int> preparePayroll(String storeId, DateTime month);
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month);
   Future<PayrollReport> payrollReport(String storeId, DateTime month);
@@ -950,7 +950,7 @@ abstract class Repository {
   Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month);
   /// 上次讀到的薪資預估（總覽先顯示用；沒有＝null）
   PayrollEstimate? peekPayrollEstimate(String storeId, DateTime month) => null;
-  /// 存一個人的薪資；days／hours 傳 null＝用打卡帶入的值。回傳實發金額。
+  /// 存一個人的薪資；days／hours 傳 null＝用原本自動帶入的值。回傳實發金額。
   /// extras（ops 0126）：全勤、勞保、健保、眷屬健保、所得稅、領現、自訂項目；傳 null＝不動
   /// lsa（ops 0283）：時薪、日薪在依勞基法的店的平日加班、休息日、國定假日時數；傳 null＝不動
   Future<double?> savePayrollEntry(String storeId, String personId, DateTime month,

@@ -1210,7 +1210,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               },
         title: const Text('不用打卡'),
         subtitle: Text(
-            _owner ? '沒打卡不會列異常，比對班表也不列他；薪資的天數、時數要自己填' : '只有老闆能改。開著＝沒打卡不會列異常、比對班表不列',
+            _owner ? '沒打卡不會列異常，比對班表也不列他；薪資仍照班表帶入' : '只有老闆能改。開著＝沒打卡不會列異常、比對班表不列',
             style: const TextStyle(fontSize: AppType.small)),
       );
 
