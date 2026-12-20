@@ -14,6 +14,7 @@ import 'package:yincheng_ops/data/community.dart';
 import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/open_api.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/purchases_screen.dart';
@@ -35,8 +36,21 @@ class _Repo extends DemoRepository {
       ];
 }
 
+// 使用記憶體替身模擬已開通的正式店，不連線到任何 Supabase 專案。
+class _ApiRepo extends _Repo {
+  _ApiRepo(super.role);
+  @override
+  bool isSampleStore(String storeId) => false;
+}
+
+class _ApiState extends AppState {
+  _ApiState(super.repo);
+  @override
+  OpenApiClient openApiFor(Membership member) => OpenApiClient.demo(member.storeId);
+}
+
 Future<AppState> _pump(WidgetTester tester, Role role,
-    {bool saas = true}) async {
+    {bool saas = true, bool withApi = false}) async {
   SharedPreferences.setMockInitialValues({});
   // 測試字型比內建中文字型高一點，時間軸、班表的小格子會多 1～3px；那是字型的關係，這裡不管（只看分頁怎麼排）
   final old = FlutterError.onError;
@@ -48,9 +62,9 @@ Future<AppState> _pump(WidgetTester tester, Role role,
   tester.view.physicalSize = const Size(390 * 3, 844 * 3);
   tester.view.devicePixelRatio = 3;
   addTearDown(tester.view.reset);
-  final repo = _Repo(role);
+  final repo = withApi ? _ApiRepo(role) : _Repo(role);
   await tester.runAsync(() => repo.signIn('owner@demo', 'demo'));
-  final state = AppState(repo);
+  final state = withApi ? _ApiState(repo) : AppState(repo);
   await tester.runAsync(state.loadMemberships);
   await tester.pumpWidget(AppScope(
       state: state,
@@ -224,6 +238,28 @@ void main() {
     expect(overviewDataChanged.value, overview + 1);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final saas in [true, false]) {
+    final menu = saas ? '公版' : '兩家店';
+    final entry = find.byKey(Key(saas ? 'more-open-api' : 'menu-open-api'));
+    testWidgets('$menu：老闆從 ⋯ 進入開放平台', (tester) async {
+      await _pump(tester, Role.owner, saas: saas, withApi: true);
+      await _openMenu(tester);
+      expect(entry, findsOneWidget);
+      await tester.ensureVisible(entry);
+      await tester.pumpAndSettle();
+      await tester.tap(entry);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('open-api-add')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+    testWidgets('$menu：店長沒有開放平台入口', (tester) async {
+      await _pump(tester, Role.manager, saas: saas, withApi: true);
+      await _openMenu(tester);
+      expect(entry, findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   testWidgets('兩家店：總覽、訂位、營收、帳務、進貨與庫存、班表（老闆 2026-12-14：訂位跟公版一樣放下方分頁）；右上角「⋯」', (tester) async {
     await _pump(tester, Role.owner, saas: false);

@@ -12,6 +12,7 @@ import 'data/push_open.dart';
 import 'data/repository.dart';
 import 'data/subscription.dart';
 import 'data/community.dart';
+import 'data/open_api.dart';
 import 'services/load_timing.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
@@ -241,6 +242,45 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  // 只記住哪一位老闆能進哪一家店。帳號、權限或店家一變就不能沿用。
+  int _apiSeq = 0;
+  (String, String)? _apiViewer;
+  (String, String)? get _eligibleApiViewer {
+    final m = current;
+    if (m == null || !rolesConfirmed || m.role != Role.owner ||
+        kiosk != null || kioskPaired || repo.isPairedKioskAccount || !repo.isSignedIn ||
+        (!AppConfig.demo && repo.isSampleStore(m.storeId)) ||
+        !memberships.any((member) => member.storeId == m.storeId && member.role == Role.owner)) {
+      return null;
+    }
+    final uid = repo.currentUserId;
+    return uid == null ? null : (uid, m.storeId);
+  }
+
+  bool get openApiVisible => _apiViewer != null && _apiViewer == _eligibleApiViewer;
+  OpenApiClient openApiFor(Membership member) => OpenApiClient.forApp(member);
+
+  Future<void> _loadApiVisibility() async {
+    final seq = ++_apiSeq;
+    final viewer = _eligibleApiViewer;
+    if (viewer == null) {
+      _apiViewer = null;
+      return;
+    }
+    bool enabled;
+    try {
+      enabled = await openApiFor(current!).visible();
+    } catch (_) {
+      enabled = false;
+    }
+    if (seq != _apiSeq || viewer != _eligibleApiViewer) return;
+    final next = enabled ? viewer : null;
+    if (next != _apiViewer) {
+      _apiViewer = next;
+      notifyListeners();
+    }
+  }
+
   /// 掌櫃商圈（ops 0305）：目前這家店、這個人看不看得到入口。平台沒開、不在試辦名單、不是老闆或授權的店長 → hidden。
   /// 只在公版問；樣本店、打卡平板不問。選單照這個決定要不要放「掌櫃商圈」。
   CommunityStatus community = CommunityStatus.hidden;
@@ -321,6 +361,7 @@ class AppState extends ChangeNotifier {
       loadStaffMoney();
       loadOrderMode();
       loadCommunity();
+      unawaited(_loadApiVisibility());
       return;
     }
     loading = true;
@@ -351,6 +392,7 @@ class AppState extends ChangeNotifier {
     loadStaffMoney();
     loadOrderMode();
     loadCommunity();
+    unawaited(_loadApiVisibility());
   }
 
   Future<void> _claimPendingCode() async {
@@ -436,9 +478,12 @@ class AppState extends ChangeNotifier {
       notifyListeners();
       // 商圈授權也跟著重查：老闆在別台授權或收回店長，這台的 ⋯ 選單入口跟著出現、消失（Codex P2）
       unawaited(loadCommunity());
+      unawaited(_loadApiVisibility());
       return true;
     } catch (_) {
       if (seq == _roleSeq && rolesConfirmed) {
+        _apiSeq++;
+        _apiViewer = null;
         rolesConfirmed = false;
         notifyListeners();
       }
@@ -472,6 +517,7 @@ class AppState extends ChangeNotifier {
     current = fresh.where((m) => m.storeId == current?.storeId).firstOrNull ?? current;
     rolesConfirmed = true;
     notifyListeners();
+    unawaited(_loadApiVisibility());
   }
 
   Future<void> switchStore(Membership m) async {
@@ -479,12 +525,15 @@ class AppState extends ChangeNotifier {
     sub = SubscriptionStatus.none;
     community = CommunityStatus.hidden;
     _communitySeq++;
+    _apiSeq++;
+    _apiViewer = null;
     staffMoney = !AppConfig.selfSignup; // 換店：先當看不到，問到這家店的開關再說
     notifyListeners();
     loadSubscription();
     loadStaffMoney();
     loadOrderMode();
     loadCommunity();
+    unawaited(_loadApiVisibility());
     try {
       (await SharedPreferences.getInstance()).setString('last_store_id', m.storeId);
     } catch (_) {}
@@ -504,6 +553,8 @@ class AppState extends ChangeNotifier {
     _subSeq++;
     community = CommunityStatus.hidden;
     _communitySeq++;
+    _apiSeq++;
+    _apiViewer = null;
     termsPending = const [];
     _termsSeq++;
     notifyListeners();

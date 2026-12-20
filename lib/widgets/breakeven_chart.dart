@@ -127,7 +127,7 @@ class BreakevenChart extends StatelessWidget {
                   Positioned(
                       left: l.rect.left,
                       top: l.rect.top,
-                      child: onTapTarget != null && l.text == _targetLabel
+                      child: onTapTarget != null && target != null && l.text == _targetLabel
                           ? _tapTarget(const Key('target-label'), Text(l.text, style: l.style, textScaler: scaler))
                           : Text(l.text, style: l.style, textScaler: scaler)),
                 if (hasLines) ...[
