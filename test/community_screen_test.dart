@@ -558,7 +558,7 @@ void main() {
       final api = DemoCommunityApi.preview(m, Uri());
       await api.join(id, name: '測試館', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
       final target = (await api.feed(id, category: 'collab')).posts.single;
-      final other = (await api.feed(id, category: 'help')).posts.single;
+      final other = (await api.feed(id, category: 'help')).posts.first; // B 批示範多一篇過期的徵求
       t.view.physicalSize = const Size(390, 844);
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
