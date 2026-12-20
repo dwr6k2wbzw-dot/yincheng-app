@@ -89,7 +89,7 @@ void main() {
     expect(rows['f2']!.baseAmount, 36000);
     expect(rows['f1']!.baseAmount, 37000);
 
-    // 自己加的人：沒有打卡，不編時數
+    // 自己加的人只帶班表時數，不用範例假工時
     await repo.saveShiftPerson('yc', ShiftPerson(id: '', name: '測試純班表', kind: 'part', sortOrder: 0), isNew: true);
     final person = (await repo.shiftMonth('yc', month)).people.firstWhere((p) => p.name == '測試純班表');
     final next = DateTime(now.year, now.month - 2);
@@ -98,8 +98,14 @@ void main() {
     await repo.preparePayroll('yc', next);
     final added = (await repo.payrollMonth('yc', next)).where((r) => r.personId == person.id).firstOrNull;
     expect(added, isNotNull);
-    expect(added!.autoHours, isNull, reason: '沒有打卡紀錄不能憑空帶 100.5 小時');
+    expect(added!.scheduleBased, isTrue);
+    expect(added.autoHours, 0, reason: '沒有排班，不能憑空帶 100.5 小時');
     expect(added.baseAmount, 190);
+    await repo.setShift('yc', person.id, DateTime(next.year, next.month, 5), '11:00-17:00');
+    await repo.preparePayroll('yc', next);
+    final scheduled = (await repo.payrollMonth('yc', next)).singleWhere((r) => r.personId == person.id);
+    expect(scheduled.autoHours, 6, reason: '有排班即使沒打卡，仍要帶入這個人的班表時數');
+    expect(scheduled.hours, 6);
   });
 
   test('#08 範例店原本的人：改排班身份、關掉加入排班，重進還在', () async {
