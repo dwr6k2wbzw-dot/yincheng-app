@@ -2169,7 +2169,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       _storeKinds['demo-new'] = kind;
       if (AppConfig.selfSignup) {
         _revLines['demo-new'] = _templateLines(kind);
-        StoreFeatures.remember('demo-new', name, StoreFeatures(storeKind: kind));
+        StoreFeatures.remember('demo-new', name, StoreFeatures(schedule: true, storeKind: kind));
       }
       _seedCats('demo-new');
       final c = _storeCats['demo-new']!;
