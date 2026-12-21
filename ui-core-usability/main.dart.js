@@ -164789,7 +164789,7 @@ if(p.d_==null&&n.length!==0){p.d_=new A.k2("demo-new",n,B.p,"\u793a\u7bc4\u8001\
 m=A.ei().gfN().h(0,"kind")
 p.h6.l(0,"demo-new",m)
 p.eD.l(0,"demo-new",p.OR(m))
-A.alI("demo-new",n,new A.xs(!1,!1,!1,!1,!1,!1,!1,!0,!1,null,m))
+A.alI("demo-new",n,new A.xs(!0,!1,!1,!1,!1,!1,!1,!0,!1,null,m))
 p.adA("demo-new")
 o=p.dz.h(0,"demo-new")
 o.toString
