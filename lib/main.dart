@@ -1,6 +1,8 @@
 import 'dart:js_interop';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -81,7 +83,10 @@ Future<void> _start() async {
     if (updated != null && updated.tab.isNotEmpty && repo.isSignedIn) state.tabRequest.value = updated.tab;
     runApp(YinchengApp(state: state));
     // 只給預覽分支：示範版網址加 a11y=1 打開無障礙樹，方便自動點選檢查
-    if (AppConfig.demo && Uri.base.queryParameters.containsKey('a11y')) WidgetsBinding.instance.ensureSemantics();
+    if (AppConfig.demo && Uri.base.queryParameters.containsKey('a11y')) {
+      WidgetsBinding.instance.ensureSemantics();
+      HardwareKeyboard.instance.addHandler(_previewScroll);
+    }
   } catch (e, st) {
     if (ErrorReport.enabled) ErrorReport.capture(e, st, where: '啟動');
     runApp(MaterialApp(
@@ -274,4 +279,34 @@ class _AuthGateState extends State<AuthGate> {
         ? const HomeShell()
         : const ContentWidthLimit(maxWidth: AppConfig.selfSignup ? saasColumnWidth : 640, child: LoginScreen());
   }
+}
+
+
+// 只給預覽分支：PageDown／PageUp 捲動畫面中間那個可以上下捲的區塊（自動檢查的瀏覽器沒有滾輪）
+bool _previewScroll(KeyEvent e) {
+  if (e is! KeyDownEvent) return false;
+  final k = e.logicalKey;
+  final double dir;
+  if (k == LogicalKeyboardKey.pageDown) {
+    dir = 1;
+  } else if (k == LogicalKeyboardKey.pageUp) {
+    dir = -1;
+  } else {
+    return false;
+  }
+  final view = WidgetsBinding.instance.platformDispatcher.views.first;
+  final size = view.physicalSize / view.devicePixelRatio;
+  final r = HitTestResult();
+  WidgetsBinding.instance.hitTestInView(r, Offset(size.width / 2, size.height * 0.5), view.viewId);
+  for (final en in r.path) {
+    final t = en.target;
+    if (t is RenderViewportBase && t.axis == Axis.vertical) {
+      final p = t.offset;
+      if (p is ScrollPosition && p.maxScrollExtent > 0) {
+        p.jumpTo((p.pixels + dir * size.height * 0.6).clamp(p.minScrollExtent, p.maxScrollExtent));
+        return true;
+      }
+    }
+  }
+  return false;
 }
