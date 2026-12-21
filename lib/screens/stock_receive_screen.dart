@@ -4,9 +4,11 @@ import '../app_state.dart';
 import '../data/models.dart';
 import '../data/repository.dart' show friendlyError;
 import '../data/stock_math.dart';
+import '../data/stock_receive_history.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/unsaved_guard.dart';
 
 /// 進貨品項加進庫存（ops 0203，只在公版；老闆 2026-12-06）：
 /// 拍單據讀出來的品項，店員一行一行確認「加進哪個庫存品項、加幾個」或「不入庫存」，確認過的才算。
@@ -26,7 +28,7 @@ class StockReceiveScreen extends StatefulWidget {
   /// 「示範酒商A・12/6」
   final String? title;
 
-  /// 拍照辨識建議的對應，照單據上的順序一行一個 (品名, 庫存品項 id, 加幾個)：預先帶入，店員還是要確認。
+  /// 拍照辨識的 (品名, 庫存品項 id, 加幾個)。品項吻合才使用換算數量。
   /// 照順序對、品名也要一樣才用（同一張單有兩行同名、數量不同時不會互相套用，Codex P2）
   final List<(String, String?, double?)> hints;
 
@@ -54,6 +56,21 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   final _choice = <String, _Choice>{};
   final _confirmed = <String>{};
   bool _saving = false;
+  StockReceiveHistory _history = StockReceiveHistory();
+  final _candidates = <String, List<Product>>{};
+  final _drafts = <String, Product>{};
+  int _sequence = 0;
+
+  // 讀不到歷史仍可入庫，但不能靠猜測配對。
+  Future<StockReceiveHistory> _loadHistory() async {
+    try {
+      return await AppScope.of(context).repo
+          .stockReceiveHistory(widget.membership.storeId, widget.purchaseId)
+          .timeout(const Duration(seconds: 5));
+    } on Exception {
+      return StockReceiveHistory();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -68,32 +85,75 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     final r = await Future.wait<dynamic>([
       repo.stockReceiveLines(widget.purchaseId),
       repo.products(widget.membership.storeId),
+      _loadHistory(),
     ]);
     _lines = r[0] as List<StockReceiveLine>;
     _products = r[1] as List<Product>;
+    _history = r[2] as StockReceiveHistory;
+    _drafts.clear();
     _choice.clear();
     _confirmed.clear();
+    _suggest(initial: true);
+  }
+
+  void _suggest({bool initial = false}) {
+    _candidates.clear();
     for (final (i, l) in _lines.indexed) {
+      final confirmed = _confirmed.contains(l.itemId);
+      if (confirmed && _choice[l.itemId]?.skip != true) continue;
+      if (!confirmed) _choice.remove(l.itemId);
       if (l.done) {
-        _choice[l.itemId] = _Choice(productId: l.productId, qty: l.stockQty, skip: l.productId == null);
-        _confirmed.add(l.itemId);
-        continue;
+        if (!confirmed) {
+          _choice[l.itemId] = _Choice(productId: l.productId, qty: l.stockQty, skip: l.productId == null);
+          if (initial) _confirmed.add(l.itemId);
+        }
+        if (l.productId != null && _product(l.productId) != null) continue;
       }
       final h = i < widget.hints.length && widget.hints[i].$1 == l.name.trim() ? widget.hints[i] : null;
-      final s = suggestReceive(l, _products, hintProductId: h?.$2, hintQty: h?.$3);
-      if (s != null) _choice[l.itemId] = _Choice(productId: s.$1, qty: s.$2);
+      final prior = _history.matches(l);
+      final s = confirmed || l.done || prior.length > 1 ? null : suggestReceive(l, _products, hintProductId: h?.$2,
+          hintQty: h?.$3, rememberedProductId: prior.firstOrNull);
+      if (s != null) {
+        _choice[l.itemId] = _Choice(productId: s.$1, qty: s.$2);
+      } else {
+        final options = {
+          for (final p in _products)
+            if (prior.contains(p.id)) p.id: p,
+          for (final p in similarStockProducts(l.name, _products, hintProductId: h?.$2)) p.id: p,
+        };
+        _candidates[l.itemId] = options.values.where((p) => stockFitsLine(l, p)).toList();
+      }
     }
   }
 
   Product? _product(String? id) => _products.where((p) => p.id == id).firstOrNull;
 
-  /// 這一行可以確認了：不入庫存，或選了還在用的品項、打了數量
   bool _ready(String itemId) {
     final c = _choice[itemId];
     return c != null && c.complete && (c.skip || _product(c.productId) != null);
   }
 
+  /// 暫存新品，讓同張單的其他行也能套用。整張單儲存前不建立品項。
+  void _discardUnusedDrafts() {
+    final used = {for (final id in _confirmed) _choice[id]?.productId};
+    final unused = _drafts.keys.where((id) => !used.contains(id)).toSet();
+    if (unused.isEmpty) return;
+    _products = _products.where((p) => !unused.contains(p.id)).toList();
+    _drafts.removeWhere((id, _) => unused.contains(id));
+    _suggest();
+  }
+
   Future<void> _edit(StockReceiveLine l) async {
+    if (_saving) return;
+    final initial = _choice[l.itemId];
+    final current = _product(initial?.productId);
+    final options = _candidates[l.itemId] ??
+        (initial?.skip == true
+            ? similarStockProducts(l.name, _products).where((p) => stockFitsLine(l, p)).toList()
+            : const <Product>[]);
+    final editDraft = _confirmed.contains(l.itemId) && _drafts.containsKey(initial?.productId) &&
+        !_confirmed.any((id) => id != l.itemId && _choice[id]?.productId == initial?.productId);
+    final draftToEdit = editDraft ? current : null;
     final r = await showModalBottomSheet<(_Choice, Product?)>(
       context: context,
       isScrollControlled: true,
@@ -102,29 +162,80 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       builder: (_) => _ReceiveLineSheet(
         membership: widget.membership,
         line: l,
-        products: _products,
-        initial: _choice[l.itemId],
-        onCreated: (p) {
-          if (mounted && !_products.any((x) => x.id == p.id)) setState(() => _products = [..._products, p]);
-        },
+        products: editDraft ? _products.where((x) => x.id != draftToEdit?.id).toList() : _products,
+        candidates: options,
+        draft: draftToEdit,
+        initial: initial,
+        remembered: current != null && _history.matches(l).contains(current.id),
       ),
     );
     if (r == null || !mounted) return;
     setState(() {
-      if (r.$2 != null && !_products.any((p) => p.id == r.$2!.id)) _products = [..._products, r.$2!];
-      _choice[l.itemId] = r.$1;
+      final draft = r.$2;
+      if (draft != null) {
+        final id = 'new:${_sequence++}';
+        final made = Product(id, draft.name, draft.category, draft.unit);
+        _drafts[id] = made;
+        _products = [..._products, made];
+        _choice[l.itemId] = _Choice(productId: id, qty: r.$1.qty);
+      } else {
+        _choice[l.itemId] = r.$1;
+      }
       _confirmed.add(l.itemId);
+      _discardUnusedDrafts();
+      if (draft != null) _suggest();
     });
   }
 
   void _toggle(StockReceiveLine l) {
+    if (_saving) return;
     if (_confirmed.contains(l.itemId)) {
-      setState(() => _confirmed.remove(l.itemId));
+      setState(() {
+        _confirmed.remove(l.itemId);
+        _discardUnusedDrafts();
+      });
     } else if (_ready(l.itemId)) {
       setState(() => _confirmed.add(l.itemId));
     } else {
       _edit(l);
     }
+  }
+
+  /// 同畫面重試時沿用剛剛成功建立的 id，不再建立第二個品項。
+  Future<void> _createProducts() async {
+    if (_drafts.isEmpty) return;
+    final repo = AppScope.of(context).repo;
+    final storeId = widget.membership.storeId;
+    final active = await repo.products(storeId);
+    if (!mounted) return;
+    final names = {for (final p in active) normalizedStockName(p.name)};
+    // 另一位店員也可能剛建好。碰到同名先讓店員確認，不默默改加到不同品項。
+    for (final draft in _drafts.values.toList()) {
+      final key = normalizedStockName(draft.name);
+      if (names.contains(key)) {
+        setState(() {
+          _products = [...active, ..._drafts.values];
+          _confirmed.removeWhere((line) => _choice[line]?.productId == draft.id);
+          _discardUnusedDrafts();
+        });
+        throw Exception('message: 已有相同品名，請重新確認庫存品項,');
+      }
+    }
+    for (final draft in _drafts.values.toList()) {
+      final String id;
+      try {
+        id = await repo.saveProduct(storeId, Product('', draft.name, draft.category, draft.unit));
+      } catch (_) {
+        // 其他品項可能已建立；下次開啟這一行時不能再使用先前的暫存 id。
+        _suggest();
+        rethrow;
+      }
+      if (!mounted) return;
+      _drafts.remove(draft.id);
+      _products = [for (final p in _products) p.id == draft.id ? Product(id, draft.name, draft.category, draft.unit) : p];
+      _choice.updateAll((_, c) => c.productId == draft.id ? _Choice(productId: id, qty: c.qty) : c);
+    }
+    _suggest();
   }
 
   /// 這次要送的：確認過、而且跟之前存的不一樣（或還沒存過）
@@ -142,14 +253,17 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
       ];
 
   Future<void> _save() async {
-    final send = _toSend();
-    if (send.isEmpty) {
+    if (_saving) return;
+    if (_toSend().isEmpty) {
       Navigator.pop(context, false);
       return;
     }
     setState(() => _saving = true);
     final app = AppScope.of(context);
     try {
+      await _createProducts();
+      if (!mounted) return;
+      final send = _toSend();
       await app.repo.receiveStock(widget.purchaseId, send);
       app.stockRevision.value++;
       if (!mounted) return;
@@ -181,7 +295,13 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => UnsavedGuard(
+        busy: _saving,
+        dirty: () => _toSend().isNotEmpty,
+        child: _screen(context),
+      );
+
+  Widget _screen(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: FutureBuilder<void>(
             future: _future,
@@ -192,7 +312,7 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
           ),
           actions: [
             if (widget.afterSave)
-              TextButton(onPressed: _saving ? null : () => Navigator.pop(context, false), child: const Text('稍後')),
+              TextButton(onPressed: _saving ? null : () => Navigator.maybePop(context), child: const Text('稍後')),
           ],
         ),
         body: FutureBuilder<void>(
@@ -263,7 +383,9 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
     final String what;
     final Color? color;
     if (c == null || !c.complete && !c.skip && p == null) {
-      what = l.qty < 0 ? '還沒選要從哪一項扣除' : '還沒選要加進哪一項';
+      what = (_candidates[l.itemId] ?? const []).isNotEmpty
+          ? '有相似品項，請確認'
+          : l.qty < 0 ? '請選擇扣除品項' : '選擇類別，新增品項';
       color = AppColors.warn;
     } else if (c.skip) {
       what = l.qty < 0 ? '不扣庫存' : '不入庫存';
@@ -339,206 +461,284 @@ class _StockReceiveScreenState extends State<StockReceiveScreen> {
   }
 }
 
-/// 一行的設定：加進哪個庫存品項、加幾個；或不入庫存
+/// 同名或曾配過的品項直接帶入，相似的先選，找不到的直接選類別。
 class _ReceiveLineSheet extends StatefulWidget {
-  const _ReceiveLineSheet(
-      {required this.membership, required this.line, required this.products, this.initial, this.onCreated});
+  const _ReceiveLineSheet({
+    required this.membership,
+    required this.line,
+    required this.products,
+    required this.candidates,
+    required this.remembered,
+    this.draft,
+    this.initial,
+  });
   final Membership membership;
   final StockReceiveLine line;
   final List<Product> products;
+  final List<Product> candidates;
+  final bool remembered;
+  final Product? draft;
   final _Choice? initial;
 
-  /// 新增成庫存品項時馬上告訴外面（沒按確認就關掉，別行也選得到它，Codex P2）
-  final ValueChanged<Product>? onCreated;
   @override
   State<_ReceiveLineSheet> createState() => _ReceiveLineSheetState();
 }
 
 class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
   late bool _skip = widget.initial?.skip ?? false;
-  late String? _productId = widget.initial?.productId;
-  late final _qty =
-      TextEditingController(text: widget.initial?.qty == null ? '' : fmtReceiveQty(widget.initial!.qty!.abs()));
+  late Product? _selected = widget.products.where((p) => p.id == widget.initial?.productId).firstOrNull;
+  late bool _new = widget.draft != null || (_selected == null && widget.candidates.isEmpty && !_returning);
+  late final _name = TextEditingController(text: widget.draft?.name ?? widget.line.name.trim());
+  late final _unit = TextEditingController(text: widget.draft?.unit ?? _sourceUnit);
+  late final _qty = TextEditingController(text: widget.initial?.qty != null
+      ? fmtReceiveQty(widget.initial!.qty!.abs()) : _new ? _originalQty : '');
   final _search = TextEditingController();
-  late List<Product> _products = widget.products;
-  Product? _created;
+  bool _searching = false;
+  bool _rename = false;
+  late String? _category = widget.draft?.category;
   String? _error;
-  bool _creating = false;
 
   bool get _returning => widget.line.qty < 0;
+  String get _originalQty => fmtReceiveQty(widget.line.qty.abs());
+  String get _sourceUnit => (widget.line.unit ?? '').trim();
+  String get _targetUnit => _new ? _unit.text.trim() : _selected?.unit.trim() ?? '';
+  bool get _convert => _sourceUnit.isNotEmpty && _sourceUnit != _targetUnit;
+  late final _available = widget.products.where((p) => stockFitsLine(widget.line, p)).toList();
 
-  Product? get _product => _products.where((p) => p.id == _productId).firstOrNull;
-
-  List<Product> _ranked() {
-    final q = _search.text.trim().toLowerCase();
-    final list = productsByLikeness(widget.line.name, _products);
-    return q.isEmpty
-        ? list
-        : [
-            for (final p in list)
-              if (p.name.toLowerCase().contains(q)) p
-          ];
-  }
-
-  void _pick(Product p) {
+  void _pick(Product? product) {
     setState(() {
-      final prev = _product;
-      _productId = p.id;
+      final previous = _targetUnit;
+      final changed = _selected?.id != product?.id;
+      _selected = product;
+      _new = product == null;
+      _searching = false;
+      _search.clear();
       _error = null;
-      // 換成單位不同的品項：原本的數量是別的單位，不能沿用（48 瓶不會變成 48 箱，Codex P2）；
-      // 單位跟單據一樣（或單據沒寫）帶單據上的數量，不一樣就清空請店員換算
-      if (prev == null || prev.unit.trim() != p.unit.trim() || _qty.text.trim().isEmpty) {
-        final unit = (widget.line.unit ?? '').trim();
-        _qty.text = unit.isEmpty || unit == p.unit.trim() ? fmtReceiveQty(widget.line.qty.abs()) : '';
+      if (previous != _targetUnit || _qty.text.trim().isEmpty || (changed && _convert)) {
+        _qty.text = _convert ? '' : _originalQty;
       }
     });
   }
 
-  Future<void> _newProduct() async {
-    final p = await showDialog<Product>(
-      context: context,
-      builder: (_) => _NewProductDialog(membership: widget.membership, name: widget.line.name, unit: widget.line.unit),
-    );
-    if (p == null || !mounted) return;
-    setState(() => _creating = true);
-    try {
-      final id = await AppScope.of(context).repo.saveProduct(widget.membership.storeId, p);
-      final made = Product(id, p.name, p.category, p.unit);
-      widget.onCreated?.call(made);
-      if (!mounted) return;
-      setState(() {
-        _created = made;
-        _products = [..._products.where((x) => x.id != id), made];
-        _search.clear();
-      });
-      _pick(made);
-    } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _creating = false);
-    }
-  }
-
   void _submit() {
     if (_skip) {
-      Navigator.pop(context, (const _Choice(skip: true), _created));
+      Navigator.pop(context, (const _Choice(skip: true), null));
       return;
     }
-    final p = _product;
-    if (p == null) return setState(() => _error = _returning ? '請選要扣除的庫存品項，或選「不扣庫存」' : '請選要加進哪個庫存品項，或選「不入庫存」');
+    void error(String message) => setState(() => _error = message);
+    Product? draft;
+    if (_new) {
+      final name = _name.text.trim();
+      final key = normalizedStockName(name);
+      if (key.isEmpty) return error('請填寫品名');
+      if (widget.products.any((p) => normalizedStockName(p.name) == key)) {
+        return error('已有相同品名，請選擇現有品項');
+      }
+      if (_category == null) return error('請選擇類別');
+      if (_targetUnit.isEmpty) return error('請填寫庫存單位');
+      draft = Product('', name, _category!, _targetUnit);
+      if (!stockFitsLine(widget.line, draft)) return error('規格與單據不同，請確認品名與單位');
+    } else if (_selected == null) {
+      return error(_returning ? '請選擇要扣除的品項' : '請選擇現有品項，或新增品項');
+    }
     final v = parseReceiveQty(_qty.text);
-    if (v == null || v == 0) return setState(() => _error = _returning ? '請輸入扣除數量（${p.unit}）' : '請打加幾個 ${p.unit}（例如 6 或 0.5）');
-    Navigator.pop(context, (_Choice(productId: p.id, qty: _returning ? -v : v), _created));
+    if (v == null || v == 0) return error(_returning ? '請輸入扣除數量' : '請輸入入庫數量');
+    Navigator.pop(context, (_Choice(productId: _selected?.id, qty: _returning ? -v : v), draft));
   }
 
   @override
   void dispose() {
+    _name.dispose();
+    _unit.dispose();
     _qty.dispose();
     _search.dispose();
     super.dispose();
   }
 
+  Widget _option(Product p) => _ProductOption(product: p, selected: !_new && p.id == _selected?.id, onTap: () => _pick(p));
+
+  List<Widget> _findProducts() {
+    final query = normalizedStockName(_search.text);
+    final choices = _available.where((p) => query.isEmpty || normalizedStockName(p.name).contains(query)).toList();
+    return [
+      TextField(
+        key: const Key('stock-receive-search'),
+        controller: _search,
+        decoration: InputDecoration(
+          prefixIcon: const Icon(Icons.search),
+          hintText: '搜尋庫存品項',
+          suffixIcon: IconButton(
+            tooltip: '關閉搜尋', icon: const Icon(Icons.close),
+            onPressed: () => setState(() {
+              _searching = false;
+              _search.clear();
+            }),
+          ),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+      if (choices.isEmpty) const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Text('沒有符合的品項')),
+      if (choices.isNotEmpty)
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 240),
+          child: ListView.builder(
+            shrinkWrap: true,
+            primary: false,
+            itemCount: choices.length,
+            itemBuilder: (_, i) => _option(choices[i]),
+          ),
+        ),
+    ];
+  }
+
+  List<Widget> _newFields() => [
+    Row(children: [
+      const Expanded(child: Text('新品類別', style: TextStyle(fontWeight: FontWeight.w600))),
+      TextButton.icon(
+        onPressed: () => setState(() => _rename = !_rename),
+        icon: const Icon(Icons.edit_outlined, size: 17),
+        label: Text(_rename ? '完成' : '修改品名'),
+      ),
+    ]),
+    if (_rename) ...[
+      TextField(controller: _name, decoration: const InputDecoration(labelText: '庫存品名')),
+      const SizedBox(height: 8),
+    ],
+    Wrap(spacing: 8, runSpacing: 6, children: [
+      for (final category in stockCategoriesOf(widget.membership))
+        SelectChip(
+          label: Text(category),
+          selected: _category == category,
+          onSelected: (_) => setState(() {
+            _category = category;
+            _error = null;
+          }),
+        ),
+    ]),
+  ];
+
+  Widget _quantity() {
+    final quantity = NumberField(
+      key: const Key('stock-receive-qty'),
+      controller: _qty,
+      decimals: true,
+      grouping: false,
+      negative: _returning ? '退貨會自動從庫存扣掉，這裡打正數' : '不能打負號',
+      decoration: InputDecoration(
+        labelText: _returning ? '扣除數量' : '入庫數量',
+        suffixText: _new ? null : _targetUnit,
+      ),
+      onSubmitted: (_) => _submit(),
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      if (_new)
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(flex: 3, child: quantity),
+          const SizedBox(width: 12),
+          Expanded(flex: 2, child: TextField(
+            key: const Key('stock-receive-unit'),
+            controller: _unit,
+            decoration: const InputDecoration(labelText: '單位'),
+            onChanged: (_) => setState(() {
+              _error = null;
+              if (_sourceUnit.isNotEmpty) {
+                _qty.text = _convert ? '' : _originalQty;
+              }
+            }),
+          )),
+        ])
+      else quantity,
+      if (_convert && _targetUnit.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text('單據寫「$_sourceUnit」，庫存用「$_targetUnit」算，請換算成幾$_targetUnit',
+              style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+        ),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = widget.line;
-    final unit = (l.unit ?? '').trim();
-    final p = _product;
-    final ranked = _ranked();
-    final maxH = MediaQuery.of(context).size.height * 0.85;
+    final selected = _selected;
+    final candidates = widget.candidates;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH),
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.85),
         child: SafeArea(
           top: false,
           child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 0, 20, 16), children: [
-            Text(l.name, style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
+            Text(_new && !_skip && !_rename && _name.text.trim().isNotEmpty ? _name.text.trim() : l.name,
+                style: const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w700)),
             const SizedBox(height: 4),
-            Text('單據：${_returning ? '退貨 ' : ''}${fmtReceiveQty(l.qty.abs())}${unit.isEmpty ? '' : ' $unit'}',
+            Text('單據：${_returning ? '退貨 ' : ''}$_originalQty${_sourceUnit.isEmpty ? '' : ' $_sourceUnit'}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, children: [
-              SelectChip(
-                label: Text(_returning ? '從庫存扣掉' : '加進庫存'),
-                selected: !_skip,
-                onSelected: (_) => setState(() {
-                  _skip = false;
-                  _error = null;
-                }),
-              ),
-              SelectChip(
-                label: Text(_returning ? '不扣庫存' : '不入庫存'),
-                selected: _skip,
-                onSelected: (_) => setState(() {
-                  _skip = true;
-                  _error = null;
-                }),
-              ),
+              for (final skip in [false, true])
+                SelectChip(
+                  label: Text(_returning ? (skip ? '不扣庫存' : '從庫存扣掉') : (skip ? '不入庫存' : '加進庫存')),
+                  selected: _skip == skip,
+                  onSelected: (_) => setState(() {
+                    _skip = skip;
+                    _searching = false;
+                    _error = null;
+                  }),
+                ),
             ]),
-            if (_skip) ...[
-              const SizedBox(height: 10),
-              Text(_returning ? '儲存後不再提醒扣庫存。' : '儲存後不再提醒入庫。',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
-            ] else ...[
-              const SizedBox(height: 14),
-              if (_products.length > 6)
-                TextField(
-                  controller: _search,
-                  decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '找庫存品項'),
-                  onChanged: (_) => setState(() {}),
-                ),
-              if (_products.isEmpty)
-                Text('尚無庫存品項。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              for (final x in ranked.take(8))
-                _ProductOption(product: x, selected: x.id == _productId, onTap: () => _pick(x)),
-              if (ranked.length > 8)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4, left: 4),
-                  child: Text('還有 ${ranked.length - 8} 項，打字找',
-                      style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                ),
-              const SizedBox(height: 6),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  key: const Key('stock-receive-new-product'),
-                  onPressed: _creating ? null : _newProduct,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text('新增成庫存品項「${l.name.trim()}」', overflow: TextOverflow.ellipsis),
-                ),
-              ),
-              const SizedBox(height: 8),
-              NumberField(
-                key: const Key('stock-receive-qty'),
-                controller: _qty,
-                // 全形的「１．５」照樣認得（不會把小數點吃掉變 15，Codex P2）；退貨的正負號由畫面決定，這裡不收負號
-                decimals: true,
-                grouping: false,
-                negative: _returning ? '退貨會自動從庫存扣掉，這裡打正數' : '不能打負號',
-                decoration: InputDecoration(
-                  labelText: _returning ? '從庫存扣掉幾個' : '加幾個',
-                  suffixText: p?.unit,
-                  helperText: p == null
-                      ? null
-                      : unit.isNotEmpty && unit != p.unit.trim()
-                          ? '單據寫「$unit」，庫存用「${p.unit}」算，請換算成幾${p.unit}'
-                          : _returning ? '照單據帶入，可改成實際退貨數量' : '照單據帶入，實際收到的不一樣可以改',
-                  helperMaxLines: 2,
-                ),
-                onSubmitted: (_) => _submit(),
-              ),
+            if (!_skip) ...[
+              const SizedBox(height: 12),
+              if (_searching)
+                ..._findProducts()
+              else if (_new)
+                ..._newFields()
+              else if (selected != null) ...[
+                if (widget.remembered && selected.id == widget.initial?.productId)
+                  Text('上次這家廠商的對應品項', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                _option(selected),
+              ] else if (candidates.isNotEmpty) ...[
+                const Text('可能是同一品項', style: TextStyle(fontWeight: FontWeight.w600)),
+                for (final x in candidates.take(3)) _option(x),
+              ] else if (_available.isEmpty)
+                const Text('沒有符合的品項'),
+              if (!_searching && (_new || selected != null)) ...[
+                const SizedBox(height: 16),
+                _quantity(),
+              ],
+              Wrap(spacing: 8, children: [
+                if (!_searching && _available.isNotEmpty)
+                  TextButton.icon(
+                    key: const Key('stock-receive-find'),
+                    onPressed: () => setState(() {
+                      _searching = true;
+                      _error = null;
+                    }),
+                    icon: const Icon(Icons.search, size: 18),
+                    label: Text(_new ? '選擇現有品項' : '搜尋其他品項'),
+                  ),
+                if (!_new)
+                  TextButton.icon(
+                    key: const Key('stock-receive-new-product'),
+                    onPressed: () => _pick(null),
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('新增品項'),
+                  ),
+              ]),
             ],
             if (_error != null) ...[
-              const SizedBox(height: 10),
+              const SizedBox(height: 8),
               Text(_error!, style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
             ],
-            const SizedBox(height: 16),
-            FilledButton(
-              key: const Key('stock-receive-line-ok'),
-              onPressed: _creating ? null : _submit,
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-              child: const Text('確認這一行'),
-            ),
+            if (!_searching) ...[
+              const SizedBox(height: 12),
+              FilledButton(
+                key: const Key('stock-receive-line-ok'),
+                onPressed: !_skip && !_new && selected == null ? null : _submit,
+                style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                child: const Text('確認這一行'),
+              ),
+            ],
           ]),
         ),
       ),
@@ -566,80 +766,13 @@ class _ProductOption extends StatelessWidget {
               Icon(selected ? Icons.radio_button_checked : Icons.radio_button_off,
                   color: selected ? AppColors.primary : AppColors.muted, size: 22),
               const SizedBox(width: 12),
-              Expanded(child: Text(product.name, maxLines: 1, overflow: TextOverflow.ellipsis)),
-              Text('${product.category}・${product.unit}',
-                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              Expanded(child: Text(product.name)),
+              const SizedBox(width: 8),
+              ConstrainedBox(constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.32),
+                child: Text('${product.category}・${product.unit}',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
             ]),
           ),
         ),
-      );
-}
-
-/// 用單據上這一行新增一個庫存品項（名稱、類別、單位）
-class _NewProductDialog extends StatefulWidget {
-  const _NewProductDialog({required this.membership, required this.name, this.unit});
-  final Membership membership;
-  final String name;
-  final String? unit;
-  @override
-  State<_NewProductDialog> createState() => _NewProductDialogState();
-}
-
-class _NewProductDialogState extends State<_NewProductDialog> {
-  late final _name = TextEditingController(text: widget.name.trim());
-  late final List<String> _cats = stockCategoriesOf(widget.membership);
-  late final List<String> _units = stockUnitsOf(widget.membership);
-  late String _cat = _cats.first;
-  late final _unit =
-      TextEditingController(text: (widget.unit ?? '').trim().isEmpty ? _units.first : widget.unit!.trim());
-  String? _error;
-
-  @override
-  void dispose() {
-    _name.dispose();
-    _unit.dispose();
-    super.dispose();
-  }
-
-  void _ok() {
-    final n = _name.text.trim();
-    final u = _unit.text.trim();
-    if (n.isEmpty) return setState(() => _error = '請寫品項名稱');
-    if (u.isEmpty) return setState(() => _error = '請寫單位（瓶、包、公斤…）');
-    Navigator.pop(context, Product('', n, _cat, u));
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-        title: const Text('新增庫存品項'),
-        content: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            TextField(controller: _name, decoration: const InputDecoration(labelText: '名稱')),
-            const SizedBox(height: 14),
-            Text('類別', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 8, runSpacing: 4, children: [
-              for (final c in _cats)
-                SelectChip(label: Text(c), selected: _cat == c, onSelected: (_) => setState(() => _cat = c)),
-            ]),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _unit,
-              decoration: const InputDecoration(labelText: '庫存用什麼單位算', helperText: '盤點、叫貨都用這個單位'),
-            ),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, runSpacing: 4, children: [
-              for (final u in _units) ActionChip(label: Text(u), onPressed: () => setState(() => _unit.text = u)),
-            ]),
-            if (_error != null) ...[
-              const SizedBox(height: 10),
-              Text(_error!, style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
-            ],
-          ]),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('取消')),
-          FilledButton(onPressed: _ok, child: const Text('新增')),
-        ],
       );
 }
