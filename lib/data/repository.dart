@@ -153,6 +153,9 @@ class PasswordResetError implements Exception {
 /// 打平、目標營業額（ops 0206；每家店一組，每個月都用同一組）
 typedef BreakevenLines = ({double? breakeven, double? target});
 
+/// 排班卡片只需要名單，不重讀下個月整份班表及設定。available 代表有登記「可以上」。
+typedef ShiftRequestIds = ({Set<String> available, Set<String> departed});
+
 abstract class Repository {
   /// 示範版內建虛構資料的範例店（畫面標「範例」）；正式版一律 false（公版試用報告 2026-12-02）
   bool isSampleStore(String storeId);
@@ -503,6 +506,9 @@ abstract class Repository {
   // 自動排班（0073）
   /// 這個月的排班設定：每日人力、特別日子、截止日、排班條件（員工只讀得到自己的）、大家填的想休／可上
   Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month);
+  Future<ShiftRequestIds> shiftRequestIds(String storeId, DateTime month);
+  /// 新手排班待辦。有加入排班、非支援、這個月以前還沒離職的人才算。
+  Future<bool> hasScheduleStaff(String storeId, DateTime month);
   /// kind：off 想休／on 可以上／null 清掉
   Future<void> setShiftRequest(String storeId, String personId, DateTime date, String? kind);
   /// 這個月哪幾天已經有正職指休（日 → 人員 id；ops 0137）。null＝資料庫還沒更新，App 自己算

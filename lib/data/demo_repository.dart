@@ -1380,6 +1380,27 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   };
   final _staffDays = <int, int>{};
   var _deadline = 20;
+  Set<String> _departedBefore(DateTime month) => {
+    for (final e in _hr.entries)
+      if (e.value['leave'] case final DateTime d when d.isBefore(DateTime(month.year, month.month))) e.key,
+  };
+
+  @override
+  Future<ShiftRequestIds> shiftRequestIds(String storeId, DateTime month) async {
+    final setup = await shiftPlanSetup(storeId, month);
+    return (
+      available: {for (final e in setup.requests.entries) if (e.value.containsValue('on')) e.key},
+      departed: _departedBefore(month),
+    );
+  }
+
+  @override
+  Future<bool> hasScheduleStaff(String storeId, DateTime month) async {
+    final departed = _departedBefore(month);
+    return (await shiftMonth(storeId, month)).people
+        .any((p) => p.active && !p.supportOnly && !departed.contains(p.id));
+  }
+
   @override
   Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async =>
       // 都給複本：畫面會先改自己拿到的那份再存（只能看的時候存不進去），給同一份的話示範資料會跟著被改掉

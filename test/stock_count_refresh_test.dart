@@ -22,11 +22,7 @@ class _Repo extends DemoRepository {
       ];
 }
 
-Future<void> _countDue(WidgetTester tester) async {
-  final btn = find.textContaining(RegExp(r'^盤這 \d+ 項$'));
-  expect(btn, findsOneWidget);
-  await tester.tap(btn);
-  await tester.pumpAndSettle();
+Future<void> _confirmRows(WidgetTester tester) async {
   while (find.text('同上次').evaluate().isNotEmpty) {
     await tester.tap(find.text('同上次').first);
     await tester.pump();
@@ -35,6 +31,22 @@ Future<void> _countDue(WidgetTester tester) async {
     await tester.tap(find.text('確認').first);
     await tester.pump();
   }
+  // 公版沒有基準量的品項不會預設 0，需要實際填寫。
+  while (find.text('填實際數量').evaluate().isNotEmpty) {
+    await tester.tap(find.text('填實際數量').first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, '0');
+    await tester.tap(find.text('確定'));
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _countDue(WidgetTester tester) async {
+  final btn = find.textContaining(RegExp(r'^盤這 \d+ 項$'));
+  expect(btn, findsOneWidget);
+  await tester.tap(btn);
+  await tester.pumpAndSettle();
+  await _confirmRows(tester);
   await tester.tap(find.textContaining('完成盤點'));
   await tester.pumpAndSettle();
   for (final t in ['完成', '沒錯，送出']) {
@@ -74,14 +86,7 @@ void main() {
     expect(btn, findsOneWidget);
     await tester.tap(btn);
     await tester.pumpAndSettle();
-    while (find.text('同上次').evaluate().isNotEmpty) {
-      await tester.tap(find.text('同上次').first);
-      await tester.pump();
-    }
-    while (find.text('確認').evaluate().isNotEmpty) {
-      await tester.tap(find.text('確認').first);
-      await tester.pump();
-    }
+    await _confirmRows(tester);
     await tester.tap(find.textContaining('完成盤點'));
     await tester.pumpAndSettle();
     // 可能會問一句（差很多）

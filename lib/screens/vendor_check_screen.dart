@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../data/vendor_check.dart';
 import '../data/vendor_check_groups.dart';
 import '../data/vendor_check_service.dart';
+import '../data/vendor_check_summary.dart';
 import '../services/clock.dart';
 import '../services/vendor_statement_reader.dart';
 import '../theme.dart';
@@ -62,6 +64,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   String? _selected;
   bool _fromPurchaseRow = false;
   bool _paper = false;
+  bool _choosing = false;
   int _sort = 0;
   String? _focus;
   int _generation = 0;
@@ -169,7 +172,11 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           _result = result;
           _groups = VendorReviewGroups(result);
           if (!keepMode) {
-            _paper = check.statement == null && (check.rows.isNotEmpty || check.extras.isNotEmpty);
+            // 有核對進度就接著做。新單先選方式，避免尚未選紙本就出現逐張儲存的按鈕。
+            _choosing = AppConfig.selfSignup && !check.done && !_locked && check.statement == null &&
+                check.marks.isEmpty && check.extras.isEmpty && check.total == null && check.count == null;
+            _paper = !_choosing && check.statement == null &&
+                (check.rows.isNotEmpty || check.extras.isNotEmpty || check.total != null || check.count != null);
           }
         });
         if (!check.enabled && !check.legacyMonth && !check.locked && _vendors.isEmpty) {
@@ -257,6 +264,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         _result = result;
         _groups = VendorReviewGroups(result);
         final advanced = next.revision > current.revision + 1 || next.snapshot != current.snapshot;
+        if (next.done) _choosing = false;
         if (action == 'import') _paper = false;
         if (action == 'withdraw' && next.statement == null) {
           _paper = next.rows.isNotEmpty || next.extras.isNotEmpty;
@@ -401,6 +409,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       _pair('掌櫃進貨', _cash(result.bookCents)),
       _pair('廠商總額', result.vendorCents == null ? '未提供' : _cash(result.vendorCents!)),
       _pair('已相符', '${result.matched.length} 筆'),
+      if (AppConfig.selfSignup && v.quickDraftCents != null)
+        _hint('將依逐筆核對結果確認，清除原總額草稿 ${_cash(v.quickDraftCents!)}。',
+            color: v.quickDraftCents == result.bookCents ? AppColors.muted : AppColors.warn),
       if (paper) ...[
         if (v.count != null) _pair('廠商提供張數', '${v.count} 張'),
         _gap, const Text('請確認紙本已全部翻完，手上沒有多出來的單據。'),
@@ -427,6 +438,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     if (_busy) return;
     _top();
     setState(() {
+      _choosing = false;
       _paper = paper;
       _focus = null;
     });
@@ -519,18 +531,29 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     ]),
   ));
 
-  bool _legacyListed(Map<String, dynamic> item) => item['legacy_confirmed'] == true ||
-      (item['legacy_month'] == true && item['vendor'] != null && (item['count'] as int) > 0);
+  bool _legacyListed(Map<String, dynamic> item) => VendorCheckProgress.previouslyConfirmed(item);
+
+  String _monthRule(int assigned) {
+    if (_vendors.any((v) => v['locked'] == true)) return '本月已鎖帳，只能查看。';
+    if (_vendors.any((v) => v['legacy_month'] == true)) {
+      return '本月已按進貨合計確認。改為逐家對帳後，其他已確認的廠商會保留。';
+    }
+    if (_vendors.any((v) => v['status'] == 'done' || v['legacy_confirmed'] == true)) {
+      return '本月逐家確認後才列入待匯款。合併匯款需整組確認，已匯款紀錄保留。';
+    }
+    // 清單的 active 可能只是總額草稿，也可能已逐張儲存。首次啟用由單家明細的 enabled 判斷。
+    return '本月共 $assigned 家。採逐家對帳時，確認後才列入待匯款。合併匯款需整組確認。';
+  }
 
   Widget _overview() {
     final readOnly = storeReadOnly(context);
     bool canFill(Map<String, dynamic> item) =>
         item['vendor'] != null && item['status'] != 'done' && item['quick_supported'] == true &&
         item['locked'] != true && (_owner || item['quick_cents'] == null) && !readOnly;
-    final done = _vendors.where((v) => v['status'] == 'done' || _legacyListed(v)).length;
-    final assigned = _vendors.where((v) => v['vendor'] != null).length;
-    final unassigned = _vendors.where((v) => v['vendor'] == null)
-        .fold<int>(0, (total, v) => total + (v['count'] as int));
+    final progress = VendorCheckProgress.fromRows(_vendors);
+    final done = progress?.confirmed ?? 0;
+    final assigned = progress?.assigned ?? 0;
+    final unassigned = progress?.unassigned ?? 0;
     return ListView.builder(
       key: PageStorageKey((widget.membership.storeId, _user, _month)),
       primary: false,
@@ -550,10 +573,11 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               ),
               _hint(widget.membership.storeName),
               const SizedBox(height: 8),
-              Text(assigned > 0 ? '已確認 $done / $assigned 家'
+              Text(progress == null ? '無法確認進度，請重新讀取' : assigned > 0 ? '已確認 $done / $assigned 家'
                   : unassigned > 0 ? '$unassigned 筆進貨未填廠商' : '本月還沒有月結進貨',
                   style: _digits.copyWith(fontSize: AppType.display)),
               if (assigned > 0) _progress(done, assigned, label: '已確認 $done 家，共 $assigned 家') else _gap,
+              if (AppConfig.selfSignup && assigned > 0) _hint(_monthRule(assigned)),
               if (assigned > 0 && unassigned > 0)
                 _hint('另有 $unassigned 筆未指定廠商，請回進貨補上。', color: AppColors.warn),
             ],
@@ -655,6 +679,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   void _jumpToCard(String id) {
     _top();
     setState(() {
+      _choosing = false;
       _paper = true;
       _focus = id;
     });
@@ -765,7 +790,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   }
 
   Widget _tab(String label, bool paper, IconData icon) {
-    final selected = _paper == paper;
+    final selected = !_choosing && _paper == paper;
     final color = selected ? AppColors.primary : AppColors.muted;
     return Expanded(child: Semantics(selected: selected, button: true, child: InkWell(
       key: Key(paper ? 'vendor-check-paper' : 'vendor-check-electronic'),
@@ -775,12 +800,71 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 6),
         decoration: BoxDecoration(color: selected ? AppColors.cardHigh : null, borderRadius: BorderRadius.circular(AppRadius.sm)),
         child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          Icon(icon, size: 18, color: color),
-          const SizedBox(width: 6),
+          if (!AppConfig.selfSignup) ...[
+            Icon(icon, size: 18, color: color),
+            const SizedBox(width: 6),
+          ],
           Flexible(child: Text(label, style: TextStyle(color: color, fontWeight: AppFont.heading))),
         ]),
       ),
     )));
+  }
+
+  Widget _methodPicker(VendorCheck v) {
+    final count = _monthVendorCount;
+    final scope = count == null ? '本月' : '本月 $count 家';
+    Widget choice(String id, String label, IconData icon, VoidCallback pick) => ListTile(
+      key: Key('vendor-check-$id'),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14),
+      leading: Icon(icon, color: AppColors.primary),
+      title: Text(label),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: pick,
+    );
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      if (!_locked && (v.legacyConfirmed || v.legacyMonth))
+        _hint('改為逐筆核對後，這家完成前暫停列入待匯款。其他已確認的廠商保留。', color: AppColors.warn)
+      else if (!_locked && !v.enabled)
+        _hint('確認總額或儲存核對結果後，$scope改為逐家對帳。已確認的廠商才列入待匯款。', color: AppColors.warn),
+      if (v.quickDraftCents != null && !_locked)
+        _hint('總額草稿 ${_cash(v.quickDraftCents!)}・尚未採用', color: AppColors.primary)
+      else if (v.quickCents != null && !_locked)
+        _hint('進貨已變更，請重新確認上次的總額 ${_cash(v.quickCents!)}。', color: AppColors.warn),
+      if (_choosing) ...[
+        _gap,
+        _pair('本期進貨 ${v.rows.length} 筆', _cash(_result!.bookCents)),
+        _gap,
+        const Text('廠商給你什麼？', style: _heading),
+        const SizedBox(height: 8),
+        Material(
+          color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.md),
+          child: Column(children: [
+            if (v.quickSupported && !_locked) ...[
+              choice('quick', '只有總額', Icons.payments_outlined, () => _quick(v)),
+              const Divider(height: 1),
+            ],
+            choice('electronic', '電子帳單', Icons.upload_file_outlined, () => _mode(false)),
+            const Divider(height: 1),
+            choice('paper', '紙本單據', Icons.receipt_long_outlined, () => _mode(true)),
+          ]),
+        ),
+      ] else ...[
+        const SizedBox(height: 8),
+        DecoratedBox(
+          decoration: BoxDecoration(color: AppColors.card, borderRadius: BorderRadius.circular(AppRadius.md)),
+          child: Padding(padding: const EdgeInsets.all(4), child: Row(children: [
+            if (v.quickSupported && !_locked)
+              Expanded(child: TextButton(
+                key: const Key('vendor-check-quick'), onPressed: () => _quick(v),
+                style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 4)),
+                child: const Text('只有總額'),
+              )),
+            _tab('電子帳單', false, Icons.table_chart_outlined),
+            _tab('紙本單據', true, Icons.receipt_long_outlined),
+          ])),
+        ),
+      ],
+    ]);
   }
 
   Widget _detail(VendorCheck v, VendorCheckRow? current) {
@@ -823,6 +907,8 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
           ].join('・')),
           if (v.quickCents != null) ...[_gap, _quickSummary(v, result)],
           _hint('合併匯款要整組確認後才列入待匯款。'),
+        ] else if (AppConfig.selfSignup) ...[
+          _methodPicker(v),
         ] else ...[
           if (v.legacyConfirmed || v.legacyMonth && v.rows.isNotEmpty)
             _hint('已按整月進貨合計確認，未逐筆核對。'),
@@ -855,7 +941,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               icon: const Icon(Icons.receipt_long_outlined),
               label: const Text('查看核對明細'),
             ),
-        ] else if (emptyTab) ...[
+        ] else if (emptyTab && !_choosing) ...[
           SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text('選擇廠商帳單', style: _heading),
             const SizedBox(height: 6),
@@ -866,13 +952,17 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
                   key: const Key('vendor-check-import')),
             ],
             _gap,
-            _hint('試算表在本機讀取，PDF 和照片先徵求同意再送雲端辨識。核對後才儲存，保留紙本進度。'),
+            _hint(AppConfig.selfSignup
+                ? 'Excel 和 CSV 在這台裝置讀取。PDF 和照片經你同意才送雲端辨識。核對後才儲存，保留紙本進度。'
+                : '試算表在本機讀取，PDF 和照片先徵求同意再送雲端辨識。核對後才儲存，保留紙本進度。'),
             const Divider(height: 28),
             _totals('掌櫃・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
           ])),
-          _gap,
-          TextButton.icon(onPressed: () => _mode(true), icon: const Icon(Icons.receipt_long), label: const Text('改用紙本核對')),
-        ] else ...[
+          if (!AppConfig.selfSignup) ...[
+            _gap,
+            TextButton.icon(onPressed: () => _mode(true), icon: const Icon(Icons.receipt_long), label: const Text('改用紙本核對')),
+          ],
+        ] else if (!_choosing || v.done) ...[
           if (_paper && !v.done) ...[
             _paperCard(v, current),
             _gap,
@@ -885,7 +975,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
               Expanded(child: _hint(statement.pages == null ? statement.filename :
                   '${statement.filename}・共 ${statement.pages} 頁，已人工覆核')),
             ]),
-            if (_canEdit)
+            if (_canEdit && (!AppConfig.selfSignup || !_paper))
               Wrap(alignment: WrapAlignment.end, spacing: 8, children: [
                 TextButton(onPressed: () => _import(v), child: const Text('換帳單')),
                 TextButton(key: const Key('vendor-check-withdraw'),
@@ -981,6 +1071,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     final gap = r.gapCents;
     final color = gap == null ? AppColors.muted : gap == 0 ? AppColors.good : AppColors.warn;
     final n = v.statement?.lines.length ?? v.count;
+    final draft = AppConfig.selfSignup && !_locked && r.vendorCents == null ? v.quickDraftCents : null;
     final pairs = _groups.pairs.length;
     final suggested = _groups.pending.where((m) => m.type == 'suggest').length;
     final others = _groups.pending.length - pairs - suggested;
@@ -999,10 +1090,13 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         _hint('總額相同，仍有明細待核對。', color: AppColors.primary)
       else if (gap == 0)
         _tag('兩邊金額相同', color, icon: Icons.check_circle_outline)
+      else if (draft != null)
+        _quickDifference(v, r.bookCents, draft)
       else
         _hint('未提供廠商總額，無法計算差額。'),
       _gap,
-      _totals('掌櫃・${v.rows.length} 筆', r.bookCents, n == null ? '廠商' : '廠商・$n 筆', r.vendorCents),
+      _totals('掌櫃・${v.rows.length} 筆', r.bookCents,
+          draft != null ? '請款草稿' : n == null ? '廠商' : '廠商・$n 筆', r.vendorCents ?? draft),
       if (v.statement != null) ...[
         _progress(r.matched.length, r.matched.length + _groups.pending.length + r.waiting.length,
             clear: r.ready || v.done),
@@ -1025,7 +1119,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       '紙本總表', v.total == null ? '未提供總額' : _cash(v.total!),
       if (v.count != null) '${v.count} 張',
     ].join('・'))),
-    if (_canEdit) TextButton(key: const Key('vendor-check-totals'), onPressed: () => _totalsEntry(v),
+    if (_canEdit && (!AppConfig.selfSignup || _paper)) TextButton(key: const Key('vendor-check-totals'), onPressed: () => _totalsEntry(v),
         child: Text(v.total == null && v.count == null ? '填紙本總表' : '修改總表')),
   ]);
 }

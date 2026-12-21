@@ -25,6 +25,7 @@ import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
 import '../data/vendor_check_service.dart';
+import '../data/vendor_check_summary.dart';
 import 'vendor_check_screen.dart';
 import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
@@ -53,6 +54,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   final _quotesKey = GlobalKey<PurchaseQuotesCardState>();
   // 待確認清單（0104，只有老闆、店長）：App 有記、跟日報表對不太上的進貨
   Future<List<PurchaseMatch>>? _queueFuture;
+  Future<String>? _checkProgress;
+  bool _picking = false;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   final _open = <String>{}; // 已展開的大類
   bool _started = false;
@@ -72,13 +75,46 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     });
   }
 
-  Future<void> _add() async {
+  Future<void> _add({bool camera = false}) async {
+    if (_picking || storeReadOnly(context)) return;
+    final app = AppScope.of(context);
+    final user = app.repo.currentUserId;
+    final member = widget.membership;
+    String? photo;
+    // 手機必須在按下按鈕的當下開相機。已有草稿則先接續，以免蓋掉上一張。
+    if (camera && !_PurchaseFormScreenState._drafts.containsKey('${user ?? ''}|${member.storeId}')) {
+      _picking = true;
+      try {
+        photo = await pickSlipImage();
+      } catch (_) {
+        if (mounted) showMessage(context, '讀不到照片，請重拍或手動新增。', error: true);
+        return;
+      } finally {
+        _picking = false;
+      }
+      if (photo == null || !mounted || storeReadOnly(context) || !identical(app, _app) ||
+          user != app.repo.currentUserId || member.storeId != widget.membership.storeId ||
+          (app.current != null && app.current!.storeId != member.storeId) ||
+          ModalRoute.of(context)?.isCurrent != true) {
+        return;
+      }
+    }
     final saved = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-          builder: (_) => PurchaseFormScreen(membership: widget.membership)),
+          builder: (_) => PurchaseFormScreen(membership: member, initialPhoto: photo)),
     );
-    if (saved == true) _reload();
+    if (mounted && saved == true) _reload();
+  }
+
+  Future<String> _progress(Repository repo, DateTime month) async {
+    try {
+      final service = VendorCheckService(membership: widget.membership, month: month, repo: repo);
+      final rows = await service.vendors().timeout(const Duration(seconds: 10));
+      return VendorCheckProgress.fromRows(rows)?.label ?? '進度讀取失敗';
+    } catch (_) {
+      return '進度讀取失敗';
+    }
   }
 
   @override
@@ -142,6 +178,8 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final m = _month;
+    // 進度與進貨分開讀，失敗仍能開啟對帳或記進貨。
+    _checkProgress = AppConfig.selfSignup && canCheckVendors(widget.membership) ? _progress(repo, m) : null;
     final r = await Future.wait(
         [repo.monthPurchases(id, m), repo.costCategories()]);
     await VendorRules.load(
@@ -231,17 +269,27 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     _reload();
   }
 
+  bool _firstPurchase(BuildContext context, _PurchData? data) =>
+      AppConfig.selfSignup && data != null && data.month == _month && data.all.isEmpty &&
+      !_synced && !storeReadOnly(context) && _month == bizMonth() &&
+      AppScope.of(context).canSeeMoney(widget.membership, area: 'purchases');
+
   @override
   // 往下捲時浮動按鈕收起來，不蓋住報價的單價、進貨的金額（試用報告 2026-12-02）
   Widget build(BuildContext context) => ScrollHidesFab(
       builder: (_, showFab) => Scaffold(
             floatingActionButton: !showFab
                 ? null
-                : ReadOnlyGate(label: '新增進貨', child: FloatingActionButton.extended(
-                    onPressed: _add,
-                    icon: const Icon(Icons.add),
-                    label: const Text('新增進貨'),
-                  )),
+                : FutureBuilder<_PurchData>(
+                    future: _future,
+                    builder: (context, snap) => _firstPurchase(context, snap.data)
+                        ? const SizedBox.shrink()
+                        : ReadOnlyGate(label: '新增進貨', child: FloatingActionButton.extended(
+                            onPressed: _add,
+                            icon: const Icon(Icons.add),
+                            label: const Text('新增進貨'),
+                          )),
+                  ),
             body:
                 FutureBuilder<_PurchData>(
               future: _future,
@@ -334,6 +382,20 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           ),
                           const SizedBox(height: 4),
                         ],
+                        if (_firstPurchase(context, snap.data)) ...[
+                          SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                            const Text('本月還沒有進貨', style: TextStyle(fontWeight: AppFont.heading)),
+                            const SizedBox(height: 12),
+                            FilledButton.icon(
+                              key: const Key('purchase-first-camera'),
+                              onPressed: () => _add(camera: true),
+                              icon: const Icon(Icons.photo_camera_outlined),
+                              label: const Text('拍送貨單'),
+                            ),
+                            TextButton(onPressed: _add, child: const Text('手動新增')),
+                          ])),
+                          const SizedBox(height: 12),
+                        ],
                         _group('vendor', '月結廠商', '月結付款',
                             Icons.storefront_outlined, vendor, cats),
                         const SizedBox(height: 12),
@@ -348,7 +410,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           Text(
                               // 明細裡還有不計入的（日報表已經記過那幾天）：摘要先說，跟「依日期看每一筆」對得起來（ZG-05）
                               '本月進貨合計 ${ntd(list.fold<double>(0, (t, p) => t + p.amount))}，計入 ${list.length} 筆'
-                              '${covered.isEmpty ? '' : '，另有 ${covered.length} 筆不計入（日報表已經記過那幾天）'}',
+                              '${covered.isEmpty ? '' : '，另有 ${covered.length} 筆不計入（${AppConfig.selfSignup ? '已從報表帶入' : '日報表已經記過那幾天'}）'}',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                   color: AppColors.muted,
@@ -396,7 +458,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                               [
                                 if (replaced > 0) '$replaced 筆 App 進貨已由日報表取代',
                                 if (covered.isNotEmpty)
-                                  '${covered.length} 筆 App 進貨日報表已經記過那幾天，以日報表為準、不計入（點下方查看）',
+                                  AppConfig.selfSignup
+                                      ? '${covered.length} 筆進貨已從報表帶入，不重複計算'
+                                      : '${covered.length} 筆 App 進貨日報表已經記過那幾天，以日報表為準、不計入（點下方查看）',
                               ].join('；'),
                               textAlign: TextAlign.center,
                               style: TextStyle(
@@ -492,6 +556,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             membership: widget.membership,
             month: _month,
             onReturn: _reload,
+            progress: _checkProgress,
             onMonthChanged: (month) {
               _month = month;
               _reload(quotes: false);
@@ -580,6 +645,7 @@ class _CheckEntry extends StatelessWidget {
     required this.month,
     required this.onReturn,
     this.onMonthChanged,
+    this.progress,
     this.vendor,
   });
 
@@ -587,6 +653,7 @@ class _CheckEntry extends StatelessWidget {
   final DateTime month;
   final VoidCallback onReturn;
   final ValueChanged<DateTime>? onMonthChanged;
+  final Future<String>? progress;
   final String? vendor;
 
   @override
@@ -596,9 +663,15 @@ class _CheckEntry extends StatelessWidget {
           key: const ValueKey('vendor-monthly-check'),
           leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
           title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(vendor == null
-              ? '${month.month} 月・輸入廠商請款金額、匯入帳單或逐張核對'
-              : '${month.month} 月・這家廠商的全部進貨類別'),
+          subtitle: progress == null
+              ? Text(vendor == null
+                  ? '${month.month} 月・輸入廠商請款金額、匯入帳單或逐張核對'
+                  : '${month.month} 月・這家廠商的全部進貨類別')
+              : FutureBuilder<String>(
+                  key: ObjectKey(progress),
+                  future: progress,
+                  builder: (_, snap) => Text('${month.month} 月・${snap.data ?? '讀取進度中'}'),
+                ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () async {
             final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
@@ -995,6 +1068,7 @@ class PurchaseFormScreen extends StatefulWidget {
     this.editing,
     this.stockReceive,
     this.selectPhoto,
+    this.initialPhoto,
     this.initialVendor,
     this.initialSlipNo,
     this.initialDate,
@@ -1018,6 +1092,7 @@ class PurchaseFormScreen extends StatefulWidget {
 
   /// 測試時可依序提供兩張不同的單據，不開啟手機相機。
   final Future<String?> Function(bool fromLibrary)? selectPhoto;
+  final String? initialPhoto;
   @override
   State<PurchaseFormScreen> createState() => _PurchaseFormScreenState();
 }
@@ -1356,6 +1431,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     _inputFromVendor();
     _vendor.addListener(_inputFromVendor);
     _start = _snap();
+    final photo = widget.initialPhoto;
+    if (photo != null && !_restored && e == null && !_fromCheck) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_sameSession && !storeReadOnly(context) && _photo == null && !_saving && !_saved) {
+          _usePhoto(photo);
+        }
+      });
+    }
     return (_cats, r[1] as List<Supplier>);
   }
 
@@ -1713,6 +1796,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       return;
     }
     if (photo == null || !mounted || _saving || _saved || !_sameSession) return;
+    await _usePhoto(photo);
+  }
+
+  Future<void> _usePhoto(String photo) async {
     setState(() {
       // 相機取消不改表單。拿到下一張時先撤回前一張的自動值，即使後續辨識失敗也不能混單。
       if (_photo != null) _undoPhotoFill();

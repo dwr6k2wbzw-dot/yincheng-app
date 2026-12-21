@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/stock_math.dart';
@@ -75,7 +76,7 @@ void main() {
 
     testWidgets('盤點後有入庫：預填現在的量、按鈕寫實際數量；沒入庫的照舊同上次', (t) async {
       await pump(t, {'g': 8.4});
-      expect(find.textContaining('入庫後 8.4'), findsOneWidget);
+      expect(find.textContaining(AppConfig.selfSignup ? '估計 8.4 瓶' : '入庫後 8.4'), findsOneWidget);
       expect(find.text('照 8.4 瓶'), findsOneWidget);
       expect(find.text('同上次'), findsOneWidget, reason: '檸檬沒有入庫');
       expect(find.text('8'), findsOneWidget, reason: '整數預填 8（不是上次的 2）');

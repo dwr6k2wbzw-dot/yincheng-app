@@ -17,7 +17,7 @@ import '../widgets/common.dart';
 import 'staff_leave.dart';
 import '../widgets/copy_button.dart';
 import '../widgets/scroll_hides_fab.dart';
-import 'attendance_manage_screen.dart' show StaffEditScreen;
+import 'attendance_manage_screen.dart' show StaffEditScreen, canViewStaffRate;
 import 'member_perms_screen.dart';
 import 'members_screen.dart';
 import 'staff_import_screen.dart';
@@ -1007,6 +1007,54 @@ class _StaffScreenState extends State<StaffScreen> {
   }
 
 
+  // 同一個調整日、同一薪別的提醒只顯示一次。未來才生效的薪率另列。
+  List<Widget> _wageGroups(List<ShiftPerson> active) {
+    final today = bizToday();
+    final groups = <({String note, bool future}), List<ShiftPerson>>{};
+    for (final p in active) {
+      final e = _entryOf(p.id);
+      if (e == null || !e.canSeePay || !e.active || e.leaveDate != null || !canViewStaffRate(context, widget.membership, e)) continue;
+      final amount = e.rateAmount, type = e.ratePayType;
+      if (amount == null || type == null) continue;
+      final from = e.rateEffectiveFrom ?? today;
+      final ref = from.isAfter(today) ? from : today;
+      final low = belowMinWage(type, amount, ref, fullTime: e.kind == 'full');
+      final note = low ?? belowNextMinWage(type, amount, ref, fullTime: e.kind == 'full');
+      if (note == null) continue;
+      final label = low != null && from.isAfter(today) ? '${DateFormat('yyyy/M/d').format(from)} 起，$note' : note;
+      (groups[(note: label, future: low == null || from.isAfter(today))] ??= []).add(p);
+    }
+    return [
+      for (final future in [false, true])
+        for (final g in groups.entries.where((g) => g.key.future == future))
+          ExpansionTile(
+            key: ValueKey('staff-wage-${g.key.note}'),
+            tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+            title: Text('${g.value.length} 位${future ? '需留意調薪' : '薪資偏低'}',
+                style: TextStyle(color: AppColors.warn, fontWeight: AppFont.heading)),
+            subtitle: Text(g.key.note, style: const TextStyle(fontSize: AppType.small)),
+            children: [
+              for (final p in g.value)
+                ListTile(
+                  key: Key('staff-wage-person-${p.id}'),
+                  title: Text(p.label),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: _reordering ? null : () => _editStaff(p),
+                ),
+            ],
+          ),
+    ];
+  }
+
+  Future<void> _editStaff(ShiftPerson p) async {
+    final entry = _entryOf(p.id);
+    if (entry == null) return;
+    await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => StaffEditScreen(
+            membership: widget.membership, entry: entry, pin: _pins?[p.id], punchExempt: _exempt?.contains(p.id))));
+    if (mounted) await _loadAll();
+  }
+
   /// 這個帳號在班表上是誰
   ShiftPerson? _personOf(String userId) => _people.where((p) => p.userId == userId).firstOrNull;
 
@@ -1138,7 +1186,7 @@ class _StaffScreenState extends State<StaffScreen> {
             hasAccount: p.userId != null && p.userVerified,
             invited: pending != null,
             hasPin: exempt ? null : _pins?[p.id]?.hasPin,
-            hasPay: e != null && e.canSeePay ? e.rateAmount != null : null,
+            hasPay: e != null && e.canSeePay && canViewStaffRate(context, widget.membership, e) ? e.rateAmount != null : null,
           );
     return ListTile(
       key: Key('staff-person-${p.id}'),
@@ -1188,7 +1236,8 @@ class _StaffScreenState extends State<StaffScreen> {
         // 有 App 帳號的：權限一句話（調過的橘色；老闆 2026-12-16「一個成員名單」）
         if (m != null && !gone && m.active) _permRow(m),
         // 現在的薪資低於最低工資、或下一次調整後會低於（#17）
-        if (_wageNote(e) case final w?) Text(w, style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
+        if (!AppConfig.selfSignup)
+          if (_wageNote(e) case final w?) Text(w, style: TextStyle(fontSize: AppType.small, color: AppColors.warn)),
       ]),
       trailing: const Icon(Icons.chevron_right),
       // 拖曳的順序還在存：先不開（存順序會一起送這個人的資料，同時改會被蓋掉；Codex P2）
@@ -1327,7 +1376,7 @@ class _StaffScreenState extends State<StaffScreen> {
                 subtitle: Text(
                     [
                       if (e.phone != null) e.phone!,
-                      if (e.canSeePay && e.rateAmount != null) '${payTypeLabel(e.ratePayType)} ${ntd(e.rateAmount!)}',
+                      if (e.canSeePay && canViewStaffRate(context, widget.membership, e) && e.rateAmount != null) '${payTypeLabel(e.ratePayType)} ${ntd(e.rateAmount!)}',
                       if (_exempt?.contains(p.id) ?? false)
                         '不用打卡'
                       else if (_pins?[p.id] case final pin?)
@@ -1427,11 +1476,7 @@ class _StaffScreenState extends State<StaffScreen> {
                           : '已復職，回到員工名單；App 帳號要請老闆恢復');
         }
       case 'hr':
-        if (e == null) return;
-        await Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => StaffEditScreen(
-                membership: widget.membership, entry: e, pin: _pins?[p.id], punchExempt: _exempt?.contains(p.id))));
-        _loadAll();
+        await _editStaff(p);
     }
   }
 
@@ -1560,6 +1605,8 @@ class _StaffScreenState extends State<StaffScreen> {
     final off = _offList();
     final offCount = off.people.length + off.members.length;
     final active = shown.where((p) => p.active).toList();
+    final firstStaff = AppConfig.selfSignup && shown.isEmpty && !_loading && _error == null && widget.membership.isManager;
+    final switches = _storeSwitches();
     final noAccount = active.where((p) => p.userId == null || !p.userVerified).length;
     final noFull = active.where((p) => p.fullName == null).length;
     final storeName = widget.membership.storeName;
@@ -1578,7 +1625,7 @@ class _StaffScreenState extends State<StaffScreen> {
         appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
       ]),
       // 加人只剩這一個入口：要排班的、只用 App 的（會計、另一位老闆）、自訂身分都從這裡
-      floatingActionButton: !showFab
+      floatingActionButton: !showFab || firstStaff
           ? null
           : ReadOnlyGate(
               label: '新增員工',
@@ -1600,6 +1647,33 @@ class _StaffScreenState extends State<StaffScreen> {
               : RefreshIndicator(
                   onRefresh: _loadAll,
                   child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
+                    if (firstStaff)
+                      SectionCard(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          const Text('班表還沒有員工', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
+                          const SizedBox(height: 12),
+                          ReadOnlyGate(
+                            label: '新增員工',
+                            child: FilledButton.icon(
+                              key: const Key('staff-add'),
+                              onPressed: _add,
+                              icon: const Icon(Icons.person_add_alt_1),
+                              label: const Text('新增員工'),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          ReadOnlyGate(
+                            label: '匯入 Excel',
+                            child: OutlinedButton.icon(
+                              key: const Key('staff-empty-import'),
+                              onPressed: _openImport,
+                              icon: const Icon(Icons.upload_file_outlined),
+                              label: const Text('匯入 Excel'),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    if (AppConfig.selfSignup) ..._wageGroups(active),
                     if (noAccount > 0 || noFull > 0)
                       Padding(
                         padding: const EdgeInsets.only(bottom: 4),
@@ -1619,7 +1693,7 @@ class _StaffScreenState extends State<StaffScreen> {
                         ),
                       ),
                     _header('$storeName成員（${shown.length + accountsOnly.length}）'),
-                    if (shown.isEmpty && accountsOnly.isEmpty)
+                    if (!firstStaff && shown.isEmpty && accountsOnly.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 8),
                         child: Text('還沒有人。按「新增員工」填名字、選身分就好。',
@@ -1648,14 +1722,23 @@ class _StaffScreenState extends State<StaffScreen> {
                       _header('等待加入（邀請碼還沒被使用）'),
                       for (final i in _invites) _inviteTile(i, canRevoke: _isOwner || i.invitedBy == _me),
                     ],
-                    ..._storeSwitches(),
-                    const SizedBox(height: 12),
-                    Text(
+                    if (firstStaff) ...[
+                      if (switches.isNotEmpty)
+                        ExpansionTile(
+                          key: const Key('staff-defaults'),
+                          title: const Text('員工權限'),
+                          children: switches,
+                        ),
+                    ] else ...[
+                      ...switches,
+                      const SizedBox(height: 12),
+                      Text(
                         '有人離職：點他選「離職」，他就會從名單拿掉，App 帳號一起停權；以前的班表、打卡、薪資都留著，舊班表上照樣有他的名字。'
                         '離職、停權的人在右上角「已離職」，點他可以讓他復職或恢復權限。'
                         '只是暫時不排班（例如請長假），到「班表 → 排班人員」把他改成「$noAutoShiftLabel」。',
                         key: const Key('staff-leave-note'),
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    ],
                   ]),
                 ),
     ));

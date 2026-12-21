@@ -11,6 +11,25 @@ Map<String, dynamic> _row(String? vendor, int cents,
 void main() {
   const enabled = {'vendor_checks'};
 
+  test('月結確認進度只看廠商，草稿、退貨和缺名單據不變成已付款', () {
+    final progress = VendorCheckProgress.fromRows([
+      _row('甲', 120000, status: 'done'),
+      _row('乙', 0, count: 0, status: 'active', draft: 65000),
+      _row('丙', -30000),
+      _row('丁', 70000, status: 'stale'),
+      _row(null, 26000, count: 2),
+    ]);
+    expect(progress?.label, '已確認 1 / 4 家・2 筆未填廠商');
+    expect(VendorCheckProgress.fromRows([
+      {..._row('甲', 45000), 'legacy_month': true},
+      _row('乙', 4300, kept: true),
+      {..._row('丙', 0, count: 0, draft: 30000), 'legacy_month': true},
+    ])?.label, '已確認 2 / 3 家');
+    expect(VendorCheckProgress.fromRows([_row('甲', 30, status: 'unknown')]), isNull);
+    expect(VendorCheckProgress.fromRows([_row('甲', 30), _row('甲', 50)]), isNull);
+    expect(VendorCheckProgress.fromRows([])?.label, '尚無月結進貨');
+  });
+
   test('已列款和未列入分開，異動要重看，無名進貨只列筆數與金額', () {
     final result = VendorCheckSummary.fromRows([
       _row('甲', 32000, status: 'done', quick: 35000),

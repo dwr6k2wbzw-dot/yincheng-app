@@ -1,8 +1,8 @@
-// 老闆 2026-11-17：班表頁下方的按鈕（班表人員、班別與上班時間、排班條件、修改紀錄、匯出、重新自動排）
-// 原本大小不一、換行亂掉，改成同寬同高的格子：手機 2 欄、寬一點 4 欄；匯出、重新自動排各佔兩格。
-// 人名、照片都是示範資料（虛構）。版面溢出會讓測試失敗。
-// 畫面會載入網頁專用的程式（上傳照片、匯出），要用瀏覽器跑：
+// 班表頁的四個設定：手機 2 欄、寬一點 4 欄，每列同高。自用店重排佔兩格，公版在頁首。
+// #202 已從班表頁移除「匯出○月班表（Excel）」。所有角色都不應看到舊入口。
+// 人名、照片都是虛構的示範資料。分別跑自用店及公版：
 //   flutter test --platform chrome test/schedule_buttons_layout_test.dart
+//   flutter test --platform chrome --dart-define=SELF_SIGNUP=true test/schedule_buttons_layout_test.dart
 @TestOn('browser')
 library;
 
@@ -11,6 +11,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/screens/schedule_screen.dart';
@@ -31,8 +32,7 @@ const _settings = ['排班人員', '班別與上班時間', '排班條件', '修
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
-  final month = DateTime.now().month;
-  final export = '匯出 $month 月班表（Excel）';
+  final month = bizMonth().month;
   final replan = '重新自動排 $month 月';
 
   Future<void> pump(WidgetTester tester, Role role, double width, {double textScale = 1}) async {
@@ -68,6 +68,11 @@ void main() {
         child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: ScheduleScreen(membership: m)))));
     await tester.pumpAndSettle();
     FlutterError.onError = orig;
+    expect(find.textContaining('月班表（Excel）'), findsNothing);
+    expect(find.byKey(const Key('schedule-settings-top')),
+        AppConfig.selfSignup && m.isManager ? findsOneWidget : findsNothing);
+    expect(find.byKey(const Key('replan-top')),
+        AppConfig.selfSignup && m.isManager ? findsOneWidget : findsNothing);
   }
 
   Rect box(WidgetTester tester, String label) => tester.getRect(find
@@ -75,28 +80,28 @@ void main() {
       .first);
 
   for (final (width, cols) in [(390.0, 2), (360.0, 2), (640.0, 4)]) {
-    testWidgets('老闆，寬 $width：四個設定同寬同高（$cols 欄）、匯出和重新自動排各佔兩格', (tester) async {
+    testWidgets('老闆，寬 $width：四個設定同寬同高（$cols 欄），重排按鈕位置正確', (tester) async {
       await pump(tester, Role.owner, width);
       final s = [for (final l in _settings) box(tester, l)];
-      final e = box(tester, export), r = box(tester, replan);
-      for (final b in [...s, e, r]) {
+      final r = box(tester, replan);
+      for (final b in [...s, r]) {
         expect(b.height, 48);
       }
-      for (final b in s) {
+      for (final (i, b) in s.indexed) {
         expect(b.width, s.first.width);
+        expect(b.left, s.first.left + (i % cols) * (s.first.width + 8));
+        expect(b.top, s.first.top + (i ~/ cols) * (s.first.height + 8));
       }
-      // 每列左邊對齊；匯出、重新自動排＝兩格加中間的間距
-      expect(s[0].left, s[cols == 2 ? 2 : 0].left);
-      expect(e.left, s[0].left);
-      expect(e.width, s[0].width * 2 + 8);
-      expect(r.width, e.width);
-      if (cols == 4) {
-        expect({for (final b in s) b.top}.length, 1); // 四個在同一列
-        expect(r.top, e.top); // 匯出、重新自動排同一列
+      if (AppConfig.selfSignup) {
+        final shortcut = box(tester, '排班設定');
+        expect(shortcut.height, 48);
+        expect(shortcut.bottom, lessThan(s.first.top));
+        expect(r.top, shortcut.top);
+        expect(r.left, greaterThanOrEqualTo(shortcut.right));
       } else {
-        expect(s[1].top, s[0].top);
-        expect(s[2].top, greaterThan(s[0].top));
-        expect(r.top, greaterThan(e.top)); // 手機上各自一整列
+        expect(r.left, s.first.left);
+        expect(r.top, s.last.bottom + 8);
+        expect(r.width, s.first.width * 2 + 8);
       }
       // 照片那一組：照片標籤和「再加一張」同高
       final photo = tester.getRect(find.widgetWithText(InputChip, '照片 1'));
@@ -110,7 +115,7 @@ void main() {
   for (final (width, scale) in [(552.0, 1.3), (640.0, 1.3), (390.0, 2.0)]) {
     testWidgets('系統字放大 $scale 倍、寬 $width：字不會被切掉，同一列一樣大', (tester) async {
       await pump(tester, Role.owner, width, textScale: scale);
-      final labels = [..._settings, export, replan];
+      final labels = [..._settings, if (AppConfig.selfSignup) '排班設定', replan];
       for (final l in labels) {
         final b = box(tester, l), t = tester.getRect(find.text(l));
         expect(b.height, greaterThanOrEqualTo(48), reason: l);
@@ -131,17 +136,20 @@ void main() {
 
   testWidgets('店長看到的按鈕跟老闆一樣', (tester) async {
     await pump(tester, Role.manager, 390);
-    for (final l in [..._settings, export, replan, '再加一張']) {
+    for (final l in [..._settings, if (AppConfig.selfSignup) '排班設定', replan, '再加一張']) {
       expect(find.text(l), findsOneWidget, reason: l);
     }
   });
 
-  testWidgets('員工：只看到匯出（照舊），沒有設定、重新自動排、加照片', (tester) async {
-    await pump(tester, Role.staff, 390);
-    expect(find.text(export), findsOneWidget);
-    for (final l in [..._settings, replan, '再加一張']) {
-      expect(find.text(l), findsNothing, reason: l);
-    }
-    expect(box(tester, export).height, 48);
-  });
+  for (final role in [Role.staff, Role.parttime]) {
+    testWidgets('$role：仍可看照片，沒有設定、重新自動排、加照片或刪照片', (tester) async {
+      await pump(tester, role, 390);
+      for (final l in [..._settings, '排班設定', replan, '再加一張']) {
+        expect(find.text(l), findsNothing, reason: l);
+      }
+      final photo = tester.widget<InputChip>(find.widgetWithText(InputChip, '照片 1'));
+      expect(photo.onPressed, isNotNull);
+      expect(photo.onDeleted, isNull);
+    });
+  }
 }

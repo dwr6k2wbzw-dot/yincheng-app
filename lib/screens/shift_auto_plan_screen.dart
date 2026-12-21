@@ -1,5 +1,96 @@
 part of 'shift_plan_screen.dart';
 
+bool _canRemindShiftGroup(BuildContext context, Membership membership, DateTime month) {
+  final now = DateTime.now();
+  return AppConfig.selfSignup &&
+      membership.isManager &&
+      AppScope.of(context).kiosk?.storeId != membership.storeId &&
+      !month.isBefore(DateTime(now.year, now.month + 1));
+}
+
+Future<void> _copyShiftReminder(BuildContext context, Membership membership, DateTime month) async {
+  // 不列出員工名單，也不請已過截止日的同事再進 App 填。
+  final text = '${membership.storeName} 要排 ${month.year} 年 ${month.month} 月班表了，'
+      '還沒回覆的同事，請告訴店長想休或可以上班的日期，謝謝！';
+  try {
+    await Clipboard.setData(ClipboardData(text: text));
+    if (context.mounted) showMessage(context, '已複製提醒文字');
+  } catch (_) {
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        scrollable: true,
+        title: const Text('請長按複製'),
+        content: SelectableText(text),
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
+      ),
+    );
+  }
+}
+
+/// 指休卡片與草稿共用。送到整個工作群組，同月次數和綁定狀態仍由伺服器檢查。
+Future<void> remindShiftGroup(BuildContext context, Membership membership, DateTime month) async {
+  if (!_canRemindShiftGroup(context, membership, month)) return;
+  if (storeReadOnly(context)) return showReadOnlyNotice(context);
+  final repo = AppScope.of(context).repo;
+  var sending = false;
+  String? error;
+  final sent = await showDialog<bool>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialog) => StatefulBuilder(builder: (c, update) {
+      Future<void> send() async {
+        if (sending || !context.mounted || !_canRemindShiftGroup(context, membership, month)) return;
+        if (storeReadOnly(context)) return showReadOnlyNotice(context);
+        update(() => sending = true);
+        try {
+          // 群組綁定資料只有老闆查得到。店長送出時由原本的 RPC 核對。
+          if (membership.role == Role.owner && !await repo.lineGroupBound(membership.storeId)) {
+            error = '這家店還沒綁定 LINE 群組，可以先複製提醒文字。';
+          } else {
+            if (!c.mounted || !context.mounted) return;
+            await repo.remindShiftRequests(membership.storeId, month);
+            if (c.mounted) Navigator.pop(c, true);
+            return;
+          }
+        } catch (e) {
+          error = friendlyError(e);
+        }
+        if (c.mounted) update(() => sending = false);
+      }
+
+      return PopScope(
+        canPop: !sending,
+        child: AlertDialog(
+          scrollable: true,
+          title: const Text('提醒 LINE 群組？'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${membership.storeName}・${month.year} 年 ${month.month} 月班表',
+                style: const TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(height: 8),
+            const Text('工作群組所有人都會收到指休和可上班日期的提醒。每個排班月份最多 2 次，用量按群組人數計算。'),
+            if (error != null) Text(error!, style: TextStyle(color: AppColors.warn)),
+          ]),
+          actions: [
+            TextButton(onPressed: sending ? null : () => Navigator.pop(c), child: const Text('取消')),
+            if (error != null)
+              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('複製提醒文字'))
+            else
+              FilledButton(onPressed: sending ? null : send, child: Text(sending ? '傳送中…' : '傳到群組')),
+          ],
+        ),
+      );
+    }),
+  );
+  if (!context.mounted || sent == null) return;
+  if (sent) {
+    showMessage(context, AppConfig.demo ? '示範完成，未實際傳送' : '已送出 LINE 群組提醒');
+  } else {
+    await _copyShiftReminder(context, membership, month);
+  }
+}
+
 // =====================================================================
 // 自動排班草稿（第二版，老闆 2026-11-12 核定；資料庫 0098）
 //   * 應休沒填 → 先確認（帶上個月的數字）才排
@@ -43,6 +134,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
   bool _dirty = false;
   bool _busy = false;
   bool? _issuesOpen; // 問題清單：沒按過＝有一定要改、違反條件的才打開
+  bool _legendOpen = false;
+  List<ShiftMarkTime> _markTimes = const [];
   late final _hScroll = ScrollController(initialScrollOffset: _offsetFor(_pastDays + 1));
   double _offsetFor(int day) => (_cellW + 2) * (day - 1) +
       [for (var d = 2; d <= day; d++) if (_wd(d) == 1) d].length * 5.0;
@@ -116,6 +209,8 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _repo.shiftPlanDraft(_store, _m),
         // 離職日（員工資料）：最後工作日之後不排；讀不到照舊
         _repo.staffDirectory(_store).then<List<StaffEntry>?>((v) => v, onError: (_) => null),
+        if (AppConfig.selfSignup && !StoreFeatures.ofStore(_store).shiftCodes)
+          _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]),
       ]);
       if (!mounted) return;
       _cur = r[0] as ShiftMonth;
@@ -124,6 +219,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _setup = r[3] as ShiftPlanSetup;
       _version = version;
       _saved = r[4] as ShiftPlanDraft?;
+      if (r.length > 6) _markTimes = r[6] as List<ShiftMarkTime>;
       _leaveDay = {
         for (final s in (r[5] as List<StaffEntry>?) ?? const <StaffEntry>[])
           if (s.leaveDate != null) s.personId: s.leaveDate!
@@ -633,6 +729,17 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final locked = _locked[p.id]?.contains(d) ?? false;
     final req = _setup!.requests[p.id]?[d];
     final busy = _setup!.otherStoreDays[p.id]?.contains(d) ?? false;
+    final date = DateTime(_m.year, _m.month, d);
+    String chipLabel(String mark) {
+      final label = _markLabels[mark] ?? mark;
+      if (!AppConfig.selfSignup || mark != 'V') return label;
+      // V 是這一天店裡的班別時間。個人另排的時段是另一個選項，不套在 V 上。
+      final range = _codeHours == null ? markTimeOn(_markTimes, mark, date) : _codeTimes[mark];
+      final parsed = manualShiftRange(range ?? '');
+      if (parsed == null) return '$label・未設定時間';
+      final from = parsed.value.substring(0, 5), to = parsed.value.substring(6);
+      return '$label・$from–${from.compareTo(to) >= 0 ? '隔日 ' : ''}$to';
+    }
     final probs = [
       for (final i in _check?.issues ?? const <PlanIssue>[])
         if (i.personId == p.id && i.days.contains(d) && i.level <= 1) i.text,
@@ -648,7 +755,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                '${p.label}・${DateFormat('M/d（E）', 'zh_TW').format(DateTime(_m.year, _m.month, d))}',
+                '${p.label}・${DateFormat('M/d（E）', 'zh_TW').format(date)}',
                 style: const TextStyle(
                   fontSize: AppType.title,
                   fontWeight: FontWeight.w700,
@@ -687,11 +794,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   for (final m in {
                     ..._storeMarks(_storeId, _cur!.options),
                     ...storeRanges(_storeId, _cur!.options),
+                    if (AppConfig.selfSignup && ShiftMonth.isRange(cur)) cur!,
                     ..._usualMarks(p),
                     ...?_setup!.rules[p.id]?.weekdayMarks.values,
                   }.where((m) => m == cur || !_hidden.contains(m)))
                     SelectChip(
-                      label: Text(storeCodeLabels(_cur!.options)[m] ?? m),
+                      label: Text(chipLabel(m)),
                       selected: m == cur,
                       selectedColor: widget.markBg(m) ?? AppColors.cardHigh,
                       onSelected: (_) => Navigator.pop(c, m),
@@ -1109,6 +1217,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     double w = _cellW,
     Color? dot,
     bool lock = false,
+    bool conflict = false,
     VoidCallback? onTap,
     Color? color,
     double gap = 0,
@@ -1162,6 +1271,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   top: 1,
                   child: Icon(Icons.lock, size: 9, color: AppColors.muted),
                 ),
+              if (conflict)
+                Positioned(
+                  right: 1,
+                  bottom: 1,
+                  child: Icon(Icons.error, size: 10, color: AppColors.bad, semanticLabel: '排班衝突'),
+                ),
             ],
           ),
         ),
@@ -1198,6 +1313,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
 
   /// 第一步：確認正職這個月休幾天
   Widget _offBody() {
+    final holidays = [
+      if (AppConfig.selfSignup)
+        for (final day in lsaHolidays)
+          if (day.year == _m.year && day.month == _m.month)
+            '${_md.format(day)}（${_wdNames[day.weekday - 1]}）',
+    ];
     final fulls = [
       for (final p in _people)
         if (_off.containsKey(p.id)) p,
@@ -1214,9 +1335,16 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 4),
         Text(
-          '預設沿用上月天數，特休另計。確認後存入班表「應休」。',
+          AppConfig.selfSignup ? '確認後存入應休天數，特休另計。' : '預設沿用上月天數，特休另計。確認後存入班表「應休」。',
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),
+        if (holidays.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 4, children: [
+            Text('國定假日', style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w600)),
+            for (final day in holidays) Text(day),
+          ]),
+        ],
         const SizedBox(height: 12),
         SectionCard(
           child: Column(
@@ -1397,6 +1525,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final c = _check!;
     final need = _need, minFull = _minFull;
     final bad = c.badCells;
+    final shortDays = c.shortDays;
     final hasData = _cur!.marks.values.any((m) => m.isNotEmpty);
     final ch = _codeHours;
     final hard = [
@@ -1421,7 +1550,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final loose = [
       for (final p in people)
         if (!_planFull(p, _setup) &&
-            (_setup!.rules[p.id]?.minShifts == null &&
+            (AppConfig.selfSignup ? !p.supportOnly : _setup!.rules[p.id]?.minShifts == null &&
                 _setup!.rules[p.id]?.maxShifts == null &&
                 (_setup!.rules[p.id]?.noWeekdays.isEmpty ?? true)) &&
             !(req[p.id]?.values.any((v) => v == 'on') ?? false))
@@ -1483,6 +1612,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   : (hasData && row[d] != _cur!.mark(p.id, d)
                       ? AppColors.primary
                       : null),
+              conflict: AppConfig.selfSignup && bad.containsKey('${p.id}|$d'),
               lock: _locked[p.id]?.contains(d) ?? false,
               dot: (_setup!.otherStoreDays[p.id]?.contains(d) ?? false)
                   ? AppColors.bad
@@ -1516,6 +1646,15 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final fulls = people.where((p) => p.isFull).toList(),
         parts = people.where((p) => !p.isFull).toList();
     final reminders = info.length + (loose.isEmpty ? 0 : 1);
+    final otherReminders = AppConfig.selfSignup ? info.length : reminders;
+    final issueSummary = [
+      if (hard.isNotEmpty) '${hard.length} 個一定要改',
+      if (rule.isNotEmpty) '${rule.length} 個違反排班條件',
+      if (short.any((i) => i.code == 'noFull'))
+        '缺正職 ${short.where((i) => i.code == 'noFull').length} 天',
+      if (short.any((i) => i.code == 'short'))
+        '缺人 ${short.where((i) => i.code == 'short').length} 天${mostShort == null ? '' : '（多半是 $mostShort）'}',
+    ].join('、');
     final summaryPart = <Widget>[
         // 結論：有沒有排好，照實講；缺人收成一句，清單放在草稿下面
         SectionCard(
@@ -1533,21 +1672,15 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
-                  c.clean
-                      ? '人數已排足・尚未公布'
-                      : '${[
-                            if (hard.isNotEmpty) '${hard.length} 個一定要改',
-                            if (rule.isNotEmpty) '${rule.length} 個違反排班條件',
-                            if (short.any((i) => i.code == 'noFull'))
-                              '缺正職 ${short.where((i) => i.code == 'noFull').length} 天',
-                            if (short.any((i) => i.code == 'short'))
-                              '缺人 ${short.where((i) => i.code == 'short').length} 天${mostShort == null ? '' : '（多半是 $mostShort）'}',
-                          ].join('、')}'
-                          '。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                  if (reminders > 0)
-                    Text('還有 $reminders 項提醒，請在公布前確認。',
+                    c.clean
+                        ? '人數已排足・尚未公布'
+                        : AppConfig.selfSignup
+                            ? '$issueSummary・尚未公布'
+                            : '$issueSummary。${rule.isEmpty && hard.isEmpty && _locked.values.every((s) => s.isEmpty) ? '照現在的條件排不滿，' : ''}${short.isNotEmpty ? '日期是紅字的就是缺人，' : ''}清單在草稿下面。',
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  if (otherReminders > 0)
+                    Text('還有 $otherReminders 項提醒，請在公布前確認。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   for (final t in forcedOff)
                     Padding(
@@ -1561,10 +1694,25 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                       key: const Key('plan-loose-note'),
                       padding: const EdgeInsets.only(top: 6),
                       child: Text(
-                        '${loose.length} 位還沒填可以上的日子（${loose.join('、')}），先當作每天都能排，公布前先跟他們確認。',
+                        AppConfig.selfSignup
+                            ? '${loose.length} 位還沒填可上班日期（${loose.join('、')}），仍可能排到班，公布前請先確認。'
+                            : '${loose.length} 位還沒填可以上的日子（${loose.join('、')}），先當作每天都能排，公布前先跟他們確認。',
                         style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600, height: 1.45),
                       ),
                     ),
+                  if (loose.isNotEmpty &&
+                      _canRemindShiftGroup(context, widget.membership, _m) &&
+                      !isMonthScheduled(_cur!, _setup))
+                    Wrap(spacing: 4, children: [
+                      TextButton(
+                        onPressed: _busy ? null : () => remindShiftGroup(context, widget.membership, _m),
+                        child: const Text('提醒 LINE 群組'),
+                      ),
+                      TextButton(
+                        onPressed: _busy ? null : () => _copyShiftReminder(context, widget.membership, _m),
+                        child: const Text('複製提醒文字'),
+                      ),
+                    ]),
                 ]),
               ),
             ],
@@ -1572,11 +1720,26 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
     ];
     final gridPart = <Widget>[
-        const SizedBox(height: 10),
-        Text(
-          '點姓名看工時，點格子改班。金框與主班表不同，紅框要檢查。\n橘點是指休／不能上，綠點是可以上，紅點是另一家店有班。',
-          style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
-        ),
+        if (AppConfig.selfSignup) ...[
+          Row(children: [
+            Expanded(child: Text('點姓名看工時，點格子改班', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+            TextButton(
+              onPressed: () => setState(() => _legendOpen = !_legendOpen),
+              child: Text(_legendOpen ? '收合圖例' : '看圖例'),
+            ),
+          ]),
+          if (_legendOpen)
+            Text(
+              '缺＝人力不足，金框＝與主班表不同，紅框＝要檢查。\n橘點＝指休／不能上，綠點＝可以上，紅點＝另一家店有班。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+            ),
+        ] else ...[
+          const SizedBox(height: 10),
+          Text(
+            '點姓名看工時，點格子改班。金框與主班表不同，紅框要檢查。\n橘點是指休／不能上，綠點是可以上，紅點是另一家店有班。',
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+          ),
+        ],
         if (_pastDays > 0)
           Text(
             _pastDays == 1
@@ -1603,7 +1766,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   const SizedBox(height: 4),
                   _cell(sw('人力／要'), w: _nameW),
                   for (final code in markRows) _cell(labels[code] ?? '$code 班', w: _nameW),
-                  _cell('正職', w: _nameW),
+                  _cell(AppConfig.selfSignup ? '正職人數' : '正職', w: _nameW),
                 ],
               ),
               Expanded(
@@ -1617,10 +1780,10 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                         children: [
                           for (var d = 1; d <= _days; d++)
                             _cell(
-                              '$d\n${wdf.format(DateTime(_m.year, _m.month, d))}',
+                              '$d${AppConfig.selfSignup && shortDays.contains(d) ? ' 缺' : ''}\n${wdf.format(DateTime(_m.year, _m.month, d))}',
                               header: true,
                               gap: gapOf(d),
-                              color: c.shortDays.contains(d)
+                              color: shortDays.contains(d)
                                   ? AppColors.bad
                                   : null,
                               bg: _setup!.specialDays.containsKey(d)
@@ -1788,7 +1951,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                   for (final i in info) _issueLine(i),
                   if (loose.isNotEmpty) ...[
                     Text(
-                      '・${loose.join('、')} 沒設條件、也沒填可以上：先當作每天都可以，大家平均分。',
+                      AppConfig.selfSignup
+                          ? '・${loose.join('、')} 尚未填可上班日期。'
+                          : '・${loose.join('、')} 沒設條件、也沒填可以上：先當作每天都可以，大家平均分。',
                       style: const TextStyle(fontSize: AppType.small),
                     ),
                     Align(
@@ -1897,7 +2062,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          '重排會保留鎖住的格子。公布後員工才看得到。${_tries > 1 ? '\n本次從 $_tries 份排班中挑選。' : ''}',
+          '重排會保留鎖住的格子。公布後員工才看得到。${!AppConfig.selfSignup && _tries > 1 ? '\n本次從 $_tries 份排班中挑選。' : ''}',
           textAlign: TextAlign.center,
           style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
         ),

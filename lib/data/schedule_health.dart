@@ -72,9 +72,11 @@ String? nextMonthRequestHint({
   required DateTime today,
   required DateTime viewMonth,
   int? deadline,
+  bool showExpired = false,
 }) {
   if (viewMonth.year != today.year || viewMonth.month != today.month) return null;
   if (deadline == null) return '正職點指休、兼職點可以上，排班會照著排';
+  if (manager && showExpired && today.day > deadline) return '${today.month}/$deadline 已截止，店長仍可代填';
   if (manager) return '替大家填，或請大家 ${today.month}/$deadline 前自己填';
   if (today.day > deadline) return null;
   return '${today.month}/$deadline 前填好，排班會照著排';

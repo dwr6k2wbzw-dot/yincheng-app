@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import '../data/store_features.dart';
 import 'package:intl/intl.dart';
 
@@ -74,6 +75,14 @@ Map<String, int> _markNeedOf(StaffingNeed? s, List<String> codes) => scheduleMar
 bool _planFull(ShiftPerson p, ShiftPlanSetup? s) =>
     p.isFull && !(s?.rules[p.id]?.planAsPart ?? false);
 
+String _displayTime(String value) {
+  final parts = value.split('-');
+  if (AppConfig.selfSignup && parts.length == 2 && parts.last.compareTo(parts.first) <= 0) {
+    return '${parts.first}～隔日 ${parts.last}';
+  }
+  return value.replaceFirst('-', '～');
+}
+
 /// 這家店沒設排班條件時，上班用的記號
 /// 班別清單讀得到、但班別（或時段）全部停用了 → 回空的，自動排班會先擋下來請店長處理，
 /// 不會偷偷排回已經停用的 B／BH（Codex P2）
@@ -96,6 +105,7 @@ class ShiftPlanCard extends StatelessWidget {
       required this.scheduled,
       this.hasDraft = false,
       this.deadline,
+      this.setup,
       required this.markBg,
       required this.onChanged});
   final Membership membership;
@@ -106,11 +116,13 @@ class ShiftPlanCard extends StatelessWidget {
   final bool hasDraft;
   /// 每月幾號前填好下個月（讀不到是 null）；看這個月時「填下個月指休」的入口用
   final int? deadline;
+  final ShiftPlanSetup? setup;
   final MarkBg markBg;
   final VoidCallback onChanged;
 
   /// LINE 群組提醒填指休（0098）：LINE 發到群組照群組人數算則數，所以按了才發
   Future<void> _remind(BuildContext context) async {
+    if (AppConfig.selfSignup) return remindShiftGroup(context, membership, viewMonth);
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
@@ -168,7 +180,7 @@ class ShiftPlanCard extends StatelessWidget {
     final now = DateTime.now();
     final next = DateTime(now.year, now.month + 1);
     final manager = membership.isManager;
-    Widget tile(IconData icon, String title, String sub, VoidCallback onTap) =>
+    Widget tile(IconData icon, String title, String sub, VoidCallback onTap, {Widget? progress}) =>
         InkWell(
           onTap: onTap,
           child: Padding(
@@ -185,6 +197,7 @@ class ShiftPlanCard extends StatelessWidget {
                       Text(sub,
                           style: TextStyle(
                               color: AppColors.muted, fontSize: AppType.small)),
+                      if (progress != null) progress,
                     ]),
               ),
               const Icon(Icons.chevron_right),
@@ -209,7 +222,24 @@ class ShiftPlanCard extends StatelessWidget {
     final showAuto = manager && !scheduled && !viewMonth.isBefore(thisMonth);
     // 看這個月時，多一個直接填下個月的入口（班表頁盤點 2026-12-05）
     final nextHint =
-        desk ? null : nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth, deadline: deadline);
+        desk ? null : nextMonthRequestHint(manager: manager, today: now, viewMonth: viewMonth,
+            deadline: deadline, showExpired: AppConfig.selfSignup);
+    Widget? availability(DateTime target) {
+      if (!AppConfig.selfSignup || !manager || desk || setup == null) return null;
+      // 只看參與排班的兼職。正職沒劃指休不代表沒回覆，支援人員也不必填。
+      final people = data.people.where((p) => p.active && !p.supportOnly && !p.isFull).toList();
+      if (people.isEmpty) return null;
+      final repo = AppScope.of(context).repo;
+      return _PartAvailability(
+        // 換店、換月或填完返回重新讀取時，捨棄舊請求和舊名單。
+        key: ValueKey((repo, membership.storeId, target, data)),
+        repo: repo, store: membership.storeId, month: target, people: people,
+        setup: target == viewMonth ? setup : null,
+        onPick: (id) => go(ShiftRequestScreen(membership: membership, month: target, personId: id)),
+      );
+    }
+    final nextExpired = AppConfig.selfSignup && manager && viewMonth == next &&
+        deadline != null && now.day > deadline!;
     // 帳號還沒對應到員工資料：入口直接說要先請店長對應，不讓他照著期限去填、點進去才發現不能填（GPT63D-13）
     final me = AppScope.of(context).repo.currentUserId;
     final unlinked = AppConfig.selfSignup && !manager && !data.people.any((p) => p.active && p.userId != null && p.userId == me);
@@ -217,14 +247,16 @@ class ShiftPlanCard extends StatelessWidget {
     final tiles = <Widget>[
       if (nextHint != null)
         tile(Icons.event_busy_outlined, '填 ${next.month} 月指休／可以上的日子', unlinked ? unlinkedHint : nextHint,
-            () => _openNextMonthRequests(context, next)),
+            () => _openNextMonthRequests(context, next), progress: availability(next)),
       if (showRequest)
         tile(
             Icons.event_busy_outlined,
             '填 ${viewMonth.month} 月指休／可以上的日子',
-            unlinked ? unlinkedHint : '正職點指休、兼職點可以上，排班會照著排',
-            () => go(
-                ShiftRequestScreen(membership: membership, month: viewMonth))),
+            unlinked ? unlinkedHint : nextExpired
+                ? '${now.month}/$deadline 已截止，店長仍可代填'
+                : '正職點指休、兼職點可以上，排班會照著排',
+            () => go(ShiftRequestScreen(membership: membership, month: viewMonth)),
+            progress: availability(viewMonth)),
       if (showAuto)
         tile(
             Icons.auto_awesome_outlined,
@@ -266,6 +298,78 @@ class ShiftPlanCard extends StatelessWidget {
 // =====================================================================
 // 填想休／可以上
 // =====================================================================
+/// 老闆、店長查看可上日。只有從這個月看下個月才需要補讀兩組 ID。
+class _PartAvailability extends StatefulWidget {
+  const _PartAvailability({super.key, required this.repo, required this.store, required this.month,
+      required this.people, required this.setup, required this.onPick});
+  final Repository repo;
+  final String store;
+  final DateTime month;
+  final List<ShiftPerson> people;
+  final ShiftPlanSetup? setup;
+  final ValueChanged<String> onPick;
+
+  @override
+  State<_PartAvailability> createState() => _PartAvailabilityState();
+}
+
+class _PartAvailabilityState extends State<_PartAvailability> {
+  late final _next = widget.repo.shiftRequestIds(widget.store, widget.month);
+
+  Future<void> _review(List<ShiftPerson> missing) async {
+    final id = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (c) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * .75),
+          child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(20, 12, 20, 24), children: [
+            Text('${widget.month.month} 月可上日待確認', style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.heading)),
+            const SizedBox(height: 6),
+            Text('這些兼職還沒有登記可上日，請先確認再代填。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            for (final p in missing)
+              ListTile(contentPadding: EdgeInsets.zero, title: Text(p.label),
+                  trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.pop(c, p.id)),
+          ]),
+        ),
+      ),
+    );
+    if (mounted && id != null) widget.onPick(id);
+  }
+
+  Widget _summary(Set<String> available, Set<String> departed) {
+    final parts = widget.people.where((p) => !departed.contains(p.id)).toList();
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final missing = parts.where((p) => !available.contains(p.id)).toList();
+    final label = '兼職有填可上日 ${parts.length - missing.length}／${parts.length} 人';
+    if (missing.isEmpty) return Text(label, style: TextStyle(fontSize: AppType.small, color: AppColors.muted));
+    return TextButton(
+      key: const Key('part-availability'),
+      onPressed: () => _review(missing),
+      style: TextButton.styleFrom(padding: EdgeInsets.zero, alignment: Alignment.centerLeft),
+      child: Text('$label・查看名單', style: const TextStyle(fontSize: AppType.small)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final setup = widget.setup;
+    if (setup != null) {
+      return _summary({for (final e in setup.requests.entries) if (e.value.containsValue('on')) e.key}, const {});
+    }
+    return FutureBuilder<ShiftRequestIds>(
+      future: _next,
+      builder: (_, snapshot) {
+        if (snapshot.hasError) {
+          return Text('暫時讀不到可上日', style: TextStyle(fontSize: AppType.small, color: AppColors.muted));
+        }
+        final ids = snapshot.data;
+        return ids == null ? const SizedBox(height: 42) : _summary(ids.available, ids.departed);
+      },
+    );
+  }
+}
+
 class ShiftRequestScreen extends StatefulWidget {
   const ShiftRequestScreen(
       {super.key, required this.membership, required this.month, this.personId});
@@ -655,7 +759,9 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
                   style: const TextStyle(fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
               Text(
-                _open
+                AppConfig.selfSignup && _manager && DateUtils.dateOnly(DateTime.now()).isAfter(_deadline)
+                    ? '${_md.format(_deadline)} 已截止，店長仍可代填'
+                    : _open
                     ? '${_md.format(_deadline)} 前可以改${_manager ? '（老闆、店長隨時可改）' : ''}'
                     : '已經過了填寫截止日（${_md.format(_deadline)}），要改請找老闆或店長',
                 style: TextStyle(
@@ -790,7 +896,9 @@ class ShiftRulesScreen extends StatefulWidget {
       required this.membership,
       required this.month,
       required this.people,
-      this.options});
+      this.options,
+      this.confirmSetup = false});
+  final bool confirmSetup;
   final Membership membership;
   final DateTime month;
   final List<ShiftPerson> people;
@@ -808,6 +916,42 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
   // 公版（ops 0215，修改清單 #37）：營業時間與公休，排班條件最上面顯示；公休那天自動排班不排人
   StoreHours? _hours;
   bool get _staffDirty => _staffEdited.isNotEmpty;
+  bool get _onboarding => AppConfig.selfSignup && widget.confirmSetup && widget.membership.isManager;
+  bool _confirming = false;
+
+  Widget _staffAction({bool unsaved = false}) {
+    final save = _staffDirty || unsaved || _setup!.staffing.isEmpty;
+    return Align(
+      alignment: Alignment.centerRight,
+      child: FilledButton(
+        key: const Key('confirm-shift-staffing'),
+        onPressed: _confirming ? null : () async {
+          if (!_onboarding) {
+            await _saveStaff();
+            return;
+          }
+          setState(() => _confirming = true);
+          if (save) {
+            if (!await _saveStaff()) {
+              if (mounted) setState(() => _confirming = false);
+              return;
+            }
+          } else {
+            // 確認已有的範本人數，不把同一份舊資料再寫回去。
+            await markStaffingConfirmed(_store);
+            markOverviewDataChanged();
+          }
+          if (!mounted) return;
+          if (ModalRoute.of(context)?.isCurrent == true) {
+            Navigator.pop(context, true);
+          } else {
+            setState(() => _confirming = false);
+          }
+        },
+        child: Text(save ? '儲存' : '確認人數'),
+      ),
+    );
+  }
   Object? _error;
 
   Repository get _repo => AppScope.of(context).repo;
@@ -1171,7 +1315,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => AlertDialog(
-          title: const Text('盡量不要連上超過幾天'),
+          title: const Text(AppConfig.selfSignup ? '連班偏好' : '盡量不要連上超過幾天'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             _Stepper(
                 value: v,
@@ -1180,7 +1324,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                 onChanged: (x) => set(() => v = x),
                 suffix: '天'),
             const SizedBox(height: 8),
-            Text('自動排班會盡量照這個排；真的排不開時，還是可以排到每個人的「最多連上幾天」（沒設＝6 天）。',
+            Text(AppConfig.selfSignup
+                ? '排不開時可超過偏好天數，但不能超過個人上限。未另設上限時最多連上 $defaultMaxConsecutive 天。'
+                : '自動排班會盡量照這個排；真的排不開時，還是可以排到每個人的「最多連上幾天」（沒設＝6 天）。',
                 style:
                     TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           ]),
@@ -1452,7 +1598,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
         // 班別代碼是幾點到幾點（新店家看不懂代號；試用報告 2026-12-02）
         if (codes.any((c) => c.timeRange != null))
           Text(
-            [for (final c in codes) if (c.timeRange != null) '${lab[c.mark]} ${c.timeRange!.replaceAll('-', '\u2060–\u2060')}'].join('・'),
+            [for (final c in codes) if (c.timeRange != null) '${lab[c.mark]} ${_displayTime(c.timeRange!)}'].join('・'),
             style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
           ),
         if (unsaved)
@@ -1483,8 +1629,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
               ),
             );
           }(),
-        if (_staffDirty)
-          Align(alignment: Alignment.centerRight, child: FilledButton(onPressed: _saveStaff, child: const Text('儲存'))),
+        if (_staffDirty || _onboarding) _staffAction(unsaved: unsaved),
       ]),
     );
   }
@@ -1527,7 +1672,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Text(o.label ?? o.mark, style: const TextStyle(fontWeight: FontWeight.w600)),
                         if (o.timeRange != null)
-                          Text(o.timeRange!.replaceAll('-', '–'),
+                          Text(AppConfig.selfSignup ? _displayTime(o.timeRange!) : o.timeRange!.replaceAll('-', '–'),
                               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ]),
                     ),
@@ -1647,6 +1792,13 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
                               const SizedBox(height: 6),
+                              if (AppConfig.selfSignup)
+                                Row(children: [
+                                  const SizedBox(width: 44),
+                                  for (final label in ['總人數', '正職至少'])
+                                    Expanded(child: Text(label, textAlign: TextAlign.center,
+                                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
+                                ]),
                               for (var w = 1; w <= 7; w++)
                                 if (_closedWd.contains(w))
                                   _closedRow(w)
@@ -1655,6 +1807,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                   SizedBox(width: 44, child: Text(_wdName(w))),
                                   Expanded(
                                     child: _Stepper(
+                                        column: AppConfig.selfSignup ? '${_wdName(w)}總人數' : null,
                                         value: _staff[w]!.need,
                                         min: 0,
                                         max: 50,
@@ -1670,6 +1823,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                   ),
                                   Expanded(
                                     child: _Stepper(
+                                        column: AppConfig.selfSignup ? '${_wdName(w)}正職至少' : null,
                                         value: _staff[w]!.minFull,
                                         min: 0,
                                         max: _staff[w]!.need,
@@ -1681,12 +1835,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                             })),
                                   ),
                                 ]),
-                              if (_staffDirty)
-                                Align(
-                                    alignment: Alignment.centerRight,
-                                    child: FilledButton(
-                                        onPressed: _saveStaff,
-                                        child: const Text('儲存'))),
+                              if (_staffDirty || _onboarding) _staffAction(),
                             ]),
                       ),
                       const SizedBox(height: 10),
@@ -1756,7 +1905,23 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                       SectionCard(
                         child: InkWell(
                           onTap: _editPreferRun,
-                          child: Row(children: [
+                          child: AppConfig.selfSignup
+                              ? Row(children: [
+                                  Expanded(
+                                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      Text(_setup!.preferRun == null
+                                          ? '預設最多連上 $defaultMaxConsecutive 天'
+                                          : '優先安排連上 ${_setup!.preferRun} 天以內',
+                                          style: const TextStyle(fontWeight: FontWeight.w700)),
+                                      Text(_setup!.preferRun == null
+                                          ? '個人上限優先，點此設定連班偏好。'
+                                          : '預設最多連上 $defaultMaxConsecutive 天，個人上限優先。',
+                                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                                    ]),
+                                  ),
+                                  const Icon(Icons.chevron_right),
+                                ])
+                              : Row(children: [
                             const Expanded(
                                 child: Text('盡量不要連上超過',
                                     style: TextStyle(
@@ -1774,7 +1939,19 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                         SectionCard(
                           child: InkWell(
                             onTap: _editPartWeekdayMarks,
-                            child: Row(children: [
+                            child: AppConfig.selfSignup
+                                ? Row(children: [
+                                    Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                      const Text('兼職預設時段', style: TextStyle(fontWeight: FontWeight.w700)),
+                                      Text(partWeekdaySummary(_setup!.partWeekdayMarks!.map(
+                                              (day, range) => MapEntry(day, _displayTime(range)))).replaceAll('・', '\n'),
+                                          style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                                      if (_setup!.partWeekdayMarks!.values.any((m) => !storeRanges(_store, _options).contains(m)))
+                                        Text('有時段已不在清單，請重選', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                                    ])),
+                                    const Icon(Icons.chevron_right),
+                                  ])
+                                : Row(children: [
                               const Expanded(
                                   child: Text('兼職預設時段',
                                       style: TextStyle(
@@ -1825,7 +2002,9 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                   style:
                                       TextStyle(fontWeight: FontWeight.w700)),
                               Text(
-                                  '沒設的照預設：正職照該月「應休」天數排休，最多連上 6 天；兼職當作每天都可以、大家平均分',
+                                  AppConfig.selfSignup
+                                      ? '正職依應休排班，兼職未填可上日仍可能排班。'
+                                      : '沒設的照預設：正職照該月「應休」天數排休，最多連上 6 天；兼職當作每天都可以、大家平均分',
                                   style: TextStyle(
                                       color: AppColors.muted,
                                       fontSize: AppType.small)),
@@ -1838,7 +2017,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                               ),
                               for (final p
                                   in widget.people.where((x) => x.active))
-                                ListTile(
+                                Material(type: MaterialType.transparency, child: ListTile(
                                   contentPadding: EdgeInsets.zero,
                                   title: Text(
                                       '${p.label}（${p.isFull ? '正職' : '兼職'}）'),
@@ -1847,7 +2026,7 @@ class _ShiftRulesScreenState extends State<ShiftRulesScreen> {
                                           fontSize: AppType.small)),
                                   trailing: const Icon(Icons.chevron_right),
                                   onTap: () => _editRule(p),
-                                ),
+                                )),
                             ]),
                       ),
                     ]),
@@ -1869,13 +2048,27 @@ class _Stepper extends StatelessWidget {
       required this.max,
       required this.onChanged,
       this.prefix = '',
+      this.column,
       this.suffix = ''});
+  final String? column;
   final int value, min, max;
   final ValueChanged<int> onChanged;
   final String prefix, suffix;
   @override
-  Widget build(BuildContext context) =>
-      Row(mainAxisSize: MainAxisSize.min, children: [
+  Widget build(BuildContext context) {
+    // 公版每日人數改用欄標題，窄螢幕也保留兩個操作區的高度。
+    if (column != null) {
+      return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Flexible(child: IconButton(
+            tooltip: '減少$column', onPressed: value > min ? () => onChanged(value - 1) : null,
+            icon: const Icon(Icons.remove_circle_outline))),
+        Text('$value', semanticsLabel: '$column $value 人', style: const TextStyle(fontSize: AppType.small)),
+        Flexible(child: IconButton(
+            tooltip: '增加$column', onPressed: value < max ? () => onChanged(value + 1) : null,
+            icon: const Icon(Icons.add_circle_outline))),
+      ]);
+    }
+    return Row(mainAxisSize: MainAxisSize.min, children: [
         IconButton(
             tooltip: '減少', // 不縮小：按鈕至少 48 點才好按（2026-11-12）
             onPressed: value > min ? () => onChanged(value - 1) : null,
@@ -1887,6 +2080,7 @@ class _Stepper extends StatelessWidget {
             onPressed: value < max ? () => onChanged(value + 1) : null,
             icon: const Icon(Icons.add_circle_outline)),
       ]);
+  }
 }
 
 /// 一個人的排班條件
@@ -2131,7 +2325,8 @@ class _RuleEditorState extends State<_RuleEditor> {
 // =====================================================================
 class ShiftMarkOptionsScreen extends StatefulWidget {
   const ShiftMarkOptionsScreen(
-      {super.key, required this.membership, required this.markBg});
+      {super.key, required this.membership, required this.markBg, this.confirmSetup = false});
+  final bool confirmSetup;
   final Membership membership;
   final MarkBg markBg;
   @override
@@ -2159,12 +2354,13 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
   Future<void> _load() async {
     try {
       final sm = await _repo.shiftMonth(_store, DateTime.now());
+      if (!mounted) return;
       setState(() {
         _o = sm.options;
         _error = null;
       });
     } catch (e) {
-      setState(() => _error = e);
+      if (mounted) setState(() => _error = e);
     }
   }
 
@@ -2389,7 +2585,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                 padding: const EdgeInsets.symmetric(vertical: 6),
                 child: Text('還沒有', style: TextStyle(color: AppColors.muted))),
           for (final x in items)
-            ListTile(
+            Material(type: MaterialType.transparency, child: ListTile(
               contentPadding: EdgeInsets.zero,
               leading: Container(
                 constraints: const BoxConstraints(minWidth: 48),
@@ -2404,8 +2600,8 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               title: Text(
                   code
                       // 公版：有中文名稱寫在時段前面（ops 0196）
-                      ? '${AppConfig.selfSignup && x.label != null ? '${x.label}　' : ''}${(x.timeRange ?? '').replaceFirst('-', '～')}'
-                      : x.mark.replaceFirst('-', '～'),
+                      ? '${AppConfig.selfSignup && x.label != null ? '${x.label}　' : ''}${_displayTime(x.timeRange ?? '')}'
+                      : _displayTime(x.mark),
                   style: TextStyle(color: x.hidden ? AppColors.muted : null)),
               subtitle: Text(
                   '${x.hidden ? '已停用・' : ''}${_num(ShiftMonth.hoursOf(code ? x.timeRange : x.mark, const {}))} 小時',
@@ -2419,7 +2615,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                       tooltip: '刪除',
                       icon: const Icon(Icons.delete_outline),
                       onPressed: () => _delete(x)),
-            ),
+            )),
           TextButton.icon(
               onPressed: () => _edit(code: code),
               icon: const Icon(Icons.add),
@@ -2435,6 +2631,17 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
     final o = _o;
     return Scaffold(
       appBar: AppBar(title: settingsTitle('班別與上班時間')),
+      bottomNavigationBar: AppConfig.selfSignup && widget.confirmSetup && widget.membership.isManager &&
+              _error == null && o != null
+          ? SafeArea(
+              minimum: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+              child: FilledButton(
+                key: const Key('confirm-shift-options'),
+                onPressed: () => Navigator.pop(context, true),
+                child: const Text('確認班別'),
+              ),
+            )
+          : null,
       body: _error != null
           ? ErrorView(message: friendlyError(_error!), onRetry: _load)
           : o == null
