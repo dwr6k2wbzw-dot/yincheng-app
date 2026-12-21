@@ -26,6 +26,7 @@ import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
 import 'purchase_items_math.dart';
+import 'stock_receive_history.dart';
 import 'row_cache.dart';
 import 'repository.dart';
 import 'vendor_rules.dart';
@@ -2951,6 +2952,10 @@ class SupabaseRepository implements Repository {
   }
 
   // ---------------- 進貨加進庫存、叫貨單（0203） ----------------
+  @override
+  Future<StockReceiveHistory> stockReceiveHistory(String storeId, String purchaseId) =>
+      StockReceiveHistory.load(_db.rest, storeId, purchaseId);
+
   @override
   Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {
     final items = await _db

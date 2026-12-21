@@ -45,15 +45,62 @@ void main() {
       expect(suggestReceive(_line('冰塊', 2, unit: '包'), [_gin, _lemon]), isNull);
     });
 
-    test('辨識建議的品項優先（有換算就用它）；停用的品項不算', () {
+    test('同店同廠商確認過才能沿用不同名稱，辨識不能直接決定品項', () {
+      final line = _line('通寧水 200ml 24入', 2, unit: '箱');
+      expect(suggestReceive(line, [_tonic], hintProductId: 't', hintQty: 48), isNull);
       expect(
-          suggestReceive(_line('通寧水 200ml 24入', 2, unit: '箱'), [_tonic],
-              hintProductId: 't', hintQty: 48),
+          suggestReceive(line, [_tonic], rememberedProductId: 't', hintProductId: 't', hintQty: 48),
           ('t', 48.0));
+      expect(suggestReceive(line, [_tonic], rememberedProductId: 't', hintProductId: 'g', hintQty: 12), ('t', null));
       expect(
           suggestReceive(_line('琴酒', 6, unit: '瓶'), [_lemon],
-              hintProductId: 'g', hintQty: 6),
+              rememberedProductId: 'g', hintProductId: 'g', hintQty: 6),
           isNull);
+    });
+
+    test('相似品名供人確認，只有容量或包裝相同不算相似', () {
+      final orange = Product('a', '橙酒 ORANGE', '酒水', '瓶');
+      final gin = Product('b', '測試琴酒 700ml 6入', '酒水', '瓶');
+      final line = _line('ORANGE 700ml 6入', 1, unit: '瓶');
+      expect(similarStockProducts(line.name, [gin, orange, _gin], hintProductId: 'b'), [orange]);
+      expect(suggestReceive(line, [gin, orange]), isNull);
+      expect(suggestReceive(line, [gin, orange], rememberedProductId: 'a'), ('a', 1.0));
+      expect(similarStockProducts('橙酒 ORANGF', [gin, orange]), [orange]);
+      expect(similarStockProducts('通甯水', [_tonic]), [_tonic]);
+      expect(suggestReceive(_line('通甯水', 1), [_tonic]), isNull);
+      expect(similarStockProducts('薄荷葉', [gin, _gin, _tonic]), isEmpty);
+    });
+
+    test('相同容量可換算，容量不同不使用記憶和辨識建議', () {
+      final p = Product('a', '橙酒 700ml', '酒水', '瓶');
+      for (final spec in ['700 ML', '０．７Ｌ', '70cl', '0.7 公升', '700毫升', '700cc']) {
+        expect(suggestReceive(_line('橙酒$spec', 3), [p]), ('a', 3.0), reason: spec);
+      }
+      for (final spec in ['1,000ml', '1L', '7L', '700g', '700ml + 50ml', '1Lx 6']) {
+        final line = _line('橙酒$spec', 1);
+        expect(stockSpecConflict(line.name, p.name), isTrue, reason: spec);
+        expect(similarStockProducts(line.name, [p], hintProductId: p.id), isEmpty);
+        expect(suggestReceive(line, [p], rememberedProductId: p.id, hintProductId: p.id, hintQty: 5), isNull);
+      }
+      final unitSpec = Product('b', '橙酒', '酒水', '700ml');
+      final otherUnit = _line('橙酒', 1, unit: '1000ml');
+      expect(suggestReceive(otherUnit, [unitSpec], rememberedProductId: 'b', hintProductId: 'b', hintQty: 3), isNull);
+      expect(stockFitsLine(otherUnit, p), isFalse);
+      expect(stockSpecConflict('粉 0.5kg', '粉 500g'), isFalse);
+      expect(stockSpecConflict('粉 0.5kg', '粉 5kg'), isTrue);
+      expect(normalizedStockName('茶 1.2'), isNot(normalizedStockName('茶 12')));
+      expect(normalizedStockName('茶 12 24入'), isNot(normalizedStockName('茶 1224入')));
+    });
+
+    test('缺容量、同名多筆或記憶與同名品項不同，都不能自行決定', () {
+      final line = _line('通寧水', 1);
+      final a = Product('a', '通寧水', '酒水', '瓶');
+      final b = Product('b', '通寧 水', '酒水', '瓶');
+      expect(suggestReceive(line, [_tonic]), isNull);
+      expect(similarStockProducts(line.name, [_tonic]), [_tonic]);
+      expect(suggestReceive(line, [a, b], hintProductId: 'b'), isNull);
+      expect(suggestReceive(line, [a, _tonic], rememberedProductId: 't'), isNull);
+      expect(suggestReceive(line, [a, _tonic], hintProductId: 't', hintQty: 9), ('a', 1.0));
     });
 
     test('已經決定過的照舊；退貨帶負數', () {
@@ -65,7 +112,7 @@ void main() {
           suggestReceive(_line('檸檬', 30, done: true), [_lemon]), (null, null));
       expect(suggestReceive(_line('檸檬', -5, unit: '顆'), [_lemon]), ('l', -5.0));
       expect(
-          suggestReceive(_line('通寧水', -2, unit: '箱'), [_tonic],
+          suggestReceive(_line('通寧水 200ml', -2, unit: '箱'), [_tonic],
               hintProductId: 't', hintQty: 48),
           ('t', -48.0));
     });

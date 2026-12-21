@@ -57,7 +57,7 @@ Future<void> _pump(
   addTearDown(tester.view.reset);
   await tester.pumpWidget(AppScope(
       state: AppState(repo),
-      child: MaterialApp(theme: buildTheme(StorePalette.gold), home: home)));
+      child: MaterialApp(key: UniqueKey(), theme: buildTheme(StorePalette.gold), home: home)));
   await tester.pumpAndSettle();
 }
 
@@ -94,7 +94,7 @@ void main() {
     expect(find.byType(StockReceiveScreen), findsOneWidget);
     // 名字對得到：預先帶入，但還沒確認
     expect(find.text("加進「Hendrick's Gin」 3 瓶"), findsOneWidget);
-    expect(find.text('還沒選要加進哪一項'), findsOneWidget);
+    expect(find.text('選擇類別，新增品項'), findsOneWidget);
     expect(find.text('一行一行確認後就能存'), findsOneWidget);
 
     await tester.tap(find.byKey(Key('stock-receive-check-$id#0')));
@@ -213,18 +213,17 @@ void main() {
         ));
     await _pump(
         tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
-    expect(find.text('還沒選要加進哪一項'), findsOneWidget);
+    expect(find.text('選擇類別，新增品項'), findsOneWidget);
     await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
     await tester.pumpAndSettle();
-    // 沒選品項就按確認：說原因
+    // 找不到品項就直接選類別，畫面不列出無關品項。
+    expect(find.text('檸檬'), findsNothing);
     await tester.tap(find.byKey(const Key('stock-receive-line-ok')));
     await tester.pumpAndSettle();
-    expect(find.text('請選要加進哪個庫存品項，或選「不入庫存」'), findsOneWidget);
-    // 新增成庫存品項：單位改成罐
-    await tester.tap(find.byKey(const Key('stock-receive-new-product')));
+    expect(find.text('請選擇類別'), findsOneWidget);
+    await tester.tap(find.text('酒水'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, '庫存用什麼單位算'), '罐');
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.enterText(find.byKey(const Key('stock-receive-unit')), '罐');
     await tester.pumpAndSettle();
     expect(find.text('單據寫「箱」，庫存用「罐」算，請換算成幾罐'), findsOneWidget);
     await tester.enterText(find.byKey(const Key('stock-receive-qty')), '48');
@@ -232,10 +231,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('加進「通寧水 200ml」 48 罐'), findsOneWidget);
     expect(find.text('加進庫存・已確認 1／1 行'), findsOneWidget);
+    expect((await repo.products('yc')).any((p) => p.name == '通寧水 200ml'), isFalse);
+    await tester.tap(find.byKey(const Key('stock-receive-save')));
+    await tester.pumpAndSettle();
+    await tester.pump(const Duration(seconds: 5));
     final made = (await tester.runAsync(() => repo.products('yc')))!
         .where((p) => p.name == '通寧水 200ml')
         .single;
     expect(made.unit, '罐');
+    expect(made.category, '酒水');
+    expect((await repo.stockReceiveLines(id)).single.stockQty, 48);
   });
 
   testWidgets('叫貨單：補到安全量、照之前的廠商分、改數量和廠商、複製文字', (tester) async {
@@ -304,9 +309,17 @@ void main() {
         .controller!
         .text;
     expect(qty(), '3');
+    await tester.tap(find.byKey(const Key('stock-receive-find')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('stock-receive-search')), '檸');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('檸檬'));
     await tester.pumpAndSettle();
     expect(qty(), '', reason: '檸檬用「顆」算，3 瓶不能變成 3 顆');
+    await tester.tap(find.byKey(const Key('stock-receive-find')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('stock-receive-search')), 'Camp');
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Campari'));
     await tester.pumpAndSettle();
     expect(qty(), '3');
@@ -344,24 +357,139 @@ void main() {
     handle.dispose();
   });
 
-  testWidgets('新增成庫存品項後沒按確認就關掉：別行也選得到它（Codex P2）', (tester) async {
+  Future<String> slip(DemoRepository repo, String ref, List<String> names, {String unit = '瓶', String vendor = '示範酒商D'}) =>
+      repo.savePurchaseWithItems(
+        purchase: NewPurchase(
+          storeId: 'yc', purchaseDate: bizToday(), categoryCode: 'yc_drink',
+          vendorName: vendor, amount: 100, paidBy: 'vendor', clientRequestId: ref,
+        ),
+        items: [for (final name in names) PurchaseItem(name: name, qty: 2, unit: unit, unitPrice: 50)],
+      );
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('新品取消或取消勾選不建檔，同張單同規格兩行只建一個品項', (tester) async {
     final repo = DemoRepository();
-    final id = await tester.runAsync(() => _buy(repo));
+    final id = await tester.runAsync(() => slip(repo, 'syrup', ['糖漿 700ml', '糖漿 0.7L']));
     await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
-    await tester.tap(find.byKey(Key('stock-receive-line-$id#1')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('stock-receive-new-product')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.widgetWithText(FilledButton, '新增'));
-    await tester.pumpAndSettle();
-    // 不按確認，直接關掉
+    Future<void> start() async {
+      await tapKey(tester, 'stock-receive-line-$id#0');
+      await tester.tap(find.text('酒水'));
+      await tester.pumpAndSettle();
+    }
+    await start();
     Navigator.of(tester.element(find.byKey(const Key('stock-receive-line-ok')))).pop();
     await tester.pumpAndSettle();
-    expect(find.text('還沒選要加進哪一項'), findsOneWidget);
-    await tester.tap(find.byKey(Key('stock-receive-line-$id#0')));
+    await start();
+    await tapKey(tester, 'stock-receive-line-ok');
+    await tapKey(tester, 'stock-receive-check-$id#0');
+    expect(find.text('選擇類別，新增品項'), findsNWidgets(2));
+    expect((await repo.products('yc')).any((p) => p.name.startsWith('糖漿')), isFalse);
+    await start();
+    await tapKey(tester, 'stock-receive-line-ok');
+    await tapKey(tester, 'stock-receive-check-$id#1');
+    await tapKey(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    final product = (await repo.products('yc')).singleWhere((p) => p.name.startsWith('糖漿'));
+    expect((await repo.stockReceiveLines(id)).map((l) => l.productId), [product.id, product.id]);
+    expect((await repo.latestStock('yc'))[product.id]?.qty, 4);
+  });
+
+  testWidgets('相似品名要先選，入庫後同廠商才會沿用，不會帶入舊數量', (tester) async {
+    final repo = DemoRepository();
+    const name = '香水檸檬';
+    final id = await tester.runAsync(() => slip(repo, 'fruit', [name], unit: '顆'));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!, hints: const [(name, 'p5', 8)]));
+    expect(find.text('有相似品項，請確認'), findsOneWidget);
+    await tapKey(tester, 'stock-receive-check-$id#0');
+    expect(find.text('可能是同一品項'), findsOneWidget);
+    expect(find.text('Campari'), findsNothing);
+    expect(find.byKey(const Key('stock-receive-qty')), findsNothing);
+    await tester.tap(find.text('檸檬'));
     await tester.pumpAndSettle();
-    expect(find.text('紙箱回收費'), findsWidgets);
-    expect(find.bySemanticsLabel(RegExp(r'^紙箱回收費，.*以.*計$')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('stock-receive-qty')), '5');
+    await tapKey(tester, 'stock-receive-line-ok');
+    await tapKey(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    final next = await tester.runAsync(() => slip(repo, 'fruit2', [name], unit: '顆'));
+    await _pump(tester, repo, StockReceiveScreen(key: ValueKey(next), membership: _owner, purchaseId: next!));
+    expect(find.text('加進「檸檬」 2 顆'), findsOneWidget);
+    expect(find.text('一行一行確認後就能存'), findsOneWidget);
+    final other = await tester.runAsync(() => slip(repo, 'fruit3', [name], unit: '顆', vendor: '其他水果行'));
+    await _pump(tester, repo, StockReceiveScreen(key: ValueKey(other), membership: _owner, purchaseId: other!));
+    expect(find.text('有相似品項，請確認'), findsOneWidget);
+  });
+
+  testWidgets('不同容量不會跟著辨識建議，也不會出現在可選清單', (tester) async {
+    final repo = DemoRepository();
+    const name = '果汁 1000ml';
+    final small = await repo.saveProduct('yc', Product('', '果汁 700ml', '酒水', '瓶'));
+    final id = await tester.runAsync(() => slip(repo, 'juice', [name]));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!, hints: [(name, small, 2)]));
+    expect(find.text('選擇類別，新增品項'), findsOneWidget);
+    await tapKey(tester, 'stock-receive-line-$id#0');
+    await tapKey(tester, 'stock-receive-find');
+    await tester.enterText(find.byKey(const Key('stock-receive-search')), '果汁');
+    await tester.pumpAndSettle();
+    expect(find.text('沒有符合的品項'), findsOneWidget);
+  });
+
+  testWidgets('儲存前另一位店員建了同名商品，先重新確認再入庫', (tester) async {
+    final repo = DemoRepository();
+    final id = await tester.runAsync(() => slip(repo, 'tea', ['茶葉 500g']));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
+    await tapKey(tester, 'stock-receive-line-$id#0');
+    await tester.tap(find.text('餐食'));
+    await tapKey(tester, 'stock-receive-line-ok');
+    final existing = await repo.saveProduct('yc', Product('', '茶葉 0.5kg', '餐食', '瓶'));
+    await tapKey(tester, 'stock-receive-save');
+    expect((await repo.stockReceiveLines(id)).single.done, isFalse);
+    expect(find.text('一行一行確認後就能存'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    await tapKey(tester, 'stock-receive-check-$id#0');
+    await tapKey(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    expect((await repo.stockReceiveLines(id)).single.productId, existing);
+    expect((await repo.products('yc')).where((p) => p.name.startsWith('茶葉')), hasLength(1));
+  });
+
+  testWidgets('新品可以再改類別，儲存失敗後重試只建一次', (tester) async {
+    final repo = _FailOnce();
+    final id = await tester.runAsync(() => slip(repo, 'lime', ['萊姆糖漿']));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!));
+    await tapKey(tester, 'stock-receive-line-$id#0');
+    await tester.tap(find.text('雜項'));
+    await tapKey(tester, 'stock-receive-line-ok');
+    await tapKey(tester, 'stock-receive-line-$id#0');
+    await tester.tap(find.text('酒水'));
+    await tapKey(tester, 'stock-receive-line-ok');
+    await tapKey(tester, 'stock-receive-save');
+    expect((await repo.stockReceiveLines(id)).single.done, isFalse);
+    await tester.pump(const Duration(seconds: 5));
+    await tapKey(tester, 'stock-receive-save');
+    await tester.pump(const Duration(seconds: 5));
+    final product = (await repo.products('yc')).singleWhere((p) => p.name == '萊姆糖漿');
+    expect(product.category, '酒水');
+    expect((await repo.stockReceiveLines(id)).single.productId, product.id);
+  });
+
+  testWidgets('從整箱改選另一款同樣用罐計的商品，要重新換算', (tester) async {
+    final repo = DemoRepository();
+    final first = await repo.saveProduct('yc', Product('', '蘋果汁', '酒水', '罐'));
+    await repo.saveProduct('yc', Product('', '芭樂汁', '酒水', '罐'));
+    final id = await tester.runAsync(() => slip(repo, 'juice-box', ['蘋果汁'], unit: '箱'));
+    await _pump(tester, repo, StockReceiveScreen(membership: _owner, purchaseId: id!, hints: [('蘋果汁', first, 48)]));
+    await tapKey(tester, 'stock-receive-line-$id#0');
+    await tapKey(tester, 'stock-receive-find');
+    await tester.enterText(find.byKey(const Key('stock-receive-search')), '芭樂');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('芭樂汁'));
+    await tester.pumpAndSettle();
+    final input = find.descendant(of: find.byKey(const Key('stock-receive-qty')), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(input).controller!.text, isEmpty);
   });
 
   testWidgets('兩家店照舊：最後盤點量、沒有待入庫和叫貨單', (tester) async {
@@ -374,4 +502,17 @@ void main() {
     expect(find.byKey(const Key('stock-order-open')), findsNothing);
     expect(find.text('1.4 瓶', findRichText: true), findsOneWidget);
   });
+}
+
+class _FailOnce extends DemoRepository {
+  bool fail = true;
+
+  @override
+  Future<int> receiveStock(String purchaseId, List<StockReceiveDecision> lines) {
+    if (fail) {
+      fail = false;
+      throw Exception('中斷');
+    }
+    return super.receiveStock(purchaseId, lines);
+  }
 }

@@ -31,6 +31,7 @@ import 'cloud_links.dart';
 import 'product_import.dart';
 import 'platform_wish.dart';
 import 'purchase_items_math.dart';
+import 'stock_receive_history.dart';
 import 'reservation_models.dart';
 import 'revenue_import.dart';
 import 'shift_links.dart';
@@ -601,6 +602,8 @@ abstract class Repository {
   // ---------------- 進貨加進庫存、叫貨單（0203，只在公版） ----------------
   /// 一筆進貨的品項，加進庫存用（「其他差額」那一行、0087 時代已經對應好的不列）
   Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId);
+  /// 同一家店、同一廠商，以前確認過的入庫品項。
+  Future<StockReceiveHistory> stockReceiveHistory(String storeId, String purchaseId);
   /// 店員逐行確認：哪幾行加進哪個庫存品項、加幾個，哪幾行不入庫存；回傳處理了幾行
   Future<int> receiveStock(String purchaseId, List<StockReceiveDecision> lines);
   /// 待入庫：since 以後的進貨裡，還有品項沒決定要不要加進庫存的（資料庫還沒更新、沒權限時回傳空清單）

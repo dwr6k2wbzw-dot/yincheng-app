@@ -30,6 +30,7 @@ import 'onboarding.dart';
 import 'product_import.dart';
 import 'person_names.dart';
 import 'purchase_items_math.dart';
+import 'stock_receive_history.dart';
 import 'rent_base.dart';
 import 'repository.dart';
 import 'vendor_rules.dart';
@@ -496,6 +497,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _lines.clear();
     _requestIds.clear();
     _purchaseMeta.clear();
+    _stockSources.clear();
+    _stockLines.clear();
     _items.clear();
     _itemNegate.clear();
     _quoteEdits.clear();
@@ -4322,6 +4325,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         if (_cafeDemo(p.storeId)) _cafePurchaseIds.add(id);
       }
     }
+    _stockSources[id] = (p.storeId, p.supplierId, (p.vendorName ?? '').trim());
     if (items != null) {
       // 同資料庫 0203：同一行的品名、數量、單位沒變，加進庫存的決定留著；換了的那一行回到待入庫
       final before = _items[id] ?? const <PurchaseItem>[];
@@ -4536,6 +4540,26 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   static bool _sameDayStock(DateTime a, DateTime b) => a.year == b.year && a.month == b.month && a.day == b.day;
   // 品項的編號＝「進貨 id#第幾行」；值＝(庫存品項 id 或 null＝不入庫存, 加幾個)
   final _stockLines = <String, (String?, double?)>{};
+
+  final _stockSources = <String, (String, String?, String)>{};
+
+  @override
+  Future<StockReceiveHistory> stockReceiveHistory(String storeId, String purchaseId) async {
+    final history = StockReceiveHistory();
+    final source = _stockSources[purchaseId];
+    if (source == null || source.$1 != storeId || (source.$2 == null && source.$3.isEmpty)) return history;
+    for (final p in _purchases) {
+      final from = _stockSources[p.id];
+      if (p.id == purchaseId || from == null || from.$1 != storeId || from.$2 != source.$2 ||
+          (source.$2 == null && from.$3 != source.$3)) {
+        continue;
+      }
+      for (final (i, item) in (_items[p.id] ?? const <PurchaseItem>[]).indexed) {
+        if (!item.toStock) history.add(item.name, item.unit, _stockLines['${p.id}#$i']?.$1);
+      }
+    }
+    return history;
+  }
 
   @override
   Future<List<StockReceiveLine>> stockReceiveLines(String purchaseId) async {
