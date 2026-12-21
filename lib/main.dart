@@ -298,15 +298,31 @@ bool _previewScroll(KeyEvent e) {
   final size = view.physicalSize / view.devicePixelRatio;
   final r = HitTestResult();
   WidgetsBinding.instance.hitTestInView(r, Offset(size.width / 2, size.height * 0.5), view.viewId);
+  final order = <RenderObject, int>{};
+  var n = 0;
   for (final en in r.path) {
     final t = en.target;
-    if (t is RenderViewportBase && t.axis == Axis.vertical) {
-      final p = t.offset;
-      if (p is ScrollPosition && p.maxScrollExtent > 0) {
-        p.jumpTo((p.pixels + dir * size.height * 0.6).clamp(p.minScrollExtent, p.maxScrollExtent));
-        return true;
+    if (t is RenderObject) order.putIfAbsent(t, () => n++);
+  }
+  ScrollPosition? best;
+  var bestIdx = 1 << 30;
+  void visit(Element el) {
+    if (el is StatefulElement && el.state is ScrollableState) {
+      final st = el.state as ScrollableState;
+      final ro = el.renderObject;
+      final idx = ro == null ? null : order[ro];
+      final p = st.position;
+      if (idx != null && idx < bestIdx && p.axis == Axis.vertical && p.maxScrollExtent > 0) {
+        best = p;
+        bestIdx = idx;
       }
     }
+    el.visitChildren(visit);
   }
-  return false;
+  final root = WidgetsBinding.instance.rootElement;
+  if (root != null) visit(root);
+  final p = best;
+  if (p == null) return false;
+  p.jumpTo((p.pixels + dir * size.height * 0.6).clamp(p.minScrollExtent, p.maxScrollExtent));
+  return true;
 }
