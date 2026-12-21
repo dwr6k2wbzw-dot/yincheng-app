@@ -2062,6 +2062,42 @@ class SupabaseRepository implements Repository {
         params: {'p_reminder': reminderId, 'p_occurrence': _day.format(occurrence), 'p_keep': keep});
   }
 
+  // 跟 shiftMonth 的離職日判斷一致。進度用的資料讀不到時不猜人數。
+  Future<Set<String>> _departedBefore(String storeId, DateTime month) async {
+    final rows = await _db.from('shift_people_hr').select('id').eq('store_id', storeId)
+        .lt('leave_date', _day.format(DateTime(month.year, month.month)));
+    return {for (final r in rows) r['id'] as String};
+  }
+
+  @override
+  Future<ShiftRequestIds> shiftRequestIds(String storeId, DateTime month) async {
+    final from = _day.format(DateTime(month.year, month.month));
+    final to = _day.format(DateTime(month.year, month.month + 1));
+    Future<Set<String>> available() async {
+      final ids = <String>{};
+      // 一人可填多天，分頁避免整店超過單次讀取上限而誤報未填。
+      const size = 500;
+      for (int start = 0; ; start += size) {
+        final rows = await _db.from('shift_requests').select('person_id')
+            .eq('store_id', storeId).eq('kind', 'on').gte('req_date', from).lt('req_date', to)
+            .order('person_id').order('req_date').range(start, start + size - 1);
+        ids.addAll(rows.map((r) => r['person_id'] as String));
+        if (rows.length < size) return ids;
+      }
+    }
+    final ids = await Future.wait([available(), _departedBefore(storeId, month)]);
+    return (available: ids.first, departed: ids.last);
+  }
+
+  @override
+  Future<bool> hasScheduleStaff(String storeId, DateTime month) async {
+    final rows = await _db.from('shift_people').select('id').eq('store_id', storeId)
+        .eq('active', true).eq('support_only', false);
+    if (rows.isEmpty) return false;
+    final departed = await _departedBefore(storeId, month);
+    return rows.any((r) => !departed.contains(r['id']));
+  }
+
   @override
   Future<ShiftPlanSetup> shiftPlanSetup(String storeId, DateTime month) async {
     final from = DateTime(month.year, month.month, 1);

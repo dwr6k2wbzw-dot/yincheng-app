@@ -9,6 +9,44 @@ Membership? vendorCheckMember(Membership accounts, List<Membership> memberships)
   return member != null && member.isManager && member.sees('purchases') ? member : null;
 }
 
+/// 月結對帳入口與清單共用廠商家數。退貨仍要核對；不據此推算匯款筆數、金額或付款狀態。
+class VendorCheckProgress {
+  const VendorCheckProgress._(this.confirmed, this.assigned, this.unassigned);
+  final int confirmed;
+  final int assigned;
+  final int unassigned;
+
+  static bool previouslyConfirmed(Map<String, dynamic> row) =>
+      row['legacy_confirmed'] == true ||
+      (row['legacy_month'] == true && row['vendor'] != null && (row['count'] as int) > 0);
+
+  static VendorCheckProgress? fromRows(List<Map<String, dynamic>> rows) {
+    var confirmed = 0, unassigned = 0;
+    final names = <String>{};
+    for (final row in rows) {
+      final name = row['vendor'];
+      final count = row['count'];
+      if (count is! int || count < 0 || row['cents'] is! int) return null;
+      if (name == null || name == '未填廠商') {
+        unassigned += count;
+        continue;
+      }
+      if (name is! String || name.trim().isEmpty || !names.add(name) ||
+          !const {'new', 'active', 'waiting', 'done', 'stale'}.contains(row['status'])) {
+        return null;
+      }
+      if (row['status'] == 'done' || previouslyConfirmed(row)) confirmed++;
+    }
+    return VendorCheckProgress._(confirmed, names.length, unassigned);
+  }
+
+  String get label => [
+    if (assigned > 0) '已確認 $confirmed / $assigned 家',
+    if (unassigned > 0) '$unassigned 筆未填廠商',
+    if (assigned == 0 && unassigned == 0) '尚無月結進貨',
+  ].join('・');
+}
+
 /// 用全部廠商的核對進度補充付款清單。進貨金額只供查帳，不能加進待匯款合計。
 class VendorCheckSummary {
   const VendorCheckSummary._(this.notice, this.hasWork, this.quickAmounts);

@@ -16,7 +16,10 @@ import '../data/start_todo.dart';
 import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import '../widgets/read_only.dart';
 import 'attendance_hub_screen.dart';
+import 'schedule_screen.dart' show scheduleMarkBg;
+import 'shift_plan_screen.dart';
 import 'staff_screen.dart';
 import 'onboarding_screen.dart';
 import 'pl_settings_screen.dart';
@@ -31,10 +34,43 @@ class _Data {
   final String? focus;
 }
 
+DateTime _nextMonth() {
+  final now = bizMonth();
+  return DateTime(now.year, now.month + 1);
+}
+
+/// 只有先選排班的老闆需要這份進度。開店範本已有時段和人數，未確認前不打勾。
+Future<StartScheduleProgress?> _scheduleProgress(
+    Repository repo, Membership m, String? focus, SharedPreferences prefs) async {
+  final store = m.storeId;
+  if (!AppConfig.selfSignup || m.role != Role.owner || focus != 'schedule' || !StoreFeatures.ofStore(store).schedule) {
+    return null;
+  }
+  final month = _nextMonth();
+  final staff = await repo.hasScheduleStaff(store, month).then<bool?>((v) => v, onError: (_) => null);
+  var planned = prefs.getBool(startFirstPlanKey(store)) == true;
+  if (!planned && staff == true) {
+    final plans = await Future.wait([
+      repo.shiftPlanDraft(store, month).then((v) => v != null, onError: (_) => false),
+      repo.shiftMonthStatus(store, month).then((v) => v?.published == true, onError: (_) => false),
+    ]);
+    planned = plans.any((v) => v);
+    // 第一張草稿存過就算完成，不會下個月又要求店家重做一次。
+    if (planned) {
+      try {
+        await prefs.setBool(startFirstPlanKey(store), true);
+      } catch (_) {}
+    }
+  }
+  return (hasStaff: staff, timesConfirmed: prefs.getBool(startShiftTimesKey(store)) == true, firstPlan: planned);
+}
+
 Future<_Data> _loadTodos(BuildContext context, Membership m) async {
-  final repo = AppScope.of(context).repo;
+  final state = AppScope.of(context);
+  final repo = state.repo;
   final store = m.storeId;
   final prefs = await SharedPreferences.getInstance();
+  final focus = prefs.getString(startFocusKey(store));
   final r = await Future.wait<Object?>([
     repo.onboardingStatus(store),
     // 記過營收、進貨了沒：各看有沒有任何一筆（看不到營收的人拿到空的＝沒有）
@@ -42,9 +78,9 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     repo.recentPurchases(store, limit: 1).then((l) => l.isNotEmpty),
     // 打卡進度讀不到（資料庫還沒更新、沒權限）就當作還沒開始，不擋整張清單
     repo.attendanceSetupStatus(store).then<AttendanceSetupStatus?>((v) => v, onError: (_) => null),
+    _scheduleProgress(repo, m, focus, prefs),
     // 點單的店（ops 0278）：有沒有菜單了
-    if (AppScope.of(context).isPosMode(store))
-      repo.posMenu(store).then<PosMenu?>((v) => v, onError: (_) => null),
+    if (state.isPosMode(store)) repo.posMenu(store).then<PosMenu?>((v) => v, onError: (_) => null),
   ]);
   // 每月固定支出（只有老闆看得到損益）：有房租或任何一筆每月固定支出就算填了；讀不到就當還沒填
   bool? fixed;
@@ -57,7 +93,7 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
   }
   var s = r[0] as OnboardingStatus;
   if (!s.page && prefs.getBool(onboardingPageOkKey(store)) == true) s = s.withPageDone();
-  final focus = prefs.getString(startFocusKey(store));
+  final menu = r.length > 5 ? r[5] as PosMenu? : null;
   final list = buildStartTodos(
     m: m,
     s: s,
@@ -68,19 +104,100 @@ Future<_Data> _loadTodos(BuildContext context, Membership m) async {
     storeKind: StoreFeatures.ofStore(m.storeId).storeKind,
     skipped: {...?prefs.getStringList(startSkipKey(store))},
     staffingDone: s.staffing && prefs.getBool(startStaffingOkKey(store)) == true,
-    posMenu: r.length > 4 ? !((r[4] as PosMenu?)?.isEmpty ?? true) : null,
-    posQr: r.length > 4 && ((r[4] as PosMenu?)?.settings.acceptOnline ?? false),
+    scheduleProgress: r[4] as StartScheduleProgress?,
+    posMenu: r.length > 5 ? !(menu?.isEmpty ?? true) : null,
+    posQr: menu?.settings.acceptOnline ?? false,
     fixedCosts: fixed,
   );
   return _Data(s, list, focus);
 }
 
+/// 排班條件需要當月的人員和班別，點進去才讀。保留原頁的返回、錯誤與重試。
+class _StartRules extends StatefulWidget {
+  const _StartRules(this.m, this.month, this.repo);
+  final Membership m;
+  final DateTime month;
+  final Repository repo;
+  @override
+  State<_StartRules> createState() => _StartRulesState();
+}
+
+class _StartRulesState extends State<_StartRules> {
+  Future<ShiftMonth> _load() => widget.repo.shiftMonth(widget.m.storeId, widget.month);
+  late Future<ShiftMonth> _future = _load();
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<ShiftMonth>(
+        future: _future,
+        builder: (context, snap) {
+          final data = snap.data;
+          if (data == null) {
+            return Scaffold(
+              appBar: AppBar(title: const Text('排班條件')),
+              body: snap.hasError
+                  ? ErrorView(message: friendlyError(snap.error!), onRetry: () => setState(() => _future = _load()))
+                  : const Center(child: CircularProgressIndicator()),
+            );
+          }
+          return ShiftRulesScreen(
+              membership: widget.m, month: widget.month, people: data.people, options: data.options, confirmSetup: true);
+        },
+      );
+}
+
+Future<void> _openScheduleStep(BuildContext context, Membership m, StartTodo t, {DateTime? draftMonth}) async {
+  final state = AppScope.of(context);
+  if (!AppConfig.selfSignup || m.role != Role.owner || !StoreFeatures.ofStore(m.storeId).schedule ||
+      state.current?.storeId != m.storeId || state.current?.role != Role.owner) {
+    return;
+  }
+  if (storeReadOnly(context)) {
+    showReadOnlyNotice(context);
+    return;
+  }
+  final month = draftMonth ?? _nextMonth();
+  final Widget page = switch (t.id) {
+    'roster' => StaffScreen(membership: m),
+    'shiftTimes' => ShiftMarkOptionsScreen(membership: m, markBg: scheduleMarkBg, confirmSetup: true),
+    'schedule' => _StartRules(m, month, state.repo),
+    'firstPlan' => ShiftAutoPlanScreen(membership: m, month: month, markBg: scheduleMarkBg),
+    _ => throw StateError(t.id),
+  };
+  final ok = await Navigator.of(context).push(MaterialPageRoute<bool>(builder: (_) => page));
+  if (ok == true && t.id == 'shiftTimes') {
+    try {
+      await (await SharedPreferences.getInstance()).setBool(startShiftTimesKey(m.storeId), true);
+    } catch (_) {}
+  }
+  markSettingsChanged();
+  markOverviewDataChanged();
+}
+
 /// 點一件：訂位那兩件開開店設定、邀請同事開成員管理、打卡開打卡開始使用；營收、進貨、排班回主畫面切分頁
-Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, OnboardingStatus s) async {
+Future<void> _openTodo(BuildContext context, Membership m, StartTodo t, _Data d) async {
+  // 存好下月草稿後，直接回到這份草稿。若已公布或丟棄，就依原本的操作進班表分頁。
+  if (t.id == 'firstPlan' && t.done && AppConfig.selfSignup && !storeReadOnly(context)) {
+    final state = AppScope.of(context);
+    bool canOpen() => m.role == Role.owner && state.current?.storeId == m.storeId &&
+        state.current?.role == Role.owner && StoreFeatures.ofStore(m.storeId).schedule;
+    if (!canOpen()) return;
+    final month = _nextMonth();
+    final hasDraft = await state.repo.shiftPlanDraft(m.storeId, month).then((v) => v != null, onError: (_) => false);
+    if (!context.mounted || ModalRoute.of(context)?.isCurrent != true || !canOpen()) return;
+    if (hasDraft) return _openScheduleStep(context, m, t, draftMonth: month);
+  }
+  if (t.scheduleStep != null && t.action == null) {
+    final missingStaff = d.list.where((item) => item.id == 'roster' && !item.done).firstOrNull;
+    if (t.id == 'firstPlan' && missingStaff != null) {
+      showMessage(context, '請先確認至少有一位員工加入排班');
+      return _openScheduleStep(context, m, missingStaff);
+    }
+    return _openScheduleStep(context, m, t);
+  }
   final nav = Navigator.of(context);
   Widget? page = switch (t.id) {
     'booking' => OnboardingScreen(membership: m),
-    'page' => OnboardingScreen(membership: m, initialStep: s.booking ? 2 : 0),
+    'page' => OnboardingScreen(membership: m, initialStep: d.status.booking ? 2 : 0),
     'members' => StaffScreen(membership: m),
     // 菜單還沒建：走開店 3 步（範本→改價→收錢習慣）；建好了開菜單頁
     'menu' => t.done ? PosMenuScreen(membership: m) : PosSetupScreen(membership: m),
@@ -126,6 +243,7 @@ class StartTodoCard extends StatefulWidget {
 
 class _StartTodoCardState extends State<StartTodoCard> {
   _Data? _d;
+  int _loadSeq = 0;
   bool _hidden = true; // 讀完才知道；先不畫，免得收起來的卡片閃一下
 
   String get _store => widget.membership.storeId;
@@ -145,10 +263,12 @@ class _StartTodoCardState extends State<StartTodoCard> {
 
   Future<void> _load() async {
     if (!mounted) return;
+    final seq = ++_loadSeq;
     try {
-      final d = await _loadTodos(context, widget.membership);
       final hidden = (await SharedPreferences.getInstance()).getBool(startHiddenKey(_store)) ?? false;
-      if (mounted) {
+      if (!mounted || seq != _loadSeq || hidden) return;
+      final d = await _loadTodos(context, widget.membership);
+      if (mounted && seq == _loadSeq) {
         setState(() {
           _d = d;
           _hidden = hidden;
@@ -161,6 +281,7 @@ class _StartTodoCardState extends State<StartTodoCard> {
   }
 
   Future<void> _hide() async {
+    _loadSeq++;
     setState(() => _hidden = true);
     try {
       await (await SharedPreferences.getInstance()).setBool(startHiddenKey(_store), true);
@@ -183,12 +304,20 @@ class _StartTodoCardState extends State<StartTodoCard> {
     final d = _d;
     if (d == null || _hidden) return const SizedBox.shrink();
     final open = startTodoOpen(d.list);
-    final (done, total) = startTodoProgress(d.list);
+    final steps = d.list.where((t) => t.scheduleStep != null).toList();
+    final pending = startTodoOpen(steps);
+    final planDone = pending.isEmpty && steps.any((t) => t.id == 'firstPlan' && t.done);
+    final showSteps = planDone || pending.isNotEmpty;
+    final (done, total) = startTodoProgress(showSteps ? steps : d.list);
     // 總覽不裝卡片時（老闆 2026-12-17）：下面接一條細線，不另外留空
     final flat = FlatSections.of(context);
     final card = SectionCard(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          _TodoHeader(done: done, total: total, showProgress: d.focus != null),
+          _TodoHeader(
+              done: done,
+              total: total,
+              showProgress: d.focus != null,
+              title: planDone ? '排班步驟已完成' : showSteps ? '排出第一張班表' : '新手待辦'),
           if (d.focus == null) ...[
             // 第一次：先問最想先解決什麼，照答案排順序（不再一進來就跳開店設定）
             const SizedBox(height: 4),
@@ -201,10 +330,16 @@ class _StartTodoCardState extends State<StartTodoCard> {
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
           ] else ...[
             const SizedBox(height: 4),
-            for (final t in open.take(3)) _TodoTile(todo: t, onTap: () => _openTodo(context, widget.membership, t, d.status)),
+            for (final t in showSteps ? pending : open.take(3))
+              _TodoTile(todo: t, onTap: () => _openTodo(context, widget.membership, t, d)),
           ],
           const SizedBox(height: 4),
           Wrap(spacing: 4, children: [
+            if (planDone)
+              TextButton(
+                onPressed: () => _openTodo(context, widget.membership, steps.firstWhere((t) => t.id == 'firstPlan'), d),
+                child: const Text('查看班表'),
+              ),
             if (d.focus != null) TextButton(onPressed: _openAll, child: Text('看全部 ${d.list.length} 項')),
             TextButton(onPressed: _hide, child: Text(d.focus != null && open.isEmpty ? '知道了，收起來' : '收起來')),
           ]),
@@ -287,9 +422,9 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
               for (final t in d.list)
                 if (t.skipped) t
             ];
-            void go(StartTodo t) => _openTodo(context, widget.membership, t, d.status);
+            void go(StartTodo t) => _openTodo(context, widget.membership, t, d);
             return ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
-              _TodoHeader(done: done, total: total, showProgress: true, showTitle: false),
+              _TodoHeader(done: done, total: total, showProgress: true),
               const SizedBox(height: 16),
               const Text('最想先解決什麼', style: TextStyle(fontWeight: FontWeight.w600)),
               const SizedBox(height: 8),
@@ -318,13 +453,14 @@ class _StartTodoScreenState extends State<StartTodoScreen> {
 }
 
 class _TodoHeader extends StatelessWidget {
-  const _TodoHeader({required this.done, required this.total, required this.showProgress, this.showTitle = true});
+  const _TodoHeader({required this.done, required this.total, required this.showProgress, this.title});
+  final String? title;
   final int done;
   final int total;
   final bool showProgress;
 
   /// 整頁上面已經有標題，不再寫一次
-  final bool showTitle;
+  bool get showTitle => title != null;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Row(children: [
@@ -334,7 +470,7 @@ class _TodoHeader extends StatelessWidget {
             const SizedBox(width: 8),
           ],
           Expanded(
-            child: Text(showTitle ? '新手待辦' : '做好了',
+            child: Text(title ?? '做好了',
                 style: showTitle
                     ? const TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)
                     : TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -391,7 +527,9 @@ class _TodoTile extends StatelessWidget {
                 color: (t.done ? AppColors.good : AppColors.primary).withValues(alpha: 0.12),
                 borderRadius: BorderRadius.circular(AppRadius.md),
               ),
-              child: Icon(t.done ? Icons.check : t.icon, color: t.done ? AppColors.good : AppColors.primary, size: 22),
+              child: t.scheduleStep != null && !t.done
+                  ? Text('${t.scheduleStep}', style: TextStyle(color: AppColors.primary, fontWeight: AppFont.heading))
+                  : Icon(t.done ? Icons.check : t.icon, color: t.done ? AppColors.good : AppColors.primary, size: 22),
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -402,8 +540,10 @@ class _TodoTile extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(t.title,
                       style: TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading, color: dim ? AppColors.muted : null)),
-                  const SizedBox(height: 2),
-                  Text(t.desc, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
+                  if (t.desc.isNotEmpty) ...[
+                    const SizedBox(height: 2),
+                    Text(t.desc, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.4)),
+                  ],
                 ]),
               ),
             ),

@@ -28,7 +28,7 @@ Widget _quickSummary(VendorCheck v, VendorCheckResult result) => SectionCard(
   ]),
 );
 
-typedef _QuickChoice = ({String action, int? cents});
+typedef _QuickChoice = ({String action, int? cents, bool review});
 
 extension _QuickFlow on _VendorCheckScreenState {
   Future<String?> _groupNote(VendorCheck v) async {
@@ -66,7 +66,12 @@ extension _QuickFlow on _VendorCheckScreenState {
       'quick_draft' => '已存草稿，原本的待匯款不變',
       _ => '已確認 ${_cash(choice.cents!)}，尚未匯款',
     };
-    await _write(v, choice.action, {if (choice.cents != null) 'cents': choice.cents}, message);
+    await _write(v, choice.action, {if (choice.cents != null) 'cents': choice.cents}, message,
+        after: choice.review ? () {
+          _choosing = false;
+          _paper = true;
+          _focus = null;
+        } : null);
   }
 
   Future<void> _goPayables() async {
@@ -151,7 +156,7 @@ class _QuickEntryState extends State<_QuickEntry> {
       }
       return AlertDialog(
         scrollable: true,
-        title: Text(clear ? '確定要$_clearLabel？' : '照廠商金額列款？'),
+        title: Text(clear ? '確定要$_clearLabel？' : AppConfig.selfSignup ? '確認這家廠商的應付總額？' : '照廠商金額列款？'),
         content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           _hint(_where),
           Text(_v.vendor, style: _heading),
@@ -187,7 +192,7 @@ class _QuickEntryState extends State<_QuickEntry> {
     }) ?? false;
   }
 
-  Future<void> _submit(String action) async {
+  Future<void> _submit(String action, {bool review = false}) async {
     if (_sending || ModalRoute.of(context)?.isCurrent != true || storeReadOnly(context)) return;
     final approve = action == 'quick';
     final clear = action == 'quick_clear';
@@ -210,7 +215,7 @@ class _QuickEntryState extends State<_QuickEntry> {
       return;
     }
     if (mounted && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop<_QuickChoice>((action: action, cents: cents));
+      Navigator.of(context).pop<_QuickChoice>((action: action, cents: cents, review: review));
     }
   }
 
@@ -270,11 +275,25 @@ class _QuickEntryState extends State<_QuickEntry> {
             SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               _pair('本期進貨 ${_v.rows.length} 筆', _cash(_book)),
               if (valid && amount != null) _quickDifference(_v, _book, amount),
+              if (AppConfig.selfSignup && _v.rows.isNotEmpty && valid && amount != _book)
+                TextButton.icon(
+                  key: const Key('vendor-quick-review'),
+                  onPressed: canSubmit ? () => _submit('quick_draft', review: true) : null,
+                  icon: const Icon(Icons.fact_check_outlined, size: 18),
+                  label: const Text('暫存並逐張核對'),
+                ),
               if (_openIssues) _hint('還有明細未釐清，確認總額仍會保留原紀錄。', color: AppColors.warn),
               if (widget.owner) _hint('只確認總額，不改進貨成本，需另行匯款。')
               else _hint('店長可先存草稿，請老闆確認應付總額。'),
             ])),
             _gap,
+            if (AppConfig.selfSignup && widget.owner && (!_v.enabled || _v.legacyConfirmed)) ...[
+              _hint(_v.legacyConfirmed || _v.legacyMonth
+                  ? '確認後改用這次的應付總額，其他已確認的廠商不變。'
+                  : '確認後，本月${widget.vendorCount == null ? '' : ' ${widget.vendorCount} 家'}改為逐家對帳。已確認的廠商才列入待匯款。',
+                  color: AppColors.warn),
+              _gap,
+            ],
             if (widget.owner)
               _button(valid && amount != null ? '確認應付 ${_cash(amount)}' : '確認應付總額',
                   canSubmit ? () => _submit('quick') : null,

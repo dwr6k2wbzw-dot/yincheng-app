@@ -17,6 +17,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
 import '../widgets/unsaved_guard.dart';
+import '../widgets/read_only.dart';
 import 'staff_leave.dart';
 import 'attendance_check_screen.dart';
 import 'attendance_screen.dart' show showAmendmentForm;
@@ -1010,7 +1011,11 @@ class _KioskTabState extends State<_KioskTab> {
 // ---------------- 員工資料（名單在 staff_screen.dart 的「員工」，修改清單 #30） ----------------
 
 class StaffEditScreen extends StatefulWidget {
-  const StaffEditScreen({super.key, required this.membership, required this.entry, this.pin, this.punchExempt});
+  const StaffEditScreen({super.key, required this.membership, required this.entry, this.pin, this.punchExempt,
+      this.payMonth, this.onRatesChanged});
+  /// 從薪資草稿進來時，新增預設從該月初生效。修改既有薪率仍用原本日期。
+  final DateTime? payMonth;
+  final VoidCallback? onRatesChanged;
   final Membership membership;
   final StaffEntry entry;
   final PinStatus? pin; // 打卡密碼設了沒（ops 0112）；null＝資料庫還沒更新，不顯示
@@ -1028,9 +1033,10 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   late final _acct = TextEditingController(text: widget.entry.identityMasked ? '' : widget.entry.bankAccount);
   late DateTime? _hire = widget.entry.hireDate;
   late DateTime? _leave = widget.entry.leaveDate;
-  // 公版：還沒設計薪方式的新人，先選好最常見的（正職月薪、兼職時薪），畫面上看得出選了哪個（第四份報告 Q31）；兩家店照舊
-  late String? _payType = widget.entry.payType ??
-      (AppConfig.selfSignup ? (widget.entry.ratePayType ?? (widget.entry.kind == 'full' ? 'monthly' : 'hourly')) : null);
+  // 公版只在有生效日的薪率上選計薪方式，存聯絡資料不回寫舊的計薪方式。
+  late String? _payType = widget.entry.payType;
+  bool _rateBusy = false;
+  bool _ratesSaved = false;
   late bool _verified = widget.entry.userVerified;
   /// 老闆按了「解除對應」（GPT CR-HR-07：原本的「取消確認」回員工頁又會被自動確認回去）
   bool _unlinked = false;
@@ -1058,9 +1064,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   bool get _showLeave => leaveRemovesFromList ? widget.entry.leaveDate != null : widget.entry.showsLeaveDate;
 
   /// 薪率、計薪方式：老闆全部；店長改別人的（ops 0110），自己的只能看（比照第一階段自審規則）
-  bool get _canEditPay =>
-      _owner ||
-      (widget.membership.role == Role.manager && widget.entry.canSeePay && widget.entry.userId != _repo.currentUserId);
+  bool get _canEditPay => canEditStaffRate(context, widget.membership, widget.entry);
   Repository get _repo => AppScope.of(context).repo;
   String? _t(TextEditingController c) => c.text.trim().isEmpty ? null : c.text.trim();
 
@@ -1068,7 +1072,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
   void didChangeDependencies() {
     super.didChangeDependencies();
     _initial; // 開頁時記下原本的內容
-    if (_owner || widget.entry.canSeePay) _rates ??= _repo.payRates(widget.entry.personId);
+    if (canViewStaffRate(context, widget.membership, widget.entry)) _rates ??= _repo.payRates(widget.entry.personId);
   }
 
   @override
@@ -1227,17 +1231,23 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         if (_t(_ep) != n(e.emergencyPhone)) 'ep',
         if (_leave != e.leaveDate) 'leave',
       };
-      if (changed.isNotEmpty || (_canEditPay && _payType != e.payType)) {
+      if (changed.isNotEmpty || (!AppConfig.selfSignup && _canEditPay && _payType != e.payType)) {
         await _repo.saveStaffHr(store, p,
             phone: _t(_phone),
             emergencyContact: _t(_ec),
             emergencyPhone: _t(_ep),
             leaveDate: _leave,
-            payType: _canEditPay ? _payType : null,
+            payType: !AppConfig.selfSignup && _canEditPay ? _payType : null,
             only: changed);
       }
       if (_canEditHire && _hire != widget.entry.hireDate) await _repo.saveHireDate(store, p, _hire);
-      if (_owner) await _repo.saveStaffIdentity(store, p, nationalId: _t(_nid), bankCode: _t(_bank), bankAccount: _t(_acct));
+      // 從薪資草稿回來，沒改身分或帳號就不要重送開頁時的舊值。
+      final identityChanged = _t(_nid) != (e.identityMasked ? null : n(e.nationalId)) ||
+          _t(_bank) != (e.identityMasked ? null : n(e.bankCode)) ||
+          _t(_acct) != (e.identityMasked ? null : n(e.bankAccount));
+      if (_owner && (!AppConfig.selfSignup || identityChanged)) {
+        await _repo.saveStaffIdentity(store, p, nationalId: _t(_nid), bankCode: _t(_bank), bankAccount: _t(_acct));
+      }
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
       if (mounted) {
         showMessage(context, '已儲存');
@@ -1251,140 +1261,46 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     }
   }
 
-  /// 新增（old == null）或修改一筆薪資。ops 0123 起已經存在的也可以改、生效日可以往前填。
   Future<void> _editRate([PayRate? old]) async {
-    String num0(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toString();
-    final amount = TextEditingController(text: old == null ? '' : num0(old.amount)),
-        insured = TextEditingController(text: old?.insuredSalary == null ? '' : num0(old!.insuredSalary!)),
-        pension = TextEditingController(text: old == null ? '0' : num0(old.pensionSelfRate));
-    // 新增正職預設月薪、兼職預設時薪（試用報告 2026-12-04：新增正職後計薪方式還是時薪）
-    var type = old?.payType ?? _payType ?? (widget.entry.kind == 'full' ? 'monthly' : 'hourly');
-    var from = old?.effectiveFrom ?? bizToday();
-    // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
-    String? amountErr, insuredErr, pensionErr;
-    // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
-    var others = const <PayRate>[];
+    if (_rateBusy || _saving || !_canEditPay) return;
+    setState(() => _rateBusy = true);
     try {
-      others = await (_rates ?? Future.value(const <PayRate>[]));
-    } catch (_) {}
-    if (!mounted) return;
-    String? wageNote() {
-      final a = double.tryParse(amount.text.trim());
-      if (!AppConfig.selfSignup || a == null || a <= 0) return null;
-      return minWageNote(type, a, from,
-          today: bizToday(),
-          fullTime: widget.entry.kind == 'full',
-          latest: !others.any((x) => x.id != old?.id && x.effectiveFrom.isAfter(from)));
-    }
-    final r = await showDialog<PayRate>(
-      context: context,
-      builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
-          title: Text(old == null ? '新增薪資' : '修改薪資'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Row(children: [
-                SelectChip(label: const Text('時薪'), selected: type == 'hourly', onSelected: (_) => set(() => type = 'hourly')),
-                const SizedBox(width: 8),
-                SelectChip(label: const Text('月薪'), selected: type == 'monthly', onSelected: (_) => set(() => type = 'monthly')),
-                const SizedBox(width: 8),
-                SelectChip(label: const Text('日薪'), selected: type == 'daily', onSelected: (_) => set(() => type = 'daily')),
-              ]),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                title: Text('生效日 ${DateFormat('yyyy/M/d').format(from)}'),
-                subtitle: Text(rateMonthHint(from, others.where((x) => x.id != old?.id).map((x) => x.effectiveFrom))),
-                trailing: const Icon(Icons.edit_calendar_outlined),
-                onTap: () async {
-                  final x = await showDatePicker(
-                      context: d, initialDate: from, firstDate: DateTime(2015), lastDate: DateTime(bizToday().year + 2));
-                  if (x != null) set(() => from = x);
-                },
-              ),
-              // 負號、字母打了不收、欄位下面說原因（實測 1210 #14：-5000 打得進去）；時薪可以有小數
-              NumberField(
-                  controller: amount,
-                  decimals: true,
-                  grouping: false,
-                  negative: '金額不能是負數',
-                  onChanged: (_) => set(() => amountErr = null),
-                  decoration: InputDecoration(
-                      labelText: '金額',
-                      errorText: amountErr,
-                      helperText: wageNote(),
-                      helperMaxLines: 3,
-                      helperStyle: TextStyle(color: AppColors.warn))),
-              NumberField(
-                  controller: insured,
-                  grouping: false,
-                  onChanged: (_) => insuredErr == null ? null : set(() => insuredErr = null),
-                  decoration: InputDecoration(labelText: '投保薪資級距（可空白）', errorText: insuredErr)),
-              NumberField(
-                  controller: pension,
-                  decimals: true,
-                  grouping: false,
-                  onChanged: (_) => pensionErr == null ? null : set(() => pensionErr = null),
-                  decoration: InputDecoration(labelText: '勞退自提 %（0～6）', errorText: pensionErr)),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
-            FilledButton(
-              onPressed: () {
-                final a = double.tryParse(amount.text.trim());
-                final insText = insured.text.trim();
-                final penText = pension.text.trim();
-                final pr = penText.isEmpty ? 0.0 : double.tryParse(penText);
-                set(() {
-                  amountErr = amount.text.trim().isEmpty
-                      ? '請填金額'
-                      : (a == null || a <= 0 ? '金額要是大於 0 的數字' : null);
-                  insuredErr = insText.isNotEmpty && double.tryParse(insText) == null ? '要是數字，或留空白' : null;
-                  pensionErr = pr == null || pr < 0 || pr > 6 ? '要在 0 到 6 之間' : null;
-                });
-                if (amountErr != null || insuredErr != null || pensionErr != null) return;
-                Navigator.pop(
-                    d,
-                    PayRate(
-                        id: old?.id ?? '',
-                        effectiveFrom: from,
-                        payType: type,
-                        amount: a!,
-                        insuredSalary: double.tryParse(insText),
-                        pensionSelfRate: pr!));
-              },
-              child: Text(old == null ? '新增' : '儲存'),
-            ),
-          ],
-        ),
-      ),
-    );
-    for (final c in [amount, insured, pension]) {
-      c.dispose();
-    }
-    if (r == null || !mounted) return;
-    try {
-      if (old == null) {
-        await _repo.addPayRate(widget.membership.storeId, widget.entry.personId, r);
-      } else {
-        await _repo.updatePayRate(r);
-      }
-      markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
+      final others = await _rates ?? const <PayRate>[];
       if (!mounted) return;
-      setState(() => _rates = _repo.payRates(widget.entry.personId));
-      // BIZ-1218 #24：薪資是另外存好的，跟下面「儲存」那顆分開講；提示放上面，不擋住按鈕
+      final saved = await editStaffPayRate(context,
+          membership: widget.membership,
+          entry: widget.entry,
+          old: old,
+          others: others,
+          preferredType: AppConfig.selfSignup ? others.firstOrNull?.payType ?? _payType : _payType,
+          payMonth: widget.payMonth);
+      if (!saved || !mounted) return;
+      _refreshRates();
       showMessage(
           context,
-          old == null
-              ? '薪資已存好（不用再按儲存）。下面的電話、身分資料改了才要按「儲存」'
-              : '薪資已修改。已經發布的薪資單不會跟著變',
+          AppConfig.selfSignup
+              ? '薪資已儲存，已發布的薪資單不變'
+              : old == null
+                  ? '薪資已存好（不用再按儲存）。下面的電話、身分資料改了才要按「儲存」'
+                  : '薪資已修改。已經發布的薪資單不會跟著變',
           top: true);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _rateBusy = false);
     }
   }
 
+  void _refreshRates() {
+    setState(() {
+      _ratesSaved = true;
+      _rates = _repo.payRates(widget.entry.personId);
+    });
+    widget.onRatesChanged?.call();
+  }
+
   Future<void> _deleteRate(PayRate r) async {
+    if (_rateBusy || _saving || !_canEditPay) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => AlertDialog(
@@ -1396,13 +1312,21 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || !_canEditPay) return;
+    if (AppConfig.selfSignup && storeReadOnly(context)) {
+      showReadOnlyNotice(context);
+      return;
+    }
+    setState(() => _rateBusy = true);
     try {
+      if (!await _rateStillCurrent(context, widget.membership, widget.entry, r) || !mounted) return;
       await _repo.deletePayRate(r.id);
       markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
-      if (mounted) setState(() => _rates = _repo.payRates(widget.entry.personId));
+      if (mounted) _refreshRates();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _rateBusy = false);
     }
   }
 
@@ -1411,10 +1335,14 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
     final e = widget.entry;
     return UnsavedGuard(
       dirty: () => _snap() != _initial,
-      busy: _saving,
+      busy: _saving || _rateBusy,
       child: Scaffold(
       appBar: AppBar(title: Text(e.name)),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
+        if (AppConfig.selfSignup && canViewStaffRate(context, widget.membership, e)) ...[
+          _salaryHistory(),
+          const Divider(),
+        ],
         _binding(),
         if (_punchExempt != null) _punchExemptRow(),
         if (widget.pin != null && !(_punchExempt ?? false)) _pinRow(),
@@ -1438,7 +1366,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
                 },
         ),
         // 離職：一個入口（兩份實測 12/9）——選最後工作日，之後的班一起清掉、提醒停帳號
-        if (!_showLeave && _canEditHire && (widget.entry.active || leaveRemovesFromList))
+        if (!AppConfig.selfSignup && !_showLeave && _canEditHire && (widget.entry.active || leaveRemovesFromList))
           Align(
             alignment: Alignment.centerLeft,
             child: OutlinedButton.icon(
@@ -1482,7 +1410,7 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
               inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9-]'))],
               decoration: const InputDecoration(labelText: '帳號')),
         ],
-        if (_owner || e.canSeePay) ...[
+        if (!AppConfig.selfSignup && (_owner || e.canSeePay)) ...[
           const Divider(),
           Row(children: [
             Text('計薪方式', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
@@ -1496,34 +1424,315 @@ class _StaffEditScreenState extends State<StaffEditScreen> {
             ],
           ]),
           if (!_canEditPay) Text('你自己的薪資只能看，要改請找老闆', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-          FutureBuilder<List<PayRate>>(
-            future: _rates,
-            builder: (context, snap) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text('薪資（生效日歷史）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))),
-                if (_canEditPay) TextButton.icon(onPressed: () => _editRate(), icon: const Icon(Icons.add, size: 18), label: const Text('新增')),
-              ]),
-              if (snap.hasError) Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad)),
-              for (final r in snap.data ?? const <PayRate>[])
-                ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text('${DateFormat('yyyy/M/d').format(r.effectiveFrom)} 起・${payTypeLabel(r.payType)} ${ntd(r.amount)}'),
-                  subtitle: Text([
-                    if (r.insuredSalary != null) '投保 ${ntd(r.insuredSalary!)}',
-                    '勞退自提 ${r.pensionSelfRate.toStringAsFixed(r.pensionSelfRate % 1 == 0 ? 0 : 1)}%',
-                  ].join('・')),
-                  onTap: _canEditPay ? () => _editRate(r) : null,
-                  trailing: _canEditPay
-                      ? IconButton(tooltip: '刪除', onPressed: () => _deleteRate(r), icon: const Icon(Icons.delete_outline))
-                      : null,
-                ),
-            ]),
-          ),
+          _salaryHistory(),
         ],
         const SizedBox(height: 16),
-        FilledButton(onPressed: _saving ? null : _save, child: Text(_saving ? '儲存中…' : '儲存')),
+        FilledButton(
+          onPressed: _saving || _rateBusy ? null : _save,
+          child: Text(_saving ? '儲存中…' : '儲存'),
+        ),
       ]),
     ));
+  }
+
+  Widget _salaryHistory() => FutureBuilder<List<PayRate>>(
+    future: _rates,
+    builder: (context, snap) {
+      final ready = snap.connectionState == ConnectionState.done && !snap.hasError;
+      final canEdit = _canEditPay && !_saving && !_rateBusy && ready;
+      final month = widget.payMonth;
+      // 歷史由生效日新到舊排列，草稿帶入月底前最後一筆。
+      final rates = snap.data ?? const <PayRate>[];
+      final applied = month == null
+          ? null
+          : rates.where((r) => r.effectiveFrom.isBefore(DateTime(month.year, month.month + 1))).firstOrNull;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  month != null
+                      ? '${month.year} 年 ${month.month} 月薪資'
+                      : AppConfig.selfSignup
+                      ? '薪資紀錄'
+                      : '薪資（生效日歷史）',
+                  style: AppConfig.selfSignup
+                      ? const TextStyle(fontWeight: AppFont.heading)
+                      : TextStyle(color: AppColors.muted, fontSize: AppType.small),
+                ),
+              ),
+              if (_canEditPay)
+                TextButton.icon(
+                  key: const Key('staff-rate-add'),
+                  onPressed: canEdit ? () => _editRate() : null,
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text(AppConfig.selfSignup ? '新增薪資' : '新增'),
+                ),
+            ],
+          ),
+          if (snap.hasError) ...[
+            Text(friendlyError(snap.error!), style: TextStyle(color: AppColors.bad)),
+            TextButton(
+              onPressed: () => setState(() => _rates = _repo.payRates(widget.entry.personId)),
+              child: const Text('重試'),
+            ),
+          ] else if (!ready)
+            const LinearProgressIndicator(),
+          if (AppConfig.selfSignup && _ratesSaved)
+            Text(
+              '薪資已儲存，其他資料請另存',
+              style: TextStyle(color: AppColors.good, fontSize: AppType.small),
+            ),
+          if (AppConfig.selfSignup && !_canEditPay)
+            Text(
+              '你自己的薪資只能看，要改請找老闆',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small),
+            ),
+          if (ready && month != null && applied == null)
+            Text('這個月還沒有適用的薪資', style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+          if (ready)
+            for (final r in rates)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(
+                  '${DateFormat('yyyy/M/d').format(r.effectiveFrom)} 起・${payTypeLabel(r.payType)} ${ntd(r.amount)}',
+                ),
+                subtitle: Text(
+                  [
+                    if (month != null && r == applied) '${month.month} 月適用',
+                    if (r.insuredSalary != null) '投保 ${ntd(r.insuredSalary!)}',
+                    '勞退自提 ${r.pensionSelfRate.toStringAsFixed(r.pensionSelfRate % 1 == 0 ? 0 : 1)}%',
+                  ].join('・'),
+                ),
+                onTap: canEdit ? () => _editRate(r) : null,
+                trailing: _canEditPay
+                    ? IconButton(
+                        tooltip: '刪除',
+                        onPressed: canEdit ? () => _deleteRate(r) : null,
+                        icon: const Icon(Icons.delete_outline),
+                      )
+                    : null,
+              ),
+        ],
+      );
+    },
+  );
+}
+
+/// 員工與薪資權限分開。員工頁拿到的身分可能是為了員工權限暫時調整過的。
+bool canViewStaffRate(BuildContext context, Membership membership, StaffEntry entry) {
+  if (membership.role == Role.owner) return true;
+  if (!entry.canSeePay) return false;
+  if (!AppConfig.selfSignup) return true;
+  final actual = AppScope.of(context).memberships.where((m) => m.storeId == membership.storeId).firstOrNull;
+  return (actual ?? membership).sees('payroll');
+}
+
+bool canEditStaffRate(BuildContext context, Membership membership, StaffEntry entry) =>
+    membership.role == Role.owner ||
+    (membership.role == Role.manager &&
+        canViewStaffRate(context, membership, entry) &&
+        entry.userId != AppScope.of(context).repo.currentUserId);
+
+/// 從草稿或員工頁開著編輯視窗時，已被其他人改過的薪資歷史要先重讀。
+Future<bool> _rateStillCurrent(BuildContext context, Membership membership, StaffEntry entry, PayRate seen) async {
+  if (!AppConfig.selfSignup) return true;
+  final repo = AppScope.of(context).repo;
+  final rates = await repo.payRates(entry.personId);
+  if (!context.mounted || !canEditStaffRate(context, membership, entry) || storeReadOnly(context)) return false;
+  final current = rates.where((r) => r.id == seen.id).firstOrNull;
+  if (current != null && current.effectiveFrom == seen.effectiveFrom && current.payType == seen.payType &&
+      current.amount == seen.amount && current.insuredSalary == seen.insuredSalary &&
+      current.pensionSelfRate == seen.pensionSelfRate && current.note == seen.note) {
+    return true;
+  }
+  showMessage(context, '這筆薪資已變動，請重新開啟員工資料再確認。', error: true);
+  return false;
+}
+
+/// 薪率獨立儲存，取消或儲存其他員工資料不覆蓋這筆紀錄。
+Future<bool> editStaffPayRate(
+  BuildContext context, {
+  required Membership membership,
+  required StaffEntry entry,
+  required List<PayRate> others,
+  PayRate? old,
+  String? preferredType,
+  DateTime? payMonth,
+}) async {
+  final repo = AppScope.of(context).repo;
+  if (!canEditStaffRate(context, membership, entry)) return false;
+  if (AppConfig.selfSignup && storeReadOnly(context)) {
+    showReadOnlyNotice(context);
+    return false;
+  }
+  String num0(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toString();
+  final amount = TextEditingController(text: old == null ? '' : num0(old.amount)),
+      insured = TextEditingController(text: old?.insuredSalary == null ? '' : num0(old!.insuredSalary!)),
+      pension = TextEditingController(text: old == null ? '0' : num0(old.pensionSelfRate));
+  // 新增正職預設月薪、兼職預設時薪（試用報告 2026-12-04：新增正職後計薪方式還是時薪）
+  var type = old?.payType ?? preferredType ?? (entry.kind == 'full' ? 'monthly' : 'hourly');
+  final month = payMonth;
+  var from = old?.effectiveFrom ?? (month == null ? bizToday() : DateTime(month.year, month.month));
+  final first = DateTime(2015);
+  final last = DateTime(bizToday().year + 2, 12, 31);
+  // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
+  String? amountErr, insuredErr, pensionErr;
+  // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
+  String? wageNote() {
+    final a = double.tryParse(amount.text.trim());
+    if (!AppConfig.selfSignup || a == null || a <= 0) return null;
+    return minWageNote(
+      type,
+      a,
+      from,
+      today: bizToday(),
+      fullTime: entry.kind == 'full',
+      latest: !others.any((x) => x.id != old?.id && x.effectiveFrom.isAfter(from)),
+    );
+  }
+
+  final route = DialogRoute<PayRate>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: Text(old == null ? '新增薪資' : '修改薪資'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: [
+                  SelectChip(
+                    label: const Text('時薪'),
+                    selected: type == 'hourly',
+                    onSelected: (_) => set(() => type = 'hourly'),
+                  ),
+                  SelectChip(
+                    label: const Text('月薪'),
+                    selected: type == 'monthly',
+                    onSelected: (_) => set(() => type = 'monthly'),
+                  ),
+                  SelectChip(
+                    label: const Text('日薪'),
+                    selected: type == 'daily',
+                    onSelected: (_) => set(() => type = 'daily'),
+                  ),
+                ],
+              ),
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text('生效日 ${DateFormat('yyyy/M/d').format(from)}'),
+                subtitle: Text(rateMonthHint(from, others.where((x) => x.id != old?.id).map((x) => x.effectiveFrom))),
+                trailing: const Icon(Icons.edit_calendar_outlined),
+                onTap: () async {
+                  final x = await showDatePicker(
+                    context: d,
+                    initialDate: from,
+                    firstDate: from.isBefore(first) ? from : first,
+                    lastDate: from.isAfter(last) ? from : last,
+                  );
+                  if (x != null && d.mounted) set(() => from = x);
+                },
+              ),
+              // 負號、字母打了不收、欄位下面說原因（實測 1210 #14：-5000 打得進去）；時薪可以有小數
+              NumberField(
+                controller: amount,
+                decimals: true,
+                grouping: false,
+                negative: '金額不能是負數',
+                onChanged: (_) => set(() => amountErr = null),
+                decoration: InputDecoration(
+                  labelText: '金額',
+                  errorText: amountErr,
+                  helperText: wageNote(),
+                  helperMaxLines: 3,
+                  helperStyle: TextStyle(color: AppColors.warn),
+                ),
+              ),
+              NumberField(
+                controller: insured,
+                grouping: false,
+                onChanged: (_) => insuredErr == null ? null : set(() => insuredErr = null),
+                decoration: InputDecoration(labelText: '投保薪資級距（可空白）', errorText: insuredErr),
+              ),
+              NumberField(
+                controller: pension,
+                decimals: true,
+                grouping: false,
+                onChanged: (_) => pensionErr == null ? null : set(() => pensionErr = null),
+                decoration: InputDecoration(labelText: '勞退自提 %（0～6）', errorText: pensionErr),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(d), child: const Text('取消')),
+          FilledButton(
+            onPressed: () {
+              final a = double.tryParse(amount.text.trim());
+              final insText = insured.text.trim();
+              final penText = pension.text.trim();
+              final pr = penText.isEmpty ? 0.0 : double.tryParse(penText);
+              set(() {
+                amountErr = amount.text.trim().isEmpty ? '請填金額' : (a == null || a <= 0 ? '金額要是大於 0 的數字' : null);
+                insuredErr = insText.isNotEmpty && double.tryParse(insText) == null ? '要是數字，或留空白' : null;
+                pensionErr = pr == null || pr < 0 || pr > 6 ? '要在 0 到 6 之間' : null;
+              });
+              if (amountErr != null || insuredErr != null || pensionErr != null) return;
+              Navigator.pop(
+                d,
+                PayRate(
+                  id: old?.id ?? '',
+                  effectiveFrom: from,
+                  payType: type,
+                  amount: a!,
+                  insuredSalary: double.tryParse(insText),
+                  pensionSelfRate: pr!,
+                ),
+              );
+            },
+            key: const Key('staff-rate-save'),
+            child: Text(
+              AppConfig.selfSignup
+                  ? '儲存薪資'
+                  : old == null
+                  ? '新增'
+                  : '儲存',
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+  final r = await Navigator.of(context, rootNavigator: true).push(route);
+  // 等退場動畫結束，數字欄位不再使用控制器時才釋放。
+  route.completed.then((_) {
+    for (final c in [amount, insured, pension]) {
+      c.dispose();
+    }
+  });
+  if (r == null || !context.mounted || !canEditStaffRate(context, membership, entry)) return false;
+  if (AppConfig.selfSignup && storeReadOnly(context)) {
+    showReadOnlyNotice(context);
+    return false;
+  }
+  try {
+    if (old == null) {
+      await repo.addPayRate(membership.storeId, entry.personId, r);
+    } else {
+      if (!await _rateStillCurrent(context, membership, entry, old)) return false;
+      await repo.updatePayRate(r);
+    }
+    markOverviewDataChanged(); // 總覽的人事、損益跟著重算（驗收報告 GPT63C 01）
+    return true;
+  } catch (e) {
+    if (context.mounted) showMessage(context, friendlyError(e), error: true);
+    return false;
   }
 }

@@ -105,6 +105,58 @@ void main() {
     expect(ids(startTodoOpen(l)), ['attendance']);
   });
 
+  group('先排第一張班表', () {
+    List<StartTodo> steps({
+      String focus = 'schedule',
+      bool? staff = false,
+      bool members = false,
+      bool times = false,
+      bool need = false,
+      bool draft = false,
+      bool? menu,
+      Set<String> skipped = const {},
+    }) =>
+        buildStartTodos(
+          m: owner,
+          s: OnboardingStatus(members: members, staffing: true),
+          revenue: false,
+          purchases: false,
+          focus: focus,
+          staffingDone: need,
+          posMenu: menu,
+          skipped: skipped,
+          scheduleProgress: (hasStaff: staff, timesConfirmed: times, firstPlan: draft),
+        );
+
+    test('先建立名單、核對時間和人數，再產生草稿。點單的店選排班也不用先建菜單', () {
+      for (final menu in [null, false]) {
+        final tasks = startTodoOpen(steps(menu: menu));
+        expect(ids(tasks).take(4), ['roster', 'shiftTimes', 'schedule', 'firstPlan']);
+        expect(tasks.take(4).map((t) => t.scheduleStep), [1, 2, 3, 4]);
+        expect(tasks[2].action, isNull, reason: '直接開排班條件');
+        expect(tasks.singleWhere((t) => t.id == 'members').title, contains('選做'));
+      }
+    });
+
+    test('已邀請不等於有排班人員，名單讀不到也不宣稱是空的', () {
+      expect(startTodoOpen(steps(members: true)).first.id, 'roster');
+      expect(startTodoOpen(steps(members: true, staff: null)).first.title, '確認排班人員');
+      expect(startTodoOpen(steps(staff: true)).first.id, 'shiftTimes');
+      expect(startTodoOpen(steps(staff: true, times: true)).first.id, 'schedule');
+      expect(startTodoOpen(steps(staff: true, times: true, need: true)).first.id, 'firstPlan');
+      expect(startTodoOpen(steps(staff: true, times: true, need: true, draft: true))
+          .where((t) => t.scheduleStep != null), isEmpty);
+    });
+
+    test('略過和放回保留原順序，切換優先項目或沒開班表的店不多列排班步驟', () {
+      expect(startTodoOpen(steps(staff: true, skipped: {'shiftTimes'})).first.scheduleStep, 3);
+      expect(startTodoOpen(steps(staff: true)).first.scheduleStep, 2);
+      expect(ids(steps(focus: 'money')), ids(todos(focus: 'money')));
+      StoreFeatures.remember('s1', store, const StoreFeatures());
+      expect(steps().where((t) => t.scheduleStep != null), isEmpty);
+    });
+  });
+
   test('打卡那件寫還差幾步，五步做完才算好', () {
     const fresh = AttendanceSetupStatus(
         canOwner: true,

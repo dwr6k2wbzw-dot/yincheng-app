@@ -16,6 +16,7 @@ import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
+import 'attendance_manage_screen.dart' show StaffEditScreen, canEditStaffRate;
 import 'attendance_check_screen.dart' show editShiftMarkTimes;
 import 'payroll_settings_screen.dart';
 import 'payables_screen.dart';
@@ -126,7 +127,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
       for (final x in estimate?.rows ?? const <PayrollEstimateRow>[])
         if (!x.hidden && x.rate != null && x.basis != 'exempt') x.personId,
     };
-    if (autoPrepare && report.status != null && !report.published && entries.isNotEmpty &&
+    // 公版補好薪率先看整月差異，取消後重新進入也不可以在背景更新草稿。
+    if (!AppConfig.selfSignup && autoPrepare && report.status != null && !report.published && entries.isNotEmpty &&
         entries.every((x) => x.scheduleBased && !payrollOvertimeChanged(x, settings)) &&
         payrollTypeChanges(m, rows, estimate).isEmpty &&
         payrollScheduleChanges(rows, estimate).isEmpty &&
@@ -195,7 +197,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
               Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(f, style: const TextStyle(fontWeight: AppFont.heading))),
             if (facts.isNotEmpty) const SizedBox(height: 8),
             if (warns.isNotEmpty) ...[
-              Text('發布前請確認：', key: const Key('payroll-publish-warns'), style: const TextStyle(fontWeight: AppFont.heading)),
+              const Text('發布前請確認：', key: Key('payroll-publish-warns'), style: TextStyle(fontWeight: AppFont.heading)),
               for (final w in warns)
                 Padding(padding: const EdgeInsets.only(top: 2), child: Text('・$w')),
               const SizedBox(height: 8),
@@ -399,6 +401,18 @@ class _PayrollScreenState extends State<PayrollScreen> {
     }
   }
 
+  // 按人員 ID 比對，不能靠同名或兩份清單的人數差來猜哪位已補齊。
+  List<PayrollEstimateRow> _newRates(_MonthData d) {
+    final missing = {
+      for (final r in d.rows)
+        if (!r.hidden && !r.published && r.missingRate && !r.exempt) r.personId,
+    };
+    return [
+      for (final e in d.estimate?.counted ?? const <PayrollEstimateRow>[])
+        if (!e.published && e.rate != null && e.payType != null && missing.contains(e.personId)) e,
+    ];
+  }
+
   Future<void> _prepare(_MonthData shown, bool again, {bool reviewedChanges = false}) async {
     final d = await _review(shown, afterConfirm: reviewedChanges);
     if (d == null || !mounted) return;
@@ -416,6 +430,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
               if (_overtimeChange(d) case final message?) message,
               for (final c in switches) _typeChange(c),
+              if (AppConfig.selfSignup && again) ...[
+                for (final e in _newRates(d))
+                  '${e.name}　補入${payrollTypeLabel(e.payType)} ${ntdExact(e.rate!)}',
+                for (final c in payrollScheduleChanges(d.rows, d.estimate, settings: d.settings)) _detail(c),
+              ],
               if (!_owner && d.rows.any((x) => x.hidden)) '你自己的薪資要請老闆帶入。',
             ].join('\n\n'),
             _prepareLabel)) {
@@ -664,6 +683,79 @@ class _PayrollScreenState extends State<PayrollScreen> {
     }
   }
 
+  /// 薪資權限與員工資料權限可以分開授予。讀取名單前後都要用目前店別的真實權限。
+  Membership? get _staffAccess {
+    final actual = AppScope.of(context).memberships.where((m) => m.storeId == _store).firstOrNull;
+    if (actual == null || !actual.sees('staff') || !actual.sees('payroll')) return null;
+    return actual.inArea('staff');
+  }
+
+  Future<void> _fixRate(_MonthData d, PayrollRow row) async {
+    if (_busy || d.month != _month || d.report.published || row.hidden ||
+        row.published || row.exempt || _staffAccess == null) {
+      return;
+    }
+    final store = _store;
+    var changed = false;
+    setState(() => _busy = true);
+    try {
+      final people = await _repo.staffDirectory(store);
+      if (!mounted || _month != d.month || _store != store) return;
+      final access = _staffAccess;
+      final person = people.where((p) => p.personId == row.personId).firstOrNull;
+      if (access == null || person == null ||
+          !canEditStaffRate(context, access, person)) {
+        showMessage(context, '無法修改這位員工的薪資，請聯絡老闆。', error: true);
+        return;
+      }
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => StaffEditScreen(
+              membership: access, entry: person, payMonth: d.month, onRatesChanged: () => changed = true)));
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    // 更新的是員工薪資歷史。重新讀取後若本月薪率有變，先預覽整月差異才允許重新帶入。
+    if (!changed || !mounted || _store != store || _month != d.month || _staffAccess == null) return;
+    final fresh = await _review(d);
+    if (!mounted || fresh == null || fresh.report.published || _staffAccess == null) return;
+    if (_newRates(fresh).any((e) => e.personId == row.personId) ||
+        payrollTypeChanges(fresh.month, fresh.rows, fresh.estimate).any((c) => c.row.personId == row.personId)) {
+      await _prepare(fresh, true, reviewedChanges: true);
+    } else {
+      showMessage(context, '已重新讀取員工資料，薪資草稿維持原值。');
+    }
+  }
+
+  Future<void> _editRow(DateTime month, PayrollRow r, String? companyName, PayrollEstimateRow? sched,
+      Map<String, double?>? insured, {bool editInsurance = false}) async {
+    final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => PayrollEditScreen(
+            membership: widget.membership, month: month, row: r, companyName: companyName,
+            sched: sched, insuranceCalc: insured != null, insured: insured?[r.personId],
+            editInsurance: editInsurance)));
+    if (changed == true) markOverviewDataChanged();
+    if (changed == true && mounted) _reload();
+  }
+
+  Widget _fixLinks(_MonthData d, String action, List<PayrollRow> people, bool locked,
+      {bool insurance = false}) {
+    if (d.report.published || (!insurance && _staffAccess == null)) return const SizedBox.shrink();
+    final available = people.where((r) => !r.published && !r.hidden && !r.exempt && (r.editable || r.missingRate));
+    return Wrap(spacing: 8, children: [
+      for (final r in available)
+        TextButton(
+          key: ValueKey('pay-fix-$action-${r.personId}'),
+          onPressed: locked ? null : () => insurance
+              ? _editRow(d.month, r, d.settings.companyName,
+                  d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, editInsurance: true)
+              : _fixRate(d, r),
+          child: Text('${r.name}・$action'),
+        ),
+    ]);
+  }
+
   /// locked：載入中（切月、重新整理）或正在做事，所有按鈕都先停用
   Widget _summary(_MonthData d, bool locked) {
     final r = d.report, s = d.settings, rows = d.rows, month = d.month;
@@ -672,6 +764,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ? actual.inArea('accounts') : null;
     final hidden = rows.any((x) => x.hidden);
     final missing = r.missingNames.isNotEmpty || r.missingRate > 0;
+    final ready = AppConfig.selfSignup ? _newRates(d).map((e) => e.personId).toSet() : const <String>{};
+    final needRates = rows.where((x) => x.missingRate && !x.exempt && !x.hidden && !ready.contains(x.personId)).toList();
+    final canFix = AppConfig.selfSignup && !r.published && _staffAccess != null;
     final missingCount = r.missingNames.isNotEmpty ? r.missingNames.length : r.missingRate;
     // 公版：這個月的薪資低於最低工資的人（#17；兼職的月薪、日薪不比）
     final wage = AppConfig.selfSignup ? minWageOn(month) : null;
@@ -733,23 +828,29 @@ class _PayrollScreenState extends State<PayrollScreen> {
           Padding(
             padding: const EdgeInsets.only(top: 6),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('$missingCount 人缺少薪資，還不能發布',
+              Text(ready.isNotEmpty ? '$missingCount 人薪資待更新，還不能發布' : '$missingCount 人缺少薪資，還不能發布',
                   style: TextStyle(color: AppColors.bad, fontSize: AppType.small, fontWeight: AppFont.heading)),
-              if (r.missingNames.isNotEmpty)
+              if (r.missingNames.isNotEmpty && (!canFix || needRates.length + ready.length != missingCount))
                 Text(r.missingNames.join('、'), style: TextStyle(color: AppColors.bad, fontSize: AppType.small)),
-              Text(
+              if (canFix)
+                _fixLinks(d, '補薪資', needRates, locked)
+              else if (AppConfig.selfSignup && needRates.isNotEmpty)
+                Text('請有權限的同事補上本月薪資。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
+              else if (!AppConfig.selfSignup)
+                Text(
                   '沒有薪資的先到「員工資料」點人新增，薪資是之後才加的按「$_prepareLabel」${_owner ? '；不領薪的人可以在下面點他設為不計薪' : '；不領薪的人請老闆設為不計薪'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               // 預估裡已經有薪率、草稿還寫缺（GPT63U #03）：直接更新草稿，不用找「$_prepareLabel」
-              if (!r.published && d.estimate != null && d.estimate!.missingNames.length < missingCount)
+              if (!r.published && (AppConfig.selfSignup ? ready.isNotEmpty : d.estimate != null && d.estimate!.missingNames.length < missingCount))
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
                   child: FilledButton.tonal(
                       key: const Key('payroll-refresh-draft'),
                       onPressed: locked ? null : () => _prepare(d, true),
-                      child: const Text('薪資已補上，更新草稿')),
+                      child: Text(ready.isNotEmpty && needRates.isNotEmpty ? '已補上 ${ready.length} 人，預覽更新' : '薪資已補上，更新草稿')),
                 ),
-              if (widget.onOpenStaff != null)
+              if (widget.onOpenStaff != null && (!AppConfig.selfSignup ||
+                  (!r.published && actual?.sees('staff') != false && (actual == null || needRates.isEmpty && ready.isEmpty))))
                 TextButton.icon(
                     onPressed: locked
                         ? null
@@ -769,14 +870,24 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (insDiff.isNotEmpty) ...[
                 Text('${insDiff.length} 人的勞健保跟投保級距試算的不一樣',
                     style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: AppFont.heading)),
-                Text(insDiff.map((x) => x.name).join('、'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
-                Text('點人進去，在「修改」按「帶入試算」或「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',
+                if (AppConfig.selfSignup)
+                  _fixLinks(d, '核對保費', insDiff, locked, insurance: true)
+                else
+                  Text(insDiff.map((x) => x.name).join('、'), style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
+                if (!AppConfig.selfSignup)
+                  Text('點人進去，在「修改」按「帶入試算」或「改用試算」。65 歲以上、外籍移工不扣就業保險，或公司另有規定的，照實際的填就好。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               ],
-              if (insNone.isNotEmpty)
+              if (canFix && insNone.isNotEmpty) ...[
+                Text('未填投保級距，無法試算保費', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                _fixLinks(d, '填投保級距', insNone, locked),
+              ] else if (insNone.isNotEmpty)
                 Text('${insNone.map((x) => x.name).join('、')} 沒填投保級距，勞健保沒辦法試算（到「員工資料」點人，在薪資填）',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              if (insGuess.isNotEmpty)
+              if (canFix && insGuess.isNotEmpty) ...[
+                Text('未填投保級距，先按月薪試算', key: const Key('ins-guess'), style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                _fixLinks(d, '填投保級距', insGuess, locked),
+              ] else if (insGuess.isNotEmpty)
                 Text(
                     key: const Key('ins-guess'),
                     '${insGuess.map((x) => x.name).join('、')} 沒填投保級距，先照月薪推級距試算（到「員工資料」點人，在薪資填）',
@@ -793,9 +904,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
                   style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
               Text(
                   '${wage.from.year} 年最低工資：時薪 ${_n(wage.hourly.toDouble())} 元、正職月薪 ${_n(wage.monthly.toDouble())} 元。'
-                  '${r.published ? '' : '到「員工資料」點人新增一筆 ${month.month} 月 1 日起的薪資，再按「$_prepareLabel」。'}',
+                  '${AppConfig.selfSignup || r.published ? '' : '到「員工資料」點人新增一筆 ${month.month} 月 1 日起的薪資，再按「$_prepareLabel」。'}',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-              if (widget.onOpenStaff != null && !r.published && !missing)
+              if (canFix)
+                _fixLinks(d, '改薪資', low, locked)
+              else if (!AppConfig.selfSignup && widget.onOpenStaff != null && !r.published && !missing)
                 TextButton.icon(
                     onPressed: locked
                         ? null
@@ -894,7 +1007,9 @@ class _PayrollScreenState extends State<PayrollScreen> {
         ? null
         : payrollBreakdown(PayrollSlip.fromPayrollRow(r, month, widget.membership.storeName));
     final info = Text(r.missingRate
-          ? '應計薪但還沒帶入（沒有薪資，或薪資是之後才加的）${_owner && !published ? '・點這裡可設為不計薪' : ''}'
+          ? AppConfig.selfSignup
+              ? '尚未帶入薪資${_owner && !published ? '・點此設為不計薪' : ''}'
+              : '應計薪但還沒帶入（沒有薪資，或薪資是之後才加的）${_owner && !published ? '・點這裡可設為不計薪' : ''}'
           : r.exempt
               ? '不計薪${_owner && !published ? '・點這裡取消' : ''}'
               : [
@@ -926,19 +1041,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           : r.missingRate || r.exempt
               // 還沒有這個月的薪資列：沒東西可改，老闆可以設／取消不計薪
               ? (_owner && !published ? () => _setExempt(r.personId, r.name, !r.exempt) : null)
-              : () async {
-                  final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                      builder: (_) => PayrollEditScreen(
-                          membership: widget.membership,
-                          month: month,
-                          row: r,
-                          companyName: companyName,
-                          sched: sched,
-                          insuranceCalc: insured != null,
-                          insured: insured?[r.personId])));
-                  if (changed == true) markOverviewDataChanged(); // 改了草稿：總覽的人事跟著重算
-                  if (changed == true && mounted) _reload();
-                },
+              : () => _editRow(month, r, companyName, sched, insured),
     );
   }
 
@@ -1019,7 +1122,9 @@ class PayrollEditScreen extends StatefulWidget {
       this.companyName,
       this.sched,
       this.insuranceCalc = false,
+      this.editInsurance = false,
       this.insured});
+  final bool editInsurance;
   final Membership membership;
   final DateTime month;
   final PayrollRow row;
@@ -1078,7 +1183,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     _start; // 記下打開時的內容
   }
   /// 點員工先看到他會收到的薪資單（老闆 2026-11-18）；「修改」分頁才是填數字的表單
-  bool _showSlip = true;
+  late bool _showSlip = !widget.editInsurance;
 
   // ---- 勞健保試算（修改清單 #59，只在公版）----
   late final InsuranceCalc? _calc =
@@ -1714,6 +1819,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   }
 
   List<Widget> _form(String unit) => [
+        if (widget.editInsurance && _calcNow != null) _insuranceCard(),
         InfoLine(
             text: '${payrollTypeLabel(r.payType)} ${r.baseAmount == null ? '（沒有薪資）' : ntd(r.baseAmount!)}',
             icon: Icons.payments_outlined,
@@ -1772,7 +1878,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ..._itemRows(true),
         _head('支出'),
         if (r.payType != 'daily') ...[
-          if (_calcNow != null) _insuranceCard(),
+          if (!widget.editInsurance && _calcNow != null) _insuranceCard(),
           _num(_lab, '勞保費（自付）',
               helper: _calc != null
                   ? '可以照上面的試算，也可以照投保單位的金額改；新月份會先帶上個月的'

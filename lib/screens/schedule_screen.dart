@@ -995,13 +995,77 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     }
   }
 
+  /// 頁首捷徑、頁尾四個按鈕共用操作，維持相同權限及返回後的重讀規則。
+  List<({String label, IconData icon, VoidCallback open})> _settings(ShiftMonth d) => [
+    (label: '排班人員', icon: Icons.people_outline, open: () => _managePeople(d)),
+    (label: '班別與上班時間', icon: Icons.schedule_outlined, open: () async {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ShiftMarkOptionsScreen(membership: widget.membership, markBg: _markBg)));
+      if (mounted) _reload();
+    }),
+    (label: '排班條件', icon: Icons.tune, open: () async {
+      await Navigator.of(context).push(MaterialPageRoute(
+          builder: (_) => ShiftRulesScreen(
+              membership: widget.membership, month: _month, people: d.people, options: d.options)));
+      if (mounted) _reload();
+    }),
+    (label: '修改紀錄', icon: Icons.history, open: () async {
+      final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => ShiftHistoryScreen(
+              membership: widget.membership, month: _month, people: d.people, labels: _labels)));
+      if (mounted && changed == true) _reload();
+    }),
+  ];
+
+  Future<void> _showSettings(ShiftMonth d) async {
+    final month = _month, store = _store;
+    final index = await showModalBottomSheet<int>(
+      context: context,
+      builder: (c) => SafeArea(
+        child: ListView(shrinkWrap: true, padding: const EdgeInsets.fromLTRB(16, 8, 16, 16), children: [
+          for (final (i, item) in _settings(d).indexed)
+            ListTile(
+              key: Key('schedule-action-$i'), leading: Icon(item.icon), title: Text(item.label),
+              trailing: const Icon(Icons.chevron_right), onTap: () => Navigator.pop(c, i),
+            ),
+        ]),
+      ),
+    );
+    if (!mounted || index == null || !_canEdit || _month != month || _store != store) return;
+    _settings(_data ?? d)[index].open();
+  }
+
+  Widget _scheduleActions(ShiftMonth d) => Wrap(
+    alignment: WrapAlignment.spaceBetween,
+    children: [
+      TextButton.icon(
+        key: const Key('schedule-settings-top'),
+        onPressed: () => _showSettings(d),
+        icon: const Icon(Icons.tune, size: 18),
+        label: const Text('排班設定'),
+      ),
+      if (isMonthScheduled(d, _setup) && !_month.isBefore(bizMonth()))
+        TextButton.icon(
+          key: const Key('replan-top'),
+          onPressed: () async {
+            if (storeReadOnly(context)) return showReadOnlyNotice(context);
+            await Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => ShiftAutoPlanScreen(membership: widget.membership, month: _month, markBg: _markBg)));
+            if (mounted) _reload();
+          },
+          icon: const Icon(Icons.auto_awesome_outlined, size: 18),
+          label: Text(_hasDraft ? '繼續編輯 ${_month.month} 月草稿' : '重新自動排 ${_month.month} 月'),
+        ),
+    ],
+  );
+
   /// 排班人員（老闆 2026-12-06）：排班身份（正職／兼職）、加入排班；還沒有人時直接到員工資料新增
   Future<void> _managePeople(ShiftMonth d) async {
     await Navigator.of(context).push(MaterialPageRoute(
         builder: (_) => d.people.isEmpty
             ? StaffScreen(membership: widget.membership)
             : ShiftPeopleScreen(membership: widget.membership)));
-    _reload();
+    if (mounted) _reload();
   }
 
   Future<void> _uploadPhoto() async {
@@ -1261,6 +1325,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ),
                   IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
                 ]),
+              if (AppConfig.selfSignup && _canEdit && AppScope.of(context).kiosk?.storeId != _store)
+                _scheduleActions(d),
               if (!_weekView) _publishBar(d),
               _todayCard(d),
               // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
@@ -1280,26 +1346,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     scheduled: isMonthScheduled(d, _setup),
                     hasDraft: _hasDraft,
                     deadline: _setup?.deadline,
+                    setup: _setup,
                     markBg: _markBg,
                     onChanged: _reload),
-              if (AppConfig.selfSignup &&
-                  _canEdit &&
-                  isMonthScheduled(d, _setup) &&
-                  !_month.isBefore(bizMonth()))
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton.icon(
-                    key: const Key('replan-top'),
-                    onPressed: () async {
-                      if (storeReadOnly(context)) return showReadOnlyNotice(context);
-                      await Navigator.of(context).push(MaterialPageRoute(
-                          builder: (_) => ShiftAutoPlanScreen(membership: widget.membership, month: _month, markBg: _markBg)));
-                      _reload();
-                    },
-                    icon: const Icon(Icons.auto_awesome_outlined, size: 18),
-                    label: Text(_hasDraft ? '繼續編輯 ${_month.month} 月草稿' : '重新自動排 ${_month.month} 月'),
-                  ),
-                ),
               const SizedBox(height: 8),
               // 公版：月／週檢視（修改清單 #52）
               if (_allowWeek) ...[
@@ -1390,60 +1439,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               // 下方按鈕排成同寬同高的格子（老闆 2026-11-17：原本大小不一、換行亂掉）：
               // 先是四個班表設定，再來匯出、重新自動排（字比較長，各佔兩格）
               _buttonGrid([
-                if (_canEdit) ...[
-                  (
-                    OutlinedButton.icon(
-                      style: _gridButtonStyle,
-                      onPressed: () => _managePeople(d),
-                      icon: const Icon(Icons.people_outline),
-                      label: const Text('排班人員'),
+                if (_canEdit)
+                  for (final item in _settings(d))
+                    (
+                      OutlinedButton.icon(
+                        style: _gridButtonStyle, onPressed: item.open,
+                        icon: Icon(item.icon), label: Text(item.label),
+                      ),
+                      false
                     ),
-                    false
-                  ),
-                  (
-                    OutlinedButton.icon(
-                      style: _gridButtonStyle,
-                      onPressed: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => ShiftMarkOptionsScreen(membership: widget.membership, markBg: _markBg)));
-                        _reload();
-                      },
-                      icon: const Icon(Icons.schedule_outlined),
-                      label: const Text('班別與上班時間'),
-                    ),
-                    false
-                  ),
-                  // 排班條件常駐（2026-11-16 健檢 A3：原本這個月排好後就進不去）
-                  (
-                    OutlinedButton.icon(
-                      style: _gridButtonStyle,
-                      onPressed: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => ShiftRulesScreen(
-                                membership: widget.membership, month: _month, people: d.people, options: d.options)));
-                        _reload();
-                      },
-                      icon: const Icon(Icons.tune),
-                      label: const Text('排班條件'),
-                    ),
-                    false
-                  ),
-                  // 修改紀錄、整批還原（0113）
-                  (
-                    OutlinedButton.icon(
-                      style: _gridButtonStyle,
-                      onPressed: () async {
-                        final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
-                            builder: (_) =>
-                                ShiftHistoryScreen(membership: widget.membership, month: _month, people: d.people, labels: _labels)));
-                        if (changed == true) _reload();
-                      },
-                      icon: const Icon(Icons.history),
-                      label: const Text('修改紀錄'),
-                    ),
-                    false
-                  ),
-                ],
                 // 排好的月份也留一個不顯眼的「重新自動排」（老闆 2026-11-16 同意；會保留已經排好的格子）
                 // 公版放在上面「排班」那一區（ZG-09：本月在最下面、下月在最上面，位置不固定）
                 if (!AppConfig.selfSignup &&

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payables.dart';
@@ -89,6 +90,73 @@ Future<void> _close(WidgetTester tester) async {
 
 void registerVendorQuickBrowserTests() {
   group('手機只確認應付總額', () {
+    if (AppConfig.selfSignup) {
+      testWidgets('有差額先暫存再逐張核對，切換方式保留草稿，不切換整月或自動付款', (tester) async {
+        final service = await _open(tester, _QuickRepo(), vendor: null);
+        expect(find.textContaining('採逐家對帳時，確認後才列入待匯款'), findsOneWidget);
+        await _tap(tester, 'check-fill-$_vendor');
+        expect(find.textContaining('本月 1 家改為逐家對帳'), findsOneWidget);
+        await _enter(tester, '1200');
+        expect(_key('quick-review'), findsNothing);
+        await _enter(tester, '2400');
+        expect(_key('quick-review'), findsOneWidget);
+        await _tap(tester, 'quick-review');
+        final saved = await service.load(_vendor);
+        expect(saved.quickDraftCents, 240000);
+        expect(saved.enabled, isFalse);
+        expect(saved.done, isFalse);
+        expect(saved.total, isNull);
+        expect(saved.rows.single.cents, 120000);
+        expect(_key('check-ok'), findsOneWidget);
+        await _tap(tester, 'check-electronic');
+        expect(_key('check-import'), findsOneWidget);
+        expect(_key('check-ok'), findsNothing);
+        await _tap(tester, 'check-quick');
+        expect(find.text('2400'), findsOneWidget);
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await _tap(tester, 'check-paper');
+        expect(_key('check-ok'), findsOneWidget);
+        expect(_key('check-import'), findsNothing);
+        expect((await service.load(_vendor)).revision, saved.revision);
+        await _close(tester);
+      });
+
+      testWidgets('第一張紙本已存但尚無完成廠商，返回清單不誤報尚未啟用', (tester) async {
+        final repo = _QuickRepo();
+        final service = await _open(tester, repo, vendor: null);
+        await tester.tap(find.text(_vendor));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('本月 1 家改為逐家對帳'), findsOneWidget);
+        await _tap(tester, 'check-paper');
+        await tester.tap(_key('check-ok'));
+        // 啟用確認窗後方有儲存動畫，此時不能 pumpAndSettle。
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 550));
+        expect(find.text('啟用本月逐家對帳？'), findsOneWidget);
+        await tester.tap(_key('check-confirm'));
+        await tester.pumpAndSettle();
+        final check = await service.load(_vendor);
+        expect(check.enabled, isTrue);
+        expect(check.done, isFalse);
+        await _close(tester);
+        await _open(tester, repo, vendor: null);
+        expect(find.text('已確認 0 / 1 家'), findsOneWidget);
+        expect(find.textContaining('改為逐家對帳'), findsNothing);
+        expect(find.textContaining('採逐家對帳時，確認後才列入待匯款'), findsOneWidget);
+        await _close(tester);
+      });
+
+      testWidgets('尚無進貨的差額不能跳到逐張核對', (tester) async {
+        await _open(tester, _QuickRepo(), vendor: '新廠商');
+        await _tap(tester, 'check-quick');
+        await _enter(tester, '1400');
+        expect(_key('quick-review'), findsNothing);
+        expect(find.textContaining('本月沒有這家的進貨'), findsOneWidget);
+        await _close(tester);
+      });
+    }
+
     testWidgets('390 寬請款按鈕緊接廠商名，點名稱仍進明細，切月後可帶回原頁', (tester) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(1170, 2532);

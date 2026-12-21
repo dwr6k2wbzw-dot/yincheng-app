@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../data/attendance_models.dart' show StaffEntry;
+import 'attendance_manage_screen.dart' show canEditStaffRate, editStaffPayRate;
 import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
@@ -40,6 +42,44 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
   String? _nameErr;
   bool _busy = false;
   StaffCreateResult? _done;
+  StaffEntry? _payEntry;
+  bool _rateSaved = false;
+
+  // 新增已成功才讀權限，讀取失敗也不能擋住一次性的邀請碼與密碼。
+  Future<void> _offerRate(StaffCreateResult created) async {
+    final m = widget.current;
+    final id = created.people[m.storeId];
+    if (!AppConfig.selfSignup || id == null || !m.isManager) return;
+    final repo = AppScope.of(context).repo;
+    try {
+      final staff = await repo.staffDirectory(m.storeId);
+      final entry = staff.where((e) => e.personId == id).firstOrNull;
+      if (!mounted || entry == null || !canEditStaffRate(context, m, entry)) return;
+      setState(() => _payEntry = entry);
+    } catch (_) {
+      // 之後仍可從員工資料設定薪資。
+    }
+  }
+
+  Future<void> _setRate(StaffEntry entry) async {
+    if (_busy || _rateSaved) return;
+    setState(() => _busy = true);
+    try {
+      final rates = await AppScope.of(context).repo.payRates(entry.personId);
+      if (!mounted) return;
+      if (rates.isNotEmpty) {
+        setState(() => _payEntry = null);
+        showMessage(context, '已有薪資紀錄，請從員工資料確認');
+        return;
+      }
+      final ok = await editStaffPayRate(context, membership: widget.current, entry: entry, others: rates);
+      if (ok && mounted) setState(() => _rateSaved = true);
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
   // 自訂身分（ops 0275，只有老闆）：從兼職能看的開始，一塊一塊多開或關掉。
   // 自訂的人多半不排班（例如會計），先放「只手動排班」：能打卡、自動排班不排他
   bool _custom = false;
@@ -124,6 +164,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       final r = await go();
       if (!mounted) return;
       setState(() => _done = r);
+      _offerRate(r);
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -314,12 +355,35 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       CopyButton(
           key: const Key('staff-add-copy'), text: _message(r), label: '複製給他的訊息', copied: '已複製，貼到 LINE', filled: true),
       const SizedBox(height: 8),
-      OutlinedButton(
-        key: const Key('staff-add-done'),
-        onPressed: () => Navigator.of(context).pop(true),
-        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
-        child: const Text('完成'),
-      ),
+      if (_rateSaved)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text('薪資已儲存', textAlign: TextAlign.center, style: TextStyle(color: AppColors.good)),
+        ),
+      Row(children: [
+        Expanded(
+          child: OutlinedButton(
+            key: const Key('staff-add-done'),
+            onPressed: _busy ? null : () => Navigator.of(context).pop(true),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            child: Text(_payEntry != null && !_rateSaved ? '稍後再設' : '完成'),
+          ),
+        ),
+        if (_payEntry != null && !_rateSaved) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: ReadOnlyGate(
+              label: '設定薪資',
+              child: OutlinedButton(
+                key: const Key('staff-add-pay'),
+                onPressed: _busy ? null : () => _setRate(_payEntry!),
+                style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                child: const Text('設定薪資'),
+              ),
+            ),
+          ),
+        ],
+      ]),
     ]);
   }
 
@@ -330,7 +394,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
         appBar: AppBar(
           title: Text(done == null ? '新增員工' : '新增好了'),
           // 新增好了：返回＝完成（名單要重讀）
-          leading: done == null ? null : BackButton(onPressed: () => Navigator.of(context).pop(true)),
+          leading: done == null ? null : BackButton(onPressed: () { if (!_busy) Navigator.of(context).pop(true); }),
         ),
         // 送出中整份表單不能改（結果頁照送出的內容顯示；Codex P2）
         body: done == null ? AbsorbPointer(absorbing: _busy, child: _form()) : _result(done),
@@ -340,7 +404,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       return PopScope<Object?>(
         canPop: false,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop) Navigator.of(context).pop(true);
+          if (!didPop && !_busy) Navigator.of(context).pop(true);
         },
         child: page,
       );

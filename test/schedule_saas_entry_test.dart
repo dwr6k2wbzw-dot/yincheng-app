@@ -21,6 +21,15 @@ void main() {
       expect(hint(manager: true, today: DateTime(2026, 12, 5)), '替大家填，或請大家 12/20 前自己填');
       expect(hint(manager: true, today: DateTime(2026, 12, 28)), '替大家填，或請大家 12/20 前自己填');
     });
+    test('店長從 12 月查看隔年 1 月，截止日隔天才改說法，保留代填', () {
+      String? managerHint(int day) => nextMonthRequestHint(
+          manager: true, today: DateTime(2026, 12, day, 23, 59),
+          viewMonth: dec, deadline: 20, showExpired: true);
+      expect(managerHint(20), '替大家填，或請大家 12/20 前自己填');
+      expect(managerHint(21), '12/20 已截止，店長仍可代填');
+      expect(nextMonthRequestHint(
+          manager: false, today: DateTime(2026, 12, 21), viewMonth: dec, deadline: 20, showExpired: true), isNull);
+    });
     test('只在看「這個月」的時候（看別的月份照原本的規則）', () {
       expect(hint(today: DateTime(2026, 12, 5), view: DateTime(2027, 1)), isNull);
       expect(hint(manager: true, today: DateTime(2026, 12, 5), view: DateTime(2026, 11)), isNull);

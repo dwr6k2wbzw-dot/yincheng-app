@@ -11,13 +11,14 @@ import 'start_actions.dart';
 /// 這裡只有不用連資料庫的部分，畫面在 lib/screens/start_todo.dart。
 class StartTodo {
   const StartTodo(this.id, this.icon, this.title, this.desc,
-      {required this.done, this.skipped = false, this.action});
+      {required this.done, this.skipped = false, this.action, this.scheduleStep});
   final String id;
   final IconData icon;
   final String title;
   final String desc;
   final bool done;
   final bool skipped;
+  final int? scheduleStep;
 
   /// 切到主畫面某個分頁的那幾件（營收、進貨、排班）；null＝開另一個畫面
   final StartAction? action;
@@ -54,6 +55,13 @@ const _focusFirst = {
 String startFocusKey(String storeId) => 'start_focus_$storeId';
 String startSkipKey(String storeId) => 'start_skip_$storeId';
 String startHiddenKey(String storeId) => 'start_todo_hidden_$storeId';
+String startShiftTimesKey(String storeId) => 'start_shift_times_$storeId';
+String startFirstPlanKey(String storeId) => 'start_first_plan_$storeId';
+
+/// 排班名單和 App 成員是兩件事。讀不到名單時保留檢查入口，不把邀請狀態當人數。
+typedef StartScheduleProgress = ({bool? hasStaff, bool timesConfirmed, bool firstPlan});
+const _scheduleSteps = ['roster', 'shiftTimes', 'schedule', 'firstPlan'];
+
 /// 「設好排班人力」：建店時店型範本已經先放了人數（ops 0152），資料庫一開始就「有」，
 /// 要老闆自己存過排班條件、套過範本或用 AI 改過才打勾（掌櫃全 10 情境重測 P2 #6-2）。跟其他幾件一樣記在這支手機
 String startStaffingOkKey(String storeId) => 'start_staffing_ok_$storeId';
@@ -74,6 +82,7 @@ List<StartTodo> buildStartTodos({
   String? storeKind,
   Set<String> skipped = const {},
   bool? staffingDone,
+  StartScheduleProgress? scheduleProgress,
   // 點單的店（ops 0278）：有沒有菜單了；null＝不是點單的店（照舊是線上訂位那兩件）
   bool? posMenu,
   // 點單的店：客人掃碼點餐打開了沒
@@ -82,6 +91,7 @@ List<StartTodo> buildStartTodos({
   bool? fixedCosts,
 }) {
   final acts = {for (final a in startActionsFor(m)) a.id: a};
+  final plan = focus == 'schedule' && m.role == Role.owner && acts.containsKey('schedule') ? scheduleProgress : null;
   final attLeft = att == null
       ? null
       : AttendanceSetupStatus.required.length - att.requiredDone;
@@ -100,8 +110,8 @@ List<StartTodo> buildStartTodos({
           done: s.page),
     ],
     // BIZ-1218 #19：新增員工資料不算，有人用邀請碼加入 App 才打勾
-    StartTodo('members', Icons.group_add_outlined, '邀請同事加入 App',
-        '員工資料建好以後，要用手機看班表、打卡的人再發邀請碼；有人加入才打勾',
+    StartTodo('members', Icons.group_add_outlined, plan == null ? '邀請同事加入 App' : '邀請同事加入 App（選做）',
+        plan == null ? '員工資料建好以後，要用手機看班表、打卡的人再發邀請碼；有人加入才打勾' : '要讓同事用手機查看班表時再邀請',
         done: s.members),
     if (acts['revenue'] case final a?)
       StartTodo('revenue', a.icon, '記第一筆營收', a.desc, done: revenue, action: a),
@@ -112,7 +122,15 @@ List<StartTodo> buildStartTodos({
       StartTodo('fixed', Icons.event_repeat_outlined, '填每月固定支出（2 分鐘）',
           '房租、水電、網路設一次，勞健保自動算；本月損益才完整',
           done: fixedCosts),
-    if (acts['schedule'] case final a?)
+    if (plan != null) ...[
+      StartTodo('roster', Icons.group_add_outlined, plan.hasStaff == null ? '確認排班人員' : '新增或匯入員工',
+          '可以先排班，薪資和邀請稍後再處理', done: plan.hasStaff == true),
+      StartTodo('shiftTimes', Icons.schedule, '確認班別與時段', '', done: plan.timesConfirmed),
+      StartTodo('schedule', Icons.tune, '設定每天需要幾人', '', done: staffingDone ?? false),
+      StartTodo('firstPlan', Icons.calendar_month_outlined, plan.firstPlan ? '第一張班表草稿' : '產生下月班表草稿',
+          plan.firstPlan ? '到班表查看或繼續編輯' : '先檢查缺班，公布後同事才看得到',
+          done: plan.firstPlan, action: plan.firstPlan ? acts['schedule'] : null),
+    ] else if (acts['schedule'] case final a?)
       StartTodo('schedule', a.icon, '設好排班人力', '每天要幾個人，之後按自動排班',
           done: staffingDone ?? s.staffing, action: a),
     if (acts.containsKey('attendance'))
@@ -133,7 +151,9 @@ List<StartTodo> buildStartTodos({
   final breakfast = (storeKind == 'other' && focus != 'booking') ||
       (posMenu == null && focus != null && focus != 'booking' && focus != 'all');
   // 點單的店：菜單一定先建（沒有菜單點不了單），選了「櫃檯點單、收錢」也是菜單先
-  final first = posMenu != null
+  final first = plan != null
+      ? _scheduleSteps
+      : posMenu != null
       ? ['menu', ...?_focusFirst[focus == 'booking' ? 'money' : focus], if (focus == null || focus == 'all') ...['revenue', 'purchases']]
       : _focusFirst[focus] ?? (breakfast ? const ['revenue', 'purchases'] : const <String>[]);
   int rank(StartTodo t) {
@@ -152,6 +172,7 @@ List<StartTodo> buildStartTodos({
       StartTodo(t.id, t.icon, t.title, t.desc,
           done: t.done,
           skipped: skipped.contains(t.id) && !t.done,
+          scheduleStep: plan != null && _scheduleSteps.contains(t.id) ? _scheduleSteps.indexOf(t.id) + 1 : null,
           action: t.action),
   ];
 }

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/vendor_check_service.dart';
@@ -104,6 +105,11 @@ void registerVendorCheckBrowserTests() {
       await tester.tap(find.text(_vendor));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
+      if (AppConfig.selfSignup) {
+        expect(_button('ok'), findsNothing);
+        expect(find.textContaining('才列入待匯款'), findsOneWidget);
+        await _tap(tester, 'paper');
+      }
       expect(find.text('0001'), findsOneWidget);
       expect(_button('finish'), findsNothing);
       await _tap(tester, 'skip');
@@ -157,6 +163,7 @@ void registerVendorCheckBrowserTests() {
       final member = _member(Role.manager);
       final service = VendorCheckService(membership: member, month: _month, repo: repo);
       await _show(tester, repo, member);
+      if (AppConfig.selfSignup) await _tap(tester, 'paper');
       expect(find.textContaining('沒有照片'), findsOneWidget);
       await _tap(tester, 'issue');
       await _tap(tester, 'submit', scroll: true);
@@ -293,6 +300,7 @@ void registerVendorCheckBrowserTests() {
       final member = _member(Role.owner);
       final service = VendorCheckService(membership: member, month: _month, repo: repo);
       await _show(tester, repo, member);
+      if (AppConfig.selfSignup) await _tap(tester, 'paper');
       await _tap(tester, 'camera', scroll: true);
       await _tap(tester, 'confirm');
       expect(find.text('開啟相機'), findsOneWidget);
