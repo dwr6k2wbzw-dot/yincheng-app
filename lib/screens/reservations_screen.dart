@@ -580,10 +580,15 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               border: Border.all(color: _calOpen ? AppColors.primary : AppColors.line, width: 1.2),
             ),
             child: Row(children: [
+              // 窄的手機（360 寬）放不下就縮小一點，不要折成「（今／日）」兩行（驗收 2026-12-22）
               Expanded(
-                child: Text(
-                    '${_day.month}月${_day.day}日 ${DateFormat('E', 'zh_TW').format(_day)}${_day == _today() ? '（今日）' : ''}',
-                    style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600, fontFeatures: tabular)),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(
+                      '${_day.month}月${_day.day}日 ${DateFormat('E', 'zh_TW').format(_day)}${_day == _today() ? '（今日）' : ''}',
+                      style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600, fontFeatures: tabular)),
+                ),
               ),
               if (_day != _today())
                 InkWell(

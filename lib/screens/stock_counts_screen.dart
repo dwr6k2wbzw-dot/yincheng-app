@@ -1155,7 +1155,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
             DropdownButton<int>(
               value: fraction,
               key: Key('count-fraction-${p.id}'),
-              style: widget.saas ? TextStyle(fontSize: AppType.small, color: AppColors.text) : null,
+              // 這個樣式會整個換掉預設的：要帶字型，不然網路補字還沒到時「開瓶剩幾成」整段空白（驗收 2026-12-22）
+              style: widget.saas ? AppFont.base.copyWith(fontSize: AppType.small, color: AppColors.text) : null,
               selectedItemBuilder: widget.saas
                   ? (_) => [
                       for (var i = 0; i <= 9; i++)

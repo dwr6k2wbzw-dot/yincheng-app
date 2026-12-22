@@ -221,6 +221,9 @@ ThemeData buildTheme(StorePalette p) {
       // 用「底線型」邊框（線本身不畫）：有內容時標籤會留在框裡面。
       // 原本用外框型，標籤會浮到上緣、一半跑出框外（2026-11-10）
       border: const UnderlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(AppRadius.md)), borderSide: BorderSide.none),
+      // 前後圖示固定 48：電腦上 Flutter 會縮成 40，搜尋欄的字就往下掉 4，跟放大鏡對不齊（手機本來就是 48；驗收 2026-12-22）
+      prefixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      suffixIconConstraints: const BoxConstraints(minWidth: 48, minHeight: 48),
     ),
     // 按鈕外形統一成圓角 md，跟右下角主按鈕、篩選鈕同一套（原本是 Material 預設的膠囊形，2026-11-10）
     // 公版：按鈕至少 44 高、手指點得到（修改清單 #40；兩家店照舊）

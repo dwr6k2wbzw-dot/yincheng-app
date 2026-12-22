@@ -1378,16 +1378,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _figure(String label, double v) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
-          ),
-        ]),
+        child: Padding(
+          padding: _figureGap,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+            ),
+          ]),
+        ),
       );
+
+  /// 一列三格的金額中間留一點空：月營收上百萬時每格都撐滿，手機上會黏成「$5,188,467$1,073,410」（驗收 2026-12-22）
+  static const _figureGap = EdgeInsetsDirectional.only(end: 8);
 
   /// 租金那一格的名字：「基底」是兩家店的說法，公版寫白話（試用報告 2026-12-02）
   static const _rentBaseLabel = AppConfig.selfSignup ? '房租（每月金額）' : '房租（基底）';
@@ -2780,25 +2786,28 @@ String _ratePct(double rate) {
       ];
 
   Widget _amount(String label, double v, Color dot, {String? sub}) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.circle, size: 8, color: dot),
-            const SizedBox(width: 6),
-            // 名稱太長（公版的營收分類最多 12 個字）時截掉，不要撐破那一欄
-            Flexible(
-              child: Text(label,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        child: Padding(
+          padding: _figureGap,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.circle, size: 8, color: dot),
+              const SizedBox(width: 6),
+              // 名稱太長（公版的營收分類最多 12 個字）時截掉，不要撐破那一欄
+              Flexible(
+                child: Text(label,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ),
+            ]),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(ntd(v), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
             ),
+            if (sub != null)
+              Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
           ]),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(ntd(v), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
-          ),
-          if (sub != null)
-            Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
-        ]),
+        ),
       );
 
 }

@@ -35,9 +35,11 @@ const startFocusChoices = [
   ('all', '都想先看看'),
 ];
 
-/// 點單的店（ops 0278）：第一個選項換成點單
-List<(String, String)> startFocusChoicesFor({bool pos = false}) =>
-    [for (final c in startFocusChoices) c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c];
+/// 點單的店（ops 0278）：第一個選項換成點單；這種店本來就沒有訂位分頁，「先不開訂位」不列（驗收 2026-12-22）
+List<(String, String)> startFocusChoicesFor({bool pos = false}) => [
+      for (final c in startFocusChoices)
+        if (!pos || c.$1 != 'walkin') c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c,
+    ];
 
 /// 選「現場、外帶為主」時一起記成略過的（畫面選的當下寫進略過清單，之後可以一件一件放回來）
 const walkinSkips = ['booking', 'page'];

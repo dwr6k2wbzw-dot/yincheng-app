@@ -149,7 +149,8 @@ class _CommunityDirectoryScreenState extends State<CommunityDirectoryScreen> wit
                           key: Key('community-dir-kind-${key ?? 'all'}'),
                           showCheckmark: false,
                           selectedColor: AppColors.primary,
-                          labelStyle: TextStyle(color: _kind == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                          labelStyle: AppFont.base
+                              .copyWith(color: _kind == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
                           shape: const StadiumBorder(),
                           label: Text(label),
                           selected: _kind == key,

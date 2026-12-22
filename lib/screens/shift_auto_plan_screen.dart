@@ -1324,7 +1324,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           title: Text('自動排 ${_m.month} 月班表'),
           actions: [
             if (ready)
-              appBarAction(icon: Icons.tune, label: '排班條件', onPressed: _busy ? null : _openRules),
+              appBarAction(icon: Icons.tune, label: '排班條件', stacked: true, onPressed: _busy ? null : _openRules), // 上圖下字，標題才放得下
           ],
         ),
         body: _error != null

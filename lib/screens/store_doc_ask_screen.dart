@@ -994,6 +994,8 @@ class _Composer extends StatelessWidget {
                               : '打字問（也可以用鍵盤上的麥克風）',
                   counterText: '',
                   isDense: true,
+                  // 公版：跟旁邊的按鈕一樣高（原本只有一行字高，字貼著上下邊、不好點；驗收 2026-12-22）
+                  contentPadding: AppConfig.selfSignup ? const EdgeInsets.symmetric(horizontal: 14, vertical: 12) : null,
                 ),
               ),
             ),

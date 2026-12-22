@@ -467,7 +467,10 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
   /// 每天不同：一天一列，點了設時間
   List<Widget> _dayRows() => [
         for (var d = 1; d <= 7; d++)
-          ListTile(
+          // 卡片有底色：自己放一層透明的 Material，按下去的水波紋才看得到
+          Material(
+              type: MaterialType.transparency,
+              child: ListTile(
             key: Key('hours-row-$d'),
             contentPadding: EdgeInsets.zero,
             minTileHeight: 48,
@@ -487,7 +490,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                             : null)),
             trailing: _closed.contains(d) || !_owner ? null : const Icon(Icons.chevron_right),
             onTap: _closed.contains(d) || !_owner || _saving ? null : () => _editDay(d),
-          ),
+          )),
       ];
 
   @override
