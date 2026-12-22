@@ -45,6 +45,21 @@ class _CheckRepo extends DemoRepository {
   }
 }
 
+/// 兩家廠商、各一張整數金額：測一鍵帶入和「下一家」
+class _TwoVendors extends _CheckRepo {
+  _TwoVendors() : super(2);
+
+  @override
+  Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async => [
+    for (final (i, amount) in const [(1, 1200.0), (2, 800.0)])
+      Purchase(
+        id: 'two-$i', purchaseDate: DateTime(2026, 11, i), categoryCode: 'food',
+        supplierName: '試算$i號行', vendorSlipNo: '010$i', amount: amount,
+        paidBy: 'vendor', reconciled: false, source: 'app',
+      ),
+  ];
+}
+
 Membership _member(Role role) => Membership(
   storeId: 'test-store', storeName: '測試店', role: role, displayName: '測試者',
 );
@@ -308,6 +323,42 @@ void registerVendorCheckBrowserTests() {
       await tester.pumpAndSettle();
       expect((await service.load(_vendor)).enabled, isFalse);
       expect(find.text('0001'), findsOneWidget);
+      await _close(tester);
+    });
+
+    testWidgets('請款跟進貨一樣：點一下帶入金額，確認完直接接下一家（兩家店也有，老闆 2026-12-22）', (tester) async {
+      _phone(tester, width: 390, height: 844);
+      final repo = _TwoVendors();
+      final member = _member(Role.owner);
+      Finder quick(String id) => find.byKey(Key('vendor-quick-$id'));
+      String amount() => tester.widget<TextField>(find.descendant(of: quick('amount'), matching: find.byType(TextField))).controller!.text;
+      await _show(tester, repo, member, overview: true);
+      await tester.tap(find.byKey(const ValueKey('vendor-check-fill-試算1號行')));
+      await tester.pumpAndSettle();
+      expect(amount(), isEmpty);
+      expect(find.text(r'跟進貨合計一樣：$1,200'), findsOneWidget);
+      await tester.tap(quick('use-book'));
+      await tester.pumpAndSettle();
+      expect(amount(), '1200');
+      expect(quick('use-book'), findsNothing, reason: '已經一樣了，不用再出現');
+      await tester.tap(quick('approve'));
+      await tester.pumpAndSettle();
+      await tester.tap(quick('confirm'));
+      await tester.pumpAndSettle();
+      final service = VendorCheckService(membership: member, month: _month, repo: repo);
+      expect((await service.load('試算1號行')).quickCents, 120000);
+      expect(find.text('下一家：試算2號行'), findsOneWidget);
+      await _tap(tester, 'next');
+      await tester.pumpAndSettle();
+      expect(find.text(r'跟進貨合計一樣：$800'), findsOneWidget);
+      await tester.tap(quick('use-book'));
+      await tester.pumpAndSettle();
+      await tester.tap(quick('approve'));
+      await tester.pumpAndSettle();
+      if (quick('confirm').evaluate().isNotEmpty) await tester.tap(quick('confirm'));
+      await tester.pumpAndSettle();
+      expect((await service.load('試算2號行')).quickCents, 80000);
+      expect(find.textContaining('下一家：'), findsNothing, reason: '都確認完了');
       await _close(tester);
     });
 

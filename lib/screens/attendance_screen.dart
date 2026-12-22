@@ -90,7 +90,7 @@ class AttendanceCard extends StatefulWidget {
   const AttendanceCard(
       {super.key, required this.membership, required this.data, required this.codeTimes, this.onPeopleChanged, this.alwaysOpen = false});
   final Membership membership;
-  /// 一直攤開、不放收合箭頭（公版：這張卡移到班表下面的時候；操作驗收 2026-12-22）
+  /// 一直攤開、不放收合箭頭（這張卡移到班表下面的時候；操作驗收 2026-12-22）
   final bool alwaysOpen;
   final ShiftMonth data; // 補登「從班表帶入」用
   final Map<String, String> codeTimes;

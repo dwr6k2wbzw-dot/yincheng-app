@@ -249,10 +249,11 @@ class _RevenueScreenState extends State<RevenueScreen> {
               onPressed: _openImport),
       ]);
 
-  /// 公版：這個月合計、登記幾天、平均一天多少（原本營收頁看不到本月合計，要回總覽看；操作驗收 2026-12-22）。
-  /// 已扣退款／折讓，跟總覽同一個數字
-  Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today) {
-    final days = list.where((e) => !e.bizDate.isAfter(today)).length;
+  /// 這個月合計、登記幾天、平均一天多少（原本營收頁看不到本月合計，要回總覽看；操作驗收 2026-12-22，兩家店也開）。
+  /// 已扣退款／折讓、含另計的活動收入 [events]（null＝讀不到，不寫合計），跟總覽同一個數字；
+  /// 整天沒做生意（全是 0）的日子不算進平均
+  Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double? events) {
+    final days = list.where((e) => !e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)).length;
     final sum = list.fold<double>(0, (a, e) => a + e.received - e.refundTotal);
     final now = bizMonth();
     final title = month.year == now.year && month.month == now.month ? '本月營收' : '${month.month} 月營收';
@@ -265,11 +266,15 @@ class _RevenueScreenState extends State<RevenueScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(ntd(sum.round()),
-                  style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
-            ),
+            if (events == null)
+              Text('合計讀不到，往下拉再試一次', style: muted.copyWith(color: AppColors.warn))
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(ntd((sum + events).round()),
+                    style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
+              ),
+            if (events != null && events != 0) Text('含活動收入 ${ntd(events.round())}', style: muted),
           ]),
         ),
         if (days > 0)
@@ -356,7 +361,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
     final monthEnd = DateTime(month.year, month.month + 1, 0);
     // 星期平均（本月／近 4 週／近 12 週）以今天為準，不跟著切換的月份
     final weekFrom = today.subtract(const Duration(days: 84));
-    final (list, week, last, ichef, first, lines) = await (
+    final (list, week, last, ichef, first, lines, all) = await (
       repo.revenueEntriesBetween(id, month, monthEnd),
       repo.revenueEntriesBetween(id, weekFrom, DateTime(today.year, today.month + 1, 0)),
       _excelSynced ? repo.lastExcelSync(id) : Future<DateTime?>.value(),
@@ -365,8 +370,14 @@ class _RevenueScreenState extends State<RevenueScreen> {
       repo.firstRevenueDate(id),
       // 用自己分類的店（ops 0185）：每天的收款方式、營收分類照自己的
       repo.revenueLines(id),
+      // 兩家店的日報表有另計的「活動收入」（不在每天那幾列）：月合計要含它，才跟總覽的本月營收一樣
+      // 讀不到是 null：合計那一格直接說讀不到，不能當成沒有活動收入、少算了還看不出來（Codex P2）
+      AppConfig.selfSignup
+          ? Future<List<DailyRevenue>?>.value(const [])
+          : repo.dailyRevenueBetween(id, month, monthEnd, withEvents: true).then<List<DailyRevenue>?>((v) => v, onError: (_) => null),
     ).wait;
-    return _RevenueData(month, list, week, last, ichef, first, lines);
+    final events = all?.where((r) => r.event).fold<double>(0, (a, r) => a + r.revenue);
+    return _RevenueData(month, list, week, last, ichef, first, lines, events);
   }
 
   Future<List<ItemSale>> _itemsFor(DateTime d) =>
@@ -535,15 +546,19 @@ class _RevenueScreenState extends State<RevenueScreen> {
               ]);
             }
             // 列表上方：月份切換＋同步說明（若有）＋星期平均＋這個月的品項累計
+            final total = list.isNotEmpty && AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue')
+                ? _monthTotal(data.month, list, today, data.events)
+                : null;
             final headers = <Widget>[
               nav,
               // 固定佔一格：載入條出現、消失時，下面的卡片位置不變，品項累計才不會被重建、重查
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
+              // 兩家店也有這個月的合計（老闆 2026-12-22）：沒有公版那排按鈕，直接放在月份下面
+              if (!AppConfig.selfSignup && total != null) total,
               if (banner != null) banner,
               if (AppConfig.selfSignup && (_canWrite || _canImport)) _toolbar(),
               if (_canExportOnly) _exportEntry(),
-              if (AppConfig.selfSignup && list.isNotEmpty && AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
-                _monthTotal(data.month, list, today),
+              if (AppConfig.selfSignup && total != null) total,
               // 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：老闆、店長可以勾選、看差額、重算
               if (widget.membership.isManager && deliveryFeeMismatches(data.entries, data.lines).isNotEmpty)
                 _feeMismatchCard(data),
@@ -625,7 +640,7 @@ class _FeePick {
 }
 
 class _RevenueData {
-  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines);
+  const _RevenueData(this.month, this.entries, this.week, this.last, this.ichef, this.first, this.lines, this.events);
   final DateTime month;
   /// 這個月的每日營收（新到舊）
   final List<RevenueEntry> entries;
@@ -638,6 +653,8 @@ class _RevenueData {
   final DateTime? first;
   /// 這家店的收款方式、營收分類（ops 0185；沒有＝空的，照原本的固定欄位）
   final RevenueLineSet lines;
+  /// 這個月另計的活動收入（只有兩家店的日報表有；列表只列每天的，月合計要加上）；null＝讀不到
+  final double? events;
 }
 
 /// 一天的收款合計 vs 分類合計（列表和日結明細同一套）

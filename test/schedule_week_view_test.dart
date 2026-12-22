@@ -80,7 +80,8 @@ void main() {
       expect(names.data, contains('${part.shortLabel}（18:00-01:30）'));
       expect(names.maxLines, isNull);
       expect(tester.widget<Text>(off).data, contains(full.last.shortLabel));
-      expect(tester.getTopLeft(attendance).dy, greaterThan(tester.getBottomLeft(off).dy));
+      // 手機高度：排好的月份先看到格子，打卡薪資在班表下面（還沒捲到就沒建立）
+      if (size.height > 2000) expect(tester.getTopLeft(attendance).dy, greaterThan(tester.getBottomLeft(off).dy));
       expect(find.byKey(const Key('schedule-shortages')), findsNothing);
     }
     await tester.tap(find.byKey(const Key('schedule-publish')));
@@ -114,18 +115,44 @@ void main() {
     for (final size in const [Size(1200, 4000), Size(390, 844)]) {
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(title, 300, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
       expect(card, findsOneWidget);
       expect(find.descendant(of: card, matching: find.byIcon(Icons.event_busy_outlined)), findsOneWidget);
       expect(find.descendant(of: card, matching: find.byIcon(Icons.chevron_right)), findsWidgets);
       expect(hint, findsOneWidget);
       expect(tester.getTopLeft(hint).dy, greaterThan(tester.getTopLeft(title).dy));
-      expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(find.text('打卡・薪資')).dy));
+      // 手機高度捲到這張卡時，上面那張可能已經捲出畫面、不在了，順序在高的畫面比
+      if (size.height > 2000) {
+        expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(find.text('打卡・薪資')).dy));
+      }
       expect(find.ancestor(of: title, matching: find.byType(TextButton)), findsNothing);
     }
     await tester.ensureVisible(hint);
     await tester.tap(hint);
     await tester.pumpAndSettle();
     expect(find.text('$next 月指休／可以上'), findsOneWidget);
+  });
+
+  testWidgets('排好的月份：老闆打開先看到格子，打卡薪資、填指休在下面，自己那一列標金色（兩家店也一樣，老闆 2026-12-22）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    rememberScheduleMonth(m.storeId, bizMonth());
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, bizToday())))!;
+    final me = sm.people.firstWhere((p) => p.userId != null && p.userId == repo.currentUserId);
+    final other = sm.people.firstWhere((p) => p.active && p.isFull && p.id != me.id);
+    await _pump(tester, repo, m, allowWeekView: false);
+    double top(Finder f) => tester.getTopLeft(f.first).dy;
+    final grid = find.text('正職');
+    expect(top(find.text('打卡・薪資')), greaterThan(top(grid)));
+    expect(top(find.textContaining('月指休／可以上的日子')), greaterThan(top(grid)));
+    // 圖例緊跟著格子，在那幾張卡前面
+    expect(top(find.text('兼職時段')), lessThan(top(find.text('打卡・薪資'))));
+    // 卡片攤開，不用再點一下才看到按鈕
+    expect(find.widgetWithText(OutlinedButton, '出勤管理'), findsOneWidget);
+    Color? name(ShiftPerson p) => tester.widget<Text>(find.text(p.shortLabel).first).style?.color;
+    expect(name(me), AppColors.primary);
+    expect(name(other), isNot(AppColors.primary));
   });
 
   testWidgets('兩家店（沒有開週檢視）：沒有月／週切換', (tester) async {
