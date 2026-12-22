@@ -93,7 +93,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
                   children: [
                     if (!_canEdit) ...[
-                      Text('僅老闆、店長可改菜單。長按櫃檯餐點可標記賣完。', style: TextStyle(color: AppColors.muted)),
+                      Text('僅老闆、店長可改菜單。在點單長按餐點可標記賣完。', style: TextStyle(color: AppColors.muted)),
                       const SizedBox(height: 16),
                     ],
                     _sectionTitle(
@@ -203,7 +203,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             const SheetTitle('「常用」的順序'),
-            Text('拖曳調整櫃檯首頁順序。', style: TextStyle(color: AppColors.muted)),
+            Text('拖曳調整點單第一頁的順序。', style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 8),
             Flexible(
               child: ReorderableListView(
@@ -627,7 +627,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                             key: const Key('pos-item-featured'),
                             contentPadding: EdgeInsets.zero,
                             title: const Text('常用'),
-                            subtitle: const Text('放在櫃檯第一頁「常用」'),
+                            subtitle: const Text('放在點單第一頁「常用」'),
                             value: featured,
                             onChanged: (v) => set(() => featured = v)),
                         SwitchListTile(

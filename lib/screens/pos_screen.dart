@@ -1325,6 +1325,11 @@ class _PosScreenState extends State<PosScreen>
         final o = _orders.where((o) => o.id == l.id).firstOrNull;
         if (o != null) _openOrder(o);
       };
+    } else if (board && _tab == PosBoardTab.unpaid && unpaid.isNotEmpty) {
+      // 待收款那一格：寫還有幾張沒收、一共多少
+      icon = Icons.payments_outlined;
+      text = '還沒收錢 ${unpaid.length} 張，共 ${ntd(unpaid.fold<int>(0, (s, o) => s + o.total))}';
+      color = AppColors.muted;
     } else if (board) {
       final making = boardOrders(_orders, PosBoardTab.active, today);
       final now = DateTime.now();
@@ -2599,7 +2604,7 @@ class _PosScreenState extends State<PosScreen>
                   Text(o.whoText,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 22 * s, height: 1.25, fontWeight: AppFont.heading)),
+                      style: TextStyle(fontSize: 20 * s, height: 1.25, fontWeight: AppFont.heading)),
                   SizedBox(height: 2 * s),
                   Text(meta, style: TextStyle(fontSize: math.max(14, 15 * s), color: metaColor)),
                 ]),
