@@ -80,7 +80,8 @@ void main() {
       expect(names.data, contains('${part.shortLabel}（18:00-01:30）'));
       expect(names.maxLines, isNull);
       expect(tester.widget<Text>(off).data, contains(full.last.shortLabel));
-      expect(tester.getTopLeft(attendance).dy, greaterThan(tester.getBottomLeft(off).dy));
+      // 手機高度：排好的月份先看到格子，打卡薪資在班表下面（還沒捲到就沒建立）
+      if (size.height > 2000) expect(tester.getTopLeft(attendance).dy, greaterThan(tester.getBottomLeft(off).dy));
       expect(find.byKey(const Key('schedule-shortages')), findsNothing);
     }
     await tester.tap(find.byKey(const Key('schedule-publish')));
@@ -113,6 +114,8 @@ void main() {
     final hint = find.descendant(of: card, matching: find.textContaining('替大家填，或請大家 ${now.month}/'));
     for (final size in const [Size(1200, 4000), Size(390, 844)]) {
       tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(title, 300, scrollable: find.byType(Scrollable).first);
       await tester.pumpAndSettle();
       expect(card, findsOneWidget);
       expect(find.descendant(of: card, matching: find.byIcon(Icons.event_busy_outlined)), findsOneWidget);

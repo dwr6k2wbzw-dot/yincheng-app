@@ -250,8 +250,9 @@ class _RevenueScreenState extends State<RevenueScreen> {
       ]);
 
   /// 這個月合計、登記幾天、平均一天多少（原本營收頁看不到本月合計，要回總覽看；操作驗收 2026-12-22，兩家店也開）。
-  /// 已扣退款／折讓、含另計的活動收入 [events]，跟總覽同一個數字；整天沒做生意（全是 0）的日子不算進平均
-  Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double events) {
+  /// 已扣退款／折讓、含另計的活動收入 [events]（null＝讀不到，不寫合計），跟總覽同一個數字；
+  /// 整天沒做生意（全是 0）的日子不算進平均
+  Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today, double? events) {
     final days = list.where((e) => !e.bizDate.isAfter(today) && (e.received != 0 || e.guests > 0)).length;
     final sum = list.fold<double>(0, (a, e) => a + e.received - e.refundTotal);
     final now = bizMonth();
@@ -265,12 +266,15 @@ class _RevenueScreenState extends State<RevenueScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             const SizedBox(height: 2),
-            FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(ntd((sum + events).round()),
-                  style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
-            ),
-            if (events != 0) Text('含活動收入 ${ntd(events.round())}', style: muted),
+            if (events == null)
+              Text('合計讀不到，往下拉再試一次', style: muted.copyWith(color: AppColors.warn))
+            else
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(ntd((sum + events).round()),
+                    style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
+              ),
+            if (events != null && events != 0) Text('含活動收入 ${ntd(events.round())}', style: muted),
           ]),
         ),
         if (days > 0)
@@ -367,11 +371,12 @@ class _RevenueScreenState extends State<RevenueScreen> {
       // 用自己分類的店（ops 0185）：每天的收款方式、營收分類照自己的
       repo.revenueLines(id),
       // 兩家店的日報表有另計的「活動收入」（不在每天那幾列）：月合計要含它，才跟總覽的本月營收一樣
+      // 讀不到是 null：合計那一格直接說讀不到，不能當成沒有活動收入、少算了還看不出來（Codex P2）
       AppConfig.selfSignup
-          ? Future.value(const <DailyRevenue>[])
-          : repo.dailyRevenueBetween(id, month, monthEnd, withEvents: true).catchError((_) => <DailyRevenue>[]),
+          ? Future<List<DailyRevenue>?>.value(const [])
+          : repo.dailyRevenueBetween(id, month, monthEnd, withEvents: true).then<List<DailyRevenue>?>((v) => v, onError: (_) => null),
     ).wait;
-    final events = all.where((r) => r.event).fold<double>(0, (a, r) => a + r.revenue);
+    final events = all?.where((r) => r.event).fold<double>(0, (a, r) => a + r.revenue);
     return _RevenueData(month, list, week, last, ichef, first, lines, events);
   }
 
@@ -648,8 +653,8 @@ class _RevenueData {
   final DateTime? first;
   /// 這家店的收款方式、營收分類（ops 0185；沒有＝空的，照原本的固定欄位）
   final RevenueLineSet lines;
-  /// 這個月另計的活動收入（只有兩家店的日報表有；列表只列每天的，月合計要加上）
-  final double events;
+  /// 這個月另計的活動收入（只有兩家店的日報表有；列表只列每天的，月合計要加上）；null＝讀不到
+  final double? events;
 }
 
 /// 一天的收款合計 vs 分類合計（列表和日結明細同一套）

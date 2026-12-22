@@ -28,6 +28,7 @@ class _Repo extends DemoRepository {
   final ranges = <String>[]; // 每次查每日營收的期間
   final itemMonths = <String>[]; // 每次查品項累計的月份
   double event = 0; // 日報表另計的活動收入（每個月 1 號一筆）
+  bool eventFails = false;
   // 來客 0：星期平均不顯示客單，金額大字在畫面上只出現在每日清單
   final entries = [
     RevenueEntry(id: 'a', bizDate: DateTime(_init.year, _init.month, 1), cash: 1111, guests: 0, source: 'import'),
@@ -47,10 +48,14 @@ class _Repo extends DemoRepository {
   }
 
   @override
-  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async => [
-        for (final e in await revenueEntriesBetween(storeId, from, to)) DailyRevenue(e.bizDate, e.received, e.guests),
-        if (withEvents && event != 0) DailyRevenue(from, event, 0, event: true),
-      ];
+  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async {
+    if (withEvents && eventFails) throw Exception('連不上');
+    return [
+      for (final e in entries)
+        if (!e.bizDate.isBefore(from) && !e.bizDate.isAfter(to)) DailyRevenue(e.bizDate, e.received, e.guests),
+      if (withEvents && event != 0) DailyRevenue(from, event, 0, event: true),
+    ];
+  }
 
   @override
   Future<DateTime?> firstRevenueDate(String storeId) async => DateTime(2025, 3, 1);
@@ -83,11 +88,13 @@ final _total = find.byKey(const Key('revenue-month-total'));
 int _listed(int amount) =>
     find.text(ntd(amount)).evaluate().length - find.descendant(of: _total, matching: find.text(ntd(amount))).evaluate().length;
 
-Future<_Repo> _pump(WidgetTester tester, {double event = 0}) async {
+Future<_Repo> _pump(WidgetTester tester, {double event = 0, bool eventFails = false}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = _Repo()..event = event;
+  final repo = _Repo()
+    ..event = event
+    ..eventFails = eventFails;
   final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -160,6 +167,17 @@ void main() {
     expect(on(ntd(2722)), findsOneWidget);
   });
 
+  testWidgets('活動收入讀不到：說合計讀不到，不能少算了還當成對的；下拉重讀就好（Codex P2）', (tester) async {
+    final repo = await _pump(tester, event: 500, eventFails: true);
+    expect(find.descendant(of: _total, matching: find.text('合計讀不到，往下拉再試一次')), findsOneWidget);
+    expect(find.descendant(of: _total, matching: find.text(ntd(1111))), findsNothing);
+    expect(_listed(1111), 1, reason: '每天的照樣看得到');
+    repo.eventFails = false;
+    await tester.fling(find.byType(ListView).first, const Offset(0, 600), 1500);
+    await tester.pumpAndSettle();
+    expect(find.descendant(of: _total, matching: find.text(ntd(1611))), findsOneWidget);
+  });
+
   testWidgets('沒有活動收入就不寫那一行', (tester) async {
     await _pump(tester);
     expect(find.descendant(of: _total, matching: find.text(ntd(1111))), findsOneWidget);
@@ -227,6 +245,7 @@ void main() {
     expect(tester.widget<RevenueScreen>(find.byType(RevenueScreen)).membership.storeId, 'yc');
     expect(find.text(_label(prev2)), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
+    state.stopRoleWatch(); // 每 2 分鐘檢查身分的計時器，平常登出才停
   }, timeout: const Timeout(Duration(seconds: 90)));
 }
 
