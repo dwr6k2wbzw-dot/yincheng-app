@@ -76,3 +76,26 @@ jobs:
             echo "::error title=build::${msg}"
           fi
           exit $rc
+  # 客人看得到的頁面、同意頁、平台後台：每個欄位、網址參數都塞攻擊碼，一段都不能執行；頁面自己的程式不能被安全規則擋到（資安檢查 2026-12-22）
+  page-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.48.2
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" # 用機器上本來就有的 Chrome
+      - name: 塞攻擊碼
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          set +e
+          node tool/book_check/xss_check.cjs > xss.txt 2>&1
+          rc=$?; cat xss.txt
+          if [ $rc -ne 0 ]; then
+            msg=$(grep -E "✗|rror" xss.txt | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=page-security::${msg}"
+          fi
+          exit $rc

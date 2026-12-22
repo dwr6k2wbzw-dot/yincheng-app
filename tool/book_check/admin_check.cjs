@@ -21,7 +21,7 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     p.on('pageerror', (e) => p.errs.push(String(e)));
     await ctx.route('**/*', (r) => {
       const u = new URL(r.request().url());
-      if (u.pathname.endsWith('/supabase.min.js')) return r.fulfill({ contentType: 'text/javascript', body: mock });
+      if (u.pathname.endsWith('supabase.min.js')) return r.fulfill({ contentType: 'text/javascript', body: mock });
       if (u.hostname === 'admin.test' && u.pathname === '/zg-admin.html') return r.fulfill({ contentType: 'text/html; charset=utf-8', body: PAGE });
       return r.fulfill({ status: 404, body: '' });
     });

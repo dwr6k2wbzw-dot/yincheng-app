@@ -81,9 +81,11 @@ python3 tool/saas_check.py legal "$out/order"
 rm -rf "$out/call" && mkdir -p "$out/call" && cp tool/call/index.html "$out/call/"
 sed -i "s#__SUPABASE_URL__#demo#; s#__SUPABASE_KEY__#demo#" "$out/call/index.html"
 python3 tool/saas_check.py legal "$out/call"
+# 客人頁只准執行頁面自己的程式（tool/csp.py，跟 deploy.yml 正式那一份一樣；資安檢查 2026-12-22）
+python3 tool/csp.py "$out/book/index.html" "$out/book/cancel.html" "$out/order/index.html" "$out/call/index.html"
 # 僅預覽分支提供假資料後台。載入本機模擬器並移除正式連線設定。
 if [[ "$base" == */preview/* ]]; then
-  sed -e 's#<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>#<script src="zg_admin_mock.js"></script>#' \
+  sed -e 's#<script src="./zg-admin-supabase.min.js?v=2.49.4"></script>#<script src="zg_admin_mock.js"></script>#' \
       -e 's#\./zg-admin\.\(html\|webmanifest\)"#./zg-admin-demo.\1"#; s#\./saas/#./#g' \
       -e 's#>平台後台</span>#>示範後台</span>#' \
       -e 's#id="signout" hidden>登出<#id="signout" hidden>重設<#' \
@@ -101,4 +103,5 @@ if [[ "$base" == */preview/* ]]; then
     echo "::error::預覽後台未完整切換為假資料"
     exit 1
   fi
+  python3 tool/csp.py "$out/zg-admin-demo.html"
 fi

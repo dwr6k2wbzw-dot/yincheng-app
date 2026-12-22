@@ -646,6 +646,9 @@ window.ycLoadTesseract = function () {
     ycTesseractDownload = new Promise(function (ok, bad) {
       var sc = document.createElement('script');
       sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+      // 內容的指紋：外面那個網站的檔案被換掉就不執行（換版本要一起換；資安檢查 2026-12-22）
+      sc.integrity = 'sha384-GJqSu7vueQ9qN0E9yLPb3Wtpd7OrgK8KmYzC8T1IysG1bcvxvIO4qtYR/D3A991F';
+      sc.crossOrigin = 'anonymous';
       function fail() {
         clearTimeout(timeout);
         sc.remove();
