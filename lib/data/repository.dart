@@ -336,6 +336,9 @@ abstract class Repository {
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 最近填的租金（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month);
+
+  /// 手機裡存的上次結果：null＝沒讀過；`(null,)`＝讀過，沒有填過租金
+  ((double, DateTime)?,)? peekLatestRent(String storeId, DateTime month) => null;
   /// ops 0206：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
   Future<BreakevenLines?> breakevenLines(String storeId);
   BreakevenLines? peekBreakevenLines(String storeId) => null;
@@ -413,6 +416,9 @@ abstract class Repository {
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
   /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
   Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
+  /// 校對過的月份，哪幾筆進貨的廠商名字跟現在的設定不一樣（ops 0336；進貨 id → 校對當時的名字）
+  Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
+
   /// 這筆進貨的成本算到下個月／改回原本的月份（ops 0187）
   Future<void> setPurchaseNextMonth(String purchaseId, bool on);
   /// 上個月進貨、成本算到這個月的合計（ops 0187；讀不到算 0）

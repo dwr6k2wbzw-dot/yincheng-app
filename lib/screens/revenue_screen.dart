@@ -25,6 +25,9 @@ import 'revenue_import_screen.dart';
 import 'revenue_lines_screen.dart';
 import '../widgets/read_only.dart';
 
+/// 匯入的那一天（日報表 Excel、POS 報表檔案）：正職只能看
+bool _importedRow(RevenueEntry e) => e.source == 'import' || e.fileImportId != null;
+
 /// 每日營收：列表＋手動登記／修改。老闆／店長／正職可手動登記暫記（source=app）；
 /// 營收以 Dropbox 日報表為準，匯入同一天會自動覆蓋暫記。Excel 匯入的那筆只有老闆／店長能改。
 class RevenueScreen extends StatefulWidget {
@@ -129,7 +132,8 @@ class _RevenueScreenState extends State<RevenueScreen> {
 
   /// 這一天點進去改得了嗎：匯入的資料只有老闆、店長能改（GPT63B-10：正職在日結明細看到「修改」，按進去才說不能改；
   /// 跟修改頁的 `_readOnly` 同一套）
-  bool _canEditRow(RevenueEntry e) => _canOpenRow(e) && !(e.source == 'import' && !widget.membership.isManager);
+  /// 檔案匯入（POS 報表、Excel 搬家）的也算匯入：資料庫一樣只收老闆、店長改（GPT CR-AC-25）
+  bool _canEditRow(RevenueEntry e) => _canOpenRow(e) && (widget.membership.isManager || !_importedRow(e));
 
   /// 營收搬家（ops 0168）：老闆、店長匯入過去的營收、匯出。老闆 2026-11-27：公版功能只在公版（自助註冊那一份）出現，
   /// 隱城／小城外這一份畫面不變
@@ -703,7 +707,7 @@ class _RevenueTile extends StatelessWidget {
                 Text(
                   '${StoreFeatures.guestsOff(storeId) ? '' : '${_guestText(e.guests)}${avg == null ? '' : '・客單 ${ntd(avg.round())}'}'}'
                   // 來源：只有接了日報表的店才分 Excel／App（試用報告 2026-12-02：公版以 App 登記為準，標「App」看不懂）
-                  '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (e.source == 'import' ? '・匯入' : '')}'
+                  '${ichef ? '・iCHEF' : StoreFeatures.ofStore(storeId).excelSynced ? (e.source == 'import' ? '・Excel' : '・App') : (_importedRow(e) ? '・匯入' : '')}'
                   '${noLines ? '・未填分類' : mismatch ? _gapMark(e, d.gap) : ''}',
                   style: TextStyle(
                       color: mismatch && (e.gapPending || e.gapReason == null) ? AppColors.warn : AppColors.muted,
@@ -1193,7 +1197,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   String get _saleLabel => AppConfig.selfSignup ? '營業收入明細（選填：填了才看得到各類占比）' : '營業收入明細';
 
   /// Excel 匯入的那筆，只有老闆／店長能改；正職打開只能看
-  bool get _readOnly => _existing?.source == 'import' && !widget.membership.isManager;
+  bool get _readOnly => _existing != null && _importedRow(_existing!) && !widget.membership.isManager;
 
   /// 小城外有 iCHEF 的日子：現金＝iCHEF 現金＋咖啡＋拉麵（老闆 2026-11-14），不用手動填。
   /// 資料庫 0096 每次寫入都從 iCHEF 現金重算，所以重存、改、清空咖啡拉麵都不會重複加
@@ -1750,7 +1754,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         title: const Text('營業日'),
         subtitle: Text(
           // 跟下面的按鈕叫同一個名字（第四批驗收 2026-12-03：上面寫儲存、按鈕寫更新）
-          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '${bizCutoffText()}前算前一個營業日',
+          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : _existing!.fileImportId != null ? '檔案匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '${bizCutoffText()}前算前一個營業日',
           style: TextStyle(fontSize: AppType.small, color: editing ? AppColors.warn : null),
         ),
         trailing: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(_date!), style: const TextStyle(fontSize: AppType.title)),
@@ -1766,7 +1770,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
                   context: context,
                   initialDate: _date!,
                   firstDate: limited ? DateTime(today.year, today.month, today.day - 1) : DateTime(2025),
-                  lastDate: DateTime.now().add(const Duration(days: 1)),
+                  // 正職最晚登記到今天（資料庫 ops 0336 也擋；GPT CR-AC-26：原本能選明天，送出才失敗）
+                  lastDate: widget.membership.isManager ? DateTime.now().add(const Duration(days: 1)) : today,
                 );
                 if (p != null) {
                   setState(() => _loading = true);

@@ -1114,10 +1114,18 @@ class SupabaseRepository implements Repository {
         .order('period_month', ascending: false)
         .limit(1)
         .maybeSingle();
-    final a = r?['amount'], m = DateTime.tryParse('${r?['period_month']}');
-    if (a is! num || m == null) return null;
-    return (a.toDouble(), DateTime(m.year, m.month));
+    return _remember(_ck('latestrent', [storeId, _mk(month)]), {'r': r}, _parseLatestRent).$1;
   }
+
+  static ((double, DateTime)?,) _parseLatestRent(dynamic raw) {
+    final r = (raw as Map)['r'] as Map?;
+    final a = r?['amount'], m = DateTime.tryParse('${r?['period_month']}');
+    return (a is num && m != null ? (a.toDouble(), DateTime(m.year, m.month)) : null,);
+  }
+
+  @override
+  ((double, DateTime)?,)? peekLatestRent(String storeId, DateTime month) =>
+      _peek(_ck('latestrent', [storeId, _mk(month)]), _parseLatestRent);
 
   // ---------------- 0173 租金基底照酒吧營收自動算 ----------------
   @override
@@ -2573,15 +2581,25 @@ class SupabaseRepository implements Repository {
 
   @override
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month) async {
-    Future<List<Map<String, dynamic>>> load(String extra) => _purchaseRows((slip) => _db
-        .from('purchases')
-        .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
-            'suppliers!purchases_supplier_same_store(name)$extra')
-        .eq('store_id', storeId)
-        .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
-        .order('purchase_date', ascending: false)
-        .order('created_at', ascending: false)
-        .limit(2000));
+    // 一頁 500 筆讀到完：原本只讀前 2,000 筆（伺服器一次最多給 1,000），量大的月份帳務月結合計會少（GPT CR-AC-33）
+    Future<List<Map<String, dynamic>>> load(String extra) async {
+      final out = <Map<String, dynamic>>[];
+      while (true) {
+        final page = await _purchaseRows((slip) => _db
+            .from('purchases')
+            .select('id, purchase_date, category_code, memo, amount, paid_by, reconciled, source, superseded_by, excel_covered_at, created_by, vendor_name, no_receipt, photo_path, updated_at$slip, '
+                'suppliers!purchases_supplier_same_store(name)$extra')
+            .eq('store_id', storeId)
+            .eq('period_month', _day.format(DateTime(month.year, month.month, 1)))
+            .order('purchase_date', ascending: false)
+            .order('created_at', ascending: false)
+            .order('id')
+            .range(out.length, out.length + 499));
+        out.addAll(page);
+        if (page.length < 500) return out;
+      }
+    }
+
     List<Map<String, dynamic>> rows;
     try {
       // 0187：purchase_cost_shifts 有兩條連到 purchases（purchase_id、inherited_from），一定要指定用哪一條，
@@ -2612,6 +2630,13 @@ class SupabaseRepository implements Repository {
       offset += rows.length;
     }
     return out.map(Purchase.fromRow).toList();
+  }
+
+  @override
+  Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async {
+    final rows = await _db.rpc('payable_vendor_fixed',
+        params: {'p_store': storeId, 'p_month': _day.format(DateTime(month.year, month.month, 1))}) as List;
+    return {for (final r in rows) r['purchase_id'] as String: r['vendor'] as String};
   }
 
   @override
@@ -3530,7 +3555,7 @@ class SupabaseRepository implements Repository {
         .select('id, created_at, file_name, total_rows, inserted, skipped, date_from, date_to, undone_at, undone_count, undone_kept')
         .eq('store_id', storeId)
         .order('created_at', ascending: false)
-        .limit(50);
+        .limit(1000); // 每天匯一次也有兩年多；原本只讀 50 批，更早的沒辦法整批復原（GPT CR-AC-42）
     return [for (final r in rows) RevenueImportBatch.fromRow(r)];
   }
 

@@ -106,7 +106,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
           final x = await Future.wait<dynamic>([
             _repo.monthPurchases(_sid, m),
             _repo.costCategories(),
-            VendorRules.load(_repo, _sid, widget.membership.storeName),
+            VendorRules.loadFor(_repo, _sid, widget.membership.storeName, m),
           ]);
           ctx = (x[0] as List<Purchase>, x[1] as List<CostCategory>, x[2] as VendorRules);
         } catch (_) {}
@@ -896,7 +896,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
               id: cur?.id,
               updatedAtRaw: cur?.updatedAtRaw,
               name: name.text.trim(),
-              amount: double.parse(amount.text.replaceAll(',', '').trim()),
+              amount: amountOf(amount.text, cur?.amount),
               payDay: int.parse(day.text.trim()),
               recurring: recurring,
               payee: payee.text,
@@ -1099,7 +1099,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                   ),
                 )
               else
-                Text(_noAccountHint(it.kind),
+                Text(it.key == 'ins' ? '照勞保局、健保署寄來的繳費單繳' : _noAccountHint(it.manualId != null ? 'manual' : it.kind),
                     style: TextStyle(
                         color: AppColors.muted, fontSize: AppType.small)),
               if (_links[it.key] case final url?)
@@ -1247,7 +1247,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final future = () async {
       final list = await repo.monthPurchases(_sid, month);
       final cats = await repo.costCategories().then<List<CostCategory>>((v) => v, onError: (_) => const <CostCategory>[]);
-      final rules = await VendorRules.load(repo, _sid, widget.membership.storeName);
+      final rules = await VendorRules.loadFor(repo, _sid, widget.membership.storeName, month);
       final result = members.isEmpty
           ? [PayeePart(it.name, vendorCategoryBreakdown(list, cats, rules, it.name))]
           : payeeBreakdown(list, cats, rules, it.name, members);

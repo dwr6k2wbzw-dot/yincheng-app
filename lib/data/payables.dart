@@ -133,8 +133,10 @@ class PayableItem {
   bool get changed =>
       paid && !autoPaid && paidAmount != null && paidAmount != amount;
 
-  /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）
-  bool get payeeEditable => kind == 'rent' || kind == 'fixed';
+  /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）。
+  /// 照代號認，跟資料庫 payable_payee_set 收的一樣：手動加的（man:）、勞健保（ins）資料庫不收，
+  /// 原本照樣放「填收款帳號」，按了存不進去（GPT CR-AC-31）
+  bool get payeeEditable => RegExp(r'^(rent_base$|rec:|exp:)').hasMatch(key);
 
   /// 合併匯款時「含哪幾家」（說明最後的「含 A、B」；資料庫 payable_mark 用同一段比對）
   String? get mergedMembers => RegExp(r'含 (.*)$').firstMatch(_originalDetail ?? detail)?.group(1);

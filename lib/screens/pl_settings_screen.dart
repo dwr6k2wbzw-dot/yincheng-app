@@ -458,8 +458,11 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName, DateTime? fromMonth}) async {
     final isNew = it == null;
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
+    // 公版在這裡就能改金額，從這個月起生效（原本要繞到總覽才改得到，選 0 又被擋；GPT CR-AC-15）
+    final editFrom = isNew || !AppConfig.selfSignup ? null : (widget.fixedCosts ? _month : bizMonth());
+    final wasAmount = it?.amountFor(editFrom ?? DateTime.now());
     final amount = TextEditingController(
-        text: it == null ? '' : it.amount.round().toString());
+        text: it == null ? '' : wasAmount!.round().toString());
     final note = TextEditingController(text: it?.note ?? '');
     var category = it?.category ?? 'misc';
     String? accountId = it?.accountId;
@@ -483,7 +486,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
             set(() => err = '請填名稱');
             return;
           }
-          if (isNew && (amt == null || amt < 0)) {
+          if ((isNew || editFrom != null) && (amt == null || amt < 0)) {
             set(() => err = '請填每月金額（0 以上）');
             return;
           }
@@ -506,6 +509,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               // 從這個月起算，之前的月份不變（第四份報告 #13）；每月固定支出頁照頁面上的月份（Codex P2）
               fromMonth: isNew ? (fromMonth ?? bizMonth()) : null,
             );
+            if (editFrom != null) {
+              final v = amountOf(amount.text, wasAmount);
+              if (v != wasAmount) await _repo.setRecurringAmountFrom(it!.id, editFrom, v);
+            }
             markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
@@ -551,13 +558,18 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                       onChanged: (_) => set(() => err = null),
                     ),
                     const SizedBox(height: 12),
-                    if (isNew)
+                    if (isNew || editFrom != null)
                       TextField(
+                        key: const Key('pl-recurring-amount'),
                         controller: amount,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: '每月金額', prefixText: 'NT\$ '),
+                        decoration: InputDecoration(
+                            labelText: '每月金額', prefixText: 'NT\$ ',
+                            helperText: editFrom == null
+                                ? null
+                                : '改了從 ${editFrom.month} 月起生效，之前的月份不變；不用了就填 0',
+                            helperMaxLines: 2),
                         onChanged: (_) => set(() => err = null),
                       )
                     else
@@ -654,7 +666,9 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         builder: (c) => AlertDialog(
           title: Text('刪除「${it.name}」？'),
           content:
-              const Text('每個月都不會再自動帶入（包括過去的月份）。只想從某個月起不算，請到總覽把那個月起的金額改成 0。'),
+              Text(AppConfig.selfSignup
+                  ? '每個月都不會再自動帶入（包括過去的月份）。只想從這個月起不算，請把金額改成 0。'
+                  : '每個月都不會再自動帶入（包括過去的月份）。只想從某個月起不算，請到總覽把那個月起的金額改成 0。'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(c, false),

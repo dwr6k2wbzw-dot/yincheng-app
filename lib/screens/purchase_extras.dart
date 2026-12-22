@@ -20,7 +20,10 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
   final locked = !p.counted; // 已被取代或以日報表為準：只能刪
   // 成本算到下個月（ops 0187）：老闆、店長任何一筆；其他人只有自己新增、還沒核銷的 App 那筆
   // 讀不到記號時不知道現在算在哪個月，先不給按（不然按下去可能是反方向；GPT63D-01）
-  final canShift = p.counted && p.costMonthKnown && (membership.isManager || (mine && !p.fromExcel && !p.reconciled));
+  // 看不到成本的正職讀不到這個記號：改了自己也看不到、改不回來，所以不放（GPT CR-AC-29）
+  final seesCost = AppScope.of(context).canSeeMoney(membership, area: 'purchases');
+  final canShift = p.counted && p.costMonthKnown && seesCost &&
+      (membership.isManager || (mine && !p.fromExcel && !p.reconciled));
   final book = p.bookMonth;
   final next = DateTime(book.year, book.month + 1);
   final name = p.fromExcel ? (p.supplierName ?? p.memo ?? categoryName) : (p.supplierName ?? categoryName);
@@ -81,7 +84,7 @@ Future<String?> purchaseTapped(BuildContext context, Membership membership, Purc
           // 公版：零用金當場付清，不寫「未付款」（掌櫃功能測試 #13）
           _kv(AppConfig.selfSignup ? '付款' : '核銷',
               AppConfig.selfSignup && p.paidBy == 'petty_cash' ? '現金當場付清' : sw(p.reconciled ? '已核銷' : '未核銷')),
-          _kv(
+          if (seesCost) _kv(
               '成本算在',
               !p.costMonthKnown
                   ? '暫時讀不到，請稍後重新整理'

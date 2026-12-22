@@ -1238,12 +1238,16 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
   final _taxByMonth = <DateTime, SalesTaxMode?>{};
   final _taxLoading = <DateTime>{};
-  DateTime get _bookMonth => DateTime((_date ?? DateTime.now()).year, (_date ?? DateTime.now()).month);
+  // 成本算到下個月的，進項也算在下個月（資料庫 pl_month_settings 同一套），照那個月的課稅方式（GPT CR-AC-13）
+  DateTime get _costMonth {
+    final d = _date ?? DateTime.now();
+    return DateTime(d.year, d.month + (widget.editing?.nextMonth == true ? 1 : 0));
+  }
 
   /// 這筆進貨那個月是一般營業人才顯示（還沒讀到那個月＝先不顯示，讀到再出來）
   bool get _inputVisible {
     if (!_inputShown) return false;
-    final m = _bookMonth;
+    final m = _costMonth;
     if (!_taxByMonth.containsKey(m)) {
       _loadTaxMonth(m);
       return false;
@@ -2159,22 +2163,26 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             ),
           if (_photoErr != null && _photo == null && !_noReceipt)
             FieldNote(_photoErr!),
-          if (_inputVisible)
-            CheckboxListTile(
-              key: const Key('input-invoice'),
-              contentPadding: EdgeInsets.zero,
-              controlAffinity: ListTileControlAffinity.leading,
-              value: _inputInvoice,
-              onChanged: (v) => setState(() {
-                _inputInvoice = v ?? false;
-                _inputTouched = true;
-              }),
-              title: const Text('有進項發票（可扣營業稅）'),
-              subtitle: const Text('限有本店統編的發票',
-                  style: TextStyle(fontSize: AppType.small)),
-            ),
+          if (_inputVisible) _inputInvoiceTile(),
           ]),
         ),
+      );
+
+  /// 有進項發票：新增放在拍單那張卡、修改放在金額下面（原本修改時沒有地方可以勾；GPT CR-AC-13）
+  Widget _inputInvoiceTile() => CheckboxListTile(
+        key: const Key('input-invoice'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _inputInvoice,
+        onChanged: _saving
+            ? null
+            : (v) => setState(() {
+                  _inputInvoice = v ?? false;
+                  _inputTouched = true;
+                }),
+        title: const Text('有進項發票（可扣營業稅）'),
+        subtitle: const Text('限有本店統編的發票',
+            style: TextStyle(fontSize: AppType.small)),
       );
 
   /// 補登時讀整個廠商的當期進貨，不受進貨頁筆數上限影響。找不到來源或讀取失敗就先不寫。
@@ -2786,6 +2794,10 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                     _amountErr = null;
                   }),
                 ),
+                if (widget.editing != null && _inputVisible) ...[
+                  const SizedBox(height: 4),
+                  Material(type: MaterialType.transparency, child: _inputInvoiceTile()),
+                ],
                 if (_review && !_reading) ...[
                   SlipItemsReview(
                     key: _reviewKey,
