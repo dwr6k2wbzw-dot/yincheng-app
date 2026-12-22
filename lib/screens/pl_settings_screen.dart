@@ -14,6 +14,7 @@ import '../widgets/common.dart';
 import '../widgets/from_month.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/stale_dialog.dart';
 
 /// 損益設定（ops 0169，只有公版、只有老闆）：
 ///   * 還沒有會計科目：選業態套一組常用科目（只放科目，不放金額）
@@ -460,7 +461,7 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
     // 公版在這裡就能改金額，從這個月起生效（原本要繞到總覽才改得到，選 0 又被擋；GPT CR-AC-15）
     final editFrom = isNew || !AppConfig.selfSignup ? null : (widget.fixedCosts ? _month : bizMonth());
-    final wasAmount = it?.amountFor(editFrom ?? DateTime.now());
+    var wasAmount = it?.amountFor(editFrom ?? DateTime.now());
     final amount = TextEditingController(
         text: it == null ? '' : wasAmount!.round().toString());
     final note = TextEditingController(text: it?.note ?? '');
@@ -492,6 +493,14 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
           }
           set(() => saving = true);
           try {
+            // 金額先存：打開之後被別台改過就整筆不存，不會蓋掉（Codex P1）
+            if (editFrom != null) {
+              final v = amountOf(amount.text, wasAmount);
+              if (v != wasAmount) {
+                await _repo.setRecurringAmountFrom(it!.id, editFrom, v, was: wasAmount);
+                wasAmount = v; // 後面那步沒存成、再按一次儲存時，不要把自己剛改的當成別人改的
+              }
+            }
             await _repo.saveRecurringExpenseItem(
               _store,
               RecurringExpenseItem(
@@ -509,10 +518,6 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               // 從這個月起算，之前的月份不變（第四份報告 #13）；每月固定支出頁照頁面上的月份（Codex P2）
               fromMonth: isNew ? (fromMonth ?? bizMonth()) : null,
             );
-            if (editFrom != null) {
-              final v = amountOf(amount.text, wasAmount);
-              if (v != wasAmount) await _repo.setRecurringAmountFrom(it!.id, editFrom, v);
-            }
             markOverviewDataChanged(); // 每月固定支出改了：總覽的損益跟著重算（收費前報告 資料準確性 7）
             // 面板還開著（不是正在被拉下來關掉的動畫中）才關：動畫中 c 還在，
             // 這時再 pop 會把底下的設定畫面關掉（Codex 第三輪）
@@ -522,6 +527,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               // 面板在儲存中被拉下來關掉了：照樣重新讀，免得以為沒存又新增一次（每月重複扣）
               await _load();
             }
+          } on StaleWrite catch (st) {
+            if (!c.mounted) return;
+            set(() => saving = false);
+            if (await showStaleDialog(c, st, reloadLabel: '關掉重新打開') && c.mounted) Navigator.pop(c, 'saved');
           } catch (e) {
             if (c.mounted) {
               set(() {

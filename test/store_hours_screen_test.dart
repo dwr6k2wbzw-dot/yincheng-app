@@ -116,6 +116,12 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('hours-save')));
     await tester.tap(find.byKey(const Key('hours-save')));
     await tester.pumpAndSettle();
+    // 週二到週四只開中午，訂位時段（19:00 起）全部在外面：先問，選「先存營業時間」才存
+    expect(find.text('有訂位時段在營業時間外'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.textContaining('週二至週四')), findsOneWidget);
+    expect(repo.saved, isEmpty);
+    await tester.tap(find.text('先存營業時間'));
+    await tester.pumpAndSettle();
     expect(repo.days!.keys, [2, 3, 4, 5, 6, 7]);
     expect(repo.days![3], [('11:30', '14:30')]);
     await tester.pump(const Duration(seconds: 4));

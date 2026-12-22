@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payables.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 
 Future<(DemoRepository, String)> _owner() async {
   SharedPreferences.setMockInitialValues({});
@@ -61,6 +62,29 @@ void main() {
     expect(PayableMonths.parse(c.toPg()), c);
     expect(PayableMonths.parse(null), isNull);
     expect(PayableMonths.parse('{}')!.isEmpty, isTrue);
+  });
+
+  test('改每月固定的金額：打開之後別台改過、刪掉了就不蓋（驗收 2026-12-22，Codex P1）', () async {
+    final (repo, store) = await _owner();
+    final may = DateTime(2031, 5);
+    await repo.saveRecurringExpenseItem(store, RecurringExpenseItem(id: '', name: '記帳費', category: 'misc', amount: 2000),
+        isNew: true, fromMonth: DateTime(2031, 3));
+    Future<RecurringExpenseItem?> now() async =>
+        (await repo.recurringExpenseItems(store)).where((e) => e.name == '記帳費').firstOrNull;
+    final id = (await now())!.id;
+
+    // 兩台都看到 2,000：第一台改成 2,500，第二台還拿 2,000 來改就擋下，留第一台的
+    await repo.setRecurringAmountFrom(id, may, 2500, was: 2000);
+    await expectLater(repo.setRecurringAmountFrom(id, may, 3000, was: 2000), throwsA(isA<StaleWrite>()));
+    expect((await now())!.amountFor(may), 2500);
+
+    // 重新打開、看到 2,500 再改就可以；之前的月份不變
+    await repo.setRecurringAmountFrom(id, may, 3000, was: 2500);
+    final after = (await now())!;
+    expect((after.amountFor(may), after.amountFor(DateTime(2031, 4))), (3000.0, 2000.0));
+
+    await repo.deleteRecurringExpenseItem(id);
+    await expectLater(repo.setRecurringAmountFrom(id, may, 1, was: 3000), throwsA(isA<StaleWrite>()));
   });
 
   test('每月固定：勾雜項從 3 月起每個月列、金額跟著變；從 5 月起不列、接著列、換租金', () async {

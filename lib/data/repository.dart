@@ -92,6 +92,10 @@ class StaleWrite implements Exception {
   String toString() => message;
 }
 
+/// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
+const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
+const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
+
 /// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
 StaleWrite? staleWriteOf(Object e) {
   final s = e.toString();
@@ -361,8 +365,9 @@ abstract class Repository {
   /// 做法是基本金額 0、從那個月起改成填的金額（0090 的逐月金額），不用改資料庫。
   Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false, DateTime? fromMonth});
   Future<void> deleteRecurringExpenseItem(String itemId);
-  /// 0090：固定支出從某月起改成多少錢（過去月份不變）
-  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount);
+  /// 0090：固定支出從某月起改成多少錢（過去月份不變）。
+  /// [was]＝打開畫面時那個月的金額：現在已經不是這個數字（別台剛改過）就不蓋，丟 [StaleWrite]
+  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount, {double? was});
   /// ops 0262（只有老闆）：每月固定支出從 [month] 這個月的帳起列入待匯款（[kind] rent 租金／misc 雜項），
   /// null＝從這個月起不列（之前的月份照舊）。新增時的列入待匯款照 [RecurringExpenseItem.payableKind] 一起存
   Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);

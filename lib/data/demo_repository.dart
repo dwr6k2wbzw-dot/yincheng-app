@@ -3468,14 +3468,19 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> setRecurringAmountFrom(
     String itemId,
     DateTime month,
-    double amount,
-  ) async {
+    double amount, {
+    double? was,
+  }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
+    if (was != null && !_recurring.values.any((l) => l.any((e) => e.id == itemId))) {
+      throw const StaleWrite(recurringGoneText);
+    }
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == itemId);
       if (i < 0) continue;
       final e = l[i];
+      if (was != null && e.amountFor(month) != was) throw const StaleWrite(recurringStaleText);
       l[i] = RecurringExpenseItem(
         id: e.id,
         name: e.name,

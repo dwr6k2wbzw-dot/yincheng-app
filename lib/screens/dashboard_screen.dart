@@ -2526,6 +2526,9 @@ String _ratePct(double rate) {
       if (result == 'delete') {
         await repo.deleteRecurringExpenseItem(item.id);
       } else {
+        // 金額先存：打開之後被別台改過就整筆不存，不會蓋掉（Codex P1）
+        final v = amountOf(amount.text, monthAmount);
+        if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v, was: monthAmount);
         // 項目名稱、大項改了套用到每個月；金額改了只從這個月起（0090，老闆 2026-11-04）
         if (name.text.trim() != item.name ||
             category != item.category ||
@@ -2538,8 +2541,6 @@ String _ratePct(double rate) {
                 accountId: accountId, note: note.text.trim()),
           );
         }
-        final v = amountOf(amount.text, monthAmount);
-        if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v);
         if (payableShown && payable != payableWas) {
           await repo.setRecurringPayable(
               widget.membership.storeId, item.id, payable == _payableStopLater ? null : payable, d.month);
@@ -2547,6 +2548,8 @@ String _ratePct(double rate) {
         if (dayShown && listed() && day != item.payableDay) await repo.setRecurringPayableDay(item.id, day);
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
+    } on StaleWrite catch (st) {
+      if (mounted && await showStaleDialog(context, st)) _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }

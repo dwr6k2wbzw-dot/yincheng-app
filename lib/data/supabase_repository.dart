@@ -1290,10 +1290,40 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount) async {
-    await _db.from('recurring_expense_amounts').upsert(
-        {'item_id': itemId, 'from_month': _day.format(DateTime(month.year, month.month)), 'amount': amount},
-        onConflict: 'item_id,from_month');
+  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount, {double? was}) async {
+    final m = DateTime(month.year, month.month), from = _day.format(m);
+    final row = {'item_id': itemId, 'from_month': from, 'amount': amount};
+    if (was == null) {
+      await _db.from('recurring_expense_amounts').upsert(row, onConflict: 'item_id,from_month');
+      return;
+    }
+    final now = await _db
+        .from('recurring_expense_items')
+        .select('id, name, category, amount, recurring_expense_amounts(from_month, amount)')
+        .eq('id', itemId)
+        .maybeSingle();
+    if (now == null) throw const StaleWrite(recurringGoneText);
+    final cur = RecurringExpenseItem.fromRow(now);
+    if (cur.amountFor(m) != was) throw const StaleWrite(recurringStaleText);
+    // 看完到寫入中間又有人改同一個月：那個月已經有一列就照剛看到的金額比對，沒有就新增、撞到同一個月＝被改過
+    final seen = cur.amountsFrom[m];
+    if (seen == null) {
+      try {
+        await _db.from('recurring_expense_amounts').insert(row);
+      } on PostgrestException catch (e) {
+        if (e.code == '23505') throw const StaleWrite(recurringStaleText);
+        rethrow;
+      }
+      return;
+    }
+    final r = await _db
+        .from('recurring_expense_amounts')
+        .update({'amount': amount})
+        .eq('item_id', itemId)
+        .eq('from_month', from)
+        .eq('amount', seen)
+        .select('item_id');
+    if (r.isEmpty) throw const StaleWrite(recurringStaleText);
   }
 
   @override
