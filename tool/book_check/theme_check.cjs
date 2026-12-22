@@ -55,6 +55,18 @@ const state = (p) => p.evaluate(() => ({
     await ctx.close();
   }
 
+  // 電腦：選好之後滑鼠還停在上面，日期、時段、稱謂要跟移開時一樣是金底黑字（2026-12-23：原本日期變黑底黑字、時段變金底金字）
+  const look = (p, sel) => p.evaluate((q) => { const c = getComputedStyle(document.querySelector(q)); return [c.color, c.backgroundColor, c.backgroundImage]; }, sel);
+  for (const t of [undefined, 'light', 'forest', 'wine']) {
+    ({ ctx, p } = await open(b, 'index.html?s=demo', avail(t)));
+    for (const [name, sel] of [['日期', '#cal button.cd'], ['時段', '#slots button.chip'], ['稱謂', '#titles button.chip']]) {
+      await p.locator(sel).first().click(); await p.waitForTimeout(500);
+      const over = await look(p, sel + '.on'); await p.mouse.move(2, 2); await p.waitForTimeout(400);
+      check(`${t || '黑金'}：滑鼠停在選好的${name}上，字看得清楚`, over, await look(p, sel + '.on'));
+    }
+    await ctx.close();
+  }
+
   // 不認得的配色 → 黑金
   ({ ctx, p } = await open(b, 'index.html?s=demo', avail('neon'), { ls: { 'yc_bt:demo': 'light' } }));
   check('不認得的配色：黑金、清掉記的', await state(p), { cls: [], meta: '#0A0A09', bg: 'rgb(10, 10, 9)', ink: 'rgb(242, 238, 230)', saved: null });

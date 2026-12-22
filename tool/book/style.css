@@ -20,7 +20,7 @@ h1 { font-family:"Noto Serif TC", "Songti TC", serif; font-weight:600; font-size
 .grid { display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:8px; }
 button.chip { border:1px solid var(--line); background:var(--card2); color:var(--ink); border-radius:12px; padding:11px 12px; font:inherit; font-size:15px; white-space:nowrap; cursor:pointer; font-variant-numeric:tabular-nums; transition:border-color .15s, background .15s; }
 button.chip small { display:block; font-size:11px; color:var(--muted); letter-spacing:.05em; }
-button.chip:not(:disabled):hover { border-color:var(--gold); }
+button.chip:not(:disabled):not(.on):hover { border-color:var(--gold); }
 button.chip.on { background:var(--gold); border-color:var(--gold); color:var(--accent-ink); font-weight:600; }
 button.chip.on small { color:var(--accent-ink); opacity:.8; }
 button.chip:disabled { opacity:.3; cursor:not-allowed; text-decoration:line-through; }
@@ -68,7 +68,7 @@ html:not([lang^="zh"]) .info .ik { min-width:6.2em; }
 .cd { position:relative; aspect-ratio:1/1; display:flex; flex-direction:column; align-items:center; justify-content:center; font-size:16px; border-radius:10px; font-variant-numeric:tabular-nums; }
 span.cd.off { color:#4A463F; }
 button.cd { border:1px solid var(--line); background:var(--card2); color:var(--ink); font:inherit; font-size:16px; cursor:pointer; padding:0; }
-button.cd:not(:disabled):hover { border-color:var(--gold); }
+button.cd:not(:disabled):not(.on):hover { border-color:var(--gold); }
 button.cd.on { background:var(--gold); border-color:var(--gold); color:var(--accent-ink); font-weight:700; }
 button.cd:disabled { opacity:.35; cursor:not-allowed; }
 .cd small { font-size:9px; line-height:1.1; color:var(--muted); max-width:100%; overflow:hidden; white-space:nowrap; }
@@ -448,7 +448,8 @@ h1 { font-size:30px; letter-spacing:.32em; text-indent:.32em; text-shadow:0 2px 
 .cd { border-radius:50%; }
 span.cd.off { color:#3A372F; }
 button.cd { border-color:transparent; background:rgba(255,255,255,.035); }
-button.cd:not(:disabled):hover { border-color:var(--line-gold); background:rgba(211,177,110,.08); }
+/* 選好的（.on）不套滑鼠停留的顏色：電腦上剛點完滑鼠還停著，日期會變黑底黑字、時段變金底金字（2026-12-23） */
+button.cd:not(:disabled):not(.on):hover { border-color:var(--line-gold); background:rgba(211,177,110,.08); }
 button.cd.on, button.chip.on, .primary, .altb, .langs button.on {
   background:linear-gradient(160deg, var(--gold-hi) 0%, var(--gold) 45%, var(--gold-lo) 100%); border-color:transparent; }
 button.cd.on { box-shadow:0 6px 18px -6px rgba(211,177,110,.55); }
@@ -458,7 +459,7 @@ button.cd:disabled { opacity:.28; }
 /* 時段 */
 .grid { gap:10px; }
 button.chip { border-radius:999px; padding:10px 12px; background:transparent; border-color:#34302A; letter-spacing:.04em; }
-button.chip:not(:disabled):hover { border-color:var(--gold); color:var(--gold-hi); }
+button.chip:not(:disabled):not(.on):hover { border-color:var(--gold); color:var(--gold-hi); }
 button.chip.on { box-shadow:0 6px 18px -6px rgba(211,177,110,.55); }
 /* 人數 */
 .stepper { justify-content:center; gap:28px; padding:4px 0; }
@@ -613,7 +614,7 @@ html.bt-light { color-scheme:light; --bg:#F4EFE6; --card:#FCF9F3; --card2:#F3EDE
 :is(html.bt-forest, html.bt-wine, html.bt-light) .langs { background:rgba(var(--veil),.78); }
 :is(html.bt-forest, html.bt-wine, html.bt-light) .dsel { background:var(--gold-wash); }
 :is(html.bt-forest, html.bt-wine, html.bt-light) button.cd { background:var(--cd-bg); }
-:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:not(:disabled):hover { background:var(--gold-soft); }
+:is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:not(:disabled):not(.on):hover { background:var(--gold-soft); }
 :is(html.bt-forest, html.bt-wine, html.bt-light) button.cd.on { background:linear-gradient(160deg, var(--gold-hi) 0%, var(--gold) 45%, var(--gold-lo) 100%); box-shadow:0 6px 18px -6px var(--gold-shadow); }
 :is(html.bt-forest, html.bt-wine, html.bt-light) span.cd.off { color:var(--off); }
 :is(html.bt-forest, html.bt-wine, html.bt-light) button.cd:disabled { color:var(--off2); background:transparent; }
@@ -631,4 +632,4 @@ html.bt-light { color-scheme:light; --bg:#F4EFE6; --card:#FCF9F3; --card2:#F3EDE
 :is(html.bt-forest, html.bt-wine, html.bt-light) .primary.danger { border-color:color-mix(in srgb, var(--bad) 50%, transparent); }
 /* 米白：人數的數字、按下去的金色字用深一點的古銅（淺底上 gold-hi 太淡） */
 html.bt-light .stepper b { color:var(--gold); }
-html.bt-light button.chip:not(:disabled):hover { color:var(--gold); }
+html.bt-light button.chip:not(:disabled):not(.on):hover { color:var(--gold); }
