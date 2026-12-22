@@ -2,7 +2,7 @@
 <html lang="zh-Hant-TW">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-oGZ7AAq8oZTtCxRUeeqxJDp4pR/kL5qJVDS5WgvC6S0=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
+<meta http-equiv="Content-Security-Policy" content="default-src &#x27;none&#x27;; script-src &#x27;self&#x27; &#x27;sha256-onl8pT+6Bot94FLoN86A8ZsRFV1jHJSWGRCBdiGFT4o=&#x27;; style-src &#x27;self&#x27; &#x27;unsafe-inline&#x27; https://fonts.googleapis.com; font-src &#x27;self&#x27; data: https://fonts.gstatic.com; img-src &#x27;self&#x27; data: blob: https:; media-src &#x27;self&#x27;; connect-src &#x27;self&#x27;; frame-src &#x27;none&#x27;; manifest-src &#x27;self&#x27;; base-uri &#x27;self&#x27;; form-action &#x27;self&#x27;; object-src &#x27;none&#x27;">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="description" content="掌燈平台後台：看所有店家、新加入的店、使用狀況和試用付款狀態。">
@@ -491,7 +491,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   var COLS = ['reservations', 'daily_revenue', 'purchases', 'stock_counts', 'shift_entries', 'attendance', 'handover_notes']
     .map(function (k) { return MODS.find(function (m) { return m[0] === k; }); });
   var ROLES = { owner: '老闆', manager: '店長', staff: '正職', parttime: '兼職', bartender: '調酒師' };
-  var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店' };
+  var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店', drink: '飲料店' };
   var KINDS_S = Object.assign({}, KINDS, { other: '早餐小吃' }); // 清單欄位窄，用短的
   var FILTERS = [['all', '全部'], ['trial', '試用中'], ['paid', '已付費'], ['ended', '到期或停用'], ['new', '新加入'], ['idle', '7 天沒動']];
   var DAY = 86400000, SOON = 14; // 剩幾天以內列進「要處理」
