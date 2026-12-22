@@ -464,8 +464,10 @@ void main() {
 
   test('全螢幕的看單（老闆 2026-12-22 平板取代出單機）：一排幾張照螢幕寬度，這台調過照調的；字跟著單子的寬度放大', () {
     expect(posRailCols(1180, null), 3, reason: '橫放的平板一排 3 張');
-    expect(posRailCols(1024, null), 2);
+    expect(posRailCols(1024, null), 3);
+    expect(posRailCols(1366, null), 4, reason: '大平板橫放一排 4 張');
     expect(posRailCols(820, null), 2, reason: '直放的平板一排 2 張');
+    expect(posRailCols(744, null), 2, reason: '小平板直放也是 2 張');
     expect(posRailCols(640, null), 1);
     expect(posRailCols(1180, 2), 2, reason: '調過字大一點');
     expect(posRailCols(1180, 9), 4, reason: '最多排到一張 280 寬');

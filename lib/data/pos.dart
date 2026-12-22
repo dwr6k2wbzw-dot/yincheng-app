@@ -804,8 +804,8 @@ String posFullKey(String storeId) => 'pos_full_$storeId';
 /// 全螢幕的看單一排最多放幾張（一張至少 280 寬，最多 5 張）
 int posRailMost(double width) => (width / 280).floor().clamp(1, 5).toInt();
 
-/// 全螢幕的看單一排幾張：這台調過（[pref]）照調的，沒調過照螢幕寬度（一張大約 380）；不超過放得下的張數
-int posRailCols(double width, int? pref) => (pref ?? (width / 380).floor()).clamp(1, posRailMost(width)).toInt();
+/// 全螢幕的看單一排幾張：這台調過（[pref]）照調的，沒調過照螢幕寬度（一張大約 340：平板橫放 3 張、直放 2 張）；不超過放得下的張數
+int posRailCols(double width, int? pref) => (pref ?? (width / 340).floor()).clamp(1, posRailMost(width)).toInt();
 
 /// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.85～2 倍）
 double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.85, 2.0).toDouble();
