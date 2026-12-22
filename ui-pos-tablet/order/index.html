@@ -168,8 +168,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
               var unit = it.price + opts.reduce(function (s, o) { return s + o.price; }, 0);
               total += unit * x.qty; lines.push({ name: it.name, qty: x.qty, unit: unit, options: opts, note: x.note || null, total: unit * x.qty });
             });
-            // 取餐號接在示範版 App 的範例單（到 3 號）後面；App 接到這張單會照它自己的號碼蓋過來（demoState）
-            var n = 4 + demoRecent(all).length, vk = uuid().replace(/-/g, '');
+            // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
+            var n = demoNext(all), vk = uuid().replace(/-/g, '');
             all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
             demoPublish(all);
@@ -194,6 +194,17 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       });
       localStorage.setItem('flutter.zg_demo_qr', JSON.stringify(JSON.stringify(list)));
     } catch (e) {}
+  }
+  // 示範版 App 開著（一分鐘內寫過下一號）：照它的號碼，再加上還沒被它接走的單
+  function demoNext(all) {
+    try {
+      var x = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_next') || '"null"'));
+      if (x && x.n > 0 && Date.now() - x.at < 60e3) {
+        var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'));
+        return x.n + demoRecent(all).filter(function (k) { return !st[k]; }).length;
+      }
+    } catch (e) {}
+    return 4 + demoRecent(all).length;
   }
   // 示範版 App 接到這張單之後，把取餐號、做到哪寫回來
   function demoState(v, o) {
@@ -466,6 +477,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
   window.onpopstate = function () { V = new URLSearchParams(location.search).get('v'); clearTimeout(pollTimer); if (V) showStatus(V); else load(); };
 
+  var topFor = null; // 這張單的狀態頁第一次畫出來要回到最上面（從購物車最下面的送出鈕過來，不然取餐號會在畫面外）
   function showStatus(v) {
     bar.hidden = true; clearTimeout(pollTimer);
     rpc('pos_order_view', { p_view_key: v }).then(function (o) {
@@ -498,6 +510,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
       h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌櫃」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
+      if (topFor !== v) { topFor = v; window.scrollTo(0, 0); }
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };
       pollTimer = null;
       if (!final) pollTimer = setTimeout(function () {
