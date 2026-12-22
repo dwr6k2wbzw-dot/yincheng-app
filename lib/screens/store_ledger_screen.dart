@@ -789,7 +789,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
       return (whole.isEmpty ? '' : whole.substring(0, whole.length - 1), false);
     }
     if (v.changed) {
-      return ('$whole${v.fromCents == null || v.fromCents == v.cents ? '進貨改過' : '進貨從 ${centsText(v.fromCents!)} 變成 ${centsText(v.cents)}'}，請重新核對', true);
+      return ('$whole${v.fromCents == null || v.fromCents == v.cents ? '進貨改過' : '進貨 ${centsText(v.fromCents!)} → ${centsText(v.cents)}'}，請重新核對', true);
     }
     if (v.count == 0 && v.billCents == null) return ('還沒對完，點進去看', true);
     final seen = v.seen > 0 && v.count > 0 ? '已對 ${v.seen}／${v.count} 張' : '';

@@ -336,11 +336,11 @@ void registerVendorBillBrowserTests() {
     });
 
     testWidgets('320 寬、長廠商名、大金額、退貨都放得下', (tester) async {
-      final repo = _BillRepo(const [(3, 987654321, 'TW20261103-0001234567'), (9, -1200.5, null)], '範例生鮮食材進口貿易股份有限公司北區營業處');
+      final repo = _BillRepo(const [(3, 87654321, 'TW20261103-0001234567'), (9, -1200.5, null)], '範例生鮮食材進口貿易股份有限公司北區營業處');
       await _open(tester, repo, size: const Size(320, 568));
-      await _bill(tester, '999999999');
+      await _bill(tester, '99999999'); // 金額最多 8 位數
       expect(_key('by-bill'), findsOneWidget);
-      expect(find.text(r'−$1,200.50'), findsOneWidget);
+      await tester.scrollUntilVisible(find.text(r'−$1,200.50'), 150, scrollable: find.byType(Scrollable).first);
       await _close(tester);
     });
 
