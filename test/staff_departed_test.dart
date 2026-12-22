@@ -47,6 +47,14 @@ Future<void> _open(WidgetTester tester, DemoRepository repo) async {
 
 DateTime _yesterday() => bizToday().subtract(const Duration(days: 1));
 
+/// 有綁 LINE 工作群組、但關掉群組通知的店：群組裡的人照樣能問機器人，離職時一樣要提醒
+class _LineGroupRepo extends DemoRepository {
+  @override
+  Future<bool> lineGroupBound(String storeId) async => true;
+  @override
+  Future<bool> lineNotifyEnabled(String storeId) async => false;
+}
+
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
@@ -223,12 +231,30 @@ void main() {
     expect(find.byKey(const Key('leave-keep')), findsOneWidget);
     expect(find.textContaining('以前的班表、打卡、薪資、交接都原樣保留'), findsOneWidget);
     expect(find.byType(CheckboxListTile), findsNothing, reason: '不用另外勾停權');
+    expect(find.byKey(const Key('leave-line-group')), findsNothing, reason: '這家店沒綁 LINE 群組，不用提醒');
     await tester.tap(find.byKey(const Key('leave-go')));
     await _settle(tester);
     final e = (await tester.runAsync(() => repo.staffDirectory('yc')))!.firstWhere((x) => x.personId == 'p3');
     expect(e.leaveDate, bizToday());
     expect(find.byKey(const Key('staff-person-p3')), findsOneWidget, reason: '今天還在班上');
     expect(find.textContaining('最後工作日'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('店裡綁了 LINE 工作群組：離職時提醒把他移出群組（App 管不到群組裡有誰）', (tester) async {
+    await _repo(tester);
+    final repo = _LineGroupRepo();
+    await tester.runAsync(() => repo.signIn('owner@x', 'x'));
+    await _open(tester, repo);
+    await tester.tap(find.byKey(const Key('staff-person-p3')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('staff-sheet-leave')));
+    await _settle(tester);
+    await tester.tap(find.text('OK'));
+    await _settle(tester);
+    expect(find.byKey(const Key('leave-line-group')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('leave-cancel')));
+    await _settle(tester);
     await tester.pumpWidget(const SizedBox());
   });
 

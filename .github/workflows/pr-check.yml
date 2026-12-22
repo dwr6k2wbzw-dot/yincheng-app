@@ -14,9 +14,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+          flutter-version: "3.50.4" # 固定版本，跟 pubspec.lock 一起手動升級（資安檢查 2026-12-22）
           cache: true
       - name: 產生網頁平台設定與前置處理（與 deploy.yml 一致，才能在 PR 就抓到 patch_index／資產錯誤）
         run: |
@@ -76,5 +77,28 @@ jobs:
           if [ $rc -ne 0 ]; then
             msg=$(grep -iE "error" build.txt | head -60 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
             echo "::error title=build::${msg}"
+          fi
+          exit $rc
+  # 客人看得到的頁面、同意頁、平台後台：每個欄位、網址參數都塞攻擊碼，一段都不能執行；頁面自己的程式不能被安全規則擋到（資安檢查 2026-12-22）
+  page-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: npm install --no-save --no-package-lock --no-audit --no-fund playwright@1.63.0
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" # 用機器上本來就有的 Chrome
+      - name: 塞攻擊碼
+        env:
+          CHROME: /usr/bin/google-chrome
+        run: |
+          set +e
+          node tool/book_check/xss_check.cjs > xss.txt 2>&1
+          rc=$?; cat xss.txt
+          if [ $rc -ne 0 ]; then
+            msg=$(grep -E "✗|rror" xss.txt | head -30 | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')
+            echo "::error title=page-security::${msg}"
           fi
           exit $rc

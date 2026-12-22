@@ -110,7 +110,7 @@ class SupabaseRepository implements Repository {
     } on AuthException catch (e) {
       throw PasswordResetError(switch (e.code) {
         'same_password' => '新密碼不能跟原本的一樣',
-        'weak_password' => '密碼太簡單，請換一組（至少 8 碼）',
+        'weak_password' => isLeakedPassword('$e') ? leakedPasswordText : '密碼太簡單，請換一組（至少 8 碼）',
         'reauthentication_needed' => '請先登出、重新登入後再改',
         _ => '改不了，請稍後再試',
       });
@@ -1962,6 +1962,15 @@ class SupabaseRepository implements Repository {
   @override
   Future<bool> lineGroupBound(String storeId) async =>
       (await _db.from('line_groups').select('store_id').eq('store_id', storeId)).isNotEmpty;
+
+  @override
+  Future<bool?> lineGroupOn(String storeId) async {
+    try {
+      return await _db.rpc('line_group_on', params: {'p_store': storeId}) == true;
+    } catch (_) {
+      return null; // 資料庫還沒有 0350
+    }
+  }
 
   @override
   Future<AiMonthUsage?> aiMonthUsage(String storeId) async {

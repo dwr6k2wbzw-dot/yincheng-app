@@ -7,6 +7,8 @@
 #   4. pages：組合正式版＋預覽，發佈到 GitHub Pages（預覽網址 …/yincheng-app/preview/<代號>/）
 #   5. report：把結果（修改好了／失敗原因）回報給 App
 # 只有老闆在 App 按「上線」，Edge Function 才會合併 PR → deploy.yml 正式發佈。
+# 這個 repo 是公開的，工作的附件和紀錄誰都看得到（資安檢查 2026-12-22）：需求內容、照片、後臺的說明在工作之間傳遞時一律加密
+# （SEAL_KEY＝同一把 CLAUDE_CODE_OAUTH_TOKEN，只有這個 repo 的工作拿得到），紀錄裡不印標題。
 name: App 功能許願（Claude 修改）
 on:
   workflow_dispatch:
@@ -53,7 +55,7 @@ jobs:
           short=$(echo "$REQ_ID" | tr -d '-' | cut -c1-8)
           echo "short=$short" >> "$GITHUB_OUTPUT"
           echo "branch=cr/$short" >> "$GITHUB_OUTPUT"
-          echo "::notice title=需求::$(jq -r .title request.json)（第 $(jq -r .run_count request.json) 次）"
+          echo "::notice title=需求::$short（第 $(jq -r '.run_count | numbers' request.json) 次）"
           # 需求附的照片（0071）：一次取一張，存成 photos/<代號>.jpg／.png
           mkdir -p photos
           for pid in $(jq -r '[.messages[].photos // [] | .[]] | .[]' request.json); do
@@ -68,13 +70,18 @@ jobs:
           done
           rm -f photo.json
           echo "照片：$(ls photos | wc -l) 張"
+      - name: 加密後才交給下一個工作
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -o pipefail
+          [ -n "$SEAL_KEY" ] || { echo "::error::還沒設定後臺授權碼 CLAUDE_CODE_OAUTH_TOKEN"; exit 1; }
+          tar -cz request.json photos | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEAL_KEY -out request.enc
       - uses: actions/upload-artifact@v6
         with:
           name: request
-          path: |
-            request.json
-            photos/
-          retention-days: 3
+          path: request.enc
+          retention-days: 1
 
   claude:
     needs: prepare
@@ -93,7 +100,14 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: request
-          path: ${{ runner.temp }}/req
+          path: ${{ runner.temp }}/sealed
+      - name: 解開需求內容
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/req"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEAL_KEY -in "$RUNNER_TEMP/sealed/request.enc" | tar -xz -C "$RUNNER_TEMP/req"
       - name: 接續上一版的修改（再改一次時）
         id: base
         run: |
@@ -111,9 +125,10 @@ jobs:
           fi
           git rev-parse origin/main > "$RUNNER_TEMP/base_sha"
           PHOTO_DIR="$RUNNER_TEMP/req/photos" python3 tool/change_request/build_prompt.py "$RUNNER_TEMP/req/request.json" "$RUNNER_TEMP/prompt.txt" $fresh
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+          flutter-version: "3.50.4" # 固定版本，跟 pubspec.lock 一起手動升級（資安檢查 2026-12-22）
           cache: true
       - run: flutter pub get
       - name: 安裝 Claude Code
@@ -152,13 +167,20 @@ jobs:
           git add -A
           git diff --cached --binary "$(cat "$RUNNER_TEMP/base_sha")" > "$RUNNER_TEMP/out/change.patch"
           echo "差異大小：$(wc -c < "$RUNNER_TEMP/out/change.patch") bytes"
+      - name: 加密後才交給下一個工作
+        if: always()
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          tar -cz -C "$RUNNER_TEMP/out" . | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEAL_KEY -out "$RUNNER_TEMP/out.enc"
       - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: claude-out
-          path: ${{ runner.temp }}/out
-          retention-days: 7
-          include-hidden-files: true
+          path: ${{ runner.temp }}/out.enc
+          retention-days: 1
 
   publish:
     needs: [prepare, claude]
@@ -183,7 +205,15 @@ jobs:
         continue-on-error: true
         with:
           name: claude-out
-          path: ${{ runner.temp }}/out
+          path: ${{ runner.temp }}/sealed
+      - name: 解開修改內容
+        continue-on-error: true
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/out"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEAL_KEY -in "$RUNNER_TEMP/sealed/out.enc" | tar -xz -C "$RUNNER_TEMP/out"
       - name: 檢查修改並提交
         id: apply
         run: |
@@ -207,9 +237,10 @@ jobs:
               && pr=$(basename "$url") || echo "::notice::沒有開 PR（repo 設定未允許 Actions 建立 PR），上線時直接合併分支"
           fi
           echo "pr=$pr" >> "$GITHUB_OUTPUT"
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+          flutter-version: "3.50.4" # 固定版本，跟 pubspec.lock 一起手動升級（資安檢查 2026-12-22）
           cache: true
       - name: 建置預覽版
         run: |
@@ -305,7 +336,15 @@ jobs:
         continue-on-error: true
         with:
           name: claude-out
-          path: out
+          path: sealed
+      - name: 解開後臺的說明
+        continue-on-error: true
+        env:
+          SEAL_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p out
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:SEAL_KEY -in sealed/out.enc | tar -xz -C out
       - uses: actions/download-artifact@v7
         continue-on-error: true
         with:

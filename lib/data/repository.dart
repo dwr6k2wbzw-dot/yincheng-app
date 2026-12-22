@@ -590,6 +590,8 @@ abstract class Repository {
   /// 0161：輸入私訊給的代碼綁定；回傳綁好之後是不是透過這家店的官方帳號（代碼是平台機器人給的就會是 false）
   Future<bool> linkLineOwnerVia(String storeId, String code);
   Future<bool> lineGroupBound(String storeId); // 0156：這家店綁了 LINE 群組沒（只有老闆讀得到）
+  /// ops 0350：這家店綁了 LINE 群組沒（老闆、店長都能問；跟通知有沒有開無關）。資料庫還沒更新回 null
+  Future<bool?> lineGroupOn(String storeId);
   /// ops 0194：公版內建 AI 這個月用了幾次（兩家店、資料庫還沒更新回 null）
   Future<AiMonthUsage?> aiMonthUsage(String storeId);
   /// ops 0192：這家店的重要交接真的會發到 LINE 群組嗎（同店成員都能問；資料庫還沒更新回 null）
@@ -1246,6 +1248,10 @@ abstract class Repository {
   Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
 }
 
+/// 登入系統查到這組密碼在別的網站外洩過（公版打開「外洩過的密碼不能用」之後；資安檢查 2026-12-22）
+bool isLeakedPassword(String error) => error.contains('known to be weak') || error.contains('pwned');
+const leakedPasswordText = '這組密碼在別的網站外洩過，別人猜得到，請換一組。';
+
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
 String friendlyError(Object e) {
   final s = e.toString();
@@ -1272,6 +1278,7 @@ String friendlyError(Object e) {
   if (msg.toLowerCase().contains('captcha')) return '機器人驗證沒有通過，請再試一次。';
   if (msg.contains('Signups not allowed') || msg.contains('signups are disabled')) return '目前沒有開放建立帳號，請聯絡老闆。';
   if (msg.contains('Password should be')) return '密碼太短，請至少 8 個字。';
+  if (isLeakedPassword(s)) return leakedPasswordText;
   if (msg.contains('change_requests_title_check')) return '第一行請寫個簡短的標題。';
   if (msg.contains('staff_pay_rates_person_id_effective_from_key')) return '這個生效日已經有一筆薪資了，請直接點那一筆修改。';
   // ops 0169 損益設定：科目名稱重複、自動帶入指定兩次、自動帶入跟大項對不上

@@ -17,9 +17,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: subosito/flutter-action@v2
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
         with:
           channel: stable
+          flutter-version: "3.50.4" # 固定版本，跟 pubspec.lock 一起手動升級（資安檢查 2026-12-22）
           cache: true
       - name: 產生網頁平台設定（若尚未存在）
         run: |
@@ -135,6 +136,7 @@ jobs:
           cp tool/booking_site/*.html "$RUNNER_TEMP/booking/"
           # 接到我的 AI 的同意頁（老闆 2026-12-10）：放在 App 外面，Mac 把 App 加入 Dock 也不會被搶走（tool/connect）
           python3 tool/connect/build.py "$RUNNER_TEMP/booking/connect" https://yfulcyeoqavqarpfnznw.supabase.co sb_publishable_qRkNUf71em4UTxNaUuJ4DA_iu_KyN6Y "隱城・小城外" "https://dwr6k2wbzw-dot.github.io/${{ github.event.repository.name }}/"
+          python3 tool/csp.py "$RUNNER_TEMP/booking/connect/index.html"  # 只准執行頁面自己的程式（資安檢查 2026-12-22）
           sed "s#https://dwr6k2wbzw-dot.github.io/yincheng-app/book/#$site/#" tool/seo/sitemap.xml > "$RUNNER_TEMP/booking/sitemap.xml"
           grep -q "$site/xcw/" "$RUNNER_TEMP/booking/sitemap.xml"
       - uses: actions/upload-artifact@v7
@@ -236,10 +238,13 @@ jobs:
           sed -i "s#__SUPABASE_URL__#$SAAS_URL#; s#__SUPABASE_KEY__#$SAAS_KEY#" "$out/call/index.html"
           grep -q "$SAAS_URL" "$out/call/index.html"
           python3 tool/saas_check.py legal "$out/call"
+          # 客人頁、同意頁、平台後台都跟 App 同一個網址：只准執行頁面自己的程式（資安檢查 2026-12-22）。之後不能再改這幾個 HTML
+          python3 tool/csp.py "$out/book/index.html" "$out/book/cancel.html" "$out/order/index.html" "$out/call/index.html" build/web/zg-admin.html
           rm -rf build/web/saas && cp -a "$out" build/web/saas
           # 公版的接到我的 AI 同意頁：…/connect/，在公版 App（…/saas/）的範圍外面（tool/connect）
           python3 tool/connect/build.py build/web/connect "$SAAS_URL" "$SAAS_KEY" "掌燈" "../saas/" "$SAAS_TURNSTILE"
           python3 tool/saas_check.py legal build/web/connect
+          python3 tool/csp.py build/web/connect/index.html
           ls build/web/saas build/web/saas/book
       - name: 示範版（…/demo/，公版畫面＋內建虛構資料，不連任何資料庫、不用帳號；給 AI 測試功能與介面，2026-12-02）
         run: |
