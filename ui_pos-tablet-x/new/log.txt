@@ -1,0 +1,22 @@
+order_check exit 1
+預覽版本 f9843a4d（要的是 f9843a4d）
+shot 01-board-landscape
+shot 02-counter-landscape
+shot 03-counter-cart
+shot 04-counter-sent
+shot 05-auto-back-board
+shot 06-guest-menu
+shot 07-guest-options
+shot 08-guest-two-items
+shot 09-guest-confirm
+shot 10-guest-sent
+shot 11-board-qr-arrived
+shot 12-board-accepted
+shot 13-guest-making
+shot 14-board-after-done
+shot 15-guest-ready
+shot 16-board-portrait
+shot 17-counter-portrait
+shot 18-board-phone
+shot 19-embedded
+done

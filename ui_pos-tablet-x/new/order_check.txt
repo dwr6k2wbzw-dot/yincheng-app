@@ -1,0 +1,16 @@
+exit 1
+示範版：點一份紅茶送出
+
+node:internal/process/promises:394
+    triggerUncaughtException(err, true /* fromPromise */);
+    ^
+
+page.waitForSelector: Timeout 30000ms exceeded.
+Call log:
+  - waiting for locator('[data-item]') to be visible
+
+    at /home/runner/work/yincheng-app/yincheng-app/shots/order_check.cjs:42:13 {
+  name: 'TimeoutError'
+}
+
+Node.js v24.24.0
