@@ -94,7 +94,7 @@ if [[ "$base" == */preview/* ]]; then
       -e '/var t = await fetch(location.pathname/i\
       if (ADMIN_VERSION === "preview") return;
 ' tool/seo/zg-admin.html > "$out/zg-admin-demo.html" || exit 1
-  sed 's#zg-admin\.html#zg-admin-demo.html#; s#\./saas/#./#; s#"掌櫃平台後台"#"掌櫃示範後台"#' tool/seo/zg-admin.webmanifest > "$out/zg-admin-demo.webmanifest" || exit 1
+  sed 's#zg-admin\.html#zg-admin-demo.html#; s#\./saas/#./#; s#"掌燈平台後台"#"掌燈示範後台"#' tool/seo/zg-admin.webmanifest > "$out/zg-admin-demo.webmanifest" || exit 1
   cp tool/preview/zg_admin_mock.js "$out/" || exit 1
   if ! grep -q 'src="zg_admin_mock.js"' "$out/zg-admin-demo.html" || \
      grep -Eq 'supabase\.co|supabase\.min\.js|sb_publishable_' "$out/zg-admin-demo.html"; then
