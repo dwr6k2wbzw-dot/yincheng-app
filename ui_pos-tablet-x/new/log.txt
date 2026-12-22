@@ -1,5 +1,5 @@
-order_check exit 1
-預覽版本 f9843a4d（要的是 f9843a4d）
+order_check exit 0
+預覽版本 e85bd6b0（要的是 e85bd6b0）
 shot 01-board-landscape
 shot 02-counter-landscape
 shot 03-counter-cart
@@ -15,6 +15,9 @@ shot 12-board-accepted
 shot 13-guest-making
 shot 14-board-after-done
 shot 15-guest-ready
+shot 14b-board-unpaid
+shot 14c-more-menu
+shot 14d-board-bigger
 shot 16-board-portrait
 shot 17-counter-portrait
 shot 18-board-phone
