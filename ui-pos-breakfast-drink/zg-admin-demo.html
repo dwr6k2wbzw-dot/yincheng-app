@@ -490,7 +490,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   var COLS = ['reservations', 'daily_revenue', 'purchases', 'stock_counts', 'shift_entries', 'attendance', 'handover_notes']
     .map(function (k) { return MODS.find(function (m) { return m[0] === k; }); });
   var ROLES = { owner: '老闆', manager: '店長', staff: '正職', parttime: '兼職', bartender: '調酒師' };
-  var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店' };
+  var KINDS = { bar: '酒吧', cafe: '咖啡廳', restaurant: '餐廳', other: '早餐店、小吃店', drink: '飲料店' };
   var KINDS_S = Object.assign({}, KINDS, { other: '早餐小吃' }); // 清單欄位窄，用短的
   var FILTERS = [['all', '全部'], ['trial', '試用中'], ['paid', '已付費'], ['ended', '到期或停用'], ['new', '新加入'], ['idle', '7 天沒動']];
   var DAY = 86400000, SOON = 14; // 剩幾天以內列進「要處理」

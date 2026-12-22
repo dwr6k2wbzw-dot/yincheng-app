@@ -7,7 +7,7 @@
 <meta name="theme-color" content="#0A0A09">
 <title>點餐</title>
 <!--
-  早餐店、小吃店的客人點餐頁（ops 0274、0278；老闆 2026-12-16）。只有公版（…/saas/order/）和示範版（…/order/）。
+  早餐店、飲料店的客人點餐頁（ops 0274、0278；老闆 2026-12-16）。只有公版（…/saas/order/）和示範版（…/order/）。
   ?k=<店家點餐代號>&t=<桌子代號>：桌上的 QR，那張桌內用；只有 ?k＝外帶網址，客人自己選內用、外帶（外帶要留稱呼）。
   ?k=…&v=<查看代號>：看自己那張單做到哪（送出後自動切過來，網址記在這支手機）。
   資料庫：pos_menu_public 看菜單、pos_order_place 下單（價錢伺服器算）、pos_order_view 看自己那張。
@@ -16,6 +16,10 @@
   店家按「完成」就寫「做好了，請到櫃檯取餐」（店家只有一顆完成，不能寫成已取餐）。
   示範版：送出的單也寫一份在瀏覽器（flutter.zg_demo_qr），同一個瀏覽器開著的示範版 App「點單 → 看單」會出現這張單，
   那邊接單、完成，這一頁跟著變（讀 flutter.zg_demo_qr_state；App 那邊在 DemoRepository._posPullQr）。
+  老闆 2026-12-22（早餐店、飲料店最佳化，ops 0343～0345）：大小杯寫各自的價錢；甜度、冰塊這種每次都要問的不先選、沒選不能加；
+  自備杯這種減錢的寫「−5」；餐點說明；「再點一次上次的」（記在這支手機 zg_last:<店家>，照現在的菜單、價錢重新組）；
+  進來寫現在前面有幾張單、自己的單排第幾；店家打的折；休息時間不收單、寫幾點開始營業。
+  示範版 ?k=demodrink… 是飲料店的菜單，其他是早餐店的。
 -->
 <style>
 :root { color-scheme: dark; --bg:#0A0A09; --card:#141311; --card2:#1B1916; --ink:#F2EEE6; --muted:#A39D90; --line:#2B2822; --gold:#D3B16E; --gold-soft:rgba(211,177,110,.14); --bad:#E58A7A; --warn:#E3B36A; --ok:#8CCBA6; }
@@ -35,7 +39,9 @@ h1 { font-size:24px; margin:0; font-weight:600; }
 .chip:disabled { opacity:.45; cursor:not-allowed; }
 h2 { font-size:15px; color:var(--muted); font-weight:500; margin:18px 0 8px; letter-spacing:.08em; }
 .item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:8px; color:inherit; font:inherit; cursor:pointer; min-height:64px; }
-.item .n { flex:1; font-size:17px; font-weight:600; }
+.item .n { flex:1; min-width:0; font-size:17px; font-weight:600; }
+.item .n small { display:block; margin-top:2px; font-size:13px; font-weight:400; line-height:1.5; color:var(--muted); }
+.item .n small b { color:var(--ink); font-weight:600; font-variant-numeric:tabular-nums; }
 .item .p { color:var(--muted); font-variant-numeric:tabular-nums; }
 .item .go { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; color:var(--gold); font-size:20px; line-height:1; }
 .item .go.has { background:var(--gold); border-color:var(--gold); color:var(--bg); font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
@@ -58,10 +64,22 @@ h2 { font-size:15px; color:var(--muted); font-weight:500; margin:18px 0 8px; let
 .x { float:right; background:none; border:0; color:var(--muted); font-size:26px; cursor:pointer; line-height:1; padding:4px 8px; }
 .grp { margin:16px 0 6px; font-weight:600; }
 .grp small { color:var(--muted); font-weight:400; margin-left:6px; }
+.grp.todo small { color:var(--warn); }
+.grp.miss { color:var(--warn); }
+.desc { margin:6px 0 0; font-size:14px; color:var(--muted); white-space:pre-line; }
+.last .what { margin:4px 0 12px; }
 .opts { display:flex; flex-wrap:wrap; gap:8px; }
 .stepper { display:flex; align-items:center; gap:14px; margin:16px 0; }
 .stepper button { width:44px; height:44px; border-radius:50%; border:1px solid var(--gold); background:transparent; color:var(--gold); font-size:22px; cursor:pointer; }
 .stepper b { min-width:2ch; text-align:center; font-size:20px; }
+/* 面板最下面固定一列：選項再多也不用捲到底才按得到加進購物車、送出 */
+.foot { position:sticky; bottom:calc(-18px - env(safe-area-inset-bottom)); margin:16px -16px 0; padding:10px 16px calc(18px + env(safe-area-inset-bottom)); background:var(--card); border-top:1px solid var(--line); display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+.foot .err { flex-basis:100%; margin:0; min-height:0; }
+.foot .err:empty { display:none; }
+.foot .stepper { margin:0; gap:8px; }
+.foot .btn { flex:1; }
+.foot .sum { font-size:20px; font-weight:700; line-height:1.2; font-variant-numeric:tabular-nums; }
+.foot .sum small { display:block; font-size:13px; font-weight:400; color:var(--muted); }
 label.f { display:block; font-size:14px; color:var(--muted); margin:14px 0 6px; }
 input[type=text], input[type=tel], textarea { width:100%; background:var(--card2); border:1px solid var(--line); color:var(--ink); border-radius:10px; padding:12px; font:inherit; font-size:16px; }
 .err { color:var(--bad); font-size:14px; margin-top:6px; min-height:1em; }
@@ -71,6 +89,7 @@ input[type=text], input[type=tel], textarea { width:100%; background:var(--card2
 .line button { width:36px; height:36px; border-radius:50%; border:1px solid var(--line); background:var(--card2); color:var(--ink); font-size:18px; cursor:pointer; }
 .seg { display:flex; gap:8px; margin-top:6px; }
 .seg .chip { flex:1; }
+.seg.two { display:grid; grid-template-columns:1fr 1fr; }
 .total { display:flex; justify-content:space-between; font-size:20px; font-weight:700; margin:16px 0 12px; }
 .num { font-size:64px; font-weight:300; line-height:1; margin:10px 0; font-variant-numeric:tabular-nums; }
 .state { font-size:20px; font-weight:600; }
@@ -107,6 +126,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     return SB_URL + '/storage/v1/object/public/pos-images/' + p;
   }
   function money(n) { return '$' + Number(n || 0).toLocaleString('en-US'); }
+  // 選項加減多少錢：「 +10」「 −5」（自備杯）
+  function delta(n) { return n > 0 ? ' +' + n : (n < 0 ? ' −' + (-n) : ''); }
+  // 每次都要問客人的（大小、甜度、冰塊）：不先幫他選
+  function asks(g) { return g.kind === 'size' || g.kind === 'ask'; }
   function clean(m) { return String(m || '').replace(/^[A-Z_]+：/, ''); }
   function uuid() {
     if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
@@ -135,24 +158,54 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
 
   // ---------------- 示範版（不連資料庫） ----------------
-  var DEMO_MENU = {
-    store: '示範早餐店', table: null, accepting: true, reason: null, max_items: 30,
+  var DEMO_MENU = K.indexOf('demodrink') === 0 ? demoDrink() : {
+    store: '示範早餐店', table: null, accepting: true, reason: null, max_items: 30, waiting: 2,
     categories: [{ id: 'c1', name: '蛋餅' }, { id: 'c2', name: '漢堡吐司' }, { id: 'c3', name: '飲料' }],
     groups: [
-      { id: 'g1', name: '加料', min: 0, max: 2, options: [{ id: 'o1', name: '加蛋', price: 10 }, { id: 'o2', name: '加起司', price: 10 }] },
-      { id: 'g2', name: '冰塊', min: 1, max: 1, options: [{ id: 'o3', name: '正常冰', price: 0 }, { id: 'o4', name: '少冰', price: 0 }, { id: 'o5', name: '去冰', price: 0 }, { id: 'o6', name: '熱的', price: 5 }] }
+      { id: 'g1', name: '加料', kind: 'normal', min: 0, max: 2, options: [{ id: 'o1', name: '加蛋', price: 10 }, { id: 'o2', name: '加起司', price: 10 }] },
+      { id: 'g3', name: '大小', kind: 'size', min: 1, max: 1, options: [{ id: 'o7', name: '中杯', price: 0 }, { id: 'o8', name: '大杯', price: 5 }] },
+      { id: 'g2', name: '冰塊', kind: 'normal', min: 1, max: 1, options: [{ id: 'o3', name: '正常冰', price: 0 }, { id: 'o4', name: '少冰', price: 0 }, { id: 'o5', name: '去冰', price: 0 }, { id: 'o6', name: '熱的', price: 5 }] }
     ],
     items: [
       { id: 'i1', category: 'c1', name: '原味蛋餅', price: 30, groups: ['g1'] },
       { id: 'i2', category: 'c1', name: '火腿蛋餅', price: 40, groups: ['g1'] },
-      { id: 'i3', category: 'c2', name: '豬肉堡', price: 45, groups: ['g1'] },
+      { id: 'i3', category: 'c2', name: '豬肉堡', price: 45, groups: ['g1'], description: '附生菜、番茄；含蛋、奶' },
       { id: 'i4', category: 'c2', name: '蘿蔔糕', price: 35, sold_out: true, groups: [] },
       { id: 'i7', category: 'c2', name: '茶葉蛋', price: 15, groups: [] },
       { id: 'i5', category: 'c3', name: '紅茶', price: 20, groups: ['g2'] },
-      { id: 'i6', category: 'c3', name: '奶茶', price: 30, groups: ['g2'] },
-      { id: 'i8', category: 'c3', name: '豆漿', price: 20, groups: [] }
+      { id: 'i6', category: 'c3', name: '奶茶', price: 30, groups: ['g3', 'g2'] },
+      { id: 'i8', category: 'c3', name: '豆漿', price: 20, groups: ['g3'] }
     ]
   };
+  // 示範版的飲料店（跟 App 的「手搖飲」範本同樣的名字、價錢，單子接得起來）
+  function demoDrink() {
+    function opt(prefix, list) { return list.map(function (x, i) { return { id: prefix + i, name: x[0], price: x[1] }; }); }
+    var tea = ['s5', 'sweet', 'ice', 'add', 'cup'], milk = ['s10', 'sweet', 'ice', 'add', 'cup'];
+    return {
+      store: '示範茶飲', table: null, accepting: true, reason: null, max_items: 30, waiting: 3,
+      categories: [{ id: 'd1', name: '茶' }, { id: 'd2', name: '奶茶' }, { id: 'd3', name: '鮮奶茶' }, { id: 'd4', name: '果茶' }, { id: 'd5', name: '其他' }],
+      groups: [
+        { id: 's5', name: '大小', kind: 'size', min: 1, max: 1, options: opt('s5-', [['中杯', 0], ['大杯', 5]]) },
+        { id: 's10', name: '大小', kind: 'size', min: 1, max: 1, options: opt('s10-', [['中杯', 0], ['大杯', 10]]) },
+        { id: 'sweet', name: '甜度', kind: 'ask', min: 1, max: 1, options: opt('sw-', [['全糖', 0], ['少糖', 0], ['半糖', 0], ['微糖', 0], ['無糖', 0]]) },
+        { id: 'ice', name: '冰塊', kind: 'ask', min: 1, max: 1, options: opt('ic-', [['正常冰', 0], ['少冰', 0], ['微冰', 0], ['去冰', 0], ['溫的', 0], ['熱的', 0]]) },
+        { id: 'add', name: '加料', kind: 'normal', min: 0, max: 3, options: opt('ad-', [['珍珠', 10], ['椰果', 10], ['仙草凍', 10], ['布丁', 15]]) },
+        { id: 'cup', name: '杯子', kind: 'normal', min: 0, max: 1, options: opt('cu-', [['自備杯', -5]]) }
+      ],
+      items: [
+        { id: 't1', category: 'd1', name: '紅茶', price: 30, groups: tea },
+        { id: 't2', category: 'd1', name: '綠茶', price: 30, groups: tea },
+        { id: 't3', category: 'd1', name: '烏龍茶', price: 35, groups: tea },
+        { id: 't4', category: 'd2', name: '奶茶', price: 40, groups: milk },
+        { id: 't5', category: 'd2', name: '珍珠奶茶', price: 50, groups: milk, description: '珍珠每天現煮；含奶、含咖啡因' },
+        { id: 't6', category: 'd3', name: '紅茶鮮奶', price: 55, groups: milk },
+        { id: 't7', category: 'd3', name: '珍珠鮮奶', price: 60, groups: milk },
+        { id: 't8', category: 'd4', name: '檸檬紅茶', price: 50, groups: milk },
+        { id: 't9', category: 'd4', name: '百香綠茶', price: 50, groups: milk, sold_out: true },
+        { id: 't10', category: 'd5', name: '提袋', price: 1, groups: [] }
+      ]
+    };
+  }
   function demoRpc(fn, a) {
     return new Promise(function (ok, bad) {
       setTimeout(function () {
@@ -170,7 +223,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
             });
             // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
             var n = demoNext(all), vk = uuid().replace(/-/g, '');
-            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null };
+            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null, k: K };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
             demoPublish(all);
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
@@ -190,7 +243,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     try {
       var list = demoRecent(all).map(function (k) {
         var o = all[k];
-        return { v: k, dine: o.dine, table: o.table, items: o.items, note: o.note, guest: o.guest, pickup_at: o.pickup_at, created_at: o.created_at };
+        return { v: k, k: o.k || '', dine: o.dine, table: o.table, items: o.items, note: o.note, guest: o.guest, pickup_at: o.pickup_at, created_at: o.created_at };
       });
       localStorage.setItem('flutter.zg_demo_qr', JSON.stringify(JSON.stringify(list)));
     } catch (e) {}
@@ -223,6 +276,33 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     try { localStorage.setItem('zg_orders:' + K, JSON.stringify(list.slice(0, 10))); } catch (e) {}
   }
 
+  // ---------------- 上次點的（這支手機；老闆 2026-12-22：熟客天天點一樣的） ----------------
+  function lastLines() {
+    try { var x = JSON.parse(localStorage.getItem('zg_last:' + K) || 'null'); return x && Array.isArray(x.lines) && Date.now() - x.at < 180 * 86400e3 ? x.lines : []; } catch (e) { return []; }
+  }
+  function saveLast() {
+    try {
+      localStorage.setItem('zg_last:' + K, JSON.stringify({ at: Date.now(), lines: cart.slice(0, 20).map(function (l) { return { id: l.id, name: l.name, qty: l.qty, opts: l.opts, note: l.note }; }) }));
+    } catch (e) {}
+  }
+  // 照現在的菜單、價錢重新組一份；賣完、下架、選項沒了的不加，回在 gone
+  function rebuild(lines) {
+    var out = [], gone = [];
+    lines.forEach(function (l) {
+      var it = menu.items.filter(function (i) { return i.id === l.id; })[0];
+      if (!it || it.sold_out || !Array.isArray(l.opts)) { gone.push(l.name); return; }
+      var opts = [], names = [], unit = it.price, ok = true;
+      groupsOf(it).forEach(function (g) {
+        var n = 0;
+        g.options.forEach(function (o) { if (l.opts.indexOf(o.id) >= 0 && !o.sold_out) { n++; opts.push(o.id); names.push(o.name); unit += o.price; } });
+        if (n < g.min || n > g.max) ok = false;
+      });
+      if (!ok || opts.length !== l.opts.length) { gone.push(l.name); return; }
+      out.push({ id: it.id, name: it.name, unit: Math.max(0, unit), qty: Math.min(99, Math.max(1, l.qty | 0)), opts: opts, names: names, note: String(l.note || '').slice(0, 60) });
+    });
+    return { lines: out, gone: gone };
+  }
+
   // ---------------- 菜單 ----------------
   function load() {
     if (!K) { app.innerHTML = '<div class="banner">這個網址少了店家的代號，請重新掃一次 QR。</div>'; return; }
@@ -239,6 +319,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   function watchClosed() {
     clearTimeout(closedTimer); closedTimer = null;
     if (!menu || menu.accepting || V || Date.now() - openedAt > 3 * 3600e3) return;
+    // 休息時間：離開始營業還久就不用一直問，回到這一頁時會再看一次
+    if (menu.reason === 'hours' && !(menu.next_open && new Date(menu.next_open) - Date.now() < 10 * 60e3)) return;
     closedTimer = setTimeout(function () { closedTimer = null; if (!document.hidden) refreshMenu(); }, 30000);
   }
   function refreshMenu() {
@@ -261,14 +343,23 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
     if (!menu || menu.accepting) return '';
     if (menu.reason === 'paused') return '店裡正忙，掃碼點餐暫停到 ' + hhmm(new Date(menu.paused_until)) + '，請到櫃檯點';
     if (menu.reason === 'off') return '店家目前沒有開放掃碼點餐，請到櫃檯點';
+    if (menu.reason === 'hours') return '現在是休息時間' + (menu.next_open ? '，' + dayText(new Date(menu.next_open)) + ' ' + hhmm(new Date(menu.next_open)) + ' 開始營業' : '');
     return '店家目前沒有開放線上點餐，請到櫃檯點';
   }
 
   function render() {
-    var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + '</div></header>';
+    var h = '<header><h1>' + esc(menu.store) + '</h1><div class="where">' + (menu.table ? esc(menu.table.name) + ' 桌・內用點餐' : '線上點餐・到店取餐') + (menu.accepting && menu.waiting > 0 ? '　前面有 ' + menu.waiting + ' 張單' : '') + '</div></header>';
     var mine = myOrders();
     if (mine.length) h += '<div class="banner info"><a href="#" id="mine" style="color:inherit">看我剛剛點的單（' + mine[0].n + ' 號）›</a></div>';
-    if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>先點好放著，店家恢復時這裡會自動更新</small></div>';
+    if (!menu.accepting) h += '<div class="banner" role="alert">' + esc(closedText()) + '<br><small>' + (menu.reason === 'hours' ? '可以先看菜單，營業時間再來點' : '先點好放著，店家恢復時這裡會自動更新') + '</small></div>';
+    // 上次點的：購物車還空著才出現，一下就整份加進來、直接到購物車
+    var last = cart.length || unsure ? { lines: [], gone: [] } : rebuild(lastLines());
+    if (last.lines.length) {
+      h += '<div class="card last"><div class="muted">上次點的</div><div class="what">' + last.lines.map(function (l) {
+        return esc(l.name) + (l.names.length ? '（' + esc(l.names.join('、')) + '）' : '') + (l.qty > 1 ? ' ×' + l.qty : '');
+      }).join('、') + (last.gone.length ? '<br><small class="muted">' + esc(last.gone.join('、')) + ' 現在沒有，不會加進來</small>' : '') + '</div>' +
+        '<button class="btn ghost" id="repeat">再點一次　' + money(last.lines.reduce(function (t, l) { return t + l.unit * l.qty; }, 0)) + '</button></div>';
+    }
     var cats = menu.categories.slice();
     var other = menu.items.filter(function (i) { return !i.category || !cats.some(function (c) { return c.id === i.category; }); });
     if (other.length) cats.push({ id: '_other', name: '其他' });
@@ -279,10 +370,13 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       h += '<h2 id="cat-' + c.id + '">' + esc(c.name) + '</h2>';
       items.forEach(function (it) {
         var q = cart.filter(function (l) { return l.id === it.id; }).reduce(function (s, l) { return s + l.qty; }, 0);
+        var sg = groupsOf(it).filter(function (g) { return g.kind === 'size'; })[0], sizes = sg && !it.sold_out ? sg.options : [];
         h += '<button class="item' + (it.sold_out ? ' out' : '') + '" data-item="' + it.id + '"' + (it.sold_out ? ' disabled aria-disabled="true"' : '') + '>' +
           (photo(it.image) ? '<img class="ph" src="' + esc(photo(it.image)) + '" alt="" loading="lazy">' : '') +
-          '<span class="n">' + esc(it.name) + '</span>' +
-          '<span class="p">' + (it.sold_out ? '賣完了' : money(it.price)) + '</span>' +
+          '<span class="n">' + esc(it.name) +
+          (sizes.length ? '<small>' + sizes.map(function (z) { return esc(z.name) + ' <b>' + money(it.price + z.price) + '</b>'; }).join('　') + '</small>' : '') +
+          (it.description ? '<small>' + esc(it.description) + '</small>' : '') + '</span>' +
+          (it.sold_out ? '<span class="p">賣完了</span>' : (sizes.length ? '' : '<span class="p">' + money(it.price) + '</span>')) +
           (it.sold_out ? '' : (q ? '<span class="go has q">' + q + '</span>' : '<span class="go" aria-hidden="true">+</span>')) + '</button>';
       });
     });
@@ -293,6 +387,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       b.onclick = function () { var el = document.getElementById('cat-' + b.dataset.cat); if (el) window.scrollTo({ top: el.offsetTop - 60, behavior: 'smooth' }); };
     });
     app.querySelectorAll('[data-item]').forEach(function (b) { b.onclick = function () { pick(b.dataset.item); }; });
+    var rep = document.getElementById('repeat');
+    if (rep) rep.onclick = function () { cart = last.lines; render(); openCart(); };
     var mineLink = document.getElementById('mine');
     if (mineLink) mineLink.onclick = function (e) { e.preventDefault(); goStatus(mine[0].v); };
     updateBar();
@@ -330,23 +426,32 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       render();
       return;
     }
-    groups.forEach(function (g) { if (g.min === 1 && g.max === 1) { var f = g.options.filter(function (o) { return !o.sold_out; })[0]; if (f) chosen[f.id] = true; } });
-    function unit() { var u = it.price; groups.forEach(function (g) { g.options.forEach(function (o) { if (chosen[o.id]) u += o.price; }); }); return u; }
+    var missed = null; // 按了加進購物車、還沒選的那一組：標出來
+    // 大小、甜度、冰塊不先幫他選（選錯了才發現就來不及了）；其他一定選一個的照舊先選第一個
+    groups.forEach(function (g) { if (g.min === 1 && g.max === 1 && !asks(g)) { var f = g.options.filter(function (o) { return !o.sold_out; })[0]; if (f) chosen[f.id] = true; } });
+    function unit() { var u = it.price; groups.forEach(function (g) { g.options.forEach(function (o) { if (chosen[o.id]) u += o.price; }); }); return Math.max(0, u); }
+    function picked(g) { return g.options.filter(function (o) { return chosen[o.id]; }).length; }
     function draw() {
-      var h = '<h3>' + esc(it.name) + '</h3><div class="muted">' + money(it.price) + '</div>' +
+      var sg = groups.filter(function (g) { return g.kind === 'size'; })[0];
+      var h = '<h3>' + esc(it.name) + '</h3>' + (sg ? '' : '<div class="muted">' + money(it.price) + '</div>') +
+        (it.description ? '<p class="desc">' + esc(it.description) + '</p>' : '') +
         (photo(it.image) ? '<img class="pic" src="' + esc(photo(it.image)) + '" alt="' + esc(it.name) + '">' : '');
       groups.forEach(function (g) {
-        var rule = g.min > 0 && g.min === g.max ? '必選 ' + g.min + ' 個' : (g.min > 0 ? '至少 ' + g.min + ' 個、最多 ' + g.max + ' 個' : '可不選、最多 ' + g.max + ' 個');
-        h += '<div class="grp">' + esc(g.name) + '<small>' + rule + '</small></div><div class="opts">' + g.options.map(function (o) {
-          return '<button class="chip' + (chosen[o.id] ? ' on' : '') + '" data-o="' + o.id + '" data-g="' + g.id + '"' + (o.sold_out ? ' disabled' : '') + '>' + esc(o.name) + (o.price ? ' +' + o.price : '') + (o.sold_out ? '（沒了）' : '') + '</button>';
+        var todo = picked(g) < g.min;
+        var rule = g.min === 1 && g.max === 1 ? (todo ? '請選一個' : '') : g.min > 0 && g.min === g.max ? '必選 ' + g.min + ' 個' : (g.min > 0 ? '至少 ' + g.min + ' 個、最多 ' + g.max + ' 個' : '可不選、最多 ' + g.max + ' 個');
+        h += '<div class="grp' + (todo ? ' todo' : '') + (missed === g.id && todo ? ' miss' : '') + '" id="g-' + g.id + '">' + esc(g.name) + '<small>' + rule + '</small></div><div class="opts">' + g.options.map(function (o) {
+          return '<button class="chip' + (chosen[o.id] ? ' on' : '') + '" data-o="' + o.id + '" data-g="' + g.id + '"' + (chosen[o.id] ? ' aria-pressed="true"' : '') + (o.sold_out ? ' disabled' : '') + '>' + esc(o.name) + (g.kind === 'size' ? ' ' + money(it.price + o.price) : delta(o.price)) + (o.sold_out ? '（沒了）' : '') + '</button>';
         }).join('') + '</div>';
       });
       // 飲料的提示字換成飲料用的（GPT 第四輪 P2-17）
       var cn = (menu.categories.filter(function (c) { return c.id === it.category; })[0] || {}).name || '';
       var drink = /飲|茶|咖啡|豆漿|奶/.test(cn + it.name);
-      h += '<label class="f" for="note">這一份的備註（選填）</label><input type="text" id="note" maxlength="60" placeholder="' + (drink ? '少糖、溫的' : '不要醬、切開') + '">';
-      h += '<div class="stepper"><span class="muted">份數</span><button id="m" aria-label="少一份">−</button><b id="q">' + qty + '</b><button id="p" aria-label="多一份">+</button></div>';
-      h += '<div class="err" id="err" role="alert"></div><button class="btn wide" id="add">加進購物車　' + money(unit() * qty) + '</button>';
+      // 甜度、冰塊已經有得選的，備註留給「這杯是誰的」（一次點好幾杯，拿到才分得出來）
+      var hint = groups.some(function (g) { return g.kind === 'ask'; }) ? '給小美、不要吸管' : (drink ? '少糖、溫的' : '不要醬、切開');
+      h += '<label class="f" for="note">這一份的備註（選填）</label><input type="text" id="note" maxlength="60" placeholder="' + hint + '">';
+      h += '<div class="foot"><div class="err" id="err" role="alert"></div>' +
+        '<div class="stepper"><button id="m" aria-label="少一份">−</button><b id="q">' + qty + '</b><button id="p" aria-label="多一份">+</button></div>' +
+        '<button class="btn" id="add">加進購物車　' + money(unit() * qty) + '</button></div>';
       var note = document.getElementById('note');
       if (note && sheet.classList.contains('open') && sin.dataset.pick === id) noteVal = note.value; // 同一份重畫才留著備註
       openSheet(h);
@@ -365,7 +470,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       document.getElementById('add').onclick = function () {
         for (var i = 0; i < groups.length; i++) {
           var g = groups[i], n = g.options.filter(function (o) { return chosen[o.id]; }).length;
-          if (n < g.min) { document.getElementById('err').textContent = '請選「' + g.name + '」'; return; }
+          if (n < g.min) {
+            missed = g.id; draw();
+            document.getElementById('err').textContent = '還沒選「' + g.name + '」';
+            var el = document.getElementById('g-' + g.id); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+            return;
+          }
           if (n > g.max) { document.getElementById('err').textContent = '「' + g.name + '」最多選 ' + g.max + ' 個'; return; }
         }
         var opts = [], names = [];
@@ -393,20 +503,19 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         h += '<label class="f">內用還是外帶</label><div class="seg"><button class="chip' + (dine === 'in' ? ' on' : '') + '" data-d="in">內用</button><button class="chip' + (dine === 'out' ? ' on' : '') + '" data-d="out">外帶</button></div>';
         // 外帶可以選幾點來拿（GPT 第四輪 P2-17）
         if (dine === 'out') {
-          h += '<label class="f">幾點來拿</label><div class="seg">' + [0, 15, 30, 60].map(function (m) {
-            return '<button class="chip' + (pickMin === m ? ' on' : '') + '" data-k="' + m + '">' + (m ? (m === 60 ? '1 小時後' : m + ' 分鐘後') + '（' + hhmm(pickAt(m)) + '）' : '越快越好') + '</button>';
+          h += '<label class="f">幾點來拿</label><div class="seg two">' + [0, 15, 30, 60].map(function (m) {
+            return '<button class="chip' + (pickMin === m ? ' on' : '') + '" data-k="' + m + '">' + (m ? (m === 60 ? '1 小時後' : m + ' 分鐘後') + '・' + hhmm(pickAt(m)) : '越快越好') + '</button>';
           }).join('') + '</div>';
         }
       }
       h += '<label class="f" for="gname">稱呼（選填，取餐會叫號碼）</label><input type="text" id="gname" maxlength="20" placeholder="例如：王先生">';
       h += '<label class="f" for="gtail">電話末四碼（選填）</label><input type="tel" id="gtail" inputmode="numeric" maxlength="4" placeholder="1234">';
       h += '<label class="f" for="onote">備註（選填）</label><input type="text" id="onote" maxlength="100">';
-      h += '<div class="total"><span>合計</span><span>' + money(total()) + '</span></div>';
+      h += '<p class="muted" style="font-size:14px;margin:14px 0 0">送出後請到櫃檯付款；店家確認後開始做。</p>';
       if (!menu.accepting) h += '<div class="banner">' + esc(closedText()) + '</div>';
-      h += '<div class="err" id="cerr" role="alert">' + esc(err) + '</div>';
-      h += '<button class="btn wide" id="send"' + (menu.accepting && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : unsure ? '再送一次（不會重複下單）' : '送出點單') + '</button>';
-      if (unsure && !sending) h += '<button class="btn ghost wide" id="giveup" style="margin-top:8px">放棄這張，重新點</button>';
-      h += '<p class="muted" style="font-size:14px;margin-top:8px">送出後請到櫃檯付款；店家確認後開始做。</p>';
+      if (unsure && !sending) h += '<button class="btn ghost wide" id="giveup" style="margin-top:12px">放棄這張，重新點</button>';
+      h += '<div class="foot"><div class="err" id="cerr" role="alert">' + esc(err) + '</div><div class="sum"><small>合計 ' + count() + ' 份</small>' + money(total()) + '</div>' +
+        '<button class="btn" id="send"' + (menu.accepting && cart.length && !sending ? '' : ' disabled') + '>' + (sending ? '送出中…' : unsure ? '再送一次（不會重複下單）' : '送出點單') + '</button></div>';
       openSheet(h);
       [['gname', 'n'], ['gtail', 't'], ['onote', 'o']].forEach(function (f) {
         var el = document.getElementById(f[0]);
@@ -433,7 +542,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           // 客人看到的合計（ops 0302）：店家剛改了價錢就不下單，照新的價錢重算給客人看（GPT CR-POS-01）
           p_expected_total: total()
         }).then(function (r) {
-          sending = false; unsure = false; remember(r); newOrder(); closeSheet(); goStatus(r.view_key);
+          sending = false; unsure = false; remember(r); saveLast(); newOrder(); closeSheet(); goStatus(r.view_key);
         }, function (e) {
           sending = false;
           // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
@@ -455,7 +564,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
             if (!it || it.sold_out) return null;
             var u = it.price;
             (m.groups || []).forEach(function (g) { g.options.forEach(function (o) { if (l.opts.indexOf(o.id) >= 0) u += o.price; }); });
-            l.unit = u; return l;
+            l.unit = Math.max(0, u); return l;
           }).filter(Boolean);
           sendKey = uuid();
           err = msg + '（購物車已照現在的價錢重算' + (cart.length ? '，合計 ' + money(total()) : '') + '）';
@@ -475,6 +584,12 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   var pickMin = 0, sentPick = null; // 外帶幾分鐘後來拿（0＝越快越好）；再送一次用同一個時間
   function pickAt(m) { var t = new Date(Date.now() + m * 60000); var up = (5 - t.getMinutes() % 5) % 5; t.setMinutes(t.getMinutes() + up, 0, 0); return t; }
   // 一律寫台北時間（手機時區不是台北也一樣；GPT CR-POS-26）
+  // 哪一天（台北）：今天、明天，其他寫 12/24
+  function dayText(t) {
+    function day(x) { return Math.floor((x.getTime() + 8 * 3600e3) / 86400e3); }
+    var n = day(t) - day(new Date()), d = new Date(t.getTime() + 8 * 3600e3);
+    return n === 0 ? '今天' : (n === 1 ? '明天' : (d.getUTCMonth() + 1) + '/' + d.getUTCDate());
+  }
   function hhmm(t) { var d = new Date(t.getTime() + 8 * 3600e3); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
   var sendKey = uuid(); // 同一次送出重試（網路斷掉再按）用同一個代號，不會重複建單
 
@@ -501,6 +616,10 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
       else { st = '製作中'; step = 1; }
+      // 前面還有幾張（ops 0343）：還沒做好的才寫
+      if ((step === 0 || step === 1) && typeof o.ahead === 'number') {
+        sub += (sub ? ' ' : '') + (o.ahead > 0 ? '前面還有 ' + o.ahead + ' 張單。' : (step === 1 ? '前面沒有別的單，快好了。' : ''));
+      }
       var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', o.table ? '做好了' : '可以取餐'].map(function (t, i) {
         return '<li class="' + (i < step ? 'done' : (i === step ? 'now' : '')) + '"' + (i === step ? ' aria-current="step"' : '') + '>' + t + '</li>';
       }).join('') + '</ol>';
@@ -516,7 +635,8 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       h += '<div class="card">' + (o.items || []).map(function (i) {
         var extra = (i.options || []).map(function (x) { return x.name; }).concat(i.note ? [i.note] : []).join('・');
         return '<div class="line"><div class="t">' + i.qty + ' × ' + esc(i.name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';
-      }).join('') + '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
+      }).join('') + (o.discount > 0 ? '<div class="line"><div class="t">折扣</div><span>−' + money(o.discount) + '</span></div>' : '') +
+        '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
       if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
       h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌燈」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
