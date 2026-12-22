@@ -148,6 +148,19 @@ await step('手機', async () => {
   await app.waitForTimeout(2000);
   await shot(app, '18-board-phone');
 });
+await step('手機橫放', async () => {
+  await app.setViewportSize({ width: 844, height: 390 });
+  await app.waitForTimeout(2000);
+  await shot(app, '18b-board-phone-landscape');
+});
+await step('小平板直放、一般平板橫放', async () => {
+  await app.setViewportSize({ width: 744, height: 1133 });
+  await app.waitForTimeout(2000);
+  await shot(app, '18c-board-ipad-mini-portrait');
+  await app.setViewportSize({ width: 1080, height: 810 });
+  await app.waitForTimeout(2000);
+  await shot(app, '18d-board-ipad-landscape');
+});
 await step('離開全螢幕', async () => {
   await app.setViewportSize({ width: 1180, height: 820 });
   await app.waitForTimeout(1500);
