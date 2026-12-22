@@ -13,6 +13,7 @@ import 'data/repository.dart';
 import 'data/subscription.dart';
 import 'data/community.dart';
 import 'data/open_api.dart';
+import 'data/pos.dart' show posFullKey;
 import 'services/load_timing.dart';
 import 'services/push.dart' show listenPushOpen;
 import 'services/url_clean.dart' show dropPushOpenParams;
@@ -192,6 +193,7 @@ class AppState extends ChangeNotifier {
   /// 下方分頁放點單還是訂位（ops 0278，只在公版）：早餐店、小吃店沒設過線上訂位＝點單。
   /// 記在手機（`order_mode_<店>`），打開時先用上次的，不會先閃一下訂位
   final Map<String, String> _orderModes = {};
+  final Set<String> _posFullAsked = {};
   bool isPosMode(String storeId) => AppConfig.selfSignup && _orderModes[storeId] == 'pos';
   int _modeSeq = 0;
 
@@ -201,11 +203,22 @@ class AppState extends ChangeNotifier {
     final seq = ++_modeSeq;
     try {
       final p = await SharedPreferences.getInstance();
+      // 這台上次開著全螢幕的點單（店裡的平板取代出單機，老闆 2026-12-22）：一打開就切到點單分頁，
+      // 點單頁看到記號會自己回全螢幕。一次開 App 一家店只切一次，離開全螢幕後不會又被拉回去
+      void backToFull(String mode) {
+        if (mode != 'pos' || !_posFullAsked.add(m.storeId)) return;
+        // 示範版網址帶 pos=full 也直接過去（預覽、截圖用）
+        if (p.getBool(posFullKey(m.storeId)) == true || (AppConfig.demo && Uri.base.queryParameters['pos'] == 'full')) {
+          tabRequest.value = '點單';
+        }
+      }
+
       final cached = p.getString('order_mode_${m.storeId}');
       if (cached != null && _orderModes[m.storeId] != cached) {
         _orderModes[m.storeId] = cached;
         notifyListeners();
       }
+      if (cached != null) backToFull(cached);
       final v = await repo.storeOrderMode(m.storeId);
       if (seq != _modeSeq) return;
       p.setString('order_mode_${m.storeId}', v);
@@ -213,6 +226,7 @@ class AppState extends ChangeNotifier {
         _orderModes[m.storeId] = v;
         notifyListeners();
       }
+      backToFull(v);
     } catch (_) {
       // 讀不到：照上次的；連上次的都沒有，30 秒後再試一次
       if (!_orderModes.containsKey(m.storeId)) {

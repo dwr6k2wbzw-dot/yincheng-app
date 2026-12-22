@@ -11947,6 +11947,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) async {
     final all = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
+    await _posPullQr(storeId);
     _posPublishCall(storeId); // 剛建的單（點單分頁每 10 秒讀一次）也寫給示範叫號頁
     return [for (final o in all) if (o.isOpen || _day(o.bizDate) == _day(bizToday) ||
               (o.paidBizDate != null && _day(o.paidBizDate!) == _day(bizToday))) o];
@@ -11954,6 +11955,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
 
   @override
   Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) async {
+    await _posPullQr(storeId);
     _posPublishCall(storeId);
     return [...(_posOrdersBy[storeId] ?? const <PosOrder>[])]; // 示範版沒有修改時間：整批給，畫面照樣合併
   }
@@ -12043,6 +12045,86 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     ];
     final body = jsonEncode({'store': _posStoreName(storeId), 'making': making, 'ready': ready});
     SharedPreferences.getInstance().then((p) => p.setString('zg_demo_call_$key', body)).catchError((_) => false);
+    // 示範點餐頁送進來的單：做到哪也寫回去，客人那一頁跟著變（_posPullQr）
+    if (_posQrOrder.isNotEmpty) {
+      final byId = {for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) o.id: o};
+      final state = {
+        for (final e in _posQrOrder.entries)
+          if (byId[e.value] case final o?)
+            e.key: {'number': o.number, 'status': o.status, 'make_status': o.makeStatus, 'pay_status': o.payStatus}
+      };
+      if (state.isNotEmpty) {
+        SharedPreferences.getInstance().then((p) => p.setString('zg_demo_qr_state', jsonEncode(state))).catchError((_) => false);
+      }
+    }
+  }
+
+  /// 示範版：客人點餐頁（…/order/，同一個瀏覽器）送出的單，接進這家店的點單（老闆 2026-12-22：預覽要看得到「客人掃碼點單 → 平板出現」）。
+  /// 點餐頁把最近 30 分鐘送出的單寫在瀏覽器（`flutter.zg_demo_qr`）；這裡每次讀單時看一下，沒接過的建成掃碼單。
+  /// 只在示範版的網頁上動作，正式版的單走資料庫。
+  final Map<String, String> _posQrOrder = {}; // 客人那邊的查看代號 → 這邊的單 id
+  Future<void> _posPullQr(String storeId) async {
+    if (!kIsWeb) return;
+    try {
+      final p = await SharedPreferences.getInstance();
+      await p.reload();
+      final raw = p.getString('zg_demo_qr');
+      if (raw == null || raw.isEmpty) return;
+      final now = DateTime.now();
+      for (final x in (jsonDecode(raw) as List).whereType<Map>()) {
+        final v = x['v'];
+        if (v is! String || _posQrOrder.containsKey(v)) continue;
+        final created = DateTime.tryParse('${x['created_at']}')?.toLocal() ?? now;
+        if (now.difference(created) > const Duration(minutes: 30)) continue;
+        final m = _posMenuOf(storeId);
+        final lines = [
+          for (final i in (x['items'] as List? ?? const []).whereType<Map>())
+            PosOrderLine(
+              id: 'pl-${++_posSeq}',
+              itemId: m.items.where((it) => it.name == i['name']).firstOrNull?.id,
+              name: '${i['name']}',
+              unitPrice: (i['unit'] as num).toInt(),
+              qty: (i['qty'] as num).toInt(),
+              options: [for (final o in (i['options'] as List? ?? const []).whereType<Map>()) Map<String, dynamic>.from(o)],
+              lineTotal: (i['total'] as num).toInt(),
+              note: i['note'] is String && (i['note'] as String).isNotEmpty ? i['note'] as String : null,
+            )
+        ];
+        if (lines.isEmpty) continue;
+        // 有客人掃碼點進來了：這家示範店的掃碼點餐當成開著
+        if (!m.settings.acceptOnline) {
+          _setMenu(storeId, PosMenu(categories: m.categories, items: m.items, groups: m.groups, settings: m.settings.copyWith(acceptOnline: true)));
+        }
+        final day = await businessDate(storeId);
+        final key = '$storeId|${_day(day)}';
+        final no = (_posNumbers[key] ?? 0) + 1;
+        _posNumbers[key] = no;
+        final oid = 'po-${++_posSeq}';
+        final guest = x['guest'] is Map ? x['guest'] as Map : const {};
+        String? text(Object? t) => t is String && t.trim().isNotEmpty ? t.trim() : null;
+        final pickup = DateTime.tryParse('${x['pickup_at']}')?.toLocal();
+        _posQrOrder[v] = oid;
+        _posOrdersBy.putIfAbsent(storeId, () => <PosOrder>[]).add(PosOrder(
+              id: oid,
+              bizDate: day,
+              number: no,
+              source: 'qr',
+              dine: x['dine'] == 'in' ? 'in' : 'out',
+              tableName: text(x['table']),
+              status: m.settings.requireConfirm ? 'pending' : 'open',
+              total: lines.fold(0, (t, l) => t + l.lineTotal),
+              itemCount: lines.fold(0, (t, l) => t + l.qty),
+              note: text(x['note']),
+              guestName: text(guest['name']),
+              phoneTail: text(guest['tail']),
+              createdAt: created,
+              lines: lines,
+              pickupAt: pickup != null && pickup.isAfter(now) ? pickup : null,
+            ));
+      }
+    } catch (_) {
+      // 讀不到、格式不對：當作沒有，不影響點單
+    }
   }
 
   String _posStoreName(String storeId) =>

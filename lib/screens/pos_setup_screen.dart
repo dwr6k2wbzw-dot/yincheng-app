@@ -298,7 +298,7 @@ class PosHabitsForm extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             value: false,
             title: Text('吃完、取餐再收'),
-            subtitle: Text('先送單，再到「出單 → 待收款」收款。'),
+            subtitle: Text('先送單，再到「看單 → 待收款」收款。'),
           ),
         ]),
       ),

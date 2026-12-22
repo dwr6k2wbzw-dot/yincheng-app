@@ -797,6 +797,19 @@ class PosOrder {
   int minutesSince(DateTime now) => now.difference(createdAt).inMinutes;
 }
 
+/// 這台裝置上次是不是開著全螢幕的點單（店裡的平板取代出單機，老闆 2026-12-22）：記在手機的鍵名。
+/// 有記著的，下次打開 App 直接切到點單分頁、回全螢幕；按「離開全螢幕」才清掉
+String posFullKey(String storeId) => 'pos_full_$storeId';
+
+/// 全螢幕的看單一排最多放幾張（一張至少 280 寬，最多 5 張）
+int posRailMost(double width) => (width / 280).floor().clamp(1, 5).toInt();
+
+/// 全螢幕的看單一排幾張：這台調過（[pref]）照調的，沒調過照螢幕寬度（一張大約 380）；不超過放得下的張數
+int posRailCols(double width, int? pref) => (pref ?? (width / 380).floor()).clamp(1, posRailMost(width)).toInt();
+
+/// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.85～2 倍）
+double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.85, 2.0).toDouble();
+
 /// 出單：進行中（還沒完成，含掃碼要接的）、待收款（還沒收錢）、今天
 enum PosBoardTab { active, unpaid, today }
 
