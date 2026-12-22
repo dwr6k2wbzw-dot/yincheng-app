@@ -162,7 +162,7 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
       ('每日營收', _revenueFile),
       ('進貨明細（最近兩年）', _purchasesFile),
       ('品項、最後盤點量、進貨單價', _productsFile),
-      ('全部訂位', _reservationsFile),
+      if (!posStoreOf(context)) ('全部訂位', _reservationsFile),
       ('班表（最近一年）', _shiftsFile),
       ('員工名冊', _staffFile),
     ];
@@ -260,8 +260,9 @@ class _ExportCenterScreenState extends State<ExportCenterScreen> {
                 row('prod', Icons.inventory_2_outlined, '品項、最後盤點量、進貨單價',
                     '庫存品項和最近的進貨單價',
                     onTap: () => _open(ProductImportScreen(membership: _m))),
-                row('res', Icons.event_seat_outlined, '全部訂位', '每一組訂位（含已取消、未到）',
-                    onTap: () => _open(BookingImportScreen(membership: _m))),
+                if (!posStoreOf(context))
+                  row('res', Icons.event_seat_outlined, '全部訂位', '每一組訂位（含已取消、未到）',
+                      onTap: () => _open(BookingImportScreen(membership: _m))),
                 row('shift', Icons.calendar_month_outlined, '班表',
                     '最近一年每個月的班表，一個月一頁',
                     download: true, onTap: () => _run('shift', _exportShifts)),

@@ -40,6 +40,9 @@ String dateText(DateTime d, {DateTime? now}) {
 /// 人數、份數這類一定是整數的數字：不帶小數（「125.0 位」→「125」）
 String countText(num v) => money.format(v.round());
 
+/// 一小段字整段不斷行（「冰塊」不會拆成兩行）：字跟字中間放 U+2060、空白換成不斷行空白
+String noBreak(String s) => s.replaceAll(' ', '\u00A0').runes.map(String.fromCharCode).join('\u2060');
+
 /// 頁首標題：公版只寫頁名（店名在主畫面最上面）；隱城／小城外照舊帶店名
 /// （第四批驗收 2026-12-03：有的店名在前、有的在後、有的沒有）
 String pageTitle(String page, String store, {bool storeFirst = false}) =>

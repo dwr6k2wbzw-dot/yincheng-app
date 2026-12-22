@@ -39,8 +39,10 @@ class _HelpScreenState extends State<HelpScreen> {
   @override
   Widget build(BuildContext context) {
     final q = _q.text.trim();
-    final guides = searchGuides(q);
-    final faq = searchFaq(q);
+    // 早餐店、飲料店看點單的說明，不列訂位的；訂位的店反過來（老闆 2026-12-22）
+    final pos = AppScope.of(context).isPosMode(widget.membership.storeId);
+    final guides = searchGuides(q, pos: pos);
+    final faq = searchFaq(q, pos: pos);
     final guideList = <Widget>[
       if (guides.isNotEmpty) ...[
         const _Heading('跟著做'),
@@ -66,7 +68,7 @@ class _HelpScreenState extends State<HelpScreen> {
               textInputAction: TextInputAction.search,
               textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
-                hintText: '搜尋：訂位、進貨、排班、薪資…',
+                hintText: pos ? '搜尋：點單、折扣、進貨、薪資…' : '搜尋：訂位、進貨、排班、薪資…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: q.isEmpty
                     ? null
@@ -78,7 +80,7 @@ class _HelpScreenState extends State<HelpScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            ...helpFaqFirst(q) ? [...faqList, ...guideList] : [...guideList, ...faqList],
+            ...helpFaqFirst(q, pos: pos) ? [...faqList, ...guideList] : [...guideList, ...faqList],
             if (guides.isEmpty && faq.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
@@ -229,6 +231,8 @@ List<StartAction> helpGuideActions(HelpGuide g, Membership m, {bool pos = false}
       for (final id in g.actions)
         if (id == 'booking' && !pos)
           const StartAction('booking', Icons.event_seat_outlined, '開訂位', '', tab: '訂位')
+        else if (id == 'pos' && pos)
+          const StartAction('pos', Icons.receipt_long_outlined, '開點單', '', tab: '點單')
         else if (id == 'revenue' && m.canSeeRevenue)
           const StartAction('revenue', Icons.point_of_sale_outlined, '開營收', '', tab: '營收')
         else if (id == 'purchases' && !m.isPartTime)

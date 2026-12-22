@@ -206,8 +206,8 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
       ? '自己決定他能看什麼，例如會計只看錢'
       : switch (_role) {
           Role.manager => '能排班、看出勤，帶大家',
-          Role.staff => '看自己的班表、打卡、薪資單',
-          _ => '看自己的班表、打卡、薪資單',
+          // 早餐店、飲料店的正職、兼職都站櫃檯
+          _ => '${posStoreOf(context) ? '點單、收錢，' : ''}看自己的班表、打卡、薪資單',
         };
 
   Widget _roleChips() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -251,7 +251,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
             onPreset: (name, perms) => setState(() {
               _customPerms = permsNormalize(Role.parttime, perms);
               _preset = name;
-              if (_label.text.trim().isEmpty || customPresets.any((p) => p.$1 == _label.text.trim())) {
+              if (_label.text.trim().isEmpty || isPresetName(_label.text.trim())) {
                 _label.text = name;
                 _labelErr = null;
               }

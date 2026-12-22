@@ -1,5 +1,6 @@
 // 點單「今天收款」（ops 0278 pos_day_summary；老闆、店長、正職）：各付款方式、退款、還沒收的、各分類。
-// 收款自動寫進每日營收（老闆 2026-12-16 選「完全自動」，資料庫收一筆、退一筆就更新那天），這裡只看。
+// 收款自動寫進每日營收（老闆 2026-12-16 選「完全自動」，資料庫收一筆、退一筆就更新那天）。
+// 打烊點現金從這裡進去（老闆 2026-12-22）：應有現金已經算好，填抽屜裡點到多少就知道差多少。
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
@@ -12,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/pos_format.dart';
 import '../widgets/read_only.dart';
 import 'pos_sales_screen.dart';
+import 'revenue_screen.dart' show RevenueFormScreen;
 import 'pos_screen.dart' show showPosCancelSheet;
 
 Future<void> showPosDaySheet(BuildContext context, Membership m) =>
@@ -33,6 +35,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
   Repository get _repo => AppScope.of(context).repo;
   late DateTime _day = bizToday();
   PosDaySummary? _s;
+  RevenueEntry? _rev; // 這天記好的營收（點過現金了沒）
   Object? _err;
 
   @override
@@ -50,13 +53,44 @@ class _PosDaySheetState extends State<_PosDaySheet> {
       if (mounted && day == _day) setState(() => _s = s);
     } catch (e) {
       if (mounted && day == _day) setState(() => _err = e);
+      return;
     }
+    if (!mounted || !_canCount(day)) return;
+    try {
+      final r = await _repo.revenueEntryFor(widget.membership.storeId, day);
+      if (mounted && day == _day) setState(() => _rev = r);
+    } catch (_) {} // 讀不到就照沒點過，按鈕還是在
+  }
+
+  /// 能記這天的營收才有「打烊點現金」：正職沒開營收的，只有昨天、今天（跟營收頁同一套）
+  bool _canCount(DateTime day) {
+    final m = widget.membership;
+    if (!m.canSeeRevenue) return false;
+    return AppScope.of(context).canSeeMoney(m, area: 'revenue') || bizToday().difference(day).inDays <= 1;
+  }
+
+  Future<void> _count() async {
+    if (storeReadOnly(context)) return showReadOnlyNotice(context);
+    final day = _day;
+    final saved = await Navigator.of(context).push<bool>(MaterialPageRoute(
+        builder: (_) => RevenueFormScreen(membership: widget.membership, startDate: day, closing: true)));
+    if (saved != true) return;
+    markPosRevenueChanged(); // 營收頁、總覽跟著重讀
+    if (mounted) _load();
+  }
+
+  /// 「打烊點現金」那一顆：點過了寫對不對得上
+  String get _countText {
+    final d = _rev?.cashDiff;
+    if (d == null) return '打烊點現金';
+    return '點過現金了・${d.abs() < 1 ? '對得上' : d > 0 ? '多 ${ntd(d)}' : '少 ${ntd(-d)}'}';
   }
 
   void _shift(int d) {
     setState(() {
       _day = _day.add(Duration(days: d));
       _s = null;
+      _rev = null;
     });
     _load();
   }
@@ -129,6 +163,9 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                     ],
                   ],
                 ],
+              if (s.discountCount > 0)
+                _row('打折、招待 ${s.discountCount} 張（已從上面扣掉）', ntd(s.discount),
+                    muted: true, key: const Key('pos-day-discount')),
               if (s.refundCount > 0)
                 // 退款已經從上面扣掉了，不要寫成 −$X 讓人以為還要再扣一次
                 _row('退款 ${s.refundCount} 張（已從上面扣掉）', ntd(s.refunded),
@@ -145,6 +182,15 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                 for (final c in s.byCategory) _row(c.name, ntd(c.amount)),
               ],
               const SizedBox(height: 8),
+              if (s.paidCount > 0 && _canCount(_day)) ...[
+                FilledButton.icon(
+                  key: const Key('pos-day-count'),
+                  onPressed: _count,
+                  icon: const Icon(Icons.payments_outlined),
+                  label: Text(_countText),
+                ),
+                const SizedBox(height: 8),
+              ],
               // 這天的每一張單：隔天才要退款的單從這裡找（GPT CR-POS-16：結案的單過了一天就不在出單畫面）
               OutlinedButton.icon(
                 key: const Key('pos-day-orders'),
@@ -287,6 +333,9 @@ class _PosDayOrdersScreenState extends State<PosDayOrdersScreen> {
                                   style: TextStyle(color: o.isPaid ? AppColors.muted : AppColors.warn)),
                               Text(posRefundIdentity(o),
                                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                              if (o.discount > 0)
+                                Text(o.discountText,
+                                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                             ],
                           ),
                           trailing: canRefund && o.isPaid && o.status != 'cancelled'

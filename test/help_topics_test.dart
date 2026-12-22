@@ -4,7 +4,11 @@ import 'package:yincheng_ops/data/help_topics.dart';
 
 void main() {
   test('每段三步；開店先用到的（訂位、營收、進貨）排前面（操作驗收 2026-12-22）', () {
-    expect([for (final g in helpGuides) g.title], ['線上訂位', '記營收', '記進貨', '排班', '打卡', '薪資', '盤點', '損益']);
+    const same = ['記進貨', '排班', '打卡', '薪資', '盤點', '損益'];
+    expect([for (final g in helpGuidesFor(pos: false)) g.title], ['線上訂位', '記營收', ...same]);
+    expect([for (final g in helpGuidesFor(pos: true)) g.title], ['點單、收錢', '打烊、點現金', ...same],
+        reason: '早餐店、飲料店沒有訂位，換成點單；營收自動記，只剩點現金');
+    expect(helpFaqFor(pos: true).first.$1, '早餐店、飲料店怎麼點單、收錢？', reason: '點單的問題排前面');
     for (final g in helpGuides) {
       expect(g.steps.length, 3, reason: g.title);
     }
@@ -26,7 +30,7 @@ void main() {
     expect(searchFaq('小掌櫃').first.$1, contains('可以問什麼'), reason: '2026-12-22 改名：搜舊名字也找得到');
     expect(searchFaq('掌櫃').map((f) => f.$1), contains('掌櫃是不是改名了？'));
     expect(searchFaq('押金').map((f) => f.$1), contains(contains('訂金')));
-    expect(searchFaq('怎麼收錢').map((f) => f.$1), contains('早餐店、小吃店怎麼點單、收錢？'));
+    expect(searchFaq('怎麼收錢').map((f) => f.$1), contains('早餐店、飲料店怎麼點單、收錢？'));
     // 常見問題原樣寫到、跟著做只是湊到的：常見問題放上面
     expect(helpFaqFirst('平日'), isTrue);
     expect(searchFaq('平日').first.$1, '營業時間、公休在哪裡改？');
@@ -35,6 +39,29 @@ void main() {
     for (final (q, a) in helpFaq) {
       expect(a.length, lessThan(420), reason: q);
     }
+  });
+
+  test('早餐店、飲料店看點單的說明，不列訂位的；訂位的店反過來（老闆 2026-12-22）', () {
+    List<String> faq(String q, bool pos) => [for (final f in searchFaq(q, pos: pos)) f.$1];
+    expect(faq('打折', true), contains('怎麼打折、招待、員工餐？'));
+    expect(faq('半糖', true), contains('中杯、大杯、甜度、冰塊怎麼設？'));
+    expect(faq('常客', true), contains('熟客每次都點一樣的，怎麼存成老樣子？'));
+    expect(faq('賣完', true).first, '珍珠、蛋餅賣完了怎麼標？');
+    expect(searchGuides('手搖飲', pos: true).first.title, '點單、收錢');
+    expect(faq('打折', false), isNot(contains('怎麼打折、招待、員工餐？')));
+    expect(faq('訂位', true), isNot(contains('客人怎麼線上訂位？')));
+    expect(searchGuides('訂位', pos: true).map((g) => g.title), isNot(contains('線上訂位')));
+    // 兩邊都沒漏：每一題至少有一種店看得到
+    for (final (q, _) in helpFaq) {
+      expect(helpShows(q, pos: true) || helpShows(q, pos: false), isTrue, reason: q);
+    }
+    // 名單裡的標題真的有那一題（改了題目忘了改名單，另一種店就會看到）
+    for (final t in ['點單、收錢', '怎麼打折、招待、員工餐？', '飲料的杯貼怎麼印？', '電話、LINE 預訂怎麼記？']) {
+      expect(helpShows(t, pos: false), isFalse, reason: t);
+    }
+    final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
+    expect(titles.where((t) => !helpShows(t, pos: false)).length, 14, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: true)).length, 9);
   });
 
   test('同一件事的不同說法也找得到（ChatGPT 報告 ZG-13）', () {

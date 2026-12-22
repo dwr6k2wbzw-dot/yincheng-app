@@ -95,7 +95,9 @@ class _LineNotifyEventsScreenState extends State<LineNotifyEventsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final groups = <String>{for (final e in lineNotifyEvents) e.group}.toList();
+    // 早餐店、飲料店沒有訂位，不列訂位那一組（老闆 2026-12-22）
+    final pos = posStoreOf(context);
+    final groups = <String>{for (final e in lineNotifyEvents) if (!pos || e.group != '訂位') e.group}.toList();
     return PopScope(
       canPop: !_dirty,
       onPopInvokedWithResult: (didPop, _) async {

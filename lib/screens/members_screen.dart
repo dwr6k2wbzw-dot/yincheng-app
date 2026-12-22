@@ -26,6 +26,13 @@ const roleHints = {
       : '看得到營收與進貨成本率、可手動登記每日營收（暫記，以日報表為準）、進貨、盤點；看不到租金、人事與損益',
   Role.parttime: '看得到訂位（可登記、修改）、庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本',
 };
+
+/// 早餐店、飲料店（[pos]）沒有訂位，兼職看到的是點單
+String roleHint(Role r, {bool pos = false}) => pos && r == Role.parttime
+    ? '可以點單、收錢、看單，看得到庫存（可盤點、管理品項）、班表與交接、提醒（可以寫交接、打勾）；看不到營收、進貨、成本'
+    : pos && r == Role.staff
+        ? '可以點單、收錢、${roleHints[r]!.replaceFirst('可以', '')}'
+        : roleHints[r]!;
 const invitableRoles = [Role.manager, Role.staff, Role.parttime];
 
 /// 目前登入的人在這家店邀得了的身分（[m] 可能是照開關換過身分的，所以回 App 狀態找原本那一筆）
@@ -106,7 +113,7 @@ class _InviteScreenState extends State<InviteScreen> {
   void _applyPreset(String name, Map<String, bool> perms) => setState(() {
         _customPerms = permsNormalize(Role.parttime, perms);
         _preset = name;
-        if (_label.text.trim().isEmpty || customPresets.any((p) => p.$1 == _label.text.trim())) {
+        if (_label.text.trim().isEmpty || isPresetName(_label.text.trim())) {
           _label.text = name;
           _labelErr = null;
         }
@@ -283,7 +290,7 @@ class _InviteScreenState extends State<InviteScreen> {
                 setState(() => _role = v as Role);
               },
               title: Text(roleLabel(r)),
-              subtitle: Text(roleHints[r]!, style: const TextStyle(fontSize: AppType.small)),
+              subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
               contentPadding: EdgeInsets.zero,
             ),
           if (_canCustom) ...[
@@ -293,7 +300,8 @@ class _InviteScreenState extends State<InviteScreen> {
               groupValue: _custom ? 'custom' : _role,
               onChanged: (_) => _setCustom(true),
               title: const Text('自訂'),
-              subtitle: const Text('自己決定他能看什麼，例如會計只看錢、外場只看訂位', style: TextStyle(fontSize: AppType.small)),
+              subtitle: Text('自己決定他能看什麼，例如會計只看錢、${posStoreOf(context) ? '櫃檯只點單' : '外場只看訂位'}',
+                  style: const TextStyle(fontSize: AppType.small)),
               contentPadding: EdgeInsets.zero,
             ),
             if (_custom) ..._customSection(),

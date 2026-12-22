@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../data/models.dart';
 import '../theme.dart';
 import 'common.dart';
@@ -30,7 +31,9 @@ class PermSwitchList extends StatelessWidget {
   final String adjustedText;
 
   @override
-  Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+  Widget build(BuildContext context) {
+    final pos = posStoreOf(context);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         for (final g in permGroups) ...[
           Padding(
             padding: const EdgeInsets.fromLTRB(4, 16, 4, 6),
@@ -45,15 +48,16 @@ class PermSwitchList extends StatelessWidget {
               child: Column(children: [
                 for (final (i, a) in permAreas.where((a) => a.group == g).indexed) ...[
                   if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: AppColors.line),
-                  _tile(a),
+                  _tile(a, pos),
                 ],
               ]),
             ),
           ),
         ],
       ]);
+  }
 
-  Widget _tile(PermArea a) {
+  Widget _tile(PermArea a, bool pos) {
     final on = values[a.key] ?? false;
     final changed = adjusted.contains(a.key);
     final busy = busyKey == a.key;
@@ -64,7 +68,7 @@ class PermSwitchList extends StatelessWidget {
         value: on,
         onChanged: onChanged == null || busyKey != null ? null : (v) => onChanged!(a.key, v),
         title: Row(children: [
-          Flexible(child: Text(a.title, style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
+          Flexible(child: Text(a.titleFor(pos: pos), style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
           if (changed) ...[
             const SizedBox(width: 8),
             Container(
@@ -82,7 +86,7 @@ class PermSwitchList extends StatelessWidget {
             const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2)),
           ],
         ]),
-        subtitle: Text(on ? a.on : a.off,
+        subtitle: Text(a.textFor(on, pos: pos),
             style: TextStyle(fontSize: AppType.small, color: on ? null : AppColors.muted, height: 1.4)),
       ),
     );
@@ -140,7 +144,7 @@ class CustomPermsEditor extends StatelessWidget {
           Text('常用的組合，點一下就套好，還可以自己改：', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           const SizedBox(height: 6),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final (name, p) in customPresets)
+            for (final (name, p) in customPresetsFor(pos: posStoreOf(context)))
               SelectChip(
                 key: Key('$keyPrefix-preset-$name'),
                 label: Text(name),

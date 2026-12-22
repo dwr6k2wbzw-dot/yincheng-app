@@ -269,6 +269,15 @@ String aiTableLabel(String t) => const {
       'cost_categories': '進貨類別',
       'pl_accounts': '損益科目',
       'booking_profiles': '訂位頁',
+      'pos_items': '菜單餐點',
+      'pos_categories': '菜單分類',
+      'pos_option_groups': '菜單選項',
+      'pos_options': '菜單選項',
+      'pos_orders': '點單',
+      'pos_order_items': '點單內容',
+      'pos_settings': '點單設定',
+      'pos_tables': '點餐桌子',
+      'pos_presets': '老樣子',
     }[t] ??
     t;
 
@@ -299,6 +308,12 @@ String aiColumnLabel(String c) => const {
       'guests': '來客數',
       'hourly_rate': '時薪',
       'monthly_salary': '月薪',
+      'price_delta': '加減多少',
+      'description': '說明',
+      'sold_out': '賣完',
+      'featured': '常用',
+      'discount': '折扣',
+      'total': '金額',
     }[c] ??
     c;
 

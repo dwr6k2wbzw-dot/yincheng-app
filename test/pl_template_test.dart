@@ -8,10 +8,10 @@ import 'package:yincheng_ops/data/repository.dart';
 
 void main() {
   group('範本內容', () {
-    test('四種業態都有', () {
+    test('五種業態都有（2026-12-22 多飲料店）', () {
       expect(demoPlTemplates.map((t) => t.kind),
-          ['bar', 'cafe', 'restaurant', 'other']);
-      expect(demoPlTemplates.map((t) => t.accounts.length), [16, 16, 18, 9]);
+          ['bar', 'cafe', 'restaurant', 'other', 'drink']);
+      expect(demoPlTemplates.map((t) => t.accounts.length), [16, 16, 18, 9, 13]);
     });
 
     for (final t in demoPlTemplates) {

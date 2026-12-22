@@ -203,10 +203,13 @@ class SelectChip extends StatelessWidget {
     this.visualDensity,
     this.showCheckmark,
     this.large = false,
+    this.expand = false,
   });
   final Widget label;
   /// 收銀台這種要快、要準的地方：外觀就是 44 點高、字大一點（點單 GPT 第四輪 P2-16）
   final bool large;
+  /// 撐滿那一格、字放中間（一排平均分的時候用，點單手機版的甜度、冰塊）
+  final bool expand;
   final bool selected;
   final ValueChanged<bool>? onSelected;
   final Widget? avatar;
@@ -230,7 +233,8 @@ class SelectChip extends StatelessWidget {
           duration: AppMotion.fast,
           curve: AppMotion.curve,
           constraints: BoxConstraints(minHeight: large ? 44 : 34),
-          padding: EdgeInsets.symmetric(horizontal: large ? 14 : 12, vertical: large ? 10 : 6),
+          alignment: expand ? Alignment.center : null,
+          padding: EdgeInsets.symmetric(horizontal: expand ? 2 : (large ? 14 : 12), vertical: large ? 10 : 6),
           decoration: BoxDecoration(
             color: fill,
             borderRadius: BorderRadius.circular(AppRadius.sm),

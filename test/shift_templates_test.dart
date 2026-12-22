@@ -7,9 +7,9 @@ import 'package:yincheng_ops/screens/shift_template_picker.dart';
 
 void main() {
   group('業態範本（ops 0152）', () {
-    test('四種、順序跟資料庫 shift_template_list 一樣，預設最後一種（0272 起叫早餐店、小吃店）', () {
+    test('五種、順序跟資料庫 shift_template_list 一樣（0343 多飲料店），預設早餐店、小吃店', () {
       expect(shiftTemplates.map((t) => t.kind),
-          ['bar', 'cafe', 'restaurant', 'other']);
+          ['bar', 'cafe', 'restaurant', 'other', 'drink']);
       expect(defaultShiftTemplate, 'other');
       expect(shiftTemplates.every((t) => t.staffing.length == 7), isTrue);
     });
@@ -43,6 +43,7 @@ void main() {
       expect(s('cafe'), '平日 2 人・週六日 3 人・兩種班 早班 08:00–16:00、午班 12:00–20:00');
       expect(s('restaurant'), '平日 4 人・週五六日 5 人・三種班 午班 10:30–15:00、晚班 16:30–22:00、全天 11:00–21:00');
       expect(s('other'), '每天 早班 05:30–10:30 2 人、午班 10:30–14:00 1 人'); // 0272 起叫早餐店、小吃店：寫各班幾人
+      expect(s('drink'), '平日 4 人・週五六日 5 人・兩種班 早班 10:00–16:00、晚班 16:00–22:00');
       for (final t in shiftTemplates) {
         expect(t.summary, isNot(matches(RegExp(r'\b(B|BL|AM|PM|L|D|F|M|A|V)\b'))));
       }

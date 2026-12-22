@@ -151,6 +151,26 @@ const shiftTemplates = <ShiftTemplate>[
       {'M': 2, 'A': 1},
     ],
   ),
+  // ops 0343：飲料店（老闆 2026-12-22）
+  ShiftTemplate(
+    kind: 'drink',
+    label: '飲料店',
+    note: '下午、晚上最忙，工讀生輪班',
+    icon: Icons.local_drink_outlined,
+    staffing: [(4, 1), (4, 1), (4, 1), (4, 1), (5, 1), (5, 1), (5, 1)],
+    codes: [('D', '10:00-16:00'), ('N', '16:00-22:00')],
+    labels: {'D': '早班', 'N': '晚班'},
+    ranges: ['10:00-14:00', '14:00-18:00', '18:00-22:00'],
+    marks: [
+      {'D': 2, 'N': 2},
+      {'D': 2, 'N': 2},
+      {'D': 2, 'N': 2},
+      {'D': 2, 'N': 2},
+      {'D': 2, 'N': 3},
+      {'D': 2, 'N': 3},
+      {'D': 2, 'N': 3},
+    ],
+  ),
 ];
 
 const defaultShiftTemplate = 'other';

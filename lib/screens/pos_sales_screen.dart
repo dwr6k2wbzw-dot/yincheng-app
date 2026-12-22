@@ -132,6 +132,12 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
             key: const Key('pos-sales-busiest'),
             style: const TextStyle(fontWeight: AppFont.label)),
       ],
+      if (r.discountOrders > 0) ...[
+        const SizedBox(height: 4),
+        Text('打折、招待 ${r.discountOrders} 張，一共少收 ${ntd(r.discount)}（上面的金額已經扣掉）',
+            key: const Key('pos-sales-discount'),
+            style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      ],
       const SizedBox(height: 16),
       _itemsCard(r),
       if (r.options.isNotEmpty) ...[
@@ -231,30 +237,31 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
     );
   }
 
-  Widget _optionsCard(PosSalesReport r) => SectionCard(
-        key: const Key('pos-sales-options'),
-        child:
-            Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          _title('加料、選項'),
-          for (final o in r.options)
+  /// 選項照組分開看：加料賣幾份（備料用）、大小杯比例、甜度冰塊，不混成一串
+  Widget _optionsCard(PosSalesReport r) {
+    final groups = <String, List<PosSalesOption>>{};
+    for (final o in r.options) {
+      (groups[o.group] ??= []).add(o);
+    }
+    return SectionCard(
+      key: const Key('pos-sales-options'),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        _title('選項、加料各幾份'),
+        for (final (n, e) in groups.entries.indexed) ...[
+          if (n > 0) const SizedBox(height: 8),
+          Text(e.key.isEmpty ? '其他' : e.key, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          for (final o in e.value)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: Row(children: [
-                Expanded(
-                  child: Text.rich(TextSpan(children: [
-                    TextSpan(text: o.name),
-                    TextSpan(
-                        text: '　${o.group}',
-                        style: TextStyle(
-                            color: AppColors.muted, fontSize: AppType.small)),
-                  ])),
-                ),
-                Text('${o.qty} 次',
-                    style: const TextStyle(fontFeatures: tabular)),
+                Expanded(child: Text(o.name)),
+                Text('${o.qty} 份', style: const TextStyle(fontFeatures: tabular)),
               ]),
             ),
-        ]),
-      );
+        ],
+      ]),
+    );
+  }
 
   Widget _hoursCard(PosSalesReport r) {
     if (r.hours.isEmpty) return const SizedBox.shrink();

@@ -237,6 +237,26 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 帳號底下其他店是點單還是訂位：手機通知、試用到期、刪除店家是整個帳號一起的，要看每一家實際的樣子
+  /// （不看店型：早餐店、飲料店也可能在收線上訂位）。問不到的當成有訂位，訂位的字照寫（Codex P2，2026-12-22）
+  Future<void> loadAllOrderModes() async {
+    if (!AppConfig.selfSignup) return;
+    var changed = false;
+    await Future.wait([
+      for (final m in memberships)
+        if (m.storeId != current?.storeId || !_orderModes.containsKey(m.storeId))
+          repo.storeOrderMode(m.storeId).then<void>((v) {
+            if (_orderModes[m.storeId] != v) changed = true;
+            _orderModes[m.storeId] = v;
+          }, onError: (_) {})
+    ]);
+    if (changed) notifyListeners();
+  }
+
+  /// 這幾家店有沒有用點單的、有沒有在收訂位的（還沒問到的當成有訂位）
+  ({bool pos, bool booking}) orderModesOf(Iterable<Membership> stores) =>
+      (pos: stores.any((m) => isPosMode(m.storeId)), booking: stores.isEmpty || stores.any((m) => !isPosMode(m.storeId)));
+
   /// 公版的試用與帳號狀態（ops 0188）：目前這家店的。兩家店一律 none（不顯示）
   SubscriptionStatus sub = SubscriptionStatus.none;
   int _subSeq = 0;
@@ -579,4 +599,12 @@ class AppState extends ChangeNotifier {
 class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+/// 現在看的這家店是不是點單的店（早餐店、飲料店，沒有訂位）：權限、身分說明的字照這個換（老闆 2026-12-22）。
+/// 外面沒有 AppScope（單獨測一個元件）當作不是
+bool posStoreOf(BuildContext context) {
+  final state = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+  final m = state?.current;
+  return m != null && state!.isPosMode(m.storeId);
 }
