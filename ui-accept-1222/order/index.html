@@ -12,11 +12,16 @@
   ?k=…&v=<查看代號>：看自己那張單做到哪（送出後自動切過來，網址記在這支手機）。
   資料庫：pos_menu_public 看菜單、pos_order_place 下單（價錢伺服器算）、pos_order_view 看自己那張。
   demo／demo 在建置時換掉（deploy.yml 公版那一步；示範版換成 demo，用下面內建的範例菜單、不連資料庫）。
+  老闆 2026-12-22（平板取代出單機）：餐點右邊一顆「＋」（點過換成份數）；看單那一頁多三格進度（已送出／製作中／可以取餐），
+  店家按「完成」就寫「做好了，請到櫃檯取餐」（店家只有一顆完成，不能寫成已取餐）。
+  示範版：送出的單也寫一份在瀏覽器（flutter.zg_demo_qr），同一個瀏覽器開著的示範版 App「點單 → 看單」會出現這張單，
+  那邊接單、完成，這一頁跟著變（讀 flutter.zg_demo_qr_state；App 那邊在 DemoRepository._posPullQr）。
 -->
 <style>
 :root { color-scheme: dark; --bg:#0A0A09; --card:#141311; --card2:#1B1916; --ink:#F2EEE6; --muted:#A39D90; --line:#2B2822; --gold:#D3B16E; --gold-soft:rgba(211,177,110,.14); --bad:#E58A7A; --warn:#E3B36A; --ok:#8CCBA6; }
 * { box-sizing:border-box; }
-html, body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-font-smoothing:antialiased; }
+html, body { margin:0; overflow-x:clip; background:var(--bg); color:var(--ink); font:16px/1.55 -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; -webkit-font-smoothing:antialiased; }
+:focus-visible { outline:2px solid var(--gold); outline-offset:2px; }
 main { max-width:640px; margin:0 auto; padding:0 16px calc(110px + env(safe-area-inset-bottom)); }
 header { padding:22px 0 8px; }
 h1 { font-size:24px; margin:0; font-weight:600; }
@@ -32,7 +37,8 @@ h2 { font-size:15px; color:var(--muted); font-weight:500; margin:18px 0 8px; let
 .item { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin-bottom:8px; color:inherit; font:inherit; cursor:pointer; min-height:64px; }
 .item .n { flex:1; font-size:17px; font-weight:600; }
 .item .p { color:var(--muted); font-variant-numeric:tabular-nums; }
-.item .q { background:var(--gold); color:#0A0A09; border-radius:999px; padding:1px 9px; font-weight:700; font-size:14px; }
+.item .go { flex:none; width:34px; height:34px; border-radius:50%; border:1px solid var(--line); display:grid; place-items:center; color:var(--gold); font-size:20px; line-height:1; }
+.item .go.has { background:var(--gold); border-color:var(--gold); color:var(--bg); font-weight:700; font-size:15px; font-variant-numeric:tabular-nums; }
 .item.out { opacity:.5; cursor:not-allowed; }
 .item.out .n { text-decoration:line-through; }
 .item .ph { width:56px; height:56px; border-radius:10px; object-fit:cover; flex:none; background:var(--card2); }
@@ -68,6 +74,11 @@ input[type=text], input[type=tel], textarea { width:100%; background:var(--card2
 .total { display:flex; justify-content:space-between; font-size:20px; font-weight:700; margin:16px 0 12px; }
 .num { font-size:64px; font-weight:300; line-height:1; margin:10px 0; font-variant-numeric:tabular-nums; }
 .state { font-size:20px; font-weight:600; }
+.steps { display:flex; gap:6px; list-style:none; margin:18px 0 6px; padding:0; }
+.steps li { flex:1; font-size:13px; color:var(--muted); }
+.steps li::before { content:""; display:block; height:4px; border-radius:2px; background:var(--line); margin-bottom:6px; }
+.steps li.done::before, .steps li.now::before { background:var(--gold); }
+.steps li.now { color:var(--ink); font-weight:600; }
 .muted { color:var(--muted); }
 .card { background:var(--card); border:1px solid var(--line); border-radius:16px; padding:18px 16px; margin:14px 0; }
 footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px; }
@@ -157,16 +168,51 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
               var unit = it.price + opts.reduce(function (s, o) { return s + o.price; }, 0);
               total += unit * x.qty; lines.push({ name: it.name, qty: x.qty, unit: unit, options: opts, note: x.note || null, total: unit * x.qty });
             });
-            var n = Object.keys(all).length + 1, vk = uuid().replace(/-/g, '');
-            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null };
+            // 取餐號：示範版 App 開著就照它的下一號；沒開就接在範例單（到 3 號）後面。App 接到這張單會照它自己的號碼蓋過來（demoState）
+            var n = demoNext(all), vk = uuid().replace(/-/g, '');
+            all[vk] = { store: DEMO_MENU.store, number: n, dine: a.p_dine || 'in', table: a.p_table_key ? 'A1' : null, status: 'pending', make_status: 'todo', pay_status: 'unpaid', total: total, items: lines, note: a.p_note, guest: a.p_guest || null, created_at: new Date().toISOString(), pickup_at: a.p_pickup_at || null };
             localStorage.setItem('zg_demo_orders', JSON.stringify(all));
+            demoPublish(all);
             return ok({ number: n, view_key: vk, total: total, status: 'pending' });
           }
-          if (fn === 'pos_order_view') { if (!all[a.p_view_key]) throw new Error('找不到這張單'); return ok(all[a.p_view_key]); }
+          if (fn === 'pos_order_view') { if (!all[a.p_view_key]) throw new Error('找不到這張單'); return ok(demoState(a.p_view_key, all[a.p_view_key])); }
           throw new Error('示範版沒有這個功能');
         } catch (e) { bad(e); }
       }, 250);
     });
+  }
+
+  // 示範版：最近 30 分鐘送出的單寫一份給同一個瀏覽器裡的示範版 App（shared_preferences 的格式：JSON 字串再包一層）
+  function demoRecent(all) {
+    return Object.keys(all).filter(function (k) { return Date.now() - new Date(all[k].created_at).getTime() < 30 * 60e3; });
+  }
+  function demoPublish(all) {
+    try {
+      var list = demoRecent(all).map(function (k) {
+        var o = all[k];
+        return { v: k, dine: o.dine, table: o.table, items: o.items, note: o.note, guest: o.guest, pickup_at: o.pickup_at, created_at: o.created_at };
+      });
+      localStorage.setItem('flutter.zg_demo_qr', JSON.stringify(JSON.stringify(list)));
+    } catch (e) {}
+  }
+  // 示範版 App 開著（一分鐘內寫過下一號）：照它的號碼，再加上還沒被它接走的單
+  function demoNext(all) {
+    try {
+      var x = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_next') || '"null"'));
+      if (x && x.n > 0 && Date.now() - x.at < 60e3) {
+        var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'));
+        return x.n + demoRecent(all).filter(function (k) { return !st[k]; }).length;
+      }
+    } catch (e) {}
+    return 4 + demoRecent(all).length;
+  }
+  // 示範版 App 接到這張單之後，把取餐號、做到哪寫回來
+  function demoState(v, o) {
+    try {
+      var st = JSON.parse(JSON.parse(localStorage.getItem('flutter.zg_demo_qr_state') || '"{}"'))[v];
+      if (st) { o = JSON.parse(JSON.stringify(o)); o.number = st.number; o.status = st.status; o.make_status = st.make_status; o.pay_status = st.pay_status; }
+    } catch (e) {}
+    return o;
   }
 
   // ---------------- 我點過的單（這支手機） ----------------
@@ -235,8 +281,9 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         var q = cart.filter(function (l) { return l.id === it.id; }).reduce(function (s, l) { return s + l.qty; }, 0);
         h += '<button class="item' + (it.sold_out ? ' out' : '') + '" data-item="' + it.id + '"' + (it.sold_out ? ' disabled aria-disabled="true"' : '') + '>' +
           (photo(it.image) ? '<img class="ph" src="' + esc(photo(it.image)) + '" alt="" loading="lazy">' : '') +
-          '<span class="n">' + esc(it.name) + '</span>' + (q ? '<span class="q">' + q + '</span>' : '') +
-          '<span class="p">' + (it.sold_out ? '賣完了' : money(it.price)) + '</span></button>';
+          '<span class="n">' + esc(it.name) + '</span>' +
+          '<span class="p">' + (it.sold_out ? '賣完了' : money(it.price)) + '</span>' +
+          (it.sold_out ? '' : (q ? '<span class="go has q">' + q + '</span>' : '<span class="go" aria-hidden="true">+</span>')) + '</button>';
       });
     });
     if (!menu.items.length) h += '<p class="muted">店家還沒有放菜單。</p>';
@@ -437,21 +484,26 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   }
   window.onpopstate = function () { V = new URLSearchParams(location.search).get('v'); clearTimeout(pollTimer); if (V) showStatus(V); else load(); };
 
+  var topFor = null; // 這張單的狀態頁第一次畫出來要回到最上面（從購物車最下面的送出鈕過來，不然取餐號會在畫面外）
   function showStatus(v) {
     bar.hidden = true; clearTimeout(pollTimer);
     rpc('pos_order_view', { p_view_key: v }).then(function (o) {
       if (V !== v) return; // 已經回菜單、看別張了：晚回來的不要蓋畫面（Codex P2）
-      var st, sub = '', final = false;
+      var st, sub = '', final = false, step = -1; // step：0 已送出、1 製作中、2 可以取餐（取消的單不畫）
       if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'; final = true; }
-      else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; }
+      else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; step = 0; }
       else if (o.make_status === 'done' || o.make_status === 'served' || o.status === 'closed') {
         // 店家只有一顆「完成」（＝餐點好了，叫號螢幕同時叫號），不是客人已經拿走：先叫他來拿，
         // 半小時後才謝謝光臨、不再更新（GPT CR-POS-18：原本一按完成就寫「已取餐」、停止更新）
+        step = 2;
         var ago = o.ready_at ? Date.now() - new Date(o.ready_at).getTime() : 0;
         if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
-        else st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐';
+        else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
-      else st = '製作中';
+      else { st = '製作中'; step = 1; }
+      var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', o.table ? '做好了' : '可以取餐'].map(function (t, i) {
+        return '<li class="' + (i < step ? 'done' : (i === step ? 'now' : '')) + '"' + (i === step ? ' aria-current="step"' : '') + '>' + t + '</li>';
+      }).join('') + '</ol>';
       // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）
       if (o.created_at && Date.now() - new Date(o.created_at).getTime() > 3 * 3600e3) final = true;
       // 店家取消了、還沒付錢：不用付（GPT CR-POS-21：原本同時寫「店家取消了」和「請到櫃檯付款」）
@@ -459,15 +511,16 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       var pay = o.pay_status === 'paid' ? '已付款' : (o.pay_status === 'refunded' ? '已退款' : (noPay ? '這張單取消了，不用付款' : '請到櫃檯付款 ' + money(o.total)));
       var h = '<header><h1>' + esc(o.store) + '</h1><div class="where">' + (o.table ? esc(o.table) + ' 桌・內用' : (o.dine === 'in' ? '內用' : '外帶')) +
         (o.pickup_at ? '・' + hhmm(new Date(o.pickup_at)) + ' 來拿' : '') + '</div></header>';
-      h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' +
+      h += '<div class="card" style="text-align:center"><div class="muted">取餐號</div><div class="num">' + o.number + '</div><div class="state" role="status">' + esc(st) + '</div>' + steps +
         (sub ? '<p class="muted">' + esc(sub) + '</p>' : '') + '<p style="color:' + (noPay ? 'var(--muted)' : (o.pay_status === 'unpaid' ? 'var(--warn)' : 'var(--ok)')) + '">' + esc(pay) + '</p></div>';
       h += '<div class="card">' + (o.items || []).map(function (i) {
         var extra = (i.options || []).map(function (x) { return x.name; }).concat(i.note ? [i.note] : []).join('・');
         return '<div class="line"><div class="t">' + i.qty + ' × ' + esc(i.name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';
       }).join('') + '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
-      if (DEMO) h += '<p class="muted">示範版：這張單不會送到店家，狀態會一直停在「等店家確認」。</p>';
+      if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
       h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌櫃」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
+      if (topFor !== v) { topFor = v; window.scrollTo(0, 0); }
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };
       pollTimer = null;
       if (!final) pollTimer = setTimeout(function () {

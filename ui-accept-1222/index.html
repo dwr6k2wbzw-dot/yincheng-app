@@ -183,7 +183,7 @@ window.ycOpenInBrowser = function () {
   location.href = u.toString();
 };
 </script>
-<script>window.ycBuild='fa879f2c';</script>
+<script>window.ycBuild='0fd4e6d4';</script>
 </head>
 <body style="background:#0A0A09">
 <div id="boot" style="position:fixed;inset:0;z-index:-1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;white-space:pre-wrap;color:#9C968A;background:#0A0A09;font:13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;letter-spacing:.08em"><img src="assets/assets/logos/zhanggui.png" alt="掌櫃" width="132" height="104" style="width:132px;height:auto"><div role="progressbar" aria-label="載入進度" style="margin-top:30px;width:132px;height:2px;border-radius:2px;background:rgba(239,231,216,.12);overflow:hidden"><i id="boot-fill" style="display:block;height:100%;width:6%;border-radius:2px;background:#D3B16E;transition:width .4s cubic-bezier(.2,.8,.2,1)"></i></div><div id="boot-stage" aria-live="polite" style="margin-top:14px;min-height:21px">正在下載程式</div></div>
@@ -388,7 +388,7 @@ window.ycOpenInBrowser = function () {
     For more details:
     * https://docs.flutter.dev/platform-integration/web/initialization
   -->
-  <script src="flutter_bootstrap.js?v=fa879f2c" async></script>
+  <script src="flutter_bootstrap.js?v=0fd4e6d4" async></script>
 <script id="yc-scan">
 // 照片縮小成長邊 2000 的 JPEG（老闆 2026-10-29：安卓手機拍照上傳失敗）
 //   安卓相機原圖動輒 5000 萬～2 億畫素，整張解開再畫到畫布，記憶體不夠就會失敗。
@@ -594,6 +594,24 @@ window.ycSpeak = function (text) {
 };
 window.ycSpeakStop = function () { try { window.speechSynthesis.cancel(); } catch (e) {} };
 window.ycIsSpeaking = function () { try { return !!window.speechSynthesis.speaking; } catch (e) { return false; } };
+// 螢幕不要自己關（全螢幕的點單，老闆 2026-12-22：平板放店裡取代出單機）。切到別的 App 再回來，瀏覽器會自己放掉，要再要一次
+(function () {
+  var want = false, lock = null;
+  function ask() {
+    if (!want || lock || document.hidden || !navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      lock = l;
+      l.addEventListener('release', function () { if (lock === l) lock = null; });
+      if (!want) { try { l.release(); } catch (e) {} }
+    }, function () {});
+  }
+  window.ycWakeLock = function (on) {
+    want = !!on;
+    if (want) { ask(); return; }
+    if (lock) { try { lock.release(); } catch (e) {} lock = null; }
+  };
+  document.addEventListener('visibilitychange', ask);
+})();
 // App 新版本檢查（小鈴鐺）：deploy.yml 會寫入 window.ycBuild 與 version.txt，兩者不同就代表有新版
 window.ycCheckUpdate = async function () {
   try {
