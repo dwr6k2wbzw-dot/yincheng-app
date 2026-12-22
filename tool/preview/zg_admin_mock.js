@@ -94,8 +94,9 @@
       staff: { full: (s.members.staff || 0) + (s.members.manager || 0), part: s.members.parttime || 0, shifts_month: s.usage.shift_entries ? Math.round(s.usage.shift_entries.n * 0.5) : 0, punches_month: s.usage.attendance ? Math.round(s.usage.attendance.n * 0.4) : 0, punch_people: s.usage.attendance ? (s.members.staff || 0) + (s.members.parttime || 0) : 0 },
       ai: { used: Math.round(s._a * 4.2), limit: 600, own_ai: s.id === 's-north' } };
   }
-  // 給自動檢查看：按「開通」時送了什麼
+  // 給自動檢查看：按「開通」「這是我自己的店」時送了什麼
   window.zgAdminCalls = [];
+  var ownOrgs = []; // 標過「這是我自己的店」的老闆帳號（0341）
   function activateShop(p) {
     window.zgAdminCalls.push(p);
     var s = shopOf(p.p_store), until = new Date(Date.parse(p.p_paid_through + 'T00:00:00+08:00') + d).toISOString();
@@ -112,6 +113,12 @@
       case 'platform_admin_store_detail': return ok(detailOf(shopOf(p.p_store)));
       case 'platform_admin_store_more': return ok(moreOf(shopOf(p.p_store)));
       case 'platform_admin_activate': return ok(activateShop(p));
+      case 'platform_admin_own_orgs': return ok(ownOrgs.slice());
+      case 'platform_admin_set_own': {
+        window.zgAdminCalls.push(p);
+        var og = shopOf(p.p_store).org_id; ownOrgs = ownOrgs.filter(function (x) { return x !== og; }); if (p.p_own) ownOrgs.push(og);
+        return ok(p.p_own);
+      }
       case 'community_admin_status': return ok({ enabled: true, rules_version: '2026-12-v1', pilots: stores.filter(function (s) { return s.pilot; }) });
       case 'community_admin_reports': return ok(JSON.parse(JSON.stringify(p.p_status === 'closed' ? closed : open)));
       case 'community_admin_post_photos': {

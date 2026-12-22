@@ -195,6 +195,8 @@ button, input, select { font: inherit; }
 .shead .badge { font-size: var(--text-xs); line-height: 22px; vertical-align: 4px; }
 .smeta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-md); margin-top: var(--space-2xs); font-size: var(--text-sm); color: var(--color-muted); }
 .smeta span { overflow-wrap: anywhere; }
+.smeta .own { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-2xs) var(--space-sm); min-height: 32px; }
+.smeta .own:empty { display: none; }
 .copy { min-height: 32px; padding: 0 var(--space-sm); font-size: var(--text-xs); }
 .stcard { margin-top: var(--space-lg); padding: var(--space-lg); border: 1px solid var(--color-rule); border-radius: var(--radius-card); background: var(--color-paper-2); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-md) var(--space-lg); align-items: center; }
 .stcard .big { font-size: var(--text-xl); font-weight: 600; line-height: 1.3; }
@@ -543,14 +545,16 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function idle(s) { return !s.last_activity || Date.now() - ms(s.last_activity) > 7 * DAY; }
   function untouched(s) { return !s.last_activity && !usedMods(s).length; }
 
-  // 測試用的店：店名有「測試」「實測」或 test，或老闆的帳號名稱都有 test。自己的店：不收費的，或老闆就是現在登入的這個帳號。
+  // 測試用的店：店名有「測試」「實測」或 test，或老闆的帳號名稱都有 test。
+  // 自己的店：不收費的、老闆就是現在登入的這個帳號，或按過「這是我自己的店」（記在資料庫 0341，跟著老闆帳號，分店一起算）。
   // 這兩種不算進上面的數字和「要處理」，清單平常也不列。
   var TEST = /(^|[^a-z])test([^a-z]|$)/i;
   function tag(s) {
     var own = (s.owners || []).map(function (e) { return String(e).toLowerCase(); });
     if (/測試|實測/.test(s.name) || TEST.test(s.name) || (own.length && own.every(function (e) { return TEST.test(e.split('@')[0]); }))) return '測試';
-    return !s.managed || (me && own.indexOf(me) >= 0) ? '自己' : '';
+    return !s.managed || ownOrgs[s.org_id] || (me && own.indexOf(me) >= 0) ? '自己' : '';
   }
+  var ownOrgs = {}, ownReady = false; // 標過的老闆帳號；資料庫有沒有這個功能
   function customers() { return data.stores.filter(function (s) { return !tag(s); }); }
 
   // 狀態：文字、顏色、篩選分類
@@ -694,7 +698,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     var n = s.org_stores || 1;
     box.innerHTML = back +
       '<div class="shead"><h1 tabindex="-1" id="sName">' + esc(s.name) + badges(s) + '</h1><p class="smeta"><span>' + esc(KINDS[s.kind] || '沒選店型') + '</span><span>' + dy(s.created_at) + '加入</span>' +
-      (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '</p><p class="smeta">' +
+      (n > 1 ? '<span>同一個老闆有 ' + n + ' 家店</span>' : '') + '<span class="own" id="ownBox" aria-live="polite">' + ownHtml(s) + '</span></p><p class="smeta">' +
       ((s.owners || []).map(function (e) { return '<span>' + esc(e) + '</span>' + copyBtn(e, '複製'); }).join('') || '<span>沒有在職老闆</span>') + '</p></div>' +
       statusCard(s) +
       '<div class="cols"><div><section class="blk"><h2>有沒有在用</h2><div id="dAct">' + WAIT + '</div>' + usageHtml(s) + '</section>' +
@@ -705,6 +709,27 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     loadDetail(s.id);
   }
   var WAIT = '<p class="note">讀取中…</p>';
+
+  // 算不算客戶：本來就認得的只寫明，其他的可以自己標、改回來
+  function ownBtn(v, label) { return '<button type="button" class="btn copy" data-ownset="' + v + '">' + label + '</button>'; }
+  function ownHtml(s) {
+    var t = tag(s), n = s.org_stores || 1, marked = ownOrgs[s.org_id];
+    if (t === '測試') return '測試用的店，不算客戶';
+    if (t && !marked) return '你自己的店，不算客戶';
+    if (!ownReady) return '';
+    return marked ? '你自己的店，不算客戶' + ownBtn('0', '改回客戶') : ownBtn('1', n > 1 ? '這 ' + n + ' 家是我自己的店' : '這是我自己的店');
+  }
+  async function setOwn(btn) {
+    var s = find(current), on = btn.getAttribute('data-ownset') === '1';
+    if (!s) return;
+    btn.disabled = true; btn.textContent = '儲存中…';
+    var r = await sb.rpc('platform_admin_set_own', { p_store: s.id, p_own: on });
+    if (!r.error) { if (on) ownOrgs[s.org_id] = 1; else delete ownOrgs[s.org_id]; }
+    if (current !== s.id) { if (!current && view === 'stores' && data) render(); return; } // 存好時已經離開這一家
+    $('sName').innerHTML = esc(s.name) + badges(s);
+    $('ownBox').innerHTML = ownHtml(s) + (r.error ? '<span class="paymsg bad">沒有存成功，請再試一次</span>' : '');
+    var b = $('ownBox').querySelector('button'); if (b) b.focus({ preventScroll: true });
+  }
 
   function orgStart(s) { return Math.min.apply(null, data.stores.filter(function (x) { return x.org_id === s.org_id; }).map(function (x) { return ms(x.created_at); })); }
   function statusCard(s) {
@@ -946,13 +971,15 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     if (data) { show(current ? 'store' : 'board'); $(current ? 'store' : 'board').setAttribute('aria-busy', 'true'); }
     else { show('board'); ['figs', 'todo', 'tabs'].forEach(function (k) { $(k).innerHTML = ''; }); $('kpiNote').textContent = ''; $('ledger').innerHTML = '<div class="skel"></div><div class="skel"></div><div class="skel"></div><div class="skel"></div>'; }
     try {
-      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession()]), r = rs[0], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
+      var rs = await Promise.all([sb.rpc('platform_admin_overview'), sb.auth.getSession(), sb.rpc('platform_admin_own_orgs')]), r = rs[0], o = rs[2], u = rs[1].data && rs[1].data.session && rs[1].data.session.user;
       if (view !== 'stores') return; // 等資料時切到商圈了
       if (r.error) {
         if (r.error.code === '42501') { data = null; show('notAdmin'); return; }
         if (/JWT|token|auth/i.test(r.error.message || '')) { data = null; show('signin'); return; }
         throw r.error;
       }
+      if (o.error && o.error.code !== 'PGRST202') throw o.error; // 資料庫還沒有 0341 就當沒標過；其他錯誤不能當沒標過，數字會錯
+      ownReady = !o.error; ownOrgs = {}; (o.data || []).forEach(function (id) { ownOrgs[id] = 1; });
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
       render();
@@ -1002,6 +1029,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
       return;
     }
     var act = ev.target.closest('[data-activate]'); if (act) { activate(act.getAttribute('data-activate')); return; }
+    var os = ev.target.closest('[data-ownset]'); if (os) { setOwn(os); return; }
     var plus = ev.target.closest('[data-plus]');
     if (plus) {
       var pid = plus.getAttribute('data-id'), ps = find(pid), inp = $('pd-' + pid);
@@ -1023,7 +1051,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-22c';
+  var ADMIN_VERSION = '2026-12-22d';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
