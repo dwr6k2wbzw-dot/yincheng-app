@@ -25,6 +25,10 @@ void main() {
     expect(searchFaq('小掌櫃').first.$1, contains('可以問什麼'));
     expect(searchFaq('押金').map((f) => f.$1), contains(contains('訂金')));
     expect(searchFaq('怎麼收錢').map((f) => f.$1), contains('早餐店、小吃店怎麼點單、收錢？'));
+    // 常見問題原樣寫到、跟著做只是湊到的：常見問題放上面
+    expect(helpFaqFirst('平日'), isTrue);
+    expect(searchFaq('平日').first.$1, '營業時間、公休在哪裡改？');
+    expect([helpFaqFirst('訂位'), helpFaqFirst(''), helpFaqFirst('外星人')], everyElement(isFalse));
     // 一題太長，搜什麼都先看到一大段字
     for (final (q, a) in helpFaq) {
       expect(a.length, lessThan(420), reason: q);

@@ -98,7 +98,10 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         markPosMenuChanged();
         if (!mounted) return;
         showMessage(context, '設定好了，可以開始點單', top: true);
-        Navigator.of(context).pop();
+        // 按的是「開始點餐」：直接到點單分頁（從新手待辦進來的原本停在總覽，還要自己找；驗收 2026-12-22）
+        final state = AppScope.of(context);
+        Navigator.of(context).popUntil((r) => r.isFirst);
+        state.tabRequest.value = '點單';
       });
 
   @override

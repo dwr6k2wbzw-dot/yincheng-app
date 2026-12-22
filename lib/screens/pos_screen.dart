@@ -1952,6 +1952,7 @@ class _PosScreenState extends State<PosScreen>
                     ),
                   ),
                 ]),
+                const SizedBox(height: 8),
                 TextField(
                   key: const Key('pos-note'),
                   controller: _note,

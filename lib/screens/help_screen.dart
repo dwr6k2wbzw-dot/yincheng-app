@@ -41,6 +41,20 @@ class _HelpScreenState extends State<HelpScreen> {
     final q = _q.text.trim();
     final guides = searchGuides(q);
     final faq = searchFaq(q);
+    final guideList = <Widget>[
+      if (guides.isNotEmpty) ...[
+        const _Heading('跟著做'),
+        for (final g in guides) _GuideCard(guide: g, open: q.isNotEmpty, membership: widget.membership),
+        const SizedBox(height: 12),
+      ],
+    ];
+    final faqList = <Widget>[
+      if (faq.isNotEmpty) ...[
+        const _Heading('常見問題'),
+        for (final (question, answer) in faq) _FaqCard(question: question, answer: answer, open: q.isNotEmpty),
+        const SizedBox(height: 12),
+      ],
+    ];
     return Scaffold(
       appBar: AppBar(title: const Text('說明')),
       body: ListView(
@@ -64,17 +78,7 @@ class _HelpScreenState extends State<HelpScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            if (guides.isNotEmpty) ...[
-              const _Heading('跟著做'),
-              for (final g in guides) _GuideCard(guide: g, open: q.isNotEmpty, membership: widget.membership),
-              const SizedBox(height: 12),
-            ],
-            if (faq.isNotEmpty) ...[
-              const _Heading('常見問題'),
-              for (final (question, answer) in faq)
-                _FaqCard(
-                    question: question, answer: answer, open: q.isNotEmpty),
-            ],
+            ...helpFaqFirst(q) ? [...faqList, ...guideList] : [...guideList, ...faqList],
             if (guides.isEmpty && faq.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),

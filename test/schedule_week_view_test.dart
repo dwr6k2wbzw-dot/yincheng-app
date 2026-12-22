@@ -94,7 +94,7 @@ void main() {
     expect(find.descendant(of: cell, matching: find.text('V')), findsOneWidget);
     tester.view.physicalSize = const Size(1200, 4000);
     await tester.pumpAndSettle();
-    expect(find.text('圖例'), findsNothing);
+    expect(find.text('圖例'), findsOneWidget); // 一開始打開，按了可以收起來（操作驗收 2026-12-22）
     final legend = find.ancestor(of: find.text('上班'), matching: find.byType(Row)).first;
     expect(find.descendant(of: legend, matching: find.text('V')), findsOneWidget);
     expect(find.text('上'), findsNothing);

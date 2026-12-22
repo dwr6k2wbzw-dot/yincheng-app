@@ -209,6 +209,8 @@ ThemeData buildTheme(StorePalette p) {
     appBarTheme: AppBarTheme(backgroundColor: p.bg, surfaceTintColor: Colors.transparent, elevation: 0, centerTitle: false),
     dividerTheme: DividerThemeData(color: p.line),
     cardTheme: CardThemeData(
+      // 公版：卡片跟上下的按鈕、文字切齊（Flutter 預設四邊各留 4，方案、匯出那幾頁左右都差一點；驗收 2026-12-22）
+      margin: AppConfig.selfSignup ? EdgeInsets.zero : null,
       color: p.card,
       surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg), side: BorderSide(color: p.line)),

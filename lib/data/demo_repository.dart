@@ -319,9 +319,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       by: '示範兼職',
     ),
   };
+  /// 營業日往前 n 天。跟畫面一樣照台北時間：手機不在台灣時區時，「今天盤過」會變成昨天、又被列成該盤
   static DateTime _daysAgo(int n) {
-    final t = DateTime.now().subtract(Duration(hours: 6, days: n));
-    return DateTime(t.year, t.month, t.day);
+    final t = bizToday();
+    return DateTime(t.year, t.month, t.day - n);
   }
 
   late final List<Purchase> _purchases = [

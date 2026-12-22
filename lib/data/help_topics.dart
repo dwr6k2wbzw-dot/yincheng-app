@@ -468,9 +468,16 @@ List<T> _search<T>(List<T> all, String Function(T) title, String Function(T) tex
   return _rank(all, text, query); // 整句問（BIZ-1218 #16）
 }
 
+String _faqText((String, String) f) => '${f.$1} ${f.$2}';
+
 List<HelpGuide> searchGuides(String query) => _search(helpGuides, (g) => '${g.title} ${g.keywords.join(' ')}', (g) => g._text, query);
 
-List<(String, String)> searchFaq(String query) => _search(helpFaq, (f) => f.$1, (f) => '${f.$1} ${f.$2}', query);
+/// 搜尋結果要不要把常見問題放在「跟著做」上面：常見問題原樣寫到、跟著做只是用其他說法湊到的
+/// （搜「平日」要先看到「營業時間在哪裡改」，不是「記營收」；操作驗收 2026-12-22）
+bool helpFaqFirst(String query) =>
+    _words(query).isNotEmpty && !helpGuides.any((g) => _hit(g._text, query)) && helpFaq.any((f) => _hit(_faqText(f), query));
+
+List<(String, String)> searchFaq(String query) => _search(helpFaq, (f) => f.$1, _faqText, query);
 
 /// AI 助理（公版，老闆 2026-12-08「降低客服協助的機率」）：問「怎麼用 App」時照說明回答。
 /// 整份說明寫成純文字送過去（三千字左右，後台最多收八千字）；改說明的時候 AI 也跟著換

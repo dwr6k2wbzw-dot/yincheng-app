@@ -56,10 +56,13 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
 
   // 每天不同（掌櫃上線驗收 2026-12-22：平日假日打烊不一樣、午晚兩段的店設不了；只在公版）
   late bool _varies = widget.hours.varies;
-  late final Map<int, List<HoursPart>> _byDay = {
-    for (var d = 1; d <= 7; d++)
-      if (widget.hours.days[d] ?? (widget.hours.hasHours ? [(widget.hours.open!, widget.hours.close!)] : null) case final l?) d: l,
-  };
+  // 每天不同時只帶真的設過的（取消公休、還沒設時間的那天要自己填，不能默默帶「最早開門、最晚打烊」）
+  late final Map<int, List<HoursPart>> _byDay = widget.hours.varies
+      ? {...widget.hours.days}
+      : {
+          if (widget.hours.hasHours)
+            for (var d = 1; d <= 7; d++) d: [(widget.hours.open!, widget.hours.close!)],
+        };
   String? _hoursErr;
 
   /// 改了沒存就離開要先問：跟打開時比（公休、營業時間；某一天公休是改了馬上存的，不算）
@@ -433,7 +436,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         if (on) {
           // 先照原本那一組帶進每一天，再改不一樣的
           for (var d = 1; d <= 7; d++) {
-            if (_open != null && _close != null) _byDay.putIfAbsent(d, () => [(_open!, _close!)]);
+            if (!widget.hours.varies && _open != null && _close != null) _byDay.putIfAbsent(d, () => [(_open!, _close!)]);
           }
         } else if (_byDay.values.firstOrNull?.firstOrNull case final p? when _open == null) {
           _open = p.$1;
