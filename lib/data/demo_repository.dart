@@ -4127,6 +4127,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
 
   @override
+  Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId) async => {
+        for (final s in await staffDirectory(storeId))
+          if (s.hireDate != null || s.leaveDate != null) s.personId: (hire: s.hireDate, leave: s.leaveDate),
+      };
+
+  @override
   Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
 
   @override

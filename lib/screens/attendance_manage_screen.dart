@@ -1581,7 +1581,7 @@ Future<bool> editStaffPayRate(
   final last = DateTime(bizToday().year + 2, 12, 31);
   // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
   String? amountErr, insuredErr, pensionErr;
-  // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
+  // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。「現在」「下次調整後」照那天實際用的那一筆比
   String? wageNote() {
     final a = double.tryParse(amount.text.trim());
     if (!AppConfig.selfSignup || a == null || a <= 0) return null;
@@ -1591,7 +1591,10 @@ Future<bool> editStaffPayRate(
       from,
       today: bizToday(),
       fullTime: entry.kind == 'full',
-      latest: !others.any((x) => x.id != old?.id && x.effectiveFrom.isAfter(from)),
+      later: [
+        for (final x in others)
+          if (x.id != old?.id && x.effectiveFrom.isAfter(from)) (from: x.effectiveFrom, type: x.payType, amount: x.amount)
+      ],
     );
   }
 

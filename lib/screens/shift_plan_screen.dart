@@ -668,9 +668,13 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     );
   }
 
-  // 特別日子有設要人（公休那天另外開）就不算公休，跟自動排班一樣（Codex P2，#412 補審）
-  bool _isClosed(int day) =>
-      _closed.contains(DateTime(_month.year, _month.month, day).weekday) && (_setup?.specialDays[day] ?? 0) <= 0;
+  // 特別日子有設要人（公休那天另外開）就不算公休，跟自動排班一樣（Codex P2，#412 補審）；
+  // 某一天公休（要 0 人，見 shiftPlanSetupWithHours）也算公休：不然那天還劃得了特休、扣一天（GPT CR-HR-28）
+  bool _isClosed(int day) {
+    final need = _setup?.specialDays[day];
+    return need != null ? need <= 0 : _closed.contains(DateTime(_month.year, _month.month, day).weekday);
+  }
+
   static String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   Map<int, Set<String>> get _taken =>

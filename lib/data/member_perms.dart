@@ -67,6 +67,11 @@ int roleRank(Role r) => switch (r) {
       Role.parttime => 2,
     };
 
+/// 這個人邀得了哪些身分（資料庫 app.invites_issuer_guard 同一套，GPT CR-DB-23）：照他原本的身分 [mine]，不看另外打開的開關。
+/// 老闆、店長都可以邀；老闆把「員工資料」開給正職，他只邀得了正職、兼職（原本列出店長，選了按送出才被擋）
+bool canInviteRole(Role mine, Role target) =>
+    mine == Role.owner || mine == Role.manager || target == mine || roleRank(target) < roleRank(mine);
+
 /// 讀資料庫的開關：只留 11 塊裡的 true／false，其他（舊資料、亂塞的）丟掉
 Map<String, bool> parsePerms(Object? raw) {
   if (raw is! Map) return const {};

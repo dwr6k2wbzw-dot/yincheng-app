@@ -157,10 +157,13 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     return t.year == _m.year && t.month == _m.month ? t.day - 1 : 0;
   }
 
-  /// 這個人過去的日子裡空白（沒排、也不是休）的天數：要上幾天、最少／最多班照剩下的天數比例算
+  /// 這個人不能再排的日子（過去的、到職前、離職後）裡空白（沒排、也不是休）的天數：
+  /// 要上幾天、最少／最多班照剩下的天數比例算
   int _pastBlank(String id) {
+    final hire = _hireFrom(id) ?? _days + 1, leave = _leaveAfter(id) ?? _days;
     var n = 0;
-    for (var d = 1; d <= _pastDays; d++) {
+    for (var d = 1; d <= _days; d++) {
+      if (d > _pastDays && d >= hire && d <= leave) continue;
       final m = _cur!.marks[id]?[d];
       if (m == null || m.isEmpty) n++;
     }
@@ -207,8 +210,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         _repo.shiftMonth(_store, DateTime(_m.year, _m.month + 1)),
         shiftPlanSetupWithHours(_repo, _store, _m),
         _repo.shiftPlanDraft(_store, _m),
-        // 離職日（員工資料）：最後工作日之後不排；讀不到照舊
-        _repo.staffDirectory(_store).then<List<StaffEntry>?>((v) => v, onError: (_) => null),
+        // 到職日、離職日：到職前、最後工作日之後不排；讀不到照舊
+        _repo.shiftPeopleDates(_store).then<Map<String, ({DateTime? hire, DateTime? leave})>>((v) => v,
+            onError: (_) => const <String, ({DateTime? hire, DateTime? leave})>{}),
         if (AppConfig.selfSignup && !StoreFeatures.ofStore(_store).shiftCodes)
           _repo.shiftMarkTimes(_store).then<List<ShiftMarkTime>>((v) => v, onError: (_) => const <ShiftMarkTime>[]),
       ]);
@@ -220,10 +224,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
       _version = version;
       _saved = r[4] as ShiftPlanDraft?;
       if (r.length > 6) _markTimes = r[6] as List<ShiftMarkTime>;
-      _leaveDay = {
-        for (final s in (r[5] as List<StaffEntry>?) ?? const <StaffEntry>[])
-          if (s.leaveDate != null) s.personId: s.leaveDate!
-      };
+      _dates = r[5] as Map<String, ({DateTime? hire, DateTime? leave})>;
       _error = null;
       _keep = _cur!.marks.values.any((m) => m.isNotEmpty);
       _locked.clear();
@@ -256,12 +257,19 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     }
   }
 
-  /// 離職日（最後工作日）：之後的日子不排，整個月都在離職日之後的人不列
-  Map<String, DateTime> _leaveDay = const {};
+  /// 到職日、離職日（最後工作日）：到職前、離職後的日子不排，整個月都不在的人不列
+  Map<String, ({DateTime? hire, DateTime? leave})> _dates = const {};
+
+  /// 這個月第幾天才到職（之前的日子不排；GPT CR-HR-23）；這個月以前就到職、沒填＝1，這個月還沒到職＝null
+  int? _hireFrom(String id) {
+    final d = _dates[id]?.hire;
+    if (d == null || !d.isAfter(DateTime(_m.year, _m.month))) return 1;
+    return d.year == _m.year && d.month == _m.month ? d.day : null;
+  }
 
   /// 最後工作日是這個月的第幾天之後就不排（不在這個月＝null）
   int? _leaveAfter(String id) {
-    final d = _leaveDay[id];
+    final d = _dates[id]?.leave;
     if (d == null) return null;
     if (d.isBefore(DateTime(_m.year, _m.month))) return 0;
     if (d.year == _m.year && d.month == _m.month) return d.day;
@@ -272,7 +280,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     // 只來支援的人（ops 0252）：自動排班不排他；這個月已經手動排了班的才列進來，那幾格照舊、算進人力（Codex P2）
     bool hasShift(ShiftPerson p) => (_cur!.marks[p.id] ?? const {}).values.any((m) => m.isNotEmpty);
     final ps = _cur!.people
-        .where((p) => p.active && (!p.supportOnly || hasShift(p)) && _leaveAfter(p.id) != 0)
+        .where((p) => p.active && (!p.supportOnly || hasShift(p)) && _leaveAfter(p.id) != 0 && (_hireFrom(p.id) != null || hasShift(p)))
         .toList();
     return [...ps.where((p) => p.isFull), ...ps.where((p) => !p.isFull)];
   }
@@ -474,6 +482,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           days: _days,
           past: _pastDays,
           supportOnly: p.supportOnly,
+          hireFrom: _hireFrom(p.id) ?? _days + 1,
           leaveAfter: _leaveAfter(p.id),
         );
         continue;
@@ -492,6 +501,11 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
           row[d] = _cur!.marks[p.id]?[d] ?? '';
         }
       }
+      // 到職前：照現在的班表（手動排的留著），不幫他排
+      final hire = _hireFrom(p.id) ?? _days + 1;
+      for (var d = 1; d < hire; d++) {
+        row[d] = _cur!.marks[p.id]?[d] ?? '';
+      }
       // 最後工作日之後：不排
       final leave = _leaveAfter(p.id);
       if (leave != null) {
@@ -500,7 +514,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         }
       }
       for (final d in _locked[p.id] ?? const <int>{}) {
-        if (d <= _pastDays || (leave != null && d > leave)) continue;
+        if (d <= _pastDays || d < hire || (leave != null && d > leave)) continue;
         final m = _entries?[p.id]?[d];
         // 手動清成空白的格子也要鎖住（空字串＝這格留空白、不能排；Codex P2）
         row[d] = m ?? '';
@@ -730,6 +744,12 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
     final req = _setup!.requests[p.id]?[d];
     final busy = _setup!.otherStoreDays[p.id]?.contains(d) ?? false;
     final date = DateTime(_m.year, _m.month, d);
+    final dates = _dates[p.id];
+    final outside = d < (_hireFrom(p.id) ?? _days + 1)
+        ? '這天還沒到職（${DateFormat('M/d').format(dates!.hire!)} 到職）'
+        : d > (_leaveAfter(p.id) ?? _days)
+            ? '這天已經離職（最後工作日 ${DateFormat('M/d').format(dates!.leave!)}）'
+            : null;
     String chipLabel(String mark) {
       final label = _markLabels[mark] ?? mark;
       if (!AppConfig.selfSignup || mark != 'V') return label;
@@ -765,6 +785,15 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
               if (requestHint(req, full: _planFull(p, _setup)) case final hint?)
                 Text(
                   hint,
+                  style: TextStyle(
+                    color: AppColors.warn,
+                    fontSize: AppType.small,
+                  ),
+                ),
+              // 自動排班不排這幾天，手動要排就先講清楚（GPT CR-HR-23）
+              if (outside != null)
+                Text(
+                  outside,
                   style: TextStyle(
                     color: AppColors.warn,
                     fontSize: AppType.small,

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/attendance_models.dart' show StaffEntry;
 import 'attendance_manage_screen.dart' show canEditStaffRate, editStaffPayRate;
+import 'members_screen.dart' show invitableRolesIn;
 import '../config.dart';
 import '../data/invite_link.dart';
 import '../data/models.dart';
@@ -211,7 +212,7 @@ class _StaffAddScreenState extends State<StaffAddScreen> {
 
   Widget _roleChips() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final r in [Role.parttime, Role.staff, Role.manager])
+          for (final r in invitableRolesIn(context, widget.current).reversed)
             ChoiceChip(
               key: Key('staff-add-role-${r.name}'),
               label: Text(roleLabel(r)),

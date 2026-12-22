@@ -416,6 +416,9 @@ abstract class Repository {
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
   /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
   Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
+  /// 每個人的到職日、離職日（ops 0338；只有能排班的人讀得到，只有日期，沒有電話、薪資）：排班不排還沒到職、已經離職的人
+  Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId);
+
   /// 校對過的月份，哪幾筆進貨的廠商名字跟現在的設定不一樣（ops 0336；進貨 id → 校對當時的名字）
   Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
 

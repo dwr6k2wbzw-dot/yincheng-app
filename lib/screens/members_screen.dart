@@ -28,6 +28,12 @@ const roleHints = {
 };
 const invitableRoles = [Role.manager, Role.staff, Role.parttime];
 
+/// 目前登入的人在這家店邀得了的身分（[m] 可能是照開關換過身分的，所以回 App 狀態找原本那一筆）
+List<Role> invitableRolesIn(BuildContext context, Membership m) {
+  final mine = AppScope.of(context).memberships.where((x) => x.storeId == m.storeId).firstOrNull?.role ?? m.role;
+  return [for (final r in invitableRoles) if (canInviteRole(mine, r)) r];
+}
+
 /// 產生邀請碼
 class InviteScreen extends StatefulWidget {
   const InviteScreen(
@@ -268,7 +274,7 @@ class _InviteScreenState extends State<InviteScreen> {
           ),
           const SizedBox(height: 8),
           Text('身分', style: TextStyle(color: AppColors.muted)),
-          for (final r in invitableRoles)
+          for (final r in invitableRolesIn(context, widget.current))
             RadioListTile<Object>(
               value: r,
               groupValue: _custom ? 'custom' : _role,

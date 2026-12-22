@@ -47,8 +47,8 @@ void main() {
               {'group': '加料', 'name': '加蛋', 'price': 15}
             ])
           ],
-          at: DateTime(2026, 12, 17, 8, 5)),
-      _o(3, 30, [_l('milk', '奶茶', 1, 30)], at: DateTime(2026, 12, 17, 8, 40)),
+          at: DateTime.utc(2026, 12, 17, 0, 5)), // 台北 08:05
+      _o(3, 30, [_l('milk', '奶茶', 1, 30)], at: DateTime.utc(2026, 12, 17, 0, 40)),
       _o(4, 20, [_l('tea', '紅茶', 1, 20)], pay: 'refunded', status: 'cancelled'),
       _o(5, 60, [_l('burger', '漢堡', 1, 60)], pay: 'unpaid', status: 'open'),
       _o(6, 60, [_l('burger', '漢堡', 1, 60)], day: DateTime(2026, 12, 1)),

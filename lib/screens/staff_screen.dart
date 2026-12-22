@@ -242,6 +242,10 @@ class _StaffScreenState extends State<StaffScreen> {
       final staffF = repo.staffDirectory(store).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
       final pinsF = repo.pinStatus(store).then<List<PinStatus>?>((v) => v, onError: (_) => null);
       final exemptF = repo.punchExemptIds(store).then<Set<String>?>((v) => v, onError: (_) => null);
+      // 公版：已經排好的調薪（最低工資提醒要看，GPT CR-HR-32）；看不到薪資的人讀到空的
+      final ratesF = AppConfig.selfSignup
+          ? repo.storePayRates(store).then<Map<String, List<PayRate>>>((v) => v, onError: (_) => <String, List<PayRate>>{})
+          : Future.value(const <String, List<PayRate>>{});
       final settingsF = _isOwner
           ? repo.attendanceSettings(store).then<AttendanceSettings?>((v) => v, onError: (_) => null)
           : Future<AttendanceSettings?>.value(null);
@@ -254,9 +258,11 @@ class _StaffScreenState extends State<StaffScreen> {
       final pins = await pinsF;
       final exempt = await exemptF;
       final settings = await settingsF;
+      final rates = await ratesF;
       if (!mounted) return;
       setState(() {
         _people = (r[0] as ShiftMonth).people;
+        _rates = rates;
         _members = r[1] as List<MemberInfo>;
         _invites = r[2] as List<MemberInvite>;
         _staff = staff;
@@ -1003,8 +1009,17 @@ class _StaffScreenState extends State<StaffScreen> {
     final a = s.rateAmount, t = s.ratePayType;
     if (a == null || t == null) return null;
     final today = bizToday();
-    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full');
+    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full', later: _laterRates(s.personId));
   }
+
+  /// 每個人的薪資紀錄（公版；看不到薪資＝空的）
+  Map<String, List<PayRate>> _rates = const {};
+
+  /// 這個人已經排好、還沒生效的調薪
+  List<LaterRate> _laterRates(String personId) => [
+        for (final r in _rates[personId] ?? const <PayRate>[])
+          if (r.effectiveFrom.isAfter(bizToday())) (from: r.effectiveFrom, type: r.payType, amount: r.amount)
+      ];
 
 
   // 同一個調整日、同一薪別的提醒只顯示一次。未來才生效的薪率另列。
@@ -1019,7 +1034,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final from = e.rateEffectiveFrom ?? today;
       final ref = from.isAfter(today) ? from : today;
       final low = belowMinWage(type, amount, ref, fullTime: e.kind == 'full');
-      final note = low ?? belowNextMinWage(type, amount, ref, fullTime: e.kind == 'full');
+      final note = low ?? belowNextMinWage(type, amount, ref, fullTime: e.kind == 'full', later: _laterRates(p.id));
       if (note == null) continue;
       final label = low != null && from.isAfter(today) ? '${DateFormat('yyyy/M/d').format(from)} 起，$note' : note;
       (groups[(note: label, future: low == null || from.isAfter(today))] ??= []).add(p);

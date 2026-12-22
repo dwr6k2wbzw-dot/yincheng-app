@@ -1477,12 +1477,17 @@ class SupabaseRepository implements Repository {
                   .order('sort_order')
                   .order('mark'))),
       // 離職日在這個月以前的人（員工離職）：老闆、店長讀得到全部，其他人只讀得到自己（RLS），讀不到就當沒有
-      _db
-          .from('shift_people_hr')
-          .select('id, leave_date')
-          .eq('store_id', storeId)
-          .lt('leave_date', m)
-          .then<List>((v) => v, onError: (_) => const []),
+      if (_scheduleOnly(storeId))
+        _departedBefore(storeId, from).then<List>(
+            (ids) => [for (final id in ids) {'id': id, 'leave_date': _day.format(from.subtract(const Duration(days: 1)))}],
+            onError: (_) => const [])
+      else
+        _db
+            .from('shift_people_hr')
+            .select('id, leave_date')
+            .eq('store_id', storeId)
+            .lt('leave_date', m)
+            .then<List>((v) => v, onError: (_) => const []),
     ]);
     final leave = {
       for (final h in r[7] as List)
@@ -1687,6 +1692,15 @@ class SupabaseRepository implements Repository {
     };
   }
 
+  /// 照片剛傳上去、那一筆卻被資料庫明確擋下（沒有權限、只能看…）：把照片刪掉，不留沒人用的檔（GPT CR-DB-20）。
+  /// 斷線、不知道有沒有存成的不刪：那一筆可能已經在用這張
+  Future<void> _dropReceipt(String path, Object error) async {
+    if (error is! PostgrestException || !RegExp(r'^[0-9A-Z]{5}$').hasMatch(error.code ?? '')) return;
+    try {
+      await _db.storage.from('receipts').remove([path]);
+    } catch (_) {}
+  }
+
   @override
   Future<void> uploadShiftPhoto(String storeId, DateTime month, Uint8List jpeg) async {
     final m = DateFormat('yyyy-MM').format(month);
@@ -1698,12 +1712,17 @@ class SupabaseRepository implements Repository {
     for (final b in jpeg) {
       hex.write(b.toRadixString(16).padLeft(2, '0'));
     }
-    await _db.from('shift_month_files').insert({
-      'store_id': storeId,
-      'period_month': _day.format(DateTime(month.year, month.month, 1)),
-      'photo_path': path,
-      'image': hex.toString(),
-    });
+    try {
+      await _db.from('shift_month_files').insert({
+        'store_id': storeId,
+        'period_month': _day.format(DateTime(month.year, month.month, 1)),
+        'photo_path': path,
+        'image': hex.toString(),
+      });
+    } catch (e) {
+      await _dropReceipt(path, e);
+      rethrow;
+    }
   }
 
   @override
@@ -1814,14 +1833,19 @@ class SupabaseRepository implements Repository {
     }
     // 0060：交接與清單一次寫入
     // ops 0199：給誰、哪一班只在有選的時候才帶（資料庫還沒更新時，沒選的照舊寫得進去）
-    await _db.rpc('create_handover', params: {
-      'p_store': storeId,
-      'p_body': body,
-      'p_photo_path': path,
-      'p_items': items,
-      'p_important': important,
-      if (!target.isEmpty) ..._handoverForParams(target),
-    });
+    try {
+      await _db.rpc('create_handover', params: {
+        'p_store': storeId,
+        'p_body': body,
+        'p_photo_path': path,
+        'p_items': items,
+        'p_important': important,
+        if (!target.isEmpty) ..._handoverForParams(target),
+      });
+    } catch (e) {
+      if (path != null) await _dropReceipt(path, e);
+      rethrow;
+    }
   }
 
   Map<String, dynamic> _handoverForParams(HandoverFor t) => {
@@ -2072,6 +2096,10 @@ class SupabaseRepository implements Repository {
 
   // 跟 shiftMonth 的離職日判斷一致。進度用的資料讀不到時不猜人數。
   Future<Set<String>> _departedBefore(String storeId, DateTime month) async {
+    if (_scheduleOnly(storeId)) {
+      final first = DateTime(month.year, month.month);
+      return {for (final e in (await shiftPeopleDates(storeId)).entries) if (e.value.leave?.isBefore(first) ?? false) e.key};
+    }
     final rows = await _db.from('shift_people_hr').select('id').eq('store_id', storeId)
         .lt('leave_date', _day.format(DateTime(month.year, month.month)));
     return {for (final r in rows) r['id'] as String};
@@ -2162,8 +2190,9 @@ class SupabaseRepository implements Repository {
   Future<Map<String, Set<int>>> _otherStoreDays(String storeId, DateTime month) async {
     // 已經知道自己在這家店不是老闆店長就不問了：問了也是被擋（一天 40 幾次白跑，2026-11-30 健檢）。
     // 不知道身分（還沒讀過成員資格）時照舊去問，由資料庫決定
+    // 照「排班」這一塊的身分看：老闆把排班開給正職，也要看得到另一家店的班（GPT CR-HR-25：原本會排到撞班）
     final mine = _peek(_ck('members', []), _parseMemberships);
-    if (mine != null && !mine.any((m) => m.storeId == storeId && m.isManager)) return const {};
+    if (mine != null && !mine.any((m) => m.storeId == storeId && (m.inArea('schedule')?.isManager ?? false))) return const {};
     try {
       final rows = await _db.rpc('shift_other_store_days', params: {'p_store': storeId, 'p_month': _day.format(month)}) as List;
       final out = <String, Set<int>>{};
@@ -2632,6 +2661,30 @@ class SupabaseRepository implements Repository {
     return out.map(Purchase.fromRow).toList();
   }
 
+  /// 只有排班權限、看不到員工資料的人（老闆把「排班」開給正職）：離職日那張表讀不到，改問只給日期的函式
+  bool _scheduleOnly(String storeId) {
+    final m = _peek(_ck('members', []), _parseMemberships)?.where((m) => m.storeId == storeId).firstOrNull;
+    return m != null && (m.inArea('schedule')?.isManager ?? false) && !m.sees('staff');
+  }
+
+  @override
+  Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId) async {
+    DateTime? d(Object? v) => v == null ? null : DateTime.parse(v as String);
+    try {
+      final rows = await _db.rpc('shift_people_dates', params: {'p_store': storeId}) as List;
+      return {
+        for (final r in rows) r['person_id'] as String: (hire: d(r['hire_date']), leave: d(r['leave_date'])),
+      };
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      // 資料庫還沒有 0338：照舊看員工資料
+      return {
+        for (final s in await staffDirectory(storeId))
+          if (s.hireDate != null || s.leaveDate != null) s.personId: (hire: s.hireDate, leave: s.leaveDate),
+      };
+    }
+  }
+
   @override
   Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async {
     final rows = await _db.rpc('payable_vendor_fixed',
@@ -2757,12 +2810,14 @@ class SupabaseRepository implements Repository {
     final p = purchase;
     // created_by、period_month（新增時）由資料庫填入；client_request_id 防止重送重複
     String? photoPath;
+    var photoNew = false; // 照片是這一次傳上去的（之前傳過的可能已經有進貨在用，不能刪）
     if (purchaseId == null && p.photoJpeg != null) {
       // 路徑規則：receipts/{店家 id}/...（資料庫與 Storage 權限都會檢查）
       photoPath = '${p.storeId}/slips/${p.photoRequestId ?? p.clientRequestId}.jpg';
       try {
         await _db.storage.from('receipts').uploadBinary(photoPath, p.photoJpeg!,
             fileOptions: const FileOptions(contentType: 'image/jpeg', upsert: false));
+        photoNew = true;
       } on StorageException catch (e) {
         // 網路重送：同一張表單的照片已經上傳過
         if (e.statusCode != '409' && !e.message.contains('exists')) rethrow;
@@ -2807,6 +2862,7 @@ class SupabaseRepository implements Repository {
         }
       }
     } on PostgrestException catch (e) {
+      if (photoNew) await _dropReceipt(photoPath!, e);
       if (staleWriteOf(e) case final s?) throw s;
       // 資料庫還沒套用 save_purchase_with_items 函式：明確提示暫停儲存，不要退回舊的分兩步存法
       // （那樣會失去重送防護與交易完整性，審查第三輪要求移除這個退路）

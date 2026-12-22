@@ -461,12 +461,13 @@ Map<int, String> fixedDraftGaps({
   required int past,
   required bool supportOnly,
   required int? leaveAfter,
+  int hireFrom = 1,
 }) {
   final row = {...draft};
   for (var d = 1; d <= days; d++) {
     if (d <= past) {
       row[d] = live[d] ?? '';
-    } else if (supportOnly || locked.contains(d) || (leaveAfter != null && d > leaveAfter)) {
+    } else if (supportOnly || locked.contains(d) || d < hireFrom || (leaveAfter != null && d > leaveAfter)) {
       row[d] ??= '';
     }
   }

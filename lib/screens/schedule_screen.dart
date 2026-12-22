@@ -995,16 +995,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (ok != true) return;
     try {
       final off = parseDayNumber(o.text).value, a = parseDayNumber(s.text, negative: true).value, b = parseDayNumber(u.text).value;
+      // 到職日先存：特休「改成剩幾天」是照當下算出來的天數補差額，到職日晚一步才存，
+      // 照到職日自動加的那幾天會再加一次（GPT CR-HR-27）
+      final hireChanged = hire != p.hireDate;
+      if (hireChanged) {
+        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId, supportOnly: p.supportOnly));
+      }
       await _repo.saveShiftStats(
           store,
           p.id,
           month,
           ShiftStats(shouldOff: off, prevUnused: st.prevUnused, compUnused: a, specialTotal: auto ? st.specialTotal : b));
-      if (auto && b != null && b != lv?.balance) {
+      if (auto && b != null && (b != lv?.balance || hireChanged)) {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
-      }
-      if (hire != p.hireDate) {
-        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId, supportOnly: p.supportOnly));
       }
       _reload();
     } catch (e) {

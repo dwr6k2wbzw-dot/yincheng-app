@@ -440,6 +440,7 @@ class MyAttendanceRecord {
 
 /// 匯出（CSV）一列
 class AttendanceExportRow {
+  final String? personId; // ops 0338 起才有
   final DateTime businessDate;
   final String personName;
   final String punchType;
@@ -454,6 +455,7 @@ class AttendanceExportRow {
   final bool counted;
   final String punchId;
   const AttendanceExportRow({
+    this.personId,
     required this.businessDate,
     required this.personName,
     required this.punchType,
@@ -468,10 +470,14 @@ class AttendanceExportRow {
     required this.counted,
     required this.punchId,
   });
+  /// 同一個人的卡：照人的 id 分（同名的兩個人不能湊成一對，GPT CR-HR-35）；資料庫還沒給 id 時照店名＋名字
+  String get personKey => personId ?? '$storeName|$personName';
+
   /// 待確認：確認前不計入工時（老闆 2026-11-15）
   bool get awaitingReview => status == 'pending' && review == null;
   String get countedLabel => counted ? '計入工時' : awaitingReview ? '待確認（不計入工時）' : '不計入工時';
   factory AttendanceExportRow.fromRow(Map<String, dynamic> r) => AttendanceExportRow(
+        personId: r['person_id'] as String?,
         businessDate: _date(r['business_date']),
         personName: labelOfPerson(r['person_id'], r['person_name'] as String? ?? ''),
         punchType: r['punch_type'] as String,
@@ -643,11 +649,10 @@ DateTime amendInstant(DateTime bizDate, String punchType, int hour, int minute,
 
 /// 漏打下班（老闆 2026-11-18：漏打下班的紀錄不能顯示「正常」）：上班卡之後 14 小時內沒有同一個人的下班卡
 /// （中間又打了上班也算）；最後一筆上班還不到 14 小時＝還在上班，不算漏打。不採用、重複掃的卡不看。
-/// 匯出沒有人的 id，用店名＋名字分人。
 Set<String> missingOutPunchIds(List<AttendanceExportRow> rows, DateTime now) => _missingOut([
       for (final r in rows)
         if (r.review != 'rejected' && (!r.flags.split(' ').contains('duplicate') || reviewKeeps(r.review)))
-          (key: '${r.storeName}|${r.personName}', id: r.punchId, type: r.punchType, at: r.punchedAt),
+          (key: r.personKey, id: r.punchId, type: r.punchType, at: r.punchedAt),
     ], now);
 
 /// 漏打上班（GPT63-05：店長把那筆改成下班之後，原始紀錄還寫「正常・計入工時」）：下班卡之前 14 小時內
@@ -656,7 +661,7 @@ Set<String> missingInPunchIds(List<AttendanceExportRow> rows) {
   final byPerson = <String, List<AttendanceExportRow>>{};
   for (final r in rows) {
     if (r.review == 'rejected' || (r.flags.split(' ').contains('duplicate') && !reviewKeeps(r.review))) continue;
-    byPerson.putIfAbsent('${r.storeName}|${r.personName}', () => []).add(r);
+    byPerson.putIfAbsent(r.personKey, () => []).add(r);
   }
   final missing = <String>{};
   for (final list in byPerson.values) {
