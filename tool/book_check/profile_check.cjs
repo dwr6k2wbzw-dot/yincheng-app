@@ -124,7 +124,8 @@ const read = (p) => p.evaluate(() => ({
     const r = await look(p);
     check('上傳的 logo 用公開檔案區網址', await p.$eval('#logo', (x) => x.getAttribute('src')), pub + sid + '/logo-abc123.png');
     check('上傳的封面照用公開檔案區網址', r.bg.includes(pub + sid + '/hero-def456.webp'), true);
-    check('名字格式不對的不當成上傳的圖', await p.evaluate((x) => YC.asset(x), sid + '/x/logo-abc123.png'), sid + '/x/logo-abc123.png');
+    check('名字格式不對的不當成上傳的圖、也不拿來用', await p.evaluate((x) => YC.asset(x), sid + '/x/logo-abc123.png'), '');
+    check('程式碼開頭的網址不當成圖', await p.evaluate(() => [YC.asset('javascript:alert(1)'), YC.asset('https://a.tw/x.png')]), ['', 'https://a.tw/x.png']);
     await b.close();
   }
   {

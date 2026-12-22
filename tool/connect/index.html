@@ -183,6 +183,15 @@
     try { var x = new URL(u); return x.protocol === 'https:' && OFFICIAL.indexOf(x.hostname.toLowerCase()) >= 0; } catch (e) { return false; }
   }
 
+  // 回到 AI 那邊。https、電腦上跑的 AI（http://localhost、自己的網址開頭）都可以；
+  // javascript: 這類不是去別的地方、是在這一頁執行程式，會拿到登入，一律不去（資安檢查 2026-12-22）
+  function leave(u, how) {
+    var x; try { x = new URL(u); } catch (e) { return false; }
+    if (/^(javascript|vbscript|data|blob|file):$/i.test(x.protocol)) return false;
+    location[how](x.href);
+    return true;
+  }
+
   function start() {
     if (!aid) {
       message('這一頁是給 AI 接上用的', '請從 Claude 或 ChatGPT 裡按「連接」，會自動帶你回到這裡。要用 App，請到 ' + C.brand + '。');
@@ -219,7 +228,10 @@
         message('這次連接已經失效', '可能放太久了（10 分鐘內要按允許）。請回到 Claude 或 ChatGPT 重新按一次「連接」。');
         return;
       }
-      if (r.body.redirect_url && !r.body.authorization_id) { location.replace(r.body.redirect_url); return; } // 之前允許過
+      if (r.body.redirect_url && !r.body.authorization_id) { // 之前允許過
+        if (!leave(r.body.redirect_url, 'replace')) message('這次連接有問題', 'AI 那邊給的網址不對，沒有接上。請回到 AI 那邊重新按一次「連接」。');
+        return;
+      }
       req = r.body;
       return managerStores().then(function (stores) { render(stores); });
     }).catch(function () { message('連不上', '網路好像不通，請稍後重新整理這一頁。'); });
@@ -251,8 +263,7 @@
     var go = function () {
       return api('POST', '/auth/v1/oauth/authorizations/' + encodeURIComponent(aid) + '/consent', { action: approve ? 'approve' : 'deny' }, true)
         .then(function (r) {
-          if (!r.ok || !r.body || !r.body.redirect_url) throw new Error('consent');
-          location.assign(r.body.redirect_url);
+          if (!r.ok || !r.body || !r.body.redirect_url || !leave(r.body.redirect_url, 'assign')) throw new Error('consent');
         });
     };
     fresh().then(function (ok) {
