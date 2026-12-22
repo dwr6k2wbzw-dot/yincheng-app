@@ -5,8 +5,6 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/repository.dart';
-import '../data/revenue_lines.dart' show isPosKind;
-import '../data/store_features.dart';
 import '../services/home_icon.dart';
 import '../services/push.dart';
 import '../theme.dart';
@@ -35,14 +33,21 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
   List<PushPref> _prefs = const [];
   final Set<String> _prefBusy = {};
   bool _busy = false;
+  bool _started = false;
   String? _err;
 
+  /// 帳號底下每一家都用點單、沒有在收訂位（通知跟著帳號，有一家要訂位就照列）
+  bool get _allPos => posStoreOf(context) && !_app.orderModesOf(_app.memberships).booking;
+
+  AppState get _app => AppScope.of(context);
   Repository get _repo => AppScope.of(context).repo;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loading && _key == null && _err == null) _load();
+    if (_started) return; // 讀到別家店的模式會通知重畫，不要因為這樣又讀一次
+    _started = true;
+    _load();
   }
 
   Future<void> _load() async {
@@ -50,6 +55,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     _state = _b.info();
     String? key;
     var on = false;
+    if (posStoreOf(context)) await _app.loadAllOrderModes(); // 先知道別家店有沒有在收訂位，再列通知
     try {
       _prefs = await repo.pushPrefs();
     } catch (_) {
@@ -264,11 +270,6 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
       if (_err != null) FieldNote(_err!),
     ]);
   }
-
-  /// 帳號底下每一家都用點單、沒有訂位（通知跟著帳號，有一家要訂位就照列）
-  bool get _allPos =>
-      posStoreOf(context) &&
-      AppScope.of(context).memberships.every((m) => isPosKind(StoreFeatures.ofStore(m.storeId).storeKind));
 
   @override
   Widget build(BuildContext context) {

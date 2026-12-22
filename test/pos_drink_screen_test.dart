@@ -5,6 +5,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -14,10 +16,15 @@ import 'package:yincheng_ops/config.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/pos.dart';
+import 'package:yincheng_ops/data/store_features.dart';
+import 'package:yincheng_ops/data/subscription.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
+import 'package:yincheng_ops/screens/plan_screen.dart';
 import 'package:yincheng_ops/screens/pos_menu_screen.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
+import 'package:yincheng_ops/screens/push_settings_screen.dart';
 import 'package:yincheng_ops/theme.dart';
+import 'package:yincheng_ops/widgets/auto_refresh.dart';
 
 const _store = 'demo-new';
 
@@ -25,9 +32,38 @@ const _store = 'demo-new';
 class _Repo extends DemoRepository {
   _Repo(this.role);
   final Role role;
+
+  /// 網路慢：讀單的回應先拿到、等這個做完才交給畫面
+  Completer<void>? slow;
+  Future<List<PosOrder>> _late(Future<List<PosOrder>> f) async {
+    final v = await f;
+    await slow?.future;
+    return v;
+  }
+
   @override
-  Future<List<Membership>> myMemberships() async =>
-      [Membership(storeId: _store, storeName: '轉角茶飲', role: role, displayName: '阿茶')];
+  Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday) => _late(super.posOrders(storeId, bizToday));
+  @override
+  Future<List<PosOrder>> posOrdersChanged(String storeId, DateTime since) => _late(super.posOrdersChanged(storeId, since));
+  /// 同一個帳號的第二家店：pos／booking（店型一樣是飲料店，設了線上訂位就是 booking）；'?'＝問不到
+  String? second;
+  @override
+  Future<String> storeOrderMode(String storeId) async {
+    if (storeId == _store) return 'pos';
+    return second == '?' ? throw Exception('連不上') : second!;
+  }
+
+  @override
+  Future<SubscriptionStatus> subscriptionStatus(String storeId) async => SubscriptionStatus(
+        managed: true, status: 'trial', access: 'full', storeCount: second == null ? 1 : 2, daysLeft: 30,
+        trialEndsAt: DateTime(2031, 7), bookingPauseAt: DateTime(2031, 7, 15), priceFirst: 990, priceExtra: 690, monthlyTotal: 1680,
+      );
+
+  @override
+  Future<List<Membership>> myMemberships() async => [
+        Membership(storeId: _store, storeName: '轉角茶飲', role: role, displayName: '阿茶'),
+        if (second != null) Membership(storeId: 'second', storeName: '二樓茶館', role: role, displayName: '阿茶'),
+      ];
 }
 
 Future<void> _settle(WidgetTester tester, [int times = 3]) async {
@@ -40,7 +76,7 @@ Future<void> _settle(WidgetTester tester, [int times = 3]) async {
 typedef _App = ({_Repo repo, AppState state, Membership m, PosMenu menu});
 
 Future<_App> _pump(WidgetTester tester,
-    {Role role = Role.owner, Size size = const Size(390, 844), Widget Function(Membership m)? home,
+    {Role role = Role.owner, String? second, Size size = const Size(390, 844), Widget Function(Membership m)? home,
     Future<void> Function(DemoRepository repo, PosMenu menu)? before}) async {
   SharedPreferences.setMockInitialValues({});
   await initializeDateFormatting('zh_TW');
@@ -54,7 +90,7 @@ Future<_App> _pump(WidgetTester tester,
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
-  final repo = _Repo(role);
+  final repo = _Repo(role)..second = second;
   late PosMenu menu;
   await tester.runAsync(() async {
     await repo.signIn('new@demo', 'demo');
@@ -100,6 +136,9 @@ Finder _opt(PosMenu m, int line, String name) {
   return find.byKey(Key('pos-opt-$line-${o.id}'));
 }
 
+/// 定時的那一次重讀（測試裡的時鐘不會走 10 秒，直接叫）
+Future<void> _refresh(WidgetTester tester) => (tester.state(find.byType(PosScreen)) as AutoRefresh).autoRefresh();
+
 Future<void> _tap(WidgetTester tester, Finder f, [int times = 1]) async {
   expect(f, findsOneWidget);
   await tester.tap(f);
@@ -138,6 +177,70 @@ void main() {
         ['紅茶 2 大杯・半糖・少冰', '珍珠奶茶 1 中杯・半糖・少冰']);
     expect(o.total, 35 * 2 + 50);
     expect(o.isPaid, isTrue);
+    await tester.pump(const Duration(seconds: 60));
+  });
+
+  testWidgets('拿掉最後一樣：折扣、老樣子帶進來的稱呼不會留給下一位客人；按復原一起回來', (tester) async {
+    final app = await _pump(tester, home: (m) => Scaffold(body: PosScreen(membership: m)),
+        before: (repo, menu) => repo.savePosPreset(_store, name: '王先生', lines: [_cup(menu, '紅茶')]));
+    String total() => tester.widget<Text>(find.byKey(const Key('pos-total'))).data!;
+    await _tap(tester, find.text('老樣子'));
+    await _tap(tester, find.byKey(const Key('pos-preset-王先生')));
+    await _tap(tester, find.byKey(const Key('pos-extra')), 3);
+    await _tap(tester, find.byKey(const Key('pos-disc-pct-10')));
+    await _tap(tester, find.text('好了'), 3);
+    expect(find.text('9 折・王先生'), findsOneWidget);
+    expect(total(), '\$27');
+    await _tap(tester, find.byKey(const Key('pos-cart-summary')));
+    await _tap(tester, find.byKey(const Key('pos-minus-0')));
+    expect(find.text('9 折・王先生'), findsNothing);
+    // 復原：餐點、折扣、稱呼一起回來
+    await _tap(tester, find.byKey(const Key('pos-undo')));
+    expect(find.text('9 折・王先生'), findsOneWidget);
+    expect(total(), '\$27');
+    // 真的不要了，下一位點一杯：照原價、沒有上一位的名字
+    await _tap(tester, find.byKey(const Key('pos-minus-0')));
+    await _tap(tester, find.text('常用'));
+    await _tap(tester, _size(app.menu, '紅茶', '中杯'));
+    expect(total(), '\$30');
+    expect(find.textContaining('王先生'), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
+  });
+
+  testWidgets('打勾的同時剛好在重讀：慢回來的舊資料不會把勾蓋掉', (tester) async {
+    final app = await _pump(tester, size: const Size(1180, 820), home: (m) => PosScreen(membership: m, full: true),
+        before: (repo, menu) => repo.posCreateOrder(_store,
+            clientKey: 'a', source: 'counter', dine: 'out', lines: [_cup(menu, '紅茶'), _cup(menu, '奶茶')]));
+    final day = await tester.runAsync(() => app.repo.businessDate(_store));
+    final lines = (await tester.runAsync(() => app.repo.posOrders(_store, day!)))!.single.lines;
+    Finder done(int i) => find.descendant(of: find.byKey(Key('pos-tick-1-${lines[i].id}')), matching: find.byIcon(Icons.check_circle));
+    app.repo.slow = Completer();
+    final reading = _refresh(tester); // 這一次讀到的是還沒打勾的
+    await _settle(tester);
+    await _tap(tester, find.byKey(Key('pos-tick-1-${lines[0].id}')), 2);
+    expect(done(0), findsOneWidget);
+    app.repo.slow!.complete();
+    app.repo.slow = null;
+    await tester.runAsync(() => reading);
+    await _settle(tester, 1);
+    expect(done(0), findsOneWidget, reason: '剛打的勾還在');
+    // 下一次重讀拿到的是新的：別台改回來也看得到
+    await tester.runAsync(() => app.repo.posItemDone(lines[0].id, false));
+    await tester.runAsync(() => _refresh(tester));
+    await _settle(tester, 1);
+    expect(done(0), findsNothing);
+    await tester.pump(const Duration(seconds: 60));
+  });
+
+  testWidgets('整晚開著的平板：重讀單子時菜單也重讀，昨天賣完的今天恢復了看得到', (tester) async {
+    final app = await _pump(tester, home: (m) => Scaffold(body: PosScreen(membership: m)),
+        before: (repo, menu) => repo.setPosSoldOut('item', _item(menu, '紅茶').id, true));
+    expect(find.text('賣完'), findsOneWidget);
+    await tester.runAsync(() => app.repo.setPosSoldOut('item', _item(app.menu, '紅茶').id, false)); // 資料庫自己恢復
+    await tester.runAsync(() => _refresh(tester));
+    await _settle(tester, 1);
+    expect(find.text('賣完'), findsNothing);
+    expect(_size(app.menu, '紅茶', '大杯'), findsOneWidget);
     await tester.pump(const Duration(seconds: 60));
   });
 
@@ -262,6 +365,35 @@ void main() {
     final e = (await tester.runAsync(() => app.repo.revenueEntryFor(_store, day!)))!;
     expect([e.received, e.cashCounted, e.cashDiff], [50, 45, -5], reason: '點單記的營收不動，只多了點到的現金');
     await tester.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('手機通知：帳號底下每一家都是點單才不列訂位；有一家在收訂位、或問不到就照列（Codex P2）', (tester) async {
+    StoreFeatures.remember('second', '二樓茶館', const StoreFeatures(storeKind: 'drink')); // 店型一樣能用點單
+    for (final (second, listed) in [(null, false), ('pos', false), ('booking', true), ('?', true)]) {
+      await _pump(tester, second: second, size: const Size(390, 1800), home: (_) => const PushSettingsScreen());
+      await _settle(tester);
+      expect(find.text('每日營運摘要'), findsOneWidget, reason: '$second');
+      expect(find.text('訂位待確認'), listed ? findsOneWidget : findsNothing, reason: '$second');
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('方案與付款：兩家店一家點單、一家收訂位，到期和刪除兩種都寫；都是點單就不提訂位', (tester) async {
+    for (final (second, booking) in [('booking', true), ('pos', false)]) {
+      await _pump(tester, second: second, size: const Size(390, 4200), home: (m) => PlanScreen(membership: m));
+      await _settle(tester);
+      expect(find.textContaining('點單、掃碼點餐也先停'), findsOneWidget, reason: second);
+      expect(find.textContaining('客人的線上訂位頁暫停'), booking ? findsOneWidget : findsNothing, reason: second);
+      expect(find.textContaining(booking ? '只能看、線上訂位、點單、掃碼點餐停止' : '只能看、點單、掃碼點餐停止'), findsOneWidget, reason: second);
+      expect(find.textContaining('試用結束 14 天後'), booking ? findsOneWidget : findsNothing, reason: second);
+      await _tap(tester, find.widgetWithText(OutlinedButton, '刪除店家…'));
+      expect(find.text(booking ? '馬上變成只能看，線上訂位、點單和客人掃碼點餐都停止（已經訂好的不會自動取消）' : '馬上變成只能看，點單和客人掃碼點餐都停止'), findsOneWidget,
+          reason: second);
+      await _tap(tester, find.text('不刪了'));
+      // 只關這一家（點單）：不提訂位
+      expect(find.textContaining('這家只能看、匯出，點單、掃碼點餐停止'), findsOneWidget, reason: second);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('正職、兼職一打開就是點單，不是總覽', (tester) async {

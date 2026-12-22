@@ -127,6 +127,7 @@ class PosOptionGroup {
         'min_select': min,
         'max_select': max,
         'active': active,
+        'kind': kind, // 「每次都要問」也要比：別份表單剛改過，不會被這份蓋回去（ops 0343）
         'options': {
           for (final o in options)
             o.id: {

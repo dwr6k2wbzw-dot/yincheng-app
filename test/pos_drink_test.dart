@@ -601,6 +601,10 @@ void main() {
         isFalse,
       );
       expect(trialTimeline(s, pos: true)[1].$2, contains('掃碼點餐也先停'));
+      // 帳號底下一家早餐店、一家餐酒館：兩種都寫
+      final both = trialTimeline(s, pos: true, booking: true);
+      expect(both[1].$2, contains('掃碼點餐也先停'));
+      expect(both.any((x) => x.$2.contains('線上訂位頁暫停')), isTrue);
     });
 
     test(
@@ -751,6 +755,21 @@ void main() {
       m = await repo.posMenu(store);
       expect(m.group(g)!.mustAsk, isTrue);
       expect(m.group(g)!.options.last.priceDelta, -5);
+      // 兩份表單同時開著：另一份剛關掉「每次都要問」，這份拿打開時的樣子存，不能把它蓋回去（Codex P1）
+      final opened = m.group(g)!;
+      Future<void> save(String kind) => repo.savePosGroup(
+        store,
+        id: g,
+        name: opened.name,
+        min: 1,
+        max: 1,
+        kind: kind,
+        options: opened.options,
+        expectedGroup: opened,
+      );
+      await save('normal');
+      await expectLater(save('ask'), throwsA(isA<StaleWrite>()));
+      expect((await repo.posMenu(store)).group(g)!.mustAsk, isFalse);
     });
 
     test('示範版：改大杯的價錢，老樣子、還沒收錢的單照樣認得，照新的價錢算（Codex P2）', () async {

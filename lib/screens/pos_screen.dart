@@ -66,6 +66,9 @@ bool posMoneyVisible(BuildContext context, Membership m) {
   return revenueMoneyVisible(m, staffMoney: staffMoney, saas: AppConfig.selfSignup);
 }
 
+/// 剛拿掉的一樣；[discount]、[guest]＝拿掉的是最後一樣時一起拿掉的折扣、老樣子的稱呼
+typedef _Undo = ({PosDraftLine line, int index, String name, PosDiscount? discount, String? guest});
+
 class PosScreen extends StatefulWidget {
   const PosScreen({super.key, required this.membership, this.full = false});
   final Membership membership;
@@ -118,13 +121,15 @@ class _PosScreenState extends State<PosScreen>
   final _note = TextEditingController();
   PosPayPick? _pick; // null＝照店家預設（先收後做：現金剛好；先做後收：稍後收）
   PosDiscount? _discount; // 這張單的折扣（ops 0344）
+  String? _presetGuest; // 按老樣子自動填進去的稱呼（不是店員打的）
   List<PosPreset> _presets = const []; // 熟客的老樣子（ops 0344）
   PosStation _station = const PosStation(); // 全螢幕：這台只看哪幾類（記在這台 `pos_station_<店>`）
-  final Set<String> _ticking = {}; // 正在打勾的品項（同一個不要連按兩次）
+  /// 剛打勾的品項：打成什麼、什麼時候寫好（還在寫是 null）。重讀回來的若是打勾之前的資料，照這裡的，畫面不會閃回去
+  final Map<String, ({bool done, DateTime? saved})> _ticks = {};
   ({String id, int number, int total, String method, int? given})? _last;
   DateTime? _pickupAt; // 電話預訂：幾點來拿
   int _fails = 0; // 連續讀不到幾次（2 次以上才說連不上，不要一閃一閃；GPT 第二輪 P1-07）
-  ({PosDraftLine line, int index, String name})? _undo; // 剛拿掉一樣：5 秒內可以復原
+  _Undo? _undo; // 剛拿掉一樣：5 秒內可以復原
   Timer? _undoTimer;
 
   /// 剛做完的事（收好了、完成了、賣完了）：寫在上面那條狀態列，不蓋按鈕（GPT 第四輪 P1-5、P2-1）；
@@ -355,6 +360,7 @@ class _PosScreenState extends State<PosScreen>
     _source = 'counter';
     _pick = null;
     _discount = null;
+    _presetGuest = null;
     _clientKey = const Uuid().v4();
   }
 
@@ -417,6 +423,7 @@ class _PosScreenState extends State<PosScreen>
   }
 
   Future<void> _load() async {
+    final asked = DateTime.now();
     try {
       final r = await Future.wait(
           [_repo.posMenu(_store), _repo.posOrders(_store, bizToday())]);
@@ -428,7 +435,7 @@ class _PosScreenState extends State<PosScreen>
         _presets = presets;
         _tables = [for (final t in tables) if (t.active) t];
         _menu = r[0] as PosMenu;
-        _takeOrders(r[1] as List<PosOrder>);
+        _takeOrders(r[1] as List<PosOrder>, asked);
         _err = null;
         _lastFull = DateTime.now();
         _fullDay = bizToday();
@@ -448,6 +455,7 @@ class _PosScreenState extends State<PosScreen>
 
   @override
   Future<void> autoRefresh() async {
+    final asked = DateTime.now();
     try {
       final today = bizToday();
       final since = posDeltaSince(_orders);
@@ -468,17 +476,29 @@ class _PosScreenState extends State<PosScreen>
           list = mergePosOrders(_orders, changed, today);
         }
       }
-      // 整批重抓的那次順便重讀桌子（別台新增、改名、停用的）
-      final tables = didFull ? await _repo.posTables(_store).then<List<PosTable>?>((v) => v, onError: (_) => null) : null;
+      // 整批重抓的那次順便重讀桌子、菜單、老樣子：別台改的看得到；全螢幕的平板整晚開著，昨天標「賣完」的隔天自動恢復也看得到（ops 0343）
+      Future<T?> also<T>(Future<T> f) => f.then<T?>((v) => v, onError: (_) => null);
+      List<PosTable>? tables;
+      PosMenu? menu;
+      List<PosPreset>? presets;
+      if (didFull) {
+        final more = await Future.wait<Object?>(
+            [also(_repo.posTables(_store)), also(_repo.posMenu(_store)), also(_repo.posPresets(_store))]);
+        tables = more[0] as List<PosTable>?;
+        menu = more[1] as PosMenu?;
+        presets = more[2] as List<PosPreset>?;
+      }
       if (!mounted) return;
       if (didFull) {
         _lastFull = DateTime.now();
         _fullDay = today;
       }
       setState(() {
-        _takeOrders(list);
+        _takeOrders(list, asked);
         _fails = 0;
-        if (tables != null) _tables = [for (final t in tables) if (t.active || t.id == _tableId) t];
+        if (tables case final v?) _tables = [for (final t in v) if (t.active || t.id == _tableId) t];
+        _menu = menu ?? _menu;
+        _presets = presets ?? _presets;
       });
     } catch (_) {
       // 連不上：重畫一次，「連不上」才會出現（Codex P2）；連續 2 次才算
@@ -488,7 +508,8 @@ class _PosScreenState extends State<PosScreen>
   }
 
   /// 換上新的訂單；有沒看過的掃碼新單就念一聲（店家關掉「要按接單」的，單子直接進來也要念；老闆 2026-12-22）
-  void _takeOrders(List<PosOrder> list) {
+  /// [asked]＝這次是幾點問資料庫的
+  void _takeOrders(List<PosOrder> list, DateTime asked) {
     final pending = {
       for (final o in list)
         if (o.status == 'pending' || (o.source == 'qr' && o.isOpen)) o.id
@@ -497,7 +518,13 @@ class _PosScreenState extends State<PosScreen>
     if (fresh.isNotEmpty && !_firstOrders) speak('有新的點單，${fresh.length} 張');
     _seenPending.addAll(pending);
     _firstOrders = false;
-    _orders = list;
+    _ticks.removeWhere((_, t) => t.saved?.isBefore(asked) ?? false); // 問之前就寫好的，回來的已經是新的
+    _orders = [
+      for (final o in list)
+        o.lines.any((l) => _ticks.containsKey(l.id))
+            ? o.withLines([for (final l in o.lines) l.withDone(_ticks[l.id]?.done ?? l.done)])
+            : o
+    ];
   }
 
   Future<void> _reloadMenu() async {
@@ -663,6 +690,7 @@ class _PosScreenState extends State<PosScreen>
       _source = 'counter';
       _pick = null;
       _discount = null;
+      _presetGuest = null;
       _clientKey = const Uuid().v4();
     });
     // 改單、追加做完：把之前存著的一般購物車拿回來
@@ -802,7 +830,7 @@ class _PosScreenState extends State<PosScreen>
       }
       _lines = next;
       _active = -1;
-      if (_guest.text.trim().isEmpty) _guest.text = p.name;
+      if (_guest.text.trim().isEmpty) _guest.text = _presetGuest = p.name;
     })) return;
     if (r.gone.isNotEmpty) {
       _say('${r.gone.join('、')}今天沒有，其他先加了', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
@@ -819,7 +847,7 @@ class _PosScreenState extends State<PosScreen>
     await _act(() async {
       await _repo.savePosPreset(_store, name: name, lines: lines);
       await _reloadPresets();
-    }, done: '存好了，下次在「老樣子」按「$name」');
+    }, done: '存好了：老樣子「$name」');
   }
 
   Future<void> _presetMenu(PosPreset p) async {
@@ -1200,10 +1228,14 @@ class _PosScreenState extends State<PosScreen>
     _checkout();
   }
 
-  /// 拿掉一樣：5 秒內可以復原（GPT 第二輪 P2-03）
+  /// 拿掉一樣：5 秒內可以復原（GPT 第二輪 P2-03）。
+  /// 拿掉的是最後一樣＝這張不要了：折扣、按老樣子帶進來的稱呼一起拿掉，不會算到下一位客人；復原時一起放回來
   void _removeLine(int i) {
     final removed = _lines[i];
     final name = removed.name;
+    final last = _lines.length == 1 && _editing == null;
+    final discount = last ? _discount : null;
+    final guest = last && _presetGuest != null && _guest.text == _presetGuest ? _presetGuest : null;
     // 送出中、還不確定時沒拿掉，就不記復原（不然復原會多加一份；Codex P2）
     if (!_up(() {
       _lines = [
@@ -1211,9 +1243,14 @@ class _PosScreenState extends State<PosScreen>
           if (j != i) x
       ];
       _active = -1;
+      if (discount != null) _discount = null;
+      if (guest != null) {
+        _guest.clear();
+        _presetGuest = null;
+      }
     })) return;
     _undoTimer?.cancel();
-    setState(() => _undo = (line: removed, index: i, name: name));
+    setState(() => _undo = (line: removed, index: i, name: name, discount: discount, guest: guest));
     _undoTimer = Timer(const Duration(seconds: 5), () {
       if (mounted) setState(() => _undo = null);
     });
@@ -1234,6 +1271,8 @@ class _PosScreenState extends State<PosScreen>
         next.insert(u.index.clamp(0, next.length), u.line);
       }
       _lines = next;
+      _discount ??= u.discount;
+      if (u.guest != null && _guest.text.trim().isEmpty) _guest.text = _presetGuest = u.guest!;
     });
     setState(() => _undo = null);
   }
@@ -1942,7 +1981,7 @@ class _PosScreenState extends State<PosScreen>
     );
   }
 
-  Widget _undoRow(({PosDraftLine line, int index, String name}) u) => Container(
+  Widget _undoRow(_Undo u) => Container(
         key: const Key('pos-undo-row'),
         margin: const EdgeInsets.only(top: 4),
         padding: const EdgeInsets.only(left: 10),
@@ -2439,6 +2478,8 @@ class _PosScreenState extends State<PosScreen>
     }
     return switch (p.method) {
       'later' => '送出・稍後收 ${ntd(total)}',
+      // 招待的單：折完是 0 元
+      'cash' when total == 0 && _lines.isNotEmpty => '送出・不用收錢',
       'cash' when p.given != null =>
         '收 ${ntd(p.given!)}・找 ${ntd(p.given! - total)}',
       'cash' => '現金收訖 ${ntd(total)}',
@@ -2706,7 +2747,8 @@ class _PosScreenState extends State<PosScreen>
   /// 點一下＝這一樣做好了；再點一下改回來。先換畫面再寫資料庫，尖峰時不用等
   Future<void> _tick(PosOrder o, List<PosOrderLine> lines, bool done) async {
     if (storeReadOnly(context)) return showReadOnlyNotice(context);
-    final todo = [for (final l in lines) if (l.done != done && !_ticking.contains(l.id)) l];
+    // 還在寫的那一樣先不收（同一個不要連按兩次）
+    final todo = [for (final l in lines) if (l.done != done && !(_ticks.containsKey(l.id) && _ticks[l.id]!.saved == null)) l];
     if (todo.isEmpty) return;
     void paint(bool v, Iterable<String> ids) {
       final set = ids.toSet();
@@ -2717,19 +2759,19 @@ class _PosScreenState extends State<PosScreen>
     }
 
     setState(() {
-      _ticking.addAll([for (final l in todo) l.id]);
+      _ticks.addAll({for (final l in todo) l.id: (done: done, saved: null)});
       paint(done, [for (final l in todo) l.id]);
     });
     for (final l in todo) {
       try {
         await _repo.posItemDone(l.id, done);
+        _ticks[l.id] = (done: done, saved: DateTime.now());
       } catch (e) {
+        _ticks.remove(l.id);
         if (mounted) {
           setState(() => paint(!done, [l.id]));
           showMessage(context, friendlyError(e), error: true);
         }
-      } finally {
-        _ticking.remove(l.id);
       }
     }
     if (mounted) setState(() {});

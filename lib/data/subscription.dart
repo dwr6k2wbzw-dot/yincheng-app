@@ -223,8 +223,8 @@ bool isReadOnlyMessage(String msg) =>
     msg.startsWith('這家分店已經關閉');
 
 /// 試用到期後會怎樣，照日子排一條（第五份報告 U23）：試用結束 → 只能看 → 14 天後訂位頁暫停 → 付款馬上恢復。
-/// 不是試用中、或還不知道試用哪天結束回空的
-List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now, bool pos = false}) {
+/// 不是試用中、或還不知道試用哪天結束回空的。[pos] 帳號底下有用點單的店，[booking] 有在收線上訂位的店（沒給＝不是點單的就是）
+List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now, bool pos = false, bool? booking}) {
   final end = s.trialEndsAt;
   if (!s.managed || s.closing || end == null || (s.status != 'trial')) return const [];
   final pause = s.bookingPauseAt;
@@ -232,7 +232,7 @@ List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now, bool 
     ('到 ${closeDayText(end, now: now)}', '免費試用，所有功能都能用'),
     ('${closeDayText(end, now: now)}試用結束後',
         '沒付款就變成只能看：不能新增或修改${pos ? '，點單、掃碼點餐也先停' : ''}，資料都留著、照樣可以匯出'),
-    if (pause != null && !pos) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
+    if (pause != null && (booking ?? !pos)) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
     (selfPayOpen ? '付款以後' : '聯絡我們開通以後', '馬上恢復，資料一筆都不會少'),
   ];
 }
