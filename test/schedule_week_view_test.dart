@@ -122,7 +122,10 @@ void main() {
       expect(find.descendant(of: card, matching: find.byIcon(Icons.chevron_right)), findsWidgets);
       expect(hint, findsOneWidget);
       expect(tester.getTopLeft(hint).dy, greaterThan(tester.getTopLeft(title).dy));
-      expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(find.text('打卡・薪資')).dy));
+      // 手機高度捲到這張卡時，上面那張可能已經捲出畫面、不在了，順序在高的畫面比
+      if (size.height > 2000) {
+        expect(tester.getTopLeft(card).dy, greaterThan(tester.getBottomLeft(find.text('打卡・薪資')).dy));
+      }
       expect(find.ancestor(of: title, matching: find.byType(TextButton)), findsNothing);
     }
     await tester.ensureVisible(hint);
