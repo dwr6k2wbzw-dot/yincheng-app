@@ -1,8 +1,8 @@
 {
   "id": "./zg-admin-demo.html",
-  "name": "掌櫃示範後台",
-  "short_name": "掌櫃後台",
-  "description": "掌櫃平台後台：看所有店家、使用狀況和付款狀態。",
+  "name": "掌燈示範後台",
+  "short_name": "掌燈後台",
+  "description": "掌燈平台後台：看所有店家、使用狀況和付款狀態。",
   "lang": "zh-Hant-TW",
   "start_url": "./zg-admin-demo.html",
   "scope": "./zg-admin-demo.html",
