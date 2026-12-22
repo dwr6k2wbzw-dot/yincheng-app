@@ -620,7 +620,7 @@ class _CloseCardState extends State<_CloseCard> {
             const Text('刪除前先把資料帶走', style: TextStyle(fontWeight: FontWeight.w600)),
             const SizedBox(height: 6),
             Text(
-                '打卡紀錄依勞基法要保存 5 年，刪除之後掌櫃這邊就沒有了，請先下載存好。'
+                '打卡紀錄依勞基法要保存 5 年，刪除之後掌燈這邊就沒有了，請先下載存好。'
                 '${s.storeCount > 1 ? '有分店的話，切到每一家店各下載一次。' : ''}其他資料在右上角 ⋯ →「匯出資料」。',
                 style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: AppType.small)),
             const SizedBox(height: 10),

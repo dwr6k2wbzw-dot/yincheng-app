@@ -22,7 +22,9 @@ void main() {
   test('標題就有那個字的排前面；押金、收錢這種說法也找得到（操作驗收 2026-12-22）', () {
     expect(searchFaq('訂位').first.$1, '客人怎麼線上訂位？');
     expect(searchGuides('訂位').first.title, '線上訂位');
-    expect(searchFaq('小掌櫃').first.$1, contains('可以問什麼'));
+    expect(searchFaq('小燈').first.$1, contains('可以問什麼'));
+    expect(searchFaq('小掌櫃').first.$1, contains('可以問什麼'), reason: '2026-12-22 改名：搜舊名字也找得到');
+    expect(searchFaq('掌櫃').map((f) => f.$1), contains('掌櫃是不是改名了？'));
     expect(searchFaq('押金').map((f) => f.$1), contains(contains('訂金')));
     expect(searchFaq('怎麼收錢').map((f) => f.$1), contains('早餐店、小吃店怎麼點單、收錢？'));
     // 常見問題原樣寫到、跟著做只是湊到的：常見問題放上面

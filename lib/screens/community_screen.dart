@@ -119,7 +119,7 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
             title: Row(mainAxisSize: MainAxisSize.min, children: [
               Icon(Icons.storefront_outlined, color: AppColors.primary, size: 22),
               const SizedBox(width: 9),
-              const Flexible(child: Text('掌櫃商圈', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1.5))),
+              const Flexible(child: Text('掌燈商圈', style: TextStyle(fontWeight: FontWeight.w600, letterSpacing: 1.5))),
             ]),
             centerTitle: true,
             bottom: TabBar(
@@ -168,7 +168,7 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
         ),
       );
     }
-    return Scaffold(appBar: AppBar(title: const Text('掌櫃商圈')), body: body);
+    return Scaffold(appBar: AppBar(title: const Text('掌燈商圈')), body: body);
   }
 }
 
@@ -604,7 +604,7 @@ class _MyStoreViewState extends State<_MyStoreView> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('退出掌櫃商圈？'),
+        title: const Text('退出掌燈商圈？'),
         content: const Text('名片和本店的貼文會馬上下架，其他店家看不到你；已有的對話留給對方看，但不能再傳。重新加入時，舊貼文不會自動恢復。'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),

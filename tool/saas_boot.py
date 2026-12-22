@@ -1,4 +1,4 @@
-"""公版（掌櫃）的載入畫面：logo＋進度條＋現在在做什麼（公版試用報告 2026-12-02：載入時只有「載入中」三個字）。
+"""公版（掌燈）的載入畫面：logo＋進度條＋現在在做什麼（公版試用報告 2026-12-02：載入時只有「載入中」三個字）。
 
 用法：python3 tool/saas_boot.py <輸出資料夾>/index.html
 deploy.yml 的公版、tool/build_demo.sh 的示範版和預覽，建置完都跑這一支（兩邊才會一樣）。
@@ -13,7 +13,7 @@ BOOT = (
     '<div id="boot" style="position:fixed;inset:0;z-index:-1;display:flex;flex-direction:column;align-items:center;'
     'justify-content:center;padding:24px;text-align:center;white-space:pre-wrap;color:#9C968A;background:#0A0A09;'
     "font:13px/1.6 -apple-system,BlinkMacSystemFont,'PingFang TC','Noto Sans TC',sans-serif;letter-spacing:.08em\">"
-    '<img src="assets/assets/logos/zhanggui.png" alt="掌櫃" width="132" height="104" style="width:132px;height:auto">'
+    '<img src="assets/assets/logos/zhangdeng.png" alt="掌燈" width="132" height="104" style="width:132px;height:auto">'
     '<div role="progressbar" aria-label="載入進度" style="margin-top:30px;width:132px;height:2px;border-radius:2px;'
     'background:rgba(239,231,216,.12);overflow:hidden">'
     '<i id="boot-fill" style="display:block;height:100%;width:6%;border-radius:2px;background:#D3B16E;'
@@ -39,7 +39,7 @@ SCRIPT = r"""<script id="zg-boot">
   var b = document.getElementById('boot'), f = document.getElementById('boot-fill');
   if (b) {
     b.style.background = '#F4EFE6'; b.style.color = '#655E52';
-    var img = b.querySelector('img'); if (img) img.src = 'assets/assets/brand/zhanggui_light.png';
+    var img = b.querySelector('img'); if (img) img.src = 'assets/assets/brand/zhangdeng_light.png';
   }
   if (f) { f.style.background = '#7D5E24'; f.parentNode.style.background = 'rgba(30,27,22,.10)'; }
 })();

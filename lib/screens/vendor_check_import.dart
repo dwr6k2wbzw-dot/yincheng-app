@@ -240,7 +240,7 @@ class _ImportPageState extends State<_ImportPage> {
                 if (!same && _trial != null) ...[
                   Text('預覽・相符 ${_trial!.matched.length} 筆，待確認 ${_trial!.issues.length} 筆'),
                   if (_trial!.gapCents != 0)
-                    Text('${_trial!.gapCents! > 0 ? '廠商' : '掌櫃'}金額較高 ${ntdExact(_trial!.gapCents!.abs() / 100)}',
+                    Text('${_trial!.gapCents! > 0 ? '廠商' : '掌燈'}金額較高 ${ntdExact(_trial!.gapCents!.abs() / 100)}',
                         style: TextStyle(color: AppColors.warn)),
                 ],
                 if (same)

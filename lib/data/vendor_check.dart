@@ -392,7 +392,7 @@ class VendorCheckMatch {
     'different' => '同號但日期或金額不同',
     'suggest' => '同日同額，請確認單號',
     'ambiguous' => '重號或有多筆可能相符',
-    'bookOnly' => '只有掌櫃有這張',
+    'bookOnly' => '只有掌燈有這張',
     'lineOnly' => '只有廠商有這張',
     'conflict' => waiting ? '待廠商回覆' : '紙本有差異',
     'extra' => '紙本多一張',

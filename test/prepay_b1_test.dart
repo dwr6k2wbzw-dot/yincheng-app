@@ -83,8 +83,8 @@ void main() {
   });
 
   test('說明：小掌櫃寫了正職、兼職能問什麼；店家資料寫了訂位網址能改一次', () {
-    final ai = searchFaq('小掌櫃').map((f) => f.$2).join();
-    expect(ai, contains('正職、兼職也能問小掌櫃'));
+    final ai = searchFaq('小燈').map((f) => f.$2).join();
+    expect(ai, contains('正職、兼職也能問小燈'));
     final store = searchFaq('訂位網址').map((f) => f.$2).join();
     expect(store, contains('只能改一次'));
     expect(helpForAi().length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）');

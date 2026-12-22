@@ -325,7 +325,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
             ],
             if (canConfirm && decision != null && session != null) ...[
               if (!decision.canTrust)
-                Text('紙本單號 ${decision.number?.isNotEmpty == true ? decision.number : '未讀到'}・下方為掌櫃進貨'),
+                Text('紙本單號 ${decision.number?.isNotEmpty == true ? decision.number : '未讀到'}・下方為掌燈進貨'),
               _slip(decision.row!),
               if (decision.canTrust)
                 CheckboxListTile(

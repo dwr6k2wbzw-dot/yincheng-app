@@ -97,7 +97,7 @@ class _EntryState extends State<_Entry> {
           'number': number, 'cents': signed, 'note': note};
       case _EntryKind.flag:
         if (_flag == 'amount' && signed == widget.row!.cents) {
-          invalid('金額與掌櫃一樣，請再看一次。');
+          invalid('金額與掌燈一樣，請再看一次。');
           return;
         }
         if (_flag == 'other' && note.isEmpty) {
@@ -168,9 +168,9 @@ class _EntryState extends State<_Entry> {
             _gap,
             if (row != null) ...[
               SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                _pair('掌櫃進貨', '${dateText(row.day)}・${_slipNo(row.slip)}'),
+                _pair('掌燈進貨', '${dateText(row.day)}・${_slipNo(row.slip)}'),
                 if (line != null) _pair('帳單${line.sourceLabel}', '${dateText(line.date)}・${_slipNo(line.number)}'),
-                _pair(line == null ? '掌櫃金額' : '兩邊金額', _cash(row.cents)),
+                _pair(line == null ? '掌燈金額' : '兩邊金額', _cash(row.cents)),
                 const Divider(height: 26),
                 _photo(context, row.photo),
               ])),

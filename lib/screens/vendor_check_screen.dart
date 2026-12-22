@@ -408,7 +408,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       Text(v.vendor, style: _heading),
       _hint(_monthName(_month)),
       _gap,
-      _pair('掌櫃進貨', _cash(result.bookCents)),
+      _pair('掌燈進貨', _cash(result.bookCents)),
       _pair('廠商總額', result.vendorCents == null ? '未提供' : _cash(result.vendorCents!)),
       _pair('已相符', '${result.matched.length} 筆'),
       if (AppConfig.selfSignup && v.quickDraftCents != null)
@@ -465,7 +465,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       if (!another || !mounted) return;
     }
     if (number.isNotEmpty && v.rows.any((row) => normalizeVendorNumber(row.slip) == number)) {
-      final ok = await _ask('掌櫃已有相同單號', '仍記為差異', [
+      final ok = await _ask('掌燈已有相同單號', '仍記為差異', [
         const Text('這可能是同一筆。請先找原單核對，確定手上多一張再記錄。'),
       ]);
       if (!ok || !mounted) return;
@@ -970,7 +970,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
                 ? 'Excel 和 CSV 在這台裝置讀取。PDF 和照片經你同意才送雲端辨識。核對後才儲存，保留紙本進度。'
                 : '試算表在本機讀取，PDF 和照片先徵求同意再送雲端辨識。核對後才儲存，保留紙本進度。'),
             const Divider(height: 28),
-            _totals('掌櫃・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
+            _totals('掌燈・${v.rows.length} 筆', result.bookCents, '紙本總表', v.total),
           ])),
           if (!AppConfig.selfSignup) ...[
             _gap,
@@ -1077,7 +1077,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         _hint(v.rows.isEmpty ? '還沒有這家廠商的月結進貨。如有紙本，請先記下多出來的單據。'
             : v.statement != null
                 ? '電子已相符的單據不用重看。請用「找單號或金額」調出原單，核對其他差異。'
-                : '已看完掌櫃這期的進貨。手上有多出來的單據，請另記「多一張」。'),
+                : '已看完掌燈這期的進貨。手上有多出來的單據，請另記「多一張」。'),
     ]);
   }
 
@@ -1109,7 +1109,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       else
         _hint('未提供廠商總額，無法計算差額。'),
       _gap,
-      _totals('掌櫃・${v.rows.length} 筆', r.bookCents,
+      _totals('掌燈・${v.rows.length} 筆', r.bookCents,
           draft != null ? '請款草稿' : n == null ? '廠商' : '廠商・$n 筆', r.vendorCents ?? draft),
       if (v.statement != null) ...[
         _progress(r.matched.length, r.matched.length + _groups.pending.length + r.waiting.length,

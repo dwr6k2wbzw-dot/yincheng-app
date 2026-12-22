@@ -7,9 +7,9 @@ void main() {
     final u = Uri.parse(supportMailto('布布拉麵'));
     expect(u.scheme, 'mailto');
     expect(u.path, 'yincheng2020@gmail.com');
-    expect(u.queryParameters['subject'], '掌櫃 聯絡開通：布布拉麵');
+    expect(u.queryParameters['subject'], '掌燈 聯絡開通：布布拉麵');
   });
   test('說明頁的主旨', () {
-    expect(Uri.parse(supportMailto('A', topic: '問題、想要的功能')).queryParameters['subject'], '掌櫃 問題、想要的功能：A');
+    expect(Uri.parse(supportMailto('A', topic: '問題、想要的功能')).queryParameters['subject'], '掌燈 問題、想要的功能：A');
   });
 }

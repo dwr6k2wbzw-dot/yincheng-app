@@ -316,7 +316,7 @@ class _ReviewState extends State<_Review> {
       _space,
       _note('正在辨識這份帳單。離開會捨棄結果，已送出的檔案無法收回。'),
     ] else ...[
-      const Text('同意後，這份檔案會傳到掌櫃雲端，使用店家或平台設定的 AI 服務（OpenAI、Gemini 或 Claude），會依拍單規則計入用量。文字 PDF 送文字，掃描、含圖 PDF 或照片可能送整份檔案。'),
+      const Text('同意後，這份檔案會傳到掌燈雲端，使用店家或平台設定的 AI 服務（OpenAI、Gemini 或 Claude），會依拍單規則計入用量。文字 PDF 送文字，掃描、含圖 PDF 或照片可能送整份檔案。'),
       _space,
       _note('請先確認有權提供檔案。辨識後可以逐筆更正，最後確認才會儲存對帳資料。不同意可返回改用紙本。'),
       if (_error != null) ...[_space, _note(_error!, color: AppColors.warn)],
@@ -375,9 +375,9 @@ class _ReviewState extends State<_Review> {
           _note('這份帳單已比對，保留原有進度。', color: AppColors.good)
         else if (comparison != null) ...[
           const Divider(height: 24),
-          Text('掌櫃進貨　${_cash(comparison.bookCents)}'),
+          Text('掌燈進貨　${_cash(comparison.bookCents)}'),
           if (gap != null && gap != 0)
-            _note('${gap > 0 ? '廠商' : '掌櫃'}金額較高 ${_cash(gap.abs())}', color: AppColors.warn),
+            _note('${gap > 0 ? '廠商' : '掌燈'}金額較高 ${_cash(gap.abs())}', color: AppColors.warn),
           if (!view.paperOnly) Text('比對預覽・相符 ${comparison.matched.length} 筆，待確認 ${comparison.issues.length} 筆'),
           if (difference != null) ...[
             _space,

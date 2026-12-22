@@ -85,7 +85,7 @@ class _HelpScreenState extends State<HelpScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(
                       canUseAssistant(widget.membership)
-                          ? '說明裡找不到「$q」。換個說法，或直接問小掌櫃。'
+                          ? '說明裡找不到「$q」。換個說法，或直接問小燈。'
                           : '找不到「$q」。換個說法試試，或寫信問我們（$supportEmail）。',
                       style: TextStyle(
                           color: AppColors.muted,
@@ -99,7 +99,7 @@ class _HelpScreenState extends State<HelpScreen> {
                           builder: (_) => StoreDocAskScreen(
                               membership: widget.membership, assistant: true, screen: '說明', draft: q))),
                       icon: const Icon(Icons.forum_outlined),
-                      label: const Text('問小掌櫃'),
+                      label: const Text('問小燈'),
                     ),
                   ],
                 ]),

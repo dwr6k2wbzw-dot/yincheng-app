@@ -100,7 +100,7 @@ void main() {
   });
 
   test('說明寫了客服可以改支出的大項、24 小時內可以改回去；送給客服的說明沒超過字數', () {
-    final f = searchFaq('客服').firstWhere((f) => f.$1 == '右上角的「小掌櫃」（AI 客服）可以問什麼？');
+    final f = searchFaq('客服').firstWhere((f) => f.$1 == '右上角的「小燈」（AI 客服）可以問什麼？');
     expect(f.$2, contains('會計科目算在哪個大項'));
     expect(f.$2, contains('24 小時內'));
     expect(helpForAi().length, lessThan(8000));

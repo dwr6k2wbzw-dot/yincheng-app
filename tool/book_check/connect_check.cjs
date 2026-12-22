@@ -1,6 +1,6 @@
 // 接到我的 AI 的同意頁（tool/connect）：登入、官方網址／假冒的紅字、不是老闆店長、允許後回到 AI、過期、之前允許過
-// 用法：python3 tool/connect/build.py /tmp/cn/connect https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/
-//       python3 tool/connect/build.py /tmp/cn/connect-cf https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/ 0x4AAAAtest
+// 用法：python3 tool/connect/build.py /tmp/cn/connect https://abc.supabase.co sb_publishable_x 掌燈 https://example.com/app/
+//       python3 tool/connect/build.py /tmp/cn/connect-cf https://abc.supabase.co sb_publishable_x 掌燈 https://example.com/app/ 0x4AAAAtest
 //       cd /tmp/cn && python3 -m http.server 8767 &   然後 node tool/book_check/connect_check.cjs（PORT= 可改埠號）
 const { chromium } = require('playwright');
 const port = process.env.PORT || 8767;
@@ -48,7 +48,7 @@ const dis = (p, id) => p.evaluate((i) => document.getElementById(i).disabled, id
   // 沒帶 authorization_id
   let { b, p } = await open({ aid: false });
   check('沒有授權代碼：說明這頁是做什麼的', await txt(p, 'msg-title'), '這一頁是給 AI 接上用的');
-  check('品牌名稱', await txt(p, 'brand'), '掌櫃');
+  check('品牌名稱', await txt(p, 'brand'), '掌燈');
   await b.close();
 
   // 還沒登入 → 登入頁；密碼錯 → 中文訊息；對了 → 同意畫面

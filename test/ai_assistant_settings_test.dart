@@ -147,7 +147,7 @@ void main() {
   // 掌櫃客服（第 1 輪 B，老闆 2026-12-15）：公版改名、開場四個問題照分頁排；兩家店照舊
   testWidgets('掌櫃客服：改名、開場四個問題，從營收打開按鈕的問題排第一', (tester) async {
     await _open(tester, screen: '營收');
-    expect(find.text('小掌櫃'), findsOneWidget);
+    expect(find.text('小燈'), findsOneWidget);
     expect(find.text('數字怎麼來的、App 怎麼用，都可以問'), findsOneWidget);
     // 小掌櫃（老闆 2026-12-15）：開場是坐在辦公椅上打電腦的小動畫，不是耳機圖示
     expect(find.byType(XiaoZhanggui), findsOneWidget);
@@ -168,7 +168,7 @@ void main() {
   testWidgets('兩家店：標題照舊叫 AI 助理', (tester) async {
     await _open(tester, saas: false, screen: '營收');
     expect(find.text('AI 助理'), findsOneWidget);
-    expect(find.text('小掌櫃'), findsNothing);
+    expect(find.text('小燈'), findsNothing);
     expect(find.byType(XiaoZhanggui), findsNothing);
   });
 }

@@ -287,7 +287,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       });
     });
     if (!menu.items.length) h += '<p class="muted">店家還沒有放菜單。</p>';
-    h += '<footer>由「掌櫃」提供的點餐頁</footer>';
+    h += '<footer>由「掌燈」提供的點餐頁</footer>';
     app.innerHTML = h;
     app.querySelectorAll('[data-cat]').forEach(function (b) {
       b.onclick = function () { var el = document.getElementById('cat-' + b.dataset.cat); if (el) window.scrollTo({ top: el.offsetTop - 60, behavior: 'smooth' }); };
@@ -518,7 +518,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         return '<div class="line"><div class="t">' + i.qty + ' × ' + esc(i.name) + (extra ? '<small>' + esc(extra) + '</small>' : '') + '</div><span>' + money(i.total) + '</span></div>';
       }).join('') + '<div class="total"><span>合計</span><span>' + money(o.total) + '</span></div>' + (o.note ? '<p class="muted">備註：' + esc(o.note) + '</p>' : '') + '</div>';
       if (DEMO) h += '<p class="muted">示範版：用同一個瀏覽器打開示範版 App 的「點單」再切到「看單」，會看到這張單；在那邊按接單、完成，這一頁會跟著變。</p>';
-      h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌櫃」提供的點餐頁・畫面每 10 秒自動更新</footer>';
+      h += '<button class="btn ghost wide" id="again">再點一單</button><footer>由「掌燈」提供的點餐頁・畫面每 10 秒自動更新</footer>';
       app.innerHTML = h;
       if (topFor !== v) { topFor = v; window.scrollTo(0, 0); }
       document.getElementById('again').onclick = function () { var u = new URL(location.href); u.searchParams.delete('v'); history.pushState(null, '', u.toString()); V = null; clearTimeout(pollTimer); openedAt = Date.now(); load(); };

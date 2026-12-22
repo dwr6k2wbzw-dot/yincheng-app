@@ -32,7 +32,7 @@ Future<void> main() async {
       state: AppState(DemoRepository()),
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
-        title: '掌櫃商圈・示範版',
+        title: '掌燈商圈・示範版',
         locale: const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW'),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW')],

@@ -5605,7 +5605,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<void> applySupportFix(String storeId, String request, List<AssistChange> changes) async {
     _roGuard();
-    if (_isManager || _isStaff) throw Exception('message: 只有老闆能請小掌櫃修正,');
+    if (_isManager || _isStaff) throw Exception('message: 只有老闆能請小燈修正,');
     _demoSupportFixExec(storeId, [for (final c in changes) c.raw]);
     (_demoSupportFixes[storeId] ??= []).insert(
         0,

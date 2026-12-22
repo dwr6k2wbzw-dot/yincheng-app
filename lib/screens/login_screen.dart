@@ -355,11 +355,11 @@ class _LoginScreenState extends State<LoginScreen> {
                     // 淺色時換深色字的那一張（米白字放在米白底上看不到，修改清單 #54）
                     Image.asset(
                         AppColors.p.brightness == Brightness.light
-                            ? 'assets/brand/zhanggui_light.png'
-                            : 'assets/logos/zhanggui.png',
+                            ? 'assets/brand/zhangdeng_light.png'
+                            : 'assets/logos/zhangdeng.png',
                         height: 120,
                         filterQuality: FilterQuality.medium,
-                        semanticLabel: '掌櫃'),
+                        semanticLabel: '掌燈'),
                     const SizedBox(height: 10),
                     Text('一個人，也能把店顧好。', textAlign: TextAlign.center,
                         style: TextStyle(fontSize: AppType.body, color: AppColors.muted)),

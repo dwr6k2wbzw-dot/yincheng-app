@@ -1147,7 +1147,7 @@ class DemoCommunityApi extends CommunityApi {
       ]),
       _DemoPost(_id(), 'demo-night', 'used', '收一台二手製冰機', '一天大概要 60 公斤，有要換的店家可以留言。', now.subtract(const Duration(days: 1, hours: 2)),
           status: 'solved'),
-      _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌櫃商圈送一杯試喝。', now.subtract(const Duration(days: 2))),
+      _DemoPost(_id(), 'demo-tea', 'news', '冬季限定的桂花烏龍上了', '這週末前來店裡的同業，報掌燈商圈送一杯試喝。', now.subtract(const Duration(days: 2))),
       _DemoPost(_id(), 'demo-corner', 'help', '週日早上缺一位吧台', '會基本手沖就可以。', now.subtract(const Duration(days: 4)),
           need:
               CommunityNeed(on: DateTime(now.year, now.month, now.day).subtract(const Duration(days: 2)), time: '08:00–12:00', people: 1)),

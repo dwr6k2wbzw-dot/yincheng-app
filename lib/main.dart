@@ -162,7 +162,7 @@ class _YinchengAppState extends State<YinchengApp> with WidgetsBindingObserver {
           AppColors.p = palette;
           return MaterialApp(
           // 公版那一份叫「掌櫃」（老闆 2026-12-02 定名；瀏覽器分頁的名字會被這裡蓋過去，要跟 index.html 一致）
-          title: AppConfig.selfSignup ? (AppConfig.demo ? '掌櫃（示範版）' : '掌櫃') : '小城外',
+          title: AppConfig.selfSignup ? (AppConfig.demo ? '掌燈（示範版）' : '掌燈') : '小城外',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(palette),
           // 公用帳號（打卡用帳號）在平板上滿版（老闆 2026-11-18）；其他帳號在電腦、平板上置中一欄

@@ -509,7 +509,7 @@ void main() {
     await _screen(t, _Fake());
     expect(find.textContaining('2099/01/02 03:45'), findsOneWidget);
     await _tap(t, 'tab-pos');
-    expect(find.text('掌櫃尚無當日營收'), findsOneWidget);
+    expect(find.text('掌燈尚無當日營收'), findsOneWidget);
     expect(find.text(r'POS 少 $0.01'), findsOneWidget);
     expect(find.text(r'−$12.39'), findsOneWidget);
     expect(find.textContaining('已扣除手記與跨日退款'), findsOneWidget);

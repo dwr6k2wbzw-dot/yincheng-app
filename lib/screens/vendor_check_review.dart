@@ -31,9 +31,9 @@ extension _Review on _VendorCheckScreenState {
         child: Padding(padding: const EdgeInsets.symmetric(vertical: 12),
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Text('${dateText(l.date)}・可能是同一筆', style: _heading),
-            _hint('廠商 ${_slipNo(l.number)}・掌櫃 ${_slipNo(suggestion.slip)}'),
+            _hint('廠商 ${_slipNo(l.number)}・掌燈 ${_slipNo(suggestion.slip)}'),
             const SizedBox(height: 8),
-            _totals('廠商請款', l.cents, '掌櫃進貨', suggestion.cents),
+            _totals('廠商請款', l.cents, '掌燈進貨', suggestion.cents),
             const SizedBox(height: 6),
             _hint('廠商${diff > 0 ? "多" : "少"}列 ${_cash(diff.abs())}・點開比對原單', color: AppColors.warn),
           ]),
@@ -181,7 +181,7 @@ extension _Review on _VendorCheckScreenState {
         _gap,
         if (same > 0) ...[_hint('已有 $same 筆同日同額進貨，請先排除重複登記。', color: AppColors.warn), _gap],
         if (alternatives.isNotEmpty) ...[
-          _hint('掌櫃同日另有 ${alternatives.length} 筆金額不同的進貨。只在確定是不同交易時補登。', color: AppColors.warn),
+          _hint('掌燈同日另有 ${alternatives.length} 筆金額不同的進貨。只在確定是不同交易時補登。', color: AppColors.warn),
           _gap,
         ],
         Text(cents < 0 ? '請確認退貨或折讓已發生，且未重複登記。' : '請確認已收貨，並查過重複登記、跨期與退貨。'),
@@ -243,7 +243,7 @@ extension _Review on _VendorCheckScreenState {
             _slipRow(
               key: ValueKey('vendor-check-compare-${other.id}'),
               date: other.day, number: other.slip, cents: other.cents,
-              caption: '掌櫃進貨・廠商${l.cents > other.cents ? "多" : "少"}列 ${_cash((l.cents - other.cents).abs())}',
+              caption: '掌燈進貨・廠商${l.cents > other.cents ? "多" : "少"}列 ${_cash((l.cents - other.cents).abs())}',
               onTap: () => Navigator.pop(sheet, 'see:${other.id}'),
             ),
           if (alternatives.length > 3) option('allDay', '查看同日所有候選'),
@@ -253,18 +253,18 @@ extension _Review on _VendorCheckScreenState {
           if (e.note.isNotEmpty) Text(e.note),
           if (possible.isNotEmpty) ...[
             _gap,
-            _hint('掌櫃有 ${possible.length} 筆同號或同日同額的進貨，請先核對。', color: AppColors.warn),
+            _hint('掌燈有 ${possible.length} 筆同號或同日同額的進貨，請先核對。', color: AppColors.warn),
             for (final candidate in possible.take(3))
-              _slipRow(date: candidate.day, number: candidate.slip, cents: candidate.cents, caption: '掌櫃進貨',
+              _slipRow(date: candidate.day, number: candidate.slip, cents: candidate.cents, caption: '掌燈進貨',
                   onTap: () => Navigator.pop(sheet, 'see:${candidate.id}')),
           ],
         ],
         if (b != null) ...[
           _gap,
-          Text('掌櫃進貨', style: _heading),
+          Text('掌燈進貨', style: _heading),
           _slipRow(date: b.day, number: b.slip, cents: b.cents, caption: b.source == 'import' ? '日報表' : '已登記'),
           if (l != null && b.cents != l.cents)
-            _pair(l.cents > b.cents ? '廠商多列' : '掌櫃多列', _cash((l.cents - b.cents).abs()), color: AppColors.warn),
+            _pair(l.cents > b.cents ? '廠商多列' : '掌燈多列', _cash((l.cents - b.cents).abs()), color: AppColors.warn),
           if (mark != null && mark.note.isNotEmpty) _pair('紙本註記', mark.note),
           if (mark?.status == 'ok') _pair('紙本註記', '已核對相符'),
           if (link != null) _pair('確認原因', link.note),
@@ -303,7 +303,7 @@ extension _Review on _VendorCheckScreenState {
     if (!mounted || chosen == null || v != _check) return;
     if (chosen == 'allDay' || chosen.startsWith('see:')) {
       final id = chosen == 'allDay' ? (await _choose('選擇當日進貨', alternatives, _query,
-          (b, tap) => _slipRow(date: b.day, number: b.slip, cents: b.cents, caption: '掌櫃進貨', onTap: tap)))?.id
+          (b, tap) => _slipRow(date: b.day, number: b.slip, cents: b.cents, caption: '掌燈進貨', onTap: tap)))?.id
           : chosen.substring(4);
       if (id == null || !mounted || v != _check) return;
       final row = [..._result!.issues, ..._result!.matched].where((i) => i.book?.id == id).firstOrNull;

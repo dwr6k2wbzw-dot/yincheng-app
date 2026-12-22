@@ -18,7 +18,7 @@ void main() {
   });
 
   test('說明頁：營收記錯日期、24 小時、只回答 App 的事', () {
-    final f = searchFaq('小掌櫃').firstWhere((f) => f.$1.contains('可以問什麼')).$2;
+    final f = searchFaq('小燈').firstWhere((f) => f.$1.contains('可以問什麼')).$2;
     expect(f, contains('營收記錯日期'));
     expect(f, contains('24 小時'));
     expect(f, contains('婉拒'));

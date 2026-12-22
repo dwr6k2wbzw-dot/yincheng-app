@@ -106,7 +106,7 @@ class MoreMenuButton extends StatelessWidget {
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)
-          _MoreItem('community', Icons.storefront_outlined, '掌櫃商圈', () async {
+          _MoreItem('community', Icons.storefront_outlined, '掌燈商圈', () async {
             await Navigator.of(context).push(MaterialPageRoute<void>(
                 settings: const RouteSettings(arguments: communityRouteName), builder: (_) => CommunityScreen(membership: m)));
             state.loadCommunity(); // 回來時重讀未讀（紅點）
