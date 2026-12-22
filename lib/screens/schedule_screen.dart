@@ -2000,7 +2000,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       shifts.add(t);
     }
     if (shifts.isEmpty) return const []; // 這天還沒排
-    return uncoveredTimes(h.open, h.close, shifts);
+    return [for (final (o, c) in h.partsOn(date.weekday)) ...uncoveredTimes(o, c, shifts)];
   }
 
   /// 週格下面一行：哪幾天、幾點到幾點沒人上班

@@ -5955,6 +5955,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   // 公版的兩家範例店一開始就有營業時間，跟範例訂位頁寫的一樣（掌櫃功能測試 #8：兩邊對得上）
   final Map<String, (String, String)?> _demoHours =
       AppConfig.selfSignup ? {'yc': ('19:00', '01:00'), 'xc': ('08:00', '18:00')} : {};
+  final Map<String, Map<int, List<HoursPart>>> _demoHoursByDay = {}; // 每天不同（ops 0339）
   List<int> _closedOf(String storeId) {
     final row = _resRow(storeId);
     final raw = row != null ? row['closed_weekdays'] as List? : _demoClosed[storeId];
@@ -5964,11 +5965,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<StoreHours?> storeHours(String storeId) async {
     final h = _demoHours[storeId];
-    return StoreHours(closed: _closedOf(storeId), open: h?.$1, close: h?.$2, saas: AppConfig.selfSignup);
+    return StoreHours(closed: _closedOf(storeId), open: h?.$1, close: h?.$2,
+        days: h == null ? const {} : _demoHoursByDay[storeId] ?? const {}, saas: AppConfig.selfSignup);
   }
 
   @override
-  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close}) async {
+  Future<StoreHours> setStoreHours(String storeId,
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改營業時間與公休,');
@@ -5976,11 +5979,29 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final c = closed.toSet().toList()..sort();
     if (c.any((d) => d < 1 || d > 7)) throw Exception('message: STORE_HOURS_DAY：公休要選星期一到星期日,');
     if (c.length >= 7) throw Exception('message: STORE_HOURS_ALL_CLOSED：不能每天都公休,');
+    // 每天不同（ops 0339）：公休的拿掉；每天都一樣、一段的照原本的存法；開門打烊存最早、最晚
+    Map<int, List<HoursPart>>? by;
+    if (days != null) {
+      by = {};
+      for (var d = 1; d <= 7; d++) {
+        if (c.contains(d)) continue;
+        final parts = [...?days[d]]..sort((a, b) => a.$1.compareTo(b.$1));
+        if (parts.isEmpty) throw Exception('message: STORE_HOURS_MISSING：${weekdayName(d)}還沒填營業時間（沒有營業請設成公休）,');
+        if (partsOverlap(parts)) throw Exception('message: STORE_HOURS_OVERLAP：${weekdayName(d)}的兩段時間重疊了,');
+        by[d] = parts;
+      }
+      int end(HoursPart p) => minutesOf(p.$2) + (p.$2.compareTo(p.$1) <= 0 ? 1440 : 0);
+      final all = [for (final l in by.values) ...l];
+      open = ([for (final p in all) p.$1]..sort()).first;
+      close = ([...all]..sort((a, b) => end(b).compareTo(end(a)))).first.$2;
+      if (by.values.every((l) => l.length == 1 && l.first == all.first)) by = null;
+    }
     if ((open == null) != (close == null)) throw Exception('message: STORE_HOURS_PAIR：開門、打烊時間要一起填,');
     if (open != null && open == close) throw Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,');
     final hadHours = _demoHours[storeId] != null;
     _demoClosed[storeId] = c;
     _demoHours[storeId] = open == null ? null : (open, close!);
+    by == null ? _demoHoursByDay.remove(storeId) : _demoHoursByDay[storeId] = by;
     if (_resRow(storeId) != null) _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
     _syncHoursRow(storeId, drop: hadHours && open == null);
     if (_resRow(storeId) != null) await _republishBooking(storeId);
@@ -5991,7 +6012,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   void _syncHoursRow(String storeId, {bool drop = false}) {
     if (!AppConfig.selfSignup) return;
     final h = _demoHours[storeId];
-    final text = h == null ? null : bookingHoursText(StoreHours(closed: _closedOf(storeId), open: h.$1, close: h.$2));
+    final text = h == null
+        ? null
+        : bookingHoursText(StoreHours(
+            closed: _closedOf(storeId), open: h.$1, close: h.$2, days: _demoHoursByDay[storeId] ?? const {}));
     final p = _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
     if (p == null) {
       if (text != null) _demoProfiles[storeId] = BookingProfile(infoRows: syncHoursRow(const [], text));

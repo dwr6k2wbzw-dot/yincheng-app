@@ -17,10 +17,12 @@ import 'package:yincheng_ops/theme.dart';
 
 class _Repo extends DemoRepository {
   final saved = <(List<int>, String?, String?)>[];
+  Map<int, List<HoursPart>>? days;
   @override
   Future<StoreHours> setStoreHours(String storeId,
-      {required List<int> closed, String? open, String? close}) async {
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
     saved.add((closed, open, close));
+    this.days = days;
     return StoreHours(closed: closed, open: open, close: close, saas: true);
   }
 }
@@ -76,6 +78,47 @@ void main() {
     expect(repo.saved.single.$2, isNull);
     expect(repo.saved.single.$3, isNull);
     await tester.pump(const Duration(seconds: 4)); // 上方的「已儲存」提示 3 秒後收掉
+  });
+
+  testWidgets('每天不同：一天一列、一次套用到好幾天；改了沒存按返回先問（2026-12-22）', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, Role.owner,
+        const StoreHours(closed: [1], open: '11:30', close: '02:00', saas: true, days: {
+          2: [('11:30', '14:30'), ('17:30', '21:00')], 3: [('17:30', '21:00')], 4: [('17:30', '21:00')],
+          5: [('17:30', '02:00')], 6: [('17:30', '02:00')], 7: [('11:30', '20:00')],
+        }));
+    String row(int d) => tester
+        .widget<Text>(find.descendant(of: find.byKey(Key('hours-row-$d')), matching: find.byType(Text)).last)
+        .data!
+        .replaceAll('\u2060', '');
+    expect([row(1), row(2), row(5)], ['公休', '11:30–14:30、17:30–21:00', '17:30–02:00（隔天）']);
+    // 週二拿掉第二段，也套用到週三、週四
+    await tester.tap(find.byKey(const Key('hours-row-2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('hours-part-toggle')));
+    await tester.tap(find.byKey(const Key('hours-also-3')));
+    await tester.tap(find.byKey(const Key('hours-also-4')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('hours-day-done')));
+    await tester.pumpAndSettle();
+    expect([row(2), row(3), row(4)], everyElement('11:30–14:30'));
+    // 週一不公休了、還沒設時間：說是哪一天，不送出
+    await tester.tap(find.byKey(const Key('hours-closed-1')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('hours-save')));
+    await tester.tap(find.byKey(const Key('hours-save')));
+    await tester.pump();
+    expect(find.textContaining('週一還沒設時間'), findsOneWidget);
+    expect(repo.saved, isEmpty);
+    await tester.ensureVisible(find.byKey(const Key('hours-closed-1')));
+    await tester.tap(find.byKey(const Key('hours-closed-1')));
+    await tester.pump();
+    await tester.ensureVisible(find.byKey(const Key('hours-save')));
+    await tester.tap(find.byKey(const Key('hours-save')));
+    await tester.pumpAndSettle();
+    expect(repo.days!.keys, [2, 3, 4, 5, 6, 7]);
+    expect(repo.days![3], [('11:30', '14:30')]);
+    await tester.pump(const Duration(seconds: 4));
   });
 
   testWidgets('不能每天都公休：寫在欄位下面、不送出', (tester) async {

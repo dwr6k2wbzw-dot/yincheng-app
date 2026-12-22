@@ -789,7 +789,9 @@ abstract class Repository {
   Future<StoreHours?> storeHours(String storeId);
 
   /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
-  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close});
+  /// [days]：每天不同（ops 0339，只在公版送）；null＝每天一樣，照 [open]、[close]
+  Future<StoreHours> setStoreHours(String storeId,
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days});
   // 手機推播（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了
   /// VAPID 公開金鑰；這個環境還沒開推播（或資料庫還沒 0212）回 null，App 顯示「準備中」
   Future<String?> pushPublicKey();

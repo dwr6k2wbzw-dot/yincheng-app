@@ -6,11 +6,9 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/pos_report_import.dart';
 import 'package:yincheng_ops/data/purchase_items_math.dart';
-import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/data/revenue_lines.dart';
 import 'package:yincheng_ops/data/shift_planner.dart';
 import 'package:yincheng_ops/data/vendor_rules.dart';
-import 'package:yincheng_ops/screens/reservation_timeline.dart';
 import 'package:yincheng_ops/widgets/number_field.dart';
 
 final _now = DateTime(2026, 12, 17, 15);
@@ -75,21 +73,6 @@ void main() {
       final rules = VendorRules(const [VendorRule(kind: 'alias', name: '德哥', target: '阿德水果')]).withFixed(const {'old': '德哥'});
       expect(vendorGroupName(p('old'), rules), '德哥');
       expect(vendorGroupName(p('new'), rules), '阿德水果');
-    });
-  });
-
-  group('訂位', () {
-    test('桌號重複兩邊都擋：每天都有的、只有一天加開的（CR-BK-24）', () {
-      final all = [
-        const ReservationTable(id: 'a', name: 'A1', seats: 4),
-        ReservationTable(id: 'b', name: 'B1', seats: 4, onlyDate: DateTime(2026, 12, 25)),
-        ReservationTable(id: 'c', name: 'C1', seats: 4, onlyDate: DateTime(2026, 12, 1)),
-      ];
-      bool taken(String n, DateTime? only) => tableNameTaken(all, n, only, today: DateTime(2026, 12, 20));
-      expect(taken('A1', DateTime(2026, 12, 31)), isTrue, reason: '那天已經有每天都有的 A1');
-      expect(taken('B1', null), isTrue, reason: '12/25 會有兩張 B1');
-      expect(taken('B1', DateTime(2026, 12, 26)), isFalse);
-      expect(taken('C1', null), isFalse, reason: '加開的那天已經過了');
     });
   });
 

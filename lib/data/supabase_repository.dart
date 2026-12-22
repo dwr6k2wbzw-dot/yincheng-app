@@ -4068,9 +4068,22 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close}) async {
-    final r = await _db.rpc('store_hours_set',
-        params: {'p_store': storeId, 'p_closed': closed, 'p_open': open, 'p_close': close});
+  Future<StoreHours> setStoreHours(String storeId,
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
+    final params = {'p_store': storeId, 'p_closed': closed, 'p_open': open, 'p_close': close};
+    Object? r;
+    try {
+      r = await _db.rpc('store_hours_set', params: {
+        ...params,
+        'p_days': days == null
+            ? null
+            : {for (final e in days.entries) '${e.key}': [for (final (o, c) in e.value) [o, c]]},
+      });
+    } on PostgrestException catch (e) {
+      // 資料庫還沒有 0339：每天一樣的照舊存
+      if (days != null || (e.code != 'PGRST202' && e.code != '42883')) rethrow;
+      r = await _db.rpc('store_hours_set', params: params);
+    }
     return StoreHours.fromJson(Map<String, dynamic>.from(r as Map));
   }
 

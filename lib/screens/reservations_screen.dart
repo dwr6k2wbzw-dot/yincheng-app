@@ -1978,6 +1978,14 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
         onSlotsRemoved: (removed) {
           if (mounted) setState(() => removeSavedSlots(_slots, _wdSlots, removed));
         },
+        onDaySlotsRemoved: (days) {
+          if (!mounted) return;
+          setState(() {
+            for (final e in days.entries) {
+              _wdSlots[e.key] = [for (final t in _wdSlots[e.key] ?? _slots) if (!e.value.contains(t)) t];
+            }
+          });
+        },
       ),
     ));
     if (r != null && mounted) {
