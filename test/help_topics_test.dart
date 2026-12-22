@@ -1,10 +1,10 @@
-// 說明（修改清單 #41）：排班、打卡、薪資、盤點、損益各三步驟；搜尋
+// 說明（修改清單 #41）：每件事三步驟；搜尋
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/help_topics.dart';
 
 void main() {
-  test('五段各三步', () {
-    expect([for (final g in helpGuides) g.title], ['排班', '打卡', '薪資', '盤點', '損益']);
+  test('每段三步；開店先用到的（訂位、營收、進貨）排前面（操作驗收 2026-12-22）', () {
+    expect([for (final g in helpGuides) g.title], ['線上訂位', '記營收', '記進貨', '排班', '打卡', '薪資', '盤點', '損益']);
     for (final g in helpGuides) {
       expect(g.steps.length, 3, reason: g.title);
     }
@@ -17,6 +17,18 @@ void main() {
     expect([for (final g in searchGuides('平板')) g.title], ['打卡']);
     expect([for (final g in searchGuides('安全量')) g.title], ['盤點']);
     expect(searchFaq('忘記密碼').single.$1, '同事忘記密碼怎麼辦？');
+  });
+
+  test('標題就有那個字的排前面；押金、收錢這種說法也找得到（操作驗收 2026-12-22）', () {
+    expect(searchFaq('訂位').first.$1, '客人怎麼線上訂位？');
+    expect(searchGuides('訂位').first.title, '線上訂位');
+    expect(searchFaq('小掌櫃').first.$1, contains('可以問什麼'));
+    expect(searchFaq('押金').map((f) => f.$1), contains(contains('訂金')));
+    expect(searchFaq('怎麼收錢').map((f) => f.$1), contains('早餐店、小吃店怎麼點單、收錢？'));
+    // 一題太長，搜什麼都先看到一大段字
+    for (final (q, a) in helpFaq) {
+      expect(a.length, lessThan(420), reason: q);
+    }
   });
 
   test('同一件事的不同說法也找得到（ChatGPT 報告 ZG-13）', () {
