@@ -139,6 +139,12 @@
   - 邀請員工能選哪些身分看 `canInviteRole`（照原本的身分，不看另外打開的開關；資料庫 `app.invites_issuer_guard` 同一套）。
   - 測試 `test/cr7_test.dart`、`test/store_hours_test.dart`、`test/pos_test.dart`、`test/min_wage_test.dart`。
 - 掌燈平台後台的店家頁（老闆 2026-12-22「資料更清楚、介面更清楚」；同一天產品從「掌櫃」改名「掌燈」，後台這頁先改，檔名、網址照舊；`tool/seo/zg-admin.html`，沒改資料庫，商圈那頁的功能沒動）：由上往下是四個數字、**要處理**（`todos()`：過期、試用到期沒付、14 天內到期 `SOON`、加入一天以上還沒開始用、7 天沒動；一家只列一次、急的在前）、所有店家（一個功能一欄 `COLS`，可排序），點一家進整頁（網址 `?s=<店的 id>`，狀態與「收到匯款，開通」→ 有沒有在用 → 這個月和上個月並排 → 走勢、訂位、人力）。**上面的數字和「要處理」只算客戶**：`tag()` 把店名有「測試」「實測」／test、老闆帳號名稱都有 test 的算測試店，老闆就是目前登入帳號的、或按過「這是我自己的店」的算自己的店，這兩種平常不列（清單最下面「也列出來」；搜尋時都找得到）。「這是我自己的店」在店家那一頁店名下面（`ownHtml`、`setOwn`），記在資料庫（ops 0341 `platform_admin_own_orgs`、`platform_admin_set_own`，跟著老闆帳號、分店一起算；資料庫還沒有就不出現按鈕，讀不到就不顯示數字）。「幾天前」照台北的日曆算。改了要把 `ADMIN_VERSION` 往上加（Dock 裡的後台靠它自己換新版）。圖示用掌燈的（櫃台加紅點，沒有字，改名照用）：`apple-touch-icon` 和 `tool/seo/zg-admin.webmanifest`（這一頁沒寫的話，Safari 加到 Dock 會拿同網域小城外 App 的圖示；`scope` 只有這一頁，不會搶走別的 App 的連結；已經加到 Dock 的不會自己換）。朱砂紅 `--color-seal` 只用在要處理的東西。預覽 `…/preview/ui-<名稱>/zg-admin-demo.html`（虛構店家在 `tool/preview/zg_admin_mock.js`，改了 rpc 欄位要一起改）。檢查 `node tool/book_check/admin_check.cjs`。
+- 資安規則（2026-12-22）：
+  - **客人頁、同意頁、平台後台**（`tool/book`、`tool/order`、`tool/call`、`tool/connect`、`tool/seo/zg-admin.html`）跟 App 同一個網址：顯示任何店家、客人打的字一律先跳脫（`esc()`），網址只收 `https://`。發佈時最後一步 `tool/csp.py` 加上安全規則，瀏覽器只准執行頁面自己的程式：**不能寫 `onclick=` 這種標籤上的程式、不能從外面的網站載程式**（要用就放進 repo），`csp.py` 之後不能再改 HTML。兩家店的訂位頁沒有加（有 GA）。檢查 `node tool/book_check/xss_check.cjs`（PR 檢查的 `page-security`，每個欄位都會塞攻擊碼，新增欄位不用另外寫）。
+  - App 裡打開網址走 `openExternal`／`goTo`（`lib/data/safe_link.dart` 只放行安全的網址）。
+  - 這個 repo 公開：Actions 的附件、紀錄誰都看得到。工作之間傳店家的內容要先加密（`claude-change.yml` 的 `SEAL_KEY`），紀錄不印內容。
+  - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，5 個 workflow 寫 `flutter-version`；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。
+  - LINE 群組問得到什麼（ops 0350）：公版 `lineGroupScopeText`（`lib/data/line_bind.dart`）要跟資料庫 `line_ai_query` 一致。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）
