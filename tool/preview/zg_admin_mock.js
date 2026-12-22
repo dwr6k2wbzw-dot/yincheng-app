@@ -96,7 +96,7 @@
   }
   // 給自動檢查看：按「開通」「這是我自己的店」時送了什麼
   window.zgAdminCalls = [];
-  var ownOrgs = []; // 標過「這是我自己的店」的老闆帳號（0340）
+  var ownOrgs = []; // 標過「這是我自己的店」的老闆帳號（0341）
   function activateShop(p) {
     window.zgAdminCalls.push(p);
     var s = shopOf(p.p_store), until = new Date(Date.parse(p.p_paid_through + 'T00:00:00+08:00') + d).toISOString();

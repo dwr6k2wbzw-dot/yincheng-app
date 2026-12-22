@@ -546,7 +546,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function untouched(s) { return !s.last_activity && !usedMods(s).length; }
 
   // 測試用的店：店名有「測試」「實測」或 test，或老闆的帳號名稱都有 test。
-  // 自己的店：不收費的、老闆就是現在登入的這個帳號，或按過「這是我自己的店」（記在資料庫 0340，跟著老闆帳號，分店一起算）。
+  // 自己的店：不收費的、老闆就是現在登入的這個帳號，或按過「這是我自己的店」（記在資料庫 0341，跟著老闆帳號，分店一起算）。
   // 這兩種不算進上面的數字和「要處理」，清單平常也不列。
   var TEST = /(^|[^a-z])test([^a-z]|$)/i;
   function tag(s) {
@@ -978,7 +978,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
         if (/JWT|token|auth/i.test(r.error.message || '')) { data = null; show('signin'); return; }
         throw r.error;
       }
-      if (o.error && o.error.code !== 'PGRST202') throw o.error; // 資料庫還沒有 0340 就當沒標過；其他錯誤不能當沒標過，數字會錯
+      if (o.error && o.error.code !== 'PGRST202') throw o.error; // 資料庫還沒有 0341 就當沒標過；其他錯誤不能當沒標過，數字會錯
       ownReady = !o.error; ownOrgs = {}; (o.data || []).forEach(function (id) { ownOrgs[id] = 1; });
       me = String((u && u.email) || '').toLowerCase();
       data = r.data || { stores: [] }; data.stores = data.stores || [];
