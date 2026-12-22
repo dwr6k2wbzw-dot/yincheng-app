@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../services/clock.dart';
 import '../data/repository.dart';
 import '../theme.dart';
@@ -809,7 +810,8 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       else if (secondary)
         Text('併', style: TextStyle(fontSize: 11, height: 1.1, color: accent))
       else
-        Text('${t.seats}', style: TextStyle(fontSize: 11, height: 1.1, color: AppColors.muted.withValues(alpha: 0.9), fontFeatures: tabular)),
+        // 整張圖縮到手機寬時 11 只剩 5px、看不見（操作驗收 2026-12-22）：公版縮小時放大一號
+        Text('${t.seats}', style: TextStyle(fontSize: detailed || !AppConfig.selfSignup ? 11 : 16, height: 1.1, color: AppColors.muted.withValues(alpha: 0.9), fontFeatures: tabular)),
     ]);
 
     Widget? sub;

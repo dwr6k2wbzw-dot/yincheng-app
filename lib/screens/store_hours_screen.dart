@@ -209,7 +209,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         else if (days == null)
           const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
         else if (days.isEmpty)
-          Text('一年內沒有', style: TextStyle(color: AppColors.muted))
+          Text(AppConfig.selfSignup ? '目前沒有單日公休' : '一年內沒有', style: TextStyle(color: AppColors.muted))
         else
           for (final d in days)
             Row(key: Key('hours-day-${d.day.month}-${d.day.day}'), children: [

@@ -966,7 +966,7 @@ class _KioskTabState extends State<_KioskTab> {
         future: _future,
         builder: (context, snap) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           const InfoLine(
-              text: '店裡共用的帳號登入，第一頁就是密碼打卡',
+              text: AppConfig.selfSignup ? '把店裡的平板設成打卡機，員工輸入密碼就能打卡' : '店裡共用的帳號登入，第一頁就是密碼打卡',
               icon: Icons.info_outline,
               detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼，再按「上班」或「下班」（系統猜的那顆先亮；同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。10 分鐘內再按同一種算重複，等你確認。'
                   '打卡密碼：「新增員工」時自動產生，同一個人各家店都一樣；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),

@@ -162,6 +162,21 @@ final lsaHolidays = <DateTime>{
     DateTime.parse(d),
 };
 
+/// 這個月照週休二日＋國定假日是幾天（排班第一步給老闆參考；操作驗收 2026-12-22）。
+/// 國定假日剛好在週末的另外補一天，所以直接相加；[holidays] 是 null＝那一年的國定假日還沒放進 App
+({int weekends, int? holidays}) monthOffReference(DateTime month) {
+  final days = DateTime(month.year, month.month + 1, 0).day;
+  final weekends = [
+    for (var d = 1; d <= days; d++)
+      if (DateTime(month.year, month.month, d).weekday >= DateTime.saturday) d
+  ].length;
+  final known = lsaHolidays.any((d) => d.year == month.year);
+  return (
+    weekends: weekends,
+    holidays: known ? lsaHolidays.where((d) => d.year == month.year && d.month == month.month).length : null,
+  );
+}
+
 /// 每天的上班時數 → 這個月的分類（同資料庫 app.payroll_lsa_breakdown；示範版、測試用）。
 /// [byDay] 要從 [month] 第一天那一週的週一開始給（才知道月初那幾天是一週第幾個上班日）；只算 [month] 裡的日子
 ({LsaHours hours, List<LsaDay> days}) lsaBreakdown(DateTime month, Map<DateTime, double> byDay, {Set<DateTime>? holidays}) {

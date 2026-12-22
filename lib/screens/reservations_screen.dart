@@ -2082,6 +2082,24 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
   }
 
   /// 一個區塊：卡片＋圖示＋標題（試用報告 2026-12-02：訂位設定一長頁沒有分區，找不到東西）
+
+  bool _advanced = false; // 公版：「進階」有沒有點開
+
+  /// 到別頁設定的入口。公版：名稱＋一行說明＋箭頭（原本整句塞在按鈕裡，手機上折成兩行擠在框裡；操作驗收 2026-12-22）；
+  /// 兩家店照舊是外框按鈕
+  Widget _link({Key? key, required IconData icon, required String title, required String sub, required VoidCallback onTap}) =>
+      AppConfig.selfSignup
+          ? ListTile(
+              key: key,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(icon, color: AppColors.primary),
+              title: Text(title),
+              subtitle: Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+              onTap: onTap,
+            )
+          : OutlinedButton.icon(key: key, onPressed: onTap, icon: Icon(icon), label: Text('$title（$sub）'));
+
   Widget _section({required IconData icon, required String title, required List<Widget> children}) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
         child: SectionCard(
@@ -2208,6 +2226,24 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
             TextField(controller: _party, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '線上訂位一組最多幾位')),
             const SizedBox(height: 12),
             TextField(controller: _days, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '可以訂幾天內（含今天）')),
+            // 公版：防濫用、待確認這幾個平常不用動，收進「進階」（操作驗收 2026-12-22：一打開十格數字）；兩家店照舊
+            if (AppConfig.selfSignup) ...[
+              const SizedBox(height: 4),
+              InkWell(
+                key: const Key('settings-advanced'),
+                onTap: () => setState(() => _advanced = !_advanced),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 48),
+                  child: Row(children: [
+                    const Expanded(child: Text('進階')),
+                    Text(_advanced ? '' : '未到、待確認、大量訂位', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    const SizedBox(width: 4),
+                    Icon(_advanced ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                  ]),
+                ),
+              ),
+            ],
+            if (!AppConfig.selfSignup || _advanced) ...[
             const SizedBox(height: 12),
             TextField(
                 controller: _noshow,
@@ -2235,6 +2271,7 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                       helperText: '可填 5～300 筆，建議 30 筆。超過時會請客人稍後再試。',
                       helperMaxLines: 2)),
             ],
+            ],
           ]),
           _section(icon: Icons.event_busy_outlined, title: '公休與特殊日期', children: [
             // 公版（ops 0215，修改清單 #37）：這裡的公休跟「營業時間與公休」同一個，自動排班也照這裡不排人
@@ -2250,10 +2287,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                 ),
               ]),
             const SizedBox(height: 12),
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
-              icon: const Icon(Icons.event_busy_outlined),
-              label: const Text('特殊日期（包場、改名額；某一天公休也在這裡）'),
+            _link(
+              icon: Icons.event_busy_outlined,
+              title: '特殊日期',
+              sub: '包場、改名額；某一天公休也在這裡',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => SpecialDaysScreen(membership: widget.membership))),
             ),
           ]),
           _section(icon: Icons.web_outlined, title: '訂位頁與確認信', children: [
@@ -2281,8 +2319,11 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
               ],
             const SizedBox(height: 8),
             // 公版階段 2 第 3 步：訂位頁的 logo、封面照、介紹、低消、資訊卡、姊妹店（只有老闆，跟這個畫面一樣）
-            OutlinedButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+            _link(
+              icon: Icons.palette_outlined,
+              title: '訂位頁的樣子',
+              sub: 'logo、封面照、介紹、低消',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => BookingPageScreen(
                         membership: widget.membership,
                         settings: widget.settings,
@@ -2291,18 +2332,17 @@ class _ReservationSettingsScreenState extends State<ReservationSettingsScreen> {
                             if (m.role == Role.owner && m.storeId != widget.membership.storeId) m,
                         ],
                       ))),
-              icon: const Icon(Icons.palette_outlined),
-              label: const Text('訂位頁的樣子（logo、封面照、介紹、低消）'),
             ),
-            const SizedBox(height: 8),
+            if (!AppConfig.selfSignup) const SizedBox(height: 8) else Divider(height: 1, color: AppColors.line),
             // 桌位設定的入口也放這裡（實測 1210 #18：原本只在訂位頁右上角「桌位」）
-            OutlinedButton.icon(
+            _link(
               key: const Key('settings-tables'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+              icon: Icons.table_restaurant_outlined,
+              title: '桌位',
+              sub: '新增、一次加一排、併桌',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => ReservationTablesScreen(
                       storeId: widget.membership.storeId, storeName: widget.membership.storeName))),
-              icon: const Icon(Icons.table_restaurant_outlined),
-              label: const Text('桌位（新增、一次加一排、併桌）'),
             ),
           ]),
           // 公版階段 2 第 7 步（ops 0147）：用講的改訂位設定；AI 只提出建議，老闆確認才改。
@@ -3067,9 +3107,21 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
             if (!snap.hasData) return const Center(child: CircularProgressIndicator());
             final list = snap.data!;
             if (list.isEmpty) {
+              // 公版：空白頁說清楚可以拿來做什麼（操作驗收 2026-12-22）
               return Center(
-                  child: Text('尚未設定特殊日期',
-                      textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)));
+                  child: Padding(
+                padding: const EdgeInsets.fromLTRB(32, 0, 32, 96),
+                child: AppConfig.selfSignup
+                    ? Column(mainAxisSize: MainAxisSize.min, children: [
+                        Icon(Icons.event_busy_outlined, size: 40, color: AppColors.muted),
+                        const SizedBox(height: 12),
+                        const Text('還沒有特殊日期', style: TextStyle(fontSize: AppType.title, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 6),
+                        Text('某一天包場、公休，或訂位名額跟平常不一樣時加在這裡，不影響其他天。',
+                            textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)),
+                      ])
+                    : Text('尚未設定特殊日期', textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, height: 1.6)),
+              ));
             }
             return ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
               for (final d in list)

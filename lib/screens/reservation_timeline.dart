@@ -845,6 +845,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                     if (seatsError != null) set(() => seatsError = null);
                   },
                   decoration: InputDecoration(labelText: '最多坐幾位', errorText: seatsError)),
+              const SizedBox(height: 12), // 兩格黏在一起（操作驗收 2026-12-22）
               TextField(controller: sort, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '排序（數字小的排上面）')),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1108,7 +1109,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                 '${t.seats} 人',
                 if (t.combinable) '可併桌',
                 if (!t.active) '已停用',
-                '排序 ${t.sort}',
+                if (!AppConfig.selfSignup) '排序 ${t.sort}', // 公版：清單本來就照順序排，不寫數字（操作驗收 2026-12-22）
               ].join('・'),
               style: const TextStyle(fontSize: AppType.small)),
           if (offs.isNotEmpty)
@@ -1129,11 +1130,19 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
               ]),
             ),
         ]),
-        trailing: IconButton(
-          tooltip: '刪除桌號 ${t.name}',
-          icon: Icon(Icons.delete_outline, color: AppColors.muted),
-          onPressed: () => _remove(t),
-        ),
+        // 公版：每天都有的桌按下去是選單（某一天不開／永久刪除），圖示用「⋯」，不用垃圾桶
+        // （看起來一按就刪，沒人敢按；操作驗收 2026-12-22）；加開的桌只能刪，照舊垃圾桶
+        trailing: AppConfig.selfSignup && t.onlyDate == null
+            ? IconButton(
+                tooltip: '${t.name}：某一天不開、刪除',
+                icon: Icon(Icons.more_horiz, color: AppColors.muted),
+                onPressed: () => _remove(t),
+              )
+            : IconButton(
+                tooltip: '刪除桌號 ${t.name}',
+                icon: Icon(Icons.delete_outline, color: AppColors.muted),
+                onPressed: () => _remove(t),
+              ),
       );
 
   @override
@@ -1168,7 +1177,10 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                   label: const Text('新增桌位'),
                 )),
                 body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                  Text('桌位順序會同步到時間軸。單日停用請在刪除選單選「只有某一天不開」。',
+                  Text(
+                      AppConfig.selfSignup
+                          ? '點桌號可以修改；某一天不開、刪除，按右邊的「⋯」。'
+                          : '桌位順序會同步到時間軸。單日停用請在刪除選單選「只有某一天不開」。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   Align(
                     alignment: Alignment.centerLeft,

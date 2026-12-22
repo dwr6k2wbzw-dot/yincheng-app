@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../data/store_features.dart';
 import 'package:flutter/services.dart';
@@ -1222,6 +1224,17 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool? _inputStart; // 修改時原本有沒有勾
   bool _inputTouched = false;
   Map<String, bool> _inputByVendor = const {};
+  final _vendorCats = <String, String>{}; // 公版：廠商 → 最近一次的進貨類別
+  List<ItemQuote> _knownItems = const []; // 公版：以前進過的品項（補品項時挑，單位、單價自動帶入）
+
+  /// 背景讀，不擋表單；讀不到（正職沒有看單價的權限、離線）就照舊自己打
+  Future<void> _loadKnownItems(Repository repo, String id, List<CostCategory> cats) async {
+    try {
+      final r = await Future.wait<dynamic>([repo.purchaseQuoteLines(id), repo.purchaseQuoteEdits(id)]);
+      final list = buildQuotes(r[0] as List<QuoteLine>, r[1] as List<QuoteEdit>, quoteGroupOf(cats));
+      if (mounted) setState(() => _knownItems = list);
+    } catch (_) {}
+  }
   // 每個月的課稅方式（照進貨日期那個月，ops 0288 費率／課稅方式照月份；Codex P2）
   final _taxByMonth = <DateTime, SalesTaxMode?>{};
   final _taxLoading = <DateTime>{};
@@ -1373,7 +1386,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     } catch (_) {} // 名單讀不到不影響新增
     try {
       _monthlyVendors =
-          await _recentMonthlyVendors(repo, id, _rules, r[2] as DateTime);
+          await _recentMonthlyVendors(repo, id, _rules, r[2] as DateTime,
+              categories: AppConfig.selfSignup ? _vendorCats : null);
     } catch (_) {} // 讀不到時清單只剩「手動新增廠商」
     _sups = r[1] as List<Supplier>;
     if (AppConfig.selfSignup && widget.membership.role == Role.owner) {
@@ -1391,6 +1405,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(
         r[0] as List<CostCategory>, id, widget.membership.storeName);
+    if (AppConfig.selfSignup) unawaited(_loadKnownItems(repo, id, r[0] as List<CostCategory>));
     if (e != null) {
       try {
         _items = withoutDiffLine(await repo.purchaseItems(e.id));
@@ -1634,12 +1649,21 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   /// - 「廠商資料」裡的月結廠商一律列入（只有老闆、店長讀得到；讀不到就略過）
   static final _newReportFormatFrom = DateTime(2026, 9, 1);
   static Future<List<String>> _recentMonthlyVendors(Repository repo,
-      String storeId, VendorRules rules, DateTime today) async {
+      String storeId, VendorRules rules, DateTime today, {Map<String, String>? categories}) async {
     final months = [
       for (var i = 0; i < 3; i++) DateTime(today.year, today.month - i, 1)
     ];
     final lists =
         await Future.wait(months.map((m) => repo.monthPurchases(storeId, m)));
+    // 公版：每家最近一次記的類別（選了廠商自動帶入；操作驗收 2026-12-22）
+    if (categories != null) {
+      final all = [for (final p in lists.expand((l) => l)) if (p.counted) p]
+        ..sort((a, b) => a.purchaseDate.compareTo(b.purchaseDate));
+      for (final p in all) {
+        final n = vendorGroupName(p, rules);
+        if (n != '未填廠商') categories[rules.listAlias[n] ?? n] = p.categoryCode;
+      }
+    }
     final counts = <String, int>{};
     final petty = <String, int>{};
     for (final p in lists.expand((l) => l)) {
@@ -1687,6 +1711,29 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   }
 
   /// 月結廠商：從清單選；清單最下面「手動新增廠商」可以自己輸入（老闆 2026-10-29）
+  /// 選好廠商：公版類別還空著時，照這家上次的帶入（同一家幾乎都同一類；操作驗收 2026-12-22）
+  void _useVendor(String name) => setState(() {
+        _vendor.text = name;
+        if (!AppConfig.selfSignup || _category != null) return;
+        final last = _vendorCats[name.trim()];
+        final code = last == null ? null : (_displayAs[last] ?? last);
+        if (code == null || _hiddenCats.contains(code)) return;
+        if (_cats.any((c) => c.code == code && c.selectable)) {
+          _category = code;
+          _catErr = null;
+        }
+      });
+
+  /// 公版的月結進貨：先選廠商、再選類別（選了廠商類別就帶好了）；其他照舊先類別
+  List<Widget> _vendorAndCategory({required List<Widget> category, required List<Widget> vendor}) {
+    final vendorFirst = AppConfig.selfSignup && _paidBy == 'vendor';
+    return [
+      ...(vendorFirst ? vendor : category),
+      const SizedBox(height: 12),
+      ...(vendorFirst ? category : vendor),
+    ];
+  }
+
   Future<void> _pickMonthlyVendor() async {
     FocusScope.of(context).unfocus();
     final picked = await showModalBottomSheet<String>(
@@ -1706,14 +1753,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       // 公版：搜尋找不到時那一列直接寫「新增『XX』」，點了就用，不再跳視窗（第五份報告 U21）
       // 超過 60 字（資料庫的上限）照舊跳視窗，在視窗裡說原因（程式審查 2026-12-08）
       if (AppConfig.selfSignup && typed.isNotEmpty && typed.length <= 60) {
-        setState(() => _vendor.text = typed);
+        _useVendor(typed);
         return;
       }
       final name = await _askVendorName(typed);
-      if (name != null && mounted) setState(() => _vendor.text = name);
+      if (name != null && mounted) _useVendor(name);
       return;
     }
-    setState(() => _vendor.text = picked);
+    _useVendor(picked);
   }
 
   Future<String?> _askVendorName(String initial) async {
@@ -2601,6 +2648,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   },
                 ),
                 const SizedBox(height: 8),
+                ..._vendorAndCategory(category: [
                 DropdownButtonFormField<String>(
                   key: _catKey,
                   value: _category,
@@ -2648,8 +2696,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                   }),
                 ),
                 // 常用廠商提示（只有公版：照最近半年的進貨＋這家店的廠商名稱設定；點一下帶入廠商）
-                if (AppConfig.selfSignup) _hintChips(),
-                const SizedBox(height: 12),
+                if (AppConfig.selfSignup && _vendor.text.trim().isEmpty) _hintChips(),
+                ], vendor: [
                 if (_paidBy == 'vendor')
                   _monthlyVendorField()
                 else
@@ -2696,6 +2744,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                       ),
                     ),
                   ),
+                ]),
                 if (_paidBy == 'vendor' || _slipNo.text.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   TextField(
@@ -2740,6 +2789,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                 if (_review && !_reading) ...[
                   SlipItemsReview(
                     key: _reviewKey,
+                    known: _knownItems,
                     items: withoutDiffLine(_items),
                     photo: _photo != null && !_itemsTouched,
                     amount: _amount,

@@ -437,10 +437,16 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
             ? _fields['zh']!.title.text.trim()
             : widget.settings.displayName);
     final look = _bookingLook(_theme);
-    return ClipRRect(
+    // 公版：還沒放封面照時矮一點、加框、寫一句（原本是一大塊跟背景同色的黑，像沒載入；操作驗收 2026-12-22）
+    final bare = AppConfig.selfSignup && hero == null;
+    return Container(
+      foregroundDecoration: bare
+          ? BoxDecoration(border: Border.all(color: AppColors.line), borderRadius: BorderRadius.circular(16))
+          : null,
+      child: ClipRRect(
       borderRadius: BorderRadius.circular(16),
       child: AspectRatio(
-        aspectRatio: 16 / 10,
+        aspectRatio: bare ? 16 / 6.5 : 16 / 10,
         child: Stack(fit: StackFit.expand, children: [
           if (hero != null)
             Image(
@@ -489,6 +495,12 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
                           fontSize: AppType.heading,
                           fontWeight: FontWeight.w700,
                           height: 1.25)),
+                  if (bare)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: Text('放一張封面照，客人一打開就看得到店的樣子',
+                          style: TextStyle(color: look.ink.withValues(alpha: 0.7), fontSize: AppType.small)),
+                    ),
                 ]),
           ),
           Positioned(
@@ -508,7 +520,7 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 
   /// 訂位頁配色（ops 0214，修改清單 #54）：四種，點了上面的預覽跟著換，存檔後客人的訂位頁才換
@@ -686,9 +698,9 @@ class _BookingPageScreenState extends State<BookingPageScreen> {
         maxLength: 40,
         onChanged: touch,
         decoration: InputDecoration(
-            labelText: saasZh ? '大標（以前另外填的）' : '大標',
+            labelText: '大標',
             hintText: zh ? widget.settings.displayName : null,
-            helperText: saasZh ? '清空後改用店名' : zh ? '空白＝用訂位設定的店名' : null,
+            helperText: saasZh ? '清空就用店名' : zh ? '空白＝用訂位設定的店名' : null,
             helperMaxLines: 2),
       ),
       // 簡稱、一句話介紹只出現在另一家店的姊妹店卡片上：只有一家店（沒有可以設的姊妹店、也沒設過）就不顯示

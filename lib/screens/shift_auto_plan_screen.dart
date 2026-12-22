@@ -1345,6 +1345,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
             for (final day in holidays) Text(day),
           ]),
         ],
+        // 公版：預設沿用上個月，但每個月週末、國定假日天數不一樣（操作驗收 2026-12-22：1 月照上個月帶 9 天，
+        // 其實是 10 個週末日＋元旦＝11 天）。只給參考，按了才改
+        if (AppConfig.selfSignup) ..._offReference(),
         const SizedBox(height: 12),
         SectionCard(
           child: Column(
@@ -1402,6 +1405,31 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
         ),
       ],
     );
+  }
+
+  List<Widget> _offReference() {
+    final r = monthOffReference(_m);
+    final total = r.weekends + (r.holidays ?? 0);
+    final differs = _off.values.any((v) => v.round() != total);
+    return [
+      const SizedBox(height: 4),
+      Row(children: [
+        Expanded(
+          child: Text(
+              (r.holidays ?? 0) > 0
+                  ? '週休二日 ${r.weekends} 天＋國定假日 ${r.holidays} 天＝$total 天'
+                  : '週休二日是 ${r.weekends} 天',
+              key: const Key('plan-off-reference'),
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        ),
+        if (differs)
+          TextButton(
+            key: const Key('plan-off-all'),
+            onPressed: () => setState(() => _off.updateAll((_, __) => total.toDouble())),
+            child: Text('都改成 $total 天'),
+          ),
+      ]),
+    ];
   }
 
   /// 設定互相衝突：先講清楚，不硬排
