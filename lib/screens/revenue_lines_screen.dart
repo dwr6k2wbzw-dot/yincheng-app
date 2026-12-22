@@ -225,9 +225,11 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
       ),
     );
     if (v == null || !mounted) return;
-    // 公版（ops 0288）：費率有改就問從哪個月開始，之前的月份照原本的費率
+    // 公版（ops 0288）：費率有改就問從哪個月開始，之前的月份照原本的費率。
+    // 沒改就不送：打開視窗之後別人剛改過的話，送出去會把新的蓋回舊的（GPT CR-AC-34）
     FromMonth? from;
-    if (AppConfig.selfSignup && v != _rate) {
+    if (AppConfig.selfSignup) {
+      if (v == _rate) return;
       from = await askFromMonth(context, taipeiNow(), what: '刷卡手續費率 ${_pctText(v)}% ');
       if (from == null || !mounted) return;
     }

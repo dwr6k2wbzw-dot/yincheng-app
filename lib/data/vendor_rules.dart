@@ -81,10 +81,16 @@ class VendorRule {
 
 /// 一家店的廠商名稱設定。進貨頁讀資料庫；讀不到（0166 還沒套用）就照以前 lib/config.dart 寫死的內容（[legacy]），之後可以拿掉。
 class VendorRules {
-  VendorRules(List<VendorRule> rules, {this.fromDb = false})
+  VendorRules(List<VendorRule> rules, {this.fromDb = false, this.fixed = const {}})
     : rules = List.unmodifiable(List<VendorRule>.of(rules)..sort(_order));
   final List<VendorRule> rules;
   final bool fromDb;
+
+  /// 校對過的月份：哪幾筆進貨照校對當時的廠商名字（進貨 id → 名字；ops 0336 payable_vendor_fixed）。
+  /// 只放跟現在的設定不一樣的，平常是空的（GPT CR-AC-32：改了名稱設定，明細跟待匯款清單對不起來）
+  final Map<String, String> fixed;
+  VendorRules withFixed(Map<String, String> names) =>
+      names.isEmpty ? this : VendorRules(rules, fromDb: fromDb, fixed: names);
 
   static int _order(VendorRule a, VendorRule b) {
     final k = a.kind.compareTo(b.kind);
@@ -163,6 +169,15 @@ class VendorRules {
     } catch (_) {
       return _cache[storeId] ?? VendorRules.legacy(storeName);
     }
+  }
+
+  /// 看某個月的帳：校對過的月份照校對當時的廠商名字（[fixed]）
+  static Future<VendorRules> loadFor(Repository repo, String storeId, String storeName, DateTime month) async {
+    final r = await Future.wait<dynamic>([
+      load(repo, storeId, storeName),
+      repo.reviewedVendorNames(storeId, month).then<Map<String, String>>((v) => v, onError: (_) => const <String, String>{}),
+    ]);
+    return (r[0] as VendorRules).withFixed(r[1] as Map<String, String>);
   }
 
   /// 在設定畫面改過之後更新暫存
@@ -433,4 +448,5 @@ String? validateVendorRule(
 /// 去掉名稱最後的括號說明（大倉捷(退酒) → 大倉捷），再照這家店的廠商名稱設定合併別名（德哥 → 阿德水果；ops 0166）；都沒有＝「未填廠商」。
 /// 進貨頁的廠商區塊、帳務的月結廠商卡用同一套；資料庫的待匯款照 ops 0229 `app.vendor_group_name` 同樣的規則。
 String vendorGroupName(Purchase p, VendorRules rules) =>
+    rules.fixed[p.id] ??
     normalizeVendorName((p.supplierName ?? '').trim().isNotEmpty ? p.supplierName! : (p.memo ?? ''), rules) ?? '未填廠商';

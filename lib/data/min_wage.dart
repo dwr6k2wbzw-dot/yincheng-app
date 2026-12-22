@@ -9,6 +9,9 @@ import 'package:intl/intl.dart';
 
 typedef MinWage = ({DateTime from, int monthly, int hourly});
 
+/// 已經排好、之後才生效的薪資（調薪）
+typedef LaterRate = ({DateTime from, String type, double amount});
+
 final List<MinWage> minWageTable = [
   (from: DateTime(2024), monthly: 27470, hourly: 183),
   (from: DateTime(2025), monthly: 28590, hourly: 190),
@@ -56,29 +59,39 @@ String? belowMinWage(String payType, double amount, DateTime on,
   return '低於 ${w.from.year} 年的最低工資（${_what(payType)} ${_money(min)} 元）';
 }
 
-/// 現在沒有低於，但下一次調整後會低於 → 「2027 年 1 月 1 日起最低工資調到時薪 205 元，到時要調薪」
+/// 現在沒有低於，但下一次調整後會低於 → 「2027 年 1 月 1 日起最低工資調到時薪 205 元，到時要調薪」。
+/// [later]＝已經排好的調薪：照調整那天實際用的那一筆比（GPT CR-HR-32：1/1 起 205 元已經設好了，還一直提醒要調薪）
 String? belowNextMinWage(String payType, double amount, DateTime on,
-    {bool fullTime = true}) {
+    {bool fullTime = true, List<LaterRate> later = const []}) {
   if (belowMinWage(payType, amount, on, fullTime: fullTime) != null) {
     return null;
   }
   final w = nextMinWageAfter(on);
   if (w == null) return null;
+  final due = [
+    for (final r in later)
+      if (r.from.isAfter(_day(on)) && !r.from.isAfter(w.from)) r
+  ]..sort((a, b) => a.from.compareTo(b.from));
+  if (due.isNotEmpty) {
+    payType = due.last.type;
+    amount = due.last.amount;
+  }
   final min = minWageFor(payType, w, fullTime: fullTime);
   if (min == null || amount >= min) return null;
   return '${w.from.year} 年 ${w.from.month} 月 ${w.from.day} 日起最低工資調到${_what(payType)} ${_money(min)} 元，到時要調薪';
 }
 
 /// 一筆薪資（從 [from] 起生效）要提醒的一句話：生效那天就低於；是這個人最新的一筆（[latest]）時，
-/// 再看現在、下一次調整後會不會低於。都沒有回 null。
+/// 再看現在、下一次調整後會不會低於。[later]＝這個人在這一筆之後的薪資。都沒有回 null。
 String? minWageNote(String payType, double amount, DateTime from,
-    {required DateTime today, bool fullTime = true, bool latest = true}) {
+    {required DateTime today, bool fullTime = true, bool latest = true, List<LaterRate> later = const []}) {
   final atFrom = belowMinWage(payType, amount, from, fullTime: fullTime);
-  if (atFrom != null || !latest) return atFrom;
+  // 已經換成後面那一筆了：只看這一筆生效那天
+  if (atFrom != null || !latest || later.any((r) => !r.from.isAfter(today))) return atFrom;
   final ref = today.isAfter(from) ? today : from;
   if (ref != from) {
     final now = belowMinWage(payType, amount, ref, fullTime: fullTime);
     if (now != null) return '現在$now';
   }
-  return belowNextMinWage(payType, amount, ref, fullTime: fullTime);
+  return belowNextMinWage(payType, amount, ref, fullTime: fullTime, later: later);
 }

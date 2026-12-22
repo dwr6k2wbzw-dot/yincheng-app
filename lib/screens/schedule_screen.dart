@@ -128,6 +128,22 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
 
   bool get _canEdit => widget.membership.isManager;
   bool get _allowWeek => widget.allowWeekView ?? AppConfig.selfSignup;
+  bool _legendOpen = true;
+  static const _legendKey = 'schedule_legend_open';
+
+  Future<void> _readLegend() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getBool(_legendKey);
+      if (mounted && v == false) setState(() => _legendOpen = false);
+    } catch (_) {}
+  }
+
+  void _toggleLegend() {
+    setState(() => _legendOpen = !_legendOpen);
+    SharedPreferences.getInstance().then((p) => p.setBool(_legendKey, _legendOpen)).ignore();
+  }
+
+  bool _isMe(ShiftPerson p) => AppConfig.selfSignup && p.userId != null && p.userId == _repo.currentUserId;
   bool get _photoApi => _photoAi == 'api';
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -157,6 +173,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   void initState() {
     super.initState();
     settingsChanged.addListener(_onSettingsChanged);
+    if (AppConfig.selfSignup) _readLegend();
   }
 
   @override
@@ -978,16 +995,19 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     if (ok != true) return;
     try {
       final off = parseDayNumber(o.text).value, a = parseDayNumber(s.text, negative: true).value, b = parseDayNumber(u.text).value;
+      // 到職日先存：特休「改成剩幾天」是照當下算出來的天數補差額，到職日晚一步才存，
+      // 照到職日自動加的那幾天會再加一次（GPT CR-HR-27）
+      final hireChanged = hire != p.hireDate;
+      if (hireChanged) {
+        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId, supportOnly: p.supportOnly));
+      }
       await _repo.saveShiftStats(
           store,
           p.id,
           month,
           ShiftStats(shouldOff: off, prevUnused: st.prevUnused, compUnused: a, specialTotal: auto ? st.specialTotal : b));
-      if (auto && b != null && b != lv?.balance) {
+      if (auto && b != null && (b != lv?.balance || hireChanged)) {
         await _repo.setSpecialLeave(p.id, b, month: month, note: '${month.month} 月統計調整');
-      }
-      if (hire != p.hireDate) {
-        await _repo.saveShiftPerson(store, ShiftPerson(id: p.id, name: p.name, fullName: p.fullName, kind: p.kind, sortOrder: p.sortOrder, hireDate: hire, active: p.active, roleCode: p.roleCode, userId: p.userId, supportOnly: p.supportOnly));
       }
       _reload();
     } catch (e) {
@@ -1294,6 +1314,32 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
                   AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
           ]);
+          // 公版：這個月已經排好了，老闆、店長打開就先看到班表，打卡薪資、填指休移到班表下面
+          // （操作驗收 2026-12-22：原本要滑過五塊才看得到格子）；還沒排的月份、正職兼職照舊在上面
+          final gridFirst = AppConfig.selfSignup && _canEdit && isMonthScheduled(d, _setup);
+          final cards = [
+            // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
+            if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
+              AttendanceCard(
+                  membership: widget.attendanceMembership ?? widget.membership,
+                  data: d,
+                  codeTimes: _codeTimes,
+                  alwaysOpen: gridFirst,
+                  // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）
+                  onPeopleChanged: AppConfig.selfSignup ? _reload : null),
+            _draftCard(d),
+            if (d.people.any((p) => p.active))
+              ShiftPlanCard(
+                  membership: widget.membership,
+                  data: d,
+                  viewMonth: _month,
+                  scheduled: isMonthScheduled(d, _setup),
+                  hasDraft: _hasDraft,
+                  deadline: _setup?.deadline,
+                  setup: _setup,
+                  markBg: _markBg,
+                  onChanged: _reload),
+          ];
           return RefreshIndicator(
             onRefresh: () async => _reload(),
             child: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
@@ -1327,28 +1373,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 ]),
               if (AppConfig.selfSignup && _canEdit && AppScope.of(context).kiosk?.storeId != _store)
                 _scheduleActions(d),
-              if (!_weekView) _publishBar(d),
+              // 還沒有人的新店不先提醒「還沒公布」（操作驗收 2026-12-22）
+              if (!_weekView && !(AppConfig.selfSignup && d.people.isEmpty)) _publishBar(d),
               _todayCard(d),
-              // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
-              if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
-                AttendanceCard(
-                    membership: widget.attendanceMembership ?? widget.membership,
-                    data: d,
-                    codeTimes: _codeTimes,
-                    // 公版在員工資料新增的人，回來班表就看得到（隱城／小城外這一份不能從那裡新增人）
-                    onPeopleChanged: AppConfig.selfSignup ? _reload : null),
-              _draftCard(d),
-              if (d.people.any((p) => p.active))
-                ShiftPlanCard(
-                    membership: widget.membership,
-                    data: d,
-                    viewMonth: _month,
-                    scheduled: isMonthScheduled(d, _setup),
-                    hasDraft: _hasDraft,
-                    deadline: _setup?.deadline,
-                    setup: _setup,
-                    markBg: _markBg,
-                    onChanged: _reload),
+              if (!gridFirst) ...cards,
               const SizedBox(height: 8),
               // 公版：月／週檢視（修改清單 #52）
               if (_allowWeek) ...[
@@ -1364,11 +1392,15 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                     showSelectedIcon: false,
                     onSelectionChanged: (v) => _setWeekView(v.first),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(_weekView ? '一週七天，可以跨月；左右箭頭換週' : '一次看一週，下面選第幾週',
-                        style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
-                  ),
+                  const Spacer(),
+                  // 圖例看懂了就能收起來，之後一直收著（操作驗收 2026-12-22）
+                  if (d.people.isNotEmpty)
+                    TextButton.icon(
+                      key: const Key('schedule-legend'),
+                      onPressed: _toggleLegend,
+                      icon: Icon(_legendOpen ? Icons.expand_less : Icons.expand_more, size: 18),
+                      label: const Text('圖例'),
+                    ),
                 ]),
                 const SizedBox(height: 8),
               ],
@@ -1410,11 +1442,12 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   ]),
                 )
               else ...[
-                if (AppConfig.selfSignup) ...[legend, const SizedBox(height: 8)],
+                if (AppConfig.selfSignup && (_legendOpen || !_allowWeek)) ...[legend, const SizedBox(height: 8)],
                 if (_swapFrom case final s? when s.month == _month) _swapBanner(d, s),
                 SectionCard(key: _weekCard, padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
                 _gapNote(cols),
               ],
+              if (gridFirst) ...cards,
               if (!AppConfig.selfSignup) ...[const SizedBox(height: 8), legend],
               if (_codeHours != null)
                 Padding(
@@ -1427,7 +1460,10 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               if (_codeHours == null && _ranges.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 6),
-                  child: Text('兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 ${AppConfig.selfSignup ? 'V' : 'V／O'} 時改算班數',
+                  child: Text(
+                      AppConfig.selfSignup
+                          ? '右邊的數字：正職是這週休幾天，兼職是這週幾小時（過午夜算到隔天）'
+                          : '兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 V／O 時改算班數',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
               const SizedBox(height: 16),
@@ -1698,12 +1734,17 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                   style: TextStyle(fontSize: AppType.small, height: 1.2, fontWeight: bold ? FontWeight.w700 : FontWeight.w500, color: color)),
             ),
           );
-      // 原版右側合計照欄寬換行。系統放大字體時才縮放，避免班表列被拉得過高。
+      // 系統放大字體：日期那一列要縮放，避免被拉得過高
       final enlarged = MediaQuery.textScalerOf(context).scale(AppType.small) > AppType.small;
-      Widget sum(String t, {Color? color}) {
-        final text = Text(t, textAlign: TextAlign.center, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted));
-        return SizedBox(width: sumW, child: enlarged ? FittedBox(fit: BoxFit.scaleDown, child: text) : text);
-      }
+      // 右側合計放不下就縮小、不換行（操作驗收 2026-12-22：「24.5」被折成「24.／5」兩行）
+      Widget sum(String t, {Color? color}) => SizedBox(
+            width: sumW,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(t,
+                  maxLines: 1, softWrap: false, style: TextStyle(fontSize: AppType.small, color: color ?? AppColors.muted)),
+            ),
+          );
       String? markAt(_Col c, ShiftPerson p) => c.ok ? c.data!.mark(p.id, c.day!) : null;
       // 看天數的店（隱城）：這週兼職的班全是時段時，兼職也照時段算時數（0174；跨夜算到隔天）；有 V／O 就照舊算班數
       final partHours = _codeHours != null ||
@@ -1763,7 +1804,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('關閉'))],
               ));
             },
-            child: name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}'),
+            child: name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}',
+                // 公版：自己那一列金色粗體，不用在一排名字裡找（操作驗收 2026-12-22）
+                bold: _isMe(p), color: _isMe(p) ? AppColors.primary : null),
           ),
           for (final c in cols)
             if (!c.ok)
@@ -1957,7 +2000,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
       shifts.add(t);
     }
     if (shifts.isEmpty) return const []; // 這天還沒排
-    return uncoveredTimes(h.open, h.close, shifts);
+    return [for (final (o, c) in h.partsOn(date.weekday)) ...uncoveredTimes(o, c, shifts)];
   }
 
   /// 週格下面一行：哪幾天、幾點到幾點沒人上班

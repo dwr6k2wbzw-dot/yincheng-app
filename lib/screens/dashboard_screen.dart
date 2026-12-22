@@ -12,6 +12,7 @@ import '../data/breakeven_auto.dart';
 import '../data/rent_base.dart';
 import '../data/sales_tax.dart';
 import '../data/month_compare.dart';
+import '../data/member_perms.dart';
 import '../data/mid_month.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -30,6 +31,7 @@ import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
+import 'handover_screen.dart';
 import 'start_todo.dart';
 import 'support_start_card.dart';
 import 'pl_settings_screen.dart';
@@ -97,6 +99,12 @@ class _DashboardData {
   (double, DateTime)? rentBar;
   /// 這個月沒填租金，沿用最近填的那個月（老闆 2026-12-13：損益跟待匯款一樣，一直沿用到改為止；小城外不用）；null＝不是沿用的
   DateTime? rentCarriedFrom;
+  /// 這個月沒填租金就沿用 [latest]（最近填的那個月的金額）
+  void carryRent((double, DateTime)? latest) {
+    if (fixed.rent != null || latest == null || !latest.$2.isBefore(DateTime(month.year, month.month))) return;
+    fixed = FixedCosts(rent: latest.$1, payroll: fixed.payroll);
+    rentCarriedFrom = latest.$2;
+  }
   /// 這個月的租金基底是自動算的（設了比例、這個月在起算月以後）
   bool get rentAuto => summary != null && rentBaseIsAuto(rentBar, month);
   /// 酒吧營收＝酒水＋餐食＋專案（跟營收頁的「酒吧」同一個數字）
@@ -110,7 +118,15 @@ class _DashboardData {
   /// 人事基底是自動帶入的（沒手動填）
   bool get payrollAuto => fixed.payroll == null && payrollEst != null;
   /// 人事基底是自動帶入、但預估不完整時的提醒（Codex P2：缺薪資資料的人不能悄悄算 0）
-  String? get payrollAutoNote => payrollAuto && !payrollEst!.published ? payrollEst!.incompleteNote : null;
+  /// 開了帳務權限的店長看不到自己的薪水：合計少他那一份，損益會偏高，要說清楚（GPT CR-AC-20）
+  String? get payrollAutoNote {
+    if (!payrollAuto) return null;
+    final parts = [
+      if (payrollEst!.hasHidden) '不含你自己的薪資，損益會比實際高',
+      if (!payrollEst!.published && payrollEst!.incompleteNote != null) payrollEst!.incompleteNote!,
+    ];
+    return parts.isEmpty ? null : parts.join('；');
+  }
   String get payrollBaseLabel => !payrollAuto
       ? '人事薪資'
       : payrollEst!.published
@@ -157,13 +173,18 @@ class _DashboardData {
   double recurringOf(String category) =>
       recurring.where((e) => e.category == category).fold(0.0, (a, e) => a + e.amountFor(month));
   /// 這個月有沒有舊版手動輸入的「刷卡手續費」明細（0037 舊 UI 可能已輸入過）
-  bool get hasManualCardFee => items.any((e) => e.name.trim() == '刷卡手續費');
+  bool get hasManualCardFee => _handEntered(const {'刷卡手續費'});
+  /// 這個月自己記了這幾個名字的支出：這個月記的、每月固定的（這個月有金額）都算
+  /// （原本只看這個月記的，每月固定的「外送抽成」會跟自動算的重複扣；GPT CR-AC-14）
+  bool _handEntered(Set<String> names) =>
+      items.any((e) => names.contains(e.name.trim())) ||
+      recurring.any((e) => names.contains(e.name.trim()) && e.amountFor(month) != 0);
   /// 當月刷卡手續費＝刷卡金額 × 費率（歸雜項）。
   /// 若該月已有手動輸入的「刷卡手續費」明細，則自動費用不計（避免與舊資料重複計算）。
   double cardFee(MonthlySummary s) => hasManualCardFee ? 0 : s.card * cardFeeRate;
   /// 外送平台抽成（ops 0237，公版：每天照當時的抽成 % 算好的合計）。
   /// 這個月已經手動記了「外送抽成／外送平台抽成」的支出，就不再自動算（避免重複）
-  bool get hasManualDeliveryFee => items.any((e) => const {'外送抽成', '外送平台抽成'}.contains(e.name.trim()));
+  bool get hasManualDeliveryFee => _handEntered(const {'外送抽成', '外送平台抽成'});
   /// 公版叫「收款手續費」：照費率扣的不只信用卡，行動支付這類算在同一格的也算（BIZ-1218 #14）；兩家店照舊
   String get cardFeeName => AppConfig.selfSignup ? '收款手續費' : '刷卡手續費';
   /// 收款手續費是哪幾個收款方式各收多少：「信用卡 0、行動支付 $30,000」（公版、有自己的收款方式才有）
@@ -302,6 +323,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
       if (fixed == null || items == null || recurring == null || rate == null || rentBar == null) return null;
       d.rentBar = rentBar.$1;
       d.fixed = fixed;
+      // 這個月沒填租金、會沿用之前的：上次讀到的沿用金額也要有，不然先看到的損益會少扣房租（GPT CR-AC-36）
+      if (_carryRent && fixed.rent == null) {
+        final latest = repo.peekLatestRent(id, _month);
+        if (latest == null) return null;
+        d.carryRent(latest.$1);
+      }
       d.items = items;
       d.recurring = recurring;
       d.cardFeeRate = rate;
@@ -391,11 +418,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         d.rentBar = r[10] as (double, DateTime)?;
         if (AppConfig.selfSignup) d.taxMode = r[11] as SalesTaxMode?;
         d.applyMonthSettings((await monthSetF)?[m0]);
-        final latest = _carryRent ? r[AppConfig.selfSignup ? 12 : 11] as (double, DateTime)? : null;
-        if (d.fixed.rent == null && latest != null && latest.$2.isBefore(m0)) {
-          d.fixed = FixedCosts(rent: latest.$1, payroll: d.fixed.payroll);
-          d.rentCarriedFrom = latest.$2;
-        }
+        d.carryRent(_carryRent ? r[AppConfig.selfSignup ? 12 : 11] as (double, DateTime)? : null);
       }
       // 打平沒手填＝自動算（ops 0207）；手填的時候不多查，打開設定視窗才算。
       // 前幾個月沒記到的租金、人事，先用這個月已經填的（掌櫃功能測試 #5）
@@ -444,6 +467,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (AppConfig.selfSignup)
           repo.plMonthSettings(id, months).then<Map<DateTime, PlMonthSettings>?>((v) => v, onError: (_) => null),
       ]);
+      // 那個月沒填租金：沿用那個月以前最近填的（跟那個月的損益一樣），不是拿現在的租金去算（GPT CR-AC-44）
+      final rents = await Future.wait([
+        for (final m in months)
+          _carryRent
+              ? repo.latestRent(id, m).then<(double, DateTime)?>((v) => v, onError: (_) => null)
+              : Future<(double, DateTime)?>.value(null),
+      ]);
       final monthSet = AppConfig.selfSignup ? r[5 + months.length * 4] as Map<DateTime, PlMonthSettings>? : null;
       // 資料庫還沒有「打平怎麼算」（ops 0207）：標記存不進去，不自動算（審查 P2）
       if (!repo.breakevenKindReady) throw const BreakevenAutoUnavailable('資料庫還沒更新，暫時不能自動算');
@@ -460,7 +490,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ..fixed = r[5 + i * 3] as FixedCosts
           ..items = r[6 + i * 3] as List<ExpenseItem>
           ..payrollEst = r[7 + i * 3] as PayrollEstimate?
-          ..employerIns = r[5 + months.length * 3 + i] as EmployerInsMonth?;
+          ..employerIns = r[5 + months.length * 3 + i] as EmployerInsMonth?
+          ..carryRent(rents[i]);
         final ms = monthSet?[DateTime(months[i].year, months[i].month)];
         if (ms != null) m.cardFeeRate = ms.cardFeeRate;
         final s = sums[i];
@@ -539,7 +570,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 onPressed: () {
                   final n = double.tryParse(ctrl.text.trim());
                   if (n == null) return set(() => err = '請填金額（沒有就填 0）');
-                  Navigator.pop(c, n);
+                  Navigator.pop(c, amountOf(ctrl.text, current));
                 },
                 child: const Text('儲存')),
           ],
@@ -761,6 +792,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _reload();
   }
 
+  /// 卡片標題的月份：公版看別的月份時寫「11 月」，不再一律寫「本月」（驗收 2026-12-22）；兩家店照舊
+  String _monthWord(DateTime m) {
+    final now = bizMonth();
+    if (!AppConfig.selfSignup || (m.year == now.year && m.month == now.month)) return '本月';
+    return '${m.month} 月';
+  }
+
+  /// 圖下面改打平、營業額目標的按鈕。公版：金色＋鉛筆，看得出可以按（原本灰色小字像說明；驗收 2026-12-22）
+  Widget _targetButton({required VoidCallback onPressed, required String label}) {
+    const key = Key('breakeven-edit');
+    final style = TextButton.styleFrom(
+        foregroundColor: AppConfig.selfSignup ? AppColors.primary : AppColors.muted,
+        textStyle: AppFont.base.copyWith(fontSize: AppConfig.selfSignup ? AppType.small : AppType.caption));
+    if (!AppConfig.selfSignup) return TextButton(key: key, onPressed: onPressed, style: style, child: Text(label));
+    return TextButton.icon(
+        key: key, onPressed: onPressed, style: style, icon: const Icon(Icons.edit_outlined, size: 16), label: Text(label));
+  }
+
   @override
   Widget build(BuildContext context) => _expensesOnly ? _expensesOnlyView() : FutureBuilder<_DashboardData>(
         key: ValueKey(_gen), // 換月份／重新整理：重新從上次資料開始
@@ -834,21 +883,66 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _todayOrdersCard(),
           const SizedBox(height: 12),
         ],
-        SectionCard(
-          child: Text(
-              // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
-              AppConfig.selfSignup && widget.membership.role == Role.staff
-                  ? '全店營收、成本率只有老闆、店長看得到（老闆可以在「員工」頁打開）。\n'
-                      // 電腦版入口在左邊、手機在下方：不寫方向（GPT63D-14）
-                      '你可以在「營收」記日結、「進貨與庫存」記進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
-                  : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+        // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
+        if (AppConfig.selfSignup && widget.membership.role == Role.staff) ...[
+          _staffShortcuts(),
+          const SizedBox(height: 12),
+          Text('全店營收、成本率只有老闆、店長看得到。日結看得到昨天和今天，進貨看得到最近 2 天的。',
               key: const Key('staff-money-note'),
-              style: TextStyle(color: AppColors.muted, height: 1.5)),
-        ),
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        ] else
+          SectionCard(
+            child: Text('這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+                key: const Key('staff-money-note'),
+                style: TextStyle(color: AppColors.muted, height: 1.5)),
+          ),
         const SizedBox(height: 12),
         if (!(AppConfig.selfSignup && widget.membership.role == Role.staff)) // 公版正職開關關著：零用金也看不到（0209）
           StatTile(label: '零用金結餘', value: d.petty == null ? '—' : ntd(d.petty!)),
       ];
+
+  /// 公版正職的常用捷徑：原本這一頁只有一段「你看不到什麼」的說明，下面全空（操作驗收 2026-12-22）。
+  /// 照這個人看得到的分頁列；登記營收、新增進貨點了直接打開表單
+  Widget _staffShortcuts() {
+    final m = widget.membership;
+    final state = AppScope.of(context);
+    void go(String tab, [String? open]) {
+      state.actionRequest.value = open;
+      state.tabRequest.value = tab;
+    }
+
+    final items = <(String, IconData, String, String, VoidCallback)>[
+      if (m.sees('revenue'))
+        ('revenue', Icons.point_of_sale_outlined, '登記營收', '打烊後記今天收了多少', () => go('營收', 'revenue.new')),
+      if (m.sees('purchases'))
+        ('purchases', Icons.receipt_long_outlined, '新增進貨', '拍送貨單，廠商和金額自動讀', () => go('進貨', 'purchases.new')),
+      if (m.sees('stock')) ('stock', Icons.inventory_2_outlined, '盤點', '看缺什麼、開始盤點', () => go('庫存')),
+      if (m.sees('handover'))
+        ('handover', Icons.checklist_outlined, '寫交接', '留話給下一班、打勾提醒',
+            () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: m)))),
+      if (StoreFeatures.ofStore(m.storeId).schedule && m.sees('schedule'))
+        ('schedule', Icons.calendar_month_outlined, '看班表', '自己的班、填想休的日子', () => go('班表')),
+    ];
+    return SectionCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(children: [
+        for (final (i, (id, icon, title, sub, onTap)) in items.indexed) ...[
+          if (i > 0) Divider(height: 1, indent: 52, endIndent: 16, color: AppColors.line),
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: Key('staff-go-$id'),
+              leading: Icon(icon, color: AppColors.primary),
+              title: Text(title, style: const TextStyle(fontWeight: AppFont.label)),
+              subtitle: Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+              onTap: onTap,
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
 
   List<Widget> _managerView(_DashboardData d) {
     final s = d.summary!;
@@ -932,13 +1026,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(DateFormat('yyyy 年 M 月', 'zh_TW').format(d.month),
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
           ),
-          IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+          // 公版停在這個月（跟營收頁一樣）：未來的月份沒有營收，只會看到 $0、目標達成 0%（驗收 2026-12-22）；兩家店照舊
+          IconButton(
+              tooltip: '下個月',
+              onPressed: AppConfig.selfSignup && !d.month.isBefore(bizMonth()) ? null : () => _shiftMonth(1),
+              icon: const Icon(Icons.chevron_right)),
         ]);
       final revenueCard = SectionCard(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: _label('本月營收')),
+              Expanded(child: _label('${_monthWord(d.month)}營收')),
               // 右上角固定是較上月同星期（原本叫較上月同期），有沒有設目標都一樣（老闆 2026-12-06 21:06「右上角那個保留」）
               if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同星期'),
             ]),
@@ -1002,13 +1100,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const Spacer(),
                 // 這個月還沒有營收也要能設定（審查 P2），所以不放在「有圖才顯示」裡面
                 if (lines != null)
-                  TextButton(
-                    key: const Key('breakeven-edit'),
+                  _targetButton(
                     onPressed: () => _editBreakeven(lines, auto: d.autoBreakeven),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.muted, textStyle: const TextStyle(fontSize: AppType.caption)),
-                    child: Text(showBreakeven
+                    label: showBreakeven
                         ? (hasLines ? '打平・營業額目標' : '設定打平・營業額目標')
-                        : (hasLines ? '營業額目標' : '設定營業額目標')),
+                        : (hasLines ? '營業額目標' : '設定營業額目標'),
                   ),
               ]),
             ],
@@ -1080,7 +1176,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _rateBar(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),
               _rateBar(groups.food, s.foodCostRate, s.foodCost, ramenColor),
               // BIZ-1218 #22：公版這裡只有進貨裡記成雜項的，跟損益、匯出的「雜項合計」不一樣
-              _rateBar(AppConfig.selfSignup ? '進貨裡的雜支' : '雜項', miscRate, miscAmt, coffeeColor),
+              _rateBar(AppConfig.selfSignup ? '進貨裡的雜項' : '雜項', miscRate, miscAmt, coffeeColor),
             ],
             const SizedBox(height: 4),
             InfoLine(icon: null, padding: EdgeInsets.zero, text: '怎麼算的', detail: costNote),
@@ -1235,7 +1331,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final st = TextStyle(fontSize: AppType.caption, color: AppColors.muted, fontFeatures: tabular, height: 1.5);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text('上月 ${a == '—' ? a : '$pre$a$unit'}', style: st),
-        Text('近3月 ${b == '—' ? b : '$pre$b$unit'}', style: st),
+        Text('${AppConfig.selfSignup ? '近 3 月平均' : '近3月'} ${b == '—' ? b : '$pre$b$unit'}', style: st),
       ]);
     }
     return (
@@ -1282,16 +1378,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _figure(String label, double v) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
-          const SizedBox(height: 3),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
-          ),
-        ]),
+        child: Padding(
+          padding: _figureGap,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(label, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+            const SizedBox(height: 3),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(_cash(v), style: const TextStyle(fontSize: AppType.body, fontFeatures: tabular)),
+            ),
+          ]),
+        ),
       );
+
+  /// 一列三格的金額中間留一點空：月營收上百萬時每格都撐滿，手機上會黏成「$5,188,467$1,073,410」（驗收 2026-12-22）
+  static const _figureGap = EdgeInsetsDirectional.only(end: 8);
 
   /// 租金那一格的名字：「基底」是兩家店的說法，公版寫白話（試用報告 2026-12-02）
   static const _rentBaseLabel = AppConfig.selfSignup ? '房租（每月金額）' : '房租（基底）';
@@ -1442,8 +1544,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   bool _netOfTax = false;
   /// 這個月的預估營業稅（沒設定、免稅＝0）：一般營業人扣進項（ops 0288），應納不小於 0
   double _taxOf(_DashboardData d, MonthlySummary s) => d.salesTax(s).due;
-  /// 損益用的營業收入：切到未稅就扣掉預估營業稅
-  double _plRevenue(_DashboardData d, MonthlySummary s) => _netOfTax ? s.revenue - _taxOf(d, s) : s.revenue;
+  /// 損益用的營業收入：切到未稅就扣掉銷項稅額（營收裡含的稅）。進項是進貨那邊付的稅，不能算進營收——
+  /// 原本只扣「應納」（銷項 − 進項），等於把進項加回營收，營收和每一行的占比都偏掉（GPT CR-AC-41）
+  double _plRevenue(_DashboardData d, MonthlySummary s) => _netOfTax ? s.revenue - d.salesTax(s).output : s.revenue;
+  /// 未稅時可以扣回來的進項稅額（最多扣到銷項；多的留抵不算），另外列一行；損益跟原本一樣
+  double _inputBack(_DashboardData d, MonthlySummary s) =>
+      _netOfTax ? d.salesTax(s).output - d.salesTax(s).due : 0;
 
   /// 有幾天日結差額標了待核對（ops 0197，老闆 2026-12-10）：點了切到營收頁（列表上那幾天寫「差額待核對」）
   Widget? _gapBanner(_DashboardData d) {
@@ -1514,7 +1620,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
-    return _plRevenue(d, s) - s.purchaseCost - misc - rent - payroll;
+    return _plRevenue(d, s) + _inputBack(d, s) - s.purchaseCost - misc - rent - payroll;
   }
 
   /// 損益設定（ops 0169）：只有公版、只有老闆
@@ -1535,7 +1641,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final misc = s.miscCost + miscItems;
     final tax = _taxOf(d, s);
     final revenue = _plRevenue(d, s);
-    final profit = revenue - s.purchaseCost - misc - rent - payroll;
+    final inputBack = _inputBack(d, s);
+    final profit = revenue + inputBack - s.purchaseCost - misc - rent - payroll;
     // 帳務「其他支出」已經有租金（每月固定或這個月記的）就不算沒輸入（實測 12/10：扣了 $30,000 還寫尚未輸入租金）
     final missing = [if (d.rentBase == null && d.rentFromExpenses == 0) '租金', if (d.payrollBase == null) '人事'];
     // 百分比＝占當月營業收入（老闆 2026-10-12）；營收 0 時顯示 —
@@ -1561,7 +1668,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('本月損益', softWrap: false, style: TextStyle(color: AppColors.muted)),
+            child: Text('${_monthWord(d.month)}損益', softWrap: false, style: TextStyle(color: AppColors.muted)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1658,7 +1765,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(
                 key: const Key('pl-tax'),
                 // 一般營業人有進項（ops 0288）：寫出銷項 − 進項，進項比較多時說明留抵不算
-                '${_netOfTax ? '已扣' : '其中'}預估營業稅 ${ntd(tax)}'
+                '${_netOfTax ? '已扣銷項稅額 ${ntd(d.salesTax(s).output)}；預估營業稅' : '其中預估營業稅'} ${ntd(tax)}'
                 '${d.salesTax(s).input > 0 ? '（銷項 ${ntd(d.salesTax(s).output)} − 進項 ${ntd(d.salesTax(s).input)}）' : ''}'
                 '${d.salesTax(s).inputExceeds ? '；進項比銷項多，多的留抵下期這裡不算' : ''}',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
@@ -1668,10 +1775,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // 勞健保・勞退公司負擔（ops 0287，公版）：接在人事下面
         if (AppConfig.selfSignup) ..._employerInsLines(d),
         line('進貨', s.purchaseCost),
+        if (inputBack > 0) line('進項稅額扣抵', inputBack, minus: false),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
-          // BIZ-1218 #22：這一行是進貨裡的雜支＋其他支出；手續費、抽成在下面各自一行
-          line('雜支與其他支出', misc - d.autoMisc(s)),
+          // BIZ-1218 #22：這一行是進貨裡的雜項＋其他支出；手續費、抽成在下面各自一行
+          line('雜項與其他支出', misc - d.autoMisc(s)),
           if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
@@ -1736,6 +1844,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   /// 一鍵匯出當月損益表（Excel），數字與上面卡片同一算法（老闆 2026-10-12）
   Future<void> _exportPl(_DashboardData d, MonthlySummary s) async {
+    // 勞健保公司負擔這次沒讀到：再讀一次，還是讀不到就不匯出（卡片上有提醒，檔案裡看不出來少一筆；GPT CR-AC-35）
+    if (AppConfig.selfSignup && d.employerIns == null) {
+      final ins = await AppScope.of(context)
+          .repo
+          .employerInsMonth(widget.membership.storeId, d.month)
+          .then<EmployerInsMonth?>((v) => v, onError: (_) => null);
+      if (!mounted) return;
+      if (ins == null) {
+        showMessage(context, '讀不到勞健保公司負擔，損益表會少一筆，先不匯出。請等一下再按一次', error: true);
+        return;
+      }
+      setState(() => d.employerIns = ins);
+    }
     if (d.accounts.isNotEmpty) return _exportAccountPl(d, s);
     detail(String cat, double? base, String baseLabel) => [
           if (base != null) pl.PlLine(baseLabel, base),
@@ -1893,7 +2014,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 支出明細右邊的小字：打平自動算不是照一般固定成本算的才寫（ops 0207）
-  static const _breakevenKindTags = {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
+  /// 公版寫這筆是什麼（一次性、兩個月繳一次、營業稅），不寫打平怎麼算（驗收 2026-12-22：「打平算變動」看不懂）
+  static const _breakevenKindTags = AppConfig.selfSignup
+      ? {'one_off': '一次性', 'bimonthly': '兩個月繳一次'}
+      : {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
 
   /// 這個月記的支出右邊的小字：打平怎麼算＋有沒有列入待匯款（ops 0262）
   static String? _itemTag(ExpenseItem it) {
@@ -2021,8 +2145,18 @@ String _ratePct(double rate) {
   (String, bool)? _accountLabel(_DashboardData d, String? accountId) {
     if (d.accounts.isEmpty) return null;
     final a = d.accountOf(accountId);
+    // 公版：沒在用會計科目的店不提醒（每一列都橘字，看起來像出錯；驗收 2026-12-22）；
+    // 這個月有任何一筆選了科目，才提醒還沒選的那幾筆
+    if (a == null && AppConfig.selfSignup) {
+      final used = d.items.any((x) => x.accountId != null) || d.recurring.any((x) => x.accountId != null);
+      if (!used) return null;
+    }
     return a == null ? ('未選會計科目', true) : (a.name, false);
   }
+
+  /// 右邊的小字放在名稱下面：公版一律放下面；兩家店照舊放中間，太長才放下面
+  /// （驗收 2026-12-22：「自動 2%・信用卡 $431,430、行動支付 $0」把名稱擠成一字一行、金額跑出卡片外）
+  static bool _tagBelow(String? tag) => tag != null && (AppConfig.selfSignup || tag.length > 9);
 
   Widget _expItemRow(String catLabel, String name, double amount,
           {String? tag, (String, bool)? account, required VoidCallback onTap}) =>
@@ -2044,15 +2178,19 @@ String _ratePct(double rate) {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: account == null
+                  child: account == null && !_tagBelow(tag)
                       ? Text(name, style: const TextStyle(fontSize: AppType.small))
                       : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(name, style: const TextStyle(fontSize: AppType.small)),
-                          Text(account.$1,
-                              style: TextStyle(fontSize: AppType.caption, color: account.$2 ? AppColors.warn : AppColors.muted)),
+                          if (_tagBelow(tag))
+                            Text(tag!, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                          if (account != null)
+                            Text(account.$1,
+                                style: TextStyle(fontSize: AppType.caption, color: account.$2 ? AppColors.warn : AppColors.muted)),
                         ]),
                 ),
-                if (tag != null) ...[
+                const SizedBox(width: 8),
+                if (tag != null && !_tagBelow(tag)) ...[
                   Text(tag, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   const SizedBox(width: 8),
                 ],
@@ -2248,7 +2386,7 @@ String _ratePct(double rate) {
           await repo.saveExpenseItem(
             widget.membership.storeId, d.month,
             ExpenseItem(
-                id: item?.id ?? '', name: name.text.trim(), category: category, amount: double.parse(amount.text),
+                id: item?.id ?? '', name: name.text.trim(), category: category, amount: amountOf(amount.text, item?.amount),
                 accountId: accountId, note: note.text.trim(), breakevenKind: kindNow(), payableKind: payableNow(),
                 payableDay: dayNow(), updatedAt: item?.updatedAt),
             isNew: item == null,
@@ -2311,7 +2449,7 @@ String _ratePct(double rate) {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
               const Text('每月固定支出', style: TextStyle(fontSize: AppType.heading, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text('改金額從 ${d.month.month} 月起生效，之前的月份不變；不要了就刪除。',
+              Text('改金額從 ${d.month.month} 月起生效，之前的月份不變。從這個月起不用了，金額填 0。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               const SizedBox(height: 12),
               TextField(
@@ -2362,7 +2500,8 @@ String _ratePct(double rate) {
                 FilledButton(
                   onPressed: () {
                     final n = name.text.trim().isEmpty ? '請填項目' : null;
-                    final a = (double.tryParse(amount.text) ?? 0) <= 0 ? '請填大於 0 的金額；不要了請按刪除' : null;
+                    // 0＝從這個月起不算，之前的月份照舊（原本不給填 0，刪除又會連以前的一起拿掉；GPT CR-AC-15）
+                    final a = double.tryParse(amount.text) == null ? '請填金額；從這個月起不用了就填 0' : null;
                     if (n != null || a != null) return setSheet(() => (nameErr, amountErr) = (n, a));
                     Navigator.pop(c, 'save');
                   },
@@ -2379,7 +2518,7 @@ String _ratePct(double rate) {
     if (result == 'delete' &&
         !await _confirmDeleteExpense('刪除每月固定的「${item.name}」？',
             '每個月的這一筆都會拿掉（包括以前的月份），損益跟著變，刪了不能復原。'
-            '只是從某個月起不用了，請改成把金額改成 0。')) {
+            '只是從某個月起不用了，請把金額改成 0。')) {
       return;
     }
     if (!mounted) return;
@@ -2387,6 +2526,9 @@ String _ratePct(double rate) {
       if (result == 'delete') {
         await repo.deleteRecurringExpenseItem(item.id);
       } else {
+        // 金額先存：打開之後被別台改過就整筆不存，不會蓋掉（Codex P1）
+        final v = amountOf(amount.text, monthAmount);
+        if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v, was: monthAmount);
         // 項目名稱、大項改了套用到每個月；金額改了只從這個月起（0090，老闆 2026-11-04）
         if (name.text.trim() != item.name ||
             category != item.category ||
@@ -2399,8 +2541,6 @@ String _ratePct(double rate) {
                 accountId: accountId, note: note.text.trim()),
           );
         }
-        final v = double.parse(amount.text);
-        if (v != monthAmount) await repo.setRecurringAmountFrom(item.id, d.month, v);
         if (payableShown && payable != payableWas) {
           await repo.setRecurringPayable(
               widget.membership.storeId, item.id, payable == _payableStopLater ? null : payable, d.month);
@@ -2408,6 +2548,8 @@ String _ratePct(double rate) {
         if (dayShown && listed() && day != item.payableDay) await repo.setRecurringPayableDay(item.id, day);
       }
       if (mounted) { showMessage(context, '已儲存'); _reload(); }
+    } on StaleWrite catch (st) {
+      if (mounted && await showStaleDialog(context, st)) _reload();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     }
@@ -2647,25 +2789,28 @@ String _ratePct(double rate) {
       ];
 
   Widget _amount(String label, double v, Color dot, {String? sub}) => Expanded(
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Icon(Icons.circle, size: 8, color: dot),
-            const SizedBox(width: 6),
-            // 名稱太長（公版的營收分類最多 12 個字）時截掉，不要撐破那一欄
-            Flexible(
-              child: Text(label,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+        child: Padding(
+          padding: _figureGap,
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Icon(Icons.circle, size: 8, color: dot),
+              const SizedBox(width: 6),
+              // 名稱太長（公版的營收分類最多 12 個字）時截掉，不要撐破那一欄
+              Flexible(
+                child: Text(label,
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              ),
+            ]),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(ntd(v), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
             ),
+            if (sub != null)
+              Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
           ]),
-          const SizedBox(height: 2),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(ntd(v), style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
-          ),
-          if (sub != null)
-            Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
-        ]),
+        ),
       );
 
 }

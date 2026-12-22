@@ -20,6 +20,15 @@
   const fail = (m) => { throw new Error(m); };
   const tp = () => new Date(Date.now() + 8 * 3600e3); // 台北時間（用 UTC 的欄位讀）
   const isoDay = (d) => d.toISOString().slice(0, 10);
+  // 營業日的今天（早上 6 點前算昨天）、這個時段到了沒（早上 6 點前的時段＝隔天凌晨才到）；同正式的
+  // reservation_biz_today、reservation_slot_passed（GPT CR-BK-36：原本 01:00 的訂位當天白天就不能取消、改人數）
+  const bizDay = () => isoDay(new Date(Date.now() + 2 * 3600e3));
+  const notYet = (date, time) => {
+    const d = new Date(date + 'T00:00:00Z');
+    if (time < '06:00') d.setUTCDate(d.getUTCDate() + 1);
+    const now = tp().toISOString();
+    return isoDay(d) + time > now.slice(0, 10) + now.slice(11, 16);
+  };
   const conf = (slug) => read(KEY, {})[slug] || fail('找不到這家店的訂位頁');
   const booked = () => read(BOOKED, []);
 
@@ -38,7 +47,8 @@
       const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + i));
       const date = isoDay(d), dow = d.getUTCDay() || 7; // 1＝週一…7＝週日（同資料庫）
       const sp = (c.special || {})[date] || {}; // App 設的特殊日期：整天不開放、改名額（Codex 審查）
-      const closed = (s.closed_weekdays || []).includes(dow) || sp.closed === true;
+      // 特殊日期蓋過每週公休：公休那天特別開放也訂得到（同正式 reservation_day_limits；GPT CR-BK-38）
+      const closed = sp.closed != null ? sp.closed === true : (s.closed_weekdays || []).includes(dow);
       const cap = (k, base) => (sp[k] != null ? sp[k] : base);
       const maxGroups = cap('max_groups', s.max_groups_per_day), maxGuests = cap('max_guests', s.max_guests_per_day);
       const maxLarge = cap('max_large', s.max_large_groups_per_day), large = s.large_party_size || 4;
@@ -82,11 +92,11 @@
 
   function view(r) {
     const c = read(KEY, {})[r.slug] || {}, s = c.settings || {};
-    const tpNow = tp(), future = r.date > isoDay(tpNow) || (r.date === isoDay(tpNow) && r.time > tpNow.toISOString().slice(11, 16));
+    const open = r.status === 'confirmed' && r.date >= bizDay();
     return {
       ...r, party_request_count: r.party_request_count || 0, display_name: s.display_name || '', address: s.address || null, phone: s.phone || null,
       contact_note: s.contact_note || null, contact_note_i18n: s.contact_note_i18n || null, profile: c.profile || {},
-      can_cancel: r.status === 'confirmed' && future, can_change: r.status === 'confirmed' && future,
+      can_cancel: open, can_change: open && ((r.party_request_count || 0) < 5 || r.party_request_status === 'pending'),
     };
   }
 
@@ -134,10 +144,9 @@
       }
       if (day.slots.some((x) => x.time === a.p_time && x.left === 0)) fail('這個時段已經訂滿了，請選別的時段或直接來電');
       // 同一支電話或 Email 最多 2 筆還沒到的訂位（同正式）
-      const now = tp(), today = isoDay(now), hm = now.toISOString().slice(11, 16);
       const digits = String(a.p_phone || '').replace(/\D/g, ''), email = String(a.p_email || '').trim().toLowerCase();
       const mine = booked().filter((b) => b.slug === a.p_slug && (b.session || null) === session && b.status === 'confirmed' &&
-        (b.date > today || (b.date === today && b.time > hm)) &&
+        notYet(b.date, b.time) &&
         ((digits && String(b.phone || '').replace(/\D/g, '') === digits) || (email && String(b.email || '').trim().toLowerCase() === email)));
       if (mine.length >= 2) fail('這支電話或 Email 已有 2 筆訂位，請先取消一筆或來電');
       // 同一天同一個時段只收一筆（同正式 ops 0223）
@@ -157,7 +166,7 @@
       return r ? view(r) : null;
     },
     cancel_reservation: (a) => update(a.p_token, (r) => {
-      if (r.status !== 'confirmed') fail('找不到可以取消的訂位');
+      if (r.status !== 'confirmed' || r.date < bizDay()) fail('找不到可以取消的訂位');
       r.status = 'cancelled';
     }),
     request_party_change: (a) => update(a.p_token, (r) => {
@@ -166,7 +175,7 @@
           (r.party_request_count || 0) !== a.p_withdraw_request || r.party !== a.p_party)) {
         fail('PARTY_CHANGED');
       }
-      if (r.status !== 'confirmed') fail('這筆訂位不能更改（可能已取消或已過日期）');
+      if (r.status !== 'confirmed' || r.date < bizDay()) fail('這筆訂位不能更改（可能已取消或已過日期）');
       if (pending && a.p_party === r.party) { r.party_request_status = null; r.requested_party = null; return; }
       if (pending && a.p_party === r.requested_party) return;
       if (a.p_party === r.party) fail('人數和目前一樣');

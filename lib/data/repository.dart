@@ -92,6 +92,10 @@ class StaleWrite implements Exception {
   String toString() => message;
 }
 
+/// 每月固定支出改金額時，那一筆剛被別台改過、刪掉
+const recurringStaleText = '這筆每月固定支出的金額剛剛被改過';
+const recurringGoneText = '這筆每月固定支出剛剛被刪掉了';
+
 /// 資料庫擋下「打開之後被改過」的寫入：換成 [StaleWrite]；其他錯誤回 null
 StaleWrite? staleWriteOf(Object e) {
   final s = e.toString();
@@ -336,6 +340,9 @@ abstract class Repository {
   Future<(double, DateTime)?> rentBarRate(String storeId);
   /// 最近填的租金（損益設定的每月金額）：[month] 那個月或之前最晚的一筆 (金額, 月份)；都沒填＝null（老闆 2026-12-13：沿用到改為止）
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month);
+
+  /// 手機裡存的上次結果：null＝沒讀過；`(null,)`＝讀過，沒有填過租金
+  ((double, DateTime)?,)? peekLatestRent(String storeId, DateTime month) => null;
   /// ops 0206：總覽本月營收圖的打平、營業額目標（每月，元；空白＝不畫）。老闆、店長讀得到，打平只回給老闆；資料庫還沒更新回 null
   Future<BreakevenLines?> breakevenLines(String storeId);
   BreakevenLines? peekBreakevenLines(String storeId) => null;
@@ -358,8 +365,9 @@ abstract class Repository {
   /// 做法是基本金額 0、從那個月起改成填的金額（0090 的逐月金額），不用改資料庫。
   Future<void> saveRecurringExpenseItem(String storeId, RecurringExpenseItem item, {bool isNew = false, DateTime? fromMonth});
   Future<void> deleteRecurringExpenseItem(String itemId);
-  /// 0090：固定支出從某月起改成多少錢（過去月份不變）
-  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount);
+  /// 0090：固定支出從某月起改成多少錢（過去月份不變）。
+  /// [was]＝打開畫面時那個月的金額：現在已經不是這個數字（別台剛改過）就不蓋，丟 [StaleWrite]
+  Future<void> setRecurringAmountFrom(String itemId, DateTime month, double amount, {double? was});
   /// ops 0262（只有老闆）：每月固定支出從 [month] 這個月的帳起列入待匯款（[kind] rent 租金／misc 雜項），
   /// null＝從這個月起不列（之前的月份照舊）。新增時的列入待匯款照 [RecurringExpenseItem.payableKind] 一起存
   Future<void> setRecurringPayable(String storeId, String itemId, String? kind, DateTime month);
@@ -413,6 +421,12 @@ abstract class Repository {
   Future<List<Purchase>> monthPurchases(String storeId, DateTime month);
   /// 匯出用：[fromMonth] 那個月起的每一筆進貨，一頁一頁讀到完（不像 monthPurchases 有筆數上限；Codex P2）
   Future<List<Purchase>> purchasesForExport(String storeId, DateTime fromMonth);
+  /// 每個人的到職日、離職日（ops 0338；只有能排班的人讀得到，只有日期，沒有電話、薪資）：排班不排還沒到職、已經離職的人
+  Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId);
+
+  /// 校對過的月份，哪幾筆進貨的廠商名字跟現在的設定不一樣（ops 0336；進貨 id → 校對當時的名字）
+  Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
+
   /// 這筆進貨的成本算到下個月／改回原本的月份（ops 0187）
   Future<void> setPurchaseNextMonth(String purchaseId, bool on);
   /// 上個月進貨、成本算到這個月的合計（ops 0187；讀不到算 0）
@@ -780,7 +794,9 @@ abstract class Repository {
   Future<StoreHours?> storeHours(String storeId);
 
   /// 改營業時間與公休（只有老闆、只限公版的店）；公休會一起改到訂位設定的每週公休
-  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close});
+  /// [days]：每天不同（ops 0339，只在公版送）；null＝每天一樣，照 [open]、[close]
+  Future<StoreHours> setStoreHours(String storeId,
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days});
   // 手機推播（修改清單 #56、ops 0212；只在公版）：班表公布、自己的班被別人改了
   /// VAPID 公開金鑰；這個環境還沒開推播（或資料庫還沒 0212）回 null，App 顯示「準備中」
   Future<String?> pushPublicKey();
@@ -1204,7 +1220,8 @@ abstract class Repository {
   /// 桌子（客人掃桌上的 QR）
   Future<List<PosTable>> posTables(String storeId);
   /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了
-  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true});
+  /// 新增一張（[id] 是 null）；改的時候只送有給的欄位，別台剛停用、剛改名的不會被舊畫面蓋回去（GPT CR-POS-28）
+  Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）

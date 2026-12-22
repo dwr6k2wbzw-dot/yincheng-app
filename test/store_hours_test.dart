@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/booking_profile.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/repository.dart' show friendlyError;
+import 'package:yincheng_ops/data/reservation_models.dart' show ReservationSettings;
 import 'package:yincheng_ops/data/shift_planner.dart';
 import 'package:yincheng_ops/data/store_hours.dart';
 
@@ -148,6 +149,55 @@ void main() {
 
       final full = [for (var i = 0; i < 8; i++) BookingInfoRow(label: {'zh': '列$i'})];
       expect(identical(syncHoursRow(full, t), full), isTrue);
+    });
+  });
+
+  group('每天營業時間不同、分兩段（ops 0339，2026-12-22）', () {
+    const h = StoreHours(closed: [1], open: '11:30', close: '02:00', days: {
+      2: [('11:30', '14:30'), ('17:30', '21:00')],
+      3: [('11:30', '14:30'), ('17:30', '21:00')],
+      4: [('11:30', '14:30'), ('17:30', '21:00')],
+      5: [('17:30', '02:00')],
+      6: [('17:30', '02:00')],
+    }); // 週日沒寫：照代表的時間
+
+    test('訂位頁那一列：時間一樣的放一行、公休放最後（跟資料庫 app.booking_hours_text 同一套）', () {
+      expect(bookingHoursText(h), {
+        'zh': '週二至週四 11:30～14:30、17:30～21:00\n週五、週六 17:30～02:00\n週日 11:30～02:00\n每週一公休',
+        'en': 'Tue–Thu 11:30–14:30, 17:30–21:00\nFri, Sat 17:30–02:00\nSun 11:30–02:00\nClosed Mon',
+        'ja': '火〜木 11:30～14:30、17:30～21:00\n金・土 17:30～02:00\n日 11:30～02:00\n月曜定休',
+      });
+      expect(weekdaysLabel([1, 2, 4, 6, 7, 5]), '週一、週二、週四至週日');
+    });
+
+    test('一天的時段、摘要、讀資料庫的樣子', () {
+      expect(h.partsOn(1), isEmpty);
+      expect(h.partsOn(7), [('11:30', '02:00')]);
+      expect(h.summary.replaceAll('⁠', ''), '週二至週四 11:30–14:30、17:30–21:00；週五、週六 17:30–02:00（隔天）；週日 11:30–02:00（隔天）・每週一公休');
+      final j = StoreHours.fromJson({'closed': [1], 'open': '11:30', 'close': '02:00', 'days': {'2': [['11:30', '14:30'], ['17:30', '21:00']]}});
+      expect(j.partsOn(2), [('11:30', '14:30'), ('17:30', '21:00')]);
+      expect(StoreHours.fromJson({'closed': [], 'open': '11:00', 'close': '20:00'}).varies, isFalse);
+    });
+
+    test('兩段重疊擋下來；第二段過半夜可以', () {
+      expect(partsOverlap([('11:00', '15:00'), ('14:00', '20:00')]), isTrue);
+      expect(partsOverlap([('11:00', '15:00'), ('17:00', '01:00')]), isFalse);
+      expect(partsOverlap([('11:00', '15:00'), ('17:00', '12:00')]), isTrue);
+      expect(partsOverlap([('11:00', '15:00')]), isFalse);
+    });
+
+    test('訂位時段在營業時間外：照每一天看，拿掉只動那幾天', () {
+      const s = ReservationSettings(storeId: 's', slug: 's', enabled: true, displayName: '店', firstSlot: '12:00',
+          lastSlot: '23:00', slotMinutes: 30, maxGuestsPerSlot: 20, maxParty: 6, daysAhead: 7, sameDayCutoff: '22:00',
+          slotTimes: ['12:00', '18:00', '20:30', '00:30'], weekdaySlotTimes: {6: ['18:00', '01:30']});
+      expect(slotsOutsideByDay(s, h), {2: ['00:30'], 3: ['00:30'], 4: ['00:30'], 5: ['12:00']});
+      expect(weekdaySlotsWithout(s, {5: ['12:00']}), {6: ['18:00', '01:30'], 5: ['00:30', '18:00', '20:30']});
+      expect(weekdaySlotsWithout(s, {6: ['18:00', '01:30']}), isNull, reason: '一個都不剩：請店家重設');
+      expect(partsWithoutSlots(s, h), isEmpty);
+      const lunch = StoreHours(closed: [1, 2, 3, 4, 5], open: '07:00', close: '21:00', days: {
+        6: [('07:00', '10:00'), ('17:00', '21:00')], 7: [('07:00', '10:00'), ('17:00', '21:00')],
+      });
+      expect(partsWithoutSlots(s, lunch), [('07:00', '10:00')], reason: '早上有營業，沒有時段可以訂');
     });
   });
 }

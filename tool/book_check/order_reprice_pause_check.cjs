@@ -24,7 +24,7 @@ async function check(removed) {
   const sent = [], timers = new Map();
   const env = {
     crypto: require('node:crypto').webcrypto,
-    window: {}, location: new URL('https://pos.example/?k=test'), URL, URLSearchParams,
+    window: { scrollTo() {} }, location: new URL('https://pos.example/?k=test'), URL, URLSearchParams,
     history: { pushState() {} }, document: { getElementById: el, addEventListener() {} },
     setTimeout(fn, ms) { timers.set(fn, ms); return fn; },
     clearTimeout(fn) { timers.delete(fn); },
@@ -60,7 +60,7 @@ async function check(removed) {
   await tick();
   env.window.pick('egg');
   el('barGo').onclick();
-  el('onote').value = '少油';
+  el('onote').value = '少油'; el('onote').oninput?.();
   el('send').onclick();
   await tick();
   assert.equal(menus, 2);

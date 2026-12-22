@@ -242,6 +242,10 @@ class _StaffScreenState extends State<StaffScreen> {
       final staffF = repo.staffDirectory(store).then<List<StaffEntry>?>((v) => v, onError: (_) => null);
       final pinsF = repo.pinStatus(store).then<List<PinStatus>?>((v) => v, onError: (_) => null);
       final exemptF = repo.punchExemptIds(store).then<Set<String>?>((v) => v, onError: (_) => null);
+      // 公版：已經排好的調薪（最低工資提醒要看，GPT CR-HR-32）；看不到薪資的人讀到空的
+      final ratesF = AppConfig.selfSignup
+          ? repo.storePayRates(store).then<Map<String, List<PayRate>>>((v) => v, onError: (_) => <String, List<PayRate>>{})
+          : Future.value(const <String, List<PayRate>>{});
       final settingsF = _isOwner
           ? repo.attendanceSettings(store).then<AttendanceSettings?>((v) => v, onError: (_) => null)
           : Future<AttendanceSettings?>.value(null);
@@ -254,9 +258,11 @@ class _StaffScreenState extends State<StaffScreen> {
       final pins = await pinsF;
       final exempt = await exemptF;
       final settings = await settingsF;
+      final rates = await ratesF;
       if (!mounted) return;
       setState(() {
         _people = (r[0] as ShiftMonth).people;
+        _rates = rates;
         _members = r[1] as List<MemberInfo>;
         _invites = r[2] as List<MemberInvite>;
         _staff = staff;
@@ -705,7 +711,7 @@ class _StaffScreenState extends State<StaffScreen> {
     await showInviteCodeDialog(context,
         code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role, roleText: i.label);
     if (revokeErr != null && mounted) {
-      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按 ✕ 取消舊的', error: true);
+      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按「×」取消舊的', error: true);
     }
   }
 
@@ -1003,8 +1009,17 @@ class _StaffScreenState extends State<StaffScreen> {
     final a = s.rateAmount, t = s.ratePayType;
     if (a == null || t == null) return null;
     final today = bizToday();
-    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full');
+    return minWageNote(t, a, s.rateEffectiveFrom ?? today, today: today, fullTime: s.kind == 'full', later: _laterRates(s.personId));
   }
+
+  /// 每個人的薪資紀錄（公版；看不到薪資＝空的）
+  Map<String, List<PayRate>> _rates = const {};
+
+  /// 這個人已經排好、還沒生效的調薪
+  List<LaterRate> _laterRates(String personId) => [
+        for (final r in _rates[personId] ?? const <PayRate>[])
+          if (r.effectiveFrom.isAfter(bizToday())) (from: r.effectiveFrom, type: r.payType, amount: r.amount)
+      ];
 
 
   // 同一個調整日、同一薪別的提醒只顯示一次。未來才生效的薪率另列。
@@ -1019,7 +1034,7 @@ class _StaffScreenState extends State<StaffScreen> {
       final from = e.rateEffectiveFrom ?? today;
       final ref = from.isAfter(today) ? from : today;
       final low = belowMinWage(type, amount, ref, fullTime: e.kind == 'full');
-      final note = low ?? belowNextMinWage(type, amount, ref, fullTime: e.kind == 'full');
+      final note = low ?? belowNextMinWage(type, amount, ref, fullTime: e.kind == 'full', later: _laterRates(p.id));
       if (note == null) continue;
       final label = low != null && from.isAfter(today) ? '${DateFormat('yyyy/M/d').format(from)} 起，$note' : note;
       (groups[(note: label, future: low == null || from.isAfter(today))] ??= []).add(p);
@@ -1621,8 +1636,11 @@ class _StaffScreenState extends State<StaffScreen> {
             tooltip: '已離職、停權的人（不在名單上）',
             // 三個版本都寫字（兩家店其他按鈕只有圖示）：老闆 2026-12-17 要找得到離職、停權的人
             labeled: true,
+            stacked: true,
             onPressed: _loading ? null : _openOffList),
-        appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
+        appBarAction(
+            icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', stacked: true, onPressed: _openImport),
+        if (AppConfig.selfSignup) const SizedBox(width: 8),
       ]),
       // 加人只剩這一個入口：要排班的、只用 App 的（會計、另一位老闆）、自訂身分都從這裡
       floatingActionButton: !showFab || firstStaff
@@ -1702,7 +1720,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     // 長按拖曳調整順序（修改清單 #40；兩家店 2026-12-16 起也一樣）
                     if (shown.length > 1)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2), // 跟上面「○○成員」對齊
                         child: Text('長按人名調整順序，正職在前',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ),

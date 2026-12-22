@@ -14,6 +14,7 @@ import '../widgets/common.dart';
 import '../widgets/from_month.dart';
 import '../widgets/number_field.dart';
 import '../widgets/settings_path.dart';
+import '../widgets/stale_dialog.dart';
 
 /// 損益設定（ops 0169，只有公版、只有老闆）：
 ///   * 還沒有會計科目：選業態套一組常用科目（只放科目，不放金額）
@@ -455,11 +456,20 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   }
 
   // ---------------------------------------------------------------- 每月固定支出
+  /// 這筆要不要提醒還沒選會計科目。公版：沒在用會計科目的店不提醒（每一列都橘字，看起來像出錯；跟總覽同一套，驗收 2026-12-22）
+  bool _missingAccount(RecurringExpenseItem it) =>
+      _accounts.isNotEmpty &&
+      _accountOf(it.accountId) == null &&
+      (!AppConfig.selfSignup || _recurring.any((x) => x.accountId != null));
+
   Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName, DateTime? fromMonth}) async {
     final isNew = it == null;
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
+    // 公版在這裡就能改金額，從這個月起生效（原本要繞到總覽才改得到，選 0 又被擋；GPT CR-AC-15）
+    final editFrom = isNew || !AppConfig.selfSignup ? null : (widget.fixedCosts ? _month : bizMonth());
+    var wasAmount = it?.amountFor(editFrom ?? DateTime.now());
     final amount = TextEditingController(
-        text: it == null ? '' : it.amount.round().toString());
+        text: it == null ? '' : wasAmount!.round().toString());
     final note = TextEditingController(text: it?.note ?? '');
     var category = it?.category ?? 'misc';
     String? accountId = it?.accountId;
@@ -483,12 +493,20 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
             set(() => err = '請填名稱');
             return;
           }
-          if (isNew && (amt == null || amt < 0)) {
+          if ((isNew || editFrom != null) && (amt == null || amt < 0)) {
             set(() => err = '請填每月金額（0 以上）');
             return;
           }
           set(() => saving = true);
           try {
+            // 金額先存：打開之後被別台改過就整筆不存，不會蓋掉（Codex P1）
+            if (editFrom != null) {
+              final v = amountOf(amount.text, wasAmount);
+              if (v != wasAmount) {
+                await _repo.setRecurringAmountFrom(it!.id, editFrom, v, was: wasAmount);
+                wasAmount = v; // 後面那步沒存成、再按一次儲存時，不要把自己剛改的當成別人改的
+              }
+            }
             await _repo.saveRecurringExpenseItem(
               _store,
               RecurringExpenseItem(
@@ -515,6 +533,10 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               // 面板在儲存中被拉下來關掉了：照樣重新讀，免得以為沒存又新增一次（每月重複扣）
               await _load();
             }
+          } on StaleWrite catch (st) {
+            if (!c.mounted) return;
+            set(() => saving = false);
+            if (await showStaleDialog(c, st, reloadLabel: '關掉重新打開') && c.mounted) Navigator.pop(c, 'saved');
           } catch (e) {
             if (c.mounted) {
               set(() {
@@ -551,13 +573,18 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                       onChanged: (_) => set(() => err = null),
                     ),
                     const SizedBox(height: 12),
-                    if (isNew)
+                    if (isNew || editFrom != null)
                       TextField(
+                        key: const Key('pl-recurring-amount'),
                         controller: amount,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: '每月金額', prefixText: 'NT\$ '),
+                        decoration: InputDecoration(
+                            labelText: '每月金額', prefixText: 'NT\$ ',
+                            helperText: editFrom == null
+                                ? null
+                                : '改了從 ${editFrom.month} 月起生效，之前的月份不變；不用了就填 0',
+                            helperMaxLines: 2),
                         onChanged: (_) => set(() => err = null),
                       )
                     else
@@ -654,7 +681,9 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
         builder: (c) => AlertDialog(
           title: Text('刪除「${it.name}」？'),
           content:
-              const Text('每個月都不會再自動帶入（包括過去的月份）。只想從某個月起不算，請到總覽把那個月起的金額改成 0。'),
+              Text(AppConfig.selfSignup
+                  ? '每個月都不會再自動帶入（包括過去的月份）。只想從這個月起不算，請把金額改成 0。'
+                  : '每個月都不會再自動帶入（包括過去的月份）。只想從某個月起不算，請到總覽把那個月起的金額改成 0。'),
           actions: [
             TextButton(
                 onPressed: () => Navigator.pop(c, false),
@@ -690,7 +719,14 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: widget.fixedCosts ? _fixedChildren() : [
+                children: widget.fixedCosts ? _fixedChildren() : AppConfig.selfSignup ? [
+                  // 公版：老闆會改的放前面；會計科目十幾列，只有匯出給會計才用到，放最後（操作驗收 2026-12-22）
+                  _taxCard(),
+                  const SizedBox(height: 12),
+                  _recurringCard(),
+                  const SizedBox(height: 12),
+                  if (_accounts.isEmpty) _templateCard() else _accountsCard(),
+                ] : [
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                   const SizedBox(height: 12),
                   // 損益表抬頭在「店家資料」（老闆 2026-12-12）；公版的手續費率在「收款方式與營收分類」
@@ -1164,13 +1200,12 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                           Text(it.name,
                               style: const TextStyle(fontSize: AppType.body)),
                           Text(
-                              '${ExpenseItem.categoryLabels[it.category] ?? it.category}・${_accountOf(it.accountId)?.name ?? (_accounts.isEmpty ? '' : '未選會計科目')}',
+                              [
+                                ExpenseItem.categoryLabels[it.category] ?? it.category,
+                                if (_accountOf(it.accountId)?.name case final name?) name else if (_missingAccount(it)) '未選會計科目',
+                              ].join('・'),
                               style: TextStyle(
-                                  color: _accounts.isNotEmpty &&
-                                          _accountOf(it.accountId) == null
-                                      ? AppColors.warn
-                                      : AppColors.muted,
-                                  fontSize: AppType.caption)),
+                                  color: _missingAccount(it) ? AppColors.warn : AppColors.muted, fontSize: AppType.caption)),
                         ]),
                   ),
                   Text(ntd(it.amountFor(now)),

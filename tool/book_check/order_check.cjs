@@ -284,6 +284,46 @@ async function page(b, url, routes) {
     await p.close();
   }
 
+  console.log('第 7 批：完成＝可以來拿、購物車的稱呼備註、明確失敗解鎖（GPT CR-POS-18、24、25）');
+  {
+    const EGG = '[data-item="00000000-0000-4000-8000-000000000001"]';
+    let step = 0, ready = new Date().toISOString();
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_menu_public') return [200, MENU];
+      if (fn === 'pos_order_place') { step++; return step === 1 ? [503, { message: 'upstream' }] : step === 2 ? [400, { message: 'POS_BUSY：店裡單子太多了，請稍後再點或到櫃檯點' }] : [200, { number: 8, view_key: 'vk2', total: 60 }]; }
+      return [200, { store: '測試早餐', number: 8, dine: 'out', table: null, status: 'closed', make_status: 'served', pay_status: 'paid', total: 60, items: [], created_at: ready, ready_at: ready }];
+    });
+    await p.waitForSelector('[data-item]');
+    await p.locator(EGG).click();
+    await p.locator('#barGo').click();
+    await p.fill('#gname', '林小姐'); await p.fill('#gtail', '1234'); await p.fill('#onote', '不要筷子');
+    await p.locator('#x').click();
+    await p.locator(EGG).click();
+    await p.locator('#barGo').click();
+    ok([await p.inputValue('#gname'), await p.inputValue('#gtail'), await p.inputValue('#onote')].join() === '林小姐,1234,不要筷子', '關掉購物車再加一份：稱呼、末四碼、備註還在');
+    await p.locator('#send').click();
+    await p.waitForFunction(() => document.querySelector('#cerr').textContent.includes('不確定'));
+    await p.locator('#send').click();
+    await p.waitForFunction(() => document.querySelector('#cerr').textContent.includes('單子太多'));
+    ok(await p.locator('[data-p]').first().isEnabled() && await p.locator('#giveup').count() === 0, '再送時店家清楚說沒收：購物車解鎖');
+    await p.locator('#send').click();
+    await p.waitForSelector('.state');
+    ok((await p.locator('.state').textContent()) === '做好了，請到櫃檯取餐', '店家按完成：叫客人來拿，不寫已取餐');
+    const n0 = calls.filter((c) => c.fn === 'pos_order_view').length;
+    await p.waitForTimeout(10600);
+    ok(calls.filter((c) => c.fn === 'pos_order_view').length > n0, '還會繼續更新');
+    await p.locator('#again').click();
+    await p.waitForSelector('[data-item]');
+    await p.locator(EGG).click();
+    await p.locator('#barGo').click();
+    ok([await p.inputValue('#gname'), await p.inputValue('#gtail'), await p.inputValue('#onote')].join('') === '', '下一張單：稱呼、備註是空白的');
+    ready = new Date(Date.now() - 40 * 60e3).toISOString();
+    await p.goto(`http://localhost:${port}/order/?k=storekey&v=vk2`);
+    await p.waitForSelector('.state');
+    ok((await p.locator('.state').textContent()).includes('謝謝光臨'), '做好半小時以後：謝謝光臨');
+    await p.close();
+  }
+
   await b.close();
   console.log(fail ? `失敗 ${fail} 項` : '全部通過');
   process.exit(fail ? 1 : 0);

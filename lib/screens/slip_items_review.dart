@@ -20,7 +20,11 @@ class SlipItemsReview extends StatelessWidget {
     required this.onChanged,
     this.enabled = true,
     this.photo = true,
+    this.known = const [],
   });
+
+  /// 以前進過的品項（進貨單價表）：打品名時列出來，選了單位、單價自動帶入（操作驗收 2026-12-22）
+  final List<ItemQuote> known;
 
   /// 不含「其他差額」那一行
   final List<PurchaseItem> items;
@@ -33,7 +37,7 @@ class SlipItemsReview extends StatelessWidget {
 
   Future<void> _edit(BuildContext context, int? index) async {
     final old = index == null ? null : items[index];
-    final r = await showDialog<_EditResult>(context: context, builder: (c) => _ItemDialog(item: old));
+    final r = await showDialog<_EditResult>(context: context, builder: (c) => _ItemDialog(item: old, known: known));
     if (r == null) return;
     final next = [for (final it in items) it.copy()];
     if (r.delete) {
@@ -139,7 +143,8 @@ class _EditResult {
 }
 
 class _ItemDialog extends StatefulWidget {
-  const _ItemDialog({this.item});
+  const _ItemDialog({this.item, this.known = const []});
+  final List<ItemQuote> known;
   final PurchaseItem? item;
 
   @override
@@ -162,6 +167,21 @@ class _ItemDialogState extends State<_ItemDialog> {
     _price.dispose();
     super.dispose();
   }
+
+  /// 打的字對得到、又還沒整個一樣的，最多列 4 個（改既有的那一行不列）
+  Iterable<ItemQuote> _matches() {
+    final q = _name.text.trim().toLowerCase();
+    if (widget.item != null || q.isEmpty) return const [];
+    return widget.known.where((x) => !x.hidden && x.name.toLowerCase().contains(q) && x.name != _name.text.trim()).take(4);
+  }
+
+  void _use(ItemQuote q) => setState(() {
+        _name.text = q.name;
+        _name.selection = TextSelection.collapsed(offset: q.name.length);
+        if (_unit.text.trim().isEmpty) _unit.text = q.unit ?? '';
+        if (_price.text.trim().isEmpty) _price.text = _qtyText(q.price);
+        _nameErr = null;
+      });
 
   void _save() {
     final name = _name.text.trim();
@@ -202,8 +222,19 @@ class _ItemDialogState extends State<_ItemDialog> {
             controller: _name,
             autofocus: widget.item == null,
             maxLength: 80,
+            onChanged: widget.known.isEmpty ? null : (_) => setState(() {}),
             decoration: InputDecoration(labelText: '品名', errorText: _nameErr, counterText: ''),
           ),
+          for (final q in _matches())
+            ListTile(
+              key: Key('slip-item-known-${q.key}'),
+              dense: true,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              title: Text(q.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              trailing: Text('上次 ${ntdExact(q.price)}${q.unit == null ? '' : '／${q.unit}'}',
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              onTap: () => _use(q),
+            ),
           const SizedBox(height: 10),
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Expanded(

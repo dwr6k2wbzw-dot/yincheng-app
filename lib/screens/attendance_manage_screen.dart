@@ -966,7 +966,7 @@ class _KioskTabState extends State<_KioskTab> {
         future: _future,
         builder: (context, snap) => ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
           const InfoLine(
-              text: '店裡共用的帳號登入，第一頁就是密碼打卡',
+              text: AppConfig.selfSignup ? '把店裡的平板設成打卡機，員工輸入密碼就能打卡' : '店裡共用的帳號登入，第一頁就是密碼打卡',
               icon: Icons.info_outline,
               detail: '員工在店裡的平板或手機輸入自己的 4 位數打卡密碼，再按「上班」或「下班」（系統猜的那顆先亮；同店密碼不能重複），時間一律是伺服器時間。連錯 5 次鎖 1 分鐘。10 分鐘內再按同一種算重複，等你確認。'
                   '打卡密碼：「新增員工」時自動產生，同一個人各家店都一樣；忘記或想換，由店長在「員工」點人重設（店長的由老闆設）。'),
@@ -1581,7 +1581,7 @@ Future<bool> editStaffPayRate(
   final last = DateTime(bizToday().year + 2, 12, 31);
   // 填錯時寫在欄位下面（試用報告 2026-12-04：金額空白、勞退自提超過 6 時按「新增」完全沒反應，以為存不了）
   String? amountErr, insuredErr, pensionErr;
-  // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。是這個人最新的一筆，才看「現在」「下次調整後」
+  // 公版：低於最低工資時在金額下面提醒（不擋存檔，#17）。「現在」「下次調整後」照那天實際用的那一筆比
   String? wageNote() {
     final a = double.tryParse(amount.text.trim());
     if (!AppConfig.selfSignup || a == null || a <= 0) return null;
@@ -1591,7 +1591,10 @@ Future<bool> editStaffPayRate(
       from,
       today: bizToday(),
       fullTime: entry.kind == 'full',
-      latest: !others.any((x) => x.id != old?.id && x.effectiveFrom.isAfter(from)),
+      later: [
+        for (final x in others)
+          if (x.id != old?.id && x.effectiveFrom.isAfter(from)) (from: x.effectiveFrom, type: x.payType, amount: x.amount)
+      ],
     );
   }
 

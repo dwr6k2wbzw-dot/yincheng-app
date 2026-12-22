@@ -266,8 +266,10 @@ class ShiftPlanCard extends StatelessWidget {
                 ? showReadOnlyNotice(context)
                 : go(ShiftAutoPlanScreen(membership: membership, month: viewMonth, markBg: markBg))),
       if (manager && showRequest)
-        tile(Icons.campaign_outlined, '在 LINE 群組提醒大家填指休',
-            '發一則到工作群組（一個月份最多 2 次）', () => _remind(context)),
+        // 公版：還沒接 LINE 的店也用得到（打開的視窗可以複製文字），標題不要只寫 LINE（操作驗收 2026-12-22）
+        tile(Icons.campaign_outlined, AppConfig.selfSignup ? '提醒大家填指休' : '在 LINE 群組提醒大家填指休',
+            AppConfig.selfSignup ? '發到 LINE 工作群組，或複製文字自己貼' : '發一則到工作群組（一個月份最多 2 次）',
+            () => _remind(context)),
       if (showAuto)
         tile(
             Icons.tune,
@@ -666,9 +668,13 @@ class _ShiftRequestScreenState extends State<ShiftRequestScreen> {
     );
   }
 
-  // 特別日子有設要人（公休那天另外開）就不算公休，跟自動排班一樣（Codex P2，#412 補審）
-  bool _isClosed(int day) =>
-      _closed.contains(DateTime(_month.year, _month.month, day).weekday) && (_setup?.specialDays[day] ?? 0) <= 0;
+  // 特別日子有設要人（公休那天另外開）就不算公休，跟自動排班一樣（Codex P2，#412 補審）；
+  // 某一天公休（要 0 人，見 shiftPlanSetupWithHours）也算公休：不然那天還劃得了特休、扣一天（GPT CR-HR-28）
+  bool _isClosed(int day) {
+    final need = _setup?.specialDays[day];
+    return need != null ? need <= 0 : _closed.contains(DateTime(_month.year, _month.month, day).weekday);
+  }
+
   static String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
 
   Map<int, Set<String>> get _taken =>
@@ -2649,7 +2655,10 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
               : ListView(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 40),
                       children: [
-                          Text('$_storeName 的清單，只影響這家店。點一項可以修改；已經排進班表的班別不能改時段、不能刪（過去的時數會跟著變），可以停用。',
+                          // 公版寫短一點（操作驗收 2026-12-22：「示範酒吧 的清單」、一句塞五件事）
+                          Text(AppConfig.selfSignup
+                                  ? '點一項可以修改。已經排進班表的不能改時段、不能刪，可以停用。'
+                                  : '$_storeName 的清單，只影響這家店。點一項可以修改；已經排進班表的班別不能改時段、不能刪（過去的時數會跟著變），可以停用。',
                               style: TextStyle(
                                   color: AppColors.muted,
                                   fontSize: AppType.small)),
@@ -2658,7 +2667,9 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                           if (!StoreFeatures.ofStore(_store).shiftCodes) ...[
                             SectionCard(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                const Text('上班（V）、O 幾點到幾點', style: TextStyle(fontWeight: FontWeight.w600)),
+                                // 公版的班表沒有 O，標題、按鈕不寫（操作驗收 2026-12-22）
+                                const Text(AppConfig.selfSignup ? '「上班」是幾點到幾點' : '上班（V）、O 幾點到幾點',
+                                    style: TextStyle(fontWeight: FontWeight.w600)),
                                 const SizedBox(height: 4),
                                 Text('打卡比對遲到早退、薪資算時數都照這個。平常一組，週五六可以另外設。',
                                     style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
@@ -2667,7 +2678,7 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                                   key: const Key('marks-vo-times'),
                                   onPressed: () => editShiftMarkTimes(context, _store),
                                   icon: const Icon(Icons.schedule, size: 18),
-                                  label: const Text('設定 V、O 的時間'),
+                                  label: const Text(AppConfig.selfSignup ? '設定上班時間' : '設定 V、O 的時間'),
                                 ),
                               ]),
                             ),
@@ -2675,7 +2686,9 @@ class _ShiftMarkOptionsScreenState extends State<ShiftMarkOptionsScreen> {
                           ],
                           _section(
                               '班別',
-                              '點格子排班時可以選的班別代碼（例 A＝09:00-17:00）${StoreFeatures.ofStore(_store).shiftCodes ? '；時數照時段算' : ''}',
+                              AppConfig.selfSignup
+                                  ? '排班時點格子可以選的班，例如早班 09:00～17:00'
+                                  : '點格子排班時可以選的班別代碼（例 A＝09:00-17:00）${StoreFeatures.ofStore(_store).shiftCodes ? '；時數照時段算' : ''}',
                               o.allCodes,
                               code: true),
                           const SizedBox(height: 10),

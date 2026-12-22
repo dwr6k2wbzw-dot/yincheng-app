@@ -170,7 +170,20 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   String _email = Uri.base.queryParameters['as'] ?? '';
   int _seq = 0;
 
-  final _categories = [
+  /// 範例資料的類別：兩家店的示範照正式資料庫（舊類別停用、顯示併入）；公版的店沒有舊報表，
+  /// 範例酒吧只放酒水、餐食、雜項，設定頁才不會列出一長串「已停用」（操作驗收 2026-12-22）
+  static String _seedCat(String code) => !AppConfig.selfSignup
+      ? code
+      : const {
+          'liquor_monthly': 'yc_drink', 'liquor_cash': 'yc_drink', 'fruit': 'yc_drink', 'ice': 'yc_drink',
+          'bar_misc': 'yc_misc', 'food': 'yc_food', 'petty_misc': 'yc_misc',
+        }[code] ?? code;
+
+  late final _categories = [
+    for (final c in _allCategories)
+      if (!AppConfig.selfSignup || c.displayAs == null) c,
+  ];
+  static final _allCategories = [
     // 0048：可選只有 酒水／餐食／雜項；舊類別停用、顯示併入（與正式資料庫相同）
     CostCategory.full(
       'yc_drink',
@@ -258,11 +271,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     ),
   ];
   final _suppliers = [
-    Supplier('s1', '示範酒商A', 'liquor_monthly'),
-    Supplier('s2', '示範酒商B', 'liquor_monthly'),
-    Supplier('s3', '示範水果行', 'fruit'),
-    Supplier('s4', '示範冷凍食品', 'food'),
-    Supplier('s5', '示範食材行', 'food'),
+    Supplier('s1', '示範酒商A', _seedCat('liquor_monthly')),
+    Supplier('s2', '示範酒商B', _seedCat('liquor_monthly')),
+    Supplier('s3', '示範水果行', _seedCat('fruit')),
+    Supplier('s4', '示範冷凍食品', _seedCat('food')),
+    Supplier('s5', '示範食材行', _seedCat('food')),
   ];
   final _products = [
     Product(
@@ -306,16 +319,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       by: '示範兼職',
     ),
   };
+  /// 營業日往前 n 天。跟畫面一樣照台北時間：手機不在台灣時區時，「今天盤過」會變成昨天、又被列成該盤
   static DateTime _daysAgo(int n) {
-    final t = DateTime.now().subtract(Duration(hours: 6, days: n));
-    return DateTime(t.year, t.month, t.day);
+    final t = bizToday();
+    return DateTime(t.year, t.month, t.day - n);
   }
 
   late final List<Purchase> _purchases = [
     Purchase(
       id: 'x1',
       purchaseDate: DateTime(2026, 9, 25),
-      categoryCode: 'liquor_monthly',
+      categoryCode: _seedCat('liquor_monthly'),
       supplierName: '示範酒商',
       amount: 2000,
       paidBy: 'vendor',
@@ -325,7 +339,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x2',
       purchaseDate: DateTime(2026, 9, 24),
-      categoryCode: 'food',
+      categoryCode: _seedCat('food'),
       supplierName: null,
       memo: '示範食材',
       amount: 3000,
@@ -336,7 +350,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x3',
       purchaseDate: DateTime(2026, 9, 30),
-      categoryCode: 'petty_misc',
+      categoryCode: _seedCat('petty_misc'),
       memo: '運費',
       amount: 300,
       paidBy: 'petty_cash',
@@ -347,7 +361,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x4',
       purchaseDate: DateTime(2026, 9, 12),
-      categoryCode: 'food',
+      categoryCode: _seedCat('food'),
       supplierName: '示範水果行',
       amount: 1200,
       paidBy: 'vendor',
@@ -357,7 +371,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x5',
       purchaseDate: DateTime(2026, 9, 26),
-      categoryCode: 'food',
+      categoryCode: _seedCat('food'),
       supplierName: '示範水果行',
       amount: 800,
       paidBy: 'vendor',
@@ -367,7 +381,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x6',
       purchaseDate: DateTime(2026, 9, 18),
-      categoryCode: 'liquor_monthly',
+      categoryCode: _seedCat('liquor_monthly'),
       supplierName: '示範酒商',
       amount: 5400,
       paidBy: 'vendor',
@@ -377,7 +391,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x8',
       purchaseDate: DateTime(2026, 9, 20),
-      categoryCode: 'liquor_monthly',
+      categoryCode: _seedCat('liquor_monthly'),
       supplierName: '示範酒商(退酒)',
       amount: -580,
       paidBy: 'vendor',
@@ -387,7 +401,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     Purchase(
       id: 'x7',
       purchaseDate: DateTime(2026, 9, 20),
-      categoryCode: 'food',
+      categoryCode: _seedCat('food'),
       supplierName: '示範肉品行',
       amount: 4600,
       paidBy: 'vendor',
@@ -638,7 +652,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
               VendorSlipLine(2, 'A02', '示範蘇打水 24入', 1, '箱', 400, 400),
             ],
           )
-          ..categoryCode = 'liquor_monthly'
+          ..categoryCode = _seedCat('liquor_monthly')
           ..filer = '阿明',
         VendorSlip(
           'v2',
@@ -648,7 +662,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           850,
           null,
           [VendorSlipLine(1, null, '示範牛肉片', 2, '包', 425, 850)],
-        )..categoryCode = 'food',
+        )..categoryCode = _seedCat('food'),
         VendorSlip(
             'v3',
             '示範雜貨',
@@ -658,7 +672,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             null,
             [],
           )
-          ..categoryCode = 'petty_misc'
+          ..categoryCode = _seedCat('petty_misc')
           ..paidBy = 'petty_cash'
           ..filer = '阿凱',
       ];
@@ -2022,7 +2036,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       for (final r in board.reminders)
         if (r.createdBy != _myUid)
         AppNotification(
-            id: id++, kind: 'reminder', title: '新提醒', body: r.title, refId: r.id, actorName: _myName, createdAt: r.startDate),
+            id: id++, kind: 'reminder', title: '新提醒', body: r.title, refId: r.id,
+            // 範例提醒是店長建的；原本寫成自己、時間是 1/1 00:00（操作驗收 2026-12-22）
+            actorName: r.id == 'seed-rem' ? '示範店長' : _myName,
+            createdAt: r.id == 'seed-rem' ? DateTime.now().subtract(const Duration(days: 3)) : r.startDate),
       ...web,
       ..._sampleReservationEvents(storeId),
     ];
@@ -2926,6 +2943,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
+  ((double, DateTime)?,)? peekLatestRent(String storeId, DateTime month) => null;
+
+  @override
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
     if (_isStaff) return null;
     for (var back = 0; back < 120; back++) {
@@ -3304,7 +3324,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<(double, DateTime)?> rentBarRate(String storeId) async {
     final now = DateTime.now();
-    return storeId == 'xc' ? (0.05, DateTime(now.year, now.month)) : null;
+    // 公版的店沒有這種租金（小城外專用），示範咖啡館照一般的每月房租
+    return storeId == 'xc' && !AppConfig.selfSignup ? (0.05, DateTime(now.year, now.month)) : null;
   }
   // ops 0142 示範：隱城的科目（照老闆的損益表）；自己開的新店（demo-new）一開始沒有科目（ops 0169）
   final _plAccounts = <String, List<PlAccount>>{};
@@ -3317,7 +3338,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           ('租金支出-租賃稅', 'rent', null),
           ('租金支出-租賃補充保費', 'rent', null),
           ('水電瓦斯費', 'misc', null),
-          ('租金支出-ICHEF', 'rent', null),
+          (AppConfig.selfSignup ? 'POS 月租' : '租金支出-ICHEF', AppConfig.selfSignup ? 'misc' : 'rent', null),
           ('其他費用-垃圾清運費', 'misc', null),
           ('其他費用-雜項', 'misc', 'purchase_misc'),
           ('職工福利', 'payroll', null),
@@ -3447,14 +3468,19 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> setRecurringAmountFrom(
     String itemId,
     DateTime month,
-    double amount,
-  ) async {
+    double amount, {
+    double? was,
+  }) async {
     _roGuard();
     if (_isStaff) throw Exception('message: 沒有權限,');
+    if (was != null && !_recurring.values.any((l) => l.any((e) => e.id == itemId))) {
+      throw const StaleWrite(recurringGoneText);
+    }
     for (final l in _recurring.values) {
       final i = l.indexWhere((e) => e.id == itemId);
       if (i < 0) continue;
       final e = l[i];
+      if (was != null && e.amountFor(month) != was) throw const StaleWrite(recurringStaleText);
       l[i] = RecurringExpenseItem(
         id: e.id,
         name: e.name,
@@ -4105,6 +4131,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           )
           .toList()
         ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+
+  @override
+  Future<Map<String, ({DateTime? hire, DateTime? leave})>> shiftPeopleDates(String storeId) async => {
+        for (final s in await staffDirectory(storeId))
+          if (s.hireDate != null || s.leaveDate != null) s.personId: (hire: s.hireDate, leave: s.leaveDate),
+      };
+
+  @override
+  Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
 
   @override
   Future<void> setPurchaseNextMonth(String purchaseId, bool on) async {
@@ -5926,6 +5961,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   // 公版的兩家範例店一開始就有營業時間，跟範例訂位頁寫的一樣（掌櫃功能測試 #8：兩邊對得上）
   final Map<String, (String, String)?> _demoHours =
       AppConfig.selfSignup ? {'yc': ('19:00', '01:00'), 'xc': ('08:00', '18:00')} : {};
+  final Map<String, Map<int, List<HoursPart>>> _demoHoursByDay = {}; // 每天不同（ops 0339）
   List<int> _closedOf(String storeId) {
     final row = _resRow(storeId);
     final raw = row != null ? row['closed_weekdays'] as List? : _demoClosed[storeId];
@@ -5935,11 +5971,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<StoreHours?> storeHours(String storeId) async {
     final h = _demoHours[storeId];
-    return StoreHours(closed: _closedOf(storeId), open: h?.$1, close: h?.$2, saas: AppConfig.selfSignup);
+    return StoreHours(closed: _closedOf(storeId), open: h?.$1, close: h?.$2,
+        days: h == null ? const {} : _demoHoursByDay[storeId] ?? const {}, saas: AppConfig.selfSignup);
   }
 
   @override
-  Future<StoreHours> setStoreHours(String storeId, {required List<int> closed, String? open, String? close}) async {
+  Future<StoreHours> setStoreHours(String storeId,
+      {required List<int> closed, String? open, String? close, Map<int, List<HoursPart>>? days}) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 300));
     if (_isStaff || _isManager) throw Exception('message: 只有老闆可以改營業時間與公休,');
@@ -5947,11 +5985,29 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final c = closed.toSet().toList()..sort();
     if (c.any((d) => d < 1 || d > 7)) throw Exception('message: STORE_HOURS_DAY：公休要選星期一到星期日,');
     if (c.length >= 7) throw Exception('message: STORE_HOURS_ALL_CLOSED：不能每天都公休,');
+    // 每天不同（ops 0339）：公休的拿掉；每天都一樣、一段的照原本的存法；開門打烊存最早、最晚
+    Map<int, List<HoursPart>>? by;
+    if (days != null) {
+      by = {};
+      for (var d = 1; d <= 7; d++) {
+        if (c.contains(d)) continue;
+        final parts = [...?days[d]]..sort((a, b) => a.$1.compareTo(b.$1));
+        if (parts.isEmpty) throw Exception('message: STORE_HOURS_MISSING：${weekdayName(d)}還沒填營業時間（沒有營業請設成公休）,');
+        if (partsOverlap(parts)) throw Exception('message: STORE_HOURS_OVERLAP：${weekdayName(d)}的兩段時間重疊了,');
+        by[d] = parts;
+      }
+      int end(HoursPart p) => minutesOf(p.$2) + (p.$2.compareTo(p.$1) <= 0 ? 1440 : 0);
+      final all = [for (final l in by.values) ...l];
+      open = ([for (final p in all) p.$1]..sort()).first;
+      close = ([...all]..sort((a, b) => end(b).compareTo(end(a)))).first.$2;
+      if (by.values.every((l) => l.length == 1 && l.first == all.first)) by = null;
+    }
     if ((open == null) != (close == null)) throw Exception('message: STORE_HOURS_PAIR：開門、打烊時間要一起填,');
     if (open != null && open == close) throw Exception('message: STORE_HOURS_SAME：開門跟打烊不能是同一個時間,');
     final hadHours = _demoHours[storeId] != null;
     _demoClosed[storeId] = c;
     _demoHours[storeId] = open == null ? null : (open, close!);
+    by == null ? _demoHoursByDay.remove(storeId) : _demoHoursByDay[storeId] = by;
     if (_resRow(storeId) != null) _demoResSettings.putIfAbsent(storeId, () => {})['closed_weekdays'] = c;
     _syncHoursRow(storeId, drop: hadHours && open == null);
     if (_resRow(storeId) != null) await _republishBooking(storeId);
@@ -5962,7 +6018,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   void _syncHoursRow(String storeId, {bool drop = false}) {
     if (!AppConfig.selfSignup) return;
     final h = _demoHours[storeId];
-    final text = h == null ? null : bookingHoursText(StoreHours(closed: _closedOf(storeId), open: h.$1, close: h.$2));
+    final text = h == null
+        ? null
+        : bookingHoursText(StoreHours(
+            closed: _closedOf(storeId), open: h.$1, close: h.$2, days: _demoHoursByDay[storeId] ?? const {}));
     final p = _demoProfiles[storeId] ?? _defaultProfileOf(storeId);
     if (p == null) {
       if (text != null) _demoProfiles[storeId] = BookingProfile(infoRows: syncHoursRow(const [], text));
@@ -7359,7 +7418,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       status: seated != null ? 'arrived' : 'confirmed',
       source: walkIn ? 'app' : 'web',
       createdAt: now,
-      tableIds: tables,
+      tableIds: [for (final t in tables) _tid(storeId, t)],
       seatedAt: seated,
       clearedAt: cleared,
       walkIn: walkIn,
@@ -7369,9 +7428,30 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     // 公版「示範咖啡館」白天營業：時段照咖啡廳往前挪（10:00 起），其他一樣
     final cafe = _cafeDemo(storeId);
     String t(String night) => cafe ? const {'19:00': '10:00', '19:30': '10:30', '20:00': '12:00', '20:30': '13:30', '21:00': '14:00', '21:30': '15:00'}[night]! : night;
-    // 咖啡館在營業時間外打開示範：前兩組當作早上準時入座、已經清桌（不要畫成從早上坐到現在）
-    final cafeClosed = cafe && (now.hour < 10 || now.hour >= 17);
     DateTime at(String hhmm, int plus) => day.add(Duration(hours: int.parse(hhmm.substring(0, 2)), minutes: int.parse(hhmm.substring(3)) + plus));
+    if (AppConfig.selfSignup) {
+      // 公版的示範：照現在幾點擺狀態，還沒到時間的就是還沒到。原本不管幾點，前兩組都是「剛入座」，
+      // 中午打開酒吧的示範會看到 19:00 的訂位寫「11:30 入座」（操作驗收 2026-12-22）
+      Reservation seat(int i, String slot, int party, String name, List<String> tables,
+          {required int late, required int stay, bool walkIn = false, String? note, String? ref}) {
+        final inAt = at(t(slot), late), outAt = at(t(slot), late + stay);
+        return mk(i, t(slot), party, name, tables,
+            seated: now.isBefore(inAt) ? null : inAt,
+            cleared: now.isBefore(outAt) ? null : outAt,
+            walkIn: walkIn, note: note, ref: ref);
+      }
+
+      final stay = cafe ? 75 : 130;
+      return [
+        seat(1, '19:00', 2, '林小姐', ['A1', 'A2'], late: 5, stay: stay, ref: 'google'),
+        seat(2, '19:30', 4, '陳先生', ['S1'], late: 3, stay: stay, note: '慶生，要蛋糕盤', ref: 'ig'),
+        seat(3, '20:00', 2, '王先生', ['A5'], late: 2, stay: stay, ref: 'google'),
+        seat(4, '20:30', 3, 'Kenji', ['S3'], late: 6, stay: stay),
+        // 現場客一進來就入座：時間還沒到就還沒有這一組
+        if (!now.isBefore(at(t('21:00'), 0))) seat(5, '21:00', 1, '現場', ['A8'], late: 0, stay: 60, walkIn: true),
+        mk(6, t('21:30'), 2, '張小姐', const []),
+      ];
+    }
     return [
       mk(
         1,
@@ -7379,8 +7459,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         2,
         '林小姐',
         ['A1', 'A2'],
-        seated: cafeClosed ? at(t('19:00'), 5) : now.subtract(const Duration(minutes: 40)),
-        cleared: cafeClosed ? at(t('19:00'), 70) : null,
+        seated: now.subtract(const Duration(minutes: 40)),
         ref: 'google',
       ),
       mk(
@@ -7389,19 +7468,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         4,
         '陳先生',
         ['S1'],
-        seated: cafeClosed ? at(t('19:30'), 3) : now.subtract(const Duration(minutes: 15)),
-        cleared: cafeClosed ? at(t('19:30'), 95) : null,
+        seated: now.subtract(const Duration(minutes: 15)),
         note: '慶生，要蛋糕盤',
         ref: 'ig',
       ),
-      // 咖啡館打烊後看：中午這幾組也已經來過、清桌了
-      mk(3, t('20:00'), 2, '王先生', ['A5'], ref: 'google',
-          seated: cafeClosed ? at(t('20:00'), 2) : null, cleared: cafeClosed ? at(t('20:00'), 60) : null),
-      mk(4, t('20:30'), 3, 'Kenji', ['S3'],
-          seated: cafeClosed ? at(t('20:30'), 6) : null, cleared: cafeClosed ? at(t('20:30'), 80) : null),
+      mk(3, t('20:00'), 2, '王先生', ['A5'], ref: 'google'),
+      mk(4, t('20:30'), 3, 'Kenji', ['S3']),
       // 現場客一進來就入座（同正式版；掌櫃功能測試 #14：示範的現場客原本是「已確認」）
-      mk(5, t('21:00'), 1, '現場', ['A8'], walkIn: true,
-          seated: at(t('21:00'), 0), cleared: cafeClosed ? at(t('21:00'), 45) : null),
+      mk(5, t('21:00'), 1, '現場', ['A8'], walkIn: true, seated: at(t('21:00'), 0)),
       mk(6, t('21:30'), 2, '張小姐', const []),
     ];
   }
@@ -7602,17 +7676,30 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             status != 'cancelled' ||
             (values.containsKey('hidden_at') && values['hidden_at'] == null),
       );
-      if (status != r.status) await _writeBackWeb(id, (b) => b['status'] = status);
+      // 店家改了日期、時間、人數、聯絡資料，客人的「我的訂位」也要跟著變（GPT CR-BK-37：原本只寫回狀態）
+      final now = list[i];
+      await _writeBackWeb(id, (b) {
+        b['status'] = now.status;
+        b['date'] = now.date.toIso8601String().substring(0, 10);
+        b['time'] = now.time;
+        b['party'] = now.party;
+        b['name'] = now.name;
+        b['phone'] = now.phone.isEmpty ? null : now.phone;
+        b['email'] = now.email;
+        b['note'] = now.note;
+      });
       await _republishBooking(e.key);
       return;
     }
   }
 
   final Map<String, List<ReservationTable>> _demoTables = {};
+  /// 範例桌位的 id：兩家範例店用同一張座位圖，第二家要加店的代號，不然刪一張、停一天，另一家也跟著變（GPT CR-BK-39）
+  String _tid(String storeId, String id) => storeId == 'yc' ? id : '$storeId-$id';
   @override
   Future<List<ReservationTable>> reservationTables(String storeId) async =>
       [
-        ...(_demoTables[storeId] ??= [
+        ...(_demoTables[storeId] ??= [for (final t in [
           // 照隱城 iCHEF 座位表的樣子排（2026-11-01）：吧台 A1～A8 一排、A9～A12 方桌一直排、B／C／D／E 小圓桌
           for (var i = 1; i <= 8; i++)
             ReservationTable(
@@ -7828,7 +7915,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             floor: '1F',
             onlyDate: _demoDay(2),
           ),
-        ]),
+        ]) t.copyWith(id: _tid(storeId, t.id))]),
       ]..sort(
         (a, b) => a.sort != b.sort
             ? a.sort.compareTo(b.sort)
@@ -7838,15 +7925,16 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> saveReservationTable(String storeId, ReservationTable t) async {
     _roGuard();
     final list = _demoTables[storeId] ??= [];
-    // 跟正式版資料庫一樣擋重複桌號（reservation_tables_store_name_live／_day）
+    // 跟正式版資料庫一樣擋重複桌號（reservation_tables_day_guard：每天的、加開的互相也不能同名）
     if (list.any((x) => !x.deleted && x.id != t.id && x.name == t.name &&
-        (t.onlyDate == null ? x.onlyDate == null : x.onlyDate != null && sameDay(x.onlyDate!, t.onlyDate!)))) {
+        (x.onlyDate == null ||
+            (t.onlyDate == null ? !x.onlyDate!.isBefore(_demoDay(0)) : sameDay(x.onlyDate!, t.onlyDate!))))) {
       throw Exception('message: duplicate key value violates unique constraint "reservation_tables_store_name_live",');
     }
     final i = list.indexWhere((x) => x.id == t.id);
     final old = i >= 0 ? list[i] : null;
     final v = ReservationTable(
-      id: t.id.isEmpty ? 'T${list.length + 1}' : t.id,
+      id: t.id.isEmpty ? '$storeId-T${list.length + 1}' : t.id,
       name: t.name,
       seats: t.seats,
       combinable: t.combinable,
@@ -12264,7 +12352,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final list = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     final oid = 'po-${++_posSeq}';
     list.add(PosOrder(
-      id: oid, bizDate: day, number: no, source: source, dine: dine, tableName: tableName,
+      id: oid, bizDate: day, number: no, source: source, dine: dine,
+      // 內用的追加單跟著原單的桌子（同資料庫 0337）
+      tableName: tableName ?? (dine == 'in' ? list.where((o) => o.id == parentId).firstOrNull?.tableName : null),
       total: priced.fold(0, (s, l) => s + l.lineTotal), itemCount: priced.fold(0, (s, l) => s + l.qty),
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
@@ -12454,10 +12544,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       [...(_posTables[storeId] ?? const <PosTable>[])]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
   @override
-  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true}) async {
+  Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active}) async {
     _roGuard();
     final list = _posTables.putIfAbsent(storeId, () => []);
-    final n = name.trim();
+    final n = (name ?? list.where((t) => t.id == id).firstOrNull?.name ?? '').trim();
     if (n.isEmpty || n.length > 10) throw Exception('桌名請填 1～10 個字');
     if (list.any((t) => t.name == n && t.id != id)) throw Exception('已經有「$n」這張桌了');
     final old = list.where((t) => t.id == id).firstOrNull;
@@ -12466,7 +12556,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         id: id ?? 'pt-${++_posSeq}',
         name: n,
         tableKey: old?.tableKey ?? 'demotable${(++_posSeq).toString().padLeft(23, '0')}',
-        sortOrder: sortOrder,
-        active: active));
+        sortOrder: sortOrder ?? old?.sortOrder ?? 0,
+        active: active ?? old?.active ?? true));
   }
 }

@@ -125,7 +125,7 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
             bottom: TabBar(
                 indicatorWeight: 2,
                 dividerColor: AppColors.line,
-                labelStyle: const TextStyle(fontSize: AppType.body, fontWeight: FontWeight.w600),
+                labelStyle: AppFont.base.copyWith(fontSize: AppType.body, fontWeight: FontWeight.w600),
                 tabs: [
                   if (wide)
                     Tab(key: const Key('community-tab-feed'), child: _TabLabel('動態・訊息', s.unread.inbox))

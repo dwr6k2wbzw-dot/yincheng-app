@@ -69,7 +69,7 @@ List<String> installSteps(InstallWay w) => switch (w) {
           '按「加入」',
         ],
       InstallWay.android => const [
-          '點瀏覽器右上角的「⋮」',
+          '點瀏覽器右上角的「︙」',
           '點「安裝應用程式」或「加到主畫面」',
           '按「安裝」',
         ],

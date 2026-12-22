@@ -234,7 +234,9 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
     // 店家自己加的列（例：小城外的咖啡、酒吧時段，隱城的營業時間）
     for (const r of P.info_rows || []) {
       const k = pick(r.label), v = pick(r.text);
-      if (k && v) rows.push('<div class="irow"><span class="ik">' + YC.esc(k) + '</span><span>' + txt(v) + '</span></div>');
+      // 公版：「17:30～22:00」不從中間斷行（每天不同的營業時間一行一組，斷開很難讀）
+      const vv = window.YC_SAAS ? txt(v).replace(/\d{1,2}:\d{2}\s*[～–~-]\s*\d{1,2}:\d{2}/g, '<span class="nw">$&</span>') : txt(v);
+      if (k && v) rows.push('<div class="irow"><span class="ik">' + YC.esc(k) + '</span><span>' + vv + '</span></div>');
     }
     $('info').innerHTML = rows.join('');
     $('info').hidden = !rows.length;
@@ -453,13 +455,17 @@ window.YC_REF_KNOWN = ['google', 'ig', 'fb', 'line', 'threads', 'site'/* 兩家�
       if (sig !== reqSig) { reqSig = sig; reqId = newId(); }
       let r;
       // 有重送代號的請求可以先查既有結果，沒有成立才重新驗證 captcha。
-      const proof = cap ? (retryRequest ? pass : await captchaPass()) : null;
+      const needCaptcha = (ex) => {
+        if (/CAPTCHA_REQUIRED/.test(ex.message)) { resetCaptcha(); throw localErr(T('captchaNeed')); }
+        throw ex;
+      };
+      const proof = cap ? (retryRequest ? pass : await captchaPass().catch(needCaptcha)) : null;
       retryRequest = { args, arrival };
       try {
         r = await YC.rpc('book_reservation', { ...args, p_request: reqId, ...(cap ? {p_captcha: proof} : {}) }, arrival);
       } catch (ex) {
         if (ex.net) throw ex;
-        if (/CAPTCHA_REQUIRED/.test(ex.message)) { resetCaptcha(); throw localErr(T('captchaNeed')); }
+        if (/CAPTCHA_REQUIRED/.test(ex.message)) needCaptcha(ex);
         // 舊版沒有代號。這一次只有伺服器明確表示未執行才可用舊參數。
         if (ex.code !== 'PGRST202' || cap) throw ex;
         retryRequest.legacy = true;

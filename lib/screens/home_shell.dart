@@ -629,6 +629,7 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
           bottomNavigationBar: NavigationBar(
             selectedIndex: tab,
             onDestinationSelected: (i) => _go(labels[i]),
+            labelTextStyle: _navLabelStyle(context, labels),
             // 下面已經寫了分頁名稱：不要再跳說明（手機上點一下會冒出來、蓋在畫面上不消失；第四份報告 Q28）
             destinations: [
               for (final t in tabs)
@@ -640,6 +641,16 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
     return AppConfig.selfSignup && state.kiosk == null
         ? ContentWidthLimit(maxWidth: saasColumnWidth, child: mobile)
         : mobile;
+  }
+
+  /// 下方分頁的字：窄的手機（360 寬、6 個分頁）「進貨與庫存」放不下會折成兩行、把圖示往上擠，
+  /// 縮小到一行放得下（驗收 2026-12-22）；放得下的照主題的大小（null）
+  WidgetStateProperty<TextStyle?>? _navLabelStyle(BuildContext context, List<String> labels) {
+    final longest = labels.fold<int>(0, (n, l) => l.length > n ? l.length : n);
+    final fit = (MediaQuery.sizeOf(context).width / labels.length - 2) / longest;
+    final base = Theme.of(context).navigationBarTheme.labelTextStyle;
+    if (fit >= AppType.caption || base == null) return null;
+    return WidgetStateProperty.resolveWith((s) => base.resolve(s)?.copyWith(fontSize: fit < 9 ? 9 : fit));
   }
 
   /// 老闆調過開關的人（ops 0275，老闆 2026-12-16）：每個分頁用那一塊的身分打開，關掉的分頁不出現。

@@ -4,6 +4,7 @@
 library;
 
 import '../config.dart';
+import '../services/clock.dart';
 
 /// 菜單分類
 class PosCategory {
@@ -516,7 +517,9 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
   final ids = [...l.optionIds];
   final inGroup = ids.where((id) => group.options.any((o) => o.id == id)).toList();
   if (ids.contains(option.id)) {
-    if (inGroup.length <= group.min) return (lines: lines, index: index);
+    // 只能選一個的組不能取消成沒選；要選好幾個的可以先取消再選別的（結帳前會檢查選夠了沒），
+    // 不然「4 選 3」有一種組合怎麼點都點不到（GPT CR-POS-30）
+    if (inGroup.length <= group.min && group.max == 1) return (lines: lines, index: index);
     ids.remove(option.id);
   } else if (group.max == 1) {
     ids.removeWhere(inGroup.contains);
@@ -577,6 +580,18 @@ List<PosDraftLine> addDraftLine(List<PosDraftLine> lines, PosDraftLine add) {
 int draftTotal(List<PosDraftLine> lines) =>
     lines.fold(0, (s, l) => s + l.total);
 int draftCount(List<PosDraftLine> lines) => lines.fold(0, (s, l) => s + l.qty);
+
+/// 購物車裡第一個選項還沒選夠的那一行（第幾行、要說的話）；都可以回 null。
+/// 餐點已經不在菜單上的不檢查（送出時資料庫會說）
+({int index, String text})? draftOptionProblem(List<PosDraftLine> lines, PosMenu menu) {
+  for (final (i, l) in lines.indexed) {
+    final it = menu.items.where((x) => x.id == l.itemId).firstOrNull;
+    if (it == null) continue;
+    final bad = optionProblem(menu.groupsOf(it), l.optionIds.toSet());
+    if (bad != null) return (index: i, text: '${l.name}：$bad');
+  }
+  return null;
+}
 
 /// 選了哪些選項合不合群組的規定；回錯的那一句（null＝可以）
 String? optionProblem(List<PosOptionGroup> groups, Set<String> picked) {
@@ -873,9 +888,10 @@ String posPayMenuText(List<String> methods) => '收款（${[
 const posPickupMinutes = [10, 15, 20, 30];
 
 /// 「09:15 取」
-String posPickupText(DateTime t, {DateTime? now}) {
-  final n = now ?? DateTime.now();
-  final days = DateTime(t.year, t.month, t.day).difference(DateTime(n.year, n.month, n.day)).inDays;
+/// [at] 是真實時間點，一律用台北時間寫（GPT CR-POS-26：手機時區不是台北時，原本寫的、送出的都差好幾小時）
+String posPickupText(DateTime at, {DateTime? now}) {
+  final t = toTaipei(at), n = toTaipei(now ?? DateTime.now());
+  final days = calendarDaysBetween(n, t);
   // 不是今天的寫清楚（自訂時間選到已經過了的＝明天；GPT 第四輪 P1-4）
   final day = days == 1 ? '明天 ' : (days > 1 ? '${t.month}/${t.day} ' : '');
   return '$day${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} 取';
@@ -885,7 +901,14 @@ String posPickupText(DateTime t, {DateTime? now}) {
 DateTime posPickupAfter(DateTime now, int minutes) {
   final t = now.add(Duration(minutes: minutes));
   final up = (5 - t.minute % 5) % 5;
-  return DateTime(t.year, t.month, t.day, t.hour, t.minute + up);
+  return t.add(Duration(minutes: up, seconds: -t.second, milliseconds: -t.millisecond, microseconds: -t.microsecond));
+}
+
+/// 自己選的幾點幾分（台北時間）：今天的；已經過了超過 5 分鐘＝明天（例如晚上接明天早上的單）
+DateTime posPickupClock(DateTime now, int hour, int minute) {
+  final n = toTaipei(now);
+  final at = DateTime.utc(n.year, n.month, n.day, hour, minute).subtract(taipeiOffset);
+  return at.isBefore(now.subtract(const Duration(minutes: 5))) ? at.add(const Duration(days: 1)) : at;
 }
 
 /// 一鍵結帳的結果（ops 0302）：[again]＝這個訂單代號之前就送出過了，照那張單原本的樣子回（不會再收款）
@@ -923,6 +946,8 @@ typedef PosPayResult = ({bool already, String? method, int? change});
 bool posCheckoutRejected(Object error, {bool retry = false}) {
   final text = error.toString();
   if (retry && (text.contains('POS_OFF：') || text.contains('POS_ITEMS：訂單代號重複'))) return false;
+  // 第一次送就被資料庫擋下（只能看、沒有權限、時間太久取消…，5 碼的錯誤代號）：整筆沒有成立，不用鎖住購物車（GPT CR-POS-25）
+  if (!retry && RegExp(r'code: (?!PGRST)[0-9A-Z]{5}[,)]').hasMatch(text)) return true;
   return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：').hasMatch(text);
 }
 
@@ -986,7 +1011,8 @@ List<int> cashQuickAmounts(int total) {
   final out = <int>{total};
   final up100 = ((total + 99) ~/ 100) * 100;
   if (up100 > 0) out.add(up100);
-  for (final v in [100, 200, 500, 1000]) {
+  // 200 元鈔很少人用，不固定列（剛好湊到 200 的照上面進位會有）；位子留給行動支付（操作驗收 2026-12-22）
+  for (final v in [100, 500, 1000]) {
     if (v >= total) out.add(v);
   }
   return out.where((v) => v >= total && v > 0).toList()..sort();
@@ -1188,7 +1214,7 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
   final hours = <int, (int, int)>{};
   var qty = 0;
   for (final o in orders) {
-    final h = o.createdAt.hour;
+    final h = toTaipei(o.createdAt).hour;
     final ho = hours[h] ?? (0, 0);
     hours[h] = (ho.$1 + 1, ho.$2 + o.total);
     for (final l in o.lines) {

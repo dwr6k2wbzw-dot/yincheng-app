@@ -215,6 +215,10 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
         final m = _Block(r, parts.first.start, parts.map((b) => b.end).reduce((a, b) => a < b ? a : b),
             conflict: parts.any((b) => b.conflict))
           ..secondary = k > 0;
+        // 合成一塊的結束時間照最早的那桌；上面整點人數也算到這裡（原本照各桌自己的，色塊結束了還在算；GPT CR-BK-28）
+        for (final p in parts) {
+          p.end = m.end;
+        }
         hidden.addAll(parts);
         mergedRows.add((rowOf[runs[k].first]!, parts.length, m));
       }
@@ -478,6 +482,9 @@ class _ReservationTimelineState extends State<ReservationTimeline> {
   }
 }
 
+/// 一組最多排幾張桌（資料庫 reservations_table_ids_max；GPT CR-BK-29：原本選超過存檔才失敗）
+const maxTablesPerParty = 20;
+
 /// 選桌（0061）：勾選一張或多張（併桌）；忙碌中的桌會標出來；「自動選桌」挑最合適的空桌
 Future<List<String>?> pickTables(BuildContext context,
     {required List<ReservationTable> tables, required List<String> selected, required int party, required Map<String, List<String>> busy}) {
@@ -522,7 +529,7 @@ Future<List<String>?> pickTables(BuildContext context,
           }
         }
       }
-      if (seats >= party && seats < bestSeats) {
+      if (seats >= party && seats < bestSeats && group.length <= maxTablesPerParty) {
         bestSeats = seats;
         best = [for (final t in group) t.id];
       }
@@ -597,6 +604,13 @@ Future<List<String>?> pickTables(BuildContext context,
                     '要併桌：訂位設定 → 桌位 → 點這張桌，打開那個開關。',
                     style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.45)),
               ),
+            if (sel.length > maxTablesPerParty)
+              Padding(
+                key: const Key('table-too-many'),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Text('一組最多排 $maxTablesPerParty 張桌，現在選了 ${sel.length} 張。人數很多的包場可以分成幾筆訂位。',
+                    style: TextStyle(color: AppColors.bad, fontSize: AppType.small, height: 1.45)),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
               child: Row(children: [
@@ -605,41 +619,9 @@ Future<List<String>?> pickTables(BuildContext context,
                 TextButton(onPressed: () => Navigator.pop(c), child: const Text('取消')),
                 const SizedBox(width: 8),
                 FilledButton(
-                  onPressed: cannotJoin.isNotEmpty ? null : () async {
+                  onPressed: cannotJoin.isNotEmpty || sel.length > maxTablesPerParty ? null : () async {
                     final chosen = act.where((t) => sel.contains(t.id)).toList();
-                    // 併桌只能用「可併」的桌（Codex 審查）
-                    // 撞桌（第四份報告 #05）：選到這時段已經有人的桌，先講清楚是誰、幾點，確認了才排
-                    final clash = [for (final t in chosen) if (busy.containsKey(t.id)) '${t.name}：${busy[t.id]!.join('、')}'];
-                    if (clash.isNotEmpty) {
-                      final go = await showDialog<bool>(
-                        context: c,
-                        builder: (d) => AlertDialog(
-                          title: const Text('這時段已經有人'),
-                          content: Text('${clash.join('\n')}\n\n還是要排進去嗎？兩組會排在同一張桌，座位圖和時間軸會標紅提醒。'),
-                          actions: [
-                            TextButton(key: const Key('table-clash-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
-                            FilledButton(key: const Key('table-clash-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
-                          ],
-                        ),
-                      );
-                      if (go != true || !c.mounted) return;
-                    }
-                    // 位子不夠（實測 12/9：6 位排進 2 人桌直接成立）：先問一句，可以照樣排（例如加椅子）
-                    final room = chosen.fold<int>(0, (s, t) => s + t.seats);
-                    if (chosen.isNotEmpty && room < party) {
-                      final go = await showDialog<bool>(
-                        context: c,
-                        builder: (d) => AlertDialog(
-                          title: const Text('位子不夠'),
-                          content: Text('這組 $party 位，選的桌只有 $room 個位子。還是要排嗎？'),
-                          actions: [
-                            TextButton(key: const Key('table-room-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
-                            FilledButton(key: const Key('table-room-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
-                          ],
-                        ),
-                      );
-                      if (go != true || !c.mounted) return;
-                    }
+                    if (!await confirmTables(c, chosen: chosen, party: party, busy: busy)) return;
                     if (!c.mounted) return;
                     Navigator.pop(c, [for (final t in chosen) t.id]);
                   },
@@ -652,6 +634,45 @@ Future<List<String>?> pickTables(BuildContext context,
       );
     }),
   );
+}
+
+/// 排這幾張桌之前先問：這時段已經有人的、位子不夠的；都沒問題或照樣要排回 true。
+/// 選桌、座位圖點空桌登記現場客共用（原本點空桌進來，人數加多了也不會提醒；GPT CR-BK-25）
+Future<bool> confirmTables(BuildContext c,
+    {required List<ReservationTable> chosen, required int party, required Map<String, List<String>> busy}) async {
+  // 撞桌（第四份報告 #05）：選到這時段已經有人的桌，先講清楚是誰、幾點，確認了才排
+  final clash = [for (final t in chosen) if (busy.containsKey(t.id)) '${t.name}：${busy[t.id]!.join('、')}'];
+  if (clash.isNotEmpty) {
+    final go = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('這時段已經有人'),
+        content: Text('${clash.join('\n')}\n\n還是要排進去嗎？兩組會排在同一張桌，座位圖和時間軸會標紅提醒。'),
+        actions: [
+          TextButton(key: const Key('table-clash-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
+          FilledButton(key: const Key('table-clash-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
+        ],
+      ),
+    );
+    if (go != true || !c.mounted) return false;
+  }
+  // 位子不夠（實測 12/9：6 位排進 2 人桌直接成立）：先問一句，可以照樣排（例如加椅子）
+  final room = chosen.fold<int>(0, (s, t) => s + t.seats);
+  if (chosen.isNotEmpty && room < party) {
+    final go = await showDialog<bool>(
+      context: c,
+      builder: (d) => AlertDialog(
+        title: const Text('位子不夠'),
+        content: Text('這組 $party 位，選的桌只有 $room 個位子。還是要排嗎？'),
+        actions: [
+          TextButton(key: const Key('table-room-back'), onPressed: () => Navigator.pop(d, false), child: const Text('回去換桌')),
+          FilledButton(key: const Key('table-room-go'), onPressed: () => Navigator.pop(d, true), child: const Text('還是排')),
+        ],
+      ),
+    );
+    if (go != true) return false;
+  }
+  return c.mounted;
 }
 
 /// 撞桌的訂位（第四份報告 #05）：自己排的桌，在自己的時段裡已經有別組（同 [busyTables] 的算法）
@@ -845,6 +866,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                     if (seatsError != null) set(() => seatsError = null);
                   },
                   decoration: InputDecoration(labelText: '最多坐幾位', errorText: seatsError)),
+              const SizedBox(height: 12), // 兩格黏在一起（操作驗收 2026-12-22）
               TextField(controller: sort, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: '排序（數字小的排上面）')),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
@@ -1108,7 +1130,7 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                 '${t.seats} 人',
                 if (t.combinable) '可併桌',
                 if (!t.active) '已停用',
-                '排序 ${t.sort}',
+                if (!AppConfig.selfSignup) '排序 ${t.sort}', // 公版：清單本來就照順序排，不寫數字（操作驗收 2026-12-22）
               ].join('・'),
               style: const TextStyle(fontSize: AppType.small)),
           if (offs.isNotEmpty)
@@ -1129,11 +1151,19 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
               ]),
             ),
         ]),
-        trailing: IconButton(
-          tooltip: '刪除桌號 ${t.name}',
-          icon: Icon(Icons.delete_outline, color: AppColors.muted),
-          onPressed: () => _remove(t),
-        ),
+        // 公版：每天都有的桌按下去是選單（某一天不開／永久刪除），圖示用「⋯」，不用垃圾桶
+        // （看起來一按就刪，沒人敢按；操作驗收 2026-12-22）；加開的桌只能刪，照舊垃圾桶
+        trailing: AppConfig.selfSignup && t.onlyDate == null
+            ? IconButton(
+                tooltip: '${t.name}：某一天不開、刪除',
+                icon: Icon(Icons.more_horiz, color: AppColors.muted),
+                onPressed: () => _remove(t),
+              )
+            : IconButton(
+                tooltip: '刪除桌號 ${t.name}',
+                icon: Icon(Icons.delete_outline, color: AppColors.muted),
+                onPressed: () => _remove(t),
+              ),
       );
 
   @override
@@ -1168,7 +1198,10 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
                   label: const Text('新增桌位'),
                 )),
                 body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 96), children: [
-                  Text('桌位順序會同步到時間軸。單日停用請在刪除選單選「只有某一天不開」。',
+                  Text(
+                      AppConfig.selfSignup
+                          ? '點桌號可以修改；某一天不開、刪除，按右邊的「⋯」。'
+                          : '桌位順序會同步到時間軸。單日停用請在刪除選單選「只有某一天不開」。',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                   Align(
                     alignment: Alignment.centerLeft,
@@ -1202,15 +1235,16 @@ class _ReservationTablesScreenState extends State<ReservationTablesScreen> {
       );
 }
 
-/// 桌號有沒有被用掉（跟資料庫 reservation_tables_store_name_live／_day 一樣）：每天都有的桌不能同名；
-/// 只有一天加開的桌，同一天不能同名。刪掉的不算；[exceptId] 是正在改的那張
-bool tableNameTaken(List<ReservationTable> all, String name, DateTime? onlyDate, {String? exceptId}) => all.any((x) =>
-    !x.deleted &&
-    x.id != exceptId &&
-    x.name == name &&
-    (onlyDate == null
-        ? x.onlyDate == null
-        : x.onlyDate != null && sameDay(x.onlyDate!, onlyDate)));
+/// 桌號有沒有被用掉（跟資料庫 reservation_tables_day_guard 一樣，ops 0337）：每天都有的桌不能同名，也不能跟
+/// 今天以後加開的同名；只有一天加開的桌，不能跟每天都有的、同一天加開的同名（原本只檢查一邊，那天會有兩張 A1；
+/// GPT CR-BK-24）。刪掉的不算；[exceptId] 是正在改的那張
+bool tableNameTaken(List<ReservationTable> all, String name, DateTime? onlyDate, {String? exceptId, DateTime? today}) =>
+    all.any((x) {
+      if (x.deleted || x.id == exceptId || x.name != name) return false;
+      final d = x.onlyDate;
+      if (d == null) return true;
+      return onlyDate == null ? !d.isBefore(today ?? bizToday()) : sameDay(d, onlyDate);
+    });
 
 /// 一次新增一排桌（實測 1210 #18，老闆 2026-12-11）：前綴 A、1 到 6 → A1～A6；每天都有的桌已經有同名的就跳過。
 /// 數字不對（起比迄大、超過 30 張）回 null

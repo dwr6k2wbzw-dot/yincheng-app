@@ -259,7 +259,7 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   function total() { return cart.reduce(function (s, l) { return s + l.unit * l.qty; }, 0); }
   function closedText() {
     if (!menu || menu.accepting) return '';
-    if (menu.reason === 'paused') { var t = new Date(menu.paused_until); return '店裡正忙，掃碼點餐暫停到 ' + String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0') + '，請到櫃檯點'; }
+    if (menu.reason === 'paused') return '店裡正忙，掃碼點餐暫停到 ' + hhmm(new Date(menu.paused_until)) + '，請到櫃檯點';
     if (menu.reason === 'off') return '店家目前沒有開放掃碼點餐，請到櫃檯點';
     return '店家目前沒有開放線上點餐，請到櫃檯點';
   }
@@ -384,8 +384,6 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
   function openCart() {
     var err = unsure ? '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。' : '';
     function draw() {
-      var name = document.getElementById('gname'), tail = document.getElementById('gtail'), on = document.getElementById('onote');
-      var keep = { n: name ? name.value : '', t: tail ? tail.value : '', o: on ? on.value : '' };
       var h = '<h3>購物車</h3>';
       cart.forEach(function (l, i) {
         h += '<div class="line"><div class="t">' + esc(l.name) + (l.names.length || l.note ? '<small>' + esc(l.names.concat(l.note ? [l.note] : []).join('・')) + '</small>' : '') +
@@ -410,7 +408,11 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (unsure && !sending) h += '<button class="btn ghost wide" id="giveup" style="margin-top:8px">放棄這張，重新點</button>';
       h += '<p class="muted" style="font-size:14px;margin-top:8px">送出後請到櫃檯付款；店家確認後開始做。</p>';
       openSheet(h);
-      document.getElementById('gname').value = keep.n; document.getElementById('gtail').value = keep.t; document.getElementById('onote').value = keep.o;
+      [['gname', 'n'], ['gtail', 't'], ['onote', 'o']].forEach(function (f) {
+        var el = document.getElementById(f[0]);
+        el.value = guest[f[1]];
+        el.oninput = function () { guest[f[1]] = el.value; };
+      });
       sin.dataset.pick = '';
       sin.querySelectorAll('[data-m]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.m]; l.qty--; if (l.qty <= 0) cart.splice(+b.dataset.m, 1); if (!cart.length) { closeSheet(); render(); return; } draw(); render(); }; });
       sin.querySelectorAll('[data-p]').forEach(function (b) { b.disabled = sending || unsure; b.onclick = function () { if (sending || unsure) return; var l = cart[+b.dataset.p]; if (l.qty < 99) l.qty++; draw(); render(); }; });
@@ -431,13 +433,14 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
           // 客人看到的合計（ops 0302）：店家剛改了價錢就不下單，照新的價錢重算給客人看（GPT CR-POS-01）
           p_expected_total: total()
         }).then(function (r) {
-          sending = false; unsure = false; remember(r); cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); goStatus(r.view_key);
+          sending = false; unsure = false; remember(r); newOrder(); closeSheet(); goStatus(r.view_key);
         }, function (e) {
           sending = false;
           // 網路斷了、伺服器沒回：單可能已經成立。鎖住購物車，只能用同一個代號再送一次確認
           if (e.unsure) { unsure = true; err = '網路斷了，不確定單有沒有送到。請按「再送一次」確認，不會重複下單。'; }
-          else if (e.price) { sentPick = null; return reprice(e.message); }
-          else { err = e.message; sentPick = null; }
+          // 伺服器清楚說沒收：之前那次也沒成立（同一個代號會先回原本那張），購物車解鎖、可以改（GPT CR-POS-25）
+          else if (e.price) { unsure = false; sentPick = null; return reprice(e.message); }
+          else { unsure = false; err = e.message; sentPick = null; }
           draw(); render();
         });
       };
@@ -461,14 +464,18 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
         }, function () { err = msg + '，請重新整理頁面'; draw(); render(); });
       }
       var gu = document.getElementById('giveup');
-      if (gu) gu.onclick = function () { unsure = false; err = ''; cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; closeSheet(); render(); };
+      if (gu) gu.onclick = function () { unsure = false; err = ''; newOrder(); closeSheet(); render(); };
     }
     draw();
   }
+  // 稱呼、末四碼、整張備註：記在這裡，關掉購物車再加餐點不會不見；單送出、放棄就清掉，不會帶到下一張（GPT CR-POS-24）
+  var guest = { n: '', t: '', o: '' };
+  function newOrder() { cart = []; sendKey = uuid(); pickMin = 0; sentPick = null; guest = { n: '', t: '', o: '' }; }
   var unsure = false; // 上一次送出沒收到回應：單可能已經成立
   var pickMin = 0, sentPick = null; // 外帶幾分鐘後來拿（0＝越快越好）；再送一次用同一個時間
   function pickAt(m) { var t = new Date(Date.now() + m * 60000); var up = (5 - t.getMinutes() % 5) % 5; t.setMinutes(t.getMinutes() + up, 0, 0); return t; }
-  function hhmm(t) { return String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0'); }
+  // 一律寫台北時間（手機時區不是台北也一樣；GPT CR-POS-26）
+  function hhmm(t) { var d = new Date(t.getTime() + 8 * 3600e3); return String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0'); }
   var sendKey = uuid(); // 同一次送出重試（網路斷掉再按）用同一個代號，不會重複建單
 
   // ---------------- 我的單 ----------------
@@ -486,12 +493,15 @@ footer { text-align:center; color:var(--muted); font-size:12px; margin-top:32px;
       if (o.status === 'cancelled') { st = '店家取消了這張單'; sub = o.pay_status === 'refunded' ? '已經退款，有問題請找店員。' : '有問題請找店員。'; final = true; }
       else if (o.status === 'pending') { st = '等店家確認'; sub = '店家按下接單後才會開始做，請稍候。'; step = 0; }
       else if (o.make_status === 'done' || o.make_status === 'served' || o.status === 'closed') {
-        // 店家的平板只有一顆「完成」（＝served）：對還在等的客人來說是「做好了」，不能寫成已取餐
-        st = '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; step = 2;
-        final = o.make_status !== 'done' && o.pay_status !== 'unpaid';
+        // 店家只有一顆「完成」（＝餐點好了，叫號螢幕同時叫號），不是客人已經拿走：先叫他來拿，
+        // 半小時後才謝謝光臨、不再更新（GPT CR-POS-18：原本一按完成就寫「已取餐」、停止更新）
+        step = 2;
+        var ago = o.ready_at ? Date.now() - new Date(o.ready_at).getTime() : 0;
+        if (ago > 30 * 60e3) { st = '餐點已完成，謝謝光臨'; final = o.pay_status !== 'unpaid'; }
+        else { st = o.table ? '做好了，馬上送到你的桌子' : '做好了，請到櫃檯取餐'; sub = '已經拿到餐點的話，這一頁可以關掉了。'; }
       }
       else { st = '製作中'; step = 1; }
-      var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', '可以取餐'].map(function (t, i) {
+      var steps = step < 0 ? '' : '<ol class="steps">' + ['已送出', '製作中', o.table ? '做好了' : '可以取餐'].map(function (t, i) {
         return '<li class="' + (i < step ? 'done' : (i === step ? 'now' : '')) + '"' + (i === step ? ' aria-current="step"' : '') + '>' + t + '</li>';
       }).join('') + '</ol>';
       // 下單超過 3 小時就不再自動更新（頁面一直開著也不會一直問）

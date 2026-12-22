@@ -30,6 +30,23 @@ Future<String> _err(Future<Object?> f) async {
 
 void main() {
   group('公版示範版', () {
+    test('營業時間每天不同：訂位頁那一列一行一組；每天一樣就照舊；重疊、沒填講是哪一天（ops 0339）', () async {
+      final repo = await _signIn('owner@demo');
+      Future<String> row() async =>
+          (await repo.bookingProfile('yc'))!.infoRows.firstWhere((r) => r.label['zh'] == '營業時間').text['zh']!;
+      const night = [('18:00', '02:00')], day = [('11:30', '14:30'), ('17:30', '22:00')];
+      final h = await repo.setStoreHours('yc', closed: [1], days: {2: day, 3: day, 4: day, 5: night, 6: night, 7: night});
+      expect((h.open, h.close, h.varies), ('11:30', '02:00', true));
+      expect(await row(), '週二至週四 11:30～14:30、17:30～22:00\n週五至週日 18:00～02:00\n每週一公休');
+      expect(await _err(repo.setStoreHours('yc', closed: [], days: {2: day})), contains('週一還沒填'));
+      expect(
+          await _err(repo.setStoreHours('yc', closed: [2, 3, 4, 5, 6, 7], days: {1: [('11:00', '15:00'), ('14:00', '20:00')]})),
+          contains('週一的兩段時間重疊'));
+      final same = await repo.setStoreHours('yc', closed: [1], days: {for (var d = 2; d <= 7; d++) d: night});
+      expect((same.open, same.close, same.varies), ('18:00', '02:00', false));
+      expect(await row(), '18:00～02:00（每週一公休）');
+    });
+
     test('正職問小掌櫃：照說明回答；附圖不行', () async {
       final repo = await _signIn('staff@demo');
       final a = await repo.askAssistant('yc', '怎麼換班', const [], help: helpForAi());

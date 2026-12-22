@@ -48,7 +48,7 @@ class AccountScreen extends StatelessWidget {
           tile('install', Icons.add_to_home_screen, '加到手機桌面', null, () => showInstallSheet(context)),
         // 手機通知（ops 0212；只在公版）：打卡平板的公用帳號不給
         if (AppConfig.selfSignup && !kiosk)
-          tile('push', Icons.notifications_active_outlined, '手機通知', '班表公布、班被換了', () => push(const PushSettingsScreen())),
+          tile('push', Icons.notifications_active_outlined, '手機通知', '選要收哪些：班表、訂位、待匯款…', () => push(const PushSettingsScreen())),
         // 前台工作台（公版店裡的公用帳號）不放個人帳號的選項（ChatGPT 驗收 ZG-08）
         if (!kiosk) ...[
           tile('pwd', Icons.lock_outline, '修改登入密碼', null, () => push(const ChangePasswordScreen())),

@@ -427,6 +427,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
                   onSubmitted: _searchNow,
                   textInputAction: TextInputAction.search,
                   buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     hintText: '搜尋貼文',
                     isDense: true,
@@ -476,7 +477,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
                         avatar: Icon(Icons.near_me_outlined, size: 16, color: _local ? AppColors.onPrimary : AppColors.primary),
                         showCheckmark: false,
                         selectedColor: AppColors.primary,
-                        labelStyle: TextStyle(color: _local ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                        labelStyle: AppFont.base.copyWith(color: _local ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
                         shape: const StadiumBorder(),
                         label: const Text('同區'),
                         tooltip: '只看跟本店同一區的店家',
@@ -492,8 +493,8 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
                           key: Key('community-cat-${key ?? 'all'}'),
                           showCheckmark: false,
                           selectedColor: AppColors.primary,
-                          labelStyle:
-                              TextStyle(color: _category == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
+                          labelStyle: AppFont.base
+                              .copyWith(color: _category == key ? AppColors.onPrimary : AppColors.text, fontWeight: FontWeight.w600),
                           shape: const StadiumBorder(),
                           label: Text(label),
                           selected: _category == key,
@@ -1329,7 +1330,7 @@ class _CommentTile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 0),
                     minimumSize: const Size(44, 32),
                     foregroundColor: AppColors.muted,
-                    textStyle: const TextStyle(fontSize: AppType.caption, fontWeight: FontWeight.w600),
+                    textStyle: AppFont.base.copyWith(fontSize: AppType.caption, fontWeight: FontWeight.w600),
                   ),
                   child: const Text('回覆'),
                 ),

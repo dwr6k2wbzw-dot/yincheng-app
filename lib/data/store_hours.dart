@@ -14,14 +14,18 @@ class StoreHours {
   /// 每週公休（1＝週一 … 7＝週日，排好序）
   final List<int> closed;
 
-  /// 營業時間 HH:mm；打烊比開門早＝過半夜。沒設是 null
+  /// 營業時間 HH:mm；打烊比開門早＝過半夜。沒設是 null。
+  /// 每天不同時（[days]）這是「最早開門、最晚打烊」，只拿來給舊畫面看，實際照 [partsOn]
   final String? open;
   final String? close;
+
+  /// 每天不同（ops 0339，公版）：星期幾 → 一段或兩段（中間休息）的營業時間；空的＝每天一樣
+  final Map<int, List<HoursPart>> days;
 
   /// 公版的店才能在這裡改（兩家店照舊在訂位設定、班表各自設）
   final bool saas;
   const StoreHours(
-      {this.closed = const [], this.open, this.close, this.saas = false});
+      {this.closed = const [], this.open, this.close, this.days = const {}, this.saas = false});
 
   factory StoreHours.fromJson(Map<String, dynamic> j) => StoreHours(
         closed: [
@@ -29,8 +33,20 @@ class StoreHours {
         ]..sort(),
         open: j['open'] as String?,
         close: j['close'] as String?,
+        days: {
+          for (final e in (j['days'] as Map? ?? const {}).entries)
+            int.parse('${e.key}'): [for (final p in e.value as List) ('${(p as List)[0]}', '${p[1]}')],
+        },
         saas: j['saas'] == true,
       );
+
+  /// 每天不同，或一天分兩段
+  bool get varies => days.isNotEmpty;
+
+  /// 星期 [weekday] 的營業時間（照時間排）；公休、沒設＝空的
+  List<HoursPart> partsOn(int weekday) => closed.contains(weekday) || !hasHours
+      ? const []
+      : days[weekday] ?? [(open!, close!)];
 
   bool get hasHours => open != null && close != null;
   bool get overnight => hasHours && close!.compareTo(open!) < 0;
@@ -44,15 +60,90 @@ class StoreHours {
   String? get hoursText =>
       hasHours ? '$open⁠–⁠$close${overnight ? '（隔天）' : ''}' : null;
 
-  /// 一行摘要：「18:00–02:00（隔天）・每週一公休」
-  String get summary =>
-      [if (hoursText != null) hoursText!, closedText].join('・');
+  /// 一行摘要：「18:00–02:00（隔天）・每週一公休」；每天不同的把一樣的日子寫在一起
+  String get summary => [
+        if (varies)
+          [for (final g in hoursGroups(this)) '${weekdaysLabel(g.days)} ${partsText(g.parts)}'].join('；')
+        else if (hoursText != null)
+          hoursText!,
+        closedText
+      ].join('・');
+}
+
+/// 一段營業時間：（開門, 打烊），HH:mm；打烊比開門早＝過半夜
+typedef HoursPart = (String, String);
+
+/// 「11:30–14:30、17:30–21:00」；時間中間放不斷行的記號
+String partsText(List<HoursPart> parts) =>
+    [for (final (o, c) in parts) '$o⁠–⁠$c${c.compareTo(o) < 0 ? '（隔天）' : ''}'].join('、');
+
+/// 時間一樣的日子放一起，照最早的那一天排（公休的不列）
+List<({List<int> days, List<HoursPart> parts})> hoursGroups(StoreHours h) {
+  final out = <({List<int> days, List<HoursPart> parts})>[];
+  for (var d = 1; d <= 7; d++) {
+    final parts = h.partsOn(d);
+    if (parts.isEmpty) continue;
+    final same = out.where((g) => partsText(g.parts) == partsText(parts)).firstOrNull;
+    same == null ? out.add((days: [d], parts: parts)) : same.days.add(d);
+  }
+  return out;
+}
+
+/// 星期幾寫在一起：連續三天以上寫「週二至週四」，其他一個一個列（資料庫 app.weekdays_label 同一套）
+String weekdaysLabel(List<int> days, {String lang = 'zh'}) {
+  const names = {
+    'zh': ['週一', '週二', '週三', '週四', '週五', '週六', '週日'],
+    'en': ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+    'ja': ['月', '火', '水', '木', '金', '土', '日'],
+  };
+  final n = names[lang]!, til = {'zh': '至', 'en': '–', 'ja': '〜'}[lang]!;
+  final ds = [...days]..sort();
+  final out = <String>[];
+  for (var i = 0; i < ds.length;) {
+    var j = i;
+    while (j + 1 < ds.length && ds[j + 1] == ds[j] + 1) {
+      j++;
+    }
+    if (j - i >= 2) {
+      out.add('${n[ds[i] - 1]}$til${n[ds[j] - 1]}');
+    } else {
+      out.addAll([for (var k = i; k <= j; k++) n[ds[k] - 1]]);
+    }
+    i = j + 1;
+  }
+  return out.join({'zh': '、', 'en': ', ', 'ja': '・'}[lang]!);
+}
+
+/// 兩段營業時間重疊了嗎（第一段要在第二段開始前結束；第二段過半夜不能開到隔天第一段開始之後）
+bool partsOverlap(List<HoursPart> parts) {
+  if (parts.length < 2) return false;
+  (int, int) m(HoursPart p) {
+    final o = minutesOf(p.$1), c = minutesOf(p.$2);
+    return (o, c <= o ? c + 1440 : c);
+  }
+  final s = [for (final p in parts) m(p)]..sort((a, b) => a.$1.compareTo(b.$1));
+  return s[0].$2 >= s[1].$1 || s[1].$2 > s[0].$1 + 1440;
 }
 
 /// 訂位頁「營業時間」那一列的內容（ops 0221，掌櫃功能測試 #8）：跟資料庫 app.booking_hours_text 同一套寫法。
 /// 「每天 19:00～01:00」／「18:00～02:00（每週一、週二公休）」，中英日；沒設營業時間回 null
 Map<String, String>? bookingHoursText(StoreHours h) {
   if (!h.hasHours) return null;
+  if (h.varies) {
+    // 一行一組、公休放最後（ops 0339）
+    final groups = hoursGroups(h);
+    String text(String lang, String dash, String sep) => [
+          for (final g in groups)
+            '${weekdaysLabel(g.days, lang: lang)} ${[for (final (o, c) in g.parts) '$o$dash$c'].join(sep)}',
+          if (h.closed.isNotEmpty)
+            switch (lang) {
+              'en' => 'Closed ${[for (final d in h.closed) weekdaysLabel([d], lang: 'en')].join(', ')}',
+              'ja' => '${[for (final d in h.closed) weekdaysLabel([d], lang: 'ja')].join('・')}曜定休',
+              _ => h.closedText,
+            },
+        ].join('\n');
+    return {'zh': text('zh', '～', '、'), 'en': text('en', '–', ', '), 'ja': text('ja', '～', '、')};
+  }
   final o = h.open!, c = h.close!;
   final t = '$o～$c';
   final days = (h.closed.toSet().where((d) => d >= 1 && d <= 7).toList()..sort());
@@ -145,6 +236,55 @@ ShiftPlanSetup setupWithClosedDays(ShiftPlanSetup s, Iterable<int> days) {
     rules: s.rules,
     requests: s.requests,
   );
+}
+
+/// 每天營業時間不同時：哪幾天有訂位時段在營業時間外（公休的不看）；時段 → 照那天有沒有另外設（ops 0339）
+Map<int, List<String>> slotsOutsideByDay(ReservationSettings s, StoreHours h) {
+  final out = <int, List<String>>{};
+  for (var d = 1; d <= 7; d++) {
+    final parts = h.partsOn(d);
+    if (parts.isEmpty) continue;
+    bool inside(String t) => parts.any((p) {
+          final o = minutesOf(p.$1);
+          var c = minutesOf(p.$2), m = minutesOf(t);
+          if (c <= o) c += 1440;
+          if (m < o) m += 1440;
+          return m >= o && m < c;
+        });
+    final bad = [for (final t in s.weekdaySlotTimes[d] ?? s.slots) if (!inside(t)) t];
+    if (bad.isNotEmpty) out[d] = bad;
+  }
+  return out;
+}
+
+/// 有營業、卻一個訂位時段都沒有的那幾段（例如新加了中午，時段還只有晚上）：存好後提醒去加
+List<HoursPart> partsWithoutSlots(ReservationSettings s, StoreHours h) {
+  final out = <HoursPart>{};
+  for (var d = 1; d <= 7; d++) {
+    for (final p in h.partsOn(d)) {
+      final o = minutesOf(p.$1);
+      var c = minutesOf(p.$2);
+      if (c <= o) c += 1440;
+      final any = (s.weekdaySlotTimes[d] ?? s.slots).any((t) {
+        var m = minutesOf(t);
+        if (m < o) m += 1440;
+        return m >= o && m < c;
+      });
+      if (!any) out.add(p);
+    }
+  }
+  return out.toList()..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
+/// 那幾天拿掉營業時間外的時段後，「依星期另外設」要存的樣子；有一天一個都不剩＝null（請店家自己重設）
+Map<int, List<String>>? weekdaySlotsWithout(ReservationSettings s, Map<int, List<String>> drop) {
+  final out = {for (final e in s.weekdaySlotTimes.entries) e.key: [...e.value]};
+  for (final e in drop.entries) {
+    final keep = [for (final t in s.weekdaySlotTimes[e.key] ?? s.slots) if (!e.value.contains(t)) t];
+    if (keep.isEmpty) return null;
+    out[e.key] = keep;
+  }
+  return out;
 }
 
 /// 訂位時段落在營業時間外的（掌櫃功能測試第二輪 #2：開門改成 20:00，客人還訂得到 19:00、19:30）。

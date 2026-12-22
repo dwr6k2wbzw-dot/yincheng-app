@@ -27,6 +27,18 @@ void main() {
       expect(tableNameTaken(tables, 'C1', DateTime(2026, 12, 11)), isFalse);
       expect(tableNameTaken(tables, 'C1', null), isFalse);
     });
+    test('兩邊都擋：每天都有的、只有一天加開的不能同名（GPT CR-BK-24，2026-12-22）', () {
+      final all = [
+        const ReservationTable(id: 'a', name: 'A1', seats: 4),
+        ReservationTable(id: 'b', name: 'B1', seats: 4, onlyDate: DateTime(2026, 12, 25)),
+        ReservationTable(id: 'c', name: 'C1', seats: 4, onlyDate: DateTime(2026, 12, 1)),
+      ];
+      bool taken(String n, DateTime? only) => tableNameTaken(all, n, only, today: DateTime(2026, 12, 20));
+      expect(taken('A1', DateTime(2026, 12, 31)), isTrue, reason: '那天已經有每天都有的 A1');
+      expect(taken('B1', null), isTrue, reason: '12/25 會有兩張 B1');
+      expect(taken('B1', DateTime(2026, 12, 26)), isFalse);
+      expect(taken('C1', null), isFalse, reason: '加開的那天已經過了');
+    });
     test('英文系統訊息換成中文', () {
       final m = friendlyError(Exception(
           'duplicate key value violates unique constraint "reservation_tables_store_name_live"'));

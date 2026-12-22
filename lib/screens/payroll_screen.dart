@@ -1092,7 +1092,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                     Text('${d.month.month} 月薪資還沒建立', style: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
                     const SizedBox(height: 6),
                     Text(
-                        '$_basis 勞保、健保預設帶上個月的。',
+                        '${_basis}勞保、健保預設帶上個月的。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                     const SizedBox(height: 12),
                     FilledButton(

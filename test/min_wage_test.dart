@@ -46,4 +46,17 @@ void main() {
     expect(minWageNote('monthly', 30000, DateTime(2026, 1, 1), today: today), '2027 年 1 月 1 日起最低工資調到月薪 30,900 元，到時要調薪');
     expect(minWageNote('monthly', 30000, DateTime(2026, 1, 1), today: today, fullTime: false), isNull);
   });
+
+  test('調薪已經排好了就不再提醒；排的還是不夠、或太晚才生效照樣提醒（GPT CR-HR-32）', () {
+    const next = '2027 年 1 月 1 日起最低工資調到時薪 205 元，到時要調薪';
+    List<LaterRate> on(DateTime d, double a) => [(from: d, type: 'hourly', amount: a)];
+    String? note(List<LaterRate> later) =>
+        minWageNote('hourly', 200, DateTime(2026, 3, 1), today: DateTime(2026, 12, 4), later: later);
+    expect(note(const []), next);
+    expect(note(on(DateTime(2027, 1, 1), 205)), isNull);
+    expect(note(on(DateTime(2027, 1, 1), 203)), next);
+    expect(note(on(DateTime(2027, 2, 1), 205)), next);
+    // 這一筆已經被後面的換掉：只看它自己生效那天
+    expect(note(on(DateTime(2026, 11, 1), 210)), isNull);
+  });
 }

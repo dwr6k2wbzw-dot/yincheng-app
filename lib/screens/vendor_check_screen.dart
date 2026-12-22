@@ -58,6 +58,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
   String? _error;
   VoidCallback? _retry;
   List<Map<String, dynamic>> _vendors = [];
+  final _finished = <String>{}; // 這次打開之後剛確認好的廠商（「下一家」跳過）
   VendorCheck? _check;
   VendorCheckResult? _result;
   late VendorReviewGroups _groups;
@@ -114,6 +115,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     _busy = false;
     _check = null;
     _vendors = [];
+    _finished.clear();
     if (!_allowed) return;
     _service = VendorCheckService(membership: widget.membership, month: _month, repo: repo);
     _load();
@@ -545,11 +547,24 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
     return '本月共 $assigned 家。採逐家對帳時，確認後才列入待匯款。合併匯款需整組確認。';
   }
 
+  /// 這家可以直接填請款總額（還沒確認、沒鎖帳）
+  bool _canFill(Map<String, dynamic> item) =>
+      item['vendor'] != null && item['status'] != 'done' && item['quick_supported'] == true &&
+      item['locked'] != true && (_owner || item['quick_cents'] == null) && !storeReadOnly(context);
+
+  /// 公版：確認完一家，直接接著填下一家（原本要回清單再點；驗收 2026-12-22）。
+  /// [_vendors] 是進來時讀的清單，這次剛確認的記在 [_finished]
+  String? _nextToFill(String current) {
+    if (!AppConfig.selfSignup) return null;
+    for (final item in _vendors) {
+      final name = item['vendor'] as String?;
+      if (name == null || name == current || _finished.contains(name)) continue;
+      if (_canFill(item)) return name;
+    }
+    return null;
+  }
+
   Widget _overview() {
-    final readOnly = storeReadOnly(context);
-    bool canFill(Map<String, dynamic> item) =>
-        item['vendor'] != null && item['status'] != 'done' && item['quick_supported'] == true &&
-        item['locked'] != true && (_owner || item['quick_cents'] == null) && !readOnly;
     final progress = VendorCheckProgress.fromRows(_vendors);
     final done = progress?.confirmed ?? 0;
     final assigned = progress?.assigned ?? 0;
@@ -594,7 +609,7 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
         final draft = item['quick_draft_cents'] as int?;
         final book = item['cents'] as int;
         final legacy = _legacyListed(item);
-        final showEntry = canFill(item);
+        final showEntry = _canFill(item);
         final (status, color) = switch (item['status']) {
           'stale' => ('進貨已變更，請重查', AppColors.warn),
           _ when legacy => ('已按進貨合計確認', AppColors.muted),

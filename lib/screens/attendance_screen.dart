@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
+import '../config.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
 import '../services/clock.dart';
@@ -87,8 +88,10 @@ Future<void> punchAndShow(BuildContext context, PunchLink link) async {
 /// 班表頁的打卡卡片：這家店沒開放打卡（或資料庫還沒更新）就不顯示
 class AttendanceCard extends StatefulWidget {
   const AttendanceCard(
-      {super.key, required this.membership, required this.data, required this.codeTimes, this.onPeopleChanged});
+      {super.key, required this.membership, required this.data, required this.codeTimes, this.onPeopleChanged, this.alwaysOpen = false});
   final Membership membership;
+  /// 一直攤開、不放收合箭頭（公版：這張卡移到班表下面的時候；操作驗收 2026-12-22）
+  final bool alwaysOpen;
   final ShiftMonth data; // 補登「從班表帶入」用
   final Map<String, String> codeTimes;
   /// 從員工資料、出勤管理回來時（公版可以在員工資料新增人）：讓班表重新讀名單
@@ -103,7 +106,8 @@ class _AttendanceCardState extends State<AttendanceCard> {
   bool _payrollOk = true; // ops 0139：小城外的店長看不到薪資頁
   // 班表頁第二批：打卡卡片預設收起來，班表往上移；按標題展開，記在這支手機（讀寫不到就照預設）
   static const _openKey = 'attendance_card_open';
-  bool _open = false;
+  bool _openPref = false;
+  bool get _open => widget.alwaysOpen || _openPref;
 
   @override
   void initState() {
@@ -112,16 +116,16 @@ class _AttendanceCardState extends State<AttendanceCard> {
     () async {
       try {
         final v = (await SharedPreferences.getInstance()).getBool(_openKey) ?? false;
-        if (mounted && v != _open) setState(() => _open = v);
+        if (mounted && v != _openPref) setState(() => _openPref = v);
       } catch (_) {}
     }();
   }
 
   void _toggle() {
-    setState(() => _open = !_open);
+    setState(() => _openPref = !_openPref);
     () async {
       try {
-        await (await SharedPreferences.getInstance()).setBool(_openKey, _open);
+        await (await SharedPreferences.getInstance()).setBool(_openKey, _openPref);
       } catch (_) {}
     }();
   }
@@ -238,13 +242,16 @@ class _AttendanceCardState extends State<AttendanceCard> {
           ]),
           const SizedBox(height: 6),
           if (manage)
-            Text('這家店還沒開放打卡；薪資照常可以用',
+            Text(AppConfig.selfSignup ? '看預估、建立薪資單' : '這家店還沒開放打卡；薪資照常可以用',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small))
           else if (me.bindingPending)
             Text('你的帳號還在等確認：店長或老闆打開「員工」就會自動確認',
                 style: TextStyle(color: AppColors.warn, fontSize: AppType.small))
           else
-            Text('${me.personName ?? ''}・這家店還沒開放打卡，薪資單發布後在這裡看',
+            Text(
+                AppConfig.selfSignup
+                    ? '${me.personName ?? ''}・薪資單發布後在這裡看'
+                    : '${me.personName ?? ''}・這家店還沒開放打卡，薪資單發布後在這裡看',
                 style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
           if (payroll.isNotEmpty) ...[
             const SizedBox(height: 10),
@@ -271,7 +278,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
             child: SectionCard(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 InkWell(
-                  onTap: _toggle,
+                  onTap: widget.alwaysOpen ? null : _toggle,
                   child: Row(children: [
                     Icon(Icons.dialpad, color: AppColors.primary),
                     const SizedBox(width: 8),
@@ -283,7 +290,7 @@ class _AttendanceCardState extends State<AttendanceCard> {
                     if (mine)
                       Text(me.onShift ? '上班中' : '未上班',
                           style: TextStyle(color: me.onShift ? AppColors.good : AppColors.muted, fontSize: AppType.small)),
-                    Icon(_open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+                    if (!widget.alwaysOpen) Icon(_open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
                   ]),
                 ),
                 const SizedBox(height: 6),

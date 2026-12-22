@@ -117,7 +117,7 @@ Widget _button(String title, VoidCallback? onTap, {Key? key, bool primary = true
   final style = FilledButton.styleFrom(
     minimumSize: const Size(0, 50),
     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-    textStyle: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading),
+    textStyle: AppFont.base.copyWith(fontSize: AppType.body, fontWeight: AppFont.heading),
   );
   return SizedBox(
     width: double.infinity,

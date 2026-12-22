@@ -53,14 +53,18 @@ class LabeledIconButton extends StatelessWidget {
 }
 
 /// 標題列右邊的按鈕：公版圖示旁邊加字（修改清單 #31），兩家店照舊只有圖示（滑過顯示 [tooltip]）。
+/// [stacked]：公版標題列有兩顆以上時用上圖下字，左邊的標題和「設定 → …」才放得下（操作驗收 2026-12-22）
 Widget appBarAction(
         {Key? key,
         required IconData icon,
         required String label,
         String? tooltip,
         required VoidCallback? onPressed,
-        bool labeled = AppConfig.selfSignup}) =>
-    labeled
+        bool labeled = AppConfig.selfSignup,
+        bool stacked = false}) =>
+    AppConfig.selfSignup && stacked
+        ? LabeledIconButton(key: key, icon: Icon(icon), label: label, color: AppColors.primary, onPressed: onPressed)
+        : labeled
         ? (tooltip == null || tooltip == label
             ? TextButton.icon(key: key, onPressed: onPressed, icon: Icon(icon, size: 20), label: Text(label))
             : Tooltip(
@@ -322,8 +326,13 @@ void showMessage(BuildContext context, String msg, {bool error = false, GlobalKe
   final plan = error && AppConfig.selfSignup && isReadOnlyMessage(msg) ? openPlanFromMessage : null;
   final open = plan?.call(context);
   ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(msg),
-    backgroundColor: error ? AppColors.bad : null,
+    content: AppConfig.selfSignup ? _ToastText(msg, error: error) : Text(msg),
+    // 公版：錯誤不用整片紅底，左邊紅色圖示＋紅框（跟卡片同一套，字也比較清楚；驗收 2026-12-22）
+    backgroundColor: error && !AppConfig.selfSignup ? AppColors.bad : null,
+    shape: error && AppConfig.selfSignup
+        ? RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md), side: BorderSide(color: AppColors.bad.withValues(alpha: 0.6)))
+        : null,
     behavior: SnackBarBehavior.floating,
     margin: above == null ? null : snackBarMarginAbove(context, above),
     duration: open == null ? const Duration(milliseconds: 4000) : const Duration(seconds: 8),
@@ -382,10 +391,14 @@ bool _showTopToast(BuildContext context, String msg, {OverlayState? overlay}) {
             child: Material(
               color: bg,
               elevation: 6,
-              borderRadius: BorderRadius.circular(4),
+              shape: AppConfig.selfSignup ? theme.snackBarTheme.shape : null,
+              borderRadius: AppConfig.selfSignup ? null : BorderRadius.circular(4),
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                child: Text(msg, style: TextStyle(color: fg, fontSize: AppType.body)),
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(color: fg, fontSize: AppType.body),
+                  child: AppConfig.selfSignup ? _ToastText(msg) : Text(msg),
+                ),
               ),
             ),
           ),
@@ -395,6 +408,25 @@ bool _showTopToast(BuildContext context, String msg, {OverlayState? overlay}) {
   );
   overlay.insert(entry);
   return true;
+}
+
+/// 公版的提示內容：做好了（「已…」「…好了」）＝綠色勾、錯誤＝紅色驚嘆號，後面是字；一般說明只有字
+class _ToastText extends StatelessWidget {
+  const _ToastText(this.msg, {this.error = false});
+  final String msg;
+  final bool error;
+
+  @override
+  Widget build(BuildContext context) {
+    final done = msg.startsWith('已') || msg.contains('好了');
+    if (!error && !done) return Text(msg);
+    return Row(children: [
+      Icon(error ? Icons.error_outline : Icons.check_circle_outline,
+          size: 20, color: error ? AppColors.bad : AppColors.good),
+      const SizedBox(width: 10),
+      Expanded(child: Text(msg)),
+    ]);
+  }
 }
 
 /// 第一次畫上畫面後過 [after] 叫 [onDone]（上面提示用）

@@ -35,9 +35,11 @@ const startFocusChoices = [
   ('all', '都想先看看'),
 ];
 
-/// 點單的店（ops 0278）：第一個選項換成點單
-List<(String, String)> startFocusChoicesFor({bool pos = false}) =>
-    [for (final c in startFocusChoices) c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c];
+/// 點單的店（ops 0278）：第一個選項換成點單；這種店本來就沒有訂位分頁，「先不開訂位」不列（驗收 2026-12-22）
+List<(String, String)> startFocusChoicesFor({bool pos = false}) => [
+      for (final c in startFocusChoices)
+        if (!pos || c.$1 != 'walkin') c.$1 == 'booking' && pos ? ('booking', '櫃檯點單、收錢') : c,
+    ];
 
 /// 選「現場、外帶為主」時一起記成略過的（畫面選的當下寫進略過清單，之後可以一件一件放回來）
 const walkinSkips = ['booking', 'page'];
@@ -111,7 +113,7 @@ List<StartTodo> buildStartTodos({
     ],
     // BIZ-1218 #19：新增員工資料不算，有人用邀請碼加入 App 才打勾
     StartTodo('members', Icons.group_add_outlined, plan == null ? '邀請同事加入 App' : '邀請同事加入 App（選做）',
-        plan == null ? '員工資料建好以後，要用手機看班表、打卡的人再發邀請碼；有人加入才打勾' : '要讓同事用手機查看班表時再邀請',
+        plan == null ? '把邀請碼傳給同事，他加入就打勾；之後用自己的手機看班表、填休假' : '要讓同事用手機查看班表時再邀請',
         done: s.members),
     if (acts['revenue'] case final a?)
       StartTodo('revenue', a.icon, '記第一筆營收', a.desc, done: revenue, action: a),

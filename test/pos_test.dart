@@ -36,10 +36,11 @@ void main() {
   });
 
   test('找零與快捷金額', () {
-    expect(cashQuickAmounts(75), [75, 100, 200, 500, 1000]);
+    expect(cashQuickAmounts(75), [75, 100, 500, 1000]);
     expect(cashQuickAmounts(120), [120, 200, 500, 1000]);
     expect(cashQuickAmounts(1200), [1200]);
-    expect(cashNotes(75), [100, 200, 500, 1000], reason: '櫃檯的面額鈕只放比應收多的，再加千元鈔');
+    expect(cashNotes(75), [100, 500, 1000], reason: '櫃檯的面額鈕只放比應收多的，再加千元鈔；200 元鈔少用不列');
+    expect(cashNotes(130), [200, 500, 1000], reason: '湊整百剛好 200 還是有');
     expect(cashNotes(450), [500, 1000]);
     expect(cashNotes(980), [1000]);
     expect(cashNotes(1200), isEmpty);
@@ -362,9 +363,9 @@ void main() {
     });
 
     test('幾分鐘後來拿：對齊到 5 分鐘；顯示「09:15 取」', () {
-      expect(posPickupAfter(DateTime(2026, 12, 16, 9, 2), 10), DateTime(2026, 12, 16, 9, 15));
-      expect(posPickupAfter(DateTime(2026, 12, 16, 9, 5), 10), DateTime(2026, 12, 16, 9, 15));
-      expect(posPickupText(DateTime(2026, 12, 16, 9, 5)), '09:05 取');
+      expect(posPickupAfter(_tw(16, 9, 2), 10), _tw(16, 9, 15));
+      expect(posPickupAfter(_tw(16, 9, 5), 10), _tw(16, 9, 15));
+      expect(posPickupText(_tw(16, 9, 5), now: _tw(16, 9)), '09:05 取');
     });
 
     test('今日收了多少：只算今天、已收的（退款不算）；追加單取消的不列', () {
@@ -480,10 +481,46 @@ void main() {
     expect(posFullKey('abc'), 'pos_full_abc');
   });
 
-  test('取餐時間不是今天的寫「明天」（GPT 第四輪 P1-4）', () {
-    final now = DateTime(2026, 12, 17, 11, 31);
-    expect(posPickupText(DateTime(2026, 12, 17, 11, 50), now: now), '11:50 取');
-    expect(posPickupText(DateTime(2026, 12, 18, 8, 45), now: now), '明天 08:45 取');
-    expect(posPickupText(DateTime(2026, 12, 20, 8, 45), now: now), '12/20 08:45 取');
+  test('取餐時間不是今天的寫「明天」（GPT 第四輪 P1-4）；手機時區不是台北也寫台北時間（GPT CR-POS-26）', () {
+    final now = _tw(17, 11, 31);
+    expect(posPickupText(_tw(17, 11, 50), now: now), '11:50 取');
+    expect(posPickupText(_tw(18, 8, 45), now: now), '明天 08:45 取');
+    expect(posPickupText(_tw(20, 8, 45), now: now), '12/20 08:45 取');
+    // 自己選幾點：台北時間；已經過了＝明天
+    expect(posPickupClock(now, 18, 30), _tw(17, 18, 30));
+    expect(posPickupClock(now, 8, 45), _tw(18, 8, 45));
+    expect(posPickupClock(now, 11, 28), _tw(17, 11, 28)); // 剛過 3 分鐘：還是今天
+  });
+
+  test('4 選 3：先取消再選，每一種組合都選得到；沒選夠說是哪一樣（GPT CR-POS-30）', () {
+    const opts = [
+      PosOption(id: 'a', groupId: 'g', name: '肉鬆'),
+      PosOption(id: 'b', groupId: 'g', name: '起司'),
+      PosOption(id: 'c', groupId: 'g', name: '玉米'),
+      PosOption(id: 'd', groupId: 'g', name: '鮪魚'),
+    ];
+    const g = PosOptionGroup(id: 'g', name: '三種料', min: 3, max: 3, options: opts);
+    const it = PosItem(id: 'i', name: '飯糰', price: 50, groupIds: ['g']);
+    const menu = PosMenu(items: [it], groups: [g]);
+    var r = tapAddLine(const [], it, const [g]);
+    expect(r.lines.single.optionIds, ['a', 'b', 'c']);
+    expect(draftOptionProblem(r.lines, menu), isNull);
+    r = toggleLineOption(r.lines, 0, it, const [g], g, opts[2]); // 取消玉米
+    expect(r.lines.single.optionIds, ['a', 'b']);
+    expect(draftOptionProblem(r.lines, menu), (index: 0, text: '飯糰：「三種料」要選 3 個'));
+    r = toggleLineOption(r.lines, 0, it, const [g], g, opts[3]); // 加鮪魚
+    expect(r.lines.single.optionIds, ['a', 'b', 'd']);
+    expect(draftOptionProblem(r.lines, menu), isNull);
+  });
+
+  test('第一次送就被資料庫擋下（只能看、沒有權限）：不鎖購物車；重送時照舊不能確定的才鎖（GPT CR-POS-25）', () {
+    const ro = 'PostgrestException(message: READONLY：試用已經結束, code: 42501, details: Forbidden, hint: null)';
+    expect(posCheckoutRejected(ro), isTrue);
+    expect(posCheckoutRejected(ro, retry: true), isFalse);
+    expect(posCheckoutRejected('PostgrestException(message: x, code: PGRST003, details: , hint: null)'), isFalse);
+    expect(posCheckoutRejected('PostgrestException(message: bad gateway, code: 502, details: , hint: null)'), isFalse);
   });
 }
+
+/// 2026 年 12 月某天的台北時間（真實時間點）
+DateTime _tw(int d, int h, [int m = 0]) => DateTime.utc(2026, 12, d, h - 8, m);

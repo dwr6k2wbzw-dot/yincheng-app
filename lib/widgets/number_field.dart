@@ -150,6 +150,13 @@ class NumberInputGuard extends TextInputFormatter {
 /// 低消打 abc300 都沒有提示）：打了不收的字時，那一下不進欄位、欄位下面直接寫為什麼。
 /// 提示留 4 秒（接著打下一個字也不會馬上消失）。整數欄打 12.5 會變 12（小數點後面的數字也不收），
 /// 不會變成 125。其他跟一般 TextField 一樣。
+/// 金額欄只能打整數，資料卻可能有角分（AI、檔案匯入記的）：打開表單沒動金額，就照原本的存，
+/// 不要改個備註就把金額四捨五入了（GPT CR-AC-30，2026-12-22）
+double amountOf(String text, double? was) {
+  final v = double.tryParse(text.replaceAll(',', '').trim()) ?? 0;
+  return was != null && v == was.roundToDouble() ? was : v;
+}
+
 class NumberField extends StatefulWidget {
   const NumberField({
     super.key,

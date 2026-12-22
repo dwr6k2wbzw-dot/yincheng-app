@@ -32,9 +32,11 @@ mixin AutoRefresh<T extends StatefulWidget> on State<T>, WidgetsBindingObserver 
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // 計時器每 15 秒看一次，距離上次更新滿一分鐘才真的讀
-    _arTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (!autoRefreshPaused) _arTick(autoRefreshEvery);
+    // 計時器每 15 秒看一次（要更快的頁面照它的間隔，例如點單 10 秒；GPT CR-POS-38：原本寫 10 秒、實際 15 秒），
+    // 距離上次更新滿 autoRefreshEvery 才真的讀；少算 1 秒，讀取花掉的時間才不會讓它多等一輪
+    const base = Duration(seconds: 15), slack = Duration(seconds: 1);
+    _arTimer = Timer.periodic(autoRefreshEvery < base ? autoRefreshEvery : base, (_) {
+      if (!autoRefreshPaused) _arTick(autoRefreshEvery - slack);
     });
   }
 

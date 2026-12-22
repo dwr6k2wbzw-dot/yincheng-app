@@ -6,6 +6,12 @@ import '../config.dart';
 
 double round2(double v) => (v * 100).round() / 100;
 
+/// 數量存兩位小數；小到會變 0 的存 0.01（資料庫不收 0）
+double roundQty(double v) {
+  final r = round2(v);
+  return r == 0 && v != 0 ? (v < 0 ? -0.01 : 0.01) : r;
+}
+
 /// 品項小計加總（每行先四捨五入到分，同資料庫 amount 欄）
 double itemsTotal(Iterable<PurchaseItem> items) => round2(items.fold<double>(0, (a, it) => a + it.amount));
 
@@ -18,9 +24,13 @@ List<PurchaseItem> itemsForSave(List<PurchaseItem> items, double total) {
   if (rows.isEmpty) return const [];
   for (final it in rows) {
     it.unitPrice = round2(it.unitPrice ?? 0);
+    // 資料庫數量只存兩位小數：先照同樣的位數算小計，明細合計才會等於進貨金額、核銷得了（GPT CR-AC-28）
+    it.qty = roundQty(it.qty);
     if (!it.toStock) {
       it.productId = null;
       it.stockQty = null;
+    } else {
+      it.stockQty = roundQty(it.stockQty!);
     }
   }
   final diff = round2(total - itemsTotal(rows));

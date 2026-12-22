@@ -229,13 +229,15 @@ const _guestNames = [
 
 /// 這些狀態的訂單不算（作廢、取消、退款、還沒結帳）
 final _excludedStatus = RegExp(
-    r'(void|cancel|refund|delete|unpaid|作廢|取消|退款|退貨|退單|註銷|刪除|未結|未付|未完成)',
+    r'(void|cancel|refund|delete|unpaid|not\s*paid|pending|作廢|取消|退款|退貨|退單|註銷|刪除|未結|未付|未收|未完成|待付|待結)',
     caseSensitive: false);
 
 /// 一天一列的報表裡，一欄一種付款方式（「現金」「信用卡」「LINE Pay」）：欄名認得出來就算付款欄。
 /// [more]：用自己分類的店（ops 0282）另外認外送平台（Uber Eats、foodpanda…），記在自己的收款方式；
-/// 固定欄位的店照舊不認（外送那一欄不當付款欄）
-String? _payColumnKind(String header, {bool more = false}) {
+/// 固定欄位的店照舊不認（外送那一欄不當付款欄）。
+/// [own]：店自己的收款方式、之前選過的付款方式（儲值金、員工餐券…），欄名一樣就是付款欄；
+/// 原本只認固定名單，自己取的名字整欄被略過、收款對不上（GPT CR-AC-12，2026-12-22）
+String? _payColumnKind(String header, {bool more = false, Set<String> own = const {}}) {
   final k = _key(header);
   if (k.isEmpty) return null;
   // 手續費、筆數、折扣、退款不是收到的錢（「信用卡手續費」「信用卡（手續費）」「現金筆數」；
@@ -260,8 +262,18 @@ String? _payColumnKind(String header, {bool more = false}) {
       .hasMatch(k)) {
     return 'cash';
   }
+  if (own.contains(payMethodKey(_payColName(header)))) return 'cash';
   return null;
 }
+
+/// 店自己的收款方式（使用中）、之前選過的付款方式的名字（[payMap] 的鍵本來就是比對用的寫法）
+Set<String> ownPayNames(RevenueLineSet lines, Map<String, String> payMap) => {
+      if (lines.inUse) ...[
+        for (final l in lines.pay)
+          if (l.active) payMethodKey(l.name),
+        ...payMap.keys,
+      ],
+    };
 
 /// 付款方式這一格寫的是哪一種：card 刷卡、amex、其他（現金、行動支付都算一般收款）
 String _payKind(String text) {
@@ -283,7 +295,10 @@ class _Cols {
   final int date;
   final bool bizDate;
   final int sale;
-  final int? payAmount, payMethod, status, order, guests;
+  final int? payAmount, payMethod, order, guests;
+
+  /// 訂單狀態、付款狀態都要看：訂單「完成」但「未付款」的也不算（GPT CR-AC-11）
+  final List<int> status;
   final List<(int, String)> payCols;
 
   /// 日期、時間分兩欄的報表：時間那一欄
@@ -329,7 +344,7 @@ final _timeOnly = RegExp(
 /// [sample]＝表頭下面的幾列資料：用來分辨「有日期的欄」和「只有幾點的欄」
 /// （例如「日期」「結帳時間」分兩欄：結帳時間名字比較優先，但它只有幾點，不能拿來當日期；Codex P2）
 _Cols? _findCols(List<String> h,
-    {List<List<String>> sample = const [], bool more = false}) {
+    {List<List<String>> sample = const [], bool more = false, Set<String> own = const {}}) {
   final keys = [for (final c in h) _key(c)];
   List<int> all(List<String> names, {Set<int> not = const {}}) => [
         for (final n in names)
@@ -363,8 +378,8 @@ _Cols? _findCols(List<String> h,
   if (date == null) return null;
   final payCols = <(int, String)>[
     for (var c = 0; c < h.length; c++)
-      if (c != date && _payColumnKind(h[c], more: more) != null)
-        (c, _payColumnKind(h[c], more: more)!),
+      if (c != date && _payColumnKind(h[c], more: more, own: own) != null)
+        (c, _payColumnKind(h[c], more: more, own: own)!),
   ];
   final payColSet = {for (final p in payCols) p.$1};
   final payAmount = pick(_payAmountNames, not: {date});
@@ -376,7 +391,7 @@ _Cols? _findCols(List<String> h,
     sale ?? -1,
     payAmount == sale ? null : payAmount,
     pick(_payMethodNames, not: {date}),
-    pick(_statusNames, not: {date}),
+    all(_statusNames, not: {date}),
     pick(_orderNames, not: {date}),
     pick(_guestNames, not: {date}),
     payCols,
@@ -406,9 +421,9 @@ _Cols? _findCols(List<String> h,
 /// POS 報表的表頭在第幾列（前 20 列裡，同時有日期和金額的那一列）；看不出來回 null。
 /// [more]：用自己分類的店（ops 0282），外送平台的欄（Uber Eats、foodpanda）也算金額欄（Codex P2：
 /// 只有外送欄的報表不然會被當成看不懂）
-int? posReportHeader(List<List<String>> cells, {bool more = false}) {
+int? posReportHeader(List<List<String>> cells, {bool more = false, Set<String> own = const {}}) {
   for (var i = 0; i < cells.length && i < 20; i++) {
-    if (_findCols(cells[i], more: more) != null) return i;
+    if (_findCols(cells[i], more: more, own: own) != null) return i;
   }
   return null;
 }
@@ -599,7 +614,8 @@ PosReport readPosReport(
   String source = 'POS',
   Map<String, String> payMap = const {},
 }) {
-  final head = posReportHeader(cells, more: lines.inUse);
+  final own = ownPayNames(lines, payMap);
+  final head = posReportHeader(cells, more: lines.inUse, own: own);
   if (head == null) {
     return const PosReport(
         RevenueImportTable([], '找不到日期和金額的欄位，看不出是哪一種 POS 報表'));
@@ -607,7 +623,7 @@ PosReport readPosReport(
   final h = cells[head];
   final col = _findCols(h, sample: [
     for (var i = head + 1; i < cells.length && i <= head + 30; i++) cells[i]
-  ], more: lines.inUse)!;
+  ], more: lines.inUse, own: own)!;
   String at(List<String> r, int c) => c >= 0 && c < r.length ? r[c].trim() : '';
   // 空白＝0；有字卻不是數字＝看不懂（null）
   double? money(String s) {
@@ -660,7 +676,7 @@ PosReport readPosReport(
       if (rawDate.isNotEmpty) skipped.add(ImportIssue(i + 1, '日期看不懂：$rawDate'));
       continue;
     }
-    if (col.status != null && _excludedStatus.hasMatch(at(r, col.status!))) {
+    if (col.status.any((c) => _excludedStatus.hasMatch(at(r, c)))) {
       excluded++;
       continue;
     }
@@ -776,13 +792,22 @@ PosReport readPosReport(
     final d = days.remove(today)!;
     skipped.add(ImportIssue(d.line, '$today 是今天，可能還沒打烊，先不匯入'));
   }
+  // 收款一欄一種、另外又有營業額：兩邊加起來對不上，多半是有一欄付款方式沒認出來（例如自己取名的儲值金）
+  final gapDays = usePayCols && col.sale >= 0
+      ? days.values
+          .where((d) => (d.methods.values.fold<double>(0, (a, b) => a + b) - d.sale).abs() > 0.5)
+          .length
+      : 0;
   final notes = <String>[
-    if (excluded > 0) '作廢、取消、退款的 $excluded 筆訂單不算',
+    if (excluded > 0) '作廢、取消、退款、還沒付款的 $excluded 筆訂單不算',
     if (dupes > 0) '重複出現的 $dupes 列只算一次',
     if (col.payMethod == null && col.payCols.isEmpty)
       '報表沒有付款方式：收款先全部記在現金，匯入後可以在營收頁改',
     if (hasTimes) '${bizCutoffText(cutoff)}前的訂單算前一天',
     if (col.guests == null) '報表沒有來客數：匯入後到營收頁補，客單價才算得出來',
+    if (gapDays > 0)
+      '有 $gapDays 天各種收款加起來跟營業額不一樣，報表裡可能有沒認出來的付款欄；'
+          '${lines.inUse ? '在「收款方式、營收分類」新增跟欄名一樣的收款方式，再匯入就會算進去' : '匯入後到營收頁核對'}',
   ];
   if (days.isEmpty) {
     final why = skipped.isNotEmpty
@@ -790,7 +815,7 @@ PosReport readPosReport(
             ? '報表裡只有今天的訂單，今天打烊後再匯入，或選「今天已經打烊，一起匯入」'
             : skipped.first.text)
         : excluded > 0
-            ? '報表裡的訂單都是作廢或退款的'
+            ? '報表裡的訂單都是作廢、退款或還沒付款的'
             : '表頭下面沒有任何一天的營收';
     return PosReport(RevenueImportTable(const [], why, skipped),
         notes: notes, heldToday: held, perOrder: perOrder);

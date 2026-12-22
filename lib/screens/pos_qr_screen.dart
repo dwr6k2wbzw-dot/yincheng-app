@@ -480,16 +480,11 @@ class _PosQrScreenState extends State<PosQrScreen> {
               ));
       if (n == null || n.isEmpty || n == t.name) return;
       await _saveTable(
-          () => _repo.savePosTable(_store,
-              id: t.id, name: n, sortOrder: t.sortOrder, active: t.active),
+          () => _repo.savePosTable(_store, id: t.id, name: n),
           '桌名改好了，QR 不用重印');
     } else if (r == 'toggle') {
       await _saveTable(
-          () => _repo.savePosTable(_store,
-              id: t.id,
-              name: t.name,
-              sortOrder: t.sortOrder,
-              active: !t.active),
+          () => _repo.savePosTable(_store, id: t.id, active: !t.active),
           t.active ? '${t.name} 停用了，這張桌的 QR 掃了點不了' : '${t.name} 可以用了');
     }
   }

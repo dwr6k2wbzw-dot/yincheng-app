@@ -681,10 +681,13 @@ class _HandoverScreenState extends State<HandoverScreen> with SingleTickerProvid
           ),
         const SizedBox(height: 8),
         // 一句話＋ⓘ（老闆 2026-10-29 的寫法），點了才展開完整說明
-        const InfoLine(
+        // 公版：交接沒有分項時沒有東西可以勾，先寫誰看得到（驗收 2026-12-22）
+        InfoLine(
           icon: null,
-          text: '全部勾選後才能標為已處理',
-          detail: '所有人都能新增、修改、刪除交接。僅重要交接會通知已開啟通知的 LINE 群組。開啟本頁即記為已讀。',
+          text: AppConfig.selfSignup ? '全店都看得到、都能改；打開這一頁就算讀過' : '全部勾選後才能標為已處理',
+          detail: AppConfig.selfSignup
+              ? '寫了好幾項的，全部勾完才能按「已處理」。標「重要」的會通知有打開通知的 LINE 群組。'
+              : '所有人都能新增、修改、刪除交接。僅重要交接會通知已開啟通知的 LINE 群組。開啟本頁即記為已讀。',
         ),
         // LINE 設定放在交接清單下面：每天要看的是交接，設定不用佔最上面（2026-11-10）
         // LINE 的設定集中在一頁（老闆 2026-12-12「LINE 設定改成一頁照步驟走」）；這裡只留一行入口

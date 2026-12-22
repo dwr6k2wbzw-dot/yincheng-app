@@ -40,7 +40,10 @@ window.YC = {
         headers: { apikey: this.key, 'Content-Type': 'application/json' },
         body: JSON.stringify({ token, kind }),
       });
-      return r.ok;
+      if (!r.ok) return false;
+      // 函式沒寄（skipped）也回 200：只有之前真的寄過（sent）才算寄到，不然成功頁會說已經寄出（GPT CR-BK-22）
+      const b = await r.json().catch(() => ({}));
+      return !(b && b.skipped && !b.sent);
     } catch (e) { return false; }
   },
   // 機器人驗證（ops 0146）：拿 Turnstile 的 token 換一張訂位通行證；換不到就丟錯（訊息由訂位頁照語言顯示）

@@ -128,7 +128,7 @@ void main() {
     test('邀請同事：寫清楚要有人加入 App 才打勾', () {
       final m = todos(null).firstWhere((t) => t.id == 'members');
       expect(m.title, '邀請同事加入 App');
-      expect(m.desc, contains('有人加入才打勾'));
+      expect(m.desc, contains('他加入就打勾'));
     });
   });
 

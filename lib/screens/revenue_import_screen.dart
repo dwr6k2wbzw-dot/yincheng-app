@@ -61,6 +61,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   bool _busy = false, _exporting = false, _changed = false;
   String? _error;
   List<RevenueImportBatch>? _batches;
+  bool _allBatches = false; // 匯入紀錄平常只列最近 20 批
   String? _undoing;
 
   /// 用自己分類的店（ops 0185）：範本、讀檔、匯出照自己的收款方式、營收分類
@@ -188,11 +189,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         bool accept(List<List<String>> c) =>
             isIchefCloseReport(c) ||
             readRevenueTable(c, lines: _lines).problem == null ||
-            (_posOn && posReportHeader(c, more: _lines.inUse) != null);
+            (_posOn && posReportHeader(c, more: _lines.inUse, own: ownPayNames(_lines, _payMap)) != null);
         var x = readXlsxCells(f.bytes, accept: accept);
         // iCHEF 關帳報表、POS 的交易明細：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
         if (isIchefCloseReport(x.cells) ||
-            (_posOn && posReportHeader(x.cells, more: _lines.inUse) != null)) {
+            (_posOn && posReportHeader(x.cells, more: _lines.inUse, own: ownPayNames(_lines, _payMap)) != null)) {
           x = readXlsxCells(f.bytes, accept: accept, fullTime: true);
         }
         if (x.problem != null) {
@@ -260,7 +261,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
           lines: _lines, saleKey: sale, payMap: _payMap));
       return;
     }
-    final pos = _posOn && posReportHeader(cells, more: _lines.inUse) != null;
+    final pos = _posOn && posReportHeader(cells, more: _lines.inUse, own: ownPayNames(_lines, _payMap)) != null;
     if (src == PosSource.eats365 || src == PosSource.dudoo) {
       if (!pos) {
         setState(() => _fileProblem =
@@ -1391,10 +1392,11 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
                   TextStyle(color: AppColors.muted, fontSize: AppType.small)));
     }
     final at = DateFormat('M/d HH:mm');
+    final shown = _allBatches ? b : b.take(20).toList();
     return SectionCard(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: Column(children: [
-        for (final x in b) ...[
+        for (final x in shown) ...[
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
             child: Row(children: [
@@ -1443,8 +1445,13 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
                         child: const Text('整批復原')),
             ]),
           ),
-          if (x != b.last) Divider(height: 1, color: AppColors.line),
+          if (x != shown.last) Divider(height: 1, color: AppColors.line),
         ],
+        if (shown.length < b.length)
+          TextButton(
+              key: const Key('import-more-batches'),
+              onPressed: () => setState(() => _allBatches = true),
+              child: Text('更早的 ${b.length - shown.length} 次匯入')),
       ]),
     );
   }

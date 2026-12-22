@@ -150,6 +150,22 @@ const old = { token: 't-old', slug: 'demo', session: 'S1', date: today, time: '2
   check('上限降成四位仍可維持原本六位',[kept.party,kept.party_request_status,kept.party_request_count],[6,null,2]);
   check('撤回後不會再送成新申請',await back(2).then(() => false,e => e.message.includes('PARTY_CHANGED')),true);
 
+  // 半夜的時段＝隔天凌晨才到：當天白天照樣可以取消、改人數（GPT CR-BK-36）；過了的那天不行
+  const bizToday = new Date(Date.now() + 2 * 3600e3).toISOString().slice(0, 10);
+  const before = new Date(Date.now() + 2 * 3600e3 - 86400e3).toISOString().slice(0, 10);
+  store['flutter.zg_demo_booked'] = enc([{ ...old, session: 'S2', date: bizToday, time: '01:00' }]);
+  const late = await ctx.YC.rpc('reservation_by_token', { p_token: old.token });
+  check('半夜的訂位：當天可以取消、改人數', [late.can_cancel, late.can_change], [true, true]);
+  store['flutter.zg_demo_booked'] = enc([{ ...old, session: 'S2', date: before, time: '01:00' }]);
+  const gone = await ctx.YC.rpc('reservation_by_token', { p_token: old.token });
+  check('昨天的：不能取消', [gone.can_cancel, gone.can_change], [false, false]);
+  check('昨天的：送出也擋', await ctx.YC.rpc('cancel_reservation', { p_token: old.token }).then(() => 'ok', (e) => e.message), '找不到可以取消的訂位');
+
+  // 每週公休、但這天特別開放：訂得到（GPT CR-BK-38）
+  setConf({ closed_weekdays: [1, 2, 3, 4, 5, 6, 7] }, { [tomorrow]: { closed: false } });
+  const sp = await ctx.YC.rpc('reservation_availability', { p_slug: 'demo' });
+  check('特殊日期開放蓋過每週公休', sp.days.map((d) => [d.date === tomorrow, d.closed]).filter((x) => !x[1]), [[true, false]]);
+
   // 最上面那一條跟著頁面換語言（第四批驗收 2026-12-03：頁面改回中文了，這一條還是英文）
   const bar = made.find((e) => e.className === 'demo-bar');
   check('示範說明條有 data-i18n（換語言時一起換）', bar && bar.dataset.i18n, 'demoBar');
