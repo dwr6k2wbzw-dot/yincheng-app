@@ -72,12 +72,13 @@ window.YC = {
   },
   // 訂位頁內建的圖（logo、封面照，例 logo-xcw.png）加上這一版的版本號（部署時寫在 YC_V），網頁一換新手機就不會用到舊圖；
   // 老闆自己上傳的圖（ops 0145：{店的 id}/logo-xxxx.png）放在公開檔案區 booking-assets，換成那裡的網址
-  // （每次換圖都是新檔名，不用版本號）；其他網址原樣不動（Codex 審查）
+  // （每次換圖都是新檔名，不用版本號）；其他 https 網址原樣不動（Codex 審查）
   asset(f) {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(logo|hero)-[a-z0-9]{6,40}\.(png|jpe?g|webp)$/.test(f)) {
       return this.url + '/storage/v1/object/public/booking-assets/' + f;
     }
-    return f + (window.YC_V && /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(f) ? '?v=' + window.YC_V : '');
+    if (/^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(f)) return f + (window.YC_V ? '?v=' + window.YC_V : '');
+    return /^https:\/\/[^\s"'<>]+$/.test(f) ? f : '';  // 只收圖檔名和 https 網址（資安檢查 2026-12-22）
   },
   // 訂位頁配色（ops 0214，修改清單 #54）：店家在 App「訂位頁的樣子」選的；沒選、不認得＝黑金（原本的樣子）。
   // 記在這支手機上，下次打開同一家店的訂位頁第一個畫面就是對的顏色（<head> 裡先套，見 index.html）
