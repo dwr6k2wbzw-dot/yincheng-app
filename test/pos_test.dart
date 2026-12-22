@@ -462,6 +462,24 @@ void main() {
     expect(r.lines.single.optionIds, ['b', 'c']);
   });
 
+  test('全螢幕的看單（老闆 2026-12-22 平板取代出單機）：一排幾張照螢幕寬度，這台調過照調的；字跟著單子的寬度放大', () {
+    expect(posRailCols(1180, null), 3, reason: '橫放的平板一排 3 張');
+    expect(posRailCols(1024, null), 3);
+    expect(posRailCols(1366, null), 4, reason: '大平板橫放一排 4 張');
+    expect(posRailCols(820, null), 2, reason: '直放的平板一排 2 張');
+    expect(posRailCols(744, null), 2, reason: '小平板直放也是 2 張');
+    expect(posRailCols(640, null), 1);
+    expect(posRailCols(1180, 2), 2, reason: '調過字大一點');
+    expect(posRailCols(1180, 9), 4, reason: '最多排到一張 280 寬');
+    expect(posRailCols(820, 0), 1);
+    expect(posRailMost(1600), 5);
+    expect(posTicketScale(360), 1);
+    expect(posTicketScale(572), closeTo(1.59, 0.01), reason: '一排 2 張：字約 1.6 倍');
+    expect(posTicketScale(200), 0.85);
+    expect(posTicketScale(2000), 2);
+    expect(posFullKey('abc'), 'pos_full_abc');
+  });
+
   test('取餐時間不是今天的寫「明天」（GPT 第四輪 P1-4）', () {
     final now = DateTime(2026, 12, 17, 11, 31);
     expect(posPickupText(DateTime(2026, 12, 17, 11, 50), now: now), '11:50 取');
