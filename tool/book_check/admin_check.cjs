@@ -124,6 +124,40 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(!(await s.$('[data-payform]')) && (await text(s, '.stcard')).includes('申請刪除'), '申請刪除中的不能開通'); await s.context().close();
   }
 
+  console.log('這是我自己的店');
+  {
+    const p = await open(''); const calls = () => p.evaluate(() => window.zgAdminCalls);
+    await p.click('#ledger tr[data-id="s-river"] .who'); await p.waitForSelector('#ownBox button');
+    ok((await text(p, '#ownBox')).trim() === '這是我自己的店', '客戶的店上面有「這是我自己的店」');
+    await p.click('#ownBox button'); await p.waitForFunction(() => /改回客戶/.test(document.getElementById('ownBox').textContent));
+    let c = (await calls())[0];
+    ok(c.p_store === 's-river' && c.p_own === true && (await text(p, '#sName')).includes('自己') && (await text(p, '#ownBox')).includes('不算客戶'), '標了馬上寫不算客戶，店名旁邊有「自己」', c);
+    await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
+    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '#kpiNote')).includes('4 家店') && !(await rows(p)).includes('河岸咖啡'), '回到清單，數字和清單都換了', [await text(p, '#figs .v'), await rows(p)]);
+    await p.click('#refresh'); await p.waitForFunction(() => !document.getElementById('refresh').disabled);
+    ok((await text(p, '#figs .v')) === '8家', '重新整理之後還記得');
+    await p.click('[data-own]'); await p.click('#ledger tr[data-id="s-river"] .who'); await p.waitForSelector('#ownBox button'); await p.click('#ownBox button');
+    await p.waitForFunction(() => document.getElementById('ownBox').textContent.trim() === '這是我自己的店'); c = (await calls())[1];
+    await p.click('[data-back]'); await p.waitForSelector('#ledger .list');
+    ok(c.p_own === false && (await text(p, '#figs .v')) === '9家', '可以改回客戶');
+    await p.context().close();
+    const t = await open('?s=s-beef1'); await t.waitForSelector('#ownBox button');
+    ok((await text(t, '#ownBox')).includes('這 2 家是我自己的店'), '同一個老闆有兩家，寫清楚會一起標');
+    await t.click('#ownBox button'); await t.waitForFunction(() => /改回客戶/.test(document.getElementById('ownBox').textContent)); await t.click('[data-back]'); await t.waitForSelector('#ledger .list');
+    const f = await t.$$eval('#figs .v', (x) => x.map((e) => e.textContent)); ok(f[0] === '7家' && f[3] === 'NT$0', '兩家一起不算，每月收入也扣掉', f);
+    await t.context().close();
+    for (const [id, want] of [['s-mine', '你自己的店，不算客戶'], ['s-t1', '測試用的店，不算客戶']]) {
+      const m = await open('?s=' + id); ok((await text(m, '#ownBox')).trim() === want && !(await m.$('#ownBox button')), '本來就認得的只寫明，不出現按鈕：' + want); await m.context().close();
+    }
+    let q = await open('?s=s-river', { err: ['platform_admin_set_own', { code: 'XX000', message: '逾時' }] }); await q.click('#ownBox button');
+    await q.waitForFunction(() => /沒有存成功/.test(document.getElementById('ownBox').textContent));
+    ok(!(await text(q, '#sName')).includes('自己') && await q.isEnabled('#ownBox button'), '沒存成會說，還是算客戶、可以再按一次'); await q.context().close();
+    q = await open('?s=s-river', { err: ['platform_admin_own_orgs', { code: 'PGRST202', message: 'x' }] });
+    ok((await text(q, '#ownBox')).trim() === '' && (await text(q, '.stcard')).includes('試用中'), '資料庫還沒有這個功能時，其他照常、不出現按鈕'); await q.context().close();
+    q = await open('', { err: ['platform_admin_own_orgs', { code: 'XX000', message: '逾時' }] });
+    ok((await text(q, '#ledger')).includes('讀不到資料'), '記號讀不到就不顯示數字，不會把自己的店算成客戶'); await q.context().close();
+  }
+
   console.log('商圈、讀不到、不是管理者');
   {
     const p = await open(''); await p.waitForFunction(() => document.getElementById('repCount').textContent === '3');
