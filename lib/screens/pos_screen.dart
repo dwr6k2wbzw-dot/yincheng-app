@@ -1496,7 +1496,7 @@ class _PosScreenState extends State<PosScreen>
               style: board
                   ? TextButton.styleFrom(
                       minimumSize: const Size(88, 44),
-                      textStyle: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))
+                      textStyle: AppFont.base.copyWith(fontSize: AppType.title, fontWeight: AppFont.heading))
                   : null,
               child: const Text('復原'),
             )
@@ -2769,7 +2769,8 @@ class _PosScreenState extends State<PosScreen>
   /// 大字單子最下面那排按鈕：跟卡片同一套（掃碼的先「接單」；「完成」；還沒收錢的多一顆「收現」），只是放大、排滿一排
   List<Widget> _ticketButtons(PosOrder o, double s) {
     final h = (52 * s).clamp(52.0, 76.0).toDouble();
-    final style = TextStyle(fontSize: (18 * s).clamp(17.0, 26.0).toDouble(), fontWeight: AppFont.heading);
+    // 按鈕的字型樣式會整個換掉主題的：要帶字型，不然網路字型還沒到時整顆「完成」是空白
+    final style = AppFont.base.copyWith(fontSize: (18 * s).clamp(17.0, 26.0).toDouble(), fontWeight: AppFont.heading);
     Widget b(String key, String text, VoidCallback f, {bool filled = true}) => Expanded(
           child: ReadOnlyGate(
             label: text,

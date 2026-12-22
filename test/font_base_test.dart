@@ -20,6 +20,15 @@ void main() {
         bad.add(
             '${f.path}:${'\n'.allMatches(text.substring(0, m.start)).length + 1} ${m[1]}');
       }
+      // 先放進變數再給按鈕用的（例如看單的「完成」）：那個變數也不能是空的 TextStyle(…)
+      for (final m in RegExp(r'\btextStyle\s*:\s*([a-z_]\w*)\b(?!\s*[.(])')
+          .allMatches(text)) {
+        final name = m[1]!;
+        if (RegExp('\\b$name\\s*=\\s*(const\\s+)?TextStyle\\(').hasMatch(text)) {
+          bad.add(
+              '${f.path}:${'\n'.allMatches(text.substring(0, m.start)).length + 1} textStyle: $name');
+        }
+      }
     }
     expect(bad, isEmpty, reason: '改成 AppFont.base.copyWith(…)，不然字型還沒下載完會空白');
   });
