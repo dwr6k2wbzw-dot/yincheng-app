@@ -1224,11 +1224,11 @@ abstract class Repository {
   Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
 }
 
-/// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
 /// 登入系統查到這組密碼在別的網站外洩過（公版打開「外洩過的密碼不能用」之後；資安檢查 2026-12-22）
 bool isLeakedPassword(String error) => error.contains('known to be weak') || error.contains('pwned');
 const leakedPasswordText = '這組密碼在別的網站外洩過，別人猜得到，請換一組。';
 
+/// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）
 String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
