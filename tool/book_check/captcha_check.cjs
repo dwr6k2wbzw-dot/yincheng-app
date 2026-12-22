@@ -29,7 +29,7 @@ async function run(name, opts, steps) {
     if (act === 'fail') return r.fulfill({ status: 403, contentType: 'application/json', body: '{"error":"failed"}' });
     return r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ pass: '00000000-0000-4000-8000-0000000000p' + verifies.length }) });
   });
-  await p.route('**/functions/v1/reservation-email', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: '{"sent":true}' }));
+  await p.route('**/functions/v1/reservation-email', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: opts.mail || '{"sent":true}' }));
   await p.route('**/rest/v1/rpc/book_reservation', (r) => {
     const body = JSON.parse(r.request().postData()); books.push(body);
     const act = (opts.plan || [])[books.length - 1] || 'ok';
@@ -85,6 +85,14 @@ const CAP = { provider: 'turnstile', site_key: '0x4AAAAAAAtestsitekey' };
     await p.click('#submit'); await p.waitForTimeout(900);
     check('再按：成功', (await st()).done, true);
   });
+  // 確認信：函式沒寄（skipped）也回 200，成功頁不能說已經寄到（GPT CR-BK-22）
+  const mailNote = (p) => p.evaluate(() => document.getElementById('mailNote').textContent);
+  for (const [name, mail, sent] of [['真的寄了', '{"sent":true}', true], ['之前寄過', '{"skipped":true,"sent":true}', true], ['沒有寄', '{"skipped":true,"sent":false}', false]]) {
+    await run('確認信：' + name, { mail }, async (p) => {
+      await p.click('#submit'); await p.waitForTimeout(900);
+      check('確認信' + name + '：說' + (sent ? '寄到' : '延遲'), (await mailNote(p)).startsWith(sent ? '確認信已寄到' : '確認信寄送延遲'), true);
+    });
+  }
   await run('英文', { captcha: CAP, lang: 'en', locale: 'en-US', plan: ['captcha', 'ok'] }, async (p, c, st) => {
     check('英文：驗證也是英文', await p.evaluate(() => cfOpts.language), 'en');
     await p.click('#submit'); await p.waitForTimeout(900);

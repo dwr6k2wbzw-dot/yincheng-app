@@ -54,10 +54,11 @@ const _minRows = 7;
 enum _Seat { free, upcoming, seated, cleared }
 
 class _TableState {
-  _TableState(this.seat, this.r, {this.next, this.later = 0, this.primary = true, this.clash = 0});
+  _TableState(this.seat, this.r, {this.next, this.later = 0, this.primary = true, this.on = const []});
   final _Seat seat;
-  /// 同一個時間點佔著這張桌的組數（2 以上＝撞桌，第四份報告 #05：座位圖原本只顯示其中一組）
-  final int clash;
+  /// 同一個時間點佔著這張桌的每一組（2 組以上＝撞桌，第四份報告 #05：座位圖原本只顯示其中一組）
+  final List<Reservation> on;
+  int get clash => on.length;
   final Reservation? r; // 佔著這張桌的訂位
   final Reservation? next; // 空桌時：接下來的訂位（排好桌、還沒到時間）
   final int later; // 空桌時：之後還有幾組排在這張桌（含 next）
@@ -131,22 +132,31 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
   }
 
   /// 沒排過位置的桌子：照 sort 由左到右、由上到下排在已排的桌子下面
-  static List<ReservationTable> _autoPlace(List<ReservationTable> tables) {
+  /// [dayOff]：排版時連「這天不開」的桌一起放。位置是每天共用的，看不到它就會把別張桌拖到它上面，
+  /// 隔天開了兩張疊在一起（GPT CR-BK-27）
+  static List<ReservationTable> _autoPlace(List<ReservationTable> tables, {bool dayOff = false}) {
     // 每個樓層各自排（位置是每層自己的座標）
-    final floors = {for (final t in tables.where((t) => t.active)) t.floor};
-    return [for (final f in floors) ..._autoPlaceFloor(tables.where((t) => t.active && t.floor == f).toList())];
+    final act = tables.where((t) => t.active || (dayOff && t.dayOff)).toList();
+    final floors = {for (final t in act) t.floor};
+    return [for (final f in floors) ..._autoPlaceFloor(act.where((t) => t.floor == f).toList())];
   }
 
   static List<ReservationTable> _autoPlaceFloor(List<ReservationTable> act) {
-    final placed = act.where((t) => t.placed && t.posX! + t.w <= _cols).toList();
-    final loose = act.where((t) => !placed.contains(t)).toList()
-      ..sort((a, b) => a.sort != b.sort ? a.sort.compareTo(b.sort) : a.name.compareTo(b.name));
+    act.sort((a, b) => a.sort != b.sort ? a.sort.compareTo(b.sort) : a.name.compareTo(b.name));
+    final placed = <ReservationTable>[], loose = <ReservationTable>[];
     final taken = <(int, int)>{};
-    for (final t in placed) {
-      for (var x = 0; x < t.w; x++) {
-        for (var y = 0; y < t.h; y++) {
-          taken.add((t.posX! + x, t.posY! + y));
-        }
+    for (final t in act) {
+      final cells = [
+        if (t.placed)
+          for (var x = 0; x < t.w; x++)
+            for (var y = 0; y < t.h; y++) (t.posX! + x, t.posY! + y),
+      ];
+      // 沒排過、超出右邊、或已經被別張桌佔走的（以前就疊到的）：放到下面的空位
+      if (cells.isEmpty || t.posX! + t.w > _cols || cells.any(taken.contains)) {
+        loose.add(t);
+      } else {
+        placed.add(t);
+        taken.addAll(cells);
       }
     }
     final out = [...placed];
@@ -181,14 +191,14 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
       Reservation? next;
       var bestNext = 1 << 30;
       var later = 0;
-      var clash = 0;
+      final on = <Reservation>[];
       for (final r in shown.where((r) => r.tableIds.contains(t.id))) {
         final seatedAt = seatedOn(r);
         final clearedAt = clearedOn(r);
         final start = seatedAt != null ? _minuteOf(seatedAt) : bizMinute(minutesOf(r.time));
         // 這個時間點佔著桌的（已入座沒清桌、入座到清桌之間、還沒入座的 2 小時內）都算，數到 2 組以上＝撞桌
         if (clearedAt != null ? (start <= m && m < _minuteOf(clearedAt)) : (seatedAt != null ? m >= start : (start <= m && m < start + 120))) {
-          clash++;
+          on.add(r);
         }
         if (clearedAt != null) {
           final end = _minuteOf(clearedAt);
@@ -238,7 +248,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
         nextPrimary = mine.isNotEmpty && mine.first.id == t.id;
       }
       out[t.id] = _TableState(seat, occ,
-          next: occ == null ? next : null, later: occ == null ? later : 0, primary: occ == null ? nextPrimary : primary, clash: clash);
+          next: occ == null ? next : null, later: occ == null ? later : 0, primary: occ == null ? nextPrimary : primary, on: on);
     }
     return out;
   }
@@ -268,7 +278,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
 
   void _startArrange() => setState(() {
         _arranging = true;
-        _draft = _autoPlace(widget.tables);
+        _draft = _autoPlace(widget.tables, dayOff: true);
       });
 
   Future<void> _saveArrange() async {
@@ -450,11 +460,11 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
     for (final t in allTables) {
       final s = states[t.id];
       if (s == null) continue;
-      if (s.r != null && (s.seat == _Seat.seated || s.seat == _Seat.upcoming)) {
-        if (seenRes.add(s.r!.id)) guests += s.r!.party;
-      } else if (t.floor == floor) {
-        freeTables++;
+      // 撞桌的每一組都要算（原本只算畫在桌上的那組，店內人數會少；GPT CR-BK-26）
+      for (final r in s.on) {
+        if (seenRes.add(r.id)) guests += r.party;
       }
+      if (s.on.isEmpty && t.floor == floor) freeTables++;
     }
     final rows = math.max(_minRows, tables.isEmpty ? 0 : tables.map((t) => t.posY! + t.h).reduce(math.max)) + (_arranging ? 2 : 0);
     const canvasW = _cols * _cell + (_cols - 1) * _gap;
@@ -816,7 +826,7 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
 
     Widget? sub;
     if (_arranging) {
-      sub = Text('${t.seats} 人', style: TextStyle(fontSize: 11, color: AppColors.muted));
+      sub = Text(t.dayOff ? '這天不開' : '${t.seats} 人', style: TextStyle(fontSize: 11, color: t.dayOff ? AppColors.warn : AppColors.muted));
     } else if (detailed && r != null && filled) {
       sub = Column(mainAxisSize: MainAxisSize.min, children: [
         Text(secondary ? '併桌' : r.name,

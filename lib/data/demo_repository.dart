@@ -2942,6 +2942,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
+  ((double, DateTime)?,)? peekLatestRent(String storeId, DateTime month) => null;
+
+  @override
   Future<(double, DateTime)?> latestRent(String storeId, DateTime month) async {
     if (_isStaff) return null;
     for (var back = 0; back < 120; back++) {
@@ -4122,6 +4125,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           )
           .toList()
         ..sort((a, b) => b.purchaseDate.compareTo(a.purchaseDate));
+
+  @override
+  Future<Map<String, String>> reviewedVendorNames(String storeId, DateTime month) async => const {};
 
   @override
   Future<void> setPurchaseNextMonth(String purchaseId, bool on) async {
@@ -7376,7 +7382,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       status: seated != null ? 'arrived' : 'confirmed',
       source: walkIn ? 'app' : 'web',
       createdAt: now,
-      tableIds: tables,
+      tableIds: [for (final t in tables) _tid(storeId, t)],
       seatedAt: seated,
       clearedAt: cleared,
       walkIn: walkIn,
@@ -7634,17 +7640,30 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             status != 'cancelled' ||
             (values.containsKey('hidden_at') && values['hidden_at'] == null),
       );
-      if (status != r.status) await _writeBackWeb(id, (b) => b['status'] = status);
+      // 店家改了日期、時間、人數、聯絡資料，客人的「我的訂位」也要跟著變（GPT CR-BK-37：原本只寫回狀態）
+      final now = list[i];
+      await _writeBackWeb(id, (b) {
+        b['status'] = now.status;
+        b['date'] = now.date.toIso8601String().substring(0, 10);
+        b['time'] = now.time;
+        b['party'] = now.party;
+        b['name'] = now.name;
+        b['phone'] = now.phone.isEmpty ? null : now.phone;
+        b['email'] = now.email;
+        b['note'] = now.note;
+      });
       await _republishBooking(e.key);
       return;
     }
   }
 
   final Map<String, List<ReservationTable>> _demoTables = {};
+  /// 範例桌位的 id：兩家範例店用同一張座位圖，第二家要加店的代號，不然刪一張、停一天，另一家也跟著變（GPT CR-BK-39）
+  String _tid(String storeId, String id) => storeId == 'yc' ? id : '$storeId-$id';
   @override
   Future<List<ReservationTable>> reservationTables(String storeId) async =>
       [
-        ...(_demoTables[storeId] ??= [
+        ...(_demoTables[storeId] ??= [for (final t in [
           // 照隱城 iCHEF 座位表的樣子排（2026-11-01）：吧台 A1～A8 一排、A9～A12 方桌一直排、B／C／D／E 小圓桌
           for (var i = 1; i <= 8; i++)
             ReservationTable(
@@ -7860,7 +7879,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             floor: '1F',
             onlyDate: _demoDay(2),
           ),
-        ]),
+        ]) t.copyWith(id: _tid(storeId, t.id))]),
       ]..sort(
         (a, b) => a.sort != b.sort
             ? a.sort.compareTo(b.sort)
@@ -7870,15 +7889,16 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> saveReservationTable(String storeId, ReservationTable t) async {
     _roGuard();
     final list = _demoTables[storeId] ??= [];
-    // 跟正式版資料庫一樣擋重複桌號（reservation_tables_store_name_live／_day）
+    // 跟正式版資料庫一樣擋重複桌號（reservation_tables_day_guard：每天的、加開的互相也不能同名）
     if (list.any((x) => !x.deleted && x.id != t.id && x.name == t.name &&
-        (t.onlyDate == null ? x.onlyDate == null : x.onlyDate != null && sameDay(x.onlyDate!, t.onlyDate!)))) {
+        (x.onlyDate == null ||
+            (t.onlyDate == null ? !x.onlyDate!.isBefore(_demoDay(0)) : sameDay(x.onlyDate!, t.onlyDate!))))) {
       throw Exception('message: duplicate key value violates unique constraint "reservation_tables_store_name_live",');
     }
     final i = list.indexWhere((x) => x.id == t.id);
     final old = i >= 0 ? list[i] : null;
     final v = ReservationTable(
-      id: t.id.isEmpty ? 'T${list.length + 1}' : t.id,
+      id: t.id.isEmpty ? '$storeId-T${list.length + 1}' : t.id,
       name: t.name,
       seats: t.seats,
       combinable: t.combinable,

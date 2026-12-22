@@ -196,7 +196,12 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
       }
       return;
     }
-    if (mounted) _reload();
+    if (!mounted) return;
+    _reload();
+    // 讀回最新的就不用再記這次按的：原本一直留著，別台取消隱藏了這台還是看不到（GPT CR-BK-30）
+    _future.then((_) {
+      if (mounted && _hiddenNow[r.id] == hide) setState(() => _hiddenNow.remove(r.id));
+    }, onError: (_) {});
   }
 
   ReservationSpecialDay? _special; // 這天的特殊日期（0052）
@@ -1227,6 +1232,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     var ids = <String>[if (table != null && table.active) table.id];
     final all = (await _future).$2;
     if (!mounted) return;
+    var asked = ''; // 選桌時已經問過的（桌＋人數）
+    String pick() => '${ids.join(',')}|$party';
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -1246,7 +1253,10 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               OutlinedButton.icon(
                 onPressed: () async {
                   final r = await pickTables(c, tables: _tables, selected: ids, party: party, busy: busyTables(all, null, m));
-                  if (r != null) set(() => ids = r);
+                  if (r != null) {
+                    set(() => ids = r);
+                    asked = pick();
+                  }
                 },
                 icon: const Icon(Icons.table_restaurant_outlined),
                 label: Text(ids.isEmpty
@@ -1257,7 +1267,18 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('入座')),
+            FilledButton(
+                key: const Key('walk-in-save'),
+                onPressed: () async {
+                  final chosen = [for (final t in _tables) if (ids.contains(t.id)) t];
+                  if (chosen.isNotEmpty &&
+                      asked != pick() &&
+                      !await confirmTables(c, chosen: chosen, party: party, busy: busyTables(all, null, m))) {
+                    return;
+                  }
+                  if (c.mounted) Navigator.pop(c, true);
+                },
+                child: const Text('入座')),
           ],
         ),
       ),
@@ -1349,9 +1370,43 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
   late int _party = widget.existing?.party ?? 1; // 預設 1 人（老闆 2026-11-01；吧台單人座多）
   // 位置（老闆 2026-10-22：電話訂位可以選位置）
   late List<String> _tableIds = widget.existing != null ? [...widget.existing!.tableIds] : [...widget.initialTableIds];
-  bool get _hasTables => widget.tables.any((t) => t.active) || _tableIds.isNotEmpty;
+  bool get _hasTables => _tables.any((t) => t.active) || _tableIds.isNotEmpty;
   String get _tableLabel =>
-      [for (final id in _tableIds) widget.tables.where((t) => t.id == id).firstOrNull?.name].whereType<String>().join('、');
+      [for (final id in _tableIds) _tables.where((t) => t.id == id).firstOrNull?.name].whereType<String>().join('、');
+
+  // 桌位清單照訂位那一天：改了日期要換成那天的（只有那天加開的、那天不開的都不一樣；GPT CR-BK-23）
+  late List<ReservationTable> _tables = widget.tables;
+  late DateTime _tablesDay = widget.existing?.date ?? widget.day;
+  Future<bool> _loadTables() async {
+    final day = _date;
+    if (sameDay(day, _tablesDay)) return true;
+    final repo = AppScope.of(context).repo;
+    final store = widget.membership.storeId;
+    try {
+      final r = await Future.wait<dynamic>([repo.reservationTables(store), repo.tableDaysOff(store, day, day)]);
+      if (!mounted || !sameDay(day, _date)) return false;
+      setState(() {
+        _tables = tablesForDay(
+            r[0] as List<ReservationTable>, day, {for (final o in r[1] as List<TableDayOff>) o.tableId});
+        _tablesDay = day;
+      });
+      return true;
+    } catch (_) {
+      if (mounted) showMessage(context, '讀不到這天的桌位，請再試一次', error: true);
+      return false;
+    }
+  }
+
+  Future<void> _changeDate(DateTime d) async {
+    if (sameDay(d, _date)) return;
+    setState(() => _date = d);
+    if (_tableIds.isEmpty || !await _loadTables() || !mounted) return;
+    final open = {for (final t in _tables) if (t.active) t.id};
+    final gone = [for (final id in _tableIds) if (!open.contains(id)) id];
+    if (gone.isEmpty) return;
+    setState(() => _tableIds = [for (final id in _tableIds) if (open.contains(id)) id]);
+    showMessage(context, '原本選的桌這天沒開，請重新選位置');
+  }
 
   Future<void> _pickTables() async {
     final time = _time;
@@ -1359,13 +1414,14 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
       showMessage(context, '請先選時段查看空桌', error: true);
       return;
     }
+    if (!await _loadTables() || !mounted) return;
     List<Reservation> same = const [];
     try {
       same = await AppScope.of(context).repo.reservations(widget.membership.storeId, _date, _date);
     } catch (_) {} // 讀不到就不標「這時段有人」，仍可選
     if (!mounted) return;
     final ids = await pickTables(context,
-        tables: widget.tables, selected: _tableIds, party: _party, busy: busyTables(same, widget.existing, bizMinute(minutesOf(time))));
+        tables: _tables, selected: _tableIds, party: _party, busy: busyTables(same, widget.existing, bizMinute(minutesOf(time))));
     if (ids != null && mounted) setState(() => _tableIds = ids);
   }
   // 網路訂位那筆最多 50 位（資料庫限制）；電話訂位不設上限（防打錯 9999）
@@ -1450,6 +1506,10 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
         (r.source == 'app' && r.phone.trim().isEmpty && (r.email ?? '').trim().isEmpty);
   }
 
+  /// 中文訂位頁來的一定有電話，資料庫不收清空（GPT CR-BK-34：原本存檔才跳看不懂的錯誤）
+  String? _webPhoneMissing(String phone) =>
+      phone.isEmpty && widget.existing?.source == 'web' && widget.existing?.lang == 'zh' ? '客人從網路訂的，電話不能清空' : null;
+
   /// 公版的檢查：一次列出全部問題。
   bool _checkInline({required String? time, required String raw, required String? title, required String name,
       required String phone, required String email}) {
@@ -1459,6 +1519,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
           ? '請選先生或小姐'
           : (name.isEmpty ? '請填姓名' : null);
       _phoneErr = reservationPhoneProblem(phone, original: widget.existing?.phone) ??
+          _webPhoneMissing(phone) ??
           (!_contactOptional && phone.isEmpty && email.isEmpty ? '電話和 Email 至少留一個，才聯絡得到客人' : null);
     });
     final first = [(_timeErr, _timeKey), (_nameErr, _nameKey), (_phoneErr, _phoneKey)]
@@ -1527,6 +1588,11 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
     final phoneWhy = reservationPhoneProblem(phone, original: widget.existing?.phone);
     if (phoneWhy != null) {
       showMessage(context, '$phoneWhy（可以留空白）', error: true);
+      return;
+    }
+    final webPhone = _webPhoneMissing(phone);
+    if (webPhone != null) {
+      showMessage(context, webPhone, error: true);
       return;
     }
     // 時間已經過了、人數特別多：先問一句（實測 1210 #22）；現場客本來就是現在，不問；改訂位沒動日期時間、人數不問
@@ -1706,7 +1772,7 @@ class _AddReservationScreenState extends State<_AddReservationScreen> {
                 firstDate: DateTime(2025),
                 lastDate: DateTime(2100),
               );
-              if (d != null) setState(() => _date = d);
+              if (d != null && mounted) await _changeDate(d);
             },
           ),
           const SizedBox(height: 8),
@@ -3023,7 +3089,9 @@ class _SpecialDaysScreenState extends State<SpecialDaysScreen> {
           for (final r in await _repo.reservations(widget.membership.storeId, pickedDay, pickedDay))
             if (r.status == 'confirmed') r
         ]..sort((a, b) => a.time.compareTo(b.time));
-      } catch (_) {}
+      } catch (_) {
+        if (!mounted || !await askUnknownBookings(context, go: '仍要儲存')) return;
+      }
       if (!mounted) return;
       if (booked.isNotEmpty) {
         final go = await showDialog<bool>(

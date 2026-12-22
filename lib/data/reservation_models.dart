@@ -498,8 +498,8 @@ class ReservationTable {
     this.dayOff = false,
   });
   bool get placed => posX != null && posY != null;
-  ReservationTable copyWith({int? posX, int? posY, int? w, int? h, String? shape, String? floor, bool? active, bool? dayOff, bool clearPos = false}) => ReservationTable(
-        id: id,
+  ReservationTable copyWith({String? id, int? posX, int? posY, int? w, int? h, String? shape, String? floor, bool? active, bool? dayOff, bool clearPos = false}) => ReservationTable(
+        id: id ?? this.id,
         name: name,
         seats: seats,
         combinable: combinable,

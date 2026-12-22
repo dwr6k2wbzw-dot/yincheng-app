@@ -12,6 +12,22 @@ import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/settings_path.dart';
 
+/// 要把某一天設成公休，卻讀不到那天有沒有訂位：講清楚再讓他決定（原本默默當成沒有訂位，客人會撲空；GPT CR-BK-32）
+Future<bool> askUnknownBookings(BuildContext context, {required String go}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        key: const Key('closed-day-unknown'),
+        title: const Text('讀不到這天的訂位'),
+        content: const Text('現在連不上，不知道這天有沒有客人已經訂了。設成公休之後，已經訂的不會自動取消，要自己通知客人。'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(go)),
+        ],
+      ),
+    ) ??
+    false;
+
 /// 營業時間與公休（ops 0215，修改清單 #37；ops 0253 起兩家店也有）：設一次，訂位和排班一起用。
 /// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
 /// 某一天公休（老闆 2026-12-12「設公休那天兩邊一起」）：存在訂位的特殊日期（不開放線上訂位），自動排班那天也不排人。
@@ -79,7 +95,9 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         for (final r in await repo.reservations(widget.membership.storeId, day, day))
           if (r.status == 'confirmed') r
       ]..sort((a, b) => a.time.compareTo(b.time));
-    } catch (_) {}
+    } catch (_) {
+      if (!mounted || !await askUnknownBookings(context, go: '仍要設成公休')) return;
+    }
     if (!mounted) return;
     // 那天原本的說明太長、加上「公休・」會超過上限：不截掉原文，請先改短（Codex P2）
     final curDay = await repo
