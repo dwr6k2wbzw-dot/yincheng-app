@@ -109,7 +109,7 @@ class SupabaseRepository implements Repository {
     } on AuthException catch (e) {
       throw PasswordResetError(switch (e.code) {
         'same_password' => '新密碼不能跟原本的一樣',
-        'weak_password' => '密碼太簡單，請換一組（至少 8 碼）',
+        'weak_password' => isLeakedPassword('$e') ? leakedPasswordText : '密碼太簡單，請換一組（至少 8 碼）',
         'reauthentication_needed' => '請先登出、重新登入後再改',
         _ => '改不了，請稍後再試',
       });
