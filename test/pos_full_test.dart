@@ -5,6 +5,8 @@
 @TestOn('browser')
 library;
 
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
@@ -156,6 +158,64 @@ void main() {
     expect(a.width, greaterThan(350));
     expect(find.byKey(const Key('pos-tab-unpaid')), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('待收款也是大字單子：已經完成、只差收錢的標紅，只剩「收現」一顆', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('pos-tab-unpaid')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+    // 1 號出餐了還沒收、3 號還在做也還沒收
+    expect(find.byKey(const Key('pos-order-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-order-3')), findsOneWidget);
+    expect(find.byKey(const Key('pos-cash-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-done-1')), findsNothing, reason: '已經完成的不再有完成鈕');
+    expect(find.byKey(const Key('pos-done-3')), findsOneWidget);
+    expect(find.text('已完成、還沒收錢'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pos-cash-1')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-order-1')), findsNothing, reason: '收了錢就離開待收款');
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('示範點餐頁送出的單：進來是等接單、排最前面；按接單後回到隊伍裡，做到哪寫回給客人那一頁', (tester) async {
+    final sent = jsonEncode([
+      {
+        'v': 'guest-key-1',
+        'dine': 'out',
+        'table': null,
+        'items': [
+          {'name': '紅茶', 'qty': 1, 'unit': 20, 'total': 20, 'note': null, 'options': [{'group': '冰塊', 'name': '去冰', 'price': 0}]},
+          {'name': '豆漿', 'qty': 2, 'unit': 20, 'total': 40, 'note': null, 'options': <Object>[]},
+        ],
+        'note': null,
+        'guest': {'name': '陳小姐', 'tail': '5678'},
+        'pickup_at': null,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      }
+    ]);
+    await _pump(tester, prefs: {'zg_demo_qr': sent});
+    expect(find.byKey(const Key('pos-order-4')), findsOneWidget, reason: '接在範例單後面是 4 號');
+    expect(find.byKey(const Key('pos-accept-4')), findsOneWidget);
+    expect(find.textContaining('1 張掃碼新單等你接單'), findsOneWidget);
+    expect(find.textContaining('陳小姐'), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
+        lessThan(tester.getRect(find.byKey(const Key('pos-order-2'))).left),
+        reason: '等接單的排最前面');
+    await tester.tap(find.byKey(const Key('pos-accept-4')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-accept-4')), findsNothing);
+    expect(find.byKey(const Key('pos-done-4')), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
+        greaterThan(tester.getRect(find.byKey(const Key('pos-order-3'))).left),
+        reason: '接單後照先後排在後面');
+    await tester.pump(const Duration(seconds: 11)); // 下一次自動更新會把狀態寫回去
+    await _settle(tester);
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    final state = jsonDecode(p!.getString('zg_demo_qr_state')!) as Map;
+    expect((state['guest-key-1'] as Map)['number'], 4);
+    expect((state['guest-key-1'] as Map)['status'], 'open');
+    expect((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['n'], 5, reason: '客人那一頁下一張會是 5 號');
   });
 
   testWidgets('一般畫面：按「全螢幕」蓋上來、這台記著；按離開回來、記號清掉', (tester) async {
