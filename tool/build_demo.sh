@@ -84,8 +84,7 @@ python3 tool/saas_check.py legal "$out/call"
 # 僅預覽分支提供假資料後台。載入本機模擬器並移除正式連線設定。
 if [[ "$base" == */preview/* ]]; then
   sed -e 's#<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>#<script src="zg_admin_mock.js"></script>#' \
-      -e 's#href="\./zg-admin\.html"#href="./zg-admin-demo.html?p=community"#' \
-      -e 's#href="\./saas/favicon\.png"#href="./assets/assets/logos/zhanggui.png"#' \
+      -e 's#\./zg-admin\.\(html\|webmanifest\)"#./zg-admin-demo.\1"#; s#\./saas/#./#g' \
       -e 's#>平台後台</span>#>示範後台</span>#' \
       -e 's#id="signout" hidden>登出<#id="signout" hidden>重設<#' \
       -e 's#async function signOut() {.*#async function signOut() { location.reload(); }#' \
@@ -94,8 +93,8 @@ if [[ "$base" == */preview/* ]]; then
       -e "s#var ADMIN_VERSION = '[^']*';#var ADMIN_VERSION = 'preview';#" \
       -e '/var t = await fetch(location.pathname/i\
       if (ADMIN_VERSION === "preview") return;
-' -e '/fonts\.googleapis\.com/d' -e '/fonts\.gstatic\.com/d' \
-      tool/seo/zg-admin.html > "$out/zg-admin-demo.html" || exit 1
+' tool/seo/zg-admin.html > "$out/zg-admin-demo.html" || exit 1
+  sed 's#zg-admin\.html#zg-admin-demo.html#; s#\./saas/#./#; s#"掌櫃平台後台"#"掌櫃示範後台"#' tool/seo/zg-admin.webmanifest > "$out/zg-admin-demo.webmanifest" || exit 1
   cp tool/preview/zg_admin_mock.js "$out/" || exit 1
   if ! grep -q 'src="zg_admin_mock.js"' "$out/zg-admin-demo.html" || \
      grep -Eq 'supabase\.co|supabase\.min\.js|sb_publishable_' "$out/zg-admin-demo.html"; then
