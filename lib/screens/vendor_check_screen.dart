@@ -552,10 +552,9 @@ class _VendorCheckScreenState extends State<VendorCheckScreen> {
       item['vendor'] != null && item['status'] != 'done' && item['quick_supported'] == true &&
       item['locked'] != true && (_owner || item['quick_cents'] == null) && !storeReadOnly(context);
 
-  /// 公版：確認完一家，直接接著填下一家（原本要回清單再點；驗收 2026-12-22）。
+  /// 確認完一家，直接接著填下一家（原本要回清單再點；驗收 2026-12-22，兩家店也開）。
   /// [_vendors] 是進來時讀的清單，這次剛確認的記在 [_finished]
   String? _nextToFill(String current) {
-    if (!AppConfig.selfSignup) return null;
     for (final item in _vendors) {
       final name = item['vendor'] as String?;
       if (name == null || name == current || _finished.contains(name)) continue;

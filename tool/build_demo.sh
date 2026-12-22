@@ -5,6 +5,17 @@
 # 要在 web/ 已經產生、tool/patch_index.py 跑過、flutter pub get 之後執行（同 deploy.yml 前面幾步）。
 set -uo pipefail
 base="$1"; out="$2"; v="$3"
+# 兩家店（隱城、小城外）那一份的預覽（2026-12-22）：分支叫 ui/stores-… 的，建兩家店的畫面＋內建假資料，不是公版。
+# 沒有訂位頁、條款這些公版的東西；預覽標示由 saas-preview.yml 接著加（mark_preview.py --demo）
+if [[ "$base" == */preview/ui-stores-* ]]; then
+  mkdir -p web/icons && cp tool/icons/Icon-*.png tool/icons/apple-touch-icon.png web/icons/ && cp tool/icons/favicon.png web/favicon.png
+  cp tool/icons/apple-touch-icon.png web/icons/xcw-touch-180-v2.png && cp tool/icons/favicon.png web/icons/xcw-favicon-v2.png
+  flutter build web --release --pwa-strategy=none --base-href "$base" --output "$out" --dart-define=DEMO=true \
+    || { echo "::error title=stores demo build::建置失敗"; exit 1; }
+  sed -i "s#src=\"flutter_bootstrap.js\"#src=\"flutter_bootstrap.js?v=$v\"#; s#</head>#<meta name=\"robots\" content=\"noindex\"><script>window.ycBuild='$v';</script>\n</head>#" "$out/index.html"
+  sed -i "s#\"mainJsPath\":\"main.dart.js\"#\"mainJsPath\":\"main.dart.js?v=$v\"#" "$out/flutter_bootstrap.js"
+  exit 0
+fi
 # 公版（含示範版）不打包兩家店的 logo（試用報告 2026-12-02：公開網址下載得到 assets/logos/xcw.png、yincheng.png）：
 # 建置時 pubspec 只列掌櫃的 logo，建完放回原樣
 pub_bak=$(mktemp); cp pubspec.yaml "$pub_bak"

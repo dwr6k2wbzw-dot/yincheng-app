@@ -1,5 +1,6 @@
 # 公版預覽（2026-12-02）：把 ui/ 開頭的分支建成示範版（公版畫面＋內建假資料，不連任何資料庫），
 # 放到 …/yincheng-app/preview/ui-<名稱>/，讓老闆在手機上先點過再決定要不要上線。
+# 分支叫 ui/stores-… 的，建的是兩家店（隱城、小城外）的畫面＋假資料（2026-12-22，tool/build_demo.sh）。
 # 正式版不重建：網站＝最後一次正式發佈的結果（web-build 分支）＋還在的預覽（跟功能許願的預覽同一套，
 # tool/change_request/assemble_site.sh）。分支刪掉（上線或不要了），下一次發佈預覽就跟著消失。
 # 手動觸發：gh api -X POST repos/dwr6k2wbzw-dot/yincheng-app/actions/workflows/saas-preview.yml/dispatches \

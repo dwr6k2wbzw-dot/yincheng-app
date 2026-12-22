@@ -58,7 +58,7 @@ jobs:
           GA4_ID: ${{ vars.BOOKING_GA4_ID }}
         run: |
           # Google Search Console 驗證檔與網站地圖（2026-11-04）
-          cp tool/seo/* build/web/
+          cp -r tool/seo/* build/web/
           # 接到我的 AI（ops 0238）：App 的說明給外面的 AI 讀（雲端程式 mcp 的 app_help）
           dart run tool/help/export_help.dart build/web/help.json
           mkdir -p build/web/book && cp tool/book/* build/web/book/

@@ -19,7 +19,7 @@ class StoreHours {
   final String? open;
   final String? close;
 
-  /// 每天不同（ops 0339，公版）：星期幾 → 一段或兩段（中間休息）的營業時間；空的＝每天一樣
+  /// 每天不同（ops 0339）：星期幾 → 一段或兩段（中間休息）的營業時間；空的＝每天一樣
   final Map<int, List<HoursPart>> days;
 
   /// 公版的店才能在這裡改（兩家店照舊在訂位設定、班表各自設）

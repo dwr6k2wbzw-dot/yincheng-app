@@ -143,7 +143,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
     SharedPreferences.getInstance().then((p) => p.setBool(_legendKey, _legendOpen)).ignore();
   }
 
-  bool _isMe(ShiftPerson p) => AppConfig.selfSignup && p.userId != null && p.userId == _repo.currentUserId;
+  bool _isMe(ShiftPerson p) => p.userId != null && p.userId == _repo.currentUserId;
   bool get _photoApi => _photoAi == 'api';
   Repository get _repo => AppScope.of(context).repo;
   String get _store => widget.membership.storeId;
@@ -1314,9 +1314,9 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               _legend(sw('人力'), AppColors.bad.withValues(alpha: 0.25),
                   AppConfig.selfSignup ? '紅「3/4」＝排 3 要 4；「2!」＝營業中有空檔' : '紅色＝比需要的人少'),
           ]);
-          // 公版：這個月已經排好了，老闆、店長打開就先看到班表，打卡薪資、填指休移到班表下面
-          // （操作驗收 2026-12-22：原本要滑過五塊才看得到格子）；還沒排的月份、正職兼職照舊在上面
-          final gridFirst = AppConfig.selfSignup && _canEdit && isMonthScheduled(d, _setup);
+          // 這個月已經排好了，老闆、店長打開就先看到班表，打卡薪資、填指休移到班表下面
+          // （操作驗收 2026-12-22：原本要滑過五塊才看得到格子；兩家店也開）；還沒排的月份、正職兼職照舊在上面
+          final gridFirst = _canEdit && isMonthScheduled(d, _setup);
           final cards = [
             // 公用帳號（打卡平板）不放打卡卡片：打卡在第一頁（老闆 2026-11-18）
             if (AppScope.of(context).kiosk?.storeId != widget.membership.storeId)
@@ -1447,7 +1447,6 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                 SectionCard(key: _weekCard, padding: const EdgeInsets.fromLTRB(8, 10, 8, 10), child: _weekGrid(d, cols, full, part)),
                 _gapNote(cols),
               ],
-              if (gridFirst) ...cards,
               if (!AppConfig.selfSignup) ...[const SizedBox(height: 8), legend],
               if (_codeHours != null)
                 Padding(
@@ -1466,6 +1465,8 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
                           : '兼職的「時」照時段實際時間算（過午夜算到隔天）；那週有 V／O 時改算班數',
                       style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
                 ),
+              // 圖例、數字的說明緊跟著格子，打卡薪資那幾張卡再往下
+              if (gridFirst) ...cards,
               const SizedBox(height: 16),
               // 兩家店同一張月統計（老闆 2026-12-02：隱城改成跟小城外一樣）
               if (full.isNotEmpty || part.isNotEmpty) _hoursSummary(d, [...full, ...part].where(d.shows).toList()),
@@ -1805,7 +1806,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
               ));
             },
             child: name(p.roleCode == null ? p.shortLabel : '${p.shortLabel}\n${p.roleCode}',
-                // 公版：自己那一列金色粗體，不用在一排名字裡找（操作驗收 2026-12-22）
+                // 自己那一列金色粗體，不用在一排名字裡找（操作驗收 2026-12-22，兩家店也一樣）
                 bold: _isMe(p), color: _isMe(p) ? AppColors.primary : null),
           ),
           for (final c in cols)
