@@ -1343,7 +1343,8 @@ class _PosScreenState extends State<PosScreen>
     final due = unpaid.fold<int>(0, (s, o) => s + o.total);
     return SizedBox(
       key: const Key('pos-status'),
-      height: 44,
+      // 全螢幕的看單：站遠一點也看得到，高一點、字大一點
+      height: board ? 52 : 44,
       child: Material(
         color: color == AppColors.muted ? Colors.transparent : color.withValues(alpha: 0.14),
         child: Row(children: [
@@ -1354,7 +1355,7 @@ class _PosScreenState extends State<PosScreen>
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Row(children: [
-                  Icon(icon, size: 18, color: color),
+                  Icon(icon, size: board ? 22 : 18, color: color),
                   const SizedBox(width: 8),
                   Expanded(
                       child: Text(text,
@@ -1363,7 +1364,7 @@ class _PosScreenState extends State<PosScreen>
                           style: TextStyle(
                               color: color == AppColors.muted ? AppColors.muted : null,
                               fontWeight: AppFont.heading,
-                              fontSize: big ? AppType.title : null))),
+                              fontSize: big || board ? AppType.title : null))),
                 ]),
               ),
             ),
@@ -1377,6 +1378,11 @@ class _PosScreenState extends State<PosScreen>
                       setState(() => _flash = null);
                       u();
                     },
+              style: board
+                  ? TextButton.styleFrom(
+                      minimumSize: const Size(88, 44),
+                      textStyle: const TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading))
+                  : null,
               child: const Text('復原'),
             )
           else if (unpaid.isNotEmpty && !(board && _tab == PosBoardTab.unpaid))
@@ -1717,19 +1723,22 @@ class _PosScreenState extends State<PosScreen>
                       }),
                     ),
                   const SizedBox(width: 6),
-                  // 窄螢幕讓這顆縮、字變省略號，合計和展開鈕一定放得下（Codex P2）
-                  Flexible(
-                    child: TextButton.icon(
-                      key: const Key('pos-extra'),
-                      onPressed: _busy || _unsure ? null : _openExtra,
-                      icon: Icon(
-                          hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
-                          size: 18),
-                      label: Text(hasExtra ? _extraText() : '預訂・備註',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                  // 窄螢幕讓這顆縮、字變省略號，合計和展開鈕一定放得下（Codex P2）；
+                  // 中間剩下的位置都給它（原本跟空白對分，平板上明明放得下也被切成「預…」；老闆 2026-12-22）
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('pos-extra'),
+                        onPressed: _busy || _unsure ? null : _openExtra,
+                        icon: Icon(
+                            hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
+                            size: 18),
+                        label: Text(hasExtra ? _extraText() : '預訂・備註',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   if (!empty || _editing != null || _parent != null)
                     IconButton(
                       key: const Key('pos-clear'),
@@ -2169,8 +2178,8 @@ class _PosScreenState extends State<PosScreen>
             ]),
           ),
         ),
-      if (full && _tab == PosBoardTab.active)
-        Expanded(child: _ticketRail(list))
+      if (full && _tab != PosBoardTab.today)
+        Expanded(child: _ticketRail(_railOrders(list)))
       else
       Expanded(
         child: RefreshIndicator(
@@ -2270,7 +2279,7 @@ class _PosScreenState extends State<PosScreen>
     final wide = _fullWide;
     final today = ready && posMoneyVisible(context, m) ? ntd(todayPaidTotal(_orders, bizToday())) : null;
     final onBoard = ready && !_counter;
-    final rail = onBoard && _tab == PosBoardTab.active && width >= 600;
+    final rail = onBoard && _tab != PosBoardTab.today && width >= 600;
     final canPause = ready && m.isManager && _settings.acceptOnline;
     final paused = canPause && _settings.pausedAt(DateTime.now());
     return Container(
@@ -2423,21 +2432,26 @@ class _PosScreenState extends State<PosScreen>
     );
   }
 
-  /// 看單：跳到第一張等接單的掃碼單
+  /// 大字單子的順序：等接單的掃碼單排最前面（要先按接單，不能排在右邊看不到的地方），其他照原本的先後
+  List<PosOrder> _railOrders(List<PosOrder> list) => [
+        for (final o in list)
+          if (o.status == 'pending') o,
+        for (final o in list)
+          if (o.status != 'pending') o,
+      ];
+
+  /// 看單：回到進行中的最前面（等接單的掃碼單都排在那裡）
   void _jumpToPending() {
     setState(() => _tab = PosBoardTab.active);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || !_railCtl.hasClients || _railStep <= 0) return;
-      final i = boardOrders(_orders, PosBoardTab.active, bizToday()).indexWhere((o) => o.status == 'pending');
-      if (i < 0) return;
-      _railCtl.animateTo((i * _railStep).clamp(0.0, _railCtl.position.maxScrollExtent).toDouble(),
-          duration: AppMotion.fast, curve: AppMotion.curve);
+      if (!mounted || !_railCtl.hasClients) return;
+      _railCtl.animateTo(0, duration: AppMotion.fast, curve: AppMotion.curve);
     });
   }
 
   // ---------------- 全螢幕的看單：大字單子 ----------------
   /// 一張單一欄、整欄高，像出單機出來的單子排成一排，先來的在左邊；字跟著欄寬放大。
-  /// 手機寬度改成一張一張往下排。
+  /// 手機寬度改成一張一張往下排。進行中、待收款都用這個（今天是查舊單的清單，照舊用卡片）。
   Widget _ticketRail(List<PosOrder> list) {
     if (list.isEmpty) return _railEmpty();
     return LayoutBuilder(builder: (c, box) {
@@ -2489,10 +2503,12 @@ class _PosScreenState extends State<PosScreen>
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.receipt_long_outlined, size: 48, color: AppColors.muted),
             const SizedBox(height: 12),
-            const Text('現在沒有單', style: TextStyle(fontSize: AppType.display, fontWeight: AppFont.heading)),
+            Text(_tab == PosBoardTab.unpaid ? '都收好錢了' : '現在沒有單',
+                style: const TextStyle(fontSize: AppType.display, fontWeight: AppFont.heading)),
             const SizedBox(height: 6),
-            Text(_settings.acceptOnline ? '客人掃碼點的、這台點的單，都會出現在這裡' : '這台點的單會出現在這裡',
-                textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
+            if (_tab == PosBoardTab.active)
+              Text(_settings.acceptOnline ? '客人掃碼點的、這台點的單，都會出現在這裡' : '這台點的單會出現在這裡',
+                  textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted)),
             const SizedBox(height: 16),
             FilledButton(
               key: const Key('pos-empty-order'),
@@ -2517,25 +2533,29 @@ class _PosScreenState extends State<PosScreen>
       if (o.editedAt != null) '改過',
     ].join('・');
     // 等太久的單：時間那一行換顏色（預訂的單照取餐時間，不算等）
-    final metaColor = o.pickupAt != null || mins < 10 ? AppColors.muted : (mins < 20 ? AppColors.warn : AppColors.bad);
-    final payColor = o.payStatus == 'paid' ? AppColors.good : AppColors.warn;
+    final metaColor = o.pickupAt != null || o.makeStatus == 'served' || mins < 10
+        ? AppColors.muted
+        : (mins < 20 ? AppColors.warn : AppColors.bad);
+    // 已經完成還沒收錢的：標紅（跟卡片一樣）
+    final alert = o.servedUnpaid;
+    final payColor = o.payStatus == 'paid' ? AppColors.good : (alert ? AppColors.bad : AppColors.warn);
     final lines = <Widget>[
       for (final l in o.lines)
         Padding(
           padding: EdgeInsets.only(bottom: 10 * s),
           child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox(
-              width: 42 * s,
+              width: 46 * s,
               child: Text('${l.qty}',
                   style: TextStyle(
-                      fontSize: 26 * s,
+                      fontSize: 30 * s,
                       height: 1.2,
                       fontWeight: AppFont.heading,
                       color: l.qty > 1 ? AppColors.primary : AppColors.text)),
             ),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l.name, style: TextStyle(fontSize: 24 * s, height: 1.3, fontWeight: AppFont.heading)),
+                Text(l.name, style: TextStyle(fontSize: 28 * s, height: 1.3, fontWeight: AppFont.heading)),
                 if (l.options.isNotEmpty || (l.note ?? '').isNotEmpty)
                   Text(
                       [
@@ -2543,7 +2563,7 @@ class _PosScreenState extends State<PosScreen>
                         if ((l.note ?? '').isNotEmpty) l.note!,
                       ].join('、'),
                       style: TextStyle(
-                          fontSize: 19 * s, height: 1.35, color: AppColors.warn, fontWeight: AppFont.heading)),
+                          fontSize: 22 * s, height: 1.35, color: AppColors.warn, fontWeight: AppFont.heading)),
               ]),
             ),
           ]),
@@ -2552,7 +2572,7 @@ class _PosScreenState extends State<PosScreen>
         Padding(
           padding: EdgeInsets.only(bottom: 10 * s),
           child: Text('備註：${o.note}',
-              style: TextStyle(fontSize: 19 * s, height: 1.35, color: AppColors.warn, fontWeight: AppFont.heading)),
+              style: TextStyle(fontSize: 22 * s, height: 1.35, color: AppColors.warn, fontWeight: AppFont.heading)),
         ),
     ];
     final rule = Divider(height: 20 * s, thickness: 1, color: AppColors.line);
@@ -2561,7 +2581,8 @@ class _PosScreenState extends State<PosScreen>
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: waiting ? AppColors.warn : AppColors.line, width: waiting ? 2 : 1),
+        border: Border.all(
+            color: waiting ? AppColors.warn : (alert ? AppColors.bad : AppColors.line), width: waiting || alert ? 2 : 1),
       ),
       padding: EdgeInsets.fromLTRB(16 * s, 14 * s, 16 * s, 16 * s),
       child: Column(
@@ -2571,16 +2592,16 @@ class _PosScreenState extends State<PosScreen>
             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text('${o.number}',
                   key: Key('pos-ticket-no-${o.number}'),
-                  style: TextStyle(fontSize: 56 * s, height: 1, fontWeight: AppFont.heading)),
+                  style: TextStyle(fontSize: 60 * s, height: 1, fontWeight: AppFont.heading)),
               SizedBox(width: 12 * s),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(o.whoText,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 20 * s, height: 1.25, fontWeight: AppFont.heading)),
+                      style: TextStyle(fontSize: 22 * s, height: 1.25, fontWeight: AppFont.heading)),
                   SizedBox(height: 2 * s),
-                  Text(meta, style: TextStyle(fontSize: math.max(13, 14 * s), color: metaColor)),
+                  Text(meta, style: TextStyle(fontSize: math.max(14, 15 * s), color: metaColor)),
                 ]),
               ),
               _orderMenu(o, iconSize: math.max(24, 24 * s)),
@@ -2590,16 +2611,16 @@ class _PosScreenState extends State<PosScreen>
                 padding: EdgeInsets.only(top: 6 * s),
                 child: Text('預訂・${posPickupText(o.pickupAt!)}',
                     key: Key('pos-pickup-${o.number}'),
-                    style: TextStyle(fontSize: 20 * s, color: AppColors.warn, fontWeight: AppFont.heading)),
+                    style: TextStyle(fontSize: 22 * s, color: AppColors.warn, fontWeight: AppFont.heading)),
               ),
             rule,
             if (fill) Expanded(child: _TicketLines(scale: s, children: lines)) else ...lines,
             rule,
             Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-              Text(ntd(o.total), style: TextStyle(fontSize: 26 * s, height: 1.1, fontWeight: AppFont.heading)),
+              Text(ntd(o.total), style: TextStyle(fontSize: 28 * s, height: 1.1, fontWeight: AppFont.heading)),
               const Spacer(),
               Text(waiting ? '等你接單' : o.payText,
-                  style: TextStyle(fontSize: math.max(14, 15 * s), color: payColor, fontWeight: AppFont.heading)),
+                  style: TextStyle(fontSize: math.max(15, 17 * s), color: payColor, fontWeight: AppFont.heading)),
             ]),
             SizedBox(height: 12 * s),
             Row(children: _ticketButtons(o, s)),
@@ -2635,20 +2656,21 @@ class _PosScreenState extends State<PosScreen>
         b('accept', '接單', () => _act(() => _repo.posAcceptOrder(o.id), done: '第 ${o.number} 號接單了')),
       ];
     }
+    final served = o.makeStatus == 'served';
     return [
-      if (o.isUnpaid) ...[
-        b('cash', '收現 ${ntd(o.total)}', () => _payCash(o)),
-        SizedBox(width: 10 * s),
-      ],
-      b(
-          'done',
-          '完成',
-          // 按錯了 5 秒內可以復原
-          () => _act(() => _repo.posMakeOrder(o.id, 'served'),
-              done: '第 ${o.number} 號完成了',
-              undo: () => _act(() => _repo.posMakeOrder(o.id, o.makeStatus == 'served' ? 'doing' : o.makeStatus),
-                  done: '第 ${o.number} 號改回進行中')),
-          filled: o.isPaid),
+      if (o.isUnpaid) b('cash', '收現 ${ntd(o.total)}', () => _payCash(o)),
+      if (o.isUnpaid && !served) SizedBox(width: 10 * s),
+      // 已經完成、只差收錢的（待收款那邊）：只剩收現一顆
+      if (!served)
+        b(
+            'done',
+            '完成',
+            // 按錯了 5 秒內可以復原
+            () => _act(() => _repo.posMakeOrder(o.id, 'served'),
+                done: '第 ${o.number} 號完成了',
+                undo: () => _act(() => _repo.posMakeOrder(o.id, o.makeStatus == 'served' ? 'doing' : o.makeStatus),
+                    done: '第 ${o.number} 號改回進行中')),
+            filled: o.isPaid),
     ];
   }
 

@@ -12045,6 +12045,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     ];
     final body = jsonEncode({'store': _posStoreName(storeId), 'making': making, 'ready': ready});
     SharedPreferences.getInstance().then((p) => p.setString('zg_demo_call_$key', body)).catchError((_) => false);
+    // 示範點餐頁下一張單會是幾號（那一頁照這個號碼先給客人看，兩邊一開始就對得上）
+    final next = (_posOrdersBy[storeId] ?? const <PosOrder>[]).fold<int>(0, (m, o) => math.max(m, o.number)) + 1;
+    SharedPreferences.getInstance()
+        .then((p) => p.setString('zg_demo_qr_next', jsonEncode({'n': next, 'at': DateTime.now().millisecondsSinceEpoch})))
+        .catchError((_) => false);
     // 示範點餐頁送進來的單：做到哪也寫回去，客人那一頁跟著變（_posPullQr）
     if (_posQrOrder.isNotEmpty) {
       final byId = {for (final o in _posOrdersBy[storeId] ?? const <PosOrder>[]) o.id: o};
