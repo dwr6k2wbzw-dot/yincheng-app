@@ -16,6 +16,8 @@ import 'package:yincheng_ops/screens/payables_screen.dart';
 import 'package:yincheng_ops/screens/vendor_contacts_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
+import 'vendor_tick_helper.dart';
+
 Future<(DemoRepository, Membership)> _owner(WidgetTester tester) async {
   SharedPreferences.setMockInitialValues({});
   final repo = DemoRepository();
@@ -104,7 +106,7 @@ void main() {
     final last = DateTime(b.year, b.month - 1);
     late List<PayableItem> ven;
     await tester.runAsync(() async {
-      await repo.setPayableConfirm(m.storeId, last, 'vendor', true);
+      await tickVendors(repo, m, last);
       ven = (await repo.payablesMonth(m.storeId, last)).where((i) => i.kind == 'vendor').toList();
     });
     final none = ven.where((i) => (i.account ?? '').trim().isEmpty && (i.payee ?? '').trim().isEmpty).toList();

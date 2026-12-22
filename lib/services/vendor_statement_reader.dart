@@ -45,11 +45,11 @@ StatementReader vendorStatementReader(VendorCheckService service, VendorCheck ch
   final user = service.repo.currentUserId;
   void verify() {
     if (AppConfig.demo || service.repo is VendorCheckDemoSource) {
-      throw const FormatException('示範店不會上傳帳單，請改用試算表或紙本核對。');
+      throw const FormatException('示範店不會上傳帳單，請改用試算表，或自己填請款金額。');
     }
     if (!canContinue() || user == null || service.repo.currentUserId != user ||
         !canCheckVendors(service.membership) || check.done || check.locked || check.month != service.month) {
-      throw const FormatException('店別、帳期或權限有異動，請重新開啟對帳。');
+      throw const FormatException('店別、帳期或權限有異動，請重新開啟這一頁。');
     }
   }
   return (file) async {

@@ -158,7 +158,7 @@ class VendorCameraCheck {
     }
     final month = _check.month;
     if (_check.done || _check.locked || month == null || _check.vendor == '未填廠商') {
-      return _stop('請回到月結對帳確認目前的廠商與月份');
+      return _stop('請回核對頁確認目前的廠商與月份');
     }
     if (!confidence.isFinite || confidence < 90 || confidence > 100) {
       return _stop('辨識把握不足，請避開反光或手動核對');
@@ -203,12 +203,12 @@ class VendorCameraCheck {
     }
     final mark = _check.markFor(row);
     if ((_check.marks.containsKey(row.id) && mark?.status != 'ok') || _check.links.containsKey(row.id)) {
-      return _stop('這張已有差異、待回覆或人工連結，請回到對帳頁確認');
+      return _stop('這張已經有核對紀錄，請回核對頁確認');
     }
     if (_check.statement != null) {
       final matches = evaluateVendorCheck(_check).matched;
       if (!exact || !matches.any((m) => m.book?.id == row.id && m.type == 'exact')) {
-        return _stop('電子明細仍有差異，請回到對帳頁確認');
+        return _stop('電子帳單上這張不一樣，請回核對頁確認');
       }
     }
     if (mark?.status == 'ok' || _check.statement != null) {

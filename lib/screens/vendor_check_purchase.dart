@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 
 import '../app_state.dart';
-import '../config.dart';
 import '../data/models.dart';
 import '../data/purchase_slip.dart';
 import '../data/vendor_check.dart';
@@ -10,74 +9,37 @@ import '../widgets/common.dart';
 import '../widgets/read_only.dart';
 import 'purchases_screen.dart' show PurchaseFormScreen;
 
-/// 對帳僅提供核對過的來源，新增、修正都要經過原先的進貨表單。
-/// 進貨編輯需有完整的原始欄位與版本，不能拿對帳用的摘要列拼出一筆進貨。
+/// 廠商核對頁「帳單上有、這裡沒有」的那一筆 → 補登：打開原本的進貨表單，日期、單號、金額先填好。
+/// 開表單前重讀一次，帳單換過、進貨剛剛變了就不開，免得補到已經有的那一張。
 Future<bool> openCheckPurchase(
   BuildContext context,
   Membership membership,
   DateTime month,
-  String vendor, {
-  String? id,
-  DateTime? date,
-  String? number,
-  int? cents,
-  String? initialLineId,
-  VendorCheck? expected,
+  VendorCheck expected, {
+  required VendorCheckLine line,
 }) async {
   if (!canCheckVendors(membership) || storeReadOnly(context)) return false;
   final repo = AppScope.of(context).repo;
   final route = ModalRoute.of(context);
   final account = repo.currentUserId;
   try {
-    final service = VendorCheckService(membership: membership, month: month, repo: repo);
-    final check = await service.load(vendor);
-    if (check.done || check.locked || (expected != null &&
-        (check.snapshot != expected.snapshot || check.revision != expected.revision))) {
-      throw const VendorCheckException('這份對帳已變動，請重讀最新進度。');
+    final check = await VendorCheckService(membership: membership, month: month, repo: repo).load(expected.vendor);
+    final lineId = 'file:${expected.statement?.fingerprint}:${line.row}';
+    if (check.done || check.locked || check.snapshot != expected.snapshot || check.revision != expected.revision ||
+        line.date.year != month.year || line.date.month != month.month ||
+        !currentPurchaseSource(check, lineId, line.date, line.number, line.cents)) {
+      throw const VendorCheckException('進貨或帳單剛剛變了，請重新開啟這一頁再補登。');
     }
-    final PurchaseFormScreen form;
-    if (id == null) {
-      if (date == null || cents == null || initialLineId == null ||
-          date.year != month.year || date.month != month.month ||
-          !currentPurchaseSource(check, initialLineId, date, number, cents)) {
-        throw const VendorCheckException('帳單已變更，請重讀後再確認補登來源。');
-      }
-      if (cents == 0) {
-        throw const VendorCheckException('原進貨表單不接受零元，請先跟廠商核對。');
-      }
-      form = PurchaseFormScreen(
-        membership: membership,
-        initialVendor: check.vendor,
-        initialSlipNo: number,
-        initialDate: date,
-        initialAmount: cents / 100,
-        initialLineId: initialLineId,
-      );
-    } else {
-      final row = check.rows.where((r) => r.id == id).firstOrNull;
-      if (row == null || row.source != 'app') {
-        throw const VendorCheckException('找不到可修改的進貨，日報表的單據請回日報表更正。');
-      }
-      final purchase = await service.purchase(id);
-      if (purchase == null || purchase.source != 'app' || !purchase.counted ||
-          purchase.paidBy != 'vendor' || purchase.bookMonth.year != month.year ||
-          purchase.bookMonth.month != month.month || (purchase.amount * 100).round() != row.cents ||
-          !DateUtils.isSameDay(purchase.purchaseDate, row.day) || purchase.vendorSlipNo != row.slip ||
-          (!AppConfig.demo && purchase.updatedAtRaw == null)) {
-        throw const VendorCheckException('無法確認原單的最新內容，請回進貨頁查看。');
-      }
-      if (purchase.reconciled) {
-        throw const VendorCheckException('原進貨已核銷，請先回進貨頁確認是否要取消核銷。');
-      }
-      final fresh = await service.load(vendor);
-      if (fresh.revision != check.revision || fresh.snapshot != check.snapshot || fresh.done || fresh.locked) {
-        throw const VendorCheckException('這筆進貨已經變動，請重讀對帳頁。');
-      }
-      form = PurchaseFormScreen(membership: membership, editing: purchase);
-    }
+    if (line.cents == 0) throw const VendorCheckException('進貨表單不能存 0 元，請先跟廠商確認。');
     if (!context.mounted || route?.isCurrent == false || storeReadOnly(context) ||
         account != repo.currentUserId || !identical(repo, AppScope.of(context).repo)) return false;
-    return await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => form)) ?? false;
+    return await Navigator.of(context).push<bool>(MaterialPageRoute(
+          builder: (_) => PurchaseFormScreen(
+            membership: membership, initialVendor: check.vendor, initialSlipNo: line.number,
+            initialDate: line.date, initialAmount: line.cents / 100, initialLineId: lineId,
+          ),
+        )) ??
+        false;
   } catch (e) {
     if (context.mounted && route?.isCurrent != false) {
       showMessage(context, e is VendorCheckException ? e.message : '讀取進貨失敗，請稍後再試。', error: true);
