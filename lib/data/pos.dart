@@ -973,7 +973,8 @@ List<int> cashQuickAmounts(int total) {
   final out = <int>{total};
   final up100 = ((total + 99) ~/ 100) * 100;
   if (up100 > 0) out.add(up100);
-  for (final v in [100, 200, 500, 1000]) {
+  // 200 元鈔很少人用，不固定列（剛好湊到 200 的照上面進位會有）；位子留給行動支付（操作驗收 2026-12-22）
+  for (final v in [100, 500, 1000]) {
     if (v >= total) out.add(v);
   }
   return out.where((v) => v >= total && v > 0).toList()..sort();

@@ -36,10 +36,11 @@ void main() {
   });
 
   test('找零與快捷金額', () {
-    expect(cashQuickAmounts(75), [75, 100, 200, 500, 1000]);
+    expect(cashQuickAmounts(75), [75, 100, 500, 1000]);
     expect(cashQuickAmounts(120), [120, 200, 500, 1000]);
     expect(cashQuickAmounts(1200), [1200]);
-    expect(cashNotes(75), [100, 200, 500, 1000], reason: '櫃檯的面額鈕只放比應收多的，再加千元鈔');
+    expect(cashNotes(75), [100, 500, 1000], reason: '櫃檯的面額鈕只放比應收多的，再加千元鈔；200 元鈔少用不列');
+    expect(cashNotes(130), [200, 500, 1000], reason: '湊整百剛好 200 還是有');
     expect(cashNotes(450), [500, 1000]);
     expect(cashNotes(980), [1000]);
     expect(cashNotes(1200), isEmpty);

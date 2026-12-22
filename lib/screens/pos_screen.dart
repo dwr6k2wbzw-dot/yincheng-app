@@ -1532,19 +1532,22 @@ class _PosScreenState extends State<PosScreen>
                       }),
                     ),
                   const SizedBox(width: 6),
-                  // 窄螢幕讓這顆縮、字變省略號，合計和展開鈕一定放得下（Codex P2）
-                  Flexible(
-                    child: TextButton.icon(
-                      key: const Key('pos-extra'),
-                      onPressed: _busy || _unsure ? null : _openExtra,
-                      icon: Icon(
-                          hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
-                          size: 18),
-                      label: Text(hasExtra ? _extraText() : '預訂・備註',
-                          maxLines: 1, overflow: TextOverflow.ellipsis),
+                  // 窄螢幕讓這顆縮、字變省略號，合計和展開鈕一定放得下（Codex P2）。
+                  // 中間的空位都給它：原本跟空白對半分，390 寬有餐點時就被截成「預…」（操作驗收 2026-12-22）
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        key: const Key('pos-extra'),
+                        onPressed: _busy || _unsure ? null : _openExtra,
+                        icon: Icon(
+                            hasExtra ? Icons.edit_note : Icons.add_comment_outlined,
+                            size: 18),
+                        label: Text(hasExtra ? _extraText() : '預訂・備註',
+                            maxLines: 1, overflow: TextOverflow.ellipsis),
+                      ),
                     ),
                   ),
-                  const Spacer(),
                   if (!empty || _editing != null || _parent != null)
                     IconButton(
                       key: const Key('pos-clear'),
@@ -1619,17 +1622,6 @@ class _PosScreenState extends State<PosScreen>
                                   ? null
                                   : (method: 'cash', given: v)),
                         ),
-                    // 客人給的不是整數鈔：打實收金額，算找零（GPT 第四輪 P2-7）
-                    if (s.payFirst || pick.method == 'cash')
-                      SelectChip(
-                        key: const Key('pos-given-other'),
-                        large: true,
-                        label: Text(pick.method == 'cash' && pick.given != null && !cashNotes(total).contains(pick.given)
-                            ? '收 ${pick.given}'
-                            : '其他金額'),
-                        selected: pick.method == 'cash' && pick.given != null && !cashNotes(total).contains(pick.given),
-                        onSelected: empty ? null : (_) => _askGiven(total),
-                      ),
                     if (!s.payFirst)
                       SelectChip(
                         key: const Key('pos-pick-cash'),
@@ -1655,6 +1647,17 @@ class _PosScreenState extends State<PosScreen>
                                   ? null
                                   : (method: m, given: null)),
                         ),
+                    // 客人給的不是整數鈔：打實收金額，算找零（GPT 第四輪 P2-7）
+                    if (s.payFirst || pick.method == 'cash')
+                      SelectChip(
+                        key: const Key('pos-given-other'),
+                        large: true,
+                        label: Text(pick.method == 'cash' && pick.given != null && !cashNotes(total).contains(pick.given)
+                            ? '收 ${pick.given}'
+                            : '其他金額'),
+                        selected: pick.method == 'cash' && pick.given != null && !cashNotes(total).contains(pick.given),
+                        onSelected: empty ? null : (_) => _askGiven(total),
+                      ),
                     // 一下就送出（不用先切換再按一次；GPT 第二輪 P1-03）
                     if (s.payFirst)
                       ReadOnlyGate(
