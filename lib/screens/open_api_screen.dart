@@ -227,7 +227,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
     final count = data == null ? 0 : _rows('reports').length;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('開放平台', style: TextStyle(fontWeight: AppFont.heading)),
+        title: const Text('開放平台'),
         actions: [
           IconButton(
               key: const Key('open-api-refresh'),

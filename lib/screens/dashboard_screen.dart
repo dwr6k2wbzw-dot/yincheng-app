@@ -12,6 +12,7 @@ import '../data/breakeven_auto.dart';
 import '../data/rent_base.dart';
 import '../data/sales_tax.dart';
 import '../data/month_compare.dart';
+import '../data/member_perms.dart';
 import '../data/mid_month.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
@@ -30,6 +31,7 @@ import '../widgets/content_width_limit.dart';
 // 匯出損益表用的 Excel 工具很大：按「匯出」時才下載（老闆 2026-10-16：加快打開速度）
 import '../services/pl_export.dart' as pl;
 import '../widgets/revenue_mix.dart';
+import 'handover_screen.dart';
 import 'start_todo.dart';
 import 'support_start_card.dart';
 import 'pl_settings_screen.dart';
@@ -852,21 +854,66 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _todayOrdersCard(),
           const SizedBox(height: 12),
         ],
-        SectionCard(
-          child: Text(
-              // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
-              AppConfig.selfSignup && widget.membership.role == Role.staff
-                  ? '全店營收、成本率只有老闆、店長看得到（老闆可以在「員工」頁打開）。\n'
-                      // 電腦版入口在左邊、手機在下方：不寫方向（GPT63D-14）
-                      '你可以在「營收」記日結、「進貨與庫存」記進貨與盤點；日結看得到昨天和今天，進貨看得到最近 2 天的。'
-                  : '這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+        // 公版的正職、開關關著（ops 0209）：照樣能記日結和進貨，只看得到最近的
+        if (AppConfig.selfSignup && widget.membership.role == Role.staff) ...[
+          _staffShortcuts(),
+          const SizedBox(height: 12),
+          Text('全店營收、成本率只有老闆、店長看得到。日結看得到昨天和今天，進貨看得到最近 2 天的。',
               key: const Key('staff-money-note'),
-              style: TextStyle(color: AppColors.muted, height: 1.5)),
-        ),
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        ] else
+          SectionCard(
+            child: Text('這個身分看不到營收與成本分析。\n可以在下方分頁記錄進貨與盤點。',
+                key: const Key('staff-money-note'),
+                style: TextStyle(color: AppColors.muted, height: 1.5)),
+          ),
         const SizedBox(height: 12),
         if (!(AppConfig.selfSignup && widget.membership.role == Role.staff)) // 公版正職開關關著：零用金也看不到（0209）
           StatTile(label: '零用金結餘', value: d.petty == null ? '—' : ntd(d.petty!)),
       ];
+
+  /// 公版正職的常用捷徑：原本這一頁只有一段「你看不到什麼」的說明，下面全空（操作驗收 2026-12-22）。
+  /// 照這個人看得到的分頁列；登記營收、新增進貨點了直接打開表單
+  Widget _staffShortcuts() {
+    final m = widget.membership;
+    final state = AppScope.of(context);
+    void go(String tab, [String? open]) {
+      state.actionRequest.value = open;
+      state.tabRequest.value = tab;
+    }
+
+    final items = <(String, IconData, String, String, VoidCallback)>[
+      if (m.sees('revenue'))
+        ('revenue', Icons.point_of_sale_outlined, '登記營收', '打烊後記今天收了多少', () => go('營收', 'revenue.new')),
+      if (m.sees('purchases'))
+        ('purchases', Icons.receipt_long_outlined, '新增進貨', '拍送貨單，廠商和金額自動讀', () => go('進貨', 'purchases.new')),
+      if (m.sees('stock')) ('stock', Icons.inventory_2_outlined, '盤點', '看缺什麼、開始盤點', () => go('庫存')),
+      if (m.sees('handover'))
+        ('handover', Icons.checklist_outlined, '寫交接', '留話給下一班、打勾提醒',
+            () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => HandoverScreen(membership: m)))),
+      if (StoreFeatures.ofStore(m.storeId).schedule && m.sees('schedule'))
+        ('schedule', Icons.calendar_month_outlined, '看班表', '自己的班、填想休的日子', () => go('班表')),
+    ];
+    return SectionCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Column(children: [
+        for (final (i, (id, icon, title, sub, onTap)) in items.indexed) ...[
+          if (i > 0) Divider(height: 1, indent: 52, endIndent: 16, color: AppColors.line),
+          Material(
+            type: MaterialType.transparency,
+            child: ListTile(
+              key: Key('staff-go-$id'),
+              leading: Icon(icon, color: AppColors.primary),
+              title: Text(title, style: const TextStyle(fontWeight: AppFont.label)),
+              subtitle: Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+              trailing: Icon(Icons.chevron_right, color: AppColors.muted),
+              onTap: onTap,
+            ),
+          ),
+        ],
+      ]),
+    );
+  }
 
   List<Widget> _managerView(_DashboardData d) {
     final s = d.summary!;

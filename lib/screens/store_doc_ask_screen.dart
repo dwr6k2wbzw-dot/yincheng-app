@@ -49,6 +49,7 @@ class StoreDocAskScreen extends StatefulWidget {
       this.aboutDoc,
       this.assistant = false,
       this.screen,
+      this.draft,
       this.saas = AppConfig.selfSignup,
       this.pickImage});
   final Membership membership;
@@ -64,6 +65,9 @@ class StoreDocAskScreen extends StatefulWidget {
 
   /// 公版：從哪個分頁打開（總覽、營收、帳務…），問的時候帶給客服
   final String? screen;
+
+  /// 先放進輸入框的字（說明搜尋不到時帶過來，按送出才問）
+  final String? draft;
 
   /// 掌櫃客服附圖時選圖（回 data URL，取消回 null）；沒給＝從手機相簿選（測試可以換掉）
   final Future<String?> Function()? pickImage;
@@ -112,7 +116,7 @@ class _Turn {
 }
 
 class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
-  final _input = TextEditingController();
+  late final _input = TextEditingController(text: widget.draft);
   final _scroll = ScrollController();
   final List<_Turn> _turns = [];
   bool _asking = false;

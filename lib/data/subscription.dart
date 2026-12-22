@@ -121,9 +121,11 @@ class SubscriptionStatus {
       warn: true
     );
   }
-  final b = bookingPauseText(s) ?? '';
+  // 每一頁都看得到這一條，寫短：原本手機上四行，占掉一大塊（操作驗收 2026-12-22）。
+  // 怎麼恢復在右邊那顆「聯絡開通」，完整說明在方案頁
+  final b = _bookingPauseShort(s, now);
   if (s.access == 'suspended') {
-    return (text: owner ? '帳號已停用，資料只能看。$b$resumeText。' : '這家店的帳號已停用，資料只能看。$b', warn: true);
+    return (text: owner ? '帳號已停用，現在只能看。$b' : '這家店的帳號已停用，現在只能看。$b', warn: true);
   }
   if (s.readOnly) {
     final why = switch (s.status) {
@@ -134,7 +136,7 @@ class SubscriptionStatus {
       _ => '還沒付款',
     };
     return (
-      text: owner ? '$why，現在只能看、不能新增或修改。$b$resumeText。' : '$why，現在只能看、不能新增或修改。$b請找老闆處理。',
+      text: owner ? '$why，現在只能看。$b' : '$why，現在只能看。$b請找老闆處理。',
       warn: true
     );
   }
@@ -179,6 +181,22 @@ String get resumeText => selfPayOpen ? '付款後馬上恢復' : '聯絡我們�
 
 /// 只能看的時候，要繼續用的那顆按鈕
 String get resumeAction => selfPayOpen ? '付款繼續使用' : '聯絡開通';
+
+/// 線上綁卡開放前，付款怎麼付（方案頁「付款方式」；操作驗收 2026-12-22：原本寫「信用卡每月自動扣款」，頁面上卻沒有綁卡的地方）
+String payByContactText(SubscriptionStatus s) => switch (s.status) {
+      'trial' when !s.readOnly => '試用期間不用付款。想繼續用，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就開通，並開電子發票。',
+      'active' => '要續付，按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付；確認收到就幫你延長，並開電子發票。',
+      _ => '按「聯絡開通」寫信給我們，我們會回信告訴你怎麼付款；確認收到就開通、馬上恢復，資料一筆都不會少。付款後開電子發票。',
+    };
+
+/// 線上綁卡開放前，方案頁「什麼時候付」
+String payWhenText(SubscriptionStatus s, {DateTime? now}) => switch (s.status) {
+      'trial' when s.readOnly => '試用已經結束，要繼續用現在付',
+      'trial' when s.trialEndsAt != null => '試用到 ${closeDayText(s.trialEndsAt!, now: now)}，這之前不用付',
+      'active' when s.paidThrough != null => '${paidThroughText(s.paidThrough!)}，到期前再續付',
+      'active' => '使用中',
+      _ => '要繼續用現在付',
+    };
 
 /// 標題列那條右邊的按鈕字（第五份報告 U22，老闆 2026-12-07）：只能看的時候寫要做什麼，不只寫「方案」
 String subscriptionBannerAction(SubscriptionStatus s) {
@@ -225,6 +243,14 @@ String? bookingPauseText(SubscriptionStatus s, {DateTime? now}) {
   if (!t.isBefore(at)) return '客人的線上訂位頁已經暫停（客人會看到「請直接聯絡店家」）。';
   if (!s.readOnly && s.trial) return '試用結束 14 天後（${closeDayText(at, now: t)}）客人的線上訂位頁會暫停，${selfPayOpen ? '付款' : '開通'}後恢復。';
   return '客人的線上訂位頁 ${closeDayText(at, now: t)}起暫停。';
+}
+
+/// 標題列那一條用的短句；不會暫停回空字串
+String _bookingPauseShort(SubscriptionStatus s, DateTime? now) {
+  final at = s.bookingPauseAt;
+  if (!s.managed || s.closing || at == null) return '';
+  final t = now ?? DateTime.now();
+  return t.isBefore(at) ? '線上訂位頁 ${closeDayText(at, now: t)}起暫停。' : '線上訂位頁已經暫停。';
 }
 
 /// 2027/01/17（年月日都寫，不管是不是今年）

@@ -47,7 +47,8 @@ void main() {
       final o = subscriptionBanner(s, owner: true)!;
       expect(o.warn, isTrue);
       expect(o.text, contains('試用已經結束'));
-      expect(o.text, contains(resumeText)); // 線上付款還沒開放：聯絡我們開通（ZG-01）
+      expect(subscriptionBannerAction(s), resumeAction); // 線上付款還沒開放：右邊那顆寫「聯絡開通」（ZG-01）
+      expect(o.text.length, lessThanOrEqualTo(34), reason: '每一頁都有這一條，手機上兩行以內');
       expect(subscriptionBanner(s, owner: false)!.text, contains('請找老闆'));
     });
 
@@ -71,8 +72,24 @@ void main() {
       expect(bookingPauseText(const SubscriptionStatus(managed: true, status: 'active')), isNull);
       expect(bookingPauseText(SubscriptionStatus(managed: true, status: 'cancelled', closing: true, bookingPauseAt: pause)), isNull,
           reason: '申請刪除的店另外講（訂位頁已經停了）');
-      expect(subscriptionBanner(ended, owner: true)!.text, allOf(contains('只能看'), contains('線上訂位頁'), contains(resumeText)));
+      expect(subscriptionBanner(ended, owner: true, now: now)!.text, '試用已經結束，現在只能看。線上訂位頁 12 月 28 日起暫停。');
+      expect(subscriptionBanner(ended, owner: true, now: pause)!.text, '試用已經結束，現在只能看。線上訂位頁已經暫停。');
       expect(subscriptionBanner(ended, owner: false)!.text, allOf(contains('線上訂位頁'), contains('請找老闆')));
+    });
+
+    test('線上綁卡還沒開放：方案頁不寫綁卡、自動扣款，講清楚什麼時候付、怎麼付（操作驗收 2026-12-22）', () {
+      final now = DateTime(2026, 12, 22);
+      final trial = SubscriptionStatus(managed: true, status: 'trial', daysLeft: 40, trialEndsAt: DateTime(2027, 1, 31));
+      const ended = SubscriptionStatus(managed: true, status: 'trial', access: 'readonly', daysLeft: 0);
+      final paid = SubscriptionStatus(managed: true, status: 'active', paidThrough: DateTime(2027, 1, 17));
+      expect(payWhenText(trial, now: now), '試用到 2027 年 1 月 31 日，這之前不用付');
+      expect(payWhenText(ended), contains('現在付'));
+      expect(payWhenText(paid), contains('已付到 2027/01/17'));
+      for (final s in [trial, ended, paid]) {
+        expect(payByContactText(s), isNot(anyOf(contains('綁'), contains('自動扣款'))));
+        expect(payByContactText(s), contains('回信告訴你怎麼付'));
+      }
+      expect(payByContactText(trial), contains('試用期間不用付款'));
     });
 
     test('內建 AI 每月用量（ops 0194）：兩家店沒有、剩幾次不會變負的', () {

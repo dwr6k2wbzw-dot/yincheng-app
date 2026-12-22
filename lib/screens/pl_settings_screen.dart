@@ -690,7 +690,14 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
               onRefresh: _load,
               child: ListView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
-                children: widget.fixedCosts ? _fixedChildren() : [
+                children: widget.fixedCosts ? _fixedChildren() : AppConfig.selfSignup ? [
+                  // 公版：老闆會改的放前面；會計科目十幾列，只有匯出給會計才用到，放最後（操作驗收 2026-12-22）
+                  _taxCard(),
+                  const SizedBox(height: 12),
+                  _recurringCard(),
+                  const SizedBox(height: 12),
+                  if (_accounts.isEmpty) _templateCard() else _accountsCard(),
+                ] : [
                   if (_accounts.isEmpty) _templateCard() else _accountsCard(),
                   const SizedBox(height: 12),
                   // 損益表抬頭在「店家資料」（老闆 2026-12-12）；公版的手續費率在「收款方式與營收分類」

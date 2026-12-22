@@ -13,7 +13,7 @@ void main() {
   test('ZG-01 線上付款還沒開放：標題列、方案頁都寫「聯絡開通」，不寫付款後馬上恢復', () {
     expect(selfPayOpen, isFalse);
     expect(subscriptionBannerAction(_ended), '聯絡開通');
-    expect(subscriptionBanner(_ended, owner: true)!.text, contains('聯絡我們開通後馬上恢復'));
+    expect(resumeText, '聯絡我們開通後馬上恢復'); // 方案頁寫完整的；標題列那條只寫現在怎樣，做法在右邊那顆按鈕（操作驗收 2026-12-22）
     expect(subscriptionBanner(_ended, owner: true)!.text, isNot(contains('付款後馬上恢復')));
   });
 

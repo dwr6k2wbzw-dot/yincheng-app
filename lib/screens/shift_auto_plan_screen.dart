@@ -74,9 +74,9 @@ Future<void> remindShiftGroup(BuildContext context, Membership membership, DateT
           ]),
           actions: [
             TextButton(onPressed: sending ? null : () => Navigator.pop(c), child: const Text('取消')),
-            if (error != null)
-              TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('複製提醒文字'))
-            else
+            // 一開始就能複製：還沒接 LINE 的店不用先按一次、看到錯誤才知道（操作驗收 2026-12-22）
+            TextButton(onPressed: sending ? null : () => Navigator.pop(c, false), child: const Text('複製提醒文字')),
+            if (error == null)
               FilledButton(onPressed: sending ? null : send, child: Text(sending ? '傳送中…' : '傳到群組')),
           ],
         ),
@@ -1368,8 +1368,9 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                               ),
                             ),
                             Text(
-                              '休 ${_n(_off[p.id]!)} 天＝上 ${_days - _off[p.id]!.round()} 天'
-                              '${_prev?.stats[p.id]?.shouldOff != null ? '（上個月休 ${_n(_prev!.stats[p.id]!.shouldOff!)} 天）' : ''}',
+                              // 休幾天右邊的加減就看得到，這裡只寫上幾天，手機上才不會折行（操作驗收 2026-12-22）
+                              '上班 ${_days - _off[p.id]!.round()} 天'
+                              '${_prev?.stats[p.id]?.shouldOff != null ? '・上個月休 ${_n(_prev!.stats[p.id]!.shouldOff!)} 天' : ''}',
                               style: TextStyle(
                                 color: AppColors.muted,
                                 fontSize: AppType.small,
@@ -1384,7 +1385,7 @@ class _ShiftAutoPlanScreenState extends State<ShiftAutoPlanScreen> {
                         max: _days,
                         onChanged: (x) =>
                             setState(() => _off[p.id] = x.toDouble()),
-                        suffix: '天',
+                        suffix: ' 天',
                       ),
                     ],
                   ),

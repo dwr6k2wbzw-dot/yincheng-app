@@ -53,14 +53,18 @@ class LabeledIconButton extends StatelessWidget {
 }
 
 /// 標題列右邊的按鈕：公版圖示旁邊加字（修改清單 #31），兩家店照舊只有圖示（滑過顯示 [tooltip]）。
+/// [stacked]：公版標題列有兩顆以上時用上圖下字，左邊的標題和「設定 → …」才放得下（操作驗收 2026-12-22）
 Widget appBarAction(
         {Key? key,
         required IconData icon,
         required String label,
         String? tooltip,
         required VoidCallback? onPressed,
-        bool labeled = AppConfig.selfSignup}) =>
-    labeled
+        bool labeled = AppConfig.selfSignup,
+        bool stacked = false}) =>
+    AppConfig.selfSignup && stacked
+        ? LabeledIconButton(key: key, icon: Icon(icon), label: label, color: AppColors.primary, onPressed: onPressed)
+        : labeled
         ? (tooltip == null || tooltip == label
             ? TextButton.icon(key: key, onPressed: onPressed, icon: Icon(icon, size: 20), label: Text(label))
             : Tooltip(

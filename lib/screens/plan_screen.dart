@@ -17,7 +17,7 @@ import 'add_branch_screen.dart';
 import 'export_center_screen.dart';
 
 /// 方案與付款（公版，ops 0188；只有老闆）：目前的狀態、每月費用怎麼算、條款。
-/// 付款（綠界信用卡定期定額）下一批才接，先講清楚什麼時候會開放。
+/// 線上綁卡（綠界信用卡定期定額）開放前（[selfPayOpen]），付款一律寫「寫信給我們開通」。
 class PlanScreen extends StatefulWidget {
   const PlanScreen({super.key, required this.membership});
   final Membership membership;
@@ -49,17 +49,13 @@ class _PlanScreenState extends State<PlanScreen> {
           Text(
               selfPayOpen
                   ? '信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款，試用結束前可以在這裡綁定信用卡。'
-                  : '信用卡每月自動扣款（綠界代收），每次扣款後開立電子發票。試用期間不用付款；要開通付款，按「聯絡開通」，我們會協助你設定。',
+                  : payByContactText(s),
+              key: const Key('plan-pay-how'),
               style: TextStyle(color: AppColors.muted, height: 1.5)),
           // 已經只能看的店：只有一個要做的事（ZG-01：標題列寫什麼，這裡就是那一顆）
           // 試用中也要按得到：上面那句叫他按「聯絡開通」（Codex P2，#413 補審）
           if (!selfPayOpen && s.managed && !s.closing) ...[
-            if (locked) ...[
-              const SizedBox(height: 10),
-              Text('按「聯絡開通」寫信給我們（$supportEmail），我們收到會跟你聯絡；開通後馬上恢復，資料一筆都不會少。',
-                  style: TextStyle(color: AppColors.text, height: 1.5)),
-            ],
-            const SizedBox(height: 8),
+            const SizedBox(height: 12),
             OutlinedButton.icon(
               key: const Key('plan-contact'),
               // 許願單拿掉了（老闆 2026-12-15）：打開寫信，主旨帶店名
@@ -146,7 +142,7 @@ class _StatusCard extends StatelessWidget {
               '${s.trialEndsAt == null ? '' : '（到 ${dateText(s.trialEndsAt!)}）'}。試用期間所有功能都能用。',
           AppColors.primary
         ),
-      ('active', _) => ('使用中', '每月自動扣款。', AppColors.good),
+      ('active', _) => ('使用中', selfPayOpen ? '每月自動扣款。' : '', AppColors.good),
       ('past_due', 'readonly') => ('扣款沒有成功', '超過 7 天沒付款，現在只能看。更新付款方式後馬上恢復。', AppColors.bad),
       ('past_due', _) => ('扣款沒有成功', '請在 7 天內更新付款方式，之後會變成只能看。', AppColors.warn),
       ('cancelled', _) => ('方案已取消', '資料還在，只能看。重新付款就恢復。', AppColors.muted),
@@ -295,9 +291,16 @@ class _ManageCard extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('訂閱管理', style: TextStyle(fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 8),
-          _KV('第一次扣款', first),
-          _KV('之後每月', '${ntd(monthly)}（含稅），每次扣款後開電子發票'),
-          _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '綁卡之後在這一頁隨時取消；已付的那個月用到月底'),
+          // 線上綁卡還沒開放：不寫「綁好信用卡才會扣」這種這一頁做不到的事（操作驗收 2026-12-22）
+          if (selfPayOpen) ...[
+            _KV('第一次扣款', first),
+            _KV('之後每月', '${ntd(monthly)}（含稅），每次扣款後開電子發票'),
+            _KV('取消', s.status == 'trial' ? '試用期間不用取消，沒綁信用卡就不會扣款' : '綁卡之後在這一頁隨時取消；已付的那個月用到月底'),
+          ] else ...[
+            _KV('什麼時候付', payWhenText(s)),
+            _KV('每月費用', '${ntd(monthly)}（含稅），付款後開電子發票'),
+            const _KV('不想用了', '不會自動扣款，不續付就停；資料照樣可以匯出'),
+          ],
           // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
           if (trialTimeline(s) case final steps when steps.isNotEmpty) ...[
             const SizedBox(height: 6),

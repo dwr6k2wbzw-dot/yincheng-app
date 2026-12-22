@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../app_state.dart';
 import '../config.dart';
+import '../data/assistant.dart';
 import '../data/help_topics.dart';
 import '../data/subscription.dart' show supportEmail, supportMailto, termsLinks, termsUrl;
 import '../services/app_update.dart' show runningBuild;
@@ -9,9 +11,10 @@ import '../data/models.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import 'start_actions.dart';
+import 'store_doc_ask_screen.dart';
 
-/// 說明（公版，試用報告 2026-12-02：找不到說明）：最上面搜尋；排班、打卡、薪資、盤點、損益各一段三步驟（修改清單 #41），
-/// 下面是常見問題。客服管道還沒定（老闆 2026-12-03：方案、條款、客服之後再說），遇到問題先寫許願單。
+/// 說明（公版，試用報告 2026-12-02：找不到說明）：最上面搜尋；常做的事各一段三步驟（修改清單 #41），
+/// 下面是常見問題。搜尋不到就帶著原本的字去問小掌櫃（操作驗收 2026-12-22）。
 class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key, required this.membership});
   final Membership membership;
@@ -49,7 +52,7 @@ class _HelpScreenState extends State<HelpScreen> {
               textInputAction: TextInputAction.search,
               textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
-                hintText: '搜尋：排班、薪資、打卡、盤點…',
+                hintText: '搜尋：訂位、進貨、排班、薪資…',
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: q.isEmpty
                     ? null
@@ -75,11 +78,27 @@ class _HelpScreenState extends State<HelpScreen> {
             if (guides.isEmpty && faq.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text('找不到「$q」。換個說法試試，或寫信問我們（$supportEmail）。',
-                    style: TextStyle(
-                        color: AppColors.muted,
-                        fontSize: AppType.body,
-                        height: 1.5)),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(
+                      canUseAssistant(widget.membership)
+                          ? '說明裡找不到「$q」。換個說法，或直接問小掌櫃。'
+                          : '找不到「$q」。換個說法試試，或寫信問我們（$supportEmail）。',
+                      style: TextStyle(
+                          color: AppColors.muted,
+                          fontSize: AppType.body,
+                          height: 1.5)),
+                  if (canUseAssistant(widget.membership)) ...[
+                    const SizedBox(height: 12),
+                    FilledButton.tonalIcon(
+                      key: const Key('help-ask'),
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => StoreDocAskScreen(
+                              membership: widget.membership, assistant: true, screen: '說明', draft: q))),
+                      icon: const Icon(Icons.forum_outlined),
+                      label: const Text('問小掌櫃'),
+                    ),
+                  ],
+                ]),
               ),
             const SizedBox(height: 16),
             SectionCard(
@@ -201,9 +220,12 @@ class _Expandable extends StatelessWidget {
 
 /// 三步驟：圓圈數字一路往下連，每一步一句標題、一段怎麼做
 /// 說明卡片下面直接過去的按鈕（GPT63U #08）：照身分，看不到的分頁不給按鈕
-List<StartAction> helpGuideActions(HelpGuide g, Membership m) => [
+/// 點單的店（[pos]）沒有訂位分頁，不給「開訂位」
+List<StartAction> helpGuideActions(HelpGuide g, Membership m, {bool pos = false}) => [
       for (final id in g.actions)
-        if (id == 'revenue' && m.canSeeRevenue)
+        if (id == 'booking' && !pos)
+          const StartAction('booking', Icons.event_seat_outlined, '開訂位', '', tab: '訂位')
+        else if (id == 'revenue' && m.canSeeRevenue)
           const StartAction('revenue', Icons.point_of_sale_outlined, '開營收', '', tab: '營收')
         else if (id == 'purchases' && !m.isPartTime)
           const StartAction('purchases', Icons.receipt_long_outlined, '開進貨與庫存', '', tab: '進貨')
@@ -218,7 +240,7 @@ class _GuideCard extends StatelessWidget {
   final Membership membership;
   @override
   Widget build(BuildContext context) {
-    final acts = helpGuideActions(guide, membership);
+    final acts = helpGuideActions(guide, membership, pos: AppScope.of(context).isPosMode(membership.storeId));
     return _Expandable(
         title: guide.title,
         subtitle: guide.summary,

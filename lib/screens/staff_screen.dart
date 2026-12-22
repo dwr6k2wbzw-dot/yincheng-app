@@ -1621,8 +1621,11 @@ class _StaffScreenState extends State<StaffScreen> {
             tooltip: '已離職、停權的人（不在名單上）',
             // 三個版本都寫字（兩家店其他按鈕只有圖示）：老闆 2026-12-17 要找得到離職、停權的人
             labeled: true,
+            stacked: true,
             onPressed: _loading ? null : _openOffList),
-        appBarAction(icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', onPressed: _openImport),
+        appBarAction(
+            icon: Icons.import_export, label: '匯入匯出', tooltip: '匯入、匯出員工名冊', stacked: true, onPressed: _openImport),
+        if (AppConfig.selfSignup) const SizedBox(width: 8),
       ]),
       // 加人只剩這一個入口：要排班的、只用 App 的（會計、另一位老闆）、自訂身分都從這裡
       floatingActionButton: !showFab || firstStaff
@@ -1702,7 +1705,7 @@ class _StaffScreenState extends State<StaffScreen> {
                     // 長按拖曳調整順序（修改清單 #40；兩家店 2026-12-16 起也一樣）
                     if (shown.length > 1)
                       Padding(
-                        padding: const EdgeInsets.only(bottom: 2),
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 2), // 跟上面「○○成員」對齊
                         child: Text('長按人名調整順序，正職在前',
                             style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
                       ),

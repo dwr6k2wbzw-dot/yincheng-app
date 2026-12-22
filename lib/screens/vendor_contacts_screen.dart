@@ -208,8 +208,9 @@ class _VendorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final label = TextStyle(color: AppColors.muted, fontSize: AppType.small);
     Widget fact(String k, String val, {Widget? trailing}) => Padding(
-          padding: const EdgeInsets.only(top: 6),
-          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          // 後面有按鈕（48 高）的那一行置中，圖示才跟字在同一條線上（操作驗收 2026-12-22：複製圖示往下掉）
+          padding: EdgeInsets.only(top: trailing == null ? 6 : 0),
+          child: Row(crossAxisAlignment: trailing == null ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
             SizedBox(width: 72, child: Text(k, style: label)),
             Expanded(child: Text(val, style: const TextStyle(fontSize: AppType.small, height: 1.45))),
             if (trailing != null) trailing,
