@@ -160,6 +160,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('手機橫放（螢幕很矮）：整欄高的單子放不下，改成往下排，不會擠爆', (tester) async {
+    await _pump(tester, size: const Size(844, 390));
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+    final a = tester.getRect(find.byKey(const Key('pos-order-2')));
+    expect(a.width, lessThanOrEqualTo(560));
+    expect(a.height, greaterThan(200), reason: '單子照內容的高度，不被壓扁');
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('待收款也是大字單子：已經完成、只差收錢的標紅，只剩「收現」一顆', (tester) async {
     await _pump(tester);
     await tester.tap(find.byKey(const Key('pos-tab-unpaid')));

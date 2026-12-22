@@ -2462,8 +2462,10 @@ class _PosScreenState extends State<PosScreen>
     return LayoutBuilder(builder: (c, box) {
       // 剛自己切回來：不到一秒內不收點按
       final quiet = DateTime.now().isBefore(_quietUntil);
-      if (box.maxWidth < 600) {
+      // 手機直放（窄），或手機橫放這種矮螢幕（整欄高的單子放不下）：一張一張往下排
+      if (box.maxWidth < 600 || box.maxHeight < 440) {
         _railStep = 0;
+        final side = box.maxWidth > 580 ? (box.maxWidth - 560) / 2 : 10.0;
         return AbsorbPointer(
           absorbing: quiet,
           child: RefreshIndicator(
@@ -2471,7 +2473,7 @@ class _PosScreenState extends State<PosScreen>
             child: ListView.separated(
               key: const Key('pos-rail'),
               controller: _railCtl,
-              padding: const EdgeInsets.fromLTRB(10, 10, 10, 24),
+              padding: EdgeInsets.fromLTRB(side, 10, side, 24),
               itemCount: list.length,
               separatorBuilder: (_, __) => const SizedBox(height: 10),
               itemBuilder: (_, i) => _ticket(list[i], 1, fill: false),
