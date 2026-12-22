@@ -1,4 +1,4 @@
-// 營業時間與公休的畫面（ops 0215，修改清單 #37，公版）：選公休、不能每天都公休、清掉營業時間、存檔；店長只能看。
+// 營業時間與公休的畫面（ops 0215，修改清單 #37；兩家店 0253 起也有）：選公休、不能每天都公休、清掉營業時間、存檔；店長只能看。
 // AppState 會載入網頁專用的程式，要用瀏覽器跑：
 //   flutter test --platform chrome test/store_hours_screen_test.dart
 @TestOn('browser')
@@ -124,6 +124,29 @@ void main() {
     await tester.pumpAndSettle();
     expect(repo.days!.keys, [2, 3, 4, 5, 6, 7]);
     expect(repo.days![3], [('11:30', '14:30')]);
+    await tester.pump(const Duration(seconds: 4));
+  });
+
+  testWidgets('兩家店也能改成每天不同：先照原本那一組帶進每一天，存的是七天（老闆 2026-12-22）', (tester) async {
+    final repo = _Repo();
+    await _pump(tester, repo, Role.owner, const StoreHours(open: '18:30', close: '01:00'));
+    expect(find.byKey(const Key('hours-row-1')), findsNothing);
+    await tester.tap(find.byKey(const Key('hours-mode-days')));
+    await tester.pumpAndSettle();
+    String row(int d) => tester
+        .widget<Text>(find.descendant(of: find.byKey(Key('hours-row-$d')), matching: find.byType(Text)).last)
+        .data!
+        .replaceAll('\u2060', '');
+    expect([for (var d = 1; d <= 7; d++) row(d)], everyElement('18:30–01:00（隔天）'));
+    expect(find.textContaining('訂位頁的營業時間請在「訂位頁的樣子」修改'), findsOneWidget, reason: '訂位頁手寫的那一列不動，畫面要講');
+    await tester.ensureVisible(find.byKey(const Key('hours-save')));
+    await tester.tap(find.byKey(const Key('hours-save')));
+    await tester.pumpAndSettle();
+    if (find.text('留著').evaluate().isNotEmpty) await tester.tap(find.text('留著')); // 示範的訂位時段有在外面的
+    if (find.text('先存營業時間').evaluate().isNotEmpty) await tester.tap(find.text('先存營業時間'));
+    await tester.pumpAndSettle();
+    expect(repo.days!.keys, [1, 2, 3, 4, 5, 6, 7]);
+    expect(repo.days![5], [('18:30', '01:00')]);
     await tester.pump(const Duration(seconds: 4));
   });
 

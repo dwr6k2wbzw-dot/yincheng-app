@@ -131,6 +131,7 @@
   - 點單的取餐時間、銷售分析的鐘點一律換成台北時間（`posPickupText`、`posPickupClock`、`toTaipei`）；測試用 `DateTime.utc` 寫真實時間點，不然換時區會錯。
   - 邀請員工能選哪些身分看 `canInviteRole`（照原本的身分，不看另外打開的開關；資料庫 `app.invites_issuer_guard` 同一套）。
   - 測試 `test/cr7_test.dart`、`test/store_hours_test.dart`、`test/pos_test.dart`、`test/min_wage_test.dart`。
+- 掌櫃驗收的四樣，兩家店也開（老闆 2026-12-22 選的，沒改資料庫）：①月結對帳「跟進貨合計一樣」一鍵帶入、確認完「下一家」；②營收頁月份下面就是月合計（`_monthTotal`；**兩家店的日報表有另計的「活動收入」，每天的清單不列，合計要加上才跟總覽一樣**，寫「含活動收入」）；③排好的月份老闆、店長先看到班表格子，圖例、說明緊跟著，打卡薪資和填指休在下面，自己那一列標金色；④營業時間可以每天不同、分兩段（訂位頁手寫的那一列照舊不動）。**兩家店的預覽**：分支取名 `ui/stores-…`，`tool/build_demo.sh` 就建兩家店的畫面＋假資料，一樣用 saas-preview.yml 觸發。測試 `test/revenue_month_test.dart`（已加進 PR 檢查）、`test/schedule_week_view_test.dart`、`test/store_hours_screen_test.dart`、`test/vendor_check_browser.dart`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

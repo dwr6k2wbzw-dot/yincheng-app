@@ -128,6 +128,27 @@ void main() {
     expect(find.text('$next 月指休／可以上'), findsOneWidget);
   });
 
+  testWidgets('排好的月份：老闆打開先看到格子，打卡薪資、填指休在下面，自己那一列標金色（兩家店也一樣，老闆 2026-12-22）', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final (repo, m) = await _owner(tester);
+    rememberScheduleMonth(m.storeId, bizMonth());
+    final sm = (await tester.runAsync(() => repo.shiftMonth(m.storeId, bizToday())))!;
+    final me = sm.people.firstWhere((p) => p.userId != null && p.userId == repo.currentUserId);
+    final other = sm.people.firstWhere((p) => p.active && p.isFull && p.id != me.id);
+    await _pump(tester, repo, m, allowWeekView: false);
+    double top(Finder f) => tester.getTopLeft(f.first).dy;
+    final grid = find.text('正職');
+    expect(top(find.text('打卡・薪資')), greaterThan(top(grid)));
+    expect(top(find.textContaining('月指休／可以上的日子')), greaterThan(top(grid)));
+    // 圖例緊跟著格子，在那幾張卡前面
+    expect(top(find.text('兼職時段')), lessThan(top(find.text('打卡・薪資'))));
+    // 卡片攤開，不用再點一下才看到按鈕
+    expect(find.widgetWithText(OutlinedButton, '出勤管理'), findsOneWidget);
+    Color? name(ShiftPerson p) => tester.widget<Text>(find.text(p.shortLabel).first).style?.color;
+    expect(name(me), AppColors.primary);
+    expect(name(other), isNot(AppColors.primary));
+  });
+
   testWidgets('兩家店（沒有開週檢視）：沒有月／週切換', (tester) async {
     SharedPreferences.setMockInitialValues({'schedule_week_view': true});
     final (repo, m) = await _owner(tester);

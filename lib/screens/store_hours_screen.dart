@@ -54,7 +54,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
   bool _saving = false;
   String? _closedErr;
 
-  // 每天不同（掌櫃上線驗收 2026-12-22：平日假日打烊不一樣、午晚兩段的店設不了；只在公版）
+  // 每天不同（掌櫃上線驗收 2026-12-22：平日假日打烊不一樣、午晚兩段的店設不了；同一天老闆說兩家店也開）
   late bool _varies = widget.hours.varies;
   // 每天不同時只帶真的設過的（取消公休、還沒設時間的那天要自己填，不能默默帶「最早開門、最晚打烊」）
   late final Map<int, List<HoursPart>> _byDay = widget.hours.varies
@@ -550,18 +550,16 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
                     const Text('營業時間',
                         style: TextStyle(fontWeight: FontWeight.w600)),
                     const SizedBox(height: 8),
-                    if (AppConfig.selfSignup) ...[
-                      Wrap(spacing: 8, children: [
-                        for (final (on, label) in const [(false, '每天一樣'), (true, '每天不同・分兩段')])
-                          SelectChip(
-                            key: Key('hours-mode-${on ? 'days' : 'same'}'),
-                            label: Text(label),
-                            selected: _varies == on,
-                            onSelected: !_owner || _saving ? null : (_) => _setVaries(on),
-                          ),
-                      ]),
-                      const SizedBox(height: 8),
-                    ],
+                    Wrap(spacing: 8, children: [
+                      for (final (on, label) in const [(false, '每天一樣'), (true, '每天不同・分兩段')])
+                        SelectChip(
+                          key: Key('hours-mode-${on ? 'days' : 'same'}'),
+                          label: Text(label),
+                          selected: _varies == on,
+                          onSelected: !_owner || _saving ? null : (_) => _setVaries(on),
+                        ),
+                    ]),
+                    const SizedBox(height: 8),
                     if (_varies) ..._dayRows()
                     else if (preview.hoursText != null)
                       Row(children: [

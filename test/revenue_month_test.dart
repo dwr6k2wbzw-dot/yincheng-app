@@ -27,6 +27,7 @@ final _dec = DateTime(_init.year - 1, 12);
 class _Repo extends DemoRepository {
   final ranges = <String>[]; // 每次查每日營收的期間
   final itemMonths = <String>[]; // 每次查品項累計的月份
+  double event = 0; // 日報表另計的活動收入（每個月 1 號一筆）
   // 來客 0：星期平均不顯示客單，金額大字在畫面上只出現在每日清單
   final entries = [
     RevenueEntry(id: 'a', bizDate: DateTime(_init.year, _init.month, 1), cash: 1111, guests: 0, source: 'import'),
@@ -44,6 +45,12 @@ class _Repo extends DemoRepository {
         if (!e.bizDate.isBefore(from) && !e.bizDate.isAfter(to)) e
     ]..sort((a, b) => b.bizDate.compareTo(a.bizDate));
   }
+
+  @override
+  Future<List<DailyRevenue>> dailyRevenueBetween(String storeId, DateTime from, DateTime to, {bool withEvents = false}) async => [
+        for (final e in await revenueEntriesBetween(storeId, from, to)) DailyRevenue(e.bizDate, e.received, e.guests),
+        if (withEvents && event != 0) DailyRevenue(from, event, 0, event: true),
+      ];
 
   @override
   Future<DateTime?> firstRevenueDate(String storeId) async => DateTime(2025, 3, 1);
@@ -70,11 +77,17 @@ String _monthEnd(DateTime m) {
   return '${e.year}-${e.month}-${e.day}';
 }
 
-Future<_Repo> _pump(WidgetTester tester) async {
+final _total = find.byKey(const Key('revenue-month-total'));
+
+/// 每日清單裡有幾筆這個金額（最上面的月合計也會出現同一個數字，不算）
+int _listed(int amount) =>
+    find.text(ntd(amount)).evaluate().length - find.descendant(of: _total, matching: find.text(ntd(amount))).evaluate().length;
+
+Future<_Repo> _pump(WidgetTester tester, {double event = 0}) async {
   tester.view.physicalSize = const Size(800, 2400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final repo = _Repo();
+  final repo = _Repo()..event = event;
   final m = Membership(storeId: 'yc', storeName: '隱城', role: Role.owner, displayName: '測試');
   await tester.pumpWidget(AppScope(
     state: AppState(repo),
@@ -92,8 +105,7 @@ void main() {
   testWidgets('預設本月；只列這個月的每日營收；不能切到未來', (tester) async {
     final repo = await _pump(tester);
     expect(find.text(_label(_init)), findsOneWidget);
-    expect(find.text(ntd(1111)), findsOneWidget);
-    expect(find.text(ntd(2222)), findsNothing);
+    expect([_listed(1111), _listed(2222)], [1, 0]);
     expect(repo.ranges, contains('${_init.year}-${_init.month}-1~${_monthEnd(_init)}'));
     expect(repo.itemMonths, ['${_init.year}-${_init.month}']);
     expect(find.text('${_init.month} 月銷售品項累計'), findsOneWidget);
@@ -108,8 +120,7 @@ void main() {
     await tester.tap(find.byTooltip('上個月'));
     await tester.pumpAndSettle();
     expect(find.text(_label(_prev)), findsOneWidget);
-    expect(find.text(ntd(2222)), findsOneWidget);
-    expect(find.text(ntd(1111)), findsNothing);
+    expect([_listed(1111), _listed(2222)], [0, 1]);
     expect(find.text('${_prev.month} 月銷售品項累計'), findsOneWidget);
     expect(repo.itemMonths, ['${_init.year}-${_init.month}', '${_prev.year}-${_prev.month}']); // 每個月只查一次
     expect(repo.ranges, containsAll(['${_prev.year}-${_prev.month}-1~${_monthEnd(_prev)}', weekQuery]));
@@ -123,14 +134,36 @@ void main() {
       await tester.pumpAndSettle();
     }
     expect(find.text(_label(_dec)), findsOneWidget);
-    expect(find.text(ntd(3333)), findsOneWidget);
+    expect(_listed(3333), 1);
     expect(find.text('12 月銷售品項累計'), findsOneWidget);
     for (var i = 0; i < _init.month; i++) {
       await tester.tap(find.byTooltip('下個月'));
       await tester.pumpAndSettle();
     }
     expect(find.text(_label(_init)), findsOneWidget);
-    expect(find.text(ntd(1111)), findsOneWidget);
+    expect(_listed(1111), 1);
+  });
+
+  testWidgets('月合計：每天的加上另計的活動收入，跟總覽同一個數字；平均只算每天的（兩家店也有，老闆 2026-12-22）', (tester) async {
+    await _pump(tester, event: 500);
+    Finder on(String t) => find.descendant(of: _total, matching: find.text(t));
+    expect(on('本月營收'), findsOneWidget);
+    expect(on(ntd(1611)), findsOneWidget);
+    expect(on('含活動收入 ${ntd(500)}'), findsOneWidget);
+    expect(on('登記 1 天'), findsOneWidget);
+    expect(on('平均每天 ${ntd(1111)}'), findsOneWidget);
+    // 月份正下方就是合計，不用先滑過別的
+    expect(tester.getTopLeft(_total).dy, lessThan(tester.getTopLeft(find.text('星期平均')).dy));
+    await tester.tap(find.byTooltip('上個月'));
+    await tester.pumpAndSettle();
+    expect(on('${_prev.month} 月營收'), findsOneWidget);
+    expect(on(ntd(2722)), findsOneWidget);
+  });
+
+  testWidgets('沒有活動收入就不寫那一行', (tester) async {
+    await _pump(tester);
+    expect(find.descendant(of: _total, matching: find.text(ntd(1111))), findsOneWidget);
+    expect(find.textContaining('活動收入'), findsNothing);
   });
 
   testWidgets('沒有營收的月份顯示「沒有營收紀錄」，月份列還在可以切回來', (tester) async {

@@ -275,11 +275,14 @@ class _QuickEntryState extends State<_QuickEntry> {
                     : '請填整元，最多 9,999,999,999 元。',
               ),
             ),
-            // 公版：請款單跟進貨一樣是最常見的，點一下就帶入（驗收 2026-12-22）
-            if (AppConfig.selfSignup && _v.rows.isNotEmpty && validQuickCents(_book) && amount != _book)
+            // 請款單跟進貨一樣是最常見的，點一下就帶入（驗收 2026-12-22；兩家店也開，老闆同一天）
+            if (_v.rows.isNotEmpty && validQuickCents(_book) && amount != _book)
               TextButton.icon(
                 key: const Key('vendor-quick-use-book'),
-                onPressed: enabled ? () => setState(() => _field.text = _input(_book)) : null,
+                onPressed: enabled ? () {
+                  FocusScope.of(context).unfocus(); // 金額填好了，收起鍵盤，下面的確認鈕才看得到
+                  setState(() => _field.text = _input(_book));
+                } : null,
                 icon: const Icon(Icons.done_all, size: 18),
                 label: Text('跟進貨合計一樣：${_cash(_book)}'),
               ),
