@@ -3,6 +3,8 @@
 // 設過線上訂位的舊店照舊顯示訂位。價錢一律伺服器算，App 只拿來顯示。
 library;
 
+import 'dart:math' as math;
+
 import '../config.dart';
 import '../services/clock.dart';
 import 'pos_discount.dart';
@@ -550,7 +552,7 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
             return PosDraftLine(
               itemId: it.id,
               name: it.name,
-              unitPrice: it.price + opts.fold<int>(0, (s, o) => s + o.priceDelta),
+              unitPrice: posUnitPrice(it, opts),
               qty: l.qty,
               optionIds: [for (final o in opts) o.id],
               optionNames: [for (final o in opts) o.name],
@@ -558,6 +560,9 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
             );
           }()
     ];
+
+/// 一份多少錢：餐點的價錢加選項；減錢的選項（自備杯）最多減到 0，跟資料庫 app.pos_price_items 一樣
+int posUnitPrice(PosItem it, Iterable<PosOption> opts) => math.max(0, it.price + opts.fold<int>(0, (s, o) => s + o.priceDelta));
 
 /// 選項加減多少錢：「 +10」「 −5」（自備杯）；沒有加減是空字串
 String optionPriceText(int delta) => delta == 0 ? '' : (delta > 0 ? ' +$delta' : ' −${-delta}');
@@ -584,7 +589,7 @@ String posSizeShort(String name) {
   final add = PosDraftLine(
     itemId: it.id,
     name: it.name,
-    unitPrice: it.price + picked.fold<int>(0, (s, o) => s + o.priceDelta),
+    unitPrice: posUnitPrice(it, picked),
     optionIds: [for (final o in picked) o.id],
     optionNames: [for (final o in picked) o.name],
   );
@@ -629,7 +634,7 @@ String posSizeShort(String name) {
   final changed = PosDraftLine(
     itemId: l.itemId,
     name: l.name,
-    unitPrice: it.price + opts.fold<int>(0, (s, o) => s + o.priceDelta),
+    unitPrice: posUnitPrice(it, opts),
     qty: 1,
     optionIds: [for (final o in opts) o.id],
     optionNames: [for (final o in opts) o.name],

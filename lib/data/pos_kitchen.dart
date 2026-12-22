@@ -27,7 +27,10 @@ class PosTodo {
 
   /// 口味（加蛋、去冰…；沒有特別的是空字串）→ 幾份、哪幾號
   final List<({String text, int qty, List<int> orders})> details;
-  const PosTodo({required this.name, required this.qty, required this.details});
+
+  /// 算進來的是哪幾行（按「都好了」只勾這幾行；不同餐點可以同名，不能用名字找）
+  final Set<String> lineIds;
+  const PosTodo({required this.name, required this.qty, required this.details, this.lineIds = const {}});
 
   /// 全部都沒有特別要求：不用另外列口味
   bool get plain => details.length == 1 && details.first.text.isEmpty;
@@ -40,6 +43,7 @@ class PosTodo {
   final limit = now.add(Duration(minutes: ahead));
   final groups = <String, Map<String, ({int qty, List<int> orders})>>{};
   final names = <String, String>{};
+  final ids = <String, Set<String>>{};
   var later = 0;
   for (final o in orders) {
     if (o.status != 'open' || o.makeStatus == 'served') continue;
@@ -52,6 +56,7 @@ class PosTodo {
       }
       final key = l.itemId ?? 'n:${l.name}';
       names[key] = l.name;
+      ids.putIfAbsent(key, () => {}).add(l.id);
       final text = [if (l.options.isNotEmpty) l.optionText, if ((l.note ?? '').isNotEmpty) l.note!].join('、');
       final m = groups.putIfAbsent(key, () => {});
       final had = m[text];
@@ -78,6 +83,7 @@ class PosTodo {
           qty: groups[k]!.values.fold(0, (s, v) => s + v.qty),
           details: [for (final e in groups[k]!.entries) (text: e.key, qty: e.value.qty, orders: e.value.orders..sort())]
             ..sort((a, b) => b.qty != a.qty ? b.qty.compareTo(a.qty) : a.text.compareTo(b.text)),
+          lineIds: ids[k]!,
         )
     ],
     later: later

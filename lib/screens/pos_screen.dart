@@ -839,14 +839,21 @@ class _PosScreenState extends State<PosScreen>
       final n = await askPosText(context, title: '改名字', initial: p.name, max: 20, required: true);
       if (n == null || n == p.name || !mounted) return;
       await _act(() async {
-        await _repo.savePosPreset(_store, id: p.id, name: n, lines: p.lines);
-        await _reloadPresets();
+        // 不管有沒有存成都重讀：別台剛改過的，畫面要換成現在的樣子
+        try {
+          await _repo.savePosPreset(_store, id: p.id, name: n, lines: p.lines, expectUpdatedAt: p.updatedAtRaw);
+        } finally {
+          await _reloadPresets();
+        }
       }, done: '改成「$n」了');
       return;
     }
     await _act(() async {
-      await _repo.deletePosPreset(p.id);
-      await _reloadPresets();
+      try {
+        await _repo.deletePosPreset(p.id, expectUpdatedAt: p.updatedAtRaw);
+      } finally {
+        await _reloadPresets();
+      }
     },
         done: '「${p.name}」刪掉了',
         // 刪錯了 5 秒內可以放回來
@@ -2730,11 +2737,8 @@ class _PosScreenState extends State<PosScreen>
 
   /// 「合計」上的「都好了」：每張單上的這一樣一起打勾（5 秒內可以復原）
   Future<void> _tickAll(PosTodo t) async {
-    final limit = DateTime.now().add(const Duration(minutes: 30));
     final hit = [
-      for (final o in boardOrders(_orders, PosBoardTab.active, bizToday()))
-        if (o.status == 'open' && !(o.pickupAt?.isAfter(limit) ?? false))
-          (order: o, lines: [for (final l in _station.linesOf(o)) if (!l.done && l.name == t.name) l])
+      for (final o in _orders) (order: o, lines: [for (final l in o.lines) if (!l.done && t.lineIds.contains(l.id)) l])
     ].where((x) => x.lines.isNotEmpty).toList();
     if (hit.isEmpty) return;
     _say('${t.name} ${t.qty} 份都好了', undo: () {

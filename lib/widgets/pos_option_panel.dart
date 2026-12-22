@@ -46,7 +46,7 @@ class PosOptionPanel extends StatelessWidget {
   static String _text(PosOption o) => '${o.name}${optionPriceText(o.priceDelta)}${o.soldOut ? '（賣完）' : ''}';
 
   Widget _chip(PosOptionGroup g, PosOption o, {bool expand = false}) => GestureDetector(
-        // 大小杯不能單獨標賣完（價錢相同的餐點共用同一組）
+        // 大小杯不單獨標賣完：今天不賣就長按餐點那一格，整樣標
         onLongPress: g.isSize ? null : () => onSoldOut(o),
         child: SelectChip(
           key: Key('pos-opt-$index-${o.id}'),

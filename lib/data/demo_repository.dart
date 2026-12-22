@@ -11616,10 +11616,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       PosOption(id: 'po-noice', groupId: 'pg-ice', name: '去冰', sortOrder: 2),
       PosOption(id: 'po-hot', groupId: 'pg-ice', name: '熱的', priceDelta: 5, sortOrder: 3),
     ]);
-    // 中杯、大杯差 5 元（ops 0343：由餐點的價錢產生）
-    const size = PosOptionGroup(id: 'pg-size', name: '大小', min: 1, max: 1, sortOrder: -1, kind: 'size', options: [
-      PosOption(id: 'po-mid', groupId: 'pg-size', name: '中杯'),
-      PosOption(id: 'po-big', groupId: 'pg-size', name: '大杯', priceDelta: 5, sortOrder: 1),
+    // 中杯、大杯差 5 元（ops 0343：由餐點的價錢產生，每樣餐點自己一組）
+    const milkSize = PosOptionGroup(id: 'pg-size-milk', name: '大小', min: 1, max: 1, sortOrder: -1, kind: 'size', options: [
+      PosOption(id: 'po-milk-mid', groupId: 'pg-size-milk', name: '中杯'),
+      PosOption(id: 'po-milk-big', groupId: 'pg-size-milk', name: '大杯', priceDelta: 5, sortOrder: 1),
+    ]);
+    const soySize = PosOptionGroup(id: 'pg-size-soy', name: '大小', min: 1, max: 1, sortOrder: -1, kind: 'size', options: [
+      PosOption(id: 'po-soy-mid', groupId: 'pg-size-soy', name: '中杯'),
+      PosOption(id: 'po-soy-big', groupId: 'pg-size-soy', name: '大杯', priceDelta: 5, sortOrder: 1),
     ]);
     return const PosMenu(
       categories: [
@@ -11635,10 +11639,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         PosItem(id: 'pi-toast', categoryId: 'pc-burger', name: '火腿蛋吐司', price: 35, sortOrder: 1, groupIds: ['pg-add']),
         PosItem(id: 'pi-radish', categoryId: 'pc-burger', name: '蘿蔔糕', price: 35, sortOrder: 2, soldOut: true),
         PosItem(id: 'pi-tea', categoryId: 'pc-drink', name: '紅茶', price: 20, groupIds: ['pg-ice'], featured: true),
-        PosItem(id: 'pi-milktea', categoryId: 'pc-drink', name: '奶茶', price: 30, sortOrder: 1, groupIds: ['pg-size', 'pg-ice'], featured: true),
-        PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-size', 'pg-ice']),
+        PosItem(id: 'pi-milktea', categoryId: 'pc-drink', name: '奶茶', price: 30, sortOrder: 1, groupIds: ['pg-size-milk', 'pg-ice'], featured: true),
+        PosItem(id: 'pi-soy', categoryId: 'pc-drink', name: '豆漿', price: 20, sortOrder: 2, groupIds: ['pg-size-soy', 'pg-ice']),
       ],
-      groups: [add, size, ice],
+      groups: [add, milkSize, soySize, ice],
       settings: PosSettings(enabled: true, publicKey: 'demo0000000000000000000000000000', followHours: true),
     );
   }
@@ -11697,7 +11701,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     return menu;
   }
 
-  /// 大小杯的價錢（同資料庫 app.pos_item_sizes_apply）：第一種的價錢＝餐點的價錢，其他存差多少；差一樣多的共用一組「大小」
+  /// 大小杯的價錢（同資料庫 app.pos_item_sizes_apply）：第一種的價錢＝餐點的價錢，其他存差多少。
+  /// 每樣餐點自己一組「大小」；改價時名稱一樣的留著同一個選項代號，老樣子、還沒收錢的單才認得
   PosMenu _posSizesApply(PosMenu m, String itemId, List<(String, int)> sizes) {
     final names = [for (final z in sizes) z.$1.trim()];
     if (names.any((n) => n.isEmpty || n.length > 10) || names.toSet().length != names.length) {
@@ -11708,17 +11713,22 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     var groups = [...m.groups];
     String? gid;
     if (sizes.length >= 2) {
-      final deltas = [for (final z in sizes) z.$2 - sizes.first.$2];
-      final same = groups.where((g) =>
-          g.isSize && g.active && g.options.length == names.length &&
-          [for (final (i, o) in g.options.indexed) o.name == names[i] && o.priceDelta == deltas[i] && o.active && !o.soldOut].every((x) => x));
-      gid = same.firstOrNull?.id;
-      if (gid == null) {
-        final id = gid = 'pg-${++_posSeq}';
-        groups.add(PosOptionGroup(id: id, name: '大小', min: 1, max: 1, sortOrder: -1, kind: 'size', options: [
-          for (final (i, n) in names.indexed) PosOption(id: 'po-${++_posSeq}', groupId: id, name: n, priceDelta: deltas[i], sortOrder: i)
-        ]));
-      }
+      final own = {for (final i in m.items) if (i.id == itemId) ...i.groupIds}
+          .where((g) => (m.group(g)?.isSize ?? false) && !m.items.any((i) => i.id != itemId && i.groupIds.contains(g)));
+      final mine = own.isEmpty ? null : m.group(own.first);
+      final id = gid = mine?.id ?? 'pg-${++_posSeq}';
+      groups = [
+        for (final g in groups) if (g.id != id) g,
+        PosOptionGroup(id: id, name: '大小', min: 1, max: 1, sortOrder: -1, kind: 'size', options: [
+          for (final (i, n) in names.indexed)
+            () {
+              final had = mine?.options.where((o) => o.name == n).firstOrNull;
+              return PosOption(
+                  id: had?.id ?? 'po-${++_posSeq}', groupId: id, name: n,
+                  priceDelta: sizes[i].$2 - sizes.first.$2, sortOrder: i, soldOut: had?.soldOut ?? false);
+            }()
+        ]),
+      ];
     }
     final sizeIds = {for (final g in groups) if (g.isSize) g.id};
     final items = [
@@ -11953,7 +11963,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final old = m.items.where((i) => i.id == iid).firstOrNull;
     final it = PosItem(
         id: iid, categoryId: categoryId, name: name.trim(), price: price, sortOrder: sortOrder, active: active,
-        soldOut: old?.soldOut ?? false, groupIds: groupIds, featured: featured ?? old?.featured ?? false,
+        soldOut: old?.soldOut ?? false, featured: featured ?? old?.featured ?? false,
+        // 「大小」跟著餐點自己走，不從 groupIds 換（同資料庫 pos_item_save）
+        groupIds: [
+          for (final g in old?.groupIds ?? const <String>[]) if (m.group(g)?.isSize ?? false) g,
+          for (final g in groupIds) if (!(m.group(g)?.isSize ?? false)) g,
+        ],
         featuredSort: old?.featuredSort ?? 0, imagePath: old?.imagePath,
         description: description == null ? old?.description : (description.trim().isEmpty ? null : description.trim()));
     var next = m.copyWith(items: [for (final x in m.items) if (x.id != iid) x, it]);
@@ -12495,7 +12510,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<List<PosPreset>> posPresets(String storeId) async => sortPresets(_posPresets[storeId] ?? const []);
 
   @override
-  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines}) async {
+  Future<String> savePosPreset(String storeId,
+      {String? id, required String name, required List<PosDraftLine> lines, String? expectUpdatedAt}) async {
     _roGuard();
     final n = name.trim();
     final list = _posPresets.putIfAbsent(storeId, () => []);
@@ -12503,18 +12519,25 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (lines.isEmpty || lines.length > 20) throw Exception('message: POS_PRESET：老樣子要有 1～20 樣餐點,');
     if (list.any((x) => x.name == n && x.id != id)) throw Exception('message: POS_PRESET：已經有「$n」了，換個名字（例如加上他點的東西）,');
     final old = list.where((x) => x.id == id).firstOrNull;
-    if (id != null && old == null) throw const StaleWrite('這個老樣子已經被刪掉了，請重新整理');
+    if (id != null && old == null) throw const StaleWrite('這個老樣子已經被刪掉了');
+    if (old != null && expectUpdatedAt != null && old.updatedAtRaw != expectUpdatedAt) {
+      throw StaleWrite('別台剛剛改過「${old.name}」，這次沒有存');
+    }
     final pid = id ?? 'pp-${++_posSeq}';
     list
       ..removeWhere((x) => x.id == pid)
-      ..add(PosPreset(id: pid, name: n, lines: [...lines], usedCount: old?.usedCount ?? 0));
+      ..add(PosPreset(id: pid, name: n, lines: [...lines], usedCount: old?.usedCount ?? 0, updatedAtRaw: 'v${++_posSeq}'));
     return pid;
   }
 
   @override
-  Future<void> deletePosPreset(String id) async {
+  Future<void> deletePosPreset(String id, {String? expectUpdatedAt}) async {
     _roGuard();
     for (final l in _posPresets.values) {
+      final old = l.where((x) => x.id == id).firstOrNull;
+      if (old != null && expectUpdatedAt != null && old.updatedAtRaw != expectUpdatedAt) {
+        throw StaleWrite('別台剛剛改過「${old.name}」，這次沒有刪');
+      }
       l.removeWhere((x) => x.id == id);
     }
   }
@@ -12523,7 +12546,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   Future<void> usePosPreset(String id) async {
     for (final l in _posPresets.values) {
       for (final (i, x) in l.indexed) {
-        if (x.id == id) l[i] = PosPreset(id: x.id, name: x.name, lines: x.lines, usedCount: x.usedCount + 1);
+        if (x.id == id) l[i] = PosPreset(id: x.id, name: x.name, lines: x.lines, usedCount: x.usedCount + 1, updatedAtRaw: x.updatedAtRaw);
       }
     }
   }

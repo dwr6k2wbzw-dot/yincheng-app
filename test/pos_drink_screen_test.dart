@@ -192,6 +192,30 @@ void main() {
     await tester.pump(const Duration(seconds: 60));
   });
 
+  testWidgets('合計：兩樣餐點同名，按其中一張的「都好了」只勾那一樣（Codex P2）', (tester) async {
+    final app = await _pump(tester, size: const Size(1180, 820), home: (m) => PosScreen(membership: m, full: true),
+        before: (repo, menu) async {
+      final other = menu.categories.firstWhere((c) => c.name == '其他').id;
+      await repo.savePosItem(_store, name: '珍珠奶茶', price: 80, categoryId: other);
+      final now = await repo.posMenu(_store);
+      final special = now.items.firstWhere((i) => i.name == '珍珠奶茶' && i.categoryId == other);
+      await repo.posCreateOrder(_store, clientKey: 'a', source: 'counter', dine: 'out', lines: [
+        _cup(menu, '珍珠奶茶'),
+        PosDraftLine(itemId: special.id, name: special.name, unitPrice: 0, qty: 2),
+      ]);
+    });
+    expect(find.text('合計 3 份'), findsOneWidget);
+    await _tap(tester, find.byKey(const Key('pos-tab-totals')), 2);
+    final done = find.byKey(const Key('pos-total-done-珍珠奶茶'));
+    expect(done, findsNWidgets(2));
+    await _tap(tester, done.first, 4);
+    final day = await tester.runAsync(() => app.repo.businessDate(_store));
+    final o = (await tester.runAsync(() => app.repo.posOrders(_store, day!)))!.single;
+    expect([for (final l in o.lines) '${l.qty} ${l.done}'], ['1 true', '2 false']);
+    expect(done, findsOneWidget, reason: '另一樣還留在合計上');
+    await tester.pump(const Duration(seconds: 60));
+  });
+
   testWidgets('菜單：餐點、分類、選項三頁；一樣餐點分中杯大杯；飲料店的「做成套餐」放最下面', (tester) async {
     final app = await _pump(tester, home: (m) => PosMenuScreen(membership: m), size: const Size(420, 3000));
     expect(find.text('餐點 18'), findsOneWidget);

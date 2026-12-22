@@ -8,6 +8,7 @@ import 'package:yincheng_ops/data/pos_kitchen.dart';
 import 'package:yincheng_ops/data/pos_label.dart';
 import 'package:yincheng_ops/data/pos_preset.dart';
 import 'package:yincheng_ops/data/pos_templates.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/data/revenue_lines.dart';
 import 'package:yincheng_ops/data/subscription.dart';
 
@@ -222,6 +223,40 @@ void main() {
       );
     });
 
+    test('減錢的選項最多減到 0：櫃檯每一種算法都一樣，不會變負的、結不了帳（Codex P2）', () {
+      const cup = PosOptionGroup(
+        id: 'c',
+        name: '杯子',
+        options: [
+          PosOption(id: 'own', groupId: 'c', name: '自備杯', priceDelta: -10),
+        ],
+      );
+      const need = PosOptionGroup(
+        id: 'n',
+        name: '袋子',
+        min: 1,
+        options: [
+          PosOption(id: 'none', groupId: 'n', name: '不用袋子', priceDelta: -10),
+        ],
+      );
+      const it = PosItem(id: 'w', name: '白開水', price: 5, groupIds: ['c', 'n']);
+      const menu = PosMenu(items: [it], groups: [cup, need]);
+      final add = tapAddLine(const [], it, const [cup, need]);
+      expect(add.lines.single.unitPrice, 0, reason: '一加進來就先選的');
+      final t = toggleLineOption(
+        add.lines,
+        0,
+        it,
+        const [cup, need],
+        cup,
+        cup.options.first,
+      );
+      expect(t.lines.single.unitPrice, 0);
+      expect(repriceDraft(t.lines, menu).single.unitPrice, 0);
+      expect(presetDraft(t.lines, menu).lines.single.unitPrice, 0);
+      expect(draftTotal(t.lines), 0);
+    });
+
     test('加減多少錢寫清楚', () {
       expect(
         [optionPriceText(10), optionPriceText(0), optionPriceText(-5)],
@@ -332,6 +367,19 @@ void main() {
     );
   });
 
+  test('老樣子：存的選項後來刪掉了，要講出來，不能少做一樣沒人知道', () {
+    final r = presetDraft(const [
+      PosDraftLine(
+        itemId: 'milk',
+        name: '',
+        unitPrice: 0,
+        optionIds: ['l', 'half', 'less', 'deleted-option'],
+      ),
+    ], _menu);
+    expect(r.lines.single.optionNames, ['大杯', '半糖', '少冰']);
+    expect(r.gone, ['珍珠奶茶的一個選項']);
+  });
+
   group('看單', () {
     final now = DateTime(2026, 12, 22, 9);
     PosOrder o(
@@ -417,6 +465,36 @@ void main() {
       );
       expect(r.items[1].details.single.text, '給小美');
       expect(r.later, 4);
+    });
+
+    test('合計：不同餐點同名分開算，各自記著是哪幾行（按「都好了」不會勾到別的；Codex P2）', () {
+      const other = PosItem(
+        id: 'milk2',
+        categoryId: 'c2',
+        name: '珍珠奶茶',
+        price: 80,
+      );
+      PosOrderLine same(String id, int qty) => PosOrderLine(
+        id: id,
+        itemId: other.id,
+        categoryId: other.categoryId,
+        name: other.name,
+        unitPrice: 80,
+        qty: qty,
+        lineTotal: 80 * qty,
+      );
+      final r = posTodoTotals(
+        [
+          o(1, [l('a', 'milk', 2), same('b', 1)]),
+          o(2, [l('c', 'milk', 1), same('d', 3).withDone(true)]),
+        ],
+        _menu.copyWith(items: [..._menu.items, other]),
+        now: now,
+      );
+      expect(
+        [for (final t in r.items) '${t.name} ${t.qty} ${t.lineIds.toList()}'],
+        ['珍珠奶茶 3 [a, c]', '珍珠奶茶 1 [b]'],
+      );
     });
 
     test('這台只看：自己那幾類做好了，單子就收走；沒分類的、等接單的一定看得到', () {
@@ -675,6 +753,63 @@ void main() {
       expect(m.group(g)!.options.last.priceDelta, -5);
     });
 
+    test('示範版：改大杯的價錢，老樣子、還沒收錢的單照樣認得，照新的價錢算（Codex P2）', () async {
+      final repo = DemoRepository();
+      await repo.signupCreateStore('轉角茶飲', '阿茶', kind: 'drink');
+      const store = 'demo-new';
+      await repo.posMenuTemplate(store, 'tea');
+      var m = await repo.posMenu(store);
+      var it = m.items.firstWhere((i) => i.name == '珍珠奶茶');
+      final big = m.sizesOf(it).last.option;
+      final line = PosDraftLine(
+        itemId: it.id,
+        name: it.name,
+        unitPrice: 0,
+        optionIds: [
+          big.id,
+          for (final g in m.groupsOf(it))
+            if (g.kind == 'ask') g.options.first.id,
+        ],
+      );
+      final id = await repo.savePosPreset(store, name: '王先生', lines: [line]);
+      final o = await repo.posCreateOrder(
+        store,
+        clientKey: 'old',
+        source: 'counter',
+        dine: 'out',
+        lines: [line],
+      );
+      await repo.posMenuQuickSave(store, [
+        {
+          'id': it.id,
+          'sizes': [
+            ['中杯', 50],
+            ['大杯', 65],
+          ],
+        },
+      ]);
+      m = await repo.posMenu(store);
+      it = m.items.firstWhere((i) => i.name == '珍珠奶茶');
+      expect(m.sizesOf(it).last.option.id, big.id);
+      expect(
+        [
+          for (final z in m.sizesOf(m.items.firstWhere((i) => i.name == '奶茶')))
+            z.price,
+        ],
+        [40, 50],
+        reason: '別樣餐點的大小杯不跟著變',
+      );
+      final p = (await repo.posPresets(store)).firstWhere((x) => x.id == id);
+      final r = presetDraft(p.lines, m);
+      expect([r.lines.single.unitPrice, r.gone.length], [65, 0]);
+      await repo.posEditOrder(o.id, [r.lines.single.withQty(2)]);
+      final x = (await repo.posOrders(
+        store,
+        await repo.businessDate(store),
+      )).firstWhere((e) => e.id == o.id);
+      expect(x.total, 130);
+    });
+
     test('示範版：老樣子存、用、改、刪；做好一樣打勾；員工不能打折的開關', () async {
       final repo = DemoRepository();
       const store = 'demo-pos';
@@ -698,6 +833,29 @@ void main() {
       await repo.usePosPreset(id);
       final p = (await repo.posPresets(store)).firstWhere((x) => x.id == id);
       expect([p.usedCount, p.lines.single.qty], [1, 2]);
+      // 兩台同時開著：另一台先改了名字，這台拿舊的版本改、刪都不行（Codex P1）
+      await repo.savePosPreset(
+        store,
+        id: id,
+        name: '王先生 兩份',
+        lines: p.lines,
+        expectUpdatedAt: p.updatedAtRaw,
+      );
+      await expectLater(
+        repo.savePosPreset(
+          store,
+          id: id,
+          name: '王小明',
+          lines: p.lines,
+          expectUpdatedAt: p.updatedAtRaw,
+        ),
+        throwsA(isA<StaleWrite>()),
+      );
+      await expectLater(
+        repo.deletePosPreset(id, expectUpdatedAt: p.updatedAtRaw),
+        throwsA(isA<StaleWrite>()),
+      );
+      expect((await repo.posPresets(store)).single.name, '王先生 兩份');
       final m = await repo.posMenu(store);
       final draft = presetDraft(p.lines, m);
       final o = await repo.posCreateOrder(

@@ -125,7 +125,7 @@
 - 早餐店、飲料店重新最佳化（ops 0343～0346，老闆 2026-12-22「重新針對早餐店跟飲料店做優化」「多的功能可以刪，少的功能可以加」；**只在公版**，細節 ops `docs/handover/功能紀錄.md`）：
   - 店型多「飲料店」（`drink`）。**判斷是不是點單的店用 `posStoreOf(context)`／`AppState.isPosMode`**（沒設過線上訂位），看店型能不能用點單用 `isPosKind`。這種店的畫面、說明、通知不要出現訂位：權限名稱 `PermArea.titleFor(pos:)`、身分說明 `roleHint(pos:)`、方案 `trialTimeline(pos:)`、手機通知 `pushInfoFor(pos:)`、小燈的問題 `supportQuestions(pos:)`。
   - 說明分兩種店：`helpGuidesFor／helpFaqFor／helpForAi(pos:)`，只有一種店用得到的標題寫在 `_bookingOnly`／`_posOnly`（`help_topics.dart`）；**兩份各自都要在 8,000 字以內**（合起來會超過）。改題目要一起改名單。
-  - 選項群組 `PosOptionGroup.kind`：`size` 大小杯（跟著餐點的價錢自動產生，選項那一頁用 `menu.plainGroups`、不要列）；`ask` 每次都要問（甜度、冰塊：不先選、沒選不能結帳，`unasked`／`draftOptionProblem`）。第二杯「跟上一杯一樣」`sameAsLastCup`；選好跟前面一模一樣就併成 ×2 `mergeSameLine`。
+  - 選項群組 `PosOptionGroup.kind`：`size` 大小杯（跟著餐點的價錢自動產生、每樣餐點自己一組，改價時選項代號不變，老樣子和舊的單才認得；選項那一頁用 `menu.plainGroups`、不要列）；`ask` 每次都要問（甜度、冰塊：不先選、沒選不能結帳，`unasked`／`draftOptionProblem`）。第二杯「跟上一杯一樣」`sameAsLastCup`；選好跟前面一模一樣就併成 ×2 `mergeSameLine`。
   - 折扣 `lib/data/pos_discount.dart`（跟資料庫 `app.pos_discount_amount`／`pos_discount_apply` 同一套，要一起改）；`PosOrder.total` 是折完要收的。老樣子 `pos_preset.dart`；看單的合計、這台只看哪幾類、杯貼的內容 `pos_kitchen.dart`、`pos_label.dart`（一頁一張，字太多自動縮小；用裝置自己的列印）；範本 `pos_templates.dart` 跟 `app.pos_template` 一模一樣。
   - 打烊點現金：點單頁「今日」和營收頁右下角（`RevenueFormScreen(closing: true)`），只放點現金那一段，存進原本的 `cash_counted`；沒打進點單的按下面那顆打開完整表單。
   - 客人點餐頁：大小杯各自的價錢、甜度冰塊要自己選、「再點一次」（`zg_last:<代號>`）、前面有幾張單、休息時間不收單。示範版的飲料店代號 `demodrink…`（`…/order/?k=demodrink`）。

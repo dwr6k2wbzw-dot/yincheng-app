@@ -1219,8 +1219,10 @@ abstract class Repository {
 
   /// 熟客的老樣子（ops 0344；成員都可以存、改、刪）
   Future<List<PosPreset>> posPresets(String storeId);
-  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines});
-  Future<void> deletePosPreset(String id);
+
+  /// [expectUpdatedAt]＝打開時的版本（[PosPreset.updatedAtRaw]）：別台剛改過就丟 [StaleWrite]，不蓋掉、不刪
+  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines, String? expectUpdatedAt});
+  Future<void> deletePosPreset(String id, {String? expectUpdatedAt});
   Future<void> usePosPreset(String id);
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served

@@ -5904,18 +5904,31 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines}) async {
-    final r = await _db.rpc('pos_preset_save', params: {
-      'p_store': storeId,
-      'p_id': id,
-      'p_name': name.trim(),
-      'p_lines': [for (final l in lines) l.toJson()],
-    });
-    return '$r';
+  Future<String> savePosPreset(String storeId,
+      {String? id, required String name, required List<PosDraftLine> lines, String? expectUpdatedAt}) async {
+    try {
+      final r = await _db.rpc('pos_preset_save', params: {
+        'p_store': storeId,
+        'p_id': id,
+        'p_name': name.trim(),
+        'p_lines': [for (final l in lines) l.toJson()],
+        if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
+      });
+      return '$r';
+    } on PostgrestException catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
   }
 
   @override
-  Future<void> deletePosPreset(String id) => _db.rpc('pos_preset_delete', params: {'p_id': id});
+  Future<void> deletePosPreset(String id, {String? expectUpdatedAt}) async {
+    try {
+      await _db.rpc('pos_preset_delete',
+          params: {'p_id': id, if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt});
+    } on PostgrestException catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
+  }
 
   @override
   Future<void> usePosPreset(String id) => _db.rpc('pos_preset_used', params: {'p_id': id});
