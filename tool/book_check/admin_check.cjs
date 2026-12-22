@@ -72,6 +72,12 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(!p.errs.length, '沒有程式錯誤', p.errs);
     await p.context().close();
   }
+  {
+    // 店名叫「實測店」、Email 看不出是測試的，也要當成測試用的店（2026-12-22 正式資料真的有一家，被算成客戶）
+    const p = await open('', { patch: "shops[0].name = '實測店 0901';" });
+    ok((await text(p, '#figs .v')) === '8家' && (await text(p, '#kpiNote')).includes('4 家店') && !(await rows(p)).includes('實測店 0901') && !(await text(p, '#todo')).includes('實測店'), '「實測」的店也算測試用的，不算客戶、不列進要處理', [await text(p, '#figs .v'), await rows(p)]);
+    await p.context().close();
+  }
 
   console.log('一家店：點進去、返回');
   {

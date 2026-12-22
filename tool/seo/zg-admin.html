@@ -543,12 +543,12 @@ main { padding-bottom: env(safe-area-inset-bottom); }
   function idle(s) { return !s.last_activity || Date.now() - ms(s.last_activity) > 7 * DAY; }
   function untouched(s) { return !s.last_activity && !usedMods(s).length; }
 
-  // 測試用的店：店名有「測試」或 test，或老闆的帳號名稱都有 test。自己的店：不收費的，或老闆就是現在登入的這個帳號。
+  // 測試用的店：店名有「測試」「實測」或 test，或老闆的帳號名稱都有 test。自己的店：不收費的，或老闆就是現在登入的這個帳號。
   // 這兩種不算進上面的數字和「要處理」，清單平常也不列。
   var TEST = /(^|[^a-z])test([^a-z]|$)/i;
   function tag(s) {
     var own = (s.owners || []).map(function (e) { return String(e).toLowerCase(); });
-    if (/測試/.test(s.name) || TEST.test(s.name) || (own.length && own.every(function (e) { return TEST.test(e.split('@')[0]); }))) return '測試';
+    if (/測試|實測/.test(s.name) || TEST.test(s.name) || (own.length && own.every(function (e) { return TEST.test(e.split('@')[0]); }))) return '測試';
     return !s.managed || (me && own.indexOf(me) >= 0) ? '自己' : '';
   }
   function customers() { return data.stores.filter(function (s) { return !tag(s); }); }
@@ -1023,7 +1023,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-22a';
+  var ADMIN_VERSION = '2026-12-22b';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
