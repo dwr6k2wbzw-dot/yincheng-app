@@ -276,9 +276,11 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             label: const Text('加一天公休'),
           ),
         ],
-        const SizedBox(height: 8),
-        Text('包場、某天改訂位名額：在「訂位設定」的特殊日期。',
-            style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        if (!posStoreOf(context)) ...[
+          const SizedBox(height: 8),
+          Text('包場、某天改訂位名額：在「訂位設定」的特殊日期。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
+        ],
       ]),
     );
   }
@@ -503,7 +505,9 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
             Text(
-                AppConfig.selfSignup
+                posStoreOf(context)
+                    ? '公休那天自動排班不排人；休息時間客人看得到掃碼菜單，但不能送單。'
+                    : AppConfig.selfSignup
                     ? '公休不開放線上訂位，也不自動排班。營業時間同步至訂位頁。'
                     : '公休不開放線上訂位，也不自動排班。訂位頁的營業時間請在「訂位頁的樣子」修改。',
                 style: TextStyle(

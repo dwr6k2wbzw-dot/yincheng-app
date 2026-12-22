@@ -162,12 +162,14 @@ void main() {
   });
 
   test('說明：客服可以附圖、寫需求單；沒有唸出來、麥克風', () {
-    final ai = helpForAi();
-    expect(ai, contains('附照片、截圖'));
-    expect(ai, contains('需求單'));
-    expect(ai, contains('送出'));
-    expect(ai.contains('唸出來') || ai.contains('麥克風'), isFalse);
-    expect(ai.length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）');
+    for (final pos in [false, true]) {
+      final ai = helpForAi(pos: pos);
+      expect(ai, contains('附照片、截圖'));
+      expect(ai, contains('需求單'));
+      expect(ai, contains('送出'));
+      expect(ai.contains('唸出來') || ai.contains('麥克風'), isFalse);
+      expect(ai.length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）；pos=$pos');
+    }
     expect(searchFaq('需求單').map((f) => f.$1), contains('想要的功能沒有、App 壞掉了，怎麼跟你們說？'));
   });
 }

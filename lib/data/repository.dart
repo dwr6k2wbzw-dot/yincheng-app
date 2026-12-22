@@ -10,6 +10,7 @@ import 'kiosk_pair.dart';
 import 'change_request_models.dart';
 import 'booking_profile.dart';
 import 'pos.dart';
+import 'pos_preset.dart';
 import 'booking_assist.dart';
 import 'booking_import.dart';
 import 'line_bind.dart';
@@ -1131,32 +1132,35 @@ abstract class Repository {
       {String? id, required String name, int sortOrder = 0, bool active = true, String? revenueLineId});
   /// 刪分類（還有品項的刪不掉，請先停用）
   Future<void> deletePosCategory(String id);
-  /// 新增或修改品項（含用哪些選項群組）；回傳 id
+  /// 新增或修改品項（含用哪些選項群組）；回傳 id。
+  /// [sizes]＝大小杯各多少錢（ops 0343；空的＝只有一個價錢，null＝不動）、[description]＝客人點餐頁的說明（null＝不動）
   Future<String> savePosItem(String storeId,
-      {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const [], bool? featured});
+      {String? id, required String name, required int price, String? categoryId, int sortOrder = 0, bool active = true, List<String> groupIds = const [], bool? featured,
+      List<(String, int)>? sizes, String? description});
   Future<void> deletePosItem(String id);
   /// 「常用」的順序（老闆、店長；[itemIds] 照排好的順序）
   Future<void> savePosFeaturedOrder(String storeId, List<String> itemIds);
   /// 新增或修改選項群組。傳回原本的 [expectedGroup]，若已變動就不儲存。
+  /// [kind]：normal 一般、ask 每次都要問（ops 0343；null＝不動）。
   /// 一個交易存好（ops 0308）；[removedIds]＝畫面上按了刪的選項（只刪這些，別台剛加的留著，GPT CR-POS-12）
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
-      List<String> removedIds = const [], PosOptionGroup? expectedGroup});
+      List<String> removedIds = const [], PosOptionGroup? expectedGroup, String? kind});
   /// 同一類都用一樣的選項：只換這幾樣餐點的選項連結，名字、價格不動（GPT CR-POS-11）
   Future<void> setPosItemsGroups(String storeId, List<String> itemIds, List<String> groupIds);
   Future<void> deletePosGroup(String id);
-  /// 標賣完／恢復（成員都可以；[kind] item／option）
+  /// 標賣完／恢復（成員都可以；[kind] item／option）。標的是今天賣完，隔一個營業日自動恢復（ops 0343）
   Future<void> setPosSoldOut(String kind, String id, bool soldOut);
   /// 改點單設定（老闆、店長）：accept_online、require_confirm、pause_minutes、max_open_orders、max_items、burst_limit
   Future<void> setPosSettings(String storeId, Map<String, dynamic> settings);
 
-  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine；老闆、店長
+  /// 櫃檯設定（ops 0278 簡化）：pay_first、swipe_pay、pay_methods、default_dine、staff_discount（ops 0344）；老闆、店長
   Future<void> setPosCounter(String storeId, Map<String, dynamic> settings);
 
-  /// 開店範本菜單（western／chinese／noodle／bento；空菜單才能套），回放了幾樣
+  /// 開店範本菜單（western／chinese／noodle／bento／tea／juice；空菜單才能套），回放了幾樣
   Future<int> posMenuTemplate(String storeId, String template);
 
-  /// 一頁改價：[{id, name?, price?, active?, featured?}]
+  /// 一頁改價：[{id, name?, price?, active?, featured?, sizes?: [[名稱, 價錢]…]}]
   Future<void> posMenuQuickSave(String storeId, List<Map<String, dynamic>> items);
   /// 看板用：還沒結束的單（不分哪一天）＋這個營業日的全部
   Future<List<PosOrder>> posOrders(String storeId, DateTime bizToday);
@@ -1174,7 +1178,8 @@ abstract class Repository {
       String? phoneTail,
       String? parentId,
       DateTime? pickupAt,
-      int? expectedTotal});
+      int? expectedTotal,
+      PosDiscount? discount});
   /// 改還沒付款、還沒出餐的單（整張的品項換成 [lines]）
   /// 一鍵結帳：建單＋收款同一個交易（[pay] null＝先做後收，只建單）；同一個 [clientKey] 重送只回同一張單、不會再收一次
   /// [expectedTotal]＝畫面上的合計（ops 0302）：跟資料庫照現在的價錢算的不一樣就丟 POS_PRICE、不建單。
@@ -1191,7 +1196,8 @@ abstract class Repository {
       String? phoneTail,
       DateTime? pickupAt,
       String? tableId,
-      int? expectedTotal});
+      int? expectedTotal,
+      PosDiscount? discount});
 
   /// 用櫃檯送出時的訂單代號找那張單（斷線重開時先查有沒有送到；找不到回 null）
   Future<PosOrder?> posOrderByClientKey(String storeId, String clientKey);
@@ -1201,7 +1207,23 @@ abstract class Repository {
 
   /// [expectUpdatedAt]：打開這張單時的版本，別台改過就丟 [StaleWrite]（ops 0308，GPT CR-POS-06）
   /// 回存好之後這張單的版本（下一次改、付款失敗重試時帶；Codex P2）
-  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt});
+  /// [setDiscount]＝這次也改折扣（[discount] null＝拿掉）；沒給照原本的折扣重算（ops 0344）
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines,
+      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount});
+
+  /// 還沒收錢的單打折／拿掉折扣（ops 0344）；回改好的那張單的應收、折掉多少、新的版本
+  Future<({int total, int discount, String? version})> posDiscountOrder(String orderId, PosDiscount? discount, {String? expectUpdatedAt});
+
+  /// 看單上的一樣做好了／其實還沒（ops 0274）
+  Future<void> posItemDone(String lineId, bool done);
+
+  /// 熟客的老樣子（ops 0344；成員都可以存、改、刪）
+  Future<List<PosPreset>> posPresets(String storeId);
+
+  /// [expectUpdatedAt]＝打開時的版本（[PosPreset.updatedAtRaw]）：別台剛改過就丟 [StaleWrite]，不蓋掉、不刪
+  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines, String? expectUpdatedAt});
+  Future<void> deletePosPreset(String id, {String? expectUpdatedAt});
+  Future<void> usePosPreset(String id);
   Future<void> posAcceptOrder(String orderId);
   /// 製作進度：todo／doing／done／served
   Future<void> posMakeOrder(String orderId, String make);

@@ -391,7 +391,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       ));
     }
     final labels = _labels = [for (final t in tabs) t.$2.label];
-    final tab = labels.indexOf(_tabLabel ?? '').clamp(0, tabs.length - 1);
+    // 早餐店、飲料店的正職、兼職一打開就是點單（老闆、店長照舊先看總覽；打卡平板先打卡；老闆 2026-12-22）
+    final first = widget.saasNav && state.isPosMode(m.storeId) && !m.isManager && kiosk?.storeId != m.storeId ? '點單' : '';
+    final tab = labels.indexOf(_tabLabel ?? first).clamp(0, tabs.length - 1);
     // 這幾個分頁右下角有浮動按鈕（登記營收、新增進貨、開始盤點）：提示條往上抬，不蓋住按鈕
     // （公版試用報告 2026-12-02）。分頁自己有 Scaffold，但提示條一律畫在外面這一層，看不到裡面的按鈕，所以在這裡抬
     final theme = Theme.of(context);
@@ -773,7 +775,7 @@ class _SubscriptionBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final owner = membership.role == Role.owner;
-    final b = subscriptionBanner(sub, owner: owner);
+    final b = subscriptionBanner(sub, owner: owner, pos: posStoreOf(context));
     if (b == null) return const SizedBox.shrink();
     final color = b.warn ? AppColors.warn : AppColors.primary;
     return Material(

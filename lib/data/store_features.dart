@@ -32,7 +32,8 @@ class StoreFeatures {
   /// App 內建 logo 的代號（沒有＝不顯示 logo）
   final String? logo;
 
-  /// 建店時選的店型（ops 0185）：bar 酒吧／cafe 咖啡廳／restaurant 餐廳／other 其他；兩家店、舊的店是 null
+  /// 建店時選的店型（ops 0185）：bar 酒吧／cafe 咖啡廳／restaurant 餐廳／other 早餐店、小吃店／drink 飲料店（ops 0343）；
+  /// 兩家店、舊的店是 null
   final String? storeKind;
 
   const StoreFeatures({

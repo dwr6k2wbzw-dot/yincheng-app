@@ -30,7 +30,9 @@ class _PlanScreenState extends State<PlanScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) AppScope.of(context).loadSubscription(); // 進來時重讀一次（試用天數會變）
+      if (!mounted) return;
+      AppScope.of(context).loadSubscription(); // 進來時重讀一次（試用天數會變）
+      AppScope.of(context).loadAllOrderModes(); // 有分店：到期、刪除會停掉什麼，要看每一家
     });
   }
 
@@ -148,7 +150,7 @@ class _StatusCard extends StatelessWidget {
       ('cancelled', _) => ('方案已取消', '資料還在，只能看。重新付款就恢復。', AppColors.muted),
       _ => ('照常使用', '', AppColors.good),
     };
-    final booking = bookingPauseText(s);
+    final booking = _accountModes(context).booking ? bookingPauseText(s) : null;
     if (booking != null) body = body.isEmpty ? booking : '$body$booking';
     return Card(
       child: Padding(
@@ -279,6 +281,7 @@ class _ManageCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final monthly = s.monthlyTotal ?? s.priceFirst ?? 990;
+    final modes = _accountModes(context);
     final first = switch (s.status) {
       'trial' when s.trialEndsAt != null => '${dateText(s.trialEndsAt!)}（試用結束那天）。綁好信用卡才會扣，沒綁不會扣',
       'active' when s.paidThrough != null => '${paidThroughText(s.paidThrough!)}（匯款開通）', // ops 0284
@@ -302,7 +305,7 @@ class _ManageCard extends StatelessWidget {
             const _KV('不想用了', '不會自動扣款，不續付就停；資料照樣可以匯出'),
           ],
           // 試用到期後照日子排一條（第五份報告 U23：原本「到期沒付款」「訂位頁暫停」寫在兩個地方、說法不一樣）
-          if (trialTimeline(s) case final steps when steps.isNotEmpty) ...[
+          if (trialTimeline(s, pos: modes.pos, booking: modes.booking) case final steps when steps.isNotEmpty) ...[
             const SizedBox(height: 6),
             Text('試用到期以後', style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: AppFont.label)),
             const SizedBox(height: 4),
@@ -442,7 +445,7 @@ class _BranchCardState extends State<_BranchCard> {
           Text(
               closed
                   ? '「$name」已經關閉，現在只能看、匯出，月費不算這一家。重新打開之後照常使用，月費多算 \$${widget.s.priceExtra ?? 690}。'
-                  : '只關「$name」，其他店照常。關了之後這家只能看、匯出，線上訂位停止，月費少算 \$${widget.s.priceExtra ?? 690}；資料留著，之後可以重新打開。',
+                  : '只關「$name」，其他店照常。關了之後這家只能看、匯出，${posStoreOf(context) ? '點單、掃碼點餐' : '線上訂位'}停止，月費少算 \$${widget.s.priceExtra ?? 690}；資料留著，之後可以重新打開。',
               style: TextStyle(color: AppColors.muted, height: 1.5)),
           const SizedBox(height: 12),
           if (closed)
@@ -576,6 +579,7 @@ class _CloseCardState extends State<_CloseCard> {
   @override
   Widget build(BuildContext context) {
     final s = widget.s;
+    final modes = _accountModes(context);
     final canRestore = s.canRestore();
     final title = canRestore ? '恢復這家店' : '刪除店家';
     final body = s.closing && !canRestore
@@ -584,8 +588,8 @@ class _CloseCardState extends State<_CloseCard> {
         ? '${s.deleteAfter == null ? '保留期限到以前' : '${dateText(s.deleteAfter!)}以前'}都可以恢復，'
             '恢復後回到申請前的狀態（試用照原本的到期日算）。刪除前 14 天、3 天會寄信提醒老闆。'
         // 跟確認視窗同一個說法（第四份報告 Q29：這裡寫「帳號底下的店」、視窗寫「示範酒吧會一起刪除」，對不起來）
-        : '刪除${s.storeCount > 1 ? '這個帳號底下全部 ${s.storeCount} 家店（含分店）' : '「${widget.membership.storeName}」'}和所有資料（營收、進貨、班表、薪資、訂位…）。'
-            '按下去之後馬上變成只能看、線上訂位停止；資料保留 90 天，這段期間可以匯出、也可以恢復，之後就刪掉、救不回來。';
+        : '刪除${s.storeCount > 1 ? '這個帳號底下全部 ${s.storeCount} 家店（含分店）' : '「${widget.membership.storeName}」'}和所有資料（營收、進貨、班表、薪資、${[if (modes.booking) '訂位', if (modes.pos) '點單'].join('、')}…）。'
+            '按下去之後馬上變成只能看、${[if (modes.booking) '線上訂位', if (modes.pos) '點單、掃碼點餐'].join('、')}停止；資料保留 90 天，這段期間可以匯出、也可以恢復，之後就刪掉、救不回來。';
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -647,6 +651,21 @@ class _CloseCardState extends State<_CloseCard> {
       ),
     );
   }
+}
+
+/// 整個帳號（老闆的每一家店，含分店）：有沒有用點單的、有沒有在收線上訂位的。到期、刪除店家是整個帳號一起的，
+/// 早餐店和餐酒館在同一個帳號時兩種都要寫出來
+({bool pos, bool booking}) _accountModes(BuildContext context) {
+  final state = AppScope.of(context);
+  return state.orderModesOf(state.memberships.where((m) => m.role == Role.owner));
+}
+
+/// 關店、刪除之後客人那邊會停什麼：點單的店（早餐店、飲料店）是掃碼點餐，其他是線上訂位；[branch] 只看這一家
+String _stopText(BuildContext context, {required bool branch}) {
+  final here = posStoreOf(context);
+  final m = branch ? (pos: here, booking: !here) : _accountModes(context);
+  if (!m.booking) return '馬上變成只能看，點單和客人掃碼點餐都停止';
+  return '馬上變成只能看，${m.pos ? '線上訂位、點單和客人掃碼點餐都停止' : '線上訂位停止'}（已經訂好的不會自動取消）';
 }
 
 /// 確認刪除：一定要打完整的店名（打錯、沒打都按不下去），錯誤寫在對話框裡（提示條會被遮罩蓋住）
@@ -717,9 +736,9 @@ class _CloseDialogState extends State<_CloseDialog> {
               style: const TextStyle(height: 1.6)),
           const SizedBox(height: 4),
           for (final t in widget.branch
-              ? const ['馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）', '月費不再算這一家', '資料留著，之後可以在這裡重新打開']
-              : const [
-                  '馬上變成只能看，線上訂位停止（已經訂好的不會自動取消）',
+              ? [_stopText(context, branch: true), '月費不再算這一家', '資料留著，之後可以在這裡重新打開']
+              : [
+                  _stopText(context, branch: false),
                   '資料保留 90 天，可以匯出、也可以回來恢復',
                   '刪除前 14 天、3 天會寄信提醒；記得先下載出勤紀錄（依法要保存 5 年）',
                   '90 天後全部刪掉，救不回來',

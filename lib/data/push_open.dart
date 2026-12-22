@@ -68,6 +68,15 @@ const pushKindInfo = <String, PushKindInfo>{
   'community': PushKindInfo('掌燈商圈', '別家店傳訊息、留言給本店時（預設關；通知只寫「有新的商圈訊息」）。'),
 };
 
+/// 帳號底下都是用點單的店（[pos]：早餐店、飲料店，沒有訂位）：不列訂位那一種，摘要寫張數（ops 0346）；null＝不列
+PushKindInfo? pushInfoFor(String kind, {bool pos = false}) => !pos
+    ? pushKindInfo[kind]
+    : switch (kind) {
+        'noshow' => null,
+        'digest' => const PushKindInfo('每日營運摘要', '每天早上 10 點：昨天營收、跟上週同一天比、賣了幾張單，還有什麼待辦。'),
+        _ => pushKindInfo[kind],
+      };
+
 /// 這個帳號的一種通知開著沒（push_prefs 回的一筆）
 class PushPref {
   const PushPref(this.kind, this.on);

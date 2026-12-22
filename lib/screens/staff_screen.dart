@@ -831,7 +831,7 @@ class _StaffScreenState extends State<StaffScreen> {
                       groupValue: role,
                       onChanged: (v) => setSheet(() => role = v!),
                       title: Text(roleLabel(r)),
-                      subtitle: Text(roleHints[r]!, style: const TextStyle(fontSize: AppType.small)),
+                      subtitle: Text(roleHint(r, pos: posStoreOf(context)), style: const TextStyle(fontSize: AppType.small)),
                       contentPadding: EdgeInsets.zero,
                     ),
                   const SizedBox(height: 8),
@@ -1085,7 +1085,7 @@ class _StaffScreenState extends State<StaffScreen> {
     if (m.role == Role.owner) return ('全部都看得到', false);
     if (m.kiosk) return ('店裡打卡平板，只能打卡', false);
     if (m.perms.isEmpty) return ('權限照「${roleLabel(m.role)}」預設', false);
-    return (permSummary(m.perms), true);
+    return (permSummary(m.perms, pos: posStoreOf(context)), true);
   }
 
   Widget _textChip(String text, Role r, {bool muted = false}) => Container(

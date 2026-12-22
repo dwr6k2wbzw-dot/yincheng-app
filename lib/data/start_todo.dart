@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'attendance_setup.dart';
 import 'models.dart';
 import 'onboarding.dart';
+import 'revenue_lines.dart';
 import 'start_actions.dart';
 
 /// 新手待辦（修改清單 #29）：原本總覽「開始使用」、開店設定、打卡開始使用三份清單，合成一份。
@@ -147,10 +148,10 @@ List<StartTodo> buildStartTodos({
                   : '還差 $attLeft 步（共 ${AttendanceSetupStatus.required.length} 步）'),
           done: att?.ready ?? false),
   ];
-  // 早餐店、小吃店（店型 other）：線上訂位一律放最後，除非自己選了「讓客人線上訂位」；
+  // 早餐店、小吃店、飲料店（店型 other、drink）：線上訂位一律放最後，除非自己選了「讓客人線上訂位」；
   // 沒選或選「都想先看看」先記營收、進貨（GPT 驗收 2026-12-16：外帶店先看到訂位很怪）
   // 選了別的事先做（記帳、排班、打卡、現場為主）：訂位那兩件也放最後（BIZ-1218 #18：選記帳，下一步又是兩件訂位）
-  final breakfast = (storeKind == 'other' && focus != 'booking') ||
+  final breakfast = (isPosKind(storeKind) && focus != 'booking') ||
       (posMenu == null && focus != null && focus != 'booking' && focus != 'all');
   // 點單的店：菜單一定先建（沒有菜單點不了單），選了「櫃檯點單、收錢」也是菜單先
   final first = plan != null

@@ -33,14 +33,21 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
   List<PushPref> _prefs = const [];
   final Set<String> _prefBusy = {};
   bool _busy = false;
+  bool _started = false;
   String? _err;
 
+  /// 帳號底下每一家都用點單、沒有在收訂位（通知跟著帳號，有一家要訂位就照列）
+  bool get _allPos => posStoreOf(context) && !_app.orderModesOf(_app.memberships).booking;
+
+  AppState get _app => AppScope.of(context);
   Repository get _repo => AppScope.of(context).repo;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_loading && _key == null && _err == null) _load();
+    if (_started) return; // 讀到別家店的模式會通知重畫，不要因為這樣又讀一次
+    _started = true;
+    _load();
   }
 
   Future<void> _load() async {
@@ -48,6 +55,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     _state = _b.info();
     String? key;
     var on = false;
+    if (posStoreOf(context)) await _app.loadAllOrderModes(); // 先知道別家店有沒有在收訂位，再列通知
     try {
       _prefs = await repo.pushPrefs();
     } catch (_) {
@@ -138,7 +146,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
 
   /// 一種通知一列，右邊開關（ops 0292）
   Widget _prefRow(PushPref p) {
-    final info = pushKindInfo[p.kind]!;
+    final info = pushInfoFor(p.kind, pos: _allPos)!;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -265,6 +273,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final prefs = [for (final p in _prefs) if (pushInfoFor(p.kind, pos: _allPos) != null) p];
     return Scaffold(
       appBar: AppBar(title: const Text('手機通知')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
@@ -274,13 +283,13 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Text(
-              _prefs.isEmpty ? '有這三件事，會推到這支手機：' : '通知項目會同步到同帳號的所有手機。',
+              prefs.isEmpty ? '有這三件事，會推到這支手機：' : '通知項目會同步到同帳號的所有手機。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
-        if (_prefs.isNotEmpty)
+        if (prefs.isNotEmpty)
           SectionCard(
             child: Column(children: [
-              for (final (i, p) in _prefs.indexed) ...[
+              for (final (i, p) in prefs.indexed) ...[
                 if (i > 0) Divider(height: 12, color: AppColors.line),
                 _prefRow(p),
               ],

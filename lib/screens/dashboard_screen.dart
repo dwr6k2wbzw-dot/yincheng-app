@@ -23,6 +23,7 @@ import '../data/weekday_compare.dart';
 import '../theme.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/number_field.dart';
+import '../widgets/pos_month_stats.dart';
 import '../widgets/breakeven_chart.dart';
 import '../widgets/dot_leader.dart';
 import '../widgets/from_month.dart';
@@ -911,9 +912,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
       state.tabRequest.value = tab;
     }
 
+    final pos = posStoreOf(context);
     final items = <(String, IconData, String, String, VoidCallback)>[
+      if (pos && m.sees('reservations'))
+        ('pos', Icons.point_of_sale_outlined, '點單', '按餐點、收錢、看單出餐', () => go('點單')),
       if (m.sees('revenue'))
-        ('revenue', Icons.point_of_sale_outlined, '登記營收', '打烊後記今天收了多少', () => go('營收', 'revenue.new')),
+        pos
+            ? ('revenue', Icons.payments_outlined, '打烊點現金', '填抽屜裡點到多少，馬上知道差多少', () => go('營收', 'revenue.new'))
+            : ('revenue', Icons.point_of_sale_outlined, '登記營收', '打烊後記今天收了多少', () => go('營收', 'revenue.new')),
       if (m.sees('purchases'))
         ('purchases', Icons.receipt_long_outlined, '新增進貨', '拍送貨單，廠商和金額自動讀', () => go('進貨', 'purchases.new')),
       if (m.sees('stock')) ('stock', Icons.inventory_2_outlined, '盤點', '看缺什麼、開始盤點', () => go('庫存')),
@@ -1160,6 +1166,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             Expanded(child: StatTile(label: '客單價', value: avgText, unit: avgUnit, sub: avgSub, trailing: cmp.ticket)),
           ]),
         );
+      // 早餐店、飲料店：換成這個月點單幾張、平均一張（老闆 2026-12-22）
+      final posStats = noGuests && AppScope.of(context).isPosMode(widget.membership.storeId)
+          ? PosMonthStats(key: ValueKey('pm-${widget.membership.storeId}-$_gen'), membership: widget.membership, month: d.month)
+          : null;
       final costCard = SectionCard(
           padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -1194,7 +1204,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               flex: 3,
               child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                 revenueCard,
-                if (!noGuests) ...[const SizedBox(height: 14), statRow],
+                if (!noGuests) ...[const SizedBox(height: 14), statRow] else if (posStats != null) ...[const SizedBox(height: 14), posStats],
               ]),
             ),
             const SizedBox(width: 16),
@@ -1216,7 +1226,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         if (_showToday) ...[reservation, const SizedBox(height: 14)],
         revenueCard,
         const SizedBox(height: 14),
-        if (!noGuests) ...[statRow, const SizedBox(height: 14)],
+        if (!noGuests) ...[statRow, const SizedBox(height: 14)] else if (posStats != null) posStats,
         costCard,
         const SizedBox(height: 14),
         if (_isOwner) _profitCard(d, s),

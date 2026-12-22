@@ -254,7 +254,7 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
 
   /// 0185 之前建好的店：營收欄位是固定的；還沒有任何營收的話可以換成自己的分類
   Widget _empty() {
-    const kinds = ['bar', 'cafe', 'restaurant', 'other'];
+    const kinds = storeKinds;
     return ListView(
       padding: const EdgeInsets.fromLTRB(24, 48, 24, 24),
       children: [
