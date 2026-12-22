@@ -1,4 +1,4 @@
-// 只給預覽用：平台後台「掌櫃商圈」頁的假資料（不連任何資料庫）。全部是虛構的測試店。
+// 只給預覽用：平台後台「店家」「掌櫃商圈」兩頁的假資料（不連任何資料庫）。店名、Email、數字全部是虛構的。
 (function () {
   var now = Date.now(), h = 3600e3, d = 24 * h;
   function iso(ms) { return new Date(ms).toISOString(); }
@@ -25,12 +25,93 @@
     Object.assign({}, C, { area: '台北市萬華區', status: 'active', joined_at: iso(now - 7 * d), pilot: true, rules_ok: true, posts_30d: 7, open_reports: 1 }),
     Object.assign({}, D, { area: '台北市大同區', status: 'active', joined_at: iso(now - 3 * d), pilot: true, rules_ok: true, posts_30d: 1, open_reports: 1 }),
   ];
+
+  // ---- 店家頁（platform_admin_overview／store_detail／store_more／activate）----
+  // 欄位跟資料庫 0281、0233、0236 回的一樣。每家店用 a（每天平均操作幾次）、quiet（幾天沒動）長出一致的數字。
+  var ME = 'admin@demo.tw';
+  function day0(ms) { return new Date(ms + 8 * h).toISOString().slice(0, 10); }
+  function rnd(seed) { var x = seed; return function () { x = (x * 9301 + 49297) % 233280; return x / 233280; }; }
+  // 付到哪天：資料庫存那天台北 24:00（＝隔天 00:00）
+  function paidEnd(days) { return new Date(Date.parse(day0(now + (days + 1) * d) + 'T00:00:00+08:00')).toISOString(); }
+  function use(o, quiet) {
+    var out = {}, i = 0;
+    for (var k in o) { out[k] = { n: o[k], last: o[k] ? iso(now - quiet * d - (i++ * 7 + 1) * h) : null }; }
+    return out;
+  }
+  function shop(id, name, kind, org, days, x) {
+    var q = x.quiet == null ? 0 : x.quiet;
+    return Object.assign({
+      id: 's-' + id, name: name, org_id: 'o-' + org, created_at: iso(now - days * d - 3 * h), kind: kind, managed: true,
+      status: 'trial', access: 'full', trial_ends_at: iso(now - days * d - 3 * h + 60 * d), paid_until: null, past_due_since: null, delete_after: null,
+      org_stores: 1, booking_slug: id, booking_on: true, owners: [org + '@example.com'], members: { owner: 1 },
+      last_sign_in: iso(now - q * d - 1 * h), last_activity: x.a ? iso(now - q * d - 40 * 60e3) : null,
+      actions_7d: x.a ? Math.max(0, Math.round((7 - q) * x.a)) : 0, usage: use(x.use || {}, q), _a: x.a || 0, _q: q
+    }, x.set || {});
+  }
+  var shops = [
+    shop('alley', '小巷麵包坊', 'cafe', 'alley', 2, { a: 0, set: { booking_slug: null, booking_on: false, last_sign_in: iso(now - 2 * d) } }),
+    shop('t1', '測試咖啡廳', 'cafe', 'zg-test', 5, { a: 6, quiet: 5, use: { reservations: 3, daily_revenue: 3, purchases: 3, stock_counts: 1, shift_entries: 10, handover_notes: 1 }, set: { org_stores: 2 } }),
+    shop('t2', '測試餐廳', 'restaurant', 'zg-test', 5, { a: 6, quiet: 5, use: { reservations: 3, daily_revenue: 3, purchases: 3, stock_counts: 1, shift_entries: 12, handover_notes: 1 }, set: { org_stores: 2 } }),
+    shop('river', '河岸咖啡', 'cafe', 'river', 12, { a: 14, use: { reservations: 46, reservations_web: 31, daily_revenue: 12, expenses: 5, purchases: 18, products: 34, stock_counts: 3, shift_people: 4, shift_entries: 58, handover_notes: 9, work_reminders: 4, attendance: 41 }, set: { members: { owner: 1, manager: 1, staff: 1, parttime: 2 } } }),
+    shop('braise', '晚安滷味', 'other', 'braise', 29, { a: 5, quiet: 11, use: { daily_revenue: 14, purchases: 9, products: 12, shift_people: 2 }, set: { booking_slug: null, booking_on: false } }),
+    shop('north', '北風酒吧', 'bar', 'north', 38, { a: 22, use: { reservations: 173, reservations_web: 121, daily_revenue: 37, expenses: 16, purchases: 64, products: 88, stock_counts: 9, shift_people: 7, shift_entries: 204, handover_notes: 31, work_reminders: 11, attendance: 168, payable_marks: 12, documents: 6, line_groups: 1 }, set: { members: { owner: 1, manager: 1, staff: 2, parttime: 3 } } }),
+    shop('kapok', '木棉小館 中山北路旗艦店', 'restaurant', 'kapok', 55, { a: 17, use: { reservations: 212, reservations_web: 150, daily_revenue: 52, expenses: 9, purchases: 71, products: 53, stock_counts: 6, shift_people: 9, shift_entries: 311, handover_notes: 22, attendance: 240, payable_marks: 8 }, set: { members: { owner: 2, manager: 1, staff: 5, parttime: 1 }, owners: ['kapok@example.com', 'kapok.finance@example.com'] } }),
+    shop('beef1', '豐年牛肉麵 一店', 'restaurant', 'beef', 74, { a: 19, use: { reservations: 96, reservations_web: 40, daily_revenue: 71, expenses: 22, purchases: 133, products: 61, stock_counts: 14, shift_people: 11, shift_entries: 420, handover_notes: 47, work_reminders: 15, attendance: 512, payable_marks: 26, documents: 11 }, set: { status: 'active', paid_until: paidEnd(26), org_stores: 2, members: { owner: 1, manager: 2, staff: 6, parttime: 4 } } }),
+    shop('beef2', '豐年牛肉麵 二店', 'restaurant', 'beef', 40, { a: 9, quiet: 1, use: { daily_revenue: 38, purchases: 60, products: 44, stock_counts: 5, shift_people: 6, shift_entries: 180, attendance: 201 }, set: { status: 'active', paid_until: paidEnd(26), org_stores: 2, booking_on: false, members: { owner: 1, manager: 1, staff: 3 } } }),
+    shop('coast', '海線小吃', 'other', 'coast', 63, { a: 3, quiet: 4, use: { daily_revenue: 41, purchases: 12, products: 20, shift_people: 2 }, set: { access: 'readonly', booking_slug: null, booking_on: false } }),
+    shop('sun', '日光早午餐', 'cafe', 'sun', 95, { a: 8, quiet: 1, use: { reservations: 64, reservations_web: 48, daily_revenue: 88, purchases: 77, products: 39, stock_counts: 4, shift_people: 5, shift_entries: 190 }, set: { status: 'past_due', paid_until: paidEnd(-3), past_due_since: paidEnd(-3) } }),
+    shop('mine', '我的小店', 'bar', 'mine', 14, { a: 11, use: { reservations: 21, reservations_web: 9, daily_revenue: 13, purchases: 16, products: 27, stock_counts: 2, shift_people: 3, shift_entries: 44, handover_notes: 6 }, set: { owners: [ME] } })
+  ];
+  function shopOf(id) { return shops.filter(function (s) { return s.id === id; })[0]; }
+  function detailOf(s) {
+    var r = rnd(s.name.length * 977 + s.id.charCodeAt(2) * 31), age = Math.floor((now - Date.parse(s.created_at)) / d);
+    var act = [], days = [], months = [], i, today = day0(now), dom = +today.slice(8);
+    for (i = 29; i >= 0; i--) act.push({ day: day0(now - i * d), n: s._a && i <= age && i >= s._q ? Math.round(s._a * (0.35 + r() * 1.3)) : 0 });
+    var per = s.usage.daily_revenue ? 6000 + Math.round(r() * 14000) : 0;
+    for (i = dom - 1; i >= 0; i--) if (per && i <= age && i >= Math.max(1, s._q) && r() > 0.12) days.push({ day: day0(now - i * d), total: Math.round(per * (0.6 + r() * 0.9) / 10) * 10, guests: 12 + Math.round(r() * 30) });
+    var sum = days.reduce(function (a, x) { return a + x.total; }, 0), g = days.reduce(function (a, x) { return a + x.guests; }, 0);
+    for (i = 5; i >= 0; i--) {
+      var m = new Date(Date.UTC(+today.slice(0, 4), +today.slice(5, 7) - 1 - i, 1)), open = age > dom + (i - 1) * 30 && i > 0;
+      months.push({ month: m.toISOString().slice(0, 7), total: i === 0 ? sum : open ? Math.round(per * (20 + r() * 6)) : 0, days: i === 0 ? days.length : open ? 22 + Math.round(r() * 4) : 0, guests: i === 0 ? g : open ? 480 + Math.round(r() * 200) : 0 });
+    }
+    var n = s.usage.reservations ? s.usage.reservations.n : 0, w = s.usage.reservations_web ? s.usage.reservations_web.n : 0;
+    function book(k) { var a = Math.round(n * k); return { groups: a, guests: Math.round(a * 2.6), web: Math.round(w * k), cancelled: Math.round(a * 0.09), no_show: Math.round(a * 0.03), arrived: Math.round(a * 0.7) }; }
+    return { store_id: s.id, today: today, activity: act,
+      bookings: { this_month: book(age > 40 ? 0.35 : 0.8), last_month: book(age > 40 ? 0.42 : 0.2), upcoming: { groups: Math.round(n * 0.05), guests: Math.round(n * 0.13) } },
+      revenue: { months: months, days: days } };
+  }
+  function moreOf(s) {
+    var x = detailOf(s), r = rnd(s.name.length * 389 + 7), ms = x.revenue.months;
+    var pl = [ms[4], ms[5]].map(function (m, i) {
+      var rev = m.total, drink = Math.round(rev * 0.17), food = Math.round(rev * 0.13), misc = Math.round(rev * 0.02), rent = rev ? 42000 : 0, pay = rev ? Math.round(rev * 0.27) : 0, other = rev ? 6800 : 0;
+      return { month: m.month, revenue: rev, guests: m.guests, purchases: drink + food + misc, drink: drink, food: food, misc: misc, cost_rate: rev ? (drink + food) / rev : null,
+        expenses: other ? { utilities: 4300, marketing: 2500 } : {}, payroll: { status: rev && i === 0 ? 'published' : null, people: rev && i === 0 ? 4 : 0, gross: i === 0 ? pay : 0, cost: i === 0 ? Math.round(pay * 1.14) : 0 },
+        personnel: pay, other_fixed: 0, rent: { base: 0, recurring: rent, items: 0, total: rent, by_bar_rate: false }, profit: rev - drink - food - misc - other - rent - pay };
+    });
+    var on = !!s.usage.daily_revenue;
+    return { store_id: s.id, pl: pl,
+      weekday: on ? [0, 1, 2, 3, 4, 5, 6].map(function (w) { return { dow: w, revenue: Math.round(7000 + r() * 9000 + (w === 5 || w === 6 ? 7000 : 0)), guests: 14 + Math.round(r() * 22), days: 4 + Math.round(r() * 6) }; }) : [],
+      staff: { full: (s.members.staff || 0) + (s.members.manager || 0), part: s.members.parttime || 0, shifts_month: s.usage.shift_entries ? Math.round(s.usage.shift_entries.n * 0.5) : 0, punches_month: s.usage.attendance ? Math.round(s.usage.attendance.n * 0.4) : 0, punch_people: s.usage.attendance ? (s.members.staff || 0) + (s.members.parttime || 0) : 0 },
+      ai: { used: Math.round(s._a * 4.2), limit: 600, own_ai: s.id === 's-north' } };
+  }
+  // 給自動檢查看：按「開通」時送了什麼
+  window.zgAdminCalls = [];
+  function activateShop(p) {
+    window.zgAdminCalls.push(p);
+    var s = shopOf(p.p_store), until = new Date(Date.parse(p.p_paid_through + 'T00:00:00+08:00') + d).toISOString();
+    shops.forEach(function (x) { if (x.org_id === s.org_id) { x.status = 'active'; x.access = 'full'; x.paid_until = until; x.past_due_since = null; } });
+    return { status: 'active', access: 'full', paid_until: until, paid_through: p.p_paid_through, org_stores: s.org_stores };
+  }
+
   function ok(v) { return new Promise(function (r) { setTimeout(function () { r({ data: v, error: null }); }, 250); }); }
   function find(id) { return [A, B, C, D].filter(function (s) { return s.store_id === id; })[0]; }
   var rpc = function (name, p) {
     p = p || {};
     switch (name) {
-      case 'platform_admin_overview': return ok({ stores: [] });
+      case 'platform_admin_overview': return ok({ generated_at: iso(Date.now()), price_first: 990, price_extra: 690, stores: JSON.parse(JSON.stringify(shops)) });
+      case 'platform_admin_store_detail': return ok(detailOf(shopOf(p.p_store)));
+      case 'platform_admin_store_more': return ok(moreOf(shopOf(p.p_store)));
+      case 'platform_admin_activate': return ok(activateShop(p));
       case 'community_admin_status': return ok({ enabled: true, rules_version: '2026-12-v1', pilots: stores.filter(function (s) { return s.pilot; }) });
       case 'community_admin_reports': return ok(JSON.parse(JSON.stringify(p.p_status === 'closed' ? closed : open)));
       case 'community_admin_post_photos': {
