@@ -34,6 +34,7 @@ import '../widgets/pos_format.dart';
 import '../widgets/read_only.dart';
 import '../widgets/swipe_to_confirm.dart';
 import '../widgets/time_picker24.dart';
+import '../widgets/unsaved_guard.dart';
 import 'pos_day_sheet.dart';
 import 'pos_setup_screen.dart';
 
@@ -131,6 +132,9 @@ class _PosScreenState extends State<PosScreen>
   DateTime? _lastAt; // 上一單什麼時候送出的（看單只提一下子）
   bool _fullOpening = false;
   static bool _demoFullUsed = false;
+  bool _wantFull = false; // 這台上次開著全螢幕：等購物車拿回來再開（Codex P1）
+  bool _cartRestored = false; // 手機裡存的購物車拿回來了沒；還沒拿回來不能存（會用空的蓋掉存檔）
+  ValueNotifier<Membership?>? _fullMember; // 開著的全螢幕那一頁用的身分：這一頁的身分變了就跟著換，這一頁不見了就關掉（Codex P1）
   final _railCtl = ScrollController();
   double _railStep = 0; // 看單一張單佔多寬（含間距；跳到某一張用）
 
@@ -155,6 +159,18 @@ class _PosScreenState extends State<PosScreen>
     posMenuChanged.addListener(_reloadMenu); // 菜單頁改了菜單：回來就是新的（Codex P2）
   }
 
+  @override
+  void didUpdateWidget(PosScreen old) {
+    super.didUpdateWidget(old);
+    // 老闆在別台改了這個人的權限：開著的全螢幕跟著用新的身分（今日金額要跟著藏起來）
+    final n = _fullMember;
+    if (n != null && n.value != widget.membership) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_fullMember == n) n.value = widget.membership;
+      });
+    }
+  }
+
   bool _started = false;
 
   @override
@@ -176,6 +192,10 @@ class _PosScreenState extends State<PosScreen>
     _minute?.cancel();
     _quietTimer?.cancel();
     if (widget.full) setWakeLock(false);
+    // 這一頁不見了（權限被關掉、換店、登出）：開著的全螢幕跟著關
+    final n = _fullMember;
+    _fullMember = null;
+    if (n != null) WidgetsBinding.instance.addPostFrameCallback((_) => n.value = null);
     _railCtl.dispose();
     _gridCtl.dispose();
     _cartCtl.dispose();
@@ -211,11 +231,19 @@ class _PosScreenState extends State<PosScreen>
       if (v != null) setState(() => _counter = v != 'board');
       // 這台上次開著全螢幕（店裡的平板）：打開點單就直接回全螢幕。示範版網址帶 pos=full 也是（預覽、截圖用，一次開網頁只帶一次）
       final byLink = AppConfig.demo && !_demoFullUsed && Uri.base.queryParameters['pos'] == 'full';
-      if (AppConfig.selfSignup && (byLink || p.getBool(posFullKey(_store)) == true)) {
+      if (byLink || p.getBool(posFullKey(_store)) == true) {
         if (byLink) _demoFullUsed = true;
-        WidgetsBinding.instance.addPostFrameCallback((_) => _openFull(auto: true));
+        _wantFull = true;
+        _maybeAutoFull();
       }
     } catch (_) {}
+  }
+
+  /// 這台記著全螢幕：菜單讀到、點到一半的單拿回來之後才開（太早開會用空的購物車蓋掉手機裡存的那份；Codex P1）
+  void _maybeAutoFull() {
+    if (!_wantFull || !_cartRestored || widget.full || !mounted) return;
+    _wantFull = false;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openFull(auto: true));
   }
 
   void _setView(bool counter) {
@@ -242,16 +270,19 @@ class _PosScreenState extends State<PosScreen>
     if (ModalRoute.of(context)?.isCurrent == false) return; // 上面蓋著別的頁面
     _fullOpening = true;
     try {
-      // 點到一半的先存好，全螢幕那邊接著點；這邊畫面上的先放掉（手機裡存的那份不動）
-      await _saveCart();
+      // 點到一半的先存好，全螢幕那邊接著點；這邊畫面上的先放掉（手機裡存的那份不動）。
+      // 手機裡存的還沒拿回來就不存：這時候畫面上是空的，存了會把那份蓋掉
+      if (_cartRestored) await _saveCart();
       final p = await SharedPreferences.getInstance();
       await p.setBool(posFullKey(_store), true);
       if (!mounted) return;
       setState(_forgetDraft);
+      _cartRestored = false; // 回來重讀之前，這邊畫面上的不算數
+      final member = _fullMember = ValueNotifier<Membership?>(widget.membership);
+      final store = _store;
       await Navigator.of(context, rootNavigator: true).push(PageRouteBuilder<void>(
         // 不用會從左邊滑回上一頁的換頁：在看單左右滑單子時不能滑一滑就退出去
-        pageBuilder: (_, __, ___) =>
-            PosScreen(key: ValueKey('pos-full-$_store'), membership: widget.membership, full: true),
+        pageBuilder: (_, __, ___) => _PosFullHost(member: member, storeId: store),
         transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
         transitionDuration: AppMotion.fast,
         reverseTransitionDuration: AppMotion.fast,
@@ -260,6 +291,7 @@ class _PosScreenState extends State<PosScreen>
       // 存不了記號（瀏覽器儲存空間滿了）：照樣留在一般畫面
     } finally {
       _fullOpening = false;
+      _fullMember = null;
     }
     if (!mounted) return;
     // 全螢幕那邊點的、收的、點到一半的：回來照現在的重讀（那邊進來的掃碼單已經念過，這次不再念）
@@ -291,11 +323,25 @@ class _PosScreenState extends State<PosScreen>
     _clientKey = const Uuid().v4();
   }
 
+  bool _leaving = false;
+
+  /// 離開全螢幕（右上角的鈕、裝置的返回鍵都走這裡）：送出中不能離開；改單、追加單點到一半不會存在這台，先問要不要放棄（Codex P2）
   Future<void> _exitFull() async {
+    if (_leaving) return;
+    if (_busy) {
+      showMessage(context, '正在送出，等一下再離開');
+      return;
+    }
+    _leaving = true;
     try {
-      await (await SharedPreferences.getInstance()).remove(posFullKey(_store));
-    } catch (_) {}
-    if (mounted) Navigator.of(context).pop();
+      if ((_editing != null || _parent != null) && !await confirmDiscard(context)) return;
+      try {
+        await (await SharedPreferences.getInstance()).remove(posFullKey(_store));
+      } catch (_) {}
+      if (mounted) Navigator.of(context).pop();
+    } finally {
+      _leaving = false;
+    }
   }
 
   /// 在點單那邊：購物車是空的、放著沒動就回看單（剛送出一張等 6 秒，其他等 40 秒）。點到一半、改單中、視窗開著都不動。
@@ -351,6 +397,8 @@ class _PosScreenState extends State<PosScreen>
         _fullDay = bizToday();
       });
       await _restoreCart();
+      _cartRestored = true;
+      _maybeAutoFull();
     } catch (e) {
       if (mounted) setState(() => _err = e);
     }
@@ -2255,7 +2303,13 @@ class _PosScreenState extends State<PosScreen>
   // ---------------- 全螢幕的外框 ----------------
   bool get _fullWide => MediaQuery.sizeOf(context).width >= 1000;
 
-  Widget _fullScaffold(PosMenu? menu) => Scaffold(
+  Widget _fullScaffold(PosMenu? menu) => PopScope<Object?>(
+        // 裝置的返回鍵跟右上角「離開全螢幕」走同一套（送出中不能走、改到一半先問）
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _exitFull();
+        },
+        child: Scaffold(
         backgroundColor: AppColors.bg,
         body: SafeArea(
           // 手有碰畫面就重新算「放著沒動」的時間
@@ -2274,7 +2328,7 @@ class _PosScreenState extends State<PosScreen>
             ]),
           ),
         ),
-      );
+      ));
 
   /// 全螢幕最上面一列（老闆 2026-12-22「簡單、快速、方便」：東西越少越好）：左邊「點單／看單」兩顆大鈕，兩個畫面都在同一個位置；
   /// 夠寬時中間是看單的分格鈕，右邊只有時鐘、更多（今日金額、字大字小、自己回看單、暫停掃碼）、離開
@@ -2877,6 +2931,58 @@ class _PosScreenState extends State<PosScreen>
         b('cash', '收現 ${ntd(o.total)}', () => run(() => _payCash(o))),
     ];
   }
+}
+
+/// 全螢幕那一頁的殼：身分跟著原本的點單頁走（老闆在別台改權限，今日金額跟著藏）；
+/// 原本的點單頁不見了（權限被關掉、登出）就自己關掉（Codex P1）
+class _PosFullHost extends StatefulWidget {
+  const _PosFullHost({required this.member, required this.storeId});
+  final ValueNotifier<Membership?> member;
+  final String storeId;
+
+  @override
+  State<_PosFullHost> createState() => _PosFullHostState();
+}
+
+class _PosFullHostState extends State<_PosFullHost> {
+  late Membership _m = widget.member.value!;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.member.addListener(_changed);
+  }
+
+  @override
+  void dispose() {
+    widget.member.removeListener(_changed);
+    super.dispose();
+  }
+
+  Route<Object?>? _route;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _route = ModalRoute.of(context);
+  }
+
+  void _changed() {
+    if (!mounted) return;
+    final m = widget.member.value;
+    if (m == null) {
+      // 這一頁上面蓋著的視窗（收款、改單的選單）先收掉，再關這一頁
+      final nav = Navigator.of(context), me = _route;
+      nav.popUntil((r) => r == me || r.isFirst);
+      if (me != null && me.isCurrent && !me.isFirst) nav.pop();
+      return;
+    }
+    setState(() => _m = m);
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      PosScreen(key: ValueKey('pos-full-${widget.storeId}'), membership: _m, full: true);
 }
 
 /// 大字單子中間的品項：整欄高，放不下就在裡面捲；下面還有的時候最底下淡出、寫「往下還有」，不會漏看

@@ -14,6 +14,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/pos.dart';
 import 'package:yincheng_ops/screens/pos_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -28,7 +29,7 @@ Future<void> _settle(WidgetTester tester) async {
 }
 
 Future<void> _pump(WidgetTester tester,
-    {Size size = const Size(1180, 820), Map<String, Object> prefs = const {}, bool full = true}) async {
+    {Size size = const Size(1180, 820), Map<String, Object> prefs = const {}, bool full = true, Widget? home}) async {
   SharedPreferences.setMockInitialValues(prefs);
   await initializeDateFormatting('zh_TW');
   tester.view.physicalSize = size * 2;
@@ -42,7 +43,7 @@ Future<void> _pump(WidgetTester tester,
       state: state,
       child: MaterialApp(
           theme: buildTheme(StorePalette.gold),
-          home: full ? PosScreen(membership: m, full: true) : Scaffold(body: PosScreen(membership: m)))));
+          home: home ?? (full ? PosScreen(membership: m, full: true) : Scaffold(body: PosScreen(membership: m))))));
   await _settle(tester);
 }
 
@@ -225,6 +226,78 @@ void main() {
     expect((state['guest-key-1'] as Map)['number'], 4);
     expect((state['guest-key-1'] as Map)['status'], 'open');
     expect((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['n'], 5, reason: '客人那一頁下一張會是 5 號');
+  });
+
+  testWidgets('這台記著全螢幕、上次點到一半：重開自己回全螢幕，點到一半的單還在（不會被空的蓋掉；Codex P1）', (tester) async {
+    final cart = jsonEncode({
+      'key': 'k-half',
+      'lines': [const PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30).toSaved()],
+      'dine': null,
+      'source': 'counter',
+      'guest': '',
+      'tail': '',
+      'note': '',
+    });
+    await _pump(tester, full: false, prefs: {'pos_full_$_store': true, 'pos_cart_$_store': cart});
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget, reason: '自己回全螢幕');
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    expect(p!.getString('pos_cart_$_store'), isNotNull, reason: '手機裡存的購物車沒被清掉');
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    expect(find.textContaining('現金收訖 \$30'), findsOneWidget, reason: '點到一半的那一樣還在');
+  });
+
+  testWidgets('全螢幕裡改單改到一半按離開：先問要不要放棄；留下來繼續改，離開才回一般畫面（Codex P2）', (tester) async {
+    await _pump(tester, full: false);
+    await tester.tap(find.byKey(const Key('pos-full-open')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-more-3')));
+    await _settle(tester);
+    await tester.tap(find.text('改單'));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing, reason: '改單在點單那一邊');
+    await tester.tap(find.byKey(const Key('pos-full-exit')));
+    await _settle(tester);
+    expect(find.text('還沒儲存，要離開嗎？'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unsaved-stay')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget, reason: '留下來：還在全螢幕');
+    await tester.tap(find.byKey(const Key('pos-full-exit')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('unsaved-leave')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing);
+    expect(find.byKey(const Key('pos-view')), findsOneWidget);
+  });
+
+  testWidgets('全螢幕開著時老闆改了這個人的權限：今日金額跟著藏；點單頁被關掉，全螢幕也跟著關（Codex P1）', (tester) async {
+    Membership who(Role role, [Map<String, bool> perms = const {}]) =>
+        Membership(storeId: _store, storeName: '示範早餐', role: role, displayName: '示範', perms: perms);
+    final member = ValueNotifier<Membership?>(who(Role.owner));
+    await _pump(tester,
+        home: Scaffold(
+            body: ValueListenableBuilder<Membership?>(
+                valueListenable: member,
+                builder: (_, m, __) =>
+                    m == null ? const SizedBox.shrink() : PosScreen(key: const ValueKey('pos-emb'), membership: m))));
+    await tester.tap(find.byKey(const Key('pos-full-open')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-full-menu')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-day')), findsOneWidget, reason: '老闆看得到今日金額');
+    await tester.tapAt(const Offset(10, 400)); // 點旁邊關掉選單
+    await _settle(tester);
+    member.value = who(Role.manager, const {'revenue': false});
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-full-menu')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-day')), findsNothing, reason: '營收被關掉：今日金額跟著藏');
+    await tester.tapAt(const Offset(10, 400));
+    await _settle(tester);
+    member.value = null;
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing, reason: '點單頁不見了，全螢幕跟著關');
   });
 
   testWidgets('一般畫面：按「全螢幕」蓋上來、這台記著；按離開回來、記號清掉', (tester) async {
