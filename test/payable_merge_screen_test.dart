@@ -16,6 +16,8 @@ import 'package:yincheng_ops/theme.dart';
 import 'package:yincheng_ops/widgets/format.dart';
 import 'package:yincheng_ops/screens/payables_screen.dart';
 
+import 'vendor_tick_helper.dart';
+
 void main() {
   setUpAll(() => initializeDateFormatting('zh_TW'));
 
@@ -33,7 +35,7 @@ void main() {
       m = (await repo.myMemberships()).first;
       final b = bizMonth();
       last = DateTime(b.year, b.month - 1);
-      await repo.setPayableConfirm(m.storeId, last, 'vendor', true);
+      await tickVendors(repo, m, last);
       ven = (await repo.payablesMonth(m.storeId, last)).where((i) => i.kind == 'vendor').toList();
     });
     expect(ven.length, greaterThan(1));

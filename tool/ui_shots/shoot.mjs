@@ -32,7 +32,7 @@ if (tabs === 6 && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
   for (const [tab, label, name] of [
     [5, /^\d+ 月薪資$/, 'payroll'],
     [5, /打卡・薪資/, 'attendance'],
-    [4, /月結對帳/, 'monthly'],
+    [3, /^示範酒商.*筆進貨/, 'bill'],
     [4, /^庫存$/, 'stock'],
     [4, /^新增進貨$/, 'purchase'],
   ]) {
@@ -61,7 +61,6 @@ if (tabs === 6 && ['localhost', '127.0.0.1'].includes(new URL(url).hostname)) {
       }
       await open(label, name);
       // 僅查看，不確認請款、不存進貨、不送出盤點。
-      if (name === 'monthly') await open(/^輸入廠商請款金額$/, 'quick');
       if (name === 'stock') {
         await open(/^餐食$/, 'food');
         await open(/^(開始盤點|盤點餐食 \d+ 項)$/, 'count');

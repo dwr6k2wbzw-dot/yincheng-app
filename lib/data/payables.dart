@@ -1,7 +1,6 @@
 // 整月待匯款明細（ops 0224，老闆 2026-12-08）：員工薪資、月結廠商、租金、固定支出；
 // 一筆一筆標「已匯款」、到期當天 10:00 提醒（0264）；只有老闆。公版和兩家店都有。
 // 「某個月」＝損益的那個月的帳，下個月付（例：3 月的薪資、3 月的月結進貨，4 月匯）。
-import '../config.dart';
 import 'models.dart';
 import 'saas_words.dart';
 import 'vendor_rules.dart';
@@ -274,33 +273,14 @@ class PayableManual {
       );
 }
 
-/// 薪資、月結廠商「已校對完」（ops 0227）：打開之後那個月的才帶進待匯款。老闆、店長按
-const payableConfirmKinds = ['salary', 'vendor'];
-
-/// 0324 的月份不再由整月開關決定哪些廠商可付。與薪資校對互不影響。
-bool usesVendorChecks(Set<String>? confirms, String kind) =>
-    kind == 'vendor' && (confirms?.contains('vendor_checks') ?? false);
-
-const vendorChecksNote = '本月逐家對帳，完成才列入待匯款。合併匯款要整組完成。已匯款的紀錄會保留。';
-const payableConfirmLabels = {'salary': '薪資', 'vendor': '月結廠商'};
-
 String salaryPeriodText(DateTime month) {
   final next = DateTime(month.year, month.month + 1);
   final year = next.year == month.year ? '' : '${next.year} 年 ';
   return '${month.month} 月薪資・預計 $year${next.month} 月付';
 }
 
-/// 公版寫白話（「整月按進貨合計列款」看不懂；驗收 2026-12-22）；兩家店照舊
-String confirmSwitchTitle(String kind, int month) => kind == 'vendor'
-    ? (AppConfig.selfSignup ? '每一家都照進貨金額付' : '整月按進貨合計列款')
-    : '把 $month 月實發薪資列入待匯款';
-
-/// 月結廠商整月開關下面那行說明
-String vendorListingHint(bool on) => on
-    ? '全部廠商照進貨金額列入，有變動會跟著更新'
-    : AppConfig.selfSignup
-        ? '不用一家一家對帳單，打開就全部列入待匯款'
-        : '一次列入所有廠商，不採用暫存的帳單金額';
+/// 薪資「已校對完」（ops 0227）：打開之後那個月的薪資才帶進待匯款，老闆、店長按。月結廠商改成逐家打勾（ops 0342）
+String salaryConfirmTitle(int month) => '把 $month 月實發薪資列入待匯款';
 
 String salaryListingHint(bool on) => on
     ? '已列入待匯款，金額隨薪資更新。匯款後再勾選已匯款。'

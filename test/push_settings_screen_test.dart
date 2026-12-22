@@ -125,7 +125,7 @@ void main() {
   testWidgets('ops 0292：列出收得到的種類，每一種可以自己關', (tester) async {
     final repo = _Repo();
     await _pump(tester, repo, _Bridge(PushState.ok));
-    for (final t in ['每日營運摘要', '訂位待確認', '待匯款快到期', '文件快到期', '試用快到期']) {
+    for (final t in ['每日營運摘要', '訂位待確認', '待匯款提醒', '文件快到期', '試用快到期']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
     final sw = find.byKey(const Key('push-pref-digest'));

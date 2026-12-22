@@ -27,8 +27,6 @@ import '../widgets/number_field.dart';
 import '../widgets/scroll_hides_fab.dart';
 import 'purchase_quotes_card.dart';
 import '../data/vendor_check_service.dart';
-import '../data/vendor_check_summary.dart';
-import 'vendor_check_screen.dart';
 import 'slip_items_review.dart';
 import 'stock_receive_screen.dart';
 import 'vendor_contacts_screen.dart';
@@ -56,7 +54,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   final _quotesKey = GlobalKey<PurchaseQuotesCardState>();
   // 待確認清單（0104，只有老闆、店長）：App 有記、跟日報表對不太上的進貨
   Future<List<PurchaseMatch>>? _queueFuture;
-  Future<String>? _checkProgress;
   bool _picking = false;
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
   final _open = <String>{}; // 已展開的大類
@@ -107,16 +104,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
           builder: (_) => PurchaseFormScreen(membership: member, initialPhoto: photo)),
     );
     if (mounted && saved == true) _reload();
-  }
-
-  Future<String> _progress(Repository repo, DateTime month) async {
-    try {
-      final service = VendorCheckService(membership: widget.membership, month: month, repo: repo);
-      final rows = await service.vendors().timeout(const Duration(seconds: 10));
-      return VendorCheckProgress.fromRows(rows)?.label ?? '進度讀取失敗';
-    } catch (_) {
-      return '進度讀取失敗';
-    }
   }
 
   @override
@@ -180,8 +167,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final repo = AppScope.of(context).repo;
     final id = widget.membership.storeId;
     final m = _month;
-    // 進度與進貨分開讀，失敗仍能開啟對帳或記進貨。
-    _checkProgress = AppConfig.selfSignup && canCheckVendors(widget.membership) ? _progress(repo, m) : null;
     final r = await Future.wait(
         [repo.monthPurchases(id, m), repo.costCategories()]);
     await VendorRules.load(
@@ -556,19 +541,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             ]),
           ),
         ),
-        if (key == 'vendor' && canCheckVendors(widget.membership)) ...[
-          const Divider(height: 1),
-          _CheckEntry(
-            membership: widget.membership,
-            month: _month,
-            onReturn: _reload,
-            progress: _checkProgress,
-            onMonthChanged: (month) {
-              _month = month;
-              _reload(quotes: false);
-            },
-          ),
-        ],
         if (open) ...[
           const Divider(height: 1),
           if (codes.isEmpty)
@@ -645,57 +617,6 @@ Future<void> openVendorCategory(
       ),
     );
 
-class _CheckEntry extends StatelessWidget {
-  const _CheckEntry({
-    required this.membership,
-    required this.month,
-    required this.onReturn,
-    this.onMonthChanged,
-    this.progress,
-    this.vendor,
-  });
-
-  final Membership membership;
-  final DateTime month;
-  final VoidCallback onReturn;
-  final ValueChanged<DateTime>? onMonthChanged;
-  final Future<String>? progress;
-  final String? vendor;
-
-  @override
-  Widget build(BuildContext context) => Material(
-        type: MaterialType.transparency,
-        child: ListTile(
-          key: const ValueKey('vendor-monthly-check'),
-          leading: Icon(Icons.fact_check_outlined, color: AppColors.primary),
-          title: const Text('月結對帳', style: TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: progress == null
-              ? Text(vendor == null
-                  ? '${month.month} 月・輸入廠商請款金額、匯入帳單或逐張核對'
-                  : '${month.month} 月・這家廠商的全部進貨類別')
-              : FutureBuilder<String>(
-                  key: ObjectKey(progress),
-                  future: progress,
-                  builder: (_, snap) => Text('${month.month} 月・${snap.data ?? '讀取進度中'}'),
-                ),
-          trailing: const Icon(Icons.chevron_right),
-          onTap: () async {
-            final selected = await Navigator.of(context).push<DateTime>(MaterialPageRoute<DateTime>(
-              builder: (_) => VendorCheckScreen(
-                membership: membership, month: month, vendor: vendor, fromPurchaseRow: vendor != null,
-              ),
-            ));
-            if (!context.mounted) return;
-            if (selected != null && selected != month && onMonthChanged != null) {
-              onMonthChanged!(selected);
-            } else {
-              onReturn();
-            }
-          },
-        ),
-      );
-}
-
 /// 某大類中某進貨類別的明細：依廠商分組，每組顯示小計；老闆／店長可核銷
 class _CategoryPurchasesScreen extends StatefulWidget {
   const _CategoryPurchasesScreen({
@@ -707,14 +628,12 @@ class _CategoryPurchasesScreen extends StatefulWidget {
     required this.membership,
     this.today,
     this.vendorBlocks = false,
-    this.checkVendor,
     this.reloadFilter,
   });
   final Membership membership;
 
   /// 先顯示廠商區塊（一行兩格：廠商名稱＋總金額），點區塊才看那家的每一筆（月結廠商用，老闆 2026-10-29）
   final bool vendorBlocks;
-  final String? checkVendor;
 
   /// 從廠商明細回來時重新讀這個月的進貨，用這個條件挑出這個類別的（核銷、刪除後金額才會對）
   final bool Function(Purchase)? reloadFilter;
@@ -741,7 +660,6 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
       MaterialPageRoute(
         builder: (_) => _CategoryPurchasesScreen(
           title: '${widget.title}・$vendor',
-          checkVendor: vendor == '未填廠商' ? null : vendor,
           reloadFilter: (p) => widget.reloadFilter?.call(p) == true &&
               vendorGroupName(p, _rules) == vendor,
           month: widget.month,
@@ -926,13 +844,6 @@ class _CategoryPurchasesScreenState extends State<_CategoryPurchasesScreen> {
                         fontFeatures: tabular)),
               ]),
             ),
-            if (widget.checkVendor != null && canCheckVendors(widget.membership))
-              _CheckEntry(
-                membership: widget.membership,
-                month: widget.month,
-                vendor: widget.checkVendor,
-                onReturn: _reloadItems,
-              ),
             if (widget.vendorBlocks) ...[
               const SizedBox(height: 16),
               if (_items.isEmpty)
@@ -1080,10 +991,14 @@ class PurchaseFormScreen extends StatefulWidget {
     this.initialDate,
     this.initialAmount,
     this.initialLineId,
+    this.forVendor,
   });
   final Membership membership;
 
-  /// 月結對帳只帶入待補登的資料，仍由人確認收貨、選類別、存進貨。
+  /// 廠商核對頁按「新增進貨」：廠商先填好，日期先放在正在核對的那個月（照送貨單改）
+  final (String, DateTime)? forVendor;
+
+  /// 廠商核對頁只帶入待補登的資料，仍由人確認收貨、選類別、存進貨。
   final String? initialVendor;
   final String? initialSlipNo;
   final DateTime? initialDate;
@@ -1334,8 +1249,17 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         widget.initialDate?.toIso8601String() ?? '',
         widget.initialAmount?.toString() ?? '',
       ].map(Uri.encodeComponent).join('|')}';
+    } else if (widget.forVendor case (final vendor, final month)?) {
+      _draftKey += '|vendor|${Uri.encodeComponent(vendor)}|${month.year}-${month.month}';
     }
     _future = _load();
+  }
+
+  void _fillForVendor() {
+    final (vendor, month) = widget.forVendor!;
+    _vendor.text = vendor;
+    // 今天不在那個月：放月底，忘了改也不會記到別的月份
+    if (_date!.year != month.year || _date!.month != month.month) _date = DateTime(month.year, month.month + 1, 0);
   }
 
   void _fillCheckDraft() {
@@ -1449,6 +1373,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _restored = true;
     } else if (_fromCheck) {
       _fillCheckDraft();
+    } else if (e == null && widget.forVendor != null) {
+      _fillForVendor();
     }
     _ready = true;
     _inputFromVendor();
@@ -1541,7 +1467,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       builder: (c) => AlertDialog(
         title: const Text('還沒儲存，要離開嗎？'),
         content: Text(_fromCheck
-            ? '可以先留著，下次從月結對帳補登這張單會帶回剛剛填的。'
+            ? '可以先留著，下次從核對頁補登這張單會帶回剛剛填的。'
             : '可以先留著，下次按「新增進貨」會帶回剛剛填的。'),
         actions: [
           TextButton(
@@ -1594,6 +1520,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _inputInvoice = false;
       _inputTouched = false;
       if (_fromCheck) _fillCheckDraft();
+      if (widget.forVendor != null) _fillForVendor();
     });
   }
 
@@ -2192,7 +2119,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final line = widget.initialLineId;
     final original = widget.initialAmount;
     if (date == null || line == null || original == null) {
-      throw const VendorCheckException('請回月結對帳重新選擇單據。');
+      throw const VendorCheckException('請回核對頁重新選擇單據。');
     }
     final today = DateTime.now();
     if (date.isBefore(DateTime(2025)) || !date.isBefore(DateTime(today.year, today.month + 2))) {
@@ -2206,13 +2133,13 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
     final initialNo = widget.initialSlipNo?.trim() ?? '';
     if (!isSameDay(_date!, date) || amount != original ||
         (initialNo.isNotEmpty && initialNo != _slipNo.text.trim())) {
-      throw const VendorCheckException('補登的日期、金額和單號要與原單相同。有差異請回月結對帳確認。');
+      throw const VendorCheckException('補登的日期、金額和單號要與原單相同。有差異請回核對頁確認。');
     }
     final check = await VendorCheckService(
       membership: widget.membership, month: date, repo: AppScope.of(context).repo,
     ).load(vendor);
     if (!currentPurchaseSource(check, line, date, widget.initialSlipNo, (original * 100).round())) {
-      throw const VendorCheckException('單據已變更、已核對或鎖帳。請回月結對帳確認最新資料。');
+      throw const VendorCheckException('單據已變更、已核對或鎖帳。請回核對頁確認最新資料。');
     }
     _checkVersion = {
       'vendor': vendor, 'line': line,

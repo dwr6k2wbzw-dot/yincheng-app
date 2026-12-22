@@ -187,11 +187,9 @@ class VendorStatement {
       if (vendor != null && vendor != current.vendor.trim()) '帳單上的廠商與所選廠商不同。',
       if ((month != null && !_inPeriod(month, period)) ||
           (current.month != null && !_inPeriod(current.month, period))) '帳期與所選月份不同。',
-      if (current.done || current.locked) '這期已完成對帳或鎖帳。',
+      if (current.done || current.locked) '這家已核對，或這個月已鎖帳。',
       if (declared == null) items.isEmpty ? '沒有讀到總額或明細。' : '請照原件填本期總額。原件沒列總額時，請改用紙本核對。',
       if (items.isNotEmpty && count != null && count != items.length) '廠商列出 $count 筆，實際讀到 ${items.length} 筆，請確認有沒有漏頁或重複。',
-      if (items.isEmpty && (current.statement != null || current.total != null || current.count != null))
-        '已有電子明細或紙本數字，不能只用總額取代。',
     ];
     final rows = <StatementItem>[];
     final numbers = <String, int>{};
@@ -226,28 +224,28 @@ class VendorStatement {
       blockers.add('明細加總和廠商總額不符，請核對原單、更正明細或補齊頁面。');
     }
     VendorCheck? trial;
-    VendorCheckResult? comparison;
     Map<String, dynamic>? data;
     if (blockers.isEmpty && pending.isEmpty) {
-      final paper = items.isEmpty;
-      final payload = <String, dynamic>{
-        'total': declared, 'count': count,
-        if (!paper) ...{
+      if (items.isEmpty) {
+        // 只有總額：帶進「廠商請款金額」，沒有明細可以比對
+        data = {'paper_only': true, 'total': declared};
+      } else {
+        final payload = <String, dynamic>{
+          'total': declared, 'count': count,
           'filename': filename, 'fingerprint': fingerprint, 'lines': lines,
           'source': mode, 'pages': pages, 'page_kinds': pageKinds, 'reviewed': true,
-        },
-      };
-      try {
-        trial = applyVendorCheckDemo(current, paper ? 'paper' : 'import', payload);
-        comparison = evaluateVendorCheck(trial, month: period);
-        if (!identical(trial, current)) data = {if (paper) 'paper_only': true, ...payload};
-      } on FormatException catch (e) {
-        blockers.add(e.message);
+        };
+        try {
+          trial = applyVendorCheckDemo(current, 'import', payload);
+          if (!identical(trial, current)) data = payload;
+        } on FormatException catch (e) {
+          blockers.add(e.message);
+        }
       }
     }
     return StatementPreview._(
       items: List.unmodifiable(rows), pending: Map.unmodifiable(pending),
-      blockers: List.unmodifiable(blockers), total: declared, sum: sum, comparison: comparison, trial: trial,
+      blockers: List.unmodifiable(blockers), total: declared, sum: sum, trial: trial,
       unchanged: identical(trial, current), data: data,
     );
   }
@@ -258,14 +256,15 @@ class StatementPreview {
   final Map<int, String> pending;
   final List<String> blockers;
   final int? total, sum;
-  final VendorCheckResult? comparison;
+
+  /// 換上這份帳單之後的樣子（只有總額、還沒確認完是 null）
   final VendorCheck? trial;
   final bool unchanged;
   final Map<String, dynamic>? _data;
 
   StatementPreview._({
     required this.items, required this.pending, required this.blockers,
-    required this.total, required this.sum, required this.comparison, required this.trial,
+    required this.total, required this.sum, required this.trial,
     required this.unchanged, required Map<String, dynamic>? data,
   }) : _data = data;
 

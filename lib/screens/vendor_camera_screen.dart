@@ -115,7 +115,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
     if (_current.locked || _current.done || widget.canContinue?.call() == false) {
       setState(() {
         _mustReload = true;
-        _stop('目前無法繼續核對，請回紙本頁重新讀取。', true);
+        _stop('目前無法繼續核對，請回核對頁重新讀取。', true);
       });
       return false;
     }
@@ -189,7 +189,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
           case VendorCameraAction.auto:
             final automatic = decision.action == VendorCameraAction.auto;
             if (decision.row == null || (automatic && !session.automatic)) {
-              setState(() => _stop('無法安全核對，請回紙本頁確認。', true));
+              setState(() => _stop('無法安全核對，請回核對頁確認。', true));
               return false;
             }
             setState(() {
@@ -221,7 +221,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
     final before = _current;
     final mark = before.markFor(row);
     if (undo ? mark?.status != 'ok' : mark != null) {
-      setState(() => _stop('單據另有核對紀錄，請回紙本頁確認。', true));
+      setState(() => _stop('單據另有核對紀錄，請回核對頁確認。', true));
       return;
     }
     final automatic = decision?.action == VendorCameraAction.auto;
@@ -259,7 +259,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
       if (!mounted) return;
       setState(() {
         _mustReload = true;
-        _stop('無法確認儲存結果，已停止翻單。請回紙本頁查看最新進度。', true);
+        _stop('無法確認儲存結果，已停止翻單。請回核對頁查看最新進度。', true);
       });
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -320,7 +320,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
               const SizedBox(height: 12),
               const Text('請先核對第一張。勾選自動核對後，同版型的店名、廠商、日期、完整單號與金額連續兩次讀取一致，且只對到一筆，才會自動標記相符。'),
               const SizedBox(height: 12),
-              Text('影像只在本機辨識，不上傳、不留存。只儲存對帳註記，不會入帳、付款或完成對帳。',
+              Text('影像只在本機辨識，不上傳、不留存。只幫對過的那幾張打勾，不會入帳、付款，也不會幫你勾「已核對」。',
                   style: TextStyle(color: AppColors.muted)),
             ],
             if (canConfirm && decision != null && session != null) ...[
@@ -353,7 +353,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
                   ),
               ]),
               for (final row in _history.reversed.take(3)) _slip(row),
-              if (_history.length > 3) const Text('其他單據可在紙本頁查看。'),
+              if (_history.length > 3) const Text('其他單據可在核對頁查看。'),
             ],
           ]),
         )),
@@ -363,7 +363,7 @@ class _CameraScreenState extends State<_CameraScreen> with WidgetsBindingObserve
             Expanded(child: OutlinedButton(
               key: const Key('vendor-camera-back'),
               onPressed: _saving ? null : () => Navigator.of(context).maybePop(),
-              child: const Text('回紙本核對'),
+              child: const Text('回核對頁'),
             )),
             if (canConfirm || (!active && !_mustReload)) ...[
               const SizedBox(width: 10),

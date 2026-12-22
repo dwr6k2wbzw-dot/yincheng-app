@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import '../data/vendor_check.dart';
 import '../data/vendor_statement.dart';
+import '../data/vendor_ticks.dart';
 import '../services/file_pick.dart';
 import '../services/vendor_statement_reader.dart';
 import '../theme.dart';
@@ -245,9 +246,7 @@ class _ReviewState extends State<_Review> {
     if (_confirming || !view.ready) return;
     _confirming = true;
     final paper = view.paperOnly;
-    final offerQuick = paper && widget.current.quickSupported && validQuickCents(view.total);
-    var useQuick = false;
-    final replace = widget.current.statement != null;
+    final replace = !paper && widget.current.statement != null;
     var answered = false;
     final yes = await showDialog<bool>(
       context: context,
@@ -259,47 +258,32 @@ class _ReviewState extends State<_Review> {
         }
         return AlertDialog(
           scrollable: true,
-          title: Text(offerQuick ? '這份帳單只有總額' : paper ? '只記下廠商總額？' : replace ? '採用新版帳單？' : '確認帳單明細？'),
+          title: Text(paper ? '這份帳單只有總額' : replace ? '換成這份帳單？' : '確認帳單明細？'),
           content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_target),
             Text(widget.current.vendor, style: _heading),
             _space,
             Text('${_doc!.pages} 頁・${paper ? '只有總額' : '${view.items.length} 筆'}・${_cash(view.total!)}'),
             _space,
-            Text(offerQuick
-                ? '請先核對原件和月份。要按這個金額付款，可帶到應付總額再確認。要逐張核對，請存成紙本總表。'
-                : paper
-                ? '請確認店家、廠商、月份和原件總額。儲存後還要逐張核對紙本。'
+            Text(paper
+                ? '請確認店家、廠商、月份和原件總額。確認後會帶進「廠商請款金額」，馬上看到差多少。'
                 : '請確認店家、廠商、月份及金額與原件相符，全部頁面都已讀到，沒有漏單或重複。'),
-            if (replace) _note('新版會取代目前帳單，變動的明細需要重新核對。', color: AppColors.warn),
-            _note('只更新對帳資料，不會入帳、匯款或完成對帳。'),
+            if (replace) _note('會取代目前的帳單，自己打的勾照樣留著。', color: AppColors.warn),
+            _note('不會入帳、匯款，也不會幫你勾「已核對」。'),
           ]),
           actions: [
             TextButton(key: const Key('statement-cancel'), onPressed: () => answer(false), child: const Text('再檢查')),
             FilledButton(
               key: const Key('statement-import'), onPressed: () => answer(true),
-              child: Text(offerQuick ? '存成紙本總表' : paper ? '確認，只存總額' : '已核對，儲存帳單'),
+              child: Text(paper ? '帶入請款金額' : '確認，開始比對'),
             ),
-            if (offerQuick)
-              FilledButton(
-                key: const Key('statement-quick'),
-                onPressed: () {
-                  if (answered) return;
-                  useQuick = true;
-                  answer(true);
-                },
-                child: const Text('帶到應付總額'),
-              ),
           ],
         );
       },
     );
     if (!mounted) return;
     if (yes == true && identical(_view, view) && ModalRoute.of(context)?.isCurrent == true) {
-      Navigator.of(context).pop(<String, dynamic>{
-        ...view.submit(confirmed: true),
-        if (useQuick) 'use_quick': true,
-      });
+      Navigator.of(context).pop(view.submit(confirmed: true));
     } else {
       _confirming = false;
     }
@@ -318,7 +302,7 @@ class _ReviewState extends State<_Review> {
     ] else ...[
       const Text('同意後，這份檔案會傳到掌燈雲端，使用店家或平台設定的 AI 服務（OpenAI、Gemini 或 Claude），會依拍單規則計入用量。文字 PDF 送文字，掃描、含圖 PDF 或照片可能送整份檔案。'),
       _space,
-      _note('請先確認有權提供檔案。辨識後可以逐筆更正，最後確認才會儲存對帳資料。不同意可返回改用紙本。'),
+      _note('請先確認有權提供檔案。辨識後可以逐筆更正，最後確認才會存。不同意可以返回，自己填請款金額。'),
       if (_error != null) ...[_space, _note(_error!, color: AppColors.warn)],
     ],
   ]));
@@ -329,11 +313,13 @@ class _ReviewState extends State<_Review> {
       'text' => '文字 PDF',
       _ => '掃描 PDF',
     };
-    final comparison = view.comparison;
+    final trial = view.trial;
+    final match = trial == null ? null : VendorBillMatch.of(trial);
+    final book = widget.current.bookCents;
     final old = widget.current.statement;
-    final next = view.trial?.statement;
+    final next = trial?.statement;
     final difference = old != null && next != null ? vendorCheckDiff(old.lines, next.lines) : null;
-    final gap = comparison?.gapCents;
+    final gap = view.ready ? view.total! - book : null;
     final period = doc.month;
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
       SectionCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -364,26 +350,22 @@ class _ReviewState extends State<_Review> {
           Text('廠商總額　${doc.total == null ? '未提供' : _cash(doc.total!)}', style: _heading),
         if (doc.count != null) _note('廠商列出 ${doc.count} 筆'),
         if (view.paperOnly)
-          _note(widget.current.quickSupported && validQuickCents(view.total)
-              ? '沒有逐筆明細，可帶入應付總額或改用紙本核對。'
-              : '沒有逐筆明細，還要翻完紙本才能完成對帳。', color: AppColors.warn)
+          _note('沒有逐筆明細，會把總額帶進「廠商請款金額」。')
         else
           Text('明細 ${view.items.length} 筆・${view.sum == null ? '金額未齊' : _cash(view.sum!)}', style: _heading),
         for (final message in view.blockers) ...[_space, _note(message, color: AppColors.warn)],
-        if (view.blockers.isNotEmpty) _note('可返回換檔案，或改用紙本核對。'),
+        if (view.blockers.isNotEmpty) _note('可以返回換檔案，或自己填請款金額、對紙本。'),
         if (view.unchanged)
           _note('這份帳單已比對，保留原有進度。', color: AppColors.good)
-        else if (comparison != null) ...[
+        else if (gap != null) ...[
           const Divider(height: 24),
-          Text('掌燈進貨　${_cash(comparison.bookCents)}'),
-          if (gap != null && gap != 0)
-            _note('${gap > 0 ? '廠商' : '掌燈'}金額較高 ${_cash(gap.abs())}', color: AppColors.warn),
-          if (!view.paperOnly) Text('比對預覽・相符 ${comparison.matched.length} 筆，待確認 ${comparison.issues.length} 筆'),
+          Text('這裡的進貨　${_cash(book)}'),
+          _note('帳單${gapText(gap)}', color: gap == 0 ? AppColors.good : AppColors.warn),
+          if (match != null) Text(billMatchText(match)),
           if (difference != null) ...[
             _space,
-            _note('新版新增 ${difference.added} 筆・變動 ${difference.changed} 筆・少了 ${difference.removed} 筆',
+            _note('跟上一份比：新增 ${difference.added} 筆・變動 ${difference.changed} 筆・少了 ${difference.removed} 筆',
                 color: AppColors.warn),
-            _note('保留人工配對 ${view.trial!.links.length} 筆、待回覆 ${view.trial!.waits.length} 筆。'),
           ],
         ],
       ])),
@@ -424,7 +406,7 @@ class _ReviewState extends State<_Review> {
       child: Text(_error == null ? '同意傳送這份帳單並辨識' : '同意重新傳送並辨識'),
     );
     if (view.unchanged) return FilledButton(
-      onPressed: () => Navigator.pop(context), child: const Text('回到對帳'),
+      onPressed: () => Navigator.pop(context), child: const Text('回核對頁'),
     );
     return FilledButton(
       key: const Key('statement-review'),

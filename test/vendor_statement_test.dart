@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/vendor_check.dart';
 import 'package:yincheng_ops/data/vendor_statement.dart';
+import 'package:yincheng_ops/data/vendor_ticks.dart';
 
 final _month = DateTime(2026, 11);
 const _name = '範例商行';
@@ -34,8 +35,8 @@ void main() {
     final view = _view(_read());
     expect(view.ready, isTrue);
     expect(view.sum, 10001);
-    expect(view.comparison!.matched, hasLength(2));
-    expect(view.comparison!.gapCents, 0);
+    expect(VendorBillMatch.of(view.trial!).matched, {'1', '2'});
+    expect(view.total, _current.bookCents);
     expect(() => view.submit(confirmed: false), throwsFormatException);
     final data = view.submit(confirmed: true);
     expect(data['lines'], [
@@ -104,7 +105,7 @@ void main() {
         row.row: row.confirm(_month, day: row.date, slip: row.number, amount: row.cents!),
     });
     expect(reviewed.items, hasLength(2));
-    expect(reviewed.comparison!.matched, isEmpty);
+    expect(evaluateVendorCheck(reviewed.trial!).matched, isEmpty);
     final missing = _read({'lines': [_line(1, {'number': ''}), _line(2)]});
     expect(_view(missing).pending.keys, [2]);
   });
@@ -126,18 +127,17 @@ void main() {
     }
   });
 
-  test('只有總額時不得冒充明細、覆蓋原有帳單或紙本資料', () {
+  test('只有總額時只帶進請款金額，不冒充明細、不動原有帳單', () {
     final doc = _read({'lines': [], 'count': null, 'pages': 1, 'page_kinds': ['summary']});
     final view = _view(doc);
     expect(view.sum, isNull);
-    expect(view.submit(confirmed: true), {'paper_only': true, 'total': 10001, 'count': null});
-    expect(view.trial!.statement, isNull);
-    expect(view.comparison!.canFinish, isFalse);
-    expect(_view(doc, current: _view(_read()).trial).ready, isFalse);
-    for (final value in [0, 10001]) {
-      final current = VendorCheck(vendor: _name, month: _month, snapshot: 'v', rows: [], total: value);
-      expect(_view(doc, current: current).ready, isFalse);
-    }
+    expect(view.submit(confirmed: true), {'paper_only': true, 'total': 10001});
+    expect(view.trial, isNull);
+    final withBill = _view(_read()).trial!;
+    expect(_view(doc, current: withBill).submit(confirmed: true), {'paper_only': true, 'total': 10001});
+    expect(withBill.statement!.lines, hasLength(2));
+    final done = VendorCheck(vendor: _name, month: _month, snapshot: 'v', rows: _current.rows, done: true);
+    expect(_view(doc, current: done).ready, isFalse, reason: '已核對的要先取消');
     final blank = _read({'pages': 1, 'lines': [], 'total': null, 'count': null});
     expect(_view(blank, manualTotal: 10001).ready, isFalse);
   });

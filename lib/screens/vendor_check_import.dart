@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../data/vendor_check.dart';
 import '../data/vendor_check_import.dart';
+import '../data/vendor_ticks.dart';
 import '../services/file_pick.dart';
 import '../services/vendor_statement_reader.dart';
 import '../theme.dart';
@@ -61,7 +62,7 @@ class _ImportPage extends StatefulWidget {
   final String storeName, vendor;
   final DateTime month;
   final List<VendorCheckLine> previous;
-  final VendorCheck? current;
+  final VendorCheck current;
   final PickedFile file;
 
   @override
@@ -72,9 +73,7 @@ class _ImportPageState extends State<_ImportPage> {
   VendorCheckTable? _table;
   int? _date, _number, _amount;
   List<VendorCheckLine> _lines = [];
-  VendorCheckResult? _trial;
-  int _keptLinks = 0;
-  int _keptWaits = 0;
+  VendorBillMatch? _match;
   String? _error;
   String _filename = '';
   bool _busy = true, _closing = false;
@@ -122,9 +121,7 @@ class _ImportPageState extends State<_ImportPage> {
 
   void _preview() {
     _lines = [];
-    _trial = null;
-    _keptLinks = 0;
-    _keptWaits = 0;
+    _match = null;
     _error = null;
     if (_date == null || _number == null || _amount == null) {
       _error = '有些欄位看不出來，請指定要核對的欄位。';
@@ -133,14 +130,7 @@ class _ImportPageState extends State<_ImportPage> {
     try {
       final table = _table!;
       final lines = table.lines(widget.month, date: _date!, number: _number!, amount: _amount!);
-      final existing = widget.current;
-      if (existing != null) {
-        // 預覽沿用換版規則。相同明細才能延用人工確認；變動的待回覆項目先提示。
-        final preview = applyVendorCheckDemo(existing, 'import', table.payload(lines));
-        _keptLinks = preview.links.length;
-        _keptWaits = preview.waits.length;
-        _trial = evaluateVendorCheck(preview);
-      }
+      _match = VendorBillMatch.of(applyVendorCheckDemo(widget.current, 'import', table.payload(lines)));
       _lines = lines;
     } on FormatException catch (e) {
       _error = e.message;
@@ -182,7 +172,7 @@ class _ImportPageState extends State<_ImportPage> {
     final replacing = widget.previous.isNotEmpty;
     final diff = vendorCheckDiff(widget.previous, _lines);
     final same = replacing && _lines.isNotEmpty &&
-        widget.current?.statement?.fingerprint == _table?.fingerprint &&
+        widget.current.statement?.fingerprint == _table?.fingerprint &&
         widget.previous.length == _lines.length &&
         _lines.indexed.every((item) {
           final original = widget.previous[item.$1], next = item.$2;
@@ -190,7 +180,6 @@ class _ImportPageState extends State<_ImportPage> {
               original.number == next.number && original.cents == next.cents;
         });
     final total = _lines.fold<int>(0, (n, line) => n + line.cents);
-    final missing = _lines.where((line) => line.normalized.isEmpty).length;
     final note = TextStyle(color: AppColors.muted, height: 1.5);
     return Scaffold(
       appBar: AppBar(title: const Text('確認帳單')),
@@ -237,21 +226,18 @@ class _ImportPageState extends State<_ImportPage> {
                 Text('${_lines.length} 筆・${ntdExact(total / 100)}',
                     style: Theme.of(context).textTheme.titleLarge),
                 const SizedBox(height: 6),
-                if (!same && _trial != null) ...[
-                  Text('預覽・相符 ${_trial!.matched.length} 筆，待確認 ${_trial!.issues.length} 筆'),
-                  if (_trial!.gapCents != 0)
-                    Text('${_trial!.gapCents! > 0 ? '廠商' : '掌燈'}金額較高 ${ntdExact(_trial!.gapCents!.abs() / 100)}',
-                        style: TextStyle(color: AppColors.warn)),
+                if (!same && _match != null) ...[
+                  Text('帳單${gapText(total - widget.current.bookCents)}',
+                      style: TextStyle(color: total == widget.current.bookCents ? AppColors.good : AppColors.warn)),
+                  Text(billMatchText(_match!)),
                 ],
                 if (same)
-                  Text('明細與目前帳單相同，保留原本進度。', style: TextStyle(color: AppColors.good))
+                  Text('明細跟目前的帳單一樣，不用重匯。', style: TextStyle(color: AppColors.good))
                 else if (replacing) ...[
-                  Text('新增 ${diff.added} 筆・變動 ${diff.changed} 筆・少了 ${diff.removed} 筆',
+                  Text('跟上一份比：新增 ${diff.added} 筆・變動 ${diff.changed} 筆・少了 ${diff.removed} 筆',
                       style: TextStyle(color: AppColors.warn)),
-                  Text('新版會保留可確認未變動的人工配對 $_keptLinks 筆、待回覆 $_keptWaits 筆。其他明細重新比對。', style: note),
+                  Text('換成這份之後，自己打的勾照樣留著。', style: note),
                 ],
-                if (missing > 0)
-                  Text('$missing 筆沒有單號，需要手動核對。', style: TextStyle(color: AppColors.warn)),
                 if (!same)
                   Text('請確認這份帳單屬於本店、本期和上方廠商。只儲存檔名、檔案識別碼與核對明細，不上傳原檔，也不會入帳或匯款。', style: note),
                 const Divider(height: 24),
@@ -269,7 +255,7 @@ class _ImportPageState extends State<_ImportPage> {
             _closing = true;
             Navigator.of(context).pop(same ? null : _table!.payload(_lines));
           },
-          child: Text(same ? '回到對帳' : replacing ? '確認採用新版' : '確認廠商與明細，開始比對'),
+          child: Text(same ? '回核對頁' : replacing ? '換成這份帳單' : '確認廠商與明細，開始比對'),
         ),
       ),
     );
