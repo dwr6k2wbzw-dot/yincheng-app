@@ -1210,7 +1210,8 @@ abstract class Repository {
   /// 桌子（客人掃桌上的 QR）
   Future<List<PosTable>> posTables(String storeId);
   /// 新增（[id] 空白）或修改桌子（老闆、店長）；QR 的代號資料庫產生、改不了
-  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true});
+  /// 新增一張（[id] 是 null）；改的時候只送有給的欄位，別台剛停用、剛改名的不會被舊畫面蓋回去（GPT CR-POS-28）
+  Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active});
 }
 
 /// 把資料庫的錯誤訊息轉成店員看得懂的話（資料庫守衛的訊息本來就是中文）

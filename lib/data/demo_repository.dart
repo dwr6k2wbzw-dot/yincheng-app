@@ -12229,7 +12229,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final list = _posOrdersBy.putIfAbsent(storeId, () => _posEmptyStart.contains(storeId) ? <PosOrder>[] : _posSampleOrders(storeId));
     final oid = 'po-${++_posSeq}';
     list.add(PosOrder(
-      id: oid, bizDate: day, number: no, source: source, dine: dine, tableName: tableName,
+      id: oid, bizDate: day, number: no, source: source, dine: dine,
+      // 內用的追加單跟著原單的桌子（同資料庫 0337）
+      tableName: tableName ?? (dine == 'in' ? list.where((o) => o.id == parentId).firstOrNull?.tableName : null),
       total: priced.fold(0, (s, l) => s + l.lineTotal), itemCount: priced.fold(0, (s, l) => s + l.qty),
       note: (note ?? '').trim().isEmpty ? null : note!.trim(),
       guestName: (guestName ?? '').trim().isEmpty ? null : guestName!.trim(),
@@ -12419,10 +12421,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       [...(_posTables[storeId] ?? const <PosTable>[])]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder));
 
   @override
-  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true}) async {
+  Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active}) async {
     _roGuard();
     final list = _posTables.putIfAbsent(storeId, () => []);
-    final n = name.trim();
+    final n = (name ?? list.where((t) => t.id == id).firstOrNull?.name ?? '').trim();
     if (n.isEmpty || n.length > 10) throw Exception('桌名請填 1～10 個字');
     if (list.any((t) => t.name == n && t.id != id)) throw Exception('已經有「$n」這張桌了');
     final old = list.where((t) => t.id == id).firstOrNull;
@@ -12431,7 +12433,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         id: id ?? 'pt-${++_posSeq}',
         name: n,
         tableKey: old?.tableKey ?? 'demotable${(++_posSeq).toString().padLeft(23, '0')}',
-        sortOrder: sortOrder,
-        active: active));
+        sortOrder: sortOrder ?? old?.sortOrder ?? 0,
+        active: active ?? old?.active ?? true));
   }
 }

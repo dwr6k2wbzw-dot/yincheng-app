@@ -5817,7 +5817,10 @@ class SupabaseRepository implements Repository {
           fileOptions: FileOptions(contentType: contentType ?? 'image/jpeg', upsert: false, cacheControl: '31536000'));
     }
     try {
-      await _db.from('pos_items').update({'image_path': path}).eq('id', itemId).eq('store_id', storeId);
+      // 帶打開時的那張：別台剛換過就不蓋（原本後存的蓋過去，前一張的檔案留在那裡沒人刪；GPT CR-POS-32）
+      final q = _db.from('pos_items').update({'image_path': path}).eq('id', itemId).eq('store_id', storeId);
+      final rows = await (oldPath == null ? q.isFilter('image_path', null) : q.eq('image_path', oldPath)).select('id');
+      if (rows.isEmpty) throw const StaleWrite('這樣餐點的照片剛剛被別台換過了，請關掉再打開看最新的');
     } catch (_) {
       if (path != null) {
         try {
@@ -5843,15 +5846,20 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> savePosTable(String storeId, {String? id, required String name, int sortOrder = 0, bool active = true}) async {
+  Future<void> savePosTable(String storeId, {String? id, String? name, int? sortOrder, bool? active}) async {
+    final v = {
+      if (name != null) 'name': name.trim(),
+      if (sortOrder != null) 'sort_order': sortOrder,
+      if (active != null) 'active': active,
+    };
     try {
       if (id == null) {
-        await _db.from('pos_tables').insert({'store_id': storeId, 'name': name.trim(), 'sort_order': sortOrder, 'active': active});
+        await _db.from('pos_tables').insert({'store_id': storeId, ...v});
       } else {
-        await _db.from('pos_tables').update({'name': name.trim(), 'sort_order': sortOrder, 'active': active}).eq('id', id);
+        await _db.from('pos_tables').update(v).eq('id', id);
       }
     } on PostgrestException catch (e) {
-      if (e.code == '23505') throw Exception('已經有「${name.trim()}」這張桌了');
+      if (e.code == '23505') throw Exception('已經有「${name?.trim() ?? ''}」這張桌了');
       rethrow;
     }
   }

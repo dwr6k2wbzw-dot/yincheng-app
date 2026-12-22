@@ -23,6 +23,9 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
   PosSalesReport? _r;
   Object? _err;
   int _seq = 0;
+  // 畫面上的數字是哪幾天的：標題照這個寫，不照「現在的今天」（過了換日時間，標題變成今天、
+  // 數字還是昨天的；GPT CR-POS-37）
+  (DateTime, DateTime) _span = (DateTime(0), DateTime(0));
 
   @override
   void didChangeDependencies() {
@@ -32,7 +35,8 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
 
   Future<void> _load() async {
     final seq = ++_seq;
-    final (from, to) = posSalesRange(_range, bizToday());
+    _span = posSalesRange(_range, bizToday());
+    final (from, to) = _span;
     setState(() {
       _err = null;
       _r = null;
@@ -49,7 +53,13 @@ class _PosSalesScreenState extends State<PosSalesScreen> {
   @override
   Widget build(BuildContext context) {
     final r = _r;
-    final (from, to) = posSalesRange(_range, bizToday());
+    final (from, to) = _span;
+    // 開著放過了換日時間：重讀新的那一段
+    if (r != null && _span != posSalesRange(_range, bizToday())) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _r != null) _load();
+      });
+    }
     return Scaffold(
       appBar: AppBar(title: const Text('銷售分析')),
       body: ListView(

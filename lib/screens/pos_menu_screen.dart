@@ -977,7 +977,7 @@ class _PosMenuScreenState extends State<PosMenuScreen> {
                                 child: TextField(
                                     key: Key('pos-opt-name-$i'),
                                     controller: row.$2,
-                                    maxLength: 20,
+                                    maxLength: 30, // 跟餐點名稱一樣（ops 0337；套餐的選項就是餐點名字，GPT CR-POS-36）
                                     decoration: InputDecoration(
                                         labelText: row.$1.itemId == null ? '選項' : '選項（連到菜單）',
                                         counterText: ''))),

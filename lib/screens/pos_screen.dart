@@ -21,6 +21,7 @@ import '../data/member_perms.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
+import '../services/clock.dart';
 import '../services/voice.dart';
 import '../theme.dart';
 import '../widgets/auto_refresh.dart';
@@ -31,6 +32,7 @@ import '../widgets/read_only.dart';
 import '../widgets/swipe_to_confirm.dart';
 import '../widgets/time_picker24.dart';
 import 'pos_day_sheet.dart';
+import 'pos_menu_screen.dart';
 import 'pos_setup_screen.dart';
 
 export '../widgets/pos_format.dart' show timeText;
@@ -228,6 +230,8 @@ class _PosScreenState extends State<PosScreen>
           list = mergePosOrders(_orders, changed, today);
         }
       }
+      // 整批重抓的那次順便重讀桌子（別台新增、改名、停用的）
+      final tables = didFull ? await _repo.posTables(_store).then<List<PosTable>?>((v) => v, onError: (_) => null) : null;
       if (!mounted) return;
       if (didFull) {
         _lastFull = DateTime.now();
@@ -236,6 +240,7 @@ class _PosScreenState extends State<PosScreen>
       setState(() {
         _takeOrders(list);
         _fails = 0;
+        if (tables != null) _tables = [for (final t in tables) if (t.active || t.id == _tableId) t];
       });
     } catch (_) {
       // 連不上：重畫一次，「連不上」才會出現（Codex P2）；連續 2 次才算
@@ -490,6 +495,13 @@ class _PosScreenState extends State<PosScreen>
       showMessage(context, '電話末碼請填 4 個數字（在「預訂・備註」）', error: true);
       return;
     }
+    // 選項還沒選夠（例如 4 選 3 只選了 2 個）：說是哪一樣、跳到那一行（GPT CR-POS-30）
+    final short = draftOptionProblem(_lines, _menu!);
+    if (short != null && !_unsure) {
+      setState(() => _active = short.index);
+      _say(short.text, color: AppColors.warn, icon: Icons.info_outline);
+      return;
+    }
     final pick = _payPick;
     final pay = pick.method == 'later' ? null : pick.method;
     final total = draftTotal(_lines);
@@ -517,6 +529,13 @@ class _PosScreenState extends State<PosScreen>
         if (!mounted) return;
         setState(() => _sent = retry);
         _say('裝置沒存下訂單，這次沒有送出。請確認瀏覽器儲存空間', color: AppColors.bad, icon: Icons.warning);
+        return;
+      }
+      if (!mounted) return;
+      // 選了桌子：送出前確認桌號沒被別台改過（重新編號之後，舊畫面的 A1 可能已經是別張桌；GPT CR-POS-29）
+      if (plain && !retry && _dine == 'in' && _tableId != null && !await _tableStillSame()) {
+        if (mounted) setState(() => _sent = false);
+        _saveCart().ignore();
         return;
       }
       if (!mounted) return;
@@ -648,6 +667,26 @@ class _PosScreenState extends State<PosScreen>
       }
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 重讀桌子；選的那張還在、還叫原本的名字回 true。改過了就換上新的桌子、請店員重選；讀不到不擋
+  Future<bool> _tableStillSame() async {
+    final id = _tableId;
+    final was = _tables.where((t) => t.id == id).firstOrNull;
+    try {
+      final now = await _repo.posTables(_store);
+      if (!mounted) return false;
+      final cur = now.where((t) => t.id == id && t.active).firstOrNull;
+      if (cur != null && cur.name == was?.name) return true;
+      setState(() {
+        _tables = [for (final t in now) if (t.active) t];
+        _tableId = null;
+      });
+      _say('桌號剛剛改過了，請重新選桌子', color: AppColors.warn, icon: Icons.info_outline, seconds: 6);
+      return false;
+    } catch (_) {
+      return true;
     }
   }
 
@@ -786,8 +825,9 @@ class _PosScreenState extends State<PosScreen>
     _up(() {
       final next = [..._lines];
       final same = next.indexWhere((x) => x.sameAs(u.line));
-      if (same >= 0) {
-        next[same] = next[same].withQty((next[same].qty + u.line.qty).clamp(1, 99));
+      // 一行最多 99 份：加起來超過就各放一行，不要少一份（GPT CR-POS-34）
+      if (same >= 0 && next[same].qty + u.line.qty <= 99) {
+        next[same] = next[same].withQty(next[same].qty + u.line.qty);
       } else {
         next.insert(u.index.clamp(0, next.length), u.line);
       }
@@ -1063,20 +1103,35 @@ class _PosScreenState extends State<PosScreen>
 
   Widget _emptyMenu() {
     final mgr = widget.membership.isManager;
+    // 有餐點、只是全部停用：範本只能用在空的菜單（資料庫會擋），直接帶他去菜單（GPT CR-POS-35）
+    final allOff = _menu!.items.isNotEmpty;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.restaurant_menu, size: 40, color: AppColors.muted),
           const SizedBox(height: 12),
-          const Text('還沒有菜單',
-              style: TextStyle(
+          Text(allOff ? '菜單上的餐點都停用了' : '還沒有菜單',
+              style: const TextStyle(
                   fontSize: AppType.title, fontWeight: AppFont.heading)),
           const SizedBox(height: 6),
-          Text(mgr ? '選擇菜單範本後即可調整售價。' : '請老闆或店長先設定菜單。',
+          Text(allOff
+                  ? (mgr ? '到菜單把要賣的餐點打開就能點單。' : '請老闆或店長到菜單打開。')
+                  : (mgr ? '選擇菜單範本後即可調整售價。' : '請老闆或店長先設定菜單。'),
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.muted)),
-          if (mgr) ...[
+          if (mgr && allOff) ...[
+            const SizedBox(height: 16),
+            FilledButton(
+              key: const Key('pos-open-menu'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => PosMenuScreen(membership: widget.membership)));
+                await _reloadMenu();
+              },
+              child: const Text('打開菜單'),
+            ),
+          ] else if (mgr) ...[
             const SizedBox(height: 16),
             FilledButton(
               key: const Key('pos-setup-start'),
@@ -1140,7 +1195,8 @@ class _PosScreenState extends State<PosScreen>
         color = AppColors.warn;
       } else {
         icon = Icons.check_circle;
-        text = '第 ${l.number} 號已收 ${ntd(l.total)}${l.method == 'cash' || l.method == 'later' ? '' : '（${posPayText(l.method)}）'}'
+        // 先送出、後來改過餐點的：照現在的金額（GPT CR-POS-33：原本寫送出當時的）
+        text = '第 ${l.number} 號已收 ${ntd(o?.total ?? l.total)}${l.method == 'cash' || l.method == 'later' ? '' : '（${posPayText(l.method)}）'}'
             '${change != null && change > 0 ? '，找 ${ntd(change)}' : ''}';
         color = AppColors.good;
         big = change != null && change > 0;
@@ -1553,7 +1609,7 @@ class _PosScreenState extends State<PosScreen>
                       key: const Key('pos-clear'),
                       tooltip:
                           _editing != null || _parent != null ? '不改了' : '清空',
-                      onPressed: _busy || _unsure ? null : _confirmClear,
+                      onPressed: _busy ? null : _confirmClear,
                       icon: const Icon(Icons.close),
                     ),
                   // 手機：點合計打開／收起全部明細（明細平常不佔菜單的位置；老闆 2026-12-17）
@@ -1747,6 +1803,24 @@ class _PosScreenState extends State<PosScreen>
       ].join('・');
 
   Future<void> _confirmClear() async {
+    // 還不確定有沒有送到：也給得走，但先講清楚要去哪裡確認（原本一直連不上就整台卡在這張單；GPT CR-POS-25）
+    if (_unsure) {
+      final ok = await showDialog<bool>(
+          context: context,
+          builder: (c) => AlertDialog(
+                title: const Text('上一張還不確定有沒有送到'),
+                content: const Text('先到「出單」找找有沒有這張單。已經在那裡就不用再送；確定沒有再清掉重點。'),
+                actions: [
+                  TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先留著')),
+                  FilledButton(
+                      key: const Key('pos-clear-unsure'),
+                      onPressed: () => Navigator.pop(c, true),
+                      child: const Text('確定沒有，清掉')),
+                ],
+              ));
+      if (ok != true || !mounted) return;
+      return _clearDraft();
+    }
     if (_lines.length > 1) {
       final ok = await showDialog<bool>(
           context: context,
@@ -1812,15 +1886,10 @@ class _PosScreenState extends State<PosScreen>
                         final now = DateTime.now();
                         final t = await pickTime24(
                             c,
-                            TimeOfDay.fromDateTime(_pickupAt ?? posPickupAfter(now, 15)),
+                            TimeOfDay.fromDateTime(toTaipei(_pickupAt ?? posPickupAfter(now, 15))),
                             help: '客人幾點來拿');
                         if (t == null) return;
-                        var at = DateTime(now.year, now.month, now.day, t.hour, t.minute);
-                        // 選的時間已經過了：當成明天（例如晚上接明天早上的單）
-                        if (at.isBefore(now.subtract(const Duration(minutes: 5)))) {
-                          at = at.add(const Duration(days: 1));
-                        }
-                        _setPickup(at);
+                        _setPickup(posPickupClock(now, t.hour, t.minute));
                         set(() {});
                       },
                     ),

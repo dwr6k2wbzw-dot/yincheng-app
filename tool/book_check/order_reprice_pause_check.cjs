@@ -60,7 +60,7 @@ async function check(removed) {
   await tick();
   env.window.pick('egg');
   el('barGo').onclick();
-  el('onote').value = '少油';
+  el('onote').value = '少油'; el('onote').oninput?.();
   el('send').onclick();
   await tick();
   assert.equal(menus, 2);
