@@ -122,7 +122,9 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       // 月結廠商要重新核對（ops 0342）：帳務切到那個月。等畫面換好（可能剛切店）再說，不要讓上一家店的帳務接走
       final month = DateTime.tryParse(what.split(':').skip(1).firstOrNull ?? '');
       _go('帳務');
-      WidgetsBinding.instance.addPostFrameCallback((_) => ledgerMonthRequest.value = month);
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) => ledgerMonthRequest.value = month)
+        ..ensureVisualUpdate(); // 本來就在帳務、畫面沒有要重畫的時候，也要馬上切過去
       return;
     }
     final owner = m.role == Role.owner;

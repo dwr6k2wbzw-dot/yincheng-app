@@ -381,8 +381,20 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
     if (await openCheckPurchase(context, member, widget.month, _check!, line: line)) await _purchasesChanged();
   }
 
+  /// 以前標過「等廠商回覆」的帳單明細：這一頁沒有這個狀態了，換帳單、移除帳單前先解除，不然會一直卡住
+  Future<bool> _dropWaits() async {
+    for (final row in {..._check!.waits}) {
+      if (!await _send(
+        (v) => v.waits.contains(row)
+            ? _service!.save(v, 'wait', {'row': row, 'waiting': false}, requestId: const Uuid().v4())
+            : Future.value(v),
+      )) return false;
+    }
+    return mounted;
+  }
+
   Future<void> _import() async {
-    if (!await _flush() || !mounted || !_canEdit) return;
+    if (!await _flush() || !mounted || !_canEdit || !await _dropWaits()) return;
     final v = _check!;
     final payload = await showVendorCheckImport(
       context,
@@ -443,7 +455,7 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (ok != true || !mounted || !await _dropWaits()) return;
     await _send(
       (latest) => _service!.save(
           latest,
@@ -713,20 +725,7 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text('進貨合計（${v.rows.length} 筆）')),
-              Text(
-                centsText(v.bookCents),
-                key: const Key('bill-book'),
-                style: const TextStyle(
-                  fontSize: AppType.heading,
-                  fontWeight: AppFont.figure,
-                  fontFeatures: tabular,
-                ),
-              ),
-            ],
-          ),
+          _line('進貨合計（${v.rows.length} 筆）', centsText(v.bookCents), const Key('bill-book'), _figure),
           if (!_fixed(v)) ...[
             const SizedBox(height: 12),
             NumberField(
@@ -748,36 +747,19 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
             ),
           ] else if (bill != null) ...[
             const SizedBox(height: 12),
-            Row(
-              children: [
-                const Expanded(child: Text('廠商請款金額')),
-                Text(
-                  centsText(bill),
-                  key: const Key('bill-billed'),
-                  style: const TextStyle(
-                    fontSize: AppType.heading,
-                    fontWeight: AppFont.figure,
-                    fontFeatures: tabular,
-                  ),
-                ),
-              ],
-            ),
+            _line('廠商請款金額', centsText(bill), const Key('bill-billed'), _figure),
           ],
           if (gap != null) ...[
             const Divider(height: 24),
-            Row(
-              children: [
-                const Expanded(child: Text('差額')),
-                Text(
-                  gap == 0 ? '一樣' : '請款${gap > 0 ? '多' : '少'} ${centsText(gap.abs())}',
-                  key: const Key('bill-gap'),
-                  style: TextStyle(
-                    fontSize: AppType.title,
-                    fontWeight: FontWeight.w600,
-                    color: gap == 0 ? AppColors.good : AppColors.warn,
-                  ),
-                ),
-              ],
+            _line(
+              '差額',
+              gap == 0 ? '一樣' : '請款${gap > 0 ? '多' : '少'} ${centsText(gap.abs())}',
+              const Key('bill-gap'),
+              TextStyle(
+                fontSize: AppType.title,
+                fontWeight: FontWeight.w600,
+                color: gap == 0 ? AppColors.good : AppColors.warn,
+              ),
             ),
             if (hint != null)
               Padding(
@@ -789,6 +771,25 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
       ),
     );
   }
+
+  static const _figure = TextStyle(
+    fontSize: AppType.heading,
+    fontWeight: AppFont.figure,
+    fontFeatures: tabular,
+  );
+
+  /// 左邊名稱、右邊金額：螢幕窄、金額很大時縮小，不會擠出去
+  static Widget _line(String label, String value, Key key, TextStyle style) => Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Flexible(flex: 2, child: Text(label)),
+          const SizedBox(width: 8),
+          Flexible(
+            flex: 3,
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(value, key: key, style: style)),
+          ),
+        ],
+      );
 
   /// 差額剛好是某一張的金額：多半是那一張漏登、重複請款或還沒算到，先看那一張
   String? _gapHint(VendorCheck v, int gap) {

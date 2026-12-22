@@ -549,7 +549,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
               child: Text('本月沒有資料', style: TextStyle(color: AppColors.muted)),
             ),
           for (final c in codes)
-            ListTile(
+            Material(type: MaterialType.transparency, child: ListTile( // 卡片有底色，隔一層才看得到按下去的樣子
               contentPadding: const EdgeInsets.fromLTRB(20, 0, 12, 0),
               title: Text(cats[c] ?? c),
               subtitle: Text('${byCat[c]!.length} 筆',
@@ -578,7 +578,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           p.paidBy != 'petty_cash' &&
                           (_displayAs[p.categoryCode] ?? p.categoryCode) == c
                       : null),
-            ),
+            )),
           const SizedBox(height: 4),
         ],
       ]),

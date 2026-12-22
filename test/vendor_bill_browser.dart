@@ -229,6 +229,8 @@ void registerVendorBillBrowserTests() {
           {'row': 4, 'date': '2026-11-20', 'number': '0009', 'cents': 30000},
         ],
       }, requestId: 'import');
+      // 舊畫面標過「等廠商回覆」的，這一頁沒有這個狀態：照樣移除得掉
+      await service.save(await service.load(_vendor), 'wait', {'row': 4, 'waiting': true}, requestId: 'wait');
       await _again(tester);
       expect([_seen(tester, 'test-1'), _seen(tester, 'test-2'), _seen(tester, 'test-3')], [true, false, true]);
       expect(find.text(r'帳單上是 $900'), findsOneWidget);
