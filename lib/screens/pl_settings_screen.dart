@@ -456,6 +456,12 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
   }
 
   // ---------------------------------------------------------------- 每月固定支出
+  /// 這筆要不要提醒還沒選會計科目。公版：沒在用會計科目的店不提醒（每一列都橘字，看起來像出錯；跟總覽同一套，驗收 2026-12-22）
+  bool _missingAccount(RecurringExpenseItem it) =>
+      _accounts.isNotEmpty &&
+      _accountOf(it.accountId) == null &&
+      (!AppConfig.selfSignup || _recurring.any((x) => x.accountId != null));
+
   Future<void> _editRecurring(RecurringExpenseItem? it, {String? presetName, DateTime? fromMonth}) async {
     final isNew = it == null;
     final name = TextEditingController(text: it?.name ?? presetName ?? '');
@@ -1194,13 +1200,12 @@ class _PlSettingsScreenState extends State<PlSettingsScreen> {
                           Text(it.name,
                               style: const TextStyle(fontSize: AppType.body)),
                           Text(
-                              '${ExpenseItem.categoryLabels[it.category] ?? it.category}・${_accountOf(it.accountId)?.name ?? (_accounts.isEmpty ? '' : '未選會計科目')}',
+                              [
+                                ExpenseItem.categoryLabels[it.category] ?? it.category,
+                                if (_accountOf(it.accountId)?.name case final name?) name else if (_missingAccount(it)) '未選會計科目',
+                              ].join('・'),
                               style: TextStyle(
-                                  color: _accounts.isNotEmpty &&
-                                          _accountOf(it.accountId) == null
-                                      ? AppColors.warn
-                                      : AppColors.muted,
-                                  fontSize: AppType.caption)),
+                                  color: _missingAccount(it) ? AppColors.warn : AppColors.muted, fontSize: AppType.caption)),
                         ]),
                   ),
                   Text(ntd(it.amountFor(now)),
