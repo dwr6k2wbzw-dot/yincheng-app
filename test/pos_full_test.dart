@@ -1,0 +1,318 @@
+// 全螢幕的點單（店裡的平板取代出單機，老闆 2026-12-22）：看單是大字單子、「點單／看單」兩顆鈕在同一個位置、
+// 完成可以復原、點完單自己回看單、字級記在這台、手機寬度一張一張往下排、一般畫面的「全螢幕」進出。
+// AppState 會載入網頁專用的程式，要用瀏覽器跑：
+//   flutter test --platform chrome test/pos_full_test.dart
+@TestOn('browser')
+library;
+
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:yincheng_ops/app_state.dart';
+import 'package:yincheng_ops/data/demo_repository.dart';
+import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/pos.dart';
+import 'package:yincheng_ops/screens/pos_screen.dart';
+import 'package:yincheng_ops/theme.dart';
+
+const _store = 'pos-full-st';
+
+/// 示範資料的等待、換頁動畫都走完
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 3; i++) {
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 40)));
+    await tester.pump(const Duration(milliseconds: 300));
+  }
+}
+
+Future<void> _pump(WidgetTester tester,
+    {Size size = const Size(1180, 820), Map<String, Object> prefs = const {}, bool full = true, Widget? home}) async {
+  SharedPreferences.setMockInitialValues(prefs);
+  await initializeDateFormatting('zh_TW');
+  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = 2;
+  addTearDown(tester.view.reset);
+  final repo = DemoRepository();
+  await tester.runAsync(() => repo.signIn('owner@demo', 'demo'));
+  final state = AppState(repo);
+  final m = Membership(storeId: _store, storeName: '示範早餐', role: Role.owner, displayName: '示範');
+  await tester.pumpWidget(AppScope(
+      state: state,
+      child: MaterialApp(
+          theme: buildTheme(StorePalette.gold),
+          home: home ?? (full ? PosScreen(membership: m, full: true) : Scaffold(body: PosScreen(membership: m))))));
+  await _settle(tester);
+}
+
+double _size(WidgetTester tester, Finder f) => tester.widget<Text>(f).style!.fontSize!;
+
+void main() {
+  testWidgets('平板：一進來就是看單，一張單一欄、整欄高，字夠大', (tester) async {
+    await _pump(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget);
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+    // 範例：2 號（已收）、3 號（還沒收）在做；1 號已經完成，不在進行中
+    expect(find.byKey(const Key('pos-order-2')), findsOneWidget);
+    expect(find.byKey(const Key('pos-order-3')), findsOneWidget);
+    expect(find.byKey(const Key('pos-order-1')), findsNothing);
+    expect(_size(tester, find.byKey(const Key('pos-ticket-no-2'))), greaterThanOrEqualTo(56), reason: '取餐號最大');
+    expect(_size(tester, find.text('豬肉堡')), greaterThanOrEqualTo(24), reason: '品名比一般卡片大');
+    final a = tester.getRect(find.byKey(const Key('pos-order-2')));
+    final b = tester.getRect(find.byKey(const Key('pos-order-3')));
+    expect(a.top, b.top, reason: '排成一排');
+    expect(b.left, greaterThan(a.right));
+    expect(a.height, greaterThan(500), reason: '整欄高');
+    // 還沒收錢的多一顆收現；收過的只有完成
+    expect(find.byKey(const Key('pos-cash-3')), findsOneWidget);
+    expect(find.byKey(const Key('pos-cash-2')), findsNothing);
+    expect(find.byKey(const Key('pos-done-2')), findsOneWidget);
+    expect(find.textContaining('製作中 2 張'), findsOneWidget, reason: '上面那一列寫還有幾張在做');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('完成：單子收起來，上面那一列可以復原', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('pos-done-2')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-order-2')), findsNothing);
+    expect(find.textContaining('第 2 號完成了'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pos-flash-undo')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-order-2')), findsOneWidget);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('點單／看單：兩顆鈕兩個畫面都在同一個位置', (tester) async {
+    await _pump(tester);
+    final before = tester.getRect(find.byKey(const Key('pos-mode')));
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing);
+    expect(find.byKey(const Key('pos-item-pi-egg')), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('pos-mode'))), before);
+    await tester.tap(find.byKey(const Key('pos-mode-board')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+  });
+
+  testWidgets('點完單：先看得到收多少，放著幾秒自己回看單，剛點的那張在上面', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-item-pi-egg')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pos-checkout')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing, reason: '先留在點單');
+    expect(find.textContaining('第 4 號已收'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 7));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget, reason: '放著 6 秒自己回看單');
+    expect(find.byKey(const Key('pos-order-4')), findsOneWidget);
+  });
+
+  testWidgets('這台關掉「點完單自己回看單」：送出後留在點單', (tester) async {
+    await _pump(tester, prefs: {'pos_back_$_store': false});
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-item-pi-egg')));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('pos-checkout')));
+    await _settle(tester);
+    await tester.pump(const Duration(seconds: 50));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing);
+    expect(find.byKey(const Key('pos-item-pi-egg')), findsOneWidget);
+  });
+
+  testWidgets('點到一半：放再久也不會自己切走', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-item-pi-egg')));
+    await tester.pump(const Duration(seconds: 90));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing);
+    expect(find.byKey(const Key('pos-checkout')), findsOneWidget);
+  });
+
+  testWidgets('字大一點：一排少一張、字變大，這台記著', (tester) async {
+    await _pump(tester);
+    final before = _size(tester, find.byKey(const Key('pos-ticket-no-2')));
+    await tester.tap(find.byKey(const Key('pos-full-menu')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-font-up')));
+    await _settle(tester);
+    expect(_size(tester, find.byKey(const Key('pos-ticket-no-2'))), greaterThan(before * 1.3));
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    expect(p!.getInt('pos_cols_$_store'), 2);
+  });
+
+  testWidgets('手機寬度：單子一張一張往下排，不會擠爆', (tester) async {
+    await _pump(tester, size: const Size(390, 844));
+    final a = tester.getRect(find.byKey(const Key('pos-order-2')));
+    final b = tester.getRect(find.byKey(const Key('pos-order-3')));
+    expect(b.top, greaterThanOrEqualTo(a.bottom));
+    expect(a.width, greaterThan(350));
+    expect(find.byKey(const Key('pos-tab-unpaid')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手機橫放（螢幕很矮）：整欄高的單子放不下，改成往下排，不會擠爆', (tester) async {
+    await _pump(tester, size: const Size(844, 390));
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+    final a = tester.getRect(find.byKey(const Key('pos-order-2')));
+    expect(a.width, lessThanOrEqualTo(560));
+    expect(a.height, greaterThan(200), reason: '單子照內容的高度，不被壓扁');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('待收款也是大字單子：已經完成、只差收錢的標紅，只剩「收現」一顆', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.byKey(const Key('pos-tab-unpaid')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsOneWidget);
+    // 1 號出餐了還沒收、3 號還在做也還沒收
+    expect(find.byKey(const Key('pos-order-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-order-3')), findsOneWidget);
+    expect(find.byKey(const Key('pos-cash-1')), findsOneWidget);
+    expect(find.byKey(const Key('pos-done-1')), findsNothing, reason: '已經完成的不再有完成鈕');
+    expect(find.byKey(const Key('pos-done-3')), findsOneWidget);
+    expect(find.text('已完成、還沒收錢'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('pos-cash-1')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-order-1')), findsNothing, reason: '收了錢就離開待收款');
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('示範點餐頁送出的單：進來是等接單、排最前面；按接單後回到隊伍裡，做到哪寫回給客人那一頁', (tester) async {
+    final sent = jsonEncode([
+      {
+        'v': 'guest-key-1',
+        'dine': 'out',
+        'table': null,
+        'items': [
+          {'name': '紅茶', 'qty': 1, 'unit': 20, 'total': 20, 'note': null, 'options': [{'group': '冰塊', 'name': '去冰', 'price': 0}]},
+          {'name': '豆漿', 'qty': 2, 'unit': 20, 'total': 40, 'note': null, 'options': <Object>[]},
+        ],
+        'note': null,
+        'guest': {'name': '陳小姐', 'tail': '5678'},
+        'pickup_at': null,
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      }
+    ]);
+    await _pump(tester, prefs: {'zg_demo_qr': sent});
+    expect(find.byKey(const Key('pos-order-4')), findsOneWidget, reason: '接在範例單後面是 4 號');
+    expect(find.byKey(const Key('pos-accept-4')), findsOneWidget);
+    expect(find.textContaining('1 張掃碼新單等你接單'), findsOneWidget);
+    expect(find.textContaining('陳小姐'), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
+        lessThan(tester.getRect(find.byKey(const Key('pos-order-2'))).left),
+        reason: '等接單的排最前面');
+    await tester.tap(find.byKey(const Key('pos-accept-4')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-accept-4')), findsNothing);
+    expect(find.byKey(const Key('pos-done-4')), findsOneWidget);
+    expect(tester.getRect(find.byKey(const Key('pos-order-4'))).left,
+        greaterThan(tester.getRect(find.byKey(const Key('pos-order-3'))).left),
+        reason: '接單後照先後排在後面');
+    await tester.pump(const Duration(seconds: 11)); // 下一次自動更新會把狀態寫回去
+    await _settle(tester);
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    final state = jsonDecode(p!.getString('zg_demo_qr_state')!) as Map;
+    expect((state['guest-key-1'] as Map)['number'], 4);
+    expect((state['guest-key-1'] as Map)['status'], 'open');
+    expect((jsonDecode(p.getString('zg_demo_qr_next')!) as Map)['n'], 5, reason: '客人那一頁下一張會是 5 號');
+  });
+
+  testWidgets('這台記著全螢幕、上次點到一半：重開自己回全螢幕，點到一半的單還在（不會被空的蓋掉；Codex P1）', (tester) async {
+    final cart = jsonEncode({
+      'key': 'k-half',
+      'lines': [const PosDraftLine(itemId: 'pi-egg', name: '原味蛋餅', unitPrice: 30).toSaved()],
+      'dine': null,
+      'source': 'counter',
+      'guest': '',
+      'tail': '',
+      'note': '',
+    });
+    await _pump(tester, full: false, prefs: {'pos_full_$_store': true, 'pos_cart_$_store': cart});
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget, reason: '自己回全螢幕');
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    expect(p!.getString('pos_cart_$_store'), isNotNull, reason: '手機裡存的購物車沒被清掉');
+    await tester.tap(find.byKey(const Key('pos-mode-counter')));
+    await _settle(tester);
+    expect(find.textContaining('現金收訖 \$30'), findsOneWidget, reason: '點到一半的那一樣還在');
+  });
+
+  testWidgets('全螢幕裡改單改到一半按離開：先問要不要放棄；留下來繼續改，離開才回一般畫面（Codex P2）', (tester) async {
+    await _pump(tester, full: false);
+    await tester.tap(find.byKey(const Key('pos-full-open')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-more-3')));
+    await _settle(tester);
+    await tester.tap(find.text('改單'));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-rail')), findsNothing, reason: '改單在點單那一邊');
+    await tester.tap(find.byKey(const Key('pos-full-exit')));
+    await _settle(tester);
+    expect(find.text('還沒儲存，要離開嗎？'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('unsaved-stay')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget, reason: '留下來：還在全螢幕');
+    await tester.tap(find.byKey(const Key('pos-full-exit')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('unsaved-leave')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing);
+    expect(find.byKey(const Key('pos-view')), findsOneWidget);
+  });
+
+  testWidgets('全螢幕開著時老闆改了這個人的權限：今日金額跟著藏；點單頁被關掉，全螢幕也跟著關（Codex P1）', (tester) async {
+    Membership who(Role role, [Map<String, bool> perms = const {}]) =>
+        Membership(storeId: _store, storeName: '示範早餐', role: role, displayName: '示範', perms: perms);
+    final member = ValueNotifier<Membership?>(who(Role.owner));
+    await _pump(tester,
+        home: Scaffold(
+            body: ValueListenableBuilder<Membership?>(
+                valueListenable: member,
+                builder: (_, m, __) =>
+                    m == null ? const SizedBox.shrink() : PosScreen(key: const ValueKey('pos-emb'), membership: m))));
+    await tester.tap(find.byKey(const Key('pos-full-open')));
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-full-menu')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-day')), findsOneWidget, reason: '老闆看得到今日金額');
+    await tester.tapAt(const Offset(10, 400)); // 點旁邊關掉選單
+    await _settle(tester);
+    member.value = who(Role.manager, const {'revenue': false});
+    await _settle(tester);
+    await tester.tap(find.byKey(const Key('pos-full-menu')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-day')), findsNothing, reason: '營收被關掉：今日金額跟著藏');
+    await tester.tapAt(const Offset(10, 400));
+    await _settle(tester);
+    member.value = null;
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing, reason: '點單頁不見了，全螢幕跟著關');
+  });
+
+  testWidgets('一般畫面：按「全螢幕」蓋上來、這台記著；按離開回來、記號清掉', (tester) async {
+    await _pump(tester, full: false);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing);
+    expect(find.text('點單'), findsWidgets, reason: '切換鈕叫點單、看單');
+    await tester.tap(find.byKey(const Key('pos-full-open')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsOneWidget);
+    final p = await tester.runAsync(SharedPreferences.getInstance);
+    expect(p!.getBool('pos_full_$_store'), isTrue);
+    await tester.tap(find.byKey(const Key('pos-full-exit')));
+    await _settle(tester);
+    expect(find.byKey(const Key('pos-full-bar')), findsNothing);
+    expect(find.byKey(const Key('pos-view')), findsOneWidget);
+    expect(p.getBool('pos_full_$_store'), isNull);
+  });
+}

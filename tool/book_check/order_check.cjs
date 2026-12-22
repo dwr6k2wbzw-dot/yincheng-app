@@ -59,12 +59,12 @@ async function page(b, url, routes) {
     await p.fill('#gtail', '1234');
     await p.locator('#send').click();
     await p.waitForSelector('.num');
-    ok((await p.locator('.num').textContent()) === '1', '送出後看到取餐號 1');
+    ok((await p.locator('.num').textContent()) === '4', '送出後看到取餐號 4（接在示範版 App 的範例單後面）');
     ok((await p.locator('.state').textContent()).includes('等店家確認'), '狀態寫等店家確認');
     ok(p.url().includes('v='), '網址帶查看代號');
     await p.locator('#again').click();
     await p.waitForSelector('#mine');
-    ok((await p.locator('#mine').textContent()).includes('1 號'), '回菜單看得到剛剛那張');
+    ok((await p.locator('#mine').textContent()).includes('4 號'), '回菜單看得到剛剛那張');
     await p.close();
   }
 

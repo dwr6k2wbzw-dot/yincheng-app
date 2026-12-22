@@ -482,6 +482,24 @@ window.ycSpeak = function (text) {
 };
 window.ycSpeakStop = function () { try { window.speechSynthesis.cancel(); } catch (e) {} };
 window.ycIsSpeaking = function () { try { return !!window.speechSynthesis.speaking; } catch (e) { return false; } };
+// 螢幕不要自己關（全螢幕的點單，老闆 2026-12-22：平板放店裡取代出單機）。切到別的 App 再回來，瀏覽器會自己放掉，要再要一次
+(function () {
+  var want = false, lock = null;
+  function ask() {
+    if (!want || lock || document.hidden || !navigator.wakeLock) return;
+    navigator.wakeLock.request('screen').then(function (l) {
+      lock = l;
+      l.addEventListener('release', function () { if (lock === l) lock = null; });
+      if (!want) { try { l.release(); } catch (e) {} }
+    }, function () {});
+  }
+  window.ycWakeLock = function (on) {
+    want = !!on;
+    if (want) { ask(); return; }
+    if (lock) { try { lock.release(); } catch (e) {} lock = null; }
+  };
+  document.addEventListener('visibilitychange', ask);
+})();
 // App 新版本檢查（小鈴鐺）：deploy.yml 會寫入 window.ycBuild 與 version.txt，兩者不同就代表有新版
 window.ycCheckUpdate = async function () {
   try {

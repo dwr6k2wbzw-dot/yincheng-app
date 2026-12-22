@@ -162,7 +162,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                   style: TextStyle(
                       fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              Text('請確認範例售價，取消勾選不賣的餐點。星號代表櫃檯首頁常用餐點。',
+              Text('請確認範例售價，取消勾選不賣的餐點。星號代表點單第一頁的常用餐點。',
                   style: TextStyle(color: AppColors.muted)),
               for (final c in cats) ...[
                 const SizedBox(height: 16),
@@ -228,7 +228,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
       ),
       IconButton(
         key: Key('pos-fav-${it.name}'),
-        tooltip: fav ? '常用（放櫃檯第一頁）' : '設成常用',
+        tooltip: fav ? '常用（放點單第一頁）' : '設成常用',
         icon: Icon(fav ? Icons.star : Icons.star_border,
             color: fav ? AppColors.primary : AppColors.muted),
         onPressed: active ? () => _edit(it.id, 'featured', !fav) : null,
@@ -301,7 +301,7 @@ class PosHabitsForm extends StatelessWidget {
             contentPadding: EdgeInsets.zero,
             value: false,
             title: Text('吃完、取餐再收'),
-            subtitle: Text('先送單，再到「出單 → 待收款」收款。'),
+            subtitle: Text('先送單，再到「看單 → 待收款」收款。'),
           ),
         ]),
       ),
