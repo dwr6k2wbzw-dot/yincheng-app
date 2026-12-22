@@ -782,10 +782,9 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
   static Widget _line(String label, String value, Key key, TextStyle style) => Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Flexible(flex: 2, child: Text(label)),
+          Flexible(child: Text(label)),
           const SizedBox(width: 8),
           Flexible(
-            flex: 3,
             child: FittedBox(fit: BoxFit.scaleDown, child: Text(value, key: key, style: style)),
           ),
         ],
