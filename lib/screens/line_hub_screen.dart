@@ -230,7 +230,7 @@ class _LineHubScreenState extends State<LineHubScreen> {
               Padding(
                 key: const Key('line-group-scope'),
                 padding: const EdgeInsets.only(bottom: 8),
-                child: Text(lineGroupScopeText(AppScope.of(context).staffMoney),
+                child: Text(lineGroupScopeText(staffMoney: AppScope.of(context).staffMoney, pos: AppScope.of(context).isPosMode(_store)),
                     style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
               ),
             SwitchListTile(
