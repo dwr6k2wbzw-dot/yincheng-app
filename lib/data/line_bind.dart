@@ -24,3 +24,10 @@ class LineBindCode {
 
   bool expired(DateTime now) => !expiresAt.isAfter(now);
 }
+
+/// 公版：群組裡 @機器人 問得到什麼（ops 0350 資料庫照這個擋，改一邊要一起改）。
+/// 店家開了「正職看得到營收和進貨成本」，群組裡就問得到營業額、進貨。
+String lineGroupScopeText(bool staffMoney) => staffMoney
+    ? '群組裡每個人都能 @它 問：訂位、班表、交接、庫存、營業額、進貨（因為你開了「正職看得到營收和進貨成本」）。'
+        '客人電話、廠商帳號、房租人事只回答老闆、店長的私訊。'
+    : '群組裡每個人都能 @它 問：訂位、班表、交接、庫存。營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊。';

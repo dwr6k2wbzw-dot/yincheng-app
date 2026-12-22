@@ -24,4 +24,14 @@ void main() {
       expect(c.expired(now.add(const Duration(minutes: 9, seconds: 5))), isTrue);
     });
   });
+
+  // ops 0350（資安檢查 2026-12-22）：資料庫照「正職看得到營收和進貨成本」決定群組問不問得到金額，畫面要說一樣的話
+  test('公版：群組裡問得到什麼，照「正職看得到營收和進貨成本」寫', () {
+    final off = lineGroupScopeText(false), on = lineGroupScopeText(true);
+    expect(off, contains('訂位、班表、交接、庫存。'));
+    expect(off, contains('營業額、成本、客人電話、廠商帳號只回答老闆、店長的私訊'));
+    expect(on, contains('庫存、營業額、進貨'));
+    expect(on, contains('正職看得到營收和進貨成本'));
+    expect(on, contains('客人電話、廠商帳號、房租人事只回答老闆、店長的私訊'));
+  });
 }

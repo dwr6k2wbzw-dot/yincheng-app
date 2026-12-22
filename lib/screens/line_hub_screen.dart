@@ -225,6 +225,14 @@ class _LineHubScreenState extends State<LineHubScreen> {
                 child: const Text('產生代碼'),
               ),
             ),
+            // ops 0350：群組裡問得到什麼先講清楚（LINE 群組裡有誰 App 管不到）。兩家店照老闆的決定，全部可問
+            if (AppConfig.selfSignup)
+              Padding(
+                key: const Key('line-group-scope'),
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Text(lineGroupScopeText(AppScope.of(context).staffMoney),
+                    style: TextStyle(fontSize: AppType.small, color: AppColors.muted, height: 1.5)),
+              ),
             SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: on,
