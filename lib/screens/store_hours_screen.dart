@@ -369,9 +369,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       rs = await repo.reservationSettings(store);
     } catch (_) {}
     final any = days.values.first.first;
-    final out = rs == null
-        ? const <int, List<String>>{}
-        : slotsOutsideByDay(rs, StoreHours(closed: closed, open: any.$1, close: any.$2, days: days));
+    final hours = StoreHours(closed: closed, open: any.$1, close: any.$2, days: days);
+    final out = rs == null ? const <int, List<String>>{} : slotsOutsideByDay(rs, hours);
     Map<int, List<String>>? kept;
     if (out.isNotEmpty && mounted) {
       final without = weekdaySlotsWithout(rs!, out);
@@ -381,7 +380,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
           title: const Text('有訂位時段在營業時間外'),
           content: SingleChildScrollView(
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              for (final e in out.entries) Text('${weekdayName(e.key)}：${e.value.join('、')}'),
+              for (final l in {for (final v in out.values) v.join('、')})
+                Text('${weekdaysLabel([for (final e in out.entries) if (e.value.join('、') == l) e.key])}：$l'),
               const SizedBox(height: 8),
               Text(without == null
                   ? '客人還訂得到。有一天的時段全部都在外面，請到「訂位設定」重新設時段。'
@@ -412,7 +412,13 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         widget.onDaySlotsRemoved?.call(out);
       }
       if (!mounted) return;
-      showMessage(context, kept != null ? '已儲存，營業時間外的訂位時段也拿掉了' : '已儲存營業時間與公休', top: true);
+      // 有一段（例如新加的中午）一個訂位時段都沒有：客人看得到有營業、卻訂不到，講清楚去哪裡加
+      final empty = rs == null || !rs.enabled ? const <HoursPart>[] : partsWithoutSlots(rs, hours);
+      if (empty.isNotEmpty) {
+        showMessage(context, '已儲存。${partsText(empty)} 還沒有訂位時段，要收這段的訂位，到「訂位設定」加時段。');
+      } else {
+        showMessage(context, kept != null ? '已儲存，營業時間外的訂位時段也拿掉了' : '已儲存營業時間與公休', top: true);
+      }
       Navigator.pop(context, r);
     } catch (e) {
       if (!mounted) return;
@@ -462,7 +468,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
             key: Key('hours-row-$d'),
             contentPadding: EdgeInsets.zero,
             minTileHeight: 48,
-            leading: SizedBox(width: 40, child: Text(weekdayName(d), style: const TextStyle(fontWeight: AppFont.label))),
+            leading: SizedBox(width: 40, child: Text(weekdayName(d), style: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.label))),
             title: Text(
                 _closed.contains(d)
                     ? '公休'
@@ -658,16 +664,19 @@ class _DayHoursSheetState extends State<_DayHoursSheet> {
     Navigator.pop(context, (days: {widget.day, ..._also}, parts: parts));
   }
 
-  Widget _time(int i, int k) => Expanded(
-        child: OutlinedButton(
-          key: Key('hours-part-$i-${k == 0 ? 'open' : 'close'}'),
-          onPressed: () => _set(i, k),
-          child: Text(
-              '${k == 0 ? '開門' : '打烊'} ${_parts[i][k] ?? '—'}'
-              '${k == 1 && _parts[i][0] != null && _parts[i][1] != null && _parts[i][1]!.compareTo(_parts[i][0]!) < 0 ? '（隔天）' : ''}',
-              style: const TextStyle(fontFeatures: tabular)),
-        ),
-      );
+  Widget _time(int i, int k) {
+    final [o, c] = _parts[i];
+    final next = k == 1 && o != null && c != null && c.compareTo(o) < 0;
+    return Expanded(
+      child: OutlinedButton(
+        key: Key('hours-part-$i-${k == 0 ? 'open' : 'close'}'),
+        style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 12)),
+        onPressed: () => _set(i, k),
+        child: Text('${k == 0 ? '開門' : '打烊'}${next ? ' 隔天' : ''} ${_parts[i][k] ?? '選時間'}',
+            maxLines: 1, style: const TextStyle(fontFeatures: tabular)),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => SafeArea(

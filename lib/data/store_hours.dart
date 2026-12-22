@@ -257,6 +257,25 @@ Map<int, List<String>> slotsOutsideByDay(ReservationSettings s, StoreHours h) {
   return out;
 }
 
+/// 有營業、卻一個訂位時段都沒有的那幾段（例如新加了中午，時段還只有晚上）：存好後提醒去加
+List<HoursPart> partsWithoutSlots(ReservationSettings s, StoreHours h) {
+  final out = <HoursPart>{};
+  for (var d = 1; d <= 7; d++) {
+    for (final p in h.partsOn(d)) {
+      final o = minutesOf(p.$1);
+      var c = minutesOf(p.$2);
+      if (c <= o) c += 1440;
+      final any = (s.weekdaySlotTimes[d] ?? s.slots).any((t) {
+        var m = minutesOf(t);
+        if (m < o) m += 1440;
+        return m >= o && m < c;
+      });
+      if (!any) out.add(p);
+    }
+  }
+  return out.toList()..sort((a, b) => a.$1.compareTo(b.$1));
+}
+
 /// 那幾天拿掉營業時間外的時段後，「依星期另外設」要存的樣子；有一天一個都不剩＝null（請店家自己重設）
 Map<int, List<String>>? weekdaySlotsWithout(ReservationSettings s, Map<int, List<String>> drop) {
   final out = {for (final e in s.weekdaySlotTimes.entries) e.key: [...e.value]};
