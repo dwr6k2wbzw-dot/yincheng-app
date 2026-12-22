@@ -184,7 +184,7 @@ void registerVendorLedgerBrowserTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('ledger-tick-all')));
       await tester.pumpAndSettle();
-      expect(find.text('把 2 家都勾成已核對？'), findsOneWidget);
+      expect(find.text('全部 2 家打勾？'), findsOneWidget);
       expect(find.textContaining(r'共 $1,700'), findsOneWidget);
       await tester.tap(find.byKey(const Key('ledger-tick-all-go')));
       await tester.pumpAndSettle();

@@ -373,7 +373,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: Text('把 ${items.length} 家都勾成已核對？'),
+        title: Text('全部 ${items.length} 家打勾？'),
         content: Text([
           '會照進貨金額列入 ${d.month.month} 月的待匯款，共 ${centsText(total)}。請款單都對過了再勾。',
           if (look.isNotEmpty) '${look.map((v) => '「${v.vendor}」').join('')}金額對不起來或剛變過，不會一起勾，請點進去看。',
@@ -791,6 +791,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     if (v.changed) {
       return ('$whole${v.fromCents == null || v.fromCents == v.cents ? '進貨改過' : '進貨從 ${centsText(v.fromCents!)} 變成 ${centsText(v.cents)}'}，請重新核對', true);
     }
+    if (v.count == 0 && v.billCents == null) return ('還沒對完，點進去看', true);
     final seen = v.seen > 0 && v.count > 0 ? '已對 ${v.seen}／${v.count} 張' : '';
     if (v.needsLook) return ('$whole請款 ${centsText(v.billCents!)}，${gapText(v.gap!)}${seen.isEmpty ? '' : '・$seen'}', true);
     final parts = [if (whole.isNotEmpty) whole.substring(0, whole.length - 1), if (seen.isNotEmpty) seen];

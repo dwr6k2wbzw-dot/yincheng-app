@@ -295,6 +295,22 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
     if (ok) showMessage(context, '已取消核對，待匯款也先拿掉了', top: true);
   }
 
+  /// 存過請款金額，或以前對紙本留下的總額、張數、多出來的單
+  static bool _hasBill(VendorCheck v) => (v.quickCents ?? v.quickDraftCents ?? v.total ?? v.count) != null || v.extras.isNotEmpty;
+
+  /// 這個月沒有登記進貨、也不用付：請款金額拿掉，整家就從帳務的清單上消失
+  Future<void> _drop() async {
+    if (_confirming || storeReadOnly(context)) return;
+    _billTimer?.cancel();
+    setState(() => _confirming = true);
+    final ok = await _send(
+      (v) => _hasBill(v) ? _service!.save(v, 'quick_clear', const {}, requestId: const Uuid().v4()) : Future.value(v),
+    );
+    if (!mounted) return;
+    setState(() => _confirming = false);
+    if (ok) _leave('「${widget.vendor}」從 ${widget.month.month} 月的清單拿掉了');
+  }
+
   /// 離開前把還沒存的都存好
   Future<void> _leave([String? said]) async {
     if (_leaving) return;
@@ -972,53 +988,60 @@ class _VendorBillScreenState extends State<VendorBillScreen> {
     } else {
       final bill = _typed;
       final book = wholeCents(v.bookCents), differs = bill != null && bill != book;
-      if (v.rows.isEmpty && !differs) return null;
-      final wide = FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(50),
-      );
-      final both = v.rows.isNotEmpty && _owner; // 兩顆並排時字才分兩行
-      final byBook = v.rows.isEmpty
-          ? null
+      final none = v.rows.isEmpty;
+      final drop = none && v.statement == null && !v.locked && (differs || _hasBill(v)); // 有電子帳單的，先從右上角移除
+      if (none && !differs && !drop) return null;
+      const tall = Size.fromHeight(50);
+      final both = differs && _owner && (drop || !none); // 兩顆並排時字才分兩行
+      final first = none
+          ? !drop
+              ? null
+              : OutlinedButton(
+                  key: const Key('bill-drop'),
+                  onPressed: _confirming ? null : _drop,
+                  style: OutlinedButton.styleFrom(minimumSize: tall),
+                  child: Text(
+                    both ? '不用付\n拿掉這家' : '不用付，拿掉這家',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(height: 1.3),
+                  ),
+                )
           : differs
               ? OutlinedButton(
                   key: const Key('bill-by-book'),
                   onPressed: _confirming ? null : _confirm,
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size.fromHeight(50),
-                  ),
+                  style: OutlinedButton.styleFrom(minimumSize: tall),
                   child: _pay('照進貨付', centsText(book), both),
                 )
               : FilledButton(
                   key: const Key('bill-confirm'),
                   onPressed: _confirming ? null : _confirm,
-                  style: wide,
-                  child: Text(
-                    _doneText(book),
-                  ),
+                  style: FilledButton.styleFrom(minimumSize: tall),
+                  child: Text(_doneText(book)),
                 );
       child = ReadOnlyGate(
         label: '已核對',
         child: !differs
-            ? byBook!
+            ? first!
             : Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    '${v.rows.isEmpty ? '還沒登記進貨' : '金額不一樣'}'
-                    '${!_owner ? '。要照請款付，請老闆來按。' : both ? '，照哪一個付？' : '，要照請款付嗎？'}',
+                    '${none ? '還沒登記進貨' : '金額不一樣'}'
+                    '${!_owner ? '。要照請款付，請老闆來按。' : none ? '，要照請款付嗎？' : '，照哪一個付？'}',
                     style: _muted,
                   ),
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      if (byBook != null) Expanded(child: byBook),
+                      if (first != null) Expanded(child: first),
                       if (both) const SizedBox(width: 10),
                       if (_owner)
                         Expanded(
                           child: FilledButton(
                             key: const Key('bill-by-bill'),
                             onPressed: _confirming || v.locked ? null : () => _confirm(byBill: true),
-                            style: wide,
+                            style: FilledButton.styleFrom(minimumSize: tall),
                             child: _pay('照請款付', centsText(bill), both),
                           ),
                         ),

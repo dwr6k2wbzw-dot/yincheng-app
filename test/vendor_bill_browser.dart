@@ -273,6 +273,7 @@ void registerVendorBillBrowserTests() {
       expect(_key('by-book'), findsNothing);
       expect(_key('by-bill'), findsNothing);
       expect(find.text('還沒登記進貨。要照請款付，請老闆來按。'), findsOneWidget);
+      expect(find.text('不用付，拿掉這家'), findsOneWidget);
       await _close(tester);
       final (service, said) = await _open(tester, repo);
       expect(_key('by-book'), findsNothing);
@@ -280,6 +281,24 @@ void registerVendorBillBrowserTests() {
       await _tap(tester, 'by-bill');
       expect(said.single, contains(r'已核對，列入待匯款 $500'));
       expect((await service.vendors()).single.done, isTrue);
+      await _close(tester);
+    });
+
+    testWidgets('沒有登記進貨、也不用付：拿掉這家，帳務清單上就沒有了；只打了字還沒存也一樣', (tester) async {
+      final repo = _BillRepo(const []);
+      final (service, said) = await _open(tester, repo, size: const Size(320, 568));
+      expect(_key('drop'), findsNothing);
+      await _bill(tester, '500');
+      expect((await service.vendors()).single.billCents, 50000);
+      await _tap(tester, 'drop');
+      expect(said, ['「試算食材行」從 11 月的清單拿掉了']);
+      expect(await service.vendors(), isEmpty);
+      await _again(tester);
+      await tester.enterText(_key('amount'), '500');
+      await tester.pump();
+      await _tap(tester, 'drop');
+      expect(said.length, 2);
+      expect(await service.vendors(), isEmpty);
       await _close(tester);
     });
 

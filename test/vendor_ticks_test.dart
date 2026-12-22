@@ -68,15 +68,16 @@ void main() {
       _row('丁', 0, count: 0, draft: 65000),
       _row('戊', 70000, status: 'stale', from: 60000),
       _row('己', 80000),
+      _row('庚', 0, count: 0, status: 'active'),
       _row(null, 26000),
     ]);
-    expect(v.rows.map((x) => x.vendor), ['甲', '丙', '丁', '戊', '己']);
+    expect(v.rows.map((x) => x.vendor), ['甲', '丙', '丁', '戊', '己', '庚'], reason: '庚：沒有進貨，但對帳紀錄還沒處理完');
     expect(v.unnamed.single.cents, 26000);
-    expect([v.done, v.waiting], [1, 4]);
+    expect([v.done, v.waiting], [1, 5]);
     expect(v.partnersOf(v['甲']!), ['丙'], reason: '整組都勾好才列入待匯款');
     expect(v.partnersOf(v['己']!), isEmpty);
     expect(v.plain.map((x) => x.vendor), ['丙', '己'], reason: '全部打勾只勾金額沒問題的');
-    expect(v.look.map((x) => x.vendor), ['丁', '戊'], reason: '請款不一樣、進貨剛變的要點進去看');
+    expect(v.look.map((x) => x.vendor), ['丁', '戊', '庚'], reason: '請款不一樣、進貨剛變的、沒有進貨的要點進去看');
   });
 
   test('誰能勾：管帳務、看得到進貨金額的老闆、店長；帳務那一塊的身分決定能不能照請款付', () {
@@ -113,6 +114,21 @@ void main() {
       expect(m.different['b']!.cents, 2500);
       expect(m.missing, isEmpty);
       expect(billMatchText(m), '對得上 1 張・金額或日期不同 2 張');
+    });
+
+    test('同一天同金額，但兩邊單號不一樣＝不同的單，不自動打勾', () {
+      final m = VendorBillMatch.of(_check([_book('a', 3, 1000, 'A001')], [_line(2, 3, 1000, 'B002')]));
+      expect(m.matched, isEmpty);
+      expect(m.missing.map((l) => l.row), [2]);
+    });
+
+    test('有的寫單號、有的沒寫：有單號的先配，不會搶走別張', () {
+      final m = VendorBillMatch.of(_check(
+        [_book('a', 3, 1000), _book('b', 3, 1000, 'A1'), _book('c', 3, 1000, 'A9')],
+        [_line(2, 3, 1000), _line(3, 3, 1000, 'B7'), _line(4, 3, 1000, 'A9'), _line(5, 3, 1000, 'B8')],
+      ));
+      expect(m.matched, {'a', 'b', 'c'}, reason: 'B7 配沒寫單號的 a、沒寫單號的帳單配 b、A9 配 c');
+      expect(m.missing.map((l) => l.row), [5]);
     });
 
     test('沒有帳單就什麼都不標', () {

@@ -114,7 +114,7 @@ class VendorTicks {
     return VendorTicks._(
       List.unmodifiable([
         for (final v in named)
-          if (v.cents > 0 || v.billCents != null || v.quickCents != null ||
+          if (v.cents > 0 || v.count == 0 || v.billCents != null || v.quickCents != null || // 沒有進貨的，資料庫只回請款還沒處理完的
               groups[(v.payee ?? v.vendor!).toLowerCase()]!.length > 1) v,
       ]),
       List.unmodifiable([for (final v in all) if (v.vendor == null) v]),
@@ -128,7 +128,7 @@ class VendorTicks {
 
   /// 「全部打勾」會勾哪幾家：還沒勾、有進貨、金額沒問題的。請款不一樣、進貨剛變的要點進去看，不一起勾
   List<VendorTick> get plain => [for (final v in rows) if (!v.done && !v.needsLook && !v.changed && v.count > 0) v];
-  List<VendorTick> get look => [for (final v in rows) if (!v.done && (v.needsLook || v.changed)) v];
+  List<VendorTick> get look => [for (final v in rows) if (!v.done && (v.needsLook || v.changed || v.count == 0)) v];
 
   /// 勾好了、但一起匯的那幾家還沒核對（整組都勾好才會列入待匯款）：回還沒核對的那幾家
   List<String> partnersOf(VendorTick v) => [
@@ -139,6 +139,7 @@ class VendorTicks {
 
 /// 電子帳單跟進貨單怎麼對上：畫面上的勾、「帳單上有這裡沒有」都看這一份。
 /// 兩家店的進貨幾乎沒有單號，同一天同金額就算對上；同一天好幾張一樣的金額，一張配一張。
+/// 兩邊都有單號、但不一樣的是兩張不同的單，不自動對上，留著給人看。
 class VendorBillMatch {
   VendorBillMatch._(this.matched, this.different, this.missing);
 
@@ -172,16 +173,20 @@ class VendorBillMatch {
         lines.add(line);
       }
     }
-    final missing = <VendorCheckLine>[];
-    for (final line in lines) {
-      final same = books[(line.date, line.cents)];
-      if (same == null || same.isEmpty) {
-        missing.add(line);
-      } else {
-        matched.add(same.removeAt(0).id);
+    // 有單號的先挑（只能配同一個單號、或沒寫單號的那張），沒單號的再配剩下的
+    final found = <VendorCheckLine>{};
+    for (final numbered in const [true, false]) {
+      for (final line in lines.where((l) => l.normalized.isNotEmpty == numbered)) {
+        final same = books[(line.date, line.cents)] ?? const <VendorCheckRow>[];
+        final book = same.where((b) => b.normalized == line.normalized).firstOrNull ??
+            same.where((b) => !numbered || b.normalized.isEmpty).firstOrNull;
+        if (book == null) continue;
+        same.remove(book);
+        matched.add(book.id);
+        found.add(line);
       }
     }
-    return VendorBillMatch._(matched, different, missing);
+    return VendorBillMatch._(matched, different, [for (final l in lines) if (!found.contains(l)) l]);
   }
 }
 

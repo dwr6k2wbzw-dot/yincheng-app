@@ -690,8 +690,9 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     case 'quick_draft':
       quickDraft = _quickAmount(data['cents']);
     case 'quick_clear':
-      if (quickDraft == null) throw const FormatException('找不到這份總額草稿');
-      quickDraft = null;
+      if ((quickDraft ?? total ?? count) == null && extras.isEmpty) throw const FormatException('找不到這份總額草稿');
+      quickDraft = total = count = null;
+      if (check.rows.isEmpty) extras.clear();
     case 'import':
       break;
     case 'withdraw':
