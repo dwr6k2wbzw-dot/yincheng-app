@@ -1964,6 +1964,15 @@ class SupabaseRepository implements Repository {
       (await _db.from('line_groups').select('store_id').eq('store_id', storeId)).isNotEmpty;
 
   @override
+  Future<bool?> lineGroupOn(String storeId) async {
+    try {
+      return await _db.rpc('line_group_on', params: {'p_store': storeId}) == true;
+    } catch (_) {
+      return null; // 資料庫還沒有 0350
+    }
+  }
+
+  @override
   Future<AiMonthUsage?> aiMonthUsage(String storeId) async {
     try {
       return AiMonthUsage.fromJson(

@@ -1853,6 +1853,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   // 0156：示範版——小城外假裝已經綁好群組，其他店還沒綁
   @override
   Future<bool> lineGroupBound(String storeId) async => storeId == 'xc';
+  @override
+  Future<bool?> lineGroupOn(String storeId) => lineGroupBound(storeId);
   // ops 0194：示範版的用量是假的（公版那一份才有每月額度）
   @override
   Future<AiMonthUsage?> aiMonthUsage(String storeId) async {

@@ -62,8 +62,9 @@ Future<bool> showStaffLeaveFlow(BuildContext context,
   final f = DateFormat('M/d');
   final account = accountUserId ?? entry.userId;
   if (removes) {
-    // 店裡綁了 LINE 工作群組：App 管不到群組裡有誰，提醒把他移出（資安檢查 2026-12-22）；讀不到就不寫
-    final lineGroup = await repo.handoverLineOn(membership.storeId).catchError((Object _) => null) == true;
+    // 店裡綁了 LINE 工作群組：App 管不到群組裡有誰，提醒把他移出（資安檢查 2026-12-22）；讀不到就不寫。
+    // 看的是「有沒有綁」，不是通知有沒有開：關掉通知，群組裡的人照樣能問機器人
+    final lineGroup = await repo.lineGroupOn(membership.storeId).catchError((Object _) => null) == true;
     if (!context.mounted) return false;
     final go = await _removeDialog(context,
         entry: entry, day: day, today: today, later: later, hasAccount: account != null && accountActive != false, lineGroup: lineGroup);

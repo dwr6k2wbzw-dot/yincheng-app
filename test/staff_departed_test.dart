@@ -47,10 +47,12 @@ Future<void> _open(WidgetTester tester, DemoRepository repo) async {
 
 DateTime _yesterday() => bizToday().subtract(const Duration(days: 1));
 
-/// 有綁 LINE 工作群組、重要交接會發過去的店
+/// 有綁 LINE 工作群組、但關掉群組通知的店：群組裡的人照樣能問機器人，離職時一樣要提醒
 class _LineGroupRepo extends DemoRepository {
   @override
-  Future<bool?> handoverLineOn(String storeId) async => true;
+  Future<bool> lineGroupBound(String storeId) async => true;
+  @override
+  Future<bool> lineNotifyEnabled(String storeId) async => false;
 }
 
 void main() {
