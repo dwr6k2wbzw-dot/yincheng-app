@@ -38,7 +38,7 @@ String inviteMessage(
         '$inviteInstallSteps';
   }
   // 第四批驗收 2026-12-03：「加入『X』的掌櫃」讀起來像當店裡的掌櫃
-  return '$name 你好，邀請你用「掌櫃」App 加入「$storeNames」，身分是$role：\n'
+  return '$name 你好，邀請你用「掌燈」App 加入「$storeNames」，身分是$role：\n'
       '1. 用手機打開這個連結：${inviteLinkFor(code, base)}\n'
       '2. 輸入你的 Email、設定密碼，按「建立帳號並加入」\n'
       '已經有帳號的話，打開連結登入後，會問你要不要加入。\n'

@@ -147,11 +147,11 @@ void main() {
 
     testWidgets('新店：看得到；按「不用了」收起來，記在這支手機', (tester) async {
       await card(tester, createdAt: DateTime.now().subtract(const Duration(hours: 3)));
-      expect(find.text('有問題問小掌櫃'), findsOneWidget);
+      expect(find.text('有問題問小燈'), findsOneWidget);
       expect(find.byKey(const Key('support-start-open')), findsOneWidget);
       await tester.tap(find.byKey(const Key('support-start-hide')));
       await tester.pumpAndSettle();
-      expect(find.text('有問題問小掌櫃'), findsNothing);
+      expect(find.text('有問題問小燈'), findsNothing);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(supportCardHiddenKey('yc')), isTrue);
     });
@@ -165,11 +165,11 @@ void main() {
 
     testWidgets('收過、開店超過 7 天、讀不到開店時間：都不出現', (tester) async {
       await card(tester, createdAt: DateTime.now(), prefs: {supportCardHiddenKey('yc'): true});
-      expect(find.text('有問題問小掌櫃'), findsNothing);
+      expect(find.text('有問題問小燈'), findsNothing);
       await card(tester, createdAt: DateTime.now().subtract(const Duration(days: 8)));
-      expect(find.text('有問題問小掌櫃'), findsNothing);
+      expect(find.text('有問題問小燈'), findsNothing);
       await card(tester);
-      expect(find.text('有問題問小掌櫃'), findsNothing);
+      expect(find.text('有問題問小燈'), findsNothing);
     });
   });
 }

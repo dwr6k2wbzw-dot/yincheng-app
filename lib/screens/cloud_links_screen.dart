@@ -147,8 +147,8 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
                   icon: _providers.googleMail ? Icons.mail_outline : Icons.add_to_drive_outlined,
                   title: _providers.googleMail ? 'Google（Gmail＋雲端硬碟）' : 'Google 雲端硬碟',
                   about: _providers.googleMail
-                      ? 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌櫃的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱、把信和附件存進文件庫（Gmail 照舊只讀）。'
-                      : '每天凌晨把帳務 Excel 存一份到你自己的雲端硬碟「掌櫃備份」資料夾。只碰掌櫃自己建的資料夾，看不到你其他的檔案；不讀你的信。',
+                      ? 'Gmail 只讀，不會寄信、改信、刪信；雲端硬碟只碰 App 自己建的備份資料夾，看不到你其他的檔案。接上掌燈的 AI（右上角 ⋯ →「AI」）也能照老闆的意思讀這個信箱、把信和附件存進文件庫（Gmail 照舊只讀）。'
+                      : '每天凌晨把帳務 Excel 存一份到你自己的雲端硬碟「掌燈備份」資料夾。只碰掌燈自己建的資料夾，看不到你其他的檔案；不讀你的信。',
                   firstTime: AppConfig.selfSignup
                       ? null
                       : '第一次連結時 Google 會說「這個應用程式未經驗證」，這是店裡自己用的 App，按「進階」→「前往」就可以。',

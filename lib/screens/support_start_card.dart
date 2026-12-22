@@ -71,7 +71,7 @@ class _SupportStartCardState extends State<SupportStartCard> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('有問題問小掌櫃', style: TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading)),
+              const Text('有問題問小燈', style: TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
               Text(
                   staff
@@ -84,7 +84,7 @@ class _SupportStartCardState extends State<SupportStartCard> {
                   key: const Key('support-start-open'),
                   onPressed: _open,
                   icon: const Icon(Icons.forum_outlined, size: 18),
-                  label: const Text('問小掌櫃'),
+                  label: const Text('問小燈'),
                 ),
                 TextButton(key: const Key('support-start-hide'), onPressed: _hide, child: const Text('不用了')),
               ]),

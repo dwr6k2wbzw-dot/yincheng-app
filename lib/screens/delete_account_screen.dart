@@ -75,7 +75,7 @@ class _DeleteAccountScreenState extends State<DeleteAccountScreen> {
         barrierDismissible: false,
         builder: (c) => AlertDialog(
           title: const Text('帳號已刪除'),
-          content: const Text('謝謝你用過掌櫃。'),
+          content: const Text('謝謝你用過掌燈。'),
           actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('好'))],
         ),
       );

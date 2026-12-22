@@ -455,7 +455,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
     final actual = item['actual'] as num?;
     final diff = actual == null ? null : ((amount * 100).round() - (actual * 100).round()) / 100;
     final difference = diff == null
-        ? '掌櫃尚無當日營收'
+        ? '掌燈尚無當日營收'
         : diff == 0
             ? '金額相符'
             : 'POS ${diff > 0 ? '多' : '少'} ${ntdExact(diff.abs())}';
@@ -469,7 +469,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
       _note('${item['key_name']} · ${_date(item['created_at'])} 收到'),
       _gap,
       Wrap(spacing: 24, runSpacing: 8, children: [
-        for (final (label, value) in [('POS 日報', amount), ('掌櫃營收', actual)])
+        for (final (label, value) in [('POS 日報', amount), ('掌燈營收', actual)])
           Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _note(label),
             Text(value == null ? '—' : ntdExact(value),
@@ -486,7 +486,7 @@ class _ConsoleState extends State<_Console> with WidgetsBindingObserver {
                 ? null
                 : () => _confirm(
                     '$label $date 的日報？',
-                    '$difference。這筆日報會移出待核對清單，不會修改掌櫃的營收。',
+                    '$difference。這筆日報會移出待核對清單，不會修改掌燈的營收。',
                     label,
                     () => _api.review(id, decision, actual),
                     report: (id: id, actual: actual),

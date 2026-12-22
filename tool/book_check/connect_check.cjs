@@ -48,7 +48,7 @@ const dis = (p, id) => p.evaluate((i) => document.getElementById(i).disabled, id
   // 沒帶 authorization_id
   let { b, p } = await open({ aid: false });
   check('沒有授權代碼：說明這頁是做什麼的', await txt(p, 'msg-title'), '這一頁是給 AI 接上用的');
-  check('品牌名稱', await txt(p, 'brand'), '掌櫃');
+  check('品牌名稱', await txt(p, 'brand'), '掌燈');
   await b.close();
 
   // 還沒登入 → 登入頁；密碼錯 → 中文訊息；對了 → 同意畫面

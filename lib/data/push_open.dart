@@ -60,7 +60,7 @@ const pushKindInfo = <String, PushKindInfo>{
   'payables': PushKindInfo('待匯款快到期', '薪資、廠商、租金等款項到期前 3 天，早上 9 點多提醒。'),
   'document': PushKindInfo('文件快到期', '合約、保險等文件快到期（你看得到的那幾份）。'),
   'trial': PushKindInfo('試用快到期', '試用剩 7 天、3 天、1 天那天各提醒一次。'),
-  'community': PushKindInfo('掌櫃商圈', '別家店傳訊息、留言給本店時（預設關；通知只寫「有新的商圈訊息」）。'),
+  'community': PushKindInfo('掌燈商圈', '別家店傳訊息、留言給本店時（預設關；通知只寫「有新的商圈訊息」）。'),
 };
 
 /// 這個帳號的一種通知開著沒（push_prefs 回的一筆）

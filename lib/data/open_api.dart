@@ -9,7 +9,7 @@ typedef OpenApiJson = Map<String, dynamic>;
 class OpenApiError implements Exception {
   final String message;
   const OpenApiError(this.message);
-  static const staleReport = OpenApiError('掌櫃營收已變動，請查看最新金額後重新確認。');
+  static const staleReport = OpenApiError('掌燈營收已變動，請查看最新金額後重新確認。');
   @override
   String toString() => message;
 }

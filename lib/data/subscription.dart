@@ -174,7 +174,7 @@ const supportEmail = 'yincheng2020@gmail.com';
 
 /// 「聯絡開通」／說明頁「寫信給我們」：主旨先帶好店名
 String supportMailto(String storeName, {String topic = '聯絡開通'}) =>
-    'mailto:$supportEmail?subject=${Uri.encodeComponent('掌櫃 $topic：$storeName')}';
+    'mailto:$supportEmail?subject=${Uri.encodeComponent('掌燈 $topic：$storeName')}';
 
 /// 到期、停用之後怎麼恢復的那一句
 String get resumeText => selfPayOpen ? '付款後馬上恢復' : '聯絡我們開通後馬上恢復';

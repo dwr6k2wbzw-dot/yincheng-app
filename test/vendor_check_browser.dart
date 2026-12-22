@@ -212,7 +212,7 @@ void registerVendorCheckBrowserTests() {
       expect(_button('finish'), findsNothing);
       await _tap(tester, 'next');
       expect(find.text('同日進貨，請先比對'), findsOneWidget);
-      expect(find.textContaining(r'掌櫃進貨・廠商少列 $1'), findsOneWidget);
+      expect(find.textContaining(r'掌燈進貨・廠商少列 $1'), findsOneWidget);
       expect(_button('review-link'), findsNothing);
       await _tap(tester, 'compare-test-1', scroll: true);
       expect(_button('review-edit'), findsOneWidget);

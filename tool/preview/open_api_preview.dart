@@ -15,7 +15,7 @@ void main() {
   const locale = Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant', countryCode: 'TW');
   runApp(MaterialApp(
     debugShowCheckedModeBanner: false,
-    title: '掌櫃開放平台・老闆示範版',
+    title: '掌燈開放平台・老闆示範版',
     locale: locale,
     localizationsDelegates: GlobalMaterialLocalizations.delegates,
     supportedLocales: const [locale],

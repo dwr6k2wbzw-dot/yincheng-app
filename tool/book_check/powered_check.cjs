@@ -14,7 +14,7 @@ async function look(page, saas, lang, shot) {
   await p.route('**/fonts.g*/**', (r) => r.abort());
   await p.goto(`http://localhost:${port}/${page}${page.includes('?') ? '&' : '?'}lang=${lang}`, { waitUntil: 'networkidle' });
   await p.waitForTimeout(400);
-  const r = await p.evaluate(() => { const e = document.getElementById('powered'); return { shown: !!e && !e.hidden && e.getClientRects().length > 0, text: e ? e.textContent : null, html: document.body.innerHTML.includes('掌櫃'), name: (document.querySelector('label[for=name]') || {}).textContent || null }; });
+  const r = await p.evaluate(() => { const e = document.getElementById('powered'); return { shown: !!e && !e.hidden && e.getClientRects().length > 0, text: e ? e.textContent : null, html: /掌[燈櫃]/.test(document.body.innerHTML), name: (document.querySelector('label[for=name]') || {}).textContent || null }; });
   if (shot) await p.screenshot({ path: shot, fullPage: true });
   await b.close();
   return r;
@@ -24,13 +24,13 @@ async function look(page, saas, lang, shot) {
   for (const pg of ['index.html?s=demo', 'cancel.html?t=00000000-0000-0000-0000-000000000000']) {
     const two = await look(pg, false, 'zh');
     check(`${pg} 兩家店：看不到`, two.shown, false);
-    check(`${pg} 兩家店：頁面裡沒有「掌櫃」`, two.html, false);
+    check(`${pg} 兩家店：頁面裡沒有「掌燈」`, two.html, false);
     const zh = await look(pg, true, 'zh', pg.startsWith('index') ? '/tmp/powered_zh.png' : null);
-    check(`${pg} 公版中文`, [zh.shown, zh.text], [true, '由「掌櫃」提供的訂位頁']);
+    check(`${pg} 公版中文`, [zh.shown, zh.text], [true, '由「掌燈」提供的訂位頁']);
     const en = await look(pg, true, 'en');
-    check(`${pg} 公版英文`, [en.shown, en.text], [true, 'Booking page by Zhanggui']);
+    check(`${pg} 公版英文`, [en.shown, en.text], [true, 'Booking page by Zhangdeng']);
     const ja = await look(pg, true, 'ja');
-    check(`${pg} 公版日文`, [ja.shown, ja.text], [true, '予約ページ提供：掌櫃']);
+    check(`${pg} 公版日文`, [ja.shown, ja.text], [true, '予約ページ提供：掌燈']);
     // GPT63U #13：公版的稱謂一定要選，標題寫出必填；兩家店照舊寫「姓名」
     if (pg.startsWith('index')) check(`${pg} 姓名標題`, [two.name, zh.name, en.name, ja.name], ['姓名', '姓名、稱謂（必填）', 'Name and title (required)', 'お名前・敬称（必須）']);
   }

@@ -338,8 +338,8 @@ const aiConnectGuides = <AiConnectGuide>[
   AiConnectGuide(
     name: 'Claude',
     steps: [
-      '在打開的頁面按「新增自訂連接器」，名稱打「掌櫃」，網址貼上',
-      '按「連接」，登入掌櫃、按「允許」',
+      '在打開的頁面按「新增自訂連接器」，名稱打「掌燈」，網址貼上',
+      '按「連接」，登入掌燈、按「允許」',
     ],
     after: '接好之後，手機的 Claude App 也能用，直接問：「上個月哪天生意最好？」',
     link: 'https://claude.ai/settings/connectors',
@@ -347,10 +347,10 @@ const aiConnectGuides = <AiConnectGuide>[
   AiConnectGuide(
     name: 'ChatGPT',
     steps: [
-      '在打開的頁面按「新增」→「建立自訂 MCP 伺服器」，名稱打「掌櫃」，網址貼上，驗證方式選 OAuth',
-      '登入掌櫃、按「允許」',
+      '在打開的頁面按「新增」→「建立自訂 MCP 伺服器」，名稱打「掌燈」，網址貼上，驗證方式選 OAuth',
+      '登入掌燈、按「允許」',
     ],
-    after: '接好之後，對話時從輸入框旁的工具選單選「掌櫃」再問',
+    after: '接好之後，對話時從輸入框旁的工具選單選「掌燈」再問',
     link: 'https://chatgpt.com/plugins',
   ),
 ];

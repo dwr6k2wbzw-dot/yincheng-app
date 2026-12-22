@@ -129,7 +129,7 @@ function makeEnv(version, store, net) {
     assert.strictEqual((await e.get(icons)).body, 'font-old', '跑上一版程式的畫面拿上一版的圖示字型');
   }
   // 圖片這種不會每版變的：照舊先用上一版的、背景下載
-  const img = SCOPE + 'assets/assets/brand/zhanggui.png';
+  const img = SCOPE + 'assets/assets/brand/zhangdeng.png';
   env = makeEnv('v4', store, net);
   await env.get(img);
   net.body = (u) => 'v5:' + new URL(u).pathname;

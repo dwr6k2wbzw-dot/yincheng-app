@@ -58,6 +58,7 @@ void main() {
       expect(h, contains('【${g.title}】'));
     }
     for (final (q, _) in helpFaq) {
+      if (q.contains('改名')) continue; // 改名那一題只給人看，雲端程式自己知道舊名字（2026-12-22）
       expect(h, contains(q));
     }
     expect(h.length, lessThan(8000));

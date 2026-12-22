@@ -31,7 +31,7 @@ void main() {
     expect(searchFaq('修改今天的營收').map((f) => f.$1), contains('為什麼營收頁的按鈕變成「修改今天的營收」？'));
     expect(searchFaq('人事').map((f) => f.$1), contains('總覽「本月損益」的人事是怎麼算的？'));
     expect(searchFaq('待匯款 租金').map((f) => f.$1), contains('為什麼待匯款看不到某個月的租金？'));
-    expect(searchFaq('客服').map((f) => f.$1), contains('右上角的「小掌櫃」（AI 客服）可以問什麼？'));
+    expect(searchFaq('客服').map((f) => f.$1), contains('右上角的「小燈」（AI 客服）可以問什麼？'));
     final ai = helpForAi();
     expect(ai, contains('修改今天的營收'));
     expect(ai.length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）');
