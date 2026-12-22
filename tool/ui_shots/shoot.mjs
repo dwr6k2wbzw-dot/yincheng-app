@@ -16,7 +16,7 @@ try {
   const src = fs.readFileSync('../new/tool/order/index.html', 'utf8');
   for (const [dir, u, k] of [['order', 'https://abc.supabase.co', 'sb_publishable_x'], ['demo', 'demo', 'demo']]) {
     fs.mkdirSync(`../site/${dir}`, { recursive: true });
-    fs.writeFileSync(`../site/${dir}/index.html`, src.replace('__SUPABASE_URL__', u).replace('__SUPABASE_KEY__', k));
+    fs.writeFileSync(`../site/${dir}/index.html`, src.replaceAll('__SUPABASE_URL__', u).replaceAll('__SUPABASE_KEY__', k));
   }
   fs.copyFileSync('../new/tool/book_check/order_check.cjs', './order_check.cjs');
   const r = spawnSync('node', ['order_check.cjs'], { env: { ...process.env, PORT: '8080' }, encoding: 'utf8', timeout: 240000 });
@@ -111,6 +111,26 @@ await step('完成，客人看到做好了', async () => {
   await guest.bringToFront();
   await guest.waitForTimeout(9000);
   await shot(guest, '15-guest-ready');
+});
+await step('待收款', async () => {
+  await app.bringToFront();
+  await btn(/^待收款/).click({ timeout: 8000 });
+  await app.waitForTimeout(1500);
+  await shot(app, '14b-board-unpaid');
+  await btn(/^進行中/).click({ timeout: 8000 });
+  await app.waitForTimeout(1000);
+});
+await step('字大一點', async () => {
+  await btn(/^更多$/).last().click({ timeout: 8000 });
+  await app.waitForTimeout(800);
+  await shot(app, '14c-more-menu');
+  await app.getByRole('menuitem', { name: /字大一點/ }).click({ timeout: 8000 });
+  await app.waitForTimeout(1500);
+  await shot(app, '14d-board-bigger');
+  await btn(/^更多$/).last().click({ timeout: 8000 });
+  await app.waitForTimeout(800);
+  await app.getByRole('menuitem', { name: /字小一點/ }).click({ timeout: 8000 });
+  await app.waitForTimeout(1000);
 });
 await step('平板直放', async () => {
   await app.bringToFront();
