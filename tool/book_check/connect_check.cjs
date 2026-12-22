@@ -1,6 +1,6 @@
 // 接到我的 AI 的同意頁（tool/connect）：登入、官方網址／假冒的紅字、不是老闆店長、允許後回到 AI、過期、之前允許過
-// 用法：python3 tool/connect/build.py /tmp/cn/connect https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/
-//       python3 tool/connect/build.py /tmp/cn/connect-cf https://abc.supabase.co sb_publishable_x 掌櫃 https://example.com/app/ 0x4AAAAtest
+// 用法：python3 tool/connect/build.py /tmp/cn/connect https://abc.supabase.co sb_publishable_x 掌燈 https://example.com/app/
+//       python3 tool/connect/build.py /tmp/cn/connect-cf https://abc.supabase.co sb_publishable_x 掌燈 https://example.com/app/ 0x4AAAAtest
 //       cd /tmp/cn && python3 -m http.server 8767 &   然後 node tool/book_check/connect_check.cjs（PORT= 可改埠號）
 const { chromium } = require('playwright');
 const port = process.env.PORT || 8767;

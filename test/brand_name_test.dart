@@ -6,7 +6,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// 這幾個地方本來就要寫舊名字：改名的說明、搜尋舊名字、條款寫「原名」、舊網址轉到新網址
+/// 這幾個地方本來就要寫舊名字：改名的說明、搜尋舊名字、條款寫「原名」；官網在 #527 換（檔名沒改）
 const _allowed = {
   'lib/data/help_topics.dart',
   'tool/legal/terms.html',
