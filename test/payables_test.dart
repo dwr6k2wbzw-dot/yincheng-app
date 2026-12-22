@@ -3,7 +3,9 @@ import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/payables.dart';
 import 'package:yincheng_ops/data/vendor_rules.dart';
 import 'package:yincheng_ops/data/models.dart';
-import 'package:yincheng_ops/data/repository.dart' show friendlyError;
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite, friendlyError;
+
+import 'vendor_tick_helper.dart';
 
 PayableItem _it(String key, String kind, double amount,
         {bool paid = false,
@@ -180,13 +182,15 @@ void main() {
   });
 
   group('月結廠商：打勾＝已匯款、同一家合併一行（ops 0230，老闆 2026-12-09）', () {
-    test('示範版：校對完列進來，核銷過的也不自動打勾、金額是全部月結進貨', () async {
+    test('示範版：勾了已核對才列進來，核銷過的也不自動打勾、金額是全部月結進貨', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final store = (await repo.myMemberships()).first.storeId;
+      final me = (await repo.myMemberships()).first, store = me.storeId;
       final m = bizMonth();
       final last = DateTime(m.year, m.month - 1);
-      await repo.setPayableConfirm(store, last, 'vendor', true);
+      await expectLater(repo.setPayableConfirm(store, last, 'vendor', true), throwsA(isA<StaleWrite>()), reason: '整月開關拿掉了');
+      expect((await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor'), isEmpty, reason: '沒勾已核對就不列');
+      await tickVendors(repo, me, last);
       final ven = (await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').toList();
       expect(ven, isNotEmpty);
       expect(ven.any((i) => i.paid || i.autoPaid), isFalse, reason: '一進來都不勾');
@@ -332,10 +336,12 @@ void main() {
     test('示範版：合併 → 一筆、說明寫含哪一家 → 拆開又分開；併到自己、重複合併擋下', () async {
       final repo = DemoRepository();
       await repo.signIn('owner@demo', 'x');
-      final store = (await repo.myMemberships()).first.storeId;
+      final me = (await repo.myMemberships()).first, store = me.storeId;
       final m = bizMonth();
       final last = DateTime(m.year, m.month - 1);
-      await repo.setPayableConfirm(store, last, 'vendor', true);
+      await expectLater(repo.setPayableConfirm(store, last, 'vendor', true), throwsA(isA<StaleWrite>()), reason: '整月開關拿掉了');
+      expect((await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor'), isEmpty, reason: '沒勾已核對就不列');
+      await tickVendors(repo, me, last);
       final before = (await repo.payablesMonth(store, last)).where((i) => i.kind == 'vendor').toList();
       expect(before.length, greaterThan(1));
       final a = before[0], b = before[1];

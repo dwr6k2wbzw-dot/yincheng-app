@@ -3,7 +3,6 @@ import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yincheng_ops/data/vendor_check.dart';
-import 'package:yincheng_ops/data/vendor_check_groups.dart';
 
 final month = DateTime(2026, 11);
 
@@ -25,61 +24,6 @@ VendorCheck finish(VendorCheck v, {bool allSeen = false}) =>
     applyVendorCheckDemo(v, 'finish', {'all_seen': allSeen}, completedName: '核對人');
 
 void main() {
-  test('四張對四張，三張待確認單號，一組同日不同額，原始差異與結案條件不變', () {
-    final v = check([
-      book('a', null, 14000, 1),
-      book('b', null, 23000, 2),
-      book('c', null, 32000, 3),
-      book('d', null, 41000, 4),
-    ], [
-      line(2, 'A', 14000, 1),
-      line(3, 'B', 23000, 2),
-      line(4, 'C', 32000, 3),
-      line(5, 'D', 31000, 4),
-    ]);
-    final result = evaluateVendorCheck(v);
-    final groups = VendorReviewGroups(result);
-    expect(groups.pending.map((m) => m.type), ['suggest', 'suggest', 'suggest', 'lineOnly']);
-    expect(groups.pairs[5]?.id, 'd');
-    expect(groups.candidates(groups.pending.last).single.cents, 41000);
-    expect(result.pending, hasLength(5));
-    expect(result.gapCents, -10000);
-    expect(result.matched, isEmpty);
-    expect(v.links, isEmpty);
-    expect(() => finish(v), throwsFormatException);
-    expect(() => link(v, 'd', 5), throwsFormatException);
-  });
-
-  test('同日多筆只提供候選，不隱藏任何一筆。退貨、不同日期、雙方有單號及待回覆不湊對', () {
-    VendorReviewGroups group(VendorCheck v) => VendorReviewGroups(evaluateVendorCheck(v));
-    final multi = group(check([book('a', null, 300), book('b', null, 400)], [line(2, 'A', 100)]));
-    expect(multi.pending, hasLength(3));
-    expect(multi.pairs, isEmpty);
-    expect(multi.candidates(multi.pending.first).map((b) => b.id), ['a', 'b']);
-    for (final v in [
-      check([book('a', null, -300)], [line(2, 'A', 100)]),
-      check([book('a', null, 300, 2)], [line(2, 'A', 100)]),
-      check([book('a', 'B', 300)], [line(2, 'A', 100)]),
-      mark(check([book('a', null, 300)], [line(2, 'A', 100)]), 'a', 'waiting'),
-      applyVendorCheckDemo(check([book('a', null, 300)], [line(2, 'A', 100)]),
-          'wait', {'row': 2, 'waiting': true}),
-    ]) {
-      final groups = group(v);
-      expect(groups.pairs, isEmpty);
-      for (final m in groups.pending) {
-        expect(groups.candidates(m), isEmpty);
-      }
-    }
-  });
-
-  test('紙本差額保持正負、角分與千分位，備註中的金額不參與比對', () {
-    int? paper(String note) => paperAmountCents(VendorCheckMark(status: 'issue', stamp: 's', note: note));
-    expect(paper(r'紙本 $1,650・其他備註 $42'), 165000);
-    expect(paper(r'紙本 −$1,000.25'), -100025);
-    expect(paper(r'其他差異・紙本 $1,000'), isNull);
-    expect(paper('找不到紙本'), isNull);
-  });
-
   test('以整數分讀取千分位、貨幣、退貨，格式錯誤不可四捨五入或截尾', () {
     expect(parseVendorCents('1,234.56'), 123456);
     expect(parseVendorCents(r'NT$ -12.3'), -1230);

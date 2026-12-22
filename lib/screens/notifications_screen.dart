@@ -86,6 +86,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
       builder: (_) => NotificationsScreen(membership: widget.membership),
     ));
     if (action == 'schedule') widget.onOpenSchedule?.call();
+    if (action != null && action.startsWith('ledger') && mounted) AppScope.of(context).tabRequest.value = 'push:$action';
     _refresh();
   }
 
@@ -196,6 +197,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ));
       case 'schedule':
         Navigator.of(context).pop('schedule');
+      case 'vendor_check':
+        // 核對過的月結廠商進貨金額變了（ops 0342）：到帳務那個月重新打勾
+        Navigator.of(context).pop(n.refMonth == null ? 'ledger' : 'ledger:${DateFormat('yyyy-MM-dd').format(n.refMonth!)}');
       case 'reservation':
         // 改人數申請（0056）：直接打開那一天的訂位
         await Navigator.of(context).push(MaterialPageRoute(
@@ -236,6 +240,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         'platform_wish' => Icons.lightbulb_outline,
         'document' => Icons.event_note_outlined,
         'payables' => Icons.payments_outlined,
+        'vendor_check' => Icons.fact_check_outlined,
         'cloud' => Icons.cloud_off_outlined,
         _ => Icons.notifications_outlined,
       };
@@ -283,7 +288,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           ),
                           subtitle: Text(
                             [if ((_body(n) ?? '').isNotEmpty) _body(n)!, _when(n.createdAt)].join('\n'),
-                            maxLines: 3,
+                            maxLines: n.kind == 'vendor_check' ? 8 : 3, // 哪幾家、從多少變多少要看得完
                             overflow: TextOverflow.ellipsis,
                             style: const TextStyle(fontSize: AppType.small),
                           ),

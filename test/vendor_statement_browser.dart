@@ -53,13 +53,12 @@ class _Review {
   final calls = <PickedFile>[];
   final returns = <Map<String, dynamic>?>[];
 
-  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, int? paperTotal,
-      bool reuse = false, bool quick = false}) async {
+  Future<void> open(WidgetTester tester, {double width = 360, double height = 640, bool reuse = false}) async {
     tester.view.devicePixelRatio = 3;
     tester.view.physicalSize = Size(width * 3, height * 3);
     addTearDown(tester.view.reset);
     final current = VendorCheck(
-      vendor: _vendor, month: _month, snapshot: 'test-version', total: paperTotal, quickSupported: quick,
+      vendor: _vendor, month: _month, snapshot: 'test-version',
       statement: reuse ? VendorCheckStatement(
         filename: '上次帳單.pdf', fingerprint: sha256.convert(file.bytes).toString(),
         source: 'text', pages: 1, total: 12075, pageKinds: const ['details'],
@@ -105,7 +104,7 @@ void registerVendorStatementBrowserTests() {
       final view = _Review(() async => _scan());
       await view.open(tester, reuse: true);
       expect(find.textContaining('沒有重新上傳'), findsOneWidget);
-      await tester.tap(find.text('回到對帳'));
+      await tester.tap(find.text('回核對頁'));
       await tester.pumpAndSettle();
       expect(view.calls, isEmpty);
       expect(view.returns.single, isNull);
@@ -249,61 +248,32 @@ void registerVendorStatementBrowserTests() {
       expect(view.calls, hasLength(1));
     });
 
-    testWidgets('只有總額時僅帶回紙本核對值，不湊出明細或冒充逐筆相符', (tester) async {
+    testWidgets('只有總額：確認後帶回總額當請款金額，不湊出明細、不自動列款', (tester) async {
       final view = _Review(() async => {
-        ..._scan(), 'mode': 'text', 'pages': 1, 'page_kinds': ['summary'],
-        'total': 21020, 'count': null, 'lines': [],
+        ..._scan(), 'mode': 'text', 'pages': 1, 'page_kinds': ['summary'], 'total': 21000, 'count': null, 'lines': [],
       });
-      await view.open(tester);
+      await view.open(tester, width: 320, height: 568);
       await _tap(tester, 'consent');
+      expect(find.textContaining('會把總額帶進「廠商請款金額」'), findsOneWidget);
+      expect(find.textContaining(r'比進貨多 $109.50'), findsOneWidget);
       await _tap(tester, 'review');
       expect(view.returns, isEmpty);
+      expect(find.widgetWithText(FilledButton, '帶入請款金額'), findsOneWidget);
       await _tap(tester, 'import');
-      final data = view.returns.single!;
-      expect(data['paper_only'], isTrue);
-      expect(data['total'], 21020);
-      expect(data['count'], isNull);
-      expect(data.containsKey('lines'), isFalse);
-    });
-
-    testWidgets('支援填總額時，掃描到整元仍先讓店家選擇，不自動列款', (tester) async {
-      final view = _Review(() async => {
-        ..._scan(), 'pages': 1, 'page_kinds': ['summary'], 'total': 21000, 'count': null, 'lines': [],
-      });
-      await view.open(tester, quick: true, width: 320, height: 568);
-      await _tap(tester, 'consent');
-      await _tap(tester, 'review');
-      expect(view.returns, isEmpty);
-      expect(_control('import'), findsOneWidget);
-      await _tap(tester, 'quick');
-      final data = view.returns.single!;
-      expect(data['use_quick'], isTrue);
-      expect(data['paper_only'], isTrue);
-      expect(data['total'], 21000);
-      expect(data.containsKey('lines'), isFalse);
+      expect(view.returns.single, {'paper_only': true, 'total': 21000});
       expect(view.calls, hasLength(1));
     });
 
-    testWidgets('掃描到非整元不能截掉小數帶入應付', (tester) async {
-      final view = _Review(() async => {
-        ..._scan(), 'pages': 1, 'page_kinds': ['summary'], 'total': 21020, 'count': null, 'lines': [],
-      });
-      await view.open(tester, quick: true);
+    testWidgets('有明細：先說對得上幾張、差多少，確認後才開始比對', (tester) async {
+      final view = _Review(() async => _scan());
+      await view.open(tester);
       await _tap(tester, 'consent');
+      expect(find.text('對得上 2 張'), findsOneWidget);
+      expect(find.text('帳單跟進貨一樣'), findsOneWidget);
       await _tap(tester, 'review');
-      expect(_control('quick'), findsNothing);
-      await _tap(tester, 'import');
-      expect(view.returns.single!['total'], 21020);
-      expect(view.returns.single!.containsKey('use_quick'), isFalse);
-    });
-
-    testWidgets('已登記紙本總額，辨識到另一總額不能直接覆蓋', (tester) async {
-      final view = _Review(() async => {
-        ..._scan(), 'pages': 1, 'page_kinds': ['summary'], 'total': 21020, 'count': null, 'lines': [],
-      });
-      await view.open(tester, paperTotal: 10050);
-      await _tap(tester, 'consent');
-      expect(tester.widget<FilledButton>(_control('review')).onPressed, isNull);
+      expect(find.textContaining('不會入帳、匯款，也不會幫你勾「已核對」'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, '確認，開始比對'), findsOneWidget);
+      await _tap(tester, 'cancel');
       expect(view.returns, isEmpty);
     });
   });

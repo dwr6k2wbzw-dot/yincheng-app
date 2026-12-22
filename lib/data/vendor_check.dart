@@ -190,9 +190,10 @@ class VendorCheckRow {
   final String source;
   final String category;
   final String vendor;
+  final String? memo;
   const VendorCheckRow({
     required this.id, required this.day, this.slip, required this.cents, required this.stamp,
-    this.photo, this.source = 'app', this.category = '', this.vendor = '',
+    this.photo, this.source = 'app', this.category = '', this.vendor = '', this.memo,
   });
 
   String get normalized => normalizeVendorNumber(slip);
@@ -207,11 +208,12 @@ class VendorCheckRow {
     source: json['source'] as String? ?? '',
     category: json['category'] as String? ?? '',
     vendor: json['vendor'] as String? ?? '',
+    memo: json['memo'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
     'id': id, 'day': _dateKey(day), 'slip': slip, 'cents': cents, 'stamp': stamp,
-    'photo': photo, 'source': source, 'category': category, 'vendor': vendor,
+    'photo': photo, 'source': source, 'category': category, 'vendor': vendor, 'memo': memo,
   };
 }
 
@@ -272,16 +274,17 @@ class VendorCheck {
   final String? completedName;
   final DateTime? completedAt;
   final bool locked;
-  final bool enabled;
-  final bool quickSupported;
-  final bool legacyMonth;
-  final bool legacyConfirmed;
 
-  /// 已核定的總額與輸入中的草稿獨立保存，都不能代替逐筆核對的證據。
-  /// 進貨異動後仍可查看原核定額，只有 done 為真時才用於新增待匯款。
+  /// 勾過「已核對」之後進貨金額變了，要重新核對；[fromCents] 是打勾當下的進貨合計（ops 0342）
+  final bool changed;
+  final int? fromCents;
+
+  /// 已經標記匯款（只有老闆讀得到；店長一律 false，由資料庫擋）
+  final bool paid;
+
+  /// 老闆照請款付的金額，與只是填著看差額的請款金額分開存；只有 done 為真時才用於待匯款。
   final int? quickCents;
   final int? quickDraftCents;
-  final bool draftOnly;
   final List<VendorCheckRow> rows;
   final VendorCheckStatement? statement;
   final Map<String, VendorCheckMark> marks;
@@ -293,9 +296,9 @@ class VendorCheck {
 
   VendorCheck({
     required this.vendor, this.month, this.revision = 0, required this.snapshot, this.done = false,
-    this.completedName, this.completedAt, this.locked = false, this.enabled = false,
-    this.quickSupported = false, this.legacyMonth = false, this.legacyConfirmed = false,
-    this.quickCents, this.quickDraftCents, this.draftOnly = false,
+    this.completedName, this.completedAt, this.locked = false,
+    this.changed = false, this.fromCents, this.paid = false,
+    this.quickCents, this.quickDraftCents,
     required List<VendorCheckRow> rows, this.statement, Map<String, VendorCheckMark> marks = const {},
     Map<String, VendorCheckLink> links = const {}, Set<int> waits = const {}, List<VendorCheckExtra> extras = const [],
     this.total, this.count,
@@ -320,13 +323,11 @@ class VendorCheck {
       completedName: json['completed_name'] as String?,
       completedAt: json['completed_at'] == null ? null : DateTime.parse(json['completed_at'] as String).toLocal(),
       locked: json['locked'] == true,
-      enabled: json['enabled'] == true,
-      quickSupported: json['quick_supported'] == true,
-      legacyMonth: json['legacy_month'] == true,
-      legacyConfirmed: json['legacy_confirmed'] == true,
+      changed: json['changed'] == true,
+      fromCents: json['from_cents'] == null ? null : _integer(json['from_cents']),
+      paid: json['paid'] == true,
       quickCents: state['quick_cents'] == null ? null : _quickAmount(state['quick_cents']),
       quickDraftCents: state['quick_draft_cents'] == null ? null : _quickAmount(state['quick_draft_cents']),
-      draftOnly: state['draft_only'] == true,
       rows: [for (final r in json['rows'] as List) VendorCheckRow.fromJson(r as Map)],
       statement: state['statement'] == null ? null : VendorCheckStatement.fromJson(state['statement'] as Map),
       marks: {
@@ -344,7 +345,10 @@ class VendorCheck {
     );
   }
 
-  // 舊版紙本標記及人工連結只對當時的那張進貨有效。
+  /// 這家這個月的進貨合計（分）
+  int get bookCents => rows.fold<int>(0, (total, row) => _add(total, row.cents));
+
+  // 逐張打的勾、人工連結只對當時的那張進貨有效（日期、單號、金額變了就要重看）。
   VendorCheckMark? markFor(VendorCheckRow row) {
     final mark = marks[row.id];
     return mark?.stamp == row.stamp ? mark : null;
@@ -358,13 +362,11 @@ class VendorCheck {
   Map<String, dynamic> toJson() => {
     'vendor': vendor, 'revision': revision, 'snapshot': snapshot, 'done': done,
     'completed_name': completedName, 'completed_at': completedAt?.toUtc().toIso8601String(),
-    'locked': locked, 'enabled': enabled,
-    'quick_supported': quickSupported, 'legacy_month': legacyMonth, 'legacy_confirmed': legacyConfirmed,
+    'locked': locked, 'changed': changed, 'from_cents': fromCents, 'paid': paid,
     'rows': [for (final row in rows) row.toJson()],
     'state': <String, dynamic>{
       if (quickCents != null) 'quick_cents': quickCents,
       if (quickDraftCents != null) 'quick_draft_cents': quickDraftCents,
-      if (draftOnly) 'draft_only': true,
       if (statement != null) 'statement': statement!.toJson(),
       'marks': {for (final e in marks.entries) e.key: e.value.toJson()},
       'links': {for (final e in links.entries) e.key: e.value.toJson()},
@@ -452,7 +454,7 @@ VendorCheckResult evaluateVendorCheck(VendorCheck check, {DateTime? month, bool 
   final waiting = <VendorCheckMatch>[];
   final blockers = <String>[];
 
-  final bookCents = rows.fold<int>(0, (total, row) => _add(total, row.cents));
+  final bookCents = check.bookCents;
   final vendorCents = lines == null ? check.total : lines.fold<int>(0, (total, line) => _add(total, line.cents));
   final gap = vendorCents == null ? null : _add(vendorCents, -bookCents);
 
@@ -678,8 +680,7 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     statement = next;
   }
 
-  if (check.done && action != 'reopen') throw const FormatException('請先重開對帳再修改');
-  final draft = action == 'quick_draft' || action == 'quick_clear';
+  if (check.done && action != 'reopen') throw const FormatException('請先取消核對再修改');
   final done = action == 'finish' || action == 'quick';
   int? quick;
   int? quickDraft = check.quickCents ?? check.quickDraftCents;
@@ -689,8 +690,9 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
     case 'quick_draft':
       quickDraft = _quickAmount(data['cents']);
     case 'quick_clear':
-      if (quickDraft == null) throw const FormatException('找不到這份總額草稿');
-      quickDraft = null;
+      if ((quickDraft ?? total ?? count) == null && extras.isEmpty) throw const FormatException('找不到這份總額草稿');
+      quickDraft = total = count = null;
+      if (check.rows.isEmpty) extras.clear();
     case 'import':
       break;
     case 'withdraw':
@@ -767,10 +769,9 @@ VendorCheck applyVendorCheckDemo(VendorCheck check, String action, Map<String, d
   return VendorCheck(
     vendor: check.vendor, month: check.month, revision: check.revision + 1, snapshot: check.snapshot,
     rows: check.rows, statement: statement, marks: marks, links: links, waits: waits,
-    extras: extras, total: total, count: count, done: done, enabled: check.enabled || !draft,
-    quickSupported: check.quickSupported, quickCents: quick, quickDraftCents: done ? null : quickDraft,
-    draftOnly: draft && (check.revision == 0 || check.draftOnly),
-    legacyMonth: draft && check.legacyMonth, legacyConfirmed: draft && check.legacyConfirmed,
+    extras: extras, total: total, count: count, done: done,
+    quickCents: quick, quickDraftCents: done ? null : quickDraft, paid: check.paid,
+    changed: !done && action != 'reopen' && check.changed, fromCents: done || action == 'reopen' ? null : check.fromCents,
     completedAt: done ? DateTime.now() : null, completedName: done ? completedName : null,
   );
 }

@@ -13,7 +13,7 @@ import '../theme.dart';
 import '../widgets/common.dart';
 
 /// 手機通知（修改清單 #56、ops 0212；只在公版的「更多」）：班表公布、自己的班被別人改了；0228 加指定日期的提醒「今天要做」。
-/// ops 0292 多：每日營運摘要、訂位待確認、待匯款快到期、文件快到期、試用快到期，而且每一種可以自己關（跟著帳號）。
+/// ops 0292 多：每日營運摘要、訂位待確認、待匯款提醒、文件快到期、試用快到期，而且每一種可以自己關（跟著帳號）。
 /// 每支手機各自打開；iPhone 要先把 App 加到主畫面才收得到。
 class PushSettingsScreen extends StatefulWidget {
   const PushSettingsScreen({super.key, this.bridge});

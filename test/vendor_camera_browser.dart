@@ -41,7 +41,7 @@ class _Camera implements VendorCamera {
 
 class _Fixture {
   VendorCheck current = VendorCheck(
-    vendor: '測試行', snapshot: 's', month: _month, enabled: true,
+    vendor: '測試行', snapshot: 's', month: _month,
     rows: [
       for (var i = 1; i <= 3; i++)
         VendorCheckRow(

@@ -146,6 +146,19 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('點「月結廠商請重新核對」的通知（ops 0342）：切到帳務那個月，已經在帳務也會換月份', (tester) async {
+    final state = await _pump(tester, Role.owner);
+    Finder month(int m) => find.descendant(of: find.byType(StoreLedgerScreen), matching: find.text('2026 年 $m 月'));
+    state.tabRequest.value = 'push:ledger:2026-03-01';
+    await tester.pumpAndSettle();
+    expect(_selected(tester), _tabs(tester).indexOf('帳務'));
+    expect(month(3), findsWidgets);
+    state.tabRequest.value = 'push:ledger:2026-05-01';
+    await tester.pumpAndSettle();
+    expect(month(5), findsWidgets);
+    expect(month(3), findsNothing);
+  });
+
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {
     await _pump(tester, Role.owner);
     await _openMenu(tester);

@@ -1017,9 +1017,9 @@ abstract class Repository {
   Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId});
   /// 拿掉：只有這個月的＝刪掉；每個月都有的＝從 [month] 起不再出現。回 'deleted' 或 'stopped'
   Future<String> stopPayableManual(String storeId, String id, DateTime month);
-  /// 那個月哪些已經校對完（ops 0227，老闆、店長）：'salary'、'vendor'
+  /// 那個月哪些已經校對完（ops 0227，老闆、店長）：看 'salary'；月結廠商改成逐家打勾（ops 0342）
   Future<Set<String>> payableConfirms(String storeId, DateTime month);
-  /// 打開／關掉「X 月薪資（月結廠商）已校對完」；打開之後那個月的才帶進待匯款
+  /// 打開／關掉「X 月薪資已校對完」；打開之後那個月的才帶進待匯款
   Future<void> setPayableConfirm(String storeId, DateTime month, String kind, bool on);
   /// 同一個收款人的不同廠商合併成一筆匯款（ops 0231，只有老闆）：全部的合併設定
   Future<List<PayableVendorMerge>> payableVendorMerges(String storeId);
