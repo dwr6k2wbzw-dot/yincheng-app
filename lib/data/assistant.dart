@@ -27,27 +27,40 @@ const supportTitle = '小燈';
 /// 掌櫃客服開場的四個問題：目前在哪個分頁，就把跟那一頁有關的放第一個。
 /// 店長看不到損益、人事、支出（資料庫也擋），所以店長換成看得到的。
 /// 新店前 7 天（[isNew]）換成「怎麼開始」系列；正職、兼職（[role]）一律是操作題（ops 0286）
-List<String> supportQuestions({String? screen, required bool owner, bool isNew = false, Role? role}) {
+/// 早餐店、飲料店（[pos]）沒有訂位，換成點單的（老闆 2026-12-22）
+List<String> supportQuestions({String? screen, required bool owner, bool isNew = false, Role? role, bool pos = false}) {
+  if (pos && role == Role.parttime) {
+    return const ['怎麼點單、收錢？', '賣完了怎麼標？', '我要去哪裡看我的班？', '盤點要怎麼做？'];
+  }
+  if (pos && role == Role.staff) {
+    return const ['怎麼點單、收錢？', '怎麼打折、招待？', '我要去哪裡看我的班？', '進貨單要怎麼記？'];
+  }
   if (role == Role.parttime) {
     return const ['我要去哪裡看我的班？', '怎麼寫交接、打勾提醒？', '怎麼看今天有幾組訂位？', '盤點要怎麼做？'];
   }
   if (role == Role.staff) {
     return const ['我要去哪裡看我的班？', '怎麼記今天的日結？', '進貨單要怎麼記？', '怎麼寫交接、打勾提醒？'];
   }
+  if (isNew && pos) {
+    return owner
+        ? const ['第一天要先設定什麼？', '怎麼開始點單、收錢？', '甜度、冰塊、加料怎麼設？', '怎麼邀請員工加入？']
+        : const ['第一天要先做什麼？', '怎麼開始點單、收錢？', '怎麼排班？', '怎麼邀請同事加入？'];
+  }
   if (isNew) {
     return owner
         ? const ['第一天要先設定什麼？', '怎麼排班？', '怎麼記第一天的營收？', '怎麼邀請員工加入？']
         : const ['第一天要先做什麼？', '怎麼排班？', '怎麼記今天的營收？', '怎麼邀請同事加入？'];
   }
-  const button = '為什麼按鈕變成「修改今天的營收」？';
+  final button = pos ? '打烊要怎麼點現金？' : '為什麼按鈕變成「修改今天的營收」？';
   final base = owner
-      ? const ['這個月人事怎麼算的？', button, '這個月賺多少？跟上個月比起來如何？', '電費、勞健保要記在哪裡？']
-      : const [button, '每週三平均營業額多少？', '這週誰上班？', '怎麼邀請同事？'];
+      ? ['這個月人事怎麼算的？', button, '這個月賺多少？跟上個月比起來如何？', '電費、勞健保要記在哪裡？']
+      : [button, '每週三平均營業額多少？', '這週誰上班？', '怎麼邀請同事？'];
   final first = switch (screen) {
     '總覽' => owner ? '這個月賺多少？跟上個月比起來如何？' : null,
     '營收' => button,
     '帳務' => owner ? '這個月人事怎麼算的？' : null,
     '進貨與庫存' => '這個月哪家廠商進貨最多？',
+    '點單' => '怎麼打折、招待？',
     '訂位' => owner ? '這週六包場，不開放線上訂位' : '明天有幾組訂位？',
     '班表' => '週五週六要 5 個人',
     _ => null,

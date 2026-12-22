@@ -53,15 +53,19 @@ void main() {
   });
 
   test('公版：問怎麼用 App 照說明回答；說明整份給 AI，每一段都在、不超過後台的上限', () async {
-    final h = helpForAi();
-    for (final g in helpGuides) {
-      expect(h, contains('【${g.title}】'));
+    // 訂位的店、點單的店各送自己用得到的那一份（老闆 2026-12-22：兩種店合在一起就超過上限了）
+    for (final pos in [false, true]) {
+      final h = helpForAi(pos: pos);
+      for (final g in helpGuidesFor(pos: pos)) {
+        expect(h, contains('【${g.title}】'));
+      }
+      for (final (q, _) in helpFaqFor(pos: pos)) {
+        if (q.contains('改名')) continue; // 改名那一題只給人看，雲端程式自己知道舊名字（2026-12-22）
+        expect(h, contains(q));
+      }
+      expect(h.length, lessThan(8000), reason: 'pos=$pos');
     }
-    for (final (q, _) in helpFaq) {
-      if (q.contains('改名')) continue; // 改名那一題只給人看，雲端程式自己知道舊名字（2026-12-22）
-      expect(h, contains(q));
-    }
-    expect(h.length, lessThan(8000));
+    final h = helpForAi(pos: false);
     final repo = DemoRepository();
     await repo.signIn('owner@demo', 'x');
     final a = await repo.askAssistant('yc', '怎麼邀請同事？', const [], routes: const ['booking', 'shift'], help: h);

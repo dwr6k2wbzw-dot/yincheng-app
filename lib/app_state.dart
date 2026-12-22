@@ -580,3 +580,11 @@ class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
+
+/// 現在看的這家店是不是點單的店（早餐店、飲料店，沒有訂位）：權限、身分說明的字照這個換（老闆 2026-12-22）。
+/// 外面沒有 AppScope（單獨測一個元件）當作不是
+bool posStoreOf(BuildContext context) {
+  final state = context.dependOnInheritedWidgetOfExactType<AppScope>()?.notifier;
+  final m = state?.current;
+  return m != null && state!.isPosMode(m.storeId);
+}

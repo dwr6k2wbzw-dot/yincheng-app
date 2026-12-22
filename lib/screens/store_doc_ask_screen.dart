@@ -155,7 +155,8 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       ? ['這份的重點是什麼？', '什麼時候到期？', '有哪些要注意的條款？']
       : _settings
           ? supportQuestions(
-              screen: widget.screen, owner: _owner, isNew: _isNew, role: _helpOnly ? widget.membership.role : null)
+              screen: widget.screen, owner: _owner, isNew: _isNew, role: _helpOnly ? widget.membership.role : null,
+              pos: AppScope.of(context).isPosMode(widget.membership.storeId))
           : widget.assistant
               ? [
                   '每週三平均營業額多少？',
@@ -257,7 +258,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
               routes: _settings && !_helpOnly ? ['booking', if (_shiftOk) 'shift', 'fix'] : const [],
-              help: _settings ? helpForAi() : null,
+              help: _settings ? helpForAi(pos: AppScope.of(context).isPosMode(widget.membership.storeId)) : null,
               screen: _settings ? widget.screen : null,
               tickets: _settings && !_helpOnly,
               images: [for (final i in images) assistantImage(i)],

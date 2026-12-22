@@ -76,7 +76,9 @@ class _SupportStartCardState extends State<SupportStartCard> {
               Text(
                   staff
                       ? '可以問我怎麼查班表、寫交接。'
-                      : '可以問我怎麼排班、記營收、邀請員工。',
+                      : posStoreOf(context)
+                          ? '可以問我怎麼點單、打折、邀請員工。'
+                          : '可以問我怎麼排班、記營收、邀請員工。',
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5)),
               const SizedBox(height: 8),
               Wrap(spacing: 8, runSpacing: 4, children: [

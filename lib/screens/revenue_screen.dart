@@ -295,7 +295,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
     app.actionRequest.value = null;
     if (!_canWrite) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _open();
+      if (mounted) _open(closing: posStoreOf(context));
     });
   }
 
@@ -400,10 +400,12 @@ class _RevenueScreenState extends State<RevenueScreen> {
     });
   }
 
-  Future<void> _open({RevenueEntry? entry, DateTime? startDate}) async {
+  Future<void> _open({RevenueEntry? entry, DateTime? startDate, bool closing = false}) async {
     final saved = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => RevenueFormScreen(membership: widget.membership, entry: entry, startDate: startDate)),
+      MaterialPageRoute(
+          builder: (_) => RevenueFormScreen(
+              membership: widget.membership, entry: entry, startDate: startDate, closing: closing)),
     );
     if (saved == true) _reload();
   }
@@ -498,11 +500,13 @@ class _RevenueScreenState extends State<RevenueScreen> {
                     _hasToday = data.week.any((e) => DateUtils.isSameDay(e.bizDate, t));
                   }
                   final edit = AppConfig.selfSignup && _hasToday;
-                  final main = ReadOnlyGate(label: '登記營收', child: FloatingActionButton.extended(
+                  // 早餐店、飲料店：點單收的錢自動記好了，打烊只要點現金（老闆 2026-12-22）
+                  final closing = edit && posStoreOf(context);
+                  final main = ReadOnlyGate(label: closing ? '打烊點現金' : '登記營收', child: FloatingActionButton.extended(
                     heroTag: 'rev-main',
-                    onPressed: () => _open(),
-                    icon: Icon(edit ? Icons.edit_outlined : Icons.add),
-                    label: Text(edit ? '修改今天的營收' : '登記營收'),
+                    onPressed: () => _open(closing: closing),
+                    icon: Icon(closing ? Icons.payments_outlined : edit ? Icons.edit_outlined : Icons.add),
+                    label: Text(closing ? '打烊點現金' : edit ? '修改今天的營收' : '登記營收'),
                   ));
                   // 公版的「補登前幾天」搬到清單最上面（ChatGPT 驗收 ZG-07：兩顆浮動按鈕疊起來會蓋住當天的資料）
                   return main;
@@ -974,9 +978,11 @@ class _SyncBanner extends StatelessWidget {
 
 /// 新增／修改一天的營收
 class RevenueFormScreen extends StatefulWidget {
-  const RevenueFormScreen({super.key, required this.membership, this.entry, this.startDate});
+  const RevenueFormScreen({super.key, required this.membership, this.entry, this.startDate, this.closing = false});
   final Membership membership;
   final RevenueEntry? entry;
+  /// 早餐店、飲料店打烊：點單收的錢已經自動記好，先只放點現金那一段，要補別的再打開（老闆 2026-12-22）
+  final bool closing;
   /// 新增時先開哪一天（沒給＝今天的營業日）；公版「補登前幾天的營收」從昨天開始
   final DateTime? startDate;
   @override
@@ -1007,6 +1013,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   String? _savedCheck; // 存檔後讀回來，資料庫算出的數字跟畫面不同時的說明
   // 公版：收款一個都沒填時寫在收款那一欄下面（[_save]）
   String? _payErr;
+  bool _more = false; // 打烊點現金：打開了下面的收款明細
+  String? _countErr;
+  /// 只放點現金那一段（那天還沒有收款紀錄、不用自己分類的店照一般的表單）
+  bool get _closingOnly => widget.closing && !_more && _useLines && _lineSet.drawerLine != null && _existing != null && !_readOnly;
   final _payKey = GlobalKey();
   bool _wrote = false; // 已經寫進資料庫（留在這頁時，離開要通知列表重新載入）
   bool _newRowUnread = false; // 新增成功但沒讀回那筆（不知道 id）：再存前要先讀回，免得再新增一筆撞同日唯一索引
@@ -1395,7 +1405,15 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       // 小城外：資料庫寫入時會依 iCHEF 重算現金、刷卡（0096），讀回來確認實際存進去的數字
       if (_multi && await _checkSaved(repo, d)) return;
       if (mounted) {
-        showMessage(context, _existing == null ? '已登記' : '已更新', top: AppConfig.selfSignup);
+        final gap = _closingOnly ? d.cashDiff : null;
+        showMessage(
+            context,
+            gap != null
+                ? (gap.abs() < 1 ? '點好了，現金對得上' : '點好了，${gap > 0 ? '溢收' : '短收'} ${ntd(gap.abs())}')
+                : _existing == null
+                    ? '已登記'
+                    : '已更新',
+            top: AppConfig.selfSignup);
         Navigator.pop(context, true);
       }
     } on RevenueConflict catch (c) {
@@ -1647,7 +1665,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   }
 
   /// 打烊實點現金、溢收／短收、退款（ops 0237，只有用自己分類的店）
-  List<Widget> _cashCountFields() {
+  /// [countOnly]：只要點現金（退款在點單那張單上按就自動算，不用在這裡再打一次）
+  List<Widget> _cashCountFields({bool countOnly = false}) {
     final drawer = _lineSet.drawerLine;
     final d = _draft;
     final diff = d.cashDiff;
@@ -1679,6 +1698,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         // 原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
         Text('打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。', style: muted),
       ],
+      if (countOnly && d.refundTotal == 0) ...const <Widget>[] else ...[
       // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）
       const SizedBox(height: 12),
       _pair(
@@ -1710,6 +1730,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         ),
       const SizedBox(height: 4),
       Text('從這天的營收扣，不用回頭改原本收款那天。', style: muted),
+      ],
     ];
   }
 
@@ -1748,7 +1769,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(editing ? '修改營收' : '登記營收')),
+        appBar: AppBar(title: Text(!_loading && _closingOnly ? '打烊點現金' : editing ? '修改營收' : '登記營收')),
         body: _loading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
@@ -1771,8 +1792,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         title: const Text('營業日'),
         subtitle: Text(
           // 跟下面的按鈕叫同一個名字（第四批驗收 2026-12-03：上面寫儲存、按鈕寫更新）
-          editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : _existing!.fileImportId != null ? '檔案匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '${bizCutoffText()}前算前一個營業日',
-          style: TextStyle(fontSize: AppType.small, color: editing ? AppColors.warn : null),
+          _closingOnly ? '點單收的錢已經自動記好，這裡只要點現金' : editing ? '這天已有紀錄（${_existing!.source == 'import' ? 'Excel 匯入' : _existing!.fileImportId != null ? '檔案匯入' : 'App 登記'}），按「更新」會改掉原本的數字' : '${bizCutoffText()}前算前一個營業日',
+          style: TextStyle(fontSize: AppType.small, color: editing && !_closingOnly ? AppColors.warn : null),
         ),
         trailing: Text(DateFormat('yyyy/M/d（E）', 'zh_TW').format(_date!), style: const TextStyle(fontSize: AppType.title)),
         // 儲存、讀回、重試 iCHEF 中不能換日：回應回來時要對得上同一天
@@ -1865,7 +1886,10 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         ),
       ],
       const SizedBox(height: 8),
-      if (_useLines) ..._lineFields()
+      if (_closingOnly) ...[
+        ..._cashCountFields(countOnly: true),
+        if (_countErr != null && _cashCount.text.trim().isEmpty) FieldNote(_countErr!),
+      ] else if (_useLines) ..._lineFields()
       else ...[
       _Label('收款方式', key: _payKey),
       _pair(_cashAuto ? _autoCash(d.cash) : _num('cash', '現金'), _num('card', '信用卡')),
@@ -1890,7 +1914,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       SectionCard(
         child: Column(children: [
           _sumRow('收款合計', ntd(d.received), bold: true),
-          _sumRow('明細合計', ntd(detail)),
+          if (!_closingOnly || mismatch) _sumRow('明細合計', ntd(detail)),
           if (avg != null && d.received > 0 && !_noGuests) _sumRow(_multi ? '客單（酒吧）' : '客單價', ntd(avg)),
           if (mismatch) _sumRow('差額', ntd(diff), color: AppColors.warn),
         ]),
@@ -1916,13 +1940,26 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       const SizedBox(height: 24),
       if (!_readOnly)
         FilledButton(
-          onPressed: _saving || _ichefRetrying || _ichefError != null ? null : _save,
+          onPressed: _saving || _ichefRetrying || _ichefError != null
+              ? null
+              : _closingOnly && _cashCount.text.trim().isEmpty && _snap() == _start
+                  ? () => setState(() => _countErr = '填一下抽屜裡點到多少現金')
+                  : _save,
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
           child: _saving
               ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-              : Text(editing ? '更新' : '儲存', style: const TextStyle(fontSize: AppType.title)),
+              : Text(_closingOnly ? '存好' : editing ? '更新' : '儲存', style: const TextStyle(fontSize: AppType.title)),
         ),
-      if (_canDelete) ...[
+      if (_closingOnly) ...[
+        const SizedBox(height: 12),
+        // 外面收的、忘了打進點單的：打開照原本的表單補
+        TextButton(
+          key: const Key('rev-closing-more'),
+          onPressed: _saving ? null : () => setState(() => _more = true),
+          child: const Text('有沒打進點單的收入要補'),
+        ),
+      ],
+      if (_canDelete && !_closingOnly) ...[
         const SizedBox(height: 12),
         TextButton.icon(
           onPressed: _saving ? null : _delete,

@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/repository.dart';
+import '../data/revenue_lines.dart' show isPosKind;
+import '../data/store_features.dart';
 import '../services/home_icon.dart';
 import '../services/push.dart';
 import '../theme.dart';
@@ -138,7 +140,7 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
 
   /// 一種通知一列，右邊開關（ops 0292）
   Widget _prefRow(PushPref p) {
-    final info = pushKindInfo[p.kind]!;
+    final info = pushInfoFor(p.kind, pos: _allPos)!;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -263,8 +265,14 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
     ]);
   }
 
+  /// 帳號底下每一家都用點單、沒有訂位（通知跟著帳號，有一家要訂位就照列）
+  bool get _allPos =>
+      posStoreOf(context) &&
+      AppScope.of(context).memberships.every((m) => isPosKind(StoreFeatures.ofStore(m.storeId).storeKind));
+
   @override
   Widget build(BuildContext context) {
+    final prefs = [for (final p in _prefs) if (pushInfoFor(p.kind, pos: _allPos) != null) p];
     return Scaffold(
       appBar: AppBar(title: const Text('手機通知')),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 8, 16, 32), children: [
@@ -274,13 +282,13 @@ class _PushSettingsScreenState extends State<PushSettingsScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
           child: Text(
-              _prefs.isEmpty ? '有這三件事，會推到這支手機：' : '通知項目會同步到同帳號的所有手機。',
+              prefs.isEmpty ? '有這三件事，會推到這支手機：' : '通知項目會同步到同帳號的所有手機。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
         ),
-        if (_prefs.isNotEmpty)
+        if (prefs.isNotEmpty)
           SectionCard(
             child: Column(children: [
-              for (final (i, p) in _prefs.indexed) ...[
+              for (final (i, p) in prefs.indexed) ...[
                 if (i > 0) Divider(height: 12, color: AppColors.line),
                 _prefRow(p),
               ],

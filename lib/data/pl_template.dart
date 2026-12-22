@@ -152,4 +152,25 @@ const demoPlTemplates = <PlTemplate>[
       PlTemplateAccount('營業稅', 'misc'),
     ],
   ),
+  // ops 0343：飲料店（老闆 2026-12-22）
+  PlTemplate(
+    kind: 'drink',
+    label: '飲料店',
+    note: '多外送平台抽成、加盟月費',
+    accounts: [
+      PlTemplateAccount('薪資支出', 'payroll', 'payroll_base'),
+      PlTemplateAccount('保險費-勞健保+退休金', 'payroll'),
+      PlTemplateAccount('房租支出', 'rent', 'rent_base'),
+      PlTemplateAccount('水電瓦斯費', 'misc'),
+      PlTemplateAccount('郵電費', 'misc'),
+      PlTemplateAccount('手續費', 'misc', 'card_fee'),
+      PlTemplateAccount('外送平台抽成', 'misc'),
+      PlTemplateAccount('加盟月費', 'misc'),
+      PlTemplateAccount('其他費用-雜項', 'misc', 'purchase_misc'),
+      PlTemplateAccount('廣告費', 'misc'),
+      PlTemplateAccount('修繕費', 'misc'),
+      PlTemplateAccount('記帳及會計師費', 'misc'),
+      PlTemplateAccount('營業稅', 'misc'),
+    ],
+  ),
 ];

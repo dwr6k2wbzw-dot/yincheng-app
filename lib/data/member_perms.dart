@@ -17,6 +17,12 @@ class PermArea {
   /// 開著能做什麼、關掉會怎樣（一句話，給老闆看）
   final String on, off;
   String get title => key == 'docs' && !AppConfig.selfSignup ? '資料庫' : _title;
+
+  /// 早餐店、飲料店（[pos]）「訂位」那一塊管的是點單：字要跟著換，不然老闆以為用不到就關掉，員工就點不了單
+  bool _posArea(bool pos) => pos && key == 'reservations';
+  String titleFor({bool pos = false}) => _posArea(pos) ? '點單' : title;
+  String textFor(bool open, {bool pos = false}) =>
+      _posArea(pos) ? (open ? '可以點單、收錢、看單' : '看不到點單') : (open ? on : off);
 }
 
 const permGroupDaily = '每天的工作';
@@ -95,15 +101,15 @@ class SavedMemberPerms extends UnmodifiableMapView<String, bool> {
 }
 
 /// 開關怎麼一句話講完：沒調過＝照身分；調過＝打開了哪些、關掉了哪些
-String permSummary(Map<String, bool> perms) {
+String permSummary(Map<String, bool> perms, {bool pos = false}) {
   if (perms.isEmpty) return '照身分預設';
   final on = [
     for (final a in permAreas)
-      if (perms[a.key] == true) a.title
+      if (perms[a.key] == true) a.titleFor(pos: pos)
   ];
   final off = [
     for (final a in permAreas)
-      if (perms[a.key] == false) a.title
+      if (perms[a.key] == false) a.titleFor(pos: pos)
   ];
   return [
     if (on.isNotEmpty) '多開：${on.join('、')}',
@@ -202,6 +208,15 @@ const customPresets = <(String, Map<String, bool>)>[
   ('外場主管', {'schedule': true, 'attendance': true}),
   ('只看訂位', {'handover': false, 'stock': false, 'docs': false}),
 ];
+
+/// 快速範本照店：早餐店、飲料店（[pos]）最後一個叫「只點單、收錢」（同一組開關）
+List<(String, Map<String, bool>)> customPresetsFor({bool pos = false}) => [
+      for (final (name, p) in customPresets) (pos && name == '只看訂位' ? '只點單、收錢' : name, p),
+    ];
+
+/// 稱呼是不是照快速範本自動填的（換範本時才跟著換）
+bool isPresetName(String name) =>
+    customPresetsFor().any((p) => p.$1 == name) || customPresetsFor(pos: true).any((p) => p.$1 == name);
 
 /// 自訂成員：按一個開關後要存的樣子（從兼職能看的開始；跟兼職一樣的拿掉，連動的一起改）
 Map<String, bool> customPermsToggle(Map<String, bool> current, String key, bool on) {

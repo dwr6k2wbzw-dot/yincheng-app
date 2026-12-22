@@ -1,5 +1,5 @@
 // 點單開店 3 步（老闆 2026-12-16：設定簡單，3 分鐘內可以開始收錢）：
-//   1. 選範本（西式早餐／中式早餐／麵店小吃／便當；自己建＝到菜單頁）
+//   1. 選範本（西式早餐／中式早餐／麵店小吃／便當；飲料店是手搖飲／果汁冰沙；自己建＝到菜單頁）
 //   2. 一頁改價：勾掉不賣的、點名稱或價錢直接改、星號＝常用（櫃檯第一頁），最後一次存
 //   3. 收錢習慣：先收後做或先做後收、外帶或內用、收哪些錢、一滑結帳
 // 收錢習慣之後在「設定 → 點單設定」也能改（同一個表單 [PosHabitsForm]）。
@@ -10,6 +10,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
+import '../data/store_features.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
@@ -32,11 +33,12 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
   final Map<String, Map<String, dynamic>> _edits = {};
   final Map<String, TextEditingController> _names = {};
   final Map<String, TextEditingController> _prices = {};
+  final Map<String, List<TextEditingController>> _sizes = {}; // 分大小杯的：每種大小一格
   PosSettings _habits = const PosSettings();
 
   @override
   void dispose() {
-    for (final c in [..._names.values, ..._prices.values]) {
+    for (final c in [..._names.values, ..._prices.values, for (final z in _sizes.values) ...z]) {
       c.dispose();
     }
     super.dispose();
@@ -83,7 +85,8 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         for (final it in _menu?.items ?? const <PosItem>[]) {
           final active = _edits[it.id]?['active'] as bool? ?? it.active;
           final c = _prices[it.id];
-          if (active && c != null && int.tryParse(c.text.trim()) == null) {
+          final blank = [if (c != null) c, ...?_sizes[it.id]].any((x) => int.tryParse(x.text.trim()) == null);
+          if (active && blank) {
             throw Exception('message: POS_MENU：「${_names[it.id]?.text.trim() ?? it.name}」的價錢要填,');
           }
         }
@@ -127,7 +130,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         Text('範本含菜單與選項，可調整售價。',
             style: TextStyle(color: AppColors.muted)),
         const SizedBox(height: 12),
-        for (final (kind, name, sub) in posTemplateChoices)
+        for (final (kind, name, sub) in posTemplatesFor(StoreFeatures.ofStore(_store).storeKind))
           Padding(
             padding: const EdgeInsets.only(bottom: 8),
             child: SectionCard(
@@ -162,7 +165,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
                   style: TextStyle(
                       fontSize: AppType.heading, fontWeight: AppFont.heading)),
               const SizedBox(height: 4),
-              Text('請確認範例售價，取消勾選不賣的餐點。星號代表點單第一頁的常用餐點。',
+              Text('價錢改成你店裡的，不賣的取消勾選。星號是點單第一頁的常用餐點。',
                   style: TextStyle(color: AppColors.muted)),
               for (final c in cats) ...[
                 const SizedBox(height: 16),
@@ -193,8 +196,42 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
     final fav = e['featured'] as bool? ?? it.featured;
     final name =
         _names.putIfAbsent(it.id, () => TextEditingController(text: it.name));
-    final price = _prices.putIfAbsent(
-        it.id, () => TextEditingController(text: '${it.price}'));
+    final sizes = _menu!.sizesOf(it);
+    Widget money(Key key, TextEditingController c, double width, ValueChanged<String> onChanged, {String? label}) => SizedBox(
+          width: width,
+          child: NumberField(
+            key: key,
+            controller: c,
+            grouping: false,
+            enabled: active,
+            selectAllOnFocus: true,
+            decoration: InputDecoration(
+                prefixText: '\$',
+                isDense: true,
+                labelText: label,
+                floatingLabelBehavior: FloatingLabelBehavior.always),
+            onChanged: onChanged,
+          ),
+        );
+    final prices = <Widget>[];
+    if (sizes.isEmpty) {
+      final price = _prices.putIfAbsent(it.id, () => TextEditingController(text: '${it.price}'));
+      prices.add(money(Key('pos-price-${it.name}'), price, 80, (v) {
+        final n = int.tryParse(v);
+        if (n != null) _edit(it.id, 'price', n);
+      }));
+    } else {
+      // 中杯、大杯各一格
+      final ctl = _sizes.putIfAbsent(it.id, () => [for (final z in sizes) TextEditingController(text: '${z.price}')]);
+      for (final (i, z) in sizes.indexed) {
+        if (i > 0) prices.add(const SizedBox(width: 6));
+        prices.add(money(Key('pos-price-${it.name}-${z.option.name}'), ctl[i], 62, (_) {
+          final n = [for (final c in ctl) int.tryParse(c.text.trim())];
+          if (n.contains(null)) return;
+          _edit(it.id, 'sizes', [for (final (j, x) in sizes.indexed) [x.option.name, n[j]]]);
+        }, label: posSizeShort(z.option.name)));
+      }
+    }
     return Row(children: [
       Checkbox(
         key: Key('pos-sell-${it.name}'),
@@ -211,21 +248,7 @@ class _PosSetupScreenState extends State<PosSetupScreen> {
         ),
       ),
       const SizedBox(width: 8),
-      SizedBox(
-        width: 80,
-        child: NumberField(
-          key: Key('pos-price-${it.name}'),
-          controller: price,
-          grouping: false,
-          enabled: active,
-          selectAllOnFocus: true,
-          decoration: const InputDecoration(prefixText: '\$', isDense: true),
-          onChanged: (v) {
-            final n = int.tryParse(v);
-            if (n != null) _edit(it.id, 'price', n);
-          },
-        ),
-      ),
+      ...prices,
       IconButton(
         key: Key('pos-fav-${it.name}'),
         tooltip: fav ? '常用（放點單第一頁）' : '設成常用',
@@ -267,6 +290,7 @@ Map<String, dynamic> posHabitsJson(PosSettings s) => {
       'swipe_pay': s.swipePay,
       'pay_methods': s.payMethods,
       'default_dine': s.defaultDine,
+      'staff_discount': s.staffDiscount,
     };
 
 /// 收錢習慣：先收後做或先做後收、外帶或內用、收哪些錢、一滑結帳（開店第 3 步、點單設定共用）
@@ -323,17 +347,32 @@ class PosHabitsForm extends StatelessWidget {
         onChanged: null,
         title: const Text('現金'),
       ),
-      for (final m in const ['mobile', 'card'])
+      // 外送平台：平台的單自己打進來，看單上寫「外送」，錢記在外送平台那一格（抽成照營收分類設的算）
+      for (final m in const ['mobile', 'card', 'delivery'])
         CheckboxListTile(
           key: Key('pos-habit-$m'),
           contentPadding: EdgeInsets.zero,
           value: v.payMethods.contains(m),
-          title: Text(m == 'mobile' ? '行動支付（LINE Pay、街口…）' : '刷卡'),
+          title: Text(switch (m) {
+            'mobile' => '行動支付（LINE Pay、街口…）',
+            'card' => '刷卡',
+            _ => '外送平台（Uber Eats、foodpanda）',
+          }),
+          subtitle: m == 'delivery' ? const Text('平台的單也打進來，看單才排得在一起。') : null,
           onChanged: (x) => onChanged(v.copyWith(payMethods: [
             for (final p in posPayMethods)
               if (p == m ? x == true : v.payMethods.contains(p)) p
           ])),
         ),
+      title('誰可以打折？'),
+      SwitchListTile(
+        key: const Key('pos-habit-discount'),
+        contentPadding: EdgeInsets.zero,
+        value: v.staffDiscount,
+        title: const Text('正職、兼職也能打折'),
+        subtitle: const Text('關掉後只有老闆、店長能打折、招待。打了多少在點單右上角的「今日」看得到。'),
+        onChanged: (x) => onChanged(v.copyWith(staffDiscount: x)),
+      ),
       title('結帳要滑一下嗎？'),
       SwitchListTile(
         key: const Key('pos-habit-swipe'),

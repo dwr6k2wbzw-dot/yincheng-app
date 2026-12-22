@@ -36,6 +36,7 @@ import 'staff_order.dart';
 import 'store_docs.dart';
 import 'support_ticket.dart';
 import 'pos.dart';
+import 'pos_preset.dart';
 import 'schedule_publish.dart';
 import 'signup_mail.dart';
 
@@ -5573,6 +5574,7 @@ class SupabaseRepository implements Repository {
             max: (g['max_select'] as num?)?.toInt() ?? 1,
             sortOrder: (g['sort_order'] as num?)?.toInt() ?? 0,
             active: g['active'] as bool? ?? true,
+            kind: g['kind'] as String? ?? 'normal',
             options: [for (final o in options) if (o.groupId == g['id']) o]..sort((a, b) => a.sortOrder.compareTo(b.sortOrder)),
           )
       ],
@@ -5611,13 +5613,17 @@ class SupabaseRepository implements Repository {
       int sortOrder = 0,
       bool active = true,
       List<String> groupIds = const [],
-      bool? featured}) async {
+      bool? featured,
+      List<(String, int)>? sizes,
+      String? description}) async {
     // 餐點和選項連結一個交易存好：中間失敗不會讓必選的選項不見（ops 0308，GPT CR-POS-14）
     final r = await _db.rpc('pos_item_save', params: {
       'p_store': storeId,
       'p_id': id,
       'p_row': {'name': name.trim(), 'price': price, 'category_id': categoryId, 'sort_order': sortOrder, 'active': active,
-        if (featured != null) 'featured': featured},
+        if (featured != null) 'featured': featured,
+        if (sizes != null) 'sizes': [for (final (n, p) in sizes) [n, p]],
+        if (description != null) 'description': description.trim()},
       'p_group_ids': groupIds,
     });
     return '$r';
@@ -5652,13 +5658,14 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> savePosGroup(String storeId,
       {String? id, required String name, required int min, required int max, bool active = true, required List<PosOption> options,
-      List<String> removedIds = const [], PosOptionGroup? expectedGroup}) async {
+      List<String> removedIds = const [], PosOptionGroup? expectedGroup, String? kind}) async {
     // 一個交易存好；只刪畫面上按了刪的選項（ops 0308，GPT CR-POS-12、13）
     final r = await _db.rpc('pos_group_save', params: {
       'p_store': storeId,
       'p_id': id,
       'p_row': {
         'name': name.trim(), 'min_select': min, 'max_select': max, 'active': active,
+        if (kind != null) 'kind': kind,
         if (expectedGroup != null) 'expected': expectedGroup.editSnapshot,
       },
       'p_options': [
@@ -5715,7 +5722,8 @@ class SupabaseRepository implements Repository {
       String? phoneTail,
       DateTime? pickupAt,
       String? tableId,
-      int? expectedTotal}) async {
+      int? expectedTotal,
+      PosDiscount? discount}) async {
     final r = await _db.rpc('pos_order_checkout', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -5734,6 +5742,7 @@ class SupabaseRepository implements Repository {
       if (tableId != null) 'p_table': tableId,
       // 畫面上的合計（ops 0302）：價錢被別台改過就不建單
       if (expectedTotal != null) 'p_expected_total': expectedTotal,
+      if (discount != null) 'p_discount': discount.toJson(), // ops 0344
     });
     final m = r as Map;
     return (
@@ -5819,7 +5828,8 @@ class SupabaseRepository implements Repository {
       String? phoneTail,
       String? parentId,
       DateTime? pickupAt,
-      int? expectedTotal}) async {
+      int? expectedTotal,
+      PosDiscount? discount}) async {
     final r = await _db.rpc('pos_order_create', params: {
       'p_store': storeId,
       'p_client_key': clientKey,
@@ -5835,19 +5845,22 @@ class SupabaseRepository implements Repository {
       },
       'p_parent': parentId,
       if (expectedTotal != null) 'p_expected_total': expectedTotal,
+      if (discount != null) 'p_discount': discount.toJson(),
     });
     final m = r as Map;
     return (id: m['id'] as String, number: (m['number'] as num).toInt());
   }
 
   @override
-  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines, {String? note, String? expectUpdatedAt}) async {
+  Future<String?> posEditOrder(String orderId, List<PosDraftLine> lines,
+      {String? note, String? expectUpdatedAt, bool setDiscount = false, PosDiscount? discount}) async {
     try {
       final r = await _db.rpc('pos_order_edit', params: {
         'p_order': orderId,
         'p_items': [for (final l in lines) l.toJson()],
         'p_note': note,
         if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
+        if (setDiscount) 'p_discount': discount?.toJson() ?? const <String, dynamic>{}, // {}＝拿掉折扣
       });
       // 同一個交易回的版本（ops 0308）：另外再讀可能讀到別台剛改的（Codex P2）
       return r is Map ? r['updated_at'] as String? : null;
@@ -5856,6 +5869,56 @@ class SupabaseRepository implements Repository {
       rethrow;
     }
   }
+
+  @override
+  Future<({int total, int discount, String? version})> posDiscountOrder(String orderId, PosDiscount? discount,
+      {String? expectUpdatedAt}) async {
+    try {
+      final r = await _db.rpc('pos_order_discount', params: {
+        'p_order': orderId,
+        'p_discount': discount?.toJson() ?? const <String, dynamic>{},
+        if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
+      });
+      final m = r as Map;
+      return (total: (m['total'] as num).toInt(), discount: (m['discount'] as num?)?.toInt() ?? 0, version: m['updated_at'] as String?);
+    } on PostgrestException catch (e) {
+      if (staleWriteOf(e) case final s?) throw s;
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> posItemDone(String lineId, bool done) =>
+      _db.rpc('pos_order_item_done', params: {'p_item': lineId, 'p_done': done});
+
+  @override
+  Future<List<PosPreset>> posPresets(String storeId) async {
+    try {
+      final rows = await _db.from('pos_presets').select().eq('store_id', storeId);
+      return sortPresets([for (final r in rows) PosPreset.fromRow(Map<String, dynamic>.from(r))]);
+    } on PostgrestException catch (e) {
+      // 資料庫還沒 0344：當作沒有
+      if (e.code == '42P01' || e.code == 'PGRST205') return const [];
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String> savePosPreset(String storeId, {String? id, required String name, required List<PosDraftLine> lines}) async {
+    final r = await _db.rpc('pos_preset_save', params: {
+      'p_store': storeId,
+      'p_id': id,
+      'p_name': name.trim(),
+      'p_lines': [for (final l in lines) l.toJson()],
+    });
+    return '$r';
+  }
+
+  @override
+  Future<void> deletePosPreset(String id) => _db.rpc('pos_preset_delete', params: {'p_id': id});
+
+  @override
+  Future<void> usePosPreset(String id) => _db.rpc('pos_preset_used', params: {'p_id': id});
 
   @override
   Future<void> posAcceptOrder(String orderId) => _db.rpc('pos_order_accept', params: {'p_order': orderId});

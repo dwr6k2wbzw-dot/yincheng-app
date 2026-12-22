@@ -41,10 +41,10 @@ async function page(b, url, routes) {
     const { p } = await page(b, `http://localhost:${port}/demo/?k=demo`);
     await p.waitForSelector('[data-item]');
     ok(await p.locator('.item.out').count() === 1, '賣完的蘿蔔糕不能點');
-    await p.locator('[data-item="i8"]').click();
-    ok(await p.locator('#add').count() === 0, '示範：豆漿沒有加料，按一下直接加');
-    await p.locator('[data-item="i8"]').click();
-    ok((await p.locator('#barSum').textContent()).includes('2'), '再按一次變 2 杯');
+    await p.locator('[data-item="i7"]').click();
+    ok(await p.locator('#add').count() === 0, '示範：茶葉蛋沒有選項，按一下直接加');
+    await p.locator('[data-item="i7"]').click();
+    ok((await p.locator('#barSum').textContent()).includes('2'), '再按一次變 2 顆');
     await p.reload();
     await p.waitForSelector('[data-item]');
     await p.locator('[data-item="i5"]').click();
@@ -321,6 +321,100 @@ async function page(b, url, routes) {
     await p.goto(`http://localhost:${port}/order/?k=storekey&v=vk2`);
     await p.waitForSelector('.state');
     ok((await p.locator('.state').textContent()).includes('謝謝光臨'), '做好半小時以後：謝謝光臨');
+    await p.close();
+  }
+
+  console.log('飲料店（ops 0343～0345）：大小杯、甜度冰塊一定要選、自備杯減錢、再點一次');
+  {
+    const { p } = await page(b, `http://localhost:${port}/demo/?k=demodrink`);
+    await p.waitForSelector('[data-item]');
+    ok((await p.locator('.where').textContent()).includes('前面有 3 張單'), '進來就寫前面有幾張單');
+    const row = await p.locator('[data-item="t5"]').textContent();
+    ok(row.includes('中杯 $50') && row.includes('大杯 $60'), '珍珠奶茶寫中杯、大杯各多少錢');
+    ok(row.includes('含奶'), '有說明的寫在名字下面');
+    ok(await p.locator('[data-item="t9"]').isDisabled(), '賣完的點不下去');
+    await p.locator('[data-item="t5"]').click();
+    ok(await p.locator('.chip.on').count() === 0, '大小、甜度、冰塊都不先幫他選');
+    await p.locator('#add').click();
+    ok((await p.locator('#err').textContent()) === '還沒選「大小」', '沒選大小加不進去，講是哪一組');
+    await p.locator('#sheetIn').getByRole('button', { name: '大杯 $60' }).click();
+    await p.locator('#sheetIn').getByRole('button', { name: '半糖', exact: true }).click();
+    await p.locator('#add').click();
+    ok((await p.locator('#err').textContent()) === '還沒選「冰塊」', '剩冰塊沒選，再講一次');
+    ok((await p.locator('.grp.miss').textContent()).includes('冰塊'), '沒選的那一組標出來');
+    await p.locator('#sheetIn').getByRole('button', { name: '少冰', exact: true }).click();
+    await p.locator('#sheetIn').getByRole('button', { name: '自備杯 −5' }).click();
+    ok((await p.locator('#add').textContent()).includes('$55'), '大杯 60，自備杯減 5');
+    await p.fill('#note', '給小美');
+    await p.locator('#add').click();
+    ok((await p.locator('#barSum').textContent()).includes('$55'), '加進購物車 $55');
+    await p.locator('#barGo').click();
+    await p.locator('#send').click();
+    await p.waitForSelector('.num');
+    ok((await p.locator('.card').last().textContent()).includes('大杯・半糖・少冰・自備杯・給小美'), '看單寫得出每一杯怎麼做、是誰的');
+    await p.locator('#again').click();
+    await p.waitForSelector('#repeat');
+    const last = await p.locator('.last').textContent();
+    ok(last.includes('珍珠奶茶（大杯、半糖、少冰、自備杯）') && last.includes('$55'), '回菜單看得到上次點的');
+    await p.locator('#repeat').click();
+    ok(await p.locator('#send').isEnabled(), '再點一次：直接到購物車，可以送出');
+    ok((await p.locator('.line .t').first().textContent()).includes('給小美'), '備註也帶過來');
+    await p.locator('#x').click();
+    ok(await p.locator('#repeat').count() === 0, '購物車有東西就不再問上次點的');
+    await p.close();
+  }
+
+  console.log('正式版：上次點的照現在的菜單重新組');
+  {
+    const O3 = '00000000-0000-4000-8000-000000000003', O4 = '00000000-0000-4000-8000-000000000004';
+    const { p } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => fn === 'pos_menu_public' ? [200, MENU] : [200, {}]);
+    await p.waitForSelector('[data-item]');
+    ok(await p.locator('#repeat').count() === 0, '沒點過就不出現');
+    const seed = (lines) => p.evaluate((l) => localStorage.setItem('zg_last:storekey', JSON.stringify({ at: Date.now(), lines: l })), lines);
+    await seed([
+      { id: '00000000-0000-4000-8000-000000000001', name: '原味蛋餅', qty: 2, opts: [], note: '' },
+      { id: '00000000-0000-4000-8000-000000000009', name: '蘿蔔糕', qty: 1, opts: [], note: '' },
+      { id: '00000000-0000-4000-8000-000000000002', name: '紅茶', qty: 1, opts: ['沒有這個選項了', O3], note: '' }
+    ]);
+    await p.reload(); await p.waitForSelector('#repeat');
+    const t = await p.locator('.last').textContent();
+    ok(t.includes('原味蛋餅 ×2') && t.includes('$60') && t.includes('蘿蔔糕、紅茶 現在沒有'), '賣完、選項沒了的不加，講清楚');
+    await seed([{ id: '00000000-0000-4000-8000-000000000002', name: '<img src=x onerror=alert(1)>', qty: 1, opts: [O4], note: '<b>x</b>' }]);
+    await p.reload(); await p.waitForSelector('#repeat');
+    ok((await p.locator('.last').textContent()).includes('紅茶（去冰）') && await p.locator('.last img').count() === 0, '名字照現在的菜單，記在手機裡的字不會變成網頁');
+    await p.locator('#repeat').click();
+    ok(await p.locator('.line b').count() === 1, '備註當文字顯示（只有份數那個粗體）');
+    await p.close();
+  }
+
+  console.log('正式版：休息時間、排第幾、折扣（ops 0343～0345）');
+  {
+    const next = new Date(Date.now() + 26 * 3600e3).toISOString();
+    let closed = true;
+    const { p, calls } = await page(b, `http://localhost:${port}/order/?k=storekey`, (fn) => {
+      if (fn === 'pos_menu_public') return [200, Object.assign({}, MENU, closed ? { accepting: false, reason: 'hours', next_open: next, waiting: 4 } : { waiting: 0 })];
+      if (fn === 'pos_order_place') return [400, { message: 'POS_CLOSED：現在是休息時間，12/23 06:00 開始營業再點' }];
+      return [200, { store: '測試早餐', number: 6, dine: 'out', table: null, status: 'open', make_status: 'doing', pay_status: 'unpaid', ahead: 2, total: 27, discount: 3, items: [{ name: '原味蛋餅', qty: 1, options: [], total: 30 }] }];
+    });
+    await p.waitForSelector('[data-item]');
+    const say = await p.locator('.banner').first().textContent();
+    ok(/現在是休息時間，(明天|\d+\/\d+) \d\d:\d\d 開始營業/.test(say), '休息時間寫幾點開始營業');
+    ok(!(await p.locator('.where').textContent()).includes('張單'), '休息時間不寫前面幾張');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    ok(await p.locator('#send').isDisabled(), '休息時間送不出去');
+    closed = false;
+    await p.reload(); await p.waitForSelector('[data-item]');
+    await p.locator('[data-item="00000000-0000-4000-8000-000000000001"]').click();
+    await p.locator('#barGo').click();
+    await p.locator('#send').click();
+    await p.waitForFunction(() => document.querySelector('#cerr').textContent.includes('休息時間'));
+    ok(calls.some((c) => c.fn === 'pos_order_place'), '開著放到打烊才送：資料庫擋下，寫休息時間');
+    await p.goto(`http://localhost:${port}/order/?k=storekey&v=${'f'.repeat(32)}`);
+    await p.waitForSelector('.num');
+    const all = await p.locator('main').textContent();
+    ok(all.includes('前面還有 2 張單'), '看單寫前面還有幾張');
+    ok(all.includes('折扣') && all.includes('−$3') && all.includes('$27'), '店家打的折看得到');
     await p.close();
   }
 

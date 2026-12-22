@@ -17,6 +17,7 @@ import 'booking_import_screen.dart';
 import 'booking_page_screen.dart';
 import 'cost_categories_screen.dart';
 import 'line_hub_screen.dart';
+import 'more_screen.dart' show openApiMenuAction;
 import 'onboarding_screen.dart';
 import 'payroll_settings_screen.dart';
 import 'pl_settings_screen.dart';
@@ -114,7 +115,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'hours',
               Icons.door_front_door_outlined,
               '營業時間與公休',
-              AppScope.of(context).isPosMode(m.storeId) ? '公休日套用至排班' : '公休日套用至訂位與排班',
+              AppScope.of(context).isPosMode(m.storeId) ? '套用至掃碼點餐與排班' : '公休日套用至訂位與排班',
               () => _load(
                     'hours',
                     () => _repo.storeHours(m.storeId),
@@ -318,6 +319,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ]
       ),
+      // 早餐店、飲料店的 ⋯ 不列開放平台，要接外面的系統從這裡進（老闆 2026-12-22）
+      if (AppScope.of(context).isPosMode(m.storeId))
+        (
+          '進階',
+          [
+            if (openApiMenuAction(context, AppScope.of(context), m) case final open?)
+              ('openApi', Icons.hub_outlined, '開放平台', '接外面的會計、報表系統', () => open()),
+          ]
+        ),
     ];
   }
 

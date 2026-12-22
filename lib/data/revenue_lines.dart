@@ -199,14 +199,21 @@ String storeKindLabel(String? kind) => switch (kind) {
   'cafe' => '咖啡廳',
   'restaurant' => '餐廳',
   'other' => '早餐店、小吃店', // 代號照舊叫 other（老闆 2026-12-16：其他改成早餐店、小吃店，ops 0272）
+  'drink' => '飲料店', // ops 0343（老闆 2026-12-22）
   _ => '',
 };
+
+/// 店型的順序（建店、營收分類選店型都照這個排）
+const storeKinds = ['bar', 'cafe', 'restaurant', 'other', 'drink'];
+
+/// 不用訂位、一開店就用點單的店型（跟資料庫 app.new_store_setup 一樣）
+bool isPosKind(String? kind) => kind == 'other' || kind == 'drink';
 
 /// 成本率的兩組（飲料那一組、餐點那一組）照店型叫（試用報告 2026-12-02：咖啡廳看到「酒水」很怪）。
 /// 沒有店型（隱城、小城外、0185 之前的店）＝酒水／餐食，跟原本一樣
 ({String drink, String food}) costGroupNames(String? storeKind) => switch (storeKind) {
   'cafe' => (drink: '飲品', food: '餐點'),
-  'restaurant' || 'other' => (drink: '飲料', food: '餐點'),
+  'restaurant' || 'other' || 'drink' => (drink: '飲料', food: '餐點'),
   _ => (drink: '酒水', food: '餐食'),
 };
 
@@ -245,6 +252,7 @@ List<({String kind, String name, String bucket})> revenueLineTemplate(String? st
     'cafe' => of([...card, ('外送平台', 'delivery')], [('飲品', 'drink'), ('甜點', 'food'), ('輕食', 'food'), ('零售', 'other')]),
     'restaurant' => of([...card, ('外送平台', 'delivery')], [('餐點', 'food'), ('飲料', 'drink')]),
     'other' => of([('現金', 'cash'), ('行動支付', 'card'), ('外送平台', 'delivery')], [('飲料', 'drink'), ('餐點', 'food')]),
+    'drink' => of([('現金', 'cash'), ('行動支付', 'card'), ('外送平台', 'delivery')], [('飲料', 'drink'), ('其他', 'other')]),
     _ => of([...card, ('訂金', 'cash')], [('酒水', 'drink'), ('餐食', 'food')]),
   };
 }
@@ -270,6 +278,14 @@ List<({String name, String group, bool misc})> costCategoryTemplate(String? stor
     (name: '飲料原料', group: 'drink', misc: false),
     (name: '食材', group: 'food', misc: false),
     (name: '包材', group: 'other', misc: true),
+    (name: '雜項', group: 'other', misc: true),
+  ],
+  'drink' => const [
+    (name: '茶葉', group: 'drink', misc: false),
+    (name: '乳品', group: 'drink', misc: false),
+    (name: '水果', group: 'drink', misc: false),
+    (name: '糖和配料', group: 'drink', misc: false),
+    (name: '杯子包材', group: 'other', misc: true),
     (name: '雜項', group: 'other', misc: true),
   ],
   _ => const [

@@ -102,7 +102,9 @@ class MoreMenuButton extends StatelessWidget {
         // AI 助理只留標題列右上角那一個入口（老闆 2026-12-08）
         // AI：「接到我的 AI」（老闆、店長）＋「AI 設定」（老闆）合成一頁（老闆 2026-12-11）
         if (mgr) _MoreItem('aiHub', Icons.auto_awesome_outlined, 'AI 營運長', () => push(AiHubScreen(membership: m))),
-        if (openApi != null) _MoreItem.custom('open-api', const OpenApiMenuIcon(), '開放平台', openApi),
+        // 早餐店、飲料店用內建點單，不用接別家 POS：收到「設定」最下面，這裡不列（老闆 2026-12-22）
+        if (openApi != null && !state.isPosMode(m.storeId))
+          _MoreItem.custom('open-api', const OpenApiMenuIcon(), '開放平台', openApi),
         // LINE 集中在 設定 → LINE（老闆 2026-12-12：同一個設定只留一個入口）
         // 掌櫃商圈（ops 0305 試辦）：平台開關打開、店在試辦名單、老闆或老闆授權的店長才列
         if (state.community.available)

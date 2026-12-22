@@ -104,7 +104,8 @@ class SubscriptionStatus {
 }
 
 /// 標題列下面那一條：要不要顯示、寫什麼、是不是警告色。不用顯示回 null
-({String text, bool warn})? subscriptionBanner(SubscriptionStatus s, {required bool owner, DateTime? now}) {
+/// [pos]＝點單的店（早餐店、飲料店）：沒有訂位頁，不寫訂位頁哪天暫停
+({String text, bool warn})? subscriptionBanner(SubscriptionStatus s, {required bool owner, DateTime? now, bool pos = false}) {
   if (!s.managed) return null;
   // 申請刪除（ops 0190）：大家都看得到哪天刪；老闆可以在「方案與付款」恢復
   if (s.closing) {
@@ -123,7 +124,7 @@ class SubscriptionStatus {
   }
   // 每一頁都看得到這一條，寫短：原本手機上四行，占掉一大塊（操作驗收 2026-12-22）。
   // 怎麼恢復在右邊那顆「聯絡開通」，完整說明在方案頁
-  final b = _bookingPauseShort(s, now);
+  final b = pos ? '' : _bookingPauseShort(s, now);
   if (s.access == 'suspended') {
     return (text: owner ? '帳號已停用，現在只能看。$b' : '這家店的帳號已停用，現在只能看。$b', warn: true);
   }
@@ -223,14 +224,15 @@ bool isReadOnlyMessage(String msg) =>
 
 /// 試用到期後會怎樣，照日子排一條（第五份報告 U23）：試用結束 → 只能看 → 14 天後訂位頁暫停 → 付款馬上恢復。
 /// 不是試用中、或還不知道試用哪天結束回空的
-List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now}) {
+List<(String, String)> trialTimeline(SubscriptionStatus s, {DateTime? now, bool pos = false}) {
   final end = s.trialEndsAt;
   if (!s.managed || s.closing || end == null || (s.status != 'trial')) return const [];
   final pause = s.bookingPauseAt;
   return [
     ('到 ${closeDayText(end, now: now)}', '免費試用，所有功能都能用'),
-    ('${closeDayText(end, now: now)}試用結束後', '沒付款就變成只能看：不能新增或修改，資料都留著、照樣可以匯出'),
-    if (pause != null) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
+    ('${closeDayText(end, now: now)}試用結束後',
+        '沒付款就變成只能看：不能新增或修改${pos ? '，點單、掃碼點餐也先停' : ''}，資料都留著、照樣可以匯出'),
+    if (pause != null && !pos) ('${closeDayText(pause, now: now)}起', '客人的線上訂位頁暫停，客人會看到「請直接聯絡店家」'),
     (selfPayOpen ? '付款以後' : '聯絡我們開通以後', '馬上恢復，資料一筆都不會少'),
   ];
 }

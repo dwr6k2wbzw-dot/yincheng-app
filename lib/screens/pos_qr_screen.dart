@@ -10,6 +10,7 @@ import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/pos.dart';
 import '../data/repository.dart';
+import '../data/store_hours.dart';
 import '../services/open_external.dart';
 import '../services/pl_export.dart';
 import '../theme.dart';
@@ -30,6 +31,7 @@ class _PosQrScreenState extends State<PosQrScreen> {
   String get _store => widget.membership.storeId;
   PosSettings? _s;
   List<PosTable> _tables = const [];
+  StoreHours? _hours; // 營業時間：休息時間不收單那一行寫今天幾點到幾點
   Object? _err;
   bool _busy = false;
 
@@ -41,12 +43,16 @@ class _PosQrScreenState extends State<PosQrScreen> {
 
   Future<void> _load() async {
     try {
-      final r = await Future.wait<dynamic>(
-          [_repo.posMenu(_store), _repo.posTables(_store)]);
+      final r = await Future.wait<dynamic>([
+        _repo.posMenu(_store),
+        _repo.posTables(_store),
+        _repo.storeHours(_store).then<StoreHours?>((v) => v, onError: (_) => null),
+      ]);
       if (!mounted) return;
       setState(() {
         _s = (r[0] as PosMenu).settings;
         _tables = r[1] as List<PosTable>;
+        _hours = r[2] as StoreHours?;
         _err = null;
       });
     } catch (e) {
@@ -112,6 +118,15 @@ class _PosQrScreenState extends State<PosQrScreen> {
                                   ? null
                                   : (v) => _set({'require_confirm': v}, '存好了'),
                             ),
+                            if (s.followHours != null)
+                              SwitchListTile(
+                                key: const Key('pos-follow-hours'),
+                                contentPadding: EdgeInsets.zero,
+                                title: const Text('休息時間不收單'),
+                                subtitle: Text(_hoursNote()),
+                                value: s.followHours!,
+                                onChanged: _busy ? null : (v) => _set({'follow_hours': v}, '存好了'),
+                              ),
                             _numberRow(
                                 '還沒做好的單到幾張，先暫停掃碼',
                                 'pos-max-open',
@@ -133,6 +148,16 @@ class _PosQrScreenState extends State<PosQrScreen> {
                   _tablesCard(s),
                 ]),
     );
+  }
+
+  /// 休息時間不收單照哪裡的營業時間：寫今天幾點到幾點，設錯了一眼看得出來
+  String _hoursNote() {
+    final h = _hours;
+    if (h == null || (!h.hasHours && h.closed.isEmpty)) return '還沒設營業時間，目前整天都收。先設「營業時間與公休」';
+    final today = DateTime.now().weekday;
+    if (h.closed.contains(today)) return '照「營業時間與公休」：今天公休，客人只能看菜單';
+    if (!h.hasHours) return '照「營業時間與公休」：${h.closedText}，其他日子整天都收';
+    return '照「營業時間與公休」：今天 ${partsText(h.partsOn(today))}';
   }
 
   Widget _pauseRow(PosSettings s) {

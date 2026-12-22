@@ -1,10 +1,13 @@
-// 早餐店、小吃店的點單（ops 0274 第一週資料庫、0278 第二週；老闆 2026-12-16）。
-// 早餐店、小吃店不用訂位，下方分頁原本的「訂位」換成「點單」（`store_order_mode` 回 pos）；
+// 早餐店、小吃店、飲料店的點單（ops 0274 第一週資料庫、0278 第二週；老闆 2026-12-16；飲料店、大小杯、折扣 ops 0343、0344，老闆 2026-12-22）。
+// 這幾種店不用訂位，下方分頁原本的「訂位」換成「點單」（`store_order_mode` 回 pos）；
 // 設過線上訂位的舊店照舊顯示訂位。價錢一律伺服器算，App 只拿來顯示。
 library;
 
 import '../config.dart';
 import '../services/clock.dart';
+import 'pos_discount.dart';
+
+export 'pos_discount.dart';
 
 /// 菜單分類
 class PosCategory {
@@ -88,6 +91,10 @@ class PosOptionGroup {
   final int sortOrder;
   final bool active;
   final List<PosOption> options;
+
+  /// 用途（ops 0343）：normal 一般；size＝大小杯（由餐點的價錢產生，點單畫面一格放兩個價錢）；
+  /// ask＝每次都要問（甜度、冰塊：不先幫忙選，沒選不能結帳）
+  final String kind;
   const PosOptionGroup({
     required this.id,
     required this.name,
@@ -96,7 +103,16 @@ class PosOptionGroup {
     this.sortOrder = 0,
     this.active = true,
     this.options = const [],
+    this.kind = 'normal',
   });
+
+  bool get isSize => kind == 'size';
+
+  /// 不先幫忙選、一定要按過才能結帳
+  bool get mustAsk => kind != 'normal' && min > 0;
+
+  PosOptionGroup withOptions(List<PosOption> list) => PosOptionGroup(
+      id: id, name: name, min: min, max: max, sortOrder: sortOrder, active: active, options: list, kind: kind);
 
   List<PosOption> get liveOptions => [
         for (final o in options)
@@ -150,6 +166,9 @@ class PosItem {
 
   /// 照片（ops 0285：pos-images 裡的路徑 {店}/item-xxxx.jpg；只放掃碼點餐頁）
   final String? imagePath;
+
+  /// 說明（客人點餐頁看得到：糖量、熱量、咖啡因、過敏原；ops 0343 起 App 可以改）
+  final String? description;
   const PosItem({
     required this.id,
     this.categoryId,
@@ -162,6 +181,7 @@ class PosItem {
     this.featured = false,
     this.featuredSort = 0,
     this.imagePath,
+    this.description,
   });
 
   factory PosItem.fromRow(Map<String, dynamic> r, List<String> groups) =>
@@ -177,20 +197,35 @@ class PosItem {
         featured: r['featured'] as bool? ?? false,
         featuredSort: (r['featured_sort'] as num?)?.toInt() ?? 0,
         imagePath: r['image_path'] as String?,
+        description: r['description'] as String?,
       );
 
-  PosItem copyWith({bool? soldOut}) => PosItem(
+  PosItem copyWith({
+    String? name,
+    int? price,
+    int? sortOrder,
+    bool? active,
+    bool? soldOut,
+    List<String>? groupIds,
+    bool? featured,
+    int? featuredSort,
+    String? Function()? categoryId,
+    String? Function()? imagePath,
+    String? Function()? description,
+  }) =>
+      PosItem(
         id: id,
-        categoryId: categoryId,
-        name: name,
-        price: price,
-        sortOrder: sortOrder,
-        active: active,
+        categoryId: categoryId == null ? this.categoryId : categoryId(),
+        name: name ?? this.name,
+        price: price ?? this.price,
+        sortOrder: sortOrder ?? this.sortOrder,
+        active: active ?? this.active,
         soldOut: soldOut ?? this.soldOut,
-        groupIds: groupIds,
-        featured: featured,
-        featuredSort: featuredSort,
-        imagePath: imagePath,
+        groupIds: groupIds ?? this.groupIds,
+        featured: featured ?? this.featured,
+        featuredSort: featuredSort ?? this.featuredSort,
+        imagePath: imagePath == null ? this.imagePath : imagePath(),
+        description: description == null ? this.description : description(),
       );
 }
 
@@ -216,6 +251,12 @@ class PosSettings {
 
   /// 櫃檯預設外帶或內用
   final String defaultDine;
+
+  /// 正職、兼職也能打折（ops 0344）；關掉＝只有老闆、店長
+  final bool staffDiscount;
+
+  /// 掃碼點餐照營業時間收單（ops 0345）；null＝資料庫還沒有這個開關，畫面不放
+  final bool? followHours;
   const PosSettings({
     this.enabled = false,
     this.publicKey = '',
@@ -229,6 +270,8 @@ class PosSettings {
     this.swipePay = false,
     this.payMethods = const ['cash', 'mobile'],
     this.defaultDine = 'out',
+    this.staffDiscount = true,
+    this.followHours,
   });
 
   factory PosSettings.fromRow(Map<String, dynamic>? r) {
@@ -251,6 +294,8 @@ class PosSettings {
           if (posPayMethods.contains(m)) m as String
       ],
       defaultDine: r['default_dine'] == 'in' ? 'in' : 'out',
+      staffDiscount: r['staff_discount'] as bool? ?? true,
+      followHours: r['follow_hours'] as bool?,
     );
   }
 
@@ -267,6 +312,8 @@ class PosSettings {
     bool? swipePay,
     List<String>? payMethods,
     String? defaultDine,
+    bool? staffDiscount,
+    bool? followHours,
   }) =>
       PosSettings(
         enabled: enabled,
@@ -281,10 +328,20 @@ class PosSettings {
         swipePay: swipePay ?? this.swipePay,
         payMethods: payMethods ?? this.payMethods,
         defaultDine: defaultDine ?? this.defaultDine,
+        staffDiscount: staffDiscount ?? this.staffDiscount,
+        followHours: followHours ?? this.followHours,
       );
 }
 
-/// 開店範本（ops 0278 `pos_menu_template`）：代號、名稱、說明
+/// 開店範本（ops 0278 `pos_menu_template`）：代號、名稱、說明。飲料店先列飲料的（ops 0343）
+List<(String, String, String)> posTemplatesFor(String? storeKind) =>
+    storeKind == 'drink' ? [...posDrinkTemplates, ...posTemplateChoices.take(1)] : posTemplateChoices;
+
+const posDrinkTemplates = [
+  ('tea', '手搖飲', '茶、奶茶、鮮奶茶、果茶，中杯大杯、甜度冰塊、加料'),
+  ('juice', '果汁、冰沙', '果汁、牛奶、冰沙，中杯大杯、甜度冰塊'),
+];
+
 const posTemplateChoices = [
   ('western', '西式早餐', '蛋餅、漢堡吐司、點心、飲料'),
   ('chinese', '中式早餐', '燒餅油條、飯糰、蛋餅、豆漿'),
@@ -303,6 +360,13 @@ class PosMenu {
       this.items = const [],
       this.groups = const [],
       this.settings = const PosSettings()});
+
+  PosMenu copyWith({List<PosCategory>? categories, List<PosItem>? items, List<PosOptionGroup>? groups, PosSettings? settings}) =>
+      PosMenu(
+          categories: categories ?? this.categories,
+          items: items ?? this.items,
+          groups: groups ?? this.groups,
+          settings: settings ?? this.settings);
 
   List<PosCategory> get liveCategories => [
         for (final c in categories)
@@ -376,19 +440,28 @@ class PosMenu {
         for (final id in item.groupIds)
           if (group(id) case final g? when g.active)
             g.options.any((o) => !o.soldOut && itemUnavailable(o.itemId))
-                ? PosOptionGroup(
-                    id: g.id,
-                    name: g.name,
-                    min: g.min,
-                    max: g.max,
-                    sortOrder: g.sortOrder,
-                    active: g.active,
-                    options: [
-                      for (final o in g.options)
-                        !o.soldOut && itemUnavailable(o.itemId) ? o.copyWith(soldOut: true) : o
-                    ])
+                ? g.withOptions([
+                    for (final o in g.options)
+                      !o.soldOut && itemUnavailable(o.itemId) ? o.copyWith(soldOut: true) : o
+                  ])
                 : g
       ];
+
+  /// 這樣餐點的大小杯和各自的價錢：只有一種價錢回空的
+  List<({PosOption option, int price})> sizesOf(PosItem item) {
+    for (final id in item.groupIds) {
+      final g = group(id);
+      if (g != null && g.active && g.isSize) {
+        final live = g.liveOptions;
+        return live.length < 2 ? const [] : [for (final o in live) (option: o, price: item.price + o.priceDelta)];
+      }
+    }
+    return const [];
+  }
+
+  /// 給店家管的選項群組（大小杯跟著餐點的價錢走，不在這裡管）
+  List<PosOptionGroup> get plainGroups => [for (final g in groups) if (!g.isSize) g];
+
   bool get isEmpty => items.where((i) => i.active).isEmpty;
 }
 
@@ -486,13 +559,27 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
           }()
     ];
 
+/// 選項加減多少錢：「 +10」「 −5」（自備杯）；沒有加減是空字串
+String optionPriceText(int delta) => delta == 0 ? '' : (delta > 0 ? ' +$delta' : ' −${-delta}');
+
+/// 餐點格上寫的大小：中杯→中、大杯→大，其他最多兩個字
+String posSizeShort(String name) {
+  final n = name.trim();
+  if (n.length > 1 && '杯份碗號'.contains(n[n.length - 1])) return n.substring(0, n.length - 1);
+  return n.length > 2 ? n.substring(0, 2) : n;
+}
+
 /// 按一下餐點：直接加一份（不跳選項框；必選一個的先選第一個還有貨的）。
+/// 大小杯、甜度、冰塊這種每次都要問的不先選（[sizeId]＝直接按了大杯那個價錢）。
 /// 上一行是同一個餐點、選項一樣（還沒改過）就 +1。回新的清單和「正在看」的那一行。
 ({List<PosDraftLine> lines, int index}) tapAddLine(
-    List<PosDraftLine> lines, PosItem it, List<PosOptionGroup> groups) {
+    List<PosDraftLine> lines, PosItem it, List<PosOptionGroup> groups, {String? sizeId}) {
   final picked = <PosOption>[
     for (final g in groups)
-      if (g.min > 0) ...g.liveOptions.where((o) => !o.soldOut).take(g.min)
+      if (g.mustAsk)
+        ...g.liveOptions.where((o) => o.id == sizeId && !o.soldOut)
+      else if (g.min > 0)
+        ...g.liveOptions.where((o) => !o.soldOut).take(g.min)
   ];
   final add = PosDraftLine(
     itemId: it.id,
@@ -509,7 +596,8 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
 }
 
 /// 購物車那一行下面的快速選項按一下：單選換掉同一組的、複選加上（到上限就不加；一定要選滿的換掉先選的）、再按一次拿掉（必選的不能拿到不夠）。
-/// 這一行有好幾份：拆一份出來改（兩份蛋餅一份不要醬，不會兩份都變不要醬）。回新的清單和改到的那一行。
+/// 這一行有好幾份：拆一份出來改（兩份蛋餅一份不要醬，不會兩份都變不要醬）；
+/// 還沒選的那一組（兩杯珍奶都還沒說甜度）第一次選是整行一起。回新的清單和改到的那一行。
 ({List<PosDraftLine> lines, int index}) toggleLineOption(List<PosDraftLine> lines, int index, PosItem it,
     List<PosOptionGroup> groups, PosOptionGroup group, PosOption option) {
   if (index < 0 || index >= lines.length || option.soldOut) return (lines: lines, index: index);
@@ -547,6 +635,9 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
     optionNames: [for (final o in opts) o.name],
     note: l.note,
   );
+  if (l.qty > 1 && group.mustAsk && inGroup.length < group.min) {
+    return (lines: [for (final (j, x) in lines.indexed) j == index ? changed.withQty(l.qty) : x], index: index);
+  }
   if (l.qty == 1) {
     return (lines: [for (final (j, x) in lines.indexed) j == index ? changed : x], index: index);
   }
@@ -560,6 +651,72 @@ List<PosDraftLine> repriceDraft(List<PosDraftLine> lines, PosMenu menu) => [
     index: index + 1
   );
 }
+
+/// 這一行每次都要問、還沒選的那幾組（甜度、冰塊、大小）；都選好了＝空的
+List<PosOptionGroup> unasked(PosDraftLine l, List<PosOptionGroup> groups) => [
+      for (final g in groups)
+        if (g.mustAsk && g.liveOptions.where((o) => l.optionIds.contains(o.id)).length < g.min) g
+    ];
+
+/// 「跟上一杯一樣」：這一行還沒選的甜度、冰塊，前面最近一杯（同一組選項）選了什麼。
+/// 湊不齊（前面沒有、或那個選項沒貨了）回 null
+({List<PosOption> options, String text})? sameAsLastCup(List<PosDraftLine> lines, int index, PosMenu menu) {
+  if (index < 0 || index >= lines.length) return null;
+  List<PosOptionGroup> groupsOf(PosDraftLine l) {
+    final it = menu.items.where((i) => i.id == l.itemId).firstOrNull;
+    return it == null ? const [] : menu.groupsOf(it);
+  }
+
+  final need = [for (final g in unasked(lines[index], groupsOf(lines[index]))) if (!g.isSize) g];
+  if (need.isEmpty) return null;
+  for (var i = lines.length - 1; i >= 0; i--) {
+    if (i == index) continue;
+    final got = [
+      for (final g in need) g.liveOptions.where((o) => !o.soldOut && lines[i].optionIds.contains(o.id)).firstOrNull
+    ];
+    if (got.any((o) => o == null)) continue;
+    final opts = got.cast<PosOption>();
+    return (options: opts, text: opts.map((o) => o.name).join('・'));
+  }
+  return null;
+}
+
+/// 甜度、冰塊選好之後跟前面某一行一模一樣：併成一行（珍珠奶茶 大杯・半糖・少冰 ×2），看單才不會同一種列兩次。
+/// 之後要其中一杯不一樣，按別的選項會自己拆一杯出來（[toggleLineOption]）
+({List<PosDraftLine> lines, int index}) mergeSameLine(List<PosDraftLine> lines, int index) {
+  if (index < 0 || index >= lines.length) return (lines: lines, index: index);
+  final l = lines[index];
+  final j = lines.indexWhere((x) => !identical(x, l) && x.sameAs(l) && x.qty + l.qty <= 99);
+  if (j < 0) return (lines: lines, index: index);
+  final keep = j < index ? j : index, drop = j < index ? index : j;
+  return (
+    lines: [
+      for (final (k, x) in lines.indexed)
+        if (k == keep) x.withQty(lines[j].qty + l.qty) else if (k != drop) x
+    ],
+    index: keep
+  );
+}
+
+/// 改份數（直接打數字：公司訂 20 杯不用按 20 下）
+List<PosDraftLine> setLineQty(List<PosDraftLine> lines, int index, int qty) => [
+      for (final (j, x) in lines.indexed) j == index ? x.withQty(qty.clamp(1, 99)) : x
+    ];
+
+/// 這一樣的備註（切小塊、給誰的）；好幾份的整行一起
+List<PosDraftLine> setLineNote(List<PosDraftLine> lines, int index, String note) => [
+      for (final (j, x) in lines.indexed)
+        j == index
+            ? PosDraftLine(
+                itemId: x.itemId,
+                name: x.name,
+                unitPrice: x.unitPrice,
+                qty: x.qty,
+                optionIds: x.optionIds,
+                optionNames: x.optionNames,
+                note: note.trim().isEmpty ? null : note.trim())
+            : x
+    ];
 
 bool _sameSet(List<String> a, List<String> b) =>
     a.length == b.length && a.toSet().containsAll(b);
@@ -613,7 +770,15 @@ class PosOrderLine {
   final List<Map<String, dynamic>> options;
   final int lineTotal;
   final String? note;
+
+  /// 做好了（看單上點一下；ops 0274 pos_order_item_done）
   final bool done;
+
+  /// 下單當時的分類（這台只看煎台、飲料用）
+  final String? categoryId;
+
+  /// 分攤到的折扣（ops 0344）
+  final int discount;
   const PosOrderLine({
     required this.id,
     this.itemId,
@@ -624,7 +789,22 @@ class PosOrderLine {
     required this.lineTotal,
     this.note,
     this.done = false,
+    this.categoryId,
+    this.discount = 0,
   });
+
+  PosOrderLine withDone(bool v) => PosOrderLine(
+      id: id,
+      itemId: itemId,
+      name: name,
+      unitPrice: unitPrice,
+      qty: qty,
+      options: options,
+      lineTotal: lineTotal,
+      note: note,
+      done: v,
+      categoryId: categoryId,
+      discount: discount);
 
   factory PosOrderLine.fromRow(Map<String, dynamic> r) => PosOrderLine(
         id: r['id'] as String,
@@ -639,6 +819,8 @@ class PosOrderLine {
         lineTotal: (r['line_total'] as num).toInt(),
         note: r['note'] as String?,
         done: r['done'] as bool? ?? false,
+        categoryId: r['category_id'] as String?,
+        discount: (r['discount'] as num?)?.toInt() ?? 0,
       );
 
   String get optionText => [for (final o in options) o['name']].join('、');
@@ -682,6 +864,10 @@ class PosOrder {
 
   /// 電話預訂：客人幾點來拿（出單照這個排、卡片寫「09:15 取」）
   final DateTime? pickupAt;
+
+  /// 折掉多少元、怎麼折（ops 0344）；[total] 是折完要收的
+  final int discount;
+  final PosDiscount? discountRule;
   const PosOrder({
     required this.id,
     required this.bizDate,
@@ -710,6 +896,8 @@ class PosOrder {
     this.updatedAtRaw,
     this.clientKey,
     this.pickupAt,
+    this.discount = 0,
+    this.discountRule,
   });
 
   factory PosOrder.fromRow(Map<String, dynamic> r) {
@@ -748,6 +936,8 @@ class PosOrder {
       updatedAtRaw: r['updated_at'] as String?,
       clientKey: r['client_key'] as String?,
       pickupAt: ts('pickup_at'),
+      discount: (r['discount'] as num?)?.toInt() ?? 0,
+      discountRule: PosDiscount.fromJson(r['discount_rule']),
     );
   }
 
@@ -781,7 +971,8 @@ class PosOrder {
       return tableName == null
           ? '內用${who.isEmpty ? '' : '・$who'}'
           : '內用 $tableName${who.isEmpty ? '' : '・$who'}';
-    final kind = source == 'phone' ? '電話' : '外帶';
+    // 外送平台的單：上面寫外送，跟現場外帶分得出來（單號打在稱呼那一格；老闆 2026-12-22）
+    final kind = payMethod == 'delivery' ? '外送' : (source == 'phone' ? '電話' : '外帶');
     return who.isEmpty ? kind : '$kind・$who';
   }
 
@@ -808,6 +999,25 @@ class PosOrder {
     return makeStatus == 'served' ? '已完成' : '製作中';
   }
 
+  /// 改了折扣之後的這張單（收款視窗先換上新的應收，不用等清單重讀）
+  PosOrder withDiscount(PosDiscount? rule, int off, int newTotal, String? version) => PosOrder(
+      id: id, bizDate: bizDate, paidBizDate: paidBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
+      status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: newTotal, itemCount: itemCount, note: note,
+      guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
+      cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
+      pickupAt: pickupAt, discount: off, discountRule: rule);
+
+  /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
+  PosOrder withLines(List<PosOrderLine> next) => PosOrder(
+      id: id, bizDate: bizDate, paidBizDate: paidBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
+      status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: total, itemCount: itemCount, note: note,
+      guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
+      cancelReason: cancelReason, lines: next, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
+      pickupAt: pickupAt, discount: discount, discountRule: discountRule);
+
+  /// 「9 折 −\$10」；沒打折是空字串
+  String get discountText => discount <= 0 ? '' : '${discountRule?.label ?? '折扣'} −\$$discount';
+
   /// 幾分鐘前下的單
   int minutesSince(DateTime now) => now.difference(createdAt).inMinutes;
 }
@@ -825,12 +1035,13 @@ int posRailCols(double width, int? pref) => (pref ?? (width / 340).floor()).clam
 /// 大字單子的字級倍數：單子 360 寬＝1 倍，越寬越大（0.85～2 倍）
 double posTicketScale(double ticketWidth) => (ticketWidth / 360).clamp(0.85, 2.0).toDouble();
 
-/// 出單：進行中（還沒完成，含掃碼要接的）、待收款（還沒收錢）、今天
-enum PosBoardTab { active, unpaid, today }
+/// 出單：進行中（還沒完成，含掃碼要接的）、合計（在做的合起來看，同一樣一共幾份；老闆 2026-12-22）、待收款（還沒收錢）、今天
+enum PosBoardTab { active, totals, unpaid, today }
 
 extension PosBoardTabText on PosBoardTab {
   String get label => switch (this) {
         PosBoardTab.active => '進行中',
+        PosBoardTab.totals => '合計',
         PosBoardTab.unpaid => '待收款',
         PosBoardTab.today => '今天',
       };
@@ -850,7 +1061,7 @@ List<PosOrder> boardOrders(
   final list = [
     for (final o in all)
       if (switch (tab) {
-        PosBoardTab.active => o.isOpen && o.makeStatus != 'served',
+        PosBoardTab.active || PosBoardTab.totals => o.isOpen && o.makeStatus != 'served',
         PosBoardTab.unpaid => o.isUnpaid,
         PosBoardTab.today => sameDay(o.bizDate),
       })
@@ -1050,6 +1261,10 @@ class PosDaySummary {
   /// 沒收錢就取消的張數，照取消那天算（ops 0302；舊資料庫沒有＝null）
   final int? cancelUnpaid;
   final List<PosCategoryAmount> byCategory;
+
+  /// 打折、招待（已收、沒退款的單；ops 0344）
+  final int discount;
+  final int discountCount;
   const PosDaySummary({
     required this.date,
     this.orders = 0,
@@ -1065,6 +1280,8 @@ class PosDaySummary {
     this.cashChange,
     this.cancelUnpaid,
     this.byCategory = const [],
+    this.discount = 0,
+    this.discountCount = 0,
   });
 
   factory PosDaySummary.fromJson(DateTime date, Map<String, dynamic> j) =>
@@ -1085,6 +1302,8 @@ class PosDaySummary {
         cashReceived: (j['cash_received'] as num?)?.toInt() ?? 0,
         cashChange: (j['cash_change'] as num?)?.toInt(),
         cancelUnpaid: (j['cancel_unpaid'] as num?)?.toInt(),
+        discount: (j['discount'] as num?)?.toInt() ?? 0,
+        discountCount: (j['discount_count'] as num?)?.toInt() ?? 0,
         byCategory: [
           for (final x in (j['by_category'] as List? ?? const []))
             PosCategoryAmount(
@@ -1135,6 +1354,10 @@ class PosSalesReport {
   final List<PosSalesItem> items;
   final List<PosSalesOption> options;
   final List<PosSalesHour> hours;
+
+  /// 一共折掉多少、幾張（ops 0344；[amount] 已經是折扣後的）
+  final int discount;
+  final int discountOrders;
   const PosSalesReport({
     required this.from,
     required this.to,
@@ -1144,6 +1367,8 @@ class PosSalesReport {
     this.items = const [],
     this.options = const [],
     this.hours = const [],
+    this.discount = 0,
+    this.discountOrders = 0,
   });
 
   factory PosSalesReport.fromJson(DateTime from, DateTime to, Map<String, dynamic> j) => PosSalesReport(
@@ -1152,6 +1377,8 @@ class PosSalesReport {
         orders: (j['orders'] as num?)?.toInt() ?? 0,
         amount: (j['amount'] as num?)?.toInt() ?? 0,
         qty: (j['qty'] as num?)?.toInt() ?? 0,
+        discount: (j['discount'] as num?)?.toInt() ?? 0,
+        discountOrders: (j['discount_orders'] as num?)?.toInt() ?? 0,
         items: [
           for (final x in (j['items'] as List? ?? const []))
             PosSalesItem(
@@ -1221,7 +1448,7 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
       qty += l.qty;
       final k = l.itemId ?? 'n:${l.name}';
       final a = alone[k] ?? (l.itemId, l.name, 0, 0);
-      alone[k] = (a.$1, a.$2, a.$3 + l.qty, a.$4 + l.lineTotal);
+      alone[k] = (a.$1, a.$2, a.$3 + l.qty, a.$4 + l.lineTotal - l.discount);
       for (final x in l.options) {
         final item = x['item'] as String?;
         if (item != null) {
@@ -1247,6 +1474,8 @@ PosSalesReport posSalesReportFrom(List<PosOrder> all, DateTime from, DateTime to
     orders: orders.length,
     amount: orders.fold(0, (s, o) => s + o.total),
     qty: qty,
+    discount: orders.fold(0, (s, o) => s + o.discount),
+    discountOrders: orders.where((o) => o.discount > 0).length,
     items: items.take(60).toList(),
     options: ([for (final v in opts.values) PosSalesOption(group: v.$1, name: v.$2, qty: v.$3)]
           ..sort((a, b) => b.qty.compareTo(a.qty)))
