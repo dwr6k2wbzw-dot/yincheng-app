@@ -272,7 +272,13 @@ class _PosScreenState extends State<PosScreen>
     try {
       // 點到一半的先存好，全螢幕那邊接著點；這邊畫面上的先放掉（手機裡存的那份不動）。
       // 手機裡存的還沒拿回來就不存：這時候畫面上是空的，存了會把那份蓋掉
-      if (_cartRestored) await _saveCart();
+      if (_cartRestored && !await _saveCart()) {
+        // 這台存不下來（瀏覽器儲存空間滿了）：留在原畫面，點到一半的單不能丟（Codex P2）
+        if (!auto && mounted) {
+          _say('裝置沒存下點到一半的單，先不開全螢幕。請確認瀏覽器儲存空間', color: AppColors.bad, icon: Icons.warning);
+        }
+        return;
+      }
       final p = await SharedPreferences.getInstance();
       await p.setBool(posFullKey(_store), true);
       if (!mounted) return;
