@@ -1,6 +1,6 @@
-// 掌櫃平台後台（tool/seo/zg-admin.html）檢查：頁面原封不動打開，只把登入元件換成示範資料（tool/preview/zg_admin_mock.js）。
+// 掌燈平台後台（tool/seo/zg-admin.html）檢查：頁面原封不動打開，只把登入元件換成示範資料（tool/preview/zg_admin_mock.js）。
 // 店家頁（2026-12-22 重排）：數字只算客戶、要處理的順序和理由、分類／搜尋／排序、點進一家和返回、匯款開通送的參數、
-// 店名裡有程式碼不會被執行、讀不到時的畫面、極端資料在各種寬度不會超出去；加到 Dock 用的圖示是掌櫃的。
+// 店名裡有程式碼不會被執行、讀不到時的畫面、極端資料在各種寬度不會超出去；加到 Dock 用的圖示是掌燈的。
 // 用法：node tool/book_check/admin_check.cjs（在 repo 根目錄；CHROME= 可指定瀏覽器）
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -163,8 +163,8 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     // …/saas/icons/ 的圖由 deploy.yml 從 tool/icons/saas 複製（zg-touch-180.png＝apple-touch-icon.png）
     const src = (u) => path.join('tool/icons/saas', path.basename(u).replace('zg-touch-180.png', 'apple-touch-icon.png'));
     const touch = href(/<link rel="apple-touch-icon"[^>]*href="([^"]+)"/);
-    ok(touch === './saas/icons/zg-touch-180.png' && fs.existsSync(path.join(ROOT, src(touch))), '有自己的 apple-touch-icon，用掌櫃的圖');
-    ok(href(/<link rel="manifest" href="([^"]+)"/) === './zg-admin.webmanifest' && man.name === '掌櫃平台後台' && man.icons.every((i) => i.src.startsWith('./saas/icons/') && fs.existsSync(path.join(ROOT, src(i.src)))), '安裝資料的名稱和圖示都對得到檔案');
+    ok(touch === './saas/icons/zg-touch-180.png' && fs.existsSync(path.join(ROOT, src(touch))), '有自己的 apple-touch-icon，用掌燈的圖');
+    ok(href(/<link rel="manifest" href="([^"]+)"/) === './zg-admin.webmanifest' && man.name === '掌燈平台後台' && man.icons.every((i) => i.src.startsWith('./saas/icons/') && fs.existsSync(path.join(ROOT, src(i.src)))), '安裝資料的名稱和圖示都對得到檔案');
     ok(man.start_url === './zg-admin.html' && man.scope === './zg-admin.html', '只管這一頁，不會搶走同網域其他 App 的連結');
   }
 

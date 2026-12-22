@@ -1,9 +1,9 @@
-// 只給預覽用：平台後台「店家」「掌櫃商圈」兩頁的假資料（不連任何資料庫）。店名、Email、數字全部是虛構的。
+// 只給預覽用：平台後台「店家」「掌燈商圈」兩頁的假資料（不連任何資料庫）。店名、Email、數字全部是虛構的。
 (function () {
   var now = Date.now(), h = 3600e3, d = 24 * h;
   function iso(ms) { return new Date(ms).toISOString(); }
   function store(id, card, name, susp) { return { store_id: id, card_name: card, store_name: name, suspended_until: susp || null }; }
-  var A = store('a', '測試店A', '掌櫃測試店A'), B = store('b', '木棉小館', '測試店B'), C = store('c', '晚安滷味', '測試店C'), D = store('d', '河岸麵包坊', '測試店D');
+  var A = store('a', '測試店A', '掌燈測試店A'), B = store('b', '木棉小館', '測試店B'), C = store('c', '晚安滷味', '測試店C'), D = store('d', '河岸麵包坊', '測試店D');
   // 自製 256 × 160 灰階冰箱示意圖，僅由待處理檢舉的照片查詢回傳。
   var fridgeJpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAj/wAALCACgAQABAREA/8QAHAAAAAAJAAAAAAAAAAAAAAAAAAECAwQFBgcI/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwBgAwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwygDDDDDDDDDMiAAAAAAAAAN2GGGGGGGGGUAYYYYYYYYZkUZ40NDQ0NDQ0NDSF0kG0DDDDDDDDKAMMMMMMMMMyKM8aGhoaGjmwHqjSF0kG0DDDDDDDDKUMMMMMMMMMxiM9DUiLGhoaGhoaGkLpINyGGGGGGGGUAYYYYYYYYZjEZ6GpEWNDQ0NDQ0NIXSQbkMMMMMMMMoAwwwwwwwwzGIzxoaGhoaGhoaGkLpINyGGGGGGGGUAYYYYYYYYZjC9AAAAAAABREg3IYYYYYYYZShhhhhhhhhmHRnjQ0NDQ0NDQ0NIXSQb4MMMMMMMMoAwwwwwwwwzDoz0NSIsaGhoaGhoaQukg3wYYYYYYYZQBhhhhhhhhmHRnoakRY0NDQ0NDQ0hdJBvgwwwwwwwygDDDDDDDDDMOjPQ1IixoaGhoaGhpC6SDfBhhhhhhhlKGGGGGGGGGYJGeNDQ0NGXAAtBpC6SDwwwwwwwwwygDDDDDDDDDMEjPGhoaGhoaGhoaQukg8MMMMMMMMMoAwwwwwwwwzBIzxoaGhoaGhoaGkLpIPDDDDDDDDDKAMMMMMMMMMwSM8aGhoaGhoaGhpC6SDwwwwwwwwwyxAAnAAQQAJxxqM8aGhoaGhoaGhpC6SD6iCABOAAggJwAEEACcABBObAa8AAAAABkAEg9wnAAQQAJwCCABOAAggATgAIIAE4ACCABOAAggATgAIICcABBAAnAAQQAJwAEEACcABBAAnAAQQAJwH//Z';
   var open = [
