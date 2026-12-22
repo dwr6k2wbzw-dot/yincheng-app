@@ -705,7 +705,7 @@ class _StaffScreenState extends State<StaffScreen> {
     await showInviteCodeDialog(context,
         code: code, name: i.displayName, storeNames: widget.membership.storeName, role: i.role, roleText: i.label);
     if (revokeErr != null && mounted) {
-      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按 ✕ 取消舊的', error: true);
+      showMessage(context, '新的邀請碼產生了，但舊的沒作廢成功（$revokeErr），請在清單上按「×」取消舊的', error: true);
     }
   }
 

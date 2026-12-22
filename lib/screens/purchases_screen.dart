@@ -336,7 +336,11 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                           ),
                           IconButton(
                               tooltip: '下個月',
-                              onPressed: () => _shiftMonth(1),
+                              // 進貨最多登記到下個月底，公版就停在下個月（驗收 2026-12-22）
+                              onPressed: AppConfig.selfSignup &&
+                                      _month.isAfter(bizMonth())
+                                  ? null
+                                  : () => _shiftMonth(1),
                               icon: const Icon(Icons.chevron_right)),
                         ]),
                         // 廠商資料（0076，老闆 2026-10-29）：只有老闆、店長看得到
@@ -2863,6 +2867,7 @@ class _NamePickerState extends State<_NamePicker> {
                       fontSize: AppType.small, color: AppColors.muted)),
               const SizedBox(height: 8),
               TextField(
+                textAlignVertical: TextAlignVertical.center,
                 decoration: const InputDecoration(
                     prefixIcon: Icon(Icons.search),
                     hintText: '搜尋',

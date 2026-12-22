@@ -163,6 +163,10 @@ class AppFont {
   static const figure = FontWeight.w400; // 統計數字
   static const label = FontWeight.w500; // 小標籤、按鈕
   static const heading = FontWeight.w600; // 卡片標題
+
+  /// 按鈕、標籤的 `textStyle` 會整個換掉預設樣式，沒寫字體就不是內建字型：
+  /// 要等瀏覽器從網路補字，網路慢時按鈕只有外框、沒有字（操作驗收 2026-12-22）。用這個當底再 copyWith
+  static const base = TextStyle(fontFamily: family, fontFamilyFallback: [cjk]);
 }
 
 /// 圓角（2026-10-29 統一）：xs 小色塊／進度條、sm 標籤／小按鈕、md 輸入框／按鈕、lg 卡片／面板
@@ -247,7 +251,7 @@ ThemeData buildTheme(StorePalette p) {
       indicatorShape: AppConfig.selfSignup ? _NavTopLine(p.primary) : null,
       iconTheme: WidgetStateProperty.resolveWith((s) =>
           IconThemeData(color: s.contains(WidgetState.selected) ? p.primary : p.muted)),
-      labelTextStyle: WidgetStateProperty.resolveWith((s) => TextStyle(
+      labelTextStyle: WidgetStateProperty.resolveWith((s) => AppFont.base.copyWith(
           fontSize: AppType.caption,
           color: s.contains(WidgetState.selected) ? p.primary : p.muted,
           fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w400)),
@@ -258,8 +262,8 @@ ThemeData buildTheme(StorePalette p) {
       backgroundColor: p.card,
       selectedColor: p.primary.withValues(alpha: 0.18),
       side: BorderSide(color: p.line),
-      labelStyle: TextStyle(fontSize: AppType.small, color: p.text, fontWeight: AppFont.label),
-      secondaryLabelStyle: TextStyle(fontSize: AppType.small, color: p.primary, fontWeight: AppFont.label),
+      labelStyle: AppFont.base.copyWith(fontSize: AppType.small, color: p.text, fontWeight: AppFont.label),
+      secondaryLabelStyle: AppFont.base.copyWith(fontSize: AppType.small, color: p.primary, fontWeight: AppFont.label),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.sm)),
     ),
@@ -268,14 +272,29 @@ ThemeData buildTheme(StorePalette p) {
       foregroundColor: p.onPrimary,
       elevation: 2,
       highlightElevation: 4,
-      extendedTextStyle: const TextStyle(fontSize: AppType.body, fontWeight: AppFont.heading),
+      extendedTextStyle: AppFont.base.copyWith(fontSize: AppType.body, fontWeight: AppFont.heading),
       extendedPadding: const EdgeInsets.symmetric(horizontal: 18),
       extendedSizeConstraints: const BoxConstraints.tightFor(height: 48),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md)),
     ),
     dialogTheme: DialogThemeData(backgroundColor: p.card, surfaceTintColor: Colors.transparent),
     bottomSheetTheme: BottomSheetThemeData(backgroundColor: p.card, surfaceTintColor: Colors.transparent),
-    popupMenuTheme: PopupMenuThemeData(color: p.cardHigh, surfaceTintColor: Colors.transparent),
+    // 公版：選單、提示條跟卡片同一套圓角、底色（原本是 Material 預設的小直角、米白底；驗收 2026-12-22）；兩家店照舊
+    popupMenuTheme: PopupMenuThemeData(
+      color: p.cardHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: AppConfig.selfSignup ? RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md), side: BorderSide(color: p.line)) : null,
+    ),
+    snackBarTheme: AppConfig.selfSignup
+        ? SnackBarThemeData(
+            backgroundColor: p.cardHigh,
+            contentTextStyle: AppFont.base.copyWith(color: p.text, fontSize: AppType.body, height: 1.4),
+            actionTextColor: p.primary,
+            closeIconColor: p.muted,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.md), side: BorderSide(color: p.line)),
+          )
+        : null,
     // 換頁：淡入＋微微上移（取代預設的放大縮小），手機上比較安靜
     pageTransitionsTheme: const PageTransitionsTheme(builders: {
       TargetPlatform.android: _FadeRiseTransitions(),
@@ -287,7 +306,7 @@ ThemeData buildTheme(StorePalette p) {
     }),
     tooltipTheme: TooltipThemeData(
       decoration: BoxDecoration(color: p.cardHigh, borderRadius: BorderRadius.circular(AppRadius.sm), border: Border.all(color: p.line)),
-      textStyle: TextStyle(color: p.text, fontSize: AppType.caption),
+      textStyle: AppFont.base.copyWith(color: p.text, fontSize: AppType.caption),
       waitDuration: const Duration(milliseconds: 400),
     ),
   );

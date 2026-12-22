@@ -3,6 +3,7 @@ import '../data/biz_cutoff.dart';
 import '../data/store_features.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../app_state.dart';
 import '../config.dart';
@@ -208,6 +209,73 @@ class _RevenueScreenState extends State<RevenueScreen> {
               TextButton(key: const Key('revenue-import'), onPressed: _openImport, child: const Text('匯入、匯出'))),
         ]),
       );
+
+  /// 公版：上面的工具收成一排（圖示＋小字，跟訂位頁同一種）。原本是一顆按鈕加兩列長說明，
+  /// 再加星期平均，要往下滑一整頁才看得到最近一天的營收（操作驗收 2026-12-22）。
+  /// 還沒有任何營收的店照舊用 [_importEntry]（有說明，第一次才知道可以搬資料進來）
+  Widget _toolbar() => Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
+        // 補登前幾天（修改清單 #39：按鈕只寫今天，不知道可以補登）：從昨天開始，表單裡點日期可以換
+        if (_canWrite)
+          ReadOnlyGate(
+            label: '補登前幾天',
+            child: LabeledIconButton(
+              key: const Key('rev-past'),
+              icon: const Icon(Icons.history),
+              label: '補登前幾天',
+              color: AppColors.primary,
+              onPressed: () {
+                final t = bizToday();
+                _open(startDate: DateTime(t.year, t.month, t.day - 1));
+              },
+            ),
+          ),
+        if (_canEditLines)
+          LabeledIconButton(
+              key: const Key('revenue-lines'),
+              icon: const Icon(Icons.tune),
+              label: '收款方式',
+              color: AppColors.primary,
+              onPressed: _openLines),
+        if (_canImport)
+          LabeledIconButton(
+              key: const Key('revenue-import'),
+              icon: const Icon(Icons.import_export),
+              label: '匯入匯出',
+              color: AppColors.primary,
+              onPressed: _openImport),
+      ]);
+
+  /// 公版：這個月合計、登記幾天、平均一天多少（原本營收頁看不到本月合計，要回總覽看；操作驗收 2026-12-22）。
+  /// 已扣退款／折讓，跟總覽同一個數字
+  Widget _monthTotal(DateTime month, List<RevenueEntry> list, DateTime today) {
+    final days = list.where((e) => !e.bizDate.isAfter(today)).length;
+    final sum = list.fold<double>(0, (a, e) => a + e.received - e.refundTotal);
+    final now = bizMonth();
+    final title = month.year == now.year && month.month == now.month ? '本月營收' : '${month.month} 月營收';
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5, fontFeatures: tabular);
+    return SectionCard(
+      key: const Key('revenue-month-total'),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      child: Row(children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(ntd(sum.round()),
+                  style: const TextStyle(fontSize: AppType.heading, fontWeight: AppFont.figure, fontFeatures: tabular)),
+            ),
+          ]),
+        ),
+        if (days > 0)
+          Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+            Text('登記 $days 天', style: muted),
+            Text('平均每天 ${ntd((sum / days).round())}', style: muted),
+          ]),
+      ]),
+    );
+  }
 
   AppState? _app;
 
@@ -468,25 +536,10 @@ class _RevenueScreenState extends State<RevenueScreen> {
               // 固定佔一格：載入條出現、消失時，下面的卡片位置不變，品項累計才不會被重建、重查
               SizedBox(height: 2, child: loading ? const LinearProgressIndicator(minHeight: 2) : null),
               if (banner != null) banner,
-              // 公版：補登前幾天的入口（修改清單 #39：按鈕只寫今天，不知道可以補登）；從昨天開始，表單裡點日期可以換
-              if (AppConfig.selfSignup && _canWrite)
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: ReadOnlyGate(
-                    label: '補登前幾天',
-                    child: TextButton.icon(
-                      key: const Key('rev-past'),
-                      onPressed: () {
-                        final t = bizToday();
-                        _open(startDate: DateTime(t.year, t.month, t.day - 1));
-                      },
-                      icon: const Icon(Icons.history, size: 18),
-                      label: const Text('補登前幾天'),
-                    ),
-                  ),
-                ),
-              if (_canImport) _importEntry(),
+              if (AppConfig.selfSignup && (_canWrite || _canImport)) _toolbar(),
               if (_canExportOnly) _exportEntry(),
+              if (AppConfig.selfSignup && list.isNotEmpty && AppScope.of(context).canSeeMoney(widget.membership, area: 'revenue'))
+                _monthTotal(data.month, list, today),
               // 外送抽成跟現在的抽成 % 對不上的日子（BIZ-1218 #01）：老闆、店長可以勾選、看差額、重算
               if (widget.membership.isManager && deliveryFeeMismatches(data.entries, data.lines).isNotEmpty)
                 _feeMismatchCard(data),
@@ -717,6 +770,7 @@ class _WeekdayStats extends StatefulWidget {
 
 class _WeekdayStatsState extends State<_WeekdayStats> {
   String _range = '4w'; // month＝本月、4w＝近 4 週、12w＝近 12 週
+  static bool _open = false; // 公版：點開過就一路開著（換月份、切分頁回來不用再點）
   static const _ranges = {'month': '本月', '4w': '近 4 週', '12w': '近 12 週'};
   static const _names = ['一', '二', '三', '四', '五', '六', '日'];
 
@@ -755,26 +809,63 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
     }
     final avg = <double?>[];
     for (final r in rows) {
-      avg.add(r.isEmpty ? null : r.fold<double>(0, (a, e) => a + e.received) / r.length);
+      // 扣掉退款／折讓，跟月合計同一個算法（程式碼檢查 AC-37，2026-12-22）
+      avg.add(r.isEmpty ? null : r.fold<double>(0, (a, e) => a + e.received - e.refundTotal) / r.length);
     }
     final best = avg.whereType<double>().fold<double>(0, (a, v) => v > a ? v : a);
     final head = TextStyle(color: AppColors.muted, fontSize: AppType.small);
     const cell = TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()]);
-    return SectionCard(
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          const Expanded(child: Text('星期平均', style: TextStyle(fontWeight: FontWeight.w600))),
-          for (final k in _ranges.keys)
-            Padding(
-              padding: const EdgeInsets.only(left: 6),
-              child: SelectChip(
-                label: Text(_ranges[k]!, style: const TextStyle(fontSize: AppType.small)),
-                selected: _range == k,
-                visualDensity: VisualDensity.compact,
-                onSelected: (_) => setState(() => _range = k),
-              ),
+    final chips = [
+      for (final k in _ranges.keys)
+        Padding(
+          padding: const EdgeInsets.only(left: 6),
+          child: SelectChip(
+            label: Text(_ranges[k]!, style: const TextStyle(fontSize: AppType.small)),
+            selected: _range == k,
+            visualDensity: VisualDensity.compact,
+            onSelected: (_) => setState(() => _range = k),
+          ),
+        ),
+    ];
+    // 公版：平常只寫哪一天最好，點開才看整張表（操作驗收 2026-12-22）；兩家店照舊整張攤開
+    final foldable = AppConfig.selfSignup;
+    final top = best > 0 ? avg.indexOf(best) : -1;
+    final header = Semantics(
+      button: true,
+      child: InkWell(
+        key: const Key('weekday-toggle'),
+        onTap: () => setState(() => _open = !_open),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Row(children: [
+            const Text('星期平均', style: TextStyle(fontWeight: FontWeight.w600)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(top < 0 ? '' : '週${_names[top]}最高 ${ntd(best.round())}',
+                  textAlign: TextAlign.right,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontFeatures: tabular)),
             ),
-        ]),
+            const SizedBox(width: 4),
+            Icon(_open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+          ]),
+        ),
+      ),
+    );
+    if (foldable && !_open) {
+      return SectionCard(padding: const EdgeInsets.fromLTRB(16, 4, 12, 4), child: header);
+    }
+    return SectionCard(
+      padding: foldable ? const EdgeInsets.fromLTRB(16, 4, 12, 16) : const EdgeInsets.all(16),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (foldable) ...[
+          header,
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: chips),
+        ] else
+          Row(children: [
+            const Expanded(child: Text('星期平均', style: TextStyle(fontWeight: FontWeight.w600))),
+            ...chips,
+          ]),
         const SizedBox(height: 8),
         Row(children: [
           SizedBox(width: 44, child: Text('星期', style: head)),
@@ -805,7 +896,7 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
               final guests = r.fold<int>(0, (a, e) => a + e.guests);
               // 客單只算有填來客那幾天（CR-AC-38，同資料庫 0208、匯出）
               final base = r.fold<double>(
-                  0, (a, e) => a + (e.guests > 0 ? (widget.multi ? e.drinks + e.food + e.project : e.received) : 0));
+                  0, (a, e) => a + (e.guests > 0 ? (widget.multi ? e.drinks + e.food + e.project : e.received - e.refundTotal) : 0));
               final top = avg[i] == best && best > 0;
               return Row(children: [
                 SizedBox(
@@ -927,6 +1018,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     }
     _cashCount.addListener(() => setState(() {}));
     _refund.addListener(() => setState(() {}));
+    if (AppConfig.selfSignup) _readClosingPref();
     _init();
   }
 
@@ -1159,7 +1251,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     if (!AppConfig.selfSignup) return const SizedBox();
     final avg = _avgOf(_draft);
     return InputDecorator(
-      decoration: const InputDecoration(labelText: '客單價', border: InputBorder.none),
+      decoration: const InputDecoration(labelText: '客單價', border: InputBorder.none, filled: false),
       child: Text(avg == null ? '—' : ntd(avg), style: const TextStyle(fontSize: AppType.title, fontFeatures: tabular)),
     );
   }
@@ -1460,23 +1552,65 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       ]),
       ...grid(_lineSet.shown('pay', amounts)),
       if (_payErr != null && _draft.received <= 0) FieldNote(_payErr!),
-      ..._cashCountFields(),
-      const SizedBox(height: 12),
+      ..._feeNotes(),
+      const SizedBox(height: 8),
+      // 十幾格看起來都要填（操作驗收 2026-12-22）：先說填到這裡就能存
+      Text('填收到的錢就能儲存，下面都是選填。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+      const SizedBox(height: 16),
       if (!_noGuests) _pair(_num('guests', '來客數', money: false), _guestAvgBox()),
       const SizedBox(height: 20),
       _Label(_saleLabel),
       ...grid(_lineSet.shown('sale', amounts)),
+      const SizedBox(height: 8),
+      ..._closing(),
     ];
   }
 
-  /// 打烊實點現金、溢收／短收、外送抽成（ops 0237，只有用自己分類的店）
-  List<Widget> _cashCountFields() {
-    final drawer = _lineSet.drawerLine;
+  /// 打烊點現金、退款／折讓：平常收起來，填過（或自己點開過）就一直開著（操作驗收 2026-12-22）
+  bool? _closingTap;
+  bool _closingPref = false;
+  String get _closingKey => 'rev_closing_open_${widget.membership.storeId}';
+  bool get _closingOpen =>
+      _closingTap ??
+      (_closingPref || _cashCount.text.trim().isNotEmpty || _refund.text.trim().isNotEmpty || _draft.posRefund > 0);
+
+  Future<void> _readClosingPref() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getBool(_closingKey) ?? false;
+      if (mounted && v) setState(() => _closingPref = true);
+    } catch (_) {} // 記不到就照平常收起來
+  }
+
+  List<Widget> _closing() {
+    final open = _closingOpen;
+    return [
+      InkWell(
+        key: const Key('rev-closing'),
+        onTap: () {
+          setState(() => _closingTap = !open);
+          SharedPreferences.getInstance().then((p) => p.setBool(_closingKey, !open)).ignore();
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(children: [
+            const Expanded(child: Text('打烊點現金、退款')),
+            Text('選填', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            const SizedBox(width: 4),
+            Icon(open ? Icons.expand_less : Icons.expand_more, color: AppColors.muted),
+          ]),
+        ),
+      ),
+      if (open) ..._cashCountFields(),
+      const SizedBox(height: 8),
+    ];
+  }
+
+  /// 外送抽成（ops 0237，只有用自己分類的店）：寫在收款方式下面
+  List<Widget> _feeNotes() {
     final d = _draft;
     // 存下去會是多少（BIZ-1218 #01）：只改備註、來客數，照原本存的，不照現在的 % 重算
     final feeNow = d.deliveryFee ?? 0;
     final fee = _useLines ? deliveryFeeAfterSave(_existing, d.lines ?? const {}, _lineSet) : feeNow;
-    final diff = d.cashDiff;
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
     return [
       if (fee > 0 || feeNow > 0) ...[
@@ -1488,8 +1622,18 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         Text('這天記的是當時的抽成 %；只改備註、來客數不會照現在的 % 重算（會是 ${ntd(feeNow)}）。要重算，到營收頁上面按「重算抽成」',
             key: const Key('delivery-fee-old'), style: muted),
       ],
+    ];
+  }
+
+  /// 打烊實點現金、溢收／短收、退款（ops 0237，只有用自己分類的店）
+  List<Widget> _cashCountFields() {
+    final drawer = _lineSet.drawerLine;
+    final d = _draft;
+    final diff = d.cashDiff;
+    final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45);
+    return [
       if (drawer != null) ...[
-        const SizedBox(height: 12),
+        const SizedBox(height: 4),
         _pair(
           NumberField.money(
             key: const Key('cash-counted'),
@@ -1500,7 +1644,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           InputDecorator(
             key: const Key('cash-diff'),
             decoration: InputDecoration(labelText: diff == null ? '應有現金' : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
-                border: InputBorder.none),
+                border: InputBorder.none, filled: false),
             child: Text(
               diff == null ? ntd(d.cashExpected ?? 0) : ntd(diff.abs()),
               style: TextStyle(
@@ -1511,7 +1655,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           ),
         ),
         const SizedBox(height: 4),
-        Text('實收現金與「${drawer.name}」的差額計入本月損益。', style: muted),
+        // 原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
+        Text('打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。', style: muted),
       ],
       // 退款／折讓（ops 0288）：記在退款那天，從當天營收扣，不用回頭改原本那天（那個月鎖帳了也記得進來）
       const SizedBox(height: 12),
@@ -1525,7 +1670,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
         (d.posRefund > 0)
             ? InputDecorator(
                 key: const Key('pos-refund'),
-                decoration: const InputDecoration(labelText: '點單退款（自動）', border: InputBorder.none),
+                decoration: const InputDecoration(labelText: '點單退款（自動）', border: InputBorder.none, filled: false),
                 child: Text(ntdLess(d.posRefund), style: TextStyle(fontSize: AppType.title, fontFeatures: tabular, color: AppColors.bad)),
               )
             : const SizedBox(),
@@ -1543,7 +1688,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           subtitle: Text('打勾的話，${drawer.name}的應有現金也扣掉這筆，打烊點收銀機才對得上', style: muted),
         ),
       const SizedBox(height: 4),
-      Text('退款或折讓扣在當天，不影響原收款日。', style: muted),
+      Text('從這天的營收扣，不用回頭改原本收款那天。', style: muted),
     ];
   }
 

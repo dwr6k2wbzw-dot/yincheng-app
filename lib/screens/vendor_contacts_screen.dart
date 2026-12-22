@@ -118,6 +118,7 @@ class _VendorContactsScreenState extends State<VendorContactsScreen> {
                 if (all.length > 6) ...[
                   const SizedBox(height: 12),
                   TextField(
+                    textAlignVertical: TextAlignVertical.center,
                     decoration: const InputDecoration(
                       prefixIcon: Icon(Icons.search),
                       hintText: '搜尋廠商、品項',

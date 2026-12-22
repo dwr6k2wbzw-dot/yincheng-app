@@ -85,6 +85,7 @@ extension _Review on _VendorCheckScreenState {
               ]),
               TextField(
                 key: const Key('vendor-check-search'),
+                textAlignVertical: TextAlignVertical.center,
                 decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '輸入完整單號、末碼或金額'),
                 onChanged: (s) => update(() => term = s.trim().toUpperCase().replaceAll(',', '')),
               ),

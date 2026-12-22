@@ -761,6 +761,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
     _reload();
   }
 
+  /// 卡片標題的月份：公版看別的月份時寫「11 月」，不再一律寫「本月」（驗收 2026-12-22）；兩家店照舊
+  String _monthWord(DateTime m) {
+    final now = bizMonth();
+    if (!AppConfig.selfSignup || (m.year == now.year && m.month == now.month)) return '本月';
+    return '${m.month} 月';
+  }
+
+  /// 圖下面改打平、營業額目標的按鈕。公版：金色＋鉛筆，看得出可以按（原本灰色小字像說明；驗收 2026-12-22）
+  Widget _targetButton({required VoidCallback onPressed, required String label}) {
+    const key = Key('breakeven-edit');
+    final style = TextButton.styleFrom(
+        foregroundColor: AppConfig.selfSignup ? AppColors.primary : AppColors.muted,
+        textStyle: AppFont.base.copyWith(fontSize: AppConfig.selfSignup ? AppType.small : AppType.caption));
+    if (!AppConfig.selfSignup) return TextButton(key: key, onPressed: onPressed, style: style, child: Text(label));
+    return TextButton.icon(
+        key: key, onPressed: onPressed, style: style, icon: const Icon(Icons.edit_outlined, size: 16), label: Text(label));
+  }
+
   @override
   Widget build(BuildContext context) => _expensesOnly ? _expensesOnlyView() : FutureBuilder<_DashboardData>(
         key: ValueKey(_gen), // 換月份／重新整理：重新從上次資料開始
@@ -932,13 +950,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Text(DateFormat('yyyy 年 M 月', 'zh_TW').format(d.month),
                 textAlign: TextAlign.center, style: const TextStyle(fontSize: AppType.title)),
           ),
-          IconButton(tooltip: '下個月', onPressed: () => _shiftMonth(1), icon: const Icon(Icons.chevron_right)),
+          // 公版停在這個月（跟營收頁一樣）：未來的月份沒有營收，只會看到 $0、目標達成 0%（驗收 2026-12-22）；兩家店照舊
+          IconButton(
+              tooltip: '下個月',
+              onPressed: AppConfig.selfSignup && !d.month.isBefore(bizMonth()) ? null : () => _shiftMonth(1),
+              icon: const Icon(Icons.chevron_right)),
         ]);
       final revenueCard = SectionCard(
           padding: const EdgeInsets.fromLTRB(20, 20, 20, 18),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              Expanded(child: _label('本月營收')),
+              Expanded(child: _label('${_monthWord(d.month)}營收')),
               // 右上角固定是較上月同星期（原本叫較上月同期），有沒有設目標都一樣（老闆 2026-12-06 21:06「右上角那個保留」）
               if (trend.delta != null) _delta(trend.delta!, suffix: ' 較上月同星期'),
             ]),
@@ -1002,13 +1024,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 const Spacer(),
                 // 這個月還沒有營收也要能設定（審查 P2），所以不放在「有圖才顯示」裡面
                 if (lines != null)
-                  TextButton(
-                    key: const Key('breakeven-edit'),
+                  _targetButton(
                     onPressed: () => _editBreakeven(lines, auto: d.autoBreakeven),
-                    style: TextButton.styleFrom(foregroundColor: AppColors.muted, textStyle: const TextStyle(fontSize: AppType.caption)),
-                    child: Text(showBreakeven
+                    label: showBreakeven
                         ? (hasLines ? '打平・營業額目標' : '設定打平・營業額目標')
-                        : (hasLines ? '營業額目標' : '設定營業額目標')),
+                        : (hasLines ? '營業額目標' : '設定營業額目標'),
                   ),
               ]),
             ],
@@ -1080,7 +1100,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               _rateBar(groups.drink, s.drinkCostRate, s.drinkCost, AppColors.primary),
               _rateBar(groups.food, s.foodCostRate, s.foodCost, ramenColor),
               // BIZ-1218 #22：公版這裡只有進貨裡記成雜項的，跟損益、匯出的「雜項合計」不一樣
-              _rateBar(AppConfig.selfSignup ? '進貨裡的雜支' : '雜項', miscRate, miscAmt, coffeeColor),
+              _rateBar(AppConfig.selfSignup ? '進貨裡的雜項' : '雜項', miscRate, miscAmt, coffeeColor),
             ],
             const SizedBox(height: 4),
             InfoLine(icon: null, padding: EdgeInsets.zero, text: '怎麼算的', detail: costNote),
@@ -1235,7 +1255,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       final st = TextStyle(fontSize: AppType.caption, color: AppColors.muted, fontFeatures: tabular, height: 1.5);
       return Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text('上月 ${a == '—' ? a : '$pre$a$unit'}', style: st),
-        Text('近3月 ${b == '—' ? b : '$pre$b$unit'}', style: st),
+        Text('${AppConfig.selfSignup ? '近 3 月平均' : '近3月'} ${b == '—' ? b : '$pre$b$unit'}', style: st),
       ]);
     }
     return (
@@ -1561,7 +1581,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Padding(
             padding: const EdgeInsets.only(top: 12),
-            child: Text('本月損益', softWrap: false, style: TextStyle(color: AppColors.muted)),
+            child: Text('${_monthWord(d.month)}損益', softWrap: false, style: TextStyle(color: AppColors.muted)),
           ),
           const SizedBox(width: 8),
           Expanded(
@@ -1670,8 +1690,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         line('進貨', s.purchaseCost),
         // 公版：刷卡手續費自己一行（修改清單 #27：放在雜項裡看不出來）；兩家店照舊算在雜項裡
         if (AppConfig.selfSignup && d.autoMisc(s) != 0) ...[
-          // BIZ-1218 #22：這一行是進貨裡的雜支＋其他支出；手續費、抽成在下面各自一行
-          line('雜支與其他支出', misc - d.autoMisc(s)),
+          // BIZ-1218 #22：這一行是進貨裡的雜項＋其他支出；手續費、抽成在下面各自一行
+          line('雜項與其他支出', misc - d.autoMisc(s)),
           if (d.cardFee(s) != 0) line('${d.cardFeeName}（自動 ${_ratePct(d.cardFeeRate)}%）', d.cardFee(s)),
           // 外送抽成、現金溢短收（ops 0237，老闆 2026-12-10）
           if (d.deliveryFee(s) != 0) line('外送抽成', d.deliveryFee(s)),
@@ -1893,7 +1913,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   /// 支出明細右邊的小字：打平自動算不是照一般固定成本算的才寫（ops 0207）
-  static const _breakevenKindTags = {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
+  /// 公版寫這筆是什麼（一次性、兩個月繳一次、營業稅），不寫打平怎麼算（驗收 2026-12-22：「打平算變動」看不懂）
+  static const _breakevenKindTags = AppConfig.selfSignup
+      ? {'one_off': '一次性', 'bimonthly': '兩個月繳一次'}
+      : {'one_off': '打平不算', 'bimonthly': '打平攤兩個月', 'sales_tax': '打平算變動'};
 
   /// 這個月記的支出右邊的小字：打平怎麼算＋有沒有列入待匯款（ops 0262）
   static String? _itemTag(ExpenseItem it) {
@@ -2021,8 +2044,18 @@ String _ratePct(double rate) {
   (String, bool)? _accountLabel(_DashboardData d, String? accountId) {
     if (d.accounts.isEmpty) return null;
     final a = d.accountOf(accountId);
+    // 公版：沒在用會計科目的店不提醒（每一列都橘字，看起來像出錯；驗收 2026-12-22）；
+    // 這個月有任何一筆選了科目，才提醒還沒選的那幾筆
+    if (a == null && AppConfig.selfSignup) {
+      final used = d.items.any((x) => x.accountId != null) || d.recurring.any((x) => x.accountId != null);
+      if (!used) return null;
+    }
     return a == null ? ('未選會計科目', true) : (a.name, false);
   }
+
+  /// 右邊的小字放在名稱下面：公版一律放下面；兩家店照舊放中間，太長才放下面
+  /// （驗收 2026-12-22：「自動 2%・信用卡 $431,430、行動支付 $0」把名稱擠成一字一行、金額跑出卡片外）
+  static bool _tagBelow(String? tag) => tag != null && (AppConfig.selfSignup || tag.length > 9);
 
   Widget _expItemRow(String catLabel, String name, double amount,
           {String? tag, (String, bool)? account, required VoidCallback onTap}) =>
@@ -2044,15 +2077,19 @@ String _ratePct(double rate) {
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: account == null
+                  child: account == null && !_tagBelow(tag)
                       ? Text(name, style: const TextStyle(fontSize: AppType.small))
                       : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text(name, style: const TextStyle(fontSize: AppType.small)),
-                          Text(account.$1,
-                              style: TextStyle(fontSize: AppType.caption, color: account.$2 ? AppColors.warn : AppColors.muted)),
+                          if (_tagBelow(tag))
+                            Text(tag!, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
+                          if (account != null)
+                            Text(account.$1,
+                                style: TextStyle(fontSize: AppType.caption, color: account.$2 ? AppColors.warn : AppColors.muted)),
                         ]),
                 ),
-                if (tag != null) ...[
+                const SizedBox(width: 8),
+                if (tag != null && !_tagBelow(tag)) ...[
                   Text(tag, style: TextStyle(fontSize: AppType.caption, color: AppColors.muted)),
                   const SizedBox(width: 8),
                 ],

@@ -414,6 +414,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
               if (_tab == 'vendor' || _progress.hasWork) ...[
                 if (_checkMember != null)
                   Card(
+                    margin: AppConfig.selfSignup ? EdgeInsets.zero : null, // 跟上下的卡片對齊（驗收 2026-12-22）
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: VendorCheckLink(
@@ -521,6 +522,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final on = _confirms!.contains(kind);
     final label = confirmSwitchTitle(kind, _month.month);
     return Card(
+      margin: AppConfig.selfSignup ? EdgeInsets.zero : null,
       child: ReadOnlyGate(label: label, child: SwitchListTile(
         key: Key('payable-confirm-$kind'),
         value: on,
@@ -528,7 +530,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
         title: Text(label),
         subtitle: Text(
             kind == 'vendor'
-                ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
+                ? vendorListingHint(on)
                 : salaryListingHint(on),
             style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
       )),

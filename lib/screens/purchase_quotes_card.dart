@@ -207,6 +207,7 @@ class PurchaseQuotesCardState extends State<PurchaseQuotesCard> {
             const SizedBox(height: 10),
             TextField(
               controller: _search,
+              textAlignVertical: TextAlignVertical.center,
               decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.search, size: 20),
                   hintText: '搜尋品項或廠商',

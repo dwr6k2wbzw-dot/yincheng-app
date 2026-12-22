@@ -353,6 +353,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                       _payablesCard(d, updating: updating),
                       const SizedBox(height: 12),
                       Card(
+                        margin: _cardMargin,
                         child: Padding(
                           padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
                           child: DashboardScreen(
@@ -400,6 +401,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     );
   }
 
+  /// 公版：卡片跟別頁左右對齊（Card 預設內縮 4；驗收 2026-12-22）；兩家店照舊
+  static const EdgeInsets? _cardMargin = AppConfig.selfSignup ? EdgeInsets.zero : null;
+
   /// 「已校對完」開關（資料庫還沒更新時不顯示）
   Widget _confirmSwitch(_LedgerData d, String kind, {bool enabled = true}) {
     if (d.confirms == null) return const SizedBox.shrink();
@@ -417,7 +421,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
           style: const TextStyle(fontWeight: FontWeight.w600)),
       subtitle: Text(
           kind == 'vendor'
-              ? (on ? '全部廠商照進貨金額列入，有變動會跟著更新' : '一次列入所有廠商，不採用暫存的帳單金額')
+              ? vendorListingHint(on)
               : salaryListingHint(on),
           style: TextStyle(
               color: on ? AppColors.good : AppColors.muted,
@@ -436,6 +440,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
             : '${r.status == 'published' ? '已發布給員工' : '草稿（還沒發布）'}・${r.people} 人';
     return Card(
       key: const Key('ledger-payroll'),
+      margin: _cardMargin,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -463,7 +468,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
               child: Text('扣款後實發 ${ntd(r!.total!)}',
                   style: TextStyle(fontSize: AppType.small)),
             ),
-          if (!d.payrollHidden && r != null) _confirmSwitch(d, 'salary'),
+          // 公版：薪資還沒建立就沒有東西可以列，先不放開關（空白新店一打開兩個用不到的開關；驗收 2026-12-22）
+          if (!d.payrollHidden && r != null && (!AppConfig.selfSignup || r.status != null || (d.confirms?.contains('salary') ?? false)))
+            _confirmSwitch(d, 'salary'),
         ]),
       ),
     );
@@ -494,6 +501,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final member = _checkMember;
     return Card(
       key: const Key('ledger-vendor'),
+      margin: _cardMargin,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -575,7 +583,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                 ]),
               )),
           ],
-          _confirmSwitch(d, 'vendor'),
+          if (!AppConfig.selfSignup || !empty || (d.confirms?.contains('vendor') ?? false)) _confirmSwitch(d, 'vendor'),
         ]),
       ),
     );
@@ -588,6 +596,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
     final sum = unpaid.fold(0.0, (a, i) => a + i.amount);
     return Card(
       key: const Key('ledger-payables'),
+      margin: _cardMargin,
       child: InkWell(
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: () async {

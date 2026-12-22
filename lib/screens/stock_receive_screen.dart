@@ -564,6 +564,7 @@ class _ReceiveLineSheetState extends State<_ReceiveLineSheet> {
       TextField(
         key: const Key('stock-receive-search'),
         controller: _search,
+        textAlignVertical: TextAlignVertical.center,
         decoration: InputDecoration(
           prefixIcon: const Icon(Icons.search),
           hintText: '搜尋庫存品項',

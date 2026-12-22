@@ -427,6 +427,7 @@ class _CommunityFeedViewState extends State<CommunityFeedView> with AutomaticKee
                   onSubmitted: _searchNow,
                   textInputAction: TextInputAction.search,
                   buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null,
+                  textAlignVertical: TextAlignVertical.center,
                   decoration: InputDecoration(
                     hintText: '搜尋貼文',
                     isDense: true,
@@ -1329,7 +1330,7 @@ class _CommentTile extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 0),
                     minimumSize: const Size(44, 32),
                     foregroundColor: AppColors.muted,
-                    textStyle: const TextStyle(fontSize: AppType.caption, fontWeight: FontWeight.w600),
+                    textStyle: AppFont.base.copyWith(fontSize: AppType.caption, fontWeight: FontWeight.w600),
                   ),
                   child: const Text('回覆'),
                 ),

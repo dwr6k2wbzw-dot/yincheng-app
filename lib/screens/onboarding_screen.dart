@@ -15,6 +15,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/number_field.dart';
+import '../widgets/booking_link_sheet.dart';
 import '../widgets/slug_input.dart';
 import 'booking_page_screen.dart';
 import 'staff_screen.dart';
@@ -763,8 +764,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         _lead(
           s.complete
               ? '都設好了。把訂位網址放上 IG、Google 商家、LINE，客人就能直接訂位。'
-              : '還差「${[for (final (i, t) in onboardingTasks.indexed) if (!s.taskDone[i]) t].join('」「')}」，'
-                  '之後可以從總覽的「新手待辦」回來繼續。',
+              : s.booking
+                  ? '「${[for (final (i, t) in onboardingTasks.indexed) if (!s.taskDone[i]) t].join('」「')}」之後再做也可以，'
+                      '在總覽的「新手待辦」。'
+                  : '還差「${[for (final (i, t) in onboardingTasks.indexed) if (!s.taskDone[i]) t].join('」「')}」，'
+                      '之後可以從總覽的「新手待辦」回來繼續。',
         ),
         const SizedBox(height: 20),
         for (final (i, t) in onboardingTasks.indexed)
@@ -817,6 +821,15 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ),
                   ],
                 ),
+                if (AppConfig.selfSignup) ...[
+                  const SizedBox(height: 4),
+                  TextButton.icon(
+                    key: const Key('onboard-places'),
+                    onPressed: () => showBookingLinkSheet(context, s.slug!),
+                    icon: const Icon(Icons.share_outlined, size: 18),
+                    label: const Text('放到 Google、IG、LINE'),
+                  ),
+                ],
               ],
             ),
           ),
@@ -971,7 +984,10 @@ class _StepHeader extends StatelessWidget {
               Semantics(
                 header: true,
                 child: Text(
-                  finished && !status.complete ? '還差 ${onboardingTasks.length - status.done} 件' : _stepTitles[step],
+                  // 訂位已經開好就先說好消息，剩下的之後再做（原本標題是「還差 2 件」，像沒做好；驗收 2026-12-22）
+                  finished && !status.complete
+                      ? (status.booking ? '線上訂位開好了' : '還差 ${onboardingTasks.length - status.done} 件')
+                      : _stepTitles[step],
                   style: const TextStyle(
                     fontSize: AppType.heading,
                     fontWeight: FontWeight.w600,

@@ -236,8 +236,8 @@ class _CloudLinksScreenState extends State<CloudLinksScreen> {
           small('帳號：${l.email ?? '（沒有讀到 Email）'}', color: AppColors.text),
           if (provider == 'google')
             small(_providers.googleMail || l.canMail
-                ? '${l.canMail ? '✓' : '✗'} Gmail 只讀　${l.canStore ? '✓' : '✗'} 雲端硬碟'
-                : '${l.canStore ? '✓' : '✗'} 雲端硬碟'),
+                ? '${l.canMail ? '✓' : '×'} Gmail 只讀　${l.canStore ? '✓' : '×'} 雲端硬碟'
+                : '${l.canStore ? '✓' : '×'} 雲端硬碟'),
           small(cloudBackupLine(l)),
           if (l.lastError != null)
             small('上次失敗：${l.lastError}', color: AppColors.bad),

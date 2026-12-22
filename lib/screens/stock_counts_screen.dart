@@ -968,6 +968,7 @@ class _StockCountScreenState extends State<StockCountScreen> {
         appBar: AppBar(title: Text('盤點・${DateFormat('M/d').format(bizToday())}')),
         body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 110), children: [
           TextField(
+            textAlignVertical: TextAlignVertical.center,
             decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: '搜尋品項'),
             onChanged: (v) => setState(() => _q = v.trim()),
           ),

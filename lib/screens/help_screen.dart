@@ -47,6 +47,7 @@ class _HelpScreenState extends State<HelpScreen> {
               controller: _q,
               onChanged: (_) => setState(() {}),
               textInputAction: TextInputAction.search,
+              textAlignVertical: TextAlignVertical.center,
               decoration: InputDecoration(
                 hintText: '搜尋：排班、薪資、打卡、盤點…',
                 prefixIcon: const Icon(Icons.search),

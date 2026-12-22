@@ -92,7 +92,9 @@ extension _QuickFlow on _VendorCheckScreenState {
     }
   }
 
-  Widget _doneActions(VendorCheck v) => Column(mainAxisSize: MainAxisSize.min, children: [
+  Widget _doneActions(VendorCheck v) {
+    final next = _nextToFill(v.vendor);
+    return Column(mainAxisSize: MainAxisSize.min, children: [
     Row(children: [
       Expanded(child: TextButton(
         key: const Key('vendor-check-reopen'), onPressed: () => _reopen(v), child: const Text('重新核對'),
@@ -101,9 +103,17 @@ extension _QuickFlow on _VendorCheckScreenState {
         key: const Key('vendor-check-another'), onPressed: () => _select(null), child: const Text('回廠商清單'),
       )),
     ]),
+    if (next != null) ...[
+      _button('下一家：$next', () {
+        _finished.add(v.vendor);
+        _select(next, quick: true);
+      }, icon: Icons.arrow_forward, key: const Key('vendor-check-next')),
+      const SizedBox(height: 8),
+    ],
     if (_owner) _button('查看待匯款', _goPayables, icon: Icons.payments_outlined,
-        key: const Key('vendor-check-payables')),
+        primary: next == null, key: const Key('vendor-check-payables')),
   ]);
+  }
 }
 
 /// 這裡只決定金額，不直接呼叫付款。離開輸入頁後由原對帳頁檢查同一份快照再寫入。
@@ -265,6 +275,14 @@ class _QuickEntryState extends State<_QuickEntry> {
                     : '請填整元，最多 9,999,999,999 元。',
               ),
             ),
+            // 公版：請款單跟進貨一樣是最常見的，點一下就帶入（驗收 2026-12-22）
+            if (AppConfig.selfSignup && _v.rows.isNotEmpty && validQuickCents(_book) && amount != _book)
+              TextButton.icon(
+                key: const Key('vendor-quick-use-book'),
+                onPressed: enabled ? () => setState(() => _field.text = _input(_book)) : null,
+                icon: const Icon(Icons.done_all, size: 18),
+                label: Text('跟進貨合計一樣：${_cash(_book)}'),
+              ),
             if (original != null && validQuickCents(original) && amount != original)
               TextButton(
                 key: const Key('vendor-quick-use-total'),

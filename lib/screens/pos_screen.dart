@@ -1965,6 +1965,7 @@ class _PosScreenState extends State<PosScreen>
           padding: const EdgeInsets.fromLTRB(12, 0, 12, 6),
           child: TextField(
             key: const Key('pos-search'),
+            textAlignVertical: TextAlignVertical.center,
             decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
                 hintText: '找取餐號、稱呼、末四碼',

@@ -17,6 +17,7 @@ import '../services/open_external.dart';
 import '../theme.dart';
 import '../widgets/stale_dialog.dart';
 import '../widgets/auto_refresh.dart';
+import '../widgets/booking_link_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart';
 import '../widgets/scroll_hides_fab.dart';
@@ -548,9 +549,8 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
               LabeledIconButton(
                 key: t.key,
                 icon: Icon(t.icon),
-                label: t.label,
+                label: t.label, // 讀螢幕軟體念的就是畫面上的字（原本念「訂位頁連結」，聽到的跟看到的對不起來；驗收 2026-12-22）
                 color: AppColors.primary,
-                semanticLabel: t.tooltip,
                 onPressed: t.onTap,
               ),
           ]),
@@ -1270,6 +1270,11 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
   }
 
   void _shareLink(ReservationSettings s) {
+    // 公版：說明放哪裡、每個地方各一個網址、QR（驗收 2026-12-22）；兩家店照舊
+    if (AppConfig.selfSignup) {
+      showBookingLinkSheet(context, s.slug);
+      return;
+    }
     final url = reservationPageUrl(s.slug);
     showDialog<void>(
       context: context,

@@ -374,7 +374,7 @@ class _Key extends StatelessWidget {
               onPressed: onTap,
               style: OutlinedButton.styleFrom(
                 padding: EdgeInsets.zero,
-                textStyle: TextStyle(fontSize: AppType.display * z, fontWeight: AppFont.figure, fontFeatures: tabular),
+                textStyle: AppFont.base.copyWith(fontSize: AppType.display * z, fontWeight: AppFont.figure, fontFeatures: tabular),
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
               ),
               child: child,
