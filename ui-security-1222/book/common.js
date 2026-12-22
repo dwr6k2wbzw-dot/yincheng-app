@@ -66,7 +66,8 @@ window.YC = {
     if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\/(logo|hero)-[a-z0-9]{6,40}\.(png|jpe?g|webp)$/.test(f)) {
       return this.url + '/storage/v1/object/public/booking-assets/' + f;
     }
-    return f + (window.YC_V && /^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(f) ? '?v=' + window.YC_V : '');
+    if (/^[a-z0-9][a-z0-9-]*\.(png|jpe?g|webp)$/.test(f)) return f + (window.YC_V ? '?v=' + window.YC_V : '');
+    return /^https:\/\/[^\s"'<>]+$/.test(f) ? f : '';
   },
   themes: { light: '#F4EFE6', forest: '#111A16', wine: '#170D10' },
   applyTheme(slug, t) {
