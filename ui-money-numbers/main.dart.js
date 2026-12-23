@@ -44127,7 +44127,8 @@ for(o=new A.d3(l,l.r,l.e,q);o.m();){n=o.d
 if(n==="guests")p.l(0,n,A.dnQ(c8.$1(n)))
 else if(n==="note")p.l(0,n,c8.$1(n))
 else if(n==="refund"){b2=A.aa1(c8.$1(n))
-p.l(0,n,A.yM(b2,"-","",0))}else if(n!=="date"){b2=A.a([],h)
+b5=A.a3("^-",!0,!1,!1)
+p.l(0,n,A.yM(b2,b5,"",0))}else if(n!=="date"){b2=A.a([],h)
 b5=l.h(0,n)
 b5.toString
 b5=J.V(b5)
