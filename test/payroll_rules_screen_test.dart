@@ -230,6 +230,37 @@ void main() {
     expect(text(tester, '勞退自提'), '1162');
   });
 
+  testWidgets('時薪的自提照草稿存的天數；自己加的那一筆拿掉後，才照現在的在職天數', (tester) async {
+    // 草稿照整個月存（自提 666），之後才把到職日改成 12/16、還沒重新帶入
+    const sched = PayrollEstimateRow(personId: 'h', name: '阿強', payType: 'hourly', rate: 200, schedHours: 40, days: 16);
+    PayrollRow row({double gross = 7334, double? month = 666, List<PayItem> items = const []}) => PayrollRow(personId: 'h',
+        name: '阿強', payType: 'hourly', baseAmount: 200, scheduleBased: true, editable: true, autoHours: 40, hours: 40,
+        pensionMonth: month, extras: PayExtras(items: items), gross: gross);
+    Future<_Repo> open(PayrollRow r) async {
+      final repo = _Repo();
+      await show(tester, repo, PayrollEditScreen(membership: owner, month: _dec, row: r, sched: sched, pension: 666));
+      await tester.tap(find.text('修改').first);
+      await tester.pumpAndSettle();
+      return repo;
+    }
+
+    final repo = await open(row());
+    expect(find.text('實際入帳金額 \$7,334'), findsOneWidget); // 8,000−666，跟草稿一樣
+    await tester.scrollUntilVisible(field('勞退自提'), 200, scrollable: find.byType(Scrollable).first);
+    expect(text(tester, '勞退自提'), '666');
+    await save(tester);
+    expect(repo.saved.single, isNull);
+    // 自己加的 500 拿掉：資料庫會照現在的 16 天重算，666×16÷30＝355
+    await open(row(gross: 7500, month: null, items: const [PayItem(income: false, label: '勞退自提', amount: 500)]));
+    expect(find.text('實際入帳金額 \$7,500'), findsOneWidget);
+    final remove = find.byTooltip('拿掉「勞退自提」');
+    await tester.scrollUntilVisible(remove, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('實際入帳金額 \$7,645'), findsOneWidget);
+    expect(text(tester, '勞退自提'), '355');
+  });
+
   group('時薪：選了國定假日怎麼算，加給的時數跟著換', () {
     testWidgets('不加發：少 8 小時的加倍，超過 8 小時照平日加班', (tester) async {
       final repo = _Repo();

@@ -1534,16 +1534,18 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   // ---- 在職天數、勞退自提（ops 0360）----
   /// 現在用來算的在職天數（null＝整個月）；留空＝自動算的
   double? get _empNow {
-    // 時薪只有自提會用到，不能在這裡改
-    if (r.payType != 'monthly') return r.employedDays ?? ((widget.sched?.days ?? 0) == 0 ? null : widget.sched!.days);
+    // 時薪只有自提會用到，不能在這裡改：照草稿存的（null＝整個月），還沒重新帶入就不拿最新的在職天數來算。
+    // 自己加的自提這次拿掉了，資料庫存檔時才會照現在的到職日重算
+    if (r.payType != 'monthly') return !_penBack ? r.employedDays : (widget.sched?.days ?? 0) == 0 ? null : widget.sched!.days;
     final v = _parse(_emp) ?? r.empDays;
     return v == null || (r.empDays == null && v >= 30) ? null : v;
   }
 
+  /// 這次把自己加的那一筆自提拿掉了：改回自動算
+  bool get _penBack => hasSelfPensionItem(r.extras.items) && !hasSelfPensionItem(_items);
+
   /// 整個月的自提：自己加了一筆自提的支出就不自動扣，拿掉了改回自動（資料庫存檔時也一樣）
-  double? get _penMonth => hasSelfPensionItem(_items)
-      ? null
-      : (hasSelfPensionItem(r.extras.items) ? widget.pension : r.pensionMonth);
+  double? get _penMonth => hasSelfPensionItem(_items) ? null : (_penBack ? widget.pension : r.pensionMonth);
   bool get _hasPension => r.payType != 'daily' && (_penMonth != null || r.pensionOverride != null || _penManual);
   double get _penAuto => payrollPensionDue(r.payType, month: _penMonth, empDays: _empNow);
 
