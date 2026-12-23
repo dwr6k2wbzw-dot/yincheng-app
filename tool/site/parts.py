@@ -34,9 +34,24 @@ def mats():
     g=globals()
     g['brass']=mat('brass','#c79a4b',.32,1); g['black']=mat('black','#171412',.55); g['wall']=mat('wall','#12100e',.75)
     g['ivory']=mat('ivory','#efe7d8',.3,coat=.35); g['walnut']=wood('walnut','#4a2f1f','#7a5236'); g['dark']=wood('darkw','#1e1712','#352820',.5)
-    g['seat']=mat('seat','#2b211a',.5,coat=.15); g['steel']=mat('steel','#b9bbbb',.3,1); g['leg']=mat('leg','#1a1613',.5)
+    g['seat']=mat('seat','#74452a',.46,coat=.2); g['steel']=mat('steel','#b9bbbb',.3,1); g['leg']=mat('leg','#1a1613',.5)
     g['glass']=mat('glass','#ffffff',.02,trans=1)
-def stool(x,y,h=44,r=20): cyl(x,y,r*.62,0,h-6,leg,0); cyl(x,y,r,h-8,h,seat,2.2)
+def stool(x,y,h=44,r=20):   # 皮面圓凳，外圈一條細銅邊：從上面看才不會跟黑球「你」搞混
+    cyl(x,y,r*.62,0,h-6,leg,0); cyl(x,y,r,h-9,h-1,walnut,1.2); cyl(x,y,r*.86,h-4,h+1.6,seat,2.6); ring(x,y,r*.93,r*.045,h-.6,brass)
+def cup(x,y,r=7,z=72,turn=-35):   # 一杯咖啡：碟子、杯子、把手
+    s=mat('ceramic','#f2ede3',.24,coat=.5); lathe(x,y,[(0,z),(r*.9,z),(r*1.62,z+2.2),(r*1.66,z+3),(r*.9,z+1.4),(0,z+1.4)],s,48)
+    lathe(x,y,[(0,z+1.6),(r*.6,z+1.6),(r,z+9),(r*.9,z+9),(r*.62,z+4),(0,z+4)],s,48); cyl(x,y,r*.86,z+4,z+7.2,mat('coffee','#3a1f10',.12,coat=.6),0,48)
+    a=math.radians(turn); hx=x+math.cos(a)*r*1.18; hy=y+math.sin(a)*r*1.18; box(hx-r*.28,hy-r*.12,r*.56,r*.24,z+3.4,z+6.4,s,.4,turn)
+def tumbler(x,y,r=7.5,z=72,turn=20,c='#b8671d'):   # 威士忌杯：琥珀色、一塊大冰
+    cyl(x,y,r*.92,z+.6,z+7,mat('amber'+c,c,.06,coat=1),0,48); ring(x,y,r,r*.11,z+11,mat('rimg','#e8eef0',.08,coat=1)); ring(x,y,r*.98,r*.08,z+1.2,mat('rimg','#e8eef0',.08,coat=1))
+    box(x-r*.42,y-r*.42,r*.84,r*.84,z+5,z+10.5,mat('ice','#f3e3c6',.1,coat=1,sss=.3),1.1,turn)
+def dish(x,y,r=13.5,z=72,cake=None):   # 盤子；cake＝角度，放一塊提拉米蘇
+    lathe(x,y,[(0,z),(r*.6,z),(r*.97,z+3.4),(r,z+4),(r*.95,z+4),(r*.66,z+1.2),(0,z+1.2)],mat('ceramic','#f2ede3',.24,coat=.5),64); ring(x,y,r*.68,r*.035,z+1.5,mat('glaze','#b9ab93',.4))
+    if cake is not None: box(x-r*.4,y-r*.32,r*.8,r*.64,z+1.2,z+7,mat('cream','#ecdcc0',.6),.5,cake); box(x-r*.4,y-r*.32,r*.8,r*.64,z+7,z+7.9,mat('cocoa','#4a2a18',.85),.4,cake)
+def bell(x,y,r=8,z=102):   # 櫃檯鈴
+    cyl(x,y,r,z,z+1.6,black,.4,48); lathe(x,y,[(r*.9,z+1.6),(r*.82,z+5),(r*.5,z+7.6),(0,z+8.4)],mat('bellb','#d8ab58',.18,1),48); cyl(x,y,r*.17,z+8,z+11,mat('bellb','#d8ab58',.18,1),.3,24)
+def candle(x,y,r=6,z=72):
+    cyl(x,y,r,z,z+2,brass,.6,48); ring(x,y,r*.95,r*.09,z+2,brass); cyl(x,y,r*.5,z+2,z+9,mat('wax','#efe3cd',.5,sss=.3),.6,32); cyl(x,y,r*.08,z+9,z+11,black,0,10)
 def rtable(cx,cy,r,seats,off=0):
     cyl(cx,cy,r,66,72,walnut,1.6,128); cyl(cx,cy,8,0,66,black,0); cyl(cx,cy,r*.45,0,3,black,1)
     out=[]

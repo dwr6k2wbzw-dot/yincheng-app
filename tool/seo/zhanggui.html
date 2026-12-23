@@ -13,7 +13,7 @@
 <meta property="og:title" content="掌燈：餐廳、酒吧、咖啡店的營運 App">
 <meta property="og:description" content="你招呼客人，掌燈顧店。訂位、庫存、班表、損益都在裡面，每月 990 元，免費試用 60 天。">
 <meta property="og:url" content="https://dwr6k2wbzw-dot.github.io/yincheng-app/zhanggui.html">
-<meta property="og:image" content="https://dwr6k2wbzw-dot.github.io/yincheng-app/zhangdeng/og.jpg">
+<meta property="og:image" content="https://dwr6k2wbzw-dot.github.io/yincheng-app/zhangdeng/og.jpg?v=2">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:locale" content="zh_TW">
@@ -26,15 +26,20 @@
 <script>document.documentElement.classList.add('js');</script>
 <style>
 /* Hallmark · shape: 一間店的平面圖，一個房間一屏 · genre: editorial · theme: custom · job: sign up · idea: "整個官網是一間店從正上方看下去，往下捲就是往店裡走，紅色的掌燈每一間都先到，天黑了由他點燈" · vibe: "午後走到點燈，安靜、有光、好玩"
- * brand: 掌燈（標誌沿用 tool/brand，字換掉，2026-12-22） · paper: oklch(76.6% 0.016 82) 素石材 · accent: oklch(50.2% 0.175 29) 標誌的朱紅 · display: ZG Sans (LINE Seed TW) · body: ZG Sans · hero: 平面圖當畫面，標題漆在地板上 · nav: 招牌，跟牆同一片黑 · footer: 熄燈後的一行 · imagery: 自己建模算圖的店 7 間、App 真實截圖 4 張 · signature: 你就是那顆黑球，掌燈是吧台後面的紅球；走到價目那一間，燈才點亮
+ * brand: 掌燈（標誌沿用 tool/brand，字換掉，2026-12-22） · paper: oklch(76.6% 0.016 82) 素石材 · accent: oklch(50.2% 0.175 29) 標誌的朱紅 · display: ZG Sans (LINE Seed TW) · body: ZG Sans · hero: 平面圖當畫面，標題漆在地板上 · nav: 招牌，跟牆同一片黑 · footer: 熄燈後的一行 · imagery: 自己建模算圖的店 7 間、桌上的 App 畫面（座位圖、班表、損益照 App 排出來、會當場示範，庫存是截圖） · signature: 你就是那顆黑球，掌燈是吧台後面的紅球；走到價目那一間，燈才點亮
  * hero-review: in-thread · 4 findings · 4 resolved（字距、副標壓線、左下陰影、銅條） · finish-review: in-thread · 5 findings · 5 resolved（班表右側空白、紙太暗、小字對比、你踩到標題、頁尾斷行） · gap: none
  * axes: mid/geometric-sans/warm · posture: Full palette (石材、牆黑、象牙白、朱紅) · contrast: pass · fold: pass · v2.0.0 */
 /* Hallmark · pre-emit critique: P5 H5 E4 S5 R4 V5 · weakest: E，走動的人和烘好的光要對得上；每個房間另外算一張光照表，走進太陽才變亮 */
 /* Hallmark · waive 59 · seven rooms of one floor plan, gap 0 because neighbouring rooms share a wall · the wall and its doorway are the seam a visitor walks through, a gap would cut the shop in two */
-/* Hallmark · waive 83 · seven rendered rooms are the ground of the page, four product screens lie on their tables · the headlines are painted on that floor, so the pictures replace background colour instead of standing in a gallery */
+/* Hallmark · waive 83 · seven rendered rooms are the ground of the page, 座位圖、班表、本月損益 are live App panels lying on their tables, the Campari order slip is type on paper · the headlines are painted on that floor, so the pictures replace background colour instead of standing in a gallery, and display type, live panels and a paper slip carry every room */
 @font-face { font-family: "ZG Sans"; src: url("zhangdeng/font/zg-400.woff2") format("woff2"); font-weight: 400; font-display: swap; }
 @font-face { font-family: "ZG Sans"; src: url("zhangdeng/font/zg-700.woff2") format("woff2"); font-weight: 700; font-display: swap; }
 @font-face { font-family: "ZG Sans"; src: url("zhangdeng/font/zg-800.woff2") format("woff2"); font-weight: 800; font-display: swap; }
+@font-face { font-family: "ZG App Latin"; src: url("zhangdeng/font/app-300.woff2") format("woff2"); font-weight: 300; font-display: swap; }
+@font-face { font-family: "ZG App Latin"; src: url("zhangdeng/font/app-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "ZG App Latin"; src: url("zhangdeng/font/app-600.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "ZG App TC"; src: url("zhangdeng/font/app-tc-500.woff2") format("woff2"); font-weight: 500; font-display: swap; }
+@font-face { font-family: "ZG App TC"; src: url("zhangdeng/font/app-tc-700.woff2") format("woff2"); font-weight: 600 700; font-display: swap; }
 :root {
   color-scheme: light;
   --color-paper: oklch(76.6% 0.016 82);      /* 地板 */
@@ -49,6 +54,9 @@
   --color-focus: oklch(50.2% 0.175 29);
   --color-slip: oklch(86% 0.035 78);         /* 劃單的紙，圖沒載到時墊底 */
   --color-night: oklch(13.5% 0.022 255);     /* 還沒點燈的房間 */
+  --app-bg: #161512; --app-high: #211e19; --app-line: #2b2822; --app-text: #f2eee6; --app-muted: #9c968a;   /* App 自己的顏色，照 lib/theme.dart */
+  --app-gold: #d3b16e; --app-on-gold: #0a0a09; --app-good: #7fc8a0; --app-bad: #e58a7a; --app-off: #674d28; --app-shift: #3c3526;
+  --font-app: "ZG App Latin", "ZG App TC", var(--font-body);
   --font-body: "ZG Sans", "PingFang TC", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif;
   --font-display: var(--font-body);
   --space-2xs: 4px; --space-xs: 8px; --space-sm: 12px; --space-md: 16px; --space-lg: 24px; --space-xl: 40px; --space-2xl: 64px;
@@ -78,10 +86,10 @@ button, input { font: inherit; color: inherit; }
 .sign { position: sticky; top: 0; z-index: 50; height: var(--nav-h); background: var(--color-wall); color: var(--color-ivory); --color-focus: var(--color-ivory); }
 .sign__in { width: var(--house-w); height: 100%; margin-inline: auto; padding-inline: max(var(--space-md), calc(58 / 1440 * var(--house-w))); display: flex; align-items: center; gap: var(--space-xl); }
 .mark { display: block; padding: var(--space-xs) 0; margin-right: auto; }
-.mark svg { height: 30px; width: auto; }
-.sign a:not(.mark) { font-size: .9375rem; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; transition: color var(--dur-micro); }
-.sign a.plain { color: var(--color-ivory-dim); padding-inline: var(--space-xs); margin-inline: calc(var(--space-xs) * -1); }
-.sign a.plain:hover { color: var(--color-ivory); }
+.mark svg { height: 32px; width: auto; }
+.sign a:not(.mark) { font-size: 1.0625rem; white-space: nowrap; display: inline-flex; align-items: center; min-height: 44px; transition: color var(--dur-micro); }
+.sign a.plain { padding-inline: var(--space-xs); margin-inline: calc(var(--space-xs) * -1); }
+.sign a.plain:hover { text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .4em; }
 .sign a.try { min-height: 40px; padding: 0 var(--space-md); border: 1px solid var(--color-ivory-dim); border-radius: var(--radius-control); transition: background-color var(--dur-short), color var(--dur-short); }
 .sign a.try:hover { background: var(--color-ivory); color: var(--color-ink); }
 
@@ -98,12 +106,75 @@ button, input { font: inherit; color: inherit; }
 .say p { margin-top: calc(20 * var(--u)); font-size: max(1rem, calc(22 * var(--u))); font-weight: 700; letter-spacing: .02em; }
 .room:not(.dark) h1, .room:not(.dark) h2 { mix-blend-mode: multiply; }
 .ui { position: absolute; z-index: 5; overflow: hidden; border-radius: calc(7 * var(--u)); left: calc(var(--x) * var(--u)); top: calc(var(--y) * var(--u)); width: calc(var(--w) * var(--u)); height: calc(var(--h) * var(--u)); }
-.ui img { width: 100%; height: 100%; object-fit: cover; }
-.js .ui img { opacity: 0; transition: opacity var(--dur-long) var(--ease-out); }
-.js .ui.on img { opacity: 1; }
+.ui > img { width: 100%; height: 100%; object-fit: cover; }
+.js .ui > * { opacity: 0; transition: opacity var(--dur-long) var(--ease-out); }
+.js .ui.on > * { opacity: 1; }
+
+/* 桌上的 App：照 App 的尺寸和顏色排出來（不是截圖），才能當場做給你看。--k＝App 的 1px */
+.app { --k: var(--u); background: var(--app-bg); color: var(--app-text); font: 500 calc(14 * var(--k)) / 1.2 var(--font-app); font-variant-numeric: tabular-nums; -webkit-user-select: none; user-select: none; }
+.app i, .app em { font-style: normal; }
+.app b { font-weight: 600; }
+.map { --k: calc(var(--u) * .9366); }
+.map svg { flex: none; width: calc(20 * var(--k)); height: calc(20 * var(--k)); fill: currentColor; }
+.map__floor { position: absolute; inset: calc(16 * var(--k)) calc(11 * var(--k)) auto; display: flex; align-items: center; gap: calc(7 * var(--k)); }
+.map__floor b { min-width: calc(48 * var(--k)); padding: calc(9 * var(--k)) 0; border: 1px solid var(--app-line); border-radius: calc(8 * var(--k)); text-align: center; line-height: 1; font-weight: 500; }
+.map__floor .on { color: var(--app-gold); background: color-mix(in srgb, var(--app-gold) 24%, transparent); border-color: transparent; font-weight: 600; }
+.map__floor i { margin-left: auto; font-size: calc(12.5 * var(--k)); color: var(--app-muted); }
+.map__now { position: absolute; inset: calc(82 * var(--k)) calc(24 * var(--k)) auto calc(16 * var(--k)); height: calc(30 * var(--k)); display: flex; align-items: center; gap: calc(12 * var(--k)); font-size: calc(15 * var(--k)); white-space: nowrap; }
+.map__now span { display: inline-flex; align-items: center; gap: calc(3 * var(--k)); color: var(--app-muted); }
+.map__now span svg { width: calc(14 * var(--k)); height: calc(14 * var(--k)); }
+.map__now > svg { margin-left: auto; }
+.map__now em { display: inline-flex; align-items: center; gap: calc(9 * var(--k)); margin-left: calc(20 * var(--k)); color: var(--app-gold); font-weight: 600; }
+.map__now em svg { width: calc(17 * var(--k)); height: calc(17 * var(--k)); }
+.map__grid { position: absolute; left: calc(21 * var(--k)); top: calc(131 * var(--k)); }
+.s { position: absolute; left: calc(var(--c) * 70 * var(--k)); top: calc(var(--r) * 70 * var(--k)); width: calc(64 * var(--k)); height: calc(64 * var(--k)); display: grid; place-content: center; justify-items: center; gap: calc(3 * var(--k)); border: 1px solid var(--app-line); border-radius: calc(10 * var(--k)); background: var(--app-high); transition: background-color var(--dur-short), border-color var(--dur-short); }
+.s.o { border-radius: 50%; }
+.s p { display: flex; align-items: flex-end; gap: calc(3 * var(--k)); line-height: 1; }
+.s b { font-size: calc(19 * var(--k)); }
+.s small { font-size: calc(var(--n, 15) * var(--k)); color: var(--app-muted); }
+.s i { font-size: calc(12 * var(--k)); line-height: 1.1; white-space: nowrap; }
+.s.held { background: color-mix(in srgb, var(--app-gold) 12%, var(--app-bg)); border-color: color-mix(in srgb, var(--app-gold) 85%, transparent); }
+.s.held i { color: var(--app-gold); font-weight: 600; }
+.done .s:not(.in, .due, .held) { cursor: pointer; }
+@media (hover: hover) { .done .s:not(.in, .due, .held):hover { border-color: var(--app-gold); } }
+.s.due { --t: var(--app-gold); }
+.s.in { --t: var(--app-good); }
+.s:is(.due, .in) { --n: 17; border: calc(1.5 * var(--k)) solid color-mix(in srgb, var(--t) 85%, transparent); background: color-mix(in srgb, var(--t) 24%, var(--app-bg)); }
+.s:is(.due, .in) :is(b, small) { color: var(--t); font-weight: 600; }
+.week { display: grid; grid-template-columns: calc(58 * var(--k)) repeat(7, minmax(0, 1fr)); grid-template-rows: 50fr 22fr repeat(3, 44fr) 25fr repeat(5, 44fr) 40fr; gap: calc(2.4 * var(--k)); padding: calc(8 * var(--k)) calc(10 * var(--k)) calc(6 * var(--k)); font-size: calc(16 * var(--k)); white-space: nowrap; }
+.week > i { align-self: center; }
+.week .d, .week .n { text-align: center; }
+.week .d { align-self: stretch; display: grid; align-content: center; gap: calc(3 * var(--k)); border-radius: calc(5 * var(--k)); font-size: calc(13 * var(--k)); line-height: 1; color: var(--app-muted); }
+.week .d b { font-size: calc(18 * var(--k)); color: var(--app-text); }
+.week .now, .week .now b { background: var(--app-gold); color: var(--app-on-gold); }
+.week .k { grid-column: 1 / -1; align-self: end; color: var(--app-muted); font-size: calc(15 * var(--k)); }
+.week .c { display: grid; place-content: center; text-align: center; border: 1px solid color-mix(in srgb, var(--app-line) 55%, transparent); border-radius: calc(5 * var(--k)); }
+.week .off { background: var(--app-off); border-color: transparent; }
+.week .hr { background: var(--app-shift); border-color: transparent; font-size: calc(14 * var(--k)); line-height: 1.02; }
+.week.blank :is(.c, .n) { color: transparent; background: none; }
+.week.blank .c { border-color: color-mix(in srgb, var(--app-line) 55%, transparent); }
+.week .sum1 { color: var(--app-gold); font-weight: 600; font-size: calc(17 * var(--k)); }
+#month svg { display: block; width: 100%; height: 100%; touch-action: pan-y; }
+.done svg { cursor: ew-resize; }
+#month text { fill: var(--app-text); font-size: 13px; }
+#month .m, #month .t { fill: var(--app-muted); }
+#month .t { font-size: 11px; }
+#month .day { fill: var(--app-text); font-weight: 600; }
+#month .w { fill: var(--app-text); font-size: 15px; }
+#month .pl { font-size: 46px; font-weight: 300; letter-spacing: -.02em; fill: var(--app-good); }
+#month .pc { font-size: 17px; font-weight: 500; letter-spacing: 0; }
+#month .pl.red { fill: var(--app-bad); }
+#month .g { fill: var(--app-gold); font-size: 12px; font-weight: 600; }
+#month path { fill: none; stroke: var(--app-line); }
+#month .even { stroke: var(--app-muted); stroke-dasharray: 4 4; }
+#month .run { stroke: var(--app-gold); stroke-width: 2.2; stroke-linejoin: round; stroke-linecap: round; }
+#month .ring { fill: var(--app-bg); stroke: var(--app-gold); stroke-width: 1.8; }
+#month .head { fill: var(--app-gold); }
+#month .hit { transition: opacity var(--dur-short); }
+#month .hit.off { opacity: 0; }
 
 /* 按鈕 */
-.btn { display: inline-flex; align-items: center; justify-content: center; min-height: clamp(48px, calc(52 * var(--u)), 56px); padding: 0 clamp(var(--space-lg), calc(30 * var(--u)), 32px); border: 2px solid transparent; border-radius: var(--radius-control); font-size: clamp(1rem, calc(20 * var(--u)), 1.375rem); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
+.btn { background: none; display: inline-flex; align-items: center; justify-content: center; min-height: clamp(48px, calc(52 * var(--u)), 56px); padding: 0 clamp(var(--space-lg), calc(30 * var(--u)), 32px); border: 2px solid transparent; border-radius: var(--radius-control); font-size: clamp(1rem, calc(20 * var(--u)), 1.375rem); font-weight: 700; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color var(--dur-short) var(--ease-out), color var(--dur-short) var(--ease-out), transform var(--dur-micro) var(--ease-out); }
 .btn--go { background: var(--color-accent); color: var(--color-accent-ink); --color-focus: var(--color-ink); }
 .btn--go:hover { background: var(--color-accent-deep); }
 .btn--look { border-color: currentColor; }
@@ -143,6 +214,22 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 #shifts .say { left: calc(64 * var(--u)); top: calc(66 * var(--u)); display: flex; align-items: baseline; gap: calc(36 * var(--u)); }
 #shifts .say p { margin: 0; }
 #profit .say { left: calc(64 * var(--u)); top: calc(104 * var(--u)); }
+.again { position: absolute; z-index: 4; left: calc(1002 * var(--u)); top: calc(192 * var(--u) - max(44px, 52 * var(--u))); width: calc(147 * var(--u)); min-height: max(44px, calc(52 * var(--u))); padding: 0; }
+.again, .again:disabled { background: var(--color-ivory); border-color: var(--color-ivory); }
+.again:hover { background: var(--color-ink); }
+
+/* 快用完的：安全量那一塊亮一下，叫貨單從桌子底下滑出來 */
+.low { position: absolute; left: 3.4%; right: 3.4%; top: 46.4%; height: 19.6%; border: 2px solid var(--app-bad); border-radius: calc(11 * var(--u)); opacity: 0; }
+.js .ui .low { opacity: 0; transition: none; }
+.feed { position: absolute; z-index: 2; left: calc(630 * var(--u)); top: calc(440 * var(--u)); width: calc(350 * var(--u)); height: calc(250 * var(--u)); overflow: hidden; }
+.note { position: absolute; left: calc(30 * var(--u)); top: calc(24 * var(--u)); width: calc(292 * var(--u)); height: calc(196 * var(--u)); padding: calc(20 * var(--u)) calc(22 * var(--u)); transform: rotate(3deg); background: var(--color-slip) url("zhangdeng/img/note-d.webp") 0 0 / 100% 100%; filter: drop-shadow(calc(3 * var(--u)) calc(3 * var(--u)) calc(3 * var(--u)) color-mix(in srgb, var(--color-ink) 38%, transparent)); font-size: calc(24 * var(--u)); font-weight: 700; line-height: 1.2; }
+.note b { display: block; padding-bottom: calc(11 * var(--u)); font-size: calc(28 * var(--u)); font-weight: 700; }
+.note p { display: flex; justify-content: space-between; gap: .5em; padding: calc(12 * var(--u)) 0; border-top: 1px solid color-mix(in oklab, var(--color-ink) 34%, transparent); white-space: nowrap; }
+.js .feed:not(.out) .note { transform: translateX(-120%) rotate(3deg); }
+.js .feed.out .note { animation: feed 900ms 700ms var(--ease-out) backwards; }
+.js #stock.call .low { animation: low 620ms 350ms 2 var(--ease-out); }
+@keyframes feed { 0% { transform: translateX(-120%) rotate(0deg); } }
+@keyframes low { 0% { opacity: 0; } 30% { opacity: 1; } 100% { opacity: 0; } }
 
 /* 價目：劃單 */
 #price::before { content: ""; position: absolute; left: calc(var(--sx, 700) * var(--u)); top: calc(var(--sy, 128) * var(--u)); width: calc(var(--sw, 640) * var(--u)); height: calc(var(--sh, 560) * var(--u)); background: var(--color-slip); }
@@ -193,7 +280,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   #price .say p { font-size: max(.9375rem, calc(16 * var(--u))); line-height: 1.55; font-variant-numeric: tabular-nums; }
   .ui { left: calc(var(--mx) * var(--u)); top: calc(var(--my) * var(--u)); width: calc(var(--mw) * var(--u)); height: calc(var(--mh) * var(--u)); border-radius: calc(5 * var(--u)); }
   .btn { min-height: 52px; font-size: 1.125rem; }
-  .r1 { aspect-ratio: auto; height: clamp(calc(612 * var(--u)), calc(100svh - var(--nav-h)), calc(800 * var(--u))); }
+  .r1 { aspect-ratio: auto; height: clamp(calc(612 * var(--u)), calc(100svh - var(--nav-h)), calc(690 * var(--u))); }
   .r1 h1 { left: calc(20 * var(--u)); top: calc(346 * var(--u)); font-size: calc(60 * var(--u)); line-height: 1.08; white-space: normal; }
   .r1 h1 .c { margin: 0 0 0 -.2em; }
   .r1 h1 br { display: block; }
@@ -204,12 +291,27 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   .hold { right: calc(8 * var(--u)); }
   .hold svg { width: 13px; height: 13px; }
   .wall1 { position: absolute; z-index: 1; inset: auto 0 0; height: calc(8 * var(--u)); background: linear-gradient(90deg, var(--color-wall) calc(282 * var(--u)), transparent 0 calc(350 * var(--u)), var(--color-wall) 0); }
-  #seats { aspect-ratio: 390 / 690; } #stock { aspect-ratio: 390 / 820; } #shifts { aspect-ratio: 390 / 864; } #profit { aspect-ratio: 390 / 640; } #price { aspect-ratio: 390 / 916; } #close { aspect-ratio: 390 / 760; }
+  #seats { aspect-ratio: 390 / 766; } #stock { aspect-ratio: 390 / 850; } #shifts { aspect-ratio: 390 / 864; } #profit { aspect-ratio: 390 / 640; } #price { aspect-ratio: 390 / 916; } #close { aspect-ratio: 390 / 760; }
   #seats .say, #stock .say, #shifts .say { left: calc(20 * var(--u)); top: calc(48 * var(--u)); display: block; }
   #shifts .say p { margin-top: calc(6 * var(--u)); }
   #seats .say { top: calc(42 * var(--u)); }
   #stock .say { top: calc(30 * var(--u)); }
   #profit .say { left: calc(20 * var(--u)); top: calc(42 * var(--u)); }
+  .map { --k: calc(var(--u) * .68); }
+  .map__floor, .far { display: none; }
+  .map__now { inset: calc(18 * var(--k)) calc(20 * var(--k)) auto; font-size: calc(20 * var(--k)); }
+  .map__grid { left: calc(-195 * var(--k)); top: calc(66 * var(--k)); }
+  .s b { font-size: calc(20 * var(--k)); }
+  .s i { font-size: calc(14.5 * var(--k)); }
+  .week { grid-template-columns: calc(56 * var(--k)) repeat(7, minmax(0, 1fr)); gap: calc(2 * var(--k)); padding: calc(6 * var(--k)) calc(6 * var(--k)) calc(6 * var(--k)) calc(9 * var(--k)); }
+  .week .hr { font-size: calc(12.4 * var(--k)); letter-spacing: -.01em; }
+  .again { left: auto; right: calc(20 * var(--u)); top: calc(154 * var(--u) - 44px); width: calc(96 * var(--u)); min-height: 44px; font-size: calc(17 * var(--u)); }
+  .feed { left: calc(80 * var(--u)); top: calc(677 * var(--u)); width: calc(224 * var(--u)); height: calc(164 * var(--u)); }
+  .note { left: calc(18 * var(--u)); top: calc(15 * var(--u)); width: calc(186 * var(--u)); height: calc(122 * var(--u)); padding: calc(12 * var(--u)) calc(15 * var(--u)); background-image: url("zhangdeng/img/note-m.webp"); font-size: calc(15 * var(--u)); }
+  .note b { padding-bottom: calc(7 * var(--u)); font-size: calc(18 * var(--u)); }
+  .note p { padding: calc(6 * var(--u)) 0; }
+  .js .feed:not(.out) .note { transform: translateY(-130%) rotate(3deg); }
+  @keyframes feed { 0% { transform: translateY(-130%) rotate(0deg); } }
   #price .say { left: calc(20 * var(--u)); top: calc(34 * var(--u)); }
   #price .btn { margin-top: calc(16 * var(--u)); }
   #price { --sx: 24; --sy: 316; --sw: 342; --sh: 470; }
@@ -226,7 +328,15 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
 }
 @media (max-width: 22rem) { .r1 .go .btn { padding-inline: var(--space-md); font-size: 1rem; } }
 @media (min-width: 40rem) { .wall1, .r1 h1 br, #close h2 br { display: none; } }
-@media (min-width: 40rem) and (max-width: 49.99rem) { .btn { min-height: 44px; padding-inline: var(--space-md); font-size: .9375rem; } .r1 .go { top: calc(806 * var(--u) - 44px); } }
+@media (min-width: 40rem) and (max-width: 63.99rem) { .map { --n: 18; } .s b { font-size: calc(21 * var(--k)); } .s i { font-size: calc(16 * var(--k)); } .week { font-size: calc(19 * var(--k)); } .week .hr { font-size: calc(16.5 * var(--k)); } .week .d { font-size: calc(15 * var(--k)); } #month .t { font-size: 13px; } #month .g { font-size: 14px; } }
+@media (min-width: 40rem) and (max-width: 49.99rem), (min-width: 40rem) and (max-height: 30rem) {
+  .btn { min-height: 44px; padding-inline: var(--space-md); font-size: .9375rem; }
+  .r1 .go { top: calc(806 * var(--u) - 44px); }
+  #shifts .say { display: block; top: calc(52 * var(--u)); }
+  #shifts .say p { margin-top: calc(2 * var(--u)); }
+  .again { left: auto; right: calc(291 * var(--u)); width: 96px; padding: 0; }
+}
+@media (min-width: 40rem) and (max-height: 30rem) { :root { --nav-h: 48px; --house-w: clamp(560px, (100svh - var(--nav-h)) * 1.7225, min(100%, 1600px)); } .sign a.try { min-height: 36px; } .say p { font-size: .8125rem; } }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; transition-delay: 0s !important; }
@@ -240,7 +350,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     <a class="mark" href="#top" aria-label="掌燈">
       <svg viewBox="0 35 500 200" aria-hidden="true"><circle cx="100" cy="70" r="25" fill="var(--color-accent)"/><g fill="var(--color-ivory)"><path d="M0 112h200v21H0zM84 172h32v10.5H84z"/><path d="M26 133v98.6h148V133" fill="none" stroke="var(--color-ivory)" stroke-width="16.8"/><path d="M845 -321Q776 -309 694 -300Q628 -294 557 -289V-247H891V-167H557V-126H942V-46H557V-14Q557 26 544 46Q532 67 500 77Q468 87 423 89Q378 91 315 91Q310 70 298 44Q287 19 275 0Q302 1 331 2Q360 3 384 2Q407 2 415 2Q428 1 434 -3Q439 -7 439 -18V-46H56V-126H439V-167H114V-247H439V-283Q390 -281 340 -280Q250 -279 165 -280Q165 -296 158 -318Q152 -341 145 -355Q228 -355 315 -357Q402 -359 486 -364Q571 -368 644 -375Q718 -382 773 -391L845 -321ZM262 -854Q283 -831 302 -801Q322 -771 333 -749L285 -728H437V-850H558V-728H710L657 -747Q676 -770 698 -800Q720 -829 734 -852L858 -815Q831 -784 804 -758Q787 -741 772 -728H937V-505H820V-629H177V-505H65V-728H211Q205 -741 196 -756Q177 -788 157 -813L262 -854ZM781 -592V-396H217V-592H781ZM328 -468H662V-519H328V-468ZM1771 -770Q1781 -778 1790 -787Q1812 -806 1827 -821L1902 -743Q1865 -719 1828 -696Q1817 -689 1806 -682Q1808 -678 1810 -674Q1818 -656 1828 -640Q1845 -653 1862 -666Q1884 -685 1899 -700L1976 -620Q1934 -597 1896 -576Q1888 -571 1881 -567Q1883 -565 1886 -562Q1928 -519 1981 -486Q1961 -469 1940 -443Q1918 -417 1907 -393Q1886 -408 1866 -424V-198H1752L1850 -170Q1828 -123 1804 -77Q1795 -59 1787 -43H1957V59H1331V-43H1488Q1484 -66 1475 -97Q1463 -136 1447 -168L1550 -197Q1567 -167 1580 -129Q1594 -91 1598 -63L1530 -43H1668Q1677 -62 1686 -84Q1699 -115 1710 -147Q1720 -175 1725 -198H1420V-416Q1395 -396 1368 -379Q1358 -398 1338 -424Q1327 -440 1316 -452Q1309 -429 1303 -409L1243 -433Q1241 -363 1236 -293Q1235 -292 1235 -292L1244 -298Q1253 -287 1270 -262Q1286 -236 1306 -206Q1325 -175 1342 -150Q1358 -124 1364 -113L1281 -32Q1271 -54 1257 -84Q1243 -113 1227 -143Q1221 -154 1216 -164Q1208 -131 1198 -98Q1169 -4 1108 78Q1100 67 1088 52Q1075 38 1061 25Q1047 12 1036 4Q1087 -68 1110 -150Q1134 -232 1142 -320Q1145 -363 1147 -406L1071 -383Q1068 -418 1060 -465Q1051 -512 1042 -563Q1032 -614 1021 -658L1101 -678Q1113 -634 1124 -584Q1135 -534 1144 -488Q1147 -475 1149 -463Q1149 -478 1149 -494V-839H1244V-494Q1244 -470 1244 -446Q1249 -474 1256 -510Q1263 -553 1270 -598Q1276 -643 1279 -680L1364 -650L1401 -695Q1429 -678 1464 -654Q1466 -652 1468 -651Q1471 -657 1474 -662Q1486 -688 1496 -715H1379V-817H1537L1556 -821L1625 -798Q1607 -699 1571 -619Q1565 -605 1558 -591H1732Q1724 -606 1716 -623Q1679 -704 1649 -826L1748 -847Q1759 -806 1771 -770ZM1837 -450Q1818 -468 1800 -488Q1780 -512 1761 -540V-492H1523V-531Q1505 -503 1484 -479Q1471 -464 1457 -450H1837ZM1527 -291H1753V-357H1527V-291ZM1322 -478Q1364 -505 1399 -546Q1408 -556 1416 -566Q1410 -571 1403 -576Q1377 -596 1355 -612Q1350 -590 1344 -566Q1333 -522 1323 -481Q1323 -480 1322 -478Z" transform="translate(252 185) scale(.118)"/></g></svg>
     </a>
-    <a class="plain sec" href="#seats">功能</a>
+    <a class="plain sec" href="./demo/">示範店</a>
     <a class="plain sec" href="#price">價錢</a>
     <a class="plain" href="./saas/">登入</a>
     <a class="try" href="./saas/">免費試用</a>
@@ -257,34 +367,69 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
       <a class="btn btn--look" href="./demo/">看示範店</a>
     </div>
     <div class="crowd" id="crowd" aria-hidden="true"></div>
-    <div class="counter"><span class="line" id="line" aria-hidden="true"><time>15:30</time>林小姐，4 位</span>
+    <div class="counter"><span class="line" id="line" aria-hidden="true"><time>15:30</time>蔡小姐，4 位</span>
       <button class="hold" id="hold" type="button" aria-pressed="false" aria-label="暫停畫面裡走動的人"><svg class="stop" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 2h3.5v12H3zM9.500 2H13v12H9.500z"/></svg><svg class="play" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.500 14 8 4 14.500z"/></svg></button>
     </div>
     <div class="wall1" aria-hidden="true"></div>
   </section>
 
   <section class="room" id="seats" data-room="2" aria-labelledby="t2">
-    <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s2m.webp" width="1014" height="1794"><img src="zhangdeng/img/s2d.webp" srcset="zhangdeng/img/s2d-1440.webp 1440w, zhangdeng/img/s2d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
+    <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s2m.webp" width="1014" height="1991"><img src="zhangdeng/img/s2d.webp" srcset="zhangdeng/img/s2d-1440.webp 1440w, zhangdeng/img/s2d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t2">位子，<br>先留好了。</h2><p>線上訂位、時間軸、座位圖</p></div>
-    <div class="ui" style="--x:676;--y:108;--w:690;--h:600;--mx:20;--my:214;--mw:350;--mh:304"><img src="zhangdeng/img/ui-seats.webp" width="1500" height="1304" alt="掌燈的座位圖：晚上 8 點 42 分，哪一桌坐了誰、哪一桌有訂位，一眼看完" loading="lazy"></div>
+    <div class="app map ui" id="map" role="img" aria-label="掌燈的座位圖：晚上 8 點 42 分，哪一桌坐了誰、哪一桌有訂位，一眼看完" style="--x:676;--y:108;--w:690;--h:600;--mx:20;--my:214;--mw:350;--mh:380">
+      <div class="map__floor"><b>1F</b><b class="on">2F</b><i>28 桌</i></div>
+      <div class="map__now"><b>現在 <time id="mt">20:42</time></b><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zm0 2c-2.670 0-8 1.340-8 4v2h16v-2c0-2.660-5.330-4-8-4z"/></svg><i id="mp">21</i></span><span>空 <i id="me">17</i> 桌</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15.500 14h-.790l-.280-.270A6.470 6.470 0 0 0 16 9.500 6.500 6.500 0 1 0 9.500 16c1.610 0 3.090-.590 4.230-1.570l.270.280v.790l5 4.990L20.490 19zm-6 0a4.500 4.500 0 1 1 0-9 4.500 4.500 0 0 1 0 9zM10 7H9v2H7v1h2v2h1v-2h2V9h-2z"/></svg><em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 9h4V6h3l-5-5-5 5h3zm-1 1H6V7l-5 5 5 5v-3h3zm14 2-5-5v3h-3v4h3v3zm-9 3h-4v3H7l5 5 5-5h-3z"/></svg>排版</em></div>
+      <div class="map__grid">
+        <div class="s far" style="--c:1;--r:0" data-cap="2"><p><b>F1</b><small>2</small></p></div><div class="s o in" style="--c:6;--r:0" data-cap="1" data-who="吳小姐" data-n="1" data-at="18:05"><p><b>B1</b><small>1</small></p><i>吳小姐</i></div><div class="s o" style="--c:7;--r:0" data-cap="1"><p><b>B2</b><small>1</small></p></div><div class="s o in" style="--c:8;--r:0" data-cap="1" data-who="阿德" data-n="1" data-at="18:50"><p><b>B3</b><small>1</small></p><i>阿德</i></div>
+        <div class="s o" style="--c:9;--r:0" data-cap="1"><p><b>B4</b><small>1</small></p></div><div class="s o" style="--c:8;--r:1" data-cap="1"><p><b>B5</b><small>1</small></p></div><div class="s o" style="--c:9;--r:1" data-cap="1"><p><b>B6</b><small>1</small></p></div><div class="s o far" style="--c:0;--r:2" data-cap="1"><p><b>A8</b><small>1</small></p></div>
+        <div class="s o far" style="--c:1;--r:2" data-cap="1"><p><b>A7</b><small>1</small></p></div><div class="s o far" style="--c:2;--r:2" data-cap="1"><p><b>A6</b><small>1</small></p></div><div class="s o due" style="--c:3;--r:2" data-cap="2" data-who="王先生" data-n="2" data-hold="20:00" data-b="2"><p><b>A5</b><small>2</small></p><i>王先生</i></div><div class="s o" style="--c:4;--r:2" data-cap="1"><p><b>A4</b><small>1</small></p></div>
+        <div class="s o in" style="--c:5;--r:2" data-cap="1" data-who="黃先生" data-n="1" data-at="19:15"><p><b>A3</b><small>1</small></p><i>黃先生</i></div><div class="s o in" style="--c:6;--r:2" data-cap="1" data-who="林小姐" data-n="2" data-at="19:00" data-hold="19:00" data-b="1"><p><b>A2</b><small>2</small></p><i>林小姐</i></div><div class="s o in" style="--c:7;--r:2" data-cap="1" data-who="併" data-n="0" data-at="19:00" data-hold="19:00" data-b="1"><p><b>A1</b><small>併</small></p></div><div class="s" style="--c:4;--r:3" data-cap="2"><p><b>A9</b><small>2</small></p></div>
+        <div class="s o" style="--c:9;--r:3" data-cap="1"><p><b>C2</b><small>1</small></p></div><div class="s in" style="--c:4;--r:4" data-cap="2" data-who="陳太太" data-n="2" data-at="18:28" data-hold="18:30" data-b="3"><p><b>A10</b><small>2</small></p><i>陳太太</i></div><div class="s o" style="--c:8;--r:4" data-cap="1"><p><b>C1</b><small>1</small></p></div><div class="s o in" style="--c:9;--r:4" data-cap="1" data-who="許小姐" data-n="1" data-at="20:02" data-hold="20:00" data-b="4"><p><b>C3</b><small>1</small></p><i>許小姐</i></div>
+        <div class="s" style="--c:4;--r:5" data-cap="2"><p><b>A11</b><small>2</small></p></div><div class="s o" style="--c:6;--r:5" data-cap="1"><p><b>E1</b><small>1</small></p></div><div class="s o in" style="--c:8;--r:5" data-cap="1" data-who="Amy" data-n="1" data-at="19:46"><p><b>D1</b><small>1</small></p><i>Amy</i></div><div class="s o in" style="--c:9;--r:5" data-cap="1" data-who="周先生" data-n="1" data-at="20:16"><p><b>D2</b><small>1</small></p><i>周先生</i></div>
+        <div class="s in" style="--c:4;--r:6" data-cap="2" data-who="小郭" data-n="2" data-at="19:31" data-hold="19:30" data-b="5"><p><b>A12</b><small>2</small></p><i>小郭</i></div><div class="s o" style="--c:6;--r:6" data-cap="1"><p><b>E2</b><small>1</small></p></div><div class="s o" style="--c:8;--r:6" data-cap="1"><p><b>D3</b><small>1</small></p></div><div class="s o" style="--c:9;--r:6" data-cap="1"><p><b>D4</b><small>1</small></p></div>
+      </div>
+    </div>
   </section>
 
   <section class="room" id="stock" data-room="3" aria-labelledby="t3">
-    <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s3m.webp" width="1014" height="2132"><img src="zhangdeng/img/s3d.webp" srcset="zhangdeng/img/s3d-1440.webp 1440w, zhangdeng/img/s3d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
+    <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s3m.webp" width="1014" height="2210"><img src="zhangdeng/img/s3d.webp" srcset="zhangdeng/img/s3d-1440.webp 1440w, zhangdeng/img/s3d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t3">快用完的，<br>先跟你說。</h2><p>進貨、庫存、叫貨單</p></div>
-    <div class="ui" style="--x:312;--y:58;--w:305;--h:660;--mx:86;--my:196;--mw:218;--mh:472"><img src="zhangdeng/img/ui-stock.webp" width="1170" height="2532" alt="掌燈的庫存頁：兩項低於安全量，下面一顆按鈕直接產生叫貨單" loading="lazy"></div>
+    <div class="ui" id="shelf" style="--x:312;--y:58;--w:305;--h:660;--mx:86;--my:196;--mw:218;--mh:472"><img src="zhangdeng/img/ui-stock.webp" width="780" height="1688" alt="掌燈的庫存頁：Campari 剩 0.6 瓶、Hendrick’s Gin 剩 1.4 瓶，低於安全量，下面一顆按鈕直接產生叫貨單" loading="lazy"><span class="low" aria-hidden="true"></span></div>
+    <div class="feed"><div class="note"><b>叫貨單</b><p>Campari <span>1 瓶</span></p><p>Hendrick's Gin <span>1 瓶</span></p></div></div>
   </section>
 
   <section class="room" id="shifts" data-room="4" aria-labelledby="t4">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s4m.webp" width="1014" height="2246"><img src="zhangdeng/img/s4d.webp" srcset="zhangdeng/img/s4d-1440.webp 1440w, zhangdeng/img/s4d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1350" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t4">班表自己會排。</h2><p>排班、打卡、薪資</p></div>
-    <div class="ui" style="--x:291;--y:268;--w:858;--h:514;--mx:20;--my:172;--mw:350;--mh:550"><picture><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/ui-roster-m.webp" width="1080" height="1697"><img src="zhangdeng/img/ui-roster.webp" width="2000" height="1198" alt="掌燈的班表：一週七天，正職排休、兼職時段和每天上班人數都排好了" loading="lazy"></picture></div>
+    <button class="btn btn--look again" id="again" type="button">重新排</button><span class="sr" id="said" aria-live="polite"></span>
+    <div class="app week ui" id="week" role="img" aria-label="掌燈的班表：一週七天，正職排休、兼職時段和每天上班人數都排好了" style="--x:291;--y:268;--w:858;--h:514;--mx:20;--my:172;--mw:350;--mh:550">
+      <i></i><i class="d">日<b>20</b></i><i class="d">一<b>21</b></i><i class="d now">二<b>22</b></i><i class="d">三<b>23</b></i><i class="d">四<b>24</b></i><i class="d">五<b>25</b></i><i class="d">六<b>26</b></i>
+      <i class="k">正職</i>
+      <i>林志明</i><b class="c">V</b><b class="c off">休</b><b class="c off">休</b><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c">V</b>
+      <i>陳怡安</i><b class="c off">休</b><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c off">休</b>
+      <i>張哲瑋</i><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c">V</b><b class="c off">休</b><b class="c off">休</b><b class="c">V</b>
+      <i class="k">兼職</i>
+      <i>余曉雯</i><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c hr">18:00<br>02:30</b><b class="c hr">18:00<br>02:30</b>
+      <i>王凱文</i><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b>
+      <i>李芳芳</i><b class="c"></b><b class="c"></b><b class="c"></b><b class="c hr">18:00<br>01:30</b><b class="c hr">18:00<br>01:30</b><b class="c"></b><b class="c"></b>
+      <i>小白</i><b class="c hr">18:00<br>01:30</b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c"></b><b class="c hr">18:00<br>02:30</b><b class="c hr">18:00<br>02:30</b>
+      <i>阿樂</i><b class="c"></b><b class="c hr">18:00<br>01:30</b><b class="c hr">18:00<br>01:30</b><b class="c"></b><b class="c hr">18:00<br>01:30</b><b class="c"></b><b class="c"></b>
+      <i class="sum1">上班</i><i class="sum1 n">3</i><i class="sum1 n">3</i><i class="sum1 n">3</i><i class="sum1 n">4</i><i class="sum1 n">4</i><i class="sum1 n">4</i><i class="sum1 n">4</i>
+    </div>
   </section>
 
   <section class="room dark" id="profit" data-room="5" aria-labelledby="t5">
     <picture class="floor"><source media="(max-width: 39.99rem)" srcset="zhangdeng/img/s5m.webp" width="1014" height="1664"><img src="zhangdeng/img/s5d.webp" srcset="zhangdeng/img/s5d-1440.webp 1440w, zhangdeng/img/s5d.webp 2160w" sizes="min(100vw, 1600px)" width="2160" height="1254" alt="" loading="lazy"></picture>
     <div class="say"><h2 id="t5">有沒有賺，<br>今天就知道。</h2><p>營收、成本、損益、待匯款</p></div>
-    <div class="ui" style="--x:690;--y:140;--w:690;--h:521;--mx:20;--my:214;--mw:350;--mh:264"><img src="zhangdeng/img/ui-profit.webp" width="1480" height="1116" alt="掌燈的本月損益：營業收入 459,510 元，扣掉租金、人事、進貨等支出，賺 68,058 元" loading="lazy"></div>
+    <div class="app ui" id="month" style="--x:690;--y:140;--w:690;--h:521;--mx:20;--my:214;--mw:350;--mh:264">
+      <svg viewBox="0 0 350 264" role="img" aria-label="掌燈的本月損益：這個月營收 459,510 元，賺 68,058 元，12 月 19 日做到打平">
+        <text class="m" x="20" y="34">本月損益</text><text class="m" x="330" y="34" text-anchor="end">本月營收<tspan class="w" dx="7" id="rv">$459,510</tspan></text>
+        <text class="pl" x="19" y="82"><tspan id="pl">$68,058</tspan><tspan class="pc" id="pc" dx="9">14.8%</tspan></text>
+        <path class="base" d="M20 232H330"/><path class="base" id="drop" d="M226.7 124.8V232"/><path class="even" d="M20 138.2H330"/><text class="t" x="20" y="130.2">打平（自動）401,809</text>
+        <path class="run" id="run" d="M20.0 229.1 30.3 225.7 40.7 221.6 51.0 212.6 61.3 204.5 71.7 199.3 82.0 196.0 92.3 192.3 102.7 188.8 113.0 184.3 123.3 177.2 133.7 169.4 144.0 164.6 154.3 161.7 164.7 158.4 175.0 155.3 185.3 150.3 195.7 141.9 206.0 132.6 216.3 127.9 226.7 124.8"/><g class="hit" id="hit"><circle class="ring" cx="199.7" cy="138.2" r="4"/><text class="g" x="204.7" y="155.2">12/19 達估算打平點</text></g><circle class="head" id="head" cx="226.7" cy="124.8" r="3.400"/>
+        <text class="t" id="d1" x="20" y="250">12/1</text><text class="t day" id="day" x="226.7" y="250" text-anchor="middle">12/21</text><text class="t" x="330" y="250" text-anchor="end">12/31</text>
+      </svg>
+    </div>
   </section>
 
   <section class="room dark" id="price" data-room="6" aria-labelledby="t6">
@@ -335,9 +480,73 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const slip = $('#slip');
   slip.addEventListener('change', () => { slip.classList.add('used'); $('#total').textContent = $$('input', slip).every((i) => i.checked) ? '合計' : '還是'; });
 
+  // ---- 每張桌子當場做給你看：走到才開始，做一次。動畫關掉的人直接看到最後的樣子 ----
+  const acts = new Set(), seen = calm.matches ? { 2: 1, 4: 1 } : {}, act = (dur, step) => { if (!calm.matches) acts.add({ dur, step }); };
+  const pop = (el, delay = 0) => calm.matches || el.animate([{ opacity: 0, transform: 'scale(.86)' }, { opacity: 1, transform: 'scale(1.05)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 300, delay, easing: 'ease-out', fill: 'backwards' });
+
+  // 訂位：下午先接到五組，時間走到晚上 8 點 42 分，客人到了就變綠
+  const map = $('#map'), seats = $$('.s', map), mins = (t) => t.slice(0, 2) * 60 + +t.slice(3), OPEN = 1020, NOW = 1242, evening = (t) => OPEN + (NOW - OPEN) * ease(clamp((t - .8) / 1.9, 0, 1));
+  function tables(m, booked) {
+    let people = 0, free = seats.length; [[1100, 2], [1170, 4], [1230, 3]].forEach(([t, n]) => { if (m >= t) people += n; });   // 一樓的客人
+    seats.forEach((s) => { const { who, n, at, hold, b, cap } = s.dataset; if (!who) return;
+      const st = at && m >= mins(at) ? 'in' : hold && m >= mins(hold) ? 'due' : hold && booked >= b ? 'held' : '', taken = st === 'in' || st === 'due';
+      if (taken) free--; if (st === 'in') people += +n; if (s.dataset.st === st) return;
+      s.dataset.st = st; s.classList.remove('in', 'due', 'held'); if (st) { s.classList.add(st); pop(s); }
+      const join = who === '併', text = st === 'held' ? (join ? '併' : hold) : taken && !join ? who : ''; $('small', s).textContent = taken ? (join ? '併' : n) : cap;
+      $('i', s)?.remove(); if (text) { const i = document.createElement('i'); i.textContent = text; s.append(i); } });
+    $('#mt').textContent = [m / 60 | 0, m % 60 | 0].map((v) => String(v).padStart(2, '0')).join(':'); $('#mp').textContent = people; $('#me').textContent = free;
+  }
+  function openDoors() {
+    const COME = [1108, 1140, 1171, 1202].map((m) => { let t = .8; while (evening(t) < m) t += .02; return t; });
+    act(2.9, (t) => { tables(evening(t), (t - .2) / .11 + 1 | 0); crew[2].forEach((c, i) => { const d = c.way.len / P.run; [c.x, c.y] = along(c.way, glide((t - COME[i] + d) / d)); }); lay(); if (t >= 2.9) { seen[2] = 1; map.classList.add('done'); } });
+  }
+  map.addEventListener('click', (e) => { // 點一個空位：先留給你
+    const s = e.target.closest('.s'); if (!s || !map.classList.contains('done') || s.matches('.in, .due, .held')) return;
+    const old = $('.mine', map); if (old) { old.classList.remove('mine', 'held'); $('i', old).remove(); }
+    s.classList.add('mine', 'held'); const i = document.createElement('i'); i.textContent = '你'; s.append(i); pop(s); });
+
+  // 班表：正職一人休兩天、不排在同一天；每天還缺幾個人，從那天能來的兼職裡挑班比較少的
+  const week = $('#week'), cells = $$('.c', week), NEED = [3, 3, 3, 4, 4, 4, 4], CAN = [[0, 4, 5, 6], [1, 2, 3, 5], [0, 2, 3, 4], [0, 1, 5, 6], [1, 2, 3, 4, 6]];
+  const shuffle = (a) => a.map((v) => [Math.random(), v]).sort((x, y) => x[0] - y[0]).map(([, v]) => v);
+  function plan() {
+    const from = Math.random() * 7 | 0, d = [1, 2, 3, 4, 5, 6].map((i) => (from + i) % 7), off = shuffle([d.slice(0, 2), d.slice(2, 4), d.slice(4)]), load = CAN.map(() => 0);
+    const rows = [...off.map((o) => NEED.map((_, i) => o.includes(i) ? 'off' : 'V')), ...CAN.map(() => NEED.map(() => ''))];
+    NEED.forEach((need, i) => shuffle([0, 1, 2, 3, 4].filter((p) => CAN[p].includes(i))).sort((a, b) => load[a] - load[b]).slice(0, need - off.filter((o) => !o.includes(i)).length).forEach((p) => { rows[3 + p][i] = 'hr'; load[p]++; }));
+    return rows.flat();
+  }
+  function fill(to, day, row) {
+    cells.forEach((c, i) => { const v = to ? to[i] : '', d = i % 7; if (to) { c.className = 'c ' + (v === 'V' ? '' : v); c.innerHTML = v === 'V' ? 'V' : v === 'off' ? '休' : v ? '18:00<br>' + (d > 4 ? '02:30' : '01:30') : ''; } if (c.textContent) pop(c, d * day + (i / 7 | 0) * row); });
+    $$('.n', week).forEach((n, d) => pop(n, d * day + 8 * row));
+  }
+  function clockIn() {
+    fill(null, 150, 36); week.classList.remove('blank');
+    act(3, (t) => { crew[4].forEach((c, i) => { [c.x, c.y] = along(c.way, glide((t - i * .28) / (c.way.len / P.run))); }); lay(); if (t >= 3) seen[4] = 1; });
+  }
+  $('#again').addEventListener('click', () => { fill(plan(), 60, 16); $('#said').textContent = ''; setTimeout(() => { $('#said').textContent = '重新排好了'; }, 700);
+    if (!seen[4]) return; const gap = P.stools.find((x) => !crew[4].some((c) => Math.abs(c.x - x) < 2)), c = shuffle(crew[4])[0], from = c.x; if (gap === undefined) return;   // 有一位店員換位子
+    if (calm.matches) { c.x = gap; lay(); } else act(.6, (t) => { const k = glide(t / .6); c.x = from + (gap - from) * k; c.y = P.crew[4][0].at(-1)[1] + Math.sin(Math.PI * k) * P.hop; lay(); }); });
+
+  // 損益：示範店 12 月每天關帳後的營收和損益，做到 19 日打平
+  const REV = [12220, 26920, 44430, 82950, 117910, 139990, 154130, 170030, 185330, 204330, 235020, 268300, 288820, 301300, 315470, 328630, 350190, 386240, 425830, 446070, 459510], NET = [-245419, -234869, -222541, -199103, -175523, -160322, -150143, -138494, -128008, -114592, -92352, -68983, -54499, -45393, -35293, -25888, -10245, 15973, 44118, 58282, 68058];
+  const money = (v) => (v < 0 ? '−$' : '$') + Math.abs(v).toLocaleString('en-US'), spot = (k) => { const i = k | 0, v = REV[i] + ((REV[i + 1] ?? 0) - REV[i]) * (k - i); return [20 + k / 30 * 310, 232 - v / 480000 * 112]; };
+  function month(k) { // k＝做了幾天（0＝1 日）
+    const i = k | 0, at = spot(k); $('#run').setAttribute('d', 'M' + [...REV.slice(0, i + 1).map((_, j) => spot(j)), at].map(([x, y]) => x.toFixed(1) + ' ' + y.toFixed(1)).join(' '));
+    const day = $('#day'); day.textContent = '12/' + (i + 1); day.setAttribute('x', Math.max(34, at[0])); $('#d1').textContent = k < 4 ? '' : '12/1'; $('#drop').setAttribute('d', `M${at[0]} ${at[1]}V232`);
+    $('#head').setAttribute('cx', at[0]); $('#head').setAttribute('cy', at[1]); $('#rv').textContent = money(REV[i]); $('#pl').textContent = money(NET[i]);
+    $('#pc').textContent = NET[i] > 0 ? (NET[i] / REV[i] * 100).toFixed(1) + '%' : ''; $('#pl').parentNode.classList.toggle('red', NET[i] < 0); $('#hit').classList.toggle('off', k < 17.4);
+  }
+  if (calm.matches) $$('#map, #month').forEach((el) => el.classList.add('done')); else { tables(OPEN, 0); week.classList.add('blank'); month(0); }
+  const SHOW = { map: openDoors, shelf: () => $('#stock').classList.add('call'), week: clockIn, month: () => act(2.1, (t) => { month(20 * ease(clamp((t - .2) / 1.8, 0, 1))); if (t >= 2.1) $('#month').classList.add('done'); }) };
+  { // 手指或滑鼠在圖上左右移：看那一天做到多少
+    const chart = $('#month'), look = (e) => { if (!chart.classList.contains('done')) return; const b = chart.getBoundingClientRect(); month(clamp(Math.round(((e.clientX - b.left) / b.width * 350 - 20) / 310 * 30), 0, 20)); }, back = () => { if (chart.classList.contains('done')) month(20); };
+    chart.addEventListener('pointermove', look); chart.addEventListener('pointerdown', look); chart.addEventListener('pointerleave', back); chart.addEventListener('pointercancel', back);
+  }
+
   // ---- 桌面的畫面：走到才亮 ----
-  const when = (els, part, fn) => { const o = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) { o.unobserve(e.target); fn(e.target); } }), { threshold: part }); els.forEach((el) => o.observe(el)); };
+  const when = (els, part, fn) => { const o = new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting && (e.intersectionRatio >= part || e.intersectionRect.height > innerHeight * .45)) { o.unobserve(e.target); fn(e.target); } }), { threshold: [.1, .2, .3, .4, .5, .6] }); els.forEach((el) => o.observe(el)); };
   when($$('.ui'), .3, (el) => el.classList.add('on'));
+  when($$('.ui'), .4, (el) => { if (!calm.matches) SHOW[el.id](); });
+  when([$('.feed')], .3, (el) => el.classList.add('out'));
 
   // ---- 天黑了，掌燈：走到價目那一間，燈亮起來，單子上的勾一個一個劃 ----
   const night = $('#price'); if (!calm.matches) night.classList.add('unlit');
@@ -351,7 +560,8 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     stroll: [[880, 440, 5], [800, 560, 0], [474, 556, 0], [440, 420, 0], [286, 400, 4], [440, 420, 0], [474, 556, 0], [800, 560, 0], [1130, 420, 4], [1010, 500, 2]],
     rect: [[640, 188, 656, 72], [1228, 58, 64, 136], [640, 0, 800, 52], [540, 352, 204, 172], [520, 398, 244, 80]], disc: [[286, 262, 60], [225, 201, 20], [347, 201, 20], [225, 323, 20], [347, 323, 20], [1352, 452, 62], ...[0, 1, 2, 3, 4, 5].map((i) => [694 + i * 98, 302, 20])], box: [18, 20, 1422, 818],
     keep: [760, 1080, 905, 735, 980], out: [[733, 556], [733, 716], [770, 836]],
-    walk: { 2: [[0, 770, 0], [.08, 770, 48], [.2, 590, 52], [.62, 586, 690], [.72, 545, 775], [.92, 166, 775], [1, 166, 836]], 3: [[0, 166, 0], [.1, 166, 60], [.58, 150, 660], [.68, 200, 779], [.95, 1274, 779], [1, 1274, 836]], 4: [[0, 1274, 0], [.1, 1274, 90], [.64, 1262, 690], [.76, 1190, 842], [.95, 166, 842], [1, 166, 900]], 5: [[0, 166, 0], [.07, 166, 58], [.2, 640, 62], [.56, 636, 600], [.66, 640, 722], [.7, 704, 748], [.78, 1014, 738], [.9, 1014, 738], [.97, 1274, 775], [1, 1274, 836]], 6: [[0, 1274, 0], [.07, 1274, 52], [.24, 640, 58], [.66, 632, 740], [.76, 560, 786], [.95, 166, 786], [1, 166, 836]], 7: [[0, 166, 0], [.2, 170, 140], [.6, 250, 610], [.74, 320, 735], [.92, 720, 740], [1, 720, 796]] },
+    crew: { 2: [[300, 664, 206], [262, 596, 338], [232, 700, 470], [196, 640, 602]].map(([x, y, to]) => [[x, y], [420, 612], [600, 606], [600, to], [640, to]]), 4: [420, 570, 720, 1020].map((x) => [[1274, -24], [1274, 190], [1236, 228], [x, 228]]) }, stools: [420, 570, 720, 870, 1020], hop: -34, run: 640,
+    walk: { 2: [[0, 770, 0], [.08, 770, 48], [.2, 548, 52], [.62, 545, 690], [.72, 520, 775], [.92, 166, 775], [1, 166, 836]], 3: [[0, 166, 0], [.1, 166, 60], [.58, 150, 660], [.68, 200, 786], [.95, 1274, 786], [1, 1274, 836]], 4: [[0, 1274, 0], [.1, 1274, 90], [.64, 1262, 690], [.76, 1190, 842], [.95, 166, 842], [1, 166, 900]], 5: [[0, 166, 0], [.07, 166, 58], [.2, 640, 62], [.56, 636, 600], [.66, 640, 722], [.7, 704, 748], [.78, 1014, 738], [.9, 1014, 738], [.97, 1274, 775], [1, 1274, 836]], 6: [[0, 1274, 0], [.07, 1274, 52], [.24, 640, 58], [.66, 632, 740], [.76, 560, 786], [.95, 166, 786], [1, 166, 836]], 7: [[0, 166, 0], [.2, 170, 140], [.6, 250, 610], [.74, 320, 735], [.92, 720, 740], [1, 720, 796]] },
   };
   const TALL = {
     w: 390, total: 14, r: { guest: 13, staff: 13, keeper: 27, me: 19 }, speed: 92, door: [-16, 182], keeperY: 56,
@@ -359,12 +569,13 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     way: { R0: [[18, 182], [50, 190]], R1: [[18, 182], [110, 186]], R2: [[18, 182], [22, 250], [30, 289]], R3: [[18, 182], [110, 186], [166, 220], [160, 289]], B: [[18, 182], ['x', 186]], L0: [[18, 182], [180, 188], ['x', 190]], L3: [[18, 182], [176, 188], [188, 300], [200, 324], ['x', 324]], S: [[18, 182], [88, 150], [88, 60], [130, 56]] },
     stroll: [[182, 262, 5], [182, 330, 3], [92, 330, 3], [182, 330, 0], [360, 332, 3], [364, 200, 2], [364, 330, 0]],
     rect: [[108, 88, 282, 42], [110, 0, 280, 24], [226, 205, 108, 106], [216, 236, 128, 44]], disc: [[92, 256, 30], [59, 223, 13], [125, 223, 13], [59, 289, 13], [125, 289, 13], ...[0, 1, 2, 3].map((i) => [146 + i * 62, 160, 13])], box: [8, 8, 382, 800],
-    keep: [170, 330, 250, 150, 290], out: [[364, 331], [364, 600], [316, 0]], lids: { 2: [11, 205, 368, 322], 3: [77, 187, 236, 490], 4: [11, 163, 368, 568], 5: [11, 205, 368, 282], 6: [15, 307, 360, 488] },
-    walk: { 2: [[0, 316, 0], [.1, 326, 60], [.24, 330, 190], [.78, 210, 580], [.88, 196, 656], [.95, 74, 656], [1, 74, 690]], 3: [[0, 74, 0], [.03, 96, 12], [.13, 330, 14], [.2, 350, 120], [.7, 350, 640], [.88, 330, 720], [.95, 320, 780], [1, 316, 820]], 4: [[0, 316, 0], [.03, 350, 16], [.07, 364, 60], [.19, 364, 165], [.8, 90, 736], [.92, 74, 800], [1, 74, 864]], 5: [[0, 74, 0], [.03, 96, 12], [.13, 336, 14], [.2, 356, 110], [.3, 345, 210], [.72, 196, 500], [.8, 196, 540], [.88, 196, 540], [.95, 210, 602], [.98, 316, 604], [1, 316, 640]], 6: [[0, 316, 0], [.08, 336, 60], [.3, 340, 290], [.84, 230, 850], [.94, 74, 872], [1, 74, 916]], 7: [[0, 74, 0], [.12, 32, 90], [.3, 28, 300], [.64, 28, 500], [.72, 36, 580], [.88, 195, 680], [1, 195, 732]] },
+    keep: [170, 330, 250, 150, 290], out: [[364, 331], [364, 600], [316, 0]], lids: { 2: [11, 205, 368, 398], 3: [77, 187, 236, 490], 4: [11, 163, 368, 568], 5: [11, 205, 368, 282], 6: [15, 307, 360, 488] },
+    crew: { 2: [[124, 644, 150], [146, 682, 190], [86, 664, 110], [104, 698, 130]].map(([x, y, to]) => [[x, y], [to, 618], [to, 560]]), 4: [282, 236, 144].map((x) => [[74, 890], [74, 770], [96, 748], [x, 748]]) }, stools: [144, 190, 236, 282], hop: 22, run: 230,
+    walk: { 2: [[0, 316, 0], [.1, 326, 60], [.24, 330, 190], [.8, 210, 656], [.89, 196, 732], [.95, 74, 732], [1, 74, 766]], 3: [[0, 74, 0], [.03, 96, 12], [.13, 330, 14], [.2, 350, 120], [.74, 350, 690], [.9, 344, 770], [.96, 322, 816], [1, 316, 850]], 4: [[0, 316, 0], [.03, 350, 16], [.07, 364, 60], [.19, 364, 165], [.8, 90, 736], [.92, 74, 800], [1, 74, 864]], 5: [[0, 74, 0], [.03, 96, 12], [.13, 336, 14], [.2, 356, 110], [.3, 345, 210], [.72, 196, 500], [.8, 196, 540], [.88, 196, 540], [.95, 210, 602], [.98, 316, 604], [1, 316, 640]], 6: [[0, 316, 0], [.08, 336, 60], [.3, 340, 290], [.84, 230, 850], [.94, 74, 872], [1, 74, 916]], 7: [[0, 74, 0], [.12, 32, 90], [.3, 28, 300], [.64, 28, 500], [.72, 36, 580], [.88, 195, 680], [1, 195, 732]] },
   };
   // 一輪 56 秒：誰幾秒進來、幾秒離開（進來比離開晚＝一開始就坐著）
   const LOOP = 56, GUESTS = [['R0', 31, 22], ['R3', 31.7, 22.6], ['L0', 3, 48], ['L1', 3.6, 48.5], ['L3', 4.2, 49], ['L4', 4.8, 49.6], ['B0', 42, 37], ['B1', 42.6, 37.5], ['B5', 24, 16], ['S', 12, 53]];
-  const NOTES = [[0, '15:30', '林小姐，4 位'], [11, '15:36', '小魚打卡了'], [20, '15:48', '琴酒剩 1 瓶'], [30, '16:00', '王先生，2 位'], [41, '16:15', () => `還有 ${P.total - guests.filter((g) => g.id !== 'S' && Math.hypot(g.x - P.seat[g.id][0], g.y - P.seat[g.id][1]) < 2).length} 個位子`]];
+  const NOTES = [[0, '15:30', '蔡小姐，4 位'], [11, '15:36', '小魚打卡了'], [20, '15:48', '琴酒剩 1 瓶'], [30, '16:00', '王先生，2 位'], [41, '16:15', () => `還有 ${P.total - guests.filter((g) => g.id !== 'S' && Math.hypot(g.x - P.seat[g.id][0], g.y - P.seat[g.id][1]) < 2).length} 個位子`]];
 
   const lightAt = (room, x, y) => { const m = window.LIGHT && LIGHT[(phone.matches ? 'm' : 'd') + room]; if (!m) return 0;
     const u = clamp(x / m.W * m.w - .5, 0, m.w - 1.001), v = clamp(y / m.H * m.h - .5, 0, m.h - 1.001), i = u | 0, j = v | 0, g = (a, b) => parseInt(m.d[b * m.w + a], 16) / 15, p = u - i, q = v - j;
@@ -374,7 +585,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   const put = (p, x, y, u, room, s = 1) => { p.el.style.transform = `translate3d(${(x * u).toFixed(2)}px,${(y * u).toFixed(2)}px,0)` + (s === 1 ? '' : ` scale(${s.toFixed(3)})`); p.lit.style.opacity = ease(clamp((lightAt(room, x, y) - .15) / .6, 0, 1)).toFixed(2); };
 
   const house = $('.house'), rooms = $$('[data-room]'), hero = rooms[0], crowd = $('#crowd'), line = $('#line'), hold = $('#hold');
-  let P, u = 1, tops = [], guests, keeper, mes, free, clock = 6, note = -1, kx, last = 0, trip = 0, paused = false, aim = null, aimUntil = 0, leg = 0, rest = 0;
+  let P, u = 1, tops = [], guests, keeper, mes, crew = {}, free, clock = 6, note = -1, kx, last = 0, trip = 0, paused = false, aim = null, aimUntil = 0, leg = 0, rest = 0;
 
   const trail = (pts) => { let len = 0; const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(len += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1])); return { pts, cum, len, dur: len / P.speed }; };
   const route = (id) => { const s = P.seat[id], w = P.way[id] || P.way[id[0] === 'L' ? (id < 'L3' ? 'L0' : 'L3') : id[0]]; return trail([P.door, ...w.map(([x, y]) => [x === 'x' ? s[0] : x, y]), s]); };
@@ -390,10 +601,12 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
     guests = GUESTS.map(([id, a, b]) => ({ ...piece(crowd, id === 'S' ? 'staff' : 'guest', P.r.guest), id, a, b, way: route(id), x: 0, y: 0, hop: 0 }));
     keeper = piece(crowd, 'red', P.r.keeper, '掌燈', .62); kx = P.keep[0];
     mes = rooms.map((room, i) => { const m = piece(i ? room : crowd, 'you', P.r.me, '你', 1.08); if (i) m.el.style.zIndex = 3; if (i === 5) m.el.style.filter = 'brightness(.82)'; if (i === 6) m.el.style.filter = 'brightness(.66)'; return m; });
+    for (const n of [2, 4]) crew[n] = P.crew[n].map((pts) => { const c = { ...piece(rooms[n - 1], n === 2 ? 'guest' : 'staff', P.r.guest), way: trail(pts) }; c.el.style.zIndex = 2; [c.x, c.y] = pts[seen[n] ? pts.length - 1 : 0]; return c; });
     free = { x: P.stroll[0][0], y: P.stroll[0][1], vx: 0, vy: 0 }; leg = 0; rest = 0; note = -1; line.style.display = '';
     clock = calm.matches ? 10.8 : clock; size();
   }
-  function size() { u = house.clientWidth / P.w; tops = rooms.map((r) => r.offsetTop); tops.push(house.offsetHeight); if (calm.matches) frame(0, true); }
+  function size() { u = house.clientWidth / P.w; tops = rooms.map((r) => r.offsetTop); tops.push(house.offsetHeight); lay(); if (calm.matches) frame(0, true); }
+  const lay = () => { for (const n in crew) for (const c of crew[n]) put(c, c.x, c.y, u, +n); };
 
   function crowdStep(dt) {
     clock = (clock + dt) % LOOP;
@@ -436,6 +649,7 @@ html:not(.js) .hold, html:not(.js) .crowd, .hold[hidden] { display: none; }
   }
   function frame(now, once) {
     const dt = Math.min(.05, (now - last) / 1000 || 0); last = now;
+    for (const a of acts) { a.t0 ??= now; const t = Math.min(a.dur, (now - a.t0) / 1000); a.step(t); if (t >= a.dur) acts.delete(a); }
     // 捲到哪裡，你就走到哪一間
     const end = document.documentElement.scrollHeight - innerHeight, base = Math.min(innerHeight * .5, tops[1] * .66 + house.offsetTop), eye = scrollY + base + (innerHeight - base) * ease(clamp(1 - (end - scrollY) / (innerHeight * .7), 0, 1)) - house.offsetTop; let i = 0; while (i < rooms.length - 1 && eye >= tops[i + 1]) i++;
     let goal = i + clamp((eye - tops[i]) / (tops[i + 1] - tops[i]), 0, 1); if (!i) goal = clamp((goal - .66) / .34, 0, 1);
