@@ -183,7 +183,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
       await _repo.payableMark(_sid, month, it.key, paid, seen: it);
       // 取消已付時若原單有變動，該筆要先移回待確認，不能直接用舊版再勾。
       if (mounted && _month == month &&
-          (it.checkVersion != null || (_items?.every((i) => i.paid) ?? false))) {
+          (it.checkVersion != null || (_items?.every((i) => i.settled) ?? false))) {
         await _load();
       }
     } on StaleWrite catch (st) {
@@ -430,7 +430,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
 
   /// 分頁上的字：還沒匯的筆數寫在後面（都匯好了不寫）
   static String _tabLabel(String t, List<PayableItem> items) {
-    final n = payablesInTab(items, t).where((i) => !i.paid).length;
+    final n = payablesInTab(items, t).where((i) => !i.settled).length;
     return n == 0 ? payableTabLabels[t]! : '${payableTabLabels[t]} $n';
   }
 
@@ -718,7 +718,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
     PayableManual? cur;
     if (it != null) {
       try {
-        cur = (await _repo.payableManuals(_sid)).where((x) => x.id == it.manualId).firstOrNull;
+        // 正在看的那個月用的那一段（改金額只影響改的那個月起，ops 0361）
+        cur = (await _repo.payableManuals(_sid)).where((x) => x.id == it.manualId).firstOrNull?.at(month).item;
       } catch (e) {
         if (mounted) showMessage(context, friendlyError(e), error: true);
         return;
@@ -736,7 +737,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final bank = TextEditingController(text: cur?.bank ?? '');
     final account = TextEditingController(text: cur?.account ?? '');
     final note = TextEditingController(text: cur?.note ?? '');
-    var recurring = cur?.recurring ?? false;
+    // 關掉過、這個月是最後一個月：開關是關的，再打開就接著往下每個月都有
+    var recurring = cur != null && cur.recurring && !cur.endsAt(month);
     var cat = cur?.category ?? category;
     var errs = <String, String>{};
     final payMonth = DateTime(_month.year, _month.month + 1).month;
@@ -791,10 +793,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
                 value: recurring,
                 onChanged: (v) => setD(() => recurring = v),
                 title: const Text('每個月都有'),
-                subtitle: Text(
-                    recurring
-                        ? '從 ${_month.month} 月的帳起，每個月都會出現'
-                        : '只有 ${_month.month} 月的帳（$payMonth 月付）',
+                subtitle: Text(payableScopeText(month: month, recurring: recurring, cur: cur),
+                    key: const Key('manual-scope'),
                     style: TextStyle(fontSize: AppType.small, color: AppColors.muted)),
               ),
               TextField(
@@ -876,7 +876,8 @@ class _PayablesScreenState extends State<PayablesScreen> {
               note: note.text,
               category: cat,
             ),
-            requestId: requestId);
+            requestId: requestId,
+            resume: recurring && cur != null && cur.endsAt(month));
         if (pending != null) await pending.finish(requestId!);
         if (!mounted) return;
         showMessage(context, cur == null ? '已加進待匯款' : '已儲存', top: true);
@@ -957,6 +958,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
     final days = it.dueDate
         .difference(DateTime(today.year, today.month, today.day))
         .inDays;
+    final owed = it.paid ? it.owed : 0.0; // 匯過之後又多出來、還要補的
     final dueText = it.paid
         ? (it.autoPaid
             ? sw('進貨都已核銷')
@@ -995,7 +997,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                       style: TextStyle(
                           fontSize: AppType.body,
                           fontWeight: FontWeight.w600,
-                          color: it.paid ? AppColors.muted : AppColors.text)),
+                          color: it.settled ? AppColors.muted : AppColors.text)),
                 ),
                 // 勞健保・勞退是照投保級距試算的（ops 0287），跟已經校對的金額分開看得出來（BIZ-1218 #08）
                 if (it.key == 'ins')
@@ -1009,7 +1011,7 @@ class _PayablesScreenState extends State<PayablesScreen> {
                     style: TextStyle(
                         fontSize: AppType.body,
                         fontWeight: FontWeight.w600,
-                        color: it.paid ? AppColors.muted : AppColors.text)),
+                        color: it.settled ? AppColors.muted : AppColors.text)),
               ]),
               if (it.detail.isNotEmpty)
                 Text(it.detail,
@@ -1038,16 +1040,33 @@ class _PayablesScreenState extends State<PayablesScreen> {
               const SizedBox(height: 2),
               Text(dueText,
                   style: TextStyle(
-                      color: it.paid ? AppColors.good : dueColor,
+                      color: owed > 0 ? AppColors.muted : it.paid ? AppColors.good : dueColor,
                       fontSize: AppType.small,
                       fontWeight: overdue || soon
                           ? FontWeight.w600
                           : FontWeight.normal)),
-              if (it.changed)
-                Text(
-                    '勾的時候是 ${ntd(it.paidAmount!)}，現在變成 ${ntd(it.amount)}，請再確認一次',
-                    style: TextStyle(
-                        color: AppColors.warn, fontSize: AppType.small)),
+              // 匯過之後金額變了（廠商又補一張單）：還差多少，補匯好按一下（ops 0361，測試報告 C-21）
+              if (owed > 0) ...[
+                Text('已匯 ${ntd(it.paidAmount!)}，還差 ${ntd(owed)}',
+                    key: Key('payable-owed-${it.key}'),
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.small, fontWeight: FontWeight.w600)),
+                if (!it.needsRecheck)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: ReadOnlyGate(
+                      label: '${it.name}補匯',
+                      child: OutlinedButton.icon(
+                        key: Key('payable-topup-${it.key}'),
+                        onPressed: busy ? null : () => _toggle(it, true),
+                        icon: const Icon(Icons.check, size: 18),
+                        label: Text('${ntd(owed)} 補匯好了'),
+                      ),
+                    ),
+                  ),
+              ] else if (it.overpaid > 0)
+                Text('已匯 ${ntd(it.paidAmount!)}，比現在的金額多 ${ntd(it.overpaid)}',
+                    key: Key('payable-over-${it.key}'),
+                    style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
               const SizedBox(height: 4),
               if (acct != null)
                 Row(children: [

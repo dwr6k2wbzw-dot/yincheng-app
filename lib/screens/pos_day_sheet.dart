@@ -57,8 +57,11 @@ class _PosDaySheetState extends State<_PosDaySheet> {
     }
     if (!mounted || !_canCount(day)) return;
     try {
-      final r = await _repo.revenueEntryFor(widget.membership.storeId, day);
-      if (mounted && day == _day) setState(() => _rev = r);
+      final sid = widget.membership.storeId;
+      final r = await Future.wait<dynamic>([_repo.revenueEntryFor(sid, day), _repo.drawerCashDays(sid, day, day)]);
+      // 從收銀機拿現金付的貨款要扣掉，不然這裡寫短收（ops 0361）
+      final rev = (r[0] as RevenueEntry?)?.withDrawer((r[1] as Map<DateTime, DrawerOut>).values.firstOrNull);
+      if (mounted && day == _day) setState(() => _rev = rev);
     } catch (_) {} // 讀不到就照沒點過，按鈕還是在
   }
 
@@ -145,8 +148,7 @@ class _PosDaySheetState extends State<_PosDaySheet> {
                   key: const Key('pos-day-paid'),
                   style: const TextStyle(
                       fontSize: AppType.display, fontWeight: AppFont.figure)),
-              Text('${s.paidCount} 張已收・共 ${s.orders} 張單${s.refundCount > 0 ? '・退款的已經扣掉' : ''}',
-                  style: TextStyle(color: AppColors.muted)),
+              Text(posDayCountText(s), key: const Key('pos-day-count-text'), style: TextStyle(color: AppColors.muted)),
               const SizedBox(height: 12),
               for (final m in posPayMethods)
                 if (s.byMethod[m] case final v?) ...[

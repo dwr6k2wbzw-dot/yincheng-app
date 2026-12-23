@@ -1068,6 +1068,37 @@ class SupabaseRepository implements Repository {
     await _db.rpc('purchase_input_invoice_set', params: {'p_purchase': purchaseId, 'p_on': on});
   }
 
+  @override
+  Future<bool?> purchaseDrawerCash(String purchaseId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      final r = await _db.from('purchase_drawer_cash').select('purchase_id').eq('purchase_id', purchaseId).maybeSingle();
+      return r != null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<void> setPurchaseDrawerCash(String purchaseId, bool on) async {
+    await _db.rpc('purchase_drawer_cash_set', params: {'p_purchase': purchaseId, 'p_on': on});
+  }
+
+  @override
+  Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async {
+    if (!AppConfig.selfSignup) return const {};
+    try {
+      final rows = _rpcRows(await _db.rpc('drawer_cash_days',
+          params: {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)}));
+      return {
+        for (final r in rows) toDate(r['biz_date'])!: (amount: toDouble(r['amount']), count: (r['n'] as num?)?.toInt() ?? 0),
+      };
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return const {}; // 資料庫還沒有 0361：沒有人勾過
+    }
+  }
+
   // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async {
@@ -5185,7 +5216,7 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId}) async {
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId, bool resume = false}) async {
     // 分類、請求代號一起送，一次存好（GPT CR-AC-18：原本兩次呼叫，第二次失敗再按會多一筆）
     final id = (await _db.rpc('payable_manual_save', params: {
         'p_store': storeId,
@@ -5203,6 +5234,7 @@ class SupabaseRepository implements Repository {
         if (m.id == null && requestId != null) 'p_request': requestId,
         if (m.id == null && requestId != null) 'p_insert_only': true,
         if (m.id != null && m.updatedAtRaw != null) 'p_expected_at': m.updatedAtRaw,
+        if (m.id != null && resume) 'p_continue': true,
       }))
         .toString();
     return id;
@@ -5839,8 +5871,9 @@ class SupabaseRepository implements Repository {
           .from('pos_orders')
           .select('*, pos_order_items(*)')
           .eq('store_id', storeId)
-          // 今天收款的也讀（昨天下單、今天才收的算今天的收款；GPT CR-POS-17）
-          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}')
+          // 今天收款、今天退款的也讀（昨天下單今天才收的算今天的收款，GPT CR-POS-17；今天退昨天的從今天扣，ops 0361）
+          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}'
+              ',refund_biz_date.eq.${_day.format(bizToday)}')
           .order('created_at')
           .order('id')
           .range(from, from + 499);

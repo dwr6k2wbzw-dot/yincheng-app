@@ -155,7 +155,7 @@ void main() {
     expect(item.mergedMembers, '測試乙');
     expect(item.checkVersion, 'version1');
     final paid = item.copyWith(paid: true, paidAmount: 480);
-    expect(paid.changed, isTrue);
+    expect(paid.owed, 20);
     expect(paid.checkVersion, 'version1');
     expect(paid.copyWith(paid: false).checkVersion, 'version1');
     expect(PayableItem.fromRow({'item_key': 'ven:g:legacy', 'kind': 'vendor', 'due_date': '2033-12-02'}).checkVersion, isNull);

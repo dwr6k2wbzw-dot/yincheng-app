@@ -23,5 +23,6 @@ String posRefundIdentity(PosOrder o) {
 /// 今日新單按建單日算，今日已收按收款日算。看不到金額的人連有沒有跨日收款也不顯示。
 String posTodaySummary(int count, int paid, {required bool money}) {
   if (count == 0 && (!money || paid == 0)) return '今天還沒有點單';
-  return '$count 張單${money ? '・已收 ${ntd(paid)}' : ''}';
+  // 今天退的（含昨天的單）比收的多：寫淨收，跟點進去的大字一樣
+  return '$count 張單${money ? '・${paid < 0 ? '淨收' : '已收'} ${ntd(paid)}' : ''}';
 }

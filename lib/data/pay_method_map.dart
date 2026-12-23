@@ -97,6 +97,21 @@ RevenueLine? guessPayLine(String method, RevenueLineSet lines) {
   };
 }
 
+/// 點單有收刷卡、收款方式卻沒有「刷卡」（也沒有「信用卡」）：刷卡的錢會記進哪一格（ops 0361，測試報告 2026-12-23 E-07；
+/// 跟資料庫 app.pos_pay_line 同一套：先看刷卡類的第一格，再看現金）。有刷卡這一格、或還沒用自己的分類＝null
+RevenueLine? cardFallbackLine(RevenueLineSet lines) {
+  final pay = _payLines(lines);
+  if (pay.isEmpty || pay.any((l) => l.name.contains('刷卡') || l.name.contains('信用'))) return null;
+  RevenueLine? first(bool Function(RevenueLine l) f) {
+    for (final l in pay) {
+      if (f(l)) return l;
+    }
+    return null;
+  }
+
+  return first((l) => l.bucket == 'card') ?? first((l) => l.name == '現金') ?? first((l) => l.bucket == 'cash');
+}
+
 /// 決定一種付款方式記在哪：記住的（還是這家店使用中的收款方式）→ 同名 → 猜的 → 對不到
 (String?, PayMatch) resolvePayLine(String method, RevenueLineSet lines, Map<String, String> remembered) {
   final pay = _payLines(lines);

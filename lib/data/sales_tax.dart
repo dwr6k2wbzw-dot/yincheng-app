@@ -1,6 +1,8 @@
 // 營業稅預估（ops 0195，三份報告 #86，老闆 2026-12-04「先做預估就好」）：只在公版。
 // 營收當含稅：未稅＝營收 ÷ (1＋稅率)，預估營業稅＝營收 − 未稅（四捨五入到元）。不扣進項，只是預估。
 
+import 'models.dart';
+
 /// 這家店怎麼課營業稅（資料庫 store_settings.sales_tax_mode）
 enum SalesTaxMode {
   general('general', '一般營業人', 0.05, '稅率 5%，每兩個月申報一次（單數月 15 日前報前兩個月）'),
@@ -66,4 +68,29 @@ class SalesTaxOfMonth {
     final due = out - inp;
     return SalesTaxOfMonth(out, inp, due < 0 ? 0 : due);
   }
+}
+
+// ---------------------------------------------------------------------------
+// ops 0361（測試報告 2026-12-23 C-01）：損益切「未稅」、Excel「扣營業稅後」已經把稅扣掉了，
+// 帳務裡又記了一筆「營業稅」（兩個月繳一次的那筆）就會扣兩次。這幾筆找出來、不再扣一次。
+
+/// 這筆支出是不是繳給國稅局的營業稅（跟 AI 助理 assistant/data.ts 的 isSalesTax 同一套）：
+/// 「打平怎麼算」選了營業稅、名稱就叫營業稅的都算；每月固定支出沒有那個選項（[breakevenKind] 給 null），
+/// 看名稱有沒有「營業稅」，記帳費、申報費、代辦費不算
+bool isSalesTaxExpense(String name, String? breakevenKind) {
+  final n = name.trim();
+  if (breakevenKind == 'sales_tax' || n == '營業稅') return true;
+  return breakevenKind == null && n.contains('營業稅') && !RegExp('記帳|會計|申報|代辦|事務所').hasMatch(n);
+}
+
+/// 這個月記在支出裡的營業稅合計；[category] 只算那一大項（rent／payroll／misc）
+double paidSalesTax(List<ExpenseItem> items, List<RecurringExpenseItem> recurring, DateTime month, [String? category]) {
+  var sum = 0.0;
+  for (final e in items) {
+    if ((category == null || e.category == category) && isSalesTaxExpense(e.name, e.breakevenKind)) sum += e.amount;
+  }
+  for (final e in recurring) {
+    if ((category == null || e.category == category) && isSalesTaxExpense(e.name, null)) sum += e.amountFor(month);
+  }
+  return sum;
 }

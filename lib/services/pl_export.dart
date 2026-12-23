@@ -43,6 +43,9 @@ class ProfitStatement {
   /// 營業稅（ops 0288，公版有設課稅方式才有）：銷項、進項、應納
   final List<PlLine> salesTax;
   final double salesTaxDue;
+
+  /// 這個月已經記在支出裡的營業稅（ops 0361）：上面扣過了，扣營業稅時不再扣一次
+  final double salesTaxPaid;
   const ProfitStatement({
     required this.storeName,
     required this.month,
@@ -66,9 +69,10 @@ class ProfitStatement {
     this.fromDailyReport = true,
     this.salesTax = const [],
     this.salesTaxDue = 0,
+    this.salesTaxPaid = 0,
   });
   double get profit => revenue - purchaseCost - misc - rent - payroll;
-  double get profitAfterTax => profit - salesTaxDue;
+  double get profitAfterTax => profit - salesTaxDue + salesTaxPaid;
   String get fileName => '${storeName}_損益表_${DateFormat('yyyy-MM').format(month)}.xlsx';
 }
 

@@ -6,16 +6,19 @@ import '../widgets/common.dart';
 
 /// 營收搬家：檔案看不懂時，自己選每一欄是什麼（#32，三份報告 2026-12-04：
 /// 舊系統、別家 POS 匯出的欄名不一樣就整個看不懂，只能改檔案）。
-/// 一開始照欄名猜（認得的先選好），其他預設「不要」；回傳 [RevenueColumnMap]。
+/// 一開始照欄名猜（認得的先選好），其他預設「不要」；金額可以好幾欄選同一個（加起來）；回傳 [RevenueColumnMap]。
 class RevenueColumnMapScreen extends StatefulWidget {
   const RevenueColumnMapScreen(
-      {super.key, required this.cells, required this.targets});
+      {super.key, required this.cells, required this.targets, required this.guess});
 
   /// 檔案每一列每一格的文字
   final List<List<String>> cells;
 
   /// 可以選的項目（key, 名稱），來自 [revenueImportTargets]
   final List<(String, String)> targets;
+
+  /// 照表頭先選好每一欄是什麼（跟自動讀檔同一套，[guessRevenueColumns]）
+  final Map<int, String> Function(List<String> header) guess;
 
   @override
   State<RevenueColumnMapScreen> createState() => _RevenueColumnMapScreenState();
@@ -36,26 +39,15 @@ class _RevenueColumnMapScreenState extends State<RevenueColumnMapScreen> {
     _guess();
   }
 
-  /// 照表頭的字猜：跟某個項目名稱一樣（不分空白）就先選好
+  /// 照表頭的字先選好（只留這家店可以選的項目）
   void _guess() {
-    _pick.clear();
-    final row =
-        _head < widget.cells.length ? widget.cells[_head] : const <String>[];
-    String norm(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
-    final used = <String>{};
-    for (var c = 0; c < row.length; c++) {
-      final h = norm(row[c]);
-      if (h.isEmpty) continue;
-      for (final t in widget.targets) {
-        if (!used.contains(t.$1) &&
-            (norm(t.$2) == h ||
-                (t.$1 == 'date' && const ['營業日', '日', 'date'].contains(h)))) {
-          _pick[c] = t.$1;
-          used.add(t.$1);
-          break;
-        }
-      }
-    }
+    final keys = {for (final t in widget.targets) t.$1};
+    _pick
+      ..clear()
+      ..addAll({
+        for (final e in widget.guess(_head < widget.cells.length ? widget.cells[_head] : const <String>[]).entries)
+          if (keys.contains(e.value)) e.key: e.value,
+      });
   }
 
   String _colName(int c) {
@@ -80,9 +72,12 @@ class _RevenueColumnMapScreenState extends State<RevenueColumnMapScreen> {
         if (e.value != _skip) e.key: e.value
     };
     final values = chosen.values.toList();
-    if (values.toSet().length != values.length) {
-      setState(() => _error = '同一個項目只能選一欄');
-      return;
+    // 金額可以好幾欄加起來（LINE Pay、街口都記在行動支付）；日期、來客數、退款、備註只能一欄
+    for (final k in const ['date', 'guests', 'refund', 'note']) {
+      if (values.where((v) => v == k).length > 1) {
+        setState(() => _error = '「${widget.targets.firstWhere((t) => t.$1 == k).$2}」只能選一欄');
+        return;
+      }
     }
     if (!values.contains('date')) {
       setState(() => _error = '請選哪一欄是日期');
@@ -106,7 +101,7 @@ class _RevenueColumnMapScreenState extends State<RevenueColumnMapScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            Text('至少選日期和一欄金額，每個項目限選一欄。',
+            Text('至少選日期和一欄金額。好幾欄可以選同一個收款方式或營收分類，會加起來。',
                 style: TextStyle(
                     color: AppColors.muted,
                     fontSize: AppType.small,

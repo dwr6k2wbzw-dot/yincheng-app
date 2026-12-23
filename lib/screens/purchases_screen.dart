@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../data/store_features.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
 
 import '../app_state.dart';
@@ -1043,7 +1044,8 @@ class _PurchaseDraft {
       required this.noReceipt,
       required this.items,
       this.inputInvoice = false,
-      this.inputTouched = false});
+      this.inputTouched = false,
+      this.drawer = true});
   final String requestId;
   final String? photoRequestId;
   final String paidBy;
@@ -1065,6 +1067,8 @@ class _PurchaseDraft {
   // 有進項發票（ops 0288）：自己點過的照留著，帶回來不再照廠商改掉（Codex P2）
   final bool inputInvoice;
   final bool inputTouched;
+  // 從收銀機拿的錢（ops 0361）
+  final bool drawer;
 }
 
 /// 隱城新增進貨：各付款方式不提供的進貨類別（老闆 2026-10-11 決定）
@@ -1139,6 +1143,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
   bool? _inputStart; // 修改時原本有沒有勾
   bool _inputTouched = false;
   Map<String, bool> _inputByVendor = const {};
+  // 從收銀機拿的錢（ops 0361，測試報告 2026-12-23 C-08；只有公版、付款方式選現金才出來）：打烊點現金的應有現金會扣掉它，
+  // 不然 1,500 的菜錢會變成短收 1,500、損益又扣一次。新增時照這支手機上次選的，沒選過＝打開；修改時讀原本的，讀不到就不顯示
+  bool _drawerShown = false;
+  bool _drawer = true;
+  bool? _drawerStart;
+  bool _drawerPref = true;
+  String get _drawerKey => 'purchase_from_drawer_${widget.membership.storeId}';
+  bool get _drawerVisible => _drawerShown && _paidBy == 'petty_cash';
   final _vendorCats = <String, String>{}; // 公版：廠商 → 最近一次的進貨類別
   List<ItemQuote> _knownItems = const []; // 公版：以前進過的品項（補品項時挑，單位、單價自動帶入）
 
@@ -1330,6 +1342,14 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         }
       } catch (_) {} // 讀不到不影響新增
     }
+    if (AppConfig.selfSignup) {
+      try {
+        _drawerPref = (await SharedPreferences.getInstance()).getBool(_drawerKey) ?? true;
+      } catch (_) {} // 記不到就照預設打開
+      if (e != null) _drawerStart = await repo.purchaseDrawerCash(e.id);
+      _drawer = e == null ? _drawerPref : _drawerStart ?? false;
+      _drawerShown = e == null || _drawerStart != null;
+    }
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(
         r[0] as List<CostCategory>, id, widget.membership.storeName);
@@ -1369,6 +1389,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       _noReceipt = d.noReceipt;
       _inputInvoice = d.inputInvoice;
       _inputTouched = d.inputTouched;
+      _drawer = d.drawer;
       _items = d.items;
       _restored = true;
     } else if (_fromCheck) {
@@ -1437,6 +1458,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         _photo?.length,
         _noReceipt,
         _inputInvoice,
+        _drawer,
         for (final i in _items)
           '${i.name}|${i.qty}|${i.unit}|${i.unitPrice}|${i.productId}|${i.stockQty}',
       ].join('\u0001');
@@ -1519,6 +1541,7 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       // 進項發票也回到沒手動勾的樣子，下一張照它自己的廠商帶（Codex P2）
       _inputInvoice = false;
       _inputTouched = false;
+      _drawer = _drawerPref;
       if (_fromCheck) _fillCheckDraft();
       if (widget.forVendor != null) _fillForVendor();
     });
@@ -1558,7 +1581,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             noReceipt: _noReceipt,
             items: _items,
             inputInvoice: _inputInvoice,
-            inputTouched: _inputTouched);
+            inputTouched: _inputTouched,
+            drawer: _drawer);
       } else {
         _drafts.remove(_draftKey);
       }
@@ -2112,6 +2136,17 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
             style: TextStyle(fontSize: AppType.small)),
       );
 
+  Widget _drawerTile() => CheckboxListTile(
+        key: const Key('from-drawer'),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        value: _drawer,
+        onChanged: _saving ? null : (v) => setState(() => _drawer = v ?? false),
+        title: Text(_isReturn ? '退的錢放回收銀機' : '從收銀機拿的錢'),
+        subtitle: Text(_isReturn ? '打烊點現金時，應有現金會加上這筆' : '打烊點現金時，應有現金會扣掉這筆，不會變成短收',
+            style: const TextStyle(fontSize: AppType.small)),
+      );
+
   /// 補登時讀整個廠商的當期進貨，不受進貨頁筆數上限影響。找不到來源或讀取失敗就先不寫。
   Future<Purchase?> _checkDuplicate(double amount) async {
     final vendor = widget.initialVendor!.trim();
@@ -2408,6 +2443,19 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           if (mounted) showMessage(context, '進貨存好了，但「有進項發票」沒存到：${friendlyError(e)}', error: true);
         }
       }
+      // 從收銀機拿的錢（ops 0361）：一樣進貨存好之後另外記；改成月結就拿掉
+      final drawer = _paidBy == 'petty_cash' && _drawer;
+      if (mounted && _sameSession && _drawerShown && drawer != (_drawerStart ?? false)) {
+        try {
+          await app.repo.setPurchaseDrawerCash(savedId, drawer);
+          markOverviewDataChanged();
+        } catch (e) {
+          if (mounted) showMessage(context, '進貨存好了，但「從收銀機拿的錢」沒存到：${friendlyError(e)}', error: true);
+        }
+      }
+      if (widget.editing == null && _drawerVisible) {
+        SharedPreferences.getInstance().then((p) => p.setBool(_drawerKey, _drawer)).ignore();
+      }
       if (mounted) {
         // 已經入帳，等使用者決定是否入庫時保留防連按鎖，停止儲存動畫。
         setState(() => _saved = true);
@@ -2553,8 +2601,11 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
                               if (_vendor.text.trim().isEmpty &&
                                   after.length == 1) _vendor.text = after.first;
                             }
+                            // 修改時從月結改成現金：這筆原本沒勾，照上次選的帶（不勾就會變短收）
+                            if (_paidBy == 'petty_cash' && oldPaid != 'petty_cash' && widget.editing?.paidBy == 'vendor') _drawer = _drawerPref;
                           }),
                 ),
+                if (_drawerVisible) Material(type: MaterialType.transparency, child: _drawerTile()),
                 const SizedBox(height: 8),
                 ListTile(
                   contentPadding: EdgeInsets.zero,

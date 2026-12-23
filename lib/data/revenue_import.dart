@@ -8,6 +8,7 @@ import 'booking_import.dart' show ImportIssue, normDate;
 import 'revenue_lines.dart';
 import 'biz_cutoff.dart';
 import 'pay_method_map.dart';
+import 'pos_report_import.dart' show isPayColumn, ownPayNames;
 
 /// 範本的欄位（順序就是範本的順序）；[multi]＝這家店的營收有分咖啡、拉麵（功能開關 multi_line_revenue）。
 /// [lines]：用自己分類的店（ops 0185）照自己使用中的收款方式、營收分類
@@ -68,16 +69,56 @@ const _moneyKeys = [
   'ramen_revenue',
 ];
 
+/// 退款／折讓（ops 0361，只有用自己分類的店）：從營收扣的，另外一欄
+const _refundAliases = ['退款／折讓', '退款', '折讓', '退貨', 'refund', 'refunds'];
+
 /// 日期那一格寫這些的是合計列（舊報表最下面常有），不是一天
 const _totalWords = {'合計', '總計', '小計', '總和', '加總', 'total', 'sum', 'subtotal'};
 
 String _norm(String s) => s.replaceAll(RegExp(r'\s+'), '').toLowerCase();
+
+// ---- 不用匯入的欄位（測試報告 2026-12-23 C-12：多一欄「合計」就看不懂，酒水、餐食的分類全部不見）----
+
+/// 算得出來的：星期、客單、平均、來源（自己匯出的檔案就有這幾欄）
+const _derivedHeads = {
+  '星期', '星期幾', '禮拜', '週', '周', '週幾', '周幾', '客單', '客單價', '平均客單', '平均客單價', '人均', '人均消費', '平均', '平均每天', '來源', //
+  'weekday', 'dayofweek', 'averagecheck', 'avgcheck', 'average', 'source',
+};
+
+/// 合計：幾欄加起來的，拿來核對帶進來的金額有沒有少
+const _totalHeads = {
+  '合計', '總計', '小計', '總和', '加總', '總額', '總金額', '合計金額', '收款合計', '收款總計', '收款總額', '付款合計', '實收合計', '營收合計', //
+  '營收分類合計', '營業額合計', '總收入', '收入合計', '營收扣掉退款', 'total', 'sum', 'subtotal', 'grandtotal',
+};
+
+/// 整天的營業額：檔案自己有分營收分類時就是合計；沒有分類時是唯一的營業額，不能略過
+const _salesHeads = {
+  '營業額', '營收', '總營收', '總營業額', '營業收入', '營業總額', '收入', '銷售額', '總銷售額', '當日營收', '當日營業額', '日營收', '日營業額', //
+  '營業淨額', '淨營業額', '淨營收', '淨銷售額', '銷售淨額', '實收', '實收金額', 'revenue', 'sales', 'netsales',
+};
+
+/// 表頭比對用：去掉空白、括號裡的單位（「現金 (NT\$)」→「現金」）和標點，英文小寫
+String _headKey(String s) => s
+    .replaceAll(RegExp(r'[（(][^）)]*[）)]'), '')
+    .replaceAll(RegExp(r'[\s_\-.:：/／・、*]+'), '')
+    .toLowerCase();
+
+/// 再拿掉字尾的「收入」「營收」「金額」：「餐點收入」「餐點營收」跟「餐點」是同一欄
+String _stem(String s) {
+  final k = _headKey(s);
+  return RegExp(r'^(.+?)(?:營業收入|營業額|銷售金額|銷售額|收款金額|收入|營收|金額|收款|銷售|實收)$').firstMatch(k)?[1] ?? k;
+}
 
 /// 欄名前加「#」或「略過」＝這一欄不要（例如舊系統的合計欄）
 bool _ignoredHeader(String h) => h.startsWith('#') || h.startsWith('＃') || h.startsWith('略過');
 
 /// 用自己分類的店（ops 0185）：values 的 key 是「pay:<id>」「sale:<id>」
 bool _isLineKey(String k) => k.startsWith('pay:') || k.startsWith('sale:');
+
+/// 營收分類（賣了什麼）
+bool _isSaleKey(String k) => k.startsWith('sale:') || k.endsWith('_revenue') || k == 'project_amount';
+
+bool _isMoneyKey(String k) => _moneyKeys.contains(k) || _isLineKey(k);
 
 /// 檔案裡的一天（line＝在檔案裡是第幾列，給人看的）；values 的 key＝資料庫的欄位名稱（沒有這一欄就沒有 key）
 class RevenueImportRow {
@@ -97,6 +138,15 @@ class RevenueImportRow {
         for (final k in ['cash', 'credit_card', 'amex', 'deposit']) _num(v(k)),
         for (final e in values.entries)
           if (e.key.startsWith('pay:')) _num(e.value),
+      ].fold(0, (a, b) => a + b);
+
+  /// 退款／折讓（從營收扣的；沒有這一欄＝0）
+  double get refund => _num(v('refund'));
+
+  /// 營收分類合計
+  double get sold => [
+        for (final e in values.entries)
+          if (_isSaleKey(e.key)) _num(e.value),
       ].fold(0, (a, b) => a + b);
 
   /// 用自己分類的店：收款方式、營收分類放進 lines {"<id>": "金額"}（資料庫 0185 的 revenue_import）
@@ -127,24 +177,59 @@ class RevenueImportTable {
   /// 認得的欄位（資料庫的欄位名稱，含 date）
   final List<String> columns;
 
-  /// POS 報表裡的付款方式記在哪個收款方式（ops 0282；只有用自己分類的店讀 POS 報表才有）。
+  /// 檔案裡的付款方式記在哪個收款方式（ops 0282；只有用自己分類的店才有）。
   /// 有對不到的（lineId 是 null）時 rows 是空的、problem 說要選，畫面請老闆選完再讀一次
   final List<PayMethodUse> payMethods;
+
+  /// 預覽要說的：哪些欄沒帶進來、要留意什麼
+  final RevenueImportInfo info;
   const RevenueImportTable(
     this.rows, [
     this.problem,
     this.skipped = const [],
     this.columns = const [],
     this.payMethods = const [],
+    this.info = const RevenueImportInfo(),
   ]);
 
   /// 有付款方式還沒選要記在哪
   bool get needsPayMap => payMethods.any((u) => u.lineId == null);
 }
 
+/// 讀檔時要讓人看到的事（測試報告 2026-12-23 C-12：分類、備註沒帶進來，畫面只寫成功，店家不會發現）
+class RevenueImportInfo {
+  /// 底下有資料、但沒帶進來的欄（照檔案的欄名）
+  final List<String> unused;
+
+  /// 看不懂的欄（「值班」這種）：有的話先停下來問，按「這幾欄不用」就略過（[readRevenueTable] 的 skipUnknown）
+  final List<String> unknown;
+
+  /// 預覽上面一行一行說的（「餐點收入」記在餐點、同一天有好幾列已經加總…）；要留意的看 [importNoteWarns]
+  final List<String> notes;
+
+  /// 檔案自己有分營收分類，而且分類是整天的營業額（不是只有一欄服務費）：照範本讀，不能改走 POS 的讀法
+  final bool categories;
+
+  /// 有合計、營業額這種欄
+  final bool hasTotal;
+
+  /// 同一天有好幾列（已經加總）的有幾天
+  final int mergedDays;
+  const RevenueImportInfo(
+      {this.unused = const [],
+      this.unknown = const [],
+      this.notes = const [],
+      this.categories = false,
+      this.hasTotal = false,
+      this.mergedDays = 0});
+}
+
+/// 這一行說明是不是要留意的（畫面用提醒的顏色）
+bool importNoteWarns(String note) => note.startsWith('報表沒有') || note.startsWith('檔案沒有') || note.startsWith('有 ');
+
 /// 自己對應欄位（#32，三份報告 2026-12-04：舊系統匯出的欄名不一樣就整個看不懂）：
 /// [headerRow]＝表頭在第幾列（0 起算），[columns]＝哪一欄是什麼（資料庫的欄位名稱，跟 [revenueImportTargets] 同一套）。
-/// 沒有對應的欄位一律不要（不會說看不懂）。
+/// 金額可以好幾欄選同一個（LINE Pay、街口都記在行動支付）＝加起來；沒有對應的欄位一律不要（不會說看不懂）。
 class RevenueColumnMap {
   final int headerRow;
   final Map<int, String> columns;
@@ -159,6 +244,7 @@ List<(String, String)> revenueImportTargets({required bool multi, RevenueLineSet
             ('guests', '來客數'),
             for (final l in lines.shown('pay')) ('pay:${l.id}', l.name),
             for (final l in lines.shown('sale')) ('sale:${l.id}', l.name),
+            ('refund', '退款／折讓'),
             ('note', '備註'),
           ]
         : [
@@ -188,20 +274,98 @@ int guessHeaderRow(List<List<String>> cells) {
   return best;
 }
 
+/// 每一欄認得的寫法；用自己分類的店（ops 0185）照自己的收款方式、營收分類的名字
+Map<String, List<String>> _aliasesOf(RevenueLineSet lines) {
+  if (!lines.inUse) return _headerAliases;
+  final all = [...lines.pay, ...lines.sale];
+  final names = {for (final l in all) _norm(l.name)};
+  return {
+    'date': _headerAliases['date']!,
+    'guests': _headerAliases['guests']!,
+    for (final l in all) '${l.kind}:${l.id}': [l.name],
+    // 店裡剛好有一類叫「退款」「折讓」的：那一欄照店裡的分類
+    'refund': [for (final a in _refundAliases) if (!names.contains(_norm(a))) a],
+    'note': _headerAliases['note']!,
+  };
+}
+
+/// 表頭這一列每一欄是什麼（第幾欄 → 項目；每個項目最多一欄）：先找一模一樣的，
+/// 再找拿掉「收入」「金額」、括號裡的單位之後一樣的（只對得到一個項目才算，[loose] 記是哪幾欄）
+Map<int, String> _matchHeads(List<String> row, Map<String, List<String>> aliases, {Set<int>? loose}) {
+  final out = <int, String>{};
+  final used = <String>{};
+  for (var c = 0; c < row.length; c++) {
+    final h = _norm(row[c]);
+    if (h.isEmpty) continue;
+    for (final e in aliases.entries) {
+      if (!used.contains(e.key) && e.value.any((a) => _norm(a) == h)) {
+        out[c] = e.key;
+        used.add(e.key);
+        break;
+      }
+    }
+  }
+  final stems = <String, Set<String>>{};
+  for (final e in aliases.entries) {
+    for (final a in e.value) {
+      (stems[_stem(a)] ??= {}).add(e.key);
+    }
+  }
+  for (var c = 0; c < row.length; c++) {
+    if (out.containsKey(c) || _ignoredHeader(row[c].trim())) continue;
+    final k = _stem(row[c]);
+    final hit = k.isEmpty ? null : stems[k];
+    if (hit == null || hit.length != 1 || used.contains(hit.first)) continue;
+    out[c] = hit.first;
+    used.add(hit.first);
+    loose?.add(c);
+  }
+  return out;
+}
+
+/// 自己對應欄位時先選好的（跟自動讀檔同一套；付款方式照之前選過的、名字猜記在哪個收款方式）
+Map<int, String> guessRevenueColumns(List<String> row,
+    {RevenueLineSet lines = RevenueLineSet.empty, Map<String, String> payMap = const {}}) {
+  final out = _matchHeads(row, _aliasesOf(lines));
+  if (!lines.inUse) return out;
+  final own = ownPayNames(lines, payMap);
+  for (var c = 0; c < row.length; c++) {
+    if (out.containsKey(c) || _ignoredHeader(row[c].trim()) || !isPayColumn(row[c], own: own)) continue;
+    final id = resolvePayLine(row[c], lines, payMap).$1;
+    if (id != null) out[c] = 'pay:$id';
+  }
+  return out;
+}
+
+/// 兩列同一天的金額加起來；有一邊看不懂就留著看不懂的那個（資料庫會說是哪一列、哪一格）
+String _addMoney(String a, String b) {
+  if (a.isEmpty || b.isEmpty) return a.isEmpty ? b : a;
+  final x = double.tryParse(a), y = double.tryParse(b);
+  if (x == null || y == null) return x == null ? a : b;
+  return _fmt(x + y);
+}
+
+/// 兩列同一天的備註接起來（一樣的只留一個；資料庫最多 200 個字）
+String _joinNotes(String a, String b) {
+  if (a.isEmpty || b.isEmpty || a.split('；').contains(b)) return a.isEmpty ? b : a;
+  final s = '$a；$b';
+  return s.length <= 200 ? s : '${s.substring(0, 199)}…';
+}
+
+String _fmt(double v) => v == v.roundToDouble() ? v.round().toString() : v.toStringAsFixed(2);
+
 /// 第一個有「日期」和至少一個營收欄位的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
 /// cells：每一列每一格的文字（Excel 的日期格已經換成 2026-10-24）。
 /// [lines]：用自己分類的店（ops 0185），欄名照自己的收款方式、營收分類（範本的寫法）
 /// [mapping]：自己對應的欄位（不看表頭寫什麼）
+/// [payMap]：用自己分類的店，老闆選過的付款方式 → 收款方式（ops 0282）；檔案裡「LINE Pay」「街口」這種欄照它記
+/// [skipUnknown]：看不懂的欄不用（預覽照樣列出來），不停下來問
 RevenueImportTable readRevenueTable(List<List<String>> cells,
-    {RevenueLineSet lines = RevenueLineSet.empty, RevenueColumnMap? mapping}) {
-  final aliases = lines.inUse
-      ? <String, List<String>>{
-          'date': _headerAliases['date']!,
-          'guests': _headerAliases['guests']!,
-          for (final l in [...lines.pay, ...lines.sale]) '${l.kind}:${l.id}': [l.name],
-          'note': _headerAliases['note']!,
-        }
-      : _headerAliases;
+    {RevenueLineSet lines = RevenueLineSet.empty,
+    RevenueColumnMap? mapping,
+    Map<String, String> payMap = const {},
+    bool skipUnknown = false}) {
+  final aliases = _aliasesOf(lines);
   // 兩個欄位同名（例如收款方式和營收分類、或分類叫「備註」）就分不清楚該填哪一個：不讀，請先改名（Codex P2）
   if (lines.inUse) {
     final seen = <String, String>{};
@@ -215,37 +379,31 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
       }
     }
   }
-  bool isMoney(String k) => _moneyKeys.contains(k) || _isLineKey(k);
   int? head;
-  final col = <String, int>{};
+  final col = <String, List<int>>{}; // 項目 → 第幾欄（自己對應的可以好幾欄，加起來）
+  final loose = <int>{};
   if (mapping != null) {
     for (final e in mapping.columns.entries) {
-      if (col.containsKey(e.value)) {
-        return const RevenueImportTable([], '同一個項目對到兩欄，請每個項目只選一欄');
+      if (col.containsKey(e.value) && !_isMoneyKey(e.value)) {
+        return const RevenueImportTable([], '日期、來客數、退款和備註各只能選一欄，現在有一個選了兩欄');
       }
-      col[e.value] = e.key;
+      (col[e.value] ??= []).add(e.key);
     }
     if (!col.containsKey('date')) return const RevenueImportTable([], '請選哪一欄是日期');
-    if (!col.keys.any((k) => k == 'guests' || isMoney(k))) {
+    if (!col.keys.any((k) => k == 'guests' || _isMoneyKey(k))) {
       return const RevenueImportTable([], '請至少選一欄金額（現金、刷卡或營收分類）');
     }
     head = mapping.headerRow;
   }
   for (var i = 0; mapping == null && i < cells.length && i < 20; i++) {
-    final found = <String, int>{};
-    for (var c = 0; c < cells[i].length; c++) {
-      final h = _norm(cells[i][c]);
-      if (h.isEmpty) continue;
-      for (final e in aliases.entries) {
-        if (!found.containsKey(e.key) && e.value.any((a) => _norm(a) == h)) {
-          found[e.key] = c;
-          break;
-        }
-      }
-    }
-    if (found.containsKey('date') && found.keys.any((k) => k == 'guests' || isMoney(k))) {
+    final near = <int>{};
+    final found = _matchHeads(cells[i], aliases, loose: near);
+    if (found.values.contains('date') && found.values.any((k) => k == 'guests' || _isMoneyKey(k))) {
       head = i;
-      col.addAll(found);
+      for (final e in found.entries) {
+        (col[e.value] ??= []).add(e.key);
+      }
+      loose.addAll(near);
       break;
     }
   }
@@ -258,65 +416,169 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
           : '找不到「日期」和營收的欄位。可以按「自己對應欄位」選每一欄是什麼，或用範本、把第一列改成：日期、來客數、現金、刷卡、訂金、酒水、餐食',
     );
   }
+  final header = cells[head], body = cells.skip(head + 1).toList();
+  String cell(List<String> r, int c) => c < r.length ? r[c].trim() : '';
 
-  String at(List<String> r, String k) {
-    final c = col[k];
-    return c == null || c >= r.length ? '' : r[c].trim();
-  }
-
-  // 表頭認不得、底下卻有資料的欄位：不默默丟掉（例如「刷卡金額」沒對上，刷卡的錢就會少算），
-  // 要使用者改成範本的欄名，或在欄名前加「#」表示這欄不要
-  final mapped = col.values.toSet();
-  final width = cells.skip(head).fold<int>(0, (w, r) => r.length > w ? r.length : w);
-  final unknown = <String>[];
-  for (var c = 0; mapping == null && c < width; c++) {
-    if (mapped.contains(c)) continue;
-    final h = c < cells[head].length ? cells[head][c].trim() : '';
-    if (_ignoredHeader(h)) continue;
-    final hasData = cells.skip(head + 1).any((r) => c < r.length && r[c].trim().isNotEmpty);
-    if (!hasData) continue;
-    unknown.add(h.isEmpty ? '第 ${columnLetter(c)} 欄（沒有欄名）' : '「$h」（第 ${columnLetter(c)} 欄）');
-  }
-  if (unknown.isNotEmpty) {
-    return RevenueImportTable(
-      const [],
-      '這幾欄看不懂：${unknown.join('、')}。'
-      '可以按「自己對應欄位」選每一欄是什麼；或把欄名改成範本的寫法（${names ?? '日期、來客數、現金、刷卡、AE、訂金、酒水、餐食、專案…'}），'
-      '不要的欄位在欄名前加「#」或整欄刪掉，再選一次檔案',
-    );
+  // 底下有資料、表頭卻沒對到的欄位：星期、合計這種算得出來的略過（預覽會列出來）；付款方式照名字、之前選過的記；
+  // 其他的不默默丟掉（例如「刷卡手續費」沒對上），先問使用者要不要；欄名前加「#」＝這欄不要
+  final mapped = {for (final c in col.values) ...c};
+  final width = [header, ...body].fold<int>(0, (w, r) => r.length > w ? r.length : w);
+  final hasSale = col.keys.any(_isSaleKey);
+  final own = lines.inUse ? ownPayNames(lines, payMap) : const <String>{};
+  final unknown = <String>[], unused = <String>[];
+  final methodCols = <int>[], totalCols = <int>[];
+  for (var c = 0; c < width; c++) {
+    if (mapped.contains(c) || !body.any((r) => cell(r, c).isNotEmpty)) continue;
+    final h = cell(header, c), k = _headKey(h);
+    final where = h.isEmpty ? '第 ${columnLetter(c)} 欄（沒有欄名）' : '「$h」（第 ${columnLetter(c)} 欄）';
+    final total = _totalHeads.contains(k) || _totalHeads.contains(_norm(h).replaceAll(RegExp('[（）()]'), '')) || (hasSale && _salesHeads.contains(k));
+    if (total) totalCols.add(c);
+    if (mapping != null || _ignoredHeader(h) || _derivedHeads.contains(k) || total) {
+      unused.add(h.isEmpty ? '第 ${columnLetter(c)} 欄' : h.replaceFirst(RegExp(r'^[#＃]\s*'), ''));
+    } else if (lines.inUse && isPayColumn(h, own: own) && !mapped.any((x) => _norm(cell(header, x)) == _norm(h))) {
+      methodCols.add(c); // 跟已經對到的欄同名（第二個「現金」）不知道是什麼，不加進去
+    } else if (skipUnknown) {
+      unused.add(h.isEmpty ? '第 ${columnLetter(c)} 欄' : h);
+    } else {
+      unknown.add(where);
+    }
   }
 
   final rows = <RevenueImportRow>[];
+  final methods = <Map<String, double>>[]; // 跟 rows 同一個順序：付款方式 → 金額
+  final badMethods = <Map<String, String>>[]; // 付款方式那一格看不懂的字
   final skipped = <ImportIssue>[];
-  for (var i = head + 1; i < cells.length; i++) {
-    final r = cells[i];
+  final at = <String, int>{}; // 日期 → 在 rows 的第幾個
+  final merged = <String, List<int>>{}; // 同一天有好幾列：日期 → 檔案裡的列號
+  var paySum = 0.0, saleSum = 0.0, totalSum = 0.0;
+  final off = <int, int>{}; // 合計欄 → 跟帶進來的對不上的有幾列
+  for (var i = 0; i < body.length; i++) {
+    final r = body[i], line = head + i + 2;
     if (r.every((v) => v.trim().isEmpty)) continue;
-    final rawDate = at(r, 'date');
+    String one(String k) => cell(r, col[k]!.first);
+    final rawDate = one('date');
     if (_totalWords.contains(_norm(rawDate))) {
-      skipped.add(ImportIssue(i + 1, '合計列'));
+      skipped.add(ImportIssue(line, '合計列'));
       continue;
     }
-    rows.add(
-      RevenueImportRow(
-        line: i + 1,
-        date: normDate(rawDate),
-        values: {
-          for (final k in col.keys)
-            if (k == 'guests')
-              k: normGuests(at(r, k))
-            else if (k == 'note')
-              k: at(r, k)
-            else if (k != 'date')
-              k: normMoney(at(r, k)),
-        },
-      ),
+    final values = <String, String>{
+      for (final k in col.keys)
+        if (k == 'guests')
+          k: normGuests(one(k))
+        else if (k == 'note')
+          k: one(k)
+        else if (k == 'refund')
+          k: normMoney(one(k)).replaceFirst('-', '') // 有的報表退款寫成負的
+        else if (k != 'date')
+          k: [for (final c in col[k]!) normMoney(cell(r, c))].reduce(_addMoney),
+    };
+    final paid = <String, double>{};
+    final bad = <String, String>{};
+    for (final c in methodCols) {
+      final name = cell(header, c), text = normMoney(cell(r, c));
+      final v = text.isEmpty ? 0.0 : double.tryParse(text);
+      if (v == null) {
+        bad[name] = text;
+      } else {
+        paid[name] = (paid[name] ?? 0) + v;
+      }
+    }
+    final row = RevenueImportRow(line: line, date: normDate(rawDate), values: values);
+    final pay = row.received + paid.values.fold(0.0, (a, b) => a + b);
+    paySum += pay;
+    saleSum += row.sold;
+    for (final c in totalCols) {
+      final t = double.tryParse(normMoney(cell(r, c)));
+      if (t == null) continue;
+      if (c == totalCols.first) totalSum += t;
+      if (![pay, row.sold, pay - row.refund, row.sold - row.refund].any((x) => (x - t).abs() < 1)) off[c] = (off[c] ?? 0) + 1;
+    }
+    // 同一天有好幾列（午餐、晚餐分開記）：加起來變一天。原本第二列會被資料庫當成重複略過
+    final had = RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(row.date) ? at[row.date] : null;
+    if (had == null) {
+      at[row.date] = rows.length;
+      rows.add(row);
+      methods.add(paid);
+      badMethods.add(bad);
+      continue;
+    }
+    (merged[row.date] ??= [rows[had].line]).add(line);
+    final before = rows[had];
+    rows[had] = RevenueImportRow(line: before.line, date: row.date, values: {
+      for (final k in before.values.keys)
+        k: k == 'note' ? _joinNotes(before.v(k), row.v(k)) : _addMoney(before.v(k), row.v(k)),
+    });
+    for (final e in paid.entries) {
+      methods[had][e.key] = (methods[had][e.key] ?? 0) + e.value;
+    }
+    badMethods[had].addAll(bad);
+  }
+
+  // 自己匯出的檔案一定照範本讀；其他的看分類是不是整天的營業額（只有一欄「服務費」的 POS 日報表不算有分類）
+  final heads = {for (final h in header) _headKey(h)};
+  final ownExport = const {'收款合計', '來源', '星期'}.every(heads.contains);
+  final base = totalSum > 0 ? totalSum : paySum;
+  final worst = off.isEmpty ? null : off.entries.reduce((a, b) => b.value > a.value ? b : a);
+  String day(String d) => d.length == 10 ? '${int.parse(d.substring(5, 7))}/${int.parse(d.substring(8))}' : d;
+  final info = RevenueImportInfo(
+    unused: unused,
+    unknown: unknown,
+    categories: hasSale && (ownExport || base <= 0 || saleSum * 2 >= base),
+    hasTotal: totalCols.isNotEmpty,
+    mergedDays: merged.length,
+    notes: [
+      if (loose.isNotEmpty)
+        [for (final c in loose) '「${cell(header, c)}」記在${_targetName(col.entries.firstWhere((e) => e.value.contains(c)).key, lines)}'].join('、'),
+      if (merged.isNotEmpty)
+        '有 ${merged.length} 天在檔案裡分成好幾列，已經加總（${merged.entries.take(3).map((e) => '${day(e.key)} 是第 ${e.value.join('、')} 列').join('；')}'
+            '${merged.length > 3 ? '…' : ''}）。不是分時段記的話，請檢查日期有沒有打錯',
+      if (worst != null)
+        '有 ${worst.value} 天檔案的「${cell(header, worst.key)}」跟帶進來的金額不一樣，可能有一欄沒帶到或填錯',
+      if (!hasSale && paySum > 0) '檔案沒有營收分類：成本率會算不出來，匯入後可以到營收頁補',
+      if (!col.containsKey('guests')) '檔案沒有來客數：匯入後到營收頁補，客單價才算得出來',
+    ],
+  );
+
+  if (unknown.isNotEmpty) {
+    return RevenueImportTable(
+      const [],
+      '${unknown.join('、')}。'
+      '用不到就按「這幾欄不用」，其他的照樣帶進來；要用的按「自己對應欄位」選它是什麼。',
+      const [],
+      const [],
+      const [],
+      info,
     );
   }
   if (rows.isEmpty && skipped.isEmpty) {
     return const RevenueImportTable([], '表頭下面沒有任何一天的營收');
   }
-  return RevenueImportTable(rows, null, skipped, [for (final k in col.keys) k]);
+
+  // 付款方式對到收款方式（ops 0282）；有對不到的先請老闆選
+  final m = methodCols.isEmpty ? null : mapPayMethods({for (var i = 0; i < rows.length; i++) '$i': methods[i]}, lines, payMap);
+  if (m != null && unmatchedPay(m.uses).isNotEmpty) {
+    return RevenueImportTable(const [], unmatchedPayText(m.uses), skipped, const [], m.uses, info);
+  }
+  if (m != null) {
+    for (var i = 0; i < rows.length; i++) {
+      final v = {...rows[i].values};
+      for (final e in m.byDay['$i']!.entries) {
+        v['pay:${e.key}'] = _addMoney(v['pay:${e.key}'] ?? '', _fmt(e.value));
+      }
+      for (final e in badMethods[i].entries) {
+        final id = resolvePayLine(e.key, lines, payMap).$1;
+        if (id != null) v['pay:$id'] = e.value;
+      }
+      rows[i] = RevenueImportRow(line: rows[i].line, date: rows[i].date, values: v);
+    }
+  }
+  return RevenueImportTable(rows, null, skipped, [for (final k in col.keys) k], m?.uses ?? const [], info);
 }
+
+/// 項目給人看的名字（「sale:<id>」→ 餐點）
+String _targetName(String key, RevenueLineSet lines) => _isLineKey(key)
+    ? lines.byId(key.substring(key.indexOf(':') + 1))?.name ?? ''
+    : [...revenueImportTargets(multi: true, lines: lines), ('refund', '退款／折讓')].firstWhere((t) => t.$1 == key, orElse: () => (key, key)).$2;
 
 // ---------- iCHEF「小結／關帳」報表（#32，三份報告 2026-12-04：已經用 POS 的店每天要重打一次營收） ----------
 // iCHEF 後台 → 小結／關帳 → 選日期區間 → 下載報表。第一列是表頭：

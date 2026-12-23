@@ -10,6 +10,7 @@ import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/revenue_stats.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/unsaved_guard.dart';
@@ -702,8 +703,8 @@ class _RevenueTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final multi = isMultiLineStore(storeId);
-    // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）
-    final avg = e.guests > 0 ? (multi ? e.drinks + e.food + e.project : e.received) / e.guests : null;
+    // 小城外的客單＝調酒收入 ÷ 來客數（與小城外 Excel 相同）；其他用扣掉退款的營收，跟總覽一樣（測試報告 C-16）
+    final avg = ticketOf([e], multi: multi);
     final amounts = e.lines ?? const <String, double>{};
     final useLines = lines.inUse && e.lines != null;
     final d = _dayCheck(e, lines, storeId);
@@ -832,11 +833,9 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
     for (final e in _pick()) {
       rows[e.bizDate.weekday - 1].add(e);
     }
-    final avg = <double?>[];
-    for (final r in rows) {
-      // 扣掉退款／折讓，跟月合計同一個算法（程式碼檢查 AC-37，2026-12-22）
-      avg.add(r.isEmpty ? null : r.fold<double>(0, (a, e) => a + e.received - e.refundTotal) / r.length);
-    }
+    // 扣掉退款／折讓，跟月合計同一個算法（程式碼檢查 AC-37，2026-12-22）；來客只除以有填的天數
+    final stats = [for (final r in rows) r.isEmpty ? null : weekdayStat(r, multi: widget.multi)];
+    final avg = [for (final s in stats) s?.avg];
     final best = avg.whereType<double>().fold<double>(0, (a, v) => v > a ? v : a);
     final head = TextStyle(color: AppColors.muted, fontSize: AppType.small);
     const cell = TextStyle(fontSize: AppType.small, fontFeatures: [FontFeature.tabularFigures()]);
@@ -918,12 +917,9 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                   ],
                 ]);
               }
-              final guests = r.fold<int>(0, (a, e) => a + e.guests);
-              // 客單只算有填來客那幾天（CR-AC-38，同資料庫 0208、匯出）
-              final base = r.fold<double>(
-                  0, (a, e) => a + (e.guests > 0 ? (widget.multi ? e.drinks + e.food + e.project : e.received - e.refundTotal) : 0));
+              final s = stats[i]!;
               final top = avg[i] == best && best > 0;
-              return Row(children: [
+              return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 SizedBox(
                   width: 44,
                   child: Text('週${_names[i]}',
@@ -938,11 +934,16 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
                 if (!widget.noGuests) ...[
                   SizedBox(
                       width: 64,
-                      child: Text('${countText(guests / r.length)} 位',
-                          textAlign: TextAlign.right, style: cell)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                        Text(s.guests == null ? '—' : '${countText(s.guests!)} 位', textAlign: TextAlign.right, style: cell),
+                        // 沒填來客的日子不算進平均，寫出來免得看起來人少（測試報告 C-17）
+                        if (s.missing > 0)
+                          Text('${s.missing} 天沒填',
+                              style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, fontFeatures: tabular)),
+                      ])),
                   SizedBox(
                     width: 72,
-                    child: Text(guests > 0 ? ntd((base / guests).round()) : '—', textAlign: TextAlign.right, style: cell),
+                    child: Text(s.ticket == null ? '—' : ntd(s.ticket!.round()), textAlign: TextAlign.right, style: cell),
                   ),
                 ],
               ]);
@@ -955,7 +956,7 @@ class _WeekdayStatsState extends State<_WeekdayStats> {
           text: '粗體是平均最高的那天',
           detail: widget.noGuests
               ? '平均營業額＝該星期幾每天的平均。'
-              : '平均營業額、來客＝該星期幾每天的平均；客單＝${widget.multi ? '酒吧收入' : '營業額'}合計 ÷ 來客合計。',
+              : '平均營業額＝該星期幾每天的平均；來客、客單只算有填來客的日子；客單＝${widget.multi ? '酒吧收入' : '營業額'}合計 ÷ 來客合計。',
         ),
       ]),
     );
@@ -1008,6 +1009,9 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
   bool get _useLines => _lineSet.inUse;
   RevenueEntry? _existing; // 這一天已有的紀錄（修改模式）
   double? _ichefCash; // 小城外這天的 iCHEF 現金（沒有 iCHEF 資料是 null），見 _cashAuto
+  // 那天從收銀機拿現金付的貨款（ops 0361，只有公版）：應有現金扣掉；讀不到要說，不然會被當成短收
+  DrawerOut? _drawerOut;
+  bool _drawerFailed = false;
   String? _ichefError; // 讀 iCHEF 現金失敗（跟「沒有 iCHEF 資料」不同）：不能儲存，要重試
   bool _ichefRetrying = false;
   String? _savedCheck; // 存檔後讀回來，資料庫算出的數字跟畫面不同時的說明
@@ -1106,7 +1110,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       if (widget.entry != null) {
         if (!await _ensureLines(widget.entry!, _dayGen)) return;
         _fill(widget.entry!);
-        await _loadIchefCash(widget.entry!.bizDate);
+        await Future.wait([_loadIchefCash(widget.entry!.bizDate), _loadDrawer(widget.entry!.bizDate)]);
         _start = _snap();
       } else {
         final d = widget.startDate ?? await AppScope.of(context).repo.businessDate(widget.membership.storeId);
@@ -1145,9 +1149,25 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
       _refund.text = ''; // 不能帶到別天，不然同一筆退款會扣兩次（Codex P1）
       _refundCash = false;
     }
-    await _loadIchefCash(d);
+    await Future.wait([_loadIchefCash(d), _loadDrawer(d)]);
     _start = _snap();
     if (mounted) setState(() {});
+  }
+
+  /// 那天從收銀機拿現金付了多少貨款（ops 0361，測試報告 2026-12-23 C-08）
+  Future<void> _loadDrawer(DateTime d) async {
+    if (!AppConfig.selfSignup || !_useLines) return;
+    final gen = _dayGen;
+    DrawerOut? out;
+    var failed = false;
+    try {
+      out = (await AppScope.of(context).repo.drawerCashDays(widget.membership.storeId, d, d)).values.firstOrNull;
+    } catch (_) {
+      failed = true;
+    }
+    if (_stale(gen)) return;
+    _drawerOut = out;
+    _drawerFailed = failed;
   }
 
   /// 只有小城外需要：有 iCHEF 的日子現金自動算。
@@ -1250,6 +1270,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
           posRefundCash: _existing?.posRefundCash ?? 0,
           // 收銀機那格（現金）才有應有現金；沒有現金收款方式的店不會打勾
           refundCash: _refundCash && _lineSet.drawerLine != null ? _refundAmount : 0,
+          drawer: _drawerOut,
           updatedAt: _existing?.updatedAt,
         )
       : RevenueEntry(
@@ -1287,9 +1308,8 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
     );
   }
 
-  /// 客單價（小城外＝調酒收入÷來客數；其他＝收款合計÷來客數，與列表、總覽一致）
-  int? _avgOf(RevenueEntry d) =>
-      d.guests > 0 ? ((_multi ? d.drinks + d.food + d.project : d.received) / d.guests).round() : null;
+  /// 客單價（小城外＝調酒收入÷來客數；其他＝扣掉退款的營收÷來客數，與列表、總覽一致）
+  int? _avgOf(RevenueEntry d) => ticketOf([d], multi: _multi)?.round();
 
   Future<bool> _confirm(String title, String body) async =>
       await showDialog<bool>(
@@ -1686,7 +1706,7 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             decoration: InputDecoration(labelText: diff == null ? '應有現金' : (diff > 0 ? '溢收' : diff < 0 ? '短收' : '現金對得上'),
                 border: InputBorder.none, filled: false),
             child: Text(
-              diff == null ? ntd(d.cashExpected ?? 0) : ntd(diff.abs()),
+              diff == null ? ntd(d.cashDue ?? 0) : ntd(diff.abs()),
               style: TextStyle(
                   fontSize: AppType.title,
                   fontFeatures: tabular,
@@ -1694,6 +1714,16 @@ class _RevenueFormScreenState extends State<RevenueFormScreen> {
             ),
           ),
         ),
+        // 退現金給客人、拿現金付貨款：寫出應有現金怎麼算的，才知道不是自己點錯（ops 0361）
+        if (cashDueText(d, drawer: drawer.name) case final t?) ...[
+          const SizedBox(height: 4),
+          Text(t, key: const Key('cash-due'), style: muted.copyWith(color: AppColors.text, fontFeatures: tabular)),
+        ],
+        if (_drawerFailed) ...[
+          const SizedBox(height: 4),
+          Text('讀不到這天的現金進貨。有從收銀機拿錢付貨款的話，應有現金還要再扣掉。',
+              key: const Key('drawer-failed'), style: muted.copyWith(color: AppColors.warn)),
+        ],
         const SizedBox(height: 4),
         // 原本寫「實收現金」，欄位叫「實點現金」；也沒說要先扣找零金（操作驗收 2026-12-22）
         Text('打烊點抽屜的錢，先扣掉備用的找零金。跟「${drawer.name}」差多少會記成短收或溢收，算進本月損益。', style: muted),

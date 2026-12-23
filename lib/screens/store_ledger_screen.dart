@@ -762,7 +762,7 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                   [
                     '${countText(count)} 筆進貨',
                     if (open > 0) sw('${countText(open)} 筆還沒核銷'),
-                    if (on && v.paid) '已匯款',
+                    if (on && v.paid) _paidText(d, v),
                   ].join('・'),
                   style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
               if (note.isNotEmpty)
@@ -772,6 +772,17 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
         ),
       ),
     ]);
+  }
+
+  /// 匯過之後廠商又補一張單：帳務這裡也要看得到還差多少（測試報告 C-21：原本只寫「已匯款」）。
+  /// 好幾家一起匯的，差的是整組的，不寫金額免得每一家都看成自己差那麼多
+  String _paidText(_LedgerData d, VendorTick v) {
+    final owed = [
+      for (final i in d.payables ?? const <PayableItem>[])
+        if (i.kind == 'vendor' && i.name == (v.payee ?? v.vendor)) i.owed
+    ].fold(0.0, (a, b) => a + b);
+    if (owed <= 0) return '已匯款';
+    return d.ticks!.isMerged(v) ? '已匯款，還要補匯' : '已匯款，還差 ${ntd(owed)}';
   }
 
   /// 第二行要講的事（true＝要處理，用提醒色）
@@ -800,9 +811,8 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
 
   Widget _payablesCard(_LedgerData d, {bool updating = false}) {
     final items = d.payables;
-    final unpaid =
-        items?.where((i) => !i.paid).toList() ?? const <PayableItem>[];
-    final sum = unpaid.fold(0.0, (a, i) => a + i.amount);
+    // 匯過之後又多出來的也算還沒匯（跟待匯款頁同一個算法）
+    final t = PayablesTotal.of(items ?? const []);
     return Card(
       key: const Key('ledger-payables'),
       margin: _cardMargin,
@@ -835,9 +845,9 @@ class _StoreLedgerScreenState extends State<StoreLedgerScreen> {
                             ? '讀不到待匯款'
                             : items.isEmpty
                                 ? '目前還沒有列入的款項'
-                                : unpaid.isEmpty
+                                : t.unpaidCount == 0
                                 ? '清單內的款項已匯'
-                                : '還沒匯 ${unpaid.length} 筆・${ntd(sum)}',
+                                : '還沒匯 ${t.unpaidCount} 筆・${ntd(t.unpaid)}',
                         style: TextStyle(
                             color: AppColors.muted, fontSize: AppType.small)),
                     if ((d.ticks?.rows.where((v) => !_ticked(v)).length ?? 0) case final n when n > 0)

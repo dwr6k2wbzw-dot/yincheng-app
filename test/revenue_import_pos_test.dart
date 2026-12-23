@@ -286,8 +286,13 @@ void main() {
       expect(
           readRevenueTable(cells,
               mapping: const RevenueColumnMap(
-                  1, {0: 'date', 1: 'cash', 2: 'cash'})).problem,
+                  1, {0: 'date', 1: 'cash', 3: 'guests', 4: 'guests'})).problem,
           contains('兩欄'));
+      // 金額可以好幾欄選同一個（LINE Pay、街口都記在行動支付），加起來
+      final sum = readRevenueTable(cells,
+          mapping: const RevenueColumnMap(1, {0: 'date', 1: 'cash', 2: 'cash'}));
+      expect([for (final r in sum.rows) r.v('cash')], ['8000', '6000']);
+      expect(sum.info.unused, ['客人', '總計', '說明'], reason: '沒選的列出來');
     });
 
     test('可以選的項目照範本順序；用自己分類的店照自己的分類', () {
@@ -300,7 +305,7 @@ void main() {
         RevenueLine(id: 's1', kind: 'sale', name: '飲品', bucket: 'drink'),
       ]);
       expect(revenueImportTargets(multi: false, lines: lines).map((t) => t.$1),
-          ['date', 'guests', 'pay:p1', 'sale:s1', 'note']);
+          ['date', 'guests', 'pay:p1', 'sale:s1', 'refund', 'note']);
     });
   });
 }

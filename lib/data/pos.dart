@@ -839,6 +839,9 @@ class PosOrder {
 
   /// 收款那天（營業日；ops 0278 paid_biz_date）：今日收款照這個算
   final DateTime? paidBizDate;
+
+  /// 退款那天（營業日）：今天退昨天的單，錢從今天扣（跟每日營收、日結同一套）
+  final DateTime? refundBizDate;
   final DateTime? paidAt;
   final int number;
   final String source; // qr／counter／phone
@@ -878,6 +881,7 @@ class PosOrder {
     required this.id,
     required this.bizDate,
     this.paidBizDate,
+    this.refundBizDate,
     this.paidAt,
     required this.number,
     this.source = 'counter',
@@ -918,6 +922,7 @@ class PosOrder {
       id: r['id'] as String,
       bizDate: DateTime.parse(r['biz_date'] as String),
       paidBizDate: r['paid_biz_date'] == null ? null : DateTime.parse(r['paid_biz_date'] as String),
+      refundBizDate: r['refund_biz_date'] == null ? null : DateTime.parse(r['refund_biz_date'] as String),
       paidAt: ts('paid_at'),
       number: (r['number'] as num).toInt(),
       source: r['source'] as String? ?? 'counter',
@@ -1007,7 +1012,7 @@ class PosOrder {
 
   /// 改了折扣之後的這張單（收款視窗先換上新的應收，不用等清單重讀）
   PosOrder withDiscount(PosDiscount? rule, int off, int newTotal, String? version) => PosOrder(
-      id: id, bizDate: bizDate, paidBizDate: paidBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
+      id: id, bizDate: bizDate, paidBizDate: paidBizDate, refundBizDate: refundBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: newTotal, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: lines, updatedAt: updatedAt, updatedAtRaw: version ?? updatedAtRaw, clientKey: clientKey,
@@ -1015,7 +1020,7 @@ class PosOrder {
 
   /// 有一樣做好、又點回來（看單上打勾）：先換畫面，不等資料庫
   PosOrder withLines(List<PosOrderLine> next) => PosOrder(
-      id: id, bizDate: bizDate, paidBizDate: paidBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
+      id: id, bizDate: bizDate, paidBizDate: paidBizDate, refundBizDate: refundBizDate, paidAt: paidAt, number: number, source: source, dine: dine, tableName: tableName,
       status: status, makeStatus: makeStatus, payStatus: payStatus, payMethod: payMethod, total: total, itemCount: itemCount, note: note,
       guestName: guestName, phoneTail: phoneTail, cashReceived: cashReceived, parentId: parentId, createdAt: createdAt, editedAt: editedAt,
       cancelReason: cancelReason, lines: next, updatedAt: updatedAt, updatedAtRaw: updatedAtRaw, clientKey: clientKey,
@@ -1168,17 +1173,27 @@ bool posCheckoutRejected(Object error, {bool retry = false}) {
   return RegExp(r'POS_(ITEMS|SOLD_OUT|GUEST|PRICE|PAY|CASH_LINE|STATE|OFF)：').hasMatch(text);
 }
 
-/// 今天收了多少（已收的、沒退款的）：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；
-/// 跟每日營收同一套，GPT CR-POS-17）；讀不到收款日的舊資料照下單那天
+/// 今天淨收多少：櫃檯右上角「今日 \$534」。照收款那天算（昨天下單、今天收的算今天；跟每日營收同一套，GPT CR-POS-17），
+/// 今天退的扣掉——退的是昨天的單也從今天扣，跟點進去的「淨收」同一個數字（測試報告 2026-12-23 E-11：外面寫 85、裡面寫 −180）。
+/// 讀不到收款日的舊資料照下單那天；讀不到退款日的當成同一天退（不算）
 int todayPaidTotal(List<PosOrder> all, DateTime bizToday) {
-  final day = DateTime(bizToday.year, bizToday.month, bizToday.day);
+  bool today(DateTime? d) => d != null && d.year == bizToday.year && d.month == bizToday.month && d.day == bizToday.day;
   var sum = 0;
   for (final o in all) {
-    final d = o.paidBizDate ?? o.bizDate;
-    if (o.isPaid && DateTime(d.year, d.month, d.day) == day) sum += o.total;
+    if (o.isPaid) {
+      if (today(o.paidBizDate ?? o.bizDate)) sum += o.total;
+    } else if (o.payStatus == 'refunded' && o.refundBizDate != null) {
+      if (today(o.paidBizDate ?? o.bizDate)) sum += o.total;
+      if (today(o.refundBizDate)) sum -= o.total;
+    }
   }
   return sum;
 }
+
+/// 日結大字下面那行「38 張已收・退款的已經扣掉」：退款、還沒收的下面各有一行，這裡不再混在一起
+/// （測試報告 E-08：退了 2 張、2 張還沒收，原本寫「40 張已收・共 40 張單」）
+String posDayCountText(PosDaySummary s) =>
+    '${s.receivedCount ?? s.paidCount} 張已收${s.refundCount > 0 ? '・退款的已經扣掉' : ''}';
 
 /// 日結的現金：收進來、找出去、退出去（退款）、淨收（GPT CR-POS-22：原本把退款算成找零）
 ({int received, int change, int refund, int net}) posDayCash(PosDaySummary s) {
@@ -1254,6 +1269,9 @@ class PosDaySummary {
   final int cancelled;
   final int paid;
   final int paidCount;
+
+  /// 這天收的、扣掉同一天退掉的張數（ops 0361；舊資料庫沒有＝null，照舊用 [paidCount]）
+  final int? receivedCount;
   final Map<String, int> byMethod;
   final int refunded;
   final int refundCount;
@@ -1277,6 +1295,7 @@ class PosDaySummary {
     this.cancelled = 0,
     this.paid = 0,
     this.paidCount = 0,
+    this.receivedCount,
     this.byMethod = const {},
     this.refunded = 0,
     this.refundCount = 0,
@@ -1297,6 +1316,7 @@ class PosDaySummary {
         cancelled: (j['cancelled'] as num?)?.toInt() ?? 0,
         paid: (j['paid'] as num?)?.toInt() ?? 0,
         paidCount: (j['paid_count'] as num?)?.toInt() ?? 0,
+        receivedCount: (j['received_count'] as num?)?.toInt(),
         byMethod: {
           for (final e in ((j['by_method'] as Map?) ?? const {}).entries)
             e.key as String: (e.value as num).toInt()
@@ -1604,7 +1624,7 @@ DateTime? posDeltaSince(List<PosOrder> list) {
   return max?.subtract(const Duration(seconds: 10));
 }
 
-/// 把有變動的單換進清單：同一張換新的；留下還沒結束的和今天的；照建立時間排
+/// 把有變動的單換進清單：同一張換新的；留下還沒結束的、今天的、今天收款或退款的；照建立時間排
 List<PosOrder> mergePosOrders(List<PosOrder> old, List<PosOrder> changed, DateTime bizToday) {
   final byId = {for (final o in old) o.id: o};
   for (final o in changed) {
@@ -1612,13 +1632,10 @@ List<PosOrder> mergePosOrders(List<PosOrder> old, List<PosOrder> changed, DateTi
     if (had?.updatedAt != null && o.updatedAt != null && o.updatedAt!.isBefore(had!.updatedAt!)) continue;
     byId[o.id] = o;
   }
-  final day = DateTime(bizToday.year, bizToday.month, bizToday.day);
+  bool today(DateTime? d) => d != null && d.year == bizToday.year && d.month == bizToday.month && d.day == bizToday.day;
   return [
     for (final o in byId.values)
-      if (o.isOpen ||
-          DateTime(o.bizDate.year, o.bizDate.month, o.bizDate.day) == day ||
-          (o.paidBizDate != null && DateTime(o.paidBizDate!.year, o.paidBizDate!.month, o.paidBizDate!.day) == day))
-        o
+      if (o.isOpen || today(o.bizDate) || today(o.paidBizDate) || today(o.refundBizDate)) o
   ]..sort((a, b) {
       final c = a.createdAt.compareTo(b.createdAt);
       return c != 0 ? c : a.id.compareTo(b.id);

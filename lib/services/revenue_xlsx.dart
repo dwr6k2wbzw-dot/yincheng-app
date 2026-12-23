@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import '../data/models.dart';
 import '../data/revenue_import.dart';
+import '../data/revenue_stats.dart';
 
 /// 營收搬家（ops 0168）：匯入範本、匯出每日營收＋月份彙總。
 /// 讀 .xlsx 共用訂位搬家的 readXlsxCells（reservation_xlsx.dart）。
@@ -112,7 +113,8 @@ Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
     '來客數：整數，可以空白。',
     '收款方式（${pay.map((l) => l.name).join('、')}）：收到的錢，收款合計＝這幾欄加起來。空白＝0；可以寫 12,345 或 NT\$12,345。',
     '營收分類（${sale.map((l) => l.name).join('、')}）：賣了什麼（成本率用）。加起來跟收款合計對不上只會提醒，照樣匯入。',
-    '欄名要跟 App 裡「收款方式與營收分類」的名字一樣；改過名字請重新下載範本。',
+    '欄名跟 App 裡「收款方式與營收分類」的名字一樣就好，後面多寫「收入」「金額」也認得；合計、星期這種欄會自動略過。',
+    '有另外記退款的話，自己加一欄「退款／折讓」：會從營收扣掉，收款方式照填扣掉之前收到的錢。',
     '備註：最多 200 個字。',
     '',
     '已經有營收的日子（App 登記過、之前匯入過）會自動略過、不會蓋掉；全部是 0 的日子（公休）也會略過。',
@@ -132,6 +134,9 @@ Uint8List _lineTemplate(RevenueLineSet lines, String d1, String d2) {
 
 /// 客單＝分子（收款合計；小城外是酒吧收入）÷ 來客數，四捨五入到元；沒有來客就空白
 CellValue _ticket(double amount, int guests) => guests > 0 ? IntCellValue((amount / guests).round()) : TextCellValue('');
+
+/// 有退款的檔案，收款合計後面多兩欄：退款／折讓、扣掉以後的營收（跟 App 的營收頁、總覽同一個數字）
+const revenueRefundCol = '退款／折讓', revenueNetCol = '營收（扣掉退款）';
 
 CellValue _money(double v) =>
     v == v.roundToDouble() ? IntCellValue(v.round()) : DoubleCellValue(v);
@@ -303,16 +308,22 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
   }
   final pay = lines.shown('pay', totals), sale = lines.shown('sale', totals);
   double amt(RevenueEntry e, RevenueLine l) => e.lines?[l.id] ?? 0;
+  // 退款／折讓（手記的＋點單隔天退的）：原本整份檔案沒有，合計比 App 多，交給會計會多報（測試報告 2026-12-23 C-13、E-12）
+  final refunds = rows.any((e) => e.refundTotal != 0);
   final excel = Excel.createExcel();
   excel.rename('Sheet1', '每日營收');
   final sh = excel['每日營收'];
-  // 客單（修改清單 #45 實測 2026-12-05：清單、總覽都有客單，匯出卻沒有）＝收款合計 ÷ 來客數，跟清單、總覽同一個算法；沒有來客就空白
-  final cols = ['日期', '星期', '來客數', '客單', for (final l in pay) l.name, '收款合計', for (final l in sale) l.name, '備註', '來源'];
+  // 客單（修改清單 #45 實測 2026-12-05：清單、總覽都有客單，匯出卻沒有）＝扣掉退款的營收 ÷ 來客數，跟清單、總覽同一個算法；沒有來客就空白
+  final cols = [
+    '日期', '星期', '來客數', '客單', for (final l in pay) l.name, '收款合計', if (refunds) ...[revenueRefundCol, revenueNetCol],
+    for (final l in sale) l.name, '備註', '來源', //
+  ];
   for (var c = 0; c < cols.length; c++) {
     sh.setColumnWidth(c, switch (cols[c]) {
       '日期' => 12,
       '星期' => 6,
       '備註' => 26,
+      revenueNetCol => 18,
       _ => 11,
     });
   }
@@ -326,18 +337,22 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
       TextCellValue(day.format(e.bizDate)),
       TextCellValue(wd[e.bizDate.weekday - 1]),
       IntCellValue(e.guests),
-      _ticket(e.received, e.guests),
+      _ticket(e.received - e.refundTotal, e.guests),
       for (final l in pay) _money(amt(e, l)),
       _money(e.received),
+      if (refunds) ...[_money(e.refundTotal), _money(e.received - e.refundTotal)],
       for (final l in sale) _money(amt(e, l)),
       TextCellValue(e.note ?? ''),
       TextCellValue(_source(e)),
     ]);
   }
   final ms = excel['月份彙總'];
-  final mcols = ['月份', '營業天數', '來客數', '客單', '收款合計', for (final l in pay) l.name, for (final l in sale) l.name, '平均每天'];
+  final mcols = [
+    '月份', '營業天數', '來客數', '客單', '收款合計', if (refunds) ...[revenueRefundCol, revenueNetCol],
+    for (final l in pay) l.name, for (final l in sale) l.name, '平均每天', //
+  ];
   for (var c = 0; c < mcols.length; c++) {
-    ms.setColumnWidth(c, c == 0 ? 10 : 11);
+    ms.setColumnWidth(c, c == 0 ? 10 : (mcols[c] == revenueNetCol ? 18 : 11));
   }
   _row(ms, 0, [for (final c in mcols) TextCellValue(c)], style: _head);
   final byMonth = <DateTime, List<RevenueEntry>>{};
@@ -349,19 +364,21 @@ Uint8List _lineXlsx(List<RevenueEntry> rows, RevenueLineSet lines) {
     final list = m.value;
     final days = list.where((e) => e.received != 0 || e.detailTotal != 0 || e.guests != 0).length;
     final received = list.fold<double>(0, (a, e) => a + e.received);
+    final refund = list.fold<double>(0, (a, e) => a + e.refundTotal);
     final guests = list.fold<int>(0, (a, e) => a + e.guests);
     // 客單只算有填來客那幾天（第四份報告 Q11，同資料庫 0208）
-    final ticketBase = list.fold<double>(0, (a, e) => a + (e.guests > 0 ? e.received : 0));
+    final ticket = ticketOf(list);
     double sum(RevenueLine l) => list.fold<double>(0, (a, e) => a + amt(e, l));
     _row(ms, r++, [
       TextCellValue(DateFormat('yyyy-MM').format(m.key)),
       IntCellValue(days),
       IntCellValue(guests),
-      _ticket(ticketBase, guests),
+      ticket == null ? TextCellValue('') : IntCellValue(ticket.round()),
       _money(received),
+      if (refunds) ...[_money(refund), _money(received - refund)],
       for (final l in pay) _money(sum(l)),
       for (final l in sale) _money(sum(l)),
-      _money(days == 0 ? 0 : (received / days).roundToDouble()),
+      _money(days == 0 ? 0 : ((received - refund) / days).roundToDouble()),
     ]);
   }
   excel.setDefaultSheet('每日營收');
