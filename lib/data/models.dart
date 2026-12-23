@@ -2173,6 +2173,11 @@ class HandoverBoard {
     return out;
   }
 
+  /// 要讀哪幾天的打勾：每個提醒「最近一次」是哪天。
+  /// 原本固定讀最近 62 天：指定日期的提醒做完 62 天以後會變回「沒做」；每天的提醒多的店，整包也太大（100 家店壓力測試）
+  static Set<DateTime> doneDays(Iterable<WorkReminder> reminders, DateTime today) =>
+      {for (final r in reminders) if (r.active) r.lastOccurrence(today)}.whereType<DateTime>().toSet();
+
   int pendingCount(DateTime today) => todayItems(today).where((x) => x.$3 == null || x.$3!.changedFrom(x.$1)).length;
   int unreadCount(String? me) => notes.where((n) => n.unreadFor(me)).length;
 }

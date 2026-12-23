@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../config.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/polling.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
 import '../theme.dart';
@@ -32,7 +33,7 @@ class NotificationBell extends StatefulWidget {
 }
 
 class _NotificationBellState extends State<NotificationBell> with WidgetsBindingObserver {
-  NotificationFeed? _feed;
+  final _feed = StampedLoad<NotificationFeed>();
   Timer? _timer;
   bool _started = false;
 
@@ -65,18 +66,19 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
   }
 
   Future<void> _refresh() async {
-    final repo = AppScope.of(context).repo;
-    final feed = await repo.notifications(widget.membership.storeId).then<NotificationFeed?>((f) => f, onError: (_) => null);
-    if (!mounted) return;
-    // 收尾清單 #1：讀到比上次新的訂位通知（新訂位、取消、改人數）→ 訂位頁馬上重讀
-    if (feed != null) {
-      final newest = feed.items.where((n) => n.kind == 'reservation').fold<int?>(null, (a, n) => a == null || n.id > a ? n.id : a);
-      if (newest != null && _lastReservationId != null && newest > _lastReservationId!) reservationsChanged.value++;
-      if (newest != null) _lastReservationId = newest;
+    final repo = AppScope.of(context).repo, store = widget.membership.storeId;
+    var changed = false;
+    try {
+      changed = await _feed.refresh(() => repo.notificationStamp(store), () => repo.notifications(store));
+    } catch (_) {
+      // 沒網路時保留上一次的數字
     }
-    setState(() {
-      _feed = feed ?? _feed;
-    });
+    if (!mounted || !changed) return;
+    // 收尾清單 #1：讀到比上次新的訂位通知（新訂位、取消、改人數）→ 訂位頁馬上重讀
+    final newest = _feed.value!.items.where((n) => n.kind == 'reservation').fold<int?>(null, (a, n) => a == null || n.id > a ? n.id : a);
+    if (newest != null && _lastReservationId != null && newest > _lastReservationId!) reservationsChanged.value++;
+    if (newest != null) _lastReservationId = newest;
+    setState(() {});
   }
 
   int? _lastReservationId;
@@ -92,7 +94,7 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
 
   @override
   Widget build(BuildContext context) {
-    final n = _feed?.unreadCount ?? 0;
+    final n = _feed.value?.unreadCount ?? 0;
     final icon = Badge(
       isLabelVisible: n > 0,
       // 公版（老闆 2026-12-17）：一般通知不是「等你處理」，數字用中性色、圖示一律線條；朱紅留給待辦。兩家店照舊

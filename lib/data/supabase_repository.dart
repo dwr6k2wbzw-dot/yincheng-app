@@ -25,6 +25,7 @@ import 'subscription.dart';
 import 'pl_template.dart';
 import 'onboarding.dart';
 import 'product_import.dart';
+import 'polling.dart';
 import 'purchase_items_math.dart';
 import 'stock_receive_history.dart';
 import 'row_cache.dart';
@@ -1824,10 +1825,23 @@ class SupabaseRepository implements Repository {
   }
 
   // ---------------- 交接事項與工作提醒 ----------------
+  Future<String?> _stamp(String fn, String storeId) async {
+    try {
+      return await _db.rpc(fn, params: {'p_store': storeId}) as String?;
+    } on PostgrestException catch (e) {
+      if (e.code == 'PGRST202' || e.code == '42883') return null; // 資料庫還沒有 0358：照舊整份重抓
+      rethrow;
+    }
+  }
+
+  @override
+  Future<String?> handoverStamp(String storeId) => _stamp('handover_stamp', storeId);
+  @override
+  Future<String?> notificationStamp(String storeId) => _stamp('notification_stamp', storeId);
+
   @override
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
     final today = bizToday();
-    final since = _day.format(today.subtract(const Duration(days: 62)));
     const cols = 'id, body, photo_path, author_id, author_name, created_at, resolved_at, resolved_name, edited_at, edited_name, important, '
         'handover_reads(user_id, user_name), handover_items(id, position, body, done_at, done_name)';
     Future<dynamic> notesOf(String c) =>
@@ -1839,16 +1853,13 @@ class SupabaseRepository implements Repository {
       // ops 0265：改寫紀錄；資料庫還沒有這張表就照舊讀（PGRST200＝找不到關聯）
       withFor('$cols, handover_revisions(old_body, old_items, edited_name, edited_at)').catchError(
           (Object e) => e is PostgrestException && e.code == 'PGRST200' ? withFor(cols) : Future<dynamic>.error(e)),
-      _db.from('work_reminders').select().eq('store_id', storeId).order('created_at'),
-      _db.from('reminder_done').select().eq('store_id', storeId).gte('occurrence', since),
+      loadReminders(_db.rest, storeId, today),
       if (withSchedule) shiftMonth(storeId, today),
     ]);
     final notes = (r[0] as List).map((x) => HandoverNote.fromRow(x as Map<String, dynamic>)).toList();
-    final rem = (r[1] as List).map((x) => WorkReminder.fromRow(x as Map<String, dynamic>)).toList();
-    final done = {
-      for (final x in (r[2] as List).map((x) => ReminderDone.fromRow(x as Map<String, dynamic>))) x.key: x,
-    };
-    final sm = withSchedule ? r[3] as ShiftMonth : null;
+    final (rem, doneRows) = r[1] as (List<WorkReminder>, List<ReminderDone>);
+    final done = {for (final x in doneRows) x.key: x};
+    final sm = withSchedule ? r[2] as ShiftMonth : null;
     return HandoverBoard(notes, rem, done, sm?.people ?? const [],
         {for (final p in sm?.people ?? const <ShiftPerson>[]) p.id: sm!.mark(p.id, today.day)}, sm?.options);
   }
@@ -4600,8 +4611,17 @@ class SupabaseRepository implements Repository {
       _rpcRows(await _db.rpc('attendance_sessions', params: _range(storeId, from, to))).map(AttendanceSession.fromRow).toList();
 
   @override
-  Future<List<AttendanceExportRow>> attendanceExport(String storeId, DateTime from, DateTime to) async =>
-      _rpcRows(await _db.rpc('attendance_export', params: _range(storeId, from, to))).map(AttendanceExportRow.fromRow).toList();
+  Future<List<AttendanceExportRow>> attendanceExport(String storeId, DateTime from, DateTime to) async {
+    // 「刪除前下載全部出勤紀錄」原本只拿得到最早的 1,000 筆，而且看不出來少了（100 家店壓力測試）
+    final rows = await readAllPages((a, b) async => _rpcRows(await _db
+        .rpc('attendance_export', params: _range(storeId, from, to))
+        .order('business_date', ascending: true)
+        .order('person_name', ascending: true)
+        .order('punched_at', ascending: true)
+        .order('punch_id', ascending: true)
+        .range(a, b)));
+    return rows.map(AttendanceExportRow.fromRow).toList();
+  }
 
   @override
   Future<List<ScheduleCheckRow>> scheduleCheck(String storeId, DateTime from, DateTime to) async =>
