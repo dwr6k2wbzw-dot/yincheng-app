@@ -3751,11 +3751,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       storeId == 'yc' && !_moneyLimited(storeId) ? 5000 : null;
 
   @override
-  Future<DateTime> businessDate(String storeId) async {
-    final now = DateTime.now();
-    final d = beforeBizCutoff(now.hour * 60 + now.minute) ? now.subtract(const Duration(days: 1)) : now;
-    return DateTime(d.year, d.month, d.day);
-  }
+  Future<DateTime> businessDate(String storeId) async => bizToday(); // 台北時間，跟結帳記的日子同一個（原本看手機時間，手機不在台灣就對不起來）
 
   @override
   Future<List<CostCategory>> costCategories() async =>
