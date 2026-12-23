@@ -105,13 +105,13 @@ void main() {
     });
 
     test('認不得的欄位底下有資料 → 不默默丟掉，要改欄名或標成不要', () {
-      // Codex：「刷卡金額」沒對上，刷卡的錢就會少算
+      // Codex：有一欄沒對上，那一欄的錢就會少算
       final t = readRevenueTable([
-        ['日期', '現金', '刷卡金額'],
-        ['2025-10-01', '1000', '2000'],
+        ['日期', '現金', '刷卡手續費'],
+        ['2025-10-01', '1000', '20'],
       ]);
       expect(t.rows, isEmpty);
-      expect(t.problem, contains('「刷卡金額」（第 C 欄）'));
+      expect(t.problem, contains('「刷卡手續費」（第 C 欄）'));
       // 重複的欄名（第二個「現金」）也算認不得
       expect(
           readRevenueTable([
@@ -133,6 +133,7 @@ void main() {
       ]);
       expect(ok.problem, isNull);
       expect(ok.rows.single.values, {'cash': '1000'});
+      expect(ok.info.unused, ['合計', '略過 備用'], reason: '不要的也列出來');
       expect(columnLetter(0), 'A');
       expect(columnLetter(25), 'Z');
       expect(columnLetter(26), 'AA');

@@ -71,6 +71,9 @@ class _DashboardData {
   double inputTax = 0; // 進項稅額（ops 0288，公版一般營業人：勾了「有進項發票」的進貨 × 5/105）
   /// 營業稅：銷項、進項、應納（應納＝銷項 − 進項，不小於 0；ops 0288）
   SalesTaxOfMonth salesTax(MonthlySummary s) => SalesTaxOfMonth.of(taxMode, s.revenue, inputTax: inputTax);
+  /// 這個月記在支出裡的營業稅（ops 0361）：未稅、扣營業稅後的損益不再扣一次。沒設課稅方式、免稅＝0（照一般支出扣）
+  double paidTax([String? category]) =>
+      (taxMode?.rate ?? 0) > 0 ? paidSalesTax(items, recurring, month, category) : 0;
   /// 刷卡費率、課稅方式套用這個月自己的設定（ops 0288 pl_month_settings；讀不到＝照現在的設定）
   void applyMonthSettings(PlMonthSettings? m) {
     if (m == null) return;
@@ -1560,6 +1563,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// 未稅時可以扣回來的進項稅額（最多扣到銷項；多的留抵不算），另外列一行；損益跟原本一樣
   double _inputBack(_DashboardData d, MonthlySummary s) =>
       _netOfTax ? d.salesTax(s).output - d.salesTax(s).due : 0;
+  /// 未稅時從支出拿掉的「營業稅」（已經從營收扣掉了，再扣就是兩次；測試報告 2026-12-23 C-01）
+  double _taxOut(_DashboardData d, [String? category]) => _netOfTax ? d.paidTax(category) : 0;
 
   /// 有幾天日結差額標了待核對（ops 0197，老闆 2026-12-10）：點了切到營收頁（列表上那幾天寫「差額待核對」）
   Widget? _gapBanner(_DashboardData d) {
@@ -1630,7 +1635,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rent = (d.rentBase ?? 0) + d.itemsOf('rent') + d.recurringOf('rent');
     final payroll = (d.payrollBase ?? 0) + d.itemsOf('payroll') + d.recurringOf('payroll');
     final misc = s.miscCost + d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
-    return _plRevenue(d, s) + _inputBack(d, s) - s.purchaseCost - misc - rent - payroll;
+    return _plRevenue(d, s) + _inputBack(d, s) + _taxOut(d) - s.purchaseCost - misc - rent - payroll;
   }
 
   /// 損益設定（ops 0169）：只有公版、只有老闆
@@ -1646,9 +1651,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final rentItems = d.itemsOf('rent') + d.recurringOf('rent');
     final payrollItems = d.itemsOf('payroll') + d.recurringOf('payroll');
     final miscItems = d.itemsOf('misc') + d.recurringOf('misc') + d.autoMisc(s);
-    final rent = (d.rentBase ?? 0) + rentItems;
-    final payroll = (d.payrollBase ?? 0) + payrollItems;
-    final misc = s.miscCost + miscItems;
+    final rent = (d.rentBase ?? 0) + rentItems - _taxOut(d, 'rent');
+    final payroll = (d.payrollBase ?? 0) + payrollItems - _taxOut(d, 'payroll');
+    final misc = s.miscCost + miscItems - _taxOut(d, 'misc');
+    final taxOut = _taxOut(d);
     final tax = _taxOf(d, s);
     final revenue = _plRevenue(d, s);
     final inputBack = _inputBack(d, s);
@@ -1797,6 +1803,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
           if (d.cashShort(s) < 0) line('現金溢收', -d.cashShort(s), minus: false),
         ] else
           line('雜項', misc),
+        // 帳務記的「營業稅」：未稅時不算在支出裡（ops 0361），寫出來才知道錢去哪了
+        if (taxOut != 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 2),
+            child: Text('已繳營業稅 ${ntd(taxOut)}（未稅不算）',
+                key: const Key('pl-tax-paid'), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+          ),
         const Divider(height: 20),
         IntrinsicHeight(
           child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1926,6 +1939,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       fromDailyReport: features.excelSynced,
       salesTax: [for (final x in tax) pl.PlLine(x.label, x.amount)],
       salesTaxDue: tax.isEmpty ? 0 : d.salesTax(s).due,
+      salesTaxPaid: tax.isEmpty ? 0 : d.paidTax(),
     );
     try {
       final r = await pl.saveFile(pl.buildProfitXlsx(p), p.fileName, pl.xlsxMime);
@@ -1945,6 +1959,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
       PlDetail('銷項稅額（${m.title}）', t.output),
       if (m == SalesTaxMode.general) PlDetail('進項稅額（有進項發票的進貨）', -t.input),
       PlDetail(t.inputExceeds ? '應納營業稅（進項比較多，留抵不算）' : '應納營業稅', t.due),
+      // 支出已經記了營業稅（ops 0361）：上面扣過，這裡減掉，不會扣兩次
+      if (d.paidTax() != 0) PlDetail('已記在支出的營業稅（不重複扣）', -d.paidTax()),
     ];
   }
 
@@ -1968,6 +1984,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       storeKind: StoreFeatures.ofStore(widget.membership.storeId).storeKind,
       salesTax: _taxLines(d, s),
       salesTaxDue: _taxLines(d, s).isEmpty ? 0 : d.salesTax(s).due,
+      salesTaxPaid: _taxLines(d, s).isEmpty ? 0 : d.paidTax(),
       warnings: [
         if (d.rentBase == null && d.rentFromExpenses == 0) '尚未輸入租金',
         if (d.payrollBase == null) '尚未輸入人事',

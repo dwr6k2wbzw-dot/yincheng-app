@@ -76,8 +76,14 @@ void registerVendorQuickPayablesBrowserTests() {
       expect((await service.vendors()).single.changed, isTrue);
       await save('甲商行', 'quick', 11000);
       final again = (await items()).single;
-      expect([again.amount, again.paidAmount, again.changed], [110, 103, true], reason: '差多少看得到');
-      await repo.payableMark(store, _month, again.key, false, seen: again);
+      expect([again.amount, again.paidAmount, again.owed], [110, 103, 7], reason: '差多少看得到');
+      // 補匯 7 元再勾一次：記成 110，不用先取消（ops 0361）；進貨後來變了的要先重新核對
+      await expectLater(repo.payableMark(store, _month, review.key, true, seen: review), throwsA(isA<StaleWrite>()));
+      await repo.payableMark(store, _month, again.key, true, seen: again);
+      final done = (await items()).single;
+      expect([done.paidAmount, done.owed, done.settled], [110, 0, true]);
+      await expectLater(repo.payableMark(store, _month, done.key, true, seen: done), throwsA(isA<StaleWrite>()), reason: '金額沒變不用再勾');
+      await repo.payableMark(store, _month, done.key, false, seen: done);
       expect((await items()).single.paid, isFalse);
     });
 

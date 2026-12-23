@@ -49,7 +49,7 @@ void main() {
     for (final pos in [false, true]) {
       final ai = helpForAi(pos: pos);
       expect(ai, contains(pos ? '打烊點現金' : '修改今天的營收'), reason: '點單的店營收自動記，那顆按鈕是打烊點現金');
-      expect(ai.length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）；pos=$pos');
+      expect(ai.length, lessThan(9000), reason: '雲端最多收九千字（HELP_BUDGET，ops 0359）；pos=$pos');
       expect(ai.contains('怎麼打折、招待'), pos);
       expect(ai.contains('客人怎麼線上訂位'), !pos);
     }

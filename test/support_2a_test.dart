@@ -104,7 +104,7 @@ void main() {
     expect(f.$2, contains('會計科目算在哪個大項'));
     expect(f.$2, contains('24 小時內'));
     for (final pos in [false, true]) {
-      expect(helpForAi(pos: pos).length, lessThan(8000), reason: '只送這種店用得到的，pos=$pos');
+      expect(helpForAi(pos: pos).length, lessThan(9000), reason: '只送這種店用得到的，pos=$pos');
     }
   });
 }

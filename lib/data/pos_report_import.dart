@@ -241,8 +241,8 @@ String? _payColumnKind(String header, {bool more = false, Set<String> own = cons
   final k = _key(header);
   if (k.isEmpty) return null;
   // 手續費、筆數、折扣、退款不是收到的錢（「信用卡手續費」「信用卡（手續費）」「現金筆數」；
-  // 看原本的表頭，括號裡寫的也算；Codex P2）
-  if (RegExp(r'(手續費|費用|fee|筆數|次數|count|折扣|discount|退款|refund|找零|change|tip|小費)')
+  // 看原本的表頭，括號裡寫的也算；Codex P2）；「現金差額」「現金盤點」也不是
+  if (RegExp(r'(手續費|費用|fee|筆數|次數|count|折扣|discount|退款|refund|找零|change|tip|小費|差額|短收|溢收|短溢|盤點|實點|支出|結餘|餘額|零用金|週轉金|周轉金)')
       .hasMatch(header.toLowerCase())) return null;
   // 外送平台的抽成、佣金也不是收到的錢
   if (more &&
@@ -265,6 +265,10 @@ String? _payColumnKind(String header, {bool more = false, Set<String> own = cons
   if (own.contains(payMethodKey(_payColName(header)))) return 'cash';
   return null;
 }
+
+/// 這一欄的欄名是不是一種付款方式（「LINE Pay」「街口」「Uber Eats」、店自己的收款方式）：
+/// 用自己分類的店照範本讀檔時，沒有同名收款方式的付款欄也帶得進來（ops 0361）
+bool isPayColumn(String header, {Set<String> own = const {}}) => _payColumnKind(header, more: true, own: own) != null;
 
 /// 店自己的收款方式（使用中）、之前選過的付款方式的名字（[payMap] 的鍵本來就是比對用的寫法）
 Set<String> ownPayNames(RevenueLineSet lines, Map<String, String> payMap) => {
@@ -809,6 +813,15 @@ PosReport readPosReport(
       '有 $gapDays 天各種收款加起來跟營業額不一樣，報表裡可能有沒認出來的付款欄；'
           '${lines.inUse ? '在「收款方式、營收分類」新增跟欄名一樣的收款方式，再匯入就會算進去' : '匯入後到營收頁核對'}',
   ];
+  // 有資料、但沒帶進來的欄：預覽列出來（測試報告 2026-12-23 C-12）
+  final used = {
+    col.date, col.time, col.sale, col.payAmount, col.payMethod, ...col.status, col.order, col.guests, //
+    if (usePayCols) for (final p in col.payCols) p.$1,
+  };
+  final info = RevenueImportInfo(unused: [
+    for (var c = 0; c < h.length; c++)
+      if (!used.contains(c) && h[c].trim().isNotEmpty && body.any((i) => at(cells[i], c).isNotEmpty)) h[c].trim(),
+  ]);
   if (days.isEmpty) {
     final why = skipped.isNotEmpty
         ? (held != null && skipped.length == 1
@@ -875,7 +888,8 @@ PosReport readPosReport(
               ? {for (final r in rows) ...r.values.keys}
               : rows.first.values.keys)
         ],
-        mapped?.uses ?? const []),
+        mapped?.uses ?? const [],
+        info),
     notes: notes,
     heldToday: held,
     perOrder: perOrder,

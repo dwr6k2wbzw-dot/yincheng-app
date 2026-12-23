@@ -1068,6 +1068,33 @@ class SupabaseRepository implements Repository {
     await _db.rpc('purchase_input_invoice_set', params: {'p_purchase': purchaseId, 'p_on': on});
   }
 
+  @override
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async {
+    if (!AppConfig.selfSignup) return null;
+    try {
+      final q = _db.from('purchase_drawer_cash').select('purchase_id');
+      final r = await (purchaseId == null ? q : q.eq('purchase_id', purchaseId)).limit(1);
+      return purchaseId != null && r.isNotEmpty;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async {
+    if (!AppConfig.selfSignup) return const {};
+    try {
+      final rows = _rpcRows(await _db.rpc('drawer_cash_days',
+          params: {'p_store': storeId, 'p_from': _day.format(from), 'p_to': _day.format(to)}));
+      return {
+        for (final r in rows) toDate(r['biz_date'])!: (amount: toDouble(r['amount']), count: (r['n'] as num?)?.toInt() ?? 0),
+      };
+    } on PostgrestException catch (e) {
+      if (!_missingFn(e)) rethrow;
+      return const {}; // 資料庫還沒有 0361：沒有人勾過
+    }
+  }
+
   // ---------------- 0206 總覽本月營收圖的打平、目標線 ----------------
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async {
@@ -1452,6 +1479,16 @@ class SupabaseRepository implements Repository {
   @override
   Future<void> reorderRevenueLines(String storeId, List<String> ids) =>
       _db.rpc('revenue_lines_reorder', params: {'p_store': storeId, 'p_ids': ids});
+
+  @override
+  Future<String> addPosCardLine(String storeId) async {
+    try {
+      return await _db.rpc('pos_card_line_add', params: {'p_store': storeId}) as String;
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) throw Exception('message: 系統更新中，請稍後再加,'); // 資料庫還沒有 0361
+      rethrow;
+    }
+  }
 
   @override
   Future<int> seedRevenueLines(String storeId, {String? kind}) async {
@@ -2857,6 +2894,7 @@ class SupabaseRepository implements Repository {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
+    bool? drawer,
   }) async {
     final p = purchase;
     // created_by、period_month（新增時）由資料庫填入；client_request_id 防止重送重複
@@ -2895,7 +2933,14 @@ class SupabaseRepository implements Repository {
         if (purchaseId != null && expectedUpdatedAt != null) 'p_expected_updated_at': expectedUpdatedAt,
       };
       final slip = p.vendorSlipNo?.trim();
-      if (purchaseId != null && slip == null) {
+      if (drawer != null) {
+        // 連「從收銀機拿的錢」一起存（ops 0361）：一個存不成就都不存；單號沒帶＝不動原本的
+        id = await _db.rpc('save_purchase_with_drawer', params: {
+          ...params,
+          'p_drawer': drawer,
+          if (slip != null) 'p_vendor_slip_no': slip,
+        }) as String;
+      } else if (purchaseId != null && slip == null) {
         // 舊畫面沒讀取單號時不送這一欄，保留已存的號碼。
         id = await _db.rpc('save_purchase_with_items', params: params) as String;
       } else {
@@ -5185,9 +5230,10 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId}) async {
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId, bool resume = false}) async {
     // 分類、請求代號一起送，一次存好（GPT CR-AC-18：原本兩次呼叫，第二次失敗再按會多一筆）
-    final id = (await _db.rpc('payable_manual_save', params: {
+    try {
+      return (await _db.rpc('payable_manual_save', params: {
         'p_store': storeId,
         'p_id': m.id,
         'p_month': _day.format(DateTime(month.year, month.month, 1)),
@@ -5203,9 +5249,14 @@ class SupabaseRepository implements Repository {
         if (m.id == null && requestId != null) 'p_request': requestId,
         if (m.id == null && requestId != null) 'p_insert_only': true,
         if (m.id != null && m.updatedAtRaw != null) 'p_expected_at': m.updatedAtRaw,
+        if (m.id != null && resume) 'p_continue': true,
       }))
-        .toString();
-    return id;
+          .toString();
+    } on PostgrestException catch (e) {
+      // 資料庫還沒有 0361：停掉的還不能接回來，其他照舊存得了
+      if (resume && _missingFn(e)) throw Exception('message: 系統更新中，「每個月都有」請稍後再打開,');
+      rethrow;
+    }
   }
 
   @override
@@ -5839,8 +5890,9 @@ class SupabaseRepository implements Repository {
           .from('pos_orders')
           .select('*, pos_order_items(*)')
           .eq('store_id', storeId)
-          // 今天收款的也讀（昨天下單、今天才收的算今天的收款；GPT CR-POS-17）
-          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}')
+          // 今天收款、今天退款的也讀（昨天下單今天才收的算今天的收款，GPT CR-POS-17；今天退昨天的從今天扣，ops 0361）
+          .or('status.in.(pending,open),biz_date.eq.${_day.format(bizToday)},paid_biz_date.eq.${_day.format(bizToday)}'
+              ',refund_biz_date.eq.${_day.format(bizToday)}')
           .order('created_at')
           .order('id')
           .range(from, from + 499);

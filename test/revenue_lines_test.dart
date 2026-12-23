@@ -302,13 +302,18 @@ void main() {
         },
       });
     });
-    test('讀檔：看不懂的欄位說出範本的寫法', () {
-      final t = readRevenueTable([
+    test('讀檔：看不懂的欄位先停下來問；選「這幾欄不用」其他照樣帶進來、預覽列出來', () {
+      final cells = [
         ['日期', '現金', '酒水'],
         ['2025/10/01', '100', '100'],
-      ], lines: _cafe);
-      expect(t.problem, contains('「酒水」'));
-      expect(t.problem, contains('現金、信用卡、行動支付、外送平台、飲品、甜點、輕食、零售'));
+      ];
+      final t = readRevenueTable(cells, lines: _cafe);
+      expect(t.problem, contains('「酒水」（第 C 欄）'));
+      expect(t.info.unknown.length, 1);
+      final skip = readRevenueTable(cells, lines: _cafe, skipUnknown: true);
+      expect(skip.problem, isNull);
+      expect(skip.rows.single.received, 100);
+      expect(skip.info.unused, ['酒水']);
     });
     test('讀檔：收款方式和營收分類同名（舊資料）就不讀，請先改名', () {
       const dup = RevenueLineSet([
@@ -321,6 +326,146 @@ void main() {
       ], lines: dup);
       expect(t.rows, isEmpty);
       expect(t.problem, contains('同時對到兩個地方'));
+    });
+    // 測試報告 2026-12-23 C-12：多一欄「合計」就被當成 POS 報表，分類全部不見、畫面只寫成功
+    group('檔案多了合計、星期這些欄', () {
+      RevenueImportTable read(List<List<String>> cells, {Map<String, String> payMap = const {}}) =>
+          readRevenueTable(cells, lines: _cafe, payMap: payMap);
+      Map<String, String> v(RevenueImportTable t, [int i = 0]) => {
+            for (final e in t.rows[i].values.entries)
+              if (e.value.isNotEmpty && e.value != '0') e.key: e.value
+          };
+      test('自動略過，預覽列出來；分類照樣帶進來', () {
+        final t = read([
+          ['日期', '星期', '來客數', '客單價', '現金', '信用卡', '飲品', '甜點', '合計', '備註'],
+          ['2025/10/05', '日', '20', '650', '8000', '5000', '9000', '4000', '13,000', '下雨'],
+        ]);
+        expect(t.problem, isNull);
+        expect(v(t), {
+          'guests': '20', 'pay:p-cash': '8000', 'pay:p-card': '5000', 'sale:s-drink': '9000', 'sale:s-sweet': '4000', 'note': '下雨', //
+        });
+        expect(t.info.unused, ['星期', '客單價', '合計']);
+        expect([t.info.categories, t.info.hasTotal], [true, true]);
+        expect(t.info.notes, isEmpty);
+      });
+      test('欄名多寫「收入」「營收」「金額」也認得，預覽說記在哪', () {
+        final t = read([
+          ['日期', '來客數', '現金收入', '信用卡（NT\$）', '飲品收入', '甜點營收', '營業額'],
+          ['2025/10/05', '20', '8000', '5000', '9000', '4000', '13000'],
+        ]);
+        expect(t.problem, isNull);
+        expect(v(t).keys, containsAll(['pay:p-cash', 'pay:p-card', 'sale:s-drink', 'sale:s-sweet']));
+        expect(t.info.unused, ['營業額']);
+        expect(t.info.notes.single, contains('「飲品收入」記在飲品'));
+      });
+      test('括號裡只有單位才拿掉：手續費、退款、內用外帶不能當成收款，先問（Codex P2）', () {
+        for (final h in ['信用卡（手續費）', '現金（退款）', '飲品（內用）', '飲品（未稅）', '現金 (筆數)']) {
+          final t = read([
+            ['日期', '來客數', if (!h.startsWith('現金')) '現金', h, if (!h.startsWith('飲品')) '飲品'],
+            ['2025/10/05', '20', if (!h.startsWith('現金')) '8000', '300', if (!h.startsWith('飲品')) '8000'],
+          ]);
+          expect(t.rows, isEmpty, reason: h);
+          expect(t.info.unknown.single, contains('「$h」'), reason: h);
+        }
+        final ok = read([
+          ['日期（年/月/日）', '來客數（人）', '現金 (單位：元)', '信用卡(NT\$)', '飲品（含稅）', '合計（元）', '備註（店長填）'],
+          ['2025/10/05', '20', '8000', '5000', '13000', '13000', '下雨'],
+        ]);
+        expect(ok.problem, isNull);
+        expect(v(ok), {'guests': '20', 'pay:p-cash': '8000', 'pay:p-card': '5000', 'sale:s-drink': '13000', 'note': '下雨'});
+        expect(ok.info.unused, ['合計（元）']);
+        expect(ok.info.notes.single, isNot(contains('日期')), reason: '日期、備註不用說記在哪');
+      });
+      test('LINE Pay、街口記在行動支付；選過的照選的；對不到的先問', () {
+        final cells = [
+          ['日期', '來客數', '現金', 'LINE Pay', '街口支付', '員工餐券', '飲品'],
+          ['2025/10/05', '9', '8000', '3000', '2000', '100', '13100'],
+        ];
+        final ask = read(cells, payMap: const {'員工餐券': 'p-gone'});
+        expect(ask.needsPayMap, isTrue);
+        expect(ask.rows, isEmpty);
+        final t = read(cells, payMap: const {'員工餐券': 'p-cash'});
+        expect(t.problem, isNull);
+        expect(v(t), {'guests': '9', 'pay:p-cash': '8100', 'pay:p-mobile': '5000', 'sale:s-drink': '13100'});
+        expect(t.payMethods.map((u) => u.name), ['LINE Pay', '街口支付', '員工餐券']);
+      });
+      test('付款方式那一格看不懂（待補）：沒有對應的收款方式也要問，不能默默不見（Codex P2）', () {
+        final cells = [
+          ['日期', '來客數', '現金', '員工餐券', '飲品'],
+          ['2025/10/05', '9', '8000', '待補', '8000'],
+        ];
+        final ask = read(cells, payMap: const {'員工餐券': 'p-gone'});
+        expect([ask.needsPayMap, ask.rows.length], [true, 0]);
+        expect(ask.payMethods.single.name, '員工餐券');
+        // 選好之後留著看不懂的字，資料庫會說是哪一天、哪一格
+        expect(v(read(cells, payMap: const {'員工餐券': 'p-mobile'}))['pay:p-mobile'], '待補');
+      });
+      test('同一天有好幾列（午餐、晚餐）加起來，並提醒檢查日期', () {
+        final t = read([
+          ['日期', '來客數', '現金', '飲品', '備註'],
+          ['2025/10/05', '8', '8000', '8000', '午'],
+          ['2025/10/05', '4', '2,000', '2000', '晚'],
+          ['2025/10/06', '1', '500', '500', ''],
+        ]);
+        expect([for (final r in t.rows) r.date], ['2025-10-05', '2025-10-06']);
+        expect(v(t), {'guests': '12', 'pay:p-cash': '10000', 'sale:s-drink': '10000', 'note': '午；晚'});
+        expect(t.info.mergedDays, 1);
+        expect(t.info.notes.single, contains('10/5 是第 2、3 列'));
+        expect(importNoteWarns(t.info.notes.single), isTrue);
+        // 有一列看不懂：留著看不懂的那格，資料庫會說是哪一格
+        expect(
+            read([
+              ['日期', '現金', '飲品'],
+              ['2025/10/05', '8000', '8000'],
+              ['2025/10/05', '兩千', '2000'],
+            ]).rows.single.v('pay:p-cash'),
+            '兩千');
+      });
+      test('退款／折讓帶進來（寫負的也行）；合計對不上要提醒', () {
+        final t = read([
+          ['日期', '來客數', '現金', '飲品', '退款', '總計'],
+          ['2025/10/05', '8', '8000', '8000', '-300', '7700'],
+          ['2025/10/06', '8', '8000', '8000', '', '9000'],
+        ]);
+        expect(t.rows.first.refund, 300);
+        expect(t.rows.first.toJson()['refund'], '300');
+        expect((t.rows.first.toJson()['lines'] as Map).containsKey('refund'), isFalse);
+        expect(t.info.notes.single, contains('有 1 天檔案的「總計」跟帶進來的金額不一樣'));
+        // 只拿開頭的負號：「100-200」不能變成 100200 元，留著給資料庫說看不懂（Codex P2）
+        for (final (raw, want) in [('100-200', '100-200'), ('--300', '-300'), ('(300)', '300'), ('待補', '待補')]) {
+          final r = read([
+            ['日期', '現金', '飲品', '退款'],
+            ['2025/10/05', '8000', '8000', raw],
+          ]).rows.single;
+          expect(r.v('refund'), want, reason: raw);
+        }
+      });
+      test('只有一欄「零售」的 POS 日報表：不算自己有分類（分類不到營業額的一半），改問營業額記在哪', () {
+        final t = read([
+          ['日期', '來客數', '現金', '零售', '營業額'],
+          ['2025/10/05', '8', '8000', '500', '8000'],
+        ]);
+        expect([t.info.categories, t.info.hasTotal], [false, true]);
+      });
+      test('真的看不懂的欄照樣停下來，但知道檔案有分類（不會改走 POS 的讀法）', () {
+        final t = read([
+          ['日期', '現金', '飲品', '值班'],
+          ['2025/10/05', '8000', '8000', '小王'],
+        ]);
+        expect(t.problem, contains('「值班」（第 D 欄）'));
+        expect(t.info.categories, isTrue);
+        // 「現金差額」「現金筆數」不是收款方式
+        expect(
+            read([
+              ['日期', '現金', '飲品', '現金差額'],
+              ['2025/10/05', '8000', '8000', '-20'],
+            ]).problem,
+            contains('「現金差額」'));
+      });
+      test('自己對應欄位：認得的先選好', () {
+        expect(guessRevenueColumns(['日期', '現金', 'LINE Pay', '街口', '飲品收入', '值班', '退款'], lines: _cafe),
+            {0: 'date', 1: 'pay:p-cash', 2: 'pay:p-mobile', 3: 'pay:p-mobile', 4: 'sale:s-drink', 6: 'refund'});
+      });
     });
     test('隱城、小城外照原本的欄位', () {
       final t = readRevenueTable([

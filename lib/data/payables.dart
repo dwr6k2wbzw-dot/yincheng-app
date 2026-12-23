@@ -128,9 +128,23 @@ class PayableItem {
         paidAmount: paid == false ? null : (paidAmount ?? this.paidAmount),
       );
 
-  /// 標了已匯款之後金額又變了（例如薪資重新發布、又多記了一筆進貨）
-  bool get changed =>
-      paid && !autoPaid && paidAmount != null && paidAmount != amount;
+  /// 還要匯多少：還沒匯＝整筆；匯過之後金額變多（廠商又補一張單、薪資重新發布）＝差的那一點。
+  /// 原本整筆當成匯過，上面的「還沒匯」少 3,000（測試報告 C-21）
+  double get owed {
+    if (!paid) return amount;
+    if (autoPaid || paidAmount == null) return 0;
+    return amount > paidAmount! ? amount - paidAmount! : 0;
+  }
+
+  /// 匯過之後金額變少（記了退貨、改少了）：多匯了多少
+  double get overpaid =>
+      paid && !autoPaid && paidAmount != null && paidAmount! > amount ? paidAmount! - amount : 0;
+
+  /// 匯過了，也不用再補
+  bool get settled => paid && owed == 0;
+
+  /// 匯過之後進貨變了、帳務還沒重新核對：核對好才能再勾（資料庫 payable_mark_checked 也擋；ops 0361）
+  bool get needsRecheck => paid && (_originalDetail ?? detail).contains('請到帳務重新核對');
 
   /// 租金、固定支出的收款人、帳號在這裡填（薪資照員工資料、廠商照廠商資料；手動加的在那一筆裡改）。
   /// 照代號認，跟資料庫 payable_payee_set 收的一樣：手動加的（man:）、勞健保（ins）資料庫不收，
@@ -175,8 +189,8 @@ class PayablesTotal {
     var t = 0.0, u = 0.0, n = 0;
     for (final i in items) {
       t += i.amount;
-      if (!i.paid) {
-        u += i.amount;
+      if (!i.settled) {
+        u += i.owed;
         n++;
       }
     }
@@ -221,7 +235,8 @@ String? payableDayError(String raw) {
 }
 
 /// 手動加的待匯款（ops 0226）：App 其他地方沒記的錢（勞健保費、營業稅、還借款、押金…）
-/// [fromMonth]／[untilMonth]：從哪個月的帳到哪個月的帳（帳下個月付）；只有這個月＝兩個一樣；每個月都有＝[untilMonth] 空白
+/// [fromMonth]／[untilMonth]：從哪個月的帳到哪個月的帳（帳下個月付）；只有這個月＝兩個一樣；每個月都有＝[untilMonth] 空白。
+/// 每個月都有的改了金額，只影響改的那個月起；以前各段原本的樣子在 [steps]（ops 0361），某個月的樣子用 [at] 拿
 class PayableManual {
   final String? id;
   final String? requestId;
@@ -238,6 +253,9 @@ class PayableManual {
   final String? note;
   /// 'rent'＝放「租金」分頁、'other'＝放「其他」（ops 0227：租金不再自動列，手動加的租金放租金分頁）
   final String category;
+
+  /// 以前各段：（用到哪個月的帳, 那一段的樣子），舊的在前；最後一段就是這一筆自己的欄位
+  final List<(DateTime, PayableManual)> steps;
   const PayableManual({
     this.id,
     this.requestId,
@@ -253,7 +271,57 @@ class PayableManual {
     this.account,
     this.note,
     this.category = 'other',
+    this.steps = const [],
   });
+
+  /// [month] 的帳用的那一段，跟它用到哪個月（後面沒有另外改過＝null）
+  ({PayableManual item, DateTime? until}) at(DateTime month) {
+    final m = DateTime(month.year, month.month);
+    for (final (until, v) in steps) {
+      if (until.isBefore(m)) continue;
+      return (
+        item: PayableManual(
+            id: id, requestId: requestId, updatedAtRaw: updatedAtRaw, name: v.name, amount: v.amount, payDay: v.payDay,
+            recurring: recurring, fromMonth: fromMonth, untilMonth: untilMonth, payee: v.payee, bank: v.bank, account: v.account,
+            note: v.note, category: v.category, steps: steps),
+        until: until,
+      );
+    }
+    return (item: this, until: null);
+  }
+
+  /// 從 [month] 起換成 [now] 的內容（跟資料庫 app.payable_manual_change 同一套；示範版用）：以前的月份照舊，
+  /// 後面另外改過的也照舊；[stop]＝到這個月為止
+  PayableManual changedFrom(DateTime month, PayableManual now, {bool stop = false}) {
+    final m = DateTime(month.year, month.month);
+    bool same(PayableManual a, PayableManual b) =>
+        a.name == b.name && a.amount == b.amount && a.payDay == b.payDay && a.payee == b.payee && a.bank == b.bank &&
+        a.account == b.account && a.note == b.note && a.category == b.category;
+    var from = fromMonth!, last = now, hit = false;
+    final out = <(DateTime, PayableManual)>[];
+    for (final (DateTime? until, PayableManual v) in [...steps, (null, this)]) {
+      if (hit || (until != null && until.isBefore(m))) {
+        until == null ? last = v : out.add((until, v));
+      } else {
+        if (from.isBefore(m)) out.add((DateTime(m.year, m.month - 1), v));
+        hit = true;
+        if (stop || until == null) break; // 最後一段就是這次改的
+        out.add((until, now));
+      }
+      if (until != null) from = DateTime(until.year, until.month + 1);
+    }
+    // 跟下一段一樣的不用分開記（改了又改回來）
+    for (var i = out.length - 1; i >= 0; i--) {
+      if (same(out[i].$2, i + 1 < out.length ? out[i + 1].$2 : last)) out.removeAt(i);
+    }
+    return PayableManual(
+        id: id, requestId: requestId, updatedAtRaw: updatedAtRaw, name: last.name, amount: last.amount, payDay: last.payDay,
+        recurring: !(stop && m == fromMonth), fromMonth: fromMonth, untilMonth: stop ? m : untilMonth,
+        payee: last.payee, bank: last.bank, account: last.account, note: last.note, category: last.category, steps: out);
+  }
+
+  /// [month] 是不是最後一個月（關掉「每個月都有」以後停在那裡）
+  bool endsAt(DateTime month) => recurring && untilMonth != null && !untilMonth!.isAfter(DateTime(month.year, month.month));
 
   factory PayableManual.fromRow(Map<String, dynamic> r) => PayableManual(
         id: r['id'] as String?,
@@ -270,7 +338,31 @@ class PayableManual {
         account: r['account'] as String?,
         note: r['note'] as String?,
         category: r['category'] == 'rent' ? 'rent' : 'other',
+        steps: [
+          for (final x in (r['steps'] is List ? r['steps'] as List : const []))
+            if (x is Map && x['until'] != null)
+              (DateTime.parse(x['until'] as String), PayableManual.fromRow({...x.cast<String, dynamic>(), 'steps': null})),
+        ],
       );
+}
+
+/// 「每個月都有」下面那行：這樣存會影響哪幾個月（改的內容從正在看的那個月起算，以前的照舊；ops 0361，測試報告 C-04）。
+/// [cur]＝正在改的那一筆（新增是 null）
+String payableScopeText({required DateTime month, required bool recurring, PayableManual? cur}) {
+  final m = DateTime(month.year, month.month);
+  String mon(DateTime d) => d.year == m.year ? '${d.month} 月' : '${d.year} 年 ${d.month} 月';
+  final pay = DateTime(m.year, m.month + 1).month;
+  final had = cur != null && cur.recurring && cur.fromMonth != null && cur.fromMonth!.isBefore(m); // 以前的月份就有了
+  if (!recurring) return had ? '到 ${m.month} 月的帳為止，以前的月份照舊' : '只有 ${m.month} 月的帳（$pay 月付）';
+  if (cur == null || !cur.recurring) return '從 ${m.month} 月的帳起，每個月都會出現';
+  final until = cur.at(m).until;
+  if (until != null) {
+    // 後面的月份另外改過：這次只改到那之前
+    return until == m ? '只改 ${m.month} 月的帳，之後另外改過的照舊' : '改 ${m.month} 月到 ${mon(until)}的帳，之後另外改過的照舊';
+  }
+  final end = cur.untilMonth;
+  final tail = end != null && end.isAfter(m) ? '，到 ${mon(end)}為止' : '';
+  return had ? '從 ${m.month} 月的帳起照新的$tail，以前的月份照舊' : '從 ${m.month} 月的帳起，每個月都會出現$tail';
 }
 
 String salaryPeriodText(DateTime month) {

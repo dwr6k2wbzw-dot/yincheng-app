@@ -37,6 +37,9 @@ class AccountStatement {
   /// 營業稅（ops 0288，公版有設課稅方式才有）：銷項、進項、應納；本期淨利下面多一列「扣營業稅後淨利」
   final List<PlDetail> salesTax;
   final double salesTaxDue;
+
+  /// 這個月已經記在支出裡的營業稅（ops 0361）：上面扣過了，扣營業稅時不再扣一次
+  final double salesTaxPaid;
   const AccountStatement({
     required this.title,
     required this.sheetName,
@@ -54,9 +57,10 @@ class AccountStatement {
     this.warnings = const [],
     this.salesTax = const [],
     this.salesTaxDue = 0,
+    this.salesTaxPaid = 0,
   });
   double get profit => revenueTotal - purchaseTotal - miscTotal - rentTotal - payrollTotal;
-  double get profitAfterTax => profit - salesTaxDue;
+  double get profitAfterTax => profit - salesTaxDue + salesTaxPaid;
   double share(double v) => revenueTotal == 0 ? 0 : v / revenueTotal;
 }
 
@@ -175,6 +179,7 @@ AccountStatement accountStatementOf({
   String? storeKind,
   List<PlDetail> salesTax = const [],
   double salesTaxDue = 0,
+  double salesTaxPaid = 0,
 }) {
   final misc = <PlEntry>[
     PlEntry(autoKind: 'purchase_misc', label: '進貨雜項', amount: summary.miscCost),
@@ -227,5 +232,6 @@ AccountStatement accountStatementOf({
     warnings: warnings,
     salesTax: salesTax,
     salesTaxDue: salesTaxDue,
+    salesTaxPaid: salesTaxPaid,
   );
 }

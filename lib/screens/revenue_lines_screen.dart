@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
+import '../data/pay_method_map.dart';
 import '../data/repository.dart';
 import '../config.dart';
 import '../data/store_features.dart';
@@ -43,6 +44,8 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
   }
 
   double? _rate; // 刷卡手續費率（老闆 2026-12-12：從損益設定搬到這裡，跟「算刷卡手續費」的收款方式放一起）
+  bool _posCard = false; // 點單有收刷卡（讀不到＝不提醒）
+  bool _addingCard = false;
 
   Future<void> _load() async {
     try {
@@ -55,10 +58,54 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
           _error = null;
         });
       }
+      // 沒有「刷卡」這一格才需要看點單收不收刷卡
+      if (cardFallbackLine(s) != null) {
+        final p = await _repo.posMenu(widget.membership.storeId).then<bool>(
+            (m) => m.settings.enabled && m.settings.payMethods.contains('card'),
+            onError: (_) => false);
+        if (mounted && p != _posCard) setState(() => _posCard = p);
+      }
     } catch (e) {
       if (mounted) setState(() => _error = e);
     }
   }
+
+  /// 收款方式加一格「刷卡」（停用過的就打開），排在行動支付那一類後面。資料庫照現在的樣子做：
+  /// 畫面打開之後別人改過停用的那一格，不會被這裡的舊名字蓋掉（Codex P1）
+  Future<void> _addCard() async {
+    if (_set == null || _addingCard) return;
+    setState(() => _addingCard = true);
+    try {
+      final name = await _repo.addPosCardLine(widget.membership.storeId);
+      if (mounted) showMessage(context, '加好了，之後刷卡的錢記在「$name」');
+    } catch (e) {
+      if (mounted) showMessage(context, friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _addingCard = false);
+    }
+    _changed();
+  }
+
+  /// 點單有收刷卡、這裡沒有「刷卡」：錢會併進行動支付，對撥款、對刷卡機都對不起來（測試報告 2026-12-23 E-07）
+  Widget _cardHint(RevenueLine into) => Container(
+        key: const Key('card-line-missing'),
+        margin: const EdgeInsets.only(bottom: 20),
+        padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+        decoration: BoxDecoration(
+          color: AppColors.warn.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(AppRadius.md),
+          border: Border.all(color: AppColors.warn.withValues(alpha: 0.35)),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('點單有收刷卡，這裡還沒有「刷卡」：刷卡的錢現在記在「${into.name}」。加一格之後會分開記，之前的日子不動。',
+              style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+                key: const Key('card-line-add'), onPressed: _addingCard ? null : _addCard, child: const Text('加一格「刷卡」')),
+          ),
+        ]),
+      );
 
   void _changed() {
     markOverviewDataChanged(); // 總覽的收款、營收組成跟著換名字
@@ -139,6 +186,8 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
                                     fontSize: AppType.small,
                                     height: 1.5)),
                             const SizedBox(height: 20),
+                            if (_posCard)
+                              if (cardFallbackLine(_set!) case final l?) _cardHint(l),
                             _LineSection(
                               key: const Key('section-pay'),
                               title: '收款方式',

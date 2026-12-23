@@ -66,13 +66,94 @@ void main() {
     expect(g['salary']!.length, 2);
   });
 
-  test('勾了之後金額變了要提醒；自動算付過的不提醒', () {
-    expect(_it('a', 'salary', 30100, paid: true, paidAmount: 30000).changed,
-        isTrue);
-    expect(_it('a', 'salary', 30100, paid: true, paidAmount: 30100).changed,
-        isFalse);
-    expect(
-        _it('b', 'vendor', 700, paid: true, autoPaid: true).changed, isFalse);
+  // 測試報告 2026-12-23 C-21：廠商補一張 3,000，原本整筆 101,007 當成匯過了
+  test('匯過之後金額變了：還差多少、多匯多少；自動算付過的不提醒', () {
+    final more = _it('a', 'vendor', 101007, paid: true, paidAmount: 98007);
+    expect([more.owed, more.overpaid, more.settled], [3000, 0, false]);
+    final less = _it('a', 'vendor', 96007, paid: true, paidAmount: 98007);
+    expect([less.owed, less.overpaid, less.settled], [0, 2000, true]);
+    final same = _it('a', 'salary', 30100, paid: true, paidAmount: 30100);
+    expect([same.owed, same.overpaid, same.settled], [0, 0, true]);
+    final auto = _it('b', 'vendor', 700, paid: true, autoPaid: true);
+    expect([auto.owed, auto.overpaid, auto.settled], [0, 0, true]);
+    expect([_it('c', 'rent', 500).owed, _it('c', 'rent', 500).settled], [500, false]);
+  });
+
+  test('「還沒匯」把補單的差額加進去（290,533 → 293,533），筆數也算一筆', () {
+    final before = [_it('a', 'vendor', 98007, paid: true, paidAmount: 98007), _it('b', 'vendor', 290533)];
+    final after = [_it('a', 'vendor', 101007, paid: true, paidAmount: 98007), _it('b', 'vendor', 290533)];
+    final x = PayablesTotal.of(before), y = PayablesTotal.of(after);
+    expect([x.total, x.unpaid, x.unpaidCount], [388540, 290533, 1]);
+    expect([y.total, y.unpaid, y.unpaidCount], [391540, 293533, 2]);
+  });
+
+  test('進貨後來變了、帳務還沒重新核對：不能直接補勾（公版換過的字也認得）', () {
+    PayableItem it(String detail) => PayableItem.fromRow({
+          'item_key': 'ven:g:a', 'kind': 'vendor', 'name': '大倉洋酒', 'detail': detail, 'amount': 101007, 'due_date': '2026-12-10',
+          'paid': true, 'paid_amount': 98007,
+        });
+    expect(it('已匯款，請再核對・進貨後來變了，請到帳務重新核對・2 筆進貨').needsRecheck, isTrue);
+    expect(it('已匯款，請再核對・2 筆進貨').needsRecheck, isFalse);
+  });
+
+  // 測試報告 C-04：待匯款「每個月都有」改金額，以前匯過的月份也跟著變（資料庫同一套在 ops tests/361）
+  group('每個月都有的那一筆：改了只影響那個月起', () {
+    DateTime m(int y, int mo) => DateTime(y, mo);
+    PayableManual v(double amount, {String name = '還貸款'}) => PayableManual(name: name, amount: amount, payDay: 20, recurring: true);
+    final loan = PayableManual(id: 'a', name: '還貸款', amount: 20000, payDay: 20, recurring: true, fromMonth: DateTime(2026, 11));
+    double at(PayableManual x, int y, int mo) => x.at(m(y, mo)).item.amount;
+
+    test('12 月改 22,000：11 月還是 20,000', () {
+      final x = loan.changedFrom(m(2026, 12), v(22000));
+      expect([at(x, 2026, 11), at(x, 2026, 12), at(x, 2027, 1)], [20000, 22000, 22000]);
+      expect(x.at(m(2026, 11)).until, m(2026, 11));
+      expect(x.at(m(2026, 12)).until, isNull);
+    });
+
+    test('改三段、回頭改中間那段只動中間；改回一樣就併起來', () {
+      final x = loan.changedFrom(m(2026, 12), v(22000)).changedFrom(m(2027, 2), v(25000));
+      final y = x.changedFrom(m(2026, 12), v(21500));
+      expect([for (final d in [m(2026, 11), m(2026, 12), m(2027, 1), m(2027, 2)]) y.at(d).item.amount], [20000, 21500, 21500, 25000]);
+      final z = y.changedFrom(m(2027, 2), v(21500));
+      expect(z.steps.length, 1);
+      expect([at(z, 2026, 11), at(z, 2027, 5)], [20000, 21500]);
+    });
+
+    test('關掉「每個月都有」：以前的月份還在；開始那個月關掉＝只有那個月', () {
+      final x = loan.changedFrom(m(2026, 12), v(20000), stop: true);
+      expect([x.recurring, x.untilMonth, x.steps.length], [true, m(2026, 12), 0]);
+      expect(x.endsAt(m(2026, 12)), isTrue);
+      expect(x.endsAt(m(2026, 11)), isFalse);
+      final once = loan.changedFrom(m(2026, 11), v(20000), stop: true);
+      expect([once.recurring, once.untilMonth], [false, m(2026, 11)]);
+    });
+
+    test('讀資料庫的 steps（舊資料庫沒有這欄也可以）', () {
+      final x = PayableManual.fromRow({
+        'id': 'a', 'name': '還貸款', 'amount': 22000, 'pay_day': 20, 'recurring': true, 'from_month': '2026-11-01', 'category': 'other',
+        'steps': [
+          {'until': '2026-11-01', 'name': '還貸款', 'amount': 20000, 'pay_day': 15, 'payee': '合庫', 'bank': null, 'account': null, 'note': '舊的', 'category': 'rent'},
+        ],
+      });
+      final old = x.at(m(2026, 11)).item;
+      expect([old.id, old.amount, old.payDay, old.payee, old.note, old.category], ['a', 20000, 15, '合庫', '舊的', 'rent']);
+      expect(at(x, 2026, 12), 22000);
+      expect(PayableManual.fromRow({'id': 'b', 'name': 'x', 'amount': 1}).steps, isEmpty);
+    });
+
+    test('開關下面那行說清楚會影響哪幾個月', () {
+      String s(PayableManual? cur, int y, int mo, bool on) => payableScopeText(month: m(y, mo), recurring: on, cur: cur);
+      expect(s(null, 2026, 12, true), '從 12 月的帳起，每個月都會出現');
+      expect(s(null, 2026, 12, false), '只有 12 月的帳（1 月付）');
+      expect(s(loan, 2026, 11, true), '從 11 月的帳起，每個月都會出現');
+      expect(s(loan, 2026, 12, true), '從 12 月的帳起照新的，以前的月份照舊');
+      expect(s(loan, 2026, 12, false), '到 12 月的帳為止，以前的月份照舊');
+      expect(s(loan, 2026, 11, false), '只有 11 月的帳（12 月付）');
+      final x = loan.changedFrom(m(2026, 12), v(22000)).changedFrom(m(2027, 2), v(25000));
+      expect(s(x, 2026, 12, true), '改 12 月到 2027 年 1 月的帳，之後另外改過的照舊');
+      expect(s(x, 2027, 1, true), '只改 1 月的帳，之後另外改過的照舊');
+      expect(s(x, 2027, 2, true), '從 2 月的帳起照新的，以前的月份照舊');
+    });
   });
 
   test('到期、快到期', () {
@@ -138,6 +219,33 @@ void main() {
       final once = await repo.savePayableManual(store, mar, const PayableManual(name: '押金', amount: 30000, payDay: 15));
       expect((await repo.payablesMonth(store, DateTime(2031, 4))).where((i) => i.name == '押金'), isEmpty);
       expect(await repo.stopPayableManual(store, once, mar), 'deleted');
+    });
+
+    // 測試報告 C-04 的步驟：貸款 20,000 匯過，下個月改 22,000，再關掉「每個月都有」
+    test('示範版：改金額、關掉「每個月都有」都不動以前匯過的月份', () async {
+      final repo = DemoRepository();
+      await repo.signIn('owner@demo', 'x');
+      final store = (await repo.myMemberships()).first.storeId;
+      final nov = DateTime(2031, 11), dec = DateTime(2031, 12), jan = DateTime(2032);
+      PayableManual loan(double amount, {String? id, bool on = true}) =>
+          PayableManual(id: id, name: '還貸款', amount: amount, payDay: 20, recurring: on);
+      Future<PayableItem?> at(DateTime m) async => (await repo.payablesMonth(store, m)).where((i) => i.name == '還貸款').firstOrNull;
+      final id = await repo.savePayableManual(store, nov, loan(20000));
+      await repo.payableMark(store, nov, 'man:$id', true);
+
+      await repo.savePayableManual(store, dec, loan(22000, id: id));
+      expect([(await at(nov))!.amount, (await at(nov))!.settled], [20000, true]);
+      expect([(await at(dec))!.amount, (await at(jan))!.amount], [22000, 22000]);
+
+      await repo.savePayableManual(store, dec, loan(22000, id: id, on: false));
+      expect([(await at(nov))!.paidAmount, (await at(dec))!.amount, await at(jan)], [20000, 22000, null], reason: '11 月匯過的紀錄還在');
+      await repo.savePayableManual(store, dec, loan(22000, id: id), resume: true);
+      expect((await at(jan))!.amount, 22000, reason: '再打開就接著往下');
+
+      await repo.payableMark(store, jan, 'man:$id', true);
+      await expectLater(repo.savePayableManual(store, dec, loan(22000, id: id, on: false)),
+          throwsA(predicate((e) => '$e'.contains('2032 年 1 月的帳已經勾了'))), reason: '之後匯過的月份不能默默不見');
+      expect((await at(jan))!.paid, isTrue);
     });
 
     test('示範版：只能看的時候加不了', () async {

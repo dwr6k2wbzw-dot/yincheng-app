@@ -336,6 +336,14 @@ abstract class Repository {
   Future<bool?> purchaseInputInvoice(String purchaseId) async => null;
   /// ops 0288：每個廠商最近一筆進貨有沒有勾進項發票（新增時預設帶入）；key＝廠商名稱
   Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async => const {};
+
+  // ---------------- 從收銀機拿現金付的貨款（ops 0361，測試報告 2026-12-23 C-08；只有公版） ----------------
+  /// 這筆進貨（新增的給 null）有沒有勾「從收銀機拿的錢」；回 null＝讀不到（資料庫還沒更新、兩家店），畫面就不放這一格、
+  /// 進貨照原本的存（Codex P1：資料庫沒有的功能不能讓現金進貨存不進去）
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async => null;
+
+  /// 每天從收銀機拿了多少付貨款（只有拿過的日子）；打烊點現金的應有現金扣掉它。讀不到會丟錯
+  Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => const {};
   Future<void> setPurchaseInputInvoice(String purchaseId, bool on) async {}
   /// 租金基底照酒吧營收自動算（ops 0173）：(比例, 起算月)；沒設＝null（照手填）
   Future<(double, DateTime)?> rentBarRate(String storeId);
@@ -409,6 +417,8 @@ abstract class Repository {
   Future<void> setGuestsOff(String storeId, bool off);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
   Future<void> reorderRevenueLines(String storeId, List<String> ids);
+  /// 早就在收刷卡、收款方式卻沒有「刷卡」：加一格（停用過的就打開），回那一格現在叫什麼（ops 0361，只有老闆）
+  Future<String> addPosCardLine(String storeId);
   /// 0185 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
   Future<int> seedRevenueLines(String storeId, {String? kind});
   Future<List<Supplier>> suppliers(String storeId);
@@ -450,8 +460,10 @@ abstract class Repository {
   /// 新增時用 purchase.clientRequestId 擋網路重送：同一張表單重送會接續存好既有那筆，不會被擋住（0089 修復）。
   /// 回傳進貨 id。
   /// [expectedUpdatedAt]：打開這筆時的修改時間（[purchaseUpdatedAt]），之後被改過就丟 [StaleWrite]、不存（GPT CR-AC-04）
+  /// [drawer]：是不是從收銀機拿的錢（ops 0361，只有公版），跟進貨一起存：分兩次送，舊畫面的勾會套到別人剛改過的金額上（Codex P1）。
+  /// null＝不動
   Future<String> savePurchaseWithItems(
-      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt});
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer});
   /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
   Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);
@@ -1025,7 +1037,8 @@ abstract class Repository {
   Future<List<PayableManual>> payableManuals(String storeId);
   /// 新增（[m].id 空白，從 [month] 那個月的帳開始）或修改；回 id
   /// [requestId]＝這次新增的代號：同一個代號再送一次＝改剛剛那一筆（GPT CR-AC-18）
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId});
+  /// [resume]：停在 [month] 的那一筆，把「每個月都有」重新打開（ops 0361）
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId, bool resume = false});
   /// 拿掉：只有這個月的＝刪掉；每個月都有的＝從 [month] 起不再出現。回 'deleted' 或 'stopped'
   Future<String> stopPayableManual(String storeId, String id, DateTime month);
   /// 那個月哪些已經校對完（ops 0227，老闆、店長）：看 'salary'；月結廠商改成逐家打勾（ops 0342）
@@ -1266,7 +1279,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
   // 線上付款還沒開放：資料庫寫的「付款後馬上恢復」換成按得到的做法（ZG-01）
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');

@@ -124,4 +124,52 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   });
+
+  // 測試報告 2026-12-23 C-21：匯完款金額又變多，要說還差多少、補匯好可以再勾一次；C-04：開關下面說清楚影響哪幾個月
+  testWidgets('匯過之後金額變多：寫已匯、還差，按補匯好了就匯齊；改金額的視窗寫從哪個月起', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(1200, 4000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = DemoRepository();
+    late Membership m;
+    late String id;
+    final b = bizMonth();
+    final month = DateTime(b.year, b.month - 1), before = DateTime(b.year, b.month - 2);
+    await tester.runAsync(() async {
+      await repo.signIn('owner@demo', 'x');
+      m = (await repo.myMemberships()).first;
+      id = await repo.savePayableManual(m.storeId, before, const PayableManual(name: '測試貸款', amount: 20000, payDay: 10, recurring: true));
+      await repo.payableMark(m.storeId, before, 'man:$id', true);
+      await repo.payableMark(m.storeId, month, 'man:$id', true);
+      await repo.savePayableManual(m.storeId, month, PayableManual(id: id, name: '測試貸款', amount: 23000, payDay: 10, recurring: true));
+    });
+    await tester.pumpWidget(AppScope(
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: PayablesScreen(membership: m, initialMonth: month))));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('payable-tab-other')));
+    await tester.pumpAndSettle();
+    expect(find.text(r'已匯 $20,000，還差 $3,000'), findsOneWidget);
+    expect(find.text('其他 1'), findsOneWidget, reason: '還差的也算還沒匯');
+
+    await tester.tap(find.text('改這一筆').first);
+    await tester.pumpAndSettle();
+    expect(find.text('從 ${month.month} 月的帳起照新的，以前的月份照舊'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('manual-recurring')));
+    await tester.pumpAndSettle();
+    expect(find.text('到 ${month.month} 月的帳為止，以前的月份照舊'), findsOneWidget);
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(Key('payable-topup-man:$id')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('還差'), findsNothing);
+    final now = (await tester.runAsync(() => repo.payablesMonth(m.storeId, month)))!.singleWhere((i) => i.name == '測試貸款');
+    expect([now.paidAmount, now.settled], [23000, true]);
+    final old = (await tester.runAsync(() => repo.payablesMonth(m.storeId, before)))!.singleWhere((i) => i.name == '測試貸款');
+    expect([old.amount, old.settled], [20000, true], reason: '以前的月份沒動');
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 5));
+  });
 }

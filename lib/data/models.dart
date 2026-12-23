@@ -706,6 +706,9 @@ bool sameInstant(String? a, String? b) {
   return x != null && y != null && x.isAtSameMomentAs(y);
 }
 
+/// 那天從收銀機拿現金付的貨款（ops 0361）：合計、幾筆
+typedef DrawerOut = ({double amount, int count});
+
 /// 一天的營收（對應 daily_revenue 的一列，kind = daily）
 class RevenueEntry {
   final String? id; // null：新的一天
@@ -744,6 +747,9 @@ class RevenueEntry {
   final double posRefundCash;
   /// 手記退款裡從收銀機退現金的部分（ops 0295，只有公版）：應有現金也要扣掉，不然同一筆退款會再被算成短收
   final double refundCash;
+  /// 那天從收銀機拿現金付的貨款（ops 0361，只有公版；另外讀，不會存回去）：應有現金扣掉它，不然會變成短收、損益扣兩次
+  final double drawerOut;
+  final int drawerCount;
   /// 這筆最後修改的時間，照資料庫給的文字原樣留著（網頁版的 DateTime 只到毫秒，轉了會對不上）。
   /// 存檔時帶著：打開之後有人改過就存不進去，跳「剛剛有人改過」（收費前報告 資料準確性 8）；null＝不檢查
   final String? updatedAt;
@@ -774,14 +780,19 @@ class RevenueEntry {
     this.posRefund = 0,
     this.posRefundCash = 0,
     this.refundCash = 0,
+    this.drawerOut = 0,
+    this.drawerCount = 0,
     this.updatedAt,
   });
 
   /// 這天要從營收扣的退款（手記＋點單）
   double get refundTotal => refund + posRefund;
 
+  /// 抽屜裡應該剩多少：收的現金 − 退給客人的 − 拿去付貨款的
+  double? get cashDue => cashExpected == null ? null : cashExpected! - drawerOut;
+
   /// 現金溢收（正）／短收（負）：有填實點現金才有
-  double? get cashDiff => cashCounted == null || cashExpected == null ? null : cashCounted! - cashExpected!;
+  double? get cashDiff => cashCounted == null || cashDue == null ? null : cashCounted! - cashDue!;
 
   /// 用自己分類的店：照 [set] 的「算在哪一格」把固定欄位算好（跟資料庫 0185 的觸發器同一套）
   factory RevenueEntry.withLines({
@@ -800,6 +811,7 @@ class RevenueEntry {
     double posRefund = 0,
     double posRefundCash = 0,
     double refundCash = 0,
+    DrawerOut? drawer,
     String? updatedAt,
   }) {
     final b = set.buckets(lines);
@@ -826,12 +838,20 @@ class RevenueEntry {
       posRefund: posRefund,
       posRefundCash: posRefundCash,
       refundCash: refundCash,
+      drawerOut: drawer?.amount ?? 0,
+      drawerCount: drawer?.count ?? 0,
       updatedAt: updatedAt,
     );
   }
 
   /// 換掉差額原因、待核對（其他照舊；存檔時沒有差額就清掉）
-  RevenueEntry withGap({String? reason, bool pending = false}) => RevenueEntry(
+  RevenueEntry withGap({String? reason, bool pending = false}) =>
+      _with((reason?.trim().isEmpty ?? true) ? null : reason!.trim(), pending, (amount: drawerOut, count: drawerCount));
+
+  /// 加上那天從收銀機拿現金付的貨款（沒有＝null）
+  RevenueEntry withDrawer(DrawerOut? o) => _with(gapReason, gapPending, o ?? (amount: 0, count: 0));
+
+  RevenueEntry _with(String? gapReason, bool gapPending, DrawerOut drawer) => RevenueEntry(
         id: id,
         bizDate: bizDate,
         cash: cash,
@@ -849,8 +869,8 @@ class RevenueEntry {
         note: note,
         source: source,
         fileImportId: fileImportId,
-        gapReason: (reason?.trim().isEmpty ?? true) ? null : reason!.trim(),
-        gapPending: pending,
+        gapReason: gapReason,
+        gapPending: gapPending,
         cashCounted: cashCounted,
         cashExpected: cashExpected,
         deliveryFee: deliveryFee,
@@ -858,6 +878,8 @@ class RevenueEntry {
         posRefund: posRefund,
         posRefundCash: posRefundCash,
         refundCash: refundCash,
+        drawerOut: drawer.amount,
+        drawerCount: drawer.count,
         updatedAt: updatedAt,
       );
 

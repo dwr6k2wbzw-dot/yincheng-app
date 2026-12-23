@@ -37,6 +37,7 @@ import 'vendor_rules.dart';
 import 'vendor_check.dart' show VendorCheck;
 import 'vendor_check_service.dart' show VendorPayableDemoSource, VendorCheckService;
 import 'vendor_ticks.dart' show wholeCents;
+import 'pay_method_map.dart' show cardFallbackLine;
 import 'shift_links.dart';
 import 'shift_templates.dart';
 import 'staff_import.dart';
@@ -3312,6 +3313,28 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     on ? _inputInvoices.add(purchaseId) : _inputInvoices.remove(purchaseId);
   }
 
+  // ops 0361：從收銀機拿現金付的貨款（同資料庫 purchase_drawer_cash）
+  final _drawerCash = <String>{};
+
+  @override
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async => _drawerCash.contains(purchaseId);
+
+  DrawerOut? _drawerOn(String storeId, DateTime day) {
+    final list = [
+      for (final p in _purchases)
+        if (_drawerCash.contains(p.id) && p.paidBy == 'petty_cash' && p.counted && _purchaseIn(p, storeId) &&
+            p.purchaseDate.year == day.year && p.purchaseDate.month == day.month && p.purchaseDate.day == day.day)
+          p.amount,
+    ];
+    return list.isEmpty ? null : (amount: list.fold(0.0, (a, b) => a + b), count: list.length);
+  }
+
+  @override
+  Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => {
+        for (var d = DateTime(from.year, from.month, from.day); !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1))
+          if (_drawerOn(storeId, d) case final o?) d: o,
+      };
+
   // ops 0206 打平、目標營業額：示範用的虛構數字（不是兩家店的），只存在這一次
   @override
   Future<BreakevenLines?> breakevenLines(String storeId) async => peekBreakevenLines(storeId);
@@ -3632,11 +3655,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   /// 營收＝現金＋刷卡＋AE＋訂金；被日報表取代、已涵蓋的進貨不算；成本率四捨五入到萬分位）
   MonthlySummary _ownSummary(String storeId, DateTime month, {double? target}) {
     bool inMonth(DateTime d) => d.year == month.year && d.month == month.month;
-    final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e];
+    // 從收銀機拿現金付的貨款：那天的應有現金扣掉（ops 0361）
+    final rev = [for (final e in _revList(storeId)) if (inMonth(e.bizDate)) e.withDrawer(_drawerOn(storeId, e.bizDate))];
     double rs(double Function(RevenueEntry e) f) => rev.fold<double>(0, (a, e) => a + f(e));
     // 退款／折讓（ops 0288）從營收扣（同資料庫 v_monthly_revenue_lines.refund）
     final refund = rs((e) => e.refundTotal);
-    final gross = rs((e) => e.received); // 成本率、達成率照資料庫用沒扣退款的
+    final gross = rs((e) => e.received); // 成本率照資料庫用沒扣退款的；客單、達成率用扣掉的（ops 0361）
     final revenue = gross - refund;
     final guests = rev.fold<int>(0, (a, e) => a + e.guests);
     final drinks = rs((e) => e.drinks), food = rs((e) => e.food), project = rs((e) => e.project);
@@ -3658,7 +3682,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         exclMisc = cs((c) => const ['drink', 'food', 'coffee', 'ramen'].contains(c.costGroup) && !c.inMiscRate);
     double? rate(double a, double b) => b == 0 ? null : (a / b * 10000).roundToDouble() / 10000;
     // 客單只算有填來客那幾天的營收（同資料庫 0208，第四份報告 Q11）
-    final ticketRevenue = rs((e) => e.guests > 0 ? e.received : 0);
+    final ticketRevenue = rs((e) => e.guests > 0 ? e.received - e.refundTotal : 0);
     final ticket = guests == 0 ? null : (ticketRevenue / guests).roundToDouble();
     return MonthlySummary(
       month: month,
@@ -3685,7 +3709,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       totalCost: drinkCost + foodCost + coffeeCost + ramenCost,
       hasCostRecords: ps.isNotEmpty,
       targetAmount: target,
-      targetRate: target == null || target == 0 ? null : rate(gross, target),
+      targetRate: target == null || target == 0 ? null : rate(revenue, target),
       // ops 0185：用自己分類的店，每個收款方式、營收分類的月合計（同資料庫 v_monthly_revenue_lines）
       lineAmounts: target != null && _linesOf(storeId).isNotEmpty
           ? _sampleLineAmounts(storeId, rev)
@@ -4063,6 +4087,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
+  Future<String> addPosCardLine(String storeId) async {
+    _roGuard();
+    _lineOwnerCheck(storeId);
+    _posCardLineEnsure(storeId);
+    return _linesOf(storeId)
+        .firstWhere((l) => l.isPay && l.active && (l.name.contains('刷卡') || l.name.contains('信用')),
+            orElse: () => throw Exception('message: REVENUE_LINE_LIMIT：加不進去：收款方式最多 20 個，先刪掉用不到的再加,'))
+        .name;
+  }
+
+  @override
   Future<int> seedRevenueLines(String storeId, {String? kind}) async {
     _lineOwnerCheck(storeId);
     final list = _linesOf(storeId);
@@ -4335,11 +4370,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
+    bool? drawer,
   }) async {
     _roGuard();
     final p = purchase;
     final slip = p.vendorSlipNo?.trim();
     final number = (slip == null || slip.isEmpty) ? null : slip;
+    // 從收銀機拿的錢（同 ops 0361 save_purchase_with_drawer）：勾不能存，進貨也不存
+    if (drawer == true && p.paidBy != 'petty_cash') throw Exception('message: DRAWER_CASH：付款方式選「現金」的進貨才能勾');
     String id;
     if (purchaseId != null) {
       final i = _purchases.indexWhere((x) => x.id == purchaseId);
@@ -4425,6 +4463,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       ];
       _itemNegate[id] = negate;
     }
+    if (drawer != null) drawer ? _drawerCash.add(id) : _drawerCash.remove(id);
     return id;
   }
 
@@ -6715,6 +6754,15 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (msg == null && !multi && ((amounts['coffee_revenue'] ?? 0) != 0 || (amounts['ramen_revenue'] ?? 0) != 0)) {
         msg = '這家店的營收沒有分咖啡、拉麵，請把那兩欄留空';
       }
+      // 退款／折讓（同 ops 0361，只有用自己分類的店）
+      if (msg == null && lineSet.inUse && r.v('refund').isNotEmpty) {
+        final v = double.tryParse(r.v('refund'));
+        if (v == null) {
+          msg = '「退款／折讓」看不懂（請填數字）';
+        } else if (v < 0 || v > 99999999 || (v * 100).roundToDouble() != v * 100) {
+          msg = '「退款／折讓」要是 0～99,999,999、最多兩位小數';
+        }
+      }
       if (msg == null && r.v('note').length > 200) msg = '備註超過 200 個字';
       if (msg != null) {
         errors.add({'row': i + 1, 'message': msg});
@@ -6727,7 +6775,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           ? lineSet.saleTotal(lineAmounts)
           : ['drinks_revenue', 'food_revenue', 'project_amount', 'coffee_revenue', 'ramen_revenue']
               .fold<double>(0, (a, k) => a + amounts[k]!);
-      if (pay == 0 && lines == 0 && g == 0) {
+      if (pay == 0 && lines == 0 && g == 0 && (!lineSet.inUse || r.refund == 0)) {
         skipped.add({'row': i + 1, 'reason': '這天全部是 0（公休不用匯入）'});
         continue;
       }
@@ -6800,6 +6848,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           guests: o.$4,
           note: o.$1.v('note').isEmpty ? null : o.$1.v('note'),
           fileImportId: batchId,
+          refund: o.$1.refund,
         ));
         continue;
       }
@@ -10762,7 +10811,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId}) async {
+  Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId, bool resume = false}) async {
     _roGuard();
     _payablesOwner(storeId);
     final mon = DateTime(month.year, month.month);
@@ -10780,13 +10829,40 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (m.id != null && old == null) throw Exception('message: PAYABLE_GONE：這一筆已經不在了，請重新整理,');
     final id = m.id ?? 'man-${++_payableManualSeq}';
     String? t(String? v) => (v ?? '').trim().isEmpty ? null : v!.trim();
-    final from = m.recurring ? (old?.fromMonth ?? mon) : mon;
-    final saved = PayableManual(
+    final stamp = DateTime.now().toUtc().toIso8601String();
+    // 每個月都有的（ops 0361）：從這個月起照新的，以前的月份不動；關掉＝到這個月為止
+    final series = old != null && old.recurring;
+    if (series) {
+      if (mon.isBefore(old.fromMonth!) || (old.untilMonth != null && mon.isAfter(old.untilMonth!))) {
+        throw StaleWrite('這一筆在 ${mon.month} 月的帳裡沒有了，請重新整理');
+      }
+      if (!m.recurring) {
+        final later = [
+          for (final k in _payableMarks.keys)
+            if (k.startsWith('$storeId|') && k.endsWith('|man:$id'))
+              if (k.split('|')[1].split('-') case [final y, final mm])
+                if (DateTime(int.parse(y), int.parse(mm)).isAfter(mon)) DateTime(int.parse(y), int.parse(mm)),
+        ]..sort();
+        if (later.isNotEmpty) {
+          throw Exception('message: PAYABLE_LATER：${later.first.year} 年 ${later.first.month} 月的帳已經勾了「已匯款」，不能停在 ${mon.month} 月。'
+              '請到最後一個有匯的月份再關掉「每個月都有」,');
+        }
+      }
+    }
+    final now = PayableManual(
       id: id, name: m.name.trim(), amount: m.amount.roundToDouble(), payDay: m.payDay, recurring: m.recurring,
-      requestId: old?.requestId ?? requestId, updatedAtRaw: DateTime.now().toUtc().toIso8601String(),
-      fromMonth: from, untilMonth: m.recurring ? (old?.recurring == true ? old!.untilMonth : null) : mon,
+      requestId: old?.requestId ?? requestId, updatedAtRaw: stamp,
+      fromMonth: m.recurring ? (old?.fromMonth ?? mon) : mon, untilMonth: m.recurring ? null : mon,
       payee: t(m.payee), bank: t(m.bank), account: t(m.account), note: t(m.note), category: m.category,
     );
+    final next = series ? old.changedFrom(mon, now, stop: !m.recurring) : now;
+    final saved = !series
+        ? now
+        : PayableManual(
+            id: id, requestId: next.requestId, updatedAtRaw: stamp, name: next.name, amount: next.amount, payDay: next.payDay,
+            recurring: next.recurring, fromMonth: next.fromMonth,
+            untilMonth: resume && m.recurring && old.untilMonth == mon ? null : next.untilMonth,
+            payee: next.payee, bank: next.bank, account: next.account, note: next.note, category: next.category, steps: next.steps);
     list.removeWhere((x) => x.id == id);
     list.add(saved);
     return id;
@@ -10813,7 +10889,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           untilMonth: x.untilMonth != null && x.untilMonth!.isBefore(DateTime(mon.year, mon.month - 1))
               ? x.untilMonth
               : DateTime(mon.year, mon.month - 1),
-          payee: x.payee, bank: x.bank, account: x.account, note: x.note, category: x.category));
+          payee: x.payee, bank: x.bank, account: x.account, note: x.note, category: x.category, steps: x.steps));
     return 'stopped';
   }
 
@@ -11130,10 +11206,11 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     // 手動加的（ops 0226）
     for (final x in _payableManual[storeId] ?? const <PayableManual>[]) {
       if (x.fromMonth!.isAfter(m) || (x.untilMonth != null && x.untilMonth!.isBefore(m))) continue;
-      final note = (x.note ?? '').trim();
-      out.add(item('man:${x.id}', x.category == 'rent' ? 'rent' : 'manual', x.name, '${x.recurring ? '每月' : '${m.month} 月'}${note.isEmpty ? '' : '・$note'}',
-          x.amount, _payDay(pay, x.payDay),
-          payee: x.payee, bank: x.bank, account: x.account));
+      final v = x.at(m).item; // 那個月用的那一段（ops 0361）
+      final note = (v.note ?? '').trim();
+      out.add(item('man:${x.id}', v.category == 'rent' ? 'rent' : 'manual', v.name, '${x.recurring ? '每月' : '${m.month} 月'}${note.isEmpty ? '' : '・$note'}',
+          v.amount, _payDay(pay, v.payDay),
+          payee: v.payee, bank: v.bank, account: v.account));
     }
     const order = ['salary', 'vendor', 'rent', 'fixed', 'manual'];
     out.sort((a, b) {
@@ -11154,10 +11231,13 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     PayableItem? current;
     if (key.startsWith('ven:')) {
       current = (await payablesMonth(storeId, m)).where((item) => item.key == key).firstOrNull;
+      // 匯過之後金額變了可以再勾一次，改記現在的金額；進貨後來變了的先到帳務重新核對（ops 0361）
+      final again = paid && current != null && current.paid && current.paidAmount != current.amount;
       if (current == null || seen == null || current.checkVersion != seen.checkVersion ||
-          current.amount != seen.amount || current.paid == paid) {
+          current.amount != seen.amount || (current.paid == paid && !again)) {
         throw const StaleWrite('進貨、對帳或匯款狀態已變動，請重新核對');
       }
+      if (again && current.needsRecheck) throw const StaleWrite('進貨後來變了，請先到帳務重新核對，再勾已匯款');
     }
     if (!paid) {
       _payableMarks.remove(k);
@@ -11971,12 +12051,31 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     _setMenu(storeId, next);
   }
 
+  /// 剛打開刷卡、收款方式沒有「刷卡」就加一格，不然刷卡的錢會記進「行動支付」（同 ops 0361 app.pos_card_line_ensure）
+  void _posCardLineEnsure(String storeId) {
+    final set = RevenueLineSet(_linesOf(storeId));
+    if (!set.inUse || cardFallbackLine(set) == null) return;
+    final list = _linesOf(storeId);
+    final off = list.indexWhere((l) => l.isPay && l.bucket == 'card' && (l.name.contains('刷卡') || l.name.contains('信用')));
+    if (off >= 0) {
+      list[off] = list[off].copyWith(active: true);
+      return;
+    }
+    final name = list.any((l) => l.name == '刷卡') ? '信用卡' : '刷卡';
+    if (list.any((l) => l.name == name)) return;
+    final cards = [for (final l in list) if (l.isPay && l.active && l.bucket == 'card') l.sortOrder];
+    final after = cards.isNotEmpty ? cards : [for (final l in list) if (l.isPay) l.sortOrder];
+    list.add(RevenueLine(
+        id: 'demo-line-${++_lineSeq}', kind: 'pay', name: name, bucket: 'card', sortOrder: (after.isEmpty ? 0 : after.reduce(math.max)) + 1));
+  }
+
   @override
   Future<void> setPosCounter(String storeId, Map<String, dynamic> v) async {
     _roGuard();
     final m = _posMenuOf(storeId);
     final methods = v['pay_methods'] == null ? null : [for (final x in posPayMethods) if ((v['pay_methods'] as List).contains(x)) x];
     if (methods != null && !methods.contains('cash')) throw Exception('message: POS_SET：收款方式一定要有現金,');
+    if (methods != null && methods.contains('card') && !m.settings.payMethods.contains('card')) _posCardLineEnsure(storeId);
     _setMenu(storeId, m.copyWith(settings: m.settings.copyWith(
       staffDiscount: v['staff_discount'] as bool?,
       payFirst: v['pay_first'] as bool?,

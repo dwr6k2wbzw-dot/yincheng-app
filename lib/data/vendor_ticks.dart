@@ -130,6 +130,9 @@ class VendorTicks {
   List<VendorTick> get plain => [for (final v in rows) if (!v.done && !v.needsLook && !v.changed && v.count > 0) v];
   List<VendorTick> get look => [for (final v in rows) if (!v.done && (v.needsLook || v.changed || v.count == 0)) v];
 
+  /// 這家是不是跟別家一起匯（ops 0231）
+  bool isMerged(VendorTick v) => (_groups[(v.payee ?? v.vendor!).toLowerCase()]?.length ?? 1) > 1;
+
   /// 勾好了、但一起匯的那幾家還沒核對（整組都勾好才會列入待匯款）：回還沒核對的那幾家
   List<String> partnersOf(VendorTick v) => [
     for (final o in _groups[(v.payee ?? v.vendor!).toLowerCase()] ?? const <VendorTick>[])

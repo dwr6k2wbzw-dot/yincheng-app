@@ -168,7 +168,7 @@ void main() {
       expect(ai, contains('需求單'));
       expect(ai, contains('送出'));
       expect(ai.contains('唸出來') || ai.contains('麥克風'), isFalse);
-      expect(ai.length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）；pos=$pos');
+      expect(ai.length, lessThan(9000), reason: '雲端最多收九千字（HELP_BUDGET，ops 0359）；pos=$pos');
     }
     expect(searchFaq('需求單').map((f) => f.$1), contains('想要的功能沒有、App 壞掉了，怎麼跟你們說？'));
   });

@@ -54,6 +54,15 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
   String? _posLabel, _posSale;
   List<String> _posNotes = const [];
 
+  /// 一筆訂單一列的報表（自己對應欄位只看得懂一天一列，不放那顆按鈕）
+  bool _perOrder = false;
+
+  /// 哪些欄沒帶進來、要留意什麼（測試報告 2026-12-23 C-12）
+  RevenueImportInfo _info = const RevenueImportInfo();
+
+  /// 看不懂的欄選了「這幾欄不用」
+  bool _skipUnknown = false;
+
   /// 報表裡有今天（可能還沒打烊）的訂單：先不匯入，除非選「今天已經打烊，一起匯入」
   String? _heldToday;
   bool _includeToday = false;
@@ -188,7 +197,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       } else if (lower.endsWith('.xlsx')) {
         bool accept(List<List<String>> c) =>
             isIchefCloseReport(c) ||
-            readRevenueTable(c, lines: _lines).problem == null ||
+            readRevenueTable(c, lines: _lines, payMap: _payMap).problem == null ||
             (_posOn && posReportHeader(c, more: _lines.inUse, own: ownPayNames(_lines, _payMap)) != null);
         var x = readXlsxCells(f.bytes, accept: accept);
         // iCHEF 關帳報表、POS 的交易明細：時間要讀到秒（半夜 00:00:00、05:59:59 才分得出是哪個營業日）
@@ -228,6 +237,9 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     _posLabel = null;
     _posSale = null;
     _posNotes = const [];
+    _perOrder = false;
+    _info = const RevenueImportInfo();
+    _skipUnknown = false;
     _heldToday = null;
     _payUses = const [];
     _reread = null;
@@ -271,18 +283,19 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       await _readPos(cells, src.label);
       return;
     }
-    // 自動辨識、其他：範本的讀法看得懂、每天只有一列就照範本；不然照 POS 報表（一筆訂單一列也行）
-    final t = readRevenueTable(cells, lines: _lines);
-    final days = {for (final r in t.rows) r.date};
-    // 一天好幾列、或寫到交易時間（要照換日時間分、今天先不匯入）就照 POS 報表讀
+    // 自動辨識、其他：檔案自己有分營收分類（酒水、餐食…）就照範本讀，分類才留得住
+    // （測試報告 2026-12-23 C-12：多一欄「合計」就被當成 POS 報表，分類全部不見、畫面只寫成功）；
+    // 沒有分類、只有營業額或合計，或一天好幾列，照 POS 報表讀（問營業額記在哪一類）；
+    // 寫到交易時間的（要照換日時間分、今天先不匯入）一律照 POS 報表讀
+    RevenueImportTable own() => readRevenueTable(cells, lines: _lines, payMap: _payMap, skipUnknown: _skipUnknown);
+    final t = own();
     if (pos &&
-        (t.problem != null ||
-            days.length < t.rows.length ||
-            posReportHasTimes(cells))) {
+        (posReportHasTimes(cells) ||
+            (!t.info.categories && (t.problem != null || t.info.mergedDays > 0 || t.info.hasTotal)))) {
       await _readPos(cells, src == PosSource.auto ? 'POS' : src.label);
       return;
     }
-    await _previewTable(t);
+    await _previewMapped(own);
   }
 
   /// 讀 POS 報表（Eats365、肚肚、其他）：先問營業額記在哪一類
@@ -291,7 +304,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         await _askSale(
             label == 'POS' ? '這是 POS 的報表' : '這是 $label 的報表',
             '每天的收款會照報表加總帶進來，作廢、退款的訂單不算（${bizCutoffText()}前的訂單算前一天）。'
-            '報表沒有分酒水、餐食：營業額先整筆記在下面選的那一類。');
+            '營業額先整筆記在下面選的那一類。');
     if (sale == null || !mounted) return;
     setState(() {
       _posLabel = label;
@@ -311,6 +324,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         source: label,
         payMap: _payMap);
     _posNotes = r.notes;
+    _perOrder = r.perOrder;
     _heldToday = r.heldToday;
     return r.table;
   }
@@ -502,6 +516,23 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     }
   }
 
+  /// 看不懂的欄都用不到：其他的照樣帶進來（預覽會列在「沒帶進來的欄位」）
+  Future<void> _dropUnknown() async {
+    final read = _reread;
+    if (read == null || _busy) return;
+    setState(() {
+      _skipUnknown = true;
+      _busy = true;
+    });
+    try {
+      await _previewMapped(read);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   /// 讀好的表交給資料庫預覽（看不懂就說原因）
   Future<void> _previewTable(RevenueImportTable t) async {
     // 先清掉上一次的預覽：這次讀不出來（例如只剩今天、又改回先不匯入）就不能還拿舊的天數去匯入（Codex P2）
@@ -510,6 +541,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
           _preview = null;
           _rows = const [];
           _localSkipped = const [];
+          _info = t.info;
         });
     if (t.problem != null) return fail(t.problem!);
     if (t.rows.length > revenueImportMax) {
@@ -522,6 +554,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     setState(() {
       _fileProblem = null;
       _rows = t.rows;
+      _info = t.info;
       _localSkipped = t.skipped;
       _preview = p.withLocal(t.skipped);
     });
@@ -594,14 +627,15 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         MaterialPageRoute(
             builder: (_) => RevenueColumnMapScreen(
                 cells: cells,
-                targets: revenueImportTargets(multi: _multi, lines: _lines))));
+                targets: revenueImportTargets(multi: _multi, lines: _lines),
+                guess: (row) => guessRevenueColumns(row, lines: _lines, payMap: _payMap))));
     if (m == null || !mounted) return;
     setState(() {
       _busy = true;
       _resetRead();
     });
     try {
-      await _previewTable(readRevenueTable(cells, lines: _lines, mapping: m));
+      await _previewMapped(() => readRevenueTable(cells, lines: _lines, mapping: m, payMap: _payMap));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -627,7 +661,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       await _previewTable(RevenueImportTable(keep, null, [
         ..._localSkipped,
         for (final e in p.errors) ImportIssue(e.line, '先不匯入：${e.text}'),
-      ]));
+      ], const [], const [], _info));
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -880,8 +914,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
               : _heldToday != null && _rows.isEmpty
                   ? _notice(Icons.schedule_outlined, AppColors.warn,
                       '還沒有可以匯入的日子', _fileProblem!)
-                  : _notice(Icons.error_outline, AppColors.bad,
-                      '${_fileName ?? ''} 看不懂', _fileProblem!),
+                  : _info.unknown.isNotEmpty
+                      ? _notice(Icons.help_outline, AppColors.warn, '有 ${_info.unknown.length} 欄看不懂', _fileProblem!)
+                      : _notice(Icons.error_outline, AppColors.bad,
+                          '${_fileName ?? ''} 看不懂', _fileProblem!),
           if (_payUses.any((u) => u.lineId == null) && _reread != null) ...[
             const SizedBox(height: 10),
             FilledButton.icon(
@@ -895,11 +931,19 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
               !_ichef &&
               _heldToday == null) ...[
             const SizedBox(height: 10),
-            OutlinedButton.icon(
-              onPressed: _busy ? null : _mapColumns,
-              icon: const Icon(Icons.table_chart_outlined, size: 20),
-              label: const Text('自己對應欄位'),
-            ),
+            Wrap(spacing: 10, runSpacing: 10, children: [
+              if (_info.unknown.isNotEmpty && _reread != null)
+                FilledButton(
+                  key: const Key('import-skip-unknown'),
+                  onPressed: _busy ? null : _dropUnknown,
+                  child: const Text('這幾欄不用'),
+                ),
+              OutlinedButton.icon(
+                onPressed: _busy ? null : _mapColumns,
+                icon: const Icon(Icons.table_chart_outlined, size: 20),
+                label: const Text('自己對應欄位'),
+              ),
+            ]),
           ],
         ],
         if (_error != null) ...[
@@ -1027,6 +1071,10 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
     ];
     final hasErrors = p.errors.isNotEmpty;
     final total = ok.fold<double>(0, (a, r) => a + r.received);
+    final refund = ok.fold<double>(0, (a, r) => a + r.refund);
+    // 不記來客數的店（ops 0285）不用提醒補來客數
+    final noGuests = StoreFeatures.ofStore(_store).noGuests;
+    final notes = [for (final n in [..._posNotes, ..._info.notes]) if (!noGuests || !n.contains('沒有來客數')) n];
     return [
       const SizedBox(height: 18),
       Divider(height: 1, color: AppColors.line),
@@ -1045,27 +1093,38 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       if (!hasErrors && p.ready > 0 && p.dateFrom != null) ...[
         const SizedBox(height: 10),
         Text(
-            '${_ymd.format(p.dateFrom!)}～${_ymd.format(p.dateTo!)}・收款合計 \$${_money.format(total)}',
+            '${_ymd.format(p.dateFrom!)}～${_ymd.format(p.dateTo!)}・收款合計 \$${_money.format(total)}'
+            '${refund > 0 ? '・退款／折讓 \$${_money.format(refund)}' : ''}',
             style: const TextStyle(
                 fontSize: AppType.small, fontFeatures: tabular)),
+        // 每個營收分類帶進來多少：少一類、記錯類一眼看得出來（測試報告 2026-12-23 C-12）
+        if (_saleTotals(ok) case final t when t.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(t,
+              key: const Key('import-sales'),
+              style: const TextStyle(fontSize: AppType.small, height: 1.45, fontFeatures: tabular)),
+        ],
       ],
       if (_ichef && p.ready > 0) ...[
         const SizedBox(height: 10),
         Text('iCHEF 的報表沒有來客數：匯入後到營收頁補，客單價才算得出來。',
             style: TextStyle(color: AppColors.warn, fontSize: AppType.small)),
       ],
-      if (_posLabel != null && _posNotes.isNotEmpty && p.ready > 0) ...[
+      if (notes.isNotEmpty && p.ready > 0) ...[
         const SizedBox(height: 10),
-        for (final n in _posNotes)
+        for (final n in notes)
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(n,
                 style: TextStyle(
-                    color:
-                        n.startsWith('報表沒有') ? AppColors.warn : AppColors.muted,
+                    color: importNoteWarns(n) ? AppColors.warn : AppColors.muted,
                     fontSize: AppType.small,
                     height: 1.45)),
           ),
+      ],
+      if (!_ichef) ...[
+        const SizedBox(height: 12),
+        _unusedBlock(),
       ],
       if (_lines.inUse && _payUses.isNotEmpty && p.ready > 0) ...[
         const SizedBox(height: 12),
@@ -1133,6 +1192,57 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
         ),
       ),
     ];
+  }
+
+  /// 「酒水 \$551,048・餐食 \$220,736」：檔案帶進來的營收分類合計（沒有的不列）
+  String _saleTotals(List<RevenueImportRow> rows) => [
+        for (final t in revenueImportTargets(multi: _multi, lines: _lines))
+          if (t.$1.startsWith('sale:') || t.$1.endsWith('_revenue') || t.$1 == 'project_amount')
+            if (rows.fold<double>(0, (a, r) => a + (double.tryParse(r.v(t.$1)) ?? 0)) case final v when v != 0)
+              '${t.$2} \$${_money.format(v)}',
+      ].join('・');
+
+  /// 檔案裡有資料、但沒帶進來的欄位（測試報告 2026-12-23 C-12）：合計、星期這種不用匯；少了要的就自己對應
+  Widget _unusedBlock() {
+    final u = _info.unused;
+    return Container(
+      key: const Key('import-unused'),
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(12, 6, 4, 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardHigh,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text('沒帶進來的欄位',
+                style: TextStyle(
+                    color: AppColors.muted,
+                    fontSize: AppType.small,
+                    fontWeight: AppFont.label)),
+          ),
+          if (!_perOrder && _cells != null)
+            TextButton(
+              key: const Key('import-remap'),
+              onPressed: _busy ? null : _mapColumns,
+              child: const Text('自己對應欄位'),
+            )
+          else
+            const SizedBox(height: 36),
+        ]),
+        Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: Text(
+              u.isEmpty
+                  ? '沒有，每一欄都帶進來了'
+                  : u.length > 12
+                      ? '${u.take(12).join('、')}…共 ${u.length} 欄'
+                      : u.join('、'),
+              style: const TextStyle(fontSize: AppType.small, height: 1.45)),
+        ),
+      ]),
+    );
   }
 
   /// 報表的付款方式各記在哪個收款方式（ops 0282）：讓老闆確認，不對可以改
@@ -1263,7 +1373,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _requestId = const Uuid().v4(); // 選法不一樣＝新的一批
     });
     try {
-      await _previewTable(RevenueImportTable(_rows, null, _localSkipped));
+      await _previewTable(RevenueImportTable(_rows, null, _localSkipped, const [], const [], _info));
     } catch (e) {
       // 新的預覽沒拿到：選法改回去，畫面上的預覽才跟送出去的一致
       if (mounted) {
@@ -1285,7 +1395,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       _requestId = const Uuid().v4(); // 選法不一樣＝新的一批
     });
     try {
-      await _previewTable(RevenueImportTable(_rows, null, _localSkipped));
+      await _previewTable(RevenueImportTable(_rows, null, _localSkipped, const [], const [], _info));
     } catch (e) {
       // 新的預覽沒拿到：選法改回去，畫面上的預覽才跟送出去的一致（Codex P2）
       if (mounted) {
@@ -1359,7 +1469,7 @@ class _RevenueImportScreenState extends State<RevenueImportScreen> {
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(children: [
         Expanded(
-            child: Text(day,
+            child: Text(r.refund > 0 ? '$day・退 \$${_money.format(r.refund)}' : day,
                 style: const TextStyle(
                     fontSize: AppType.small, fontFeatures: tabular))),
         SizedBox(
