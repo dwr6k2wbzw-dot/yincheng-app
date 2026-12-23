@@ -47,10 +47,11 @@ void main() {
       expect(l.extra(payType: 'hourly', base: 200, otMode: 'fixed'), 0);
     });
 
-    test('月薪的人不加（月薪照原本的月薪÷240 加班費）', () {
+    test('月薪只看國定假日天數，一天加月薪÷30（ops 0360）；加班照原本的月薪÷240', () {
       const l = LsaHours(ot1: 5, hol: 8, holDays: 1);
-      expect(l.extra(payType: 'monthly', base: 40000, otMode: 'lsa'), 0);
-      expect(payrollTotal(payType: 'monthly', base: 40000, otMode: 'lsa', lsa: l), 40000);
+      expect(l.extra(payType: 'monthly', base: 36000, otMode: 'lsa'), 1200);
+      expect(payrollTotal(payType: 'monthly', base: 36000, otMode: 'lsa', lsa: l), 37200);
+      expect(l.extra(payType: 'monthly', base: 36000, otMode: 'fixed'), 0);
     });
 
     test('沒有薪率＝0（實發照樣算不出來）', () {
@@ -262,6 +263,7 @@ void main() {
                 insurance: r.insurance,
                 deduction: r.deduction,
                 extras: r.extras,
+                pensionSelf: r.pensionSelf,
                 lsa: r.lsa),
             reason: r.name);
       }

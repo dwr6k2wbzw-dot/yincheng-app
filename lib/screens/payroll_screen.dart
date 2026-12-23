@@ -71,6 +71,7 @@ String _noBreak(String s) => s.replaceAll(' ', '\u00A0').runes.map(String.fromCh
 /// 載入的結果和它是哪個月份綁在一起：切月時畫面上還是舊月份的資料，所有操作都用這個 month，不用 [_PayrollScreenState._month]
 /// estimate：薪資預估（ops 0129）；讀不到（例如資料庫還沒更新）＝null，不影響其他部分
 /// insured（公版，修改清單 #59）：每個人在員工資料填的投保級距（勞健保試算用；讀不到＝null，不試算）
+/// pensions（ops 0360）：每個人現在的勞退自提（整個月的金額），發布前比草稿用；讀不到的人不在裡面，不比
 typedef _MonthData = ({
   DateTime month,
   PayrollSettings settings,
@@ -79,6 +80,7 @@ typedef _MonthData = ({
   PayrollEstimate? estimate,
   ShiftPlanDraft? plan,
   Map<String, double?>? insured,
+  Map<String, double?> pensions,
 });
 
 /// 這次打開 App 已經自動重新帶入過的月份（店-年-月）
@@ -107,16 +109,21 @@ class _PayrollScreenState extends State<PayrollScreen> {
       repo.payrollMonth(_store, m),
       repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
       repo.shiftPlanDraft(_store, m).catchError((_) => null),
-      // 公版：這個月適用的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）；讀不到不影響其他部分
-      if (widget.insuranceCalc)
-        repo.storePayRates(_store).then<Map<String, double?>?>(
-            (v) => {for (final e in v.entries) e.key: insuredOn(e.value, m)},
-            onError: (_) => null),
+      // 這個月適用的薪率：公版的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）、勞退自提；讀不到不影響其他部分
+      repo.storePayRates(_store).then<Map<String, PayRate?>?>(
+          (v) => {for (final e in v.entries) e.key: payRateOn(e.value, m)},
+          onError: (_) => null),
     ]);
     final settings = r[0] as PayrollSettings;
     var report = r[1] as PayrollReport;
     var rows = r[2] as List<PayrollRow>;
     var estimate = r[3] as PayrollEstimate?;
+    final rates = r[5] as Map<String, PayRate?>?;
+    // 看不到薪率的人不列（不比）
+    Map<String, double?> pensionsOf(List<PayrollRow> rows) => {
+          for (final x in rows)
+            if (rates?[x.personId] case final rate?) x.personId: pensionSelfMonth(m, rate, fullTime: x.kind == 'full'),
+        };
     // 只替已整批使用班表的草稿補薪率。舊草稿、混合來源、沒有明細的月份都要明確按鈕才可切換。
     // 重新帶入不動手動填的天數、時數、獎金、勞健保；帶完還缺才是真的沒設薪資
     // 鑰匙帶上「預估裡有薪率的人」：缺薪資的人之後補上時薪，回來會再自動帶一次（GPT63U #03：
@@ -131,7 +138,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     if (!AppConfig.selfSignup && autoPrepare && report.status != null && !report.published && entries.isNotEmpty &&
         entries.every((x) => x.scheduleBased && !payrollOvertimeChanged(x, settings)) &&
         payrollTypeChanges(m, rows, estimate).isEmpty &&
-        payrollScheduleChanges(rows, estimate).isEmpty &&
+        payrollScheduleChanges(rows, estimate, settings: settings, pensions: pensionsOf(rows)).isEmpty &&
         rows.any((x) => x.missingRate && !x.hidden && !x.exempt && newlyRated.contains(x.personId)) &&
         _untimed(estimate) == 0 &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
@@ -156,7 +163,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
       rows: fullTimeFirst(rows, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
       estimate: estimate,
       plan: r[4] as ShiftPlanDraft?,
-      insured: r.length > 5 ? r[5] as Map<String, double?>? : null,
+      insured: widget.insuranceCalc ? rates?.map((k, v) => MapEntry(k, v?.insuredSalary)) : null,
+      pensions: pensionsOf(rows),
     );
   }
 
@@ -213,7 +221,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       true;
 
   static const _prepareLabel = '照班表自動帶入薪資';
-  static const _basis = '時薪按班表時數，日薪按排班天數加有薪特休。月薪另帶入已核准的加班。';
+  static const _basis = '月薪按在職天數，時薪按班表時數，日薪按排班天數加有薪特休，都會加上已核准的加班。';
 
   int _untimed(PayrollEstimate? estimate) => estimate?.rows
       .where((x) => x.payType == 'hourly' && !x.hidden && x.basis != 'exempt')
@@ -230,8 +238,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
     'settings': (d.settings.otMode, d.settings.otRate, d.plan?.updatedAtRaw),
     for (final e in d.estimate?.counted ?? const <PayrollEstimateRow>[])
       'shift-${e.personId}': (e.payType, e.rate, e.schedHours, e.schedDays, e.schedPaidDays, e.untimed,
-          e.schedLsa?.toJson().toString()),
+          e.schedLsa?.toJson().toString(), e.payType == 'monthly' ? (e.days, e.lsaExtra) : null,
+          d.pensions[e.personId]),
   };
+
+  List<PayrollChange> _changesOf(_MonthData d) =>
+      payrollScheduleChanges(d.rows, d.estimate, settings: d.settings, pensions: d.pensions);
 
   Future<_MonthData?> _review(_MonthData shown, {bool afterConfirm = false}) async {
     if (_busy || shown.month != _month) return null;
@@ -270,8 +282,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   String? _overtimeChange(_MonthData d) {
     if (!d.rows.any((r) => payrollOvertimeChanged(r, d.settings))) return null;
     final rule = d.settings.otMode == 'lsa'
-        ? '依勞基法試算加班與假日加給'
-        : '月薪加班每小時 ${ntdExact(d.settings.otRate)}，時薪、日薪不另加計班表加給';
+        ? '加班依勞基法試算'
+        : '月薪、日薪的加班每小時 ${ntdExact(d.settings.otRate)}，時薪的人照自己的時薪';
     return '加班費設定已變更。重新帶入後，$rule。';
   }
 
@@ -284,9 +296,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   String _detail(PayrollChange c) {
     final row = c.row, unit = row.payType == 'daily' ? '天' : '小時';
+    // 只有月薪的天數、國定假日或勞退自提變了：不用寫班表時數
+    final sched = c.text == null || c.previous != c.scheduled || c.extrasChanged;
     return [
-      '${row.name}　${row.autoSource}帶入 ${_n(c.previous)} → 主班表 ${_n(c.scheduled)} $unit',
-      if (c.manual != null) '保留手動調整的 ${_n(c.manual!)} $unit',
+      sched
+          ? '${row.name}　${row.autoSource}帶入 ${_n(c.previous)} → 主班表 ${_n(c.scheduled)} $unit'
+          : '${row.name}　${c.text}',
+      if (sched && c.text != null) c.text!,
+      if (sched && c.manual != null) '保留手動調整的 ${_n(c.manual!)} $unit',
       if (c.extrasChanged) '加班或假日加給有變動',
       if (c.projected != null && row.gross != null)
         '實發 ${ntd(row.gross!)} → 預計 ${ntd(c.projected!)}',
@@ -301,8 +318,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final canSum = _owner && total != null && switches.isEmpty && overtimeChange == null && !d.estimate!.hasHidden &&
         rates.length == d.rows.where((x) => !x.exempt).length &&
         _untimed(d.estimate) == 0 &&
-        d.rows.every((x) => !x.hidden && (x.exempt || (rates[x.personId] == x.baseAmount &&
-            x.otMode == d.settings.otMode && (x.payType != 'monthly' || x.otMode != 'fixed' || x.otRate == d.settings.otRate)))) &&
+        d.rows.every((x) => !x.hidden && (x.exempt || rates[x.personId] == x.baseAmount)) &&
         changes.every((c) => c.projected != null && c.row.gross != null);
     final delta = canSum ? changes.fold<int>(0, (n, c) => n + c.projected! - c.row.gross!.round()) : null;
     return showDialog<bool>(
@@ -430,11 +446,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
               if (_overtimeChange(d) case final message?) message,
               for (final c in switches) _typeChange(c),
-              if (AppConfig.selfSignup && again) ...[
+              if (AppConfig.selfSignup && again)
                 for (final e in _newRates(d))
                   '${e.name}　補入${payrollTypeLabel(e.payType)} ${ntdExact(e.rate!)}',
-                for (final c in payrollScheduleChanges(d.rows, d.estimate, settings: d.settings)) _detail(c),
-              ],
+              // 誰會變、變多少（兩家店和公版都列；0360 之後算法有變，按下去之前要看得到）
+              if (again)
+                for (final c in _changesOf(d)) _detail(c),
               if (!_owner && d.rows.any((x) => x.hidden)) '你自己的薪資要請老闆帶入。',
             ].join('\n\n'),
             _prepareLabel)) {
@@ -455,7 +472,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final d = await _review(shown);
     if (d == null || !mounted) return;
     final month = d.month, r = d.report;
-    final changes = payrollScheduleChanges(d.rows, d.estimate, settings: d.settings);
+    final changes = _changesOf(d);
     final switches = payrollTypeChanges(month, d.rows, d.estimate);
     final overtimeChange = _overtimeChange(d);
     final changed = changes.isNotEmpty || switches.isNotEmpty || overtimeChange != null;
@@ -541,6 +558,14 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final v = await askPayrollOvertime(context, s);
     if (v == null) return;
     await _run(() => _repo.setPayrollOvertime(_store, v.mode, v.rate), '已儲存加班費算法');
+  }
+
+  /// 國定假日上班加倍還是不加發（只有老闆；ops 0360）
+  Future<void> _editHoliday(_MonthData d) async {
+    final v = await askPayrollHoliday(context, d.settings);
+    if (v == null) return;
+    await _run(() => _repo.setPayrollHoliday(_store, v.monthly, v.hourly, seen: d.settings),
+        d.report.published ? '已儲存' : '已儲存，按「$_prepareLabel」更新 ${d.month.month} 月');
   }
 
   /// 薪資單抬頭用的公司登記全名（只有老闆能改；空白＝用店名）
@@ -632,7 +657,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             children: [
               Align(
                 alignment: Alignment.centerLeft,
-                child: Text('月薪按整月，日薪、時薪按主班表。月底後優先採用薪資草稿。',
+                child: Text('月薪按在職天數，日薪、時薪按主班表。月底後優先採用薪資草稿。',
                     style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
               ),
               for (final r in visible)
@@ -729,11 +754,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   Future<void> _editRow(DateTime month, PayrollRow r, String? companyName, PayrollEstimateRow? sched,
-      Map<String, double?>? insured, {bool editInsurance = false}) async {
+      Map<String, double?>? insured, double? pension, {bool editInsurance = false}) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
         builder: (_) => PayrollEditScreen(
             membership: widget.membership, month: month, row: r, companyName: companyName,
-            sched: sched, insuranceCalc: insured != null, insured: insured?[r.personId],
+            sched: sched, insuranceCalc: insured != null, insured: insured?[r.personId], pension: pension,
             editInsurance: editInsurance)));
     if (changed == true) markOverviewDataChanged();
     if (changed == true && mounted) _reload();
@@ -749,7 +774,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
           key: ValueKey('pay-fix-$action-${r.personId}'),
           onPressed: locked ? null : () => insurance
               ? _editRow(d.month, r, d.settings.companyName,
-                  d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, editInsurance: true)
+                  d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, d.pensions[r.personId],
+                  editInsurance: true)
               : _fixRate(d, r),
           child: Text('${r.name}・$action'),
         ),
@@ -928,6 +954,13 @@ class _PayrollScreenState extends State<PayrollScreen> {
           ),
           if (_owner) TextButton(onPressed: locked ? null : () => _editOvertime(s), child: const Text('修改')),
         ]),
+        if (s.otMode == 'lsa')
+          Row(children: [
+            Expanded(child: Text('國定假日上班：${s.holidayLabel}', style: const TextStyle(fontSize: AppType.small))),
+            if (_owner)
+              TextButton(
+                  key: const Key('payroll-holiday'), onPressed: locked ? null : () => _editHoliday(d), child: const Text('修改')),
+          ]),
         Row(children: [
           Expanded(
             child: Text.rich(
@@ -978,9 +1011,15 @@ class _PayrollScreenState extends State<PayrollScreen> {
   String _qty(PayrollRow r) {
     String mark(double? auto, bool edited, String unit) => !edited && auto != null ? '（${r.autoSource}）' : '';
     return switch (r.payType) {
-      'daily' => '${_n(r.days ?? 0)} 天${mark(r.autoDays, r.daysEdited, '天')}',
-      'hourly' => '${_n(r.hours ?? 0)} 小時${mark(r.autoHours, r.hoursEdited, '小時')}',
-      _ => r.otHours + r.otHours2 > 0 ? '加班 ${_n(r.otHours + r.otHours2)} 小時' : '',
+      // ops 0360：核准的加班算進來了（時薪在時數裡，日薪另外照加班算）
+      'daily' => '${_n(r.days ?? 0)} 天${mark(r.autoDays, r.daysEdited, '天')}'
+          '${r.approvedOt > 0 ? '＋加班 ${_n(r.approvedOt)} 小時' : ''}',
+      'hourly' => '${_n(r.hours ?? 0)} 小時${mark(r.autoHours, r.hoursEdited, '小時')}'
+          '${r.approvedOt > 0 && !r.hoursEdited ? '，含加班 ${_n(r.approvedOt)} 小時' : ''}',
+      _ => [
+          if (r.employedDays case final d? when d < 30) '在職 ${_n(d)} 天',
+          if (r.otHours + r.otHours2 > 0) '加班 ${_n(r.otHours + r.otHours2)} 小時',
+        ].join('・'),
     };
   }
 
@@ -992,7 +1031,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   /// 已發布的月份不在這裡改應計薪名單（要改先重新開啟）
   Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName, PayrollEstimateRow? sched,
-      Map<String, double?>? insured) {
+      Map<String, double?>? insured, double? pension) {
     if (r.hidden) {
       return ListTile(
         contentPadding: EdgeInsets.zero,
@@ -1041,7 +1080,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           : r.missingRate || r.exempt
               // 還沒有這個月的薪資列：沒東西可改，老闆可以設／取消不計薪
               ? (_owner && !published ? () => _setExempt(r.personId, r.name, !r.exempt) : null)
-              : () => _editRow(month, r, companyName, sched, insured),
+              : () => _editRow(month, r, companyName, sched, insured, pension),
     );
   }
 
@@ -1104,7 +1143,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 const SizedBox(height: 8),
                 for (final r in d.rows)
                   _row(d.month, r, locked, d.report.published, d.settings.companyName,
-                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured),
+                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, d.pensions[r.personId]),
               ],
             ]);
           },
@@ -1123,7 +1162,8 @@ class PayrollEditScreen extends StatefulWidget {
       this.sched,
       this.insuranceCalc = false,
       this.editInsurance = false,
-      this.insured});
+      this.insured,
+      this.pension});
   final bool editInsurance;
   final Membership membership;
   final DateTime month;
@@ -1134,6 +1174,8 @@ class PayrollEditScreen extends StatefulWidget {
   /// 勞健保照投保級距試算（修改清單 #59，只在公版）；[insured]＝員工資料填的投保級距（沒填＝null）
   final bool insuranceCalc;
   final double? insured;
+  /// 員工資料的自提率算出來的勞退自提（整個月）：拿掉自己加的那一筆時改回用這個（ops 0360）
+  final double? pension;
   @override
   State<PayrollEditScreen> createState() => _PayrollEditScreenState();
 }
@@ -1166,6 +1208,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   late final _hea = TextEditingController(text: _fmt(r.extras.healthIns));
   late final _dep = TextEditingController(text: _fmt(r.extras.dependentsIns));
   late final _tax = TextEditingController(text: _fmt(r.extras.incomeTax));
+  // ops 0360：月薪的在職天數、代扣的勞退自提、國定假日上班怎麼算
+  late final _emp = TextEditingController(text: r.employedDays == null ? '' : _n(r.employedDays!));
+  late final _pen = TextEditingController(text: _fmt(r.pensionSelf));
+  late bool _penManual = r.pensionOverride != null;
+  late final Map<DateTime, HolidayPay> _hol = {for (final h in r.holidays) if (h.from == null) h.day: h};
   late final List<PayItem> _items = [...r.extras.items];
   late final _note = TextEditingController(text: r.note);
   final _reason = TextEditingController();
@@ -1173,8 +1220,9 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   // 改到一半按返回先問（掌櫃功能測試 #20）：打開時的內容
   late final String _start = _snap();
   String _snap() => [
-        for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason, ..._lsaCtrls]) c.text,
+        for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _emp, _pen, _note, _reason, ..._lsaCtrls]) c.text,
         for (final i in _items) '${i.income}:${i.label}:${i.amount}',
+        for (final h in _hol.values) '${h.day}:${h.choice}:${h.moveTo}',
       ].join('|');
 
   @override
@@ -1307,6 +1355,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         (c != _lHolDays && _lsaCtrls.contains(c));
     if (halfHour && !isHalfHour(_parse(c) ?? 0)) return '請以半小時為單位，例如 4 或 4.5 小時';
     if (c == _lHolDays && (_parse(c) ?? 0) % 1 != 0) return '只能填整數天數（例如 1、2）';
+    if (c == _emp && !isHalfHour(_parse(c) ?? 0)) return '請填整天或半天，例如 16、16.5';
     return null;
   }
   Map<TextEditingController, (int, int)> get _rules => {
@@ -1321,6 +1370,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     _hea: (2, 99999999),
     _dep: (2, 99999999),
     _tax: (2, 99999999),
+    _emp: (1, 31),
+    _pen: (2, 99999999),
     _lOt1: (1, 400),
     _lOt2: (1, 400),
     _lR1: (1, 400),
@@ -1337,7 +1388,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   List<(TextEditingController, String)> get _fields => [
         if (r.payType == 'daily') (_qty, '天數'),
         if (r.payType == 'hourly') (_qty, '時數'),
-        if (r.payType == 'monthly') (_ot1, '時數'),
+        if (r.payType == 'monthly') ...[(_emp, '天數'), (_ot1, '時數')],
         if (r.payType == 'monthly' && _lsa) (_ot2, '時數'),
         if (r.lsaApplies) ...[
           for (final c in [_lOt1, _lOt2, _lR1, _lR2, _lR3]) (c, '時數'),
@@ -1346,6 +1397,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         (_bonus, '金額'),
         (_att, '金額'),
         if (r.payType != 'daily') ...[(_lab, '金額'), (_hea, '金額'), (_dep, '金額')],
+        if (_hasPension) (_pen, '金額'),
         (_tax, '金額'),
         if (_legacyIns) (_ins, '金額'),
         (_ded, '金額'),
@@ -1377,7 +1429,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   /// 畫面上現在填的勞基法時數（不適用的人照原本存的，不會送出）。日薪不顯示時數、時薪不顯示天數，
   /// 那一格也照控制項讀（打開時是原本存的，「改回自動帶入的」會一起換；Codex 審查：不然改不回自動帶入）
   LsaHours get _lsaNow => !r.lsaApplies
-      ? r.lsa
+      ? (r.lsaManual ? r.lsa : _autoNow ?? r.lsa) // 月薪只有國定假日：照選的算
       : LsaHours(
           ot1: _parse(_lOt1) ?? 0,
           ot2: _parse(_lOt2) ?? 0,
@@ -1388,6 +1440,136 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           holDays: _parse(_lHolDays) ?? 0,
         );
   double? get _auto => r.payType == 'daily' ? r.autoDays : r.autoHours;
+
+  // ---- 國定假日上班（ops 0360）：每一天選加倍發、不加發，或調到別天 ----
+  /// 畫面上現在選的。從別的月份調過來的那一天不能在這裡改，照原本的；這個月自己調的看原本那天選什麼
+  List<HolidayPay> get _holNow => [
+        for (final h in r.holidays)
+          if (h.from == null)
+            _hol[h.day]!
+          else if (h.from!.year != widget.month.year || h.from!.month != widget.month.month)
+            h
+      ];
+  ({LsaHours hours, List<LsaDay> days})? get _classified => r.payDays.isEmpty
+      ? null
+      : classifyPayDays(widget.month, r.payDays, payType: r.payType, doubled: doubledDays(widget.month, _holNow));
+  /// 照現在的選擇，班表分出來的加班、休息日、國定假日（舊草稿沒有每天的時數＝原本存的）
+  LsaHours? get _autoNow => _classified?.hours.halfRounded() ?? r.lsaAuto;
+  List<LsaDay> get _daysNow => _classified?.days ?? r.lsaDays;
+
+  void _choose(HolidayPay h) {
+    // 時薪、日薪：時數沒有手動改過才跟著換
+    final follow = r.lsaApplies && _autoNow != null && _lsaSame(_autoNow!);
+    setState(() {
+      _hol[h.day] = h;
+      if (follow) _setLsa(_autoNow!);
+    });
+  }
+
+  Future<void> _chooseMove(HolidayPay h) async {
+    bool ok(DateTime d) => !lsaHolidays.contains(DateTime(d.year, d.month, d.day));
+    var start = h.moveTo ?? h.day.add(const Duration(days: 1));
+    while (!ok(start)) {
+      start = start.add(const Duration(days: 1));
+    }
+    final d = await showDatePicker(
+        context: context,
+        initialDate: start,
+        firstDate: h.day.subtract(const Duration(days: 180)),
+        lastDate: h.day.add(const Duration(days: 180)),
+        selectableDayPredicate: ok,
+        helpText: '${h.day.month}/${h.day.day} 調到哪一天');
+    if (d != null && mounted) _choose(h.choose('move', DateTime(d.year, d.month, d.day)));
+  }
+
+  String _md(DateTime d) => '${d.month}/${d.day}（${_wd[d.weekday - 1]}）';
+
+  /// 國定假日加發多少：只算國定假日那幾天（不含一週第 7 天的例假）。時數手動改過就不寫
+  int? get _holAdd {
+    if (r.lsaApplies && !(_autoNow != null && _lsaSame(_autoNow!))) return null;
+    final hol = [for (final d in _daysNow) if (d.kind == 'hol') d];
+    final hours = hol.fold<double>(0, (n, d) => n + (d.hours > 8 ? 8 : d.hours));
+    return roundYuan(LsaHours(hol: hours, holDays: hol.length.toDouble())
+        .halfRounded()
+        .extra(payType: r.payType, base: r.baseAmount, otMode: r.otMode));
+  }
+
+  List<Widget> _holidayForm() {
+    final add = _holAdd;
+    return [
+      Padding(
+        padding: const EdgeInsets.only(top: 14, bottom: 2),
+        child: Row(children: [
+          const Expanded(child: Text('國定假日上班', style: TextStyle(fontWeight: AppFont.heading))),
+          if (add != null)
+            Text(add == 0 ? ntd(0) : '＋${ntd(add)}', key: const Key('hol-add'), style: const TextStyle(fontFeatures: tabular)),
+        ]),
+      ),
+      for (final h in _holNow)
+        if (h.from != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            child: Text('${_md(h.day)}${h.from!.month}/${h.from!.day} ${h.name}調過來', style: TextStyle(color: AppColors.muted)),
+          )
+        else ...[
+          Padding(padding: const EdgeInsets.only(top: 6), child: Text('${_md(h.day)}${h.name}')),
+          Wrap(spacing: 6, children: [
+            for (final c in const ['double', 'none'])
+              ChoiceChip(
+                  key: Key('hol-${h.day.month}-${h.day.day}-$c'),
+                  label: Text(holidayChoiceLabel(c)),
+                  selected: h.choice == c,
+                  onSelected: r.editable ? (_) => _choose(h.choose(c)) : null),
+            ChoiceChip(
+                key: Key('hol-${h.day.month}-${h.day.day}-move'),
+                label: Text(h.moveTo == null ? holidayChoiceLabel('move') : '調到 ${_md(h.moveTo!)}'),
+                selected: h.choice == 'move',
+                onSelected: r.editable ? (_) => _chooseMove(h) : null),
+          ]),
+        ],
+      const SizedBox(height: 10),
+    ];
+  }
+
+  // ---- 在職天數、勞退自提（ops 0360）----
+  /// 現在用來算的在職天數（null＝整個月）；留空＝自動算的
+  double? get _empNow {
+    // 時薪只有自提會用到，不能在這裡改：照草稿存的（null＝整個月），還沒重新帶入就不拿最新的在職天數來算。
+    // 自己加的自提這次拿掉了，資料庫存檔時才會照現在的到職日重算
+    if (r.payType != 'monthly') return !_penBack ? r.employedDays : (widget.sched?.days ?? 0) == 0 ? null : widget.sched!.days;
+    final v = _parse(_emp) ?? r.empDays;
+    return v == null || (r.empDays == null && v >= 30) ? null : v;
+  }
+
+  /// 這次把自己加的那一筆自提拿掉了：改回自動算
+  bool get _penBack => hasSelfPensionItem(r.extras.items) && !hasSelfPensionItem(_items);
+
+  /// 整個月的自提：自己加了一筆自提的支出就不自動扣，拿掉了改回自動（資料庫存檔時也一樣）
+  double? get _penMonth => hasSelfPensionItem(_items) ? null : (_penBack ? widget.pension : r.pensionMonth);
+  bool get _hasPension => r.payType != 'daily' && (_penMonth != null || r.pensionOverride != null || _penManual);
+  double get _penAuto => payrollPensionDue(r.payType, month: _penMonth, empDays: _empNow);
+
+  /// 加、拿掉自己填的項目
+  void _changeItems(void Function() change) => setState(() {
+        change();
+        if (!_penManual) _pen.text = _fmt(_penAuto);
+      });
+  double get _penNow => !_hasPension ? 0 : (_penManual ? _parse(_pen) ?? 0 : _penAuto);
+
+  /// 跟打開時不一樣的才存
+  PayrollAdjust get _adjust {
+    final emp = _empNow == r.empDays ? null : _empNow;
+    final pen = !_penManual || _penNow == _penAuto ? null : _penNow;
+    return PayrollAdjust(
+        setEmpDays: r.payType == 'monthly' && emp != r.empDaysOverride,
+        empDays: emp,
+        setPension: _hasPension && pen != r.pensionOverride,
+        pension: pen,
+        holidays: [
+          for (final h in r.holidays)
+            if (h.from == null && !_hol[h.day]!.sameChoice(h)) _hol[h.day]!
+        ]);
+  }
 
   bool _lsaSame(LsaHours x) {
     final n = _lsaNow;
@@ -1446,7 +1628,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   @override
   void dispose() {
-    for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _note, _reason, ..._lsaCtrls]) {
+    for (final c in [_qty, _ot1, _ot2, _bonus, _ins, _ded, _att, _lab, _hea, _dep, _tax, _emp, _pen, _note, _reason, ..._lsaCtrls]) {
       c.dispose();
     }
     super.dispose();
@@ -1490,7 +1672,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
 
   /// 時薪、日薪的平日加班、休息日、國定假日（ops 0283，必修 #7；只有依勞基法的店）
   List<Widget> _lsaForm() {
-    final daily = r.payType == 'daily', a = r.lsaAuto;
+    final daily = r.payType == 'daily', a = _autoNow, days = _daysNow;
     final muted = TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.5);
     final now = _lsaNow;
     final same = a != null && now.sameAs(a);
@@ -1502,11 +1684,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           '上班${daily ? '天數' : '時數'}已經照${daily ? '日薪' : '時薪'}算過，這裡只算加發的部分。'
           '一天超過 8 小時算加班；週一到週日第 6 個上班日當休息日，第 7 個比照國定假日。',
           style: muted),
-      if (r.lsaDays.isNotEmpty)
+      if (days.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
-              '${r.autoSource}帶入：${[for (final d in r.lsaDays) '${d.day.month}/${d.day.day}（${_wd[d.day.weekday - 1]}）${lsaDayKindLabel(d.kind)}${d.hours == 0 ? '' : ' ${_n(d.hours)} 小時'}'].join('、')}',
+              '${r.autoSource}帶入：${[for (final d in days) '${d.day.month}/${d.day.day}（${_wd[d.day.weekday - 1]}）${d.kind == 'work' && d.hours <= 8 ? '核准的加班，當天' : lsaDayKindLabel(d.kind)}${d.hours == 0 ? '' : ' ${_n(d.hours)} 小時'}'].join('、')}',
               key: const Key('lsa-days'),
               style: muted),
         ),
@@ -1555,7 +1737,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         base: r.baseAmount,
         days: r.payType == 'daily' ? (_override ?? _auto) : null,
         hours: r.payType == 'hourly' ? (_override ?? _auto) : null,
-        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : 0,
+        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : r.otHours, // 日薪、固定加班費的店：核准的加班
         otHours2: r.payType == 'monthly' && _lsa ? _parse(_ot2) ?? 0 : 0,
         otMode: r.otMode,
         otRate: r.otRate,
@@ -1564,6 +1746,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         deduction: _parse(_ded) ?? 0,
         extras: _extras,
         lsa: _lsaNow,
+        empDays: _empNow,
+        pensionSelf: _penNow,
       );
 
   /// 這個人會收到的薪資單：照畫面上現在的數字（改了還沒儲存的也算進去）
@@ -1575,7 +1759,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         baseAmount: r.baseAmount,
         days: r.payType == 'daily' ? (_override ?? _auto) : r.days,
         hours: r.payType == 'hourly' ? (_override ?? _auto) : r.hours,
-        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : 0,
+        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : r.otHours, // 日薪、固定加班費的店：核准的加班
         otHours2: r.payType == 'monthly' && _lsa ? _parse(_ot2) ?? 0 : 0,
         otMode: r.otMode,
         otRate: r.otRate,
@@ -1584,11 +1768,26 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         deduction: _parse(_ded) ?? 0,
         extras: _extras,
         lsa: _lsaNow,
+        empDays: _empNow,
+        pensionSelf: _penNow,
+        holidays: r.lsaManual || (r.lsaApplies && !(_autoNow != null && _lsaSame(_autoNow!))) ? const [] : _holDoubled,
         companyName: widget.companyName,
         note: _note.text.trim(),
         gross: _preview?.toDouble(),
         published: false,
       );
+
+  /// 薪資單上寫日期用：真的有加倍的那幾天（調到別天的，那天有上班才算）
+  List<HolidayPay> get _holDoubled {
+    final worked = {for (final d in _daysNow) if (d.kind == 'hol') d.day};
+    return [
+      for (final h in _holNow)
+        if (h.choice == 'double' && worked.contains(h.day))
+          h
+        else if (h.choice == 'move' && worked.contains(h.moveTo))
+          HolidayPay(day: h.moveTo!, name: h.name, choice: 'double', from: h.day),
+    ];
+  }
 
   /// 「薪資單」分頁：發布前預覽員工會看到的那一張
   List<Widget> _slipTab() => [
@@ -1612,9 +1811,9 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     final d = _draftSlip;
     String sig(PayrollSlip x) => [
           x.days, x.hours, x.otHours + x.otHours2, x.bonus, x.insurance, x.deduction, x.extras.toJson(), x.lsa.toJson(),
-          (x.note ?? '').trim(), x.gross
+          x.empDays, x.pensionSelf, (x.note ?? '').trim(), x.gross
         ].join('|');
-    return sig(s) != sig(d);
+    return sig(s) != sig(d) || !_adjust.isEmpty;
   }
 
   Future<void> _save() async {
@@ -1627,7 +1826,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     }
     setState(() => _saving = true);
     try {
-      final o = _override;
+      final o = _override, adjust = _adjust;
       await AppScope.of(context).repo.savePayrollEntry(widget.membership.storeId, r.personId, widget.month,
           days: r.payType == 'daily' ? o : null,
           hours: r.payType == 'hourly' ? o : null,
@@ -1638,6 +1837,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           deduction: _parse(_ded) ?? 0,
           extras: _extras,
           lsa: r.lsaApplies ? _lsaNow : null,
+          adjust: adjust.isEmpty ? null : adjust,
           note: _note.text.trim().isEmpty ? null : _note.text.trim(),
           reason: _reason.text.trim().isEmpty ? null : _reason.text.trim(),
           expectUpdatedAt: r.updatedAtRaw);
@@ -1661,6 +1861,9 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         keepInvalid: true,
         onChanged: (_) => setState(() {
           if (_lsaCtrls.contains(c)) _editedExtras = true;
+          if (c == _pen) _penManual = true;
+          // 自提沒有手動改過：跟著在職天數重算
+          if (c == _emp && _hasPension && !_penManual && _error(_emp) == null) _pen.text = _fmt(_penAuto);
         }),
         decoration: InputDecoration(
             labelText: label, helperText: helper, helperMaxLines: 3, errorText: _error(c), errorMaxLines: 2),
@@ -1718,9 +1921,8 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ),
       ),
     );
-    name.dispose();
-    amount.dispose();
-    if (item != null && mounted) setState(() => _items.add(item));
+    // 不在這裡 dispose：對話框關閉動畫還會用到這兩個輸入框（跟其他對話框一樣交給回收）
+    if (item != null && mounted) _changeItems(() => _items.add(item));
   }
 
   /// 自訂項目（收入或支出那一邊）：每一項可以拿掉；最多 [payItemsMax] 項
@@ -1732,7 +1934,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
               Text(income ? ntd(i.amount) : ntdLess(i.amount)),
               IconButton(
                   tooltip: '拿掉「${i.label}」',
-                  onPressed: () => setState(() => _items.remove(i)),
+                  onPressed: () => _changeItems(() => _items.remove(i)),
                   icon: const Icon(Icons.close, size: 20)),
             ]),
         Align(
@@ -1763,6 +1965,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         _ro(r.payType == 'daily' ? '上班天數' : '上班時數',
             '${_n(q ?? 0)} $unit${_auto == null ? '' : (q == _auto ? '（${r.autoSource}帶入）' : '（已手動調整，原始帶入 ${_n(_auto!)} $unit）')}'),
       if (r.payType == 'monthly') ...[
+        if (r.employedDays case final d? when d < 30) _ro('在職天數', '${_n(d)} 天'),
         if (_lsa) ...[
           _ro('加班時數（前 2 小時 ×1.34）', '${_n(r.otHours)} 小時'),
           _ro('加班時數（第 3 小時起 ×1.67）', '${_n(r.otHours2)} 小時'),
@@ -1828,7 +2031,11 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
           _num(_qty, r.payType == 'daily' ? '上班天數' : '上班時數',
               helper: _auto == null
                   ? (r.payType == 'hourly' ? '手動填，0.5 小時的倍數' : '手動填')
-                  : r.scheduleBased
+                  : r.scheduleBased && r.approvedOt > 0
+                      ? (r.payType == 'hourly'
+                          ? '班表 ${_n(_auto! - r.approvedOt)} 小時＋核准的加班 ${_n(r.approvedOt)} 小時。留空就用這個數字。'
+                          : '班表 ${_n(_auto!)} 天。核准的加班 ${_n(r.approvedOt)} 小時另外照加班算。')
+                      : r.scheduleBased
                       ? '留空會使用班表帶入的 ${_n(_auto!)} $unit${r.payType == 'hourly' ? '（全月合計取到半小時）' : '（含有薪特休）'}。手動調整會保留紀錄。'
                       : '留空會使用打卡帶入的 ${_n(_auto!)} $unit（只算已確認的${r.payType == 'hourly' ? '，每段四捨五入到半小時' : ''}）；改了會保留原始值和修改紀錄'),
         if (r.payType != 'monthly' && _auto != null && _override != null)
@@ -1855,6 +2062,10 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                 ].join('；'),
                 style: TextStyle(color: f.untimed > 0 ? AppColors.warn : AppColors.muted, fontSize: AppType.small)),
         ],
+        if (r.payType == 'monthly')
+          _num(_emp, '在職天數',
+              helper: r.empDays == null ? '做滿整個月就留空' : '到職日、最後工作日算出來 ${_n(r.empDays!)} 天'),
+        if (_lsa && r.holidays.isNotEmpty) ..._holidayForm(),
         if (r.lsaApplies)
           ExpansionTile(
             tilePadding: EdgeInsets.zero,
@@ -1885,6 +2096,20 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
                   : '照投保單位的金額手動填；勞保、健保、眷屬健保新月份會先帶上個月的'),
           _num(_hea, '健保費（自付）'),
           _num(_dep, '眷屬健保費'),
+          if (_hasPension) ...[
+            _num(_pen, '勞退自提'),
+            if (_penManual && _penNow != _penAuto && _error(_pen) == null)
+              Align(
+                alignment: Alignment.centerLeft,
+                child: TextButton(
+                    key: const Key('pension-reset'),
+                    onPressed: () => setState(() {
+                          _penManual = false;
+                          _pen.text = _fmt(_penAuto);
+                        }),
+                    child: Text('改回照自提率算的 ${ntd(_penAuto)}')),
+              ),
+          ],
         ],
         _num(_tax, '所得稅（代扣）'),
         if (_legacyIns) _num(_ins, '勞健保自付額（舊的合計欄位）', helper: '之後請分開填勞保、健保；這一格改成空白就不會再出現'),
@@ -1989,10 +2214,11 @@ class PayslipTable extends StatelessWidget {
         ]),
       ),
       // 時薪、日薪的勞基法加成（ops 0283）：金額旁邊一定寫是試算
-      if (slip.lsaLines().isNotEmpty)
+      // 國定假日給店家自己決定，不寫提醒（老闆 2026-12-23）
+      if (slip.lsaLines().any((l) => l.label != '國定假日加倍'))
         Padding(
           padding: const EdgeInsets.only(top: 8),
-          child: Text('平日加班、休息日出勤、國定假日加倍：$lsaNote',
+          child: Text('平日加班、休息日出勤：$lsaNote',
               key: const Key('lsa-note'), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
         ),
       const Divider(height: 20),

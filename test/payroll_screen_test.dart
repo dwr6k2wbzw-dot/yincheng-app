@@ -185,7 +185,7 @@ void registerPayrollScheduleScreenTests() {
     testWidgets('薪資預估預設收起算法，展開可查看，未計入時數仍會提醒', (tester) async {
       final repo = _ScheduleRepo(created: true, untimed: 1);
       await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: month, insuranceCalc: false));
-      const note = '月薪按整月，日薪、時薪按主班表。月底後優先採用薪資草稿。';
+      const note = '月薪按在職天數，日薪、時薪按主班表。月底後優先採用薪資草稿。';
       expect(find.text('8 月薪資預估（扣款前應發）'), findsOneWidget);
       expect(find.textContaining('有 1 班沒有設時間，沒算進時數'), findsOneWidget);
       expect(find.textContaining('總覽的人事薪資沒手動填時'), findsNothing);

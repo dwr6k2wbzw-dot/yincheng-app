@@ -20,14 +20,26 @@ import 'attendance_models.dart';
 
 /// 這個月適用的投保級距：生效日在月底以前、最近的那一筆薪率的投保級距
 /// （跟帶入薪資挑薪率的規則一樣；之後才調整的級距不會拿來算舊月份，Codex P2）。沒有那筆、那筆沒填 → null。
-double? insuredOn(List<PayRate> rates, DateTime month) {
+double? insuredOn(List<PayRate> rates, DateTime month) => payRateOn(rates, month)?.insuredSalary;
+
+/// 這個月適用的那一筆薪率
+PayRate? payRateOn(List<PayRate> rates, DateTime month) {
   final end = DateTime(month.year, month.month + 1, 0);
   PayRate? pick;
   for (final r in rates) {
     if (r.effectiveFrom.isAfter(end)) continue;
     if (pick == null || r.effectiveFrom.isAfter(pick.effectiveFrom)) pick = r;
   }
-  return pick?.insuredSalary;
+  return pick;
+}
+
+/// 勞退自提，做滿整個月的金額：月提繳工資級距 × 自提率（同資料庫 app.payroll_pension_month，ops 0360）。
+/// 沒有自提、日薪、時薪沒填投保級距＝null
+double? pensionSelfMonth(DateTime month, PayRate? rate, {bool fullTime = false}) {
+  if (rate == null || rate.pensionSelfRate <= 0 || rate.payType == 'daily') return null;
+  final c = calcEmployerInsurance(month, rate.insuredSalary ?? (rate.payType == 'monthly' ? rate.amount : null),
+      fullTime: fullTime);
+  return c == null ? null : c.pensionGrade * rate.pensionSelfRate / 100;
 }
 
 class InsuranceTable {

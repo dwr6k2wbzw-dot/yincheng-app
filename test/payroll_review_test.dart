@@ -101,7 +101,7 @@ void main() {
     expect(changes.first.projected, 9955);
     expect(changes.last.projected, 19800);
   });
-  test('加班費設定異動不沿用舊算法試算，固定單價只影響月薪，隱藏列不列入', () {
+  test('加班費設定異動不沿用舊算法試算，固定單價影響月薪和有核准加班的日薪，隱藏列不列入', () {
     const fixed = PayrollSettings(otRate: 300);
     const salary = PayrollRow(personId: 'b', name: '乙', payType: 'monthly', otHours: 2);
     const hourly = PayrollRow(personId: 'c', name: '丙', payType: 'hourly');
@@ -111,6 +111,19 @@ void main() {
     expect(payrollOvertimeChanged(hourly, fixed), isFalse);
     expect(payrollOvertimeChanged(hidden, fixed), isFalse);
     expect(payrollScheduleChanges([row], estimate, settings: fixed).single.projected, isNull);
+    // 日薪核准的加班照固定時薪算（ops 0360）：單價改了，發布前也要先說；沒有加班的不受影響
+    const daily = PayrollRow(personId: 'e', name: '戊', payType: 'daily', baseAmount: 1600, autoDays: 1, days: 1,
+        autoOtHours: 3, otHours: 3, gross: 2200);
+    const noOvertime = PayrollRow(personId: 'f', name: '己', payType: 'daily', baseAmount: 1600, autoDays: 1, days: 1, gross: 1600);
+    expect(payrollOvertimeChanged(daily, fixed), isTrue);
+    expect(payrollOvertimeChanged(daily, const PayrollSettings()), isFalse);
+    expect(payrollOvertimeChanged(noOvertime, fixed), isFalse);
+    // 又多排一天：單價沒改就算得出來（3,200＋600），改過就不拿舊單價猜
+    const more = PayrollEstimate([
+      PayrollEstimateRow(personId: 'e', name: '戊', payType: 'daily', rate: 1600, schedDays: 2, schedPaidDays: 2),
+    ]);
+    expect(payrollScheduleChanges([daily], more, settings: const PayrollSettings()).single.projected, 3800);
+    expect(payrollScheduleChanges([daily], more, settings: fixed).single.projected, isNull);
   });
   test('同樣日薪但已調薪，提示新金額', () {
     const daily = PayrollRow(personId: 'b', name: '乙', payType: 'daily', baseAmount: 1800);

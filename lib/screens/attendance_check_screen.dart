@@ -17,7 +17,7 @@ import '../widgets/time_picker24.dart';
 
 /// 打卡跟班表比對、加班申請（ops 0127，老闆 2026-11-17 六點需求的第 5、6 點）。
 /// ⑤ 比班表早到、晚走、遲到、早退超過 30 分鐘，沒排班有打卡、有排班沒打卡都列異常，可以匯出成報表
-/// ⑥ 加班要先申請、核准；沒有事先申請的，事後在 App 申請並寫原因。核准的時數自動帶進那個月的薪資（月薪制）
+/// ⑥ 加班要先申請、核准；沒有事先申請的，事後在 App 申請並寫原因。核准的時數自動帶進那個月的薪資（時薪、日薪也算，ops 0360）
 
 final _md = DateFormat('M/d（E）', 'zh_TW');
 final _hmFmt = DateFormat('HH:mm');
@@ -393,7 +393,7 @@ class _OvertimeTabState extends State<OvertimeTab> with AutomaticKeepAliveClient
       builder: (_) => _ApproveDialog(o: o),
     );
     if (hours == null) return;
-    await _run(() => _repo.decideOvertime(o.id, true, hours: hours), '已核准，月薪制的會自動帶進這個月的薪資');
+    await _run(() => _repo.decideOvertime(o.id, true, hours: hours), '已核准，會自動帶進這個月的薪資');
   }
 
   Future<void> _reject(OvertimeRequest o) async {
@@ -462,7 +462,7 @@ class _OvertimeTabState extends State<OvertimeTab> with AutomaticKeepAliveClient
                 icon: Icons.info_outline,
                 detail:
                     '限本人申請。核准時以半小時為單位調整，退回需填原因。'
-                    '店長不能核准自己的加班（老闆可以）。核准的加班會自動帶進那個月的薪資（月薪制的加班費；時薪、日薪按班表計算）；'
+                    '店長不能核准自己的加班（老闆可以）。核准的加班會自動帶進那個月的薪資；'
                     '薪資已經發布的月份要老闆重新開啟、再按「照班表自動帶入薪資」。',
               ),
               if (snap.hasError) ErrorView(message: friendlyError(snap.error!), onRetry: reload),
@@ -607,6 +607,9 @@ class _ApproveDialogState extends State<_ApproveDialog> {
             '照 ${hoursLabel(_hours)} 小時核准',
             style: TextStyle(color: AppColors.warn, fontSize: AppType.small),
           ),
+        const SizedBox(height: 10),
+        // 時薪的人班表又改長、加班又核准，會算兩次（ops 0360）
+        Text('核准後會加進薪資，班表的時間不用改。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
       ],
     ),
     actions: [
