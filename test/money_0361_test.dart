@@ -41,7 +41,7 @@ void main() {
         _order('d', yday, back: yday, pay: 'refunded', total: 70), // 昨天的事
       ];
       expect(todayPaidTotal(list, today), 85 - 265);
-      expect(posTodaySummary(1, todayPaidTotal(list, today), money: true), r'1 張單・淨收 -$180');
+      expect(posTodaySummary(1, todayPaidTotal(list, today), money: true), r'1 張單・淨收 −$180');
       expect(posTodaySummary(1, 85, money: true), r'1 張單・已收 $85');
     });
 

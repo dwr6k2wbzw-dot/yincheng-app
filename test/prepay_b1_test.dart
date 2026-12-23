@@ -88,7 +88,7 @@ void main() {
     final store = searchFaq('訂位網址').map((f) => f.$2).join();
     expect(store, contains('只能改一次'));
     for (final pos in [false, true]) {
-      expect(helpForAi(pos: pos).length, lessThan(8000), reason: '雲端最多收八千字（HELP_BUDGET）；pos=$pos');
+      expect(helpForAi(pos: pos).length, lessThan(9000), reason: '雲端最多收九千字（HELP_BUDGET，ops 0359）；pos=$pos');
     }
   });
 }
