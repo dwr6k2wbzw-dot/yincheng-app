@@ -146,6 +146,16 @@ const helpGuides = <HelpGuide>[
     keywords: ['租金', '房租', '人事', '成本率', '刷卡手續費', '營業稅', '支出', '會計', '賺', '固定支出', '水電', '勞健保'],
     actions: ['revenue', 'purchases'],
   ),
+  HelpGuide(
+    '掌燈商圈',
+    '跟附近的店互相幫忙：找人手、找合作、讓出二手器材。',
+    [
+      ('加入', '老闆到「右上角 ⋯ → 掌燈商圈」按「做一張名片，加入商圈」。店長也要用的話，在「本店 → 哪些店長也能用商圈」打開。'),
+      ('發文', '「動態」下面按「發文」，選徵求、合作、分享或二手器材。三天內要用人的徵求，同區的店會收到通知。'),
+      ('聊聊', '在貼文按「我有興趣」或「私訊這家店」送出邀請，對方接受就能聊。有人回你，「訊息」會有紅點。'),
+    ],
+    keywords: ['商圈', '附近的店', '支援', '借人手', '合作', '聯名', '二手', '名片', '店家名錄'],
+  ),
 ];
 
 /// 常見問題：(問題, 回答)
@@ -413,10 +423,23 @@ const helpFaq = <(String, String)>[
         '之後在對話裡直接問營業額、訂位、班表，也能請它新增、修改、刪除店裡的資料（範圍跟你在 App 裡一樣）。老闆、店長都能接；電話、Email、身分證、銀行帳號不會給它。'
         'AI 每一次改了什麼，老闆在同一頁下面「最近 AI 做了什麼」點進去看得到，按「改回這一次」就放回原本的樣子。',
   ),
+  (
+    '商圈裡，別家店看得到我們店的什麼？',
+    '只看得到你的名片、你發的貼文和留言，還有你傳給對方的私訊。營收、薪資、員工、訂位、客人資料都看不到。',
+  ),
+  (
+    '商圈的貼文發錯了，怎麼改？',
+    '打開那篇貼文按「修改」，標題、內容、日期、人數都能改；分類和照片不能改，要換就刪掉重發。'
+        '找到人了按「改成已解決」，會收成一行。一天最多發 5 篇，刪掉的不算。',
+  ),
+  (
+    '商圈有人回我，手機會通知嗎？',
+    '「訊息」會有紅點。要手機通知的話，到「掌燈商圈 → 本店」打開「手機通知」，這支手機也要在「我的帳號 → 手機通知」打開。通知不寫店名和內容。',
+  ),
   _renamed,
 ];
 
-/// 改名（老闆 2026-12-22）：只給人看，不放進送給 AI 的說明（雲端程式自己知道舊名字，那份快滿八千字了）
+/// 改名（老闆 2026-12-22）：只給人看，不放進送給 AI 的說明（雲端程式自己知道舊名字，那份快滿了）
 const _renamed = (
   '掌櫃是不是改名了？',
   '對，2026 年 12 月起「掌櫃」改叫「掌燈」，右上角的 AI 客服跟著改叫「小燈」。'
@@ -462,6 +485,7 @@ const helpSynonyms = <List<String>>[
   ['訂金', '押金', '訂位訂金', '預付'],
   ['雜項', '雜支', '其他支出'],
   ['勞健保', '勞保', '健保', '勞退'],
+  ['商圈', '附近的店', '隔壁店', '同業'],
   // 2026-12-22 改名：搜舊名字也找得到
   ['掌燈', '掌櫃'],
   ['小燈', '小掌櫃'],
@@ -591,14 +615,25 @@ const _posOnly = {
   '電話、LINE 預訂怎麼記？',
 };
 
-/// 這家店看不看得到這一題：[pos] 是點單的店＝true、訂位的店＝false；null＝不分（全部）
-bool helpShows(String title, {bool? pos}) => pos == null || !(pos ? _bookingOnly : _posOnly).contains(title);
+/// 看得到商圈入口的人才列（試辦的店、老闆或授權的店長；老闆 2026-12-23）
+const _communityOnly = {
+  '掌燈商圈',
+  '商圈裡，別家店看得到我們店的什麼？',
+  '商圈的貼文發錯了，怎麼改？',
+  '商圈有人回我，手機會通知嗎？',
+};
 
-List<HelpGuide> helpGuidesFor({bool? pos}) => [for (final g in helpGuides) if (helpShows(g.title, pos: pos)) g];
+/// 這家店看不看得到這一題：[pos] 是點單的店＝true、訂位的店＝false；null＝不分（全部）。
+/// [community]：這個人看得到商圈（AppState.community.available）；沒給就不列商圈的
+bool helpShows(String title, {bool? pos, bool community = false}) =>
+    (community || !_communityOnly.contains(title)) && (pos == null || !(pos ? _bookingOnly : _posOnly).contains(title));
+
+List<HelpGuide> helpGuidesFor({bool? pos, bool community = false}) =>
+    [for (final g in helpGuides) if (helpShows(g.title, pos: pos, community: community)) g];
 
 /// 點單的店先列點單的問題（原本夾在成本率、跨月後面，要捲很久才看到）
-List<(String, String)> helpFaqFor({bool? pos}) {
-  final list = [for (final f in helpFaq) if (helpShows(f.$1, pos: pos)) f];
+List<(String, String)> helpFaqFor({bool? pos, bool community = false}) {
+  final list = [for (final f in helpFaq) if (helpShows(f.$1, pos: pos, community: community)) f];
   if (pos != true) return list;
   return [
     for (final f in list) if (_posOnly.contains(f.$1)) f,
@@ -606,27 +641,29 @@ List<(String, String)> helpFaqFor({bool? pos}) {
   ];
 }
 
-List<HelpGuide> searchGuides(String query, {bool? pos}) =>
-    _search(helpGuidesFor(pos: pos), (g) => '${g.title} ${g.keywords.join(' ')}', (g) => g._text, query);
+List<HelpGuide> searchGuides(String query, {bool? pos, bool community = false}) =>
+    _search(helpGuidesFor(pos: pos, community: community), (g) => '${g.title} ${g.keywords.join(' ')}', (g) => g._text, query);
 
 /// 搜尋結果要不要把常見問題放在「跟著做」上面：常見問題原樣寫到、跟著做只是用其他說法湊到的
 /// （搜「平日」要先看到「營業時間在哪裡改」，不是「記營收」；操作驗收 2026-12-22）
-bool helpFaqFirst(String query, {bool? pos}) =>
+bool helpFaqFirst(String query, {bool? pos, bool community = false}) =>
     _words(query).isNotEmpty &&
-    !helpGuidesFor(pos: pos).any((g) => _hit(g._text, query)) &&
-    helpFaqFor(pos: pos).any((f) => _hit(_faqText(f), query));
+    !helpGuidesFor(pos: pos, community: community).any((g) => _hit(g._text, query)) &&
+    helpFaqFor(pos: pos, community: community).any((f) => _hit(_faqText(f), query));
 
-List<(String, String)> searchFaq(String query, {bool? pos}) => _search(helpFaqFor(pos: pos), (f) => f.$1, _faqText, query);
+List<(String, String)> searchFaq(String query, {bool? pos, bool community = false}) =>
+    _search(helpFaqFor(pos: pos, community: community), (f) => f.$1, _faqText, query);
 
 /// AI 助理（公版，老闆 2026-12-08「降低客服協助的機率」）：問「怎麼用 App」時照說明回答。
-/// 整份說明寫成純文字送過去（後台最多收八千字，所以只送這種店用得到的：[pos]）；改說明的時候 AI 也跟著換
-String helpForAi({bool? pos}) => [
-      for (final g in helpGuidesFor(pos: pos))
+/// 整份說明寫成純文字送過去（後台最多收九千字，ops assistant 的 HELP_BUDGET，所以只送這種店用得到的：[pos]、[community]）；
+/// 改說明的時候 AI 也跟著換
+String helpForAi({bool? pos, bool community = false}) => [
+      for (final g in helpGuidesFor(pos: pos, community: community))
         [
           '【${g.title}】${_who(g.title, pos)}${g.summary}',
           for (final (i, (a, b)) in g.steps.indexed) '${i + 1}. $a：$b',
         ].join('\n'),
-      for (final (q, a) in helpFaqFor(pos: pos)) if (q != _renamed.$1) '【常見問題】${_who(q, pos)}$q\n$a',
+      for (final (q, a) in helpFaqFor(pos: pos, community: community)) if (q != _renamed.$1) '【常見問題】${_who(q, pos)}$q\n$a',
     ].join('\n\n');
 
 /// 兩種店的說明放在一起送的時候（接到我的 AI 的 help.json）：寫清楚是哪種店的

@@ -50,13 +50,85 @@ Future<String?> communityRestriction(CommunityApi api, String storeId) async {
   }
 }
 
-Future<bool> communityMaySend(BuildContext context, CommunityApi api, String storeId) async {
+/// 按送出時再確認一次：可以就回 null，不行回原因
+Future<String?> communitySendProblem(CommunityApi api, String storeId) async {
   final reason = await communityRestriction(api, storeId);
+  if (reason == communityAccessDenied) notifyCommunityChanged(storeId, CommunityChange.visibility);
+  return reason;
+}
+
+/// 整頁的輸入列用（原因放提示條）；從下面滑上來的面板用 [communitySendProblem]＋[CommunityProblem]
+Future<bool> communityMaySend(BuildContext context, CommunityApi api, String storeId) async {
+  final reason = await communitySendProblem(api, storeId);
   if (!context.mounted) return false;
   if (reason == null) return true;
-  if (reason == communityAccessDenied) notifyCommunityChanged(storeId, CommunityChange.visibility);
   showMessage(context, reason, error: true);
   return false;
+}
+
+/// 面板裡送不出去的原因，放在按鈕正上方（老闆 2026-12-23：原本用提示條，被面板蓋住，按了像沒反應）
+class CommunityProblem extends StatelessWidget {
+  const CommunityProblem(this.text, {super.key});
+  final String? text;
+  @override
+  Widget build(BuildContext context) => text == null
+      ? const SizedBox.shrink()
+      : Semantics(
+          liveRegion: true,
+          child: Container(
+            key: const Key('community-problem'),
+            margin: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            decoration: BoxDecoration(
+              color: AppColors.bad.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(AppRadius.md),
+              border: Border.all(color: AppColors.bad.withValues(alpha: 0.5)),
+            ),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Padding(padding: const EdgeInsets.only(top: 1), child: Icon(Icons.error_outline, size: 18, color: AppColors.bad)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(text!, style: const TextStyle(fontSize: AppType.small, height: 1.5, fontWeight: FontWeight.w500))),
+            ]),
+          ),
+        );
+}
+
+/// 私訊別家店的按鈕（貼文頁、名片頁共用）：照「我跟這家店聊到哪」寫字（老闆 2026-12-23）。
+/// 已邀請、已在對話就不會再叫你寫一次邀請；婉拒過的寫哪天之後可以再邀
+class CommunityTalkButton extends StatelessWidget {
+  const CommunityTalkButton({super.key, required this.pair, this.interested = false, required this.onPressed, required this.buttonKey});
+  final CommunityPair? pair;
+
+  /// 徵求、合作還在找：叫「我有興趣」
+  final bool interested;
+  final VoidCallback onPressed;
+  final Key buttonKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final talk = communityTalk(pair, interested: interested);
+    final label = Text(talk.label);
+    if (pair?.state == 'invited_out') {
+      return OutlinedButton.icon(key: buttonKey, onPressed: onPressed, icon: const Icon(Icons.schedule_send_outlined), label: label);
+    }
+    // 等你處理的、還在找的：主色；其他是一般的私訊
+    if (pair?.state == 'invited_in' || (!talk.open && interested && talk.wait == null)) {
+      return FilledButton.icon(
+          key: buttonKey,
+          onPressed: onPressed,
+          icon: Icon(talk.open ? Icons.mark_chat_unread_outlined : Icons.waving_hand_outlined),
+          label: label);
+    }
+    final button = FilledButton.tonalIcon(
+        key: buttonKey, onPressed: talk.wait == null ? onPressed : null, icon: const Icon(Icons.chat_bubble_outline), label: label);
+    if (talk.wait == null) return button;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      button,
+      const SizedBox(height: 8),
+      Text('上次的邀請沒有成立，${talk.wait!.month}/${talk.wait!.day} 之後可以再邀。',
+          textAlign: TextAlign.center, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+    ]);
+  }
 }
 
 class CommunityReadOnly extends StatelessWidget {

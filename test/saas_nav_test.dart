@@ -15,6 +15,7 @@ import 'package:yincheng_ops/data/data_changes.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/open_api.dart';
+import 'package:yincheng_ops/screens/community_screen.dart';
 import 'package:yincheng_ops/screens/handover_screen.dart';
 import 'package:yincheng_ops/screens/home_shell.dart';
 import 'package:yincheng_ops/screens/more_screen.dart' show OpenApiMenuIcon;
@@ -157,6 +158,19 @@ void main() {
     await tester.pumpAndSettle();
     expect(month(5), findsWidgets);
     expect(month(3), findsNothing);
+  });
+
+  testWidgets('點商圈的通知（ops 0359）：同區缺人、週報、一般通知，各自打開對的地方', (tester) async {
+    final state = await _pump(tester, Role.owner);
+    for (final (link, push) in [('push:community:help', 'help'), ('push:community:local', 'local'), ('push:community', '')]) {
+      state.tabRequest.value = link;
+      await tester.pumpAndSettle();
+      expect(tester.widget<CommunityScreen>(find.byType(CommunityScreen)).push, push, reason: link);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+      expect(find.byType(CommunityScreen), findsNothing);
+    }
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('⋯ 選單：設定、員工、方案、說明、帳號都在；設定集中一頁', (tester) async {

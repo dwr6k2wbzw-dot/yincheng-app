@@ -41,8 +41,9 @@ class _HelpScreenState extends State<HelpScreen> {
     final q = _q.text.trim();
     // 早餐店、飲料店看點單的說明，不列訂位的；訂位的店反過來（老闆 2026-12-22）
     final pos = AppScope.of(context).isPosMode(widget.membership.storeId);
-    final guides = searchGuides(q, pos: pos);
-    final faq = searchFaq(q, pos: pos);
+    final community = AppScope.of(context).community.available; // 看得到商圈的人才列商圈的說明
+    final guides = searchGuides(q, pos: pos, community: community);
+    final faq = searchFaq(q, pos: pos, community: community);
     final guideList = <Widget>[
       if (guides.isNotEmpty) ...[
         const _Heading('跟著做'),
@@ -80,7 +81,7 @@ class _HelpScreenState extends State<HelpScreen> {
               ),
             ),
             const SizedBox(height: 16),
-            ...helpFaqFirst(q, pos: pos) ? [...faqList, ...guideList] : [...guideList, ...faqList],
+            ...helpFaqFirst(q, pos: pos, community: community) ? [...faqList, ...guideList] : [...guideList, ...faqList],
             if (guides.isEmpty && faq.isEmpty)
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 12),

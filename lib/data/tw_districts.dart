@@ -391,3 +391,17 @@ const twDistricts = <String, List<String>>{
   }
   return null;
 }
+
+/// 地址裡的「縣市＋區」（「106 臺北市大安區…路 1 號」→「台北市大安區」）；認不出來回 null
+String? twAreaOf(String? address) {
+  final a = (address ?? '').replaceAll(RegExp(r'\s+'), '').replaceAll('臺', '台');
+  for (final e in twDistricts.entries) {
+    final at = a.indexOf(e.key);
+    if (at < 0) continue;
+    final rest = a.substring(at + e.key.length);
+    for (final d in e.value) {
+      if (rest.startsWith(d)) return '${e.key}$d';
+    }
+  }
+  return null;
+}

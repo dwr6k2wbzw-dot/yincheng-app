@@ -6,7 +6,7 @@ final _uuid = RegExp(
 
 /// 點通知要打開哪一頁：schedule＝班表（0212）、reminders＝提醒（0228 指定日期的提醒）；
 /// ops 0292 多：payables 待匯款、docs 資料庫（文件快到期）、reservations 那一天的訂位（&day=）、plan 方案與付款、overview 總覽（每日摘要）
-/// ops 0320 多：community 掌櫃商圈（有新私訊、本店貼文有新留言）
+/// ops 0320 多：community 掌櫃商圈（有新私訊、本店貼文有新留言）；ops 0359 多 &view=help（同區有店家缺人）、local（週報）
 /// ops 0342 多：ledger 帳務那個月（&day=；月結廠商的進貨變了，要重新核對）
 const pushOpenTargets = {'schedule', 'reminders', 'payables', 'docs', 'reservations', 'plan', 'overview', 'community', 'ledger'};
 
@@ -39,7 +39,8 @@ String pushOpenTab(Uri u) {
     case 'plan':
       return 'push:plan';
     case 'community':
-      return 'push:community';
+      final view = u.queryParameters['view'];
+      return view == 'help' || view == 'local' ? 'push:community:$view' : 'push:community';
     case 'reservations':
       return withDay('push:reservations');
     case 'ledger':
@@ -65,7 +66,7 @@ const pushKindInfo = <String, PushKindInfo>{
   'payables': PushKindInfo('待匯款提醒', '薪資、廠商、租金等款項到期前 3 天，早上 9 點多提醒；核對過的廠商進貨金額變了，也會通知你重新核對。'),
   'document': PushKindInfo('文件快到期', '合約、保險等文件快到期（你看得到的那幾份）。'),
   'trial': PushKindInfo('試用快到期', '試用剩 7 天、3 天、1 天那天各提醒一次。'),
-  'community': PushKindInfo('掌燈商圈', '別家店傳訊息、留言給本店時（預設關；通知只寫「有新的商圈訊息」）。'),
+  'community': PushKindInfo('掌燈商圈', '有人邀請你、接受邀請、傳訊息、留言或回覆你，還有同區的店三天內缺人（預設關；通知不寫店名和內容）。'),
 };
 
 /// 帳號底下都是用點單的店（[pos]：早餐店、飲料店，沒有訂位）：不列訂位那一種，摘要寫張數（ops 0346）；null＝不列

@@ -117,7 +117,7 @@ void main() {
         'available': true,
         'role': 'owner',
         'joined': true,
-        'rules_version': '2026-12-v1',
+        'rules_version': communityRulesVersion,
         'rules_ok': false,
         'suspended_until': '2026-12-26T06:00:00+00:00',
         'push': {'available': true, 'on': true},
@@ -206,7 +206,8 @@ void main() {
         'comments': 3,
       });
       expect([p.categoryLabel, p.solved, p.hasStatus, p.store.shortArea, p.comments], ['二手器材', true, true, '萬華區', 3]);
-      expect(CommunityUnread.fromJson({'invites': 1, 'messages': 2, 'comments': 3}).inbox, 3);
+      expect(CommunityUnread.fromJson({'invites': 1, 'messages': 2, 'comments': 3, 'replies': 4}).total, 10);
+      expect(CommunityUnread.fromJson({'invites': 1, 'messages': 2, 'comments': 3}).total, 6, reason: '舊的資料庫沒有回覆那一種');
       expect(CommunityUnread.fromJson(null).total, 0);
     });
 
@@ -224,16 +225,17 @@ void main() {
       final api = DemoCommunityApi(Membership(storeId: 'demo-p2', storeName: '示範酒吧', role: Role.owner, displayName: '老闆'));
       await api.join('demo-p2', name: '示範酒吧', area: '台北市大同區', kind: 'bar', rulesVersion: DemoCommunityApi.rulesVersion);
       final feed = await api.feed('demo-p2');
-      expect(feed.posts.length, 5); // B 批多一篇過期的徵求
+      expect(feed.posts.length, 6); // B 批多一篇過期的徵求；0359 多一篇本店發的
       expect(feed.posts.first.title, '週六晚上缺一位內場，有人可以支援嗎');
       final s = await api.status('demo-p2');
-      expect([s.unread.invites, s.unread.messages], [1, 1]);
+      expect([s.unread.invites, s.unread.messages, s.unread.comments, s.unread.replies], [1, 2, 1, 1],
+          reason: '新訊息一則、對方接受邀請一則；本店貼文的新留言、回覆本店的留言各一則');
 
       final id = communityClientId();
       final a = await api.createPost('demo-p2', category: 'help', title: '缺人', body: '週日早上', clientId: id);
       final b = await api.createPost('demo-p2', category: 'help', title: '缺人', body: '週日早上', clientId: id);
       expect(a.id, b.id);
-      expect((await api.feed('demo-p2', mine: true)).posts.length, 1);
+      expect((await api.feed('demo-p2', mine: true)).posts.length, 2, reason: '本來就有一篇，同一個代號只多一篇');
 
       await api.block('demo-p2', 'demo-mumian', true);
       expect((await api.feed('demo-p2')).posts.any((p) => p.store.name == '木棉小館'), isFalse);
@@ -267,10 +269,10 @@ void main() {
         await expectLater(api.addComment(id, post.id, '想了解', 'c'), blocked);
         await expectLater(api.invite(id, 'demo-mumian', '想請教一下', 'i'), blocked);
         await expectLater(api.send(id, thread.id, '你好', 'm'), blocked);
-        expect((await api.feed(id, mine: true)).posts, isEmpty);
+        expect((await api.feed(id, mine: true)).posts, hasLength(1), reason: '只有本來就在的那一篇');
         expect((await api.post(id, post.id)).comments, post.comments);
         expect((await api.messages(id, thread.id)).messages.length, messages.length);
-        expect((await api.storeCard(id, 'demo-mumian')).threadId, isNull);
+        expect((await api.storeCard(id, 'demo-mumian')).pair, isNull);
       });
     }
 
@@ -344,11 +346,11 @@ void main() {
       await _join(api);
       final t = (await api.inbox(id)).firstWhere((t) => t.canSend);
       await api.messages(id, t.id, before: 1);
-      expect((await api.status(id)).unread.messages, 1);
+      expect((await api.status(id)).unread.messages, 2);
       final recent = await api.messages(id, t.id);
       expect(recent.messages, hasLength(50));
       expect(recent.more, isTrue);
-      expect((await api.status(id)).unread.messages, 0);
+      expect((await api.status(id)).unread.messages, 1, reason: '剩剛接受邀請的那一個還沒打開');
       final older = await api.messages(id, t.id, before: recent.messages.first.id);
       expect(older.more, isFalse);
       expect(older.messages, isNotEmpty);
@@ -405,7 +407,7 @@ void main() {
       expect(t.postId, isNotNull);
       expect((await api.post(id, t.postId!)).store.cid, cid);
       await api.block(id, cid, true);
-      expect((await api.status(id)).unread.messages, 0);
+      expect((await api.status(id)).unread.messages, 1);
       final closed = (await api.inbox(id)).firstWhere((x) => x.id == t.id);
       expect(closed.state, 'closed');
       expect(closed.partner.cid, isNull);
@@ -416,13 +418,13 @@ void main() {
       expect(closed.postTitle, isNull);
       await expectLater(api.send(id, t.id, '測試', 'blocked'), throwsA(isA<Exception>()));
       await api.block(id, cid, false);
-      expect((await api.status(id)).unread.messages, 1);
+      expect((await api.status(id)).unread.messages, 2);
       final reopened = (await api.inbox(id)).firstWhere((x) => x.id == t.id);
       expect(reopened.partner.cid, cid);
       expect(reopened.canSend, isTrue);
       expect(reopened.postTitle, t.postTitle);
       await api.send(id, t.id, '收到', 'ok');
-      expect((await api.status(id)).unread.messages, 0);
+      expect((await api.status(id)).unread.messages, 1);
       await api.block(id, cid, true);
       expect((await api.messages(id, t.id)).messages.last.body, '收到');
     });
@@ -479,7 +481,7 @@ void main() {
       now = now.add(const Duration(seconds: 1));
       expect((await api.status(id)).unread.invites, 0);
       await expectLater(api.answerInvite(id, incoming.id, true), throwsA(isA<Exception>()));
-      expect((await api.storeCard(id, incoming.partner.cid!)).threadState, 'expired');
+      expect((await api.storeCard(id, incoming.partner.cid!)).pair!.state, 'expired');
       await expectLater(api.invite(id, 'demo-mumian', '再邀', 'i2'), throwsA(isA<Exception>()));
       now = now.add(const Duration(days: 1));
       expect((await api.invite(id, 'demo-mumian', '你好', 'i')).state, 'expired');
@@ -527,7 +529,7 @@ void main() {
       ]) {
         await expectLater(_publish(api, invalid), throwsA(isA<Exception>()));
       }
-      expect((await api.feed(api.m.storeId, mine: true)).posts, isEmpty);
+      expect((await api.feed(api.m.storeId, mine: true)).posts, hasLength(1), reason: '只有本來就在的那一篇');
       final created = await _publish(api, List.filled(3, image));
       expect(created.photoCount, 3);
       expect((await api.postPhotos(api.m.storeId, created.id)).length, 3);
@@ -545,7 +547,7 @@ void main() {
       bytes[0] = 0;
       expect((await _publish(a, [_jpeg()], clientId: 'same')).id, post.id);
       expect((await _publish(b, [_jpeg()], clientId: 'same')).id, isNot(post.id));
-      expect((await a.feed(id, mine: true)).posts.single.photoCount, 1);
+      expect((await a.feed(id, mine: true)).posts.first.photoCount, 1);
       final firstRead = (await a.postPhotos(id, post.id)).single;
       expect(firstRead, orderedEquals(_jpeg()));
       firstRead[1] = 0;
@@ -707,6 +709,257 @@ void main() {
       expect((await api.status('demo-b')).card!.hours, '18:00–02:00', reason: '改名片不會清掉營業時間');
       await expectLater(api.saveCardMore('demo-b', hours: '訂位 0225551234', expect: ('18:00–02:00', 'demo.bar')), throwsA(isA<Exception>()));
       await expectLater(api.saveCardMore('demo-b', hours: '19:00 開', expect: (null, null)), throwsA(isA<Exception>()), reason: '別人先改過就不存');
+    });
+  });
+
+  group('修好＋小改動（ops 0359，老闆 2026-12-23）', () {
+    test('店型照開店時選的帶（原本一律先選酒吧）；沒有店型就空著讓老闆選', () {
+      expect(['bar', 'cafe', 'restaurant', 'drink', 'other', null].map(communityKindOf),
+          ['bar', 'cafe', 'restaurant', 'drink', 'breakfast', '']);
+      expect([communityKinds['breakfast'], communityKinds['drink']], ['早餐小吃', '飲料店']);
+      for (final k in ['breakfast', 'drink']) {
+        expect(communityCardProblems(name: '店', area: '台北市大同區', kind: k), isEmpty);
+      }
+      expect(communityCardProblems(name: '店', area: '台北市大同區', kind: '').keys, ['kind']);
+    });
+
+    test('地址裡的縣市和區；認不出來就空著', () {
+      expect(twAreaOf('台北市大同區示範路 8 號'), '台北市大同區');
+      expect(twAreaOf('103 臺北市 大同區示範路 8 號 2 樓'), '台北市大同區');
+      expect(twAreaOf('桃園市桃園區示範路'), '桃園市桃園區');
+      expect(twAreaOf('新竹縣竹北市示範路'), '新竹縣竹北市');
+      for (final a in [null, '', '示範路 8 號', '大同區示範路', 'No. 8, Demo Rd., Taipei', '台北市示範路']) {
+        expect(twAreaOf(a), isNull, reason: '$a');
+      }
+    });
+
+    test('還沒加入：各區有幾家店、同區幾家', () {
+      final s = CommunityStatus.fromJson({
+        'available': true,
+        'role': 'owner',
+        'joined': false,
+        'areas': {'台北市大同區': 3, '大同區': 1, '台北市中山區': 2},
+        'address': ' 台北市大同區示範路 8 號 ',
+      });
+      expect([s.storeCount, s.storesNear('台北市大同區'), s.storesNear('新北市板橋區')], [6, 4, 0], reason: '舊名片只寫區也算同區');
+      expect(s.address, '台北市大同區示範路 8 號');
+      expect(CommunityStatus.fromJson({'available': true}).storeCount, 0, reason: '舊的資料庫沒有這一欄');
+    });
+
+    test('徵求填了日期和時段，內容可以不寫；其他情況照舊要寫', () {
+      final need = CommunityNeed(on: DateTime(2026, 12, 25), time: '18:00–23:00');
+      String? body(String? category, String text, CommunityNeed? n) =>
+          communityPostProblems(category: category, title: '後天缺外場', body: text, need: n)['body'];
+      expect(body('help', '', need), isNull);
+      expect(body('help', '', CommunityNeed(on: need.on)), contains('日期和時段都填了，這裡可以空著'));
+      expect(body('help', '', const CommunityNeed(time: '晚上')), isNotNull);
+      expect(body('collab', '', need), '內容要 1 到 500 個字');
+      expect(body('help', '字' * 501, need), isNotNull);
+      expect(communityPostProblems(category: 'help', title: 'www.example.com', body: '', need: need)['body'], '只有網址不能發，請說明一下是什麼');
+    });
+
+    test('三天內要用人：今天到三天後（跟資料庫 app.community_urgent_push 一樣）', () {
+      bool urgent(DateTime? on) => CommunityNeed(on: on).urgent(today: DateTime(2026, 12, 30, 22));
+      expect([for (final d in [29, 30, 31]) urgent(DateTime(2026, 12, d))], [false, true, true]);
+      expect([for (final d in [1, 2, 3]) urgent(DateTime(2027, 1, d))], [true, true, false], reason: '跨年照算');
+      expect(urgent(null), isFalse);
+    });
+
+    test('改貼文：原本的日期剛好過了，只改錯字也存得了；改成別的過去日期照樣擋', () {
+      final today = DateTime(2026, 12, 23), old = DateTime(2026, 12, 22);
+      expect(communityNeedProblems(CommunityNeed(on: old), today: today, keep: old), isEmpty);
+      expect(communityNeedProblems(CommunityNeed(on: DateTime(2026, 12, 21)), today: today, keep: old)['on'], isNotNull);
+    });
+
+    test('私訊的按鈕照「聊到哪」寫；被婉拒的 30 天內不能按', () {
+      final now = DateTime(2026, 12, 23, 12);
+      CommunityPair pair(String state, [DateTime? again]) => CommunityPair(threadId: 't', state: state, againAt: again);
+      expect(communityTalk(null, interested: true), (label: '我有興趣', open: false, wait: null));
+      expect(communityTalk(null), (label: '私訊這家店', open: false, wait: null));
+      expect(communityTalk(pair('accepted'), interested: true), (label: '打開對話', open: true, wait: null));
+      expect(communityTalk(pair('invited_out'), interested: true), (label: '已邀請，等對方回覆', open: true, wait: null));
+      expect(communityTalk(pair('invited_in')).open, isTrue);
+      expect(communityTalk(pair('expired'), interested: true).label, '我有興趣', reason: '過期的可以重新邀');
+      final again = DateTime(2027, 1, 20);
+      expect(communityTalk(pair('declined', again), now: now).wait, again);
+      expect(communityTalk(pair('declined', DateTime(2026, 12, 1)), now: now).wait, isNull);
+      expect(communityTalk(pair('declined'), now: now), (label: '私訊這家店', open: false, wait: null), reason: '是本店婉拒對方：本店可以主動邀');
+    });
+
+    test('貼文、留言、對話、未讀提醒：從資料庫的格式讀出來', () {
+      final p = CommunityPost.fromJson({
+        'id': 'p1',
+        'category': 'help',
+        'edited': true,
+        'rev': '2026-12-23T04:00:00.123456+00:00',
+        'notify_at': '2026-12-24T00:00:00+00:00',
+        'thread': {'id': 't1', 'state': 'declined', 'again_at': '2027-01-20T04:00:00+00:00'},
+        'comment_list': [
+          {'id': 'c1', 'new': true},
+          {'id': 'c2'}
+        ],
+      });
+      expect([p.edited, p.rev, p.pair!.state, p.pair!.againAt!.toUtc().day], [true, '2026-12-23T04:00:00.123456+00:00', 'declined', 20]);
+      expect(p.notifyAt!.toUtc(), DateTime.utc(2026, 12, 24));
+      expect(p.commentList.map((c) => c.isNew), [true, false]);
+      expect(p.copyWith(status: 'solved').closed, isTrue);
+      final old = CommunityPost.fromJson({'id': 'p2'});
+      expect([old.edited, old.rev, old.pair, old.notifyAt, old.closed], [false, null, null, null, false], reason: '舊的資料庫沒有這些欄位');
+      expect(CommunityThread.fromJson({'id': 't', 'accepted_new': true}).acceptedNew, isTrue);
+      final u = CommunityUnseen.fromJson({
+        'post': {'id': 'p1', 'title': '一起做聖誕套餐'},
+        'kind': 'reply',
+        'count': 2,
+        'at': '2026-12-23T04:00:00+00:00',
+        'store': {'cid': 'x', 'name': '河岸麵包坊'},
+        'body': '下週二方便嗎？',
+      });
+      expect([u.postId, u.reply, u.count, u.store.name], ['p1', true, 2, '河岸麵包坊']);
+    });
+
+    test('示範版：對方接受邀請、回覆本店、本店貼文的新留言，看過就消', () async {
+      const id = 'demo-354-unseen';
+      final api = _demo(id);
+      await _join(api);
+      Future<List<int>> unread() async {
+        final u = (await api.status(id)).unread;
+        return [u.invites, u.messages, u.comments, u.replies];
+      }
+
+      expect(await unread(), [1, 2, 1, 1]);
+      final list = await api.unseen(id);
+      expect(list.map((u) => '${u.store.name}/${u.reply}/${u.count}'), ['河岸麵包坊/true/1', '轉角咖啡/false/1'], reason: '新的在上面');
+
+      // 別家店的貼文：只有回覆本店的那一則標新的
+      final other = await api.post(id, list.first.postId);
+      expect([for (final c in other.commentList) if (c.isNew) c.body], ['太好了，下週二下午方便過來試吃嗎？']);
+      expect(other.pair!.state, 'invited_in', reason: '那家店也邀請了本店：按鈕要寫去回覆');
+      expect(await unread(), [1, 2, 1, 0]);
+      expect((await api.post(id, list.first.postId)).commentList.any((c) => c.isNew), isFalse);
+
+      // 本店的貼文：直接打開就消，不用從「我發的貼文」
+      final mine = await api.post(id, list.last.postId);
+      expect([mine.mine, mine.pair, mine.commentList.single.isNew], [true, null, true]);
+      expect(await unread(), [1, 2, 0, 0]);
+      expect(await api.unseen(id), isEmpty);
+
+      final accepted = (await api.inbox(id)).firstWhere((t) => t.acceptedNew);
+      expect([accepted.partner.name, accepted.unread], ['日出蛋餅', 1]);
+      await api.messages(id, accepted.id);
+      expect(await unread(), [1, 1, 0, 0]);
+    });
+
+    test('示範版：封鎖回覆的店就不提醒，解除後回來', () async {
+      const id = 'demo-354-block';
+      final api = _demo(id);
+      await _join(api);
+      await api.block(id, 'demo-riverside', true);
+      expect((await api.status(id)).unread.replies, 0);
+      expect((await api.unseen(id)).any((u) => u.reply), isFalse);
+      await api.block(id, 'demo-riverside', false);
+      expect((await api.status(id)).unread.replies, 1);
+    });
+
+    test('示範版：三天內缺人馬上通知；半夜的等到早上 8 點；一天只通知一次；四天後的不通知', () async {
+      const id = 'demo-354-urgent';
+      var now = DateTime(2026, 12, 23, 15);
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      var n = 0;
+      Future<CommunityPost> need(int days) => api.createPost(id,
+          category: 'help',
+          title: '缺一位外場 ${++n}',
+          body: '',
+          clientId: 'n$n',
+          need: CommunityNeed(on: DateTime(now.year, now.month, now.day + days), time: '18:00–23:00'));
+      // 日期的檢查用今天：測試的「今天」只比真的今天早或晚幾天時才準，所以用真的今天往後算
+      final real = DateTime.now();
+      now = DateTime(real.year, real.month, real.day, 15);
+      expect((await need(4)).notifyAt, isNull);
+      expect((await need(2)).notifyAt, now);
+      expect((await need(1)).notifyAt, isNull, reason: '24 小時內通知過了');
+      now = DateTime(real.year, real.month, real.day + 1, 23, 30);
+      expect((await need(2)).notifyAt, DateTime(real.year, real.month, real.day + 2, 8));
+      now = DateTime(real.year, real.month, real.day + 3, 2);
+      expect((await need(1)).notifyAt, DateTime(real.year, real.month, real.day + 3, 8));
+    });
+
+    test('示範版：貼文可以改、標改過；別人先改過就不存；改成三天內這時才通知', () async {
+      const id = 'demo-354-edit';
+      final real = DateTime.now();
+      final now = DateTime(real.year, real.month, real.day, 15);
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      final p = await api.createPost(id, category: 'help', title: '缺外場', body: '端盤', clientId: 'p');
+      expect([p.edited, p.rev, p.notifyAt], [false, isNotNull, null]);
+      final need = CommunityNeed(on: DateTime(real.year, real.month, real.day + 2), time: '晚上');
+      final next = await api.editPost(id, p, title: '缺兩位外場', body: '', need: need);
+      expect([next.id, next.title, next.body, next.edited, next.need!.time, next.notifyAt], [p.id, '缺兩位外場', '', true, '晚上', now]);
+      await expectLater(api.editPost(id, p, title: '舊畫面', body: '再存'),
+          throwsA(isA<Exception>().having((e) => '$e', '原因', contains('有人改過'))));
+      final other = (await api.feed(id)).posts.firstWhere((x) => !x.mine);
+      await expectLater(api.editPost(id, other, title: '改別人的', body: '不行'), throwsA(isA<Exception>()));
+      await expectLater(api.editPost(id, next, title: '', body: '沒有標題', need: need), throwsA(isA<Exception>()));
+      final same = await api.editPost(id, next, title: next.title, body: next.body, need: need);
+      expect(same.rev, next.rev, reason: '什麼都沒改');
+    });
+
+    test('示範版：沒寫日期的徵求 30 天後收起來；按還在找再放 30 天，不標改過', () async {
+      const id = 'demo-354-renew';
+      var now = DateTime.now();
+      final api = _demo(id, now: () => now);
+      await _join(api);
+      final p = await api.createPost(id, category: 'help', title: '長期找假日外場', body: '會一點英文', clientId: 'p');
+      final c = await api.createPost(id, category: 'collab', title: '找聯名', body: '茶飲配甜點', clientId: 'c');
+      now = now.add(const Duration(days: 29));
+      expect((await api.post(id, p.id)).expired, isFalse);
+      now = now.add(const Duration(days: 2));
+      final old = await api.post(id, p.id);
+      expect([old.expired, old.closed, (await api.post(id, c.id)).expired], [true, true, false], reason: '合作不會過期');
+      final again = await api.editPost(id, old, title: old.title, body: old.body);
+      expect([again.expired, again.edited], [false, false]);
+      now = now.add(const Duration(days: 31));
+      expect((await api.post(id, p.id)).expired, isTrue);
+    });
+
+    test('示範版：刪掉的不算進 5 篇；連刪掉的一起最多 10 篇', () async {
+      const id = 'demo-354-limit';
+      final api = _demo(id);
+      await _join(api);
+      var n = 0;
+      Future<CommunityPost> post() => api.createPost(id, category: 'news', title: '分享 ${++n}', body: '內容', clientId: 'p$n');
+      for (var i = 0; i < 5; i++) {
+        await api.deletePost(id, (await post()).id);
+      }
+      for (var i = 0; i < 5; i++) {
+        await post();
+      }
+      await expectLater(post(), throwsA(isA<Exception>().having((e) => '$e', '原因', contains('5 篇'))));
+      for (final p in (await api.feed(id, mine: true)).posts.take(5).toList()) {
+        await api.deletePost(id, p.id);
+      }
+      await expectLater(post(), throwsA(isA<Exception>().having((e) => '$e', '原因', contains('刪太多次'))));
+    });
+
+    test('示範版：搜店名找得到那家店的貼文；名錄可以打字找', () async {
+      const id = 'demo-354-search';
+      final api = _demo(id);
+      await _join(api);
+      expect((await api.feed(id, q: '木棉')).posts.map((p) => p.store.name).toSet(), {'木棉小館'});
+      expect((await api.directory(id, q: '蛋餅')).single.store.name, '日出蛋餅');
+      expect((await api.directory(id, q: '座位可以借')).single.store.name, '日出蛋餅', reason: '介紹也找');
+      expect(await api.directory(id, q: '木棉', kind: 'cafe'), isEmpty);
+      await expectLater(api.directory(id, q: '字' * 31), throwsA(isA<Exception>()));
+    });
+
+    test('示範版：加入前看得到各區家數和地址，加入後就沒有', () async {
+      const id = 'demo-354-areas';
+      final api = _demo(id);
+      final s = await api.status(id);
+      expect([s.storeCount, s.storesNear('台北市大同區'), twAreaOf(s.address)], [7, 3, '台北市大同區']);
+      await _join(api);
+      final joined = await api.status(id);
+      expect([joined.storeCount, joined.address], [0, null]);
     });
   });
 }

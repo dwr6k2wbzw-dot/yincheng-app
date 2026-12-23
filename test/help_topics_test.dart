@@ -15,8 +15,8 @@ void main() {
   });
 
   test('搜尋：標題、內容、別的說法都找得到；空白＝全部', () {
-    expect(searchGuides('').length, helpGuides.length);
-    expect(searchFaq('').length, helpFaq.length);
+    expect(searchGuides('', community: true).length, helpGuides.length);
+    expect(searchFaq('', community: true).length, helpFaq.length);
     expect([for (final g in searchGuides('薪水')) g.title], ['薪資']);
     expect([for (final g in searchGuides('平板')) g.title], ['打卡']);
     expect([for (final g in searchGuides('安全量')) g.title], ['盤點']);
@@ -53,15 +53,31 @@ void main() {
     expect(searchGuides('訂位', pos: true).map((g) => g.title), isNot(contains('線上訂位')));
     // 兩邊都沒漏：每一題至少有一種店看得到
     for (final (q, _) in helpFaq) {
-      expect(helpShows(q, pos: true) || helpShows(q, pos: false), isTrue, reason: q);
+      expect(helpShows(q, pos: true, community: true) || helpShows(q, pos: false, community: true), isTrue, reason: q);
     }
     // 名單裡的標題真的有那一題（改了題目忘了改名單，另一種店就會看到）
     for (final t in ['點單、收錢', '怎麼打折、招待、員工餐？', '飲料的杯貼怎麼印？', '電話、LINE 預訂怎麼記？']) {
       expect(helpShows(t, pos: false), isFalse, reason: t);
     }
     final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
-    expect(titles.where((t) => !helpShows(t, pos: false)).length, 14, reason: '點單的說明有幾篇，名單就要幾個');
-    expect(titles.where((t) => !helpShows(t, pos: true)).length, 9);
+    expect(titles.where((t) => !helpShows(t, pos: false, community: true)).length, 14, reason: '點單的說明有幾篇，名單就要幾個');
+    expect(titles.where((t) => !helpShows(t, pos: true, community: true)).length, 9);
+  });
+
+  test('商圈的說明只給看得到商圈的人（老闆 2026-12-23）', () {
+    expect(searchFaq('商圈'), isEmpty, reason: '看不到商圈入口的人，搜到也用不了');
+    expect(searchGuides('商圈'), isEmpty);
+    expect(helpForAi(pos: false), isNot(contains('商圈')));
+    for (final pos in [true, false]) {
+      expect(searchGuides('借人手', pos: pos, community: true).first.title, '掌燈商圈');
+      expect([for (final f in searchFaq('商圈', pos: pos, community: true)) f.$1],
+          containsAll(['商圈裡，別家店看得到我們店的什麼？', '商圈的貼文發錯了，怎麼改？', '商圈有人回我，手機會通知嗎？']));
+      final ai = helpForAi(pos: pos, community: true);
+      expect(ai, contains('【掌燈商圈】'));
+      expect(ai.length, lessThan(9000), reason: '雲端最多收九千字（HELP_BUDGET，ops 0359 一起改）；pos=$pos');
+    }
+    final titles = {for (final g in helpGuides) g.title, for (final f in helpFaq) f.$1};
+    expect(titles.where((t) => !helpShows(t)).length, 4, reason: '商圈的說明有幾篇，名單就要幾個');
   });
 
   test('同一件事的不同說法也找得到（ChatGPT 報告 ZG-13）', () {

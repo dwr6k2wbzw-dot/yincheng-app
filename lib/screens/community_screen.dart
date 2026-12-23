@@ -4,12 +4,14 @@ import '../data/community.dart';
 import '../data/tw_districts.dart';
 import '../data/models.dart';
 import '../data/repository.dart' show friendlyError;
+import '../data/store_features.dart';
 import '../data/subscription.dart' show termsUrl;
 import '../services/open_external.dart';
 import '../theme.dart';
 import 'community_access.dart';
 import '../widgets/common.dart';
 import '../widgets/content_width_limit.dart' show saasColumnWidth;
+import '../widgets/unsaved_guard.dart';
 import 'community_inbox.dart';
 import 'community_identity.dart';
 import 'community_posts.dart';
@@ -20,9 +22,14 @@ const communityWideMin = 1024.0;
 /// 掌櫃商圈：加入、店家名片、授權店長、退出（ops 0306 第 1 階段）；動態（需求布告欄）、訊息（邀請制私訊）、
 /// 封鎖、檢舉（ops 0310 第 2 階段）。進來時重新問一次資料庫（選單上的狀態可能是舊的）。
 class CommunityScreen extends StatefulWidget {
-  CommunityScreen({super.key, required this.membership, CommunityApi? api}) : api = api ?? CommunityApi.forApp(membership);
+  CommunityScreen({super.key, required this.membership, CommunityApi? api, this.push})
+      : api = api ?? CommunityApi.forApp(membership);
   final Membership membership;
   final CommunityApi api;
+
+  /// 點手機通知進來的（ops 0359）：help＝同區有店家缺人，打開同區的徵求；local＝週報，打開同區的動態；
+  /// 空字串＝一般的商圈通知，有還沒看的就打開「訊息」。null＝自己從選單進來
+  final String? push;
   @override
   State<CommunityScreen> createState() => _CommunityScreenState();
 }
@@ -78,12 +85,10 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
 
   /// 規範改版：老闆看過新版、按同意（ops 0320 community_rules_accept）
   Future<void> _acceptRules() async {
-    final s = _s;
-    if (s == null) return;
     final ok = await showCommunityRules(context, agree: true);
     if (ok != true || !mounted) return;
     try {
-      await widget.api.acceptRules(widget.membership.storeId, s.rulesVersion);
+      await widget.api.acceptRules(widget.membership.storeId, communityRulesVersion);
       if (mounted) showMessage(context, '已經同意新版規範', top: true);
       await _load();
     } catch (e) {
@@ -109,11 +114,18 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
       final api = widget.api, id = widget.membership.storeId;
       // 電腦上（夠寬）：動態和訊息並排成一頁，只剩「動態・訊息」「本店」兩個分頁（12/20 實測）
       final wide = MediaQuery.sizeOf(context).width >= communityWideMin;
-      final feed = CommunityFeedView(storeId: id, api: api, onChanged: _load, canWrite: s.canWrite);
+      final feed = CommunityFeedView(
+          storeId: id,
+          api: api,
+          onChanged: _load,
+          canWrite: s.canWrite,
+          category: widget.push == 'help' ? 'help' : null,
+          local: widget.push == 'help' || widget.push == 'local');
       final inbox = CommunityInboxView(storeId: id, api: api, onChanged: _load);
       return DefaultTabController(
         key: ValueKey('community-tabs-$wide'),
         length: wide ? 2 : 3,
+        initialIndex: !wide && widget.push == '' && s.unread.total > 0 ? 1 : 0,
         child: Scaffold(
           appBar: AppBar(
             title: Row(mainAxisSize: MainAxisSize.min, children: [
@@ -128,12 +140,13 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
                 labelStyle: AppFont.base.copyWith(fontSize: AppType.body, fontWeight: FontWeight.w600),
                 tabs: [
                   if (wide)
-                    Tab(key: const Key('community-tab-feed'), child: _TabLabel('動態・訊息', s.unread.inbox))
+                    Tab(key: const Key('community-tab-feed'), child: _TabLabel('動態・訊息', s.unread.total))
                   else ...[
                     const Tab(key: Key('community-tab-feed'), text: '動態'),
-                    Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.inbox)),
+                    Tab(key: const Key('community-tab-inbox'), child: _TabLabel('訊息', s.unread.total)),
                   ],
-                  Tab(key: const Key('community-tab-me'), child: _TabLabel('本店', s.unread.comments)),
+                  // 本店貼文的新留言也在「訊息」最上面，數字只放一個地方（ops 0359）
+                  const Tab(key: Key('community-tab-me'), text: '本店'),
                 ]),
           ),
           body: Column(children: [
@@ -145,8 +158,13 @@ class _CommunityScreenState extends State<CommunityScreen> with WidgetsBindingOb
             else if (!s.rulesOk)
               _Notice(
                 key: const Key('community-rules-new'),
-                text: s.isOwner ? '商圈使用規範更新了。同意新版之後，店裡才能繼續發文、留言、傳訊息。' : '商圈使用規範更新了，老闆同意新版之後才能繼續發文、留言、傳訊息。',
-                action: s.isOwner ? ('看新版並同意', _acceptRules) : null,
+                // 這份 App 還是舊的（規範又改了新的一版）：先換新版的 App，不讓人沒看到新版就按同意
+                text: s.rulesVersion != communityRulesVersion
+                    ? '商圈使用規範更新了。請先重新整理，換成新版的 App，再看一次規範。'
+                    : s.isOwner
+                        ? '商圈使用規範更新了。同意新版之後，店裡才能繼續發文、留言、傳訊息。'
+                        : '商圈使用規範更新了，老闆同意新版之後才能繼續發文、留言、傳訊息。',
+                action: s.isOwner && s.rulesVersion == communityRulesVersion ? ('看新版並同意', _acceptRules) : null,
               ),
             Expanded(
               child: TabBarView(children: [
@@ -228,10 +246,13 @@ class _Center extends StatelessWidget {
 
 /// 名片的四個欄位（加入、編輯共用）
 class _CardFields extends StatefulWidget {
-  const _CardFields({required this.initial, required this.onChanged, this.problems = const {}});
+  const _CardFields({required this.initial, required this.onChanged, this.problems = const {}, this.areaNote});
   final CommunityCard initial;
   final ValueChanged<CommunityCard> onChanged;
   final Map<String, String> problems;
+
+  /// 選好區之後多說一句（加入時：這一區有幾家店）
+  final String? Function(String area)? areaNote;
   @override
   State<_CardFields> createState() => _CardFieldsState();
 }
@@ -311,7 +332,10 @@ class _CardFieldsState extends State<_CardFields> {
       if (areaError == null)
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
-          child: Text(_legacyArea.isNotEmpty && _city == null ? '目前名片寫的是「$_legacyArea」，選好縣市和區就會換成新的寫法。' : '只放到區，別家店看不到地址。',
+          child: Text(
+              _legacyArea.isNotEmpty && _city == null
+                  ? '目前名片寫的是「$_legacyArea」，選好縣市和區就會換成新的寫法。'
+                  : '${_areaText.isEmpty ? '' : widget.areaNote?.call(_areaText) ?? ''}只放到區，別家店看不到地址。',
               style: TextStyle(color: AppColors.muted, fontSize: AppType.caption, height: 1.5)),
         ),
       const SizedBox(height: 12),
@@ -342,115 +366,270 @@ class _CardFieldsState extends State<_CardFields> {
   }
 }
 
-/// 第一次進來（老闆）：做名片、同意規則、加入
-class _JoinView extends StatefulWidget {
+bool _sameCard(CommunityCard a, CommunityCard b) =>
+    a.name.trim() == b.name.trim() && a.area == b.area && a.kind == b.kind && (a.intro ?? '').trim() == (b.intro ?? '').trim();
+
+/// 還沒加入（老闆）：先看商圈能做什麼、附近有幾家店，再去做名片（老闆 2026-12-23：原本一進來就是一張要填的表）
+class _JoinView extends StatelessWidget {
   const _JoinView({required this.storeId, required this.status, required this.api, required this.onDone});
   final String storeId;
   final CommunityStatus status;
   final CommunityApi api;
   final Future<void> Function() onDone;
+
+  static const _uses = [
+    (Icons.event_available_outlined, '臨時缺人，問附近的店', '三天內要用人，同區的店會收到通知。'),
+    (Icons.handshake_outlined, '找店一起做活動', '聯名套餐、市集、互相放傳單。'),
+    (Icons.coffee_maker_outlined, '器材讓出、找二手', '製冰機、磨豆機、桌椅杯盤。'),
+    (Icons.forum_outlined, '私訊別家老闆', '對方接受邀請才會開始聊。'),
+  ];
+
+  // 範例貼文：讓老闆看到貼文長什麼樣子，不是真的店
+  static final _sample = CommunityPost(
+      id: 'sample',
+      category: 'help',
+      title: '週六晚上缺一位內場支援',
+      body: '會切菜和備料就可以，供餐。',
+      status: 'open',
+      createdAt: DateTime.now().subtract(const Duration(minutes: 20)),
+      mine: false,
+      store: const CommunityStoreRef(name: '範例小館', area: '台北市大同區', kind: 'restaurant'),
+      need: const CommunityNeed(time: '18:00–23:00', people: 1, pay: '時薪 220'));
+
+  Future<void> _start(BuildContext context) async {
+    final joined = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => _JoinForm(storeId: storeId, status: status, api: api)));
+    if (joined != true) return;
+    if (context.mounted) showMessage(context, '加入了，其他店家現在看得到你的名片', top: true);
+    await onDone();
+  }
+
   @override
-  State<_JoinView> createState() => _JoinViewState();
+  Widget build(BuildContext context) {
+    final area = twAreaOf(status.card?.area) ?? twAreaOf(status.address);
+    final near = area == null ? 0 : status.storesNear(area), total = status.storeCount;
+    final short = area == null ? '' : CommunityCard(name: '', area: area, kind: '').shortArea;
+    final (title, sub) = total == 0
+        ? ('商圈剛開始，你是第一家', '之後加入的店都看得到你。')
+        : near > 0
+            ? ('$short已經有 $near 家店', '整個商圈有 $total 家。缺人手、找合作，直接問附近的店。')
+            : area != null
+                ? ('$short你是第一家', '整個商圈有 $total 家店，缺人手、找合作都可以直接問。')
+                : ('商圈裡有 $total 家店', '缺人手、找合作，直接問附近的店。');
+    return Column(children: [
+      Expanded(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                CommunityStreet(lit: near > 0 ? near : (area == null ? total : 0)),
+                const SizedBox(height: 20),
+                Text(title,
+                    key: const Key('community-join-count'),
+                    style: const TextStyle(fontSize: AppType.display, fontWeight: FontWeight.w600, height: 1.3)),
+                const SizedBox(height: 6),
+                Text(sub, style: TextStyle(color: AppColors.muted, height: 1.55)),
+                const SizedBox(height: 24),
+                for (final (icon, name, note) in _uses)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 18),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Icon(icon, color: AppColors.primary, size: 24),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                          const SizedBox(height: 2),
+                          Text(note, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                const SizedBox(height: 6),
+                Text('貼文大概長這樣（範例）', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                const SizedBox(height: 10),
+                ExcludeSemantics(child: CommunityPostCard(storeId: storeId, api: api, post: _sample)),
+                const SizedBox(height: 20),
+                Text('別家店只看得到你的名片和你發的內容，營收、薪資、客人資料都不會出現。加入後隨時可以退出。',
+                    style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.6)),
+              ]),
+            ),
+          ),
+        ),
+      ),
+      Container(
+        width: double.infinity,
+        decoration: BoxDecoration(color: AppColors.bg, border: Border(top: BorderSide(color: AppColors.line))),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 10),
+            child: Center(
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: FilledButton(
+                    key: const Key('community-join-start'),
+                    style: FilledButton.styleFrom(minimumSize: const Size(double.infinity, 48)),
+                    onPressed: () => _start(context),
+                    child: const Text('做一張名片，加入商圈')),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
 }
 
-class _JoinViewState extends State<_JoinView> {
-  late CommunityCard _card =
-      widget.status.card ?? CommunityCard(name: widget.status.storeName.length <= 20 ? widget.status.storeName : '', area: '', kind: 'bar');
+/// 做名片、同意規則、加入
+class _JoinForm extends StatefulWidget {
+  const _JoinForm({required this.storeId, required this.status, required this.api});
+  final String storeId;
+  final CommunityStatus status;
+  final CommunityApi api;
+  @override
+  State<_JoinForm> createState() => _JoinFormState();
+}
+
+class _JoinFormState extends State<_JoinForm> {
+  // 店名、區域、類型先照店家資料帶好（之前加入過的用原本那張名片）
+  late final CommunityCard _first = widget.status.card ??
+      CommunityCard(
+          name: widget.status.storeName.length <= 20 ? widget.status.storeName : '',
+          area: twAreaOf(widget.status.address) ?? '',
+          kind: communityKindOf(StoreFeatures.ofStore(widget.storeId).storeKind));
+  late CommunityCard _card = _first;
   Map<String, String> _problems = const {};
   bool _agree = false;
   bool _agreeMissing = false;
   bool _busy = false;
+  String? _error; // 加入不了的原因，寫在按鈕上面
 
   Future<void> _join() async {
     final problems = communityCardProblems(name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro);
     setState(() {
       _problems = problems;
       _agreeMissing = !_agree;
+      _error = problems.isEmpty ? null : '名片有地方還沒填好，看上面的紅字。';
     });
     if (problems.isNotEmpty || !_agree) return;
     setState(() => _busy = true);
     try {
       await widget.api.join(widget.storeId,
-          name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro, rulesVersion: widget.status.rulesVersion);
-      if (mounted) showMessage(context, '加入了，其他店家現在看得到你的名片', top: true);
-      await widget.onDone();
+          name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro, rulesVersion: communityRulesVersion);
+      if (mounted) Navigator.pop(context, true);
     } catch (e) {
-      if (mounted) showMessage(context, friendlyError(e), error: true);
-    } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _error = friendlyError(e);
+        });
+      }
     }
   }
 
+  String? _areaNote(String area) {
+    final n = widget.status.storesNear(area);
+    final short = CommunityCard(name: '', area: area, kind: '').shortArea;
+    return n > 0 ? '$short已經有 $n 家店。' : '$short你是第一家。';
+  }
+
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              CommunityIdentity(card: _card, preview: true),
-              const SizedBox(height: 12),
-              Text('其他店家只看得到名片和你主動分享的內容。店內營運資料不會公開。', style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: AppType.small)),
-              const SizedBox(height: 20),
-              _CardFields(
-                  initial: _card,
-                  problems: _problems,
-                  onChanged: (c) => setState(() {
-                        _card = c;
-                        if (_problems.isNotEmpty) {
-                          _problems = communityCardProblems(name: c.name, area: c.area, kind: c.kind, intro: c.intro);
-                        }
-                      })),
-              const SizedBox(height: 8),
-              CheckboxListTile(
-                key: const Key('community-agree'),
-                contentPadding: EdgeInsets.zero,
-                controlAffinity: ListTileControlAffinity.leading,
-                value: _agree,
-                onChanged: (v) => setState(() {
-                  _agree = v ?? false;
-                  if (_agree) _agreeMissing = false;
-                }),
-                title: Text.rich(
-                    TextSpan(children: [
-                      const TextSpan(text: '我讀過'),
-                      WidgetSpan(
-                        alignment: PlaceholderAlignment.baseline,
-                        baseline: TextBaseline.alphabetic,
-                        child: InkWell(
-                          onTap: () => showCommunityRules(context),
-                          child: Text('商圈使用規範', style: TextStyle(color: AppColors.primary, decoration: TextDecoration.underline)),
-                        ),
-                      ),
-                      const TextSpan(text: '，同意名片和我發的內容給其他加入的店家看到。'),
-                    ]),
-                    style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+  Widget build(BuildContext context) => UnsavedGuard(
+        busy: _busy,
+        dirty: () => !_sameCard(_card, _first),
+        child: Scaffold(
+          appBar: AppBar(title: const Text('做一張名片')),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 480),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  CommunityIdentity(card: _card, preview: true),
+                  const SizedBox(height: 12),
+                  Text('其他店家只看得到名片和你主動分享的內容。店內營運資料不會公開。',
+                      style: TextStyle(color: AppColors.muted, height: 1.5, fontSize: AppType.small)),
+                  const SizedBox(height: 20),
+                  _CardFields(
+                      initial: _card,
+                      problems: _problems,
+                      areaNote: _areaNote,
+                      onChanged: (c) => setState(() {
+                            _card = c;
+                            _error = null;
+                            if (_problems.isNotEmpty) {
+                              _problems = communityCardProblems(name: c.name, area: c.area, kind: c.kind, intro: c.intro);
+                            }
+                          })),
+                  const SizedBox(height: 8),
+                  CheckboxListTile(
+                    key: const Key('community-agree'),
+                    contentPadding: EdgeInsets.zero,
+                    controlAffinity: ListTileControlAffinity.leading,
+                    value: _agree,
+                    onChanged: (v) => setState(() {
+                      _agree = v ?? false;
+                      if (_agree) _agreeMissing = false;
+                    }),
+                    title: Text.rich(
+                        TextSpan(children: [
+                          const TextSpan(text: '我讀過'),
+                          WidgetSpan(
+                            alignment: PlaceholderAlignment.baseline,
+                            baseline: TextBaseline.alphabetic,
+                            child: InkWell(
+                              onTap: () => showCommunityRules(context),
+                              child: Text('商圈使用規範',
+                                  style: TextStyle(
+                                      color: AppColors.primary,
+                                      fontSize: AppType.small,
+                                      height: 1.5,
+                                      decoration: TextDecoration.underline,
+                                      decorationColor: AppColors.primary)),
+                            ),
+                          ),
+                          const TextSpan(text: '，同意名片和我發的內容給其他加入的店家看到。'),
+                        ]),
+                        style: const TextStyle(fontSize: AppType.small, height: 1.5)),
+                  ),
+                  if (_agreeMissing) const FieldNote('要先同意商圈使用規範'),
+                  const SizedBox(height: 16),
+                  CommunityProblem(_error),
+                  FilledButton(
+                    key: const Key('community-join'),
+                    onPressed: _busy ? null : _join,
+                    child: Text(_busy ? '加入中…' : '加入商圈'),
+                  ),
+                ]),
               ),
-              if (_agreeMissing) const FieldNote('要先同意商圈使用規範'),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('community-join'),
-                onPressed: _busy ? null : _join,
-                child: Text(_busy ? '加入中…' : '加入商圈'),
-              ),
-            ]),
+            ),
           ),
         ),
       );
 }
 
-/// 商圈使用規範（ops 0320 版本 2026-12-v1）：重點在這裡，完整條文是條款頁的 legal/community.html。
+/// 商圈使用規範（版本 [communityRulesVersion]，ops 0359）：重點在這裡，完整條文是條款頁的 legal/community.html，兩邊一起改。
 /// agree：規範改版時給老闆按「同意新版」，回傳 true＝按了同意
 const communityRulesPoints = [
   '商圈是店家互相幫忙的地方：找人手、找合作、二手器材、分享經驗。貼文、留言、私訊都以「店」的名義發出。',
   '別家店只看得到你的名片、你發的貼文和留言，以及你傳給對方的私訊。營收、薪資、員工、成本、帳務、訂位、客人資料都不會出現在商圈。',
+  '貼文可以改，改過的會標「改過」；改之前的內容，只有平台處理檢舉時看得到。沒寫日期的徵求，30 天後自動收起來。',
+  '三天內要用人的徵求，會馬上通知同區打開通知的店。通知只寫「同區有店家三天內缺人」，不寫店名；一家店一天最多一次。',
   '文字和照片都不要放客人、員工或其他人的個資。拍照先避開單據、班表及人臉，不要轉貼別家店私下告訴你的事。',
   '不要跟同業約定售價、一起漲價、分配客人或地區，這可能違反公平交易法。',
   '商圈不經手交易。二手器材、人手支援、合作，請雙方自己確認、自己負責。',
   '私訊要對方接受邀請才能開始；對方婉拒後 30 天內不能再邀。私訊只有雙方看得到，平台只在被檢舉時看被檢舉的那一則。',
+  '夥伴店功能開放之後：兩家店都同意，客滿時才會在訂位頁推薦對方，任一方隨時可以停。這只是推薦，由客人自己決定；不能約定價格或分配客人，也看不到對方的客人是誰。',
   '不發廣告洗版、不騷擾、不詐騙。三家店檢舉同一則會先隱藏；違規的內容平台會下架，並可以暫停店家發言最多 30 天，嚴重的移出商圈。',
-  '刪掉的內容 30 天後永久刪除，被下架的 180 天後刪除。手機通知預設關，只寫「有新的商圈訊息」。老闆隨時可以退出。',
+  '刪掉的內容 30 天後永久刪除，被下架的 180 天後刪除。手機通知預設關，不寫店名和內容。老闆隨時可以退出。',
 ];
+
+/// 這一版新增的是哪幾點（從 0 數）：請老闆同意新版時上面標「新增」
+const communityRulesNew = {2, 3, 8};
 
 Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => showDialog<bool>(
       context: context,
@@ -459,7 +638,8 @@ Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => 
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(agree ? '商圈使用規範（新版）' : '商圈使用規範', style: const TextStyle(fontSize: AppType.heading)),
           Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
-            Text('共 ${communityRulesPoints.length} 點', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+            Text(agree ? '共 ${communityRulesPoints.length} 點，這次多了 ${communityRulesNew.length} 點' : '共 ${communityRulesPoints.length} 點',
+                style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
             TextButton.icon(
               key: const Key('community-rules-full'),
               style: TextButton.styleFrom(padding: EdgeInsets.zero),
@@ -472,13 +652,20 @@ Future<bool?> showCommunityRules(BuildContext context, {bool agree = false}) => 
         content: SizedBox(
           width: 520,
           child: SingleChildScrollView(
+            padding: const EdgeInsets.only(right: 12), // 電腦上的捲軸不要壓到字
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               for (final (i, t) in communityRulesPoints.indexed)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    SizedBox(width: 22, child: Text('${i + 1}.', style: TextStyle(color: AppColors.muted, height: 1.6))),
-                    Expanded(child: Text(t, style: const TextStyle(height: 1.6))),
+                    SizedBox(width: 28, child: Text('${i + 1}.', style: TextStyle(color: AppColors.muted, height: 1.6))),
+                    Expanded(
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        if (agree && communityRulesNew.contains(i))
+                          const Padding(padding: EdgeInsets.only(top: 2, bottom: 4), child: CommunityTag('新增', strong: true)),
+                        Text(t, style: const TextStyle(height: 1.6)),
+                      ]),
+                    ),
                   ]),
                 ),
             ]),
@@ -576,6 +763,8 @@ class _MyStoreViewState extends State<_MyStoreView> {
     final saved = await showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
+      useSafeArea: true,
+      enableDrag: false, // 往下滑會跳過「還沒儲存」的提醒
       builder: (_) => _EditCardSheet(storeId: widget.storeId, card: widget.status.card!, api: widget.api),
     );
     if (saved == true) {
@@ -675,7 +864,7 @@ class _MyStoreViewState extends State<_MyStoreView> {
                     key: const Key('community-push'),
                     secondary: const Icon(Icons.notifications_outlined),
                     title: const Text('手機通知'),
-                    subtitle: Text('別家店傳訊息、留言給本店時通知你；每週一早上也會說這週同區有幾則新貼文。通知不會出現內容。這支手機要先在「我的帳號 → 手機通知」打開。',
+                    subtitle: Text('有人找你、回你，或同區的店三天內缺人，會馬上通知；每週一早上說同區有幾則新貼文。通知不寫店名和內容。這支手機要先在「我的帳號 → 手機通知」打開。',
                         style: TextStyle(color: AppColors.muted, fontSize: AppType.small, height: 1.45)),
                     value: _push,
                     onChanged: _pushBusy ? null : _setPush,
@@ -727,6 +916,10 @@ class _EditCardSheetState extends State<_EditCardSheet> {
   late CommunityCard _card = widget.card;
   Map<String, String> _problems = const {};
   bool _busy = false;
+  String? _error; // 存不起來的原因，寫在按鈕上面
+
+  bool get _dirty =>
+      !_sameCard(_card, widget.card) || _hours.text.trim() != (widget.card.hours ?? '') || _ig.text.trim() != (widget.card.ig ?? '');
 
   // 營業時間、IG（ops 0334，可以不填）
   late final _hours = TextEditingController(text: widget.card.hours ?? '');
@@ -744,7 +937,10 @@ class _EditCardSheetState extends State<_EditCardSheet> {
       ...communityCardProblems(name: _card.name, area: _card.area, kind: _card.kind, intro: _card.intro),
       ...communityCardMoreProblems(hours: _hours.text, ig: _ig.text),
     };
-    setState(() => _problems = problems);
+    setState(() {
+      _problems = problems;
+      _error = problems.isEmpty ? null : '有地方還沒填好，看上面的紅字。';
+    });
     if (problems.isNotEmpty) return;
     setState(() => _busy = true);
     try {
@@ -757,14 +953,19 @@ class _EditCardSheetState extends State<_EditCardSheet> {
       if (mounted) Navigator.pop(context, true);
     } catch (e) {
       if (mounted) {
-        setState(() => _busy = false);
-        showMessage(context, friendlyError(e), error: true);
+        setState(() {
+          _busy = false;
+          _error = friendlyError(e);
+        });
       }
     }
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => UnsavedGuard(
+      busy: _busy,
+      dirty: () => _dirty,
+      child: Padding(
         padding: EdgeInsets.fromLTRB(20, 8, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
         child: SingleChildScrollView(
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -788,6 +989,7 @@ class _EditCardSheetState extends State<_EditCardSheet> {
               decoration: InputDecoration(labelText: 'IG 帳號（可以不填）', prefixText: '@', hintText: 'your.shop', errorText: _problems['ig']),
             ),
             const SizedBox(height: 12),
+            CommunityProblem(_error),
             FilledButton(
               key: const Key('community-save'),
               onPressed: _busy ? null : _save,
@@ -795,7 +997,7 @@ class _EditCardSheetState extends State<_EditCardSheet> {
             ),
           ]),
         ),
-      );
+      ));
 }
 
 /// 卡片裡的列表列：自己帶一層透明 Material，按下去的水波紋才畫得出來，也不會蓋過卡片底色。
