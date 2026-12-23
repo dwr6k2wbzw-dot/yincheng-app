@@ -358,6 +358,24 @@ void main() {
         expect(t.info.unused, ['營業額']);
         expect(t.info.notes.single, contains('「飲品收入」記在飲品'));
       });
+      test('括號裡只有單位才拿掉：手續費、退款、內用外帶不能當成收款，先問（Codex P2）', () {
+        for (final h in ['信用卡（手續費）', '現金（退款）', '飲品（內用）', '飲品（未稅）', '現金 (筆數)']) {
+          final t = read([
+            ['日期', '來客數', if (!h.startsWith('現金')) '現金', h, if (!h.startsWith('飲品')) '飲品'],
+            ['2025/10/05', '20', if (!h.startsWith('現金')) '8000', '300', if (!h.startsWith('飲品')) '8000'],
+          ]);
+          expect(t.rows, isEmpty, reason: h);
+          expect(t.info.unknown.single, contains('「$h」'), reason: h);
+        }
+        final ok = read([
+          ['日期（年/月/日）', '來客數（人）', '現金 (單位：元)', '信用卡(NT\$)', '飲品（含稅）', '合計（元）', '備註（店長填）'],
+          ['2025/10/05', '20', '8000', '5000', '13000', '13000', '下雨'],
+        ]);
+        expect(ok.problem, isNull);
+        expect(v(ok), {'guests': '20', 'pay:p-cash': '8000', 'pay:p-card': '5000', 'sale:s-drink': '13000', 'note': '下雨'});
+        expect(ok.info.unused, ['合計（元）']);
+        expect(ok.info.notes.single, isNot(contains('日期')), reason: '日期、備註不用說記在哪');
+      });
       test('LINE Pay、街口記在行動支付；選過的照選的；對不到的先問', () {
         final cells = [
           ['日期', '來客數', '現金', 'LINE Pay', '街口支付', '員工餐券', '飲品'],

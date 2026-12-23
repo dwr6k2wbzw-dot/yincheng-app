@@ -35,20 +35,29 @@ void main() {
       Future<double> short() async => (await repo.monthlySummary(_store, day)).cashDiff;
       expect(await short(), -1500);
       final cat = (await repo.costCategories()).firstWhere((c) => c.storeId == _store && c.selectable).code;
-      Future<String> buy(String paidBy) => repo.savePurchaseWithItems(
+      Future<String> buy(String paidBy, {String? id, bool? drawer, String key = 'a'}) => repo.savePurchaseWithItems(
+          purchaseId: id,
           purchase: NewPurchase(
               storeId: _store, purchaseDate: day, categoryCode: cat, vendorName: '測試菜行', amount: 1500, paidBy: paidBy,
-              clientRequestId: 'drawer-$paidBy', noReceipt: true));
-      final cash = await buy('petty_cash'), monthly = await buy('vendor');
+              clientRequestId: 'drawer-$paidBy-$key', noReceipt: true),
+          drawer: drawer);
+      final cash = await buy('petty_cash');
       expect(await repo.purchaseDrawerCash(cash), isFalse);
       expect(await repo.drawerCashDays(_store, day, day), isEmpty);
-      await repo.setPurchaseDrawerCash(cash, true);
+      // 勾跟進貨一起存（Codex P1）
+      expect(await buy('petty_cash', id: cash, drawer: true), cash);
       expect(await repo.purchaseDrawerCash(cash), isTrue);
-      await expectLater(repo.setPurchaseDrawerCash(monthly, true), throwsA(anything));
       expect(await repo.drawerCashDays(_store, day, DateTime(2026, 4, 30)), {day: (amount: 1500.0, count: 1)});
       expect(await short(), 0);
-      await repo.setPurchaseDrawerCash(cash, false);
+      await buy('petty_cash', id: cash); // 沒帶＝不動
+      expect(await short(), 0);
+      await buy('vendor', id: cash, drawer: false); // 改成月結
+      expect(await repo.purchaseDrawerCash(cash), isFalse);
       expect(await short(), -1500);
+      // 勾存不成，進貨也不會留下來
+      final before = (await repo.monthPurchases(_store, day)).length;
+      await expectLater(buy('vendor', drawer: true, key: 'b'), throwsA(anything));
+      expect((await repo.monthPurchases(_store, day)).length, before);
     });
 
     test('點單打開刷卡：收款方式自動多一格「刷卡」，排在行動支付後面；再開一次不會又多一格', () async {

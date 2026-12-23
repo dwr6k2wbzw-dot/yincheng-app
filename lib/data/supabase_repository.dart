@@ -1080,11 +1080,6 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<void> setPurchaseDrawerCash(String purchaseId, bool on) async {
-    await _db.rpc('purchase_drawer_cash_set', params: {'p_purchase': purchaseId, 'p_on': on});
-  }
-
-  @override
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async {
     if (!AppConfig.selfSignup) return const {};
     try {
@@ -2888,6 +2883,7 @@ class SupabaseRepository implements Repository {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
+    bool? drawer,
   }) async {
     final p = purchase;
     // created_by、period_month（新增時）由資料庫填入；client_request_id 防止重送重複
@@ -2926,7 +2922,14 @@ class SupabaseRepository implements Repository {
         if (purchaseId != null && expectedUpdatedAt != null) 'p_expected_updated_at': expectedUpdatedAt,
       };
       final slip = p.vendorSlipNo?.trim();
-      if (purchaseId != null && slip == null) {
+      if (drawer != null) {
+        // 連「從收銀機拿的錢」一起存（ops 0361）：一個存不成就都不存；單號沒帶＝不動原本的
+        id = await _db.rpc('save_purchase_with_drawer', params: {
+          ...params,
+          'p_drawer': drawer,
+          if (slip != null) 'p_vendor_slip_no': slip,
+        }) as String;
+      } else if (purchaseId != null && slip == null) {
         // 舊畫面沒讀取單號時不送這一欄，保留已存的號碼。
         id = await _db.rpc('save_purchase_with_items', params: params) as String;
       } else {

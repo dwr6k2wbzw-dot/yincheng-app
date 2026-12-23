@@ -26,6 +26,17 @@ const _store = 'demo-new';
 final _owner = Membership(storeId: _store, storeName: '測試店', role: Role.owner, displayName: '示範');
 
 class _Repo extends DemoRepository {
+  /// 存進貨時帶的「從收銀機拿的錢」（null＝沒帶）
+  final sent = <bool?>[];
+
+  @override
+  Future<String> savePurchaseWithItems(
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer}) {
+    sent.add(drawer);
+    return super.savePurchaseWithItems(
+        purchaseId: purchaseId, purchase: purchase, items: items, negate: negate, expectedUpdatedAt: expectedUpdatedAt, drawer: drawer);
+  }
+
   /// 點單早就有收刷卡、收款方式卻沒有「刷卡」的店（這一版之前開好的）
   bool oldCardStore = false;
 
@@ -102,6 +113,52 @@ void main() {
       await _close(tester);
     });
 
+    testWidgets('修改進貨：勾跟進貨一次存；改成月結就把勾拿掉（Codex P1）', (tester) async {
+      final day = DateTime(2026, 4, 3);
+      final repo = await _open(tester, 'bar', const Scaffold(body: Text('首頁')));
+      late String id;
+      late Purchase row;
+      Future<void> read() async => row = (await repo.monthPurchases(_store, day)).firstWhere((p) => p.id == id);
+      await tester.runAsync(() async {
+        final cat = (await repo.costCategories()).firstWhere((c) => c.storeId == _store && c.selectable).code;
+        id = await repo.savePurchaseWithItems(
+            purchase: NewPurchase(
+                storeId: _store, purchaseDate: day, categoryCode: cat, vendorName: '測試菜行', amount: 1500, paidBy: 'petty_cash',
+                clientRequestId: 'edit', noReceipt: true));
+        await read();
+      });
+      Future<void> edit(Future<void> Function() change) async {
+        tester
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .push(MaterialPageRoute<void>(builder: (_) => PurchaseFormScreen(membership: _owner, editing: row)))
+            .ignore();
+        await _settle(tester);
+        await change();
+        await _settle(tester, 2);
+        await tester.tap(find.byKey(const Key('purchase-save')));
+        await _settle(tester);
+        expect(find.text('首頁'), findsOneWidget, reason: '存好回到前一頁');
+        await tester.runAsync(read);
+      }
+
+      final box = find.byKey(const Key('from-drawer'));
+      repo.sent.clear();
+      await edit(() async {
+        expect(tester.widget<CheckboxListTile>(box).value, isFalse, reason: '原本沒勾，照原本的');
+        await tester.tap(box);
+      });
+      expect(repo.sent, [true]);
+      expect(await tester.runAsync(() => repo.purchaseDrawerCash(id)), isTrue);
+      await edit(() async {
+        expect(tester.widget<CheckboxListTile>(box).value, isTrue);
+        await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>).first, matching: find.text('月結廠商')));
+      });
+      expect(repo.sent, [true, false]);
+      expect(row.paidBy, 'vendor');
+      expect(await tester.runAsync(() => repo.purchaseDrawerCash(id)), isFalse);
+      await _close(tester);
+    });
+
     testWidgets('打烊點現金：應有現金扣掉從收銀機付的貨款，寫出怎麼算的', (tester) async {
       final day = DateTime(2026, 4, 3);
       late RevenueEntry saved;
@@ -113,11 +170,11 @@ void main() {
             _store, RevenueEntry.withLines(bizDate: day, set: s, lines: {_id(s, '現金'): 5600, _id(s, '酒水'): 5600}));
         saved = (await repo.revenueEntryFor(_store, day))!;
         final cat = (await repo.costCategories()).firstWhere((c) => c.selectable).code;
-        final id = await repo.savePurchaseWithItems(
+        await repo.savePurchaseWithItems(
             purchase: NewPurchase(
                 storeId: _store, purchaseDate: day, categoryCode: cat, vendorName: '測試菜行', amount: 1500, paidBy: 'petty_cash',
-                clientRequestId: 'r1', noReceipt: true));
-        await repo.setPurchaseDrawerCash(id, true);
+                clientRequestId: 'r1', noReceipt: true),
+            drawer: true);
       }).then((repo) async {
         await tester.pumpWidget(AppScope(
             state: AppState(repo)

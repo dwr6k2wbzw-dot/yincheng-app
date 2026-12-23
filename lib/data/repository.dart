@@ -340,7 +340,6 @@ abstract class Repository {
   // ---------------- 從收銀機拿現金付的貨款（ops 0361，測試報告 2026-12-23 C-08；只有公版） ----------------
   /// 這筆進貨有沒有勾「從收銀機拿的錢」；null＝讀不到（資料庫還沒更新、兩家店）
   Future<bool?> purchaseDrawerCash(String purchaseId) async => null;
-  Future<void> setPurchaseDrawerCash(String purchaseId, bool on) async {}
 
   /// 每天從收銀機拿了多少付貨款（只有拿過的日子）；打烊點現金的應有現金扣掉它。讀不到會丟錯
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => const {};
@@ -458,8 +457,10 @@ abstract class Repository {
   /// 新增時用 purchase.clientRequestId 擋網路重送：同一張表單重送會接續存好既有那筆，不會被擋住（0089 修復）。
   /// 回傳進貨 id。
   /// [expectedUpdatedAt]：打開這筆時的修改時間（[purchaseUpdatedAt]），之後被改過就丟 [StaleWrite]、不存（GPT CR-AC-04）
+  /// [drawer]：是不是從收銀機拿的錢（ops 0361，只有公版），跟進貨一起存：分兩次送，舊畫面的勾會套到別人剛改過的金額上（Codex P1）。
+  /// null＝不動
   Future<String> savePurchaseWithItems(
-      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt});
+      {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer});
   /// 回改好之後的那一筆（內容和版本同一次讀的，之後修改照這個比；Codex P2）；示範版回 null
   Future<Purchase?> setReconciled(String purchaseId, bool reconciled);
   Future<void> deletePurchase(String purchaseId);

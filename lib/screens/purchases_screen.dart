@@ -2431,6 +2431,8 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
         items: itemsToSave,
         negate: isReturn,
         expectedUpdatedAt: _openedAt,
+        // 從收銀機拿的錢（ops 0361）：跟進貨一起存；選月結就把原本的勾拿掉
+        drawer: _drawerVisible ? _drawer : (_drawerStart == true ? false : null),
       );
       markOverviewDataChanged();
       if (itemsToSave != null) app.stockRevision.value++;
@@ -2441,16 +2443,6 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
           await app.repo.setPurchaseInputInvoice(savedId, _inputInvoice);
         } catch (e) {
           if (mounted) showMessage(context, '進貨存好了，但「有進項發票」沒存到：${friendlyError(e)}', error: true);
-        }
-      }
-      // 從收銀機拿的錢（ops 0361）：一樣進貨存好之後另外記；改成月結就拿掉
-      final drawer = _paidBy == 'petty_cash' && _drawer;
-      if (mounted && _sameSession && _drawerShown && drawer != (_drawerStart ?? false)) {
-        try {
-          await app.repo.setPurchaseDrawerCash(savedId, drawer);
-          markOverviewDataChanged();
-        } catch (e) {
-          if (mounted) showMessage(context, '進貨存好了，但「從收銀機拿的錢」沒存到：${friendlyError(e)}', error: true);
         }
       }
       if (widget.editing == null && _drawerVisible) {

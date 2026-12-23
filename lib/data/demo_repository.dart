@@ -3319,14 +3319,6 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   @override
   Future<bool?> purchaseDrawerCash(String purchaseId) async => _drawerCash.contains(purchaseId);
 
-  @override
-  Future<void> setPurchaseDrawerCash(String purchaseId, bool on) async {
-    _roGuard();
-    final p = _purchases.where((x) => x.id == purchaseId).firstOrNull;
-    if (on && p != null && p.paidBy != 'petty_cash') throw Exception('message: DRAWER_CASH：付款方式選「現金」的進貨才能勾');
-    on ? _drawerCash.add(purchaseId) : _drawerCash.remove(purchaseId);
-  }
-
   DrawerOut? _drawerOn(String storeId, DateTime day) {
     final list = [
       for (final p in _purchases)
@@ -4367,11 +4359,14 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     List<PurchaseItem>? items,
     bool negate = false,
     String? expectedUpdatedAt,
+    bool? drawer,
   }) async {
     _roGuard();
     final p = purchase;
     final slip = p.vendorSlipNo?.trim();
     final number = (slip == null || slip.isEmpty) ? null : slip;
+    // 從收銀機拿的錢（同 ops 0361 save_purchase_with_drawer）：勾不能存，進貨也不存
+    if (drawer == true && p.paidBy != 'petty_cash') throw Exception('message: DRAWER_CASH：付款方式選「現金」的進貨才能勾');
     String id;
     if (purchaseId != null) {
       final i = _purchases.indexWhere((x) => x.id == purchaseId);
@@ -4457,6 +4452,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       ];
       _itemNegate[id] = negate;
     }
+    if (drawer != null) drawer ? _drawerCash.add(id) : _drawerCash.remove(id);
     return id;
   }
 

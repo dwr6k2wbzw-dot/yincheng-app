@@ -97,9 +97,9 @@ class _NotificationBellState extends State<NotificationBell> with WidgetsBinding
     final n = _feed.value?.unreadCount ?? 0;
     final icon = Badge(
       isLabelVisible: n > 0,
-      // 公版（老闆 2026-12-17）：一般通知不是「等你處理」，數字用中性色、圖示一律線條；朱紅留給待辦。兩家店照舊
-      backgroundColor: AppConfig.selfSignup ? AppColors.cardHigh : AppColors.bad,
-      textColor: AppConfig.selfSignup ? AppColors.text : null,
+      // 公版：數字用朱紅，跟旁邊「交接」一樣（老闆 2026-12-23「鈴鐺的提醒通知改成紅色的」；12/17 原本用中性色），圖示一律線條。兩家店照舊
+      backgroundColor: AppConfig.selfSignup ? AppColors.seal : AppColors.bad,
+      textColor: AppConfig.selfSignup ? Colors.white : null,
       label: Text(n > 9 ? '9+' : '$n'),
       child: Icon(n > 0 && !AppConfig.selfSignup ? Icons.notifications : Icons.notifications_outlined),
     );

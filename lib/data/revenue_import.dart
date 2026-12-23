@@ -97,11 +97,18 @@ const _salesHeads = {
   '營業淨額', '淨營業額', '淨營收', '淨銷售額', '銷售淨額', '實收', '實收金額', 'revenue', 'sales', 'netsales',
 };
 
-/// 表頭比對用：去掉空白、括號裡的單位（「現金 (NT\$)」→「現金」）和標點，英文小寫
+final _brackets = RegExp(r'[（(]([^（()）]*)[）)]');
+
+/// 括號裡只寫單位（「現金 (NT\$)」「來客數（人）」「營業額（單位：元）」；\u5e63 是「幣」，畫面沒用到這個字，寫成代碼就不用多帶字型）
+final _unitOnly = RegExp(r'^(?:單位|金額|含稅|新?[台臺]\u5e63|nt\$?d?|twd|\$|元|圓|整|人數|人次|人|位|[\s:：,，、.])*$');
+
+/// 表頭比對用：去掉空白、標點和括號裡的單位（「現金 (NT\$)」→「現金」），英文小寫。括號裡寫別的就留著：
+/// 「信用卡（手續費）」「現金（退款）」不是收到的錢，留著才會問這欄是什麼（Codex P2）。「服務費（10%）」就是服務費
 String _headKey(String s) => s
-    .replaceAll(RegExp(r'[（(][^）)]*[）)]'), '')
-    .replaceAll(RegExp(r'[\s_\-.:：/／・、*]+'), '')
-    .toLowerCase();
+    .toLowerCase()
+    .replaceAllMapped(_brackets, (m) => _unitOnly.hasMatch(m[1]!) ? '' : m[1]!)
+    .replaceAll(RegExp(r'[\s_\-.:：/／・、*（）()]+'), '')
+    .replaceFirst(RegExp(r'^服務費\d+[%％]$'), '服務費');
 
 /// 再拿掉字尾的「收入」「營收」「金額」：「餐點收入」「餐點營收」跟「餐點」是同一欄
 String _stem(String s) {
@@ -311,14 +318,23 @@ Map<int, String> _matchHeads(List<String> row, Map<String, List<String>> aliases
       (stems[_stem(a)] ??= {}).add(e.key);
     }
   }
+  Set<String>? find(String h) {
+    final k = _stem(h);
+    return k.isEmpty ? null : stems[k];
+  }
+
   for (var c = 0; c < row.length; c++) {
     if (out.containsKey(c) || _ignoredHeader(row[c].trim())) continue;
-    final k = _stem(row[c]);
-    final hit = k.isEmpty ? null : stems[k];
+    var hit = find(row[c]);
+    // 日期、備註後面的括號寫什麼都沒關係（「日期（年/月/日）」）；金額的不行（「信用卡（手續費）」）
+    if (hit == null) {
+      final plain = find(row[c].replaceAll(_brackets, ''));
+      if (plain != null && plain.every(const {'date', 'note'}.contains)) hit = plain;
+    }
     if (hit == null || hit.length != 1 || used.contains(hit.first)) continue;
     out[c] = hit.first;
     used.add(hit.first);
-    loose?.add(c);
+    if (!const {'date', 'note'}.contains(hit.first)) loose?.add(c);
   }
   return out;
 }
@@ -431,9 +447,9 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
     if (mapped.contains(c) || !body.any((r) => cell(r, c).isNotEmpty)) continue;
     final h = cell(header, c), k = _headKey(h);
     final where = h.isEmpty ? '第 ${columnLetter(c)} 欄（沒有欄名）' : '「$h」（第 ${columnLetter(c)} 欄）';
-    final total = _totalHeads.contains(k) || _totalHeads.contains(_norm(h).replaceAll(RegExp('[（）()]'), '')) || (hasSale && _salesHeads.contains(k));
+    final total = _totalHeads.contains(k) || (hasSale && _salesHeads.contains(k));
     if (total) totalCols.add(c);
-    if (mapping != null || _ignoredHeader(h) || _derivedHeads.contains(k) || total) {
+    if (mapping != null || _ignoredHeader(h) || _derivedHeads.contains(k) || _derivedHeads.contains(_headKey(h.replaceAll(_brackets, ''))) || total) {
       unused.add(h.isEmpty ? '第 ${columnLetter(c)} 欄' : h.replaceFirst(RegExp(r'^[#＃]\s*'), ''));
     } else if (lines.inUse && isPayColumn(h, own: own) && !mapped.any((x) => _norm(cell(header, x)) == _norm(h))) {
       methodCols.add(c); // 跟已經對到的欄同名（第二個「現金」）不知道是什麼，不加進去
