@@ -3470,8 +3470,11 @@ class SupabaseRepository implements Repository {
       required List<String> slotTimes,
       List<int> closedWeekdays = const [],
       int? maxGroups,
-      int? maxGuests}) async {
-    final r = await _db.rpc('onboarding_booking_setup', params: {
+      int? maxGuests,
+      String? sameDayCutoff,
+      int? maxParty,
+      int? daysAhead}) async {
+    final params = {
       'p_store': storeId,
       'p_slug': slug,
       'p_display_name': displayName,
@@ -3481,7 +3484,16 @@ class SupabaseRepository implements Repository {
       'p_closed_weekdays': closedWeekdays,
       'p_max_groups': maxGroups,
       'p_max_guests': maxGuests,
-    });
+      if (maxParty != null) 'p_max_party': maxParty,
+      if (daysAhead != null) 'p_days_ahead': daysAhead,
+    };
+    dynamic r;
+    try {
+      r = await _db.rpc('onboarding_booking_setup', params: {...params, if (sameDayCutoff != null) 'p_same_day_cutoff': sameDayCutoff});
+    } on PostgrestException catch (e) {
+      if (sameDayCutoff == null || !_missingFn(e)) rethrow;
+      r = await _db.rpc('onboarding_booking_setup', params: params); // 資料庫還沒有 0362：截止時間照原本的預設
+    }
     return (r as Map)['slug'] as String;
   }
 
@@ -4228,15 +4240,61 @@ class SupabaseRepository implements Repository {
         .order('slot_date')
         .order('slot_time')
         .order('created_at');
-    // 「待確認」（ops 0244 noshow_check）要一起讀，不然畫面永遠不會出現待確認；資料庫還沒有這一欄就不帶
-    List<Map<String, dynamic>> rows;
-    try {
-      rows = await read('$cols, noshow_check');
-    } on PostgrestException catch (e) {
-      if (e.code != '42703') rethrow;
-      rows = await read(cols);
+    // 「待確認」（ops 0244 noshow_check）、寄給客人的信（ops 0362）要一起讀；資料庫還沒有那幾欄就少帶一點再讀
+    const tries = ['$cols, noshow_check, guest_mail, guest_mail_sent_at', '$cols, noshow_check', cols];
+    for (final select in tries) {
+      try {
+        return (await read(select)).map(Reservation.fromRow).toList();
+      } on PostgrestException catch (e) {
+        if (e.code != '42703' || select == tries.last) rethrow;
+      }
     }
-    return rows.map(Reservation.fromRow).toList();
+    return const [];
+  }
+
+  @override
+  Future<List<StaffCancelRow>> cancelReservations(String storeId, List<Reservation> list, {bool notify = false, bool sorry = false, String? note}) async {
+    final out = <StaffCancelRow>[];
+    // 一次最多 200 組（資料庫的上限）
+    for (var i = 0; i < list.length; i += 200) {
+      final part = list.skip(i).take(200).toList();
+      try {
+        final r = await _db.rpc('reservation_staff_cancel', params: {
+          'p_store': storeId,
+          'p_items': [for (final x in part) {'id': x.id, 'at': x.updatedAtRaw}],
+          'p_notify': notify,
+          'p_note': note,
+          'p_sorry': sorry,
+        });
+        out.addAll([for (final x in (r as Map)['rows'] as List) StaffCancelRow.fromRow(Map<String, dynamic>.from(x as Map))]);
+      } on PostgrestException catch (e) {
+        if (!_missingFn(e)) rethrow;
+        // 資料庫還沒有 0362：照舊只取消、不寄信，跟店家說要打電話
+        for (final x in part) {
+          try {
+            await updateReservation(x.id, {'status': 'cancelled'}, expectUpdatedAt: x.updatedAtRaw);
+            out.add(StaffCancelRow(x.id, 'cancelled', notify ? 'failed' : 'off'));
+          } on StaleWrite {
+            out.add(StaffCancelRow(x.id, 'changed', 'off'));
+          }
+        }
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<String> mailReservationChange(Reservation before, {String? note}) async {
+    try {
+      return await _db.rpc('reservation_change_mail', params: {
+        'p_id': before.id,
+        'p_from': {'date': _day.format(before.date), 'time': before.time, 'party': before.party},
+        'p_note': note,
+      }) as String;
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) return 'failed'; // 資料庫還沒有 0362
+      rethrow;
+    }
   }
 
   @override

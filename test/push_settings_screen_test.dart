@@ -23,7 +23,7 @@ const _ep = 'https://fcm.googleapis.com/fcm/send/this-phone';
 
 class _Repo extends DemoRepository {
   String? key = _key;
-  List<PushPref>? prefs; // null：照示範版（老闆，八種）
+  List<PushPref>? prefs; // null：照示範版（老闆，九種）
   final prefSets = <String>[];
   String? failKind;
   Completer<void>? hold; // 有設：failKind 那一種等這個放開才失敗（模擬兩種同時在存）
@@ -125,7 +125,7 @@ void main() {
   testWidgets('ops 0292：列出收得到的種類，每一種可以自己關', (tester) async {
     final repo = _Repo();
     await _pump(tester, repo, _Bridge(PushState.ok));
-    for (final t in ['每日營運摘要', '訂位待確認', '待匯款提醒', '文件快到期', '試用快到期']) {
+    for (final t in ['每日營運摘要', '新訂位、取消', '訂位待確認', '待匯款提醒', '文件快到期', '試用快到期']) {
       expect(find.text(t), findsOneWidget, reason: t);
     }
     final sw = find.byKey(const Key('push-pref-digest'));
@@ -142,7 +142,7 @@ void main() {
       ..failKind = 'trial'
       ..hold = Completer<void>();
     await _pump(tester, repo, _Bridge(PushState.ok));
-    // 畫面拉長，八種開關都在畫面上，不用捲
+    // 畫面拉長，每一種開關都在畫面上，不用捲
     tester.view.physicalSize = const Size(390 * 3, 2000 * 3);
     await tester.pumpAndSettle();
     final dg = find.byKey(const Key('push-pref-digest'));

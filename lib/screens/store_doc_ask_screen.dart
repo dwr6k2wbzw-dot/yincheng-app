@@ -22,6 +22,7 @@ import '../widgets/demo_notice.dart';
 import '../widgets/xiao_zhanggui.dart';
 import 'assistant_chat_screen.dart';
 import 'ai_hub_screen.dart';
+import 'booked_impact.dart';
 import 'platform_wishes_screen.dart';
 import 'store_doc_detail_screen.dart';
 
@@ -306,7 +307,7 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
     setState(() => _applying = true);
     try {
       if (a.target == 'booking') {
-        await _repo.applyBookingAssist(store, t.q, a.proposal!.changes);
+        if (!await applyBookingChanges(context, _repo, store, t.q, a.proposal!.changes)) return;
       } else if (a.target == 'fix') {
         // 客服修正支出、科目的大項（ops 0269；只有老闆）：本月損益、帳務跟著重讀
         await _repo.applySupportFix(store, t.q, a.proposal!.changes);

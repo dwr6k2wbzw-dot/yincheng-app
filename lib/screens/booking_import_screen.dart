@@ -6,6 +6,8 @@ import '../app_state.dart';
 import '../data/booking_import.dart';
 import '../data/models.dart';
 import '../data/repository.dart';
+import '../data/reservation_models.dart';
+import '../services/clock.dart';
 import '../services/file_pick.dart';
 import '../services/pl_export.dart' as pl;
 import '../services/reservation_xlsx.dart';
@@ -30,6 +32,9 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
   ImportResult? _preview;
   // 狀態欄分出來的列（不送資料庫，預覽、結果裡一起列）
   List<ImportIssue> _localSkipped = const [], _localErrors = const [];
+  // 凌晨的訂位：檔案的日期是哪一種（沒有凌晨的＝null，不問；B-16）
+  ImportTable? _table;
+  NightDate? _night;
   String? _fileProblem;
   ImportResult? _done;
   bool _busy = false, _exporting = false, _changed = false;
@@ -115,19 +120,87 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
             _fileProblem = '這個檔案有 ${t.rows.length} 筆，一次最多 2000 筆，請分成幾個檔案');
         return;
       }
-      // 狀態欄是已取消、未到、已到店的列、看不懂的狀態：App 讀檔時就分出來，不送資料庫
-      final p = t.rows.isEmpty
-          ? const ImportResult()
-          : await _repo.previewReservationImport(_store, t.rows);
+      // 有凌晨的訂位：先問日期寫的是哪一天（自己 App 匯出的檔案看得出來，不用問）
+      NightDate? night;
+      if (nightRows(t.rows) case [final first, ...] when !t.bizDates) {
+        if (!mounted) return;
+        night = await _askNight(first, nightRows(t.rows).length);
+        if (night == null) {
+          if (mounted) setState(() => _fileName = null);
+          return;
+        }
+      }
       if (!mounted) return;
-      setState(() {
-        _rows = t.rows;
-        _localSkipped = t.skipped;
-        _localErrors = t.errors;
-        _preview = p.withLocal(t.skipped, t.errors);
-      });
+      await _check(t, night);
     } on FormatException catch (e) {
       if (mounted) setState(() => _fileProblem = e.message);
+    } catch (e) {
+      if (mounted) setState(() => _error = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// 照選的日期算法整理好，交給資料庫檢查（不寫入）
+  Future<void> _check(ImportTable t, NightDate? night) async {
+    final n = applyNightDate(t.rows, night ?? NightDate.bizDay, taipeiNow());
+    final skipped = [...t.skipped, ...n.passed];
+    // 狀態欄是已取消、未到、已到店的列、看不懂的狀態：App 讀檔時就分出來，不送資料庫
+    final p = n.rows.isEmpty ? const ImportResult() : await _repo.previewReservationImport(_store, n.rows);
+    if (!mounted) return;
+    setState(() {
+      _table = t;
+      _night = night;
+      _rows = n.rows;
+      _localSkipped = skipped;
+      _localErrors = t.errors;
+      _preview = p.withLocal(skipped, t.errors);
+    });
+  }
+
+  /// 「2026-12-28 00:30」是哪一晚：用檔案裡第一筆當例子問
+  Future<NightDate?> _askNight(ImportRow r, int n) => showDialog<NightDate>(
+        context: context,
+        builder: (c) {
+          final d = DateTime.parse(r.date);
+          String md(int plus) => DateFormat('M/d（E）', 'zh_TW').format(DateTime(d.year, d.month, d.day + plus));
+          Widget pick(NightDate v, String title, String sub) => Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: OutlinedButton(
+                  key: Key('night-${v.name}'),
+                  style: OutlinedButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12), alignment: Alignment.centerLeft),
+                  onPressed: () => Navigator.pop(c, v),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
+                    const SizedBox(height: 2),
+                    Text(sub, style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                  ]),
+                ),
+              );
+          return AlertDialog(
+            title: const Text('半夜的客人哪一天來？'),
+            content: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                Text('檔案裡有 $n 筆是半夜 12 點以後的。例如 ${r.name.isEmpty ? '第 ${r.line} 列' : r.name}，檔案寫 ${d.month}/${d.day} ${r.time}：'),
+                pick(NightDate.calendar, '${md(0)}凌晨 ${r.time} 到', '算 ${md(-1)}那晚的客人'),
+                pick(NightDate.bizDay, '${md(1)}凌晨 ${r.time} 到', '算 ${md(0)}那晚的客人'),
+              ]),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('先不匯入'))],
+          );
+        },
+      );
+
+  /// 預覽時換成另一種算法，重新檢查
+  Future<void> _switchNight() async {
+    final t = _table;
+    if (t == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _check(t, _night == NightDate.calendar ? NightDate.bizDay : NightDate.calendar);
     } catch (e) {
       if (mounted) setState(() => _error = friendlyError(e));
     } finally {
@@ -437,6 +510,14 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
         const SizedBox(height: 6),
         for (final r in ok.take(_previewMax)) _okRow(r),
       ],
+      if (_night != null) ...[
+        const SizedBox(height: 10),
+        Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(_night == NightDate.calendar ? '半夜的：檔案寫的是客人到店那一天。' : '半夜的：檔案寫的是前一晚的日期。',
+              style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+          TextButton(key: const Key('night-switch'), onPressed: _busy ? null : _switchNight, child: const Text('換成另一種')),
+        ]),
+      ],
       const SizedBox(height: 16),
       SizedBox(
         width: double.infinity,
@@ -494,6 +575,7 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
   Widget _okRow(ImportRow r) {
     final d = DateTime.tryParse(r.date);
     final day = d == null ? r.date : DateFormat('M/d（EEEEE）', 'zh_TW').format(d);
+    final night = d == null ? null : afterMidnightTag(d, r.time); // 凌晨的寫清楚是哪一天到（B-16）
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(children: [
@@ -513,10 +595,14 @@ class _BookingImportScreenState extends State<BookingImportScreen> {
                 style: TextStyle(
                     fontSize: AppType.small, color: AppColors.muted))),
         Expanded(
-          child: Text(r.phone.isEmpty ? r.name : '${r.name}・${r.phone}',
-              style: const TextStyle(fontSize: AppType.small),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(r.phone.isEmpty ? r.name : '${r.name}・${r.phone}',
+                style: const TextStyle(fontSize: AppType.small),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis),
+            if (night != null)
+              Text('$night到店', style: TextStyle(fontSize: AppType.caption, color: AppColors.warn)),
+          ]),
         ),
       ]),
     );

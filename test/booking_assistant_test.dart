@@ -6,17 +6,24 @@ library;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/date_symbol_data_local.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/booking_assist.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/screens/assistant_chat_screen.dart' show AssistHistorySource, AssistHistorySheet;
 import 'package:yincheng_ops/screens/booking_assistant_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 class _Repo extends DemoRepository {
   int applied = 0;
+  /// 已經訂好的客人：預設沒有（示範資料有今天的訂位，「這週六」剛好是今天時會多問一題；ops 0362）
+  List<Reservation> booked = const [];
+  @override
+  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async =>
+      [for (final r in booked) if (!r.date.isBefore(DateTime(from.year, from.month, from.day)) && !r.date.isAfter(to)) r];
   @override
   Future<void> applyBookingAssist(
       String storeId, String request, List<AssistChange> changes) async {
@@ -51,6 +58,8 @@ Future<void> _say(WidgetTester tester, String text) async {
 }
 
 void main() {
+  setUpAll(() => initializeDateFormatting('zh_TW'));
+
   const row = <String, dynamic>{
     'id': 'test',
     'applied_at': '2026-12-18T22:30:00+08:00',
@@ -128,6 +137,11 @@ void main() {
       expect(d.label, '7/3（週六）');
       expect(d.beforeText, '照平常開放');
       expect(d.afterText, '整天不開放（包場）');
+      expect(d.closesDay, DateTime(2032, 7, 3));
+      expect(const AssistChange({'op': 'day', 'date': '2032-07-03', 'before': {'closed': true}, 'after': {'closed': true, 'note': '包場'}}).closesDay, isNull,
+          reason: '本來就不開放，只改說明');
+      expect(const AssistChange({'op': 'day', 'date': '2032-07-03', 'before': {'closed': true}, 'after': null}).closesDay, isNull, reason: '恢復開放');
+      expect(t.closesDay, isNull);
     });
   });
 
@@ -177,6 +191,35 @@ void main() {
     final days = await tester.runAsync(
         () => repo.specialDays('yc', now, now.add(const Duration(days: 8))));
     expect(days, isEmpty);
+  });
+
+  testWidgets('那天已經有客人訂了：套用前先問，按「回去」就不套用（ops 0362、B-14）', (tester) async {
+    final repo = await _open(tester);
+    // 跟示範版猜「這週六」同一套：明天起第一個週六
+    final now = DateTime.now();
+    var sat = DateTime(now.year, now.month, now.day + 1);
+    while (sat.weekday != 6) {
+      sat = DateTime(sat.year, sat.month, sat.day + 1);
+    }
+    repo.booked = [
+      Reservation(
+          id: 'x', date: sat, time: '20:00', party: 2, name: '王 先生', phone: '', email: 'a@example.com', status: 'confirmed', source: 'web', createdAt: DateTime(2026, 12, 1)),
+    ];
+    await _say(tester, '這週六包場，不開放線上訂位');
+    await tester.tap(find.text('確認套用'));
+    await tester.pumpAndSettle();
+    expect(find.text('有 1 組客人已經訂了'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('booked-back')));
+    await tester.pumpAndSettle();
+    expect(repo.applied, 0);
+    expect(find.text('確認套用'), findsOneWidget, reason: '沒有套用，建議還在');
+    await tester.tap(find.text('確認套用'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('booked-keep')));
+    await tester.pumpAndSettle();
+    expect(repo.applied, 1);
+    expect(find.text('已套用'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
   });
 
   test('改回去時之後又被改過：整筆不動（Codex P2）', () async {

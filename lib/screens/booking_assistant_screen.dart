@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_state.dart';
 import '../data/models.dart';
 import 'assistant_chat_screen.dart';
+import 'booked_impact.dart';
 
 /// 用講的改訂位設定（ops 0147，公版階段 2 第 7 步；只有老闆）。畫面跟排班的共用（assistant_chat_screen.dart）。
 class BookingAssistantScreen extends StatelessWidget {
@@ -21,7 +22,7 @@ class BookingAssistantScreen extends StatelessWidget {
         hint: '例如：12/24 包場不開放',
         applied: '改好了，客人重新整理訂位頁就看得到',
         ask: (m, h) => repo.askBookingAssistant(store, m, h),
-        apply: (r, c) => repo.applyBookingAssist(store, r, c),
+        apply: (r, c) => applyBookingChanges(context, repo, store, r, c),
         history: () => repo.bookingAssistHistory(store),
         undo: repo.undoBookingAssist,
       ),

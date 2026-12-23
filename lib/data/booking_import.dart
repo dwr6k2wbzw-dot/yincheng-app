@@ -6,6 +6,8 @@ library;
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'biz_cutoff.dart';
+
 /// 範本的欄位（順序就是範本的順序）
 const importColumns = ['日期', '時間', '人數', '姓名', '電話', 'Email', '備註', '語言'];
 
@@ -20,7 +22,12 @@ const _headerAliases = <String, List<String>>{
   'note': ['備註', '需求', '特殊需求', 'note', 'notes', 'memo', 'remark'],
   'lang': ['語言', 'lang', 'language'],
   'status': ['狀態', '訂位狀態', 'status', 'state'],
+  // 自己 App 匯出的檔案才有：有這一欄就知道「日期」是哪一晚，凌晨的不用再問
+  'arrival': [arrivalColumn],
 };
+
+/// 匯出檔多的一欄：客人真的到店的那一天（凌晨的訂位是「日期」的隔天；B-16）
+const arrivalColumn = '實際到店日期';
 
 /// 狀態欄：這些算「有效訂位」→ 匯入（空白也是）
 const _activeStatus = {
@@ -52,6 +59,9 @@ class ImportRow {
     this.lang = '',
   });
 
+  ImportRow withDate(String date) => ImportRow(
+      line: line, date: date, time: time, party: party, name: name, phone: phone, email: email, note: note, lang: lang);
+
   Map<String, dynamic> toJson() => {
         'date': date,
         'time': time,
@@ -72,7 +82,53 @@ class ImportTable {
   final List<ImportIssue> skipped;
   /// 狀態欄看不懂的列（不能匯入）
   final List<ImportIssue> errors;
-  const ImportTable(this.rows, [this.problem, this.skipped = const [], this.errors = const []]);
+  /// 檔案有「實際到店日期」那一欄（自己 App 匯出的）：「日期」就是營業日
+  final bool bizDates;
+  const ImportTable(this.rows, [this.problem, this.skipped = const [], this.errors = const [], this.bizDates = false]);
+}
+
+/// 換日時間前（凌晨）的訂位，檔案的「日期」寫的是哪一種（2026-12-23 測試報告 B-16：原本一律當成營業日，半夜的客人全部晚一天）
+enum NightDate {
+  /// 客人真的到店那一天：12/28 00:30＝12/27 那晚過了半夜
+  calendar,
+
+  /// 營業日：12/28 00:30＝12/28 那晚過了半夜，客人 12/29 凌晨到
+  bizDay,
+}
+
+/// 凌晨的列（時間早於這家店的換日時間；日期看得懂的才算）
+List<ImportRow> nightRows(List<ImportRow> rows) => [
+      for (final r in rows)
+        if (_minute(r.time) case final m? when beforeBizCutoff(m) && DateTime.tryParse(r.date) != null) r,
+    ];
+
+int? _minute(String hhmm) {
+  final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(hhmm);
+  return m == null ? null : int.parse(m[1]!) * 60 + int.parse(m[2]!);
+}
+
+/// 照 [as] 把凌晨那幾列的日期換成營業日（資料庫存營業日）。換完發現時間已經過了的（今天剛過的半夜）分出來略過
+({List<ImportRow> rows, List<ImportIssue> passed}) applyNightDate(List<ImportRow> rows, NightDate as, DateTime taipeiWallNow) {
+  if (as == NightDate.bizDay) return (rows: rows, passed: const []);
+  final night = {for (final r in nightRows(rows)) r.line};
+  final out = <ImportRow>[], passed = <ImportIssue>[];
+  for (final r in rows) {
+    if (!night.contains(r.line)) {
+      out.add(r);
+      continue;
+    }
+    final d = DateTime.parse(r.date), m = _minute(r.time)!;
+    // 只略過「今天剛過的半夜」；更早的照舊讓資料庫說日期已經過了
+    final at = DateTime.utc(d.year, d.month, d.day, m ~/ 60, m % 60);
+    final today = d.year == taipeiWallNow.year && d.month == taipeiWallNow.month && d.day == taipeiWallNow.day;
+    if (today && at.isBefore(taipeiWallNow)) {
+      passed.add(ImportIssue(r.line, '${d.month}/${d.day} ${r.time} 已經過了'));
+      continue;
+    }
+    final b = DateTime(d.year, d.month, d.day - 1);
+    out.add(r.withDate('${b.year}-${_two(b.month)}-${_two(b.day)}'));
+  }
+  return (rows: out, passed: passed);
 }
 
 /// 第一個有「日期」「姓名」的列當表頭（前面幾列可以是標題、說明）；表頭之後的空白列跳過。
@@ -143,7 +199,7 @@ ImportTable readImportTable(List<List<String>> cells) {
   if (rows.isEmpty && skipped.isEmpty && errors.isEmpty) {
     return const ImportTable([], '表頭下面沒有任何訂位');
   }
-  return ImportTable(rows, null, skipped, errors);
+  return ImportTable(rows, null, skipped, errors, col.containsKey('arrival'));
 }
 
 /// CSV 一律用 UTF-8 讀；解不開（多半是 Excel 存的 Big5）就請人另存，不要讀成亂碼

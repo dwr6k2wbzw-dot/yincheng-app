@@ -57,6 +57,10 @@ void main() {
       'x',
     ]);
     expect([for (final p in l) '${p.kind}=${p.on}'], ['digest=true', 'payables=false']);
+    // ops 0362 新訂位、取消：有訂位的店才列（點單的店沒有線上訂位）
+    expect(PushPref.listFrom([{'kind': 'booking', 'on': true}]).single.kind, 'booking');
+    expect(pushInfoFor('booking')!.title, '新訂位、取消');
+    expect(pushInfoFor('booking', pos: true), isNull);
     expect(PushPref.listFrom(null), isEmpty);
     for (final k in ['published', 'changed', 'reminder', 'digest', 'noshow', 'payables', 'document', 'trial']) {
       expect(pushKindInfo[k], isNotNull, reason: k);

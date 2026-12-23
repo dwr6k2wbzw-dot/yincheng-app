@@ -378,3 +378,14 @@ Set<String> slotsRemovedBetween(ReservationSettings before, ReservationSettings 
   final has = {...after.slots, for (final l in after.weekdaySlotTimes.values) ...l};
   return had.difference(has);
 }
+
+/// 改成 [slots]、[weekday] 之後，有哪幾個時段在某個星期幾變成沒開（照時間排；凌晨的在後面）
+List<String> slotsRemoved(ReservationSettings before, List<String> slots, Map<int, List<String>> weekday) {
+  final out = <String>{};
+  for (var d = 1; d <= 7; d++) {
+    final has = weekday[d] ?? slots;
+    out.addAll([for (final t in before.weekdaySlotTimes[d] ?? before.slots) if (!has.contains(t)) t]);
+  }
+  int key(String t) => minutesOf(t) < 360 ? minutesOf(t) + 1440 : minutesOf(t);
+  return out.toList()..sort((a, b) => key(a).compareTo(key(b)));
+}

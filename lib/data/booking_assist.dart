@@ -9,6 +9,11 @@ class AssistChange {
   final Map<String, dynamic> raw;
   String get op => raw['op'] as String? ?? '';
 
+  /// 這一項把哪一天從開放改成不開放（不是＝null）：套用前要先看那天有沒有客人已經訂了（ops 0362）
+  DateTime? get closesDay => op == 'day' && (raw['after'] as Map?)?['closed'] == true && (raw['before'] as Map?)?['closed'] != true
+      ? DateTime.tryParse('${raw['date']}')
+      : null;
+
   static const fieldNames = {
     'title': '大標',
     'short_name': '簡稱',

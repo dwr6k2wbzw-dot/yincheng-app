@@ -11,11 +11,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:yincheng_ops/app_state.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
+import 'package:yincheng_ops/data/reservation_models.dart';
 import 'package:yincheng_ops/data/store_hours.dart';
 import 'package:yincheng_ops/screens/store_hours_screen.dart';
 import 'package:yincheng_ops/theme.dart';
 
 class _Repo extends DemoRepository {
+  /// 已經訂好的客人：預設沒有（示範資料有今天的訂位，公休選到今天的星期幾會多問一題；ops 0362）
+  List<Reservation> booked = const [];
+  @override
+  Future<List<Reservation>> reservations(String storeId, DateTime from, DateTime to) async => booked;
   final saved = <(List<int>, String?, String?)>[];
   Map<int, List<HoursPart>>? days;
   @override

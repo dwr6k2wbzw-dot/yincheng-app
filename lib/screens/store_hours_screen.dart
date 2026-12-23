@@ -6,29 +6,13 @@ import '../config.dart';
 import '../data/repository.dart';
 import '../data/reservation_models.dart';
 import '../widgets/format.dart';
-import '../services/open_external.dart';
 import '../data/store_hours.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/settings_path.dart';
 import '../widgets/time_picker24.dart';
 import '../widgets/unsaved_guard.dart';
-
-/// 要把某一天設成公休，卻讀不到那天有沒有訂位：講清楚再讓他決定（原本默默當成沒有訂位，客人會撲空；GPT CR-BK-32）
-Future<bool> askUnknownBookings(BuildContext context, {required String go}) async =>
-    await showDialog<bool>(
-      context: context,
-      builder: (c) => AlertDialog(
-        key: const Key('closed-day-unknown'),
-        title: const Text('讀不到這天的訂位'),
-        content: const Text('現在連不上，不知道這天有沒有客人已經訂了。設成公休之後，已經訂的不會自動取消，要自己通知客人。'),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('先不要')),
-          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(go)),
-        ],
-      ),
-    ) ??
-    false;
+import 'booked_impact.dart';
 
 /// 營業時間與公休（ops 0215，修改清單 #37；ops 0253 起兩家店也有）：設一次，訂位和排班一起用。
 /// 公休跟「訂位設定」的每週公休是同一個；自動排班公休那天不排人。只有老闆能改（訂位設定也只有老闆能改）。
@@ -115,17 +99,6 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         helpText: '哪一天公休');
     if (day == null || !mounted) return;
     final repo = AppScope.of(context).repo;
-    // 那天已經有確認的訂位：先列出來提醒要通知客人（訂位的特殊日期同一套；Codex P2）
-    List<Reservation> booked = const [];
-    try {
-      booked = [
-        for (final r in await repo.reservations(widget.membership.storeId, day, day))
-          if (r.status == 'confirmed') r
-      ]..sort((a, b) => a.time.compareTo(b.time));
-    } catch (_) {
-      if (!mounted || !await askUnknownBookings(context, go: '仍要設成公休')) return;
-    }
-    if (!mounted) return;
     // 那天原本的說明太長、加上「公休・」會超過上限：不截掉原文，請先改短（Codex P2）
     final curDay = await repo
         .specialDays(widget.membership.storeId, day, day)
@@ -135,40 +108,9 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       showMessage(context, '${dateText(day)} 在訂位的特殊日期有一段很長的說明，請先到「訂位設定 → 特殊日期」改短一點再設公休', error: true);
       return;
     }
-    if (booked.isNotEmpty) {
-      final go = await showDialog<bool>(
-        context: context,
-        builder: (c) => AlertDialog(
-          title: Text('這天已經有 ${booked.length} 組訂位'),
-          content: SingleChildScrollView(
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('設成公休之後，這幾組不會自動取消，記得通知客人：'),
-              const SizedBox(height: 8),
-              for (final r in booked)
-                ListTile(
-                  key: Key('hours-day-booked-${r.id}'),
-                  contentPadding: EdgeInsets.zero,
-                  dense: true,
-                  title: Text('${r.time}・${r.name}・${r.party} 位'),
-                  subtitle: r.phone.trim().isEmpty ? null : Text(r.phone),
-                  trailing: r.phone.trim().isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: '打電話給 ${r.name}',
-                          icon: const Icon(Icons.call_outlined),
-                          onPressed: () => openExternal('tel:${r.phone.replaceAll(RegExp(r'[^0-9+]'), '')}'),
-                        ),
-                ),
-            ]),
-          ),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('取消')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('仍要設成公休')),
-          ],
-        ),
-      );
-      if (go != true || !mounted) return;
-    }
+    // 那天已經有客人訂了：先問要取消通知、還是留著（訂位的特殊日期同一套；Codex P2、B-14）
+    final booked = await askBookedDays(context, repo, widget.membership.storeId, [day], why: '公休');
+    if (booked == null || !mounted) return;
     setState(() => _daysBusy = true);
     try {
       // 那天原本有設包場、改名額：照舊留著，只把「公休」打開
@@ -188,7 +130,7 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
               maxGuests: cur?.maxGuests,
               maxLarge: cur?.maxLarge,
               note: closedNote(cur?.note, wasClosed: cur?.closed ?? false) ?? cur?.note));
-      if (mounted) showMessage(context, '${dateText(day)} 設成公休了');
+      if (mounted) await cancelBooked(context, repo, widget.membership.storeId, booked, saved: '${dateText(day)} 設成公休了');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -346,6 +288,9 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       }
       if (pick == 'drop') dropSlots = without;
     }
+    final booked = await _askBooked(rs,
+        hours: StoreHours(closed: _closed.toList()..sort(), open: _open, close: _close), drop: dropSlots == null ? const {} : outside.toSet());
+    if (booked == null) return;
     try {
       final r = await repo.setStoreHours(store, closed: _closed.toList()..sort(), open: _open, close: _close);
       if (dropSlots != null) {
@@ -353,13 +298,41 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
         widget.onSlotsRemoved?.call(outside.toSet());
       }
       if (!mounted) return;
-      showMessage(context, dropSlots != null ? '已儲存，${outside.join('、')} 也從訂位時段拿掉了' : '已儲存營業時間與公休', top: true);
+      await cancelBooked(context, repo, store, booked,
+          saved: dropSlots != null ? '已儲存，${outside.join('、')} 也從訂位時段拿掉了' : '已儲存營業時間與公休');
+      if (!mounted) return;
       Navigator.pop(context, r);
     } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
       showMessage(context, friendlyError(e), error: true);
     }
+  }
+
+  /// 改完公休、營業時間、時段之後會落空的客人：先問怎麼處理（B-14）。回 null＝不要存
+  Future<BookedChoice?> _askBooked(ReservationSettings? rs,
+      {required StoreHours hours, Set<String> drop = const {}, Map<int, List<String>>? weekday}) async {
+    if (rs == null || !mounted) return const BookedChoice(); // 沒開訂位的店
+    final before = OpenPlan(closed: {...widget.hours.closed}, slots: rs.slots, weekdaySlots: rs.weekdaySlotTimes, hours: widget.hours);
+    List<String> keep(List<String> l) => [for (final t in l) if (!drop.contains(t)) t];
+    final after = OpenPlan(
+      closed: {..._closed},
+      slots: keep(rs.slots),
+      weekdaySlots: weekday ??
+          {
+            // 某個星期另設的時段全拿掉了，那天照平常的時段（同 slotsWithout）
+            for (final e in rs.weekdaySlotTimes.entries)
+              if (keep(e.value).isNotEmpty) e.key: keep(e.value),
+          },
+      hours: hours,
+    );
+    final added = [for (final d in _closed) if (!widget.hours.closed.contains(d)) d];
+    final r = await askBookedImpact(context, AppScope.of(context).repo, widget.membership.storeId,
+        before: before,
+        after: after,
+        what: added.isEmpty ? '營業時間改了' : '${weekdaysLabel(added)}改成公休');
+    if (r == null && mounted) setState(() => _saving = false);
+    return r;
   }
 
   /// 每天不同：存營業時間；訂位時段有落在外面的，照那一天拿掉
@@ -408,6 +381,8 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       }
       if (pick == 'drop') kept = without;
     }
+    final booked = await _askBooked(rs, hours: hours, weekday: kept);
+    if (booked == null) return;
     try {
       final r = await repo.setStoreHours(store, closed: closed, days: days);
       if (kept != null) {
@@ -419,10 +394,16 @@ class _StoreHoursScreenState extends State<StoreHoursScreen> {
       if (!mounted) return;
       // 有一段（例如新加的中午）一個訂位時段都沒有：客人看得到有營業、卻訂不到，講清楚去哪裡加
       final empty = rs == null || !rs.enabled ? const <HoursPart>[] : partsWithoutSlots(rs, hours);
-      if (empty.isNotEmpty) {
-        showMessage(context, '已儲存。${partsText(empty)} 還沒有訂位時段，要收這段的訂位，到「訂位設定」加時段。');
+      final saved = empty.isNotEmpty
+          ? '已儲存。${partsText(empty)} 還沒有訂位時段，要收這段的訂位，到「訂位設定」加時段'
+          : kept != null
+              ? '已儲存，營業時間外的訂位時段也拿掉了'
+              : '已儲存營業時間與公休';
+      if (empty.isNotEmpty && booked.cancel.isEmpty) {
+        showMessage(context, '$saved。');
       } else {
-        showMessage(context, kept != null ? '已儲存，營業時間外的訂位時段也拿掉了' : '已儲存營業時間與公休', top: true);
+        await cancelBooked(context, repo, store, booked, saved: saved);
+        if (!mounted) return;
       }
       Navigator.pop(context, r);
     } catch (e) {

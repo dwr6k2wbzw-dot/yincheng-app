@@ -807,22 +807,43 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
     final nameColor = filled ? accent : AppColors.text;
 
     // 桌號 + 人數（永遠有）
-    final head = Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
-      Flexible(
-        child: Text(t.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontWeight: FontWeight.w700, fontSize: detailed ? 15 : 19, height: 1, color: nameColor)),
-      ),
-      const SizedBox(width: 3),
-      if (r != null && filled && !secondary)
-        Text('${r.party}', style: TextStyle(fontSize: detailed ? 15 : 17, fontWeight: FontWeight.w600, height: 1, color: accent, fontFeatures: tabular))
-      else if (secondary)
-        Text('併', style: TextStyle(fontSize: 11, height: 1.1, color: accent))
-      else
-        // 整張圖縮到手機寬時 11 只剩 5px、看不見（操作驗收 2026-12-22）：公版縮小時放大一號
-        Text('${t.seats}', style: TextStyle(fontSize: detailed || !AppConfig.selfSignup ? 11 : 16, height: 1.1, color: AppColors.muted.withValues(alpha: 0.9), fontFeatures: tabular)),
-    ]);
+    final count = r != null && filled && !secondary
+        ? Text('${r.party}', style: TextStyle(fontSize: detailed ? 15 : 17, fontWeight: FontWeight.w600, height: 1, color: accent, fontFeatures: tabular))
+        : secondary
+            ? Text('併', style: TextStyle(fontSize: 11, height: 1.1, color: accent))
+            // 整張圖縮到手機寬時 11 只剩 5px、看不見（操作驗收 2026-12-22）：公版縮小時放大一號
+            : Text('${t.seats}', style: TextStyle(fontSize: detailed || !AppConfig.selfSignup ? 11 : 16, height: 1.1, color: AppColors.muted.withValues(alpha: 0.9), fontFeatures: tabular));
+    final nameStyle = TextStyle(fontWeight: FontWeight.w700, fontSize: detailed ? 15 : 19, height: 1, color: nameColor);
+    // 短桌號（A1）跟人數同一行；吧台1、靠窗沙發這種放不下的自己一行：縮小到放得下，會縮到看不清楚就分兩行
+    // （2026-12-23 測試報告 B-07：原本放不下整個變空白，分不出哪張是哪張）
+    Widget headFor(double width) {
+      double widthOf(double size) {
+        final p = TextPainter(
+            text: TextSpan(text: t.name, style: nameStyle.copyWith(fontSize: size)),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1)
+          ..layout();
+        final w = p.width;
+        p.dispose();
+        return w;
+      }
+
+      if (widthOf(nameStyle.fontSize!) <= width - 15) {
+        return Row(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(t.name, maxLines: 1, style: nameStyle),
+          const SizedBox(width: 3),
+          count,
+        ]);
+      }
+      return Column(mainAxisSize: MainAxisSize.min, children: [
+        if (widthOf(11) <= width)
+          FittedBox(fit: BoxFit.scaleDown, child: Text(t.name, maxLines: 1, style: nameStyle))
+        else
+          Text(t.name, maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: nameStyle.copyWith(fontSize: 12, height: 1.1)),
+        if (!_arranging) ...[const SizedBox(height: 2), count], // 排版時下面那行已經寫「4 人」
+      ]);
+    }
 
     Widget? sub;
     if (_arranging) {
@@ -885,7 +906,18 @@ class _ReservationFloorPlanState extends State<ReservationFloorPlan> {
           boxShadow: lifted ? [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 14, offset: const Offset(0, 6))] : null,
         ),
         padding: EdgeInsets.symmetric(horizontal: round ? 6 : 5, vertical: 4),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [head, if (sub != null) ...[const SizedBox(height: 3), sub]]),
+        child: LayoutBuilder(
+          builder: (context, c) => Center(
+            // 桌號兩行又有人名、時間時高度不夠：整塊縮一點，不要蓋出去
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: c.maxWidth,
+                child: Column(mainAxisSize: MainAxisSize.min, children: [headFor(c.maxWidth), if (sub != null) ...[const SizedBox(height: 3), sub]]),
+              ),
+            ),
+          ),
+        ),
       ),
     );
     if (_arranging) return card;

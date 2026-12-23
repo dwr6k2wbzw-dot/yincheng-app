@@ -185,6 +185,20 @@ List<String> normalizeSlots(Iterable<String> raw) {
   return out.toList()..sort();
 }
 
+/// 當天訂位收到幾點，先放「最後一個時段前 1 小時」（2026-12-23 測試報告 A-08：原本一律下午 5 點，晚上才開的店收不到當晚的訂位）。
+/// 換日時間（[bizCutoff] 分鐘）前的時段是隔天凌晨，算最後面；沒有時段回 null。跟資料庫 onboarding_booking_setup 同一套
+String? suggestedSameDayCutoff(List<String> slots, {int bizCutoff = 360}) {
+  int key(String t) {
+    final p = t.split(':');
+    final m = int.parse(p[0]) * 60 + int.parse(p[1]);
+    return m < bizCutoff ? m + 1440 : m;
+  }
+
+  if (slots.isEmpty) return null;
+  final m = (slots.map(key).reduce(max) - 60) % 1440;
+  return '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+}
+
 /// 每天名額欄位：空白＝不限；回 (數字, 問題)
 /// 開店設定「每個時段最多幾組」先放的建議值（一般小店一個時段 4 桌左右；店家看到可以改，空白＝不限）
 const suggestedSlotGroups = 4;

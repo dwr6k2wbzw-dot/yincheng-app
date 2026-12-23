@@ -15,7 +15,7 @@ const lineNotifyEvents = <LineNotifyEvent>[
   LineNotifyEvent('reminder', '交接・提醒', '提醒', '有人新增工作提醒；指定日期的提醒到那天下午 3 點也發'),
   LineNotifyEvent('reservation_new', '訂位', '新網路訂位', '客人在訂位頁訂位'),
   LineNotifyEvent('reservation_phone', '訂位', '新電話訂位', '在 App 登記的電話訂位'),
-  LineNotifyEvent('reservation_cancel', '訂位', '訂位取消', '客人或店裡取消訂位'),
+  LineNotifyEvent('reservation_cancel', '訂位', '訂位取消', '客人或店裡取消訂位；給客人的信沒寄出去、今天不開放卻還有訂位也發'),
   LineNotifyEvent('reservation_party', '訂位', '改人數申請', '客人申請改人數，等店裡確認'),
   LineNotifyEvent(
     'schedule',

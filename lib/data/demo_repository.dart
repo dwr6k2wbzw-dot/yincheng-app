@@ -5293,6 +5293,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     List<int> closedWeekdays = const [],
     int? maxGroups,
     int? maxGuests,
+    String? sameDayCutoff,
+    int? maxParty,
+    int? daysAhead,
   }) async {
     _roGuard();
     await Future<void>.delayed(const Duration(milliseconds: 400));
@@ -5324,7 +5327,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       'closed_weekdays': ([...closedWeekdays]..sort()),
       'max_groups_per_day': maxGroups,
       'max_guests_per_day': maxGuests,
-      'days_ahead': 14,
+      'days_ahead': daysAhead ?? 14,
+      'max_party': maxParty ?? 6,
+      'same_day_cutoff': sameDayCutoff ?? suggestedSameDayCutoff(slots),
     };
     _demoProfiles.putIfAbsent(
       storeId,
@@ -6120,7 +6125,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     final mgr = owner || _myUid == 'u2';
     final kinds = [
       'published', 'changed', 'reminder',
-      if (mgr) ...['digest', 'document', 'noshow'],
+      if (mgr) ...['digest', 'document', 'booking', 'noshow'],
       if (owner) ...['payables', 'trial'],
     ];
     return [for (final k in kinds) PushPref(k, _pushPrefs[k] ?? true)];
@@ -7482,6 +7487,8 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       party: party,
       name: name,
       phone: '0912-000-00$i',
+      // 線上訂位的客人都有留 Email；張小姐沒有（取消、改時間時看得到「要打電話」的樣子）
+      email: walkIn || i == 6 ? null : 'guest$i@example.com',
       status: seated != null ? 'arrived' : 'confirmed',
       source: walkIn ? 'app' : 'web',
       createdAt: now,
@@ -7758,6 +7765,45 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       await _republishBooking(e.key);
       return;
     }
+  }
+
+  /// 店家取消（ops 0362）：示範版不會真的寄信，有 Email 的當作寄出去了
+  @override
+  Future<List<StaffCancelRow>> cancelReservations(String storeId, List<Reservation> list, {bool notify = false, bool sorry = false, String? note}) async {
+    _roGuard();
+    final out = <StaffCancelRow>[];
+    for (final x in list) {
+      final r = _demoRes[storeId]?.where((r) => r.id == x.id).firstOrNull;
+      if (r == null || r.status == 'cancelled') {
+        out.add(StaffCancelRow(x.id, r == null ? 'gone' : 'already', 'off'));
+        continue;
+      }
+      final mail = notify && r.canMail(taipeiNow());
+      final coming = r.status == 'confirmed' && !r.walkIn && (reservationAt(r)?.isAfter(taipeiNow()) ?? false);
+      await updateReservation(r.id, {'status': 'cancelled'});
+      if (mail) _demoMailed(storeId, r.id, 'cancel');
+      out.add(StaffCancelRow(r.id, 'cancelled', mail ? 'queued' : notify && coming ? 'no_email' : 'off'));
+    }
+    return out;
+  }
+
+  @override
+  Future<String> mailReservationChange(Reservation before, {String? note}) async {
+    for (final e in _demoRes.entries) {
+      final r = e.value.where((r) => r.id == before.id).firstOrNull;
+      if (r == null) continue;
+      if (sameDay(r.date, before.date) && r.time == before.time && r.party == before.party) return 'same';
+      if (!r.canMail(taipeiNow())) return r.status == 'confirmed' && (r.email ?? '').isEmpty ? 'no_email' : 'off';
+      _demoMailed(e.key, r.id, 'change');
+      return 'queued';
+    }
+    return 'off';
+  }
+
+  void _demoMailed(String storeId, String id, String kind) {
+    final list = _demoRes[storeId]!;
+    final i = list.indexWhere((r) => r.id == id);
+    list[i] = list[i].copyWith(guestMail: kind, guestMailSent: true);
   }
 
   final Map<String, List<ReservationTable>> _demoTables = {};

@@ -55,7 +55,7 @@ Uint8List buildImportTemplate({DateTime? today}) {
   const lines = [
     '怎麼填（第一頁「訂位」，一列一組客人；兩列範例填完請刪掉）',
     '日期：2026-12-24 或 2026/12/24。只能匯入今天以後、一年內的訂位（過去的不用搬）。',
-    '時間：19:30 或 7:30 PM。',
+    '時間：19:30 或 7:30 PM。半夜 12 點以後的（例 00:30）選檔案後會問你日期寫的是哪一天。',
     '人數：1～9999。',
     '姓名：必填，最多 40 個字（例：王 先生、林小姐）。',
     '電話、Email：可以空白；有填要是正確格式。',
@@ -244,9 +244,10 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
     '狀態',
     '來源',
     '語言',
-    '建立時間'
+    '建立時間',
+    arrivalColumn, // 凌晨的訂位是「日期」的隔天（B-16）；放最後，前面的欄位順序不變
   ];
-  const widths = [12.0, 8.0, 6.0, 16.0, 16.0, 26.0, 30.0, 8.0, 8.0, 6.0, 18.0];
+  const widths = [12.0, 8.0, 6.0, 16.0, 16.0, 26.0, 30.0, 8.0, 8.0, 6.0, 18.0, 14.0];
   final head = CellStyle(
       bold: true, backgroundColorHex: ExcelColor.fromHexString('#E8E2D6'));
   for (var c = 0; c < cols.length; c++) {
@@ -274,6 +275,7 @@ Uint8List buildReservationsXlsx(String storeName, List<Reservation> rows) {
       TextCellValue(_source(r)),
       TextCellValue(_lang(r.lang)),
       TextCellValue(at.format(r.createdAt)),
+      TextCellValue(day.format(reservationAt(r) ?? r.date)),
     ];
     for (var c = 0; c < values.length; c++) {
       sh.updateCell(CellIndex.indexByColumnRow(columnIndex: c, rowIndex: i + 1),
