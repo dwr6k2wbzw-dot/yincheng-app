@@ -571,7 +571,10 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
   }
 
   // 付款方式對到收款方式（ops 0282）；有對不到的先請老闆選
-  final m = methodCols.isEmpty ? null : mapPayMethods({for (var i = 0; i < rows.length; i++) '$i': methods[i]}, lines, payMap);
+  final m = methodCols.isEmpty
+      ? null
+      : mapPayMethods({for (var i = 0; i < rows.length; i++) '$i': methods[i]}, lines, payMap,
+          unreadable: {for (final b in badMethods) ...b.keys});
   if (m != null && unmatchedPay(m.uses).isNotEmpty) {
     return RevenueImportTable(const [], unmatchedPayText(m.uses), skipped, const [], m.uses, info);
   }

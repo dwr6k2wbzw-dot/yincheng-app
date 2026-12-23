@@ -338,8 +338,9 @@ abstract class Repository {
   Future<Map<String, bool>> inputInvoiceByVendor(String storeId) async => const {};
 
   // ---------------- 從收銀機拿現金付的貨款（ops 0361，測試報告 2026-12-23 C-08；只有公版） ----------------
-  /// 這筆進貨有沒有勾「從收銀機拿的錢」；null＝讀不到（資料庫還沒更新、兩家店）
-  Future<bool?> purchaseDrawerCash(String purchaseId) async => null;
+  /// 這筆進貨（新增的給 null）有沒有勾「從收銀機拿的錢」；回 null＝讀不到（資料庫還沒更新、兩家店），畫面就不放這一格、
+  /// 進貨照原本的存（Codex P1：資料庫沒有的功能不能讓現金進貨存不進去）
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async => null;
 
   /// 每天從收銀機拿了多少付貨款（只有拿過的日子）；打烊點現金的應有現金扣掉它。讀不到會丟錯
   Future<Map<DateTime, DrawerOut>> drawerCashDays(String storeId, DateTime from, DateTime to) async => const {};

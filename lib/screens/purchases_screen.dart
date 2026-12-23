@@ -1346,9 +1346,9 @@ class _PurchaseFormScreenState extends State<PurchaseFormScreen> {
       try {
         _drawerPref = (await SharedPreferences.getInstance()).getBool(_drawerKey) ?? true;
       } catch (_) {} // 記不到就照預設打開
-      if (e != null) _drawerStart = await repo.purchaseDrawerCash(e.id);
+      _drawerStart = await repo.purchaseDrawerCash(e?.id);
       _drawer = e == null ? _drawerPref : _drawerStart ?? false;
-      _drawerShown = e == null || _drawerStart != null;
+      _drawerShown = _drawerStart != null;
     }
     // ops 0165：只留這家店的類別（兩家店都有身分的人讀得到兩家的類別，同名的「酒水」不能混在一起）
     _cats = categoriesOfStore(

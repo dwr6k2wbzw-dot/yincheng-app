@@ -124,9 +124,11 @@ RevenueLine? cardFallbackLine(RevenueLineSet lines) {
 
 /// 把每天每種付款方式的金額換成收款方式。
 /// [methodsByDay]：日期 → 付款方式（檔案裡的寫法）→ 金額。寫法只差大小寫、空白的算同一種。
+/// [unreadable]：有寫東西、但看不懂是多少的付款方式（「待補」）：金額當 0，一樣要問記在哪，不然那一格會默默不見（Codex P2）。
 /// 回：每天 {收款方式 id: 金額}（對不到的付款方式不算進去）、用到的付款方式（有任何一天不是 0 的，照合計大到小）
 ({Map<String, Map<String, double>> byDay, List<PayMethodUse> uses}) mapPayMethods(
-    Map<String, Map<String, double>> methodsByDay, RevenueLineSet lines, Map<String, String> remembered) {
+    Map<String, Map<String, double>> methodsByDay, RevenueLineSet lines, Map<String, String> remembered,
+    {Iterable<String> unreadable = const []}) {
   final names = <String, String>{}; // key → 第一次看到的寫法
   final totals = <String, double>{};
   final used = <String>{}; // 有任何一天不是 0（一天收、一天退加起來是 0 的也要問，不然那兩天會漏掉）
@@ -138,6 +140,12 @@ RevenueLine? cardFallbackLine(RevenueLineSet lines) {
       totals[k] = (totals[k] ?? 0) + e.value;
       if (e.value.abs() >= 0.005) used.add(k);
     }
+  }
+  for (final name in unreadable) {
+    final k = payMethodKey(name);
+    names.putIfAbsent(k, () => name);
+    totals.putIfAbsent(k, () => 0);
+    used.add(k);
   }
   final resolved = <String, (String?, PayMatch)>{
     for (final k in names.keys) k: resolvePayLine(names[k]!, lines, remembered),

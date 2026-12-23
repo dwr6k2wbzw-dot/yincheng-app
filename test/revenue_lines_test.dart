@@ -389,6 +389,17 @@ void main() {
         expect(v(t), {'guests': '9', 'pay:p-cash': '8100', 'pay:p-mobile': '5000', 'sale:s-drink': '13100'});
         expect(t.payMethods.map((u) => u.name), ['LINE Pay', '街口支付', '員工餐券']);
       });
+      test('付款方式那一格看不懂（待補）：沒有對應的收款方式也要問，不能默默不見（Codex P2）', () {
+        final cells = [
+          ['日期', '來客數', '現金', '員工餐券', '飲品'],
+          ['2025/10/05', '9', '8000', '待補', '8000'],
+        ];
+        final ask = read(cells, payMap: const {'員工餐券': 'p-gone'});
+        expect([ask.needsPayMap, ask.rows.length], [true, 0]);
+        expect(ask.payMethods.single.name, '員工餐券');
+        // 選好之後留著看不懂的字，資料庫會說是哪一天、哪一格
+        expect(v(read(cells, payMap: const {'員工餐券': 'p-mobile'}))['pay:p-mobile'], '待補');
+      });
       test('同一天有好幾列（午餐、晚餐）加起來，並提醒檢查日期', () {
         final t = read([
           ['日期', '來客數', '現金', '飲品', '備註'],

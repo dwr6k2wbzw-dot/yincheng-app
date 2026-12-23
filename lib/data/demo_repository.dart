@@ -3317,7 +3317,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final _drawerCash = <String>{};
 
   @override
-  Future<bool?> purchaseDrawerCash(String purchaseId) async => _drawerCash.contains(purchaseId);
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async => _drawerCash.contains(purchaseId);
 
   DrawerOut? _drawerOn(String storeId, DateTime day) {
     final list = [

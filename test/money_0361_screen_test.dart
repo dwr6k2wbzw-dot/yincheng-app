@@ -29,6 +29,12 @@ class _Repo extends DemoRepository {
   /// 存進貨時帶的「從收銀機拿的錢」（null＝沒帶）
   final sent = <bool?>[];
 
+  /// 資料庫還沒更新到 ops 0361
+  bool oldDatabase = false;
+
+  @override
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async => oldDatabase ? null : await super.purchaseDrawerCash(purchaseId);
+
   @override
   Future<String> savePurchaseWithItems(
       {String? purchaseId, required NewPurchase purchase, List<PurchaseItem>? items, bool negate = false, String? expectedUpdatedAt, bool? drawer}) {
@@ -156,6 +162,15 @@ void main() {
       expect(repo.sent, [true, false]);
       expect(row.paidBy, 'vendor');
       expect(await tester.runAsync(() => repo.purchaseDrawerCash(id)), isFalse);
+      // 資料庫還沒更新：沒有這一格，現金進貨照原本的存（Codex P1）
+      repo.oldDatabase = true;
+      await edit(() async {
+        await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>).first, matching: find.text('現金')));
+        await _settle(tester, 2);
+        expect(box, findsNothing);
+      });
+      expect(repo.sent, [true, false, null]);
+      expect(row.paidBy, 'petty_cash');
       await _close(tester);
     });
 

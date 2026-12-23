@@ -1069,11 +1069,12 @@ class SupabaseRepository implements Repository {
   }
 
   @override
-  Future<bool?> purchaseDrawerCash(String purchaseId) async {
+  Future<bool?> purchaseDrawerCash(String? purchaseId) async {
     if (!AppConfig.selfSignup) return null;
     try {
-      final r = await _db.from('purchase_drawer_cash').select('purchase_id').eq('purchase_id', purchaseId).maybeSingle();
-      return r != null;
+      final q = _db.from('purchase_drawer_cash').select('purchase_id');
+      final r = await (purchaseId == null ? q : q.eq('purchase_id', purchaseId)).limit(1);
+      return purchaseId != null && r.isNotEmpty;
     } catch (_) {
       return null;
     }
@@ -5221,7 +5222,8 @@ class SupabaseRepository implements Repository {
   @override
   Future<String> savePayableManual(String storeId, DateTime month, PayableManual m, {String? requestId, bool resume = false}) async {
     // 分類、請求代號一起送，一次存好（GPT CR-AC-18：原本兩次呼叫，第二次失敗再按會多一筆）
-    final id = (await _db.rpc('payable_manual_save', params: {
+    try {
+      return (await _db.rpc('payable_manual_save', params: {
         'p_store': storeId,
         'p_id': m.id,
         'p_month': _day.format(DateTime(month.year, month.month, 1)),
@@ -5239,8 +5241,12 @@ class SupabaseRepository implements Repository {
         if (m.id != null && m.updatedAtRaw != null) 'p_expected_at': m.updatedAtRaw,
         if (m.id != null && resume) 'p_continue': true,
       }))
-        .toString();
-    return id;
+          .toString();
+    } on PostgrestException catch (e) {
+      // 資料庫還沒有 0361：停掉的還不能接回來，其他照舊存得了
+      if (resume && _missingFn(e)) throw Exception('message: 系統更新中，「每個月都有」請稍後再打開,');
+      rethrow;
+    }
   }
 
   @override
