@@ -99,8 +99,14 @@ enum NightDate {
 /// 凌晨的列（時間早於這家店的換日時間；日期看得懂的才算）
 List<ImportRow> nightRows(List<ImportRow> rows) => [
       for (final r in rows)
-        if (_minute(r.time) case final m? when beforeBizCutoff(m) && DateTime.tryParse(r.date) != null) r,
+        if (_minute(r.time) case final m? when beforeBizCutoff(m) && _isDate(r.date)) r,
     ];
+
+/// 真的有這一天（2/30 會被 DateTime 自動算成 3/2，要擋掉，讓預覽說日期不對；Codex P2）
+bool _isDate(String s) {
+  final d = DateTime.tryParse(s);
+  return d != null && s == '${d.year.toString().padLeft(4, '0')}-${_two(d.month)}-${_two(d.day)}';
+}
 
 int? _minute(String hhmm) {
   final m = RegExp(r'^(\d{2}):(\d{2})$').firstMatch(hhmm);

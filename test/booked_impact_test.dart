@@ -132,7 +132,10 @@ void main() {
     test('只有換日時間前、日期看得懂的才算半夜的', () {
       const bad = ImportRow(line: 4, date: '下週一', time: '00:30', name: 'x');
       const noTime = ImportRow(line: 5, date: '2026-12-28', time: '晚上', name: 'x');
-      expect([for (final r in nightRows(const [night, noon, bad, noTime])) r.line], [2]);
+      const noDay = ImportRow(line: 6, date: '2027-02-30', time: '00:30', name: 'x');
+      expect([for (final r in nightRows(const [night, noon, bad, noTime, noDay])) r.line], [2]);
+      // 沒有這一天：照原本的字交給預覽說日期不對，不會被算成 3/1（Codex P2）
+      expect(applyNightDate(const [noDay], NightDate.calendar, _now).rows.single.date, '2027-02-30');
     });
 
     test('檔案寫客人到店那天：換成前一晚；寫營業日：照原本', () {

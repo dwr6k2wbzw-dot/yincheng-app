@@ -1195,7 +1195,7 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     final done = await _run(() => save(allowOver), '已改成「${reservationStatusLabel[v]}」',
         restoreOver: restoring && !allowOver ? () => save(true) : null);
     // 取消信已經寄給客人了又恢復：客人以為沒位子，請店家打電話（ops 0362）
-    if (done && v == 'confirmed' && r.guestMail == 'cancel' && r.guestMailSent && mounted) {
+    if (done && v == 'confirmed' && r.status == 'cancelled' && mounted && await _toldCancelled(r) && mounted) {
       await showDialog<void>(
         context: context,
         builder: (c) => AlertDialog(
@@ -1213,6 +1213,16 @@ class _ReservationsScreenState extends State<ReservationsScreen> with WidgetsBin
     // 入座成功、還沒排桌：順便排桌（失敗就不開；Codex 審查）
     if (done && v == 'arrived' && r.tableIds.isEmpty && _tables.any((t) => t.active) && mounted) {
       await _assignTables(r);
+    }
+  }
+
+  /// 恢復之後，客人是不是已經收到取消信。看重讀回來的那筆：剛取消就按恢復時，手上這筆還沒寫「已寄」；
+  /// 還沒寄的那封資料庫會收回，留著的就是寄了、或正在寄
+  Future<bool> _toldCancelled(Reservation r) async {
+    try {
+      return (await _future).$2.any((x) => x.id == r.id && x.guestMail == 'cancel');
+    } catch (_) {
+      return r.guestMail == 'cancel' && r.guestMailSent;
     }
   }
 

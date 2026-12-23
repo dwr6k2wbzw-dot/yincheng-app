@@ -89,6 +89,9 @@ Future<bool> askUnknownBookings(BuildContext context, {required String what}) as
     ) ??
     false;
 
+/// 有清單的視窗在手機上寬一點，電話才放得下一行
+const _listInset = EdgeInsets.symmetric(horizontal: 24, vertical: 24);
+
 /// 一串訂位：同一天的放在一起，一組一列，右邊打電話。[why]＝為什麼列出來（沒帶的話，沒留 Email 的會寫）；
 /// 有給 [onPick]＝左邊可以勾，沒勾的放 [off]
 class BookedList extends StatelessWidget {
@@ -113,9 +116,10 @@ class BookedList extends StatelessWidget {
             child: _row(
               r,
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text('${slotTimeText(r.date, r.time)}　${r.name}・${r.party}\u00a0位', style: const TextStyle(fontFeatures: tabular)),
+                Text('${r.time}　${r.name}・${r.party} 位'.replaceAll(' ', '\u00a0'), style: const TextStyle(fontFeatures: tabular)), // 稱呼不要拆成兩行
                 Text(
                     [
+                      if (afterMidnightTag(r.date, r.time) case final t?) t,
                       if (why[r.id] case final w?) w else if ((r.email ?? '').isEmpty) '沒有 Email',
                       r.phone.trim().isEmpty ? '沒留電話' : r.phone,
                     ].join('・'),
@@ -200,6 +204,7 @@ class _BookedDialogState extends State<_BookedDialog> {
     if (_cancel) {
       return AlertDialog(
         key: const Key('booked-cancel-step'),
+        insetPadding: _listInset,
         title: Text(n == 1 ? '取消這組訂位？' : '取消這 $n 組訂位？'),
         content: _DialogBody(children: [
           Text([
@@ -222,6 +227,7 @@ class _BookedDialogState extends State<_BookedDialog> {
     }
     return AlertDialog(
       key: const Key('booked-ask'),
+      insetPadding: _listInset,
       title: Text('有 $all 組客人已經訂了'),
       content: _DialogBody(children: [
         Text('${widget.what}，這${all == 1 ? '組' : '幾組'}要怎麼處理？'),
@@ -325,17 +331,18 @@ Future<void> cancelBooked(BuildContext context, Repository repo, String storeId,
     context: context,
     builder: (c) => AlertDialog(
       key: const Key('booked-result'),
+      insetPadding: _listInset,
       title: Text(call.isEmpty ? '有訂位沒有取消' : '還有 ${call.length} 組要打電話'),
       content: _DialogBody(children: [
         Text('$saved，取消了 $done 組訂位${mailed > 0 ? '，$mailed 組的通知信寄出中' : ''}。'),
         if (call.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('這幾組要打電話告訴客人：', style: TextStyle(fontWeight: FontWeight.w600)),
+          Text('這${call.length == 1 ? '' : '幾'}組要打電話告訴客人：', style: const TextStyle(fontWeight: FontWeight.w600)),
           BookedList(call, why: why),
         ],
         if (changed.isNotEmpty) ...[
           const SizedBox(height: 12),
-          const Text('這幾組剛剛有人改過，沒有取消，請到「訂位」看一下：', style: TextStyle(fontWeight: FontWeight.w600)),
+          Text('這${changed.length == 1 ? '' : '幾'}組剛剛有人改過，沒有取消，請到「訂位」看一下：', style: const TextStyle(fontWeight: FontWeight.w600)),
           BookedList(changed),
         ],
       ]),
