@@ -1,3 +1,7 @@
+app-300／app-500／app-600.woff2: subset of Geist, Copyright 2024 The Geist Project Authors (https://github.com/vercel/geist-font)
+app-tc-500／app-tc-700.woff2: subset of Noto Sans TC, Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source'
+Both are licensed under the SIL Open Font License, Version 1.1 (same text as below).
+
 ZG Sans 是 LINE Seed TW 的子集：只留網頁用到的字，依授權改名。原字體：https://seed.line.me/
 ZG Sans is a subset of LINE Seed TW, renamed as required by the licence below.
 

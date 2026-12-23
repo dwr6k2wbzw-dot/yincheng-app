@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw, ImageFilter
 H=os.path.dirname(os.path.abspath(__file__)); O=H+'/out/'; D=H+'/../seo/zhangdeng/img/'
 PAPER={'s6d':(700,128,640,560),'s6m':(24,316,342,470)}      # 劃單的紙提亮，字和紅勾才清楚
 LIFT={'s4d':20,'s4m':22,'s2m':15,'s3m':14}                  # 陰影提亮，字才讀得清楚
-BALL={'s6d':(420,694,34)}                                   # 燈照不太到的掌燈，紅色提回標誌的紅
+BALL={'s6d':(420,694,34),'s6m':(330,852,24)}                                   # 燈照不太到的掌燈，紅色提回標誌的紅
 curve=lambda f: [min(255,max(0,round(f(v)))) for v in range(256)]
 for n in (sys.argv[1].split(',') if len(sys.argv)>1 else [f's{i}{d}' for d in 'dm' for i in range(1,8)]):
     if not os.path.exists(O+n+'.png'): print('還沒算',n); continue
