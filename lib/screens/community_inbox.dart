@@ -10,6 +10,8 @@ import 'community_posts.dart';
 
 /// 掌櫃商圈第 2 階段（ops 0310）：訊息。別人邀你的放上面，按接受才開對話；
 /// 對話不是即時連線，打開時每 20 秒問一次（收件匣 30 秒），手機鎖定、切到別頁就停。
+/// 2026-12-23（ops 0359）：最上面多「新留言」——我的貼文有新留言、別人回覆我的留言，點進去看過就消；
+/// 對方剛接受邀請的對話寫「接受了你的邀請」。
 
 class CommunityInboxView extends StatefulWidget {
   const CommunityInboxView({super.key, required this.storeId, required this.api, required this.onChanged});
@@ -23,6 +25,7 @@ class CommunityInboxView extends StatefulWidget {
 class _CommunityInboxViewState extends State<CommunityInboxView>
     with AutomaticKeepAliveClientMixin, CommunityVisibility<CommunityInboxView> {
   List<CommunityThread>? _threads;
+  List<CommunityUnseen> _unseen = const [];
   String? _error;
   final _busy = <String>{};
   int _loadVersion = 0;
@@ -35,7 +38,10 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
   void initState() {
     super.initState();
     watchCommunity(widget.storeId, () {
-      setState(() => _threads = null);
+      setState(() {
+        _threads = null;
+        _unseen = const [];
+      });
       _load();
     }, list: CommunityChange.inbox);
     _load();
@@ -55,11 +61,12 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
     final version = ++_loadVersion;
     if (!quiet) setState(() => _error = null);
     try {
-      final t = await widget.api.inbox(widget.storeId);
+      final (t, u) = await (widget.api.inbox(widget.storeId), widget.api.unseen(widget.storeId)).wait;
       if (version != _loadVersion) return;
       if (mounted) {
         setState(() {
           _threads = t;
+          _unseen = u;
           _error = null;
         });
       }
@@ -67,6 +74,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
       if (!mounted || version != _loadVersion) return;
       setState(() {
         _threads = null;
+        _unseen = const [];
         _error = '未能更新訊息，請確認連線及商圈權限。';
       });
     }
@@ -100,6 +108,14 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
     if (mounted) await widget.onChanged();
   }
 
+  Future<void> _openPost(CommunityUnseen u) async {
+    await Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => CommunityPostScreen(storeId: widget.storeId, api: widget.api, postId: u.postId, toNew: true),
+    ));
+    await _load(quiet: true);
+    if (mounted) await widget.onChanged();
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -110,7 +126,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
     if (all == null) return const Center(child: CircularProgressIndicator());
     final invites = all.where((t) => t.isInvite).toList();
     final rest = all.where((t) => !t.isInvite).toList();
-    if (all.isEmpty) {
+    if (all.isEmpty && _unseen.isEmpty) {
       return const CommunityNotice(
         icon: Icons.forum_outlined,
         title: '還沒有訊息',
@@ -120,6 +136,11 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
     return RefreshIndicator(
       onRefresh: _load,
       child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.fromLTRB(16, 12, 16, 32), children: [
+        if (_unseen.isNotEmpty) ...[
+          communityColumn(const _SectionLabel('新留言')),
+          communityColumn(_TileCard([for (final u in _unseen) _UnseenTile(u, onTap: () => _openPost(u))])),
+          const SizedBox(height: 12),
+        ],
         if (invites.isNotEmpty) ...[
           communityColumn(const _SectionLabel('邀請')),
           for (final t in invites) communityColumn(_InviteCard(t, busy: _busy.contains(t.id), onAnswer: (a) => _answer(t, a))),
@@ -127,20 +148,7 @@ class _CommunityInboxViewState extends State<CommunityInboxView>
         ],
         if (rest.isNotEmpty) ...[
           communityColumn(const _SectionLabel('對話')),
-          communityColumn(SectionCard(
-            padding: EdgeInsets.zero,
-            child: Material(
-              type: MaterialType.transparency,
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              clipBehavior: Clip.antiAlias,
-              child: Column(children: [
-                for (final (i, t) in rest.indexed) ...[
-                  if (i > 0) Divider(height: 1, indent: 68, color: AppColors.line),
-                  _ThreadTile(t, onTap: () => _open(t)),
-                ],
-              ]),
-            ),
-          )),
+          communityColumn(_TileCard([for (final t in rest) _ThreadTile(t, onTap: () => _open(t))])),
         ],
       ]),
     );
@@ -151,9 +159,90 @@ class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
   final String text;
   @override
-  Widget build(BuildContext context) => Padding(
+  Widget build(BuildContext context) => Container(
+        alignment: Alignment.centerLeft,
         padding: const EdgeInsets.fromLTRB(4, 8, 4, 8),
         child: Text(text, style: TextStyle(color: AppColors.muted, fontSize: AppType.small, fontWeight: FontWeight.w500)),
+      );
+}
+
+/// 一張卡片裡好幾列（新留言、對話），中間一條細線
+class _TileCard extends StatelessWidget {
+  const _TileCard(this.tiles);
+  final List<Widget> tiles;
+  @override
+  Widget build(BuildContext context) => SectionCard(
+        padding: EdgeInsets.zero,
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          clipBehavior: Clip.antiAlias,
+          child: Column(children: [
+            for (final (i, t) in tiles.indexed) ...[
+              if (i > 0) Divider(height: 1, indent: 68, color: AppColors.line),
+              t,
+            ],
+          ]),
+        ),
+      );
+}
+
+/// 朱紅底的未讀數字
+class _Count extends StatelessWidget {
+  const _Count(this.n);
+  final int n;
+  @override
+  Widget build(BuildContext context) => Container(
+        constraints: const BoxConstraints(minWidth: 20),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(color: AppColors.seal, borderRadius: BorderRadius.circular(10)),
+        child: Text(n > 99 ? '99+' : '$n',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Colors.white, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
+      );
+}
+
+/// 還沒看過的留言（ops 0359）：誰、留了什麼、哪一篇
+class _UnseenTile extends StatelessWidget {
+  const _UnseenTile(this.u, {required this.onTap});
+  final CommunityUnseen u;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+        key: Key('community-unseen-${u.postId}'),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            CommunityAvatar(u.store),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text.rich(
+                    TextSpan(children: [
+                      TextSpan(text: u.store.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+                      TextSpan(text: u.reply ? '　回覆了你' : '　在你的貼文留言', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),
+                    ]),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis),
+                const SizedBox(height: 2),
+                Text(u.body,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: AppType.small, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 4),
+                Text('貼文：${u.postTitle}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              ]),
+            ),
+            const SizedBox(width: 8),
+            Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+              Text(communityAgo(u.at), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
+              const SizedBox(height: 6),
+              _Count(u.count),
+            ]),
+          ]),
+        ),
       );
 }
 
@@ -208,7 +297,8 @@ class _ThreadTile extends StatelessWidget {
   final VoidCallback onTap;
   @override
   Widget build(BuildContext context) {
-    final note = t.stateNote;
+    // 對方剛接受邀請、還沒傳話過來：寫「接受了你的邀請」（ops 0359）
+    final note = t.stateNote ?? (t.acceptedNew && t.lastMine ? '接受了你的邀請，可以開始聊了' : null);
     final line = note ?? (t.lastBody == null ? '' : (t.lastMine ? '你：${t.lastBody}' : t.lastBody!));
     final strong = t.unread > 0;
     return InkWell(
@@ -239,17 +329,7 @@ class _ThreadTile extends StatelessWidget {
           Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
             Text(communityAgo(t.lastMessageAt), style: TextStyle(color: AppColors.muted, fontSize: AppType.caption)),
             const SizedBox(height: 6),
-            if (strong)
-              Container(
-                constraints: const BoxConstraints(minWidth: 20),
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(color: AppColors.seal, borderRadius: BorderRadius.circular(10)),
-                child: Text(t.unread > 99 ? '99+' : '${t.unread}',
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white, fontSize: AppType.caption, fontWeight: FontWeight.w600)),
-              )
-            else
-              const SizedBox(height: 18),
+            if (strong) _Count(t.unread) else const SizedBox(height: 18),
           ]),
         ]),
       ),

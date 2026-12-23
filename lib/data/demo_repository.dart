@@ -11614,7 +11614,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       if (!AppConfig.selfSignup) throw DocAskError('AI 助理只開放老闆、店長使用');
       if (images.isNotEmpty) throw DocAskError('附照片、截圖只有老闆、店長能用；請直接打字問我 App 怎麼用。');
       final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
-      final f = w.isEmpty ? null : searchFaq(w).firstOrNull;
+      final f = w.isEmpty ? null : searchFaq(w, community: AppConfig.selfSignup).firstOrNull;
       if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
       return DocAnswer(
           '我可以教你 App 怎麼用，例如去哪裡看班表、怎麼寫交接、怎麼盤點。店裡的數字或要改設定，請看 App 裡的畫面，或問老闆、店長。',
@@ -11723,7 +11723,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     // 公版：問「怎麼用 App」照說明回答（示範版只認得常見問題的問法）
     if (help != null) {
       final w = question.replaceAll(RegExp(r'[？?。！!，,\s]+'), ' ').trim();
-      final f = w.isEmpty ? null : searchFaq(w).firstOrNull;
+      final f = w.isEmpty ? null : searchFaq(w, community: AppConfig.selfSignup).firstOrNull;
       if (f != null) return DocAnswer(f.$2, const [], demoLabel: '示範版・照說明回答');
     }
     final q = question.toLowerCase();

@@ -164,6 +164,9 @@ const ok = (c, m, more) => { console.log((c ? '  ✓ ' : '  ✗ ') + m + (c || m
     ok(true, '商圈待處理的件數寫在上面');
     await p.click('[data-view="community"]'); await p.waitForSelector('#cList .rep');
     ok((await p.$$('#cList .rep')).length === 3 && p.url().includes('p=community'), '切到商圈');
+    ok(!(await p.isVisible('#cList .before div')), '改之前的內容先收著');
+    await p.click('#cList .before summary');
+    ok((await text(p, '#cList .before')).includes('先匯訂金到我的帳戶'), '改過的貼文，點開看得到改之前寫什麼（0359）');
     await p.click('[data-view="stores"]'); await p.waitForSelector('#ledger .list'); ok((await rows(p)).length === 9 && !p.url().includes('p='), '切回店家');
     await p.goBack(); await p.waitForSelector('#cList .rep'); ok(await p.isHidden('#board'), '上一頁回到商圈');
     await p.context().close();

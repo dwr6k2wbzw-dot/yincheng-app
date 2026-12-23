@@ -344,6 +344,11 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 #community .kind { color: var(--color-focus); border-color: var(--color-accent); }
 #community .quote { background: var(--color-paper); border-left-color: var(--color-accent); width: 100%; max-width: none; }
 #community .quote p { max-width: 70ch; }
+/* 改過的貼文：改之前的內容收著，點開才看（0359） */
+#community .before summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-size: var(--text-sm); color: var(--color-focus); }
+#community .before summary::before { content: "＋"; margin-right: var(--space-2xs); }
+#community .before[open] summary::before { content: "－"; }
+#community .before div { padding: var(--space-sm) 0; border-top: 1px solid var(--color-rule); display: grid; gap: var(--space-2xs); }
 #community .photo-toggle { min-height: 44px; color: var(--color-focus); }
 #community .photo-toggle[aria-expanded="true"] { background: var(--color-paper-3); }
 #community .photo-view { margin-top: var(--space-sm); font-size: var(--text-sm); color: var(--color-ink-2); }
@@ -1051,7 +1056,7 @@ main { padding-bottom: env(safe-area-inset-bottom); }
 
   // 自己換新版（老闆 2026-12-10：Mac 上加到 Dock 的後台會一直用存起來的舊頁面）：
   // 打開時跳過快取再抓一次這一頁，版本不一樣就重新載入（一個分頁 10 分鐘內最多換一次，不會一直重整）
-  var ADMIN_VERSION = '2026-12-22e';
+  var ADMIN_VERSION = '2026-12-23a';
   (async function () {
     try {
       var t = await fetch(location.pathname + '?nc=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.text() : ''; });
@@ -1095,8 +1100,15 @@ main { padding-bottom: env(safe-area-inset-bottom); }
     if (!t || t.gone) return '<blockquote class="quote"><p class="muted">內容已經不在了（刪除或店家刪店）</p></blockquote>';
     var head = k === 'post' ? '<b>' + esc(t.title) + '</b>' : k === 'store' ? '<b>名片：' + esc(t.title) + '</b>' : '';
     var sub = k === 'comment' && t.post_title ? '<span class="note">留在「' + esc(t.post_title) + '」底下</span>' : '';
-    return '<blockquote class="quote">' + head + sub + '<p>' + esc(t.body || '（沒有介紹）') + '</p>' +
-      (t.created_at ? '<span class="note">' + esc(dt(t.created_at)) + (t.deleted ? '・發的店已經刪掉' : '') + '</span>' : '') + '</blockquote>';
+    return '<blockquote class="quote">' + head + sub + '<p>' + esc(t.body || (k === 'store' ? '（沒有介紹）' : '（沒有寫內容）')) + '</p>' +
+      (t.created_at ? '<span class="note">' + esc(dt(t.created_at)) + (t.deleted ? '・發的店已經刪掉' : '') + '</span>' : '') + before(t) + '</blockquote>';
+  }
+  // 改過的貼文：被檢舉之後才改掉的，這裡看得到原本寫什麼（0359，最多最近 5 次）
+  function before(t) {
+    if (!t.before || !t.before.length) return '';
+    return '<details class="before"><summary>改過 ' + t.before.length + ' 次，看改之前寫什麼</summary>' + t.before.map(function (h) {
+      return '<div><span class="note">' + esc(dt(h.until)) + ' 改掉的</span><b>' + esc(h.title) + '</b><p>' + esc(h.body || '（沒有寫內容）') + '</p></div>';
+    }).join('') + '</details>';
   }
   function reasonsText(rs) {
     return Object.keys(rs || {}).map(function (k) { return (REASONS[k] || k) + ' ' + rs[k]; }).join('、');

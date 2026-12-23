@@ -22,6 +22,7 @@ void dropPushOpenParams() {
     final q = Map.of(u.queryParameters)
       ..remove('open')
       ..remove('sid')
+      ..remove('view') // ops 0359：商圈通知帶要看哪一種
       ..remove('day'); // ops 0292：訂位待確認帶那一天
     final clean = '${u.origin}${u.path}${q.isEmpty ? '' : '?${Uri(queryParameters: q).query}'}';
     _replaceState(null, ''.toJS, clean.toJS);
