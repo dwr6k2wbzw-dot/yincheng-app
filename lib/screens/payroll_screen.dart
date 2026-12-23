@@ -1716,7 +1716,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         base: r.baseAmount,
         days: r.payType == 'daily' ? (_override ?? _auto) : null,
         hours: r.payType == 'hourly' ? (_override ?? _auto) : null,
-        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : 0,
+        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : r.otHours, // 日薪、固定加班費的店：核准的加班
         otHours2: r.payType == 'monthly' && _lsa ? _parse(_ot2) ?? 0 : 0,
         otMode: r.otMode,
         otRate: r.otRate,
@@ -1738,7 +1738,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         baseAmount: r.baseAmount,
         days: r.payType == 'daily' ? (_override ?? _auto) : r.days,
         hours: r.payType == 'hourly' ? (_override ?? _auto) : r.hours,
-        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : 0,
+        otHours: r.payType == 'monthly' ? _parse(_ot1) ?? 0 : r.otHours, // 日薪、固定加班費的店：核准的加班
         otHours2: r.payType == 'monthly' && _lsa ? _parse(_ot2) ?? 0 : 0,
         otMode: r.otMode,
         otRate: r.otRate,

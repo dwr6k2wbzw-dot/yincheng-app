@@ -10027,7 +10027,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         lsaAuto: type == 'monthly' ? lsaAuto : lsaAuto ?? old?.lsaAuto,
         lsaDays: type == 'monthly' ? la?.days ?? const [] : la?.days ?? old?.lsaDays ?? const [],
         lsaManual: lsaKeep,
-        empDays: type == 'monthly' ? src.emp.days : null,
+        empDays: type == 'monthly' || self != null ? src.emp.days : null,
         empDaysOverride: type == 'monthly' ? old?.empDaysOverride : null,
         pensionMonth: self,
         pensionOverride: type == 'daily' ? null : old?.pensionOverride,
@@ -10195,7 +10195,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
                 ? (row?.bonus ?? 0) + (row?.extras.attendanceBonus ?? 1000)
                 : 0.0;
             final sl = _estLsa(month, p.id, type, src.days);
-            final emp = type == 'monthly' ? row?.empDaysOverride ?? src.emp.days : null;
+            final emp = type == 'daily' ? null : row?.empDaysOverride ?? src.emp.days;
             final lsaExtra = roundYuan(sl?.extra(payType: type, base: base, otMode: _payOt.otMode) ?? 0).toDouble();
             final est =
                 switch (type) {
@@ -10287,9 +10287,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
           : (typ == 'daily' && (pub || (ended && (peDays ?? 0) > 0))) || (typ == 'hourly' && (pub || (ended && (peHours ?? 0) > 0)))
               ? 'payroll'
               : 'schedule';
-      // 月薪：沒做滿的在職天數（ops 0360）
-      final emp = typ != 'monthly' ? null : pub ? draft?.employedDays : draft?.empDaysOverride ?? src.emp.days;
-      final useDays = typ == 'monthly' ? emp : basis == 'payroll' ? (peDays ?? 0) : (typ == 'daily' ? (days + leave).toDouble() : null);
+      // 月薪、時薪：沒做滿的在職天數（ops 0360；時薪只有自提會用到）
+      final emp = typ == 'daily' ? null : pub ? draft?.employedDays : draft?.empDaysOverride ?? src.emp.days;
+      final useDays = typ != 'daily' ? emp : basis == 'payroll' ? (peDays ?? 0) : (days + leave).toDouble();
       final useHours = basis == 'payroll' ? (peHours ?? 0) : (typ == 'hourly' ? hours : null);
       // 應發：只算收入（勞健保、所得稅、扣項不扣）
       final income = PayExtras(
@@ -10408,7 +10408,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       throw const StaleWrite('薪資剛被改過，請重讀後再試。');
     }
     if (_payStatus[k] == 'published') throw Exception('message: 這個月已經發布，不能再改,');
-    if (r.payType != 'monthly' && otHours + otHours2 > 0)
+    if (r.payType != 'monthly' && otHours + otHours2 > 0 && otHours != r.otHours)
       throw Exception('message: 只有月薪制可以填加班時數,');
     if (r.payType == 'daily' && insurance != 0)
       throw Exception('message: 日薪制不扣勞健保,');
@@ -10419,12 +10419,23 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     var hols = r.holidays;
     var auto = r.lsaAuto;
     var autoDays = r.lsaDays;
+    final otherMonths = <DateTime>{}; // 調進、調出的別的月份：還是草稿就一起更新
     if (adjust != null && adjust.holidays.isNotEmpty) {
       if (r.payDays.isEmpty) throw Exception('message: 請先按「照班表自動帶入薪資」，再選國定假日怎麼算,');
       for (final h in adjust.holidays) {
         if (h.moveTo != null && lsaHolidays.contains(h.moveTo)) {
           throw Exception('message: ${h.moveTo!.month}/${h.moveTo!.day} 也是國定假日，請選別天,');
         }
+        for (final d in [_payHol[personId]?[h.day]?.moveTo, h.moveTo]) {
+          if (d != null && (d.year != month.year || d.month != month.month)) otherMonths.add(DateTime(d.year, d.month));
+        }
+      }
+      for (final m in otherMonths) {
+        if (_payStatus[_payKey(storeId, m)] == 'published') {
+          throw Exception('message: ${m.month} 月的薪資已經發布，國定假日不能再調進那個月（請老闆重新開啟那個月）,');
+        }
+      }
+      for (final h in adjust.holidays) {
         (_payHol[personId] ??= {})[h.day] = h;
       }
       hols = _payHolidays(month, personId, r.payType, r.payDays);
@@ -10483,7 +10494,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         note: note,
         autoOtHours: r.autoOtHours,
         autoOtHours2: r.autoOtHours2,
-        otManual: r.autoOtHours == null
+        otManual: r.payType != 'monthly'
+            ? false
+            : r.autoOtHours == null
             ? r.otManual
             : r.otMode == 'lsa'
             ? (otHours != r.autoOtHours || otHours2 != (r.autoOtHours2 ?? 0))
@@ -10504,6 +10517,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       throw Exception('message: 領現金額不能比實發金額多（實發 ${(n.gross ?? 0).round()} 元）,');
     }
     _payRows[k]![personId] = n;
+    for (final m in otherMonths) {
+      final sm = await shiftMonth(storeId, m), i = sm.people.indexWhere((p) => p.id == personId);
+      if (i >= 0) await _payWrite(storeId, m, sm, i, sm.people[i]);
+    }
     return n.gross;
   }
 

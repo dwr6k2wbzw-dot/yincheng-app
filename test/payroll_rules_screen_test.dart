@@ -223,6 +223,23 @@ void main() {
     });
   });
 
+  testWidgets('日薪、固定加班費的店：修改頁的實發含核准的加班，跟存起來的一樣', (tester) async {
+    final repo = _Repo()..settings = const PayrollSettings(companyName: '範例公司');
+    // 1,600×1＋200×3
+    const row = PayrollRow(personId: 'd', name: '阿嬤', payType: 'daily', baseAmount: 1600, scheduleBased: true, editable: true,
+        autoDays: 1, days: 1, autoOtHours: 3, otHours: 3, gross: 2200);
+    await openEdit(tester, repo, row);
+    expect(find.text('實際入帳金額 \$2,200'), findsOneWidget);
+    expect(find.text('班表 1 天。核准的加班 3 小時另外照加班算。'), findsOneWidget);
+    await tester.tap(find.text('薪資單').first);
+    await tester.pumpAndSettle();
+    expect(find.text('3 小時 × 200'), findsOneWidget);
+    await tester.tap(find.text('修改').first);
+    await tester.pumpAndSettle();
+    await save(tester);
+    expect(repo.saved.single, isNull);
+  });
+
   group('店家的設定', () {
     Finder setting() => find.byKey(const Key('payroll-holiday'));
     testWidgets('月薪和時薪日薪分開選，存好顯示成一句', (tester) async {

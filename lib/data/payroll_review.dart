@@ -45,7 +45,8 @@ List<PayrollChange> payrollScheduleChanges(List<PayrollRow> rows, PayrollEstimat
         : ((s.schedHours * 3600).round() / 1800).round() / 2;
     final extra = !r.lsaApplies || keepScheduleExtras(r) ? r.lsa : s.schedLsa?.halfRounded();
     final extraChanged = extra != null && !r.lsa.sameAs(extra);
-    final self = payrollPensionDue(r.payType, month: pension, override: r.pensionOverride);
+    // 時薪月中到職、離職：自提也照在職天數
+    final self = payrollPensionDue(r.payType, month: pension, override: r.pensionOverride, empDays: (s.days ?? 0) == 0 ? null : s.days);
     if (scheduled == previous && !extraChanged && self == r.pensionSelf) continue;
     // 加給未取得時不猜金額。保留任何手動覆寫（包含 0），以草稿本身扣款試算。
     final projected = extra == null || s.rate == null || s.rate != r.baseAmount ||

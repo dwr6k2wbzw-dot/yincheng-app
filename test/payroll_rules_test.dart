@@ -246,6 +246,16 @@ void main() {
       expect(payrollScheduleChanges([r], e), isEmpty);
       expect(payrollScheduleChanges([r], e, pensions: const {}), isEmpty);
     });
+    test('時薪月中到職：自提照在職天數，666 的 16 天是 355；已經照天數扣的不列', () {
+      const e = PayrollEstimate([PayrollEstimateRow(personId: 'p1', name: '小美', payType: 'hourly', rate: 200, schedHours: 40, days: 16)]);
+      const r = PayrollRow(personId: 'p1', name: '小美', payType: 'hourly', baseAmount: 200, scheduleBased: true, autoHours: 40, hours: 40, gross: 8000);
+      final c = payrollScheduleChanges([r], e, pensions: {'p1': 666}).single;
+      expect([c.text, c.projected], ['勞退自提 \$0 → \$355', 7645]);
+      const done = PayrollRow(personId: 'p1', name: '小美', payType: 'hourly', baseAmount: 200, scheduleBased: true, autoHours: 40,
+          hours: 40, gross: 7645, pensionMonth: 666, empDays: 16);
+      expect(done.pensionSelf, 355);
+      expect(payrollScheduleChanges([done], e, pensions: {'p1': 666}), isEmpty);
+    });
   });
 
   group('示範版跟資料庫同一套規則', () {
@@ -328,6 +338,43 @@ void main() {
       r = await read(repo, p.personId);
       expect(r.lsa.holDays, 0);
       expect(r.holidays.single.day.day, 28);
+    });
+
+    test('國定假日調到下個月：下個月的草稿跟著改，改回來就清掉；已經發布就不能調', () async {
+      final (repo, p) = await open();
+      final oct = DateTime(2026, 10);
+      await repo.setShift('yc', p.personId, DateTime(2026, 9, 28), 'A');
+      await repo.setShift('yc', p.personId, DateTime(2026, 9, 25), '休');
+      for (final d in [10, 25]) {
+        await repo.setShift('yc', p.personId, DateTime(2026, 10, d), '休');
+      }
+      await repo.setShift('yc', p.personId, DateTime(2026, 10, 14), 'A');
+      await repo.preparePayroll('yc', sep);
+      await repo.preparePayroll('yc', oct);
+      Future<PayrollRow> next() async => (await repo.payrollMonth('yc', oct)).firstWhere((r) => r.personId == p.personId);
+      final before = (await next()).gross!;
+      expect((await next()).lsa.holDays, 0);
+      Future<void> choose(HolidayPay h) async {
+        final r = await read(repo, p.personId);
+        await repo.savePayrollEntry('yc', p.personId, sep, otHours: r.otHours, otHours2: r.otHours2, bonus: r.bonus,
+            extras: r.extras, adjust: PayrollAdjust(holidays: [h]));
+      }
+
+      final h = (await read(repo, p.personId)).holidays.single;
+      await choose(h.choose('move', DateTime(2026, 10, 14)));
+      expect((await read(repo, p.personId)).lsa.holDays, 0);
+      expect((await next()).lsa.holDays, 1);
+      expect((await next()).gross, before + roundYuan(p.baseAmount! / 30));
+      await choose(h.choose('double'));
+      expect((await read(repo, p.personId)).lsa.holDays, 1);
+      expect((await next()).gross, before);
+      // 示範名單有一位沒有薪率的人：設成不計薪才能發布
+      for (final r in await repo.payrollMonth('yc', oct)) {
+        if (r.missingRate) await repo.setPayrollExempt('yc', r.personId, true);
+      }
+      await repo.publishPayroll('yc', oct);
+      await expectLater(choose(h.choose('move', DateTime(2026, 10, 14))), throwsA(anything));
+      expect((await read(repo, p.personId)).lsa.holDays, 1);
     });
 
     test('勞退自提：薪率填了 6% 就代扣，手動改 0 不扣、改回自動', () async {
