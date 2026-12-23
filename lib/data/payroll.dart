@@ -727,10 +727,10 @@ class PayrollSettings {
       companyName: r['company_name'] as String?,
       holMonthly: r['hol_monthly'] as String? ?? 'double',
       holHourly: r['hol_hourly'] as String? ?? 'double');
-  /// 「月薪不加發，時薪、日薪加倍」
+  /// 「加倍發」，或分開選的「月薪不加、時薪日薪加倍」（手機上一行放得下）
   String get holidayLabel => holMonthly == holHourly
       ? (holMonthly == 'double' ? '加倍發' : '不加發')
-      : '月薪${holMonthly == 'double' ? '加倍發' : '不加發'}，時薪、日薪${holHourly == 'double' ? '加倍發' : '不加發'}';
+      : '月薪${holMonthly == 'double' ? '加倍' : '不加'}、時薪日薪${holHourly == 'double' ? '加倍' : '不加'}';
 }
 
 /// 薪資單上的一行：項目、說明、金額

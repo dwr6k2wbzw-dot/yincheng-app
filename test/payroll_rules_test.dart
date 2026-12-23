@@ -212,7 +212,7 @@ void main() {
       String label(String m, String h) => PayrollSettings(otMode: 'lsa', holMonthly: m, holHourly: h).holidayLabel;
       expect(label('double', 'double'), '加倍發');
       expect(label('none', 'none'), '不加發');
-      expect(label('none', 'double'), '月薪不加發，時薪、日薪加倍發');
+      expect(label('none', 'double'), '月薪不加、時薪日薪加倍');
       expect(PayrollSettings.fromRow({'ot_mode': 'lsa', 'hol_monthly': 'none'}).holMonthly, 'none');
     });
   });

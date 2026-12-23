@@ -1917,8 +1917,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
         ),
       ),
     );
-    name.dispose();
-    amount.dispose();
+    // 不在這裡 dispose：對話框關閉動畫還會用到這兩個輸入框（跟其他對話框一樣交給回收）
     if (item != null && mounted) _changeItems(() => _items.add(item));
   }
 

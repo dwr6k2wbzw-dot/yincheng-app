@@ -92,8 +92,11 @@ void main() {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    // 每次都是全新的畫面（同一個測試裡換一家店也不沿用上一個）
     await tester.pumpWidget(AppScope(
-        state: AppState(repo), child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: home))));
+        key: UniqueKey(),
+        state: AppState(repo),
+        child: MaterialApp(theme: buildTheme(StorePalette.gold), home: Scaffold(body: home))));
     await tester.pumpAndSettle();
   }
 
@@ -278,7 +281,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.holidaySettings, [('none', 'double')]);
       await tester.scrollUntilVisible(setting(), 160, scrollable: find.byType(Scrollable).first);
-      expect(find.text('國定假日上班：月薪不加發，時薪、日薪加倍發'), findsOneWidget);
+      expect(find.text('國定假日上班：月薪不加、時薪日薪加倍'), findsOneWidget);
     });
 
     testWidgets('固定加班費的店沒有這個設定；店長看得到、不能改', (tester) async {
