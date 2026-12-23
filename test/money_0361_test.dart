@@ -7,6 +7,7 @@ import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/pay_method_map.dart';
 import 'package:yincheng_ops/data/pl_statement.dart';
 import 'package:yincheng_ops/data/pos.dart';
+import 'package:yincheng_ops/data/repository.dart' show friendlyError;
 import 'package:yincheng_ops/data/revenue_stats.dart';
 import 'package:yincheng_ops/data/sales_tax.dart';
 import 'package:yincheng_ops/services/pl_account_xlsx.dart';
@@ -102,6 +103,11 @@ void main() {
       expect(cashDueText(d), r'應有現金 $3,800＝現金 $5,600 − 退給客人 $300 − 現金進貨 $1,500（1 筆）');
       expect(cashDueText(_day(3, 5600)), isNull);
       expect(cashDueText(_day(3, 5600).withDrawer((amount: -200, count: 1))), r'應有現金 $5,800＝現金 $5,600 ＋ 退貨收回 $200（1 筆）');
+    });
+    test('資料庫擋下來的話，不會把內部代碼給人看', () {
+      expect(friendlyError(Exception('message: DRAWER_CASH：2030-04 已月結鎖帳，不能修改, code: 42501')), '2030-04 已月結鎖帳，不能修改');
+      const locked = '這筆（1500 元）是 2030-04-30 從收銀機拿的現金，那個月已經月結鎖帳，不能修改或刪除；要改請先解鎖那個月';
+      expect(friendlyError(Exception('message: $locked, code: 42501')), locked);
     });
   });
 

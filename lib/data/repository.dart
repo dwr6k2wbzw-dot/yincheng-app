@@ -1275,7 +1275,7 @@ String friendlyError(Object e) {
   final s = e.toString();
   final m = RegExp(r'message: ([^,]+)').firstMatch(s);
   // 0113：資料庫擋下來的訊息前面有代碼（給 App 判斷用），顯示時拿掉
-  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
+  final msg = (m?.group(1) ?? s).replaceFirst(RegExp(r'^(SHIFT_BLOCKED|SHIFT_CHANGED|SHIFT_CODE_USED|SHIFT_UNDO_CONFLICT|SIGNUP_[A-Z]+|BRANCH_[A-Z]+|RENAME_[A-Z]+|CLOSE_[A-Z]+|ACCOUNT_[A-Z]+|CATEGORY_[A-Z]+|BOOKING_ASSIST_STALE|SHIFT_ASSIST_STALE|WISH_STALE|READONLY|TERMS_[A-Z]+|ONBOARD_[A-Z_]+|PL_TEMPLATE_[A-Z_]+|REVENUE_LINES?_[A-Z_]+|STORE_HOURS_[A-Z_]+|PAYABLE_[A-Z_]+|DRAWER_[A-Z_]+|POS_[A-Z_]+|MEMBER_[A-Z_]+|INVITE_[A-Z_]+|[A-Z_]+_STALE|RESERVATION_CHANGED|COMMUNITY_[A-Z_]+|DAY_CUTOFF)：'), '');
   // 線上付款還沒開放：資料庫寫的「付款後馬上恢復」換成按得到的做法（ZG-01）
   if (!selfPayOpen && msg.contains('到「方案與付款」付款後馬上恢復')) {
     return msg.replaceFirst('到「方案與付款」付款後馬上恢復', '到「方案與付款」聯絡我們開通');
