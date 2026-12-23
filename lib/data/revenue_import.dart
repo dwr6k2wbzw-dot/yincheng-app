@@ -484,7 +484,7 @@ RevenueImportTable readRevenueTable(List<List<String>> cells,
         else if (k == 'note')
           k: one(k)
         else if (k == 'refund')
-          k: normMoney(one(k)).replaceFirst('-', '') // 有的報表退款寫成負的
+          k: normMoney(one(k)).replaceFirst(RegExp('^-'), '') // 有的報表退款寫成負的；只拿開頭的負號，「100-200」留給資料庫擋（Codex P2）
         else if (k != 'date')
           k: [for (final c in col[k]!) normMoney(cell(r, c))].reduce(_addMoney),
     };

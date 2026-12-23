@@ -431,6 +431,14 @@ void main() {
         expect(t.rows.first.toJson()['refund'], '300');
         expect((t.rows.first.toJson()['lines'] as Map).containsKey('refund'), isFalse);
         expect(t.info.notes.single, contains('有 1 天檔案的「總計」跟帶進來的金額不一樣'));
+        // 只拿開頭的負號：「100-200」不能變成 100200 元，留著給資料庫說看不懂（Codex P2）
+        for (final (raw, want) in [('100-200', '100-200'), ('--300', '-300'), ('(300)', '300'), ('待補', '待補')]) {
+          final r = read([
+            ['日期', '現金', '飲品', '退款'],
+            ['2025/10/05', '8000', '8000', raw],
+          ]).rows.single;
+          expect(r.v('refund'), want, reason: raw);
+        }
       });
       test('只有一欄「零售」的 POS 日報表：不算自己有分類（分類不到營業額的一半），改問營業額記在哪', () {
         final t = read([
