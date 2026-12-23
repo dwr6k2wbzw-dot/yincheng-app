@@ -560,10 +560,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   /// 國定假日上班加倍還是不加發（只有老闆；ops 0360）
-  Future<void> _editHoliday(PayrollSettings s) async {
-    final v = await askPayrollHoliday(context, s);
+  Future<void> _editHoliday(_MonthData d) async {
+    final v = await askPayrollHoliday(context, d.settings);
     if (v == null) return;
-    await _run(() => _repo.setPayrollHoliday(_store, v.monthly, v.hourly), '已儲存國定假日的算法');
+    await _run(() => _repo.setPayrollHoliday(_store, v.monthly, v.hourly),
+        d.report.published ? '已儲存' : '已儲存，按「$_prepareLabel」更新 ${d.month.month} 月');
   }
 
   /// 薪資單抬頭用的公司登記全名（只有老闆能改；空白＝用店名）
@@ -957,7 +958,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
             Expanded(child: Text('國定假日上班：${s.holidayLabel}', style: const TextStyle(fontSize: AppType.small))),
             if (_owner)
               TextButton(
-                  key: const Key('payroll-holiday'), onPressed: locked ? null : () => _editHoliday(s), child: const Text('修改')),
+                  key: const Key('payroll-holiday'), onPressed: locked ? null : () => _editHoliday(d), child: const Text('修改')),
           ]),
         Row(children: [
           Expanded(

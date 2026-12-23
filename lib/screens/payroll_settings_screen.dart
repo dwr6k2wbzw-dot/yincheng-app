@@ -82,7 +82,8 @@ Future<({String mode, double rate})?> askPayrollOvertime(
   return (mode: mode, rate: mode == 'fixed' ? r! : s.otRate);
 }
 
-/// 國定假日上班加倍還是不加發（ops 0360）；按儲存回傳選好的，取消回 null。薪資頁、設定 → 薪資設定共用
+/// 國定假日上班加倍還是不加發（ops 0360）；按儲存回傳選好的，取消回 null。薪資頁、設定 → 薪資設定共用。
+/// 老闆 2026-12-23：給店家自行決定，視窗裡只放選項，不放說明和提醒
 Future<({String monthly, String hourly})?> askPayrollHoliday(
     BuildContext context, PayrollSettings s) async {
   var monthly = s.holMonthly, hourly = s.holHourly;
@@ -118,9 +119,6 @@ Future<({String monthly, String hourly})?> askPayrollHoliday(
             children: [
               row('月薪的人', 'hol-monthly', monthly, (v) => set(() => monthly = v)),
               row('時薪、日薪的人', 'hol-hourly', hourly, (v) => set(() => hourly = v)),
-              Text('個別的人可以在他的薪資裡單獨改。未發布的月份需按「照班表自動帶入薪資」重算。',
-                  style: TextStyle(
-                      color: AppColors.muted, fontSize: AppType.caption)),
             ]),
         actions: [
           TextButton(
@@ -267,7 +265,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                                 await _save(
                                     () => repo.setPayrollHoliday(
                                         store, v.monthly, v.hourly),
-                                    '已儲存國定假日的算法');
+                                    '已儲存，還沒發布的月份在薪資頁按「照班表自動帶入薪資」更新');
                               },
                             ),
                         ])),

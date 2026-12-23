@@ -275,6 +275,10 @@ void main() {
       expect(find.text('國定假日上班：加倍發'), findsOneWidget);
       await tester.tap(setting());
       await tester.pumpAndSettle();
+      // 老闆 2026-12-23：給店家自行決定，視窗裡只有選項，沒有說明和提醒
+      expect({
+        for (final t in tester.widgetList<Text>(find.descendant(of: find.byType(AlertDialog), matching: find.byType(Text)))) t.data
+      }, {'國定假日上班', '月薪的人', '時薪、日薪的人', '加倍發', '不加發', '取消', '儲存'});
       await tester.tap(find.descendant(of: find.byKey(const Key('hol-monthly')), matching: find.text('不加發')));
       await tester.pump();
       await tester.tap(find.widgetWithText(FilledButton, '儲存'));
