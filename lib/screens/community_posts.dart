@@ -1125,7 +1125,7 @@ class _NeedFields extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 4),
       decoration: BoxDecoration(
-        color: AppColors.primary.withValues(alpha: 0.05),
+        // 只留框線：深色時底色會跟欄位一樣，看不出哪裡可以點
         borderRadius: BorderRadius.circular(AppRadius.md),
         border: Border.all(color: AppColors.primary.withValues(alpha: 0.25)),
       ),
