@@ -138,6 +138,11 @@
   - 誰能勾：`vendorCheckMember`（管帳務、又看得到進貨金額的老闆和店長；資料庫 `app.vendor_check_access` 同一套，要一起改）。進貨與庫存、待匯款**不要再放對帳入口**；整月開關沒有了（以前打開的月份，資料庫轉成每一家都勾好）。
   - 補登少的那張：公版 `PurchaseFormScreen(forVendor: (廠商, 月份))` 先帶好；照日報表的店只寫「在日報表補上」。
   - 測試：`test/vendor_ticks_test.dart`，瀏覽器的 `vendor_bill_browser.dart`、`vendor_ledger_browser.dart`、`vendor_quick_payables_browser.dart`、`vendor_purchase_entry_browser.dart`（都從 `payable_manual_note_test.dart` 跑），`saas_nav_test.dart`（點通知）。
+- 每隔幾分鐘看一次的、很長的清單（100 家店壓力測試，2026-12-23，ops 0354～0358；兩家店和公版，畫面沒變）：`lib/data/polling.dart` 兩個小工具，**之後照這兩個寫**。
+  - `StampedLoad`：標題列的交接、小鈴鐺每 2 分鐘先問代號（`handoverStamp`／`notificationStamp`），代號沒變就不重抓整份；問不到（示範版、資料庫還沒 0358）照舊每次重抓。斷線時數字留著。
+  - `readAllPages`：伺服器一次給的列數有上限（最少 1,000），超過的不會說。會超過的清單一頁一頁讀到完，**一定要排好固定順序**；「刪除前下載全部出勤紀錄」（`attendanceExport`）原本只拿得到最早的 1,000 筆。
+  - 提醒的打勾只讀 `HandoverBoard.doneDays`（每個提醒最近一次的那天）：原本固定讀 62 天，指定日期的提醒做完兩個月後會變回沒做。
+  - 測試 `test/polling_test.dart`、`test/badge_poll_test.dart`（瀏覽器）。
 - 上線驗收（2026-12-22，`ui/accept-1222`＋ops 0336～0339）：操作驗收 59 項的畫面、用字調整**只在公版**；程式碼檢查第 7 批裡算錯、存不進去的兩家店一起修。要記得的：
   - 按鈕、標籤、選單的文字樣式要帶字型家族（`theme.dart` 的主題已經帶了）；自己寫 `textStyle` 時漏掉的話，Google 字型還沒下載完整顆按鈕會是空白。
   - 營業時間（ops 0339）：公版可以每天不同、分兩段。**看某一天的營業時間一律用 `StoreHours.partsOn(星期)`**，不要直接拿 `open`／`close`（每天不同時那是最早開門、最晚打烊）。`bookingHoursText` 跟資料庫 `app.booking_hours_text` 同一套，要一起改。

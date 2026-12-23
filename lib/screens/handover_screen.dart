@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 import '../app_state.dart';
 import '../config.dart';
 import '../data/models.dart';
+import '../data/polling.dart';
 import '../data/repository.dart';
 import '../data/shift_marks.dart';
 import '../services/clock.dart';
@@ -31,7 +32,7 @@ class HandoverButton extends StatefulWidget {
 }
 
 class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObserver {
-  HandoverBoard? _board;
+  final _board = StampedLoad<HandoverBoard>();
   Timer? _timer;
   bool _started = false;
 
@@ -65,8 +66,9 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
 
   Future<void> _refresh() async {
     try {
-      final b = await AppScope.of(context).repo.handoverBoard(widget.membership.storeId);
-      if (mounted) setState(() => _board = b);
+      final repo = AppScope.of(context).repo, store = widget.membership.storeId;
+      await _board.refresh(() => repo.handoverStamp(store), () => repo.handoverBoard(store));
+      if (mounted) setState(() {}); // 內容沒變也重畫：可能過了換日時間，數字照新的一天算
     } catch (_) {
       // 沒網路時保留上一次的數字
     }
@@ -80,7 +82,7 @@ class _HandoverButtonState extends State<HandoverButton> with WidgetsBindingObse
   @override
   Widget build(BuildContext context) {
     final me = AppScope.of(context).repo.currentUserId;
-    final b = _board;
+    final b = _board.value;
     final n = b == null ? 0 : b.pendingCount(bizToday()) + b.unreadCount(me);
     final icon = Badge(
       isLabelVisible: n > 0,

@@ -1724,6 +1724,10 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   final _noteStore = <String, String>{'seed-note': 'yc'};
   final _reminderStore = <String, String>{'seed-rem': 'yc'};
   @override
+  Future<String?> handoverStamp(String storeId) async => null; // 示範版不省流量：每次都讀記憶體裡的
+  @override
+  Future<String?> notificationStamp(String storeId) async => null;
+  @override
   Future<HandoverBoard> handoverBoard(
     String storeId, {
     bool withSchedule = false,

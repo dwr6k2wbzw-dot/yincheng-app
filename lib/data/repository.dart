@@ -571,6 +571,9 @@ abstract class Repository {
 
   // 交接事項與工作提醒（同店成員可看、可寫交接、可打勾；提醒只有老闆／店長能建立）
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false});
+  /// ops 0358：交接・提醒有沒有變。回一串代號，內容變了代號才會變；標題列每 2 分鐘先問這個，沒變就不重抓整份。
+  /// null＝不知道（示範版、資料庫還沒更新），照舊整份重抓
+  Future<String?> handoverStamp(String storeId);
   Future<void> addHandover(String storeId, String body, List<String> items, Uint8List? jpeg,
       {bool important = false, HandoverFor target = HandoverFor.none}); // 0060：可帶打勾清單；0079：重要→發 LINE；0199：給誰、哪一班
   Future<void> setHandoverResolved(String noteId, bool resolved);
@@ -607,6 +610,7 @@ abstract class Repository {
 
   // App 內通知（小鈴鐺，0042）：最近 30 天、最多 50 則，不含自己做的事
   Future<NotificationFeed> notifications(String storeId);
+  Future<String?> notificationStamp(String storeId); // ops 0358：小鈴鐺有沒有變，用法同 handoverStamp
   Future<List<AppNotification>> reservationEvents(String storeId); // 0062：新訂位、取消、改人數（「今日訂位」卡片用）
   Future<void> markNotificationsSeen(String storeId);
 
