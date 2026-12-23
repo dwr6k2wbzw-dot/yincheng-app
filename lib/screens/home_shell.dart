@@ -133,8 +133,8 @@ class _HomeShellState extends State<HomeShell> with SingleTickerProviderStateMix
       page = PayablesScreen(membership: m);
     } else if (what == 'plan' && owner) {
       page = PlanScreen(membership: m);
-    } else if (what == 'community') {
-      page = CommunityScreen(membership: m);
+    } else if (what == 'community' || what.startsWith('community:')) {
+      page = CommunityScreen(membership: m, push: what.split(':').skip(1).firstOrNull ?? '');
     } else if (what == 'docs') {
       page = StoreDocsScreen(membership: m);
     } else if (what.startsWith('reservations')) {

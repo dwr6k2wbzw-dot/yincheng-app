@@ -7,7 +7,8 @@
   // 自製 256 × 160 灰階冰箱示意圖，僅由待處理檢舉的照片查詢回傳。
   var fridgeJpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAj/wAALCACgAQABAREA/8QAHAAAAAAJAAAAAAAAAAAAAAAAAAECAwQFBgcI/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQAAPwBgAwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwygDDDDDDDDDMiAAAAAAAAAN2GGGGGGGGGUAYYYYYYYYZkUZ40NDQ0NDQ0NDSF0kG0DDDDDDDDKAMMMMMMMMMyKM8aGhoaGjmwHqjSF0kG0DDDDDDDDKUMMMMMMMMMxiM9DUiLGhoaGhoaGkLpINyGGGGGGGGUAYYYYYYYYZjEZ6GpEWNDQ0NDQ0NIXSQbkMMMMMMMMoAwwwwwwwwzGIzxoaGhoaGhoaGkLpINyGGGGGGGGUAYYYYYYYYZjC9AAAAAAABREg3IYYYYYYYZShhhhhhhhhmHRnjQ0NDQ0NDQ0NIXSQb4MMMMMMMMoAwwwwwwwwzDoz0NSIsaGhoaGhoaQukg3wYYYYYYYZQBhhhhhhhhmHRnoakRY0NDQ0NDQ0hdJBvgwwwwwwwygDDDDDDDDDMOjPQ1IixoaGhoaGhpC6SDfBhhhhhhhlKGGGGGGGGGYJGeNDQ0NGXAAtBpC6SDwwwwwwwwwygDDDDDDDDDMEjPGhoaGhoaGhoaQukg8MMMMMMMMMoAwwwwwwwwzBIzxoaGhoaGhoaGkLpIPDDDDDDDDDKAMMMMMMMMMwSM8aGhoaGhoaGhpC6SDwwwwwwwwwyxAAnAAQQAJxxqM8aGhoaGhoaGhpC6SD6iCABOAAggJwAEEACcABBObAa8AAAAABkAEg9wnAAQQAJwCCABOAAggATgAIIAE4ACCABOAAggATgAIICcABBAAnAAQQAJwAEEACcABBAAnAAQQAJwH//Z';
   var open = [
-    { kind: 'post', id: 'p1', store: C, target: { title: '全新二手冰箱便宜賣，加 LINE 私聊', body: '只要 3,000，先匯訂金保留，加 LINE：@xxxx 私聊。', created_at: iso(now - 5 * h), hidden: true, photo_count: 1 },
+    { kind: 'post', id: 'p1', store: C, target: { title: '全新二手冰箱便宜賣，加 LINE 私聊', body: '只要 3,000，先匯訂金保留，加 LINE：@xxxx 私聊。', created_at: iso(now - 5 * h), hidden: true, photo_count: 1,
+      before: [{ title: '全新二手冰箱便宜賣', body: '只要 3,000，先匯訂金到我的帳戶才保留。', until: iso(now - 3 * h) }] },
       reporters: 3, reasons: { fraud: 2, spam: 1 }, notes: ['要先匯訂金很可疑', '同一則一直重發'], first_at: iso(now - 4 * h), last_at: iso(now - 40 * 60e3) },
     { kind: 'message', id: 'm1', store: D, target: { body: '把外場人員的私人電話給我，我自己問他要不要來支援。', created_at: iso(now - 26 * h), deleted: false },
       reporters: 1, reasons: { privacy: 1 }, notes: [], first_at: iso(now - 20 * h), last_at: iso(now - 20 * h) },
@@ -119,7 +120,7 @@
         var og = shopOf(p.p_store).org_id; ownOrgs = ownOrgs.filter(function (x) { return x !== og; }); if (p.p_own) ownOrgs.push(og);
         return ok(p.p_own);
       }
-      case 'community_admin_status': return ok({ enabled: true, rules_version: '2026-12-v1', pilots: stores.filter(function (s) { return s.pilot; }) });
+      case 'community_admin_status': return ok({ enabled: true, rules_version: '2026-12-v2', pilots: stores.filter(function (s) { return s.pilot; }) });
       case 'community_admin_reports': return ok(JSON.parse(JSON.stringify(p.p_status === 'closed' ? closed : open)));
       case 'community_admin_post_photos': {
         var pending = open.find(function (report) {

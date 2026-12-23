@@ -258,7 +258,11 @@ class _StoreDocAskScreenState extends State<StoreDocAskScreen> {
       final a = widget.assistant
           ? await _repo.askAssistant(widget.membership.storeId, text, history,
               routes: _settings && !_helpOnly ? ['booking', if (_shiftOk) 'shift', 'fix'] : const [],
-              help: _settings ? helpForAi(pos: AppScope.of(context).isPosMode(widget.membership.storeId)) : null,
+              help: _settings
+                  ? helpForAi(
+                      pos: AppScope.of(context).isPosMode(widget.membership.storeId),
+                      community: AppScope.of(context).community.available)
+                  : null,
               screen: _settings ? widget.screen : null,
               tickets: _settings && !_helpOnly,
               images: [for (final i in images) assistantImage(i)],
