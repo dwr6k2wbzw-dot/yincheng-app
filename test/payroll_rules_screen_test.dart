@@ -191,6 +191,29 @@ void main() {
     });
   });
 
+  testWidgets('自己加一筆自提：自動的馬上不扣，不會扣兩次；拿掉就改回自動算', (tester) async {
+    final repo = _Repo();
+    await openEdit(tester, repo, _monthly);
+    final add = find.widgetWithText(TextButton, '自己加一個支出項目');
+    await tester.scrollUntilVisible(add, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(add);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextField, '項目名稱'), '勞退自提');
+    await tester.enterText(find.widgetWithText(TextField, '金額'), '1000');
+    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, '新增'));
+    await tester.pumpAndSettle();
+    expect(find.text('實際入帳金額 \$19,400'), findsOneWidget); // 20,400−1,000，不是再扣 1,162
+    expect(field('勞退自提'), findsNothing);
+    final remove = find.byTooltip('拿掉「勞退自提」');
+    await tester.ensureVisible(remove);
+    await tester.pumpAndSettle();
+    await tester.tap(remove);
+    await tester.pumpAndSettle();
+    expect(find.text('實際入帳金額 \$19,238'), findsOneWidget);
+    expect(text(tester, '勞退自提'), '1162');
+  });
+
   group('時薪：選了國定假日怎麼算，加給的時數跟著換', () {
     testWidgets('不加發：少 8 小時的加倍，超過 8 小時照平日加班', (tester) async {
       final repo = _Repo();

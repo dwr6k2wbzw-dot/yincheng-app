@@ -166,6 +166,10 @@
   - 這個 repo 公開：Actions 的附件、紀錄誰都看得到。工作之間傳店家的內容要先加密（`claude-change.yml` 的 `SEAL_KEY`），紀錄不印內容。
   - 套件和 Flutter 固定版本：`pubspec.lock` 進 repo，5 個 workflow 寫 `flutter-version`；要升級時一起改、跑完檢查再上。外部動作（`subosito/flutter-action`）鎖定到 commit。
   - LINE 群組問得到什麼（ops 0350）：公版 `lineGroupScopeText`（`lib/data/line_bind.dart`）要跟資料庫 `line_ai_query` 一致。
+- 薪資：在職天數、國定假日上班、時薪日薪的加班、勞退自提（老闆 2026-12-23，ops 0360，兩家店和公版）：算法在 `lib/data/payroll.dart`（`payrollTotal`、`classifyPayDays`、`payrollPensionDue`），跟資料庫 `tests/360_payroll_rules.sql` 同一組數字，改一邊要改另一邊；示範版照同一套（`demo_repository.dart` 的 `_payDraft`）。
+  - 國定假日上班加倍還是不加發由店家選（薪資頁、設定 → 薪資設定 `askPayrollHoliday`，月薪和時薪日薪分開），修改頁每一天可以單獨選或調到別天。**老闆：畫面、薪資單不放國定假日的提醒或說明，給店家自行決定，之後也不要加。**
+  - 重新帶入、發布前的比對（`payroll_review.dart`）多了月薪的在職天數、國定假日加發，和勞退自提。
+  - 測試 `payroll_rules_test`、`payroll_rules_screen_test`（瀏覽器）；PR 檢查也跑 `payroll_screen_test`。
 - App 內「功能許願」（2026-10-27）：`.github/workflows/claude-change.yml` 由 Supabase Edge Function 派工，Claude 依 `tool/change_request/prompt.md` 修改，結果放 `cr/<代號>` 分支＋PR＋預覽 `…/preview/<代號>/`；只有老闆在 App 按「上線」才合併。**不要直接在 GitHub 合併 cr/ 開頭的 PR。**
 
 ## UI UX Pro Max（只在本專案）

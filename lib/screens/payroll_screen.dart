@@ -71,7 +71,7 @@ String _noBreak(String s) => s.replaceAll(' ', '\u00A0').runes.map(String.fromCh
 /// 載入的結果和它是哪個月份綁在一起：切月時畫面上還是舊月份的資料，所有操作都用這個 month，不用 [_PayrollScreenState._month]
 /// estimate：薪資預估（ops 0129）；讀不到（例如資料庫還沒更新）＝null，不影響其他部分
 /// insured（公版，修改清單 #59）：每個人在員工資料填的投保級距（勞健保試算用；讀不到＝null，不試算）
-/// pensions（ops 0360）：每個人現在的勞退自提（整個月的金額），發布前比草稿用；讀不到＝null，不比
+/// pensions（ops 0360）：每個人現在的勞退自提（整個月的金額），發布前比草稿用；讀不到的人不在裡面，不比
 typedef _MonthData = ({
   DateTime month,
   PayrollSettings settings,
@@ -80,7 +80,7 @@ typedef _MonthData = ({
   PayrollEstimate? estimate,
   ShiftPlanDraft? plan,
   Map<String, double?>? insured,
-  Map<String, double?>? pensions,
+  Map<String, double?> pensions,
 });
 
 /// 這次打開 App 已經自動重新帶入過的月份（店-年-月）
@@ -109,11 +109,10 @@ class _PayrollScreenState extends State<PayrollScreen> {
       repo.payrollMonth(_store, m),
       repo.payrollEstimate(_store, m).then<PayrollEstimate?>((v) => v, onError: (_) => null),
       repo.shiftPlanDraft(_store, m).catchError((_) => null),
-      // 公版：這個月適用的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）；讀不到不影響其他部分
-      if (widget.insuranceCalc)
-        repo.storePayRates(_store).then<Map<String, PayRate?>?>(
-            (v) => {for (final e in v.entries) e.key: payRateOn(e.value, m)},
-            onError: (_) => null),
+      // 這個月適用的薪率：公版的投保級距（勞健保試算；照薪率歷史挑，不拿最新的，Codex P2）、勞退自提；讀不到不影響其他部分
+      repo.storePayRates(_store).then<Map<String, PayRate?>?>(
+          (v) => {for (final e in v.entries) e.key: payRateOn(e.value, m)},
+          onError: (_) => null),
     ]);
     final settings = r[0] as PayrollSettings;
     var report = r[1] as PayrollReport;
@@ -150,7 +149,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
         estimate = again[2] as PayrollEstimate?;
       } catch (_) {} // 帶不進去（沒有權限、只能看）就照原本的顯示
     }
-    final rates = r.length > 5 ? r[5] as Map<String, PayRate?>? : null;
+    final rates = r[5] as Map<String, PayRate?>?;
     return (
       month: m,
       settings: settings,
@@ -159,10 +158,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
       rows: fullTimeFirst(rows, (x) => x.kind == 'full', group: (x) => (x.missingRate, x.exempt)),
       estimate: estimate,
       plan: r[4] as ShiftPlanDraft?,
-      insured: rates?.map((k, v) => MapEntry(k, v?.insuredSalary)),
-      pensions: rates == null
-          ? null
-          : {for (final x in rows) x.personId: pensionSelfMonth(m, rates[x.personId], fullTime: x.kind == 'full')},
+      insured: widget.insuranceCalc ? rates?.map((k, v) => MapEntry(k, v?.insuredSalary)) : null,
+      // 看不到薪率的人不列（不比）
+      pensions: {
+        for (final x in rows)
+          if (rates?[x.personId] case final rate?) x.personId: pensionSelfMonth(m, rate, fullTime: x.kind == 'full')
+      },
     );
   }
 
@@ -237,7 +238,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     for (final e in d.estimate?.counted ?? const <PayrollEstimateRow>[])
       'shift-${e.personId}': (e.payType, e.rate, e.schedHours, e.schedDays, e.schedPaidDays, e.untimed,
           e.schedLsa?.toJson().toString(), e.payType == 'monthly' ? (e.days, e.lsaExtra) : null,
-          d.pensions?[e.personId]),
+          d.pensions[e.personId]),
   };
 
   List<PayrollChange> _changesOf(_MonthData d) =>
@@ -751,11 +752,11 @@ class _PayrollScreenState extends State<PayrollScreen> {
   }
 
   Future<void> _editRow(DateTime month, PayrollRow r, String? companyName, PayrollEstimateRow? sched,
-      Map<String, double?>? insured, {bool editInsurance = false}) async {
+      Map<String, double?>? insured, double? pension, {bool editInsurance = false}) async {
     final changed = await Navigator.of(context).push<bool>(MaterialPageRoute(
         builder: (_) => PayrollEditScreen(
             membership: widget.membership, month: month, row: r, companyName: companyName,
-            sched: sched, insuranceCalc: insured != null, insured: insured?[r.personId],
+            sched: sched, insuranceCalc: insured != null, insured: insured?[r.personId], pension: pension,
             editInsurance: editInsurance)));
     if (changed == true) markOverviewDataChanged();
     if (changed == true && mounted) _reload();
@@ -771,7 +772,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
           key: ValueKey('pay-fix-$action-${r.personId}'),
           onPressed: locked ? null : () => insurance
               ? _editRow(d.month, r, d.settings.companyName,
-                  d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, editInsurance: true)
+                  d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, d.pensions[r.personId],
+                  editInsurance: true)
               : _fixRate(d, r),
           child: Text('${r.name}・$action'),
         ),
@@ -1027,7 +1029,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
 
   /// 已發布的月份不在這裡改應計薪名單（要改先重新開啟）
   Widget _row(DateTime month, PayrollRow r, bool locked, bool published, String? companyName, PayrollEstimateRow? sched,
-      Map<String, double?>? insured) {
+      Map<String, double?>? insured, double? pension) {
     if (r.hidden) {
       return ListTile(
         contentPadding: EdgeInsets.zero,
@@ -1076,7 +1078,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
           : r.missingRate || r.exempt
               // 還沒有這個月的薪資列：沒東西可改，老闆可以設／取消不計薪
               ? (_owner && !published ? () => _setExempt(r.personId, r.name, !r.exempt) : null)
-              : () => _editRow(month, r, companyName, sched, insured),
+              : () => _editRow(month, r, companyName, sched, insured, pension),
     );
   }
 
@@ -1139,7 +1141,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
                 const SizedBox(height: 8),
                 for (final r in d.rows)
                   _row(d.month, r, locked, d.report.published, d.settings.companyName,
-                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured),
+                      d.estimate?.rows.where((e) => e.personId == r.personId).firstOrNull, d.insured, d.pensions[r.personId]),
               ],
             ]);
           },
@@ -1158,7 +1160,8 @@ class PayrollEditScreen extends StatefulWidget {
       this.sched,
       this.insuranceCalc = false,
       this.editInsurance = false,
-      this.insured});
+      this.insured,
+      this.pension});
   final bool editInsurance;
   final Membership membership;
   final DateTime month;
@@ -1169,6 +1172,8 @@ class PayrollEditScreen extends StatefulWidget {
   /// 勞健保照投保級距試算（修改清單 #59，只在公版）；[insured]＝員工資料填的投保級距（沒填＝null）
   final bool insuranceCalc;
   final double? insured;
+  /// 員工資料的自提率算出來的勞退自提（整個月）：拿掉自己加的那一筆時改回用這個（ops 0360）
+  final double? pension;
   @override
   State<PayrollEditScreen> createState() => _PayrollEditScreenState();
 }
@@ -1527,12 +1532,24 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
   // ---- 在職天數、勞退自提（ops 0360）----
   /// 現在用來算的在職天數（null＝整個月）；留空＝自動算的
   double? get _empNow {
+    // 時薪只有自提會用到，不能在這裡改
+    if (r.payType != 'monthly') return r.employedDays ?? ((widget.sched?.days ?? 0) == 0 ? null : widget.sched!.days);
     final v = _parse(_emp) ?? r.empDays;
     return v == null || (r.empDays == null && v >= 30) ? null : v;
   }
 
-  bool get _hasPension => r.payType != 'daily' && (r.pensionMonth != null || r.pensionOverride != null);
-  double get _penAuto => payrollPensionDue(r.payType, month: r.pensionMonth, empDays: _empNow);
+  /// 整個月的自提：自己加了一筆自提的支出就不自動扣，拿掉了改回自動（資料庫存檔時也一樣）
+  double? get _penMonth => hasSelfPensionItem(_items)
+      ? null
+      : (hasSelfPensionItem(r.extras.items) ? widget.pension : r.pensionMonth);
+  bool get _hasPension => r.payType != 'daily' && (_penMonth != null || r.pensionOverride != null || _penManual);
+  double get _penAuto => payrollPensionDue(r.payType, month: _penMonth, empDays: _empNow);
+
+  /// 加、拿掉自己填的項目
+  void _changeItems(void Function() change) => setState(() {
+        change();
+        if (!_penManual) _pen.text = _fmt(_penAuto);
+      });
   double get _penNow => !_hasPension ? 0 : (_penManual ? _parse(_pen) ?? 0 : _penAuto);
 
   /// 跟打開時不一樣的才存
@@ -1902,7 +1919,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
     );
     name.dispose();
     amount.dispose();
-    if (item != null && mounted) setState(() => _items.add(item));
+    if (item != null && mounted) _changeItems(() => _items.add(item));
   }
 
   /// 自訂項目（收入或支出那一邊）：每一項可以拿掉；最多 [payItemsMax] 項
@@ -1914,7 +1931,7 @@ class _PayrollEditScreenState extends State<PayrollEditScreen> {
               Text(income ? ntd(i.amount) : ntdLess(i.amount)),
               IconButton(
                   tooltip: '拿掉「${i.label}」',
-                  onPressed: () => setState(() => _items.remove(i)),
+                  onPressed: () => _changeItems(() => _items.remove(i)),
                   icon: const Icon(Icons.close, size: 20)),
             ]),
         Align(

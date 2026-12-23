@@ -399,6 +399,15 @@ void main() {
       expect((await read(repo, p.personId)).gross, auto + r.pensionSelf);
       await save(const PayrollAdjust(setPension: true));
       expect((await read(repo, p.personId)).gross, auto);
+      // 自己加一筆：存檔當下自動的就不扣；拿掉就改回自動
+      final due = r.pensionSelf;
+      Future<double?> items(List<PayItem> list) => repo.savePayrollEntry('yc', p.personId, sep, otHours: r.otHours,
+          otHours2: r.otHours2, bonus: r.bonus,
+          extras: PayExtras(attendanceBonus: r.extras.attendanceBonus, laborIns: r.extras.laborIns, healthIns: r.extras.healthIns,
+              dependentsIns: r.extras.dependentsIns, incomeTax: r.extras.incomeTax, cashPaid: r.extras.cashPaid, items: list));
+      expect(await items([...r.extras.items, const PayItem(income: false, label: '勞退自提', amount: 1000)]), auto + due - 1000);
+      expect((await read(repo, p.personId)).pensionMonth, isNull);
+      expect(await items(r.extras.items), auto);
     });
   });
 }

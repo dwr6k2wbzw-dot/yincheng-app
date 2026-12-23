@@ -9987,9 +9987,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
             ? const PayExtras(laborIns: 277, healthIns: 172)
             : const PayExtras());
     // 自提：自己已經加了一筆自提的支出就不再自動扣（同 ops 0360）
-    final self = ex.items.any((x) => !x.income && (x.label.contains('自提') || x.label.contains('勞退')))
-        ? null
-        : pensionSelfMonth(month, rate, fullTime: p.kind == 'full');
+    final self = hasSelfPensionItem(ex.items) ? null : pensionSelfMonth(month, rate, fullTime: p.kind == 'full');
     return _payCalc(
       PayrollRow(
         personId: p.id,
@@ -10457,6 +10455,18 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     if (r.payType == 'daily' &&
         ex.laborIns + ex.healthIns + ex.dependentsIns != 0)
       throw Exception('message: 日薪制不扣勞健保,');
+    // 自己加了一筆自提：自動的馬上不扣；拿掉了就馬上自動算（同資料庫 0360）
+    var penMonth = r.pensionMonth, empAuto = r.empDays;
+    if (r.payType != 'daily' && hasSelfPensionItem(ex.items) != hasSelfPensionItem(r.extras.items)) {
+      penMonth = hasSelfPensionItem(ex.items)
+          ? null
+          : pensionSelfMonth(month, _rateFor(personId, month), fullTime: r.kind == 'full');
+      if (r.payType == 'hourly') {
+        empAuto = penMonth == null
+            ? null
+            : (await _payInput(storeId, month, await shiftMonth(storeId, month), personId)).emp.days;
+      }
+    }
     // 跟自動算的一樣＝不算手動改（同資料庫 0360）
     var emp = r.empDaysOverride;
     if (adjust != null && adjust.setEmpDays) {
@@ -10467,7 +10477,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
     var self = r.pensionOverride;
     if (adjust != null && adjust.setPension) {
       final v = adjust.pension;
-      self = v == null || v == payrollPensionDue(r.payType, month: r.pensionMonth, empDays: emp ?? r.empDays) ? null : v;
+      self = v == null || v == payrollPensionDue(r.payType, month: penMonth, empDays: emp ?? empAuto) ? null : v;
     }
     final n = _payCalc(
       PayrollRow(
@@ -10505,9 +10515,9 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
         lsaAuto: auto,
         lsaDays: autoDays,
         lsaManual: auto == null ? r.lsaManual : !lh.sameAs(auto),
-        empDays: r.empDays,
+        empDays: empAuto,
         empDaysOverride: emp,
-        pensionMonth: r.pensionMonth,
+        pensionMonth: penMonth,
         pensionOverride: self,
         holidays: hols,
         payDays: r.payDays,

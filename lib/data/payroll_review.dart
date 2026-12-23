@@ -67,9 +67,7 @@ List<PayrollChange> payrollScheduleChanges(List<PayrollRow> rows, PayrollEstimat
 /// 現在帶入的話，整個月的自提會是多少。自己加了一筆自提的支出就不自動扣（同 ops 0360）
 double? _pensionNow(PayrollRow r, Map<String, double?>? pensions) {
   if (pensions == null || !pensions.containsKey(r.personId)) return r.pensionMonth;
-  return r.extras.items.any((x) => !x.income && (x.label.contains('自提') || x.label.contains('勞退')))
-      ? null
-      : pensions[r.personId];
+  return hasSelfPensionItem(r.extras.items) ? null : pensions[r.personId];
 }
 
 /// 月薪的草稿跟現在算的不一樣：在職天數、國定假日加發、勞退自提（ops 0360）。手動改過的不比

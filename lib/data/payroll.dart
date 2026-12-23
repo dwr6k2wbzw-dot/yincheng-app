@@ -65,6 +65,10 @@ double payrollPartCut(String payType, double base, double? empDays) =>
 double _dailyOt(String payType, String otMode, double otRate, double hours) =>
     payType == 'daily' && otMode == 'fixed' ? hours * otRate : 0;
 
+/// 店家自己加了一筆自提的支出（名稱有「自提」或「勞退」）：有的話就不再自動扣（同資料庫 app.payroll_has_self_item）
+bool hasSelfPensionItem(Iterable<PayItem> items) =>
+    items.any((x) => !x.income && (x.label.contains('自提') || x.label.contains('勞退')));
+
 /// 這個月代扣的勞退自提：手動填的優先；不然整個月的金額照在職天數（同資料庫 app.payroll_pension_due）
 double payrollPensionDue(String payType, {double? month, double? override, double? empDays}) {
   if (payType == 'daily') return 0;
