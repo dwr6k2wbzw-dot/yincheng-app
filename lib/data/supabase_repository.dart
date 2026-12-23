@@ -1839,19 +1839,6 @@ class SupabaseRepository implements Repository {
   @override
   Future<String?> notificationStamp(String storeId) => _stamp('notification_stamp', storeId);
 
-  /// 提醒和打勾（打勾只讀 [HandoverBoard.doneDays] 那幾天的）
-  Future<(List<WorkReminder>, List<ReminderDone>)> _remindersWithDone(String storeId, DateTime today) async {
-    final rows = await _db.from('work_reminders').select().eq('store_id', storeId).order('created_at');
-    final reminders = rows.map(WorkReminder.fromRow).toList();
-    final days = [for (final d in HandoverBoard.doneDays(reminders, today)) _day.format(d)];
-    final done = <ReminderDone>[];
-    for (var i = 0; i < days.length; i += 200) { // 指定日期的提醒會越積越多，分批問，網址才不會太長
-      final part = await _db.from('reminder_done').select().eq('store_id', storeId).inFilter('occurrence', days.skip(i).take(200).toList());
-      done.addAll(part.map(ReminderDone.fromRow));
-    }
-    return (reminders, done);
-  }
-
   @override
   Future<HandoverBoard> handoverBoard(String storeId, {bool withSchedule = false}) async {
     final today = bizToday();
@@ -1866,7 +1853,7 @@ class SupabaseRepository implements Repository {
       // ops 0265：改寫紀錄；資料庫還沒有這張表就照舊讀（PGRST200＝找不到關聯）
       withFor('$cols, handover_revisions(old_body, old_items, edited_name, edited_at)').catchError(
           (Object e) => e is PostgrestException && e.code == 'PGRST200' ? withFor(cols) : Future<dynamic>.error(e)),
-      _remindersWithDone(storeId, today),
+      loadReminders(_db.rest, storeId, today),
       if (withSchedule) shiftMonth(storeId, today),
     ]);
     final notes = (r[0] as List).map((x) => HandoverNote.fromRow(x as Map<String, dynamic>)).toList();

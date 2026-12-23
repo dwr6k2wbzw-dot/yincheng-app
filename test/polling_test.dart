@@ -1,6 +1,11 @@
 // 100 家店壓力測試（2026-12-23）找到的：清單超過 1,000 列會不出聲地少掉、每 2 分鐘整份重抓太浪費、
 // 指定日期的提醒做完 62 天後會變回沒做
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestClient;
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/polling.dart';
 
@@ -111,6 +116,49 @@ void main() {
       final b = HandoverBoard(const [], list, {for (final d in rows) d.key: d}, const [], const {});
       expect([for (final x in b.todayItems(today)) x.$1.id], ['每天']);
       expect(b.pendingCount(today), 1);
+    });
+
+    test('指定日期的提醒做了 300 個、每天還有 6 個：勾超過 1,000 筆也讀得完，不會有做完的變回沒做（Codex P2）', () async {
+      String d(DateTime x) => '${x.year}-${'${x.month}'.padLeft(2, '0')}-${'${x.day}'.padLeft(2, '0')}';
+      final due = [for (var i = 1; i <= 300; i++) DateTime(2026, 12, 23 - i)];
+      Map<String, Object?> reminder(String id, String repeat, [DateTime? day]) => {
+            'id': id, 'title': id, 'repeat': repeat, 'due_date': day == null ? null : d(day), 'start_date': '2025-01-01',
+            'active': true, 'created_at': '2025-01-01T00:00:00Z', //
+          };
+      Map<String, Object?> mark(String id, DateTime day) =>
+          {'reminder_id': id, 'occurrence': d(day), 'done_by': 'u', 'done_name': '陳小安', 'done_at': '2026-12-01T00:00:00Z'};
+      final marks = [
+        for (final (i, x) in due.indexed) mark('once${'$i'.padLeft(3, '0')}', x),
+        for (var k = 0; k < 6; k++) ...[for (final x in due) mark('daily$k', x)],
+      ]..sort((a, b) => '${b['reminder_id']}${b['occurrence']}'.compareTo('${a['reminder_id']}${a['occurrence']}'));
+      var longest = 0;
+      final client = MockClient((req) async {
+        final q = req.url.queryParameters;
+        expect(q['store_id'], 'eq.store-a');
+        if ('${req.url}'.length > longest) longest = '${req.url}'.length;
+        List rows;
+        if (req.url.path == '/work_reminders') {
+          rows = [
+            for (final (i, x) in due.indexed) reminder('once${'$i'.padLeft(3, '0')}', 'once', x),
+            for (var k = 0; k < 6; k++) reminder('daily$k', 'daily'),
+          ];
+        } else {
+          expect(req.url.path, '/reminder_done');
+          expect(q['order'], startsWith('reminder_id.desc'), reason: '要有固定順序，頁跟頁之間才不會漏');
+          final days = q['occurrence']!;
+          final from = int.parse(q['offset'] ?? '0');
+          rows = [for (final m in marks) if (days.contains('${m['occurrence']}')) m].skip(from).take(1000).toList(); // 伺服器一次最多給 1,000
+        }
+        return http.Response.bytes(utf8.encode(jsonEncode(rows)), 200, request: req, headers: {'content-type': 'application/json'});
+      });
+      final db = PostgrestClient('https://demo.invalid', httpClient: client);
+      final (reminders, done) = await loadReminders(db, 'store-a', today);
+      await db.dispose();
+      client.close();
+      expect(done.length, 300 * 7);
+      final b = HandoverBoard(const [], reminders, {for (final x in done) x.key: x}, const [], const {});
+      expect([for (final x in b.todayItems(today)) x.$1.id], unorderedEquals([for (var k = 0; k < 6; k++) 'daily$k']), reason: '只剩今天要做的六個');
+      expect(longest, lessThan(4000), reason: '網址太長會被擋');
     });
   });
 }
