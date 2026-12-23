@@ -3755,7 +3755,7 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
       storeId == 'yc' && !_moneyLimited(storeId) ? 5000 : null;
 
   @override
-  Future<DateTime> businessDate(String storeId) async => bizToday(); // 台北時間，不用手機時間（手機在別的時區，會跟收錢那天差一天）
+  Future<DateTime> businessDate(String storeId) async => bizToday(); // 台北時間，跟結帳記的日子同一個（原本看手機時間，手機不在台灣就對不起來）
 
   @override
   Future<List<CostCategory>> costCategories() async =>
