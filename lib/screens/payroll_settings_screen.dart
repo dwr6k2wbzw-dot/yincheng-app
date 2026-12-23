@@ -36,13 +36,13 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                       contentPadding: EdgeInsets.zero,
                       value: 'fixed',
                       title: Text('固定時薪'),
-                      subtitle: Text('僅月薪制適用。時薪、日薪不另計加班及假日加給。')),
+                      subtitle: Text('月薪、日薪的加班照這個時薪算，時薪的人照自己的時薪。國定假日不另外加。')),
                   RadioListTile(
                       contentPadding: EdgeInsets.zero,
                       value: 'lsa',
                       title: Text('依勞基法計算'),
                       subtitle: Text('月薪÷240，每次前 2 小時 ×1.34、第 3 小時起 ×1.67；'
-                          '時薪、日薪的人也照勞基法算平日加班、休息日、國定假日加倍')),
+                          '時薪、日薪的人也照勞基法算平日加班、休息日')),
                 ]),
               ),
               if (mode == 'fixed')
@@ -80,6 +80,60 @@ Future<({String mode, double rate})?> askPayrollOvertime(
   final r = double.tryParse(rate.text.trim());
   if (ok != true || (mode == 'fixed' && (r == null || r <= 0))) return null;
   return (mode: mode, rate: mode == 'fixed' ? r! : s.otRate);
+}
+
+/// 國定假日上班加倍還是不加發（ops 0360）；按儲存回傳選好的，取消回 null。薪資頁、設定 → 薪資設定共用
+Future<({String monthly, String hourly})?> askPayrollHoliday(
+    BuildContext context, PayrollSettings s) async {
+  var monthly = s.holMonthly, hourly = s.holHourly;
+  Widget row(String label, String key, String value, void Function(String) set) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label),
+          const SizedBox(height: 6),
+          SizedBox(
+            width: double.infinity,
+            child: SegmentedButton<String>(
+              key: Key(key),
+              showSelectedIcon: false,
+              segments: const [
+                ButtonSegment(value: 'double', label: Text('加倍發')),
+                ButtonSegment(value: 'none', label: Text('不加發')),
+              ],
+              selected: {value},
+              onSelectionChanged: (v) => set(v.first),
+            ),
+          ),
+        ]),
+      );
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (d) => StatefulBuilder(
+      builder: (d, set) => AlertDialog(
+        title: const Text('國定假日上班'),
+        content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              row('月薪的人', 'hol-monthly', monthly, (v) => set(() => monthly = v)),
+              row('時薪、日薪的人', 'hol-hourly', hourly, (v) => set(() => hourly = v)),
+              Text('個別的人可以在他的薪資裡單獨改。未發布的月份需按「照班表自動帶入薪資」重算。',
+                  style: TextStyle(
+                      color: AppColors.muted, fontSize: AppType.caption)),
+            ]),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(d, false),
+              child: const Text('取消')),
+          FilledButton(
+              onPressed: () => Navigator.pop(d, true),
+              child: const Text('儲存')),
+        ],
+      ),
+    ),
+  );
+  return ok == true ? (monthly: monthly, hourly: hourly) : null;
 }
 
 /// 薪資單抬頭（公司登記全名）的視窗；按儲存回傳填的（空白＝改回店名），取消回 null
@@ -200,6 +254,22 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                                   '已儲存加班費算法');
                             },
                           ),
+                          if (s.otMode == 'lsa')
+                            ListTile(
+                              key: const Key('payset-holiday'),
+                              enabled: !_busy,
+                              title: const Text('國定假日上班'),
+                              subtitle: Text(s.holidayLabel),
+                              trailing: const Icon(Icons.chevron_right),
+                              onTap: () async {
+                                final v = await askPayrollHoliday(context, s);
+                                if (v == null) return;
+                                await _save(
+                                    () => repo.setPayrollHoliday(
+                                        store, v.monthly, v.hourly),
+                                    '已儲存國定假日的算法');
+                              },
+                            ),
                         ])),
                       ),
                       const SizedBox(height: 8),

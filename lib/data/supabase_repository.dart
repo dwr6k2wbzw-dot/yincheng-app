@@ -4935,6 +4935,10 @@ class SupabaseRepository implements Repository {
       _db.rpc('payroll_set_overtime', params: {'p_store': storeId, 'p_mode': mode, 'p_rate': rate});
 
   @override
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly) =>
+      _db.rpc('payroll_set_holiday', params: {'p_store': storeId, 'p_monthly': monthly, 'p_hourly': hourly});
+
+  @override
   Future<int> preparePayroll(String storeId, DateTime month) async {
     // 舊資料庫仍可讀取薪資，但不能退回打卡版的帶入，否則畫面與實際計薪來源不同。
     try {
@@ -4972,7 +4976,8 @@ class SupabaseRepository implements Repository {
   @override
   Future<double?> savePayrollEntry(String storeId, String personId, DateTime month,
       {double? days, double? hours, double otHours = 0, double otHours2 = 0, double bonus = 0, double insurance = 0,
-      double deduction = 0, PayExtras? extras, LsaHours? lsa, String? note, String? reason, String? expectUpdatedAt}) async {
+      double deduction = 0, PayExtras? extras, LsaHours? lsa, PayrollAdjust? adjust, String? note, String? reason,
+      String? expectUpdatedAt}) async {
     final Object? v;
     try {
       v = await _db.rpc('payroll_save_entry', params: {
@@ -4989,7 +4994,8 @@ class SupabaseRepository implements Repository {
       'p_reason': reason,
       'p_deduction': deduction,
       // ops 0283：勞基法的七格併進 p_more；沒送的格子資料庫不動（固定時薪的店不送）
-      if (extras != null || lsa != null) 'p_more': {...?extras?.toJson(), ...?lsa?.toJson()},
+      if (extras != null || lsa != null || adjust != null)
+        'p_more': {...?extras?.toJson(), ...?lsa?.toJson(), ...?adjust?.toJson()},
       // 打開時的版本：之後被別人改過（核准加班、補登）就不存（ops 0308，GPT CR-HR-03）
       if (expectUpdatedAt != null) 'p_expect_updated_at': expectUpdatedAt,
       });

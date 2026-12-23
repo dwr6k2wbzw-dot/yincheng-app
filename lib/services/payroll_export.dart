@@ -69,7 +69,10 @@ class PayrollExport {
   static String qtyOf(PayrollRow r) => switch (r.payType) {
         'daily' => '${_q(r.days ?? 0)} 天',
         'hourly' => '${_q(r.hours ?? 0)} 小時',
-        _ => r.otHours + r.otHours2 > 0 ? '加班 ${_q(r.otHours + r.otHours2)} 小時' : '',
+        _ => [
+            if (r.employedDays case final d? when d < 30) '在職 ${_q(d)} 天',
+            if (r.otHours + r.otHours2 > 0) '加班 ${_q(r.otHours + r.otHours2)} 小時',
+          ].join('、'),
       };
   static String _q(double v) => v % 1 == 0 ? v.toStringAsFixed(0) : v.toString();
 }

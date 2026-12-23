@@ -47,11 +47,12 @@ Future<bool> showStaffLeaveFlow(BuildContext context,
 
   // 之後排好的班：最後工作日那個月到今天之後兩個月。
   // 兩家店只清今天起的（舊資料不動：最後工作日選得比較早，已經過去的班照樣留著）
-  final List<({DateTime date, String mark})> later;
+  final List<({DateTime date, String mark})> later, kept;
   ShiftPerson? person;
   try {
     final r = await laterShifts(repo, membership.storeId, entry.personId, day, today, onlyFromToday: removes);
     later = r.shifts;
+    kept = r.kept;
     person = r.person;
   } catch (e) {
     if (context.mounted) showMessage(context, friendlyError(e), error: true);
@@ -67,7 +68,7 @@ Future<bool> showStaffLeaveFlow(BuildContext context,
     final lineGroup = await repo.lineGroupOn(membership.storeId).catchError((Object _) => null) == true;
     if (!context.mounted) return false;
     final go = await _removeDialog(context,
-        entry: entry, day: day, today: today, later: later, hasAccount: account != null && accountActive != false, lineGroup: lineGroup);
+        entry: entry, day: day, today: today, later: later, kept: kept, hasAccount: account != null && accountActive != false, lineGroup: lineGroup);
     if (go != true || !context.mounted) return false;
     final ok = await _saveLeave(context, membership, entry, person, day, today, later);
     if (!ok || !context.mounted) return false;
@@ -141,14 +142,16 @@ Future<bool> _saveLeave(BuildContext context, Membership membership, StaffEntry 
 }
 
 /// 最後工作日之後排好的班（任何記號都算，休、特休也清），照日期排
-/// [onlyFromToday]：只列今天起的（兩家店：已經過去的格子是舊資料，不動）
-Future<({List<({DateTime date, String mark})> shifts, ShiftPerson? person})> laterShifts(
+/// [onlyFromToday]：只列今天起的（兩家店：已經過去的格子是舊資料，不動；有上班的另外放在 kept，薪資不算，ops 0360）
+Future<({List<({DateTime date, String mark})> shifts, List<({DateTime date, String mark})> kept, ShiftPerson? person})> laterShifts(
     Repository repo, String storeId, String personId, DateTime last, DateTime today,
     {bool onlyFromToday = false}) async {
   final start = onlyFromToday && last.isBefore(today) ? today.subtract(const Duration(days: 1)) : last;
-  final from = DateTime(start.year, start.month);
+  // 只列今天起的：最後工作日可能選到好幾年前，最多往回看兩個月
+  final lead = DateTime(today.year, today.month - 2), lastMonth = DateTime(last.year, last.month);
+  final from = onlyFromToday && lastMonth.isBefore(lead) ? lead : lastMonth;
   final to = DateTime(today.year, today.month + 2);
-  final out = <({DateTime date, String mark})>[];
+  final out = <({DateTime date, String mark})>[], kept = <({DateTime date, String mark})>[];
   ShiftPerson? person;
   for (var m = from; !m.isAfter(to); m = DateTime(m.year, m.month + 1)) {
     // 每個月讀一次（最多 3～8 個月）
@@ -159,11 +162,14 @@ Future<({List<({DateTime date, String mark})> shifts, ShiftPerson? person})> lat
       final d = DateTime(m.year, m.month, e.key);
       if (d.isAfter(start) && e.value.isNotEmpty) {
         out.add((date: d, mark: e.value));
+      } else if (d.isAfter(last) && ShiftMonth.isOn(e.value)) {
+        kept.add((date: d, mark: e.value));
       }
     }
   }
   out.sort((a, b) => a.date.compareTo(b.date));
-  return (shifts: out, person: person);
+  kept.sort((a, b) => a.date.compareTo(b.date));
+  return (shifts: out, kept: kept, person: person);
 }
 
 /// 離職確認：會從名單拿掉、App 帳號一起停權、舊資料都留著。回傳 true＝確定
@@ -172,6 +178,7 @@ Future<bool?> _removeDialog(BuildContext context,
     required DateTime day,
     required DateTime today,
     required List<({DateTime date, String mark})> later,
+    List<({DateTime date, String mark})> kept = const [],
     required bool hasAccount,
     bool lineGroup = false}) {
   final f = DateFormat('M/d');
@@ -200,6 +207,12 @@ Future<bool?> _removeDialog(BuildContext context,
             const SizedBox(height: 8),
             Text(
                 '之後排好的 ${later.length} 格班會清掉：${later.take(8).map((x) => '${f.format(x.date)} ${x.mark}').join('、')}${later.length > 8 ? '…' : ''}'),
+          ],
+          if (kept.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Text(
+                '最後工作日之後、已經過去的 ${kept.length} 格班留在班表上，不算薪資：${kept.take(8).map((x) => '${f.format(x.date)} ${x.mark}').join('、')}${kept.length > 8 ? '…' : ''}',
+                key: const Key('leave-kept')),
           ],
           const SizedBox(height: 8),
           Text('之後要找他：員工頁右上角「已離職」，可以讓他復職。', style: TextStyle(color: AppColors.muted, fontSize: AppType.small)),

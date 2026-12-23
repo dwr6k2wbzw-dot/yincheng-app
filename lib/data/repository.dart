@@ -974,6 +974,8 @@ abstract class Repository {
   Future<PayrollSettings> payrollSettings(String storeId);
   /// 加班費算法（只有老闆）：fixed 固定時薪／lsa 依勞基法
   Future<void> setPayrollOvertime(String storeId, String mode, double rate);
+  /// 國定假日上班（只有老闆，ops 0360）：double 加倍發／none 不加發；月薪一個、時薪日薪一個
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly);
   /// 建立或重新帶入這個月（薪率、班表時數與天數；不動手動填的）；回傳幾個人
   Future<int> preparePayroll(String storeId, DateTime month);
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month);
@@ -985,9 +987,11 @@ abstract class Repository {
   /// 存一個人的薪資；days／hours 傳 null＝用原本自動帶入的值。回傳實發金額。
   /// extras（ops 0126）：全勤、勞保、健保、眷屬健保、所得稅、領現、自訂項目；傳 null＝不動
   /// lsa（ops 0283）：時薪、日薪在依勞基法的店的平日加班、休息日、國定假日時數；傳 null＝不動
+  /// adjust（ops 0360）：在職天數、勞退自提、國定假日怎麼算；傳 null＝不動
   Future<double?> savePayrollEntry(String storeId, String personId, DateTime month,
       {double? days, double? hours, double otHours = 0, double otHours2 = 0, double bonus = 0, double insurance = 0,
-      double deduction = 0, PayExtras? extras, LsaHours? lsa, String? note, String? reason, String? expectUpdatedAt});
+      double deduction = 0, PayExtras? extras, LsaHours? lsa, PayrollAdjust? adjust, String? note, String? reason,
+      String? expectUpdatedAt});
   /// 設公司登記全名（薪資單抬頭，ops 0126；只有老闆）。空白＝清掉，抬頭回到店名
   Future<void> setPayrollCompany(String storeId, String name);
   /// [seen]＝確認框上的人數、總額：資料庫比對，不一樣就不發布、丟 [StaleWrite]（GPT CR-HR-17）
