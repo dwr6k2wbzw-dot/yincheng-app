@@ -4935,8 +4935,18 @@ class SupabaseRepository implements Repository {
       _db.rpc('payroll_set_overtime', params: {'p_store': storeId, 'p_mode': mode, 'p_rate': rate});
 
   @override
-  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly) =>
-      _db.rpc('payroll_set_holiday', params: {'p_store': storeId, 'p_monthly': monthly, 'p_hourly': hourly});
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly, {PayrollSettings? seen}) async {
+    try {
+      await _db.rpc('payroll_set_holiday', params: {
+        'p_store': storeId,
+        'p_monthly': monthly,
+        'p_hourly': hourly,
+        if (seen != null) 'p_expect': {'hol_monthly': seen.holMonthly, 'hol_hourly': seen.holHourly},
+      });
+    } catch (e) {
+      throw staleWriteOf(e) ?? e;
+    }
+  }
 
   @override
   Future<int> preparePayroll(String storeId, DateTime month) async {

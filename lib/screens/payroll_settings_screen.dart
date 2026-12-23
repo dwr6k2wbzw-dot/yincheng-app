@@ -4,7 +4,7 @@ import '../app_state.dart';
 import '../data/data_changes.dart';
 import '../data/models.dart';
 import '../data/payroll.dart';
-import '../data/repository.dart' show friendlyError;
+import '../data/repository.dart' show StaleWrite, friendlyError;
 import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/settings_path.dart';
@@ -36,7 +36,7 @@ Future<({String mode, double rate})?> askPayrollOvertime(
                       contentPadding: EdgeInsets.zero,
                       value: 'fixed',
                       title: Text('固定時薪'),
-                      subtitle: Text('月薪、日薪的加班照這個時薪算，時薪的人照自己的時薪。國定假日不另外加。')),
+                      subtitle: Text('月薪、日薪的加班照這個時薪算，時薪的人照自己的時薪。')),
                   RadioListTile(
                       contentPadding: EdgeInsets.zero,
                       value: 'lsa',
@@ -206,6 +206,10 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
       markOverviewDataChanged(); // 加班費算法改了：總覽的人事跟著重算（收費前報告 資料準確性 7）
       if (mounted) showMessage(context, done);
       await _load();
+    } on StaleWrite catch (st) {
+      // 別台剛改過、這次沒存：換成現在存的內容再改（不重讀的話會一直被擋）
+      if (mounted) showMessage(context, st.message, error: true);
+      await _load();
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);
     } finally {
@@ -264,7 +268,7 @@ class _PayrollSettingsScreenState extends State<PayrollSettingsScreen> {
                                 if (v == null) return;
                                 await _save(
                                     () => repo.setPayrollHoliday(
-                                        store, v.monthly, v.hourly),
+                                        store, v.monthly, v.hourly, seen: s),
                                     '已儲存，還沒發布的月份在薪資頁按「照班表自動帶入薪資」更新');
                               },
                             ),

@@ -14,11 +14,13 @@ typedef PayrollChange = ({
 
 String _yuan(num v) => '\$${v.round().toString().replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',')}';
 
-/// 0331 重新帶入會把草稿的加班算法改為店內當前設定。固定加班時薪只套用月薪制。
+/// 0331 重新帶入會把草稿的加班算法改為店內當前設定。
+/// 固定加班時薪用在月薪，和有核准加班的日薪（ops 0360）；時薪的加班照自己的時薪，跟這個單價無關
 bool payrollOvertimeChanged(PayrollRow row, PayrollSettings settings) =>
     !row.published && !row.hidden && !row.missingRate && !row.exempt &&
     (row.otMode != settings.otMode ||
-        (row.payType == 'monthly' && row.otMode == 'fixed' && row.otRate != settings.otRate));
+        (row.otMode == 'fixed' && row.otRate != settings.otRate &&
+            (row.payType == 'monthly' || (row.payType == 'daily' && row.otHours != 0))));
 
 /// 照 0331 按月加總後取半小時。不可直接拿預估的 hours、days 做比較：
 /// 月份結束後，這兩欄可能已經改用舊薪資草稿的數字。

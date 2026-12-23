@@ -9,6 +9,7 @@ import 'package:yincheng_ops/data/insurance.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payroll.dart';
 import 'package:yincheng_ops/data/payroll_review.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/services/payroll_export.dart';
 
 final _dec = DateTime(2026, 12);
@@ -323,6 +324,10 @@ void main() {
       final day = (r.baseAmount! / 30);
       await repo.setPayrollHoliday('yc', 'none', 'double');
       expect((await repo.payrollSettings('yc')).holMonthly, 'none');
+      // 帶「打開視窗時看到的」：別台先改過就不蓋掉
+      await expectLater(repo.setPayrollHoliday('yc', 'double', 'none', seen: const PayrollSettings()), throwsA(isA<StaleWrite>()));
+      expect((await repo.payrollSettings('yc')).holHourly, 'double');
+      await repo.setPayrollHoliday('yc', 'none', 'double', seen: await repo.payrollSettings('yc'));
       await repo.preparePayroll('yc', sep);
       r = await read(repo, p.personId);
       expect(r.lsa.holDays, 0);

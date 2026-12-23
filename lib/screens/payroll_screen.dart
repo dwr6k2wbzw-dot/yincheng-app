@@ -118,6 +118,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
     var report = r[1] as PayrollReport;
     var rows = r[2] as List<PayrollRow>;
     var estimate = r[3] as PayrollEstimate?;
+    final rates = r[5] as Map<String, PayRate?>?;
+    // 看不到薪率的人不列（不比）
+    Map<String, double?> pensionsOf(List<PayrollRow> rows) => {
+          for (final x in rows)
+            if (rates?[x.personId] case final rate?) x.personId: pensionSelfMonth(m, rate, fullTime: x.kind == 'full'),
+        };
     // 只替已整批使用班表的草稿補薪率。舊草稿、混合來源、沒有明細的月份都要明確按鈕才可切換。
     // 重新帶入不動手動填的天數、時數、獎金、勞健保；帶完還缺才是真的沒設薪資
     // 鑰匙帶上「預估裡有薪率的人」：缺薪資的人之後補上時薪，回來會再自動帶一次（GPT63U #03：
@@ -132,7 +138,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     if (!AppConfig.selfSignup && autoPrepare && report.status != null && !report.published && entries.isNotEmpty &&
         entries.every((x) => x.scheduleBased && !payrollOvertimeChanged(x, settings)) &&
         payrollTypeChanges(m, rows, estimate).isEmpty &&
-        payrollScheduleChanges(rows, estimate).isEmpty &&
+        payrollScheduleChanges(rows, estimate, settings: settings, pensions: pensionsOf(rows)).isEmpty &&
         rows.any((x) => x.missingRate && !x.hidden && !x.exempt && newlyRated.contains(x.personId)) &&
         _untimed(estimate) == 0 &&
         _autoPrepared.add(autoKey)) { // 同一個月這次打開 App 只自動帶一次，真的沒設薪資的不會一直重帶
@@ -149,7 +155,6 @@ class _PayrollScreenState extends State<PayrollScreen> {
         estimate = again[2] as PayrollEstimate?;
       } catch (_) {} // 帶不進去（沒有權限、只能看）就照原本的顯示
     }
-    final rates = r[5] as Map<String, PayRate?>?;
     return (
       month: m,
       settings: settings,
@@ -159,11 +164,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
       estimate: estimate,
       plan: r[4] as ShiftPlanDraft?,
       insured: widget.insuranceCalc ? rates?.map((k, v) => MapEntry(k, v?.insuredSalary)) : null,
-      // 看不到薪率的人不列（不比）
-      pensions: {
-        for (final x in rows)
-          if (rates?[x.personId] case final rate?) x.personId: pensionSelfMonth(m, rate, fullTime: x.kind == 'full')
-      },
+      pensions: pensionsOf(rows),
     );
   }
 
@@ -281,8 +282,8 @@ class _PayrollScreenState extends State<PayrollScreen> {
   String? _overtimeChange(_MonthData d) {
     if (!d.rows.any((r) => payrollOvertimeChanged(r, d.settings))) return null;
     final rule = d.settings.otMode == 'lsa'
-        ? '依勞基法試算加班與假日加給'
-        : '月薪加班每小時 ${ntdExact(d.settings.otRate)}，時薪、日薪不另加計班表加給';
+        ? '加班依勞基法試算'
+        : '月薪、日薪的加班每小時 ${ntdExact(d.settings.otRate)}，時薪的人照自己的時薪';
     return '加班費設定已變更。重新帶入後，$rule。';
   }
 
@@ -317,8 +318,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
     final canSum = _owner && total != null && switches.isEmpty && overtimeChange == null && !d.estimate!.hasHidden &&
         rates.length == d.rows.where((x) => !x.exempt).length &&
         _untimed(d.estimate) == 0 &&
-        d.rows.every((x) => !x.hidden && (x.exempt || (rates[x.personId] == x.baseAmount &&
-            x.otMode == d.settings.otMode && (x.payType != 'monthly' || x.otMode != 'fixed' || x.otRate == d.settings.otRate)))) &&
+        d.rows.every((x) => !x.hidden && (x.exempt || rates[x.personId] == x.baseAmount)) &&
         changes.every((c) => c.projected != null && c.row.gross != null);
     final delta = canSum ? changes.fold<int>(0, (n, c) => n + c.projected! - c.row.gross!.round()) : null;
     return showDialog<bool>(
@@ -446,11 +446,12 @@ class _PayrollScreenState extends State<PayrollScreen> {
               if (again) '會更新薪資和計薪方式。計薪方式沒變時，保留手動調整的時數、天數、加給和獎金。日薪不扣勞健保。',
               if (_overtimeChange(d) case final message?) message,
               for (final c in switches) _typeChange(c),
-              if (AppConfig.selfSignup && again) ...[
+              if (AppConfig.selfSignup && again)
                 for (final e in _newRates(d))
                   '${e.name}　補入${payrollTypeLabel(e.payType)} ${ntdExact(e.rate!)}',
+              // 誰會變、變多少（兩家店和公版都列；0360 之後算法有變，按下去之前要看得到）
+              if (again)
                 for (final c in _changesOf(d)) _detail(c),
-              ],
               if (!_owner && d.rows.any((x) => x.hidden)) '你自己的薪資要請老闆帶入。',
             ].join('\n\n'),
             _prepareLabel)) {
@@ -563,7 +564,7 @@ class _PayrollScreenState extends State<PayrollScreen> {
   Future<void> _editHoliday(_MonthData d) async {
     final v = await askPayrollHoliday(context, d.settings);
     if (v == null) return;
-    await _run(() => _repo.setPayrollHoliday(_store, v.monthly, v.hourly),
+    await _run(() => _repo.setPayrollHoliday(_store, v.monthly, v.hourly, seen: d.settings),
         d.report.published ? '已儲存' : '已儲存，按「$_prepareLabel」更新 ${d.month.month} 月');
   }
 

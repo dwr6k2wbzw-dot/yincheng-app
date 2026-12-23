@@ -974,8 +974,9 @@ abstract class Repository {
   Future<PayrollSettings> payrollSettings(String storeId);
   /// 加班費算法（只有老闆）：fixed 固定時薪／lsa 依勞基法
   Future<void> setPayrollOvertime(String storeId, String mode, double rate);
-  /// 國定假日上班（只有老闆，ops 0360）：double 加倍發／none 不加發；月薪一個、時薪日薪一個
-  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly);
+  /// 國定假日上班（只有老闆，ops 0360）：double 加倍發／none 不加發；月薪一個、時薪日薪一個。
+  /// [seen]：打開視窗時看到的設定；別台先改過 → 丟 [StaleWrite]，不存
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly, {PayrollSettings? seen});
   /// 建立或重新帶入這個月（薪率、班表時數與天數；不動手動填的）；回傳幾個人
   Future<int> preparePayroll(String storeId, DateTime month);
   Future<List<PayrollRow>> payrollMonth(String storeId, DateTime month);

@@ -14,7 +14,9 @@ import 'package:yincheng_ops/data/attendance_models.dart';
 import 'package:yincheng_ops/data/demo_repository.dart';
 import 'package:yincheng_ops/data/models.dart';
 import 'package:yincheng_ops/data/payroll.dart';
+import 'package:yincheng_ops/data/repository.dart' show StaleWrite;
 import 'package:yincheng_ops/screens/payroll_screen.dart';
+import 'package:yincheng_ops/screens/payroll_settings_screen.dart';
 import 'package:yincheng_ops/screens/staff_leave.dart';
 import 'package:yincheng_ops/theme.dart';
 
@@ -54,12 +56,20 @@ class _Repo extends DemoRepository {
   final saved = <PayrollAdjust?>[];
   final savedLsa = <LsaHours?>[];
   final holidaySettings = <(String, String)>[];
+  int prepared = 0;
+
+  @override
+  Future<int> preparePayroll(String storeId, DateTime month) async {
+    prepared++;
+    return rows.length;
+  }
+
 
   @override
   Future<PayrollSettings> payrollSettings(String storeId) async => settings;
   @override
   Future<PayrollReport> payrollReport(String storeId, DateTime month) async =>
-      PayrollReport(status: 'draft', people: rows.length, total: rows.fold<double>(0, (a, r) => a + r.gross!), complete: true);
+      PayrollReport(status: 'draft', people: rows.length, total: rows.fold<double>(0, (a, r) => a + (r.gross ?? 0)), complete: true);
   @override
   Future<PayrollEstimate> payrollEstimate(String storeId, DateTime month) async => PayrollEstimate(estimate);
   @override
@@ -67,7 +77,10 @@ class _Repo extends DemoRepository {
   @override
   Future<Map<String, List<PayRate>>> storePayRates(String storeId) async => rates;
   @override
-  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly) async {
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly, {PayrollSettings? seen}) async {
+    if (seen != null && (seen.holMonthly, seen.holHourly) != (settings.holMonthly, settings.holHourly)) {
+      throw const StaleWrite('你打開之後，國定假日的算法剛剛被改過。為了不蓋掉，這次沒有存');
+    }
     holidaySettings.add((monthly, hourly));
     settings = PayrollSettings(otMode: 'lsa', companyName: '範例公司', holMonthly: monthly, holHourly: hourly);
   }
@@ -288,6 +301,38 @@ void main() {
       expect(find.text('國定假日上班：月薪不加、時薪日薪加倍'), findsOneWidget);
     });
 
+    testWidgets('打開之後別台先改過：不蓋掉，換成最新的，再改一次就存得進去', (tester) async {
+      for (final (home, key) in [
+        (PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: false), 'payroll-holiday'),
+        (PayrollSettingsScreen(membership: owner), 'payset-holiday'),
+      ]) {
+        final repo = _Repo();
+        await show(tester, repo, home);
+        final open = find.byKey(Key(key));
+        Future<void> pick() async {
+          await tester.scrollUntilVisible(open, 160, scrollable: find.byType(Scrollable).first);
+          await tester.tap(open);
+          await tester.pumpAndSettle();
+          await tester.tap(find.descendant(of: find.byKey(const Key('hol-hourly')), matching: find.text('不加發')));
+          await tester.pump();
+        }
+
+        await pick();
+        // 視窗開著的時候，另一台存了「月薪不加發」
+        repo.settings = const PayrollSettings(otMode: 'lsa', companyName: '範例公司', holMonthly: 'none');
+        await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('國定假日的算法剛剛被改過'), findsOneWidget, reason: key);
+        expect(repo.holidaySettings, isEmpty, reason: key);
+        await tester.pump(const Duration(seconds: 6)); // 等提示收掉
+        await tester.pumpAndSettle();
+        await pick();
+        await tester.tap(find.widgetWithText(FilledButton, '儲存'));
+        await tester.pumpAndSettle();
+        expect(repo.holidaySettings, [('none', 'none')], reason: key);
+      }
+    });
+
     testWidgets('固定加班費的店沒有這個設定；店長看得到、不能改', (tester) async {
       final fixed = _Repo()..settings = const PayrollSettings(companyName: '範例公司');
       await show(tester, fixed, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: false));
@@ -300,15 +345,76 @@ void main() {
     });
   });
 
-  testWidgets('發布前：月薪的在職天數、國定假日和自提變了，列出新舊實發', (tester) async {
+  // 舊算法存的草稿：整個月、沒加國定假日、沒扣自提；現在算是在職 16 天、加發一天、自提 6%
+  _Repo oldDraft() => _Repo()
+    ..rows = [
+      const PayrollRow(personId: 'm', name: '小美', kind: 'full', payType: 'monthly', baseAmount: 36000, otMode: 'lsa',
+          scheduleBased: true, editable: true, gross: 36000)
+    ]
+    ..rates = {
+      'm': [PayRate(id: 'r', effectiveFrom: DateTime(2026), payType: 'monthly', amount: 36000, pensionSelfRate: 6)]
+    };
+
+  testWidgets('重新帶入前先列出誰會變、實發多少；取消就不動', (tester) async {
+    final repo = oldDraft();
+    await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: false));
+    final refill = find.widgetWithText(OutlinedButton, '照班表自動帶入薪資');
+    await tester.scrollUntilVisible(refill, 160, scrollable: find.byType(Scrollable).first);
+    await tester.tap(refill);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('小美　在職 整個月 → 16 天，國定假日加發 \$0 → \$1,200，勞退自提 \$0 → \$1,162'), findsOneWidget);
+    expect(find.textContaining('實發 \$36,000 → 預計 \$19,238'), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(repo.prepared, 0);
+  });
+
+  testWidgets('補了薪資會自動帶入；同時有人的自提會變，就等老闆自己按', (tester) async {
+    const missing = PayrollRow(personId: 'n', name: '新來的', payType: 'hourly', missingRate: true);
+    const rated = PayrollEstimateRow(personId: 'n', name: '新來的', payType: 'hourly', rate: 200, schedHours: 8);
+    for (final (self, times) in [(6.0, 0), (0.0, 1)]) {
+      final repo = _Repo()
+        ..rows = [
+          const PayrollRow(personId: 'm', name: '小美', kind: 'full', payType: 'monthly', baseAmount: 36000, otMode: 'lsa',
+              scheduleBased: true, editable: true, gross: 36000),
+          missing,
+        ]
+        ..estimate = const [
+          PayrollEstimateRow(personId: 'm', name: '小美', payType: 'monthly', rate: 36000, basis: 'monthly'),
+          rated,
+        ]
+        ..rates = {
+          'm': [PayRate(id: 'r', effectiveFrom: DateTime(2026), payType: 'monthly', amount: 36000, pensionSelfRate: self)]
+        };
+      await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: false));
+      expect(repo.prepared, times, reason: '自提 $self%');
+    }
+  });
+
+  testWidgets('固定加班時薪改了：只有日薪的人有核准的加班，發布前也會先說', (tester) async {
     final repo = _Repo()
-      ..rows = [
-        const PayrollRow(personId: 'm', name: '小美', kind: 'full', payType: 'monthly', baseAmount: 36000, otMode: 'lsa',
-            scheduleBased: true, editable: true, gross: 36000)
+      ..settings = const PayrollSettings(otRate: 300, companyName: '範例公司')
+      ..estimate = const [
+        PayrollEstimateRow(personId: 'd', name: '阿嬤', payType: 'daily', rate: 1600, schedDays: 1, schedPaidDays: 1),
       ]
-      ..rates = {
-        'm': [PayRate(id: 'r', effectiveFrom: DateTime(2026), payType: 'monthly', amount: 36000, pensionSelfRate: 6)]
-      };
+      ..rows = [
+        const PayrollRow(personId: 'd', name: '阿嬤', payType: 'daily', baseAmount: 1600, scheduleBased: true, editable: true,
+            autoDays: 1, days: 1, autoOtHours: 3, otHours: 3, gross: 2200)
+      ];
+    await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: false));
+    final publish = find.widgetWithText(FilledButton, '發布給員工');
+    await tester.scrollUntilVisible(publish, 160, scrollable: find.byType(Scrollable).first);
+    await tester.tap(publish);
+    await tester.pumpAndSettle();
+    expect(find.text('加班費設定已變更。重新帶入後，月薪、日薪的加班每小時 \$300，時薪的人照自己的時薪。'), findsOneWidget);
+    expect(find.textContaining('更新後預計實發'), findsNothing);
+    await tester.tap(find.widgetWithText(TextButton, '取消'));
+    await tester.pumpAndSettle();
+    expect(repo.prepared, 0);
+  });
+
+  testWidgets('發布前：月薪的在職天數、國定假日和自提變了，列出新舊實發', (tester) async {
+    final repo = oldDraft();
     await show(tester, repo, PayrollScreen(membership: owner, attendanceEnabled: true, initialMonth: _dec, insuranceCalc: true));
     final publish = find.widgetWithText(FilledButton, '發布給員工');
     await tester.scrollUntilVisible(publish, 160, scrollable: find.byType(Scrollable).first);

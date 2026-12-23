@@ -9847,9 +9847,12 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
-  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly) async {
+  Future<void> setPayrollHoliday(String storeId, String monthly, String hourly, {PayrollSettings? seen}) async {
     _roGuard();
     if (_isStaff || _isManager) throw Exception('message: 國定假日的算法只有老闆能改,');
+    if (seen != null && (seen.holMonthly, seen.holHourly) != (_payOt.holMonthly, _payOt.holHourly)) {
+      throw const StaleWrite('你打開之後，國定假日的算法剛剛被改過。為了不蓋掉，這次沒有存');
+    }
     _payOt = PayrollSettings(
         otMode: _payOt.otMode, otRate: _payOt.otRate, companyName: _payOt.companyName, holMonthly: monthly, holHourly: hourly);
   }
