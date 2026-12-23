@@ -4087,6 +4087,17 @@ class DemoRepository implements Repository, VendorPayableDemoSource {
   }
 
   @override
+  Future<String> addPosCardLine(String storeId) async {
+    _roGuard();
+    _lineOwnerCheck(storeId);
+    _posCardLineEnsure(storeId);
+    return _linesOf(storeId)
+        .firstWhere((l) => l.isPay && l.active && (l.name.contains('刷卡') || l.name.contains('信用')),
+            orElse: () => throw Exception('message: REVENUE_LINE_LIMIT：加不進去：收款方式最多 20 個，先刪掉用不到的再加,'))
+        .name;
+  }
+
+  @override
   Future<int> seedRevenueLines(String storeId, {String? kind}) async {
     _lineOwnerCheck(storeId);
     final list = _linesOf(storeId);

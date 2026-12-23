@@ -70,21 +70,13 @@ class _RevenueLinesScreenState extends State<RevenueLinesScreen> {
     }
   }
 
-  /// 收款方式加一格「刷卡」（停用過的就打開），排在行動支付那一類後面
+  /// 收款方式加一格「刷卡」（停用過的就打開），排在行動支付那一類後面。資料庫照現在的樣子做：
+  /// 畫面打開之後別人改過停用的那一格，不會被這裡的舊名字蓋掉（Codex P1）
   Future<void> _addCard() async {
-    final set = _set;
-    if (set == null || _addingCard) return;
+    if (_set == null || _addingCard) return;
     setState(() => _addingCard = true);
-    final store = widget.membership.storeId;
     try {
-      final off = set.pay.where((l) => !l.active && l.bucket == 'card' && (l.name.contains('刷卡') || l.name.contains('信用'))).firstOrNull;
-      final name = off?.name ?? (set.all.any((l) => l.name == '刷卡') ? '信用卡' : '刷卡');
-      final id = await _repo.saveRevenueLine(store, id: off?.id, kind: 'pay', name: name, bucket: 'card');
-      final active = [for (final l in set.pay) if (l.active) l];
-      final at = active.lastIndexWhere((l) => l.bucket == 'card') + 1;
-      if (at > 0 && at < active.length) {
-        await _repo.reorderRevenueLines(store, [for (final l in active.take(at)) l.id, id, for (final l in active.skip(at)) l.id]);
-      }
+      final name = await _repo.addPosCardLine(widget.membership.storeId);
       if (mounted) showMessage(context, '加好了，之後刷卡的錢記在「$name」');
     } catch (e) {
       if (mounted) showMessage(context, friendlyError(e), error: true);

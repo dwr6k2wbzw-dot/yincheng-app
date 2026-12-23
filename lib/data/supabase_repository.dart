@@ -1481,6 +1481,16 @@ class SupabaseRepository implements Repository {
       _db.rpc('revenue_lines_reorder', params: {'p_store': storeId, 'p_ids': ids});
 
   @override
+  Future<String> addPosCardLine(String storeId) async {
+    try {
+      return await _db.rpc('pos_card_line_add', params: {'p_store': storeId}) as String;
+    } on PostgrestException catch (e) {
+      if (_missingFn(e)) throw Exception('message: 系統更新中，請稍後再加,'); // 資料庫還沒有 0361
+      rethrow;
+    }
+  }
+
+  @override
   Future<int> seedRevenueLines(String storeId, {String? kind}) async {
     final r = await _db.rpc('revenue_lines_seed', params: {'p_store': storeId, 'p_kind': kind});
     return (r as num?)?.toInt() ?? 0;

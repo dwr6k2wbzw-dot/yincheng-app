@@ -417,6 +417,8 @@ abstract class Repository {
   Future<void> setGuestsOff(String storeId, bool off);
   /// 排順序：同一種（收款方式或營收分類）的 id，照 [ids] 的順序
   Future<void> reorderRevenueLines(String storeId, List<String> ids);
+  /// 早就在收刷卡、收款方式卻沒有「刷卡」：加一格（停用過的就打開），回那一格現在叫什麼（ops 0361，只有老闆）
+  Future<String> addPosCardLine(String storeId);
   /// 0185 之前建好、還沒有任何營收的公版店：換成自己的分類（照店型帶入）。回傳新增幾個
   Future<int> seedRevenueLines(String storeId, {String? kind});
   Future<List<Supplier>> suppliers(String storeId);
